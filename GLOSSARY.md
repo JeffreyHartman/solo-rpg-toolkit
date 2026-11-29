@@ -20,6 +20,14 @@ _Avoid_: game, save, world
 The player characters of a campaign. It can hold one character or several.
 _Avoid_: group, team, PC (when it means all of them)
 
+**Character sheet**:
+The view of one party member in the harness: the fields that the ruleset defines, with their values. The player edits it and starts checks from it.
+_Avoid_: sheet, character panel, stat block
+
+**Track**:
+A value between a minimum and a maximum that play moves up and down, for example hit points, Ironsworn momentum, or the Mythic chaos factor.
+_Avoid_: bar, meter, resource
+
 **Session**:
 The span of play between two End session actions. It is usually one sitting, but only the player ends it. The harness resumes one Referee conversation for it until End session.
 _Avoid_: game night, run, sitting
@@ -52,6 +60,10 @@ _Avoid_: approval mode
 The number a roll must meet, for example an ability score, a save, a DC, or an AC. It comes from plugin data when the data exists; otherwise it is a proposal input. Every mechanics card carries a citation.
 _Avoid_: difficulty (when it means the number)
 
+**Outcome**:
+One of the named results that the roll of a procedure can get, for example Success or Failure, or the four answers of a Mythic fate check. Each outcome has a tone from the side of the party: good, mixed, or bad.
+_Avoid_: result (when it means the band), band, degree of success
+
 **Citation**:
 The rule that a mechanics card or the Referee points to: the book, the section, and the pages, or "no page" when the toolkit builds the procedure. A click on it opens the rule text.
 _Avoid_: source (when it means the rule), reference
@@ -82,7 +94,7 @@ _Avoid_: summary, write-up (when it means the note)
 
 **Mechanical block**:
 The part of a character note that the engine rewrites after every action, between the `%% engine:begin %%` and `%% engine:end %%` markers. It shows the character's mechanical state in Obsidian. The Referee cannot change it.
-_Avoid_: stat block (when it means this), sheet
+_Avoid_: stat block (when it means this), character sheet (the view in the harness)
 
 **Referee folder**:
 The folder beside the vault, outside it, where the Referee keeps secrets the player has not found. Neither the harness nor Obsidian shows it.
@@ -121,7 +133,7 @@ An action that the engine offers for the current state, for example "go through 
 _Avoid_: option, command
 
 **Direct action**:
-A change that the player makes to their own party through the engine, for example an edit to the sheet, a move of gear, a check, or a move of the party token. It gets no Referee turn unless it raises a wake.
+A change that the player makes to their own party through the engine, for example an edit to the character sheet, a move of gear, a check, or a move of the party token. It gets no Referee turn unless it raises a wake.
 _Avoid_: manual edit, override
 
 **Referee turn**:
