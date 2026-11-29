@@ -1,7 +1,7 @@
 // PROTOTYPE (#49). Panel layout: each panel docks left, docks right, or floats, and can collapse.
 
 export type Side = 'left' | 'right'
-export type Mode = 'stack' | 'tabs' | 'rail'
+export type Mode = 'stack' | 'tabs' | 'single' | 'rail'
 export type PanelId = 'chat' | 'sheet' | 'rules' | 'maps' | 'inventory' | 'shop'
 export interface Panel {
   id: PanelId
@@ -107,7 +107,7 @@ export function front(id: PanelId) {
 
 export function toggle(id: PanelId) {
   const p = layout.panels[id]
-  if (p.dock !== 'float' && layout.mode[p.dock] === 'rail') {
+  if (p.dock !== 'float' && (layout.mode[p.dock] === 'rail' || layout.mode[p.dock] === 'single')) {
     layout.active[p.dock] = layout.active[p.dock] === id ? null : id
     return
   }
@@ -120,7 +120,7 @@ export function reveal(id: PanelId) {
     p.collapsed = false
     return front(id)
   }
-  if (layout.mode[p.dock] === 'rail') layout.active[p.dock] = id
+  if (layout.mode[p.dock] === 'rail' || layout.mode[p.dock] === 'single') layout.active[p.dock] = id
   else p.collapsed = false
 }
 

@@ -15,11 +15,11 @@
   import { apply, layout, type PanelId, type Preset } from './layout.svelte'
   import { ui } from './ui.svelte'
 
-  const DIRECTIONS = { A: 'Two docks', B: 'Notebook', C: 'Rail' } as const
+  const DIRECTIONS = { A: 'Two docks', B: 'Notebook', C: 'Rail', D: 'Notebook, one page a side' } as const
   const THEMES = { lantern: 'Lantern', survey: 'Survey ink', cyanotype: 'Cyanotype' } as const
   type D = keyof typeof DIRECTIONS
   type T = keyof typeof THEMES
-  const DEFAULT_THEME: Record<D, T> = { A: 'lantern', B: 'survey', C: 'cyanotype' }
+  const DEFAULT_THEME: Record<D, T> = { A: 'lantern', B: 'survey', C: 'cyanotype', D: 'survey' }
   const keys = Object.keys(DIRECTIONS) as D[]
 
   function presets(d: D): Preset {
@@ -32,6 +32,15 @@
         right: ['chat', 'rules'],
         collapsed: ['inventory', 'rules'],
         float: [{ id: 'shop', x: 330, y: H - 260, w: 300, h: 220 }],
+      }
+    if (d === 'D')
+      return {
+        mode: { left: 'single', right: 'single' },
+        width: { left: 470, right: 390 },
+        left: ['chat', 'maps'],
+        right: ['sheet', 'inventory', 'rules', 'shop'],
+        active: { left: 'chat', right: 'sheet' },
+        float: [],
       }
     if (d === 'B')
       return {
@@ -143,7 +152,7 @@
   {/if}
 {/snippet}
 
-<div class="app dir-{direction} theme-{theme}">
+<div class="app dir-{direction} theme-{theme}" class:dir-B={direction === 'D'}>
   {#if screen === 'campaign'}
     <Campaign onstart={start} />
   {:else}

@@ -1,4 +1,4 @@
-<!-- PROTOTYPE (#49). One side dock in stack, tabs, or rail mode. Tabs drag to reorder, change side, or float. -->
+<!-- PROTOTYPE (#49). One side dock in stack, tabs, single, or rail mode. Tabs drag to reorder, change side, or float. -->
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import Panel from './Panel.svelte'
@@ -8,8 +8,9 @@
 
   let mode = $derived(layout.mode[side])
   let ids = $derived(layout.order[side])
+  let one = $derived(mode === 'rail' || mode === 'single')
   let shown = $derived(
-    mode === 'rail' ? ids.filter((id) => id === layout.active[side]) : mode === 'tabs' ? ids.filter((id) => !layout.panels[id].collapsed) : ids,
+    one ? ids.filter((id) => id === layout.active[side]) : mode === 'tabs' ? ids.filter((id) => !layout.panels[id].collapsed) : ids,
   )
   let resizing: { x: number; w: number } | null = null
   let panelsEl = $state<HTMLElement>()
@@ -108,7 +109,7 @@
       <nav class="dock-tabs" class:drop-end={dropAtEnd} data-strip={side} aria-label="{side} panels">
         {#each ids as id (id)}
           {@const p = layout.panels[id]}
-          {@const on = mode === 'rail' ? id === layout.active[side] : !p.collapsed}
+          {@const on = one ? id === layout.active[side] : !p.collapsed}
           <button
             class="dock-tab"
             class:on
@@ -117,7 +118,7 @@
             data-tab={id}
             data-side={side}
             aria-pressed={on}
-            title="{p.title}. Click to {on ? 'close' : 'open'}, drag to move."
+            title="{p.title}. Click to {on ? 'close' : 'show'}, drag to move."
             onpointerdown={(e) => tabDown(e, id)}
             onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle(id))}
           >
@@ -139,7 +140,7 @@
         {:else if i > 0}
           <div class="split still"></div>
         {/if}
-        <Panel panel={layout.panels[id]} tabbed={mode === 'rail'} closes={mode === 'tabs'}>{@render body(id)}</Panel>
+        <Panel panel={layout.panels[id]} tabbed={one} closes={mode === 'tabs'}>{@render body(id)}</Panel>
       {/each}
     </div>
     {#if shown.length}

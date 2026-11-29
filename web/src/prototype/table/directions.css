@@ -209,7 +209,7 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .dir-A .entry.carded { margin-left: 1.4em; }
 .dir-A .entry.action { margin-left: 1.4em; }
 
-/* ---------- Direction B: notebook. Solid full-height pages at the edges, a script-style log, index tabs. ---------- */
+/* ---------- Direction B: notebook. Solid full-height pages at the edges, a script-style log, index tabs. D reuses these rules. ---------- */
 .dir-B .topbar { left: 50%; }
 .dir-B .dock { top: 0; bottom: 0; }
 .dir-B .dock-panels { padding: 8px 0; background: var(--page); }
@@ -226,7 +226,7 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .dir-B .entry.player .speaker { color: var(--accent); }
 .dir-B .entry.carded, .dir-B .entry.action, .dir-B .entry.ooc { margin-left: calc(5.2em + 12px); }
 .dir-B .card { border-left-width: 1px; border-top: 3px solid var(--tone); background: transparent; }
-.dir-B .mode-tabs .dock-tabs { display: flex; flex-direction: column; gap: 4px; padding: 70px 0 40px; z-index: 1; min-height: 100%; }
+.dir-B .mode-tabs .dock-tabs, .dir-B .mode-single .dock-tabs { display: flex; flex-direction: column; gap: 4px; padding: 70px 0 40px; z-index: 1; min-height: 100%; }
 .dir-B .dock-left .dock-tabs { margin-right: -2px; }
 .dir-B .dock-right .dock-tabs { margin-left: -2px; }
 /* The tab is rotated 180deg, so its CSS left and right sides are swapped on screen. */
@@ -242,6 +242,7 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .dir-B .dock-tab.drop-before::before { content: ''; position: absolute; left: -2px; right: -2px; bottom: -6px; height: 4px; background: var(--accent); border-radius: 2px; }
 .dir-B .dock-tabs.drop-end::after { content: ''; height: 4px; margin: 0 2px; background: var(--accent); border-radius: 2px; }
 .dir-B .dock.empty { width: auto; }
+.dir-B .mode-single .panel-head .panel-tools button[aria-label^='Collapse'] { display: none; }
 
 /* ---------- Direction C: rail. An icon rail with one drawer at a time, the chat floats as a HUD with bubbles. ---------- */
 .dir-C .topbar { top: 12px; left: 16px; transform: none; border-radius: 999px; }
