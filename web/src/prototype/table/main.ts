@@ -1,0 +1,23 @@
+// PROTOTYPE (#49). Entry for /prototype-table.html. Not part of the harness build.
+import '@fontsource/alegreya/400.css'
+import '@fontsource/alegreya/400-italic.css'
+import '@fontsource/alegreya/600.css'
+import '@fontsource/alegreya-sans/400.css'
+import '@fontsource/alegreya-sans/500.css'
+import '@fontsource/alegreya-sans/700.css'
+import '@fontsource/literata/400.css'
+import '@fontsource/literata/400-italic.css'
+import '@fontsource/literata/600.css'
+import '@fontsource/atkinson-hyperlegible/400.css'
+import '@fontsource/atkinson-hyperlegible/700.css'
+import '@fontsource/ibm-plex-sans/400.css'
+import '@fontsource/ibm-plex-sans/600.css'
+import '@fontsource/ibm-plex-serif/400.css'
+import '@fontsource/ibm-plex-serif/400-italic.css'
+import '@fontsource/ibm-plex-serif/600.css'
+import './themes.css'
+import './directions.css'
+import { mount } from 'svelte'
+import Table from './Table.svelte'
+
+export default mount(Table, { target: document.getElementById('app')! })

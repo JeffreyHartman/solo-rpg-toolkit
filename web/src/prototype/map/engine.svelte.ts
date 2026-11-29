@@ -13,11 +13,17 @@ export const world = $state({
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 export function toast(msg: string) {
+  for (const f of listeners) f(`toast: ${msg}`)
   world.toast = msg
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => (world.toast = ''), 2600)
 }
-const log = (e: string) => world.events.unshift(e)
+const listeners: ((e: string) => void)[] = []
+export const onEvent = (f: (e: string) => void) => listeners.push(f)
+const log = (e: string) => {
+  world.events.unshift(e)
+  for (const f of listeners) f(e)
+}
 
 export async function load() {
   const json: Level2Json = await (await fetch('/prototype-map/level-2.json')).json()

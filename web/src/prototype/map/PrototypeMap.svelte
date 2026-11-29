@@ -10,6 +10,10 @@
 
   const asked = new URLSearchParams(location.search).get('variant') as V
   let variant = $state<V>(keys.includes(asked) ? asked : 'A')
+  const THEME = { A: 'survey', B: 'cyanotype', C: 'lantern' } as const
+  $effect(() => {
+    document.documentElement.dataset.theme = THEME[variant]
+  })
   let stage = $state<ReturnType<typeof MapStage>>()
   let refereeView = $state(false)
   let lightTest = $state(false)
@@ -118,7 +122,7 @@
 <main class="page p{variant}">
   {#if map}
     {#key map.id}
-      <MapStage bind:this={stage} {map} {variant} {refereeView} {lightTest} {show} bind:stats />
+      <MapStage bind:this={stage} {map} variant={THEME[variant]} {refereeView} {lightTest} {show} bind:stats />
     {/key}
 
     <section class="maps" aria-label="Known maps">

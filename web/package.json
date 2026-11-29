@@ -9,7 +9,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
     "screenshots": "vite build && playwright test e2e/screenshots.spec.ts",
     "e2e": "vite build && playwright test",
-    "prototype:map": "python3 src/prototype/map/make_assets.py && vite"
+    "prototype:map": "python3 src/prototype/map/make_assets.py && vite",
+    "prototype:table": "python3 src/prototype/map/make_assets.py && vite"
   },
   "devDependencies": {
     "@playwright/test": "1.61.0",
@@ -20,5 +21,13 @@
     "svelte-check": "^4.7.7",
     "typescript": "~6.0.3",
     "vite": "^8.3.6"
+  },
+  "dependencies": {
+    "@fontsource/alegreya": "^5.3.0",
+    "@fontsource/alegreya-sans": "^5.3.0",
+    "@fontsource/atkinson-hyperlegible": "^5.3.0",
+    "@fontsource/ibm-plex-sans": "^5.3.0",
+    "@fontsource/ibm-plex-serif": "^5.3.0",
+    "@fontsource/literata": "^5.3.0"
   }
 }

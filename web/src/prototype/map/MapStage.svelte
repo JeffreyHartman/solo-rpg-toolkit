@@ -13,7 +13,7 @@
     stats = $bindable({ visMs: 0 }),
   }: {
     map: GameMap
-    variant: 'A' | 'B' | 'C'
+    variant: string
     refereeView?: boolean
     lightTest?: boolean
     show: { names: boolean; key: boolean; hover: boolean; doorIcons: boolean }
@@ -51,8 +51,6 @@
     map.tokens.filter((t) => t.kind === 'party' || refereeView || t.area === here),
   )
 
-  const fogColor = { A: '#dde2da', B: '#12385e', C: '#070605' }
-  const dimColor = { A: '#2b3138', B: '#04121f', C: '#000000' }
   const DIM = { explored: 0.38, known: 0.62 }
   let dimmed = $derived(areas.filter((a) => a.fog !== 'hidden' && a.id !== here))
 
@@ -153,7 +151,7 @@
   bind:this={svg}
   class="stage v{variant}"
   class:dragging={!!ghost}
-  style="background:{fogColor[variant]}"
+  style="background:var(--map-fog)"
   {onpointerdown}
   {onpointermove}
   {onpointerup}
@@ -210,10 +208,10 @@
     {#if map.background.kind === 'image'}
       {@const r = map.background.rect}
       <image href={map.background.src} x={r[0]} y={r[1]} width={r[2]} height={r[3]} preserveAspectRatio="none" />
-      <rect class="imgdim" width={map.size[0]} height={map.size[1]} fill={dimColor[variant]} mask="url(#dim-{map.id})" />
-      <rect class="imgfog" x="-50" y="-50" width={map.size[0] + 100} height={map.size[1] + 100} fill={fogColor[variant]} mask="url(#fog-{map.id})" />
+      <rect class="imgdim" width={map.size[0]} height={map.size[1]} style="fill:var(--map-dim)" mask="url(#dim-{map.id})" />
+      <rect class="imgfog" x="-50" y="-50" width={map.size[0] + 100} height={map.size[1] + 100} style="fill:var(--map-fog)" mask="url(#fog-{map.id})" />
     {:else}
-      {#if variant === 'A'}
+      {#if variant === 'survey' || variant === 'A'}
         {#each explored as a (a.id)}<path class="halo" d={shapePath(a.shape)} />{/each}
       {/if}
       {#each explored as a (a.id)}<path class="wall" d={shapePath(a.shape)} />{/each}
@@ -225,9 +223,9 @@
         <path class="known" d={shapePath(a.shape)} />
       {/each}
       {#each explored.filter((a) => a.id !== here) as a (a.id)}
-        <path class="dim" d={shapePath(a.shape)} fill={dimColor[variant]} opacity={DIM.explored} />
+        <path class="dim" d={shapePath(a.shape)} style="fill:var(--map-dim)" opacity={DIM.explored} />
       {/each}
-      {#if variant === 'C' && here && party}
+      {#if (variant === 'lantern' || variant === 'C') && here && party}
         <circle cx={party.x} cy={party.y} r="70" fill="url(#glow)" clip-path="url(#here-clip)" class="lantern" />
       {/if}
     {/if}
@@ -340,122 +338,67 @@
 <style>
   .stage { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
   .stage.dragging { cursor: grabbing; }
-  text { text-anchor: middle; pointer-events: none; font-family: inherit; }
+  text { text-anchor: middle; pointer-events: none; font-family: var(--map-font, inherit); }
 
-  /* A: survey ink on drafting film */
-  .vA .halo { fill: none; stroke: url(#hatch); stroke-width: 9; stroke-linejoin: round; }
-  .vA .wall { fill: none; stroke: #23262b; stroke-width: 2.2; stroke-linejoin: round; }
-  .vA .floor { fill: #f1f2ec; }
-  .vA .floor.here { fill: #fbfbf6; }
-  .vA .gridline { stroke: #9aa6ae; stroke-width: 0.25; }
-  .vA .known { fill: none; stroke: #7d8790; stroke-width: 0.7; stroke-dasharray: 2 1.5; }
-  .label { font-size: 3.6px; text-anchor: start; paint-order: stroke; stroke-width: 0.8px; }
-  .vA .label { font-style: italic; fill: #23262b; stroke: #f1f2ec; }
-  .vB .label { fill: #eaf2f8; stroke: #12385e; font-family: ui-sans-serif, system-ui, sans-serif; }
-  .vC .label { fill: #e8dcc2; stroke: #0e0b08; }
+  .halo { fill: none; stroke: url(#hatch); stroke-width: 9; stroke-linejoin: round; }
+  .wall { fill: none; stroke: var(--map-wall); stroke-width: var(--map-wall-w); stroke-linejoin: round; }
+  .floor { fill: var(--map-floor); }
+  .floor.here { fill: var(--map-floor-here); }
+  .gridline { stroke: var(--map-grid); stroke-width: 0.25; }
+  .known { fill: var(--map-known-fill); stroke: var(--map-known-stroke); stroke-width: 0.6; stroke-dasharray: var(--map-known-dash); stroke-linecap: round; }
+  .label { font-size: 3.6px; text-anchor: start; paint-order: stroke; stroke-width: 0.8px; fill: var(--map-label); stroke: var(--map-label-halo); font-style: var(--map-label-style, normal); }
   .label.faint { opacity: 0.6; }
-  
-  /* B: cyanotype */
-  .vB .wall { fill: none; stroke: #eaf2f8; stroke-width: 1.4; }
-  .vB .floor { fill: #1d4f80; }
-  .vB .floor.here { fill: #2a6aa6; }
-  .vB .gridline { stroke: #eaf2f833; stroke-width: 0.25; }
-  .vB .known { fill: none; stroke: #eaf2f8aa; stroke-width: 0.6; stroke-dasharray: 0.6 1.6; stroke-linecap: round; }
-  .key circle { stroke-width: 0.5; }
-  .key text { font-size: 4.4px; font-family: ui-sans-serif, system-ui, sans-serif; font-weight: 600; }
+  .lantern { mix-blend-mode: screen; pointer-events: none; }
+
+  .key circle { stroke-width: 0.5; fill: var(--map-ink-bg); stroke: var(--map-ink); }
+  .key text { font-size: 4.4px; font-weight: 600; fill: var(--map-ink); }
   .key.faint { opacity: 0.55; }
-  .vA .key circle { fill: #f1f2ec; stroke: #23262b; }
-  .vA .key text { fill: #23262b; }
-  .vB .key circle { fill: #12385e; stroke: #eaf2f8; }
-  .vB .key text { fill: #eaf2f8; }
-  .vC .key circle { fill: #0e0b08; stroke: #c9a25e; }
-  .vC .key text { fill: #c9a25e; }
 
-  /* C: lantern */
-  .vC .wall { fill: none; stroke: #6b5638; stroke-width: 1.2; }
-  .vC .floor { fill: #241d15; }
-  .vC .floor.here { fill: #3d2f20; }
-  .vC .gridline { stroke: #c9a25e14; stroke-width: 0.3; }
-  .vC .known { fill: #c9a25e0d; stroke: #c9a25e66; stroke-width: 0.5; }
-  .vC .lantern { mix-blend-mode: screen; pointer-events: none; }
-
-  .dim { pointer-events: none; }
-  .gridfill { pointer-events: none; }
-  .target.ok { fill: #7fae6b33; stroke: #7fae6b; stroke-width: 1; pointer-events: none; }
+  .dim, .gridfill { pointer-events: none; }
+  .target.ok { fill: color-mix(in srgb, var(--good) 22%, transparent); stroke: var(--good); stroke-width: 1; pointer-events: none; }
 
   .token circle, .token rect { stroke-width: 0.9; }
-  .token text { font-size: 4.4px; font-weight: 700; font-family: ui-sans-serif, system-ui, sans-serif; }
+  .token text { font-size: 4.4px; font-weight: 700; }
   .token.party { cursor: grab; }
-  .token.party circle { fill: #f3e6c4; stroke: #1b1611; }
-  .token.party text { fill: #1b1611; }
-  .token.monster rect { fill: #b2402f; stroke: #2a0e09; }
+  .token.party circle { fill: var(--map-token); stroke: var(--map-token-ink); }
+  .token.party text { fill: var(--map-token-ink); }
+  .token.monster rect { fill: var(--bad); stroke: #2a0e09; }
   .token.monster text { fill: #fff3ee; font-size: 3.6px; }
   .token.unseen { opacity: 0.45; }
   .token.ghosting { opacity: 0.3; }
   .token.drop { pointer-events: none; }
-  .token.drop.bad circle { fill: #c4644f; }
-  .vB .token.party circle { fill: #ffd479; }
+  .token.drop.bad circle { fill: var(--bad); }
 
   .door { cursor: pointer; }
   .door .hit { fill: transparent; }
-  .vA .door .slab { fill: #f1f2ec; stroke: #23262b; stroke-width: 0.6; }
-  .vA .door .swing, .vA .door .leaf { fill: none; stroke: #23262b; stroke-width: 0.5; }
-  .vA .door .bar { stroke: #23262b; stroke-width: 0.9; }
-  .vB .door .slab { fill: #12385e; stroke: #eaf2f8; stroke-width: 0.6; }
-  .vB .door .swing, .vB .door .leaf { fill: none; stroke: #eaf2f8; stroke-width: 0.5; }
-  .vB .door .bar { stroke: #ffd479; stroke-width: 0.9; }
-  .door .s { font-size: 2.2px; fill: #b2402f; font-weight: 700; }
-  .door .icon { stroke-width: 0.5; }
-  .vA .door .icon { fill: #f1f2ec; stroke: #23262b; }
-  .vA .door .glyph { fill: #23262b; }
-  .vA .door .glyph.line { fill: none; stroke: #23262b; stroke-width: 0.5; }
-  .vB .door .icon { fill: #12385e; stroke: #eaf2f8; }
-  .vB .door .glyph { fill: #eaf2f8; }
-  .vB .door .glyph.line { fill: none; stroke: #eaf2f8; stroke-width: 0.5; }
-  .stage .door.locked .icon { stroke: #c4644f; }
-  .stage .door.locked .glyph { fill: #c4644f; }
-  .stage .door.locked .glyph.line { fill: none; stroke: #c4644f; }
-  .door .glyph-text { font-size: 3px; fill: #c4644f; }
-  .vC .door .slab { fill: #241d15; stroke: #c9a25e; stroke-width: 0.6; }
-  .vC .door .swing, .vC .door .leaf { fill: none; stroke: #c9a25e; stroke-width: 0.5; }
-  .vC .door .bar { stroke: #c4644f; stroke-width: 0.9; }
-  .vC .door .icon { fill: #0e0b08; stroke: #c9a25e; }
-  .vC .door .glyph { fill: #c9a25e; }
-  .vC .door .glyph.line { fill: none; stroke: #c9a25e; stroke-width: 0.5; }
+  .door .slab { fill: var(--map-ink-bg); stroke: var(--map-ink); stroke-width: 0.6; }
+  .door .swing, .door .leaf { fill: none; stroke: var(--map-ink); stroke-width: 0.5; }
+  .door .bar { stroke: var(--bad); stroke-width: 0.9; }
+  .door .s { font-size: 2.2px; fill: var(--bad); font-weight: 700; }
+  .door .icon { stroke-width: 0.5; fill: var(--map-ink-bg); stroke: var(--map-ink); }
+  .door .glyph { fill: var(--map-ink); }
+  .door .glyph.line { fill: none; stroke: var(--map-ink); stroke-width: 0.5; }
+  .stage .door.locked .icon { stroke: var(--bad); }
+  .stage .door.locked .glyph { fill: var(--bad); }
+  .stage .door.locked .glyph.line { fill: none; stroke: var(--bad); }
+  .door .glyph-text { font-size: 3px; fill: var(--bad); }
   .door:focus-visible { outline: none; }
-  .door:focus-visible .icon, .door:focus-visible .slab { stroke: #ffd479; stroke-width: 1; }
+  .door:focus-visible .icon, .door:focus-visible .slab { stroke: var(--accent); stroke-width: 1; }
 
-  .openexit circle { fill: none; stroke-dasharray: 1 1; stroke-width: 0.6; }
-  .openexit text { font-size: 4.6px; font-weight: 700; }
-  .vA .openexit circle { stroke: #23262b; fill: #f1f2ec; }
-  .vA .openexit text { fill: #23262b; }
-  .vB .openexit circle { stroke: #eaf2f8; fill: #12385e; }
-  .vB .openexit text { fill: #eaf2f8; }
-  .vC .openexit circle { stroke: #c9a25e; fill: #0e0b08; }
-  .vC .openexit text { fill: #c9a25e; }
   .openexit { cursor: help; }
+  .openexit circle { stroke-dasharray: 1 1; stroke-width: 0.6; stroke: var(--map-ink); fill: var(--map-ink-bg); }
+  .openexit text { font-size: 4.6px; font-weight: 700; fill: var(--map-ink); }
 
   .link { cursor: pointer; }
-  .link rect { stroke-width: 0.7; }
-  .link .steps { fill: none; stroke-width: 0.8; }
-  .link .linklabel { font-size: 3.4px; }
-  .vA .link rect { fill: #f1f2ec; stroke: #23262b; }
-  .vA .link .steps { stroke: #23262b; }
-  .vA .link .linklabel { fill: #23262b; font-style: italic; }
-  .vB .link rect { fill: #12385e; stroke: #ffd479; }
-  .vB .link .steps { stroke: #ffd479; }
-  .vB .link .linklabel { fill: #ffd479; font-family: ui-sans-serif, system-ui, sans-serif; }
-  .vC .link rect { fill: #0e0b08; stroke: #c9a25e; }
-  .vC .link .steps { stroke: #c9a25e; }
-  .vC .link .linklabel { fill: #c9a25e; }
+  .link rect { stroke-width: 0.7; fill: var(--map-ink-bg); stroke: var(--map-link); }
+  .link .steps { fill: none; stroke-width: 0.8; stroke: var(--map-link); }
+  .link .linklabel { font-size: 3.4px; fill: var(--map-link); font-style: var(--map-label-style, normal); }
   .link:hover rect { stroke-width: 1.3; }
 
   .lights circle { mix-blend-mode: screen; }
   .visedge { fill: none; stroke: #ffcf7a55; stroke-width: 0.5; pointer-events: none; }
 
-  .dropnote, .hovername {
-    position: fixed; pointer-events: none; padding: 4px 10px; border-radius: 6px; font-size: 13px;
-  }
-  .dropnote { left: 50%; top: 18px; transform: translateX(-50%); background: #3a1a14; color: #f6d7cf; border: 1px solid #c4644f; }
-  .hovername { background: #0e0b08ee; color: #e8dcc2; border: 1px solid #3a2f22; }
+  .dropnote, .hovername { position: fixed; pointer-events: none; padding: 4px 10px; border-radius: var(--radius-s, 6px); font: 13px/1.3 var(--font-ui, inherit); z-index: 30; }
+  .dropnote { left: 50%; top: 18px; transform: translateX(-50%); background: var(--panel); color: var(--ink); border: 1px solid var(--bad); }
+  .hovername { background: var(--panel); color: var(--ink); border: 1px solid var(--edge); }
 </style>

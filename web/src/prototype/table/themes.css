@@ -1,0 +1,122 @@
+/* PROTOTYPE (#49). A theme is only CSS variables and fonts. Any direction works with any theme. */
+
+[data-theme='lantern'] {
+  --page: #070605;
+  --panel: rgb(23 18 13 / 0.93);
+  --panel-solid: #17120d;
+  --raise: #231b13;
+  --ink: #e8dcc2;
+  --dim: #a39377;
+  --edge: #3f3324;
+  --accent: #c9a25e;
+  --accent-ink: #17120d;
+  --good: #93b56f;
+  --mixed: #d9a441;
+  --bad: #d06a53;
+  --font-story: 'Alegreya', 'Iowan Old Style', Georgia, serif;
+  --font-ui: 'Alegreya Sans', 'Gill Sans', system-ui, sans-serif;
+  --story-size: 17px;
+  --radius: 3px;
+  --radius-s: 2px;
+  --shadow: 0 14px 36px rgb(0 0 0 / 0.6);
+
+  --map-fog: #070605;
+  --map-dim: #000;
+  --map-wall: #6b5638;
+  --map-wall-w: 1.2;
+  --map-floor: #241d15;
+  --map-floor-here: #3d2f20;
+  --map-grid: #c9a25e14;
+  --map-known-fill: #c9a25e0d;
+  --map-known-stroke: #c9a25e66;
+  --map-known-dash: none;
+  --map-label: #e8dcc2;
+  --map-label-halo: #0e0b08;
+  --map-ink: #c9a25e;
+  --map-ink-bg: #0e0b08;
+  --map-link: #c9a25e;
+  --map-token: #f3e6c4;
+  --map-token-ink: #1b1611;
+  --map-font: 'Alegreya', Georgia, serif;
+}
+
+[data-theme='survey'] {
+  --page: #dde2da;
+  --panel: rgb(243 244 239 / 0.97);
+  --panel-solid: #f3f4ef;
+  --raise: #ffffff;
+  --ink: #23262b;
+  --dim: #5b6570;
+  --edge: #b3bbb3;
+  --accent: #2d5d88;
+  --accent-ink: #ffffff;
+  --good: #3a7549;
+  --mixed: #94650f;
+  --bad: #ad3a2a;
+  --font-story: 'Literata', Georgia, serif;
+  --font-ui: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  --story-size: 16px;
+  --radius: 1px;
+  --radius-s: 1px;
+  --shadow: 0 1px 0 #b3bbb3, 0 6px 18px rgb(35 38 43 / 0.12);
+
+  --map-fog: #dde2da;
+  --map-dim: #2b3138;
+  --map-wall: #23262b;
+  --map-wall-w: 2.2;
+  --map-floor: #f1f2ec;
+  --map-floor-here: #fbfbf6;
+  --map-grid: #9aa6ae;
+  --map-known-fill: none;
+  --map-known-stroke: #7d8790;
+  --map-known-dash: 2 1.5;
+  --map-label: #23262b;
+  --map-label-halo: #f1f2ec;
+  --map-label-style: italic;
+  --map-ink: #23262b;
+  --map-ink-bg: #f1f2ec;
+  --map-link: #23262b;
+  --map-token: #f3e6c4;
+  --map-token-ink: #1b1611;
+  --map-font: 'Literata', Georgia, serif;
+}
+
+[data-theme='cyanotype'] {
+  --page: #12385e;
+  --panel: rgb(11 39 67 / 0.94);
+  --panel-solid: #0b2743;
+  --raise: #164270;
+  --ink: #eaf2f8;
+  --dim: #a3bed4;
+  --edge: #3d6a93;
+  --accent: #ffd479;
+  --accent-ink: #0b2743;
+  --good: #8fd0a0;
+  --mixed: #f0b35e;
+  --bad: #ff8f7a;
+  --font-story: 'IBM Plex Serif', Georgia, serif;
+  --font-ui: 'IBM Plex Sans', system-ui, sans-serif;
+  --story-size: 15.5px;
+  --radius: 10px;
+  --radius-s: 6px;
+  --shadow: 0 12px 32px rgb(2 14 26 / 0.55);
+
+  --map-fog: #12385e;
+  --map-dim: #04121f;
+  --map-wall: #eaf2f8;
+  --map-wall-w: 1.4;
+  --map-floor: #1d4f80;
+  --map-floor-here: #2a6aa6;
+  --map-grid: #eaf2f833;
+  --map-known-fill: none;
+  --map-known-stroke: #eaf2f8aa;
+  --map-known-dash: 0.6 1.6;
+  --map-label: #eaf2f8;
+  --map-label-halo: #12385e;
+  --map-ink: #eaf2f8;
+  --map-ink-bg: #12385e;
+  --map-link: #ffd479;
+  --map-token: #ffd479;
+  --map-token-ink: #12385e;
+  --map-font: 'IBM Plex Sans', system-ui, sans-serif;
+}
