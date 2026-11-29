@@ -9,8 +9,16 @@
     variant,
     refereeView = false,
     lightTest = false,
+    show,
     stats = $bindable({ visMs: 0 }),
-  }: { map: GameMap; variant: 'A' | 'B' | 'C'; refereeView?: boolean; lightTest?: boolean; stats?: { visMs: number } } = $props()
+  }: {
+    map: GameMap
+    variant: 'A' | 'B' | 'C'
+    refereeView?: boolean
+    lightTest?: boolean
+    show: { names: boolean; key: boolean; hover: boolean; doorIcons: boolean }
+    stats?: { visMs: number }
+  } = $props()
 
   const S = 3
   const DRAG_THRESHOLD = 4
@@ -50,7 +58,7 @@
 
   // Snaps to the centre of the grid square under the pointer, unless that centre is in another area.
   function snap(raw: Pt): Pt {
-    if (map.grid.type !== 'square') return raw
+    if (map.grid.type !== 'square' || !map.grid.snap) return raw
     const g = map.grid.size
     const c: Pt = [Math.floor(raw[0] / g) * g + g / 2, Math.floor(raw[1] / g) * g + g / 2]
     return areaAt(map, c)?.id === areaAt(map, raw)?.id ? c : raw
@@ -95,7 +103,7 @@
       ghost = { p, check: checkDrop(map, p) }
       return
     }
-    if (variant === 'C' && !pan) {
+    if (show.hover && !pan) {
       const p = toMap(e)
       const a = [...explored, ...known].find((a) => inArea(a, p))
       hoverName = a ? { name: a.name, x: e.clientX, y: e.clientY } : null
@@ -224,18 +232,18 @@
       {/if}
     {/if}
 
-    {#if !isImage && variant === 'A'}
+    {#if show.names}
       {#each [...explored, ...known] as a (a.id)}
         {#if !a.name.startsWith('Passage') && a.name !== 'Gap' && a.name !== 'Crawl'}
-          {@const b = bounds(a.shape)}
-          <text class="label" class:faint={a.fog === 'known'} x={b[0] + 2.5} y={b[1] + 5.5}>{a.name}</text>
+          {@const b = bounds([a.shape[0]])}
+          <text class="label" class:faint={a.fog === 'known'} x={b[0] + 2.5} y={b[1] + (isImage ? 16 : 5.5)}>{a.name}</text>
         {/if}
       {/each}
     {/if}
-    {#if !isImage && variant === 'B'}
+    {#if show.key}
       {#each [...explored, ...known] as a (a.id)}
-        {@const b = bounds(a.shape)}
-        {@const c = [b[0] + 5.5, b[1] + 5.5]}
+        {@const b = bounds([a.shape[0]])}
+        {@const c = [b[2] - 5.5, b[1] + 5.5]}
         <g class="key" class:faint={a.fog === 'known'}>
           <circle cx={c[0]} cy={c[1]} r="4.5" />
           <text x={c[0]} y={c[1] + 1.8}>{numbers[a.id]}</text>
@@ -276,7 +284,7 @@
 
     {#each doors as x (x.id)}
       <g class="door {x.door}" transform="translate({x.at[0]} {x.at[1]}) rotate({x.dir === 'v' ? 90 : 0})" onclick={() => useDoor(map, x)} onpointerdown={(e) => e.stopPropagation()} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && useDoor(map, x)} aria-label="Door, {x.door}">
-        {#if variant === 'C'}
+        {#if show.doorIcons}
           <circle r="3.6" class="icon" />
           <g transform="rotate({x.dir === 'v' ? -90 : 0})">
             {#if x.door === 'open'}<path d="M-1.6 1.8V-1.8L1.4 -1V2.4Z" class="glyph" />
@@ -341,18 +349,27 @@
   .vA .floor.here { fill: #fbfbf6; }
   .vA .gridline { stroke: #9aa6ae; stroke-width: 0.25; }
   .vA .known { fill: none; stroke: #7d8790; stroke-width: 0.7; stroke-dasharray: 2 1.5; }
-  .vA .label { font-size: 3.6px; font-style: italic; fill: #23262b; text-anchor: start; }
-  .vA .label.faint { fill: #7d8790; }
-
+  .label { font-size: 3.6px; text-anchor: start; paint-order: stroke; stroke-width: 0.8px; }
+  .vA .label { font-style: italic; fill: #23262b; stroke: #f1f2ec; }
+  .vB .label { fill: #eaf2f8; stroke: #12385e; font-family: ui-sans-serif, system-ui, sans-serif; }
+  .vC .label { fill: #e8dcc2; stroke: #0e0b08; }
+  .label.faint { opacity: 0.6; }
+  
   /* B: cyanotype */
   .vB .wall { fill: none; stroke: #eaf2f8; stroke-width: 1.4; }
   .vB .floor { fill: #1d4f80; }
   .vB .floor.here { fill: #2a6aa6; }
   .vB .gridline { stroke: #eaf2f833; stroke-width: 0.25; }
   .vB .known { fill: none; stroke: #eaf2f8aa; stroke-width: 0.6; stroke-dasharray: 0.6 1.6; stroke-linecap: round; }
-  .vB .key circle { fill: #12385e; stroke: #eaf2f8; stroke-width: 0.5; }
-  .vB .key text { fill: #eaf2f8; font-size: 4.4px; font-family: ui-sans-serif, system-ui, sans-serif; font-weight: 600; }
-  .vB .key.faint { opacity: 0.55; }
+  .key circle { stroke-width: 0.5; }
+  .key text { font-size: 4.4px; font-family: ui-sans-serif, system-ui, sans-serif; font-weight: 600; }
+  .key.faint { opacity: 0.55; }
+  .vA .key circle { fill: #f1f2ec; stroke: #23262b; }
+  .vA .key text { fill: #23262b; }
+  .vB .key circle { fill: #12385e; stroke: #eaf2f8; }
+  .vB .key text { fill: #eaf2f8; }
+  .vC .key circle { fill: #0e0b08; stroke: #c9a25e; }
+  .vC .key text { fill: #c9a25e; }
 
   /* C: lantern */
   .vC .wall { fill: none; stroke: #6b5638; stroke-width: 1.2; }
@@ -388,13 +405,23 @@
   .vB .door .swing, .vB .door .leaf { fill: none; stroke: #eaf2f8; stroke-width: 0.5; }
   .vB .door .bar { stroke: #ffd479; stroke-width: 0.9; }
   .door .s { font-size: 2.2px; fill: #b2402f; font-weight: 700; }
-  .vC .door .icon { fill: #0e0b08; stroke: #c9a25e; stroke-width: 0.5; }
-  .vC .door.locked .icon { stroke: #c4644f; }
+  .door .icon { stroke-width: 0.5; }
+  .vA .door .icon { fill: #f1f2ec; stroke: #23262b; }
+  .vA .door .glyph { fill: #23262b; }
+  .vA .door .glyph.line { fill: none; stroke: #23262b; stroke-width: 0.5; }
+  .vB .door .icon { fill: #12385e; stroke: #eaf2f8; }
+  .vB .door .glyph { fill: #eaf2f8; }
+  .vB .door .glyph.line { fill: none; stroke: #eaf2f8; stroke-width: 0.5; }
+  .stage .door.locked .icon { stroke: #c4644f; }
+  .stage .door.locked .glyph { fill: #c4644f; }
+  .stage .door.locked .glyph.line { fill: none; stroke: #c4644f; }
+  .door .glyph-text { font-size: 3px; fill: #c4644f; }
+  .vC .door .slab { fill: #241d15; stroke: #c9a25e; stroke-width: 0.6; }
+  .vC .door .swing, .vC .door .leaf { fill: none; stroke: #c9a25e; stroke-width: 0.5; }
+  .vC .door .bar { stroke: #c4644f; stroke-width: 0.9; }
+  .vC .door .icon { fill: #0e0b08; stroke: #c9a25e; }
   .vC .door .glyph { fill: #c9a25e; }
   .vC .door .glyph.line { fill: none; stroke: #c9a25e; stroke-width: 0.5; }
-  .vC .door.locked .glyph { fill: #c4644f; }
-  .vC .door.locked .glyph.line { fill: none; stroke: #c4644f; }
-  .vC .door .glyph-text { font-size: 3px; fill: #c4644f; }
   .door:focus-visible { outline: none; }
   .door:focus-visible .icon, .door:focus-visible .slab { stroke: #ffd479; stroke-width: 1; }
 

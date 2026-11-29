@@ -4,7 +4,7 @@
   import MapStage from './MapStage.svelte'
   import { load, partyToken, refereeClear, refereePlace, revealNext, viewedMap, visibleArea, world } from './engine.svelte'
 
-  const VARIANTS = { A: 'Survey ink', B: 'Cyanotype key', C: 'Lantern' } as const
+  const VARIANTS = { A: 'Survey ink', B: 'Cyanotype', C: 'Lantern' } as const
   type V = keyof typeof VARIANTS
   const keys = Object.keys(VARIANTS) as V[]
 
@@ -19,6 +19,7 @@
   let frames: number[] = []
   let live = $state({ avg: 0, worst: 0 })
   let placeArea = $state('')
+  let show = $state({ names: true, key: false, hover: true, doorIcons: false })
 
   let map = $derived(world.ready ? viewedMap() : null)
   let here = $derived(map ? visibleArea(map) : undefined)
@@ -27,7 +28,7 @@
     map ? Object.values(map.areas).reduce((n, a) => ({ ...n, [a.fog]: (n[a.fog] ?? 0) + 1 }), {} as Record<string, number>) : {},
   )
   let mapList = $derived(Object.values(world.maps).filter((m) => m.known))
-  let keyList = $derived(map && map.background.kind === 'none' ? Object.values(map.areas).map((a, i) => ({ n: i + 1, a })).filter(({ a }) => a.fog !== 'hidden') : [])
+  let keyList = $derived(map ? Object.values(map.areas).map((a, i) => ({ n: i + 1, a })).filter(({ a }) => a.fog !== 'hidden') : [])
 
   function go(d: number) {
     variant = keys[(keys.indexOf(variant) + d + keys.length) % keys.length]
@@ -117,7 +118,7 @@
 <main class="page p{variant}">
   {#if map}
     {#key map.id}
-      <MapStage bind:this={stage} {map} {variant} {refereeView} {lightTest} bind:stats />
+      <MapStage bind:this={stage} {map} {variant} {refereeView} {lightTest} {show} bind:stats />
     {/key}
 
     <section class="maps" aria-label="Known maps">
@@ -129,12 +130,20 @@
       {#if world.viewed !== world.active}
         <button class="back" onclick={() => (world.viewed = world.active)}>Back to the party</button>
       {/if}
+      <fieldset class="display">
+        <legend>Show</legend>
+        <label><input type="checkbox" bind:checked={show.names} /> Names in rooms</label>
+        <label><input type="checkbox" bind:checked={show.key} /> Numbered key</label>
+        <label><input type="checkbox" bind:checked={show.hover} /> Name on hover</label>
+        <label><input type="checkbox" bind:checked={show.doorIcons} /> Door icons</label>
+        <label><input type="checkbox" bind:checked={map.grid.snap} /> Snap to grid (this map)</label>
+      </fieldset>
       <div class="where">
         {#if here}{map.areas[here].name}{:else}Viewing only. The party is on {world.maps[world.active].name}.{/if}
       </div>
     </section>
 
-    {#if variant === 'B' && keyList.length}
+    {#if show.key && keyList.length}
       <section class="legend" aria-label="Map key">
         <ol>
           {#each keyList as { n, a } (a.id)}
@@ -161,16 +170,19 @@
           {#each Object.entries(metrics) as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}
         </dl>
         <div class="tools">
-          <label><input type="checkbox" bind:checked={refereeView} /> Referee view (secret doors, unseen tokens)</label>
+          <h3>Referee stand-ins</h3>
+          <p class="hint">The real Referee does these. You see a monster only when the party is in its area.</p>
+          <label><input type="checkbox" bind:checked={refereeView} /> See as the Referee (secret doors, unseen monsters)</label>
           <div class="row">
-            <select bind:value={placeArea} aria-label="Area for the monster">
-              <option value="">Area for a goblin…</option>
-              {#each Object.values(map.areas) as a (a.id)}<option value={a.id}>{a.id} {a.name} ({a.fog})</option>{/each}
+            <select bind:value={placeArea} aria-label="Area for the goblin">
+              <option value="">Choose an area…</option>
+              {#each Object.values(map.areas) as a (a.id)}<option value={a.id}>{a.name} ({a.id}, {a.fog})</option>{/each}
             </select>
-            <button disabled={!placeArea} onclick={() => refereePlace(map!, placeArea, 'Goblin')}>Referee: place</button>
-            <button onclick={() => refereeClear(map!)}>Clear</button>
+            <button disabled={!placeArea} onclick={() => refereePlace(map!, placeArea, 'Goblin')}>Place a goblin</button>
+            <button onclick={() => refereeClear(map!)}>Remove monsters</button>
           </div>
           {#if map.background.kind === 'image'}
+            <h3>Speed checks</h3>
             <div class="row">
               <button onclick={() => timed('reveal 1 area', () => revealNext(map!, 1))}>Reveal 1</button>
               <button onclick={() => timed('reveal 10 areas', () => revealNext(map!, 10))}>Reveal 10</button>
@@ -210,12 +222,12 @@
   button:focus-visible, select:focus-visible { outline: 2px solid var(--ui-on); outline-offset: 1px; }
   select option { color: #111; }
 
-  .maps { top: 12px; left: 12px; padding: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; max-width: calc(100vw - 24px); }
+  .maps { top: 12px; left: 12px; padding: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; max-width: min(420px, calc(100vw - 24px)); }
   .maps button.on { background: var(--ui-on); color: var(--ui-on-ink); border-color: var(--ui-on); }
   .here-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-left: 6px; vertical-align: 1px; }
   .where { width: 100%; font-size: 13px; color: var(--ui-dim); padding: 2px 2px 0; }
 
-  .legend { top: 96px; left: 12px; padding: 6px 12px 6px 4px; font-size: 13px; max-height: 50vh; overflow-y: auto; }
+  .legend { top: 170px; left: 12px; padding: 6px 12px 6px 4px; font-size: 13px; max-height: 50vh; overflow-y: auto; }
   .legend ol { margin: 0; padding-left: 28px; }
   .legend li.dim { color: var(--ui-dim); }
   .legend li.now { color: var(--ui-on); font-weight: 600; }
@@ -231,6 +243,10 @@
   .tools { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--ui-edge); padding-top: 8px; }
   .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .row select { max-width: 170px; }
+  h3 { font-size: 13px; margin: 6px 0 0; }
+  .hint { margin: 0; color: var(--ui-dim); font-size: 12px; }
+  .display { width: 100%; border: none; border-top: 1px solid var(--ui-edge); margin: 4px 0 0; padding: 4px 2px 0; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; }
+  .display legend { color: var(--ui-dim); padding: 0 4px 0 0; }
   .events { font-family: ui-monospace, monospace; font-size: 11px; color: var(--ui-dim); margin: 8px 0 0; padding-left: 18px; }
 
   .switcher {

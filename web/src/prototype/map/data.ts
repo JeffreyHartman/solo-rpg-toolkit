@@ -21,7 +21,7 @@ export interface GameMap {
   name: string
   known: boolean
   source: { kind: 'generator' | 'module' | 'referee'; plugin?: string }
-  grid: { type: 'square' | 'none'; size: number; distance: number; units: string }
+  grid: { type: 'square' | 'none'; size: number; distance: number; units: string; snap: boolean }
   size: [number, number]
   background: { kind: 'none' } | { kind: 'image'; src: string; rect: [number, number, number, number] }
   areas: Record<string, Area>
@@ -58,7 +58,7 @@ export function level1(): GameMap {
     name: 'Level 1',
     known: true,
     source: { kind: 'generator', plugin: 'flextale' },
-    grid: { type: 'square', size: 10, distance: 10, units: 'ft' },
+    grid: { type: 'square', size: 10, distance: 10, units: 'ft', snap: true },
     size: [300, 220],
     background: { kind: 'none' },
     areas: Object.fromEntries(areas.map((a) => [a.id, a])),
@@ -114,7 +114,7 @@ export function level2(json: Level2Json): GameMap {
     name: 'Level 2',
     known: false,
     source: { kind: 'generator', plugin: 'image-test' },
-    grid: { type: 'square', size: 10, distance: 10, units: 'ft' },
+    grid: { type: 'square', size: 10, distance: 10, units: 'ft', snap: true },
     size: json.size,
     background: { kind: 'image', src: '/prototype-map/level-2.png', rect: [0, 0, json.size[0], json.size[1]] },
     areas,
