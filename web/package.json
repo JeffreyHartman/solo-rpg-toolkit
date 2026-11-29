@@ -8,7 +8,8 @@
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
     "screenshots": "vite build && playwright test e2e/screenshots.spec.ts",
-    "e2e": "vite build && playwright test"
+    "e2e": "vite build && playwright test",
+    "prototype:map": "python3 src/prototype/map/make_assets.py && vite"
   },
   "devDependencies": {
     "@playwright/test": "1.61.0",
