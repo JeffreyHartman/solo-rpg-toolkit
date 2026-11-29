@@ -2,7 +2,7 @@
 <script lang="ts">
   import type { Area, GameMap, Pt, Token } from './data'
   import { checkDrop, dropParty, partyToken, takeLink, useDoor, visibleArea, world, type DropCheck } from './engine.svelte'
-  import { bounds, centre, inArea, rectWalls, shapePath, visibility } from './geometry'
+  import { areaAt, bounds, centre, inArea, rectWalls, shapePath, visibility } from './geometry'
 
   let {
     map,
@@ -44,7 +44,17 @@
   )
 
   const fogColor = { A: '#dde2da', B: '#12385e', C: '#070605' }
-  const fogOpacity = (a: Area) => (a.id === here ? 1 : a.fog === 'explored' ? 0.78 : a.fog === 'known' ? 0.42 : 0)
+  const dimColor = { A: '#2b3138', B: '#04121f', C: '#000000' }
+  const DIM = { explored: 0.38, known: 0.62 }
+  let dimmed = $derived(areas.filter((a) => a.fog !== 'hidden' && a.id !== here))
+
+  // Snaps to the centre of the grid square under the pointer, unless that centre is in another area.
+  function snap(raw: Pt): Pt {
+    if (map.grid.type !== 'square') return raw
+    const g = map.grid.size
+    const c: Pt = [Math.floor(raw[0] / g) * g + g / 2, Math.floor(raw[1] / g) * g + g / 2]
+    return areaAt(map, c)?.id === areaAt(map, raw)?.id ? c : raw
+  }
 
   let visMs = 0
   $effect(() => {
@@ -81,7 +91,7 @@
   }
   function onpointermove(e: PointerEvent) {
     if (ghost) {
-      const p = toMap(e)
+      const p = snap(toMap(e))
       ghost = { p, check: checkDrop(map, p) }
       return
     }
@@ -117,12 +127,8 @@
     if (t.kind !== 'party' || map.id !== world.active) return
     e.stopPropagation()
     svg!.setPointerCapture(e.pointerId)
-    const p = toMap(e)
+    const p = snap(toMap(e))
     ghost = { p, check: checkDrop(map, p) }
-  }
-  function clickArea(a: Area) {
-    if (pan?.moved || a.id === here) return
-    dropParty(map, centre(a))
   }
   export function setView(v: { x: number; y: number; k: number }) {
     view = v
@@ -168,9 +174,19 @@
         <rect x="-50" y="-50" width={map.size[0] + 100} height={map.size[1] + 100} fill="white" />
         {#each areas as a (a.id)}
           {#if a.fog !== 'hidden' && a.mask}
-            <image href={a.mask.src} x={a.mask.rect[0]} y={a.mask.rect[1]} width={a.mask.rect[2]} height={a.mask.rect[3]} opacity={fogOpacity(a)} preserveAspectRatio="none" />
+            <image href={a.mask.src} x={a.mask.rect[0]} y={a.mask.rect[1]} width={a.mask.rect[2]} height={a.mask.rect[3]} preserveAspectRatio="none" />
           {/if}
         {/each}
+      </mask>
+      <filter id="to-white"><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0" /></filter>
+      <mask id="dim-{map.id}" maskUnits="userSpaceOnUse" x="0" y="0" width={map.size[0]} height={map.size[1]}>
+        <g filter="url(#to-white)">
+          {#each dimmed as a (a.id)}
+            {#if a.mask}
+              <image href={a.mask.src} x={a.mask.rect[0]} y={a.mask.rect[1]} width={a.mask.rect[2]} height={a.mask.rect[3]} opacity={a.fog === 'known' ? DIM.known : DIM.explored} preserveAspectRatio="none" />
+            {/if}
+          {/each}
+        </g>
       </mask>
     {/if}
     {#if visPoly}
@@ -186,6 +202,7 @@
     {#if map.background.kind === 'image'}
       {@const r = map.background.rect}
       <image href={map.background.src} x={r[0]} y={r[1]} width={r[2]} height={r[3]} preserveAspectRatio="none" />
+      <rect class="imgdim" width={map.size[0]} height={map.size[1]} fill={dimColor[variant]} mask="url(#dim-{map.id})" />
       <rect class="imgfog" x="-50" y="-50" width={map.size[0] + 100} height={map.size[1] + 100} fill={fogColor[variant]} mask="url(#fog-{map.id})" />
     {:else}
       {#if variant === 'A'}
@@ -193,11 +210,14 @@
       {/if}
       {#each explored as a (a.id)}<path class="wall" d={shapePath(a.shape)} />{/each}
       {#each explored as a (a.id)}
-        <path class="floor" class:here={a.id === here} d={shapePath(a.shape)} onclick={() => clickArea(a)} role="presentation" />
+        <path class="floor" class:here={a.id === here} d={shapePath(a.shape)} />
       {/each}
       {#each explored as a (a.id)}<path class="gridfill" d={shapePath(a.shape)} fill="url(#grid-{map.id})" />{/each}
       {#each known as a (a.id)}
-        <path class="known" d={shapePath(a.shape)} onclick={() => clickArea(a)} role="presentation" />
+        <path class="known" d={shapePath(a.shape)} />
+      {/each}
+      {#each explored.filter((a) => a.id !== here) as a (a.id)}
+        <path class="dim" d={shapePath(a.shape)} fill={dimColor[variant]} opacity={DIM.explored} />
       {/each}
       {#if variant === 'C' && here && party}
         <circle cx={party.x} cy={party.y} r="70" fill="url(#glow)" clip-path="url(#here-clip)" class="lantern" />
@@ -320,7 +340,7 @@
   .vA .floor { fill: #f1f2ec; }
   .vA .floor.here { fill: #fbfbf6; }
   .vA .gridline { stroke: #9aa6ae; stroke-width: 0.25; }
-  .vA .known { fill: none; stroke: #7d8790; stroke-width: 0.7; stroke-dasharray: 2 1.5; cursor: pointer; }
+  .vA .known { fill: none; stroke: #7d8790; stroke-width: 0.7; stroke-dasharray: 2 1.5; }
   .vA .label { font-size: 3.6px; font-style: italic; fill: #23262b; text-anchor: start; }
   .vA .label.faint { fill: #7d8790; }
 
@@ -329,7 +349,7 @@
   .vB .floor { fill: #1d4f80; }
   .vB .floor.here { fill: #2a6aa6; }
   .vB .gridline { stroke: #eaf2f833; stroke-width: 0.25; }
-  .vB .known { fill: none; stroke: #eaf2f8aa; stroke-width: 0.6; stroke-dasharray: 0.6 1.6; stroke-linecap: round; cursor: pointer; }
+  .vB .known { fill: none; stroke: #eaf2f8aa; stroke-width: 0.6; stroke-dasharray: 0.6 1.6; stroke-linecap: round; }
   .vB .key circle { fill: #12385e; stroke: #eaf2f8; stroke-width: 0.5; }
   .vB .key text { fill: #eaf2f8; font-size: 4.4px; font-family: ui-sans-serif, system-ui, sans-serif; font-weight: 600; }
   .vB .key.faint { opacity: 0.55; }
@@ -339,10 +359,10 @@
   .vC .floor { fill: #241d15; }
   .vC .floor.here { fill: #3d2f20; }
   .vC .gridline { stroke: #c9a25e14; stroke-width: 0.3; }
-  .vC .known { fill: #c9a25e0d; stroke: #c9a25e66; stroke-width: 0.5; cursor: pointer; }
+  .vC .known { fill: #c9a25e0d; stroke: #c9a25e66; stroke-width: 0.5; }
   .vC .lantern { mix-blend-mode: screen; pointer-events: none; }
 
-  .floor { cursor: pointer; }
+  .dim { pointer-events: none; }
   .gridfill { pointer-events: none; }
   .target.ok { fill: #7fae6b33; stroke: #7fae6b; stroke-width: 1; pointer-events: none; }
 
