@@ -10,14 +10,14 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 PX = 5
 W_FT, H_FT = 800, 600
 COLS, ROWS = 10, 5
 CELL_W, CELL_H = W_FT // COLS, H_FT // ROWS
 CORRIDOR = 10
-WALL_PX = 6
+WALL_PX = 10
 
 
 def snap(v: float) -> int:
@@ -64,14 +64,59 @@ def build_layout(rng: random.Random):
     return rooms, exits
 
 
-def rock_texture(rng: np.random.Generator, w: int, h: int) -> Image.Image:
-    base = rng.normal(70, 6, (h // 8, w // 8)).clip(0, 255).astype(np.uint8)
-    img = Image.fromarray(base, "L").resize((w, h), Image.BILINEAR).convert("RGB")
+def low_noise(rng: np.random.Generator, w: int, h: int, cell: int, amp: float) -> np.ndarray:
+    small = rng.normal(0, amp, (h // cell + 2, w // cell + 2)).astype(np.float32)
+    return np.array(Image.fromarray(small, "F").resize((w + 2 * cell, h + 2 * cell), Image.BICUBIC))[:h, :w]
+
+
+def paint(rng: np.random.Generator, rooms, floor: Image.Image, w: int, h: int) -> Image.Image:
+    """Draws a coloured cave-and-stone style so the image reads as art, not as the app's own render."""
+    soft = np.array(floor.filter(ImageFilter.GaussianBlur(5)), np.float32)
+    rough = (soft + low_noise(rng, w, h, 24, 55)) > 128
+    rough_img = Image.fromarray((rough * 255).astype(np.uint8))
+    wall = np.array(rough_img.filter(ImageFilter.GaussianBlur(3))) > 25
+
+    rock = np.stack([np.full((h, w), 52), np.full((h, w), 66), np.full((h, w), 58)], -1).astype(np.float32)
+    rock += low_noise(rng, w, h, 40, 10)[..., None]
+    sand = np.stack([np.full((h, w), 214), np.full((h, w), 190), np.full((h, w), 146)], -1).astype(np.float32)
+    sand += (low_noise(rng, w, h, 16, 12) + rng.normal(0, 6, (h, w)).astype(np.float32))[..., None]
+    arr = rock
+    arr[wall] = (58, 34, 20)
+    arr[rough] = sand[rough]
+    img = Image.fromarray(arr.clip(0, 255).astype(np.uint8))
     draw = ImageDraw.Draw(img)
-    for _ in range(9000):
-        x, y = rng.integers(0, w), rng.integers(0, h)
-        dx, dy = rng.integers(-14, 15), rng.integers(-14, 15)
-        draw.line([(x, y), (x + dx, y + dy)], fill=(48, 44, 40), width=2)
+
+    rr = random.Random(7)
+    for _ in range(14000):
+        x, y = int(rr.uniform(0, w)), int(rr.uniform(0, h))
+        if not wall[y, x]:
+            draw.point((x, y), fill=(34, 44, 38))
+    for i, room in enumerate(rooms):
+        x, y, rw, rh = (v * PX for v in room["rect"])
+        if i % 6 == 3:
+            cx, cy, a, b = x + rw * 0.55, y + rh * 0.6, rw * 0.3, rh * 0.25
+            draw.ellipse([cx - a, cy - b, cx + a, cy + b], fill=(54, 116, 158))
+            draw.ellipse([cx - a * 0.6, cy - b * 0.5, cx + a * 0.3, cy + b * 0.2], fill=(88, 150, 186))
+        if i % 5 == 1:
+            for _ in range(40):
+                mx, my = rr.uniform(x + 10, x + rw - 10), rr.uniform(y + 10, y + rh - 10)
+                r = rr.uniform(4, 14)
+                draw.ellipse([mx - r, my - r, mx + r, my + r], fill=(96, 128, 62))
+        if i % 7 == 2:
+            for _ in range(25):
+                mx, my = rr.uniform(x + 8, x + rw - 8), rr.uniform(y + 8, y + rh - 8)
+                r = rr.uniform(3, 9)
+                draw.ellipse([mx - r, my - r, mx + r, my + r], fill=(120, 108, 92), outline=(70, 56, 44))
+    font = ImageFont.load_default(size=40)
+    for room in rooms:
+        x, y, _, _ = room["rect"]
+        cx, cy = x * PX + 38, y * PX + 38
+        draw.ellipse([cx - 26, cy - 26, cx + 26, cy + 26], fill=(246, 236, 210), outline=(140, 30, 24), width=4)
+        draw.text((cx, cy), str(int(room["id"][1:]) + 1), fill=(140, 30, 24), font=font, anchor="mm")
+    sx, sy, sw, sh = rooms[0]["rect"]
+    for i in range(6):
+        yy = (sy + sh - 25) * PX + i * 18
+        draw.line([((sx + 8) * PX, yy), ((sx + 28) * PX, yy)], fill=(58, 34, 20), width=6)
     return img
 
 
@@ -84,35 +129,12 @@ def main(out: Path) -> None:
     w, h = W_FT * PX, H_FT * PX
 
     floor = Image.new("L", (w, h), 0)
-    walls = Image.new("L", (w, h), 0)
-    fd, wd = ImageDraw.Draw(floor), ImageDraw.Draw(walls)
+    fd = ImageDraw.Draw(floor)
     for room in rooms:
         for x, y, rw, rh in [room["rect"], *room["extra"]]:
             fd.rectangle([x * PX, y * PX, (x + rw) * PX - 1, (y + rh) * PX - 1], fill=255)
-            wd.rectangle([x * PX - WALL_PX, y * PX - WALL_PX, (x + rw) * PX - 1 + WALL_PX, (y + rh) * PX - 1 + WALL_PX], fill=255)
 
-    img = rock_texture(nrng, w, h)
-    stone = nrng.normal(205, 9, (h, w)).clip(0, 255).astype(np.uint8)
-    stone_rgb = np.stack([stone, (stone * 0.97).astype(np.uint8), (stone * 0.9).astype(np.uint8)], -1)
-    floor_np = np.array(floor) > 0
-    wall_np = np.array(walls) > 0
-    arr = np.array(img)
-    arr[wall_np] = (34, 30, 28)
-    arr[floor_np] = stone_rgb[floor_np]
-    grid = np.zeros((h, w), bool)
-    grid[:, :: 10 * PX] = True
-    grid[:: 10 * PX, :] = True
-    arr[grid & floor_np] = (arr[grid & floor_np] * 0.8).astype(np.uint8)
-    img = Image.fromarray(arr)
-    draw = ImageDraw.Draw(img)
-    font = ImageFont.load_default(size=44)
-    for room in rooms:
-        x, y, rw, rh = room["rect"]
-        draw.text((x * PX + 14, y * PX + 10), str(int(room["id"][1:]) + 1), fill=(120, 30, 24), font=font)
-    sx, sy, sw, sh = rooms[0]["rect"]
-    for i in range(6):
-        yy = (sy + sh - 25) * PX + i * 18
-        draw.line([((sx + 8) * PX, yy), ((sx + 28) * PX, yy)], fill=(40, 36, 34), width=5)
+    img = paint(nrng, rooms, floor, w, h)
     img.save(out / "level-2.png", optimize=True)
 
     areas = {}
