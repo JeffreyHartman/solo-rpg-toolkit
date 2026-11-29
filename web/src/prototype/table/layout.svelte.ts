@@ -14,6 +14,7 @@ export interface Panel {
   w: number
   h: number
   z: number
+  size: number
 }
 
 export const TITLES: Record<PanelId, [string, string]> = {
@@ -43,6 +44,7 @@ export const layout = $state({
   width: { left: 320, right: 420 },
   top: 10,
   dropHint: null as Side | null,
+  tabDrag: null as { id: PanelId; x: number; y: number; to: { side: Side; index: number } | null } | null,
 })
 
 export function apply(p: Preset) {
@@ -66,6 +68,7 @@ export function apply(p: Preset) {
       w: f?.w ?? 360,
       h: f?.h ?? 420,
       z: z++,
+      size: id === 'chat' ? 2.4 : 1,
     }
   }
   layout.panels = panels
@@ -78,9 +81,10 @@ function unlink(id: PanelId) {
   }
 }
 
-export function dockTo(id: PanelId, side: Side) {
+export function dockTo(id: PanelId, side: Side, index?: number) {
   unlink(id)
-  layout.order[side].push(id)
+  const o = layout.order[side]
+  o.splice(index ?? o.length, 0, id)
   layout.panels[id].dock = side
   layout.panels[id].collapsed = false
   layout.active[side] = id
@@ -103,7 +107,7 @@ export function front(id: PanelId) {
 
 export function toggle(id: PanelId) {
   const p = layout.panels[id]
-  if (p.dock !== 'float' && layout.mode[p.dock] !== 'stack') {
+  if (p.dock !== 'float' && layout.mode[p.dock] === 'rail') {
     layout.active[p.dock] = layout.active[p.dock] === id ? null : id
     return
   }
@@ -116,8 +120,8 @@ export function reveal(id: PanelId) {
     p.collapsed = false
     return front(id)
   }
-  if (layout.mode[p.dock] === 'stack') p.collapsed = false
-  else layout.active[p.dock] = id
+  if (layout.mode[p.dock] === 'rail') layout.active[p.dock] = id
+  else p.collapsed = false
 }
 
 export function move(id: PanelId, from: number, to: number) {

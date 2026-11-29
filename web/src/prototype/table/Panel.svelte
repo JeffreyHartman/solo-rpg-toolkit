@@ -3,7 +3,7 @@
   import type { Snippet } from 'svelte'
   import { dockTo, float, front, layout, toggle, type Panel } from './layout.svelte'
 
-  let { panel, children, tabbed = false }: { panel: Panel; children: Snippet; tabbed?: boolean } = $props()
+  let { panel, children, tabbed = false, closes = false }: { panel: Panel; children: Snippet; tabbed?: boolean; closes?: boolean } = $props()
 
   const EDGE = 70
   let drag: { dx: number; dy: number; sx: number; sy: number; live: boolean } | null = null
@@ -51,7 +51,9 @@
 <section
   class="panel p-{panel.id} {panel.dock === 'float' ? 'floating' : 'docked'}"
   class:collapsed={panel.collapsed && !tabbed}
-  style={panel.dock === 'float' ? `left:${panel.x}px;top:${panel.y}px;width:${panel.w}px;height:${panel.collapsed ? 'auto' : panel.h + 'px'};z-index:${panel.z}` : ''}
+  style={panel.dock === 'float'
+    ? `left:${panel.x}px;top:${panel.y}px;width:${panel.w}px;height:${panel.collapsed ? 'auto' : panel.h + 'px'};z-index:${panel.z}`
+    : panel.collapsed && !tabbed ? '' : `flex:${panel.size} 1 0`}
   aria-label={panel.title}
   onpointerdown={() => panel.dock === 'float' && front(panel.id)}
 >
@@ -62,7 +64,11 @@
       {#if panel.dock !== 'left'}<button title="Dock left" aria-label="Dock {panel.title} left" onclick={() => dockTo(panel.id, 'left')}>⇤</button>{/if}
       {#if panel.dock !== 'float'}<button title="Float" aria-label="Float {panel.title}" onclick={() => float(panel.id, innerWidth / 2 - panel.w / 2, 90)}>⧉</button>{/if}
       {#if panel.dock !== 'right'}<button title="Dock right" aria-label="Dock {panel.title} right" onclick={() => dockTo(panel.id, 'right')}>⇥</button>{/if}
-      <button title={panel.collapsed && !tabbed ? 'Expand' : 'Collapse'} aria-label="Collapse {panel.title}" onclick={() => toggle(panel.id)}>{panel.collapsed && !tabbed ? '▸' : '▾'}</button>
+      {#if closes}
+        <button title="Close (the tab stays)" aria-label="Close {panel.title}" onclick={() => toggle(panel.id)}>✕</button>
+      {:else}
+        <button title={panel.collapsed && !tabbed ? 'Expand' : 'Collapse'} aria-label="Collapse {panel.title}" onclick={() => toggle(panel.id)}>{panel.collapsed && !tabbed ? '▸' : '▾'}</button>
+      {/if}
     </span>
   </header>
   {#if !(panel.collapsed && !tabbed)}

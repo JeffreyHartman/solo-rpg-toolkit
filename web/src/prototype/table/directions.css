@@ -39,7 +39,13 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .panel { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--edge); }
 .panel.docked { flex: 1 1 0; }
 .panel.docked.collapsed { flex: 0 0 auto; }
-.panel.docked.p-chat { flex-grow: 2.4; }
+.split { flex: 0 0 8px; cursor: row-resize; position: relative; touch-action: none; }
+.split::after { content: ''; position: absolute; left: 50%; top: 50%; width: 36px; height: 3px; margin: -1.5px 0 0 -18px; border-radius: 2px; background: var(--edge); }
+.split:hover::after, .split:active::after { background: var(--accent); width: 56px; margin-left: -28px; }
+.split.still { cursor: default; }
+.split.still::after { display: none; }
+.tab-ghost.flip { transform: translateX(calc(-100% - 24px)); }
+.tab-ghost { white-space: nowrap; position: fixed; z-index: 2000; pointer-events: none; background: var(--panel-solid); color: var(--ink); border: 1px solid var(--accent); border-radius: var(--radius-s); padding: 3px 10px; font-size: 13px; box-shadow: var(--shadow); }
 .panel.floating { background: var(--panel-solid); position: absolute; box-shadow: var(--shadow); resize: both; overflow: hidden; min-width: 240px; min-height: 44px; border-radius: var(--radius); }
 .panel-head { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 10px; cursor: grab; user-select: none; touch-action: none; border-bottom: 1px solid var(--edge); }
 .panel.collapsed .panel-head { border-bottom: none; }
@@ -194,7 +200,7 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .dir-A .dock { top: 56px; bottom: 12px; }
 .dir-A .dock-left { left: 12px; }
 .dir-A .dock-right { right: 12px; }
-.dir-A .dock-panels { gap: 8px; }
+.dir-A .dock-panels { gap: 0; }
 .dir-A .panel.docked { border-radius: var(--radius); box-shadow: var(--shadow); }
 .dir-A .entry.referee .speaker { display: none; }
 .dir-A .entry.player { margin: 0 0 14px 1.4em; padding-left: 12px; border-left: 2px solid var(--accent); font-style: italic; }
@@ -204,11 +210,15 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .dir-A .entry.action { margin-left: 1.4em; }
 
 /* ---------- Direction B: notebook. Solid full-height pages at the edges, a script-style log, index tabs. ---------- */
-.dir-B .topbar { left: calc(50% + 47px); }
-.dir-B .dock-left .panel.docked { border-width: 0 1px 0 0; }
-.dir-B .dock .panel { background: var(--panel-solid); }
-.dir-B .panel-head { padding-top: 10px; padding-bottom: 8px; }
+.dir-B .topbar { left: 50%; }
+.dir-B .dock { top: 0; bottom: 0; }
+.dir-B .dock-panels { padding: 8px 0; background: var(--page); }
+.dir-B .dock .panel { background: var(--panel-solid); border: 1px solid var(--edge); }
+.dir-B .dock-left .panel { border-left-width: 2px; }
+.dir-B .dock-right .panel { border-right-width: 2px; }
+.dir-B .panel-head { padding-top: 9px; padding-bottom: 8px; background: color-mix(in srgb, var(--ink) 6%, var(--panel-solid)); }
 .dir-B .panel-head h2 { font: 600 17px var(--font-story); }
+.dir-B .split { flex-basis: 10px; }
 .dir-B .chat-scroll { padding: 14px 18px 18px; }
 .dir-B .entry.referee, .dir-B .entry.player { display: grid; grid-template-columns: 5.2em 1fr; gap: 12px; }
 .dir-B .entry .speaker { text-align: right; padding-top: 3px; }
@@ -216,12 +226,22 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .dir-B .entry.player .speaker { color: var(--accent); }
 .dir-B .entry.carded, .dir-B .entry.action, .dir-B .entry.ooc { margin-left: calc(5.2em + 12px); }
 .dir-B .card { border-left-width: 1px; border-top: 3px solid var(--tone); background: transparent; }
-.dir-B .mode-tabs .dock-tabs { display: flex; flex-direction: column; gap: 4px; padding-top: 70px; margin-right: -1px; z-index: 1; }
-.dir-B .dock-tab { writing-mode: vertical-rl; transform: rotate(180deg); padding: 14px 7px; background: var(--panel-solid); border: 1px solid var(--edge); border-radius: 0 var(--radius) var(--radius) 0; color: var(--dim); }
+.dir-B .mode-tabs .dock-tabs { display: flex; flex-direction: column; gap: 4px; padding: 70px 0 40px; z-index: 1; min-height: 100%; }
+.dir-B .dock-left .dock-tabs { margin-right: -2px; }
+.dir-B .dock-right .dock-tabs { margin-left: -2px; }
+/* The tab is rotated 180deg, so its CSS left and right sides are swapped on screen. */
+.dir-B .dock-tab { position: relative; writing-mode: vertical-rl; transform: rotate(180deg); padding: 14px 7px; background: var(--page); border: 1px solid var(--edge); color: var(--dim); cursor: grab; touch-action: none; user-select: none; }
+.dir-B .dock-right .dock-tab { border-radius: var(--radius) 0 0 var(--radius); border-right: none; }
+.dir-B .dock-left .dock-tab { border-radius: 0 var(--radius) var(--radius) 0; border-left: none; }
 .dir-B .dock-tab .tab-icon { display: none; }
-.dir-B .dock-tab.on { color: var(--ink); border-left-color: var(--panel-solid); font-weight: 600; }
-.dir-B .dock-right .panel.docked { border-width: 0 0 0 1px; }
-.dir-B .mode-tabs .panel-head .panel-tools button[aria-label^='Collapse'] { display: none; }
+.dir-B .dock-tab.on { color: var(--ink); background: var(--panel-solid); font-weight: 600; box-shadow: inset 0 0 0 0 transparent; }
+.dir-B .dock-right .dock-tab.on { border-left: 3px solid var(--accent); }
+.dir-B .dock-left .dock-tab.on { border-right: 3px solid var(--accent); }
+.dir-B .dock-tab.dragging { opacity: 0.4; }
+.dir-B .dock-tab.drop-before { box-shadow: 0 0 0 0 transparent; }
+.dir-B .dock-tab.drop-before::before { content: ''; position: absolute; left: -2px; right: -2px; bottom: -6px; height: 4px; background: var(--accent); border-radius: 2px; }
+.dir-B .dock-tabs.drop-end::after { content: ''; height: 4px; margin: 0 2px; background: var(--accent); border-radius: 2px; }
+.dir-B .dock.empty { width: auto; }
 
 /* ---------- Direction C: rail. An icon rail with one drawer at a time, the chat floats as a HUD with bubbles. ---------- */
 .dir-C .topbar { top: 12px; left: 16px; transform: none; border-radius: 999px; }

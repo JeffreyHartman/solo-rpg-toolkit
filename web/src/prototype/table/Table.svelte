@@ -35,10 +35,11 @@
       }
     if (d === 'B')
       return {
-        mode: { left: 'stack', right: 'tabs' },
+        mode: { left: 'tabs', right: 'tabs' },
         width: { left: 470, right: 390 },
-        left: ['chat'],
-        right: ['sheet', 'inventory', 'rules', 'maps', 'shop'],
+        left: ['chat', 'maps'],
+        right: ['sheet', 'inventory', 'rules', 'shop'],
+        collapsed: ['maps', 'inventory', 'shop'],
         float: [],
       }
     return {
@@ -170,6 +171,11 @@
       <Panel panel={p}>{@render body(p.id)}</Panel>
     {/each}
 
+    {#if layout.tabDrag}
+      <div class="tab-ghost" style="left:{layout.tabDrag.x + 12}px;top:{layout.tabDrag.y + 8}px" class:flip={layout.tabDrag.x > innerWidth / 2}>
+        {layout.panels[layout.tabDrag.id].title}: {layout.tabDrag.to ? `dock ${layout.tabDrag.to.side}` : 'float'}
+      </div>
+    {/if}
     {#if toastMsg}<div class="toast" role="status">{toastMsg}</div>{/if}
   {/if}
 </div>
