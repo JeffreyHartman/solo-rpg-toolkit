@@ -68,7 +68,7 @@ class Engine:
         if events:
             record_history(self._paths, self._state["session"], [{"type": "events", "events": events}])
         write_state_note(self._paths, self._state)
-        write_character_notes(self._paths, self._state)
+        write_character_notes(self._paths, self._state, self._registry.member_fields)
         return events
 
     def _run(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
