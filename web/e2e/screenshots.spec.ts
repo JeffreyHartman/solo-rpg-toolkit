@@ -9,6 +9,7 @@ const BRANNOC = {
   description: 'A scarred gate guard who left his post to find the lost bell.',
   abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
+  items: [{ name: 'Torch', quantity: 6 }, { name: 'Rope, 50 ft', quantity: 1 }, { name: 'Iron rations', quantity: 7 }],
 }
 
 const withBrannoc = (state: Record<string, any>) => {

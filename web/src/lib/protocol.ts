@@ -54,7 +54,7 @@ export interface Member {
   [key: string]: unknown
 }
 
-export type FieldType = 'string' | 'text' | 'integer' | 'boolean' | 'choice' | 'group' | 'track'
+export type FieldType = 'string' | 'text' | 'integer' | 'boolean' | 'choice' | 'group' | 'track' | 'list'
 export type EditKind = 'free' | 'correction' | 'derived'
 
 /** Mirrors src/solo_roll/harness/fields.py `FieldSpec.as_json`. */
@@ -70,6 +70,10 @@ export interface FieldSpec {
   parts?: { key: string; label: string }[]
   min?: number
   max_derived?: boolean
+  /** A list's sub-field that names a row; two rows cannot share it. */
+  row_key?: string
+  /** A list's sub-fields, in column order, each with the edit kind of the list. */
+  fields?: FieldSpec[]
 }
 
 /** A track's value in the state. Its spec gives the minimum. */

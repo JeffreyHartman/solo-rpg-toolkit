@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .fields import FieldSpec
+from .fields import FieldSpec, row_text
 from .mapstate import area, party_area
 from .playerview import visible_outcomes
 from .registry import Event
@@ -199,6 +199,8 @@ def _field_text(spec: FieldSpec, value: Any) -> str:
         return ", ".join(f"{dict(spec.parts).get(k, k)} {value[k]}" for k in order)
     if spec.type == "boolean":
         return "yes" if value else "no"
+    if spec.type == "list" and isinstance(value, list):
+        return "; ".join(row_text(spec, row) for row in value) or "none"
     return _plain(value)
 
 

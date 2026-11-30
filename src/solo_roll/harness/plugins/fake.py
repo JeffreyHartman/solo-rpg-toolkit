@@ -13,6 +13,14 @@ __all__ = ["FakeRuleset"]
 MEMBER_FIELDS = {
     "name": {"type": "string", "label": "Name", "edit": "free"},
     "grit": {"type": "track", "label": "Grit", "edit": "correction", "card": True, "min": 0},
+    "pack": {
+        "type": "list", "label": "Pack", "edit": "correction", "row_key": "name",
+        "fields": {
+            "name": {"type": "string", "label": "Item"},
+            "count": {"type": "integer", "label": "Count"},
+            "wear": {"type": "track", "label": "Wear", "min": 0},
+        },
+    },
 }
 
 PUSH_OUTCOMES = [
@@ -50,7 +58,7 @@ def _make_character(state: dict[str, Any], command: dict[str, Any], ctx: Command
         raise IllegalActionError("a character needs a name")
     if any(m["name"] == name for m in members):
         raise IllegalActionError(f"the party already has a character named '{name}'")
-    members.append({"name": name, "grit": {"value": 3, "max": 3}})
+    members.append({"name": name, "grit": {"value": 3, "max": 3}, "pack": []})
     return [{"type": "character_created", "member": name, "text": f"{name} joins the party."}]
 
 
