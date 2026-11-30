@@ -29,7 +29,7 @@ def test_the_player_adds_a_row_and_gets_a_player_edit_card(tmp_path):
     assert card["source"] == "Player edit"
     assert "reason" not in card
     assert (card["op"], card["row"], card["old"]) == ("add", "Lantern", None)
-    assert card["result"] == "Wren: Pack + Lantern (Count 2, Wear 0/0)"
+    assert card["text"] == "Player edit. Wren: Pack + Lantern (Count 2, Wear 0/0)"
 
 
 def test_the_player_removes_a_row_and_gets_a_player_edit_card(tmp_path):
@@ -39,7 +39,7 @@ def test_the_player_removes_a_row_and_gets_a_player_edit_card(tmp_path):
 
     assert pack(engine) == []
     assert (card["old"], card["new"]) == (ROPE, None)
-    assert card["result"] == "Wren: Pack − Rope (Count 1, Wear 0/3)"
+    assert card["text"] == "Player edit. Wren: Pack − Rope (Count 1, Wear 0/3)"
 
 
 def test_the_player_changes_a_cell_and_gets_a_player_edit_card(tmp_path):
@@ -49,7 +49,7 @@ def test_the_player_changes_a_cell_and_gets_a_player_edit_card(tmp_path):
 
     assert pack(engine)[0]["count"] == 4
     assert (card["row"], card["cell"], card["old"], card["new"]) == ("Rope", "count", 1, 4)
-    assert card["result"] == "Wren: Pack Rope Count 1 → 4"
+    assert card["text"] == "Player edit. Wren: Pack Rope Count 1 → 4"
 
 
 def test_the_player_changes_the_value_of_a_track_cell(tmp_path):
@@ -59,7 +59,7 @@ def test_the_player_changes_the_value_of_a_track_cell(tmp_path):
                          "part": "value", "value": 2})
 
     assert pack(engine)[0]["wear"] == {"value": 2, "max": 3}
-    assert card["result"] == "Wren: Pack Rope Wear 0/3 → 2/3"
+    assert card["text"] == "Player edit. Wren: Pack Rope Wear 0/3 → 2/3"
 
 
 @pytest.mark.parametrize(

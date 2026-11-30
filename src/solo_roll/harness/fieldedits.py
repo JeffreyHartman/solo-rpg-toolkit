@@ -60,11 +60,15 @@ def set_field(state: dict[str, Any], command: dict[str, Any], specs: Sequence[Fi
             new = _new_name(state, who, new)
         subject[spec.key] = new
     data = {"who": who, "field": spec.key, "part": part, "old": old, "new": new}
+    return _edit_events(spec, data, f"{label} {_shown(old)} → {_shown(new)}", f"{label} is now {_shown(new)}")
+
+
+def _edit_events(spec: FieldSpec, data: dict[str, Any], change: str, free_text: str) -> list[Event]:
+    who = data["who"]
     if spec.edit == "free":
-        return [{"type": FIELD_EDITED, **data, "text": f"{who}: {label} is now {_shown(new)}"}]
-    change = f"{who}: {label} {_shown(old)} → {_shown(new)}"
+        return [{"type": FIELD_EDITED, **data, "text": f"{who}: {free_text}"}]
     return [{"type": "mechanics", "procedure": "set_field", "outcome": "edit", "dice": "", "rolls": [], "total": None,
-             "source": PLAYER_EDIT, **data, "text": f"{PLAYER_EDIT}. {change}"}]
+             "source": PLAYER_EDIT, **data, "text": f"{PLAYER_EDIT}. {who}: {change}"}]
 
 
 def renames(events: Sequence[Event]) -> list[tuple[str, str]]:
@@ -109,11 +113,7 @@ def _list_edit(who: str, subject: dict[str, Any], spec: FieldSpec, command: dict
         raise IllegalActionError(f"a list edit adds a row, removes a row, or changes a cell, not {op!r}")
     row_key = command.get("row") if op != "add" else new[spec.row_key]
     data = {"who": who, "field": spec.key, "op": op, "row": row_key, "cell": cell, "part": part, "old": old, "new": new}
-    if spec.edit == "free":
-        return [{"type": FIELD_EDITED, **data, "text": f"{who}: {change}"}]
-    result = f"{who}: {change}"
-    return [{"type": "mechanics", "procedure": "set_field", "dice": "", "rolls": [], "total": None,
-             "result": result, "source": PLAYER_EDIT, **data, "text": f"{PLAYER_EDIT}. {result}"}]
+    return _edit_events(spec, data, change, change)
 
 
 def _row(spec: FieldSpec, rows: list[dict[str, Any]], key: Any) -> dict[str, Any]:
