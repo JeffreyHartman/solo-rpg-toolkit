@@ -11,6 +11,7 @@ from typing import Any
 from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, load_state, write_json
 from .edits import EDIT_OUTCOMES, LIGHT_REQUESTED, edit
+from .gear import GEAR_FOUND, PARTY, apply_gear_found, party_field_specs, start_party_gear
 from .fieldedits import SET_FIELD_OUTCOMES, renames, set_field
 from .errors import (
     ActorError,
@@ -93,6 +94,8 @@ class Engine:
         for key, factory in registry.state_defaults.items():
             if key not in state:
                 state[key] = factory(state)
+        start_party_gear(state, registry.coins)
+        self._party_fields = party_field_specs(registry.coins, registry.party_fields)
         state.setdefault("proposals", empty_proposals())
         state.setdefault("judgments", empty_judgments())
         # A campaign saved before the cursor existed counts its whole chat history as seen.
@@ -159,14 +162,14 @@ class Engine:
         if kind == "token":
             return token(working, command)
         if kind in ("edit", "set_field"):
-            if actor == PLAYER and command.get("who") not in {m["name"] for m in working["party"]["members"]}:
+            if actor == PLAYER and command.get("who") not in {PARTY, *(m["name"] for m in working["party"]["members"])}:
                 raise ActorError(f"the player can edit only a party member, not '{command.get('who')}'")
         if kind == "edit":
             if command.get("change") == "light" and not self._registry.triggers.get(LIGHT_REQUESTED):
                 raise IllegalActionError("no plugin in this campaign keeps track of light")
             return edit(working, command, self._context)
         if kind == "set_field":
-            return set_field(working, command, self._registry.member_fields)
+            return set_field(working, command, self._registry.member_fields, self._party_fields)
         handler = self._registry.commands.get(command.get("type", ""))
         if handler is None:
             raise UnknownCommandError(f"no plugin handles command '{command.get('type')}'")
@@ -405,7 +408,7 @@ class Engine:
         registry = self._registry
         return {
             "member": [f.as_json() for f in registry.member_fields],
-            "party": [f.as_json() for f in registry.party_fields],
+            "party": [f.as_json() for f in self._party_fields],
             "campaign": [f.as_json() for f in registry.campaign_fields],
         }
 
@@ -491,6 +494,8 @@ class Engine:
         out: list[Event] = []
         for event in events:
             out.append(event)
+            if event["type"] == GEAR_FOUND:
+                apply_gear_found(working, event)
             for trigger in self._registry.triggers.get(event["type"], []):
                 out.extend(self._with_triggers(trigger(working, event, self._context), working, depth + 1))
         return out

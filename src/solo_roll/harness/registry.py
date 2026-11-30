@@ -216,6 +216,8 @@ class Registry:
     member_fields: list[FieldSpec] = field(default_factory=list)
     party_fields: list[FieldSpec] = field(default_factory=list)
     campaign_fields: list[FieldSpec] = field(default_factory=list)
+    coins: tuple[tuple[str, str], ...] = ()
+    """The ruleset's coins as `(key, label)` pairs, in order: the parts of `state["party"]["coins"]`."""
     creation_procedure: str | None = None
     map_facts: dict[str, MapFact] = field(default_factory=dict)
     door_procedures: dict[str, dict[str, DoorProcedure]] = field(default_factory=dict)
@@ -362,6 +364,15 @@ class Registry:
         if self.party_fields:
             raise PluginError("party fields are already registered")
         self.party_fields = parse_fields(specs)
+
+    def set_coins(self, plugin: Plugin, coins: Mapping[str, str]) -> None:
+        """Name the party coins, `key -> label` in display order, for example `{"gp": "Gold"}`. Only the ruleset calls it, once."""
+        _require_ruleset(plugin, "the party coins", verb="names")
+        if self.coins:
+            raise PluginError("the party coins are already named")
+        if not coins:
+            raise PluginError("the party coins need at least one coin")
+        self.coins = tuple((str(k), str(v)) for k, v in coins.items())
 
     def add_campaign_fields(self, plugin: Plugin, specs: Mapping[str, Mapping[str, Any]]) -> None:
         """Describe fields that `plugin` keeps under `state[plugin.name]`. Any plugin can call it."""

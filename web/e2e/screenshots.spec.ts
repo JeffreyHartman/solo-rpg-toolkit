@@ -230,6 +230,21 @@ test('character sheet', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/sheet.png` })
 })
 
+test('party sheet', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      state.party.coins = { cp: 30, sp: 12, ep: 0, gp: 85, pp: 0 }
+      state.party.gear = [{ name: 'Agate', quantity: 3 }, { name: 'Silver chalice', quantity: 1 }, { name: 'Scroll', quantity: 1 }]
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByTestId('party-card').click()
+  await page.getByRole('dialog', { name: 'Party' }).waitFor()
+  await page.screenshot({ path: `${shots}/party-sheet.png` })
+})
+
 // The party in the long hall: an open north door, a closed east door, and the iron door that the party found locked.
 const withDoors = (state: Record<string, any>) => {
   withBrannoc(state)
