@@ -126,6 +126,7 @@ def test_a_trapped_and_locked_door_gets_a_hidden_trap(tmp_path):
     door = between(the_map, "area-1", "area-2")["door"]
     assert door["state"] == "locked"
     assert door["trap"]["state"] == "hidden"
+    assert door["trap"]["resets"] is False
 
 
 def test_an_obstacle_that_is_no_door_leaves_an_open_way(tmp_path):

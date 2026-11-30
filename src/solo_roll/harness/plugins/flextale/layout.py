@@ -178,7 +178,7 @@ def _door(data_dir: Path, letter: str, request: MakeRequest) -> dict[str, Any] |
             return None
         door: dict[str, Any] = {"state": "locked"}
         if "trap" in low:
-            door["trap"] = {"state": "hidden", "text": result}
+            door["trap"] = {"state": "hidden", "text": result, "resets": False}
         return door
     raise FlextaleDataError(f"table obstacle-{letter} kept asking for a reroll")
 
