@@ -2,19 +2,27 @@
 from collections.abc import Sequence
 from typing import Any
 
+from .doors import DoorRules, shown_state
 from .errors import CombatMoveError, MoveBlockedError, NoConnectionError
-from .mapstate import active_map_id, area, exits, explore_area, fog, has_map, move_party, party_area
+from .mapstate import active_map_id, area, exits, explore_area, fog, has_map, move_party, party_area, tokens_in
 from .registry import Action, Event, MoveBlock, wake
 
 __all__ = ["move_actions", "moved_event", "step"]
 
+NO_DOOR_RULES = DoorRules()
+"""The door rules of a ruleset with no door procedure, and no dice."""
 
-def step(state: dict[str, Any], to: Any, blocks: Sequence[MoveBlock] = ()) -> list[Event]:
+
+def step(
+    state: dict[str, Any], to: Any, blocks: Sequence[MoveBlock] = (), doors: DoorRules = NO_DOOR_RULES
+) -> list[Event]:
     """Move the party token along the connection from its area to `to`, and return the events of the step.
 
     It refuses the step during combat, with no active map, with no connection, and when one of `blocks`
-    gives a reason. A step into an area that is not explored explores it and emits `area_revealed` and a
-    wake before `moved`.
+    gives a reason. A door on the connection goes first (`DoorRules.cross`); when it holds, the party
+    stays and only the door events return. A step into an area that is not explored explores it and
+    emits `area_revealed`. A step into an area that is not explored or that holds a monster or NPC token
+    emits one wake before `moved`.
     """
     if state.get("combat"):
         raise CombatMoveError("the party cannot move during combat")
@@ -29,12 +37,20 @@ def step(state: dict[str, Any], to: Any, blocks: Sequence[MoveBlock] = ()) -> li
         reason = block(state, dict(moved))
         if reason:
             raise MoveBlockedError(reason)
+    passed, events = doors.cross(state, connection, dict(moved))
+    if not passed:
+        return events
     move_party(state, to)
     destination = area(state, to)
-    events: list[Event] = []
+    reasons = []
     if explore_area(state, to):
         events.append({"type": "area_revealed", "area": to, "text": f"New area: {destination['name']}."})
-        events.append(wake(f"the party enters {destination['name']}, an area it has not explored"))
+        reasons.append("an area it has not explored")
+    present = [t.get("label") or t["ref"] for t in tokens_in(state, to)]
+    if present:
+        reasons.append(f"where it meets {', '.join(present)}")
+    if reasons:
+        events.append(wake(f"the party enters {destination['name']}, {', '.join(reasons)}"))
     events.append(moved)
     return events
 
@@ -51,15 +67,24 @@ def moved_event(state: dict[str, Any], here: str, to: str, connection: str) -> E
     }
 
 
-def move_actions(state: dict[str, Any]) -> list[Action]:
-    """One available action for each connection out of the party area, also one into a hidden area."""
+def move_actions(state: dict[str, Any], doors: DoorRules = NO_DOOR_RULES) -> list[Action]:
+    """One available action for each connection out of the party area, also one into a hidden area, and the door actions.
+
+    A door that the party knows is locked offers no move. Each action of a door names its connection in `door`.
+    """
     if not has_map(state):
         return []
     actions = []
     for connection, far in exits(state, party_area(state)):
-        if fog(state, far) == "hidden":
-            label = f"Take the {connection.get('label', 'unexplored exit')}"
-        else:
-            label = f"Go to {area(state, far)['name']}"
-        actions.append({"id": f"move:{far}", "label": label, "command": {"type": "move", "to": far}})
+        shown = shown_state(connection.get("door"))
+        on_door = {"door": connection["id"]} if shown else {}
+        if shown != "locked":
+            if shown == "closed":
+                label = f"Open the {connection.get('label') or 'door'}"
+            elif fog(state, far) == "hidden":
+                label = f"Take the {connection.get('label', 'unexplored exit')}"
+            else:
+                label = f"Go to {area(state, far)['name']}"
+            actions.append({"id": f"move:{far}", "label": label, **on_door, "command": {"type": "move", "to": far}})
+        actions.extend(doors.actions(connection, {"type": "door", "connection": connection["id"]}))
     return actions

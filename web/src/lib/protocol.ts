@@ -1,4 +1,5 @@
 // Mirrors the messages in src/solo_roll/harness/server.py.
+import type { Layout } from './layout.svelte'
 
 export type Fog = 'hidden' | 'known' | 'explored'
 export type Point = [number, number]
@@ -21,7 +22,12 @@ export interface Connection {
   /** Where the connection crosses the walls, set by the player view when both areas have shapes.
    * `a` is on the side of area a and `b` on the side of area b; touching areas share one wall. */
   gap?: { a: Point; b: Point; touching: boolean }
+  /** The door as the player sees it: a locked door shows as closed until the party tries it. No door is an open gap. */
+  door?: { state: DoorState }
 }
+
+export type DoorState = 'open' | 'closed' | 'locked'
+
 
 export interface Token {
   id: string
@@ -53,7 +59,7 @@ export interface Member {
   [key: string]: unknown
 }
 
-export type FieldType = 'string' | 'text' | 'integer' | 'boolean' | 'choice' | 'group' | 'track'
+export type FieldType = 'string' | 'text' | 'integer' | 'boolean' | 'choice' | 'group' | 'track' | 'list'
 export type EditKind = 'free' | 'correction' | 'derived'
 
 /** Mirrors src/solo_roll/harness/fields.py `FieldSpec.as_json`. */
@@ -69,6 +75,18 @@ export interface FieldSpec {
   parts?: { key: string; label: string }[]
   min?: number
   max_derived?: boolean
+  /** A list's sub-field that names a row; two rows cannot share it. */
+  row_key?: string
+  /** A list's sub-fields, in column order, each with the edit kind of the list. */
+  fields?: FieldSpec[]
+  roll?: FieldRoll
+}
+
+/** A field's roll button: the procedure, the input that gets the member's name, and on a group the input that gets the part key. */
+export interface FieldRoll {
+  procedure: string
+  member?: string
+  part?: string
 }
 
 /** A track's value in the state. Its spec gives the minimum. */
@@ -84,13 +102,23 @@ export interface FieldSpecs {
   campaign: FieldSpec[]
 }
 
-/** One input of the creation form. Mirrors `Engine.creation_form`. */
+/** One input of a procedure form. Mirrors `_input_rows` in engine.py. */
 export interface CreationInput {
   name: string
   type: 'string' | 'text' | 'integer'
   label: string
   required: boolean
   choices?: (string | number)[]
+  default?: string | number
+}
+
+/** A procedure that the player can start, with its inputs in order. Mirrors `Engine.procedure_menu`. */
+export interface MenuProcedure {
+  name: string
+  label: string
+  /** True when it rolls against a target number; plugin data may give it, or the player types it. */
+  target: boolean
+  inputs: CreationInput[]
 }
 
 /** The ruleset's creation procedure and its inputs in order. Mirrors `Engine.creation_form`. */
@@ -307,6 +335,8 @@ export interface Action {
   id: string
   label: string
   command: Command
+  /** The id of the connection whose door this action uses: a step through it, or a door action. */
+  door?: string
   // FlexTale explore actions: where to draw the open exit marker.
   marker?: { area: string; side: 'n' | 'e' | 's' | 'w' }
 }
@@ -335,6 +365,13 @@ export type RefereeEvent =
   | { type: 'notice'; text: string }
   | { type: 'done'; error?: string }
 
+/** The table preferences of a campaign, as the server saves them. A value never saved is null, or `{}` for the options. */
+export interface Preferences {
+  layout: Layout | null
+  map_options: Record<string, boolean>
+  theme: string | null
+}
+
 export type ServerMessage =
   | {
       type: 'snapshot'
@@ -343,9 +380,11 @@ export type ServerMessage =
       settings: CampaignSettings
       fields: FieldSpecs
       creation: CreationForm | null
+      procedures: MenuProcedure[]
       context: ContextReading | null
       campaign: CampaignScreen
       referee_turn: boolean
+      preferences: Preferences
     }
   | { type: 'history'; entries: HistoryEntry[] }
   | { type: 'events'; events: EngineEvent[]; state: EngineState; actions: Action[] }
@@ -368,6 +407,7 @@ export type ClientMessage =
   | { type: 'answer'; id: string; answer: ProposalAnswer; inputs?: Record<string, string | number> }
   | { type: 'answer_judgment'; id: string; answer: string }
   | { type: 'set_setting'; section: string; key: string; value: unknown }
+  | { type: 'set_preferences'; layout?: Layout; map_options?: Record<string, boolean>; theme?: string }
   | { type: 'resume_session' }
   | { type: 'start_session' }
   | { type: 'start_without_recap' }

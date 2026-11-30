@@ -1,10 +1,10 @@
-"""The OSE ruleset plugin: the dungeon turn, the turn cost of a step, ability checks and saving throws."""
+"""The OSE ruleset plugin: the dungeon turn, the turn cost of a step, ability checks, saving throws and stuck doors."""
 from pathlib import Path
 from typing import Any
 
 from ...edits import LIGHT_REQUESTED
 from ...registry import Registry
-from . import checks, combat, dungeon_turn
+from . import checks, combat, doors, dungeon_turn
 from .rule_index import RULES
 from .character import CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, MEMBER_FIELDS, create_character
 
@@ -14,6 +14,7 @@ REFEREE_GUIDE = """## Ruleset: Old-School Essentials (OSE)
 
 - Play in the spirit of OSE: a dangerous dungeon, scarce light, and choices with consequences.
 - Move the party between areas only with the `move` engine tool, by area id.
+- A step through a closed door rolls to force it on its own, so do not propose a roll for a stuck door. A door the party knows is locked needs your ruling.
 - In combat, propose the owner's `attack` and `special_action` for the character the player describes. The engine rolls initiative and attacks and applies all damage. A plugin such as the FlexTale Simple AI runs the monsters; with none, the monsters in `combat.waiting` wait for you to pick each action with `monster_action`. Read `combat` in the state and narrate its events; never invent damage or hit points.
 - A torch or lantern the party lights goes into the light with `edit` and change `light`: a torch burns 6 turns, a lantern 24.
 - When the party is empty, help the player pick a class, a name and a short description. Then call `create_character`; the engine rolls the 3d6 abilities in order.
@@ -59,5 +60,6 @@ class OsePlugin:
         registry.add_trigger("moved", dungeon_turn.move_trigger)
         registry.add_trigger(LIGHT_REQUESTED, dungeon_turn.light_trigger)
         checks.register(registry)
+        doors.register(registry, self)
         combat.register(registry, self._data_dir)
 

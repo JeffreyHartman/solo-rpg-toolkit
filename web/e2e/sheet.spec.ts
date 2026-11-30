@@ -1,11 +1,12 @@
 import { enterTable, expect, test } from './fixtures.ts'
 
-const WREN = { name: 'Wren', grit: { value: 3, max: 5 } }
+const WREN = { name: 'Wren', grit: { value: 3, max: 5 }, pack: [{ name: 'Rope', count: 1, wear: { value: 0, max: 3 } }] }
 const BRANNOC = {
   name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
   abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
   description: 'A scarred gate guard.',
+  items: [{ name: 'Torch', quantity: 6 }],
 }
 
 test('the fake test ruleset shows its card and its character sheet with its track', async ({ page, launch }) => {
@@ -43,6 +44,9 @@ test('the OSE card shows the card fields and the sheet shows every field', async
   await expect(sheet.locator('[data-field="saves"]')).toContainText('Paralysis')
   await expect(sheet.locator('[data-field="hit_die"]')).toContainText('d8')
   await expect(sheet.getByLabel('Description')).toHaveValue('A scarred gate guard.')
+  const items = sheet.locator('section[data-field="items"]')
+  await expect(items.getByRole('heading', { name: 'Items' })).toBeVisible()
+  await expect(items.getByLabel('Torch Quantity')).toHaveValue('6')
   await sheet.getByRole('button', { name: 'Close the character sheet' }).click()
   await expect(sheet).toHaveCount(0)
 })
@@ -86,4 +90,28 @@ test('a free edit saves with no card, and a derived field is read-only', async (
   await expect(renamed.getByLabel('Description')).toHaveValue('A scarred gate guard, now a thief-taker.')
   await expect(page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc Vell/ })).toBeVisible()
   await expect(page.locator('.card', { hasText: 'Player edit' })).toHaveCount(0)
+})
+
+test('the player adds, changes, and removes a row of the fake ruleset list, each with a Player edit card', async ({ page, launch }) => {
+  const harness = await launch({ ruleset: 'fake', editState: (state) => (state.party.members = [WREN]) })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Wren/ }).click()
+  const pack = page.getByRole('dialog', { name: 'Wren' }).locator('section[data-field="pack"]')
+  await expect(pack.getByRole('row', { name: /Rope/ })).toBeVisible()
+
+  await pack.getByLabel('New Pack Item').fill('Lantern')
+  await pack.getByLabel('New Pack Count').fill('2')
+  await pack.getByRole('button', { name: 'Add to Pack' }).click()
+  await expect(pack.getByLabel('Lantern Count')).toHaveValue('2')
+  await expect(page.locator('.card', { hasText: 'Wren: Pack + Lantern (Count 2, Wear 0/0)' })).toBeVisible()
+  await expect(pack.getByLabel('New Pack Item')).toHaveValue('')
+
+  await pack.getByLabel('Rope Count').fill('4')
+  await pack.getByLabel('Rope Count').press('Enter')
+  await expect(page.locator('.card', { hasText: 'Wren: Pack Rope Count 1 → 4' })).toBeVisible()
+
+  await pack.getByRole('button', { name: 'Remove Rope' }).click()
+  await expect(pack.getByRole('row', { name: /Rope/ })).toHaveCount(0)
+  await expect(page.locator('.card', { hasText: 'Wren: Pack − Rope (Count 4, Wear 0/3)' })).toBeVisible()
 })

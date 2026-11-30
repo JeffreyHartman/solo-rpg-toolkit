@@ -14,6 +14,7 @@
     <label><input type="checkbox" bind:checked={mapOptions.names} /> Area names</label>
     <label><input type="checkbox" bind:checked={mapOptions.key} /> Numbered key</label>
     <label><input type="checkbox" bind:checked={mapOptions.hover} /> Name on hover</label>
+    <label><input type="checkbox" bind:checked={mapOptions.doorIcons} /> Door icons</label>
   </div>
   {#if mapOptions.key}
     <ol class="map-key">

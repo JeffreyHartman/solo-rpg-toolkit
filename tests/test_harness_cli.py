@@ -67,6 +67,18 @@ def test_the_demo_map_has_a_polygon_terrain_tags_a_ground_and_features(tmp_path)
     assert len({f["kind"] for a in areas for f in a.get("features", []) if "kind" in f}) >= 2
 
 
+def test_the_demo_map_has_one_door_of_each_state_and_an_open_gap(tmp_path):
+    from solo_roll.harness.campaign import CampaignPaths, load_json
+    from solo_roll.harness.mapstate import active_map
+
+    main(["demo", str(tmp_path / "demo")])
+
+    connections = active_map(load_json(CampaignPaths(tmp_path / "demo").state))["connections"]
+    doors = sorted(c["door"]["state"] for c in connections if "door" in c)
+    assert doors == ["closed", "locked", "open"]
+    assert any("door" not in c for c in connections)
+
+
 def test_the_demo_campaign_turns_on_both_ose_optional_rules(tmp_path):
     main(["demo", str(tmp_path / "demo")])
 
@@ -257,4 +269,4 @@ def test_the_demo_takes_another_ruleset_by_name(tmp_path):
     assert main(["demo", str(tmp_path / "demo"), "--ruleset", "fake"]) == 0
 
     engine = open_engine(tmp_path / "demo")
-    assert [f["key"] for f in engine.field_specs()["member"]] == ["name", "grit"]
+    assert [f["key"] for f in engine.field_specs()["member"]] == ["name", "grit", "pack"]

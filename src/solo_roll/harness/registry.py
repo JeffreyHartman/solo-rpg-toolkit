@@ -14,6 +14,7 @@ __all__ = [
     "AUTO",
     "CONFIRM",
     "CONFIRM_LEVELS",
+    "DOOR_PROCEDURE_STATES",
     "PLAYER",
     "REFEREE",
     "WAKE",
@@ -21,6 +22,8 @@ __all__ = [
     "ActionProvider",
     "CommandContext",
     "CommandHandler",
+    "DoorHandler",
+    "DoorProcedure",
     "Event",
     "MoveBlock",
     "Plugin",
@@ -106,6 +109,27 @@ MoveBlock = Callable[[dict[str, Any], Event], "str | None"]
 Returns the reason that the step cannot happen, or None to let it pass.
 """
 
+DoorHandler = Callable[[dict[str, Any], Event, CommandContext], "tuple[bool, list[Event]]"]
+"""Takes the working state, the door try and the context, and returns whether the door gives way, and the events.
+
+The door try has `map`, `connection` or `link`, `label` (the label of the connection or link, or "door"),
+and `door`, a copy of the door. A try in a step also has the
+`from` and `to` of the `moved` event. True opens a closed door, or makes a locked door closed.
+"""
+
+DOOR_PROCEDURE_STATES = ("closed", "locked")
+
+
+@dataclass(frozen=True)
+class DoorProcedure:
+    """A rule of the ruleset for a closed or a locked door. The engine runs a closed-door procedure in each step
+    through a closed door, and offers each locked-door procedure as a door action."""
+
+    name: str
+    handler: DoorHandler
+    label: str
+
+
 StateDefault = Callable[[dict[str, Any]], Any]
 """Builds the value of a state key that is missing, from the state loaded so far."""
 
@@ -167,6 +191,7 @@ class Registry:
     party_fields: list[FieldSpec] = field(default_factory=list)
     campaign_fields: list[FieldSpec] = field(default_factory=list)
     creation_procedure: str | None = None
+    door_procedures: dict[str, dict[str, DoorProcedure]] = field(default_factory=dict)
     outcomes: dict[str, tuple[Outcome, ...]] = field(default_factory=dict)
     """Card `procedure` name to its outcomes in order, for procedures and for steps added with `add_outcomes`."""
     rules: dict[str, Rule] = field(default_factory=dict)
@@ -322,6 +347,37 @@ class Registry:
         """Let a ruleset refuse a step of the party token. The engine asks each block in registration order."""
         self.move_blocks.append(block)
 
+    def add_door_procedure(
+        self,
+        plugin: Plugin,
+        door_state: str,
+        name: str,
+        handler: DoorHandler,
+        *,
+        label: str = "",
+        outcomes: Sequence[Mapping[str, Any]] = (),
+        rule: str | None = None,
+    ) -> None:
+        """Register a door procedure of the ruleset for a `closed` or a `locked` door.
+
+        A ruleset has at most one closed-door procedure; with none, a closed door opens with no roll.
+        It can have many locked-door procedures; with none, the player asks the Referee. `outcomes` are
+        those of its mechanics card, whose `procedure` is `name`, as for `add_procedure`. `rule` is the key that the card cites.
+        """
+        _require_ruleset(plugin, "door procedures")
+        if door_state not in DOOR_PROCEDURE_STATES:
+            raise PluginError(f"door procedure '{name}': door state must be one of {DOOR_PROCEDURE_STATES}")
+        registered = self.door_procedures.setdefault(door_state, {})
+        if door_state == "closed" and registered:
+            raise PluginError(f"the closed-door procedure is already '{next(iter(registered))}'")
+        if name in registered:
+            raise PluginError(f"{door_state}-door procedure '{name}' is already registered")
+        if outcomes:
+            self._keep_outcomes(name, parse_outcomes(name, outcomes))
+        if rule is not None:
+            self.card_rules[name] = rule
+        registered[name] = DoorProcedure(name, handler, label or name)
+
     def add_state_default(self, key: str, factory: StateDefault) -> None:
         if key in self.state_defaults:
             raise PluginError(f"state key '{key}' already has a default")
@@ -347,5 +403,28 @@ def build_registry(names: list[str], factories: Mapping[str, PluginFactory]) -> 
             raise PluginError(f"unknown plugin '{name}' (known: {', '.join(sorted(factories))})")
         factories[name]().register(registry)
         registry.plugins.append(name)
+    _check_rolls(registry)
     registry.check_citations()
     return registry
+
+
+def _check_rolls(registry: Registry) -> None:
+    """Check each field's roll button against the procedure it names, once every plugin has registered."""
+    for spec in [*registry.member_fields, *registry.party_fields, *registry.campaign_fields]:
+        if not spec.roll:
+            continue
+        roll = dict(spec.roll)
+        procedure = registry.procedures.get(roll["procedure"])
+        if procedure is None:
+            raise PluginError(f"field '{spec.key}': its roll names no procedure '{roll['procedure']}'")
+        if PLAYER not in procedure.starters:
+            raise PluginError(f"field '{spec.key}': the player cannot start '{procedure.name}', so it has no roll button")
+        for role in ("member", "part"):
+            if role in roll and roll[role] not in procedure.inputs:
+                raise PluginError(f"field '{spec.key}': '{procedure.name}' has no input '{roll[role]}'")
+        choices = procedure.inputs.get(roll.get("part", ""), {}).get("choices")
+        missing = [key for key, _ in spec.parts if choices is not None and key not in choices]
+        if missing:
+            raise PluginError(
+                f"field '{spec.key}': part {', '.join(missing)} is not a choice of the input '{roll['part']}'"
+            )

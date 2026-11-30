@@ -38,12 +38,18 @@ MEMBER_FIELDS: dict[str, dict[str, Any]] = {
     "ac": {"type": "integer", "label": "Armor class", "edit": "correction", "card": True},
     "abilities": {
         "type": "group", "label": "Ability scores", "edit": "correction", "card": True, "parts": {a: a for a in ABILITIES},
+        "roll": {"procedure": "ability_check", "member": "member", "part": "ability"},
     },
     "saves": {
         "type": "group", "label": "Saving throw targets", "edit": "derived", "parts": {s: s.capitalize() for s in SAVES},
+        "roll": {"procedure": "saving_throw", "member": "member", "part": "save"},
     },
     "hit_die": {"type": "string", "label": "Hit die", "edit": "derived"},
     "description": {"type": "text", "label": "Description", "edit": "free"},
+    "items": {
+        "type": "list", "label": "Items", "edit": "correction", "row_key": "name",
+        "fields": {"name": {"type": "string", "label": "Item"}, "quantity": {"type": "integer", "label": "Quantity"}},
+    },
 }
 
 

@@ -407,3 +407,18 @@ def test_a_special_action_wakes_the_referee_to_rule_on_it(tmp_path):
 
     [woken] = wakes(result)
     assert "Kicks over the brazier" in woken["reason"]
+
+
+def group_tokens(engine):
+    state = engine.state()
+    return [t for t in state["maps"][state["active_map"]]["tokens"] if t["kind"] == "monster"]
+
+
+def test_a_combat_encounter_places_one_group_token_with_a_label_in_its_area(tmp_path):
+    engine, events = start(tmp_path, PARTY_FIRST)
+
+    [token] = group_tokens(engine)
+    assert (token["ref"], token["label"], token["area"]) == ("goblin", "2 goblins", engine.state()["combat"]["area"])
+    shown = next(e for e in events if e["type"] == "token")
+    assert not shown.get("hidden")
+    assert types(events).index("token") < types(events).index("combat_started")

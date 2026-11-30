@@ -14,8 +14,10 @@ __all__ = [
     "NoConnectionError",
     "CombatMoveError",
     "MoveBlockedError",
+    "DoorLockedError",
     "FlextaleDataError",
     "SettingError",
+    "PreferenceError",
 ]
 
 
@@ -71,9 +73,17 @@ class MoveBlockedError(MoveError):
     """A block that a plugin registered refuses the step."""
 
 
+class DoorLockedError(MoveError):
+    """The step crosses a door that the party knows is locked."""
+
+
 class FlextaleDataError(HarnessError):
     """The FlexTale tables are missing from the data folder."""
 
 
 class SettingError(HarnessError):
     """A campaign setting change names an unknown section or key, or a value that is not allowed."""
+
+
+class PreferenceError(HarnessError):
+    """A table preference change holds a value of the wrong shape."""
