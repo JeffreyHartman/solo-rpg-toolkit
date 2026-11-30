@@ -10,7 +10,8 @@ import pytest
 from harness_fixtures import make_campaign, open_engine
 
 from solo_roll.harness.campaign import CampaignPaths, write_json
-from solo_roll.harness.errors import IllegalActionError
+from solo_roll.harness.errors import ActorError, IllegalActionError
+from solo_roll.harness.registry import has_wake
 
 GROTTO = {
     "type": "make_map",
@@ -44,9 +45,22 @@ def campaign(tmp_path):
     return make_campaign(tmp_path)
 
 
+class RefereeEngine:
+    """An engine that sends every command as the Referee, the only actor of the map commands."""
+
+    def __init__(self, engine):
+        self.engine = engine
+
+    def act(self, command):
+        return self.engine.act(command, actor="referee")
+
+    def state(self):
+        return self.engine.state()
+
+
 @pytest.fixture
 def engine(campaign):
-    return open_engine(campaign)
+    return RefereeEngine(open_engine(campaign))
 
 
 def grotto(**changes):
@@ -241,6 +255,15 @@ def test_place_party_moves_the_party_with_no_link_and_shows_a_card_with_the_reas
     assert card["reason"] == "The party climbs down the well."
     assert "Root-choked mouth" in card["text"]
     assert not card.get("hidden")
+    assert not has_wake(events)
+
+
+def test_only_the_referee_can_make_a_map_or_place_the_party(engine):
+    with pytest.raises(ActorError):
+        engine.engine.act(grotto())
+    engine.act(grotto())
+    with pytest.raises(ActorError):
+        engine.engine.act(place())
 
 
 def test_place_party_refuses_with_no_reason_and_changes_nothing(engine):
@@ -255,7 +278,7 @@ def test_place_party_refuses_during_combat(engine, campaign):
     state = engine.state()
     state["combat"] = {"area": "gate", "monsters": [], "round": 1}
     write_json(CampaignPaths(campaign).state, state)
-    engine = open_engine(campaign)
+    engine = RefereeEngine(open_engine(campaign))
 
     assert "combat" in refusal(engine, place())
 

@@ -160,7 +160,7 @@ PLACE_PARTY_SCHEMA: dict[str, Any] = {
 
 
 def _make_map(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
-    events = engine.act({**args, "type": "make_map"})
+    events = engine.act({**args, "type": "make_map"}, actor=REFEREE)
     map_id = events[0]["map"]
     areas = engine.state()["maps"][map_id]["areas"]
     laid_out = {area_id: areas[area_id]["shape"] for area_id in events[0]["laid_out"]}
@@ -169,7 +169,7 @@ def _make_map(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
 
 def _place_party(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
     command = {"type": "place_party", **{key: args.get(key) for key in PLACE_PARTY_SCHEMA["properties"]}}
-    events = engine.act(command)
+    events = engine.act(command, actor=REFEREE)
     return ToolOutcome(output={"map": command["map"], "area": command["area"], "events": events}, events=events)
 
 

@@ -42,6 +42,8 @@ MAX_TRIGGER_DEPTH = 8
 ACTOR_COMMANDS = {
     "propose": REFEREE,
     "judgment": REFEREE,
+    "make_map": REFEREE,
+    "place_party": REFEREE,
     "answer_proposal": PLAYER,
     "answer_judgment": PLAYER,
 }
