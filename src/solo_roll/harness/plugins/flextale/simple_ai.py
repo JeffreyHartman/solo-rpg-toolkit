@@ -11,7 +11,7 @@ from typing import Any
 
 from ... import party
 from ...errors import IllegalActionError
-from ...registry import AUTO, CommandContext, Event, Registry
+from ...registry import AUTO, REFEREE, CommandContext, Event, Registry
 from .tabledata import card, roll
 
 __all__ = ["register"]
@@ -27,6 +27,7 @@ def register(registry: Registry, data_dir: Path) -> None:
     registry.add_procedure(
         "simple_ai", lambda state, command, ctx: run(state, command["inputs"]["monster"], ctx), AUTO,
         label="Monster action", inputs={"monster": {"type": "string", "label": "Monster id"}},
+        starters=(REFEREE,),
     )
     registry.add_trigger("monster_turn", lambda state, event, ctx: run(state, event["monster"], ctx))
 
@@ -56,7 +57,7 @@ def _pick_member(state: dict[str, Any], text: str) -> str:
         raise IllegalActionError("no party member is standing to be attacked")
     low = text.lower()
     if "weak" in low or "lowest" in low:
-        return min(members, key=lambda m: m.get("hp", 0))["name"]
+        return min(members, key=party.hit_points)["name"]
     if "strong" in low or "highest" in low:
-        return max(members, key=lambda m: m.get("hp", 0))["name"]
+        return max(members, key=party.hit_points)["name"]
     return members[0]["name"]

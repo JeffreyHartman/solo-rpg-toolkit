@@ -7,6 +7,8 @@ __all__ = [
     "PluginError",
     "UnknownCommandError",
     "IllegalActionError",
+    "ActorError",
+    "RefereeTurnError",
     "FlextaleDataError",
     "SettingError",
 ]
@@ -34,6 +36,14 @@ class UnknownCommandError(HarnessError):
 
 class IllegalActionError(HarnessError):
     """The command is known but the current state does not allow it."""
+
+
+class ActorError(IllegalActionError):
+    """The actor may not run the command: a procedure whose starters leave it out, or a player change outside the party."""
+
+
+class RefereeTurnError(IllegalActionError):
+    """A player command arrived while a Referee turn runs."""
 
 
 class FlextaleDataError(HarnessError):

@@ -109,10 +109,16 @@ def _serve(
     return 0
 
 
-def _demo(args) -> int:
+def _demo(args, plugins: Mapping[str, PluginFactory]) -> int:
+    """Create the demo campaign: OSE with FlexTale, or `--ruleset` alone."""
+    if args.ruleset == "ose":
+        names, settings = ["ose", "flextale"], OsePlugin.campaign_settings
+    elif args.ruleset in plugins and plugins[args.ruleset]().kind == "ruleset":
+        names, settings = [args.ruleset], getattr(plugins[args.ruleset](), "campaign_settings", {})
+    else:
+        raise HarnessError(f"no ruleset '{args.ruleset}'")
     root = create_campaign(
-        Path(args.campaign), plugins=["ose", "flextale"], map_data=DEMO_MAP, start=DEMO_START, party=DEMO_PARTY,
-        settings=OsePlugin.campaign_settings,
+        Path(args.campaign), plugins=names, map_data=DEMO_MAP, start=DEMO_START, party=DEMO_PARTY, settings=settings,
     )
     print(f"Demo campaign created at {root}. Run: solo-harness serve {root}")
     return 0
@@ -145,15 +151,16 @@ def main(
     serve.add_argument("--effort", default=None, help="set the campaign's Referee effort (default: keep it)")
     demo = sub.add_parser("demo", help="create a campaign with a small hand-made map")
     demo.add_argument("campaign")
+    demo.add_argument("--ruleset", default="ose", help="the ruleset by name (default: ose, with the FlexTale generator)")
     args = parser.parse_args(argv)
 
     try:
+        flextale_data = default_output_dir(os.environ if env is None else env, home or Path.home())
+        plugins = builtin_plugins(flextale_data, OSE_DATA_DIR)
         if args.command == "serve":
-            flextale_data = default_output_dir(os.environ if env is None else env, home or Path.home())
-            plugins = builtin_plugins(flextale_data, OSE_DATA_DIR)
             web_dist = Path(args.web_dist) if args.web_dist else Path(__file__).resolve().parents[3] / "web" / "dist"
             return _serve(args, run or _uvicorn_run, lan_ip, plugins, web_dist)
-        return _demo(args)
+        return _demo(args, plugins)
     except ImportError as exc:
         print(f"solo-harness needs the harness extra ({exc.name} is missing): "
               "uv tool install --editable '.[harness]'", file=sys.stderr)

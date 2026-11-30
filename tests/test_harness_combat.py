@@ -21,7 +21,7 @@ BESTIARY = {
 AI_ACTION = [(1, 10, "Attack the nearest"), (11, 15, "Maneuver for position"), (16, 19, "Defend"), (20, 20, "Flee")]
 AI_TARGET = [(1, 10, "Closest foe"), (11, 20, "Weakest foe")]
 TABLES = {**DEFAULT_TABLES, "simple-ai-action": AI_ACTION, "simple-ai-target": AI_TARGET}
-BRANNOC = {"name": "Brannoc", "class": "Fighter", "level": 1, "hp": 6, "max_hp": 6, "ac": 5,
+BRANNOC = {"name": "Brannoc", "class": "Fighter", "level": 1, "hp": {"value": 6, "max": 6}, "ac": 5,
            "abilities": {"STR": 14, "DEX": 12}, "saves": {"breath": 15, "death": 12}}
 
 # explore: map d20 (hall), encounter d20 (combat), combat table d20 (goblins).
@@ -97,7 +97,7 @@ def test_a_full_fight_runs_to_victory_through_the_engine(tmp_path):
     state = engine.state()
     assert state["combat"] is None
     assert state["encounter"]["current"]["outcomes"][0]["status"] == "resolved"
-    assert state["party"]["members"][0]["hp"] == 6
+    assert state["party"]["members"][0]["hp"] == {"value": 6, "max": 6}
     assert any(e["type"] == "combat_ended" and e["result"] == "victory" for e in last)
 
 
@@ -129,17 +129,17 @@ def test_monsters_that_win_initiative_act_first_and_hurt_through_the_engine(tmp_
     ]
     engine, events = start(tmp_path, tail)
     state = engine.state()
-    assert state["party"]["members"][0]["hp"] == 2
+    assert state["party"]["members"][0]["hp"] == {"value": 2, "max": 6}
     assert state["combat"]["phase"] == "party"
     assert any(e["type"] == "damage" and e["target"] == "Brannoc" and e["hp"] == 2 for e in events)
 
 
 def test_the_party_loses_when_every_member_is_down(tmp_path):
-    party = [{**BRANNOC, "hp": 3, "max_hp": 6}]
+    party = [{**BRANNOC, "hp": {"value": 3, "max": 6}}]
     engine = make(tmp_path, TO_COMBAT + GOBLIN_HP + MONSTERS_FIRST + [1, 1, 20, 6], party=party)
     events = engine.act({"type": "explore", "exit": "e1"})
     state = engine.state()
-    assert state["party"]["members"][0]["hp"] == 0
+    assert state["party"]["members"][0]["hp"]["value"] == 0
     assert state["combat"] is None
     assert any(e["type"] == "combat_ended" and e["result"] == "defeat" for e in events)
 
@@ -155,7 +155,7 @@ def test_a_non_attack_action_changes_nothing_but_is_reported(tmp_path):
     engine, events = start(tmp_path, MONSTERS_FIRST + [12, 17, 5, 2])
     acts = [e for e in events if e["type"] == "monster_acted"]
     assert [a["action"] for a in acts] == ["Maneuver for position", "Defend"]
-    assert engine.state()["party"]["members"][0]["hp"] == 6
+    assert engine.state()["party"]["members"][0]["hp"]["value"] == 6
 
 
 def test_a_missing_ai_target_table_raises_the_typed_error_and_changes_nothing(tmp_path):
@@ -199,7 +199,7 @@ def test_movement_is_refused_during_combat(tmp_path):
 def test_the_referee_proposal_of_an_attack_waits_for_the_player(tmp_path):
     engine, _ = start(tmp_path, PARTY_FIRST + [15, 4, 1, 1, 10, 5, 2])
     proposed = engine.act({"type": "propose", "procedure": "attack", "reason": "He lunges",
-                           "inputs": {"member": "Brannoc", "monster": "m1"}})
+                           "inputs": {"member": "Brannoc", "monster": "m1"}}, actor="referee")
     assert types(proposed) == ["proposal"]
     assert engine.state()["combat"]["monsters"][0]["hp"] == 4
     engine.act({"type": "answer_proposal", "id": "p1", "answer": "confirm"})
@@ -215,7 +215,7 @@ def test_a_monster_ai_procedure_runs_as_auto(tmp_path):
 
 
 def test_a_defeat_logs_combat_ended_after_the_monsters_act_and_nothing_after_it(tmp_path):
-    party = [{**BRANNOC, "hp": 3, "max_hp": 6}]
+    party = [{**BRANNOC, "hp": {"value": 3, "max": 6}}]
     engine = make(tmp_path, TO_COMBAT + GOBLIN_HP + MONSTERS_FIRST + [1, 1, 20, 6], party=party)
     events = engine.act({"type": "explore", "exit": "e1"})
     ended = next(i for i, e in enumerate(events) if e["type"] == "combat_ended")
@@ -377,3 +377,32 @@ def test_a_monster_attack_card_never_names_strength(tmp_path):
     card = next(e for e in events if e.get("procedure") == "monster_attack")
     assert "STR" not in card["target"]["source"]
     assert "STR" not in card["text"]
+
+
+def wakes(events):
+    return [e for e in events if e["type"] == "wake"]
+
+
+def test_exploring_a_new_area_wakes_the_referee(tmp_path):
+    _, events = start(tmp_path, PARTY_FIRST)
+
+    assert wakes(events)
+
+
+def test_an_attack_that_leaves_the_fight_going_raises_no_wake_and_the_one_that_ends_it_wakes_the_referee(tmp_path):
+    tail = PARTY_FIRST + [15, 4, 1, 1, 10, 5, 2, 18, 2]
+    engine, _ = start(tmp_path, tail)
+
+    assert wakes(attack(engine)) == []
+    [woken] = wakes(attack(engine, "m2"))
+    assert "victory" in woken["reason"]
+
+
+def test_a_special_action_wakes_the_referee_to_rule_on_it(tmp_path):
+    engine, _ = start(tmp_path, PARTY_FIRST + [1, 1, 10, 1, 1, 10, 5, 2])
+
+    result = engine.act({"type": "procedure", "name": "special_action",
+                         "inputs": {"member": "Brannoc", "description": "Kicks over the brazier"}})
+
+    [woken] = wakes(result)
+    assert "Kicks over the brazier" in woken["reason"]

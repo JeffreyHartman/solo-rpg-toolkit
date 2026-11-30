@@ -44,14 +44,41 @@ export interface GameMap {
   tokens: Token[]
 }
 
+/** A party member: its `name`, and the values of the ruleset's member fields under their keys. */
 export interface Member {
   name: string
-  class?: string
-  level?: number
-  description?: string
-  abilities?: Record<string, number>
-  hp?: number
-  max_hp?: number
+  [key: string]: unknown
+}
+
+export type FieldType = 'string' | 'text' | 'integer' | 'boolean' | 'choice' | 'group' | 'track'
+export type EditKind = 'free' | 'correction' | 'derived'
+
+/** Mirrors src/solo_roll/harness/fields.py `FieldSpec.as_json`. */
+export interface FieldSpec {
+  key: string
+  type: FieldType
+  label: string
+  edit: EditKind
+  card: boolean
+  /** The plugin that keeps a campaign field under its own name in the state. */
+  plugin?: string
+  choices?: string[]
+  parts?: { key: string; label: string }[]
+  min?: number
+  max_derived?: boolean
+}
+
+/** A track's value in the state. Its spec gives the minimum. */
+export interface Track {
+  value: number
+  max: number
+}
+
+/** Mirrors `Engine.field_specs`. */
+export interface FieldSpecs {
+  member: FieldSpec[]
+  party: FieldSpec[]
+  campaign: FieldSpec[]
 }
 
 export interface CampaignSummary {
@@ -250,13 +277,17 @@ export type ServerMessage =
       state: EngineState
       actions: Action[]
       settings: CampaignSettings
+      fields: FieldSpecs
       context: ContextReading | null
       campaign: CampaignScreen
+      referee_turn: boolean
     }
   | { type: 'history'; entries: HistoryEntry[] }
   | { type: 'events'; events: EngineEvent[]; state: EngineState; actions: Action[] }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
   | { type: 'player'; text: string }
+  // While a Referee turn runs or waits to run, the server refuses every direct action.
+  | { type: 'turn'; running: boolean }
   | { type: 'referee'; event: RefereeEvent }
   | { type: 'settings'; settings: CampaignSettings }
   | ContextReading
@@ -268,6 +299,7 @@ export type ProposalAnswer = 'confirm' | 'change' | 'reject'
 export type ClientMessage =
   | { type: 'act'; command: Command }
   | { type: 'say'; text: string }
+  | { type: 'ask' }
   | { type: 'answer'; id: string; answer: ProposalAnswer; inputs?: Record<string, string | number> }
   | { type: 'answer_judgment'; id: string; answer: string }
   | { type: 'set_setting'; section: string; key: string; value: unknown }

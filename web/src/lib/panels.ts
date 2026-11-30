@@ -3,9 +3,9 @@
  * lacks it puts it at the end of its default side.
  */
 import type { Component } from 'svelte'
-import CharacterPanel from './CharacterPanel.svelte'
 import ChatPanel from './ChatPanel.svelte'
 import CombatPanel from './CombatPanel.svelte'
+import PartyPanel from './PartyPanel.svelte'
 import ContextDrawer from './ContextDrawer.svelte'
 import type { PanelPlace } from './layout.svelte'
 import { game } from './socket.svelte'
@@ -24,8 +24,8 @@ export interface PanelSpec extends PanelPlace {
 export const PANELS: PanelSpec[] = [
   { id: 'chat', title: 'Chat', side: 'left', open: true, component: ChatPanel },
   {
-    id: 'party', title: 'Party', side: 'right', open: true, component: CharacterPanel,
-    props: () => ({ members: game.state?.party.members ?? [] }),
+    id: 'party', title: 'Party', side: 'right', open: true, component: PartyPanel,
+    props: () => ({ members: game.state?.party.members ?? [], fields: game.fields.member }),
   },
   {
     id: 'combat', title: 'Combat', side: 'right', component: CombatPanel, follows: true,

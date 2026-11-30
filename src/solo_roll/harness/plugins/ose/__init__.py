@@ -5,9 +5,9 @@ from typing import Any
 from ...edits import LIGHT_REQUESTED
 from ...errors import IllegalActionError
 from ...mapstate import area, exits, explore_area, fog, move_party, party_area
-from ...registry import Action, CommandContext, Event, Registry
+from ...registry import Action, CommandContext, Event, Registry, wake
 from . import checks, combat, dungeon_turn
-from .character import CHARACTER_SCHEMA, CREATE_CHARACTER_INPUTS, create_character
+from .character import CREATE_CHARACTER_INPUTS, MEMBER_FIELDS, create_character
 
 __all__ = ["OsePlugin"]
 
@@ -41,7 +41,7 @@ class OsePlugin:
         registry.add_action_provider(_move_actions)
         registry.add_referee_guide(REFEREE_GUIDE)
         registry.add_judgment_category("rules", "Rules the OSE book leaves open")
-        registry.add_character_schema(CHARACTER_SCHEMA)
+        registry.add_member_fields(self, MEMBER_FIELDS)
         registry.add_state_default("dungeon", dungeon_turn.initial_dungeon(self._wandering))
         registry.add_state_default("kept_roll", lambda _state: None)
         registry.add_procedure(
@@ -72,6 +72,7 @@ def _move(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) -
         events.append(
             {"type": "area_revealed", "area": target, "text": f"New area: {destination['name']}."}
         )
+        events.append(wake(f"the party enters {destination['name']}, an area it has not explored"))
     events.append(
         {
             "type": "moved",

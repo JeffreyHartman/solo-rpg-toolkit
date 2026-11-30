@@ -36,7 +36,7 @@
       onclick={() => say(`Help me name and describe a ${characterClass}. Suggest a few names and a short description.`)}>
       Ask the Referee for ideas
     </button>
-    <button class="primary" disabled={!name.trim()}>{kept ? 'Create character' : 'Roll character'}</button>
+    <button class="primary" disabled={!name.trim() || game.refereeBusy}>{kept ? 'Create character' : 'Roll character'}</button>
   </div>
 </form>
 

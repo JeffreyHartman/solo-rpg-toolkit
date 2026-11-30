@@ -11,7 +11,7 @@ from solo_roll.harness.library import Library
 from solo_roll.rng import ScriptedDice
 from solo_roll.harness.mapstate import party_area
 
-BRANNOC = {"name": "Brannoc", "class": "Fighter", "level": 1, "hp": 6, "max_hp": 6, "ac": 5,
+BRANNOC = {"name": "Brannoc", "class": "Fighter", "level": 1, "hp": {"value": 6, "max": 6}, "ac": 5,
            "abilities": {"STR": 14}, "saves": {}}
 GOBLIN = {"id": "m1", "name": "goblin", "hp": 4, "max_hp": 4, "ac": 6, "thac0": 19, "damage": "1d6",
           "status": "alive", "generic": False}
@@ -29,7 +29,7 @@ def into_a_fight(root):
 
 
 def attack_cards(engine):
-    engine.act({"type": "procedure", "name": "initiative"})
+    engine.act({"type": "procedure", "name": "initiative"}, actor="referee")
     events = engine.act({"type": "procedure", "name": "attack", "inputs": {"member": "Brannoc", "monster": "m1"}})
     return {e["procedure"]: e for e in events if e["type"] == "mechanics"}
 

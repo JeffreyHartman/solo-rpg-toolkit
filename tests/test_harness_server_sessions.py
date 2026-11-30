@@ -30,6 +30,15 @@ def receive_until(ws, kind):
             return messages
 
 
+def receive_turn(ws):
+    """The messages up to the end of the Referee turn."""
+    messages = []
+    while True:
+        messages.append(ws.receive_json())
+        if messages[-1] == {"type": "turn", "running": False}:
+            return messages
+
+
 def test_a_context_reading_follows_each_turn_with_what_the_referee_got(tmp_path):
     client, referee, _ = referee_client(tmp_path, [Say("Dust.")])
     referee.context_tokens = 4200
@@ -119,7 +128,7 @@ def test_new_session_starts_the_next_session_and_a_new_conversation(tmp_path):
     with client.websocket_connect("/ws") as ws:
         ws.receive_json()
         ws.send_json({"type": "act", "command": {"type": "move", "to": "hall"}})
-        receive_until(ws, "context")
+        receive_turn(ws)
         ws.send_json({"type": "new_session"})
         messages = receive_until(ws, "session")
         ws.send_json({"type": "say", "text": "Where am I?"})
@@ -140,7 +149,7 @@ def test_end_session_has_the_referee_write_the_clean_note_then_starts_the_next_s
     with client.websocket_connect("/ws") as ws:
         ws.receive_json()
         ws.send_json({"type": "act", "command": {"type": "move", "to": "hall"}})
-        receive_until(ws, "context")
+        receive_turn(ws)
         ws.send_json({"type": "end_session"})
         messages = receive_until(ws, "session")
 
@@ -157,7 +166,7 @@ def test_end_session_without_a_note_keeps_the_session_open(tmp_path):
     with client.websocket_connect("/ws") as ws:
         ws.receive_json()
         ws.send_json({"type": "act", "command": {"type": "move", "to": "hall"}})
-        receive_until(ws, "context")
+        receive_turn(ws)
         ws.send_json({"type": "end_session"})
         error = receive_until(ws, "error")[-1]
 
@@ -171,9 +180,9 @@ def test_end_session_before_any_play_returns_an_error(tmp_path):
     with client.websocket_connect("/ws") as ws:
         ws.receive_json()
         ws.send_json({"type": "end_session"})
-        error = ws.receive_json()
+        error = receive_until(ws, "error")[-1]
 
-    assert error["type"] == "error"
+    assert "no play" in error["message"]
     assert referee.turns_seen == []
 
 
