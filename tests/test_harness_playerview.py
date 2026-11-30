@@ -71,3 +71,59 @@ def test_plugin_only_map_data_is_not_in_the_player_view(tmp_path):
 
     assert "plugins" not in seen["maps"]["level-1"]
     assert engine.state()["maps"]["level-1"]["plugins"]["flextale"]["open_exits"]
+
+
+def _gap(seen, connection_id):
+    return next(c for c in seen["maps"]["level-1"]["connections"] if c["id"] == connection_id)["gap"]
+
+
+def test_a_gap_to_a_shown_area_spans_the_narrowest_band_between_the_two_areas(tmp_path):
+    def explore_the_hall(state):
+        state["maps"]["level-1"]["areas"]["hall"]["fog"] = "explored"
+
+    seen = player_state(_engine(tmp_path, explore_the_hall).state())
+
+    assert _gap(seen, "gate-hall") == {"a": [40, 55], "b": [60, 55], "touching": False}
+
+
+def test_a_gap_to_a_hidden_area_reaches_one_grid_space_from_the_explored_edge(tmp_path):
+    seen = player_state(_engine(tmp_path).state())
+
+    assert _gap(seen, "gate-hall") == {"a": [40, 55], "b": [50, 55], "touching": False}
+
+
+def test_a_gap_from_a_hidden_area_ends_one_grid_space_from_the_explored_edge(tmp_path):
+    def move_to_the_crypt(state):
+        state["maps"]["level-1"]["areas"]["crypt"]["fog"] = "explored"
+        state["maps"]["level-1"]["areas"]["gate"]["fog"] = "known"
+
+    seen = player_state(_engine(tmp_path, move_to_the_crypt).state())
+
+    assert _gap(seen, "hall-crypt") == {"a": [80, 40], "b": [80, 30], "touching": False}
+
+
+def test_a_gap_between_touching_areas_straddles_the_middle_of_the_shared_edge(tmp_path):
+    def add_a_yard(state):
+        level = state["maps"]["level-1"]
+        level["areas"]["yard"] = {"name": "Yard", "fog": "hidden", "shape": [{"poly": [[0, 70], [40, 70], [20, 100]]}]}
+        level["connections"].append({"id": "gate-yard", "a": "gate", "b": "yard"})
+
+    seen = player_state(_engine(tmp_path, add_a_yard).state())
+
+    assert _gap(seen, "gate-yard") == {"a": [20, 65], "b": [20, 75], "touching": True}
+
+
+def test_a_connection_to_an_area_with_no_shape_has_no_gap(tmp_path):
+    def drop_the_hall_shape(state):
+        del state["maps"]["level-1"]["areas"]["hall"]["shape"]
+
+    seen = player_state(_engine(tmp_path, drop_the_hall_shape).state())
+
+    assert "gap" not in seen["maps"]["level-1"]["connections"][0]
+
+
+def test_the_gap_is_not_in_the_engine_state(tmp_path):
+    engine = _engine(tmp_path)
+    player_state(engine.state())
+
+    assert "gap" not in engine.state()["maps"]["level-1"]["connections"][0]

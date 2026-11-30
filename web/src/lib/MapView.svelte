@@ -1,45 +1,104 @@
-<!-- Full-screen map layer: the areas of the active map, its exits, and the party token. Drag pans, the wheel zooms. -->
+<!-- The styled render of the active map in map units: ground, areas by terrain, gaps, features, fog, labels, exits and the party token. Drag pans, the wheel zooms. -->
 <script lang="ts">
-  import { areaBounds, activeMap, partyToken } from './maps'
-  import type { Area, EngineState } from './protocol'
+  import { untrack } from 'svelte'
+  import MapFeature from './MapFeature.svelte'
+  import { iconOf, lookOf, type Look } from './mapLooks'
+  import { mapOptions } from './mapOptions.svelte'
+  import { activeMap, areaBounds, inArea, keyedAreas, labelPoint, partyToken, shapePath } from './maps'
+  import type { Area, EngineState, Point } from './protocol'
   import { act, exploreActionFor, game, moveActionTo } from './socket.svelte'
 
   let { snapshot }: { snapshot: EngineState } = $props()
 
-  // Screen pixels per grid space.
+  // Screen pixels per grid space at zoom 1.
   const CELL = 32
   const DRAG_THRESHOLD = 4
-
-  let view = $state({ x: 0, y: 0, k: 1 })
-  let fitted = false
-  let svg = $state<SVGSVGElement>()
-  let drag: { x: number; y: number; vx: number; vy: number; moved: boolean } | null = null
-
-  let map = $derived(activeMap(snapshot))
-  let scale = $derived(CELL / (map?.grid.size || 1))
-  let partyAt = $derived(partyToken(map)?.area)
-  let boxes = $derived(
-    Object.entries(map?.areas ?? {}).flatMap(([id, a]) => {
-      const b = areaBounds(a)
-      return b ? [{ id, area: a as Area, x: b.x * scale, y: b.y * scale, w: b.w * scale, h: b.h * scale }] : []
-    }),
-  )
-  let byId = $derived(Object.fromEntries(boxes.map((b) => [b.id, b])))
-  let here = $derived(partyAt ? byId[partyAt] : undefined)
-
-  type Box = { x: number; y: number; w: number; h: number }
-  const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
-
   const EXIT_OFFSET = 18
 
-  // A connection shows as a line once the player view holds both of its areas.
-  let links = $derived(
+  let view = $state({ x: 0, y: 0, k: 1 })
+  let fittedFor: string | null = null
+  let svg = $state<SVGSVGElement>()
+  let drag: { x: number; y: number; vx: number; vy: number; moved: boolean } | null = null
+  let hover = $state<{ name: string; x: number; y: number } | null>(null)
+
+  let map = $derived(activeMap(snapshot))
+  let g = $derived(map?.grid.size || 10)
+  let scale = $derived(CELL / g)
+  // Map units per screen pixel at zoom 1; the styles multiply pixel sizes by it.
+  let u = $derived(1 / scale)
+  let fontSize = $derived(12 * u)
+  let party = $derived(partyToken(map))
+
+  type Shown = { id: string; n: number; area: Area; path: string; look: Look; box: { x: number; y: number; w: number; h: number } }
+  let shown = $derived<Shown[]>(
+    keyedAreas(map).map(({ id, n, area }) => ({ id, n, area, path: shapePath(area.shape!), look: lookOf(area.terrain), box: areaBounds(area)! })),
+  )
+  let byId = $derived(Object.fromEntries(shown.map((a) => [a.id, a])))
+
+  let extent = $derived.by(() => {
+    if (shown.length === 0) return { x: 0, y: 0, w: 0, h: 0 }
+    const x0 = Math.min(...shown.map((a) => a.box.x))
+    const y0 = Math.min(...shown.map((a) => a.box.y))
+    const x1 = Math.max(...shown.map((a) => a.box.x + a.box.w))
+    const y1 = Math.max(...shown.map((a) => a.box.y + a.box.h))
+    const m = g * 30
+    return { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m }
+  })
+
+  // Each gap is a band one grid space wide. Its ends reach past the walls of the areas that are shown, so the band cuts them.
+  let gaps = $derived(
     (map?.connections ?? []).flatMap((c) => {
-      const a = byId[c.a]
-      const b = byId[c.b]
-      return a && b ? [{ id: c.id, from: centre(a), to: centre(b) }] : []
+      if (!c.gap) return []
+      const aShown = !!byId[c.a]
+      const bShown = !!byId[c.b]
+      if (c.gap.touching && aShown && bShown) return []
+      const [ax, ay] = c.gap.a
+      const [bx, by] = c.gap.b
+      const length = Math.hypot(bx - ax, by - ay)
+      if (length === 0) return []
+      const reach = g * 0.3
+      const dx = ((bx - ax) / length) * reach
+      const dy = ((by - ay) / length) * reach
+      const from: Point = aShown ? [ax - dx, ay - dy] : [ax, ay]
+      const to: Point = bShown ? [bx + dx, by + dy] : [bx, by]
+      return [{
+        id: c.id,
+        path: `M${from[0]} ${from[1]}L${to[0]} ${to[1]}`,
+        between: `M${ax} ${ay}L${bx} ${by}`,
+        touching: c.gap.touching,
+        lit: c.a === party?.area || c.b === party?.area,
+      }]
     }),
   )
+
+  // Moves a name up or down inside its area until no feature or token sits under it.
+  function namePoint(a: Shown): Point {
+    const c = labelPoint(a.area)!
+    const marks: Point[] = [
+      ...(a.area.features ?? []).map((f) => f.at),
+      ...(party && party.area === a.id && party.x !== null && party.y !== null ? [[party.x, party.y] as Point] : []),
+    ]
+    const half = (a.area.name.length * fontSize) / 3.4 + g * 0.4
+    const lines = mapOptions.key && mapOptions.names ? [0, -1.3 * fontSize] : [0]
+    const clear = (p: Point) =>
+      lines.every((dy) => inArea(a.area, [p[0], p[1] + dy])) &&
+      marks.every((m) => lines.every((dy) => Math.abs(m[1] - p[1] - dy) > fontSize * 0.6 + g * 0.35 || Math.abs(m[0] - p[0]) > half))
+    for (const step of [0, 1, -1, 2, -2, 3, -3, 4, -4]) {
+      const p: Point = [c[0], c[1] + step * fontSize * 0.9]
+      if (clear(p)) return p
+    }
+    return c
+  }
+  let labels = $derived(
+    mapOptions.names || mapOptions.key ? shown.map((a) => ({ a, at: namePoint(a) })) : [],
+  )
+
+  let token = $derived.by<Point | null>(() => {
+    if (!party) return null
+    if (party.x !== null && party.y !== null) return [party.x, party.y]
+    const home = map?.areas[party.area]
+    return home ? labelPoint(home) : null
+  })
 
   const SIDE: Record<string, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }
   let openExits = $derived(
@@ -47,38 +106,51 @@
       const near = action.marker && byId[action.marker.area]
       if (!action.marker || !near || action.command.type !== 'explore') return []
       const [dx, dy] = SIDE[action.marker.side]
-      const c = centre(near)
-      const wall = { x: c.x + (dx * near.w) / 2, y: c.y + (dy * near.h) / 2 }
-      return [{ id: String(action.command.exit), wall, marker: { x: wall.x + dx * EXIT_OFFSET, y: wall.y + dy * EXIT_OFFSET } }]
+      const b = near.box
+      const wall = { x: b.x + b.w / 2 + (dx * b.w) / 2, y: b.y + b.h / 2 + (dy * b.h) / 2 }
+      const off = EXIT_OFFSET * u
+      return [{ id: String(action.command.exit), wall, marker: { x: wall.x + dx * off, y: wall.y + dy * off } }]
     }),
   )
 
-  function explore(exit: string) {
-    if (drag?.moved) return
-    const action = exploreActionFor(exit)
-    if (action) act(action.command)
-  }
-
+  // Centres the party token, or the middle of the map, once for each active map.
   $effect(() => {
-    if (fitted || !svg || boxes.length === 0) return
-    const xs = boxes.flatMap((b) => [b.x, b.x + b.w])
-    const ys = boxes.flatMap((b) => [b.y, b.y + b.h])
+    const id = snapshot.active_map
+    if (!svg || shown.length === 0 || fittedFor === id) return
+    const focus = untrack(() => token) ?? [extent.x + extent.w / 2, extent.y + extent.h / 2]
     const box = svg.getBoundingClientRect()
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2
-    const cy = (Math.min(...ys) + Math.max(...ys)) / 2
-    view = { x: box.width / 2 - cx, y: box.height / 2 - cy, k: 1 }
-    fitted = true
+    view = { k: 1, x: box.width / 2 - focus[0] * scale, y: box.height / 2 - focus[1] * scale }
+    fittedFor = id
   })
+
+  function toMap(e: { clientX: number; clientY: number }): Point {
+    const box = svg!.getBoundingClientRect()
+    const k = view.k * scale
+    return [(e.clientX - box.left - view.x) / k, (e.clientY - box.top - view.y) / k]
+  }
 
   function onpointerdown(e: PointerEvent) {
     drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }
   }
   function onpointermove(e: PointerEvent) {
-    if (!drag) return
-    const dx = e.clientX - drag.x
-    const dy = e.clientY - drag.y
-    if (Math.hypot(dx, dy) > DRAG_THRESHOLD) drag.moved = true
-    if (drag.moved) view = { ...view, x: drag.vx + dx, y: drag.vy + dy }
+    if (drag) {
+      const dx = e.clientX - drag.x
+      const dy = e.clientY - drag.y
+      if (Math.hypot(dx, dy) > DRAG_THRESHOLD) drag.moved = true
+      if (drag.moved) {
+        view = { ...view, x: drag.vx + dx, y: drag.vy + dy }
+        hover = null
+        return
+      }
+    }
+    if (!mapOptions.hover || !svg) {
+      hover = null
+      return
+    }
+    const p = toMap(e)
+    const under = shown.find((a) => inArea(a.area, p))
+    const box = svg.getBoundingClientRect()
+    hover = under ? { name: under.area.name, x: e.clientX - box.left, y: e.clientY - box.top } : null
   }
   function onpointerup() {
     setTimeout(() => (drag = null))
@@ -97,45 +169,174 @@
     const action = moveActionTo(area)
     if (action) act(action.command)
   }
+  function explore(exit: string) {
+    if (drag?.moved) return
+    const action = exploreActionFor(exit)
+    if (action) act(action.command)
+  }
+
+  $effect(() => {
+    if (!mapOptions.hover) hover = null
+  })
 </script>
 
-<svg bind:this={svg} {onpointerdown} {onpointermove} {onpointerup} {onwheel} role="application" aria-label="Map">
-  <g transform="translate({view.x} {view.y}) scale({view.k})">
-    {#each links as l (l.id)}
-      <line x1={l.from.x} y1={l.from.y} x2={l.to.x} y2={l.to.y} class="link" />
-    {/each}
-    {#each boxes as b (b.id)}
-      <g class="area" class:here={b.id === partyAt} class:reach={!!moveActionTo(b.id)} onclick={() => go(b.id)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && go(b.id)}>
-        <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="3" />
-        <text x={centre(b).x} y={centre(b).y + 4}>{b.area.name}</text>
-      </g>
-    {/each}
-    {#each openExits as o (o.id)}
-      <g class="exit" class:reach={!!exploreActionFor(o.id)} onclick={() => explore(o.id)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && explore(o.id)}>
-        <line x1={o.wall.x} y1={o.wall.y} x2={o.marker.x} y2={o.marker.y} class="link dashed" />
-        <circle cx={o.marker.x} cy={o.marker.y} r="10" />
-        <text x={o.marker.x} y={o.marker.y + 4}>?</text>
-      </g>
-    {/each}
-    {#if here}
-      <circle class="party" cx={centre(here).x} cy={centre(here).y - 16} r="8" />
-    {/if}
-  </g>
-</svg>
+<div class="map-stage">
+  <svg
+    bind:this={svg}
+    {onpointerdown}
+    {onpointermove}
+    {onpointerup}
+    {onwheel}
+    onpointerleave={() => (hover = null)}
+    role="application"
+    aria-label="Map {map?.name ?? ''}"
+    style="--u:{u}"
+  >
+    <defs>
+      <pattern id="map-grid" width={g} height={g} patternUnits="userSpaceOnUse">
+        <path class="grid" d="M{g} 0V{g}H0" />
+      </pattern>
+      <pattern id="map-flag" width={g} height={g} patternUnits="userSpaceOnUse">
+        <path class="pat-line" d="M0 {g / 2}H{g}M{g / 2} 0V{g / 2}M{g / 4} {g / 2}V{g}" stroke-width={g * 0.04} />
+      </pattern>
+      <pattern id="map-speckle" width={g * 0.9} height={g * 0.9} patternUnits="userSpaceOnUse">
+        <circle class="pat-dot" cx={g * 0.2} cy={g * 0.3} r={g * 0.05} /><circle class="pat-dot" cx={g * 0.65} cy={g * 0.7} r={g * 0.035} /><circle class="pat-dot" cx={g * 0.7} cy={g * 0.15} r={g * 0.025} />
+      </pattern>
+      <pattern id="map-ripple" width={g * 1.2} height={g * 0.6} patternUnits="userSpaceOnUse">
+        <path class="pat-ripple" d="M{g * 0.1} {g * 0.3}q{g * 0.15} {-g * 0.12} {g * 0.3} 0t{g * 0.3} 0" stroke-width={g * 0.035} />
+      </pattern>
+      <pattern id="map-tuft" width={g} height={g} patternUnits="userSpaceOnUse">
+        <path class="pat-tuft" d="M{g * 0.2} {g * 0.4}l{g * 0.04} {-g * 0.12}M{g * 0.26} {g * 0.4}l{g * 0.01} {-g * 0.14}M{g * 0.7} {g * 0.9}l{g * 0.04} {-g * 0.12}M{g * 0.76} {g * 0.9}l{g * 0.01} {-g * 0.14}" stroke-width={g * 0.03} />
+      </pattern>
+      <pattern id="map-hatch" width={g * 0.4} height={g * 0.4} patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+        <line class="pat-line" x1="0" y1="0" x2="0" y2={g * 0.4} stroke-width={g * 0.09} />
+      </pattern>
+      <pattern id="map-plank" width={g * 4} height={g * 0.3} patternUnits="userSpaceOnUse">
+        <path class="pat-line" d="M0 0H{g * 4}M{g * 1.2} 0V{g * 0.3}" stroke-width={g * 0.03} />
+      </pattern>
+      <filter id="map-fog-soft" x="-5%" y="-5%" width="110%" height="110%">
+        <feGaussianBlur stdDeviation={g * 0.3} />
+      </filter>
+      <mask id="map-fog-mask" maskUnits="userSpaceOnUse" x={extent.x} y={extent.y} width={extent.w} height={extent.h}>
+        <rect class="mask-open" x={extent.x} y={extent.y} width={extent.w} height={extent.h} />
+        <g filter="url(#map-fog-soft)">
+          {#each shown as a (a.id)}<path class="mask-seen" d={a.path} stroke-width={g * 1.2} />{/each}
+          {#each gaps as gp (gp.id)}<path class="mask-seen" d={gp.path} stroke-width={g * 1.2} />{/each}
+        </g>
+      </mask>
+    </defs>
+
+    <g data-view transform="translate({view.x} {view.y}) scale({view.k * scale})">
+      {#if map?.ground && shown.length}
+        {@const ground = lookOf(map.ground)}
+        <rect class="floor t-{ground.look}" data-ground={map.ground} x={extent.x} y={extent.y} width={extent.w} height={extent.h} />
+        {#if ground.pattern}<rect class="pattern" x={extent.x} y={extent.y} width={extent.w} height={extent.h} fill="url(#map-{ground.pattern})" />{/if}
+      {/if}
+
+      {#each shown.filter((a) => a.look.wall) as a (a.id)}<path class="wall" d={a.path} />{/each}
+      {#each gaps as gp (gp.id)}
+        <g data-gap={gp.id}>
+          {#if !gp.touching}<path class="gap-wall" d={gp.path} stroke-width={g} />{/if}
+          <path class="gap-floor" d={gp.path} stroke-width={g * (gp.touching ? 0.8 : 0.75)} />
+        </g>
+      {/each}
+      {#each shown as a (a.id)}
+        <path
+          class="floor t-{a.look.look}"
+          class:reach={!!moveActionTo(a.id)}
+          data-area={a.id}
+          data-terrain={a.look.look}
+          d={a.path}
+          role="button"
+          tabindex="0"
+          aria-label={a.area.name}
+          onclick={() => go(a.id)}
+          onkeydown={(e) => e.key === 'Enter' && go(a.id)}
+        />
+        {#if a.look.pattern}<path class="pattern" d={a.path} fill="url(#map-{a.look.pattern})" />{/if}
+        {#if map?.grid.type === 'square'}<path class="pattern" d={a.path} fill="url(#map-grid)" />{/if}
+      {/each}
+      {#each shown as a (a.id)}
+        {#each a.area.features ?? [] as f, i (i)}<MapFeature icon={iconOf(f.kind)} at={f.at} r={g * 0.3} />{/each}
+      {/each}
+
+      {#if map?.ground && shown.length}
+        <rect class="fog" x={extent.x} y={extent.y} width={extent.w} height={extent.h} mask="url(#map-fog-mask)" />
+      {/if}
+      {#each shown.filter((a) => a.id !== party?.area) as a (a.id)}
+        <path class="dim" class:known={a.area.fog === 'known'} data-dim={a.id} data-fog={a.area.fog} d={a.path} />
+      {/each}
+      {#each gaps.filter((gp) => !gp.lit && !gp.touching) as gp (gp.id)}<path class="dim gap-dim" d={gp.between} stroke-width={g} />{/each}
+
+      {#each labels as { a, at } (a.id)}
+        {#if mapOptions.key}
+          {@const y = mapOptions.names ? at[1] - 1.3 * fontSize : at[1]}
+          <circle class="key-badge" cx={at[0]} cy={y} r={fontSize * 0.75} />
+          <text class="key" x={at[0]} y={y}>{a.n}</text>
+        {/if}
+        {#if mapOptions.names}<text class="name" class:known={a.area.fog === 'known'} x={at[0]} y={at[1]}>{a.area.name}</text>{/if}
+      {/each}
+
+      {#each openExits as o (o.id)}
+        <g class="exit" class:reach={!!exploreActionFor(o.id)} onclick={() => explore(o.id)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && explore(o.id)}>
+          <line x1={o.wall.x} y1={o.wall.y} x2={o.marker.x} y2={o.marker.y} />
+          <circle cx={o.marker.x} cy={o.marker.y} r={10 * u} />
+          <text x={o.marker.x} y={o.marker.y}>?</text>
+        </g>
+      {/each}
+      {#if token}<circle class="party" cx={token[0]} cy={token[1]} r={8 * u} />{/if}
+    </g>
+  </svg>
+  {#if hover}<div class="hover-name" style="left:{hover.x + 14}px;top:{hover.y + 10}px">{hover.name}</div>{/if}
+</div>
 
 <style>
-  svg { width: 100%; height: 100%; display: block; background: var(--map-fog); cursor: grab; touch-action: none; }
-  text { fill: var(--map-label); font-size: 12px; text-anchor: middle; pointer-events: none; }
-  .link { stroke: var(--map-link); stroke-width: var(--map-link-w); }
-  .link.dashed { stroke-dasharray: 4 4; }
-  .area:not(.here) { opacity: calc(1 - var(--map-dim-strength)); }
-  .area rect { fill: var(--map-floor); stroke: var(--map-known-stroke); stroke-width: var(--map-line-w); }
-  .area.here rect { fill: var(--map-floor-here); stroke: var(--map-wall); }
-  .area.reach { cursor: pointer; }
-  .area.reach:hover rect { stroke: var(--accent); }
-  .exit circle { fill: var(--map-ink-bg); stroke: var(--map-known-stroke); stroke-width: var(--map-line-w); }
-  .exit text { fill: var(--map-ink); font-weight: bold; }
+  .map-stage { position: relative; width: 100%; height: 100%; }
+  svg { width: 100%; height: 100%; display: block; background: var(--map-fog); cursor: grab; touch-action: none; user-select: none; }
+  text {
+    font-family: var(--font-story); font-size: calc(12px * var(--u)); text-anchor: middle; dominant-baseline: middle;
+    pointer-events: none; paint-order: stroke; stroke: var(--map-label-halo); stroke-width: calc(3px * var(--u));
+  }
+  .grid { fill: none; stroke: var(--map-grid); stroke-width: calc(1px * var(--u)); }
+  .pat-line { stroke: var(--map-pattern); fill: none; }
+  .pat-dot { fill: var(--map-pattern); }
+  .pat-ripple { stroke: var(--map-water-ink); stroke-opacity: 0.35; fill: none; }
+  .pat-tuft { stroke: var(--map-grass-ink); fill: none; }
+  .pattern, .dim, .fog { pointer-events: none; }
+  .wall { fill: none; stroke: var(--map-wall); stroke-width: calc(var(--map-wall-w) * 2px * var(--u)); stroke-linejoin: round; }
+  .gap-wall { stroke: var(--map-wall); fill: none; }
+  .gap-floor { stroke: var(--map-floor); fill: none; }
+  .floor { stroke: none; }
+  .t-floor { fill: var(--map-floor); }
+  .t-stone { fill: var(--map-stone); }
+  .t-cavern { fill: var(--map-cavern); }
+  .t-wood { fill: var(--map-wood); }
+  .t-water { fill: var(--map-water); }
+  .t-grass { fill: var(--map-grass); }
+  .t-rock { fill: var(--map-rock); }
+  .t-chasm { fill: var(--map-chasm); }
+  .floor:focus { outline: none; }
+  .floor:focus-visible { stroke: var(--accent); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); }
+  .floor.reach { cursor: pointer; }
+  .floor.reach:hover { stroke: var(--accent); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); }
+  .mask-open { fill: white; }
+  .mask-seen { fill: black; stroke: black; stroke-linejoin: round; }
+  .fog { fill: var(--map-fog); }
+  .dim { fill: var(--map-dim); opacity: var(--map-dim-explored); }
+  .dim.known { opacity: var(--map-dim-known); }
+  .gap-dim { fill: none; stroke: var(--map-dim); }
+  .name { fill: var(--map-label); }
+  .name.known { fill: var(--dim); }
+  .key { fill: var(--map-ink); font-family: var(--font-ui); font-weight: bold; stroke: none; }
+  .key-badge { fill: var(--map-ink-bg); stroke: var(--map-ink); stroke-width: calc(1px * var(--u)); pointer-events: none; }
+  .exit line { stroke: var(--map-link); stroke-width: calc(var(--map-link-w) * 1px * var(--u)); stroke-dasharray: calc(4px * var(--u)); }
+  .exit circle { fill: var(--map-ink-bg); stroke: var(--map-known-stroke); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); }
+  .exit text { fill: var(--map-ink); font-weight: bold; stroke: none; }
   .exit.reach { cursor: pointer; }
   .exit.reach circle { stroke: var(--accent); filter: drop-shadow(0 0 4px var(--map-glow)); }
-  .party { fill: var(--map-token); stroke: var(--map-token-ink); stroke-width: var(--map-line-w); transition: cx 0.3s, cy 0.3s; }
+  .party { fill: var(--map-token); stroke: var(--map-token-ink); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); pointer-events: none; }
+  .hover-name {
+    position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s);
+    padding: 2px 8px; font-family: var(--font-story); color: var(--ink);
+  }
 </style>

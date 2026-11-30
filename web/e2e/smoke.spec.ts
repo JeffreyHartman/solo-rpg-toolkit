@@ -60,12 +60,12 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   await page.goto(harness.url)
 
   // New campaign and character.
-  await page.getByLabel('Name').fill('Smoke Test')
+  await page.getByLabel('Name', { exact: true }).fill('Smoke Test')
   await page.getByLabel('flextale').check()
   await page.getByRole('button', { name: 'Create' }).click()
   await page.getByRole('button', { name: 'Start the campaign' }).click()
   await page.getByText('Create your character').waitFor()
-  await page.getByLabel('Name').fill('Tess')
+  await page.getByLabel('Name', { exact: true }).fill('Tess')
   await page.getByRole('button', { name: 'Create a character' }).click()
   await expect(page.getByText('Tess the Fighter joins the party.')).toBeVisible()
   await page.getByRole('button', { name: 'Ask the Referee', exact: true }).click()

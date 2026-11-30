@@ -1,0 +1,103 @@
+import type { Page } from '@playwright/test'
+import { enterTable, expect, test } from './fixtures.ts'
+
+const map = (page: Page) => page.getByRole('application', { name: /^Map/ })
+const area = (page: Page, id: string) => map(page).locator(`[data-area="${id}"]`)
+
+/** The demo map with the hall explored, the well and the cells known, and the crypt hidden; the party is in the gatehouse. */
+const fogLooks = (state: Record<string, any>) => {
+  const areas = state.maps[state.active_map].areas
+  areas.hall.fog = 'explored'
+  areas.well.fog = 'known'
+  areas.cells.fog = 'known'
+}
+
+async function open(page: Page, launch: any, editState?: (state: Record<string, any>) => void) {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const harness = await launch({ editState })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await area(page, 'gate').waitFor()
+  return errors
+}
+
+test('areas draw from their shapes, with a look for each terrain tag and an icon for each feature kind', async ({ page, launch }) => {
+  await open(page, launch, fogLooks)
+  await expect(map(page).locator('[data-ground="rock"]')).toHaveCount(1)
+  await expect(area(page, 'gate')).toHaveAttribute('data-terrain', 'stone')
+  await expect(area(page, 'gate')).toHaveAttribute('d', /^M0 60h40v30h-40Z$/)
+  await expect(area(page, 'well')).toHaveAttribute('data-terrain', 'floor')
+  await expect(area(page, 'cells')).toHaveAttribute('data-terrain', 'water')
+  await expect(map(page).locator('[data-feature="pillar"]')).toHaveCount(2)
+  await expect(map(page).locator('[data-feature="well"]')).toHaveCount(1)
+  await expect(map(page).locator('[data-feature="mark"]')).toHaveCount(1)
+})
+
+test('a polygon area draws, and an unknown terrain tag and feature kind draw plain with no error', async ({ page, launch }) => {
+  const errors = await open(page, launch, (state) => {
+    fogLooks(state)
+    const areas = state.maps[state.active_map].areas
+    areas.crypt.fog = 'explored'
+    areas.crypt.terrain = 'moonglass'
+    areas.crypt.features = [{ label: 'thing', at: [100, 14], kind: 'gizmo' }]
+  })
+  await expect(area(page, 'crypt')).toHaveAttribute('d', /^M80 0L120 4L128 22L114 40L84 38L72 18Z$/)
+  await expect(area(page, 'crypt')).toHaveAttribute('data-terrain', 'floor')
+  await expect(map(page).locator('[data-feature="mark"]')).toHaveCount(2)
+  expect(errors).toEqual([])
+})
+
+test('a hidden area shows nothing, known and explored areas are dim, and the area of the party is clear', async ({ page, launch }) => {
+  await open(page, launch, fogLooks)
+  await expect(area(page, 'crypt')).toHaveCount(0)
+  await expect(map(page).locator('[data-dim="hall"]')).toHaveAttribute('data-fog', 'explored')
+  await expect(map(page).locator('[data-dim="well"]')).toHaveAttribute('data-fog', 'known')
+  await expect(map(page).locator('[data-dim="gate"]')).toHaveCount(0)
+  const opacity = (id: string) => map(page).locator(`[data-dim="${id}"]`).evaluate((el) => Number((globalThis as any).getComputedStyle(el).opacity))
+  expect(await opacity('well')).toBeGreaterThan(await opacity('hall'))
+})
+
+test('a gap draws at the edge of an explored area, also toward a hidden area', async ({ page, launch }) => {
+  await open(page, launch, fogLooks)
+  await expect(map(page).locator('[data-gap="gate-hall"]')).toHaveCount(1)
+  await expect(map(page).locator('[data-gap="hall-crypt"]')).toHaveCount(1)
+})
+
+test('the mouse pans and zooms the map', async ({ page, launch }) => {
+  await open(page, launch)
+  const view = map(page).locator('[data-view]')
+  const transform = () => view.getAttribute('transform')
+  const box = (await map(page).boundingBox())!
+  const before = await transform()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.7)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height * 0.75, { steps: 5 })
+  await page.mouse.up()
+  const panned = await transform()
+  expect(panned).not.toEqual(before)
+  await page.mouse.wheel(0, -300)
+  await expect.poll(transform).not.toEqual(panned)
+  expect(await transform()).toMatch(/scale\(/)
+})
+
+test('each display option changes the map at once', async ({ page, launch }) => {
+  await open(page, launch, fogLooks)
+  const names = map(page).locator('text.name')
+  const keys = map(page).locator('text.key')
+  await expect(names.filter({ hasText: 'Long Hall' })).toHaveCount(1)
+  await page.getByRole('checkbox', { name: 'Area names' }).uncheck()
+  await expect(names).toHaveCount(0)
+
+  await expect(keys).toHaveCount(0)
+  await page.getByRole('checkbox', { name: 'Numbered key' }).check()
+  await expect(keys).toHaveCount(4)
+  await expect(page.locator('ol.map-key li').filter({ hasText: 'Long Hall' })).toHaveCount(1)
+
+  const hall = (await area(page, 'hall').boundingBox())!
+  await page.mouse.move(hall.x + hall.width * 0.3, hall.y + hall.height * 0.3)
+  await expect(page.locator('.hover-name')).toHaveText('Long Hall')
+  await page.getByRole('checkbox', { name: 'Name on hover' }).uncheck()
+  await page.mouse.move(hall.x + hall.width * 0.35, hall.y + hall.height * 0.35)
+  await expect(page.locator('.hover-name')).toHaveCount(0)
+})
