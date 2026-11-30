@@ -93,8 +93,7 @@ def create_character(state: dict[str, Any], command: dict[str, Any], ctx: Comman
             "saves": dict(CLASS_SAVES[character_class]),
             "ac": UNARMORED_AC,
             "hit_die": rolled["hit_die"],
-            "hp": rolled["hit_points"],
-            "max_hp": rolled["hit_points"],
+            "hp": {"value": rolled["hit_points"], "max": rolled["hit_points"]},
         }
     )
     for light in state.get("dungeon", {}).get("light", []):

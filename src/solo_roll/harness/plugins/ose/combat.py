@@ -191,7 +191,7 @@ def monster_action(state: dict[str, Any], command: dict[str, Any], ctx: CommandC
     who = party.monster_label(monster)
     if target is not None:
         member = party.member(state, target)
-        if member.get("hp", 1) <= 0:
+        if party.hit_points(member, missing=1) <= 0:
             raise IllegalActionError(f"{target} is down")
         did = f"{who} attacks {target}: {action}"
     else:
@@ -440,7 +440,7 @@ def _damage(victim: dict[str, Any], notation: str, ctx: CommandContext, side: st
     bonus = ability[1] if ability else 0
     rolled = roll_dice(parse_dice(notation), ctx.dice)
     amount = max(1, rolled["total"] + bonus)
-    victim["hp"] = max(0, victim["hp"] - amount)
+    hp = party.set_hit_points(victim, party.hit_points(victim) - amount)
     name = victim.get("name")
     default = ", default die, no weapon data" if used_default_die else ""
     label = party.monster_label(victim) if side == "monster" else name
@@ -449,9 +449,9 @@ def _damage(victim: dict[str, Any], notation: str, ctx: CommandContext, side: st
               f"OSE, {named}" if (named := _modifier_text(ability)) else "OSE",
               f"{label} takes {amount} damage ({notation}{bonus:+d} {ability[0]}{default})." if ability and bonus else f"{label} takes {amount} damage ({notation}{default})."),
         {"type": "damage", "target": victim["id"] if side == "monster" else name, "amount": amount,
-         "hp": victim["hp"], "text": f"{label} has {victim['hp']} HP left."},
+         "hp": hp, "text": f"{label} has {hp} HP left."},
     ]
-    if victim["hp"] == 0:
+    if hp == 0:
         if side == "monster":
             victim["status"] = "dead"
             events.append({"type": "monster_down", "monster": victim["id"], "text": f"{label} is dead."})
@@ -493,7 +493,7 @@ def _require_party_turn(state: dict[str, Any]) -> dict[str, Any]:
 
 def _readymember(state: dict[str, Any], combat: dict[str, Any], name: str) -> dict[str, Any]:
     member = party.member(state, name)
-    if member.get("hp", 1) <= 0:
+    if party.hit_points(member, missing=1) <= 0:
         raise IllegalActionError(f"{name} is down")
     if name in combat["acted"]:
         raise IllegalActionError(f"{name} has already acted this round")

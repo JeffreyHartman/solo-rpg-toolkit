@@ -32,7 +32,7 @@ def test_creating_a_character_rolls_3d6_in_order_and_adds_a_party_member(tmp_pat
     assert member["class"] == "Fighter"
     assert member["description"] == "A scarred gate guard."
     assert member["abilities"] == {"STR": 9, "INT": 12, "WIS": 7, "DEX": 14, "CON": 16, "CHA": 10}
-    assert member["max_hp"] == member["hp"] == 7  # d8 roll 5 + CON modifier 2
+    assert member["hp"] == {"value": 7, "max": 7}  # d8 roll 5 + CON modifier 2
     assert [e["type"] for e in events] == ["mechanics", "character_created"]
 
 
@@ -84,7 +84,7 @@ def test_a_second_command_uses_the_kept_scores_instead_of_rolling_again(tmp_path
 
     (member,) = engine.state()["party"]["members"]
     assert member["abilities"]["INT"] == 3
-    assert member["max_hp"] == 7
+    assert member["hp"]["max"] == 7
     assert engine.state()["kept_roll"] is None
 
 
