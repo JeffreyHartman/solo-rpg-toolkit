@@ -244,10 +244,32 @@ export interface RulePage {
   uses: Citation[]
 }
 
-/** What the markdown panel can show, by `source`. Mirrors `PAGE_SOURCES` in server.py. */
-export type Page = RulePage
+/** A vault record in the markdown panel (`records.record_page`): `path` is its vault path without `.md`, and `text` has no front matter. */
+export interface RecordPage {
+  source: 'record'
+  /** The wiki link target that was asked for. */
+  key: string
+  name: string
+  path: string
+  text: string
+}
 
-export type PageRequest = { source: 'rule'; key: string }
+export interface RecordMatch {
+  name: string
+  path: string
+}
+
+/** The records a bare name matches (`matches`), or the records whose title holds the query `key` (`search`). */
+export interface RecordList {
+  source: 'matches' | 'search'
+  key: string
+  matches: RecordMatch[]
+}
+
+/** What the markdown panel can show, by `source`. Mirrors `PAGE_SOURCES` in server.py. */
+export type Page = RulePage | RecordPage | RecordList
+
+export type PageRequest = { source: 'rule' | 'record' | 'search'; key: string }
 
 // A mechanics event as src/solo_roll/harness/outcomes.py and rules.py describe it, after the engine's checks.
 export interface MechanicsCard {
@@ -447,6 +469,8 @@ export type ServerMessage =
       preferences: Preferences
       /** The citation of each rule in the rule index, by key. */
       rules: Record<string, Citation>
+      /** The vault path, without `.md`, of each record the markdown panel may show. */
+      records: string[]
     }
   | { type: 'history'; entries: HistoryEntry[] }
   // The reply to open_page, sent only to the connection that asked.
@@ -455,12 +479,13 @@ export type ServerMessage =
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
   | { type: 'player'; text: string }
   // While a Referee turn runs or waits to run, the server refuses every direct action.
-  | { type: 'turn'; running: boolean }
+  // The end of the last turn carries `records`, since the Referee may have written some.
+  | { type: 'turn'; running: boolean; records?: string[] }
   | { type: 'referee'; event: RefereeEvent }
   | { type: 'settings'; settings: CampaignSettings }
   | ContextReading
   // The browser shows `campaign`, the campaign screen, next: the next session starts there.
-  | { type: 'session'; session: number; note: string | null; campaign: CampaignScreen }
+  | { type: 'session'; session: number; note: string | null; campaign: CampaignScreen; records: string[] }
   // A failed End session write-up offers "Close without write-up".
   | { type: 'error'; message: string; offer?: ErrorOffer }
 

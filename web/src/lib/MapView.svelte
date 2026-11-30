@@ -1,4 +1,4 @@
-<!-- The styled render of the map in view (the active map, or another known map) in map units: ground, areas by terrain, gaps, features, fog, doors, labels, exits, links and the tokens with their labels. Drag pans, the wheel zooms. A click on a door of the party area opens its actions. On the active map, a drag of the party token shows the route that the engine lists for the area under the pointer, and the drop sends the drop point. -->
+<!-- The styled render of the map in view (the active map, or another known map) in map units: ground, areas by terrain, gaps, features, fog, doors, labels, exits, links and the tokens with their labels. A click on an NPC token opens its record. Drag pans, the wheel zooms. A click on a door of the party area opens its actions. On the active map, a drag of the party token shows the route that the engine lists for the area under the pointer, and the drop sends the drop point. -->
 <script lang="ts">
   import { untrack } from 'svelte'
   import MapDoor from './MapDoor.svelte'
@@ -8,6 +8,7 @@
   import { shownMapId, viewedMapId } from './mapView.svelte'
   import { areaBounds, inArea, keyedAreas, labelPoint, partyToken, shapePath, tokenPoint } from './maps'
   import type { Area, DoorState, EngineState, Point, Token } from './protocol'
+  import { openRecord } from './reader'
   import { act, doorActions, exploreActionFor, game, linkActionFor, moveActionTo } from './socket.svelte'
 
   let { snapshot }: { snapshot: EngineState } = $props()
@@ -113,11 +114,11 @@
     act(command)
   }
   // The player view holds only the tokens that the player may see, so each one is drawn.
-  type Placed = { id: string; kind: Token['kind']; label: string; at: Point; area: string }
+  type Placed = { id: string; kind: Token['kind']; ref: string; label: string; at: Point; area: string }
   let tokens = $derived<Placed[]>(
     (map?.tokens ?? []).flatMap((t) => {
       const at = map ? tokenPoint(map, t) : null
-      return at ? [{ id: t.id, kind: t.kind, label: t.kind === 'party' ? '' : (t.label ?? t.ref), at, area: t.area }] : []
+      return at ? [{ id: t.id, kind: t.kind, ref: t.ref, label: t.kind === 'party' ? '' : (t.label ?? t.ref), at, area: t.area }] : []
     }),
   )
 
@@ -415,6 +416,21 @@
           >
             <circle cx={t.at[0]} cy={t.at[1]} r={8 * u} />
           </g>
+        {:else if t.kind === 'npc'}
+          <g
+            class="token npc"
+            class:lit={game.litToken === t.id}
+            data-token={t.id}
+            data-token-kind={t.kind}
+            role="button"
+            tabindex="0"
+            aria-label="Record of {t.ref}"
+            onclick={() => openRecord(t.ref)}
+            onkeydown={(e) => e.key === 'Enter' && openRecord(t.ref)}
+          >
+            <circle cx={t.at[0]} cy={t.at[1]} r={8 * u} />
+            {#if t.label}<text class="token-label" x={t.at[0]} y={t.at[1] + 16 * u}>{t.label}</text>{/if}
+          </g>
         {:else}
           <g class="token {t.kind}" class:lit={game.litToken === t.id} data-token={t.id} data-token-kind={t.kind}>
             <circle cx={t.at[0]} cy={t.at[1]} r={8 * u} />
@@ -490,6 +506,7 @@
   .maplink.reach rect { stroke: var(--accent); filter: drop-shadow(0 0 4px var(--map-glow)); }
   .token { pointer-events: none; }
   .token.party.lift { pointer-events: auto; cursor: grab; }
+  .token.npc { pointer-events: auto; cursor: pointer; }
   .token.party.carry { opacity: 0.45; cursor: grabbing; }
   .token-ghost { fill: var(--map-token); stroke: var(--accent); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); pointer-events: none; }
   .route {

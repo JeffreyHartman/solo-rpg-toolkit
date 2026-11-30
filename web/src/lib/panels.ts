@@ -9,7 +9,7 @@ import PartyPanel from './PartyPanel.svelte'
 import ContextDrawer from './ContextDrawer.svelte'
 import MapsPanel from './MapsPanel.svelte'
 import ReaderPanel from './ReaderPanel.svelte'
-import { READER } from './reader'
+import { openRecord, READER } from './reader'
 import type { PanelPlace } from './layout.svelte'
 import { game } from './socket.svelte'
 
@@ -33,9 +33,8 @@ export const PANELS: PanelSpec[] = [
     }),
   },
   {
-    // The record link of a map goes in `onrecord` when the markdown panel can open a record (#102).
     id: 'maps', title: 'Maps', side: 'right', component: MapsPanel,
-    props: () => ({ state: game.state }),
+    props: () => ({ state: game.state, onrecord: openRecord }),
     available: () => !!game.state?.active_map || Object.keys(game.state?.maps ?? {}).length > 0,
   },
   {
