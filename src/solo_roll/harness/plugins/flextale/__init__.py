@@ -1,18 +1,22 @@
-"""The FlexTale generator plugin: explores an open exit by rolling the map generator table."""
+"""The FlexTale generator plugin: explores an open exit by rolling the map generator table.
+
+Its open exits live in the plugin-only data of the active map, `plugins["flextale"]["open_exits"]`.
+"""
 from pathlib import Path
 from typing import Any
 
 from ....tables import TableNotFoundError, roll_table
 from ...errors import FlextaleDataError, IllegalActionError
-from ...mapstate import area
+from ...mapstate import add_area, area, area_bounds, areas, connect, explore_area, move_party, party_area, plugin_data
 from ...registry import Action, CommandContext, Event, Registry, wake
 from . import checks, encounters, simple_ai, treasure
 from .tabledata import CONTEXTS
 
-__all__ = ["FlextalePlugin"]
+__all__ = ["FlextalePlugin", "open_exits"]
 
 MAP_TABLE = "quickstart/map-generator-a"
-AREA_W, AREA_H, GAP = 4, 3, 2
+AREA_W, AREA_H, GAP = 40, 30, 20
+"""The size of a new area and the space beside it, in map units."""
 OPPOSITE = {"n": "s", "s": "n", "e": "w", "w": "e"}
 
 
@@ -52,11 +56,8 @@ class FlextalePlugin:
     ) -> list[Event]:
         if state.get("combat"):
             raise IllegalActionError("the party cannot explore during combat")
-        here = state["party"]["area"]
-        exits = state["map"].setdefault("open_exits", [])
-        used = next(
-            (e for e in exits if e["id"] == command.get("exit") and e["area"] == here), None
-        )
+        here = party_area(state)
+        used = next((e for e in open_exits(state, here) if e["id"] == command.get("exit")), None)
         if used is None:
             raise IllegalActionError(f"no unexplored exit '{command.get('exit')}' in '{here}'")
         try:
@@ -66,29 +67,27 @@ class FlextalePlugin:
                 f"FlexTale tables not found in {self._data_dir}; run `solo-flextale-import <pdf>` first"
             ) from exc
 
-        exits.remove(used)
+        _close_open_exit(state, used["id"])
         source_area = area(state, here)
         new_id = _new_area_id(state)
         x, y = _place(state, source_area, used["side"])
-        areas = state["map"]["areas"]
-        areas[new_id] = {
-            "name": f"Area {len(areas) + 1}",
+        name = f"Area {len(areas(state)) + 1}"
+        add_area(state, new_id, {
+            "name": name,
             "description": rolled["result"],
-            "x": x, "y": y, "w": AREA_W, "h": AREA_H,
-            "known": True,
+            "shape": [{"rect": [x, y, AREA_W, AREA_H]}],
             "kind": _area_kind(rolled["result"]),
-        }
-        state["map"]["connections"].append(
-            {"id": f"{here}-{new_id}", "a": here, "b": new_id, "label": used["label"]}
-        )
+        })
+        connect(state, {"id": f"{here}-{new_id}", "a": here, "b": new_id, "label": used["label"]})
         entry = OPPOSITE[used["side"]]
         for side in "nesw":
             if side != entry:
-                exits.append(
-                    {"id": f"{new_id}-{side}", "area": new_id, "side": side, "label": f"{_SIDE_NAME[side]} exit"}
+                _add_open_exit(
+                    state,
+                    {"id": f"{new_id}-{side}", "area": new_id, "side": side, "label": f"{_SIDE_NAME[side]} exit"},
                 )
-        state["party"]["area"] = new_id
-        name = areas[new_id]["name"]
+        move_party(state, new_id)
+        explore_area(state, new_id)
         return [
             {
                 "type": "mechanics",
@@ -122,46 +121,59 @@ _SIDE_NAME = {"n": "north", "e": "east", "s": "south", "w": "west"}
 
 
 def _explore_actions(state: dict[str, Any]) -> list[Action]:
-    here = state["party"]["area"]
     return [
         {
             "id": f"explore:{e['id']}",
             "label": f"Explore the {e['label']}",
             "command": {"type": "explore", "exit": e["id"]},
+            "marker": {"area": e["area"], "side": e["side"]},
         }
-        for e in state["map"].get("open_exits", [])
-        if e["area"] == here
+        for e in open_exits(state, party_area(state))
     ]
 
 
+def open_exits(state: dict[str, Any], area_id: str) -> list[dict[str, Any]]:
+    """The exits of `area_id` on the active map that lead to no area yet."""
+    return [e for e in plugin_data(state, "flextale").get("open_exits", []) if e["area"] == area_id]
+
+
+def _add_open_exit(state: dict[str, Any], exit_: dict[str, Any]) -> None:
+    """Add `exit_`, a dict with `id`, `area`, `side` and `label`."""
+    plugin_data(state, "flextale").setdefault("open_exits", []).append(exit_)
+
+
+def _close_open_exit(state: dict[str, Any], exit_id: str) -> None:
+    data = plugin_data(state, "flextale")
+    data["open_exits"] = [e for e in data.get("open_exits", []) if e["id"] != exit_id]
+
+
 def _new_area_id(state: dict[str, Any]) -> str:
-    n = len(state["map"]["areas"]) + 1
-    while f"area-{n}" in state["map"]["areas"]:
+    n = len(areas(state)) + 1
+    while f"area-{n}" in areas(state):
         n += 1
     return f"area-{n}"
 
 
-def _place(state: dict[str, Any], src: dict[str, Any], side: str) -> tuple[int, int]:
+def _place(state: dict[str, Any], src: dict[str, Any], side: str) -> tuple[float, float]:
     """Put a new area beside `src` on `side`, sliding it along the wall until it overlaps nothing."""
-    x, y = src["x"], src["y"]
+    sx, sy, sw, sh = area_bounds(src) or (0, 0, 0, 0)
+    x, y = sx, sy
     if side == "e":
-        x = src["x"] + src["w"] + GAP
+        x = sx + sw + GAP
     elif side == "w":
-        x = src["x"] - AREA_W - GAP
+        x = sx - AREA_W - GAP
     elif side == "s":
-        y = src["y"] + src["h"] + GAP
+        y = sy + sh + GAP
     else:
-        y = src["y"] - AREA_H - GAP
-    step = (0, AREA_H + 1) if side in "ew" else (AREA_W + 1, 0)
-    while any(_overlaps(x, y, other) for other in state["map"]["areas"].values()):
+        y = sy - AREA_H - GAP
+    step = (0, AREA_H + 10) if side in "ew" else (AREA_W + 10, 0)
+    while any(_overlaps(x, y, area_bounds(other)) for other in areas(state).values()):
         x, y = x + step[0], y + step[1]
     return x, y
 
 
-def _overlaps(x: int, y: int, other: dict[str, Any]) -> bool:
-    return not (
-        x + AREA_W <= other["x"]
-        or other["x"] + other["w"] <= x
-        or y + AREA_H <= other["y"]
-        or other["y"] + other["h"] <= y
-    )
+def _overlaps(x: float, y: float, other: tuple[float, float, float, float] | None) -> bool:
+    if other is None:
+        return False
+    ox, oy, ow, oh = other
+    return not (x + AREA_W <= ox or ox + ow <= x or y + AREA_H <= oy or oy + oh <= y)

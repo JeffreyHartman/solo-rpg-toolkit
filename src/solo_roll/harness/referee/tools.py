@@ -11,6 +11,7 @@ from typing import Any
 from ..campaign import CampaignPaths
 from ..engine import Engine
 from ..errors import HarnessError
+from ..mapstate import area, party_area
 from ..registry import REFEREE, Event
 from .guard import ENGINE_TOOL_PREFIX, PathGuard
 
@@ -36,13 +37,13 @@ class EngineTool:
 
 
 def _area_name(engine: Engine, area_id: Any) -> str:
-    area = engine.state()["map"]["areas"].get(area_id)
-    return area["name"] if area else str(area_id)
+    found = area(engine.state(), area_id)
+    return found["name"] if found else str(area_id)
 
 
 def _move(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
     events = engine.act({"type": "move", "to": args.get("to")}, actor=REFEREE)
-    return ToolOutcome(output={"events": events, "area": engine.state()["party"]["area"]}, events=events)
+    return ToolOutcome(output={"events": events, "area": party_area(engine.state())}, events=events)
 
 
 def _propose(engine: Engine, args: dict[str, Any]) -> ToolOutcome:

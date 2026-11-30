@@ -68,7 +68,7 @@
 <style>
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   label { display: flex; align-items: center; gap: 4px; }
-  .reading.over { border-color: var(--warn); color: var(--warn); }
+  .reading.over { border-color: var(--mixed); color: var(--mixed); }
   .tag { margin-left: 4px; font-size: 12px; }
   button:disabled { opacity: 0.5; cursor: default; }
 </style>

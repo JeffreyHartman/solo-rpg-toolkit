@@ -1,20 +1,23 @@
-<!-- Layout from the ui-shell prototype, variant C: the map fills the screen and panels float over it. -->
+<!-- The table: the map fills the screen, a tab dock sits at each side, and the bars float over the map between the docks. -->
 <script lang="ts">
+  import CampaignScreen from './lib/CampaignScreen.svelte'
   import CharacterCreation from './lib/CharacterCreation.svelte'
-  import CharacterPanel from './lib/CharacterPanel.svelte'
-  import CombatPanel from './lib/CombatPanel.svelte'
-  import ChatPanel from './lib/ChatPanel.svelte'
-  import ContextDrawer from './lib/ContextDrawer.svelte'
+  import Dock from './lib/Dock.svelte'
   import JudgmentCard from './lib/JudgmentCard.svelte'
   import LibraryScreen from './lib/LibraryScreen.svelte'
   import MapView from './lib/MapView.svelte'
+  import PanelFrame from './lib/PanelFrame.svelte'
   import ProposalCard from './lib/ProposalCard.svelte'
   import SettingsMenu from './lib/SettingsMenu.svelte'
   import TopBar from './lib/TopBar.svelte'
+  import { partyArea } from './lib/maps'
+  import { SIDES, TAB_COLUMN, closePanel, conceal, drag, layout, loadLayout, reveal, type Side } from './lib/layout.svelte'
+  import { PANELS, isAvailable, panelById } from './lib/panels'
   import { act, askReferee, game, listCampaigns } from './lib/socket.svelte'
 
+  loadLayout(null, PANELS)
+
   let settingsOpen = $state(false)
-  let drawerOpen = $state(false)
   let pending = $derived(game.state?.proposals?.pending ?? [])
   let judgments = $derived(game.state?.judgments?.pending ?? [])
 
@@ -23,67 +26,104 @@
       ? game.state.dungeon.light.map((l) => `${l.kind} ${l.turns_left}`).join(', ') || 'darkness'
       : '',
   )
-  let here = $derived(game.state ? game.state.map.areas[game.state.party.area] : null)
+  let here = $derived(game.state ? partyArea(game.state) : null)
+  let floating = $derived(layout.floating.filter((f) => isAvailable(f.id)))
+
+  /** How far a dock reaches into the screen, so the bars over the map stay clear of it. */
+  function inset(side: Side): number {
+    const d = layout.docks[side]
+    if (d.collapsed) return 0
+    const tabs = d.tabs.some(isAvailable) ? TAB_COLUMN : 0
+    return tabs + (d.open !== null && isAvailable(d.open) ? d.width : 0)
+  }
+
+  // A panel that follows the game, such as combat, comes into view when it starts and leaves when it ends.
+  const shown = new Map<string, boolean>()
+  $effect(() => {
+    for (const spec of PANELS.filter((p) => p.follows)) {
+      const now = isAvailable(spec.id)
+      if (now && !shown.get(spec.id)) reveal(spec.id)
+      if (!now && shown.get(spec.id)) conceal(spec.id)
+      shown.set(spec.id, now)
+    }
+  })
+
+  function toggleContext(): void {
+    const open = SIDES.some((s) => layout.docks[s].open === 'context')
+    if (open) closePanel('context')
+    else reveal('context')
+  }
 </script>
 
 <LibraryScreen />
-{#if game.state && !game.library}
+<CampaignScreen />
+{#if game.state && !game.library && game.atTable}
   <div class="map"><MapView snapshot={game.state} /></div>
-  <div class="panel party">
-    <CharacterPanel members={game.state.party.members} />
-    <div class="dim">{here?.name} · session {game.state.session}</div>
-    {#if game.state.dungeon}
-      <div class="dim">Turn {game.state.dungeon.turn} · Light: {light}</div>
+  <div class="stage" style="--left-inset:{inset('left')}px;--right-inset:{inset('right')}px">
+    <div class="top">
+      <div class="bar status">
+        <span>{here?.name}</span>
+        <span class="dim">session {game.state.session}</span>
+        {#if game.state.dungeon}<span class="dim">turn {game.state.dungeon.turn} · light: {light}</span>{/if}
+        {#if !game.connected}<span class="offline">Disconnected, retrying…</span>{/if}
+      </div>
+      <div class="bar"><TopBar ondrawer={toggleContext} onsettings={() => (settingsOpen = !settingsOpen)} /></div>
+    </div>
+    {#if settingsOpen}
+      <div class="bar settings"><SettingsMenu onclose={() => (settingsOpen = false)} /></div>
     {/if}
+    <div class="bottom">
+      {#if pending.length || judgments.length}
+        <fieldset class="bar proposals" disabled={game.refereeBusy}>
+          {#each judgments as judgment (judgment.id)}<JudgmentCard {judgment} />{/each}
+          {#each pending as proposal (proposal.id)}<ProposalCard {proposal} />{/each}
+        </fieldset>
+      {/if}
+      <nav class="bar actions">
+        <button onclick={listCampaigns}>Campaigns</button>
+        <button onclick={askReferee}>Ask the Referee</button>
+        {#each game.actions as a (a.id)}
+          <button disabled={game.refereeBusy} onclick={() => act(a.command)}>{a.label}</button>
+        {/each}
+      </nav>
+    </div>
   </div>
-  {#if game.state.combat}
-    <div class="panel combat"><CombatPanel combat={game.state.combat} /></div>
+  <Dock side="left" />
+  <Dock side="right" />
+  {#each floating as f (f.id)}
+    <PanelFrame spec={panelById(f.id)!} side="float" />
+  {/each}
+  {#if drag.tab}
+    <div class="ghost" class:flip={drag.tab.x > innerWidth / 2} style="left:{drag.tab.x + 12}px;top:{drag.tab.y + 8}px">
+      {panelById(drag.tab.id)?.title}: {drag.tab.to ? `dock ${drag.tab.to.side}` : 'float'}
+    </div>
   {/if}
-  <div class="panel log"><ChatPanel /></div>
-  <div class="panel top">
-    <TopBar ondrawer={() => (drawerOpen = !drawerOpen)} onsettings={() => (settingsOpen = !settingsOpen)} />
-  </div>
-  {#if settingsOpen}
-    <div class="panel settings"><SettingsMenu onclose={() => (settingsOpen = false)} /></div>
-  {/if}
-  {#if drawerOpen}
-    <div class="panel drawer"><ContextDrawer onclose={() => (drawerOpen = false)} /></div>
-  {/if}
-  <div class="dock">
-  {#if pending.length || judgments.length}
-    <fieldset class="panel proposals" disabled={game.refereeBusy}>
-      {#each judgments as judgment (judgment.id)}<JudgmentCard {judgment} />{/each}
-      {#each pending as proposal (proposal.id)}<ProposalCard {proposal} />{/each}
-    </fieldset>
-  {/if}
-  <nav class="panel actions">
-    <button onclick={listCampaigns}>Campaigns</button>
-    <button onclick={askReferee}>Ask the Referee</button>
-    {#each game.actions as a (a.id)}
-      <button disabled={game.refereeBusy} onclick={() => act(a.command)}>{a.label}</button>
-    {/each}
-  </nav>
-  </div>
   {#if game.state.party.members.length === 0}<CharacterCreation />{/if}
-{:else if !game.library}
+{:else if !game.library && !game.campaign}
   <p class="waiting dim">Connecting to the harness…</p>
 {/if}
-{#if !game.connected && game.state}<div class="panel offline">Disconnected, retrying…</div>{/if}
 
 <style>
   .map { position: fixed; inset: 0; }
-  .panel { position: fixed; background: #17120ddd; border: 1px solid var(--edge); border-radius: 10px; padding: 8px 12px; }
-  .party { top: 12px; left: 12px; }
-  .combat { top: 64px; left: 50%; transform: translateX(-50%); min-width: 220px; max-width: calc(100vw - 24px); }
-  .log { left: 12px; bottom: 12px; width: min(460px, calc(100vw - 24px)); height: 45vh; font-size: 14px; }
-  .dock { position: fixed; right: 12px; bottom: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: calc(100vw - 24px); }
-  .dock > .panel { position: static; }
-  .actions { display: flex; flex-wrap: wrap; gap: 6px; max-width: min(480px, calc(100vw - 24px)); }
-  .offline { top: 64px; left: 12px; color: var(--warn); }
-  .top { top: 12px; right: 12px; max-width: calc(100vw - 24px); z-index: 3; }
-  .settings { top: 72px; right: 12px; width: min(340px, calc(100vw - 24px)); z-index: 2; }
-  .drawer { top: 72px; right: 12px; bottom: 12px; width: min(520px, calc(100vw - 24px)); z-index: 2; }
-  .proposals { margin: 0; min-width: 0; width: min(380px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
+  .stage {
+    position: fixed; top: 12px; bottom: 12px; left: calc(var(--left-inset) + 12px); right: calc(var(--right-inset) + 12px);
+    display: flex; flex-direction: column; justify-content: space-between; gap: 8px; pointer-events: none; min-width: 0;
+  }
+  .stage > *, .top > *, .bottom > * { pointer-events: auto; }
+  .top, .bottom { pointer-events: none; display: flex; flex-wrap: wrap; gap: 8px; }
+  .top { justify-content: space-between; align-items: flex-start; }
+  .bottom { flex-direction: column; align-items: flex-end; }
+  .bar { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 8px 12px; max-width: 100%; }
+  .status { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .offline { color: var(--mixed); }
+  .settings { position: absolute; top: 60px; right: 0; width: min(340px, 100%); z-index: 2; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; max-width: min(480px, 100%); }
+  .proposals { margin: 0; min-width: 0; width: min(380px, 100%); display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
+  .ghost {
+    position: fixed; z-index: 100; pointer-events: none; white-space: nowrap; padding: 3px 10px; font-size: 13px;
+    background: var(--panel-solid); border: 1px solid var(--accent); border-radius: var(--radius-s); box-shadow: var(--shadow);
+  }
+  .ghost.flip { transform: translateX(calc(-100% - 24px)); }
   .waiting { padding: 24px; }
-  .dock :global(button:disabled) { opacity: 0.5; cursor: default; }
+  .bottom :global(button:disabled) { opacity: 0.5; cursor: default; }
 </style>

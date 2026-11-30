@@ -9,6 +9,7 @@ from harness_fixtures import make_campaign, open_engine  # noqa: E402
 from solo_roll.harness.campaign import CampaignPaths  # noqa: E402
 from solo_roll.harness.referee import Call, Say, ScriptedReferee  # noqa: E402
 from solo_roll.harness.server import create_app  # noqa: E402
+from solo_roll.harness.mapstate import areas, party_area
 
 
 @pytest.fixture
@@ -22,8 +23,17 @@ def test_a_new_connection_gets_the_state_and_available_actions(client):
         hello = ws.receive_json()
 
     assert hello["type"] == "snapshot"
-    assert hello["state"]["party"]["area"] == "gate"
+    assert party_area(hello["state"]) == "gate"
     assert [a["id"] for a in hello["actions"] if a["id"].startswith("move:")] == ["move:hall"]
+
+
+def test_the_snapshot_holds_the_player_view_of_the_maps(client):
+    with client.websocket_connect("/ws") as ws:
+        hello = ws.receive_json()
+
+    shown = hello["state"]["maps"][hello["state"]["active_map"]]
+    assert set(shown["areas"]) == {"gate"}
+    assert "plugins" not in shown
 
 
 def test_a_move_command_returns_its_events_with_the_new_state(client):
@@ -34,7 +44,7 @@ def test_a_move_command_returns_its_events_with_the_new_state(client):
 
     assert reply["type"] == "events"
     assert [e["type"] for e in reply["events"]] == ["area_revealed", "moved", "turn"]
-    assert reply["state"]["party"]["area"] == "hall"
+    assert party_area(reply["state"]) == "hall"
     assert {a["id"] for a in reply["actions"] if a["id"].startswith("move:")} == {"move:gate", "move:crypt"}
 
 
@@ -69,7 +79,7 @@ def test_events_reach_every_open_connection(client):
         seen = watcher.receive_json()
 
     assert seen["type"] == "events"
-    assert seen["state"]["party"]["area"] == "hall"
+    assert party_area(seen["state"]) == "hall"
 
 
 def test_the_built_web_app_is_served_at_the_root(tmp_path):
@@ -128,7 +138,7 @@ def test_an_engine_tool_in_a_turn_also_sends_the_engine_events_and_new_state(tmp
     assert kinds == ["player", "text", "tool_start", "tool_result", "events", "done"]
     events = messages[4]
     assert [e["type"] for e in events["events"]] == ["area_revealed", "moved", "turn"]
-    assert events["state"]["party"]["area"] == "hall"
+    assert party_area(events["state"]) == "hall"
 
 
 def test_a_clicked_action_is_narrated_by_the_referee_after_its_events(tmp_path):
@@ -256,6 +266,27 @@ def test_open_campaign_switches_every_connection_and_list_returns_to_the_library
     assert listing["type"] == "library"
 
 
+def test_opening_a_campaign_in_the_old_one_map_format_returns_an_error_that_says_to_start_a_new_one(library_client):
+    from solo_roll.harness.campaign import load_json, write_json
+
+    client, library = library_client
+    campaign_id = library.create("Old Delve", ruleset="ose", generators=[])
+    paths = CampaignPaths(library.root / campaign_id)
+    state = load_json(paths.state)
+    del state["version"]
+    write_json(paths.state, state)
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "open_campaign", "id": campaign_id})
+        error = ws.receive_json()
+        ws.send_json({"type": "list_campaigns"})
+        listing = ws.receive_json()
+
+    assert error["type"] == "error"
+    assert "Start a new campaign." in error["message"]
+    assert [c["name"] for c in listing["campaigns"]] == ["Old Delve"]
+
+
 def test_act_with_no_campaign_open_returns_an_error(library_client):
     client, _ = library_client
     with client.websocket_connect("/ws") as ws:
@@ -294,10 +325,9 @@ def test_the_snapshot_leaves_out_unknown_areas_and_hidden_outcomes(tmp_path):
     engine = open_engine(make_campaign(tmp_path))
     state = engine.state()
     secret = {"kind": "secret", "status": "noted", "hidden": True, "result": "x", "detail": None}
-    state["map"]["areas"]["crypt"]["known"] = False
     state["encounter"] = {"current": {"area": "gate", "outcomes": [secret]}, "visited": [], "backtracks": 0}
     engine._state = state
     with TestClient(create_app(engine)).websocket_connect("/ws") as ws:
         hello = ws.receive_json()
-    assert "crypt" not in hello["state"]["map"]["areas"]
+    assert "crypt" not in areas(hello["state"])
     assert hello["state"]["encounter"]["current"]["outcomes"] == []

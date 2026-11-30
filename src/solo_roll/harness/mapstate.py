@@ -1,19 +1,192 @@
-"""Reads and changes on the map part of the engine state, shared by plugins."""
+"""The map helpers: the only code that reads or writes the maps and the party token in the engine state.
+
+The save format (ADR 0006). `state["maps"]` holds every map by id, and `state["active_map"]` names
+the map that the party is on. Positions are in map units. A map is:
+
+    {
+      "name": str,
+      "source": {"kind": "generator" | "module" | "referee", "plugin"?: str},
+      "fog": "hidden" | "known",
+      "facts": {key: value},
+      "plugins": {plugin name: plugin-only data},
+      "grid": {"type": "square" | "none", "size": units per grid space, "distance": float, "units": str, "snap": bool},
+      "background": {"kind": "none"},
+      "ground"?: terrain tag,
+      "areas": {area id: area},
+      "connections": [{"id", "a", "b", "label"?}],
+      "tokens": [{"id", "kind": "party" | "monster" | "npc", "ref", "area", "x", "y"}],
+    }
+
+An area is `{"name", "fog": "hidden" | "known" | "explored", "shape"?, "terrain"?, "features"?, ...}`,
+where `shape` is a list of `{"rect": [x, y, w, h]}` and `{"poly": [[x, y], ...]}`, and a feature is
+`{"label", "at": [x, y], "kind"?}`. The visible area, the one with the party token, is not stored.
+"""
+import copy
 from typing import Any
 
-__all__ = ["area", "exits"]
+__all__ = [
+    "DEFAULT_GRID", "PARTY_TOKEN",
+    "active_map", "active_map_id", "add_area", "add_map", "area", "area_bounds", "areas", "connect", "exits",
+    "explore_area", "fog", "has_map", "maps", "move_party", "party_area", "party_token", "place_party",
+    "player_maps", "plugin_data",
+]
+
+DEFAULT_GRID = {"type": "square", "size": 10, "distance": 10, "units": "ft", "snap": True}
+PARTY_TOKEN = "party"
+"""The id and the `ref` of the one token of the whole party."""
+
+
+def add_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> None:
+    """Store a copy of `map_data` as map `map_id`, with the defaults of the save format for each missing field.
+
+    A map and an area with no `fog` start hidden. It does not change the active map.
+    """
+    data = copy.deepcopy(map_data)
+    stored = {
+        "name": data.get("name", map_id),
+        "source": data.get("source", {"kind": "referee"}),
+        "fog": data.get("fog", "hidden"),
+        "facts": data.get("facts", {}),
+        "plugins": data.get("plugins", {}),
+        "grid": {**DEFAULT_GRID, **data.get("grid", {})},
+        "background": data.get("background", {"kind": "none"}),
+        **({"ground": data["ground"]} if "ground" in data else {}),
+        "areas": {area_id: {**a, "fog": a.get("fog", "hidden")} for area_id, a in data.get("areas", {}).items()},
+        "connections": data.get("connections", []),
+        "tokens": data.get("tokens", []),
+    }
+    state.setdefault("maps", {})[map_id] = stored
+    state.setdefault("active_map", None)
+
+
+def place_party(state: dict[str, Any], map_id: str, area_id: str) -> None:
+    """Make `map_id` the active map and known, and put the party token in `area_id`, which becomes explored.
+
+    The party token leaves the map it was on.
+    """
+    for other in state["maps"].values():
+        other["tokens"] = [t for t in other["tokens"] if t["id"] != PARTY_TOKEN]
+    state["active_map"] = map_id
+    target = state["maps"][map_id]
+    target["fog"] = "known"
+    target["tokens"].append({"id": PARTY_TOKEN, "kind": "party", "ref": PARTY_TOKEN, "area": area_id, "x": None, "y": None})
+    move_party(state, area_id)
+    explore_area(state, area_id)
+
+
+def maps(state: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Every map by id. Change a map only through the helpers here."""
+    return state["maps"]
+
+
+def active_map_id(state: dict[str, Any]) -> str | None:
+    return state.get("active_map")
+
+
+def active_map(state: dict[str, Any]) -> dict[str, Any]:
+    return state["maps"][state["active_map"]]
+
+
+def has_map(state: dict[str, Any]) -> bool:
+    """True when the party stands on a map."""
+    return state.get("active_map") is not None
+
+
+def areas(state: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Every area of the active map by id. Change an area only through the helpers here."""
+    return active_map(state)["areas"]
 
 
 def area(state: dict[str, Any], area_id: str) -> dict[str, Any] | None:
-    return state["map"]["areas"].get(area_id)
+    return areas(state).get(area_id)
+
+
+def fog(state: dict[str, Any], area_id: str) -> str:
+    """`hidden`, `known` or `explored`: what the player knows of `area_id` on the active map."""
+    return areas(state)[area_id]["fog"]
+
+
+def explore_area(state: dict[str, Any], area_id: str) -> bool:
+    """Set `area_id` explored. Return True when it was not explored before."""
+    target = areas(state)[area_id]
+    if target["fog"] == "explored":
+        return False
+    target["fog"] = "explored"
+    return True
+
+
+def party_token(state: dict[str, Any]) -> dict[str, Any]:
+    return next(t for t in active_map(state)["tokens"] if t["id"] == PARTY_TOKEN)
+
+
+def party_area(state: dict[str, Any]) -> str:
+    """The id of the area that holds the party token."""
+    return party_token(state)["area"]
+
+
+def move_party(state: dict[str, Any], area_id: str) -> None:
+    """Put the party token in the centre of `area_id` on the active map. It changes no fog; call `explore_area` for that."""
+    token = party_token(state)
+    token["area"] = area_id
+    bounds = area_bounds(areas(state)[area_id])
+    token["x"], token["y"] = (bounds[0] + bounds[2] / 2, bounds[1] + bounds[3] / 2) if bounds else (None, None)
+
+
+def area_bounds(an_area: dict[str, Any]) -> tuple[float, float, float, float] | None:
+    """The `(x, y, w, h)` box around every rectangle and polygon of the area shape, or None with no shape."""
+    points: list[tuple[float, float]] = []
+    for part in an_area.get("shape") or []:
+        if "rect" in part:
+            x, y, w, h = part["rect"]
+            points += [(x, y), (x + w, y + h)]
+        else:
+            points += [(px, py) for px, py in part["poly"]]
+    if not points:
+        return None
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
 
 
 def exits(state: dict[str, Any], area_id: str) -> list[tuple[dict[str, Any], str]]:
-    """Return each connection that touches `area_id`, with the area on its far side."""
+    """Return each connection of the active map that touches `area_id`, with the area on its far side."""
     found = []
-    for connection in state["map"]["connections"]:
+    for connection in active_map(state)["connections"]:
         if connection["a"] == area_id:
             found.append((connection, connection["b"]))
         elif connection["b"] == area_id:
             found.append((connection, connection["a"]))
     return found
+
+
+def add_area(state: dict[str, Any], area_id: str, new_area: dict[str, Any]) -> None:
+    """Add `new_area` to the active map. With no `fog` it is hidden."""
+    areas(state)[area_id] = {**new_area, "fog": new_area.get("fog", "hidden")}
+
+
+def connect(state: dict[str, Any], connection: dict[str, Any]) -> None:
+    """Add `connection`, a dict with `id`, `a`, `b` and an optional `label`, to the active map."""
+    active_map(state)["connections"].append(connection)
+
+
+def plugin_data(state: dict[str, Any], plugin: str) -> dict[str, Any]:
+    """The data that only `plugin` reads, on the active map. The player never sees it."""
+    return active_map(state)["plugins"].setdefault(plugin, {})
+
+
+def player_maps(state: dict[str, Any]) -> None:
+    """Remove from `state` what the player may not see of the maps (ADR 0006).
+
+    It drops hidden maps, hidden areas and plugin-only data. It keeps a connection when one of its
+    areas is explored, even when its other area is hidden. It changes `state` in place, so pass a copy.
+    """
+    shown = {}
+    for map_id, a_map in state.get("maps", {}).items():
+        if a_map["fog"] == "hidden":
+            continue
+        explored = {k for k, a in a_map["areas"].items() if a["fog"] == "explored"}
+        a_map.pop("plugins", None)
+        a_map["areas"] = {k: a for k, a in a_map["areas"].items() if a["fog"] != "hidden"}
+        a_map["connections"] = [c for c in a_map["connections"] if c["a"] in explored or c["b"] in explored]
+        shown[map_id] = a_map
+    if "maps" in state:
+        state["maps"] = shown

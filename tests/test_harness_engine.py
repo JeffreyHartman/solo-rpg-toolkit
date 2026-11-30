@@ -7,6 +7,9 @@ from solo_roll.harness.errors import IllegalActionError, PluginError, UnknownCom
 from solo_roll import OSE_DATA_DIR
 from solo_roll.harness.plugins.ose import OsePlugin
 from solo_roll.rng import ScriptedDice
+from solo_roll.harness.campaign import STATE_VERSION, CampaignPaths, load_json, write_json
+from solo_roll.harness.errors import CampaignVersionError
+from solo_roll.harness.mapstate import fog, party_area
 
 
 def test_move_to_a_connected_area_changes_the_party_position(tmp_path):
@@ -16,7 +19,7 @@ def test_move_to_a_connected_area_changes_the_party_position(tmp_path):
 
     moved = next(e for e in events if e["type"] == "moved")
     assert (moved["from"], moved["to"]) == ("gate", "hall")
-    assert engine.state()["party"]["area"] == "hall"
+    assert party_area(engine.state()) == "hall"
 
 
 def test_a_move_without_a_connection_is_refused_and_changes_nothing(tmp_path):
@@ -29,14 +32,53 @@ def test_a_move_without_a_connection_is_refused_and_changes_nothing(tmp_path):
     assert engine.state() == before
 
 
-def test_entering_an_unknown_area_reveals_it(tmp_path):
+def test_entering_an_unexplored_area_explores_it(tmp_path):
     engine = open_engine(make_campaign(tmp_path))
-    assert engine.state()["map"]["areas"]["hall"]["known"] is False
+    assert fog(engine.state(), "hall") == "hidden"
 
     events = engine.act({"type": "move", "to": "hall"})
 
     assert events[0] == {"type": "area_revealed", "area": "hall", "text": "New area: Long Hall."}
-    assert engine.state()["map"]["areas"]["hall"]["known"] is True
+    assert fog(engine.state(), "hall") == "explored"
+
+
+def test_entering_a_known_area_explores_it(tmp_path):
+    root = make_campaign(tmp_path)
+    paths = CampaignPaths(root)
+    state = load_json(paths.state)
+    state["maps"]["level-1"]["areas"]["hall"]["fog"] = "known"
+    write_json(paths.state, state)
+    engine = open_engine(root)
+
+    events = engine.act({"type": "move", "to": "hall"})
+
+    assert events[0]["type"] == "area_revealed"
+    assert fog(engine.state(), "hall") == "explored"
+
+
+def test_a_new_campaign_saves_its_state_with_the_version(tmp_path):
+    state = load_json(CampaignPaths(make_campaign(tmp_path)).state)
+
+    assert state["version"] == STATE_VERSION
+    assert state["active_map"] == "level-1"
+    assert "area" not in state["party"]
+
+
+@pytest.mark.parametrize("version", [None, STATE_VERSION + 1])
+def test_a_campaign_in_another_save_format_is_refused(tmp_path, version):
+    root = make_campaign(tmp_path)
+    paths = CampaignPaths(root)
+    state = load_json(paths.state)
+    if version is None:
+        del state["version"]
+    else:
+        state["version"] = version
+    write_json(paths.state, state)
+
+    with pytest.raises(CampaignVersionError) as raised:
+        open_engine(root)
+
+    assert ("Start a new campaign." in str(raised.value)) == (version is None)
 
 
 def test_available_actions_offer_one_move_per_exit_of_the_current_area(tmp_path):
@@ -57,14 +99,14 @@ def test_running_an_available_action_command_moves_the_party(tmp_path):
 
     engine.act(action["command"])
 
-    assert engine.state()["party"]["area"] == "hall"
+    assert party_area(engine.state()) == "hall"
 
 
 def test_state_survives_reopening_the_campaign(tmp_path):
     campaign = make_campaign(tmp_path)
     open_engine(campaign).act({"type": "move", "to": "hall"})
 
-    assert open_engine(campaign).state()["party"]["area"] == "hall"
+    assert party_area(open_engine(campaign).state()) == "hall"
 
 
 def test_an_unknown_command_type_raises(tmp_path):
@@ -100,7 +142,7 @@ def test_a_move_appends_its_event_text_to_the_session_raw_log(tmp_path):
     lines = [line for line in log.splitlines() if line.startswith("- ")]
     assert lines == [
         "- New area: Long Hall.",
-        "- The Referee must answer: the party enters Long Hall, an area it has not seen",
+        "- The Referee must answer: the party enters Long Hall, an area it has not explored",
         "- The party moves from Gatehouse to Long Hall.",
         "- Turn 1.",
         "- The party moves from Long Hall to Gatehouse.",

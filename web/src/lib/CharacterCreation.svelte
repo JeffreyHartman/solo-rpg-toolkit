@@ -41,7 +41,7 @@
 </form>
 
 <style>
-  .creation { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 6px; background: #17120df0; border: 1px solid var(--edge); border-radius: 10px; padding: 8px 12px; z-index: 2; }
+  .creation { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 8px 12px; z-index: 2; }
   label { display: flex; flex-direction: column; }
   .row { display: flex; gap: 6px; justify-content: space-between; }
   h3 { margin: 0; }

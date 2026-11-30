@@ -2,11 +2,12 @@
 
 An encounter outcome with `hidden: True` (an unfound trap or a secret) and an event with `hidden: True`
 stay in engine state and in what the Referee reads. A wake is for the server, so the browser never
-gets one. Areas with `known: False` are not shown.
+gets one. `mapstate.player_maps` decides what of the maps is shown.
 """
 import copy
 from typing import Any
 
+from .mapstate import player_maps
 from .registry import WAKE, Event
 
 __all__ = ["player_events", "player_state", "visible_outcomes"]
@@ -22,14 +23,7 @@ def player_state(state: dict[str, Any]) -> dict[str, Any]:
     current = shown.get("encounter", {}).get("current")
     if current:
         current["outcomes"] = visible_outcomes(current["outcomes"])
-    if "map" in shown:
-        areas = {k: a for k, a in shown["map"]["areas"].items() if a.get("known", True)}
-        shown["map"]["areas"] = areas
-        shown["map"]["connections"] = [
-            c for c in shown["map"].get("connections", []) if c["a"] in areas and c["b"] in areas
-        ]
-        if "open_exits" in shown["map"]:
-            shown["map"]["open_exits"] = [e for e in shown["map"]["open_exits"] if e["area"] in areas]
+    player_maps(shown)
     return shown
 
 

@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .mapstate import area, party_area
 from .playerview import visible_outcomes
 from .registry import Event
 
@@ -71,8 +72,7 @@ def _open_raw_log(paths: "CampaignPaths", session: int):
 def write_state_note(paths: "CampaignPaths", state: dict[str, Any]) -> None:
     path: Path = paths.state_note
     path.parent.mkdir(parents=True, exist_ok=True)
-    here = state["party"]["area"]
-    area_name = state["map"]["areas"][here]["name"]
+    area_name = area(state, party_area(state))["name"]
     dungeon = _dungeon_section(state["dungeon"]) if "dungeon" in state else ""
     members = "\n".join(f"- {m['name']}" for m in state["party"]["members"])
     path.write_text(
@@ -140,10 +140,10 @@ def write_character_notes(paths: "CampaignPaths", state: dict[str, Any]) -> None
 
     A missing note is created and linked from `Characters/_index.md`.
     """
-    area = state["map"]["areas"][state["party"]["area"]]["name"]
+    area_name = area(state, party_area(state))["name"]
     for member in state["party"]["members"]:
         note = character_note(paths, member["name"])
-        block = _mechanical_block(member, area)
+        block = _mechanical_block(member, area_name)
         if not note.exists():
             note.parent.mkdir(parents=True, exist_ok=True)
             note.write_text(_character_note(member["name"], block))

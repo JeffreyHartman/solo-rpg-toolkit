@@ -13,6 +13,7 @@ from typing import Any
 
 from ....rng import DiceSource
 from ...errors import FlextaleDataError
+from ...mapstate import area, party_area
 from ...playerview import visible_outcomes
 from ...registry import Event, wake
 from .tabledata import card, context_letter, roll
@@ -61,8 +62,7 @@ def pending_combat(state: dict[str, Any]) -> dict[str, Any] | None:
 
 def reveal_trigger(data_dir: Path, ruleset: str):
     def trigger(state: dict[str, Any], event: Event, ctx) -> list[Event]:
-        area = state["map"]["areas"][event["area"]]
-        if "kind" not in area:
+        if "kind" not in area(state, event["area"]):
             return []
         return roll_encounter(state, event["area"], data_dir, ruleset, ctx, "new area")
 
@@ -91,7 +91,7 @@ def rest_trigger(data_dir: Path, ruleset: str):
     def trigger(state: dict[str, Any], event: Event, ctx) -> list[Event]:
         if not event.get("rested"):
             return []
-        return roll_encounter(state, state["party"]["area"], data_dir, ruleset, ctx, "rest")
+        return roll_encounter(state, party_area(state), data_dir, ruleset, ctx, "rest")
 
     return trigger
 
@@ -101,8 +101,8 @@ def roll_encounter(
 ) -> list[Event]:
     """Roll the encounter table of the area's kind, store the outcomes, and return the events."""
     letter = context_letter(ctx.settings)
-    area = state["map"]["areas"][area_id]
-    table = area_table(area.get("kind", "hall")).format(c=letter)
+    here = area(state, area_id)
+    table = area_table(here.get("kind", "hall")).format(c=letter)
     events: list[Event] = []
     outcomes: list[dict[str, Any]] = []
     for kind, rolled in _draw(data_dir, table, ctx.dice, events):
@@ -110,7 +110,7 @@ def roll_encounter(
     state["encounter"]["current"] = {
         "area": area_id, "table": f"quickstart/{table}", "source": source, "outcomes": outcomes,
     }
-    name = area["name"]
+    name = here["name"]
     summary = ", ".join(o["kind"] for o in visible_outcomes(outcomes)) or "nothing obvious"
     events.append(
         {

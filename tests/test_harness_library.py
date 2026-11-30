@@ -2,10 +2,12 @@
 import pytest
 from harness_fixtures import BUILTIN_PLUGINS
 
-from solo_roll.harness.campaign import CampaignPaths
+from solo_roll.harness.campaign import STATE_VERSION, CampaignPaths, load_json
 from solo_roll.harness.errors import CampaignFileError, PluginError
 from solo_roll.harness.library import Library
 from solo_roll.rng import ScriptedDice
+from solo_roll.harness.mapstate import active_map, party_area
+from solo_roll.harness.plugins.flextale import open_exits
 
 FIGHTER_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5]
 
@@ -35,7 +37,7 @@ def test_a_new_campaign_has_a_vault_a_referee_folder_and_an_empty_party(library)
     assert paths.vault.is_dir() and paths.referee.is_dir() and paths.state.exists()
     engine, _ = library.open(campaign_id)
     assert engine.state()["party"]["members"] == []
-    assert engine.state()["map"]["open_exits"]
+    assert open_exits(engine.state(), "start")
     assert library.campaigns() == [
         {"id": campaign_id, "name": "Tomb Delve", "plugins": ["ose", "flextale", "tomb"], "members": [], "session": 1}
     ]
@@ -55,6 +57,17 @@ def test_a_plugin_of_the_wrong_kind_or_not_installed_is_refused(library, args):
         library.create("Bad", **args)
 
     assert library.campaigns() == []
+
+
+def test_a_new_campaign_saves_one_known_map_with_the_party_token_in_its_start_area(library):
+    campaign_id = library.create("Delve", ruleset="ose", generators=[])
+
+    state = load_json(CampaignPaths(library.root / campaign_id).state)
+    assert state["version"] == STATE_VERSION
+    assert list(state["maps"]) == [state["active_map"]]
+    assert active_map(state)["fog"] == "known"
+    assert party_area(state) == "start"
+    assert active_map(state)["areas"]["start"]["fog"] == "explored"
 
 
 def test_two_campaigns_cannot_share_a_name(library):

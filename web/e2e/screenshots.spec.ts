@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs'
-import { test } from './fixtures.ts'
+import { enterTable, sendMessage, test } from './fixtures.ts'
 
 const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
@@ -14,9 +14,18 @@ const withBrannoc = (state: Record<string, any>) => {
   state.party.members = [BRANNOC]
 }
 
+test('campaign screen', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'rest' } })
+  await page.goto(harness.url)
+  await page.getByRole('button', { name: 'Resume session 1' }).waitFor()
+  await page.screenshot({ path: `${shots}/campaign.png` })
+})
+
 test('map', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
   await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Gatehouse').first().waitFor()
   await page.screenshot({ path: `${shots}/map.png` })
 })
@@ -38,6 +47,7 @@ test('proposal card', async ({ page, launch }) => {
     },
   })
   await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Ability check').first().waitFor()
   await page.screenshot({ path: `${shots}/proposal.png` })
 })
@@ -56,6 +66,7 @@ test('judgment call', async ({ page, launch }) => {
     },
   })
   await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Can Brannoc climb the rope in plate?').first().waitFor()
   await page.screenshot({ path: `${shots}/judgment.png` })
 })
@@ -68,12 +79,46 @@ test('combat', async ({ page, launch }) => {
         id, name: 'goblin', hp, max_hp: 4, ac: 6, thac0: 19, damage: '1d6', status: 'alive', generic: false,
       })
       state.combat = {
-        area: state.party.area, outcome: null, round: 1, phase: 'party', first: 'party', acted: [],
+        area: state.maps[state.active_map].tokens.find((t: any) => t.kind === 'party').area, outcome: null, round: 1, phase: 'party', first: 'party', acted: [],
         monsters: [goblin('m1', 4), goblin('m2', 3)],
       }
     },
   })
   await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('goblin').first().waitFor()
   await page.screenshot({ path: `${shots}/combat.png` })
+})
+
+test('chat', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  let socket: any
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    socket = ws
+    ws.connectToServer()
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByText('Gatehouse').first().waitFor()
+  const referee = (event: object) => socket.send(JSON.stringify({ type: 'referee', event }))
+  for (let i = 1; i <= 4; i++) {
+    socket.send(JSON.stringify({ type: 'player', text: `I search the ${['door', 'floor', 'walls', 'ceiling'][i - 1]}.` }))
+    referee({ type: 'text', text: 'Dust lifts from the flagstones as you work along the wall.\n\nNothing stirs.' })
+    referee({ type: 'tool_start', id: `t${i}`, label: 'Read the map' })
+    referee({ type: 'tool_result', id: `t${i}`, ok: true })
+    referee({ type: 'done' })
+  }
+  referee({ type: 'text', text: 'The torch gutters as the gate groans.' })
+  await page.getByText('The torch gutters').waitFor()
+  await page.screenshot({ path: `${shots}/chat.png` })
+})
+
+test('docks', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByText('Gatehouse').first().waitFor()
+  await page.getByRole('button', { name: 'Float Party' }).click()
+  await page.locator('[data-tab="context"]').click()
+  await page.screenshot({ path: `${shots}/docks.png` })
 })

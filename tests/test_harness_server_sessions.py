@@ -264,3 +264,22 @@ def test_the_end_session_tool_refuses_a_session_with_no_play(tmp_path):
 
     assert result["ok"] is False and "no play" in result["error"]
     assert engine.state()["session"] == 1
+
+
+def test_start_session_ends_a_conversation_left_over_from_a_closed_session(tmp_path):
+    client, referee, _ = referee_client(tmp_path, [Say("A recap.")], [Say("You stand at the gate.")])
+
+    async def leftover_turn():
+        return [event async for event in referee.turn("Tell the story so far.")]
+
+    asyncio.run(leftover_turn())
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "start_session"})
+        receive_until(ws, "history")
+        ws.send_json({"type": "say", "text": "I knock."})
+        receive_until(ws, "context")
+
+    leftover, first = referee.turns_seen
+    assert first.conversation == leftover.conversation + 1
+    assert "<session>" in first.prompt

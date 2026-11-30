@@ -2,13 +2,19 @@
 
 __all__ = ["DEMO_MAP", "DEMO_START", "DEMO_PARTY"]
 
+
+def _room(name: str, x: int, y: int, w: int, h: int) -> dict:
+    return {"name": name, "shape": [{"rect": [x, y, w, h]}]}
+
+
 DEMO_MAP = {
+    "name": "The Old Keep",
     "areas": {
-        "gate": {"name": "Gatehouse", "x": 0, "y": 6, "w": 4, "h": 3},
-        "hall": {"name": "Long Hall", "x": 6, "y": 6, "w": 8, "h": 3},
-        "well": {"name": "Well Room", "x": 16, "y": 5, "w": 4, "h": 5},
-        "crypt": {"name": "Crypt", "x": 8, "y": 0, "w": 4, "h": 4},
-        "cells": {"name": "Cells", "x": 8, "y": 11, "w": 5, "h": 3},
+        "gate": _room("Gatehouse", 0, 60, 40, 30),
+        "hall": _room("Long Hall", 60, 60, 80, 30),
+        "well": _room("Well Room", 160, 50, 40, 50),
+        "crypt": _room("Crypt", 80, 0, 40, 40),
+        "cells": _room("Cells", 80, 110, 50, 30),
     },
     "connections": [
         {"id": "gate-hall", "a": "gate", "b": "hall", "label": "east arch"},
@@ -17,10 +23,10 @@ DEMO_MAP = {
         {"id": "hall-cells", "a": "hall", "b": "cells", "label": "south passage"},
         {"id": "well-crypt", "a": "well", "b": "crypt", "label": "narrow crawl"},
     ],
-    "open_exits": [
+    "plugins": {"flextale": {"open_exits": [
         {"id": "gate-n", "area": "gate", "side": "n", "label": "north gate"},
         {"id": "gate-s", "area": "gate", "side": "s", "label": "south gate"},
-    ],
+    ]}},
 }
 DEMO_START = "gate"
 DEMO_PARTY = [{"name": "Brannoc"}]

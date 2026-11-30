@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from harness_fixtures import make_campaign, open_engine  # noqa: E402
 
 from solo_roll.harness.campaign import CampaignPaths  # noqa: E402
+from solo_roll.harness.mapstate import party_area  # noqa: E402
 from solo_roll.harness.referee import Say, ScriptedReferee  # noqa: E402
 from solo_roll.harness.server import create_app  # noqa: E402
 
@@ -42,7 +43,7 @@ def test_a_move_into_an_unseen_area_starts_one_referee_turn_with_the_wake_reason
     assert [m["type"] for m in messages][:2] == ["events", "turn"]
     assert messages[1] == {"type": "turn", "running": True}
     assert len(referee.turns_seen) == 1
-    assert "Long Hall, an area it has not seen" in referee.turns_seen[0].player_input
+    assert "Long Hall, an area it has not explored" in referee.turns_seen[0].player_input
 
 
 def test_a_quiet_move_shows_its_events_and_starts_no_referee_turn(tmp_path):
@@ -129,7 +130,7 @@ def test_the_server_refuses_a_direct_action_while_a_referee_turn_runs(tmp_path):
 
     assert "Referee" in refused["message"]
     assert moved["type"] == "events"
-    assert engine.state()["party"]["area"] == "hall"
+    assert party_area(engine.state()) == "hall"
 
 
 def test_the_snapshot_says_whether_a_referee_turn_runs(tmp_path):

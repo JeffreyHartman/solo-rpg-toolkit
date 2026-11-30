@@ -4,20 +4,26 @@ Layout under the campaign folder:
   campaign.json          plugin list
   settings.json          campaign settings, changed by the player during play
   engine/state.json      engine state, written only by the engine
+  engine/chat.jsonl      the chat history of every session, written only by the engine
   vault/                 the Obsidian vault, laid out by `vault.create_vault`
   vault/State.md         read-only state note, rewritten after every command
   vault/Sessions/Raw/    one raw log per session
   referee/               the Referee's secret notes, outside the vault
+  referee/conversations/ the saved Referee conversations, one JSONL file each (ADR 0007)
 """
 import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .errors import CampaignFileError
+from .errors import CampaignFileError, CampaignVersionError
+from .mapstate import add_map, place_party
 from .vault import create_vault, write_character_notes, write_state_note
 
-__all__ = ["CampaignPaths", "create_campaign", "load_json", "write_json"]
+__all__ = ["STATE_VERSION", "CampaignPaths", "create_campaign", "load_json", "load_state", "write_json"]
+
+STATE_VERSION = 1
+"""The version of the `state.json` format, the many-maps format of ADR 0006."""
 
 
 @dataclass(frozen=True)
@@ -37,6 +43,10 @@ class CampaignPaths:
         return self.root / "engine" / "state.json"
 
     @property
+    def chat_history(self) -> Path:
+        return self.root / "engine" / "chat.jsonl"
+
+    @property
     def vault(self) -> Path:
         return self.root / "vault"
 
@@ -47,6 +57,10 @@ class CampaignPaths:
     @property
     def referee(self) -> Path:
         return self.root / "referee"
+
+    @property
+    def conversations(self) -> Path:
+        return self.referee / "conversations"
 
     def raw_log(self, session: int) -> Path:
         return self.vault / "Sessions" / "Raw" / f"Session {session:03d}.md"
@@ -66,6 +80,22 @@ def load_json(path: Path) -> dict[str, Any]:
         raise CampaignFileError(f"invalid JSON in {path}: {exc}") from exc
 
 
+def load_state(paths: CampaignPaths) -> dict[str, Any]:
+    """The engine state of the campaign. Raises `CampaignVersionError` for a state in another format."""
+    state = load_json(paths.state)
+    version = state.get("version")
+    if version is None:
+        raise CampaignVersionError(
+            f"The campaign at {paths.root} uses the old one-map save format, which this harness cannot open. "
+            "Start a new campaign."
+        )
+    if version != STATE_VERSION:
+        raise CampaignVersionError(
+            f"The campaign at {paths.root} has save format version {version}; this harness reads version {STATE_VERSION}."
+        )
+    return state
+
+
 def write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -81,8 +111,11 @@ def create_campaign(
     party: list[dict[str, Any]],
     name: str | None = None,
     settings: dict[str, dict[str, Any]] | None = None,
+    map_id: str = "level-1",
 ) -> Path:
-    """Write a new campaign folder with the party in `start`, the only known area.
+    """Write a new campaign folder with `map_data` as its active map `map_id` and the party token in `start`.
+
+    `map_data` is one map in the save format of `mapstate`; `start` becomes explored.
 
     It also writes the vault and the referee folder. `name` defaults to the folder name.
     `settings` is the starting `settings.json`, `section -> key -> value`; with none the file is not written.
@@ -90,24 +123,18 @@ def create_campaign(
     paths = CampaignPaths(Path(root))
     if paths.settings.exists():
         raise CampaignFileError(f"a campaign already exists at {paths.root}")
-    areas = {
-        area_id: {**area, "known": area_id == start}
-        for area_id, area in map_data["areas"].items()
-    }
-    if start not in areas:
+    if start not in map_data["areas"]:
         raise CampaignFileError(f"start area '{start}' is not on the map")
     write_json(paths.settings, {"plugins": list(plugins), "name": name or paths.root.name})
     if settings:
         write_json(paths.campaign_settings, settings)
-    state = {
+    state: dict[str, Any] = {
+        "version": STATE_VERSION,
         "session": 1,
-        "party": {"members": list(party), "area": start},
-        "map": {
-            "areas": areas,
-            "connections": list(map_data.get("connections", [])),
-            "open_exits": list(map_data.get("open_exits", [])),
-        },
+        "party": {"members": list(party)},
     }
+    add_map(state, map_id, map_data)
+    place_party(state, map_id, start)
     write_json(paths.state, state)
     create_vault(paths, name or paths.root.name, list(plugins))
     write_state_note(paths, state)

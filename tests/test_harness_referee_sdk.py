@@ -13,12 +13,16 @@ from harness_fixtures import make_campaign, open_engine  # noqa: E402
 
 from solo_roll.harness.campaign import CampaignPaths  # noqa: E402
 from solo_roll.harness.referee.sdk import AgentSdkReferee, RefereeConfigError  # noqa: E402
+from solo_roll.harness.mapstate import party_area
 
 
 class FakeClient:
-    """Plays back SDK messages; runs engine tool handlers when a script asks."""
+    """Plays back SDK messages; runs engine tool handlers when a script asks.
 
-    def __init__(self, options, script, memory_files=()):
+    Like the SDK, it mirrors each prompt to `options.session_store` under the conversation id.
+    """
+
+    def __init__(self, options, script, memory_files=(), fail_connect=None):
         self.options = options
         self.script = list(script)
         self.memory_files = list(memory_files)
@@ -27,8 +31,11 @@ class FakeClient:
         self.disconnected = False
         self.models = []
         self.total_tokens = 3700
+        self.fail_connect = fail_connect
 
     async def connect(self):
+        if self.fail_connect is not None:
+            raise self.fail_connect
         self.connected = True
 
     async def get_context_usage(self):
@@ -39,6 +46,11 @@ class FakeClient:
 
     async def query(self, prompt):
         self.queries.append(prompt)
+        store = self.options.session_store
+        if store is not None:
+            conversation = self.options.resume or self.options.session_id
+            line = {"type": "user", "uuid": f"q{len(self.queries)}-{conversation}", "message": {"content": prompt}}
+            await store.append({"project_key": "p", "session_id": conversation}, [line])
 
     async def receive_response(self):
         for item in self.script.pop(0):
@@ -111,11 +123,14 @@ def engine(paths):
     return open_engine(paths.root)
 
 
-def make_referee(engine, paths, *turns, memory_files=()):
+def make_referee(engine, paths, *turns, memory_files=(), fail_resume=None):
+    """An `AgentSdkReferee` on fake clients. With `fail_resume`, a client that resumes raises it on connect."""
     clients = []
+    script = list(turns)
 
     def factory(options):
-        clients.append(FakeClient(options, turns, memory_files))
+        failure = fail_resume if options.resume else None
+        clients.append(FakeClient(options, script, memory_files, failure))
         return clients[-1]
 
     return AgentSdkReferee(engine, paths, client_factory=factory), clients
@@ -218,7 +233,7 @@ def test_streamed_text_and_a_tool_call_become_referee_events(engine, paths):
     assert [e["type"] for e in events] == ["text", "tool_start", "tool_result", "text", "done"]
     assert events[1]["label"] == "Moving to Long Hall"
     assert [e["type"] for e in events[2]["events"]] == ["area_revealed", "wake", "moved", "turn"]
-    assert engine.state()["party"]["area"] == "hall"
+    assert party_area(engine.state()) == "hall"
     assert clients[0].queries[0].endswith("I look around.")
     assert '"area": "gate"' in clients[0].queries[0]
 
@@ -378,3 +393,106 @@ def test_the_turn_context_lists_what_the_referee_got_with_sizes(engine, paths):
     assert first[4]["text"] == "moved to hall"
     assert all(p["chars"] == len(p["text"]) for p in first)
     assert [p["label"] for p in second] == ["System prompt", "State snapshot", "Player input"]
+
+
+def play(engine, referee, text="I look around."):
+    """One turn of play as the server runs it: the player's text opens the session's raw log first."""
+    engine.log_chat("Player", text)
+    return run_turn(referee, text)
+
+
+def test_a_new_conversation_is_saved_in_the_campaign_folder_as_it_happens(engine, paths):
+    referee, clients = make_referee(engine, paths, [result()])
+
+    play(engine, referee)
+
+    options = clients[0].options
+    assert options.resume is None
+    assert options.session_store_flush == "eager"
+    saved = paths.conversations / f"{options.session_id}.jsonl"
+    assert "I look around." in saved.read_text()
+
+
+def test_after_a_restart_the_open_session_resumes_its_conversation(engine, paths):
+    before, old = make_referee(engine, paths, [result()])
+    play(engine, before)
+    run(before.close())
+
+    after, new = make_referee(open_engine(paths.root), paths, [result()])
+    run_turn(after, "Where was I?")
+
+    assert new[0].options.resume == old[0].options.session_id
+    assert new[0].options.session_id is None
+    assert "<session>" not in new[0].queries[0]
+    assert after.turn_context()[1]["label"] == "State snapshot"
+
+
+def test_a_resume_that_fails_starts_a_new_conversation_and_tells_the_player(engine, paths):
+    before, old = make_referee(engine, paths, [result()])
+    play(engine, before)
+    run(before.close())
+    lost = old[0].options.session_id
+
+    after, new = make_referee(open_engine(paths.root), paths, [result()], fail_resume=RuntimeError("no such session"))
+    events = run_turn(after, "Where was I?")
+
+    assert [c.options.resume for c in new] == [lost, None]
+    assert new[1].options.session_id not in (None, lost)
+    assert events[0]["type"] == "notice"
+    assert "session 1" in events[0]["text"] and "no such session" in events[0]["text"]
+    assert "<session>" in new[1].queries[0]
+    assert (paths.conversations / f"{lost}.jsonl").is_file()
+
+
+def test_after_a_failed_resume_the_next_restart_resumes_the_new_conversation(engine, paths):
+    before, _ = make_referee(engine, paths, [result()])
+    play(engine, before)
+    run(before.close())
+    failed, retried = make_referee(open_engine(paths.root), paths, [result()], fail_resume=RuntimeError("lost"))
+    run_turn(failed)
+    run(failed.close())
+
+    after, new = make_referee(open_engine(paths.root), paths, [result()])
+    events = run_turn(after)
+
+    assert new[0].options.resume == retried[1].options.session_id
+    assert [e["type"] for e in events] == ["done"]
+
+
+def test_a_saved_conversation_whose_file_is_gone_does_not_resume(engine, paths):
+    before, old = make_referee(engine, paths, [result()])
+    play(engine, before)
+    run(before.close())
+    (paths.conversations / f"{old[0].options.session_id}.jsonl").unlink()
+
+    after, new = make_referee(open_engine(paths.root), paths, [result()])
+    events = run_turn(after)
+
+    assert [c.options.resume for c in new] == [None]
+    assert "file is missing" in events[0]["text"]
+
+
+def test_a_new_session_starts_a_new_conversation_and_the_closed_one_stays_on_disk(engine, paths):
+    referee, clients = make_referee(engine, paths, [result()], [result()])
+    play(engine, referee)
+    closed = clients[0].options.session_id
+
+    engine.new_session()
+    run(referee.new_session())
+    play(engine, referee)
+
+    assert clients[1].options.resume is None
+    assert clients[1].options.session_id != closed
+    assert (paths.conversations / f"{closed}.jsonl").is_file()
+
+
+def test_a_restart_in_a_session_with_no_play_yet_starts_a_new_conversation(engine, paths):
+    before, _ = make_referee(engine, paths, [result()])
+    play(engine, before)
+    engine.new_session()
+    run(before.new_session())
+
+    after, new = make_referee(open_engine(paths.root), paths, [result()])
+    run_turn(after)
+
+    assert new[0].options.resume is None

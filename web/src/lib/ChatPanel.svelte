@@ -1,73 +1,183 @@
 <script lang="ts">
-  import { game, say } from './socket.svelte'
+  import { tick } from 'svelte'
+  import { game, say, type ChatEntry } from './socket.svelte'
+
+  const NEAR_BOTTOM = 24
 
   let draft = $state('')
+  let lastSent = ''
+  let cardsOnly = $state(false)
+  let stuck = $state(true)
   let scroller: HTMLElement | undefined = $state()
+  let content: HTMLElement | undefined = $state()
+  let input: HTMLTextAreaElement | undefined = $state()
+  let lastTop = 0
+
+  type Block = { entry: ChatEntry } | { tools: Extract<ChatEntry, { kind: 'tool' }>[] }
+
+  // Consecutive tool lines fold into one block of harness notes.
+  let blocks = $derived.by(() => {
+    const out: Block[] = []
+    for (const entry of game.chat) {
+      if (cardsOnly && entry.kind !== 'mechanics' && entry.kind !== 'event' && entry.kind !== 'error') continue
+      const tail = out.at(-1)
+      if (entry.kind === 'tool' && tail && 'tools' in tail) tail.tools.push(entry)
+      else if (entry.kind === 'tool') out.push({ tools: [entry] })
+      else out.push({ entry })
+    }
+    return out
+  })
+
+  function toBottom(behavior: ScrollBehavior = 'instant'): void {
+    scroller?.scrollTo({ top: scroller.scrollHeight, behavior })
+  }
 
   $effect(() => {
     game.chat.length
     game.chat.at(-1)
-    scroller?.scrollTo({ top: scroller.scrollHeight })
+    cardsOnly
+    if (stuck) tick().then(() => toBottom())
   })
 
-  function submit(event: SubmitEvent): void {
-    event.preventDefault()
-    say(draft)
+  // Fonts loading, cards and folds opening change the height without any scroll event.
+  $effect(() => {
+    if (!content) return
+    const observer = new ResizeObserver(() => stuck && toBottom())
+    observer.observe(content)
+    return () => observer.disconnect()
+  })
+
+  $effect(() => {
+    draft
+    if (!input) return
+    input.style.height = 'auto'
+    input.style.height = `${input.scrollHeight}px`
+  })
+
+  function onscroll(): void {
+    const el = scroller!
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM) stuck = true
+    else if (el.scrollTop < lastTop - 2) stuck = false
+    lastTop = el.scrollTop
+  }
+
+  function jump(): void {
+    stuck = true
+    toBottom('smooth')
+  }
+
+  function send(): void {
+    const text = draft.trim()
+    if (!text) return
+    say(text)
+    lastSent = text
     draft = ''
+    stuck = true
+  }
+
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault()
+      send()
+    } else if (event.key === 'ArrowUp' && !draft && lastSent) {
+      event.preventDefault()
+      draft = lastSent
+    }
   }
 </script>
 
 <section class="chat">
-  <div class="lines scroll" bind:this={scroller}>
-    {#each game.chat as entry, i (i)}
-      {#if entry.kind === 'tool'}
-        <div class="tool {entry.outcome}" title={entry.error ?? ''}>
-          {entry.label}{entry.outcome === 'running' ? '…' : ''}
-          {#if entry.outcome === 'denied'}<span class="tag">denied</span>{/if}
-          {#if entry.outcome === 'failed'}<span class="tag">failed</span>{/if}
-        </div>
-      {:else if entry.kind === 'mechanics'}
-        <div class="card">
-          {#if entry.card.dice}
-            <b>{entry.card.dice}</b> [{entry.card.rolls.join(', ')}] = {entry.card.total}
-            {#if entry.card.target}<span> vs {entry.card.target.value}</span>{/if}
-          {/if}
-          <div>{entry.card.result}</div>
-          {#if entry.card.reason}<div>Reason: {entry.card.reason}</div>{/if}
-          {#if entry.card.target}<div class="dim">Target: {entry.card.target.source}</div>{/if}
-          <div class="dim">{entry.card.source}</div>
-        </div>
-      {:else if entry.kind === 'ooc'}
-        <details class="ooc">
-          <summary>Out-of-character note</summary>
-          {entry.text}
-        </details>
-      {:else}
-        <div class={entry.kind}>{entry.text}</div>
-      {/if}
-    {:else}
-      <div class="dim">Click an exit or an area to move, or tell the Referee what you do.</div>
-    {/each}
-    {#if game.refereeBusy}<div class="busy dim">The Referee is working…</div>{/if}
+  <div class="filter" role="group" aria-label="Show">
+    <button aria-pressed={!cardsOnly} onclick={() => (cardsOnly = false)}>Everything</button>
+    <button aria-pressed={cardsOnly} onclick={() => (cardsOnly = true)}>Cards only</button>
   </div>
-  <form onsubmit={submit}>
-    <input bind:value={draft} placeholder="What do you do?" aria-label="Free text for the Referee" />
+  <div class="lines scroll" bind:this={scroller} {onscroll}>
+    <div class="content" bind:this={content}>
+      {#each blocks as block, i (i)}
+        {#if 'tools' in block}
+          <details class="row notes">
+            <summary class="dim">
+              Harness notes ({block.tools.length}){block.tools.some((t) => t.outcome === 'running') ? '…' : ''}
+              {#if block.tools.some((t) => t.outcome === 'failed' || t.outcome === 'denied')}<span class="tag bad">problem</span>{/if}
+            </summary>
+            {#each block.tools as tool, j (j)}
+              <div class="tool {tool.outcome}" title={tool.error ?? ''}>
+                {tool.label}{tool.outcome === 'running' ? '…' : ''}
+                {#if tool.outcome === 'denied'}<span class="tag">denied</span>{/if}
+                {#if tool.outcome === 'failed'}<span class="tag">failed</span>{/if}
+              </div>
+            {/each}
+          </details>
+        {:else if block.entry.kind === 'player'}
+          <div class="row turn player"><span class="speaker">You</span><div class="said">{block.entry.text}</div></div>
+        {:else if block.entry.kind === 'narration'}
+          <div class="row turn narration"><span class="speaker">Referee</span><div class="said">{block.entry.text}</div></div>
+        {:else if block.entry.kind === 'status'}
+          <div class="row turn status"><span class="speaker">Referee</span><div class="said">{block.entry.text}</div></div>
+        {:else if block.entry.kind === 'mechanics'}
+          {@const card = block.entry.card}
+          <div class="row"><div class="card">
+            {#if card.dice}
+              <b>{card.dice}</b> [{card.rolls.join(', ')}] = {card.total}
+              {#if card.target}<span> vs {card.target.value}</span>{/if}
+            {/if}
+            <div>{card.result}</div>
+            {#if card.reason}<div>Reason: {card.reason}</div>{/if}
+            {#if card.target}<div class="dim">Target: {card.target.source}</div>{/if}
+            <div class="dim">{card.source}</div>
+          </div></div>
+        {:else if block.entry.kind === 'ooc'}
+          <details class="row ooc">
+            <summary>Out-of-character note</summary>
+            {block.entry.text}
+          </details>
+        {:else if block.entry.kind === 'event' || block.entry.kind === 'error'}
+          <div class="row {block.entry.kind}"><div class="said">{block.entry.text}</div></div>
+        {/if}
+      {:else}
+        <div class="dim">
+          {cardsOnly ? 'No cards yet.' : 'Click an exit or an area to move, or tell the Referee what you do.'}
+        </div>
+      {/each}
+      {#if game.refereeBusy}<div class="busy dim">The Referee is working…</div>{/if}
+    </div>
+  </div>
+  {#if !stuck}
+    <button class="jump" onclick={jump}>Jump to latest</button>
+  {/if}
+  <form onsubmit={(event) => { event.preventDefault(); send() }}>
+    <textarea
+      bind:this={input}
+      bind:value={draft}
+      {onkeydown}
+      rows="1"
+      placeholder="What do you do?"
+      aria-label="Free text for the Referee"
+    ></textarea>
     <button class="primary" type="submit">Send</button>
   </form>
 </section>
 
 <style>
-  .chat { display: flex; flex-direction: column; gap: 8px; height: 100%; }
-  .lines { flex: 1; display: flex; flex-direction: column; gap: 4px; }
-  .player { color: var(--accent); font-style: italic; }
-  .narration { white-space: pre-wrap; }
-  .status, .tool, .event, .busy, .ooc { font-size: 13px; color: var(--ink-dim); }
-  .status { font-style: italic; }
-  .ooc summary { cursor: pointer; }
+  .chat { position: relative; display: flex; flex-direction: column; gap: 8px; height: 100%; }
+  .filter { display: flex; gap: 6px; }
+  .filter button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-fill); }
+  .lines { flex: 1; }
+  .content { display: flex; flex-direction: column; gap: 6px; }
+  .turn { display: grid; grid-template-columns: 4.5rem 1fr; gap: 8px; }
+  .speaker { font-variant: small-caps; letter-spacing: 0.06em; font-size: 13px; color: var(--dim); text-align: right; padding-top: 1px; }
+  .said { white-space: pre-wrap; min-width: 0; }
+  .narration .said { font-family: var(--font-story); font-size: var(--story-size); line-height: 1.5; }
+  .player .said { color: var(--accent); font-style: italic; border-left: 2px solid var(--accent); padding-left: 8px; }
+  .status .said { color: var(--dim); font-style: italic; }
+  .status, .tool, .event, .busy, .ooc, .notes { font-size: 13px; color: var(--dim); }
+  .event, .error, .notes, .ooc, .card { margin-left: calc(4.5rem + 8px); }
+  .notes summary, .ooc summary { cursor: pointer; }
   .tool::before { content: '⚙ '; }
   .tool.denied, .tool.failed, .error { color: var(--bad); }
-  .card { border: 1px solid #c9a25e66; border-radius: 4px; padding: 4px 6px; font-size: 13px; }
+  .card { border: 1px solid var(--edge); border-radius: var(--radius-s); padding: 4px 6px; font-size: 13px; }
   .tag { margin-left: 6px; font-variant: small-caps; }
-  form { display: flex; gap: 6px; }
-  input { flex: 1; min-width: 0; }
+  .jump { position: absolute; right: 12px; bottom: 56px; border-color: var(--accent); }
+  form { display: flex; gap: 6px; align-items: flex-end; }
+  textarea { flex: 1; min-width: 0; resize: none; max-height: 9em; overflow-y: auto; line-height: 1.4; }
 </style>

@@ -1,11 +1,16 @@
 """The harness server: one WebSocket for the open campaign, plus the built web app.
 
 Messages from the server, each a JSON object with a `type`:
-  snapshot  {state, actions, settings, context, referee_turn}
+  snapshot  {state, actions, settings, context, campaign, referee_turn}
                                       sent on connect when a campaign is open, and to every
                                       connection when a campaign is opened; `context` is
-                                      the latest `context` message, or null; `referee_turn`
+                                      the latest `context` message, or null; `campaign` is
+                                      the campaign screen (`sessions.campaign_screen`), which
+                                      the browser shows before the table; `referee_turn`
                                       is true while a Referee turn runs or waits to run
+  history   {entries}                 sent only to the connection that sent resume_session or
+                                      start_session: the chat history of every session
+                                      (`history.player_history`)
   library   {campaigns, plugins}      sent on connect when no campaign is open, and in reply to
                                       list_campaigns; `plugins` maps each kind to installed names
   events    {events, state, actions}  sent to every connection after a command,
@@ -14,7 +19,9 @@ Messages from the server, each a JSON object with a `type`:
   turn      {running}                 sent to every connection when the first Referee turn is
                                       queued (true) and when the last queued one ends (false);
                                       while it runs, the engine refuses every direct action
-  referee   {event}                   sent to every connection: one `referee.events` event
+  referee   {event}                   sent to every connection: one `referee.events` event; a
+                                      `notice` event is a harness note, for example that the
+                                      saved Referee conversation could not resume
   settings  {settings}                sent to every connection after a setting changes
   context   {tokens, budget, over, parts?}
                                       sent to every connection after each Referee turn
@@ -43,6 +50,10 @@ Messages from the browser:
   set_setting {section, key, value}   change one campaign setting; a `referee` model or
                                       effort reaches the Referee before its next turn
   compact     {}                      compact the Referee conversation now
+  resume_session {}                   open the table on the open session; the reply is `history`;
+                                      the Referee continues the session's saved conversation
+  start_session {}                    open the table when no session is open; the reply is `history`;
+                                      the Referee starts a new conversation
   new_session {}                      start the next session and a new Referee conversation
   end_session {}                      the Referee writes the clean session note and updates
                                       records, then the next session starts; with no note
@@ -69,12 +80,14 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from .engine import Engine
+from .history import player_history
 from .errors import HarnessError
 from .library import Library
 from .referee.base import Referee, end_session_request
 from .playerview import player_events, player_state
 from .referee.tools import END_SESSION_TOOL
 from .registry import PLAYER, has_wake
+from .sessions import RESUME_SESSION, START_SESSION, campaign_screen, is_open
 from .vault import session_note
 
 __all__ = ["create_app"]
@@ -109,7 +122,11 @@ class _Hub:
     def snapshot_message(self) -> dict[str, Any]:
         assert self.engine is not None
         return {
-            "type": "snapshot", **self.snapshot(), "settings": self.engine.settings(), "context": self._context,
+            "type": "snapshot",
+            **self.snapshot(),
+            "settings": self.engine.settings(),
+            "context": self._context,
+            "campaign": campaign_screen(self.engine.paths, self.engine.state()["session"]),
             "referee_turn": self._queued_turns > 0,
         }
 
@@ -152,9 +169,12 @@ class _Hub:
         elif kind == "open_campaign":
             await self._switch(ws, None, message.get("id"))
         elif self.engine is None and kind in (
-            "act", "say", "ask", "answer", "answer_judgment", "set_setting", "compact", "new_session", "end_session"
+            "act", "say", "ask", "answer", "answer_judgment", "set_setting", "compact", "new_session", "end_session",
+            RESUME_SESSION, START_SESSION,
         ):
             await ws.send_json({"type": "error", "message": "No campaign is open."})
+        elif kind in (RESUME_SESSION, START_SESSION):
+            await self._open_table(ws, resume=kind == RESUME_SESSION)
         elif kind == "act":
             await self._act(ws, message.get("command") or {})
         elif kind == "say":
@@ -182,6 +202,25 @@ class _Hub:
             self._start(control[kind](ws))
         else:
             await ws.send_json({"type": "error", "message": f"unknown message type {kind!r}"})
+
+    async def _open_table(self, ws: WebSocket, resume: bool) -> None:
+        """Answer a campaign screen button with the chat history, if the button fits the current session.
+
+        A resume keeps the Referee's conversation, which reconnects the saved one after a restart.
+        A start ends any conversation that a closed session left, so play starts a new one.
+        """
+        assert self.engine is not None
+        session = self.engine.state()["session"]
+        if resume and not is_open(self.engine.paths, session):
+            await ws.send_json({"type": "error", "message": f"Session {session} is not open, so there is nothing to resume."})
+            return
+        if not resume and is_open(self.engine.paths, session):
+            await ws.send_json({"type": "error", "message": f"Session {session} is open. Use Resume session {session}."})
+            return
+        if not resume and self.referee is not None:
+            async with self._turn_lock:
+                await self.referee.new_session()
+        await ws.send_json({"type": "history", "entries": player_history(self.engine.paths)})
 
     async def _act(self, ws: WebSocket, command: dict[str, Any], lead: str = "The player clicked an action.") -> None:
         assert self.engine is not None

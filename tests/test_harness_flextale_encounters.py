@@ -2,6 +2,7 @@
 import pytest
 
 from solo_roll.harness.errors import FlextaleDataError, IllegalActionError
+from solo_roll.harness.mapstate import party_area
 from flextale_fakes import DEFAULT_TABLES, explore, make_engine
 
 
@@ -309,7 +310,7 @@ def test_a_missing_table_on_the_backtrack_roll_rolls_the_move_back(tmp_path):
     os.remove(tmp_path / "data/tables/quickstart/hallway-encounter-a.json")
     with pytest.raises(FlextaleDataError):
         engine.act({"type": "move", "to": "area-2"})
-    assert engine.state()["party"]["area"] == "start"
+    assert party_area(engine.state()) == "start"
 
 
 def test_state_note_lists_the_inventory_and_the_current_encounter(tmp_path):
@@ -357,19 +358,6 @@ def test_a_trap_shows_after_its_check_is_made(tmp_path):
     check(engine, "breath")
     assert [o["kind"] for o in _visible(engine)["encounter"]["current"]["outcomes"]] == ["trap"]
     assert "trap (" in (tmp_path / "campaign" / "vault" / "State.md").read_text()
-
-
-def test_the_player_view_drops_unknown_areas_with_their_links_and_exits():
-    from solo_roll.harness.playerview import player_state
-    state = {"map": {
-        "areas": {"a": {"known": True}, "b": {"known": False}},
-        "connections": [{"a": "a", "b": "b"}],
-        "open_exits": [{"id": "x", "area": "a"}, {"id": "y", "area": "b"}],
-    }}
-    seen = player_state(state)["map"]
-    assert list(seen["areas"]) == ["a"] and seen["connections"] == []
-    assert [e["id"] for e in seen["open_exits"]] == ["x"]
-    assert len(state["map"]["areas"]) == 2
 
 
 def test_resting_rolls_the_current_areas_encounter_table_after_the_turn(tmp_path):

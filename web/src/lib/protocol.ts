@@ -1,12 +1,16 @@
 // Mirrors the messages in src/solo_roll/harness/server.py.
 
+export type Fog = 'hidden' | 'known' | 'explored'
+export type Point = [number, number]
+export type ShapePart = { rect: [number, number, number, number] } | { poly: Point[] }
+
 export interface Area {
   name: string
-  x: number
-  y: number
-  w: number
-  h: number
-  known: boolean
+  fog: Fog
+  shape?: ShapePart[]
+  terrain?: string
+  features?: { label: string; at: Point; kind?: string }[]
+  description?: string
 }
 
 export interface Connection {
@@ -16,11 +20,28 @@ export interface Connection {
   label?: string
 }
 
-export interface OpenExit {
+export interface Token {
   id: string
+  kind: 'party' | 'monster' | 'npc'
+  ref: string
   area: string
-  side: 'n' | 'e' | 's' | 'w'
-  label: string
+  x: number | null
+  y: number | null
+  label?: string
+}
+
+// One map of the save format (src/solo_roll/harness/mapstate.py), as the player view leaves it.
+export interface GameMap {
+  name: string
+  source: { kind: 'generator' | 'module' | 'referee'; plugin?: string }
+  fog: 'hidden' | 'known'
+  facts: Record<string, unknown>
+  grid: { type: 'square' | 'none'; size: number; distance: number; units: string; snap: boolean }
+  background: { kind: 'none' }
+  ground?: string
+  areas: Record<string, Area>
+  connections: Connection[]
+  tokens: Token[]
 }
 
 export interface Member {
@@ -40,6 +61,21 @@ export interface CampaignSummary {
   members: string[]
   session: number
 }
+
+// Mirrors src/solo_roll/harness/sessions.py `campaign_screen`.
+export interface CampaignScreen {
+  name: string
+  session: number
+  open: boolean
+  offers: { label: string; message: 'resume_session' | 'start_session' }[]
+  sessions: { number: number; note: string | null; open: boolean }[]
+}
+
+// Mirrors src/solo_roll/harness/history.py.
+export type HistoryEntry = { session: number } & (
+  | { type: 'player' | 'narration'; text: string }
+  | { type: 'events'; events: EngineEvent[] }
+)
 
 export type PluginsByKind = Record<'ruleset' | 'generator' | 'module', string[]>
 
@@ -103,8 +139,10 @@ export interface Combat {
 
 export interface EngineState {
   session: number
-  party: { members: Member[]; area: string }
-  map: { areas: Record<string, Area>; connections: Connection[]; open_exits?: OpenExit[] }
+  version: number
+  party: { members: Member[] }
+  maps: Record<string, GameMap>
+  active_map: string | null
   dungeon?: Dungeon
   combat?: Combat | null
   kept_roll?: { abilities: Record<string, number>; qualifies_for: string[] } | null
@@ -178,6 +216,8 @@ export interface Action {
   id: string
   label: string
   command: Command
+  // FlexTale explore actions: where to draw the open exit marker.
+  marker?: { area: string; side: 'n' | 'e' | 's' | 'w' }
 }
 
 export interface EngineEvent {
@@ -201,6 +241,7 @@ export type RefereeEvent =
       error?: string
       events: EngineEvent[]
     }
+  | { type: 'notice'; text: string }
   | { type: 'done'; error?: string }
 
 export type ServerMessage =
@@ -210,8 +251,10 @@ export type ServerMessage =
       actions: Action[]
       settings: CampaignSettings
       context: ContextReading | null
+      campaign: CampaignScreen
       referee_turn: boolean
     }
+  | { type: 'history'; entries: HistoryEntry[] }
   | { type: 'events'; events: EngineEvent[]; state: EngineState; actions: Action[] }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
   | { type: 'player'; text: string }
@@ -232,6 +275,8 @@ export type ClientMessage =
   | { type: 'answer'; id: string; answer: ProposalAnswer; inputs?: Record<string, string | number> }
   | { type: 'answer_judgment'; id: string; answer: string }
   | { type: 'set_setting'; section: string; key: string; value: unknown }
+  | { type: 'resume_session' }
+  | { type: 'start_session' }
   | { type: 'compact' }
   | { type: 'new_session' }
   | { type: 'end_session' }
