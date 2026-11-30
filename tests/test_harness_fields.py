@@ -49,9 +49,21 @@ def test_a_field_spec_with_no_edit_kind_is_refused():
         {"type": "track", "label": "Hit points", "edit": "free"},
         {"type": "integer", "label": "Luck", "edit": "free", "colour": "red"},
         {"type": "integer", "edit": "free"},
+        {"type": "list", "label": "Pack", "edit": "free", "fields": {"name": {"type": "string", "label": "Item"}}},
+        {"type": "list", "label": "Pack", "edit": "free", "row_key": "id", "fields": {"name": {"type": "string", "label": "Item"}}},
+        {"type": "list", "label": "Pack", "edit": "free", "row_key": "name"},
+        {"type": "list", "label": "Pack", "edit": "free", "row_key": "name", "fields": {
+            "name": {"type": "string", "label": "Item"}, "stats": {"type": "group", "label": "Stats", "parts": {"A": "A"}}}},
+        {"type": "list", "label": "Pack", "edit": "free", "row_key": "name", "fields": {
+            "name": {"type": "string", "label": "Item"}, "bag": {"type": "list", "label": "Bag"}}},
+        {"type": "list", "label": "Pack", "edit": "free", "row_key": "name", "fields": {
+            "name": {"type": "string", "label": "Item", "edit": "free"}}},
+        {"type": "list", "label": "Pack", "edit": "free", "row_key": "wear", "fields": {
+            "wear": {"type": "track", "label": "Wear", "min": 0}}},
     ],
     ids=["unknown edit kind", "unknown type", "choice with no choices", "group with no parts",
-         "track with no minimum", "unknown key", "no label"],
+         "track with no minimum", "unknown key", "no label", "list with no row key", "row key not a sub-field",
+         "list with no sub-fields", "group in a row", "list in a row", "edit kind on a sub-field", "track as the row key"],
 )
 def test_a_malformed_field_spec_is_refused(spec):
     with pytest.raises(PluginError):
@@ -116,7 +128,7 @@ def test_the_ose_ruleset_describes_the_character_sheet_with_hit_points_as_a_trac
     assert {k for k, f in fields.items() if f.card} == {"class", "level", "hp", "ac", "abilities"}
 
 
-def test_the_fake_test_ruleset_has_one_track_on_its_character_card():
+def test_the_fake_test_ruleset_has_one_track_on_its_character_card_and_one_list():
     from harness_fixtures import BUILTIN_PLUGINS
 
     from solo_roll.harness.registry import build_registry
@@ -127,6 +139,13 @@ def test_the_fake_test_ruleset_has_one_track_on_its_character_card():
         {"key": "name", "type": "string", "label": "Name", "edit": "free", "card": False},
         {"key": "grit", "type": "track", "label": "Grit", "edit": "correction", "card": True, "min": 0,
          "max_derived": False, "roll": {"procedure": "push", "member": "member"}},
+        {"key": "pack", "type": "list", "label": "Pack", "edit": "correction", "card": False, "row_key": "name",
+         "fields": [
+             {"key": "name", "type": "string", "label": "Item", "edit": "correction", "card": False},
+             {"key": "count", "type": "integer", "label": "Count", "edit": "correction", "card": False},
+             {"key": "wear", "type": "track", "label": "Wear", "edit": "correction", "card": False, "min": 0,
+              "max_derived": False},
+         ]},
     ]
 
 
@@ -139,7 +158,7 @@ def test_the_engine_lists_the_field_specs_as_json_by_owner(tmp_path):
 
     specs = open_engine(campaign).field_specs()
 
-    assert [f["key"] for f in specs["member"]] == ["name", "grit"]
+    assert [f["key"] for f in specs["member"]] == ["name", "grit", "pack"]
     assert specs["party"] == [] and specs["campaign"] == []
 
 

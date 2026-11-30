@@ -1,12 +1,16 @@
-<!-- The character sheet of one member as a window over the map: every member field, drawn from its spec, with an edit control for each field that is not derived and the roll buttons its spec names. -->
+<!-- The character sheet of one member as a window over the map: every member field, drawn from its spec, with an edit control for each field that is not derived and the roll buttons its spec names, and each list field as its own section below. -->
 <script lang="ts">
   import FieldEditor from './FieldEditor.svelte'
+  import ListEditor from './ListEditor.svelte'
   import RollButtons from './RollButtons.svelte'
   import type { FieldSpec, Member } from './protocol'
   import { roll } from './roll.svelte'
   import { closeSheet, openSheet } from './sheet.svelte'
 
   let { member, fields }: { member: Member; fields: FieldSpec[] } = $props()
+
+  let single = $derived(fields.filter((f) => f.type !== 'list'))
+  let lists = $derived(fields.filter((f) => f.type === 'list'))
 
   function key(e: KeyboardEvent): void {
     // Escape closes an open roll form first; the sheet's listener runs before the form's.
@@ -22,12 +26,15 @@
     <button title="Close" aria-label="Close the character sheet" onclick={closeSheet}>✕</button>
   </header>
   <div class="fields">
-    {#each fields as spec (spec.key)}
+    {#each single as spec (spec.key)}
       <div class="field" data-field={spec.key} data-edit={spec.edit}>
         <span class="label dim">{spec.label}</span>
         <FieldEditor {spec} value={member[spec.key]} who={member.name} onrename={openSheet} />
         {#if spec.roll}<span class="roll-row"><RollButtons {spec} roll={spec.roll} who={member.name} /></span>{/if}
       </div>
+    {/each}
+    {#each lists as spec (spec.key)}
+      <ListEditor {spec} value={member[spec.key]} who={member.name} />
     {/each}
   </div>
 </div>

@@ -56,6 +56,10 @@ _Avoid_: summary, previously-on
 The choices for one campaign that the player can change at any time during play, for example the confirm level of a procedure or who decides a judgment call.
 _Avoid_: config, preferences
 
+**Table preferences**:
+The panel layout, the display options of the map, and the theme of one campaign. The server saves them in the campaign folder, and a change is not engine state.
+_Avoid_: settings, config (campaign settings are the rules choices above)
+
 **Referee**:
 The AI role in the harness. It narrates, interprets free text, proposes procedures, and writes records. It changes mechanical state only through the engine.
 _Avoid_: GM, DM, narrator, AI

@@ -1,4 +1,5 @@
 // Mirrors the messages in src/solo_roll/harness/server.py.
+import type { Layout } from './layout.svelte'
 
 export type Fog = 'hidden' | 'known' | 'explored'
 export type Point = [number, number]
@@ -53,7 +54,7 @@ export interface Member {
   [key: string]: unknown
 }
 
-export type FieldType = 'string' | 'text' | 'integer' | 'boolean' | 'choice' | 'group' | 'track'
+export type FieldType = 'string' | 'text' | 'integer' | 'boolean' | 'choice' | 'group' | 'track' | 'list'
 export type EditKind = 'free' | 'correction' | 'derived'
 
 /** Mirrors src/solo_roll/harness/fields.py `FieldSpec.as_json`. */
@@ -69,6 +70,10 @@ export interface FieldSpec {
   parts?: { key: string; label: string }[]
   min?: number
   max_derived?: boolean
+  /** A list's sub-field that names a row; two rows cannot share it. */
+  row_key?: string
+  /** A list's sub-fields, in column order, each with the edit kind of the list. */
+  fields?: FieldSpec[]
   roll?: FieldRoll
 }
 
@@ -344,6 +349,13 @@ export type RefereeEvent =
   | { type: 'notice'; text: string }
   | { type: 'done'; error?: string }
 
+/** The table preferences of a campaign, as the server saves them. A value never saved is null, or `{}` for the options. */
+export interface Preferences {
+  layout: Layout | null
+  map_options: Record<string, boolean>
+  theme: string | null
+}
+
 export type ServerMessage =
   | {
       type: 'snapshot'
@@ -356,6 +368,7 @@ export type ServerMessage =
       context: ContextReading | null
       campaign: CampaignScreen
       referee_turn: boolean
+      preferences: Preferences
     }
   | { type: 'history'; entries: HistoryEntry[] }
   | { type: 'events'; events: EngineEvent[]; state: EngineState; actions: Action[] }
@@ -378,6 +391,7 @@ export type ClientMessage =
   | { type: 'answer'; id: string; answer: ProposalAnswer; inputs?: Record<string, string | number> }
   | { type: 'answer_judgment'; id: string; answer: string }
   | { type: 'set_setting'; section: string; key: string; value: unknown }
+  | { type: 'set_preferences'; layout?: Layout; map_options?: Record<string, boolean>; theme?: string }
   | { type: 'resume_session' }
   | { type: 'start_session' }
   | { type: 'start_without_recap' }

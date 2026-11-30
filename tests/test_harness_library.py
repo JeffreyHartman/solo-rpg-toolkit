@@ -102,4 +102,4 @@ def test_the_fake_test_ruleset_is_not_listed_but_a_campaign_can_use_it_by_name(l
     campaign_id = library.create("Proof", ruleset="fake", generators=[])
 
     engine, _ = library.open(campaign_id)
-    assert [f["key"] for f in engine.field_specs()["member"]] == ["name", "grit"]
+    assert [f["key"] for f in engine.field_specs()["member"]] == ["name", "grit", "pack"]
