@@ -3,10 +3,9 @@ import pytest
 from harness_fixtures import BUILTIN_PLUGINS
 
 from solo_roll.harness.campaign import STATE_VERSION, CampaignPaths, load_json
-from solo_roll.harness.errors import CampaignFileError, PluginError
+from solo_roll.harness.errors import CampaignFileError, NoActiveMapError, PluginError
 from solo_roll.harness.library import Library
 from solo_roll.rng import ScriptedDice
-from solo_roll.harness.mapstate import active_map, party_area
 
 FIGHTER_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5]
 
@@ -36,8 +35,6 @@ def test_a_new_campaign_has_a_vault_a_referee_folder_and_an_empty_party(library)
     assert paths.vault.is_dir() and paths.referee.is_dir() and paths.state.exists()
     engine, _ = library.open(campaign_id)
     assert engine.state()["party"]["members"] == []
-    [start] = engine.state()["maps"].values()
-    assert start["plugins"] == {}
     assert library.campaigns() == [
         {"id": campaign_id, "name": "Tomb Delve", "plugins": ["ose", "flextale", "tomb"], "members": [], "session": 1}
     ]
@@ -59,15 +56,51 @@ def test_a_plugin_of_the_wrong_kind_or_not_installed_is_refused(library, args):
     assert library.campaigns() == []
 
 
-def test_a_new_campaign_saves_one_known_map_with_the_party_token_in_its_start_area(library):
-    campaign_id = library.create("Delve", ruleset="ose", generators=[])
+def test_a_new_campaign_holds_no_map_and_offers_no_move(library):
+    campaign_id = library.create("Delve", ruleset="ose", generators=["flextale"])
 
     state = load_json(CampaignPaths(library.root / campaign_id).state)
     assert state["version"] == STATE_VERSION
-    assert list(state["maps"]) == [state["active_map"]]
-    assert active_map(state)["fog"] == "known"
-    assert party_area(state) == "start"
-    assert active_map(state)["areas"]["start"]["fog"] == "explored"
+    assert (state["maps"], state["active_map"]) == ({}, None)
+    engine, _ = library.open(campaign_id)
+    assert engine.available_actions() == []
+    assert engine.routes() == {}
+
+
+def test_a_procedure_that_needs_the_party_on_a_map_is_refused_before_it_is_placed(library):
+    campaign_id = library.create("Delve", ruleset="ose", generators=["flextale"])
+    engine, _ = library.open(campaign_id)
+    engine.act({"type": "procedure", "name": "create_character",
+                "inputs": {"class": "Fighter", "character_name": "Brannoc"}})
+
+    with pytest.raises(NoActiveMapError, match="no map yet"):
+        engine.act({"type": "procedure", "name": "rest"})
+
+
+def test_the_premise_from_the_form_goes_into_the_campaign_note(library):
+    campaign_id = library.create("Delve", ruleset="ose", generators=[], premise="Find the lost bell in the drowned abbey")
+
+    note = (CampaignPaths(library.root / campaign_id).vault / "_Campaign.md").read_text()
+    assert "## Premise\n\nFind the lost bell in the drowned abbey\n" in note
+
+
+def test_an_empty_premise_leaves_the_premise_for_the_referee_to_write(library):
+    campaign_id = library.create("Delve", ruleset="ose", generators=[], premise="  ")
+
+    note = (CampaignPaths(library.root / campaign_id).vault / "_Campaign.md").read_text()
+    assert "## Premise\n\nNone yet." in note
+
+
+def test_a_character_made_before_the_party_is_placed_has_a_note_with_no_position(library):
+    campaign_id = library.create("Delve", ruleset="ose", generators=[])
+    engine, _ = library.open(campaign_id)
+
+    engine.act({"type": "procedure", "name": "create_character",
+                "inputs": {"class": "Fighter", "character_name": "Brannoc"}})
+
+    vault = engine.paths.vault
+    assert "> - Position: nowhere yet" in (vault / "Characters" / "Brannoc.md").read_text()
+    assert "Position: nowhere yet" in (vault / "State.md").read_text()
 
 
 def test_two_campaigns_cannot_share_a_name(library):

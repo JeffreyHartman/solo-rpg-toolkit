@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from .fields import FieldSpec, row_text
 from .light import LIGHT, status
-from .mapstate import area, party_area
+from .mapstate import area, has_map, party_area
 from .playerview import visible_outcomes
 from .registry import Event
 
@@ -21,6 +21,7 @@ __all__ = [
     "BLOCK_BEGIN",
     "BLOCK_END",
     "FOLDERS",
+    "PREMISE_HEADING",
     "append_raw_log",
     "append_raw_text",
     "character_note",
@@ -34,6 +35,8 @@ __all__ = [
 
 BLOCK_BEGIN = "%% engine:begin %%"
 BLOCK_END = "%% engine:end %%"
+PREMISE_HEADING = "## Premise"
+NO_PREMISE = "None yet. The Referee writes one line here at the start of the campaign."
 _UNSAFE_NAME = re.compile(r'[\\/:*?"<>|#^\[\]]')
 
 FOLDERS: dict[str, str] = {
@@ -76,7 +79,7 @@ def _open_raw_log(paths: "CampaignPaths", session: int):
 def write_state_note(paths: "CampaignPaths", state: dict[str, Any]) -> None:
     path: Path = paths.state_note
     path.parent.mkdir(parents=True, exist_ok=True)
-    area_name = area(state, party_area(state))["name"]
+    area_name = _position(state)
     dungeon = _dungeon_section(state["dungeon"]) if "dungeon" in state else ""
     members = "\n".join(f"- {m['name']}" for m in state["party"]["members"])
     path.write_text(
@@ -91,6 +94,10 @@ def write_state_note(paths: "CampaignPaths", state: dict[str, Any]) -> None:
         f"{dungeon}"
         f"{_encounter_section(state['encounter']) if 'encounter' in state else ''}"
     )
+
+
+def _position(state: dict[str, Any]) -> str:
+    return area(state, party_area(state))["name"] if has_map(state) else "nowhere yet"
 
 
 def _gear_section(party: dict[str, Any]) -> str:
@@ -154,7 +161,7 @@ def write_character_notes(paths: "CampaignPaths", state: dict[str, Any], fields:
     The block prints the member fields of `fields` with their labels, in order, then each other
     key of the member under its raw key. A missing note is created and linked from `Characters/_index.md`.
     """
-    area_name = area(state, party_area(state))["name"]
+    area_name = _position(state)
     for member in state["party"]["members"]:
         note = character_note(paths, member["name"])
         block = _mechanical_block(member, area_name, fields)
@@ -223,14 +230,14 @@ def _character_note(name: str, block: str) -> str:
     )
 
 
-def create_vault(paths: "CampaignPaths", name: str, plugins: list[str]) -> None:
-    """Write the vault layout and make the referee folder.
+def create_vault(paths: "CampaignPaths", name: str, plugins: list[str], premise: str = "") -> None:
+    """Write the vault layout and make the referee folder. `premise` goes into the campaign note.
 
     Notes that already exist are kept, so the owner's own writing survives a second call.
     """
     paths.referee.mkdir(parents=True, exist_ok=True)
     _write_new(paths.vault / "Home.md", _home(name))
-    _write_new(paths.vault / "_Campaign.md", _campaign_note(name, plugins))
+    _write_new(paths.vault / "_Campaign.md", _campaign_note(name, plugins, premise))
     _write_new(paths.vault / "Conventions.md", CONVENTIONS)
     for folder, purpose in FOLDERS.items():
         title = folder.rsplit("/", 1)[-1]
@@ -263,11 +270,12 @@ def _home(name: str) -> str:
     )
 
 
-def _campaign_note(name: str, plugins: list[str]) -> str:
+def _campaign_note(name: str, plugins: list[str], premise: str) -> str:
     plugin_list = ", ".join(plugins)
     return (
         f"---\ntype: campaign\nname: {_yaml_text(name)}\nplugins: [{plugin_list}]\nstatus: active\n---\n"
         f"# {name}\n\n"
+        f"{PREMISE_HEADING}\n\n{premise.strip() or NO_PREMISE}\n\n"
         f"## The party\n\nSee {_index_link('Characters')}.\n\n"
         f"## Sessions\n\nSee {_index_link('Sessions')}.\n"
     )

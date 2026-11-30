@@ -33,6 +33,7 @@ import copy
 from typing import Any
 
 from .doors import find, player_door, secret_unfound
+from .errors import NoActiveMapError
 from .mapgeometry import gap, in_shape, touches, toward
 from .registry import Event
 
@@ -100,6 +101,9 @@ def active_map_id(state: dict[str, Any]) -> str | None:
 
 
 def active_map(state: dict[str, Any]) -> dict[str, Any]:
+    """The map the party is on. Raises `NoActiveMapError` before the party is placed."""
+    if state.get("active_map") is None:
+        raise NoActiveMapError("the party is on no map yet; the Referee places it at the start of the campaign")
     return state["maps"][state["active_map"]]
 
 

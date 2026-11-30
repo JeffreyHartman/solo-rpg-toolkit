@@ -10,6 +10,7 @@ __all__ = [
     "ActorError",
     "RefereeTurnError",
     "DerivedFieldError",
+    "NoActiveMapError",
     "MoveError",
     "NoConnectionError",
     "CombatMoveError",
@@ -58,6 +59,10 @@ class RefereeTurnError(IllegalActionError):
 
 class DerivedFieldError(IllegalActionError):
     """An edit of a field, or a track maximum, that the ruleset calculates."""
+
+
+class NoActiveMapError(IllegalActionError):
+    """A command needs the party on a map, and the Referee has not placed it yet."""
 
 
 class MoveError(IllegalActionError):
