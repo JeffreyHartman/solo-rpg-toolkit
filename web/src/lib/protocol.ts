@@ -191,7 +191,15 @@ export interface OutcomeRange {
   max?: number
 }
 
-// A mechanics event as src/solo_roll/harness/outcomes.py describes it, after the engine's check.
+// The rule a card cites (src/solo_roll/harness/rules.py). `pages` is null for a procedure that the toolkit builds.
+export interface Citation {
+  rule: string
+  book: string
+  section: string
+  pages: string | null
+}
+
+// A mechanics event as src/solo_roll/harness/outcomes.py and rules.py describe it, after the engine's checks.
 export interface MechanicsCard {
   procedure: string
   outcome: string
@@ -200,7 +208,8 @@ export interface MechanicsCard {
   dice: string
   rolls: number[]
   total: number | null
-  source: string
+  cite: Citation
+  detail?: string
   text: string
   target?: { value?: number; compare?: string; source?: string }
   flags?: string[]

@@ -93,7 +93,7 @@ def create_character(state: dict[str, Any], command: dict[str, Any], ctx: Comman
                 "dice": "3d6 x6",
                 "rolls": [scores[a] for a in ABILITIES],
                 "outcome": "kept",
-                "source": "OSE Classic Fantasy: Characters",
+                "detail": "3d6 for each ability, in order",
             }
         ]
     rolled = roll_character(ctx.dice, character_class, abilities=scores)
@@ -125,7 +125,7 @@ def create_character(state: dict[str, Any], command: dict[str, Any], ctx: Comman
             "rolls": list(abilities.values()),
             "total": rolled["hit_points"],
             "outcome": "created",
-            "source": "OSE Classic Fantasy: Characters",
+            "detail": f"3d6 for each ability, in order; hit die {rolled['hit_die']}",
         },
         {"type": "character_created", "member": name, "text": f"{name} the {character_class} joins the party."},
     ]

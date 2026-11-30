@@ -52,6 +52,9 @@ def _validate(payload: dict[str, Any], path: Path) -> None:
     if "description" in payload and not isinstance(payload["description"], str):
         raise TableDataError(f"{path}: 'description' must be a string when present")
 
+    if "rule" in payload and not isinstance(payload["rule"], str):
+        raise TableDataError(f"{path}: 'rule' must be a string when present")
+
     dice = payload.get("dice")
     if not isinstance(dice, str):
         raise TableDataError(f"{path}: 'dice' must be a string, got {type(dice).__name__}")
@@ -120,7 +123,7 @@ def roll_table(
     else:
         result = _lookup_range(table["ranges"], total)
 
-    return {
+    payload = {
         "table": name,
         "display_name": table.get("display_name", table["name"]),
         "dice": table["dice"],
@@ -130,6 +133,9 @@ def roll_table(
         "roll": total,
         "result": result,
     }
+    if "rule" in table:
+        payload["rule"] = table["rule"]
+    return payload
 
 
 def _lookup_range(ranges: list[dict[str, Any]], roll: int) -> str:

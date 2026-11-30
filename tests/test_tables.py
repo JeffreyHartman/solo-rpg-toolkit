@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from solo_roll.rng import ScriptedDice
 from solo_roll.tables import (
     TableDataError,
     TableNotFoundError,
@@ -39,6 +40,24 @@ def test_load_flat_table(data_dir: Path):
     assert table["name"] == "sample"
     assert table["entries"] == ["a", "b", "c", "d"]
     assert table["dice"] == "d4"
+
+
+def test_roll_table_names_the_rule_key_that_the_table_cites(data_dir: Path):
+    _write_json(
+        data_dir / "tables" / "ruled.json",
+        {"name": "ruled", "dice": "d2", "rule": "test.toss", "entries": ["a", "b"]},
+    )
+    _write_json(data_dir / "tables" / "unruled.json", {"name": "unruled", "dice": "d2", "entries": ["a", "b"]})
+
+    assert roll_table("ruled", data_dir, ScriptedDice([1]))["rule"] == "test.toss"
+    assert "rule" not in roll_table("unruled", data_dir, ScriptedDice([1]))
+
+
+def test_load_table_non_string_rule_raises(data_dir: Path):
+    _write_json(data_dir / "tables" / "badrule.json", {"name": "badrule", "dice": "d2", "rule": 7, "entries": ["a", "b"]})
+
+    with pytest.raises(TableDataError, match="'rule' must be a string"):
+        load_table("badrule", data_dir)
 
 
 def test_load_table_with_description(data_dir: Path):

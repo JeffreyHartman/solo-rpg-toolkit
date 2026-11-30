@@ -21,6 +21,8 @@ test('the fake test ruleset roll shows each of its three outcomes in its tone', 
   await expect(weak).toContainText('d6 [3] = 3')
   await expect(weak.locator('.ranges li.on')).toHaveText(/Weak hit\s*3–4/)
   await expect(weak.locator('.ranges li')).toHaveCount(3)
+  await expect(weak.locator('cite')).toHaveText('Fake Rules, Pushing On, p. 3')
+  await expect(weak).toContainText('d6, no modifier')
 })
 
 test('an OSE check card shows the dice and the target number under Detail', async ({ page, launch }) => {

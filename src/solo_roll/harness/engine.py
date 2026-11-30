@@ -30,6 +30,7 @@ from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgmen
 from .doors import DoorRules
 from .moves import move_actions, step
 from .outcomes import check_cards
+from .rules import TOOLKIT_RULES, cite_cards
 from .tokens import token
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
@@ -84,9 +85,11 @@ class Engine:
         dice: DiceSource,
     ):
         self._paths = paths
+        if not TOOLKIT_RULES.keys() & registry.rules.keys():
+            registry.add_rules(TOOLKIT_RULES)
         for name, outcomes in (("edit", EDIT_OUTCOMES), ("set_field", SET_FIELD_OUTCOMES), ("place_party", PLACE_OUTCOMES)):
             if name not in registry.outcomes:
-                registry.add_outcomes(name, outcomes)
+                registry.add_outcomes(name, outcomes, rule=f"toolkit.{name}")
         for key, factory in registry.state_defaults.items():
             if key not in state:
                 state[key] = factory(state)
@@ -115,6 +118,7 @@ class Engine:
         working = copy.deepcopy(self._state)
         events = self._with_triggers(self._run(working, command, actor), working)
         check_cards(self._registry.outcomes, events)
+        cite_cards(self._registry.rules, self._registry.card_rules, events)
         self._state = working
         write_json(self._paths.state, self._state)
         append_raw_log(self._paths, self._state["session"], events)
