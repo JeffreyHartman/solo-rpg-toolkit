@@ -88,7 +88,8 @@ def advance_clock(state: dict[str, Any], rest: bool = False) -> dict[str, Any]:
             burning.append(source)
         else:
             expired.append({"kind": source.get("kind"), "bearer": source.get("bearer")})
-    state["light"] = burning
+    if "light" in state:
+        state["light"] = burning
 
     return {
         "turn": state["turn"],

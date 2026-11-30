@@ -199,15 +199,16 @@ export type HistoryEntry = { session: number } & (
 
 export type PluginsByKind = Record<'ruleset' | 'generator' | 'module', string[]>
 
+// One entry of the engine light list; mirrors src/solo_roll/harness/light.py.
 export interface LightSource {
-  kind: string
+  id: string
+  source: string
   bearer: string | null
-  turns_left: number
+  remaining: Track
 }
 
 export interface Dungeon {
   turn: number
-  light: LightSource[]
   turns_since_rest: number
 }
 
@@ -302,6 +303,7 @@ export interface EngineState {
   party: Party
   maps: Record<string, GameMap>
   active_map: string | null
+  light?: LightSource[]
   dungeon?: Dungeon
   combat?: Combat | null
   proposals?: { pending: Proposal[] }

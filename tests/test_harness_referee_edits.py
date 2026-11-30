@@ -32,7 +32,7 @@ def run_turn(engine, campaign, *steps):
 def burn_out_the_torch(engine):
     for _ in range(6):
         engine.act({"type": "procedure", "name": "rest"})
-    assert engine.state()["dungeon"]["light"] == []
+    assert engine.state()["light"] == []
 
 
 def test_the_referee_lights_a_torch_for_a_character_and_the_light_burns(tmp_path):
@@ -44,23 +44,24 @@ def test_the_referee_lights_a_torch_for_a_character_and_the_light_burns(tmp_path
         "who": "Brannoc", "change": "light", "value": "torch", "reason": "Brannoc found a torch in the sconce."}))
 
     assert result["ok"], result.get("error")
-    assert engine.state()["dungeon"]["light"] == [{"kind": "torch", "bearer": "Brannoc", "turns_left": 6}]
+    assert engine.state()["light"] == [
+        {"id": "l1", "source": "torch", "bearer": "Brannoc", "remaining": {"value": 6, "max": 6}}]
     events = engine.act({"type": "procedure", "name": "rest"})
     assert "darkness" not in [e["type"] for e in events]
-    assert engine.state()["dungeon"]["light"][0]["turns_left"] == 5
+    assert engine.state()["light"][0]["remaining"]["value"] == 5
     assert [e["type"] for e in result["events"]] == ["mechanics", "light_requested", "light_lit"]
 
 
 def test_the_referee_cannot_light_a_torch_for_a_monster(tmp_path):
     root, engine, _ = ose_fight(tmp_path, PARTY_FIRST)
-    light = engine.state()["dungeon"]["light"]
+    light = engine.state()["light"]
 
     [result] = run_turn(engine, root, Call(EDIT, {
         "who": "m1", "change": "light", "value": "torch", "reason": "The goblin grabs a torch."}))
 
     assert result["ok"] is False
     assert "party member" in result["error"]
-    assert engine.state()["dungeon"]["light"] == light
+    assert engine.state()["light"] == light
 
 
 def test_a_light_edit_is_refused_when_no_plugin_keeps_the_light(tmp_path):

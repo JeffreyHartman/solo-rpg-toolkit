@@ -1,0 +1,85 @@
+<!-- The light status line, always in view, and the light editor that a click on it opens. Each change sends one `light` command.
+     The editor is placed against the nearest positioned parent, the status bar. -->
+<script lang="ts">
+  import type { LightSource, Member } from './protocol'
+  import { act, game } from './socket.svelte'
+
+  let { sources, members }: { sources: LightSource[]; members: Member[] } = $props()
+
+  let open = $state(false)
+  let newSource = $state('torch')
+  let newBearer = $state('')
+  let disabled = $derived(game.refereeBusy)
+  let line = $derived(sources.map(label).join(', ') || 'darkness')
+  let bearer = $derived(newBearer || members[0]?.name || '')
+
+  function label(s: LightSource): string {
+    return `${s.source} ${s.remaining.value}/${s.remaining.max}${s.bearer ? ` (${s.bearer})` : ''}`
+  }
+
+  function light(e: SubmitEvent): void {
+    e.preventDefault()
+    if (newSource.trim() && bearer) act({ type: 'light', op: 'light', who: bearer, source: newSource.trim() })
+  }
+
+  function setBearer(s: LightSource, value: string): void {
+    act({ type: 'light', op: 'set', id: s.id, cell: 'bearer', value })
+  }
+
+  function correct(s: LightSource, part: 'value' | 'max', value: number): void {
+    act({ type: 'light', op: 'set', id: s.id, cell: 'remaining', part, value })
+  }
+</script>
+
+<span class="light">
+  <button class="line" class:dark={!sources.length} aria-expanded={open} onclick={() => (open = !open)}>
+    light: {line}
+  </button>
+  {#if open}
+    <div class="editor" role="dialog" aria-label="Light">
+      {#each sources as s (s.id)}
+        <div class="row" aria-label="Light source {s.source} {s.id}">
+          <span class="name">{s.source}</span>
+          <select aria-label="{s.source} bearer" value={s.bearer ?? ''} {disabled}
+            onchange={(e) => setBearer(s, e.currentTarget.value)}>
+            {#if !s.bearer}<option value="" disabled>nobody</option>{/if}
+            {#each members as m (m.name)}<option>{m.name}</option>{/each}
+          </select>
+          <input type="number" aria-label="{s.source} turns left" min="0" max={s.remaining.max} value={s.remaining.value}
+            {disabled} onchange={(e) => correct(s, 'value', Number(e.currentTarget.value))} />
+          <span class="dim">of</span>
+          <input type="number" aria-label="{s.source} burn time" min="1" value={s.remaining.max} {disabled}
+            onchange={(e) => correct(s, 'max', Number(e.currentTarget.value))} />
+          <button aria-label="Remove {s.source}" {disabled} onclick={() => act({ type: 'light', op: 'remove', id: s.id })}>
+            Remove
+          </button>
+        </div>
+      {:else}
+        <p class="dim">No light source burns.</p>
+      {/each}
+      <form class="row" onsubmit={light}>
+        <input aria-label="New light source" bind:value={newSource} {disabled} />
+        <select aria-label="New light bearer" value={bearer} {disabled} onchange={(e) => (newBearer = e.currentTarget.value)}>
+          {#each members as m (m.name)}<option>{m.name}</option>{/each}
+        </select>
+        <button type="submit" disabled={disabled || !members.length}>Light</button>
+      </form>
+    </div>
+  {/if}
+</span>
+
+<style>
+  .line { background: none; border: none; padding: 0; font: inherit; color: var(--dim); cursor: pointer; }
+  .line:hover { text-decoration: underline; }
+  .line.dark { color: var(--bad); }
+  .editor {
+    position: absolute; top: calc(100% + 8px); left: 0; z-index: 3; width: min(380px, 90vw); box-sizing: border-box;
+    display: flex; flex-direction: column; gap: 6px; padding: 8px 12px;
+    background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+  .row { display: flex; align-items: center; gap: 6px; }
+  .name { flex: 1; min-width: 0; }
+  form input:not([type]) { flex: 1; min-width: 0; }
+  input[type='number'] { width: 3.5em; }
+  p { margin: 0; }
+</style>
