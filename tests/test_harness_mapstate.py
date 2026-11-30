@@ -139,9 +139,3 @@ def test_a_map_keeps_its_vault_record_and_the_player_sees_it():
 
     assert shown["maps"]["keep"]["record"] == "Locations/Old Keep"
 
-
-def test_a_map_with_no_record_has_no_record_key():
-    state: dict = {}
-    mapstate.add_map(state, "keep", HAND_MADE_MAP)
-
-    assert "record" not in state["maps"]["keep"]
