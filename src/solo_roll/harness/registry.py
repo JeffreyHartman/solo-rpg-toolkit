@@ -317,4 +317,27 @@ def build_registry(names: list[str], factories: Mapping[str, PluginFactory]) -> 
             raise PluginError(f"unknown plugin '{name}' (known: {', '.join(sorted(factories))})")
         factories[name]().register(registry)
         registry.plugins.append(name)
+    _check_rolls(registry)
     return registry
+
+
+def _check_rolls(registry: Registry) -> None:
+    """Check each field's roll button against the procedure it names, once every plugin has registered."""
+    for spec in [*registry.member_fields, *registry.party_fields, *registry.campaign_fields]:
+        if not spec.roll:
+            continue
+        roll = dict(spec.roll)
+        procedure = registry.procedures.get(roll["procedure"])
+        if procedure is None:
+            raise PluginError(f"field '{spec.key}': its roll names no procedure '{roll['procedure']}'")
+        if PLAYER not in procedure.starters:
+            raise PluginError(f"field '{spec.key}': the player cannot start '{procedure.name}', so it has no roll button")
+        for role in ("member", "part"):
+            if role in roll and roll[role] not in procedure.inputs:
+                raise PluginError(f"field '{spec.key}': '{procedure.name}' has no input '{roll[role]}'")
+        choices = procedure.inputs.get(roll.get("part", ""), {}).get("choices")
+        missing = [key for key, _ in spec.parts if choices is not None and key not in choices]
+        if missing:
+            raise PluginError(
+                f"field '{spec.key}': part {', '.join(missing)} is not a choice of the input '{roll['part']}'"
+            )

@@ -1,10 +1,11 @@
 """The harness server: one WebSocket for the open campaign, plus the built web app.
 
 Messages from the server, each a JSON object with a `type`:
-  snapshot  {state, actions, settings, fields, context, campaign, referee_turn}
+  snapshot  {state, actions, settings, fields, creation, procedures, context, campaign, referee_turn}
                                       sent on connect when a campaign is open, and to every
                                       connection when a campaign is opened; `fields` is the
-                                      field specs (`Engine.field_specs`); `context` is
+                                      field specs (`Engine.field_specs`); `procedures` is the
+                                      menu of the player (`Engine.procedure_menu`); `context` is
                                       the latest `context` message, or null; `campaign` is
                                       the campaign screen (`sessions.campaign_screen`), which
                                       the browser shows before the table; `referee_turn`
@@ -134,6 +135,7 @@ class _Hub:
             "settings": self.engine.settings(),
             "fields": self.engine.field_specs(),
             "creation": self.engine.creation_form(),
+            "procedures": self.engine.procedure_menu(),
             "context": self._context,
             "campaign": campaign_screen(self.engine.paths, self.engine.state()["session"]),
             "referee_turn": self._queued_turns > 0,

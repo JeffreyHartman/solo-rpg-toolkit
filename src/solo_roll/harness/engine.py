@@ -364,19 +364,25 @@ class Engine:
     def creation_form(self) -> dict[str, Any] | None:
         """The creation procedure's name, label and inputs, in order, or None when the ruleset marks none.
 
-        Each input is `{name, type, label, required}`, plus `choices` when it has a fixed list.
+        Each input is a row of `_input_rows`.
         """
         name = self._registry.creation_procedure
         if name is None:
             return None
         procedure = self._registry.procedures[name]
-        inputs = []
-        for key, spec in procedure.inputs.items():
-            row = {"name": key, "type": spec.get("type", "string"), "label": spec.get("label", key)}
-            if "choices" in spec:
-                row["choices"] = list(spec["choices"])
-            inputs.append(row | {"required": "default" not in spec})
-        return {"procedure": name, "label": procedure.label, "inputs": inputs}
+        return {"procedure": name, "label": procedure.label, "inputs": _input_rows(procedure)}
+
+    def procedure_menu(self) -> list[dict[str, Any]]:
+        """Each procedure that the player can start, as `{name, label, target, inputs}` in registration order.
+
+        `target` is true when the procedure rolls against a target number, which plugin data may give.
+        Each input is a row of `_input_rows`.
+        """
+        return [
+            {"name": p.name, "label": p.label, "target": p.target, "inputs": _input_rows(p)}
+            for p in self._registry.procedures.values()
+            if PLAYER in p.starters
+        ]
 
     def settings(self) -> dict[str, Any]:
         """The campaign settings the engine owns, one list of rows per section, for the settings menu."""
@@ -532,6 +538,19 @@ class Engine:
         snapshot = self.state()
         provided = [a for provider in self._registry.action_providers for a in provider(snapshot)]
         return [*move_actions(snapshot), *provided]
+
+
+def _input_rows(procedure: Procedure) -> list[dict[str, Any]]:
+    """Each input of `procedure` in order as `{name, type, label, required}`, plus `choices` and `default` when it has them."""
+    rows = []
+    for key, spec in procedure.inputs.items():
+        row = {"name": key, "type": spec.get("type", "string"), "label": spec.get("label", key)}
+        if "choices" in spec:
+            row["choices"] = list(spec["choices"])
+        if "default" in spec:
+            row["default"] = spec["default"]
+        rows.append(row | {"required": "default" not in spec})
+    return rows
 
 
 def _session_card_text(card: Event) -> str:

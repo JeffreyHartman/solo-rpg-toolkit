@@ -12,7 +12,10 @@ __all__ = ["FakeRuleset"]
 
 MEMBER_FIELDS = {
     "name": {"type": "string", "label": "Name", "edit": "free"},
-    "grit": {"type": "track", "label": "Grit", "edit": "correction", "card": True, "min": 0},
+    "grit": {
+        "type": "track", "label": "Grit", "edit": "correction", "card": True, "min": 0,
+        "roll": {"procedure": "push", "member": "member"},
+    },
 }
 
 PUSH_OUTCOMES = [
