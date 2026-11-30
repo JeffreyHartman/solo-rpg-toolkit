@@ -14,18 +14,24 @@ Keys of a spec dict:
   parts         a `group` field: `key -> label` of its named integers, in order
   min           a `track` field: the lowest value; a track's value in the state is `{value, max}`
   max_derived   a `track` field: true when the ruleset calculates `max` (default false)
+  fields        a `list` field: `key -> sub-field spec` of each row, in column order. A sub-field spec takes
+                `type` (one of `ROW_TYPES`), `label`, and the `choices`, `min` and `max_derived` of its type,
+                and no `edit`: the edit kind of the list covers every cell
+  row_key       a `list` field: the `string` or `integer` sub-field that names a row; two rows cannot share it
 """
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from .errors import PluginError
 
-__all__ = ["EDIT_KINDS", "FIELD_TYPES", "FieldSpec", "parse_fields"]
+__all__ = ["EDIT_KINDS", "FIELD_TYPES", "ROW_TYPES", "FieldSpec", "parse_fields"]
 
-FIELD_TYPES = ("string", "text", "integer", "boolean", "choice", "group", "track")
+FIELD_TYPES = ("string", "text", "integer", "boolean", "choice", "group", "track", "list")
+ROW_TYPES = ("string", "integer", "boolean", "choice", "track")
 EDIT_KINDS = ("free", "correction", "derived")
-_KEYS = {"type", "label", "edit", "card", "choices", "parts", "min", "max_derived"}
+_KEYS = {"type", "label", "edit", "card", "choices", "parts", "min", "max_derived", "fields", "row_key"}
+_ROW_KEYS = {"type", "label", "choices", "min", "max_derived"}
 
 
 @dataclass(frozen=True)
@@ -42,6 +48,12 @@ class FieldSpec:
     max_derived: bool = False
     plugin: str | None = None
     """The plugin that owns a campaign field, whose state lives under `state[plugin]`. None for member and party fields."""
+    fields: tuple["FieldSpec", ...] = ()
+    """A list's sub-fields, in column order. Each carries the edit kind of the list."""
+    row_key: str | None = None
+
+    def sub_field(self, key: Any) -> "FieldSpec | None":
+        return next((f for f in self.fields if f.key == key), None)
 
     def as_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"key": self.key, "type": self.type, "label": self.label, "edit": self.edit, "card": self.card}
@@ -54,6 +66,9 @@ class FieldSpec:
         if self.type == "track":
             out["min"] = self.min
             out["max_derived"] = self.max_derived
+        if self.type == "list":
+            out["row_key"] = self.row_key
+            out["fields"] = [f.as_json() for f in self.fields]
         return out
 
 
@@ -62,19 +77,24 @@ def parse_fields(specs: Mapping[str, Mapping[str, Any]], plugin: str | None = No
     return [_parse(key, dict(spec), plugin) for key, spec in specs.items()]
 
 
-def _parse(key: str, spec: dict[str, Any], plugin: str | None) -> FieldSpec:
+def _parse(key: str, spec: dict[str, Any], plugin: str | None, row_of: FieldSpec | None = None) -> FieldSpec:
+    """Check one spec dict. With `row_of`, the dict is a sub-field of that list and takes its edit kind."""
     def fail(problem: str) -> PluginError:
-        return PluginError(f"field '{key}': {problem}")
+        where = f"field '{row_of.key}', sub-field '{key}'" if row_of else f"field '{key}'"
+        return PluginError(f"{where}: {problem}")
 
-    unknown = set(spec) - _KEYS
+    types = ROW_TYPES if row_of else FIELD_TYPES
+    unknown = set(spec) - (_ROW_KEYS if row_of else _KEYS)
     if unknown:
         raise fail(f"unknown keys {', '.join(sorted(unknown))}")
     kind = spec.get("type")
-    if kind not in FIELD_TYPES:
-        raise fail(f"type {kind!r} is not one of {', '.join(FIELD_TYPES)}")
+    if kind not in types:
+        raise fail(f"type {kind!r} is not one of {', '.join(types)}")
     label = spec.get("label")
     if not isinstance(label, str) or not label:
         raise fail("needs a label")
+    if row_of:
+        spec["edit"] = row_of.edit
     if "edit" not in spec:
         raise fail(f"needs an edit kind, one of {', '.join(EDIT_KINDS)}")
     if spec["edit"] not in EDIT_KINDS:
@@ -88,8 +108,21 @@ def _parse(key: str, spec: dict[str, Any], plugin: str | None) -> FieldSpec:
     minimum = spec.get("min")
     if kind == "track" and type(minimum) is not int:
         raise fail("a track field needs an integer min")
-    return FieldSpec(
+    field = FieldSpec(
         key=key, type=kind, label=label, edit=spec["edit"], card=bool(spec.get("card", False)), choices=choices,
         parts=parts, min=minimum if kind == "track" else None, max_derived=bool(spec.get("max_derived", False)),
         plugin=plugin,
     )
+    if kind != "list":
+        return field
+    rows = spec.get("fields")
+    if not isinstance(rows, Mapping) or not rows:
+        raise fail("a list field needs fields, its sub-fields")
+    subs = tuple(_parse(str(k), dict(v), None, field) for k, v in rows.items())
+    row_key = spec.get("row_key")
+    keyed = next((f for f in subs if f.key == row_key), None)
+    if keyed is None:
+        raise fail("a list field needs a row_key that names one of its fields")
+    if keyed.type not in ("string", "integer"):
+        raise fail(f"the row key '{row_key}' must be a string or an integer sub-field")
+    return replace(field, fields=subs, row_key=row_key)
