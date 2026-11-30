@@ -7,7 +7,7 @@ import pytest
 pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient  # noqa: E402
-from harness_fixtures import make_campaign, open_engine  # noqa: E402
+from harness_fixtures import make_campaign, open_engine, turn_ends  # noqa: E402
 
 from solo_roll.harness.campaign import CampaignPaths  # noqa: E402
 from solo_roll.harness.mapstate import party_area  # noqa: E402
@@ -15,7 +15,6 @@ from solo_roll.harness.referee import Say, ScriptedReferee  # noqa: E402
 from solo_roll.harness.server import create_app  # noqa: E402
 from solo_roll.rng import ScriptedDice  # noqa: E402
 
-TURN_ENDS = {"type": "turn", "running": False}
 
 
 def referee_client(tmp_path, *turns, dice=None):
@@ -30,7 +29,7 @@ def receive_turn(ws):
     messages = []
     while True:
         messages.append(ws.receive_json())
-        if messages[-1] == TURN_ENDS:
+        if turn_ends(messages[-1]):
             return messages
 
 
