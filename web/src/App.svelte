@@ -1,5 +1,6 @@
 <!-- Layout from the ui-shell prototype, variant C: the map fills the screen and panels float over it. -->
 <script lang="ts">
+  import CampaignScreen from './lib/CampaignScreen.svelte'
   import CharacterCreation from './lib/CharacterCreation.svelte'
   import CharacterPanel from './lib/CharacterPanel.svelte'
   import CombatPanel from './lib/CombatPanel.svelte'
@@ -27,7 +28,8 @@
 </script>
 
 <LibraryScreen />
-{#if game.state && !game.library}
+<CampaignScreen />
+{#if game.state && !game.library && game.atTable}
   <div class="map"><MapView snapshot={game.state} /></div>
   <div class="panel party">
     <CharacterPanel members={game.state.party.members} />
@@ -64,7 +66,7 @@
   </nav>
   </div>
   {#if game.state.party.members.length === 0}<CharacterCreation />{/if}
-{:else if !game.library}
+{:else if !game.library && !game.campaign}
   <p class="waiting dim">Connecting to the harness…</p>
 {/if}
 {#if !game.connected && game.state}<div class="panel offline">Disconnected, retrying…</div>{/if}

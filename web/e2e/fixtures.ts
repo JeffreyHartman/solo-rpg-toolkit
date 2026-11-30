@@ -1,4 +1,4 @@
-import { test as base } from '@playwright/test'
+import { test as base, type Page } from '@playwright/test'
 import { startHarness, startScriptedHarness, type Harness, type HarnessOptions, type ScriptedHarness } from './harness.ts'
 
 /** Sends one browser-to-server message from Node; the server broadcasts its results to the page too. */
@@ -16,6 +16,11 @@ export async function sendMessage(harness: Harness, message: Record<string, unkn
       socket.onmessage = null
     }
   })
+}
+
+/** Clicks the one offer on the campaign screen: Resume session N, Start a new session, or Start the campaign. */
+export async function enterTable(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^(Resume session \d+|Start a new session|Start the campaign)$/ }).click()
 }
 
 type Fixtures = {
