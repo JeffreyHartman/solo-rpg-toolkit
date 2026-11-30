@@ -14,7 +14,7 @@ from typing import Any
 from ....rng import DiceSource
 from ...errors import FlextaleDataError
 from ...playerview import visible_outcomes
-from ...registry import Event
+from ...registry import Event, wake
 from .tabledata import card, context_letter, roll
 
 __all__ = [
@@ -127,6 +127,9 @@ def roll_encounter(
                     "text": f"Combat in {name}: {outcome['detail']['result']}",
                 }
             )
+    found = [o["kind"] for o in outcomes if o["kind"] != "none"]
+    if found:
+        events.append(wake(f"the encounter roll in {name} ({source}) finds: {', '.join(found)}"))
     return events
 
 

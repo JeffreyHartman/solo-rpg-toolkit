@@ -12,7 +12,7 @@ def encounter(engine):
 def test_exploring_a_hall_rolls_the_hallway_table_and_stores_no_encounter(tmp_path):
     engine = make_engine(tmp_path, [1, 3])  # map: hall, encounter: none
     events = explore(engine)
-    assert [e["type"] for e in events] == ["mechanics", "area_revealed", "mechanics", "encounter", "moved", "turn"]
+    assert [e["type"] for e in events] == ["mechanics", "area_revealed", "mechanics", "encounter", "wake", "moved", "turn"]
     current = encounter(engine)
     assert current["area"] == "area-2"
     assert current["table"] == "quickstart/hallway-encounter-a"
@@ -392,3 +392,46 @@ def test_a_check_against_a_save_takes_the_names_from_the_character(tmp_path):
         check(engine, "breath")
     events = check(engine, "doom")
     assert next(e for e in events if e["type"] == "mechanics")["target"]["value"] == 13
+
+
+def wakes(events):
+    return [e for e in events if e["type"] == "wake"]
+
+
+def test_a_backtrack_roll_that_finds_nothing_raises_no_wake(tmp_path):
+    engine = make_engine(tmp_path, [1, 1, 3])
+    explore(engine)
+
+    events = shuttle(engine, 4)
+
+    assert [e["source"] for e in events if e["type"] == "encounter"] == ["backtracking"]
+    assert wakes(events) == []
+
+
+def test_a_backtrack_roll_that_finds_something_wakes_the_referee(tmp_path):
+    engine = make_engine(tmp_path, [1, 1, 15, 1, 4, 3, 5, 2])
+    explore(engine)
+    shuttle(engine, 3)
+
+    [woken] = wakes(engine.act({"type": "move", "to": "area-2"}))
+
+    assert "combat" in woken["reason"]
+
+
+def test_a_rest_roll_that_finds_an_obstacle_wakes_the_referee(tmp_path):
+    engine = make_engine(tmp_path, [1, 1, 11, 1, 3])
+    explore(engine)
+
+    [woken] = wakes(engine.act({"type": "procedure", "name": "rest"}))
+
+    assert "obstacle" in woken["reason"]
+
+
+def test_a_failed_check_against_a_trap_wakes_the_referee_and_a_success_does_not(tmp_path):
+    failed = trap_engine(tmp_path / "a", [3, 12])
+    passed = make_engine(tmp_path / "b", [1, 11, 1, 3, 12])
+    explore(passed)
+
+    [woken] = wakes(check(failed, "breath"))
+    assert "trap" in woken["reason"]
+    assert wakes(check(passed, "STR")) == []

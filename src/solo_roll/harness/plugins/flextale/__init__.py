@@ -5,7 +5,7 @@ from typing import Any
 from ....tables import TableNotFoundError, roll_table
 from ...errors import FlextaleDataError, IllegalActionError
 from ...mapstate import area
-from ...registry import Action, CommandContext, Event, Registry
+from ...registry import Action, CommandContext, Event, Registry, wake
 from . import checks, encounters, simple_ai, treasure
 from .tabledata import CONTEXTS
 
@@ -101,6 +101,7 @@ class FlextalePlugin:
                 "source": f"table {MAP_TABLE}",
             },
             {"type": "area_revealed", "area": new_id, "text": f"New area: {name}."},
+            wake(f"the party explores a new area, {name}"),
             {
                 "type": "moved",
                 "from": here,

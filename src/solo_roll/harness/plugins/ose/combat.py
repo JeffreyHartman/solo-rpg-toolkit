@@ -25,7 +25,7 @@ from ....dice import parse_dice, roll_dice
 from ...edits import edit_card
 from ...errors import IllegalActionError
 from ... import party
-from ...registry import AUTO, CONFIRM, REFEREE, Action, CommandContext, Event, Registry, Target
+from ...registry import AUTO, CONFIRM, REFEREE, Action, CommandContext, Event, Registry, Target, wake
 
 __all__ = [
     "ASCENDING_AC", "DEFAULT_DAMAGE", "OPTIONAL_RULES", "VARIABLE_WEAPON_DAMAGE", "attack_ability", "attack_bonus",
@@ -160,10 +160,12 @@ def _phase_trigger(registry: Registry):
             ]
             return [*out, _monsters_done()]
         combat["waiting"] = [m["id"] for m in living]
+        names = ", ".join(party.monster_label(m) for m in living)
         return [
-            {"type": "monster_turn", "monster": m["id"], "referee": True,
-             "text": f"{party.monster_label(m)} acts: the Referee picks its action with monster_action."}
-            for m in living
+            *({"type": "monster_turn", "monster": m["id"], "referee": True,
+               "text": f"{party.monster_label(m)} acts: the Referee picks its action with monster_action."}
+              for m in living),
+            wake(f"the monsters wait for the Referee to act: {names}"),
         ]
     return trigger
 
@@ -291,7 +293,8 @@ def special_action(state: dict[str, Any], command: dict[str, Any], ctx: CommandC
     what = command["inputs"]["description"]
     event: Event = {"type": "special_action", "member": member["name"], "description": what,
                     "text": f"{member['name']}: {what}"}
-    return [event, *_finish_party_action(state, combat, member)]
+    ruling = wake(f"{member['name']} tries an action the Referee rules on: {what}")
+    return [event, ruling, *_finish_party_action(state, combat, member)]
 
 
 def _finish_party_action(state: dict[str, Any], combat: dict[str, Any], member: dict[str, Any]) -> list[Event]:
@@ -471,7 +474,8 @@ def _end_if_over(state: dict[str, Any]) -> list[Event]:
     if combat["outcome"] is not None:
         state["encounter"]["current"]["outcomes"][combat["outcome"]]["status"] = "resolved"
     state["combat"] = None
-    return [{"type": "combat_ended", "result": result, "text": f"Combat ends: {result}."}]
+    return [{"type": "combat_ended", "result": result, "text": f"Combat ends: {result}."},
+            wake(f"the fight ends in {result}")]
 
 
 # Lookups

@@ -377,3 +377,32 @@ def test_a_monster_attack_card_never_names_strength(tmp_path):
     card = next(e for e in events if e.get("procedure") == "monster_attack")
     assert "STR" not in card["target"]["source"]
     assert "STR" not in card["text"]
+
+
+def wakes(events):
+    return [e for e in events if e["type"] == "wake"]
+
+
+def test_exploring_a_new_area_wakes_the_referee(tmp_path):
+    _, events = start(tmp_path, PARTY_FIRST)
+
+    assert wakes(events)
+
+
+def test_an_attack_that_leaves_the_fight_going_raises_no_wake_and_the_one_that_ends_it_wakes_the_referee(tmp_path):
+    tail = PARTY_FIRST + [15, 4, 1, 1, 10, 5, 2, 18, 2]
+    engine, _ = start(tmp_path, tail)
+
+    assert wakes(attack(engine)) == []
+    [woken] = wakes(attack(engine, "m2"))
+    assert "victory" in woken["reason"]
+
+
+def test_a_special_action_wakes_the_referee_to_rule_on_it(tmp_path):
+    engine, _ = start(tmp_path, PARTY_FIRST + [1, 1, 10, 1, 1, 10, 5, 2])
+
+    result = engine.act({"type": "procedure", "name": "special_action",
+                         "inputs": {"member": "Brannoc", "description": "Kicks over the brazier"}})
+
+    [woken] = wakes(result)
+    assert "Kicks over the brazier" in woken["reason"]
