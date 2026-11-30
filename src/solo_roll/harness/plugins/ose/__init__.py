@@ -5,7 +5,7 @@ from typing import Any
 from ...edits import LIGHT_REQUESTED
 from ...errors import IllegalActionError
 from ...mapstate import area, exits, explore_area, fog, move_party, party_area
-from ...registry import Action, CommandContext, Event, Registry
+from ...registry import Action, CommandContext, Event, Registry, wake
 from . import checks, combat, dungeon_turn
 from .character import CREATE_CHARACTER_INPUTS, MEMBER_FIELDS, create_character
 
@@ -73,6 +73,7 @@ def _move(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) -
         events.append(
             {"type": "area_revealed", "area": target, "text": f"New area: {destination['name']}."}
         )
+        events.append(wake(f"the party enters {destination['name']}, an area it has not explored"))
     events.append(
         {
             "type": "moved",

@@ -112,12 +112,16 @@ def referee_client(tmp_path, *turns):
 
 
 def receive_until_done(ws):
+    """Read to the end of the Referee turn. Return the messages up to its `done` event, without the `turn` messages."""
     messages = []
     while True:
         message = ws.receive_json()
-        messages.append(message)
-        if message["type"] == "referee" and message["event"]["type"] == "done":
+        if message == {"type": "turn", "running": False}:
             return messages
+        if message["type"] == "turn":
+            continue
+        if not (messages and messages[-1]["type"] == "referee" and messages[-1]["event"]["type"] == "done"):
+            messages.append(message)
 
 
 def test_free_text_echoes_the_player_and_streams_the_narration(tmp_path):
@@ -308,11 +312,11 @@ def test_an_unexpected_error_in_a_command_returns_an_error_and_the_socket_stays_
     real_act = engine.act
     calls = []
 
-    def act(command):
+    def act(command, actor):
         calls.append(command)
         if len(calls) == 1:
             raise RuntimeError("boom")
-        return real_act(command)
+        return real_act(command, actor=actor)
 
     engine.act = act
     with TestClient(create_app(engine)).websocket_connect("/ws") as ws:

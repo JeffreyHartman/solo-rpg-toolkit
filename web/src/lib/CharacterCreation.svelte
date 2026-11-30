@@ -58,7 +58,7 @@
     {#if refusal}<p class="refusal" role="alert">{refusal}</p>{/if}
     <div class="row">
       <button type="button" disabled={game.refereeBusy} onclick={askForIdeas}>Ask the Referee for ideas</button>
-      <button class="primary" disabled={!ready}>{form.label}</button>
+      <button class="primary" disabled={!ready || game.refereeBusy}>{form.label}</button>
     </div>
   </form>
 {:else}

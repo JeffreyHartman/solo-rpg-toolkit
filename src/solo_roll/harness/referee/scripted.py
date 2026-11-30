@@ -4,6 +4,7 @@ It runs each scripted tool call through the same path guard and engine tools
 as the Agent SDK adapter. Allowed `Read`, `Write` and `Edit` calls touch the real
 file; `Glob` and `Grep` succeed with no effect.
 """
+import asyncio
 import json
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
@@ -19,7 +20,7 @@ from .base import ContextPart, TurnInput, context_part, prompt_parts, session_op
 from .guard import ENGINE_TOOL_PREFIX
 from .tools import RefereeTools
 
-__all__ = ["Call", "Say", "ScriptedReferee", "turns_from_json"]
+__all__ = ["Call", "Pause", "Say", "ScriptedReferee", "turns_from_json"]
 
 
 @dataclass(frozen=True)
@@ -33,15 +34,27 @@ class Call:
     input: dict[str, Any] = field(default_factory=dict)
 
 
-Step = Union[Say, Call]
+@dataclass(frozen=True)
+class Pause:
+    """Wait `seconds` inside the turn, so a browser test can see the app while a turn runs."""
+
+    seconds: float
+
+
+Step = Union[Say, Call, Pause]
 
 
 def turns_from_json(turns: Sequence[Sequence[dict[str, Any]]]) -> list[list[Step]]:
-    """Build turns from JSON: each step is `{"say": text}` or `{"call": {"tool": name, "input": {...}}}`."""
-    return [
-        [Say(s["say"]) if "say" in s else Call(s["call"]["tool"], s["call"].get("input", {})) for s in turn]
-        for turn in turns
-    ]
+    """Build turns from JSON: each step is `{"say": text}`, `{"pause": seconds}`, or `{"call": {"tool": name, "input": {...}}}`."""
+    return [[_step(s) for s in turn] for turn in turns]
+
+
+def _step(step: dict[str, Any]) -> Step:
+    if "say" in step:
+        return Say(step["say"])
+    if "pause" in step:
+        return Pause(float(step["pause"]))
+    return Call(step["call"]["tool"], step["call"].get("input", {}))
 
 
 class ScriptedReferee:
@@ -74,6 +87,8 @@ class ScriptedReferee:
         for step in steps:
             if isinstance(step, Say):
                 yield events.text(step.text)
+            elif isinstance(step, Pause):
+                await asyncio.sleep(step.seconds)
             else:
                 self._calls += 1
                 call_id = f"scripted-{self._calls}"

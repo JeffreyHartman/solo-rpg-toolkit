@@ -11,13 +11,17 @@ from typing import Any
 from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, load_state, write_json
 from .edits import LIGHT_REQUESTED, edit
-from .errors import IllegalActionError, PluginError, SettingError, UnknownCommandError
+from .errors import ActorError, IllegalActionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError
 from .history import record_history
+from .mapmake import make_map, place_party
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
     AUTO,
     CONFIRM_LEVELS,
+    ACTORS,
+    PLAYER,
+    REFEREE,
     Action,
     CommandContext,
     Event,
@@ -26,6 +30,7 @@ from .registry import (
     Registry,
     Target,
     build_registry,
+    wake,
 )
 from .settings import REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS, CampaignSettings
 from .vault import append_raw_log, append_raw_text, write_character_notes, write_state_note
@@ -33,6 +38,16 @@ from .vault import append_raw_log, append_raw_text, write_character_notes, write
 __all__ = ["Engine", "open_campaign"]
 
 MAX_TRIGGER_DEPTH = 8
+
+ACTOR_COMMANDS = {
+    "propose": REFEREE,
+    "judgment": REFEREE,
+    "make_map": REFEREE,
+    "place_party": REFEREE,
+    "answer_proposal": PLAYER,
+    "answer_judgment": PLAYER,
+}
+"""The engine commands that only one actor can send."""
 
 
 class Engine:
@@ -53,15 +68,21 @@ class Engine:
         self._registry = registry
         self._settings = CampaignSettings(paths.campaign_settings)
         self._context = CommandContext(dice=dice, settings=self._settings)
+        self.referee_turn_running = False
+        """The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands."""
 
-    def act(self, command: dict[str, Any]) -> list[Event]:
-        """Run one command and return its events in order.
+    def act(self, command: dict[str, Any], actor: str = PLAYER) -> list[Event]:
+        """Run one command for `actor`, `"player"` or `"referee"`, and return its events in order.
 
-        The state, the raw log, `State.md` and the character notes' mechanical blocks
-        change only if the command succeeds.
+        The caller sets the actor; the engine never reads it from the command. The state, the raw
+        log, `State.md` and the character notes' mechanical blocks change only if the command succeeds.
         """
+        if actor not in ACTORS:
+            raise ActorError(f"actor must be one of {', '.join(ACTORS)}, got {actor!r}")
+        if actor == PLAYER and self.referee_turn_running:
+            raise RefereeTurnError("the Referee is taking its turn; wait for it to finish")
         working = copy.deepcopy(self._state)
-        events = self._with_triggers(self._run(working, command), working)
+        events = self._with_triggers(self._run(working, command, actor), working)
         self._state = working
         write_json(self._paths.state, self._state)
         append_raw_log(self._paths, self._state["session"], events)
@@ -71,33 +92,46 @@ class Engine:
         write_character_notes(self._paths, self._state, self._registry.member_fields)
         return events
 
-    def _run(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
+    def _run(self, working: dict[str, Any], command: dict[str, Any], actor: str) -> list[Event]:
         kind = command.get("type")
+        if kind in ACTOR_COMMANDS and ACTOR_COMMANDS[kind] != actor:
+            raise ActorError(f"only the {ACTOR_COMMANDS[kind]} can send '{kind}'")
         if kind == "procedure":
-            procedure = self._procedure(command.get("name"))
+            procedure = self._procedure(command.get("name"), actor)
             inputs, target = prepare(self._registry, procedure, working, command.get("inputs") or {}, "player", self._context)
-            return self._run_procedure(working, procedure, inputs, target)
+            return self._run_procedure(working, procedure, inputs, target, actor)
         if kind == "propose":
             return self._propose(working, command)
         if kind == "answer_proposal":
             return self._answer(working, command)
         if kind == "judgment":
-            return self._raise_judgment(working, command, None)
+            return self._raise_judgment(working, command, None, REFEREE)
         if kind == "answer_judgment":
             return self._answer_judgment(working, command)
+        if kind == "make_map":
+            return make_map(working, command)
+        if kind == "place_party":
+            return place_party(working, command)
         if kind == "edit":
             if command.get("change") == "light" and not self._registry.triggers.get(LIGHT_REQUESTED):
                 raise IllegalActionError("no plugin in this campaign keeps track of light")
+            if actor == PLAYER and command.get("who") not in {m["name"] for m in working["party"]["members"]}:
+                raise ActorError(f"the player can edit only a party member, not '{command.get('who')}'")
             return edit(working, command, self._context)
         handler = self._registry.commands.get(command.get("type", ""))
         if handler is None:
             raise UnknownCommandError(f"no plugin handles command '{command.get('type')}'")
+        if actor not in self._registry.command_starters[kind]:
+            raise ActorError(f"only the {' or '.join(self._registry.command_starters[kind])} can send '{kind}'")
         return handler(working, command, self._context)
 
-    def _procedure(self, name: Any) -> Procedure:
+    def _procedure(self, name: Any, actor: str | None = None) -> Procedure:
+        """The registered procedure `name`. With `actor`, refuse it unless the actor is one of its starters."""
         procedure = self._registry.procedures.get(name or "")
         if procedure is None:
             raise UnknownCommandError(f"no plugin registers procedure '{name}'")
+        if actor is not None and actor not in procedure.starters:
+            raise ActorError(f"only the {' or '.join(procedure.starters)} can start '{procedure.label}'")
         return procedure
 
     def _run_procedure(
@@ -106,6 +140,7 @@ class Engine:
         procedure: Procedure,
         inputs: dict[str, Any],
         target: Target | None,
+        starter: str,
         judgment: dict[str, Any] | None = None,
     ) -> list[Event]:
         """Run a procedure. Its own mechanics card names the target number and the source.
@@ -116,7 +151,7 @@ class Engine:
 
         A handler that ends with a `judgment_request` event raises a judgment call, which
         this method turns into a pending card or a Referee decision. `judgment` is the
-        answer when the handler continues from one.
+        answer when the handler continues from one. `starter` is the actor that started the procedure.
         """
         command: dict[str, Any] = {"type": "procedure", "name": procedure.name, "inputs": inputs}
         if target is not None:
@@ -131,13 +166,16 @@ class Engine:
         if events and events[-1]["type"] == "judgment_request":
             request = events.pop()
             resume = {"procedure": procedure.name, "inputs": inputs, "target": target, "data": request["data"]}
-            events.extend(self._raise_judgment(working, request, resume))
+            events.extend(self._raise_judgment(working, request, resume, starter))
         return events
 
     def _raise_judgment(
-        self, working: dict[str, Any], request: dict[str, Any], resume: dict[str, Any] | None
+        self, working: dict[str, Any], request: dict[str, Any], resume: dict[str, Any] | None, raised_by: str
     ) -> list[Event]:
-        """Keep a pending card when the player owns the category, or log the Referee's decision and go on."""
+        """Keep a pending card when the player owns the category, or log the Referee's decision and go on.
+
+        `raised_by` is the actor that started the procedure, or the Referee for its own judgment call.
+        """
         category = str(request.get("category") or "")
         if category not in self._registry.judgment_categories:
             known = ", ".join(self._registry.judgment_categories) or "none registered"
@@ -159,7 +197,7 @@ class Engine:
                 "reason": reason,
                 "text": f"The Referee decided ({category}): {question} Answer: {suggestion}. Reason: {reason}",
             }
-            return [decided, *self._resume(working, resume, category, suggestion)]
+            return [decided, *self._resume(working, resume, category, suggestion, raised_by)]
         judgments = working["judgments"]
         card = {
             "id": f"j{judgments['next_id']}",
@@ -169,13 +207,14 @@ class Engine:
             "reason": reason,
             "options": options,
             "resume": resume,
+            "raised_by": raised_by,
         }
         judgments["next_id"] += 1
         judgments["pending"].append(card)
         return [{"type": "judgment_call", "judgment": card, "text": judgment_text(card)}]
 
     def _resume(
-        self, working: dict[str, Any], resume: dict[str, Any] | None, category: str, answer: str
+        self, working: dict[str, Any], resume: dict[str, Any] | None, category: str, answer: str, starter: str
     ) -> list[Event]:
         if resume is None:
             return []
@@ -184,6 +223,7 @@ class Engine:
             self._procedure(resume["procedure"]),
             resume["inputs"],
             resume["target"],
+            starter,
             {"category": category, "answer": answer, "data": resume["data"]},
         )
 
@@ -205,7 +245,12 @@ class Engine:
             "answer": answer,
             "text": f"The player answered ({card['category']}): {card['question']} Answer: {answer}.",
         }
-        return [answered, *self._resume(working, card["resume"], card["category"], answer)]
+        # A card saved before cards named who raised them counts as the Referee's.
+        raised_by = card.get("raised_by", REFEREE)
+        events = [answered, *self._resume(working, card["resume"], card["category"], answer, raised_by)]
+        if raised_by == REFEREE:
+            events.append(wake(f"the player answered the judgment call: {card['question']}"))
+        return events
 
     def judgment_owner(self, category: str) -> str:
         """Who decides a category, from the campaign settings: "ask" (the player, the default) or "referee"."""
@@ -213,10 +258,10 @@ class Engine:
 
     def _propose(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
         """Run an Auto procedure at once, or keep a Confirm one as a pending proposal."""
-        procedure = self._procedure(command.get("procedure"))
+        procedure = self._procedure(command.get("procedure"), REFEREE)
         inputs, target = prepare(self._registry, procedure, working, command.get("inputs") or {}, "referee", self._context)
         if self.confirm_level(procedure.name) == AUTO:
-            return self._run_procedure(working, procedure, inputs, target)
+            return self._run_procedure(working, procedure, inputs, target, REFEREE)
         proposals = working["proposals"]
         proposal = {
             "id": f"p{proposals['next_id']}",
@@ -246,8 +291,9 @@ class Engine:
             "answer": reply,
             "text": f"The player {ANSWER_VERBS[reply]} the proposal: {proposal['label']}.",
         }
+        woken = wake(f"the player {ANSWER_VERBS[reply]} the proposal: {proposal['label']}")
         if reply == "reject":
-            return [answered]
+            return [answered, woken]
         inputs, target = proposal["inputs"], proposal["target"]
         if reply == "change":
             changes = dict(command.get("inputs") or {})
@@ -258,14 +304,18 @@ class Engine:
             inputs, target = prepare(
                 self._registry, procedure, working, {**inputs, **changes}, "player", self._context, fallback
             )
-        return [answered, *self._run_procedure(working, procedure, inputs, target)]
+        events = [answered, *self._run_procedure(working, procedure, inputs, target, REFEREE)]
+        # A judgment call that now waits for the player wakes the Referee when it is answered.
+        if not any(e["type"] == "judgment_call" for e in events):
+            events.append(woken)
+        return events
 
     def confirm_level(self, procedure: str) -> str:
         """The confirm level from the campaign settings, or the procedure's default."""
         return self._settings.get("confirm", procedure, self._procedure(procedure).confirm)
 
     def procedures(self) -> list[dict[str, Any]]:
-        """Each procedure with its label, inputs, whether it needs a target, and its current confirm level."""
+        """Each procedure with its label, inputs, whether it needs a target, its current confirm level, and its starters."""
         return [
             {
                 "name": p.name,
@@ -274,6 +324,7 @@ class Engine:
                 "target": p.target,
                 "judgment_categories": list(p.judgment_categories),
                 "confirm": self.confirm_level(p.name),
+                "starters": list(p.starters),
             }
             for p in self._registry.procedures.values()
         ]
