@@ -12,6 +12,7 @@ import type {
   EngineState,
   FieldSpecs,
   HistoryEntry,
+  MenuProcedure,
   OpenTableMessage,
   PluginsByKind,
   JudgmentOwner,
@@ -41,6 +42,7 @@ export const game = $state({
   settings: null as CampaignSettings | null,
   fields: { member: [], party: [], campaign: [] } as FieldSpecs,
   creation: null as CreationForm | null,
+  procedures: [] as MenuProcedure[],
   // The latest error message from the server, and how many have come, so a form can tell a new one from an old one.
   lastError: '',
   errorCount: 0,
@@ -82,6 +84,7 @@ function receive(message: ServerMessage): void {
       game.settings = message.settings
       game.fields = message.fields
       game.creation = message.creation
+      game.procedures = message.procedures
       game.context = message.context
       game.refereeBusy = message.referee_turn
       break
