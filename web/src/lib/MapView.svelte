@@ -1,15 +1,23 @@
-<!-- The styled render of the active map in map units: ground, areas by terrain, gaps, features, fog, doors, labels, exits, links and the tokens with their labels. Drag pans, the wheel zooms. A click on a door of the party area opens its actions. -->
+<!-- The styled render of the map in view (the active map, or another known map) in map units: ground, areas by terrain, gaps, features, fog, doors, labels, exits, links and the tokens with their labels. Drag pans, the wheel zooms. A click on a door of the party area opens its actions. -->
 <script lang="ts">
   import { untrack } from 'svelte'
   import MapDoor from './MapDoor.svelte'
   import MapFeature from './MapFeature.svelte'
   import { iconOf, lookOf, type Look } from './mapLooks'
   import { mapOptions } from './mapOptions.svelte'
-  import { activeMap, areaBounds, inArea, keyedAreas, labelPoint, partyToken, shapePath, tokenPoint } from './maps'
+  import { shownMapId, viewedMapId } from './mapView.svelte'
+  import { areaBounds, inArea, keyedAreas, labelPoint, partyToken, shapePath, tokenPoint } from './maps'
   import type { Area, DoorState, EngineState, Point, Token } from './protocol'
   import { act, doorActions, exploreActionFor, game, linkActionFor, moveActionTo } from './socket.svelte'
 
   let { snapshot }: { snapshot: EngineState } = $props()
+
+  // Another known map in view is read-only: its areas, doors and links offer no action, and the party is not on it.
+  let viewing = $derived(viewedMapId(snapshot) !== null)
+  const moveTo = (area: string) => (viewing ? undefined : moveActionTo(area))
+  const exploreVia = (exit: string) => (viewing ? undefined : exploreActionFor(exit))
+  const linkVia = (link: string) => (viewing ? undefined : linkActionFor(link))
+  const doorsOf = (connection: string) => (viewing ? [] : doorActions(connection))
 
   // Screen pixels per grid space at zoom 1.
   const CELL = 32
@@ -22,7 +30,8 @@
   let drag: { x: number; y: number; vx: number; vy: number; moved: boolean } | null = null
   let hover = $state<{ name: string; x: number; y: number } | null>(null)
 
-  let map = $derived(activeMap(snapshot))
+  let shownId = $derived(shownMapId(snapshot))
+  let map = $derived(shownId ? (snapshot.maps[shownId] ?? null) : null)
   let g = $derived(map?.grid.size || 10)
   let scale = $derived(CELL / g)
   // Map units per screen pixel at zoom 1; the styles multiply pixel sizes by it.
@@ -84,13 +93,13 @@
         state: c.door.state,
         at: [(ax + bx) / 2, (ay + by) / 2] as Point,
         angle: (Math.atan2(by - ay, bx - ax) * 180) / Math.PI,
-        reach: c.a === party?.area || c.b === party?.area,
+        reach: !viewing && (c.a === party?.area || c.b === party?.area),
       }]
     }),
   )
   let menu = $state<{ id: string; x: number; y: number } | null>(null)
   let menuDoor = $derived(menu ? doors.find((d) => d.id === menu!.id) : undefined)
-  let menuActions = $derived(menu ? doorActions(menu.id) : [])
+  let menuActions = $derived(menu ? doorsOf(menu.id) : [])
 
   function openDoorMenu(d: ShownDoor) {
     if (drag?.moved || !d.reach || !svg) return
@@ -136,7 +145,7 @@
 
   const SIDE: Record<string, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }
   let openExits = $derived(
-    game.actions.flatMap((action) => {
+    (viewing ? [] : game.actions).flatMap((action) => {
       const near = action.marker && byId[action.marker.area]
       if (!action.marker || !near || action.command.type !== 'explore') return []
       const [dx, dy] = SIDE[action.marker.side]
@@ -158,9 +167,9 @@
     }),
   )
 
-  // Centres the party token, or the middle of the map, once for each active map.
+  // Centres the party token, or the middle of the map, once for each map in view.
   $effect(() => {
-    const id = snapshot.active_map
+    const id = shownId
     if (!svg || shown.length === 0 || fittedFor === id) return
     const focus = untrack(() => token) ?? [extent.x + extent.w / 2, extent.y + extent.h / 2]
     const box = svg.getBoundingClientRect()
@@ -212,17 +221,17 @@
   }
   function go(area: string) {
     if (drag?.moved) return
-    const action = moveActionTo(area)
+    const action = moveTo(area)
     if (action) act(action.command)
   }
   function takeLink(link: string) {
     if (drag?.moved) return
-    const action = linkActionFor(link)
+    const action = linkVia(link)
     if (action) act(action.command)
   }
   function explore(exit: string) {
     if (drag?.moved) return
-    const action = exploreActionFor(exit)
+    const action = exploreVia(exit)
     if (action) act(action.command)
   }
 
@@ -294,7 +303,7 @@
       {#each shown as a (a.id)}
         <path
           class="floor t-{a.look.look}"
-          class:reach={!!moveActionTo(a.id)}
+          class:reach={!!moveTo(a.id)}
           data-area={a.id}
           data-terrain={a.look.look}
           d={a.path}
@@ -333,7 +342,7 @@
       {/each}
 
       {#each openExits as o (o.id)}
-        <g class="exit" class:reach={!!exploreActionFor(o.id)} onclick={() => explore(o.id)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && explore(o.id)}>
+        <g class="exit" class:reach={!!exploreVia(o.id)} onclick={() => explore(o.id)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && explore(o.id)}>
           <line x1={o.wall.x} y1={o.wall.y} x2={o.marker.x} y2={o.marker.y} />
           <circle cx={o.marker.x} cy={o.marker.y} r={10 * u} />
           <text x={o.marker.x} y={o.marker.y}>?</text>
@@ -341,7 +350,7 @@
       {/each}
       {#each mapLinks as l (l.id)}
         {@const r = 7 * u}
-        <g class="maplink" class:reach={!!linkActionFor(l.id)} data-link={l.id} onclick={() => takeLink(l.id)} role="button" tabindex="0" aria-label={l.label} onkeydown={(e) => e.key === 'Enter' && takeLink(l.id)}>
+        <g class="maplink" class:reach={!!linkVia(l.id)} data-link={l.id} onclick={() => takeLink(l.id)} role="button" tabindex="0" aria-label={l.label} onkeydown={(e) => e.key === 'Enter' && takeLink(l.id)}>
           <rect x={l.at[0] - r} y={l.at[1] - r} width={2 * r} height={2 * r} rx={2 * u} />
           <path d="M{l.at[0] - 4 * u} {l.at[1] + 4 * u}h{3 * u}v{-3 * u}h{3 * u}v{-3 * u}h{3 * u}" />
           <text x={l.at[0]} y={l.at[1] + r + 8 * u}>{l.label}</text>

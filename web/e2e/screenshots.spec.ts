@@ -67,6 +67,27 @@ test('link', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/link.png` })
 })
 
+test('maps panel', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      const keep = state.maps['level-1']
+      for (const id of ['hall', 'crypt']) keep.areas[id].fog = 'explored'
+      Object.assign(keep.tokens.find((t: { kind: string }) => t.kind === 'party'), { area: 'crypt', x: null, y: null })
+      state.maps['level-2'].fog = 'known'
+      state.maps['level-2'].areas.landing.fog = 'explored'
+      state.maps['level-2'].areas.ossuary.fog = 'known'
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByText('Crypt').first().waitFor()
+  await page.locator('[data-dock="right"]').getByRole('button', { name: 'Maps', exact: true }).click()
+  await page.locator('section.panel[data-panel="maps"]').getByRole('button', { name: /The Undercroft/ }).click()
+  await page.getByRole('button', { name: 'Back to the party' }).waitFor()
+  await page.screenshot({ path: `${shots}/maps.png` })
+})
+
 // The demo harness runs no Referee, so the page gets the failed write-up from the test.
 test('failed write-up', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })

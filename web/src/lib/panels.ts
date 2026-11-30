@@ -7,6 +7,7 @@ import ChatPanel from './ChatPanel.svelte'
 import CombatPanel from './CombatPanel.svelte'
 import PartyPanel from './PartyPanel.svelte'
 import ContextDrawer from './ContextDrawer.svelte'
+import MapsPanel from './MapsPanel.svelte'
 import type { PanelPlace } from './layout.svelte'
 import { game } from './socket.svelte'
 
@@ -26,6 +27,12 @@ export const PANELS: PanelSpec[] = [
   {
     id: 'party', title: 'Party', side: 'right', open: true, component: PartyPanel,
     props: () => ({ members: game.state?.party.members ?? [], fields: game.fields.member }),
+  },
+  {
+    // The record link of a map goes in `onrecord` when the markdown panel can open a record (#102).
+    id: 'maps', title: 'Maps', side: 'right', component: MapsPanel,
+    props: () => ({ state: game.state }),
+    available: () => !!game.state?.active_map || Object.keys(game.state?.maps ?? {}).length > 0,
   },
   {
     id: 'combat', title: 'Combat', side: 'right', component: CombatPanel, follows: true,
