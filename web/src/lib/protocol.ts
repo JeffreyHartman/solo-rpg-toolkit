@@ -1,4 +1,5 @@
 // Mirrors the messages in src/solo_roll/harness/server.py.
+import type { Layout } from './layout.svelte'
 
 export type Fog = 'hidden' | 'known' | 'explored'
 export type Point = [number, number]
@@ -112,12 +113,22 @@ export interface CampaignSummary {
   session: number
 }
 
+export type OpenTableMessage = 'resume_session' | 'start_session' | 'start_without_recap'
+
+// Mirrors `Engine.session_card` in src/solo_roll/harness/engine.py.
+export interface SessionCard {
+  session: number
+  map: string | null
+  area: string | null
+  members: { name: string; hp: { value: number; max: number } | null; conditions: string[] }[]
+}
+
 // Mirrors src/solo_roll/harness/sessions.py `campaign_screen`.
 export interface CampaignScreen {
   name: string
   session: number
   open: boolean
-  offers: { label: string; message: 'resume_session' | 'start_session' }[]
+  offers: { label: string; message: OpenTableMessage }[]
   sessions: { number: number; note: string | null; open: boolean }[]
 }
 
@@ -145,6 +156,33 @@ export interface Target {
   value: number
   source: string
   editable?: boolean
+}
+
+export type Tone = 'good' | 'mixed' | 'bad'
+
+// One outcome's totals on this roll; a missing end is open.
+export interface OutcomeRange {
+  outcome: string
+  label: string
+  min?: number
+  max?: number
+}
+
+// A mechanics event as src/solo_roll/harness/outcomes.py describes it, after the engine's check.
+export interface MechanicsCard {
+  procedure: string
+  outcome: string
+  outcome_label: string
+  tone: Tone
+  dice: string
+  rolls: number[]
+  total: number | null
+  source: string
+  text: string
+  target?: { value?: number; compare?: string; source?: string }
+  flags?: string[]
+  ranges?: OutcomeRange[]
+  reason?: string
 }
 
 export interface InputSpec {
@@ -293,6 +331,13 @@ export type RefereeEvent =
   | { type: 'notice'; text: string }
   | { type: 'done'; error?: string }
 
+/** The table preferences of a campaign, as the server saves them. A value never saved is null, or `{}` for the options. */
+export interface Preferences {
+  layout: Layout | null
+  map_options: Record<string, boolean>
+  theme: string | null
+}
+
 export type ServerMessage =
   | {
       type: 'snapshot'
@@ -304,6 +349,7 @@ export type ServerMessage =
       context: ContextReading | null
       campaign: CampaignScreen
       referee_turn: boolean
+      preferences: Preferences
     }
   | { type: 'history'; entries: HistoryEntry[] }
   | { type: 'events'; events: EngineEvent[]; state: EngineState; actions: Action[] }
@@ -326,8 +372,10 @@ export type ClientMessage =
   | { type: 'answer'; id: string; answer: ProposalAnswer; inputs?: Record<string, string | number> }
   | { type: 'answer_judgment'; id: string; answer: string }
   | { type: 'set_setting'; section: string; key: string; value: unknown }
+  | { type: 'set_preferences'; layout?: Layout; map_options?: Record<string, boolean>; theme?: string }
   | { type: 'resume_session' }
   | { type: 'start_session' }
+  | { type: 'start_without_recap' }
   | { type: 'compact' }
   | { type: 'new_session' }
   | { type: 'end_session' }

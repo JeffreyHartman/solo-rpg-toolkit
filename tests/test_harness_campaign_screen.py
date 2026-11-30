@@ -45,8 +45,8 @@ def test_a_later_session_with_no_raw_log_offers_start_a_new_session(tmp_path):
 
     screen, labels = offers(campaign)
 
-    assert labels == ["Start a new session"]
-    assert screen["offers"][0]["message"] == "start_session"
+    assert labels == ["Start a new session", "Start without recap"]
+    assert [o["message"] for o in screen["offers"]] == ["start_session", "start_without_recap"]
     assert screen["sessions"] == [{"number": 1, "note": None, "open": False}]
 
 
@@ -99,7 +99,7 @@ def test_a_new_session_shows_the_cards_of_earlier_sessions_first(tmp_path):
 
     entries = chat_after_restart(campaign, "start_session")["entries"]
 
-    assert entries[-1]["events"][0]["type"] == "session_ended"
+    assert [e["events"][0]["type"] for e in entries[-2:]] == ["session_ended", "session_started"]
     assert entries[0]["session"] == 1 and entries[0]["type"] == "events"
 
 

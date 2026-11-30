@@ -24,10 +24,12 @@ from .errors import DerivedFieldError, IllegalActionError
 from .fields import FieldSpec, row_text
 from .registry import Event
 
-__all__ = ["FIELD_EDITED", "PLAYER_EDIT", "renames", "set_field"]
+__all__ = ["FIELD_EDITED", "PLAYER_EDIT", "SET_FIELD_OUTCOMES", "renames", "set_field"]
 
 FIELD_EDITED = "field_edited"
 PLAYER_EDIT = "Player edit"
+SET_FIELD_OUTCOMES = [{"id": "edit", "label": PLAYER_EDIT, "tone": "mixed"}]
+"""The one outcome of a correction card, which the engine registers under the card procedure `set_field`."""
 TRACK_PARTS = ("value", "max")
 
 
@@ -60,9 +62,9 @@ def set_field(state: dict[str, Any], command: dict[str, Any], specs: Sequence[Fi
     data = {"who": who, "field": spec.key, "part": part, "old": old, "new": new}
     if spec.edit == "free":
         return [{"type": FIELD_EDITED, **data, "text": f"{who}: {label} is now {_shown(new)}"}]
-    result = f"{who}: {label} {_shown(old)} → {_shown(new)}"
-    return [{"type": "mechanics", "procedure": "set_field", "dice": "", "rolls": [], "total": None,
-             "result": result, "source": PLAYER_EDIT, **data, "text": f"{PLAYER_EDIT}. {result}"}]
+    change = f"{who}: {label} {_shown(old)} → {_shown(new)}"
+    return [{"type": "mechanics", "procedure": "set_field", "outcome": "edit", "dice": "", "rolls": [], "total": None,
+             "source": PLAYER_EDIT, **data, "text": f"{PLAYER_EDIT}. {change}"}]
 
 
 def renames(events: Sequence[Event]) -> list[tuple[str, str]]:

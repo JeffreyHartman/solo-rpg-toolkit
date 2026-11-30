@@ -24,6 +24,34 @@ test('campaign screen', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/campaign.png` })
 })
 
+// The demo harness runs no Referee, so the page gets the recap from the test.
+test('session start', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      state.session = 2
+      state.party.members[0].hp = { value: 4, max: 6 }
+      state.party.members[0].conditions = ['poisoned']
+    },
+  })
+  let socket: any
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    socket = ws
+    ws.connectToServer()
+  })
+  await page.goto(harness.url)
+  await page.getByRole('button', { name: 'Start without recap' }).waitFor()
+  await page.screenshot({ path: `${shots}/campaign-start.png` })
+  await page.getByRole('button', { name: 'Start a new session' }).click()
+  await page.getByLabel('Session 2 starts').waitFor()
+  const recap = 'Last time, Brannoc slipped past the gate guards and drank from a fouled well. He stands in the gatehouse now, '
+    + 'sick and short of breath. The lost bell still waits somewhere below.'
+  socket.send(JSON.stringify({ type: 'referee', event: { type: 'text', text: recap } }))
+  socket.send(JSON.stringify({ type: 'referee', event: { type: 'done' } }))
+  await page.getByText('Last time, Brannoc').waitFor()
+  await page.screenshot({ path: `${shots}/session.png` })
+})
+
 // Hidden, known and explored areas, with the party in the gatehouse: the crypt stays hidden.
 const withFogLooks = (state: Record<string, any>) => {
   withBrannoc(state)
@@ -33,20 +61,30 @@ const withFogLooks = (state: Record<string, any>) => {
   areas.cells.fog = 'known'
 }
 
-test('map', async ({ page, launch }) => {
-  const harness = await launch({ editState: withFogLooks })
-  await page.goto(harness.url)
-  await enterTable(page)
-  await page.getByText('Gatehouse').first().waitFor()
-  // Zooms out and pans so that the map between the docks shows every fog look.
-  await page.mouse.move(640, 400)
-  await page.mouse.wheel(0, 240)
-  await page.mouse.down()
-  await page.mouse.move(490, 330, { steps: 5 })
-  await page.mouse.up()
-  await page.mouse.move(700, 650)
-  await page.screenshot({ path: `${shots}/map.png` })
-})
+// `map.png` is Lantern, so that the shot compares with older runs; the other themes add a suffix.
+const MAP_SHOTS = [
+  { theme: 'lantern', file: 'map' },
+  { theme: 'survey', file: 'map-survey' },
+  { theme: 'cyanotype', file: 'map-cyanotype' },
+]
+
+for (const { theme, file } of MAP_SHOTS) {
+  test(`map in ${theme}`, async ({ page, launch }) => {
+    const harness = await launch({ editState: withFogLooks })
+    await page.goto(harness.url)
+    await enterTable(page)
+    await page.getByText('Gatehouse').first().waitFor()
+    await page.getByRole('combobox', { name: 'Theme' }).selectOption(theme)
+    // Zooms out and pans so that the map between the docks shows every fog look.
+    await page.mouse.move(640, 400)
+    await page.mouse.wheel(0, 240)
+    await page.mouse.down()
+    await page.mouse.move(490, 330, { steps: 5 })
+    await page.mouse.up()
+    await page.mouse.move(700, 650)
+    await page.screenshot({ path: `${shots}/${file}.png` })
+  })
+}
 
 // The browser cannot propose or raise a judgment call, so these cards start in the saved state.
 test('proposal card', async ({ page, launch }) => {
@@ -148,4 +186,19 @@ test('character sheet', async ({ page, launch }) => {
   await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
   await page.getByRole('dialog', { name: 'Brannoc' }).waitFor()
   await page.screenshot({ path: `${shots}/sheet.png` })
+})
+
+test('cards', async ({ page, launch }) => {
+  const harness = await launch({
+    ruleset: 'fake', dice: [6, 3, 1], editState: (state) => (state.party.members = [{ name: 'Wren', grit: { value: 3, max: 5 } }]),
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  for (let i = 0; i < 3; i++) {
+    await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'Wren' } } })
+  }
+  const cards = page.locator('article.card')
+  await cards.nth(2).waitFor()
+  await cards.nth(1).getByRole('button', { name: 'Detail' }).click()
+  await page.screenshot({ path: `${shots}/cards.png` })
 })
