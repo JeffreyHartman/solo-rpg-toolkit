@@ -148,7 +148,8 @@ def main(
                        help="sdk: Claude through the Agent SDK on your plan; none: no Referee; "
                             "scripted: the turns of --script, for tests")
     serve.add_argument("--script", default=None,
-                       help='JSON {"dice": [...], "referee": [[{"say": text} | {"call": {tool, input}}, ...], ...]}: '
+                       help='JSON {"dice": [...], "referee": [[{"say": text} | {"call": {tool, input}} | '
+                            '{"pause": seconds} | {"fail": error}, ...], ...]}: '
                             "fixed dice for every campaign, and one list of steps per Referee turn")
     serve.add_argument("--rules", default=None,
                        help="the rules library: one folder of markdown for each plugin "
