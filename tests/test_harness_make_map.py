@@ -305,3 +305,20 @@ def test_an_area_with_no_connection_becomes_known_when_a_touching_area_becomes_e
     engine.act({"type": "move", "to": "pool"})
 
     assert split() == "known"
+
+
+def test_make_map_keeps_the_door_of_a_connection(engine):
+    connections = [{**GROTTO["connections"][0], "door": {"state": "locked"}}, GROTTO["connections"][1]]
+
+    engine.act(grotto(connections=connections))
+
+    assert engine.state()["maps"]["grotto"]["connections"][0]["door"] == {"state": "locked"}
+
+
+def test_make_map_refuses_a_door_with_no_known_state_and_names_the_connection(engine):
+    connections = [{**GROTTO["connections"][0], "door": {"state": "ajar"}}, GROTTO["connections"][1]]
+
+    message = refusal(engine, grotto(connections=connections))
+
+    assert "connection 'c1'" in message
+    assert "door" in message

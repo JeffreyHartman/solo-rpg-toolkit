@@ -14,17 +14,19 @@ the map that the party is on. Positions are in map units. A map is:
       "size"?: [width, height], the map bounds in map units,
       "ground"?: terrain tag,
       "areas": {area id: area},
-      "connections": [{"id", "a", "b", "label"?}],
+      "connections": [{"id", "a", "b", "label"?, "door"?}],
       "tokens": [{"id", "kind": "party" | "monster" | "npc", "ref", "area", "x", "y"}],
     }
 
 An area is `{"name", "fog": "hidden" | "known" | "explored", "shape"?, "terrain"?, "features"?, ...}`,
 where `shape` is a list of `{"rect": [x, y, w, h]}` and `{"poly": [[x, y], ...]}`, and a feature is
 `{"label", "at": [x, y], "kind"?}`. The visible area, the one with the party token, is not stored.
+`doors.py` describes a `door`.
 """
 import copy
 from typing import Any
 
+from .doors import player_door
 from .mapgeometry import gap, touches, toward
 
 __all__ = [
@@ -198,7 +200,7 @@ def player_maps(state: dict[str, Any]) -> None:
     """Remove from `state` what the player may not see of the maps (ADR 0006).
 
     It drops hidden maps, hidden areas and plugin-only data. It keeps a connection when one of its
-    areas is explored, even when its other area is hidden. Each kept connection between two areas with
+    areas is explored, even when its other area is hidden, and shows its door as `doors.player_door`. Each kept connection between two areas with
     shapes gets a `gap` (see `mapgeometry.gap`); its end at a hidden area stops one grid space from the
     shown end, so the browser learns nothing of the hidden shape. It changes `state` in place, so pass a copy.
     """
@@ -218,7 +220,9 @@ def player_maps(state: dict[str, Any]) -> None:
 
 
 def _with_gap(connection: dict[str, Any], a_map: dict[str, Any]) -> dict[str, Any]:
-    """`connection` with its `gap`, measured on the full map before its hidden areas are dropped."""
+    """`connection` with its `gap`, measured on the full map before its hidden areas are dropped, and its player door."""
+    if "door" in connection:
+        connection = {**connection, "door": player_door(connection["door"])}
     shape_a = a_map["areas"].get(connection["a"], {}).get("shape")
     shape_b = a_map["areas"].get(connection["b"], {}).get("shape")
     if not shape_a or not shape_b:

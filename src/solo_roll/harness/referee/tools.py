@@ -142,7 +142,7 @@ MAKE_MAP_SCHEMA: dict[str, Any] = {
         },
         "connections": {
             "type": "array",
-            "description": "Ways between two areas of this map: {id, a, b, label?}.",
+            "description": "Ways between two areas of this map: {id, a, b, label?, door?}. A door is {state}: open, closed or locked; no door is an open gap.",
             "items": {"type": "object"},
         },
     },
