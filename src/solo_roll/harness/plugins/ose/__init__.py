@@ -47,6 +47,7 @@ class OsePlugin:
         registry.add_procedure(
             "create_character", create_character, label="Create a character", inputs=CREATE_CHARACTER_INPUTS
         )
+        registry.set_creation_procedure(self, "create_character")
         registry.add_procedure("search", dungeon_turn.search(self._data_dir), label=dungeon_turn.PROCEDURE_LABELS["search"])
         registry.add_procedure("listen", dungeon_turn.listen(self._data_dir), label=dungeon_turn.PROCEDURE_LABELS["listen"])
         registry.add_procedure("rest", dungeon_turn.rest, label=dungeon_turn.PROCEDURE_LABELS["rest"])

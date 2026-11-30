@@ -7,6 +7,7 @@ import type {
   Command,
   ConfirmLevel,
   ContextReading,
+  CreationForm,
   EngineEvent,
   EngineState,
   FieldSpecs,
@@ -46,6 +47,10 @@ export const game = $state({
   refereeBusy: false,
   settings: null as CampaignSettings | null,
   fields: { member: [], party: [], campaign: [] } as FieldSpecs,
+  creation: null as CreationForm | null,
+  // The latest error message from the server, and how many have come, so a form can tell a new one from an old one.
+  lastError: '',
+  errorCount: 0,
   context: null as ContextReading | null,
   // The session control sent last, until the server answers it.
   control: null as SessionControl | null,
@@ -83,6 +88,7 @@ function receive(message: ServerMessage): void {
       game.library = null
       game.settings = message.settings
       game.fields = message.fields
+      game.creation = message.creation
       game.context = message.context
       game.refereeBusy = message.referee_turn
       break
@@ -96,6 +102,8 @@ function receive(message: ServerMessage): void {
       game.atTable = true
       return
     case 'error':
+      game.lastError = message.message
+      game.errorCount += 1
       game.chat.push({ kind: 'error', text: message.message })
       game.control = null
       return
@@ -203,12 +211,6 @@ export function newCampaign(name: string, ruleset: string, generators: string[],
 
 export function openCampaign(id: string): void {
   send({ type: 'open_campaign', id })
-}
-
-export const OSE_CLASSES = ['Fighter', 'Cleric', 'Magic-User', 'Thief', 'Dwarf', 'Elf', 'Halfling']
-
-export function createCharacter(characterClass: string, name: string, description: string): void {
-  act({ type: 'procedure', name: 'create_character', inputs: { class: characterClass, character_name: name, description } })
 }
 
 export function say(text: string): void {

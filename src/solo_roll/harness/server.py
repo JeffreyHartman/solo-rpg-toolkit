@@ -131,6 +131,7 @@ class _Hub:
             **self.snapshot(),
             "settings": self.engine.settings(),
             "fields": self.engine.field_specs(),
+            "creation": self.engine.creation_form(),
             "context": self._context,
             "campaign": campaign_screen(self.engine.paths, self.engine.state()["session"]),
             "referee_turn": self._queued_turns > 0,
