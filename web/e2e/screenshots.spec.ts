@@ -9,6 +9,7 @@ const BRANNOC = {
   description: 'A scarred gate guard who left his post to find the lost bell.',
   abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
+  items: [{ name: 'Torch', quantity: 6 }, { name: 'Rope, 50 ft', quantity: 1 }, { name: 'Iron rations', quantity: 7 }],
 }
 
 const withBrannoc = (state: Record<string, any>) => {
@@ -67,12 +68,18 @@ test('link', async ({ page, launch }) => {
 })
 
 // Hidden, known and explored areas, with the party in the gatehouse: the crypt stays hidden.
+// A goblin group and an NPC stand with the party; the kobolds in the hall stay out of the player view.
 const withFogLooks = (state: Record<string, any>) => {
   withBrannoc(state)
-  const areas = state.maps[state.active_map].areas
-  areas.hall.fog = 'explored'
-  areas.well.fog = 'known'
-  areas.cells.fog = 'known'
+  const map = state.maps[state.active_map]
+  map.areas.hall.fog = 'explored'
+  map.areas.well.fog = 'known'
+  map.areas.cells.fog = 'known'
+  map.tokens.push(
+    { id: 'monster-1', kind: 'monster', ref: 'goblin', label: '3 goblins', area: 'gate', x: 10, y: 70 },
+    { id: 'npc-1', kind: 'npc', ref: 'Old Maud', area: 'gate', x: 30, y: 70 },
+    { id: 'monster-2', kind: 'monster', ref: 'kobold', label: '2 kobolds', area: 'hall', x: 100, y: 75 },
+  )
 }
 
 // `map.png` is Lantern, so that the shot compares with older runs; the other themes add a suffix.

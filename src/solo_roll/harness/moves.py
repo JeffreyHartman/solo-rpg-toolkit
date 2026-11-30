@@ -5,6 +5,7 @@ from typing import Any
 from .errors import CombatMoveError, MoveBlockedError, NoConnectionError
 from .mapstate import (
     active_map_id, area, area_links, exits, explore_area, fog, has_map, maps, move_party, party_area, place_party,
+    tokens_in,
 )
 from .registry import Action, Event, MoveBlock, wake
 
@@ -15,8 +16,8 @@ def step(state: dict[str, Any], to: Any, blocks: Sequence[MoveBlock] = ()) -> li
     """Move the party token along the connection from its area to `to`, and return the events of the step.
 
     It refuses the step during combat, with no active map, with no connection, and when one of `blocks`
-    gives a reason. A step into an area that is not explored explores it and emits `area_revealed` and a
-    wake before `moved`.
+    gives a reason. A step into an area that is not explored explores it and emits `area_revealed`. A step
+    into an area that is not explored or that holds a monster or NPC token emits one wake before `moved`.
     """
     if state.get("combat"):
         raise CombatMoveError("the party cannot move during combat")
@@ -32,12 +33,22 @@ def step(state: dict[str, Any], to: Any, blocks: Sequence[MoveBlock] = ()) -> li
         if reason:
             raise MoveBlockedError(reason)
     move_party(state, to)
+    return [*_arrival(state, to, explore_area(state, to)), moved]
+
+
+def _arrival(state: dict[str, Any], to: str, first_entry: bool) -> list[Event]:
+    """`area_revealed` on the first entry to `to` on the active map, and one wake for a first entry or a monster or NPC token there."""
     destination = area(state, to)
     events: list[Event] = []
-    if explore_area(state, to):
+    reasons = []
+    if first_entry:
         events.append({"type": "area_revealed", "area": to, "text": f"New area: {destination['name']}."})
-        events.append(wake(f"the party enters {destination['name']}, an area it has not explored"))
-    events.append(moved)
+        reasons.append("an area it has not explored")
+    present = [t.get("label") or t["ref"] for t in tokens_in(state, to)]
+    if present:
+        reasons.append(f"where it meets {', '.join(present)}")
+    if reasons:
+        events.append(wake(f"the party enters {destination['name']}, {', '.join(reasons)}"))
     return events
 
 
@@ -47,7 +58,7 @@ def take_link(state: dict[str, Any], link_id: Any, blocks: Sequence[MoveBlock] =
     It refuses the link during combat, with no active map, with no such link, and when one of `blocks`
     gives a reason. A link with no target changes nothing and emits a wake, so that the Referee makes the
     map. Otherwise the target map becomes the active map and known, and the party token stands in the
-    target area. An area that was not explored emits `area_revealed` and a wake before `moved`.
+    target area. The arrival emits `area_revealed` and a wake as a step does, before `moved`.
     """
     if state.get("combat"):
         raise CombatMoveError("the party cannot take a link during combat")
@@ -71,13 +82,8 @@ def take_link(state: dict[str, Any], link_id: Any, blocks: Sequence[MoveBlock] =
     target_map = maps(state).get(target["map"])
     if target_map is None or target["area"] not in target_map["areas"]:
         raise NoConnectionError(f"link '{link['id']}' leads to {target['map']}/{target['area']}, which does not exist")
-    events: list[Event] = []
-    if place_party(state, target["map"], target["area"]):
-        name = area(state, target["area"])["name"]
-        events.append({"type": "area_revealed", "area": target["area"], "text": f"New area: {name}."})
-        events.append(wake(f"the party enters {name}, an area it has not explored"))
-    events.append(moved)
-    return events
+    first_entry = place_party(state, target["map"], target["area"])
+    return [*_arrival(state, target["area"], first_entry), moved]
 
 
 def link_moved_event(state: dict[str, Any], here: str, link: dict[str, Any]) -> Event:
