@@ -387,7 +387,7 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
     EngineTool(
         name="monster_action",
         description=(
-            "Take the turn of a monster listed in `combat.waiting`, when no plugin runs the monsters. `kind` is "
+            "Take the turn of a monster listed in `combat.plugins.ose.waiting`, when no plugin runs the monsters. `kind` is "
             "attack (name the party member in `target`), flee, or other (pass target \"\"). `action` says what it "
             "does, and `reason` why. The engine rolls any attack and damage with the campaign's rules."
         ),
