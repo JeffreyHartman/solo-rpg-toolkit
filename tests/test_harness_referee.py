@@ -366,3 +366,16 @@ def test_a_scripted_pause_holds_the_turn_open_and_streams_nothing(engine, paths)
     events = run_turn(referee)
 
     assert [e.get("text") for e in events] == ["Wait.", "Go.", None]
+
+
+def test_a_referee_move_produces_the_same_events_as_the_player_step(tmp_path):
+    player_engine = open_engine(make_campaign(tmp_path / "player"))
+    referee_campaign = make_campaign(tmp_path / "referee")
+    referee_engine = open_engine(referee_campaign)
+    referee = scripted(referee_engine, CampaignPaths(referee_campaign), [Call("mcp__engine__move", {"to": "hall"})])
+
+    player_events = player_engine.act({"type": "move", "to": "hall"}, actor="player")
+    [result] = tool_results(run_turn(referee))
+
+    assert result["events"] == player_events
+    assert party_area(referee_engine.state()) == party_area(player_engine.state()) == "hall"

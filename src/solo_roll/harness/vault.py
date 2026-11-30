@@ -25,6 +25,7 @@ __all__ = [
     "character_note",
     "create_vault",
     "find_block",
+    "rename_character_note",
     "session_note",
     "write_character_notes",
     "write_state_note",
@@ -126,6 +127,20 @@ def _dungeon_section(dungeon: dict[str, Any]) -> str:
 def character_note(paths: "CampaignPaths", name: str) -> Path:
     """The note of the party member called `name`. Characters Obsidian rejects in a name become `-`."""
     return paths.vault / "Characters" / f"{_UNSAFE_NAME.sub('-', name).strip() or 'Unnamed'}.md"
+
+
+def rename_character_note(paths: "CampaignPaths", old: str, new: str) -> None:
+    """Move the note of the member `old` to the note of `new` and fix its link in `Characters/_index.md`.
+
+    Nothing moves when `old` has no note or `new` already has one. Links in other records keep the old name.
+    """
+    source, target = character_note(paths, old), character_note(paths, new)
+    if not source.exists() or target.exists():
+        return
+    source.rename(target)
+    index = paths.vault / "Characters" / "_index.md"
+    if index.exists():
+        index.write_text(index.read_text().replace(f"- [[{source.stem}]]\n", f"- [[{target.stem}]]\n"))
 
 
 def find_block(text: str) -> tuple[int, int] | None:
