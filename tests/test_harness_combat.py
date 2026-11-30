@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from flextale_fakes import DEFAULT_TABLES, MAP, write_tables
+from flextale_fakes import DEFAULT_TABLES, MAP, explore, write_tables
 from solo_roll.harness.campaign import create_campaign
 from solo_roll.harness.engine import open_campaign
 from solo_roll.harness.errors import FlextaleDataError, IllegalActionError
@@ -24,8 +24,8 @@ TABLES = {**DEFAULT_TABLES, "simple-ai-action": AI_ACTION, "simple-ai-target": A
 BRANNOC = {"name": "Brannoc", "class": "Fighter", "level": 1, "hp": {"value": 6, "max": 6}, "ac": 5,
            "abilities": {"STR": 14, "DEX": 12}, "saves": {"breath": 15, "death": 12}}
 
-# explore: map d20 (hall), encounter d20 (combat), combat table d20 (goblins).
-TO_COMBAT = [1, 16, 1]
+# the first entry to a hall: encounter d20 (combat), combat table d20 (goblins).
+TO_COMBAT = [16, 1]
 # goblin hit points (1d8 each), then initiative d6: party, monsters.
 GOBLIN_HP = [4, 3]
 PARTY_FIRST = [5, 2]
@@ -44,7 +44,7 @@ def make(tmp_path, rolls, drop=(), party=None, rules=frozenset()):
 
 def start(tmp_path, tail, drop=(), party=None, rules=frozenset()):
     engine = make(tmp_path, TO_COMBAT + GOBLIN_HP + tail, drop=drop, party=party, rules=rules)
-    events = engine.act({"type": "explore", "exit": "e1"})
+    events = explore(engine)
     return engine, events
 
 
@@ -75,7 +75,7 @@ def test_an_unlisted_monster_gets_a_generic_stat_block(tmp_path):
     root = create_campaign(tmp_path / "c", ["ose", "flextale"], MAP, "start", [dict(BRANNOC)])
     factories = {"ose": lambda: OsePlugin(data_dir=data, wandering=None), "flextale": lambda: FlextalePlugin(data)}
     engine = open_campaign(root, ScriptedDice(TO_COMBAT + [4] + PARTY_FIRST), factories)
-    engine.act({"type": "explore", "exit": "e1"})
+    explore(engine)
     [monster] = engine.state()["combat"]["monsters"]
     assert (monster["name"], monster["ac"], monster["damage"], monster["generic"]) == ("fake wisp", 9, "1d6", True)
 
@@ -137,7 +137,7 @@ def test_monsters_that_win_initiative_act_first_and_hurt_through_the_engine(tmp_
 def test_the_party_loses_when_every_member_is_down(tmp_path):
     party = [{**BRANNOC, "hp": {"value": 3, "max": 6}}]
     engine = make(tmp_path, TO_COMBAT + GOBLIN_HP + MONSTERS_FIRST + [1, 1, 20, 6], party=party)
-    events = engine.act({"type": "explore", "exit": "e1"})
+    events = explore(engine)
     state = engine.state()
     assert state["party"]["members"][0]["hp"]["value"] == 0
     assert state["combat"] is None
@@ -160,10 +160,10 @@ def test_a_non_attack_action_changes_nothing_but_is_reported(tmp_path):
 
 def test_a_missing_ai_target_table_raises_the_typed_error_and_changes_nothing(tmp_path):
     engine = make(tmp_path, TO_COMBAT + GOBLIN_HP + MONSTERS_FIRST + [1], drop=("simple-ai-target",))
-    # The explore command itself fails: the fight cannot start without the table.
+    # The move itself fails: the fight cannot start without the table.
     before = engine.state()
     with pytest.raises(FlextaleDataError, match="simple-ai-target"):
-        engine.act({"type": "explore", "exit": "e1"})
+        explore(engine)
     assert engine.state() == before
 
 
@@ -217,7 +217,7 @@ def test_a_monster_ai_procedure_runs_as_auto(tmp_path):
 def test_a_defeat_logs_combat_ended_after_the_monsters_act_and_nothing_after_it(tmp_path):
     party = [{**BRANNOC, "hp": {"value": 3, "max": 6}}]
     engine = make(tmp_path, TO_COMBAT + GOBLIN_HP + MONSTERS_FIRST + [1, 1, 20, 6], party=party)
-    events = engine.act({"type": "explore", "exit": "e1"})
+    events = explore(engine)
     ended = next(i for i, e in enumerate(events) if e["type"] == "combat_ended")
     assert not any(e["type"] == "phase_changed" for e in events[ended:])
 
@@ -226,7 +226,7 @@ def test_a_fight_with_no_standing_member_is_refused_and_changes_nothing(tmp_path
     engine = make(tmp_path, TO_COMBAT + GOBLIN_HP + MONSTERS_FIRST + [1, 1], party=[])
     before = engine.state()
     with pytest.raises(IllegalActionError, match="standing"):
-        engine.act({"type": "explore", "exit": "e1"})
+        explore(engine)
     assert engine.state() == before
 
 
@@ -239,7 +239,7 @@ def test_exploring_takes_a_dungeon_turn(tmp_path):
 def test_a_monster_attack_uses_the_targets_armor_class_and_names_it(tmp_path):
     party = [{**BRANNOC, "ac": 3}]
     engine = make(tmp_path, TO_COMBAT + GOBLIN_HP + MONSTERS_FIRST + [1, 1, 20, 1, 1, 1, 3], party=party)
-    events = engine.act({"type": "explore", "exit": "e1"})
+    events = explore(engine)
     card = next(e for e in events if e.get("procedure") == "monster_attack")
     assert card["target"]["value"] == 16
     assert "Brannoc's AC 3" in card["target"]["source"]
@@ -280,7 +280,7 @@ def test_ascending_attack_bonus_comes_from_thac0(tmp_path):
 def test_a_monster_attack_uses_the_ascending_ac_of_the_target(tmp_path):
     party = [{**BRANNOC, "ac": 3}]
     engine = make(tmp_path, TO_COMBAT + GOBLIN_HP + MONSTERS_FIRST + [1, 1, 16, 1, 1, 1, 3], party=party, rules=ASCENDING)
-    events = engine.act({"type": "explore", "exit": "e1"})
+    events = explore(engine)
     card = next(e for e in events if e.get("procedure") == "monster_attack")
     assert card["target"]["value"] == 16
     assert "ascending AC 16" in card["target"]["source"]
@@ -374,7 +374,7 @@ def test_a_member_without_abilities_leaves_str_off_the_cards(tmp_path):
 
 def test_a_monster_attack_card_never_names_strength(tmp_path):
     engine = make(tmp_path, TO_COMBAT + GOBLIN_HP + MONSTERS_FIRST + [1, 1, 20, 1, 1, 1, 3])
-    events = engine.act({"type": "explore", "exit": "e1"})
+    events = explore(engine)
     card = next(e for e in events if e.get("procedure") == "monster_attack")
     assert "STR" not in card["target"]["source"]
     assert "STR" not in card["text"]

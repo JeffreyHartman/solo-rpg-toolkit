@@ -170,7 +170,7 @@ def test_serve_reads_flextale_tables_from_the_data_folder_main_is_given(tmp_path
 
     with TestClient(apps[0]).websocket_connect("/ws") as ws:
         ws.receive_json()
-        ws.send_json({"type": "act", "command": {"type": "explore", "exit": "e1"}})
+        ws.send_json({"type": "act", "command": {"type": "move", "to": "area-2"}})
         reply = ws.receive_json()
 
     assert reply["type"] == "events", reply
