@@ -20,6 +20,7 @@ __all__ = [
     "CommandContext",
     "CommandHandler",
     "Event",
+    "MoveBlock",
     "Plugin",
     "PluginFactory",
     "Procedure",
@@ -97,6 +98,12 @@ Takes the working state, the event and the context, and returns more events. It
 runs inside the same transaction as the command that caused the event.
 """
 
+MoveBlock = Callable[[dict[str, Any], Event], "str | None"]
+"""Takes the state and the `moved` event that a step of the party token would emit, before the step.
+
+Returns the reason that the step cannot happen, or None to let it pass.
+"""
+
 StateDefault = Callable[[dict[str, Any]], Any]
 """Builds the value of a state key that is missing, from the state loaded so far."""
 
@@ -148,12 +155,14 @@ class Registry:
     procedures: dict[str, Procedure] = field(default_factory=dict)
     triggers: dict[str, list[Trigger]] = field(default_factory=dict)
     state_defaults: dict[str, StateDefault] = field(default_factory=dict)
+    move_blocks: list[MoveBlock] = field(default_factory=list)
     target_sources: dict[str, list[TargetSource]] = field(default_factory=dict)
     settings: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
     judgment_categories: dict[str, str] = field(default_factory=dict)
     member_fields: list[FieldSpec] = field(default_factory=list)
     party_fields: list[FieldSpec] = field(default_factory=list)
     campaign_fields: list[FieldSpec] = field(default_factory=list)
+    creation_procedure: str | None = None
 
     def add_command(
         self, command_type: str, handler: CommandHandler, *, starters: tuple[str, ...] = ACTORS
@@ -194,6 +203,18 @@ class Registry:
             _check_starters(f"procedure '{name}'", starters),
         )
 
+    def set_creation_procedure(self, plugin: Plugin, name: str) -> None:
+        """Mark the registered procedure `name` as the one that makes a character. Only the ruleset calls it, once.
+
+        The web app draws the creation form from its inputs.
+        """
+        _require_ruleset(plugin, "the creation procedure", verb="marks")
+        if self.creation_procedure is not None:
+            raise PluginError(f"the creation procedure is already '{self.creation_procedure}'")
+        if name not in self.procedures:
+            raise PluginError(f"no procedure '{name}' to mark as the creation procedure")
+        self.creation_procedure = name
+
     def add_target_source(self, procedure: str, source: TargetSource) -> None:
         """Supply target numbers for a procedure from plugin data.
 
@@ -222,14 +243,14 @@ class Registry:
 
         `specs` is `key -> spec dict` in display order; `fields.py` lists the keys of a spec dict.
         """
-        _require_ruleset(plugin, "member")
+        _require_ruleset(plugin, "member fields")
         if self.member_fields:
             raise PluginError("member fields are already registered")
         self.member_fields = parse_fields(specs)
 
     def add_party_fields(self, plugin: Plugin, specs: Mapping[str, Mapping[str, Any]]) -> None:
         """Describe the fields of `state["party"]`. Only the ruleset calls it, once."""
-        _require_ruleset(plugin, "party")
+        _require_ruleset(plugin, "party fields")
         if self.party_fields:
             raise PluginError("party fields are already registered")
         self.party_fields = parse_fields(specs)
@@ -240,6 +261,10 @@ class Registry:
 
     def add_trigger(self, event_type: str, trigger: Trigger) -> None:
         self.triggers.setdefault(event_type, []).append(trigger)
+
+    def add_move_block(self, block: MoveBlock) -> None:
+        """Let a ruleset refuse a step of the party token. The engine asks each block in registration order."""
+        self.move_blocks.append(block)
 
     def add_state_default(self, key: str, factory: StateDefault) -> None:
         if key in self.state_defaults:
@@ -253,9 +278,9 @@ def _check_starters(what: str, starters: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(a for a in ACTORS if a in starters)
 
 
-def _require_ruleset(plugin: Plugin, owner: str) -> None:
+def _require_ruleset(plugin: Plugin, what: str, verb: str = "defines") -> None:
     if plugin.kind != "ruleset":
-        raise PluginError(f"only the ruleset defines {owner} fields, not the {plugin.kind} '{plugin.name}'")
+        raise PluginError(f"only the ruleset {verb} {what}, not the {plugin.kind} '{plugin.name}'")
 
 
 def build_registry(names: list[str], factories: Mapping[str, PluginFactory]) -> Registry:

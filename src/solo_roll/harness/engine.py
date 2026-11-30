@@ -13,8 +13,11 @@ from .campaign import CampaignPaths, load_json, load_state, write_json
 from .edits import LIGHT_REQUESTED, edit
 from .fieldedits import renames, set_field
 from .errors import ActorError, IllegalActionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError
-from .history import record_history
+from .digest import digest
+from .history import read_history, record_history
+from .mapmake import make_map, place_party
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
+from .moves import move_actions, step
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
     AUTO,
@@ -39,9 +42,14 @@ __all__ = ["Engine", "open_campaign"]
 
 MAX_TRIGGER_DEPTH = 8
 
+REFEREE_CURSOR = "referee_cursor"
+"""The state key of the Referee cursor: the number of chat history entries that the Referee has seen."""
+
 ACTOR_COMMANDS = {
     "propose": REFEREE,
     "judgment": REFEREE,
+    "make_map": REFEREE,
+    "place_party": REFEREE,
     "answer_proposal": PLAYER,
     "answer_judgment": PLAYER,
 }
@@ -62,6 +70,8 @@ class Engine:
                 state[key] = factory(state)
         state.setdefault("proposals", empty_proposals())
         state.setdefault("judgments", empty_judgments())
+        # A campaign saved before the cursor existed counts its whole chat history as seen.
+        state.setdefault(REFEREE_CURSOR, len(read_history(paths)))
         self._state = state
         self._registry = registry
         self._settings = CampaignSettings(paths.campaign_settings)
@@ -108,6 +118,12 @@ class Engine:
             return self._raise_judgment(working, command, None, REFEREE)
         if kind == "answer_judgment":
             return self._answer_judgment(working, command)
+        if kind == "move":
+            return step(working, command.get("to"), self._registry.move_blocks)
+        if kind == "make_map":
+            return make_map(working, command)
+        if kind == "place_party":
+            return place_party(working, command)
         if kind in ("edit", "set_field"):
             if actor == PLAYER and command.get("who") not in {m["name"] for m in working["party"]["members"]}:
                 raise ActorError(f"the player can edit only a party member, not '{command.get('who')}'")
@@ -337,6 +353,23 @@ class Engine:
             "campaign": [f.as_json() for f in registry.campaign_fields],
         }
 
+    def creation_form(self) -> dict[str, Any] | None:
+        """The creation procedure's name, label and inputs, in order, or None when the ruleset marks none.
+
+        Each input is `{name, type, label, required}`, plus `choices` when it has a fixed list.
+        """
+        name = self._registry.creation_procedure
+        if name is None:
+            return None
+        procedure = self._registry.procedures[name]
+        inputs = []
+        for key, spec in procedure.inputs.items():
+            row = {"name": key, "type": spec.get("type", "string"), "label": spec.get("label", key)}
+            if "choices" in spec:
+                row["choices"] = list(spec["choices"])
+            inputs.append(row | {"required": "default" not in spec})
+        return {"procedure": name, "label": procedure.label, "inputs": inputs}
+
     def settings(self) -> dict[str, Any]:
         """The campaign settings the engine owns, one list of rows per section, for the settings menu."""
         return {
@@ -423,6 +456,27 @@ class Engine:
         write_state_note(self._paths, self._state)
         return events
 
+    def take_digest(self, skip_latest: bool = False) -> str | None:
+        """The digest of the chat history after the Referee cursor, then move the cursor to the end.
+
+        With `skip_latest`, the latest entry is left out of the digest but still passes the cursor,
+        for the command whose events the turn input already lists.
+        """
+        entries = read_history(self._paths)
+        unseen = entries[self._state[REFEREE_CURSOR]:]
+        if skip_latest:
+            unseen = unseen[:-1]
+        self._set_cursor(len(entries))
+        return digest(unseen)
+
+    def move_cursor(self) -> None:
+        """Mark every event so far as seen by the Referee, for example its own tool calls after its turn."""
+        self._set_cursor(len(read_history(self._paths)))
+
+    def _set_cursor(self, position: int) -> None:
+        self._state[REFEREE_CURSOR] = position
+        write_json(self._paths.state, self._state)
+
     def log_chat(self, speaker: str, text: str) -> None:
         """Add a chat message, the player's text or the Referee's narration, to the current session's raw log and to the chat history."""
         append_raw_text(self._paths, self._state["session"], speaker, text)
@@ -442,7 +496,8 @@ class Engine:
 
     def available_actions(self) -> list[Action]:
         snapshot = self.state()
-        return [a for provider in self._registry.action_providers for a in provider(snapshot)]
+        provided = [a for provider in self._registry.action_providers for a in provider(snapshot)]
+        return [*move_actions(snapshot), *provided]
 
 
 def _check_referee_setting(key: str, value: Any) -> None:

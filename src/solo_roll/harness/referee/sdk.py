@@ -59,6 +59,7 @@ BASE_PROMPT = """You are the Referee of a solo tabletop RPG campaign. One player
 - When `combat.waiting` lists monsters, no plugin runs them: call `mcp__engine__monster_action` for each one with its action and reason. The engine rolls any attack and damage.
 - When the player's free text needs a roll, call `mcp__engine__propose` with a procedure, its inputs, and a one-line reason. The `mcp__engine__state` tool lists the procedures and their inputs. Pass a `target` input only when no data gives the target number; the engine refuses one that data gives. A Confirm proposal waits for the player: end your turn and narrate nothing about its result.
 - When a decision is a judgment call (the rules leave it open, and the player may want to decide), call `mcp__engine__judgment_call` with a category from `mcp__engine__state`, the question, your suggested answer, and the reason. When the player owns the category, a card waits for the answer: end your turn. When the Referee owns it, the result holds the decision, which you then narrate.
+- Make a new map with `mcp__engine__make_map` and put the party on it with `mcp__engine__place_party`. Give maps variety: caves, towns, ships and wilds, with irregular shapes, terrain, features, and labeled connections such as "rope bridge", not rows of plain rooms. Areas that touch are open to each other. A wall between two areas needs a gap, with a connection across it. Areas do not overlap, so a bridge cuts a river into two areas. An area with no connection, such as a chasm, never holds the party; it becomes known when an area that touches it becomes explored.
 - When the player asks to stop for now, call `mcp__engine__end_session` and end your turn. The harness then asks you to write the session note.
 - Each player message starts with a fresh <state> snapshot from the engine. Trust it over anything you remember.
 - Before a tool call, write at most one short status line, or nothing. Write the narration after the last tool call.
@@ -131,7 +132,7 @@ class AgentSdkReferee:
             session_store_flush="eager",
         )
 
-    async def turn(self, player_input: str) -> AsyncIterator[events.RefereeEvent]:
+    async def turn(self, player_input: str, digest: str | None = None) -> AsyncIterator[events.RefereeEvent]:
         client = await self._connect()
         if self._notice is not None:
             yield events.notice(self._notice)
@@ -139,8 +140,8 @@ class AgentSdkReferee:
         snapshot = self._tools.engine.state()
         opening = session_opening(self._tools.paths, snapshot["session"]) if self._fresh else None
         self._fresh = False
-        self._turn_context = prompt_parts(player_input, snapshot, opening, self._system_prompt)
-        await client.query(turn_prompt(player_input, snapshot, opening))
+        self._turn_context = prompt_parts(player_input, snapshot, opening, self._system_prompt, digest)
+        await client.query(turn_prompt(player_input, snapshot, opening, digest))
         async for message in client.receive_response():
             for event in self._translate(message):
                 yield event

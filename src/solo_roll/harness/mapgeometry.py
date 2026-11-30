@@ -1,0 +1,192 @@
+"""Plane geometry of map shapes in map units: boxes, whether two areas touch, and the layout of areas with no shape.
+
+A shape is a list of `{"rect": [x, y, w, h]}` and `{"poly": [[x, y], ...]}` parts (ADR 0006).
+"""
+import math
+from collections.abc import Sequence
+from typing import Any
+
+__all__ = ["Box", "LayoutError", "box", "lay_out", "touches"]
+
+Box = tuple[float, float, float, float]
+"""`(x0, y0, x1, y1)`: the left, top, right and bottom edges."""
+Point = tuple[float, float]
+
+LAYOUT_ROUNDS = 500
+SEPARATION_ROUNDS = 400
+
+
+class LayoutError(ValueError):
+    """The areas with no shape do not fit in the map bounds. `args[0]` names them."""
+
+
+def _polygons(shape: Sequence[dict[str, Any]]) -> list[list[Point]]:
+    out = []
+    for part in shape:
+        if "rect" in part:
+            x, y, w, h = part["rect"]
+            out.append([(x, y), (x + w, y), (x + w, y + h), (x, y + h)])
+        else:
+            out.append([(float(px), float(py)) for px, py in part["poly"]])
+    return out
+
+
+def box(shape: Sequence[dict[str, Any]]) -> Box:
+    """The box around every point of a shape that has at least one part."""
+    points = [p for polygon in _polygons(shape) for p in polygon]
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _segment_distance(a: Point, b: Point, c: Point, d: Point) -> float:
+    if _segments_cross(a, b, c, d):
+        return 0.0
+    return min(_point_segment(a, c, d), _point_segment(b, c, d), _point_segment(c, a, b), _point_segment(d, a, b))
+
+
+def _point_segment(p: Point, a: Point, b: Point) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = dx * dx + dy * dy
+    t = 0.0 if length == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length))
+    return math.dist(p, (a[0] + t * dx, a[1] + t * dy))
+
+
+def _segments_cross(a: Point, b: Point, c: Point, d: Point) -> bool:
+    def side(p: Point, q: Point, r: Point) -> float:
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    return side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0
+
+
+def _inside(p: Point, polygon: list[Point]) -> bool:
+    inside = False
+    for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1]):
+        if (ay > p[1]) != (by > p[1]) and p[0] < ax + (p[1] - ay) * (bx - ax) / (by - ay):
+            inside = not inside
+    return inside
+
+
+def touches(one: Sequence[dict[str, Any]], other: Sequence[dict[str, Any]], tolerance: float) -> bool:
+    """True when the edges of two shapes come within `tolerance` of each other, or one shape overlaps the other."""
+    for p in _polygons(one):
+        for q in _polygons(other):
+            if _inside(p[0], q) or _inside(q[0], p):
+                return True
+            for a, b in zip(p, p[1:] + p[:1]):
+                for c, d in zip(q, q[1:] + q[:1]):
+                    if _segment_distance(a, b, c, d) <= tolerance:
+                        return True
+    return False
+
+
+def lay_out(
+    size: tuple[float, float],
+    fixed: dict[str, Sequence[dict[str, Any]]],
+    free: Sequence[str],
+    connections: Sequence[tuple[str, str]],
+) -> dict[str, list[dict[str, Any]]]:
+    """Give each id in `free` a square shape, with a spring layout along `connections`.
+
+    A square is a sixteenth of the short side of the map, smaller when many squares must share the room.
+
+    `fixed` holds the areas that already have a shape. Connections pull their two areas to a set
+    distance, every pair of areas pushes apart, and a last pass moves the squares until no square
+    overlaps another box or leaves the bounds. A weak pull to the centre keeps them off the edges. Raises `LayoutError` when that pass cannot finish.
+    """
+    width, height = size
+    boxes = {area_id: box(shape) for area_id, shape in fixed.items()}
+    room = max(width * height - sum((b[2] - b[0]) * (b[3] - b[1]) for b in boxes.values()), 0.0)
+    half = min(min(width, height) / 16, math.sqrt(room / max(len(free), 1)) / 4)
+    ideal = half * 4
+    gap = half / 2
+    pos: dict[str, list[float]] = {area_id: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] for area_id, b in boxes.items()}
+    for i, area_id in enumerate(free):
+        angle = 2 * math.pi * i / len(free)
+        pos[area_id] = [width / 2 + math.cos(angle) * width * 0.35, height / 2 + math.sin(angle) * height * 0.35]
+    links = [(a, b) for a, b in connections if a in pos and b in pos and a != b]
+
+    def clamp(p: list[float]) -> None:
+        p[0] = min(width - half, max(half, p[0]))
+        p[1] = min(height - half, max(half, p[1]))
+
+    reach = {area_id: max(b[2] - b[0], b[3] - b[1]) / 2 for area_id, b in boxes.items()}
+    centre = (width / 2, height / 2)
+    for round_ in range(LAYOUT_ROUNDS):
+        heat = min(width, height) / 10 * (1 - round_ / LAYOUT_ROUNDS) + 0.01
+        force = {area_id: [0.0, 0.0] for area_id in free}
+        for n, area_id in enumerate(free):
+            here = pos[area_id]
+            for other, there in pos.items():
+                if other == area_id:
+                    continue
+                dx, dy, d = _direction(here, there, n)
+                d = max(d - reach.get(other, 0.0), 0.01)
+                if d < 3 * ideal:
+                    force[area_id][0] += dx * ideal * ideal / d
+                    force[area_id][1] += dy * ideal * ideal / d
+            force[area_id][0] += (centre[0] - here[0]) * 0.05
+            force[area_id][1] += (centre[1] - here[1]) * 0.05
+        for a, b in links:
+            dx, dy, d = _direction(pos[b], pos[a], 0)
+            pull = d * d / ideal
+            if a in force:
+                force[a][0] += dx * pull
+                force[a][1] += dy * pull
+            if b in force:
+                force[b][0] -= dx * pull
+                force[b][1] -= dy * pull
+        for area_id in free:
+            fx, fy = force[area_id]
+            scale = min(1.0, heat / max(math.hypot(fx, fy), 1e-9))
+            pos[area_id][0] += fx * scale
+            pos[area_id][1] += fy * scale
+            clamp(pos[area_id])
+
+    square = lambda area_id: (pos[area_id][0] - half, pos[area_id][1] - half, pos[area_id][0] + half, pos[area_id][1] + half)
+    for _ in range(SEPARATION_ROUNDS):
+        clashes = 0
+        for i, area_id in enumerate(free):
+            for other in [*boxes, *free[:i]]:
+                mine = square(area_id)
+                theirs = boxes[other] if other in boxes else square(other)
+                shift = _separation(mine, theirs, gap)
+                if shift is None:
+                    continue
+                clashes += 1
+                share = 0.5 if other in pos and other not in boxes else 1.0
+                pos[area_id][0] += shift[0] * share
+                pos[area_id][1] += shift[1] * share
+                clamp(pos[area_id])
+                if share < 1:
+                    pos[other][0] -= shift[0] * share
+                    pos[other][1] -= shift[1] * share
+                    clamp(pos[other])
+        if not clashes:
+            return {area_id: [{"rect": [round(pos[area_id][0] - half, 2), round(pos[area_id][1] - half, 2),
+                                         round(2 * half, 2), round(2 * half, 2)]}] for area_id in free}
+    crowded = ", ".join(repr(a) for a in free)
+    raise LayoutError(f"no room to lay out {crowded} in the map bounds {width} x {height}")
+
+
+def _direction(here: list[float], there: list[float], salt: int) -> tuple[float, float, float]:
+    """The unit vector from `there` to `here`, and their distance. Two equal points get a fixed direction from `salt`."""
+    dx, dy = here[0] - there[0], here[1] - there[1]
+    d = math.hypot(dx, dy)
+    if d < 1e-6:
+        angle = salt + 1.0
+        return math.cos(angle), math.sin(angle), 0.01
+    return dx / d, dy / d, max(d, 0.01)
+
+
+def _separation(mine: Box, theirs: Box, gap: float) -> tuple[float, float] | None:
+    """The smallest shift of `mine` that leaves `gap` between the boxes, or None when they are already apart."""
+    left = theirs[0] - gap - mine[2]
+    right = theirs[2] + gap - mine[0]
+    up = theirs[1] - gap - mine[3]
+    down = theirs[3] + gap - mine[1]
+    slack = gap * 0.01
+    if left >= -slack or right <= slack or up >= -slack or down <= slack:
+        return None
+    x = left - slack if -left < right else right + slack
+    y = up - slack if -up < down else down + slack
+    return (x, 0.0) if abs(x) < abs(y) else (0.0, y)

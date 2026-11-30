@@ -69,6 +69,10 @@ change it. Referee turns run one at a time in the background. A `say` or `ask`
 during a turn waits for the turn before it, while `act` and the answers are
 refused until the last turn ends. Referee setting changes, compact, and the
 session messages wait for the turn too.
+
+Each Referee turn but the End session write-up starts with the digest
+(`Engine.take_digest`) of the events after the Referee cursor, and moves the
+cursor past the events of its own tool calls when it ends.
 """
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -127,6 +131,7 @@ class _Hub:
             **self.snapshot(),
             "settings": self.engine.settings(),
             "fields": self.engine.field_specs(),
+            "creation": self.engine.creation_form(),
             "context": self._context,
             "campaign": campaign_screen(self.engine.paths, self.engine.state()["session"]),
             "referee_turn": self._queued_turns > 0,
@@ -237,9 +242,11 @@ class _Hub:
         if self.referee is None or not has_wake(events):
             await self._broadcast_events(events)
             return
+        # The turn input lists this command's events, so the digest leaves them out.
+        digest = self.engine.take_digest(skip_latest=True)
         self._queue_turn()
         await self._broadcast_events(events)
-        await self._start_turn(self._run_turn(_narration_request(lead, events)), queued=True)
+        await self._start_turn(self._run_turn(_narration_request(lead, events), digest, take_digest=False), queued=True)
 
     async def _set_setting(self, ws: WebSocket, message: dict[str, Any]) -> None:
         assert self.engine is not None
@@ -301,14 +308,24 @@ class _Hub:
         self._turns.add(task)
         task.add_done_callback(self._turns.discard)
 
-    async def _run_turn(self, player_input: str) -> None:
+    async def _run_turn(self, player_input: str, digest: str | None = None, take_digest: bool = True) -> None:
+        """Run one Referee turn with the digest, then mark the events of its own tool calls as seen.
+
+        With `take_digest`, the digest is taken when the turn starts, after any turn queued before it.
+        """
+        assert self.engine is not None
         async with self._turn_lock:
-            await self._stream_turn(player_input, log=True)
+            if take_digest:
+                digest = self.engine.take_digest()
+            await self._stream_turn(player_input, log=True, digest=digest)
+            self.engine.move_cursor()
             if self._end_requested:
                 await self._end_session_locked(self._broadcast)
 
-    async def _stream_turn(self, player_input: str, log: bool = False) -> bool:
+    async def _stream_turn(self, player_input: str, log: bool = False, digest: str | None = None) -> bool:
         """Run one Referee turn and send the context reading after it. Call with the turn lock held.
+
+        The End session write-up gets no `digest`, so unseen events wait for the next session's first turn.
 
         With `log`, the narration goes into the raw log: the text after the turn's last tool call,
         since text before a tool call is a status line. Returns False if the turn ended with an error.
@@ -318,7 +335,7 @@ class _Hub:
         self._end_requested = False
         narration: list[str] = []
         try:
-            async for event in self.referee.turn(player_input):
+            async for event in self.referee.turn(player_input, digest):
                 await self._broadcast({"type": "referee", "event": _player_referee_event(event)})
                 if event["type"] == "text":
                     narration.append(event["text"])

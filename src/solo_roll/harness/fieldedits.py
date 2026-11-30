@@ -50,7 +50,7 @@ def set_field(state: dict[str, Any], command: dict[str, Any], specs: Sequence[Fi
         subject[spec.key] = new
     data = {"who": who, "field": spec.key, "part": part, "old": old, "new": new}
     if spec.edit == "free":
-        return [{"type": FIELD_EDITED, **data, "text": f"{who}: {label} is now {_shown(new)}."}]
+        return [{"type": FIELD_EDITED, **data, "text": f"{who}: {label} is now {_shown(new)}"}]
     result = f"{who}: {label} {_shown(old)} → {_shown(new)}"
     return [{"type": "mechanics", "procedure": "set_field", "dice": "", "rolls": [], "total": None,
              "result": result, "source": PLAYER_EDIT, **data, "text": f"{PLAYER_EDIT}. {result}"}]

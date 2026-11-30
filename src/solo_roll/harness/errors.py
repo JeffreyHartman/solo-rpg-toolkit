@@ -10,6 +10,10 @@ __all__ = [
     "ActorError",
     "RefereeTurnError",
     "DerivedFieldError",
+    "MoveError",
+    "NoConnectionError",
+    "CombatMoveError",
+    "MoveBlockedError",
     "FlextaleDataError",
     "SettingError",
 ]
@@ -49,6 +53,22 @@ class RefereeTurnError(IllegalActionError):
 
 class DerivedFieldError(IllegalActionError):
     """An edit of a field, or a track maximum, that the ruleset calculates."""
+
+
+class MoveError(IllegalActionError):
+    """The engine refuses a step of the party token."""
+
+
+class NoConnectionError(MoveError):
+    """No connection leads from the area of the party to the target, or the party is on no map."""
+
+
+class CombatMoveError(MoveError):
+    """The party cannot step while combat runs."""
+
+
+class MoveBlockedError(MoveError):
+    """A block that a plugin registered refuses the step."""
 
 
 class FlextaleDataError(HarnessError):

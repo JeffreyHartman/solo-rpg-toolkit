@@ -29,6 +29,14 @@ def test_a_new_connection_gets_the_state_and_available_actions(client):
     assert (hp["type"], hp["min"]) == ("track", 0)
 
 
+def test_the_snapshot_holds_the_creation_form(client):
+    with client.websocket_connect("/ws") as ws:
+        hello = ws.receive_json()
+
+    assert hello["creation"]["procedure"] == "create_character"
+    assert [i["name"] for i in hello["creation"]["inputs"]] == ["class", "character_name", "description"]
+
+
 def test_the_snapshot_holds_the_player_view_of_the_maps(client):
     with client.websocket_connect("/ws") as ws:
         hello = ws.receive_json()
@@ -183,7 +191,7 @@ def test_a_referee_that_fails_ends_the_turn_with_an_error(tmp_path):
     engine = open_engine(campaign)
 
     class BrokenReferee:
-        async def turn(self, player_input):
+        async def turn(self, player_input, digest=None):
             yield {"type": "text", "text": "Hm"}
             raise RuntimeError("the CLI went away")
 
