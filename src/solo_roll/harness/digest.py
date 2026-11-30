@@ -26,11 +26,12 @@ def group_line(events: list[Event]) -> str:
     """The texts of one command's events in order, without a text that an earlier one already holds.
 
     An edit's mechanics card says "Brannoc gains rope. Reason: ..." and its next event "Brannoc gains rope.".
+    The `moved` events of a route are left out, because its route card names every area.
     """
     texts: list[str] = []
     for event in events:
         text = str(event.get("text") or "").strip()
-        if event["type"] in SKIPPED or not text or any(text.rstrip(".") in kept for kept in texts):
+        if event["type"] in SKIPPED or event.get("route") or not text or any(text.rstrip(".") in kept for kept in texts):
             continue
         texts.append(text)
     return " ".join(texts)
