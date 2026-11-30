@@ -1,0 +1,43 @@
+/**
+ * The registry of dock panels. Add a panel by adding one entry here; a saved layout that
+ * lacks it puts it at the end of its default side.
+ */
+import type { Component } from 'svelte'
+import CharacterPanel from './CharacterPanel.svelte'
+import ChatPanel from './ChatPanel.svelte'
+import CombatPanel from './CombatPanel.svelte'
+import ContextDrawer from './ContextDrawer.svelte'
+import type { PanelPlace } from './layout.svelte'
+import { game } from './socket.svelte'
+
+export interface PanelSpec extends PanelPlace {
+  title: string
+  component: Component<any>
+  /** Read on each render, so the props follow the game state. */
+  props?: () => Record<string, unknown>
+  /** A panel that is not available has no tab and does not show. */
+  available?: () => boolean
+  /** The panel comes into view when it becomes available, and its dock shows what it showed before when it goes. */
+  follows?: boolean
+}
+
+export const PANELS: PanelSpec[] = [
+  { id: 'chat', title: 'Chat', side: 'left', open: true, component: ChatPanel },
+  {
+    id: 'party', title: 'Party', side: 'right', open: true, component: CharacterPanel,
+    props: () => ({ members: game.state?.party.members ?? [] }),
+  },
+  {
+    id: 'combat', title: 'Combat', side: 'right', component: CombatPanel, follows: true,
+    props: () => ({ combat: game.state?.combat }),
+    available: () => !!game.state?.combat,
+  },
+  { id: 'context', title: 'Context', side: 'right', component: ContextDrawer },
+]
+
+export const panelById = (id: string): PanelSpec | undefined => PANELS.find((p) => p.id === id)
+
+export const isAvailable = (id: string): boolean => {
+  const spec = panelById(id)
+  return !!spec && (spec.available?.() ?? true)
+}
