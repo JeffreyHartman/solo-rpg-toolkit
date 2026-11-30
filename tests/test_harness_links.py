@@ -279,3 +279,36 @@ def test_the_player_sees_a_locked_link_door_as_closed(tmp_path):
     [link] = player_state(engine.state())["maps"]["level-1"]["links"]
 
     assert link["door"] == {"state": "closed"}
+
+
+def test_a_link_with_a_hidden_secret_door_is_not_shown_offered_or_taken(tmp_path):
+    engine = door_engine(tmp_path, {"state": "closed", "secret": "hidden"})
+
+    assert player_state(engine.state())["maps"]["level-1"]["links"] == []
+    assert [a for a in engine.available_actions() if a.get("link") or a["id"].startswith("link:")] == []
+    with pytest.raises(NoConnectionError, match="^no link 'stairs-down' in 'crypt'$"):
+        engine.act({"type": "move", "link": "stairs-down"})
+
+
+def test_a_search_finds_the_secret_door_and_the_trap_of_a_link_in_the_party_area(tmp_path):
+    from solo_roll.harness.mapstate import search_doors
+
+    door = {"state": "closed", "secret": "hidden", "trap": {"state": "hidden", "text": "Loose steps."}}
+    state = door_engine(tmp_path, door).state()
+
+    events = search_doors(state)
+
+    assert [(e["type"], e["link"]) for e in events] == [("secret_door_found", "stairs-down"), ("trap_found", "stairs-down")]
+    assert state["maps"]["level-1"]["links"][0]["door"] == {
+        "state": "closed", "secret": "found", "trap": {"state": "found", "text": "Loose steps."},
+    }
+
+
+def test_taking_a_link_whose_door_has_a_hidden_trap_springs_it_with_a_wake(tmp_path):
+    engine = door_engine(tmp_path, {"state": "open", "trap": {"state": "hidden", "text": "Loose steps."}})
+
+    events = engine.act({"type": "move", "link": "stairs-down"})
+
+    assert [e["type"] for e in events][:2] == ["trap_sprung", "wake"]
+    assert active_map_id(engine.state()) == "level-2"
+    assert engine.state()["maps"]["level-1"]["links"][0]["door"]["trap"]["state"] == "spent"

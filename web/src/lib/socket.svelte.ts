@@ -329,11 +329,6 @@ export function setOption(section: string, key: string, value: string): void {
 }
 
 // The map helpers find no action during a Referee turn, so the map offers no move then.
-export function exploreActionFor(exit: string): Action | undefined {
-  if (game.refereeBusy) return undefined
-  return game.actions.find((a) => a.command.type === 'explore' && a.command.exit === exit)
-}
-
 export function linkActionFor(link: string): Action | undefined {
   if (game.refereeBusy) return undefined
   return game.actions.find((a) => a.command.type === 'move' && a.command.link === link)

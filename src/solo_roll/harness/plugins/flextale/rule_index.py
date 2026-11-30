@@ -40,7 +40,6 @@ RULES: dict[str, dict[str, Any]] = {
 }
 
 CARD_RULES = {
-    "map-generator": "flextale.map_generator",
     "encounter": "flextale.quickstart",
     "encounter-detail": "flextale.quickstart",
     "difficulty-class": "flextale.difficulty_class",

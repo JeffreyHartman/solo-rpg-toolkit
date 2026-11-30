@@ -1,4 +1,4 @@
-<!-- The styled render of the map in view (the active map, or another known map) in map units: ground, areas by terrain, gaps, features, fog, doors, labels, exits, links and the tokens with their labels. A click on an NPC token opens its record. Drag pans, the wheel zooms. A click on a door of the party area opens its actions. On the active map, a drag of the party token shows the route that the engine lists for the area under the pointer, and the drop sends the drop point. -->
+<!-- The styled render of the map in view (the active map, or another known map) in map units: ground, areas by terrain, gaps, features, fog, doors, labels, links and the tokens with their labels. A click on an NPC token opens its record. Drag pans, the wheel zooms. A click on a door of the party area opens its actions. On the active map, a drag of the party token shows the route that the engine lists for the area under the pointer, and the drop sends the drop point. -->
 <script lang="ts">
   import { untrack } from 'svelte'
   import MapDoor from './MapDoor.svelte'
@@ -9,21 +9,19 @@
   import { areaBounds, inArea, keyedAreas, labelPoint, partyToken, shapePath, tokenPoint } from './maps'
   import type { Area, DoorState, EngineState, Point, Token } from './protocol'
   import { openRecord } from './reader'
-  import { act, doorActions, exploreActionFor, game, linkActionFor, moveActionTo } from './socket.svelte'
+  import { act, doorActions, game, linkActionFor, moveActionTo } from './socket.svelte'
 
   let { snapshot }: { snapshot: EngineState } = $props()
 
   // Another known map in view is read-only: its areas, doors and links offer no action, and the party is not on it.
   let viewing = $derived(viewedMapId(snapshot) !== null)
   const moveTo = (area: string) => (viewing ? undefined : moveActionTo(area))
-  const exploreVia = (exit: string) => (viewing ? undefined : exploreActionFor(exit))
   const linkVia = (link: string) => (viewing ? undefined : linkActionFor(link))
   const doorsOf = (connection: string) => (viewing ? [] : doorActions(connection))
 
   // Screen pixels per grid space at zoom 1.
   const CELL = 32
   const DRAG_THRESHOLD = 4
-  const EXIT_OFFSET = 18
 
   let view = $state({ x: 0, y: 0, k: 1 })
   let fittedFor: string | null = null
@@ -85,7 +83,7 @@
   )
 
   // Each door sits at the middle of its gap: on the shared wall of touching areas, or across the narrowest band between them.
-  type ShownDoor = { id: string; state: DoorState; at: Point; angle: number; reach: boolean }
+  type ShownDoor = { id: string; state: DoorState; at: Point; angle: number; reach: boolean; trap?: string }
   let doors = $derived<ShownDoor[]>(
     (map?.connections ?? []).flatMap((c) => {
       if (!c.door || !c.gap) return []
@@ -97,9 +95,18 @@
         at: [(ax + bx) / 2, (ay + by) / 2] as Point,
         angle: (Math.atan2(by - ay, bx - ax) * 180) / Math.PI,
         reach: !viewing && (c.a === party?.area || c.b === party?.area),
+        trap: c.door.trap?.text,
       }]
     }),
   )
+  // The tip opens to the left of the pointer on the right half of the map, so the edge of the map does not cut it.
+  let trapTip = $state<{ text: string; x: number; y: number; left: boolean; width: number } | null>(null)
+  function showTrap(text: string | null, e: PointerEvent) {
+    const box = svg?.getBoundingClientRect()
+    trapTip = text && box
+      ? { text, x: e.clientX - box.left, y: e.clientY - box.top, left: e.clientX - box.left > box.width / 2, width: box.width }
+      : null
+  }
   let menu = $state<{ id: string; x: number; y: number } | null>(null)
   let menuDoor = $derived(menu ? doors.find((d) => d.id === menu!.id) : undefined)
   let menuActions = $derived(menu ? doorsOf(menu.id) : [])
@@ -166,19 +173,6 @@
     const k = view.k * scale
     return { text: carryRoute.refused, x: view.x + carry.at[0] * k, y: view.y + carry.at[1] * k }
   })
-
-  const SIDE: Record<string, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }
-  let openExits = $derived(
-    (viewing ? [] : game.actions).flatMap((action) => {
-      const near = action.marker && byId[action.marker.area]
-      if (!action.marker || !near || action.command.type !== 'explore') return []
-      const [dx, dy] = SIDE[action.marker.side]
-      const b = near.box
-      const wall = { x: b.x + b.w / 2 + (dx * b.w) / 2, y: b.y + b.h / 2 + (dy * b.h) / 2 }
-      const off = EXIT_OFFSET * u
-      return [{ id: String(action.command.exit), wall, marker: { x: wall.x + dx * off, y: wall.y + dy * off } }]
-    }),
-  )
 
   // A link stands at its `at` point, or below the label point of its area.
   let mapLinks = $derived(
@@ -272,12 +266,6 @@
     const action = linkVia(link)
     if (action) act(action.command)
   }
-  function explore(exit: string) {
-    if (drag?.moved) return
-    const action = exploreVia(exit)
-    if (action) act(action.command)
-  }
-
   $effect(() => {
     if (!mapOptions.hover) hover = null
   })
@@ -372,7 +360,7 @@
       {#each gaps.filter((gp) => !gp.lit && !gp.touching) as gp (gp.id)}<path class="dim gap-dim" d={gp.between} stroke-width={g} />{/each}
 
       {#each doors as d (d.id)}
-        <MapDoor id={d.id} state={d.state} at={d.at} angle={d.angle} {g} icon={mapOptions.doorIcons} reach={d.reach} onclick={() => openDoorMenu(d)} />
+        <MapDoor id={d.id} state={d.state} at={d.at} angle={d.angle} {g} icon={mapOptions.doorIcons} reach={d.reach} trap={d.trap} onclick={() => openDoorMenu(d)} ontrap={showTrap} />
       {/each}
 
       {#each labels as { a, at } (a.id)}
@@ -384,13 +372,6 @@
         {#if mapOptions.names}<text class="name" class:known={a.area.fog === 'known'} x={at[0]} y={at[1]}>{a.area.name}</text>{/if}
       {/each}
 
-      {#each openExits as o (o.id)}
-        <g class="exit" class:reach={!!exploreVia(o.id)} onclick={() => explore(o.id)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && explore(o.id)}>
-          <line x1={o.wall.x} y1={o.wall.y} x2={o.marker.x} y2={o.marker.y} />
-          <circle cx={o.marker.x} cy={o.marker.y} r={10 * u} />
-          <text x={o.marker.x} y={o.marker.y}>?</text>
-        </g>
-      {/each}
       {#each mapLinks as l (l.id)}
         {@const r = 7 * u}
         <g class="maplink" class:reach={!!linkVia(l.id)} data-link={l.id} onclick={() => takeLink(l.id)} role="button" tabindex="0" aria-label={l.label} onkeydown={(e) => e.key === 'Enter' && takeLink(l.id)}>
@@ -451,7 +432,13 @@
     </div>
   {/if}
   {#if carryNote}<div class="route-note" data-route-refused style="left:{carryNote.x}px;top:{carryNote.y - 18}px">{carryNote.text}</div>{/if}
-  {#if hover}<div class="hover-name" style="left:{hover.x + 14}px;top:{hover.y + 10}px">{hover.name}</div>{/if}
+  {#if trapTip}
+    <div
+      class="hover-name trap-tip"
+      role="tooltip"
+      style="{trapTip.left ? `right:${trapTip.width - trapTip.x + 14}px` : `left:${trapTip.x + 14}px`};top:{trapTip.y + 10}px"
+    >{trapTip.text}</div>
+  {:else if hover}<div class="hover-name" style="left:{hover.x + 14}px;top:{hover.y + 10}px">{hover.name}</div>{/if}
 </div>
 
 <style>
@@ -493,11 +480,6 @@
   .name.known { fill: var(--dim); }
   .key { fill: var(--map-ink); font-family: var(--font-ui); font-weight: bold; stroke: none; }
   .key-badge { fill: var(--map-ink-bg); stroke: var(--map-ink); stroke-width: calc(1px * var(--u)); pointer-events: none; }
-  .exit line { stroke: var(--map-link); stroke-width: calc(var(--map-link-w) * 1px * var(--u)); stroke-dasharray: calc(4px * var(--u)); }
-  .exit circle { fill: var(--map-ink-bg); stroke: var(--map-known-stroke); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); }
-  .exit text { fill: var(--map-ink); font-weight: bold; stroke: none; }
-  .exit.reach { cursor: pointer; }
-  .exit.reach circle { stroke: var(--accent); filter: drop-shadow(0 0 4px var(--map-glow)); }
   .maplink rect { fill: var(--map-ink-bg); stroke: var(--map-known-stroke); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); }
   .maplink path { fill: none; stroke: var(--map-ink); stroke-width: calc(1.5px * var(--u)); }
   .maplink text { fill: var(--map-label); font-style: italic; font-size: calc(11px * var(--u)); }

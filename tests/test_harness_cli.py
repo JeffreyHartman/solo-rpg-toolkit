@@ -49,7 +49,7 @@ def test_the_demo_campaign_saves_its_fixed_map_in_the_new_format(tmp_path):
 
     state = load_json(CampaignPaths(tmp_path / "demo").state)
     assert state["version"] == STATE_VERSION
-    assert set(active_map(state)["areas"]) == {"gate", "hall", "well", "crypt", "cells"}
+    assert set(active_map(state)["areas"]) == {"gate", "hall", "well", "crypt", "cells", "vault"}
     assert party_area(state) == "gate"
 
 
@@ -67,15 +67,17 @@ def test_the_demo_map_has_a_polygon_terrain_tags_a_ground_and_features(tmp_path)
     assert len({f["kind"] for a in areas for f in a.get("features", []) if "kind" in f}) >= 2
 
 
-def test_the_demo_map_has_one_door_of_each_state_and_an_open_gap(tmp_path):
+def test_the_demo_map_has_a_door_of_each_state_a_secret_door_a_trap_and_an_open_gap(tmp_path):
     from solo_roll.harness.campaign import CampaignPaths, load_json
     from solo_roll.harness.mapstate import active_map
 
     main(["demo", str(tmp_path / "demo")])
 
     connections = active_map(load_json(CampaignPaths(tmp_path / "demo").state))["connections"]
-    doors = sorted(c["door"]["state"] for c in connections if "door" in c)
-    assert doors == ["closed", "locked", "open"]
+    doors = [c["door"] for c in connections if "door" in c]
+    assert {d["state"] for d in doors} == {"closed", "locked", "open"}
+    assert any(d.get("secret") == "hidden" for d in doors)
+    assert any(d.get("trap", {}).get("state") == "hidden" for d in doors)
     assert any("door" not in c for c in connections)
 
 
@@ -170,7 +172,7 @@ def test_serve_reads_flextale_tables_from_the_data_folder_main_is_given(tmp_path
 
     with TestClient(apps[0]).websocket_connect("/ws") as ws:
         ws.receive_json()
-        ws.send_json({"type": "act", "command": {"type": "explore", "exit": "e1"}})
+        ws.send_json({"type": "act", "command": {"type": "move", "to": "area-2"}})
         reply = ws.receive_json()
 
     assert reply["type"] == "events", reply

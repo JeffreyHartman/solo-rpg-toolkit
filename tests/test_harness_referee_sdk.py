@@ -178,7 +178,7 @@ def test_the_map_tools_require_a_reason_and_the_system_prompt_holds_the_map_rule
     options = referee.options()
     tools = {t.name: t for t in options.mcp_servers["engine"]["tools"] if t.name in ("make_map", "place_party")}
 
-    assert {"source", "map", "name", "reason", "size", "areas", "connections"} <= set(tools["make_map"].input_schema["required"])
+    assert {"source", "map", "reason"} <= set(tools["make_map"].input_schema["required"])
     assert tools["place_party"].input_schema["required"] == ["map", "area", "reason"]
     assert "Areas that touch are open to each other" in options.system_prompt
     assert "Areas do not overlap" in options.system_prompt

@@ -1,164 +1,204 @@
-"""Tests for the FlexTale generator plugin: exploring an open exit through the engine."""
-import json
-from pathlib import Path
-
+"""Tests for the FlexTale `make` procedure: a whole dungeon map rolled on synthetic tables, through `make_map`."""
 import pytest
-from harness_fixtures import BUILTIN_PLUGINS
 
-from solo_roll import OSE_DATA_DIR
-from solo_roll.harness.campaign import create_campaign
-from solo_roll.harness.engine import open_campaign
+from flextale_fakes import DEFAULT_TABLES, make_engine
+
 from solo_roll.harness.errors import FlextaleDataError, IllegalActionError
-from solo_roll.harness.plugins import builtin_plugins
-from solo_roll.harness.plugins.ose import OsePlugin
-from solo_roll.harness.plugins.flextale import FlextalePlugin, open_exits
-from solo_roll.rng import ScriptedDice
-from solo_roll.harness.mapstate import area, area_bounds, areas, exits, fog, party_area
+from solo_roll.harness.mapgeometry import box, touches
 
-TABLE = "quickstart/map-generator-a"
-FAKE_RESULT = "A fake chamber with a fake fountain"
-
-MAP = {
-    "name": "Fake dungeon",
-    "areas": {"start": {"name": "Start", "shape": [{"rect": [0, 0, 40, 30]}]}},
-    "connections": [],
-    "plugins": {"flextale": {"open_exits": [
-        {"id": "e1", "area": "start", "side": "e", "label": "east door"},
-        {"id": "e2", "area": "start", "side": "s", "label": "south door"},
-    ]}},
-}
+CELL = 60
+"""The side of the square that one FlexTale piece fills, in map units."""
 
 
-def write_fake_table(data_dir: Path) -> None:
-    path = data_dir / "tables" / "quickstart" / "map-generator-a.json"
-    path.parent.mkdir(parents=True)
-    (path.parent / "chamber-encounter-a.json").write_text(
-        json.dumps({"name": "quickstart/chamber-encounter-a", "dice": "d20",
-                    "ranges": [{"min": 1, "max": 20, "result": "No Encounter"}]})
-    )
-    path.write_text(
-        json.dumps(
-            {
-                "name": TABLE,
-                "dice": "d20",
-                "ranges": [
-                    {"min": 1, "max": 10, "result": "A fake corridor"},
-                    {"min": 11, "max": 20, "result": FAKE_RESULT},
-                ],
-            }
-        )
-    )
+def make(engine, **params):
+    facts = params.pop("facts", None)
+    command = {"type": "make_map", "source": "generator", "plugin": "flextale", "procedure": "dungeon",
+               "map": "dungeon", "reason": "The party finds a way down.", "params": params}
+    if facts:
+        command["facts"] = facts
+    events = engine.act(command, actor="referee")
+    return events[0], engine.state()["maps"]["dungeon"]
 
 
-def make_engine(tmp_path: Path, rolls: list[int], data_dir: Path | None = None):
-    data = data_dir or tmp_path / "data"
-    root = create_campaign(
-        tmp_path / "campaign", ["ose", "flextale"], MAP, "start", [{"name": "Brannoc"}]
-    )
-    factories = {**BUILTIN_PLUGINS, "ose": lambda: OsePlugin(OSE_DATA_DIR, wandering=None), "flextale": lambda: FlextalePlugin(data)}
-    return open_campaign(root, ScriptedDice(rolls), factories)
+def between(a_map, a, b):
+    return next(c for c in a_map["connections"] if {c["a"], c["b"]} == {a, b})
 
 
-def explore_ids(engine):
-    return [a["id"] for a in engine.available_actions() if a["command"]["type"] == "explore"]
+def square(a_map, area_id):
+    """The column and row of the square of `CELL` map units that holds the area."""
+    x0, y0, x1, y1 = box(a_map["areas"][area_id]["shape"])
+    return int((x0 + x1) / 2 // CELL), int((y0 + y1) / 2 // CELL)
 
 
-def test_every_open_exit_of_the_current_area_is_an_explore_action(tmp_path):
-    engine = make_engine(tmp_path, [])
-    assert explore_ids(engine) == ["explore:e1", "explore:e2"]
+def test_make_rolls_the_asked_number_of_areas_from_an_entrance_with_doors(tmp_path):
+    engine = make_engine(tmp_path, [1, 1, 3])  # straight hall, straight hall, straight chamber
+
+    made, the_map = make(engine, count=3)
+
+    assert made["entrance"] == "area-1"
+    assert list(the_map["areas"]) == ["area-1", "area-2", "area-3"]
+    assert [a["name"] for a in the_map["areas"].values()] == ["Area 1", "Area 2", "Area 3"]
+    assert the_map["source"] == {"kind": "generator", "plugin": "flextale", "procedure": "dungeon"}
+    assert "door" not in between(the_map, "area-1", "area-2")
+    assert between(the_map, "area-2", "area-3")["door"] == {"state": "closed"}
+    assert {a["fog"] for a in the_map["areas"].values()} == {"hidden"}
 
 
-def test_explore_places_a_connected_area_and_moves_the_party_in(tmp_path):
-    write_fake_table(tmp_path / "data")
-    engine = make_engine(tmp_path, [15, 1])
-    engine.act({"type": "explore", "exit": "e1"})
-    state = engine.state()
-    new_id = party_area(state)
-    assert new_id != "start"
-    new = area(state, new_id)
-    assert fog(state, new_id) == "explored"
-    assert new["description"] == FAKE_RESULT
-    [(connection, far)] = exits(state, "start")
-    assert far == new_id and (connection["a"], connection["b"]) == ("start", new_id)
-    assert connection["label"] == "east door"
-    assert [e["id"] for e in open_exits(state, "start")] == ["e2"]
+def test_the_kind_of_each_area_is_plugin_only_data_of_the_map(tmp_path):
+    engine = make_engine(tmp_path, [1, 3, 11])  # hall, chamber, dead end
+
+    _, the_map = make(engine, count=3)
+
+    assert the_map["plugins"]["flextale"]["kinds"] == {"area-1": "hall", "area-2": "chamber", "area-3": "dead-end"}
+    assert all("kind" not in a for a in the_map["areas"].values())
 
 
-def test_new_area_sits_beside_the_exit_without_overlap(tmp_path):
-    write_fake_table(tmp_path / "data")
-    engine = make_engine(tmp_path, [15, 1, 15, 1])
-    engine.act({"type": "explore", "exit": "e1"})
-    first = party_area(engine.state())
-    state = engine.state()
-    a, s = area_bounds(area(state, first)), area_bounds(area(state, "start"))
-    assert a[0] >= s[0] + s[2]
-    engine.act({"type": "move", "to": "start"})
-    engine.act({"type": "explore", "exit": "e2"})
-    state = engine.state()
-    rects = [area_bounds(r) for r in areas(state).values()]
-    for i, p in enumerate(rects):
-        for q in rects[i + 1 :]:
-            assert p[0] + p[2] <= q[0] or q[0] + q[2] <= p[0] or p[1] + p[3] <= q[1] or q[1] + q[3] <= p[1]
+def test_at_the_count_each_open_way_out_becomes_a_wall(tmp_path):
+    engine = make_engine(tmp_path, [13, 1])  # a 4-way entrance; only one more area fits
+
+    _, the_map = make(engine, count=2)
+
+    assert len(the_map["areas"]) == 2
+    assert [(c["a"], c["b"]) for c in the_map["connections"]] == [("area-1", "area-2")]
 
 
-def test_the_open_exits_are_plugin_only_data_of_the_map(tmp_path):
-    engine = make_engine(tmp_path, [])
+def test_make_grows_breadth_first_from_the_entrance(tmp_path):
+    engine = make_engine(tmp_path, [13, 1, 1, 1, 1])  # a 4-way entrance, then straight halls
 
-    [the_map] = engine.state()["maps"].values()
+    _, the_map = make(engine, count=5)
 
-    assert [e["id"] for e in the_map["plugins"]["flextale"]["open_exits"]] == ["e1", "e2"]
-
-
-def test_an_explore_action_names_the_area_and_side_of_its_exit_for_the_map_marker(tmp_path):
-    engine = make_engine(tmp_path, [])
-
-    action = next(a for a in engine.available_actions() if a["id"] == "explore:e1")
-
-    assert action["marker"] == {"area": "start", "side": "e"}
+    x, y = square(the_map, "area-1")
+    assert square(the_map, "area-2") == (x, y - 1)  # straight on, north
+    assert square(the_map, "area-3") == (x - 1, y)  # left
+    assert square(the_map, "area-4") == (x + 1, y)  # right
+    assert square(the_map, "area-5") == (x, y - 2)  # the first branch grows on only after all three
+    assert between(the_map, "area-2", "area-5")
 
 
-def test_new_area_offers_exits_on_its_other_sides(tmp_path):
-    write_fake_table(tmp_path / "data")
-    engine = make_engine(tmp_path, [15, 1])
-    engine.act({"type": "explore", "exit": "e1"})
-    state = engine.state()
-    here = party_area(state)
-    sides = {e["side"] for e in open_exits(state, here)}
-    assert "w" not in sides and sides
+def test_a_map_whose_branches_all_end_early_is_smaller_than_the_count(tmp_path):
+    engine = make_engine(tmp_path, [1, 11])  # a straight hall, then a dead end
+
+    made, the_map = make(engine)
+
+    assert len(the_map["areas"]) == 2
+    assert made["entrance"] == "area-1"
 
 
-def test_explore_emits_a_mechanics_card_with_dice_outcome_and_source(tmp_path):
-    write_fake_table(tmp_path / "data")
-    engine = make_engine(tmp_path, [15, 1])
-    events = engine.act({"type": "explore", "exit": "e1"})
-    card = next(e for e in events if e["type"] == "mechanics")
-    assert card["procedure"] == "map-generator"
-    assert card["dice"] == "d20"
-    assert card["rolls"] == [15]
-    assert card["total"] == 15
-    assert card["outcome"] == "chamber"
-    assert card["text"].endswith(FAKE_RESULT)
-    assert card["cite"]["rule"] == "flextale.map_generator"
-    assert card["text"]
-    assert [e["type"] for e in events][-2:] == ["area_revealed", "moved"] or "moved" in [
-        e["type"] for e in events
-    ]
+def test_a_way_into_a_space_that_an_area_fills_becomes_a_wall(tmp_path):
+    engine = make_engine(tmp_path, [6, 5, 5, 5])  # right, then three left turns lead back to the entrance
+
+    _, the_map = make(engine)
+
+    assert len(the_map["areas"]) == 4
+    assert len(the_map["connections"]) == 3
 
 
-def test_missing_data_raises_an_error_naming_the_import_command(tmp_path):
-    engine = make_engine(tmp_path, [15, 1])
+def test_connected_areas_touch_inside_the_map_bounds_and_others_do_not(tmp_path):
+    engine = make_engine(tmp_path, [6, 5, 5, 5])
+
+    _, the_map = make(engine)
+
+    shapes = {k: a["shape"] for k, a in the_map["areas"].items()}
+    linked = {frozenset((c["a"], c["b"])) for c in the_map["connections"]}
+    for a in shapes:
+        for b in shapes:
+            if a < b:
+                assert touches(shapes[a], shapes[b], 0.5) == (frozenset((a, b)) in linked), (a, b)
+    width, height = the_map["size"]
+    for shape in shapes.values():
+        x0, y0, x1, y1 = box(shape)
+        assert 0 <= x0 and 0 <= y0 and x1 <= width and y1 <= height
+
+
+def test_a_piece_with_an_obstacle_rolls_the_obstacle_table_for_a_locked_door(tmp_path):
+    engine = make_engine(tmp_path, [1, 15, 16, 6])  # hall; hall with obstacle: a reroll, then a locked door
+
+    _, the_map = make(engine, count=2)
+
+    assert between(the_map, "area-1", "area-2")["door"] == {"state": "locked"}
+
+
+def test_a_trapped_and_locked_door_gets_a_hidden_trap(tmp_path):
+    engine = make_engine(tmp_path, [1, 15, 11])
+
+    _, the_map = make(engine, count=2)
+
+    door = between(the_map, "area-1", "area-2")["door"]
+    assert door["state"] == "locked"
+    assert door["trap"]["state"] == "hidden"
+    assert door["trap"]["resets"] is False
+
+
+def test_an_obstacle_that_is_no_door_leaves_an_open_way(tmp_path):
+    engine = make_engine(tmp_path, [1, 15, 1])  # rubble
+
+    _, the_map = make(engine, count=2)
+
+    assert "door" not in between(the_map, "area-1", "area-2")
+
+
+def test_a_roll_again_result_rolls_the_piece_again(tmp_path):
+    engine = make_engine(tmp_path, [17, 11])
+
+    _, the_map = make(engine)
+
+    assert the_map["plugins"]["flextale"]["kinds"] == {"area-1": "dead-end"}
+
+
+def test_with_down_the_area_farthest_from_the_entrance_holds_a_stairs_down_link_with_no_target(tmp_path):
+    engine = make_engine(tmp_path, [7, 1, 11, 1])  # fork left/right; the left hall goes on, the right is a dead end
+
+    _, the_map = make(engine, count=4, down=True)
+
+    assert the_map["links"] == [{"id": "stairs-down", "area": "area-4", "label": "stairs down", "target": None}]
+
+
+def test_without_down_the_map_has_no_link(tmp_path):
+    engine = make_engine(tmp_path, [1, 1])
+
+    _, the_map = make(engine, count=2)
+
+    assert the_map["links"] == []
+
+
+def test_the_difficulty_context_fact_picks_the_map_table(tmp_path):
+    tables = {**DEFAULT_TABLES, "map-generator-c": [(1, 20, "Dead end chamber")]}
+    engine = make_engine(tmp_path, [1], tables=tables)
+
+    _, the_map = make(engine, facts={"difficulty_context": "C"})
+
+    assert the_map["plugins"]["flextale"]["kinds"] == {"area-1": "dead-end"}
+    assert the_map["facts"] == {"difficulty_context": "C"}
+
+
+def test_make_needs_a_count_of_one_or_more(tmp_path):
+    engine = make_engine(tmp_path, [1])
+
+    with pytest.raises(IllegalActionError, match="count"):
+        make(engine, count=0)
+
+
+def test_missing_tables_raise_an_error_naming_the_import_command(tmp_path):
+    engine = make_engine(tmp_path, [1], drop=("map-generator-a",))
+
     with pytest.raises(FlextaleDataError, match="solo-flextale-import"):
-        engine.act({"type": "explore", "exit": "e1"})
-    assert party_area(engine.state()) == "start"
+        make(engine)
+    assert "dungeon" not in engine.state()["maps"]
 
 
-def test_explore_of_an_exit_elsewhere_is_illegal(tmp_path):
-    write_fake_table(tmp_path / "data")
-    engine = make_engine(tmp_path, [15, 1])
-    with pytest.raises(IllegalActionError):
-        engine.act({"type": "explore", "exit": "nope"})
+def test_the_party_enters_a_made_map_and_its_first_entry_rolls_the_encounter_of_the_area_kind(tmp_path):
+    engine = make_engine(tmp_path, [1, 3, 3, 1])  # hall, chamber; the chamber's door is forced with a 3; no encounter
+    make(engine, count=2)
+    engine.act({"type": "place_party", "map": "dungeon", "area": "area-1", "reason": "They climb down."}, actor="referee")
+
+    events = engine.act({"type": "move", "to": "area-2"})
+
+    [encounter] = [e for e in events if e["type"] == "encounter"]
+    assert (encounter["area"], encounter["source"]) == ("area-2", "new area")
+    assert engine.state()["encounter"]["current"]["table"] == "quickstart/chamber-encounter-a"
 
 
-def test_the_builtin_flextale_factory_makes_the_generator_plugin(tmp_path):
-    plugin = builtin_plugins(tmp_path, OSE_DATA_DIR)["flextale"]()
-    assert plugin.name == "flextale" and plugin.kind == "generator"
+def test_flextale_offers_no_explore_action_of_its_own(tmp_path):
+    engine = make_engine(tmp_path, [])
+
+    assert [a for a in engine.available_actions() if a["command"]["type"] == "explore"] == []

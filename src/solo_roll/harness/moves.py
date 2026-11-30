@@ -5,8 +5,8 @@ from typing import Any
 from .doors import DoorRules, shown_state
 from .errors import CombatMoveError, MoveBlockedError, NoConnectionError
 from .mapstate import (
-    active_map_id, area, area_links, exits, explore_area, fog, has_map, maps, move_party, party_area, place_party,
-    tokens_in,
+    active_map_id, area, explore_area, fog, has_map, known_exits, known_links, maps, move_party, party_area,
+    place_party, tokens_in,
 )
 from .registry import Action, Event, MoveBlock, wake
 
@@ -32,7 +32,7 @@ def step(
     if not has_map(state):
         raise NoConnectionError("the party is on no map")
     here = party_area(state)
-    connection = next((c for c, far in exits(state, here) if far == to), None)
+    connection = next((c for c, far in known_exits(state, here) if far == to), None)
     if connection is None:
         raise NoConnectionError(f"no connection from '{here}' to '{to}'")
     moved = moved_event(state, here, to, connection["id"])
@@ -44,17 +44,19 @@ def step(
     if not passed:
         return events
     move_party(state, to)
-    return [*events, *_arrival(state, to, explore_area(state, to)), moved]
+    return [*events, *_arrival(state, to, *explore_area(state, to)), moved]
 
 
-def _arrival(state: dict[str, Any], to: str, first_entry: bool) -> list[Event]:
-    """`area_revealed` on the first entry to `to` on the active map, and one wake for a first entry or a monster or NPC token there."""
+def _arrival(state: dict[str, Any], to: str, first_entry: bool, scenery: list[Event]) -> list[Event]:
+    """`area_revealed` on the first entry to `to` on the active map, the `area_known` events of `scenery`, and one wake
+    for a first entry or a monster or NPC token there."""
     destination = area(state, to)
     events: list[Event] = []
     reasons = []
     if first_entry:
         events.append({"type": "area_revealed", "area": to, "text": f"New area: {destination['name']}."})
         reasons.append("an area it has not explored")
+    events += scenery
     present = [t.get("label") or t["ref"] for t in tokens_in(state, to)]
     if present:
         reasons.append(f"where it meets {', '.join(present)}")
@@ -79,7 +81,7 @@ def take_link(
     if not has_map(state):
         raise NoConnectionError("the party is on no map")
     here = party_area(state)
-    link = next((k for k in area_links(state, here) if k["id"] == link_id), None)
+    link = next((k for k in known_links(state, here) if k["id"] == link_id), None)
     if link is None:
         raise NoConnectionError(f"no link '{link_id}' in '{here}'")
     target = link.get("target")
@@ -99,8 +101,7 @@ def take_link(
     target_map = maps(state).get(target["map"])
     if target_map is None or target["area"] not in target_map["areas"]:
         raise NoConnectionError(f"link '{link['id']}' leads to {target['map']}/{target['area']}, which does not exist")
-    first_entry = place_party(state, target["map"], target["area"])
-    return [*door_events, *_arrival(state, target["area"], first_entry), moved]
+    return [*door_events, *_arrival(state, target["area"], *place_party(state, target["map"], target["area"])), moved]
 
 
 def link_moved_event(state: dict[str, Any], here: str, link: dict[str, Any]) -> Event:
@@ -160,7 +161,7 @@ def move_actions(state: dict[str, Any], doors: DoorRules = NO_DOOR_RULES) -> lis
         return []
     actions = []
     here = party_area(state)
-    for connection, far in exits(state, here):
+    for connection, far in known_exits(state, here):
         shown = shown_state(connection.get("door"))
         on_door = {"door": connection["id"]} if shown else {}
         if shown != "locked":
@@ -172,7 +173,7 @@ def move_actions(state: dict[str, Any], doors: DoorRules = NO_DOOR_RULES) -> lis
                 label = f"Go to {area(state, far)['name']}"
             actions.append({"id": f"move:{far}", "label": label, **on_door, "command": {"type": "move", "to": far}})
         actions.extend(doors.actions(connection, {"type": "door", "connection": connection["id"]}))
-    for link in area_links(state, here):
+    for link in known_links(state, here):
         shown = shown_state(link.get("door"))
         if shown != "locked":
             verb = "Open" if shown == "closed" else "Take"

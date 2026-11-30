@@ -13,7 +13,6 @@ def _o(outcome_id: str, label: str, tone: str) -> dict[str, str]:
 
 
 OUTCOMES = {
-    "map-generator": [_o("chamber", "Chamber", "mixed"), _o("hall", "Hallway", "mixed"), _o("dead-end", "Dead end", "mixed")],
     "encounter": [
         _o("none", "No encounter", "good"), _o("trap", "Trap", "bad"), _o("obstacle", "Obstacle", "mixed"),
         _o("secret", "Secret", "good"), _o("combat", "Combat", "bad"),

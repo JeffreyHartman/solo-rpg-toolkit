@@ -28,9 +28,13 @@ from .errors import (
     UnknownCommandError,
 )
 from .digest import digest
+from .generators import make_procedure_rows
 from .history import read_history, record_history
+from .mapedits import set_map
 from .mapmake import PLACE_OUTCOMES, make_map, place_party
-from .mapstate import active_map, active_map_id, area, area_links, exits, has_map, party_area, set_party_point
+from .mapstate import (
+    active_map, active_map_id, area, has_map, known_exits, known_links, party_area, set_party_point,
+)
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .doors import DoorRules
 from .moves import move_actions, route_card, step, take_link
@@ -79,6 +83,7 @@ ACTOR_COMMANDS = {
     "make_map": REFEREE,
     "place_party": REFEREE,
     "token": REFEREE,
+    "set_map": REFEREE,
     "drop": PLAYER,
     "answer_proposal": PLAYER,
     "answer_judgment": PLAYER,
@@ -180,11 +185,13 @@ class Engine:
         if kind == "door":
             return self._door(working, command)
         if kind == "make_map":
-            return make_map(working, command)
+            return make_map(working, command, self._registry.make_procedures, self._context)
         if kind == "place_party":
             return place_party(working, command)
         if kind == "token":
             return token(working, command)
+        if kind == "set_map":
+            return set_map(working, command, self._registry.stockers)
         if kind == "set_field" and combat_frame.find_row(working.get("combat") or {"rows": []}, str(command.get("who") or "")):
             raise DerivedFieldError("a foe in the fight is changed only by the Referee, with edit")
         if kind in ("edit", "set_field"):
@@ -270,11 +277,11 @@ class Engine:
             raise NoConnectionError("the party is on no map")
         here = party_area(working)
         if "link" in command:
-            carrier = next((k for k in area_links(working, here) if k["id"] == command.get("link")), None)
+            carrier = next((k for k in known_links(working, here) if k["id"] == command.get("link")), None)
             if carrier is None:
                 raise NoConnectionError(f"no link '{command.get('link')}' out of '{here}'")
         else:
-            carrier = next((c for c, _ in exits(working, here) if c["id"] == command.get("connection")), None)
+            carrier = next((c for c, _ in known_exits(working, here) if c["id"] == command.get("connection")), None)
             if carrier is None:
                 raise NoConnectionError(f"no connection '{command.get('connection')}' out of '{here}'")
         return self._doors.act(working, carrier, command.get("action"), active_map_id(working))
@@ -489,6 +496,10 @@ class Engine:
             {"key": f.key, "default": copy.deepcopy(f.default), "plugin": f.plugin, "description": f.description}
             for f in self._registry.map_facts.values()
         ]
+
+    def make_procedures(self) -> list[dict[str, Any]]:
+        """Each `make` procedure of the generators, for `make_map` with source `generator` (`generators.make_procedure_rows`)."""
+        return make_procedure_rows(self._registry.make_procedures)
 
     def field_specs(self) -> dict[str, list[dict[str, Any]]]:
         """The field specs of the campaign's plugins as JSON, under `member`, `party`, `campaign` and `combat`.

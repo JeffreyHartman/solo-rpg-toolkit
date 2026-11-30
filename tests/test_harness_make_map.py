@@ -250,8 +250,9 @@ def test_place_party_moves_the_party_with_no_link_and_shows_a_card_with_the_reas
     assert state["maps"]["grotto"]["areas"]["mouth"]["fog"] == "explored"
     assert [t["area"] for t in state["maps"]["grotto"]["tokens"] if t["kind"] == "party"] == ["mouth"]
     assert [t for t in state["maps"]["level-1"]["tokens"] if t["kind"] == "party"] == []
-    [card] = events
+    card, *scenery = events
     assert card["type"] == "mechanics"
+    assert {e["type"] for e in scenery} <= {"area_known"}
     assert card["reason"] == "The party climbs down the well."
     assert "Root-choked mouth" in card["text"]
     assert not card.get("hidden")
@@ -369,3 +370,27 @@ def test_make_map_refuses_a_door_with_no_known_state_and_names_the_connection(en
 
     assert "connection 'c1'" in message
     assert "door" in message
+
+
+def test_make_map_keeps_a_secret_door_with_a_trap(engine):
+    door = {"state": "closed", "secret": "hidden", "trap": {"state": "hidden", "text": "Darts.", "resets": True}}
+    connections = [{**GROTTO["connections"][0], "door": door}, GROTTO["connections"][1]]
+
+    engine.act(grotto(connections=connections))
+
+    assert engine.state()["maps"]["grotto"]["connections"][0]["door"] == door
+
+
+@pytest.mark.parametrize(("door", "names"), [
+    ({"state": "closed", "secret": "lost"}, "secret"),
+    ({"state": "closed", "trap": {"state": "armed", "text": "Darts."}}, "trap"),
+    ({"state": "closed", "trap": {"state": "hidden"}}, "trap"),
+    ({"state": "closed", "trap": "darts"}, "trap"),
+])
+def test_make_map_refuses_a_door_with_a_bad_secret_or_trap_and_names_the_connection(engine, door, names):
+    connections = [{**GROTTO["connections"][0], "door": door}, GROTTO["connections"][1]]
+
+    message = refusal(engine, grotto(connections=connections))
+
+    assert "connection 'c1'" in message
+    assert names in message

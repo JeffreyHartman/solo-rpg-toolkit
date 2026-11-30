@@ -131,9 +131,15 @@ _REASON = {"type": "string", "description": "Why, in one line. The raw log keeps
 MAKE_MAP_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "source": {"type": "string", "enum": ["referee"], "description": "Who supplies the map. Only referee for now."},
+        "source": {
+            "type": "string", "enum": ["referee", "generator"],
+            "description": "referee: you give the areas and connections. generator: a make procedure of a plugin rolls the whole map.",
+        },
         "map": {"type": "string", "description": "A new map id, unique in the campaign."},
-        "name": {"type": "string"},
+        "name": {"type": "string", "description": "The map name. With source generator it replaces the name the generator gives."},
+        "plugin": {"type": "string", "description": "Source generator: the plugin. The state tool lists the make procedures."},
+        "procedure": {"type": "string", "description": "Source generator: the make procedure of the plugin."},
+        "params": {"type": "object", "description": "Source generator: the parameters of the make procedure."},
         "reason": _REASON,
         "size": {"type": "array", "items": {"type": "number"}, "description": "[width, height]: the map bounds in map units."},
         "grid": {
@@ -164,7 +170,7 @@ MAKE_MAP_SCHEMA: dict[str, Any] = {
         },
         "connections": {
             "type": "array",
-            "description": "Ways between two areas of this map: {id, a, b, label?, door?}. A door is {state}: open, closed or locked; no door is an open gap.",
+            "description": "Ways between two areas of this map: {id, a, b, label?, door?}. A door is {state, secret?, trap?}: state is open, closed or locked; secret is hidden or found, and the player does not see a hidden one; trap is {state: hidden, found or spent, text, resets?}. No door is an open gap.",
             "items": {"type": "object"},
         },
         "links": {
@@ -177,8 +183,9 @@ MAKE_MAP_SCHEMA: dict[str, Any] = {
             "items": {"type": "object"},
         },
     },
-    "required": ["source", "map", "name", "reason", "size", "areas", "connections"],
+    "required": ["source", "map", "reason"],
 }
+"""Source referee also needs name, size, areas and connections; the engine names what is missing."""
 PLACE_PARTY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -195,7 +202,11 @@ def _make_map(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
     map_id = events[0]["map"]
     areas = engine.state()["maps"][map_id]["areas"]
     laid_out = {area_id: areas[area_id]["shape"] for area_id in events[0]["laid_out"]}
-    return ToolOutcome(output={"map": map_id, "laid_out": laid_out}, events=events)
+    output: dict[str, Any] = {"map": map_id, "laid_out": laid_out}
+    if events[0]["entrance"] is not None:
+        output["entrance"] = events[0]["entrance"]
+        output["links"] = engine.state()["maps"][map_id]["links"]
+    return ToolOutcome(output=output, events=events)
 
 
 def _place_party(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
@@ -235,6 +246,62 @@ def _token(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
 def _token_label(engine: Engine, args: dict[str, Any]) -> str:
     verb = {"place": "Placing", "move": "Moving", "remove": "Removing"}.get(str(args.get("change")), "Changing")
     return f"{verb} a token"
+
+
+SET_MAP_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "change": {
+            "type": "string",
+            "enum": ["fog", "fact", "record", "add_area", "add_link", "link_target", "remove_link", "door", "stocker"],
+        },
+        "reason": {"type": "string", "description": "Why, in one line. The player sees it when the change shows a card."},
+        "map": {"type": "string", "description": "The map to change. Default: the active map."},
+        "area": {
+            "description": (
+                "fog: the area id; leave it out to set the fog of the map. add_area: the new area "
+                "{id, name, fog?, shape?, terrain?, features?, description?}, as in make_map."
+            ),
+        },
+        "fog": {
+            "type": "string", "enum": ["hidden", "known", "explored"],
+            "description": "fog only. A map is hidden or known. An explored area cannot become hidden.",
+        },
+        "key": {"type": "string", "description": "fact only: the map fact key. The state tool lists the facts plugins read."},
+        "value": {"description": "fact only: the new value."},
+        "record": {"type": ["string", "null"], "description": "record only: the name of the vault record of the map, or null."},
+        "connections": {
+            "type": "array", "items": {"type": "object"},
+            "description": "add_area only: connections {id, a, b, label?, door?} that join the new area to areas of the map.",
+        },
+        "link": {
+            "description": (
+                "add_link: the new link {id, area, label, target?: {map, area}, at?, door?}. "
+                "link_target, remove_link and door: the link id."
+            ),
+        },
+        "target": {
+            "type": ["object", "null"],
+            "description": "link_target only: {map, area}, or null for a link that leads to no map yet.",
+        },
+        "connection": {"type": "string", "description": "door only: the connection id. Give connection or link."},
+        "door": {
+            "type": ["object", "null"],
+            "description": (
+                "door only: the fields to set, {state?, secret?, trap?, lock_known?}, each null to clear it, "
+                "or null for no door. A door needs a state."
+            ),
+        },
+        "stocker": {"type": ["string", "null"], "description": "stocker only: a registered stocker plugin, or null for none."},
+    },
+    "required": ["change", "reason"],
+}
+
+
+def _set_map(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
+    command = {"type": "set_map", **{key: args[key] for key in SET_MAP_SCHEMA["properties"] if key in args}}
+    events = engine.act(command, actor=REFEREE)
+    return ToolOutcome(output={"events": events, "shown": not events[0].get("hidden")}, events=events)
 
 
 EDIT_INPUT = {"who": str, "change": str, "value": str, "reason": str}
@@ -283,8 +350,9 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
     EngineTool(
         name="state",
         description=(
-            "Return the engine state snapshot, the available actions, the procedures you can propose, and the map "
-            "facts that the plugins read, with the default of each on a map that does not set it."
+            "Return the engine state snapshot, the available actions, the procedures you can propose, the map "
+            "facts that the plugins read, with the default of each on a map that does not set it, and the make "
+            "procedures of the generators, with their parameters, for make_map with source generator."
         ),
         input_schema={},
         label=lambda engine, args: "Checking the state",
@@ -295,6 +363,7 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
                 "procedures": engine.procedures(),
                 "judgment_categories": engine.settings()["judgment"],
                 "map_facts": engine.map_facts(),
+                "make_procedures": engine.make_procedures(),
             }
         ),
     ),
@@ -335,10 +404,12 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
     EngineTool(
         name="make_map",
         description=(
-            "Make a new map by hand: a dungeon, a cave, a town, a ship, a wilderness. The map starts hidden and the "
-            "active map does not change; use place_party to put the party on it. The engine checks only ids, "
-            "connections and bounds, and lays out each area with no shape next to its connections. The result "
-            "gives the shapes it laid out. The player sees no card."
+            "Make a new map: by hand (source referee) for a dungeon, a cave, a town, a ship, a wilderness, or with "
+            "a make procedure of a generator plugin (source generator), which rolls a whole map. The map starts "
+            "hidden and the active map does not change; use place_party to put the party on it. The engine checks "
+            "only ids, connections and bounds, and lays out each area with no shape next to its connections. The "
+            "result gives the shapes it laid out, and for a generator map its entrance area and its links. The "
+            "player sees no card."
         ),
         input_schema=MAKE_MAP_SCHEMA,
         label=lambda engine, args: f"Making the map {args.get('name') or args.get('map') or ''}".strip(),
@@ -365,6 +436,18 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
         input_schema=TOKEN_SCHEMA,
         label=_token_label,
         run=_token,
+    ),
+    EngineTool(
+        name="set_map",
+        description=(
+            "Change one map or one of its areas as the world changes: fog, a map fact, the vault record of the map, "
+            "a new area, a new link, the target of a link, a removed link, a door, or the stocker. The engine checks "
+            "the structure as make_map does, and refuses hidden fog for an explored area. The player sees a card "
+            "only for fog that becomes known and for a door change in the party's area; the raw log keeps the rest."
+        ),
+        input_schema=SET_MAP_SCHEMA,
+        label=lambda engine, args: "Changing the map",
+        run=_set_map,
     ),
     EngineTool(
         name="create_character",

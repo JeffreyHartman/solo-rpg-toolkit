@@ -84,9 +84,9 @@ def test_move_party_moves_the_token_to_the_centre_of_the_area_and_changes_no_fog
 def test_explore_area_sets_an_area_explored_once():
     state = _state()
 
-    assert mapstate.explore_area(state, "hall") is True
+    assert mapstate.explore_area(state, "hall") == (True, [])
     assert mapstate.fog(state, "hall") == "explored"
-    assert mapstate.explore_area(state, "hall") is False
+    assert mapstate.explore_area(state, "hall") == (False, [])
 
 
 def test_place_party_on_a_second_map_takes_the_token_off_the_first():
@@ -118,11 +118,11 @@ def test_an_added_area_and_connection_become_a_way_out():
 def test_plugin_data_is_kept_per_plugin_on_the_active_map():
     state = _state()
 
-    mapstate.plugin_data(state, "flextale")["open_exits"] = [{"id": "g-s"}]
+    mapstate.plugin_data(state, "flextale")["kinds"] = {"g": "hall"}
 
-    assert mapstate.plugin_data(state, "flextale") == {"open_exits": [{"id": "g-s"}]}
+    assert mapstate.plugin_data(state, "flextale") == {"kinds": {"g": "hall"}}
     assert mapstate.plugin_data(state, "other") == {}
-    assert mapstate.active_map(state)["plugins"]["flextale"] == {"open_exits": [{"id": "g-s"}]}
+    assert mapstate.active_map(state)["plugins"]["flextale"] == {"kinds": {"g": "hall"}}
 
 
 def test_area_bounds_covers_every_rectangle_and_polygon_of_the_shape():

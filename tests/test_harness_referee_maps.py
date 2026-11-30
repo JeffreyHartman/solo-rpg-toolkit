@@ -103,3 +103,26 @@ def test_the_referee_cannot_use_either_map_tool_with_no_reason(tmp_path):
     assert not made["ok"] and "reason" in made["error"]
     assert not placed["ok"] and "reason" in placed["error"]
     assert engine.state()["maps"]["level-1"]["tokens"][0]["area"] == "gate"
+
+
+def test_a_scripted_referee_rolls_a_flextale_level_and_places_the_party_at_its_entrance(tmp_path):
+    from flextale_fakes import make_engine
+
+    engine = make_engine(tmp_path, [1, 1, 3])  # straight hall, straight hall, straight chamber
+    campaign = tmp_path / "campaign"
+    dungeon = {"source": "generator", "plugin": "flextale", "procedure": "dungeon", "map": "dungeon",
+               "params": {"count": 3, "down": True}, "facts": {"dungeon_level": 1}, "reason": "The way down."}
+
+    listed, made = run_turn(engine, campaign, Call("mcp__engine__state", {}), Call(MAKE_MAP, dungeon))
+    entrance = made["output"]["entrance"]
+    _, placed = run_turn(engine, campaign, Call("mcp__engine__state", {}),
+                         Call(PLACE_PARTY, {"map": "dungeon", "area": entrance, "reason": "They climb down."}))
+
+    [maker] = listed["output"]["make_procedures"]
+    assert (maker["plugin"], maker["procedure"]) == ("flextale", "dungeon")
+    assert made["ok"], made.get("error")
+    assert entrance == "area-1"
+    assert made["output"]["links"] == [{"id": "stairs-down", "area": "area-3", "label": "stairs down", "target": None}]
+    assert placed["ok"], placed.get("error")
+    state = engine.state()
+    assert (state["active_map"], state["maps"]["dungeon"]["source"]["kind"]) == ("dungeon", "generator")

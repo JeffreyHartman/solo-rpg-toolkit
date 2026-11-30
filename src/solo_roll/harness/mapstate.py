@@ -9,6 +9,8 @@ the map that the party is on. Positions are in map units. A map is:
       "fog": "hidden" | "known",
       "record"?: str, the wiki link target of the map's vault record,
       "facts": {key: value},
+      "record": the name of the vault record of the map | None,
+      "stocker": the plugin that stocks the map during play | None,
       "plugins": {plugin name: plugin-only data},
       "grid": {"type": "square" | "none", "size": units per grid space, "distance": float, "units": str, "snap": bool},
       "background": {"kind": "none"},
@@ -33,15 +35,16 @@ unique inside its map. A link with `target` None leads to no map yet. `doors.py`
 import copy
 from typing import Any
 
-from .doors import player_door
+from .doors import find, player_door, secret_unfound
 from .mapgeometry import gap, in_shape, touches, toward
+from .registry import Event
 
 __all__ = [
     "DEFAULT_GRID", "PARTY_TOKEN", "TOKEN_KINDS",
     "active_map", "active_map_id", "add_area", "add_map", "add_token", "area", "area_bounds", "area_links", "areas",
-    "connect", "exits", "explore_area", "find_token", "fog", "has_map", "maps", "move_party", "move_token",
-    "party_area", "party_token", "place_party", "player_maps", "plugin_data", "reached_areas", "remove_token",
-    "set_party_point", "tokens_in", "visible_area",
+    "connect", "exits", "explore_area", "find_token", "fog", "has_map", "known_exits", "known_links", "maps",
+    "move_party", "move_token", "party_area", "party_token", "place_party", "player_maps", "plugin_data",
+    "reached_areas", "remove_token", "search_doors", "set_fog", "set_party_point", "tokens_in", "visible_area",
 ]
 
 DEFAULT_GRID = {"type": "square", "size": 10, "distance": 10, "units": "ft", "snap": True}
@@ -62,6 +65,8 @@ def add_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> Non
         "fog": data.get("fog", "hidden"),
         **({"record": data["record"]} if "record" in data else {}),
         "facts": data.get("facts", {}),
+        "record": data.get("record"),
+        "stocker": data.get("stocker"),
         "plugins": data.get("plugins", {}),
         "grid": {**DEFAULT_GRID, **data.get("grid", {})},
         "background": data.get("background", {"kind": "none"}),
@@ -76,10 +81,10 @@ def add_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> Non
     state.setdefault("active_map", None)
 
 
-def place_party(state: dict[str, Any], map_id: str, area_id: str) -> bool:
+def place_party(state: dict[str, Any], map_id: str, area_id: str) -> tuple[bool, list[Event]]:
     """Make `map_id` the active map and known, and put the party token in `area_id`, which becomes explored.
 
-    The party token leaves the map it was on. Return True when `area_id` was not explored before.
+    The party token leaves the map it was on. Return what `explore_area` returns.
     """
     for other in state["maps"].values():
         other["tokens"] = [t for t in other["tokens"] if t["id"] != PARTY_TOKEN]
@@ -123,17 +128,27 @@ def fog(state: dict[str, Any], area_id: str) -> str:
     return areas(state)[area_id]["fog"]
 
 
-def explore_area(state: dict[str, Any], area_id: str) -> bool:
-    """Set `area_id` explored. Return True when it was not explored before.
+def explore_area(state: dict[str, Any], area_id: str) -> tuple[bool, list[Event]]:
+    """Set `area_id` of the active map explored. Return whether it was not explored before, and the `area_known` events
+    of the scenery it makes known (`set_fog`)."""
+    first = fog(state, area_id) != "explored"
+    return first, set_fog(state, active_map_id(state), area_id, "explored")
 
-    Each hidden area with no connection that touches `area_id` becomes known (ADR 0006).
+
+def set_fog(state: dict[str, Any], map_id: str, area_id: str, value: str) -> list[Event]:
+    """Set the fog of `area_id` on map `map_id`, and return one `area_known` event for each area it makes known.
+
+    An area that becomes explored makes known each hidden area with no connection that touches it (ADR 0006).
+    The event of an area on a hidden map is hidden, so the player gets no card.
     """
-    target = areas(state)[area_id]
-    if target["fog"] == "explored":
-        return False
-    target["fog"] = "explored"
-    _reveal_scenery(active_map(state), area_id, reached_areas(state, active_map_id(state)))
-    return True
+    a_map = state["maps"][map_id]
+    before = a_map["areas"][area_id]["fog"]
+    a_map["areas"][area_id]["fog"] = value
+    if value != "explored" or before == "explored":
+        return []
+    revealed = _reveal_scenery(a_map, area_id, reached_areas(state, map_id))
+    return [{"type": "area_known", "map": map_id, "area": k, "text": f"You can now see {a_map['areas'][k]['name']}.",
+             **({"hidden": True} if a_map["fog"] == "hidden" else {})} for k in revealed]
 
 
 def reached_areas(state: dict[str, Any], map_id: str) -> set[str]:
@@ -152,16 +167,19 @@ def reached_areas(state: dict[str, Any], map_id: str) -> set[str]:
     return reached
 
 
-def _reveal_scenery(a_map: dict[str, Any], area_id: str, connected: set[str]) -> None:
+def _reveal_scenery(a_map: dict[str, Any], area_id: str, connected: set[str]) -> list[str]:
     shape = a_map["areas"][area_id].get("shape")
+    revealed: list[str] = []
     if not shape:
-        return
+        return revealed
     tolerance = a_map["grid"]["size"] / 4
     for other_id, other in a_map["areas"].items():
         if other_id in connected or other["fog"] != "hidden" or not other.get("shape"):
             continue
         if touches(shape, other["shape"], tolerance):
             other["fog"] = "known"
+            revealed.append(other_id)
+    return revealed
 
 
 def party_token(state: dict[str, Any]) -> dict[str, Any]:
@@ -283,6 +301,29 @@ def area_links(state: dict[str, Any], area_id: str) -> list[dict[str, Any]]:
     return [link for link in active_map(state).get("links", []) if link["area"] == area_id]
 
 
+def known_exits(state: dict[str, Any], area_id: str) -> list[tuple[dict[str, Any], str]]:
+    """`exits` without the connections whose secret door is not found. The party steps only through these."""
+    return [(c, far) for c, far in exits(state, area_id) if not secret_unfound(c.get("door"))]
+
+
+def known_links(state: dict[str, Any], area_id: str) -> list[dict[str, Any]]:
+    """`area_links` without the links whose secret door is not found. The party takes only these."""
+    return [link for link in area_links(state, area_id) if not secret_unfound(link.get("door"))]
+
+
+def search_doors(state: dict[str, Any]) -> list[Event]:
+    """Find each hidden secret door and hidden trap on the connections and links out of the party area, for a
+    ruleset search.
+
+    It returns one event for each find, and none with no active map.
+    """
+    if not has_map(state):
+        return []
+    here = party_area(state)
+    carriers = [c for c, _ in exits(state, here)] + area_links(state, here)
+    return [e for carrier in carriers for e in find(carrier, active_map_id(state))]
+
+
 def add_area(state: dict[str, Any], area_id: str, new_area: dict[str, Any]) -> None:
     """Add `new_area` to the active map. With no `fog` it is hidden."""
     areas(state)[area_id] = {**new_area, "fog": new_area.get("fog", "hidden")}
@@ -313,13 +354,14 @@ def _player_link(link: dict[str, Any], every: dict[str, dict[str, Any]]) -> dict
 def player_maps(state: dict[str, Any]) -> None:
     """Remove from `state` what the player may not see of the maps (ADR 0006).
 
-    It drops hidden maps, hidden areas, plugin-only data, and each monster and NPC token outside the
-    visible area. It keeps a connection when one of its areas is explored, even when its other area
-    is hidden, and shows its door as `doors.player_door`. Each kept connection between two areas with
-    shapes gets a `gap` (see `mapgeometry.gap`); its end at a hidden area stops one grid space from the
-    shown end, so the browser learns nothing of the hidden shape. It keeps a link in an area that is not
-    hidden, with its target only when the target map is not hidden, and the target area only when it is
-    not hidden. It changes `state` in place, so pass a copy.
+    It drops hidden maps, hidden areas, plugin-only data, each monster and NPC token outside the
+    visible area, and each connection whose secret door is not found. It keeps any other connection
+    when one of its areas is explored, even when its other area is hidden, and shows its door as
+    `doors.player_door`. Each kept connection between two areas with shapes gets a `gap` (see
+    `mapgeometry.gap`); its end at a hidden area stops one grid space from the shown end, so the browser
+    learns nothing of the hidden shape. It keeps a link in an area that is not hidden, unless its secret
+    door is not found, with its target only when the target map is not hidden, and the target area only
+    when it is not hidden. It changes `state` in place, so pass a copy.
     """
     every = state.get("maps", {})
     shown = {}
@@ -331,10 +373,14 @@ def player_maps(state: dict[str, Any]) -> None:
         explored = {k for k, a in a_map["areas"].items() if a["fog"] == "explored"}
         a_map.pop("plugins", None)
         a_map["connections"] = [
-            _with_gap(c, a_map) for c in a_map["connections"] if c["a"] in explored or c["b"] in explored
+            _with_gap(c, a_map) for c in a_map["connections"]
+            if (c["a"] in explored or c["b"] in explored) and not secret_unfound(c.get("door"))
         ]
         a_map["areas"] = {k: a for k, a in a_map["areas"].items() if a["fog"] != "hidden"}
-        a_map["links"] = [_player_link(link, every) for link in a_map.get("links", []) if link["area"] in a_map["areas"]]
+        a_map["links"] = [
+            _player_link(link, every) for link in a_map.get("links", [])
+            if link["area"] in a_map["areas"] and not secret_unfound(link.get("door"))
+        ]
         shown[map_id] = a_map
     if "maps" in state:
         state["maps"] = shown
