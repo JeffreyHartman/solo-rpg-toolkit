@@ -183,7 +183,7 @@ def test_a_referee_that_fails_ends_the_turn_with_an_error(tmp_path):
     engine = open_engine(campaign)
 
     class BrokenReferee:
-        async def turn(self, player_input):
+        async def turn(self, player_input, digest=None):
             yield {"type": "text", "text": "Hm"}
             raise RuntimeError("the CLI went away")
 
