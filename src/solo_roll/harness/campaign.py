@@ -4,6 +4,7 @@ Layout under the campaign folder:
   campaign.json          plugin list
   settings.json          campaign settings, changed by the player during play
   engine/state.json      engine state, written only by the engine
+  engine/chat.jsonl      the chat history of every session, written only by the engine
   vault/                 the Obsidian vault, laid out by `vault.create_vault`
   vault/State.md         read-only state note, rewritten after every command
   vault/Sessions/Raw/    one raw log per session
@@ -36,6 +37,10 @@ class CampaignPaths:
     @property
     def state(self) -> Path:
         return self.root / "engine" / "state.json"
+
+    @property
+    def chat_history(self) -> Path:
+        return self.root / "engine" / "chat.jsonl"
 
     @property
     def vault(self) -> Path:

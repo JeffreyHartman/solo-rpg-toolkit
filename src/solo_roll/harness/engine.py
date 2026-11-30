@@ -12,6 +12,7 @@ from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, write_json
 from .edits import LIGHT_REQUESTED, edit
 from .errors import IllegalActionError, PluginError, SettingError, UnknownCommandError
+from .history import record_history
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
@@ -64,6 +65,8 @@ class Engine:
         self._state = working
         write_json(self._paths.state, self._state)
         append_raw_log(self._paths, self._state["session"], events)
+        if events:
+            record_history(self._paths, self._state["session"], [{"type": "events", "events": events}])
         write_state_note(self._paths, self._state)
         write_character_notes(self._paths, self._state)
         return events
@@ -355,19 +358,25 @@ class Engine:
             return []
         events: list[Event] = [{"type": "session_ended", "session": session, "text": f"Session {session} ends."}]
         append_raw_log(self._paths, session, events)
+        record_history(self._paths, session, [{"type": "events", "events": events}])
         self._state["session"] = session + 1
         write_json(self._paths.state, self._state)
         write_state_note(self._paths, self._state)
         return events
 
     def log_chat(self, speaker: str, text: str) -> None:
-        """Add a chat message, the player's text or the Referee's narration, to the current session's raw log."""
+        """Add a chat message, the player's text or the Referee's narration, to the current session's raw log and to the chat history."""
         append_raw_text(self._paths, self._state["session"], speaker, text)
+        if text.strip():
+            entry = {"type": "player" if speaker == "Player" else "narration", "text": text.strip()}
+            record_history(self._paths, self._state["session"], [entry])
 
     def log_note(self, text: str) -> Event:
         """Log an out-of-character Referee note to the raw log and return its `ooc_note` event."""
         append_raw_text(self._paths, self._state["session"], "Referee (out of character)", text)
-        return {"type": "ooc_note", "text": text}
+        event: Event = {"type": "ooc_note", "text": text}
+        record_history(self._paths, self._state["session"], [{"type": "events", "events": [event]}])
+        return event
 
     def referee_guides(self) -> list[str]:
         return list(self._registry.referee_guides)
