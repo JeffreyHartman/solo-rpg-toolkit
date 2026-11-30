@@ -23,6 +23,7 @@ from .errors import (
     UnknownCommandError,
 )
 from .digest import digest
+from .generators import make_procedure_rows
 from .history import read_history, record_history
 from .mapmake import PLACE_OUTCOMES, make_map, place_party
 from .mapstate import active_map, active_map_id, area, area_links, exits, has_map, party_area
@@ -153,7 +154,7 @@ class Engine:
         if kind == "door":
             return self._door(working, command)
         if kind == "make_map":
-            return make_map(working, command)
+            return make_map(working, command, self._registry.make_procedures, self._context)
         if kind == "place_party":
             return place_party(working, command)
         if kind == "token":
@@ -399,6 +400,10 @@ class Engine:
             {"key": f.key, "default": copy.deepcopy(f.default), "plugin": f.plugin, "description": f.description}
             for f in self._registry.map_facts.values()
         ]
+
+    def make_procedures(self) -> list[dict[str, Any]]:
+        """Each `make` procedure of the generators, for `make_map` with source `generator` (`generators.make_procedure_rows`)."""
+        return make_procedure_rows(self._registry.make_procedures)
 
     def field_specs(self) -> dict[str, list[dict[str, Any]]]:
         """The field specs of the campaign's plugins as JSON, under `member`, `party` and `campaign`."""

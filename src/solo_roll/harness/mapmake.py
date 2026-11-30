@@ -6,16 +6,19 @@ A `make_map` command with source `referee` is:
      "facts"?, "grid"?, "ground"?, "areas": [area], "connections": [{"id", "a", "b", "label"?}],
      "links"?: [{"id", "area", "label", "target"?: {"map", "area"}, "at"?: [x, y]}]}
 
-where an area is `{"id", "name", "fog"?, "shape"?, "terrain"?, "features"?, "description"?}`. The engine
-checks only the structure (ADR 0006) and lays out each area that has no shape.
+where an area is `{"id", "name", "fog"?, "shape"?, "terrain"?, "features"?, "description"?}`. Source `generator`
+runs a registered `make` procedure; `generators.py` describes its command. The engine checks only the
+structure (ADR 0006) and lays out each area that has no shape.
 """
+from collections.abc import Mapping
 from typing import Any
 
 from . import mapstate
 from .doors import door_problems
 from .errors import IllegalActionError
+from .generators import generator_map
 from .mapgeometry import LayoutError, box, lay_out
-from .registry import Event
+from .registry import CommandContext, Event, MakeProcedure
 
 __all__ = [
     "AREA_KEYS", "FOGS", "GRID_TYPES", "PLACE_OUTCOMES", "check_map", "make_map", "place_party", "referee_map", "store_map",
@@ -28,24 +31,39 @@ PLACE_OUTCOMES = [{"id": "placed", "label": "Party placed", "tone": "mixed"}]
 """The one outcome of a `place_party` card, which the engine registers."""
 
 
-def make_map(state: dict[str, Any], command: dict[str, Any]) -> list[Event]:
+def make_map(
+    state: dict[str, Any],
+    command: dict[str, Any],
+    makers: Mapping[tuple[str, str], MakeProcedure] | None = None,
+    ctx: CommandContext | None = None,
+) -> list[Event]:
+    """Store the map of a `make_map` command, from source `referee` or from a `make` procedure in `makers`.
+
+    The `map_made` event names the entrance area of a generator map, and None for a map made by hand.
+    """
     reason = _reason(command, "make_map")
     source = command.get("source")
-    if source != "referee":
-        raise IllegalActionError(f"make_map cannot make a map from source {source!r} yet; use source 'referee'")
     map_id = str(command.get("map") or "")
-    map_data, problems = referee_map(command)
+    entrance = None
+    if source == "referee":
+        map_data, problems = referee_map(command)
+    elif source == "generator" and ctx is not None:
+        map_data, entrance, problems = generator_map(command, makers or {}, ctx)
+    else:
+        raise IllegalActionError(f"make_map cannot make a map from source {source!r}; use source 'referee' or 'generator'")
     laid_out = store_map(state, map_id, map_data, problems)
     name = map_data["name"]
+    by = f" with {command['plugin']}/{command['procedure']}" if source == "generator" else ""
     return [{
         "type": "map_made",
         "map": map_id,
         "name": name,
         "source": source,
+        "entrance": entrance,
         "laid_out": laid_out,
         "reason": reason,
         "hidden": True,
-        "text": f"The Referee made the hidden map {name} ({map_id}). Reason: {reason}",
+        "text": f"The Referee made the hidden map {name} ({map_id}){by}. Reason: {reason}",
     }]
 
 
