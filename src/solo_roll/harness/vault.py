@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .fields import FieldSpec, row_text
+from .light import LIGHT, status
 from .mapstate import area, party_area
 from .playerview import visible_outcomes
 from .registry import Event
@@ -83,20 +84,19 @@ def write_state_note(paths: "CampaignPaths", state: dict[str, Any]) -> None:
         "# State\n\n"
         "> Written by the engine after every action. Edits here are overwritten.\n\n"
         f"Session: {state['session']}\n"
-        f"Position: {area_name}\n\n"
+        f"Position: {area_name}\n"
+        f"Light: {status(state.get(LIGHT, []))}\n\n"
         f"## Party\n\n{members}\n"
+        f"{_gear_section(state['party'])}"
         f"{dungeon}"
-        f"{_inventory_section(state['inventory']) if 'inventory' in state else ''}"
         f"{_encounter_section(state['encounter']) if 'encounter' in state else ''}"
     )
 
 
-def _inventory_section(inventory: dict[str, Any]) -> str:
-    lines = [f"Coins: {inventory['gp']} gp"]
-    for label, key in (("Gems", "gems"), ("Items", "items")):
-        counts = inventory[key]
-        lines.append(f"{label}: " + (", ".join(f"{name} x{n}" for name, n in counts.items()) or "none"))
-    return "\n## Inventory\n\n" + "\n".join(lines) + "\n"
+def _gear_section(party: dict[str, Any]) -> str:
+    coins = ", ".join(f"{amount} {coin}" for coin, amount in party.get("coins", {}).items())
+    rows = "".join(f"- {row['name']} x{row['quantity']}\n" for row in party.get("gear", [])) or "No items.\n"
+    return f"\n## Party gear\n\nCoins: {coins or 'none'}\n{rows}"
 
 
 def _encounter_section(encounter: dict[str, Any]) -> str:
@@ -113,13 +113,9 @@ def _encounter_section(encounter: dict[str, Any]) -> str:
 
 
 def _dungeon_section(dungeon: dict[str, Any]) -> str:
-    light = ", ".join(
-        f"{s['kind']} ({s['bearer']}), {s['turns_left']} turns left" for s in dungeon["light"]
-    )
     return (
         "\n## Dungeon\n\n"
         f"Turn: {dungeon['turn']}\n"
-        f"Light: {light or 'none (darkness)'}\n"
         f"Turns since rest: {dungeon['turns_since_rest']}\n"
     )
 

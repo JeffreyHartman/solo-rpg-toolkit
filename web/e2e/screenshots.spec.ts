@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { enterTable, sendMessage, test } from './fixtures.ts'
 import { FAKE_RULES } from './harness.ts'
+import { twoGroupFight } from './data/fights.ts'
 
 const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
@@ -51,6 +52,21 @@ test('session start', async ({ page, launch }) => {
   socket.send(JSON.stringify({ type: 'referee', event: { type: 'done' } }))
   await page.getByText('Last time, Brannoc').waitFor()
   await page.screenshot({ path: `${shots}/session.png` })
+})
+
+test('link', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      const keep = state.maps['level-1']
+      for (const id of ['hall', 'crypt']) keep.areas[id].fog = 'explored'
+      Object.assign(keep.tokens.find((t: { kind: string }) => t.kind === 'party'), { area: 'crypt', x: null, y: null })
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByText('stairs down').first().waitFor()
+  await page.screenshot({ path: `${shots}/link.png` })
 })
 
 // The demo harness runs no Referee, so the page gets the failed write-up from the test.
@@ -159,18 +175,13 @@ test('combat', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state) => {
       withBrannoc(state)
-      const goblin = (id: string, hp: number) => ({
-        id, name: 'goblin', hp, max_hp: 4, ac: 6, thac0: 19, damage: '1d6', status: 'alive', generic: false,
-      })
-      state.combat = {
-        area: state.maps[state.active_map].tokens.find((t: any) => t.kind === 'party').area, outcome: null, round: 1, phase: 'party', first: 'party', acted: [],
-        monsters: [goblin('m1', 4), goblin('m2', 3)],
-      }
+      twoGroupFight(state)
     },
   })
   await page.goto(harness.url)
   await enterTable(page)
-  await page.getByText('goblin').first().waitFor()
+  await page.locator('.panel.combat [data-row="m3"]').hover()
+  await page.locator('[data-token="monster-2"].lit').waitFor()
   await page.screenshot({ path: `${shots}/combat.png` })
 })
 
@@ -214,6 +225,21 @@ test('character sheet', async ({ page, launch }) => {
   await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
   await page.getByRole('dialog', { name: 'Brannoc' }).waitFor()
   await page.screenshot({ path: `${shots}/sheet.png` })
+})
+
+test('party sheet', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      state.party.coins = { cp: 30, sp: 12, ep: 0, gp: 85, pp: 0 }
+      state.party.gear = [{ name: 'Agate', quantity: 3 }, { name: 'Silver chalice', quantity: 1 }, { name: 'Scroll', quantity: 1 }]
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByTestId('party-card').click()
+  await page.getByRole('dialog', { name: 'Party' }).waitFor()
+  await page.screenshot({ path: `${shots}/party-sheet.png` })
 })
 
 // The party in the long hall: an open north door, a closed east door, and the iron door that the party found locked.
@@ -289,4 +315,15 @@ test('rule panel', async ({ page, launch }) => {
   await page.locator('article.card cite').getByRole('button').click()
   await page.getByRole('article', { name: 'Rule Pushing On' }).waitFor()
   await page.screenshot({ path: `${shots}/rules.png` })
+})
+
+test('light', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  await sendMessage(harness, { type: 'act', command: { type: 'light', op: 'light', who: 'Brannoc', source: 'lantern' } })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'rest' } })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByRole('button', { name: /^light:/ }).click()
+  await page.getByRole('dialog', { name: 'Light' }).waitFor()
+  await page.screenshot({ path: `${shots}/light.png` })
 })

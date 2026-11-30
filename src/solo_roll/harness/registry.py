@@ -1,4 +1,5 @@
 """The plugin registry: what each plugin of a campaign adds to the engine."""
+import copy
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
@@ -20,6 +21,7 @@ __all__ = [
     "WAKE",
     "Action",
     "ActionProvider",
+    "MapFact",
     "CommandContext",
     "CommandHandler",
     "DoorHandler",
@@ -38,6 +40,9 @@ __all__ = [
     "has_wake",
     "wake",
 ]
+
+COMBAT_FRAME_COLUMNS = ("id", "name", "token", "out")
+"""The keys the engine owns on every combat row (`combat.py`)."""
 
 Event = dict[str, Any]
 """One thing that happened: a `type`, a `text` line for the log, and data fields."""
@@ -67,10 +72,34 @@ def has_wake(events: list[Event]) -> bool:
 
 
 @dataclass(frozen=True)
+class MapFact:
+    """A map fact that a plugin reads, with the value it has on a map that does not set it."""
+
+    key: str
+    default: Any
+    plugin: str
+    description: str = ""
+
+
+@dataclass(frozen=True)
 class CommandContext:
     dice: DiceSource
     settings: Any = None
     """The campaign settings store (`CampaignSettings`), for plugin code that reads a setting it registered."""
+    map_facts: Mapping[str, MapFact] = field(default_factory=dict)
+    """The declared map facts by key."""
+
+    def fact(self, state: dict[str, Any], key: str) -> Any:
+        """The value of map fact `key` on the active map, or its declared default when the map does not set it.
+
+        A map with a fact set to None keeps None. Raises `PluginError` for a key that no plugin declared.
+        """
+        declared = self.map_facts.get(key)
+        if declared is None:
+            raise PluginError(f"no plugin declares the map fact '{key}'")
+        active = state.get("active_map")
+        facts = state["maps"][active].get("facts", {}) if active is not None else {}
+        return copy.deepcopy(facts[key] if key in facts else declared.default)
 
 
 CommandHandler = Callable[[dict[str, Any], dict[str, Any], CommandContext], list[Event]]
@@ -190,7 +219,12 @@ class Registry:
     member_fields: list[FieldSpec] = field(default_factory=list)
     party_fields: list[FieldSpec] = field(default_factory=list)
     campaign_fields: list[FieldSpec] = field(default_factory=list)
+    coins: tuple[tuple[str, str], ...] = ()
+    """The ruleset's coins as `(key, label)` pairs, in order: the parts of `state["party"]["coins"]`."""
+    combat_fields: list[FieldSpec] = field(default_factory=list)
+    """The ruleset's columns of a combat row. Each is `derived`: only the Referee changes a foe, with `edit`."""
     creation_procedure: str | None = None
+    map_facts: dict[str, MapFact] = field(default_factory=dict)
     door_procedures: dict[str, dict[str, DoorProcedure]] = field(default_factory=dict)
     outcomes: dict[str, tuple[Outcome, ...]] = field(default_factory=dict)
     """Card `procedure` name to its outcomes in order, for procedures and for steps added with `add_outcomes`."""
@@ -336,9 +370,48 @@ class Registry:
             raise PluginError("party fields are already registered")
         self.party_fields = parse_fields(specs)
 
+    def set_coins(self, plugin: Plugin, coins: Mapping[str, str]) -> None:
+        """Name the party coins, `key -> label` in display order, for example `{"gp": "Gold"}`. Only the ruleset calls it, once."""
+        _require_ruleset(plugin, "the party coins", verb="names")
+        if self.coins:
+            raise PluginError("the party coins are already named")
+        if not coins:
+            raise PluginError("the party coins need at least one coin")
+        self.coins = tuple((str(k), str(v)) for k, v in coins.items())
+
     def add_campaign_fields(self, plugin: Plugin, specs: Mapping[str, Mapping[str, Any]]) -> None:
         """Describe fields that `plugin` keeps under `state[plugin.name]`. Any plugin can call it."""
         self.campaign_fields.extend(parse_fields(specs, plugin=plugin.name))
+
+    def add_map_fact(self, plugin: Plugin, key: str, default: Any, description: str = "") -> None:
+        """Declare map fact `key`, which `plugin` reads with `CommandContext.fact`, and its value on a map that does not set it.
+
+        Two plugins can declare one key only with the same default.
+        """
+        known = self.map_facts.get(key)
+        if known is not None and known.default != default:
+            raise PluginError(
+                f"map fact '{key}' is declared by '{known.plugin}' with default {known.default!r}, "
+                f"and by '{plugin.name}' with default {default!r}"
+            )
+        if known is None:
+            self.map_facts[key] = MapFact(key, copy.deepcopy(default), plugin.name, description)
+
+    def add_combat_fields(self, plugin: Plugin, specs: Mapping[str, Mapping[str, Any]]) -> None:
+        """Describe the columns that the ruleset adds to each row of `state["combat"]["rows"]`. Only the ruleset calls it, once.
+
+        `specs` is `key -> list sub-field spec` in column order (see `fields.py`), with no `edit`.
+        """
+        _require_ruleset(plugin, "combat fields")
+        if self.combat_fields:
+            raise PluginError("combat fields are already registered")
+        reserved = [key for key in specs if key in COMBAT_FRAME_COLUMNS]
+        if reserved:
+            raise PluginError(f"combat field '{reserved[0]}' is a column of the engine's combat frame")
+        frame = {"id": {"type": "string", "label": "Id"}}
+        [rows] = parse_fields({"rows": {"type": "list", "label": "Foes", "edit": "derived", "row_key": "id",
+                                        "fields": {**frame, **specs}}})
+        self.combat_fields = list(rows.fields[1:])
 
     def add_trigger(self, event_type: str, trigger: Trigger) -> None:
         self.triggers.setdefault(event_type, []).append(trigger)

@@ -1,7 +1,9 @@
-"""OSE dungeon turn for the harness: Search, Listen, Rest, the torch, and the wandering check.
+"""OSE dungeon turn for the harness: Search, Listen, Rest, the burn time of a light source, and the wandering check.
 
-The clock and the light come from `solo_roll.dungeon`. The wandering check is a
-trigger on the `turn` event, so any procedure that takes time gets it.
+The clock comes from `solo_roll.dungeon` and is campaign state in `state["dungeon"]`. The engine burns its
+light list on the `turn` event, and the darkness and wandering checks are triggers on that event, so any
+procedure that takes time gets them. The dungeon level and the wandering settings are map facts of the active
+map (`map_facts`).
 """
 from pathlib import Path
 from typing import Any
@@ -9,6 +11,7 @@ from typing import Any
 from ....dungeon import DungeonError, advance_clock, check_wandering
 from ....tables import TableError, roll_table
 from ... import party
+from ...light import LIGHT, LIGHT_LIT, new_source
 from ...errors import IllegalActionError, PluginError
 from ...registry import Action, CommandContext, Event, wake
 
@@ -17,8 +20,11 @@ __all__ = [
     "OUTCOMES",
     "RULES",
     "ROLLS",
+    "darkness_trigger",
+    "map_facts",
     "dungeon_actions",
     "initial_dungeon",
+    "initial_light",
     "light_trigger",
     "listen",
     "move_trigger",
@@ -49,19 +55,33 @@ FOUND_REASONS = {"search": "the search finds something", "listen": "the party he
 """The wake reason when a search or listen roll succeeds. OSE gives both a 1-in-6 chance, so only a 1 succeeds."""
 
 
-def initial_dungeon(wandering: dict[str, Any] | None) -> Any:
-    def build(state: dict[str, Any]) -> dict[str, Any]:
-        bearer = state["party"]["members"][0]["name"] if state["party"]["members"] else None
-        return {
-            "turn": 0,
-            "level": 1,
-            "room": None,
-            "light": [{"kind": "torch", "bearer": bearer, "turns_left": TORCH_TURNS}],
-            "turns_since_rest": 0,
-            "wandering": wandering,
-        }
+WANDERING_FACTS = {"table": "wandering_table", "interval": "wandering_interval", "die": "wandering_die", "chance": "wandering_chance"}
+"""The map fact of each key of a wandering config."""
 
-    return build
+
+def map_facts(wandering: dict[str, Any] | None) -> dict[str, tuple[Any, str]]:
+    """The map facts that OSE reads, `key -> (default, description)`, with defaults from the wandering config.
+
+    With `wandering` None the default `wandering_table` is None, which means no wandering checks.
+    """
+    config = {**DEFAULT_WANDERING, **(wandering or {}), **({} if wandering else {"table": None})}
+    return {
+        "dungeon_level": (1, "The dungeon level of the map."),
+        "wandering_table": (config["table"], "The wandering monster table, or null for no wandering checks."),
+        "wandering_interval": (config["interval"], "Turns between two wandering checks."),
+        "wandering_die": (config["die"], "The die of the wandering check."),
+        "wandering_chance": (config["chance"], "A wandering monster comes on this roll or lower."),
+    }
+
+
+def initial_dungeon(state: dict[str, Any]) -> dict[str, Any]:
+    return {"turn": 0, "room": None, "turns_since_rest": 0}
+
+
+def initial_light(state: dict[str, Any]) -> list[dict[str, Any]]:
+    """One lit torch, held by the first party member, or by the first character created when the party is empty."""
+    bearer = state["party"]["members"][0]["name"] if state["party"]["members"] else None
+    return [new_source([], "torch", bearer, TORCH_TURNS)]
 
 
 def dungeon_actions(state: dict[str, Any]) -> list[Action]:
@@ -93,26 +113,31 @@ def move_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> li
 
 def wandering_trigger(data_dir: Path):
     def run(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
+        config = {key: ctx.fact(state, fact) for key, fact in WANDERING_FACTS.items()}
+        clock = {"turn": state["dungeon"]["turn"], "wandering": config if config["table"] else None}
         try:
-            report = check_wandering(state["dungeon"], data_dir, ctx.dice)
+            report = check_wandering(clock, data_dir, ctx.dice)
         except (DungeonError, TableError) as exc:
             raise PluginError(f"wandering check failed: {exc}") from exc
         if not report["checked"]:
             return []
         roll = report["check"]["roll"]
-        config = state["dungeon"]["wandering"]
-        interval = config.get("interval", 2)
+        interval = config["interval"]
+        level = ctx.fact(state, "dungeon_level")
         result = "Wandering monster" if report["encounter"] else "No encounter"
-        chance = config.get("chance", 1)
+        chance = config["chance"]
         events: list[Event] = [
             {
                 "type": "mechanics",
                 "procedure": "wandering_check",
                 "outcome": "encounter" if report["encounter"] else "none",
-                "dice": f"d{config.get('die', 6)}",
+                "dice": f"d{config['die']}",
                 "rolls": [roll],
                 "total": roll,
-                "target": {"value": chance, "compare": "<=", "source": f"{report['check']['needs']}, every {interval} turns"},
+                "target": {
+                    "value": chance, "compare": "<=",
+                    "source": f"{report['check']['needs']}, every {interval} turns, dungeon level {level}",
+                },
                 "ranges": [{"outcome": "encounter", "max": chance}, {"outcome": "none", "min": chance + 1}],
                 "detail": f"d{config.get('die', 6)} {roll}, {report['check']['needs']}, every {interval} turns",
                 "text": f"Wandering monster check: rolled {roll}, needs {report['check']['needs']}. {result}.",
@@ -138,14 +163,19 @@ def wandering_trigger(data_dir: Path):
 
 
 def light_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
-    """Answer a `light_requested` edit: the member's torch or lantern burns in the party's light."""
-    kind = event["item"]
+    """Answer `light_requested` with the burn time of a torch or a lantern, which the engine adds to its light."""
+    kind = event["source"]
     if kind not in LIGHT_TURNS:
         raise IllegalActionError(f"OSE has no burn time for '{kind}' (known: {', '.join(LIGHT_TURNS)})")
-    member = party.member(state, event["who"])
-    source = {"kind": kind, "bearer": member["name"], "turns_left": LIGHT_TURNS[kind]}
-    state["dungeon"]["light"].append(source)
-    return [{"type": "light_lit", **source, "text": f"{member['name']}'s {kind} burns for {source['turns_left']} turns."}]
+    name = party.member(state, event["who"])["name"]
+    turns = LIGHT_TURNS[kind]
+    return [{"type": LIGHT_LIT, "source": kind, "bearer": name, "turns": turns,
+             "text": f"{name}'s {kind} burns for {turns} turns."}]
+
+
+def darkness_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
+    """After the engine burns the light on a turn, say so when no source burns."""
+    return [] if state.get(LIGHT) else [{"type": "darkness", "text": "The party is in darkness."}]
 
 
 def _roll_then_turn(
@@ -185,13 +215,4 @@ def _take_turn(state: dict[str, Any], rest: bool) -> list[Event]:
         text += " The party rests."
     elif payload["rest_due"]:
         text += " The party must rest."
-    events: list[Event] = [
-        {"type": "turn", "turn": payload["turn"], "rested": rest, "rest_due": payload["rest_due"], "text": text}
-    ]
-    for source in payload["light_expired"]:
-        events.append(
-            {"type": "light_out", **source, "text": f"{source['bearer']}'s {source['kind']} burns out."}
-        )
-    if payload["in_darkness"]:
-        events.append({"type": "darkness", "text": "The party is in darkness."})
-    return events
+    return [{"type": "turn", "turn": payload["turn"], "rested": rest, "rest_due": payload["rest_due"], "text": text}]

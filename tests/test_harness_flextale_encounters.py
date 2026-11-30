@@ -63,6 +63,16 @@ def test_the_difficulty_context_picks_the_table_letter(tmp_path):
     assert encounter(engine)["table"] == "quickstart/hallway-encounter-c"
 
 
+def test_the_difficulty_context_fact_of_the_active_map_wins_over_the_setting(tmp_path):
+    tables = {n.replace("-a", "-c") if "hallway" in n else n: r for n, r in DEFAULT_TABLES.items()}
+    engine = make_engine(tmp_path, [1, 1], tables=tables, facts={"difficulty_context": "C"})
+    engine.change_setting("difficulty", "context", "B")
+
+    explore(engine)
+
+    assert encounter(engine)["table"] == "quickstart/hallway-encounter-c"
+
+
 def test_a_bad_difficulty_context_is_refused(tmp_path):
     from solo_roll.harness.errors import SettingError
     engine = make_engine(tmp_path, [])
@@ -180,63 +190,71 @@ def treasure(engine):
     return engine.act({"type": "procedure", "name": "treasure"})
 
 
-def inventory(engine):
-    return engine.state()["inventory"]
+def gold(engine):
+    return engine.state()["party"]["coins"]["gp"]
 
 
-def test_inventory_starts_empty(tmp_path):
-    assert inventory(make_engine(tmp_path, [])) == {"gp": 0, "gems": {}, "items": {}}
+def gear(engine):
+    return {row["name"]: row["quantity"] for row in engine.state()["party"]["gear"]}
+
+
+def test_flextale_keeps_no_inventory_of_its_own(tmp_path):
+    engine = make_engine(tmp_path, [3, 1, 3])
+    treasure(engine)
+    assert "inventory" not in engine.state()
+    assert gold(engine) == 3
 
 
 def test_coin_treasure_rolls_the_amount_of_the_contexts_column(tmp_path):
     engine = make_engine(tmp_path, [3, 1, 3])  # low coin, sub-table, 1d4 = 3
     events = treasure(engine)
-    assert inventory(engine)["gp"] == 3
-    assert any(e["type"] == "treasure" for e in events)
+    assert gold(engine) == 3
+    found = next(e for e in events if e["type"] == "gear_found")
+    assert (found["coins"], found["items"]) == ({"gp": 3}, [])
 
 
 def test_gem_treasure_counts_gems_by_name(tmp_path):
     engine = make_engine(tmp_path, [5, 1, 2])  # low gems, sub-table, 1d4x = 2
     treasure(engine)
-    assert inventory(engine)["gems"] == {"Agate": 2}
+    assert gear(engine) == {"Agate": 2}
 
 
 def test_item_treasure_rolls_its_table_and_counts_the_item(tmp_path):
     engine = make_engine(tmp_path, [7, 1])
     treasure(engine)
-    assert inventory(engine)["items"] == {"Fake Healing": 1}
+    assert gear(engine) == {"Fake Healing": 1}
     engine = make_engine(tmp_path / "b", [9])  # a scroll has no sub-table here
     treasure(engine)
-    assert inventory(engine)["items"] == {"Scroll": 1}
+    assert gear(engine) == {"Scroll": 1}
 
 
 def test_no_treasure_and_contact_poison_reroll(tmp_path):
     engine = make_engine(tmp_path, [2])
     treasure(engine)
-    assert inventory(engine) == {"gp": 0, "gems": {}, "items": {}}
+    assert (gold(engine), gear(engine)) == (0, {})
     engine = make_engine(tmp_path / "b", [1, 9])  # poison: reroll into a scroll
     events = treasure(engine)
-    assert inventory(engine)["items"] == {"Scroll": 1}
-    assert "contact poison" in next(e for e in events if e["type"] == "treasure")["text"].lower()
+    assert gear(engine) == {"Scroll": 1}
+    assert "contact poison" in next(e for e in events if e["type"] == "gear_found")["text"].lower()
 
 
 def test_additional_treasure_applies_both_rolls(tmp_path):
     engine = make_engine(tmp_path, [11, 9, 7, 1])  # scroll and potion
     treasure(engine)
-    assert inventory(engine)["items"] == {"Scroll": 1, "Fake Healing": 1}
+    assert gear(engine) == {"Scroll": 1, "Fake Healing": 1}
 
 
 def test_favorable_treasure_asks_the_player_to_pick_a_draw(tmp_path):
     engine = make_engine(tmp_path, [13, 9, 7, 1])  # draws: scroll (9) and potion (7)
     events = treasure(engine)
-    assert inventory(engine)["items"] == {}
+    assert gear(engine) == {}
     card = engine.state()["judgments"]["pending"][0]
     assert card["category"] == "treasure"
     assert card["options"] == ["First draw: Scroll", "Second draw: Fake Healing"]
     assert card["suggestion"] == "First draw: Scroll"  # the higher first roll
-    assert not any(e["type"] == "treasure" for e in events)
+    assert not any(e["type"] == "gear_found" for e in events)
     engine.act({"type": "answer_judgment", "id": card["id"], "answer": "Second draw: Fake Healing"})
-    assert inventory(engine)["items"] == {"Fake Healing": 1}
+    assert gear(engine) == {"Fake Healing": 1}
     assert engine.state()["judgments"]["pending"] == []
 
 
@@ -244,7 +262,7 @@ def test_the_referee_owning_treasure_picks_its_suggestion(tmp_path):
     engine = make_engine(tmp_path, [13, 9, 7, 1])
     engine.change_setting("judgment", "treasure", "referee")
     treasure(engine)
-    assert inventory(engine)["items"] == {"Scroll": 1}
+    assert gear(engine) == {"Scroll": 1}
 
 
 def test_the_difficulty_context_picks_the_coin_column_and_tables(tmp_path):
@@ -254,14 +272,14 @@ def test_the_difficulty_context_picks_the_coin_column_and_tables(tmp_path):
     engine = make_engine(tmp_path, [3, 1, 2, 4], tables=tables)  # 2d4 = 2 + 4
     engine.change_setting("difficulty", "context", "B")
     treasure(engine)
-    assert inventory(engine)["gp"] == 6
+    assert gold(engine) == 6
 
 
-def test_a_missing_treasure_table_raises_the_typed_error_and_keeps_the_inventory(tmp_path):
+def test_a_missing_treasure_table_raises_the_typed_error_and_keeps_the_party_gear(tmp_path):
     engine = make_engine(tmp_path, [3], drop=("treasure-low-coin-a-osr",))
     with pytest.raises(FlextaleDataError, match="treasure-low-coin-a-osr"):
         treasure(engine)
-    assert inventory(engine)["gp"] == 0
+    assert gold(engine) == 0
 
 
 def test_pending_treasure_is_taken_once_and_not_offered_while_combat_is_pending(tmp_path):
@@ -269,7 +287,7 @@ def test_pending_treasure_is_taken_once_and_not_offered_while_combat_is_pending(
     explore(engine)
     assert "treasure" not in [a["command"].get("name") for a in engine.available_actions()]
     treasure(engine)
-    assert inventory(engine)["gp"] == 4
+    assert gold(engine) == 4
     assert encounter(engine)["outcomes"][1]["status"] == "resolved"
 
 
@@ -313,12 +331,12 @@ def test_a_missing_table_on_the_backtrack_roll_rolls_the_move_back(tmp_path):
     assert party_area(engine.state()) == "start"
 
 
-def test_state_note_lists_the_inventory_and_the_current_encounter(tmp_path):
+def test_state_note_lists_the_party_gear_and_the_current_encounter(tmp_path):
     engine = make_engine(tmp_path, [1, 11, 1, 3, 3, 1, 3])  # obstacle with DC +2; then low coin 3
     explore(engine)
     treasure(engine)
     note = (tmp_path / "campaign" / "vault" / "State.md").read_text()
-    assert "Coins: 3 gp" in note
+    assert "Coins: 0 cp, 0 sp, 0 ep, 3 gp, 0 pp" in note
     assert "obstacle (open): Rubble: Strength check" in note
 
 

@@ -1,7 +1,7 @@
-"""FlexTale treasure: rolls the treasure tables and adds the result to `state["inventory"]`.
+"""FlexTale treasure: rolls the treasure tables and reports what the party finds with a `gear_found` event.
 
-The inventory is `{"gp": int, "gems": {name: count}, "items": {name: count}}`. Coin amounts come from
-the per-ruleset coin tables, one `NdM gp` slot per difficulty context.
+Coin amounts come from the per-ruleset coin tables, one `NdM gp` slot per difficulty context. Gems and
+items become rows of the party gear.
 """
 import re
 from pathlib import Path
@@ -10,6 +10,7 @@ from typing import Any
 from ....coins import parse_coin_slot
 from ....rng import DiceSource
 from ...errors import FlextaleDataError
+from ...gear import gear_found
 from ...judgment import judgment_request
 from ...registry import Action, CommandContext, Event, Registry
 from .encounters import pending_combat
@@ -17,7 +18,7 @@ from .outcomes import OUTCOMES
 from .rule_index import CARD_RULES
 from .tabledata import CONTEXTS, card, context_letter, roll
 
-__all__ = ["initial_inventory", "register", "treasure_actions"]
+__all__ = ["register", "treasure_actions"]
 
 ITEM_TABLES = {"potion": "potion-{c}", "mundane": "mundane-items-{c}", "armor": "armor-{c}", "weapon": "weapon-{c}"}
 LEVELS = ("low", "medium", "high")
@@ -25,12 +26,7 @@ MAX_DEPTH = 2
 MAX_REROLLS = 10
 
 
-def initial_inventory(_state: dict[str, Any]) -> dict[str, Any]:
-    return {"gp": 0, "gems": {}, "items": {}}
-
-
 def register(registry: Registry, data_dir: Path, ruleset: str) -> None:
-    registry.add_state_default("inventory", initial_inventory)
     registry.add_judgment_category("treasure", "Treasure choices the book leaves to the player")
     registry.add_procedure(
         "treasure", _treasure(data_dir, ruleset), label="Collect treasure", outcomes=OUTCOMES["treasure"],
@@ -55,7 +51,7 @@ def _treasure(data_dir: Path, ruleset: str):
             gain = command["judgment"]["data"]["gain"]
             _settle(gain, command["judgment"]["answer"])
         else:
-            gain = _draw(data_dir, context_letter(ctx.settings), ruleset, ctx.dice, events, notes, 0)
+            gain = _draw(data_dir, context_letter(state, ctx), ruleset, ctx.dice, events, notes, 0)
             for outcome in (state.get("encounter", {}).get("current") or {}).get("outcomes", []):
                 if outcome["kind"] == "treasure" and outcome["status"] == "pending":
                     outcome["status"] = "resolved"
@@ -74,12 +70,9 @@ def _treasure(data_dir: Path, ruleset: str):
                 )
             )
             return events
-        inventory = state["inventory"]
-        inventory["gp"] += gain["gp"]
-        for key in ("gems", "items"):
-            for name, count in gain[key].items():
-                inventory[key][name] = inventory[key].get(name, 0) + count
-        events.append({"type": "treasure", "gain": gain, "text": f"Treasure: {_describe(gain)}." + "".join(f" {n}" for n in notes)})
+        items = [{"name": name, "quantity": n} for name, n in {**gain["gems"], **gain["items"]}.items()]
+        text = f"Treasure: {_describe(gain)}." + "".join(f" {n}" for n in notes)
+        events.append(gear_found({"gp": gain["gp"]}, items, text))
         return events
 
     return run

@@ -10,10 +10,14 @@ from typing import Any
 
 from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, load_state, write_json
-from .edits import EDIT_OUTCOMES, LIGHT_REQUESTED, edit
+from . import combat as combat_frame
+from .edits import EDIT_OUTCOMES, edit
+from .gear import GEAR_FOUND, PARTY, apply_gear_found, party_field_specs, start_party_gear
 from .fieldedits import SET_FIELD_OUTCOMES, renames, set_field
+from .light import LIGHT, LIGHT_LIT, LIGHT_REQUESTED, TURN, burn, light_command, lit, rename_bearer
 from .errors import (
     ActorError,
+    DerivedFieldError,
     IllegalActionError,
     NoConnectionError,
     PluginError,
@@ -25,10 +29,10 @@ from .errors import (
 from .digest import digest
 from .history import read_history, record_history
 from .mapmake import PLACE_OUTCOMES, make_map, place_party
-from .mapstate import active_map, active_map_id, area, exits, has_map, party_area
+from .mapstate import active_map, active_map_id, area, area_links, exits, has_map, party_area
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .doors import DoorRules
-from .moves import move_actions, step
+from .moves import move_actions, step, take_link
 from .outcomes import check_cards
 from .rules import TOOLKIT_RULES, cite_cards
 from .rulebook import rule_page
@@ -73,8 +77,12 @@ ACTOR_COMMANDS = {
     "token": REFEREE,
     "answer_proposal": PLAYER,
     "answer_judgment": PLAYER,
+    "light": PLAYER,
 }
 """The engine commands that only one actor can send."""
+
+ENGINE_TRIGGERS = {TURN: burn, LIGHT_LIT: lit}
+"""The engine's own answers to an event, which run before the triggers of the plugins."""
 
 
 class Engine:
@@ -96,6 +104,9 @@ class Engine:
         for key, factory in registry.state_defaults.items():
             if key not in state:
                 state[key] = factory(state)
+        start_party_gear(state, registry.coins)
+        self._party_fields = party_field_specs(registry.coins, registry.party_fields)
+        state.setdefault(LIGHT, [])
         state.setdefault("proposals", empty_proposals())
         state.setdefault("judgments", empty_judgments())
         # A campaign saved before the cursor existed counts its whole chat history as seen.
@@ -103,7 +114,7 @@ class Engine:
         self._state = state
         self._registry = registry
         self._settings = CampaignSettings(paths.campaign_settings)
-        self._context = CommandContext(dice=dice, settings=self._settings)
+        self._context = CommandContext(dice=dice, settings=self._settings, map_facts=dict(registry.map_facts))
         self._doors = DoorRules(registry.door_procedures, self._context)
         self.referee_turn_running = False
         """The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands."""
@@ -120,6 +131,7 @@ class Engine:
             raise RefereeTurnError("the Referee is taking its turn; wait for it to finish")
         working = copy.deepcopy(self._state)
         events = self._with_triggers(self._run(working, command, actor), working)
+        events += combat_frame.sweep(working)
         check_cards(self._registry.outcomes, events)
         cite_cards(self._registry.rules, self._registry.card_rules, events)
         self._state = working
@@ -149,6 +161,8 @@ class Engine:
             return self._raise_judgment(working, command, None, REFEREE)
         if kind == "answer_judgment":
             return self._answer_judgment(working, command)
+        if kind == "move" and "link" in command:
+            return take_link(working, command.get("link"), self._registry.move_blocks, self._doors)
         if kind == "move":
             return step(working, command.get("to"), self._registry.move_blocks, self._doors)
         if kind == "door":
@@ -159,15 +173,24 @@ class Engine:
             return place_party(working, command)
         if kind == "token":
             return token(working, command)
+        if kind == "set_field" and combat_frame.find_row(working.get("combat") or {"rows": []}, str(command.get("who") or "")):
+            raise DerivedFieldError("a foe in the fight is changed only by the Referee, with edit")
         if kind in ("edit", "set_field"):
-            if actor == PLAYER and command.get("who") not in {m["name"] for m in working["party"]["members"]}:
+            if actor == PLAYER and command.get("who") not in {PARTY, *(m["name"] for m in working["party"]["members"])}:
                 raise ActorError(f"the player can edit only a party member, not '{command.get('who')}'")
         if kind == "edit":
-            if command.get("change") == "light" and not self._registry.triggers.get(LIGHT_REQUESTED):
-                raise IllegalActionError("no plugin in this campaign keeps track of light")
+            if command.get("change") == "light":
+                self._check_light_answer()
             return edit(working, command, self._context)
         if kind == "set_field":
-            return set_field(working, command, self._registry.member_fields)
+            events = set_field(working, command, self._registry.member_fields, self._party_fields)
+            for old, new in renames(events):
+                rename_bearer(working, old, new)
+            return events
+        if kind == "light":
+            if command.get("op") == "light":
+                self._check_light_answer()
+            return light_command(working, command)
         handler = self._registry.commands.get(command.get("type", ""))
         if handler is None:
             raise UnknownCommandError(f"no plugin handles command '{command.get('type')}'")
@@ -175,15 +198,24 @@ class Engine:
             raise ActorError(f"only the {' or '.join(self._registry.command_starters[kind])} can send '{kind}'")
         return handler(working, command, self._context)
 
+    def _check_light_answer(self) -> None:
+        if not self._registry.triggers.get(LIGHT_REQUESTED):
+            raise IllegalActionError("no plugin in this campaign gives the burn time of a light source")
+
     def _door(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
-        """Run a door action on a connection out of the party area, with no step."""
+        """Run a door action on a connection or a link out of the party area, with no step."""
         if not has_map(working):
             raise NoConnectionError("the party is on no map")
         here = party_area(working)
-        connection = next((c for c, _ in exits(working, here) if c["id"] == command.get("connection")), None)
-        if connection is None:
-            raise NoConnectionError(f"no connection '{command.get('connection')}' out of '{here}'")
-        return self._doors.act(working, connection, command.get("action"), active_map_id(working))
+        if "link" in command:
+            carrier = next((k for k in area_links(working, here) if k["id"] == command.get("link")), None)
+            if carrier is None:
+                raise NoConnectionError(f"no link '{command.get('link')}' out of '{here}'")
+        else:
+            carrier = next((c for c, _ in exits(working, here) if c["id"] == command.get("connection")), None)
+            if carrier is None:
+                raise NoConnectionError(f"no connection '{command.get('connection')}' out of '{here}'")
+        return self._doors.act(working, carrier, command.get("action"), active_map_id(working))
 
     def _procedure(self, name: Any, actor: str | None = None) -> Procedure:
         """The registered procedure `name`. With `actor`, refuse it unless the actor is one of its starters."""
@@ -389,13 +421,24 @@ class Engine:
             for p in self._registry.procedures.values()
         ]
 
+    def map_facts(self) -> list[dict[str, Any]]:
+        """Each declared map fact: its key, its default, the plugin that declared it, and its description."""
+        return [
+            {"key": f.key, "default": copy.deepcopy(f.default), "plugin": f.plugin, "description": f.description}
+            for f in self._registry.map_facts.values()
+        ]
+
     def field_specs(self) -> dict[str, list[dict[str, Any]]]:
-        """The field specs of the campaign's plugins as JSON, under `member`, `party` and `campaign`."""
+        """The field specs of the campaign's plugins as JSON, under `member`, `party`, `campaign` and `combat`.
+
+        `combat` lists the ruleset's columns of a combat row, as list sub-fields.
+        """
         registry = self._registry
         return {
             "member": [f.as_json() for f in registry.member_fields],
-            "party": [f.as_json() for f in registry.party_fields],
+            "party": [f.as_json() for f in self._party_fields],
             "campaign": [f.as_json() for f in registry.campaign_fields],
+            "combat": [f.as_json() for f in registry.combat_fields],
         }
 
     def creation_form(self) -> dict[str, Any] | None:
@@ -480,6 +523,13 @@ class Engine:
         out: list[Event] = []
         for event in events:
             out.append(event)
+            if event["type"] == GEAR_FOUND:
+                apply_gear_found(working, event)
+            if event["type"] == combat_frame.TOKEN_LABEL:
+                combat_frame.apply_token_label(working, event)
+            answer = ENGINE_TRIGGERS.get(event["type"])
+            if answer is not None:
+                out.extend(self._with_triggers(answer(working, event), working, depth + 1))
             for trigger in self._registry.triggers.get(event["type"], []):
                 out.extend(self._with_triggers(trigger(working, event, self._context), working, depth + 1))
         return out
