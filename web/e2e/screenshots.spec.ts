@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { enterTable, sendMessage, test } from './fixtures.ts'
+import { FAKE_RULES } from './harness.ts'
 
 const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
@@ -267,4 +268,25 @@ test('cards', async ({ page, launch }) => {
   await cards.nth(2).waitFor()
   await cards.nth(1).getByRole('button', { name: 'Detail' }).click()
   await page.screenshot({ path: `${shots}/cards.png` })
+})
+
+test('rule panel', async ({ page, launch }) => {
+  const harness = await launch({
+    ruleset: 'fake', dice: [3], rules: FAKE_RULES,
+    editState: (state) => (state.party.members = [{ name: 'Wren', grit: { value: 3, max: 5 } }]),
+  })
+  let socket: any
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    socket = ws
+    ws.connectToServer()
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'Wren' } } })
+  await page.locator('article.card').waitFor()
+  socket.send(JSON.stringify({ type: 'referee', event: { type: 'text', text: 'Wren may push on, as [[rule:fake.push]] says. [[rule:fake.leap]] is no rule.' } }))
+  socket.send(JSON.stringify({ type: 'referee', event: { type: 'done' } }))
+  await page.locator('article.card cite').getByRole('button').click()
+  await page.getByRole('article', { name: 'Rule Pushing On' }).waitFor()
+  await page.screenshot({ path: `${shots}/rules.png` })
 })

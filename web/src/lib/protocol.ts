@@ -199,6 +199,24 @@ export interface Citation {
   pages: string | null
 }
 
+// A page of the markdown panel for one rule (`rulebook.rule_page`). With no local text, `text` is null and `message` says so.
+export interface RulePage {
+  source: 'rule'
+  key: string
+  book: string
+  section: string
+  pages: string | null
+  text: string | null
+  message?: string
+  /** The book rules that a toolkit procedure uses. */
+  uses: Citation[]
+}
+
+/** What the markdown panel can show, by `source`. Mirrors `PAGE_SOURCES` in server.py. */
+export type Page = RulePage
+
+export type PageRequest = { source: 'rule'; key: string }
+
 // A mechanics event as src/solo_roll/harness/outcomes.py and rules.py describe it, after the engine's checks.
 export interface MechanicsCard {
   procedure: string
@@ -385,8 +403,12 @@ export type ServerMessage =
       campaign: CampaignScreen
       referee_turn: boolean
       preferences: Preferences
+      /** The citation of each rule in the rule index, by key. */
+      rules: Record<string, Citation>
     }
   | { type: 'history'; entries: HistoryEntry[] }
+  // The reply to open_page, sent only to the connection that asked.
+  | { type: 'page'; page: Page }
   | { type: 'events'; events: EngineEvent[]; state: EngineState; actions: Action[] }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
   | { type: 'player'; text: string }
@@ -425,3 +447,4 @@ export type ClientMessage =
   | { type: 'list_campaigns' }
   | { type: 'new_campaign'; name: string; ruleset: string; generators: string[]; module?: string }
   | { type: 'open_campaign'; id: string }
+  | ({ type: 'open_page' } & PageRequest)

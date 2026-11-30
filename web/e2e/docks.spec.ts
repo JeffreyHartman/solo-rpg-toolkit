@@ -47,12 +47,12 @@ const tabOrder = (page: Page, side: 'left' | 'right') =>
 
 test('a tab moves to a new place, to the other side, and floats; a floating panel docks again', async ({ page, launch }) => {
   await open(page, launch)
-  expect(await tabOrder(page, 'right')).toEqual(['party', 'context'])
+  expect(await tabOrder(page, 'right')).toEqual(['party', 'reader', 'context'])
 
   // Reorder: Context above Party.
   const party = await centre(tab(page, 'right', 'Party'))
   await dragTo(page, await centre(tab(page, 'right', 'Context')), { x: party.x, y: party.y - 10 })
-  await expect.poll(() => tabOrder(page, 'right')).toEqual(['context', 'party'])
+  await expect.poll(() => tabOrder(page, 'right')).toEqual(['context', 'party', 'reader'])
   await expect(tab(page, 'right', 'Party')).toHaveAttribute('aria-pressed', 'true')
 
   // To the other side: the panel opens there.
@@ -70,7 +70,7 @@ test('a tab moves to a new place, to the other side, and floats; a floating pane
   const header = page.locator('section.panel.floating[data-panel="party"] header h2')
   await dragTo(page, await centre(header), { x: 1278, y: 300 })
   await expect(page.locator('section.panel.floating')).toHaveCount(0)
-  expect(await tabOrder(page, 'right')).toEqual(['context', 'party'])
+  expect(await tabOrder(page, 'right')).toEqual(['context', 'reader', 'party'])
   await expect(tab(page, 'right', 'Party')).toHaveAttribute('aria-pressed', 'true')
 
   // A docked panel's header drags it out to float.

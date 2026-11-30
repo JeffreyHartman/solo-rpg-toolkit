@@ -16,6 +16,8 @@ import type {
   MenuProcedure,
   OpenTableMessage,
   PluginsByKind,
+  Page,
+  PageRequest,
   Preferences,
   JudgmentOwner,
   MechanicsCard,
@@ -24,6 +26,7 @@ import type {
   RefereeSettings,
   ServerMessage,
   SessionCard,
+  Citation,
 } from './protocol'
 
 export type ChatEntry =
@@ -59,6 +62,10 @@ export const game = $state({
   library: null as { campaigns: CampaignSummary[]; plugins: PluginsByKind } | null,
   // The table preferences from the latest snapshot. App.svelte adopts them when this changes.
   preferences: null as Preferences | null,
+  /** The citation of each rule in the rule index, by key, from the latest snapshot. */
+  rules: {} as Record<string, Citation>,
+  /** What the markdown panel shows: the latest `page` reply, or null before the first. */
+  page: null as Page | null,
 })
 
 // Index in game.chat of the narration this turn is streaming into, or -1.
@@ -115,6 +122,8 @@ function receive(message: ServerMessage): void {
       game.procedures = message.procedures
       game.context = message.context
       game.refereeBusy = message.referee_turn
+      game.rules = message.rules
+      game.page = null
       // Preferences that wait to be sent are newer than the saved ones.
       if (!unsaved) game.preferences = message.preferences
       break
@@ -150,6 +159,9 @@ function receive(message: ServerMessage): void {
       return
     case 'player':
       game.chat.push({ kind: 'player', text: message.text })
+      return
+    case 'page':
+      game.page = message.page
       return
     case 'turn':
       game.refereeBusy = message.running
@@ -243,6 +255,11 @@ export function newCampaign(name: string, ruleset: string, generators: string[],
 export function openCampaign(id: string): void {
   flushPreferences()
   send({ type: 'open_campaign', id })
+}
+
+/** Asks the server for a page of the markdown panel; the `page` reply replaces `game.page`. */
+export function openPage(request: PageRequest): void {
+  send({ type: 'open_page', ...request })
 }
 
 export function say(text: string): void {
