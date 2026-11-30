@@ -178,6 +178,10 @@ _Avoid_: system, game system
 A plugin that holds procedures which make content or answer questions from tables. A campaign has zero or more. Mythic GME, FlexTale, and the Ironsworn oracles are generators.
 _Avoid_: oracle (when it means the whole plugin), table pack
 
+**Stocker**:
+The plugin that decides what an area of a map holds during play, for example the encounter in a room that the party enters. A map has zero or one stocker, and the Referee can change it.
+_Avoid_: populator, filler, encounter generator
+
 **Module**:
 A plugin that holds fixed, authored content, for example a published dungeon with its map and key. A campaign has zero or one.
 _Avoid_: adventure, scenario
