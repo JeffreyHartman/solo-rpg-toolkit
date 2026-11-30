@@ -21,8 +21,20 @@ The player characters of a campaign. It can hold one character or several.
 _Avoid_: group, team, PC (when it means all of them)
 
 **Character sheet**:
-The view of one party member in the harness: the fields that the ruleset defines, with their values. The player edits it and starts checks from it.
+The full view of one party member in the harness: the fields that the ruleset defines, with their values and the member's items. The player opens it from the character card, edits it, and starts checks from it.
 _Avoid_: sheet, character panel, stat block
+
+**Character card**:
+The small read-only summary of one party member in the dock, for example name, class, HP, and AC. A click opens the character sheet.
+_Avoid_: mini sheet, portrait, member card
+
+**Party gear**:
+The coins and items that the party holds and no one member carries, for example treasure that the party found.
+_Avoid_: stash, loot, party inventory
+
+**Party sheet**:
+The full view of the party gear. The player opens it from the party card in the dock and edits it there.
+_Avoid_: party actor, group sheet
 
 **Track**:
 A value between a minimum and a maximum that play moves up and down, for example hit points, Ironsworn momentum, or the Mythic chaos factor.

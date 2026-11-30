@@ -4,7 +4,7 @@ A plugin describes its character sheet, its creation form, and its result cards 
 
 ## Consequences
 
-- **Field types.** The closed set is `string`, `text`, `integer`, `boolean`, `choice` (with a `choices` list), `group` (a row of named integers, for example ability scores), and `track`. Lists come with the inventory view.
+- **Field types.** The closed set is `string`, `text`, `integer`, `boolean`, `choice` (with a `choices` list), `group` (a row of named integers, for example ability scores), `track`, and `list`.
 - **Tracks.** A track is stored as one object, `{value, max}`, and the field spec gives the minimum. OSE `hp` and `max_hp` become `hp: {value, max}`. A track spec can mark `max` as derived, for a ruleset that calculates it.
 - **Owners.** Only the ruleset defines member fields (the character sheet) and party fields. Any plugin can define campaign fields, kept under its own name in the state, for example the Mythic chaos factor.
 - **Edit kinds.** Every field spec states its edit kind from ADR 0005 (`free`, `correction`, or `derived`), with no default. One kind covers a whole track. The engine refuses an edit to a `derived` field.
@@ -13,4 +13,7 @@ A plugin describes its character sheet, its creation form, and its result cards 
 - **Roll buttons.** A field spec can name a procedure and the input that each sub-field fills, so a click on STR starts an ability check for STR. A menu lists every procedure whose `starters` include `player`. The player confirms the form, and the roll is a direct action.
 - **Mechanical block.** The mechanical block in the character note draws from the same field specs, as text, for example `Hit points: 7/9`. A state key with no field spec prints with its raw key.
 - **Proof.** A fake test ruleset with one track and one roll with three outcomes ships in the package, hidden from the library and available by name. A unit test and a Playwright spec show its character sheet and its card with no change to the web app.
-- **Not yet covered.** The combat panel and the dungeon light line still read OSE shapes. Both need a list type.
+- **Lists.** A `list` is an array of rows. A row has named sub-fields of type `string`, `integer`, `boolean`, `choice`, or `track`, with no `group` and no nested `list`. The spec names one `key` sub-field, and two rows cannot share a key. One edit kind covers the whole list: add a row, remove a row, or change a cell.
+- **Cards and sheets.** The dock shows one read-only character card per member, with the fields whose spec has `card: true`, and one party card. A click on a card opens the character sheet or the party sheet as a window. The player edits fields only on a sheet, and a `correction` edit there asks for no reason.
+- **Party gear.** The engine owns `party.gear`, a list of `{name, quantity}` rows with its own field spec, and `party.coins`, named integers whose names the ruleset gives. Any plugin adds found treasure with a `gear_found` event that the engine applies. Phase 3 item records change only the code that applies it.
+- **Not yet covered.** The combat panel and the dungeon light line still read OSE shapes. Both can use the list type.
