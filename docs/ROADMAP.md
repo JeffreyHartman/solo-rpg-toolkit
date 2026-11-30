@@ -250,7 +250,7 @@ The phase plan from here to a fully playable harness. It was locked on the [road
   - Tag: `v1.0.0`
 - [ ] **Phase 6, Modules.** Plugin discovery first. Then Claude Code converts an adventure PDF into a campaign against `docs/dungeon-schema.md`, and the harness plays it as a module plugin.
   - Exit test: convert one adventure PDF that the owner owns, then play one session of it with no hand edits. The phase 5 arc still works.
-- [ ] **Phase 7, Later, unordered.** Hexcrawl with a generated hex map, tactical grid, other Referee providers, the Ironsworn ruleset, and [#37 a party of several characters](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/37). Each one gets its exit test when its map is charted. If the module that phase 6 picks needs a grid, the phase 6 map can pull the tactical grid forward.
+- [ ] **Phase 7, Later, unordered.** Hexcrawl with a generated hex map, tactical grid, other Referee providers, the Ironsworn ruleset, [#37 a party of several characters](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/37), and map art from a local image model, with a map agent if it needs one ([research #55](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/55), [prototype #56](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/56)). Phase 2 draws maps from shapes, so the art is an option, not a need. Each one gets its exit test when its map is charted. If the module that phase 6 picks needs a grid, the phase 6 map can pull the tactical grid forward.
 
 Standing rules:
 - One phase runs at a time, because of the Claude Pro plan limits.
