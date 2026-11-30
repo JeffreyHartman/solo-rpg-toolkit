@@ -3,17 +3,17 @@ import pytest
 
 from solo_roll.harness.errors import FlextaleDataError, IllegalActionError
 from solo_roll.harness.mapstate import party_area
-from flextale_fakes import DEFAULT_TABLES, explore, make_engine
+from flextale_fakes import DEFAULT_TABLES, enter, make_engine
 
 
 def encounter(engine):
     return engine.state()["encounter"]["current"]
 
 
-def test_exploring_a_hall_rolls_the_hallway_table_and_stores_no_encounter(tmp_path):
-    engine = make_engine(tmp_path, [1, 3])  # map: hall, encounter: none
-    events = explore(engine)
-    assert [e["type"] for e in events] == ["mechanics", "area_revealed", "mechanics", "encounter", "wake", "moved", "turn"]
+def test_the_first_entry_to_a_hall_rolls_the_hallway_table_and_stores_no_encounter(tmp_path):
+    engine = make_engine(tmp_path, [3])  # no encounter
+    events = enter(engine)
+    assert [e["type"] for e in events] == ["area_revealed", "mechanics", "encounter", "wake", "moved", "turn"]
     current = encounter(engine)
     assert current["area"] == "area-2"
     assert current["table"] == "quickstart/hallway-encounter-a"
@@ -21,54 +21,54 @@ def test_exploring_a_hall_rolls_the_hallway_table_and_stores_no_encounter(tmp_pa
 
 
 def test_a_chamber_uses_the_chamber_table_and_a_dead_end_its_own(tmp_path):
-    engine = make_engine(tmp_path, [7, 1])
-    explore(engine)
+    engine = make_engine(tmp_path, [1])
+    enter(engine, "chamber")
     assert encounter(engine)["table"] == "quickstart/chamber-encounter-a"
-    engine = make_engine(tmp_path / "b", [12, 1])
-    explore(engine)
+    engine = make_engine(tmp_path / "b", [1])
+    enter(engine, "dead-end")
     assert encounter(engine)["table"] == "quickstart/dead-end-encounter-a"
 
 
 @pytest.mark.parametrize("roll,kind", [(13, "secret"), (9, "trap")])
 def test_secret_and_trap_roll_their_detail_table(tmp_path, roll, kind):
-    rolls = [1, roll, 1] + ([3] if kind == "trap" else [])  # a trap also rolls the DC table
+    rolls = [roll, 1] + ([3] if kind == "trap" else [])  # a trap also rolls the DC table
     engine = make_engine(tmp_path, rolls)
-    explore(engine)
+    enter(engine)
     outcome = encounter(engine)["outcomes"][0]
     assert outcome["kind"] == kind
     assert outcome["detail"]["table"].startswith(f"quickstart/{'trap' if kind == 'trap' else 'secret-door'}-a")
 
 
 def test_the_encounter_is_in_state_before_the_referee_sees_the_events(tmp_path):
-    engine = make_engine(tmp_path, [1, 9, 1, 3])
-    events = explore(engine)
+    engine = make_engine(tmp_path, [9, 1, 3])
+    events = enter(engine)
     card = next(e for e in events if e["type"] == "encounter")
     assert card["outcomes"] == encounter(engine)["outcomes"]
 
 
 def test_a_missing_encounter_table_raises_the_typed_error_and_changes_nothing(tmp_path):
-    engine = make_engine(tmp_path, [1, 1], drop=("hallway-encounter-a",))
+    engine = make_engine(tmp_path, [1], drop=("hallway-encounter-a",))
     before = engine.state()
     with pytest.raises(FlextaleDataError, match="hallway-encounter-a"):
-        explore(engine)
+        enter(engine)
     assert engine.state() == before
 
 
 def test_the_difficulty_context_picks_the_table_letter(tmp_path):
     from flextale_fakes import DEFAULT_TABLES, write_tables
     tables = {n.replace("-a", "-c") if "hallway" in n else n: r for n, r in DEFAULT_TABLES.items()}
-    engine = make_engine(tmp_path, [1, 1], tables=tables)
+    engine = make_engine(tmp_path, [1], tables=tables)
     engine.change_setting("difficulty", "context", "C")
-    explore(engine)
+    enter(engine)
     assert encounter(engine)["table"] == "quickstart/hallway-encounter-c"
 
 
 def test_the_difficulty_context_fact_of_the_active_map_wins_over_the_setting(tmp_path):
     tables = {n.replace("-a", "-c") if "hallway" in n else n: r for n, r in DEFAULT_TABLES.items()}
-    engine = make_engine(tmp_path, [1, 1], tables=tables, facts={"difficulty_context": "C"})
+    engine = make_engine(tmp_path, [1], tables=tables, facts={"difficulty_context": "C"})
     engine.change_setting("difficulty", "context", "B")
 
-    explore(engine)
+    enter(engine)
 
     assert encounter(engine)["table"] == "quickstart/hallway-encounter-c"
 
@@ -82,8 +82,8 @@ def test_a_bad_difficulty_context_is_refused(tmp_path):
 
 
 def trap_engine(tmp_path, rolls, **kw):
-    engine = make_engine(tmp_path, [1, 9, 1, *rolls], **kw)  # explore: hall, trap, first trap row
-    explore(engine)
+    engine = make_engine(tmp_path, [9, 1, *rolls], **kw)  # a trap, first trap row
+    enter(engine)
     return engine
 
 
@@ -107,8 +107,8 @@ def test_susceptible_and_resistant_dc_results_reroll_with_an_edge(tmp_path):
 
 def test_a_trap_that_rerolls_with_an_edge_carries_it(tmp_path):
     tables = {**DEFAULT_TABLES, "trap-a-osr": [(1, 1, "Snare: reroll, disadvantage"), (2, 20, "Pit: Save")]}
-    engine = make_engine(tmp_path, [1, 9, 1, 2, 12], tables=tables)  # DC 12 = normal
-    explore(engine)
+    engine = make_engine(tmp_path, [9, 1, 2, 12], tables=tables)  # DC 12 = normal
+    enter(engine)
     outcome = encounter(engine)["outcomes"][0]
     assert (outcome["detail"]["result"], outcome["edge"], outcome["dc"]["modifier"]) == ("Pit: Save", -1, 0)
 
@@ -129,8 +129,8 @@ def test_a_check_takes_its_target_from_the_dc_table_not_the_proposal(tmp_path):
 
 
 def test_an_ability_check_rolls_under_and_resolves_the_obstacle(tmp_path):
-    engine = make_engine(tmp_path, [1, 11, 1, 3, 12])  # obstacle, DC +2
-    explore(engine)
+    engine = make_engine(tmp_path, [11, 1, 3, 12])  # obstacle, DC +2
+    enter(engine)
     events = check(engine, "STR")  # target 12, rolled 12
     card = next(e for e in events if e["type"] == "mechanics")
     assert (card["outcome"], card["target"]["value"], card["target"]["compare"]) == ("success", 12, "<=")
@@ -146,8 +146,8 @@ def test_a_failed_save_marks_the_trap_failed(tmp_path):
 
 def test_a_check_with_disadvantage_rolls_two_dice_and_keeps_the_worse(tmp_path):
     tables = {**DEFAULT_TABLES, "trap-a-osr": [(1, 1, "Snare: reroll, disadvantage"), (2, 20, "Pit: Save")]}
-    engine = make_engine(tmp_path, [1, 9, 1, 2, 12, 16, 10], tables=tables)  # normal DC, then two check dice
-    explore(engine)
+    engine = make_engine(tmp_path, [9, 1, 2, 12, 16, 10], tables=tables)  # normal DC, then two check dice
+    enter(engine)
     events = check(engine, "breath")  # needs 15 or more; the worse die is 10
     assert events[0]["rolls"] == [16, 10]
     assert engine.state()["encounter"]["current"]["outcomes"][0]["status"] == "failed"
@@ -156,8 +156,8 @@ def test_a_check_with_disadvantage_rolls_two_dice_and_keeps_the_worse(tmp_path):
 def test_a_combat_result_leaves_a_pending_combat_and_a_combat_event_for_ticket_12(tmp_path):
     from solo_roll.harness.plugins.flextale.encounters import pending_combat
 
-    engine = make_engine(tmp_path, [1, 16, 1, 4, 3, 5, 2])  # combat, monsters roll 1, then goblin hit points and initiative
-    events = explore(engine)
+    engine = make_engine(tmp_path, [16, 1, 4, 3, 5, 2])  # combat, monsters roll 1, then goblin hit points and initiative
+    events = enter(engine)
     assert pending_combat(engine.state()) is None  # the fight has started
     outcome = encounter(engine)["outcomes"][0]
     assert (outcome["kind"], outcome["status"], outcome["detail"]["result"]) == ("combat", "started", "Two fake goblins")
@@ -167,22 +167,22 @@ def test_a_combat_result_leaves_a_pending_combat_and_a_combat_event_for_ticket_1
 
 def test_a_trap_that_is_a_monster_becomes_combat(tmp_path):
     tables = {**DEFAULT_TABLES, "trap-a-osr": [(1, 20, "Monster: Change the threat to combat")]}
-    engine = make_engine(tmp_path, [1, 9, 1, 12, 4, 4, 4, 4, 5, 2], tables=tables)
-    explore(engine)
+    engine = make_engine(tmp_path, [9, 1, 12, 4, 4, 4, 4, 5, 2], tables=tables)
+    enter(engine)
     outcome = encounter(engine)["outcomes"][0]
     assert (outcome["kind"], outcome["via"]["result"].split(":")[0]) == ("combat", "Monster")
 
 
 def test_combat_and_treasure_keeps_the_treasure_pending(tmp_path):
-    engine = make_engine(tmp_path, [1, 19, 11, 3, 3, 3, 3, 5, 2])  # monsters roll 11: an ogre
-    explore(engine)
+    engine = make_engine(tmp_path, [19, 11, 3, 3, 3, 3, 5, 2])  # monsters roll 11: an ogre
+    enter(engine)
     kinds = [(o["kind"], o["status"]) for o in encounter(engine)["outcomes"]]
     assert kinds == [("combat", "started"), ("treasure", "pending")]
 
 
 def test_roll_twice_resolves_two_more_results_and_skips_further_roll_twice(tmp_path):
-    engine = make_engine(tmp_path, [1, 18, 18, 3, 13, 1])  # twice; (twice again ignored); none; secret
-    explore(engine)
+    engine = make_engine(tmp_path, [18, 18, 3, 13, 1])  # twice; (twice again ignored); none; secret
+    enter(engine)
     assert [o["kind"] for o in encounter(engine)["outcomes"]] == ["none", "secret"]
 
 
@@ -283,8 +283,8 @@ def test_a_missing_treasure_table_raises_the_typed_error_and_keeps_the_party_gea
 
 
 def test_pending_treasure_is_taken_once_and_not_offered_while_combat_is_pending(tmp_path):
-    engine = make_engine(tmp_path, [1, 19, 11, 3, 3, 3, 3, 5, 2, 3, 1, 4])
-    explore(engine)
+    engine = make_engine(tmp_path, [19, 11, 3, 3, 3, 3, 5, 2, 3, 1, 4])
+    enter(engine)
     assert "treasure" not in [a["command"].get("name") for a in engine.available_actions()]
     treasure(engine)
     assert gold(engine) == 4
@@ -299,8 +299,8 @@ def shuttle(engine, times):
 
 
 def test_backtracking_rolls_a_random_encounter_on_every_fourth_known_area(tmp_path):
-    engine = make_engine(tmp_path, [1, 1, 15, 1, 4, 3, 5, 2])  # explore (hall, none); fourth move: combat, goblins
-    explore(engine)
+    engine = make_engine(tmp_path, [1, 15, 1, 4, 3, 5, 2])  # no encounter; fourth move: combat, goblins
+    enter(engine)
     quiet = shuttle(engine, 3)  # exhausts ScriptedDice if any of these rolled
     assert not [e for e in quiet if e["type"] == "encounter"]
     events = engine.act({"type": "move", "to": "area-2"})
@@ -311,8 +311,8 @@ def test_backtracking_rolls_a_random_encounter_on_every_fourth_known_area(tmp_pa
 
 
 def test_the_backtrack_count_continues_after_a_roll(tmp_path):
-    engine = make_engine(tmp_path, [1, 1, 3, 3])
-    explore(engine)
+    engine = make_engine(tmp_path, [1, 3, 3])
+    enter(engine)
     shuttle(engine, 4)
     shuttle(engine, 3)
     events = engine.act({"type": "move", "to": "area-2"})
@@ -320,9 +320,21 @@ def test_the_backtrack_count_continues_after_a_roll(tmp_path):
     assert engine.state()["encounter"]["backtracks"] == 8
 
 
+def test_an_area_id_on_another_map_is_not_a_backtrack_into_the_area_of_the_same_id(tmp_path):
+    below = {"name": "Below", "areas": {"area-2": {"name": "Landing"}},
+             "plugins": {"flextale": {"kinds": {"area-2": "hall"}}}}
+    stairs = {"id": "down", "area": "area-2", "label": "stairs down", "target": {"map": "below", "area": "area-2"}}
+    engine = make_engine(tmp_path, [1, 1], links=[stairs], extra_maps={"below": below})  # no encounter twice
+    enter(engine)
+
+    engine.act({"type": "move", "link": "down"})
+
+    assert engine.state()["encounter"]["backtracks"] == 0
+
+
 def test_a_missing_table_on_the_backtrack_roll_rolls_the_move_back(tmp_path):
-    engine = make_engine(tmp_path, [1, 1])
-    explore(engine)
+    engine = make_engine(tmp_path, [1])
+    enter(engine)
     shuttle(engine, 3)
     import os
     os.remove(tmp_path / "data/tables/quickstart/hallway-encounter-a.json")
@@ -332,8 +344,8 @@ def test_a_missing_table_on_the_backtrack_roll_rolls_the_move_back(tmp_path):
 
 
 def test_state_note_lists_the_party_gear_and_the_current_encounter(tmp_path):
-    engine = make_engine(tmp_path, [1, 11, 1, 3, 3, 1, 3])  # obstacle with DC +2; then low coin 3
-    explore(engine)
+    engine = make_engine(tmp_path, [11, 1, 3, 3, 1, 3])  # obstacle with DC +2; then low coin 3
+    enter(engine)
     treasure(engine)
     note = (tmp_path / "campaign" / "vault" / "State.md").read_text()
     assert "Coins: 0 cp, 0 sp, 0 ep, 3 gp, 0 pp" in note
@@ -353,8 +365,8 @@ def _visible(engine):
 
 
 def test_an_unfound_trap_and_a_secret_stay_out_of_state_note_and_player_view(tmp_path):
-    engine = make_engine(tmp_path, [1, 9, 1, 3])  # trap with a DC
-    events = explore(engine)
+    engine = make_engine(tmp_path, [9, 1, 3])  # trap with a DC
+    events = enter(engine)
     assert encounter(engine)["outcomes"][0]["kind"] == "trap"
     note = (tmp_path / "campaign" / "vault" / "State.md").read_text()
     assert "trap" not in note.lower() and "Dart" not in note and "Pit" not in note
@@ -364,23 +376,23 @@ def test_an_unfound_trap_and_a_secret_stay_out_of_state_note_and_player_view(tmp
     text = next(e for e in events if e["type"] == "encounter")["text"]
     assert "trap" not in text.lower()
 
-    engine = make_engine(tmp_path / "b", [1, 13, 1])
-    explore(engine)
+    engine = make_engine(tmp_path / "b", [13, 1])
+    enter(engine)
     assert "hidden latch" not in (tmp_path / "b" / "campaign" / "vault" / "State.md").read_text()
     assert _visible(engine)["encounter"]["current"]["outcomes"] == []
 
 
 def test_a_trap_shows_after_its_check_is_made(tmp_path):
-    engine = make_engine(tmp_path, [1, 9, 1, 3, 5])  # trap with DC +2, then a save roll
-    explore(engine)
+    engine = make_engine(tmp_path, [9, 1, 3, 5])  # trap with DC +2, then a save roll
+    enter(engine)
     check(engine, "breath")
     assert [o["kind"] for o in _visible(engine)["encounter"]["current"]["outcomes"]] == ["trap"]
     assert "trap (" in (tmp_path / "campaign" / "vault" / "State.md").read_text()
 
 
 def test_resting_rolls_the_current_areas_encounter_table_after_the_turn(tmp_path):
-    engine = make_engine(tmp_path, [1, 1, 11, 1, 3])  # explore a hall with no encounter; rest rolls an obstacle with DC +2
-    explore(engine)
+    engine = make_engine(tmp_path, [1, 11, 1, 3])  # no encounter in the hall; rest rolls an obstacle with DC +2
+    enter(engine)
     events = engine.act({"type": "procedure", "name": "rest"})
     assert [e["type"] for e in events if e["type"] in ("turn", "encounter")] == ["turn", "encounter"]
     current = encounter(engine)
@@ -392,8 +404,8 @@ def test_resting_rolls_the_current_areas_encounter_table_after_the_turn(tmp_path
 
 def test_a_check_against_a_save_takes_the_names_from_the_character(tmp_path):
     party = [{"name": "Brannoc", "abilities": {"STR": 14}, "saves": {"doom": 15}}]
-    engine = make_engine(tmp_path, [1, 9, 1, 3, 15], party=party)  # trap with DC +2
-    explore(engine)
+    engine = make_engine(tmp_path, [9, 1, 3, 15], party=party)  # trap with DC +2
+    enter(engine)
     with pytest.raises(IllegalActionError, match="breath"):
         check(engine, "breath")
     events = check(engine, "doom")
@@ -406,12 +418,11 @@ def cards(events):
 
 def test_each_table_roll_card_names_the_outcome_the_plugin_read_from_the_table(tmp_path):
     tables = {**DEFAULT_TABLES, "trap-a-osr": [(1, 1, "Snare: reroll, disadvantage"), (2, 20, "Pit: Save")]}
-    engine = make_engine(tmp_path, [1, 9, 1, 2, 1, 17], tables=tables)
+    engine = make_engine(tmp_path, [9, 1, 2, 1, 17], tables=tables)
 
-    events = explore(engine)
+    events = enter(engine)
 
     assert cards(events) == [
-        ("map-generator", "hall", "mixed"),
         ("encounter", "trap", "bad"),
         ("encounter-detail", "reroll", "mixed"),
         ("encounter-detail", "trap", "bad"),
@@ -422,9 +433,9 @@ def test_each_table_roll_card_names_the_outcome_the_plugin_read_from_the_table(t
 
 def test_a_trap_that_is_a_monster_shows_a_monsters_card(tmp_path):
     tables = {**DEFAULT_TABLES, "trap-a-osr": [(1, 20, "Monster: Change the threat to combat")]}
-    engine = make_engine(tmp_path, [1, 9, 1, 12, 4, 4, 4, 4, 5, 2], tables=tables)
+    engine = make_engine(tmp_path, [9, 1, 12, 4, 4, 4, 4, 5, 2], tables=tables)
 
-    events = explore(engine)
+    events = enter(engine)
 
     assert ("encounter-detail", "combat", "bad") in cards(events)
 
@@ -434,8 +445,8 @@ def wakes(events):
 
 
 def test_a_backtrack_roll_that_finds_nothing_raises_no_wake(tmp_path):
-    engine = make_engine(tmp_path, [1, 1, 3])
-    explore(engine)
+    engine = make_engine(tmp_path, [1, 3])
+    enter(engine)
 
     events = shuttle(engine, 4)
 
@@ -444,8 +455,8 @@ def test_a_backtrack_roll_that_finds_nothing_raises_no_wake(tmp_path):
 
 
 def test_a_backtrack_roll_that_finds_something_wakes_the_referee(tmp_path):
-    engine = make_engine(tmp_path, [1, 1, 15, 1, 4, 3, 5, 2])
-    explore(engine)
+    engine = make_engine(tmp_path, [1, 15, 1, 4, 3, 5, 2])
+    enter(engine)
     shuttle(engine, 3)
 
     [woken] = wakes(engine.act({"type": "move", "to": "area-2"}))
@@ -454,8 +465,8 @@ def test_a_backtrack_roll_that_finds_something_wakes_the_referee(tmp_path):
 
 
 def test_a_rest_roll_that_finds_an_obstacle_wakes_the_referee(tmp_path):
-    engine = make_engine(tmp_path, [1, 1, 11, 1, 3])
-    explore(engine)
+    engine = make_engine(tmp_path, [1, 11, 1, 3])
+    enter(engine)
 
     [woken] = wakes(engine.act({"type": "procedure", "name": "rest"}))
 
@@ -464,8 +475,8 @@ def test_a_rest_roll_that_finds_an_obstacle_wakes_the_referee(tmp_path):
 
 def test_a_failed_check_against_a_trap_wakes_the_referee_and_a_success_does_not(tmp_path):
     failed = trap_engine(tmp_path / "a", [3, 12])
-    passed = make_engine(tmp_path / "b", [1, 11, 1, 3, 12])
-    explore(passed)
+    passed = make_engine(tmp_path / "b", [11, 1, 3, 12])
+    enter(passed)
 
     [woken] = wakes(check(failed, "breath"))
     assert "trap" in woken["reason"]

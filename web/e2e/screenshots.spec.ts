@@ -141,10 +141,12 @@ for (const { theme, file } of MAP_SHOTS) {
     await page.getByText('Gatehouse').first().waitFor()
     await page.getByRole('combobox', { name: 'Theme' }).selectOption(theme)
     // Zooms out and pans so that the map between the docks shows every fog look.
+    // The pan starts on empty map below the areas, so that it does not pick up the party token.
     await page.mouse.move(640, 400)
     await page.mouse.wheel(0, 240)
+    await page.mouse.move(640, 620)
     await page.mouse.down()
-    await page.mouse.move(490, 330, { steps: 5 })
+    await page.mouse.move(490, 550, { steps: 5 })
     await page.mouse.up()
     await page.mouse.move(700, 650)
     await page.screenshot({ path: `${shots}/${file}.png` })

@@ -118,11 +118,11 @@ def test_an_added_area_and_connection_become_a_way_out():
 def test_plugin_data_is_kept_per_plugin_on_the_active_map():
     state = _state()
 
-    mapstate.plugin_data(state, "flextale")["open_exits"] = [{"id": "g-s"}]
+    mapstate.plugin_data(state, "flextale")["kinds"] = {"g": "hall"}
 
-    assert mapstate.plugin_data(state, "flextale") == {"open_exits": [{"id": "g-s"}]}
+    assert mapstate.plugin_data(state, "flextale") == {"kinds": {"g": "hall"}}
     assert mapstate.plugin_data(state, "other") == {}
-    assert mapstate.active_map(state)["plugins"]["flextale"] == {"open_exits": [{"id": "g-s"}]}
+    assert mapstate.active_map(state)["plugins"]["flextale"] == {"kinds": {"g": "hall"}}
 
 
 def test_area_bounds_covers_every_rectangle_and_polygon_of_the_shape():

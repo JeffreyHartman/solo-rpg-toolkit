@@ -65,13 +65,13 @@ def test_a_move_puts_the_connections_of_the_new_area_in_the_player_view(tmp_path
 
 def test_plugin_only_map_data_is_not_in_the_player_view(tmp_path):
     def add_plugin_data(state):
-        state["maps"]["level-1"]["plugins"] = {"flextale": {"open_exits": [{"id": "x", "area": "gate"}]}}
+        state["maps"]["level-1"]["plugins"] = {"flextale": {"kinds": {"gate": "hall"}}}
 
     engine = _engine(tmp_path, add_plugin_data)
     seen = player_state(engine.state())
 
     assert "plugins" not in seen["maps"]["level-1"]
-    assert engine.state()["maps"]["level-1"]["plugins"]["flextale"]["open_exits"]
+    assert engine.state()["maps"]["level-1"]["plugins"]["flextale"]["kinds"]
 
 
 def _with_links(state):

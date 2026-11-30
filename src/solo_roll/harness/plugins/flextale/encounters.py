@@ -5,7 +5,7 @@ State lives in `state["encounter"]`:
 `{kind, roll, result, status, detail, dc, edge}`. `kind` is none, trap, obstacle, secret, combat or
 treasure. `status` is "noted" (nothing to resolve), "open" (a trap or obstacle waiting for a check),
 "resolved", "failed", or "pending" (a combat or treasure that another procedure starts).
-`visited` lists the areas the party has left or entered, and `backtracks` counts moves into them.
+`visited` lists, by map id, the areas the party has left or entered, and `backtracks` counts moves into them.
 """
 import re
 from pathlib import Path
@@ -13,13 +13,14 @@ from typing import Any
 
 from ....rng import DiceSource
 from ...errors import FlextaleDataError
-from ...mapstate import area, party_area
+from ...mapstate import area, party_area, plugin_data
 from ...playerview import visible_outcomes
 from ...registry import Event, wake
 from .tabledata import card, context_letter, roll
 
 __all__ = [
     "BACKTRACK_INTERVAL",
+    "area_kind",
     "area_table",
     "backtrack_trigger",
     "initial_encounter",
@@ -44,7 +45,7 @@ HIDDEN_KINDS = ("trap", "secret")
 
 
 def initial_encounter(_state: dict[str, Any]) -> dict[str, Any]:
-    return {"current": None, "visited": [], "backtracks": 0}
+    return {"current": None, "visited": {}, "backtracks": 0}
 
 
 def area_table(kind: str) -> str:
@@ -60,9 +61,16 @@ def pending_combat(state: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def area_kind(state: dict[str, Any], area_id: str) -> str | None:
+    """The FlexTale kind of `area_id` on the active map, or None for an area that FlexTale did not make."""
+    return plugin_data(state, "flextale").get("kinds", {}).get(area_id)
+
+
 def reveal_trigger(data_dir: Path, ruleset: str):
+    """Roll the encounter of an area on the first entry. It rolls only in an area that FlexTale made, so that is
+    the seam where the stocker of the map (ADR 0006) decides instead."""
     def trigger(state: dict[str, Any], event: Event, ctx) -> list[Event]:
-        if "kind" not in area(state, event["area"]):
+        if area_kind(state, event["area"]) is None:
             return []
         return roll_encounter(state, event["area"], data_dir, ruleset, ctx, "new area")
 
@@ -73,10 +81,12 @@ def backtrack_trigger(data_dir: Path, ruleset: str):
     def trigger(state: dict[str, Any], event: Event, ctx) -> list[Event]:
         enc = state["encounter"]
         visited = enc["visited"]
-        if event["from"] not in visited:
-            visited.append(event["from"])
-        if event["to"] not in visited:
-            visited.append(event["to"])
+        left = visited.setdefault(event.get("from_map", event["map"]), [])
+        if event["from"] not in left:
+            left.append(event["from"])
+        entered = visited.setdefault(event["map"], [])
+        if event["to"] not in entered:
+            entered.append(event["to"])
             return []
         enc["backtracks"] += 1
         if enc["backtracks"] % BACKTRACK_INTERVAL:
@@ -102,7 +112,7 @@ def roll_encounter(
     """Roll the encounter table of the area's kind, store the outcomes, and return the events."""
     letter = context_letter(state, ctx)
     here = area(state, area_id)
-    table = area_table(here.get("kind", "hall")).format(c=letter)
+    table = area_table(area_kind(state, area_id) or "hall").format(c=letter)
     events: list[Event] = []
     outcomes: list[dict[str, Any]] = []
     for kind, rolled in _draw(data_dir, table, ctx.dice, events):

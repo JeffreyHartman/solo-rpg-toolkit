@@ -46,10 +46,6 @@ DEMO_MAP = {
     ],
     "links": [{"id": "crypt-down", "area": "crypt", "label": "stairs down", "at": [110, 28],
                "target": {"map": "level-2", "area": "landing"}}],
-    "plugins": {"flextale": {"open_exits": [
-        {"id": "gate-n", "area": "gate", "side": "n", "label": "north gate"},
-        {"id": "gate-s", "area": "gate", "side": "s", "label": "south gate"},
-    ]}},
 }
 DEMO_MAPS = {
     "level-2": {

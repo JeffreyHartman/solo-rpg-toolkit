@@ -1,1 +1,1 @@
-{"name": "quickstart/map-generator-a", "dice": "d20", "ranges": [{"min": 1, "max": 5, "result": "A hall"}, {"min": 6, "max": 10, "result": "A chamber"}, {"min": 11, "max": 15, "result": "A dead end"}, {"min": 16, "max": 20, "result": "A stair"}]}
+{"name": "quickstart/map-generator-a", "dice": "d20", "ranges": [{"min": 1, "max": 5, "result": "Straight hall"}, {"min": 6, "max": 10, "result": "Straight chamber"}, {"min": 11, "max": 15, "result": "Dead end"}, {"min": 16, "max": 20, "result": "Fork left/right hall"}]}

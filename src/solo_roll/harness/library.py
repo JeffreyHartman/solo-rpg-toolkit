@@ -22,10 +22,7 @@ RefereeFactory = Callable[[Engine, CampaignPaths], Referee | None]
 """Builds the Referee for an opened campaign."""
 
 START_MAP = {"name": "Level 1", "areas": {"start": {"name": "Entrance", "shape": [{"rect": [0, 0, 40, 30]}]}}}
-FLEXTALE_EXITS = [
-    {"id": f"start-{side}", "area": "start", "side": side, "label": f"{label} exit"}
-    for side, label in (("n", "North"), ("e", "East"), ("s", "South"), ("w", "West"))
-]
+"""The one-area map that a new campaign starts on, whatever its generators. The Referee makes the maps of play."""
 
 
 class Library:
@@ -87,13 +84,12 @@ class Library:
         for plugin, kind in chosen:
             if plugin not in self._factories or self._factories[plugin]().kind != kind:
                 raise PluginError(f"'{plugin}' is not an installed {kind} (installed: {', '.join(installed[kind]) or 'none'})")
-        map_data = {**START_MAP, "plugins": {"flextale": {"open_exits": FLEXTALE_EXITS}} if "flextale" in generators else {}}
         settings: dict[str, dict[str, Any]] = {}
         for plugin, _ in chosen:
             for section, values in getattr(self._factories[plugin](), "campaign_settings", {}).items():
                 settings.setdefault(section, {}).update(values)
         create_campaign(
-            self.root / campaign_id, [name_ for name_, _ in chosen], map_data, "start", party=[], name=name,
+            self.root / campaign_id, [name_ for name_, _ in chosen], START_MAP, "start", party=[], name=name,
             settings=settings,
         )
         return campaign_id

@@ -27,6 +27,10 @@ __all__ = [
     "DoorHandler",
     "DoorProcedure",
     "Event",
+    "MAKE_PARAM_TYPES",
+    "MakeHandler",
+    "MakeProcedure",
+    "MakeRequest",
     "MoveBlock",
     "Plugin",
     "PluginFactory",
@@ -159,6 +163,43 @@ class DoorProcedure:
     label: str
 
 
+@dataclass(frozen=True)
+class MakeRequest:
+    """What the engine gives a `make` procedure of a generator."""
+
+    params: dict[str, Any]
+    """The checked parameters, with the defaults of the schema filled in."""
+    facts: dict[str, Any]
+    """The map facts of the new map: each declared default, then the facts that `make_map` names."""
+    settings: Any
+    """The campaign settings store (`CampaignSettings`)."""
+    dice: DiceSource
+
+
+MakeHandler = Callable[[MakeRequest], dict[str, Any]]
+"""Returns `{"map": a whole map in the save format of `mapstate`, with its starting fog, "entrance": area id}`.
+
+The engine checks the structure of the map, lays out each area with no shape, and stores it hidden.
+"""
+
+MAKE_PARAM_TYPES = ("integer", "boolean", "string")
+
+
+@dataclass(frozen=True)
+class MakeProcedure:
+    """A `make` procedure of a generator: it makes a whole map from the generator's tables (ADR 0006)."""
+
+    plugin: str
+    name: str
+    handler: MakeHandler
+    label: str
+    params: dict[str, dict[str, Any]]
+    """Parameter name to spec: `type` (one of `MAKE_PARAM_TYPES`), `label`, and optional `choices` and `default`.
+
+    A parameter with no `default` is required.
+    """
+
+
 StateDefault = Callable[[dict[str, Any]], Any]
 """Builds the value of a state key that is missing, from the state loaded so far."""
 
@@ -226,6 +267,8 @@ class Registry:
     creation_procedure: str | None = None
     map_facts: dict[str, MapFact] = field(default_factory=dict)
     door_procedures: dict[str, dict[str, DoorProcedure]] = field(default_factory=dict)
+    make_procedures: dict[tuple[str, str], MakeProcedure] = field(default_factory=dict)
+    """The `make` procedures of the generators, by `(plugin name, procedure name)`."""
     outcomes: dict[str, tuple[Outcome, ...]] = field(default_factory=dict)
     """Card `procedure` name to its outcomes in order, for procedures and for steps added with `add_outcomes`."""
     rules: dict[str, Rule] = field(default_factory=dict)
@@ -450,6 +493,26 @@ class Registry:
         if rule is not None:
             self.card_rules[name] = rule
         registered[name] = DoorProcedure(name, handler, label or name)
+
+    def add_make_procedure(
+        self,
+        plugin: Plugin,
+        name: str,
+        handler: MakeHandler,
+        *,
+        label: str = "",
+        params: Mapping[str, Mapping[str, Any]] | None = None,
+    ) -> None:
+        """Register a `make` procedure of the generator `plugin`, which `make_map` with source `generator` runs."""
+        if plugin.kind != "generator":
+            raise PluginError(f"only a generator registers a make procedure, not the {plugin.kind} '{plugin.name}'")
+        if (plugin.name, name) in self.make_procedures:
+            raise PluginError(f"make procedure '{plugin.name}/{name}' is already registered")
+        specs = {key: dict(spec) for key, spec in (params or {}).items()}
+        for key, spec in specs.items():
+            if spec.get("type") not in MAKE_PARAM_TYPES:
+                raise PluginError(f"make procedure '{plugin.name}/{name}': parameter '{key}' needs a type of {MAKE_PARAM_TYPES}")
+        self.make_procedures[(plugin.name, name)] = MakeProcedure(plugin.name, name, handler, label or name, specs)
 
     def add_state_default(self, key: str, factory: StateDefault) -> None:
         if key in self.state_defaults:
