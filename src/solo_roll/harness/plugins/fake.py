@@ -10,7 +10,7 @@ from ..registry import CommandContext, Event, Registry
 __all__ = ["FakeRuleset"]
 
 MEMBER_FIELDS = {
-    "name": {"type": "string", "label": "Name", "edit": "correction"},
+    "name": {"type": "string", "label": "Name", "edit": "free"},
     "grit": {"type": "track", "label": "Grit", "edit": "correction", "card": True, "min": 0},
 }
 

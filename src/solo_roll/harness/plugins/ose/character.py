@@ -26,7 +26,7 @@ CREATE_CHARACTER_INPUTS: dict[str, dict[str, Any]] = {
 }
 
 MEMBER_FIELDS: dict[str, dict[str, Any]] = {
-    "name": {"type": "string", "label": "Name", "edit": "correction"},
+    "name": {"type": "string", "label": "Name", "edit": "free"},
     "class": {"type": "choice", "label": "Class", "edit": "correction", "card": True, "choices": CLASSES},
     "level": {"type": "integer", "label": "Level", "edit": "correction", "card": True},
     "hp": {"type": "track", "label": "Hit points", "edit": "correction", "card": True, "min": 0},

@@ -143,6 +143,8 @@ function receive(message: ServerMessage): void {
 
 function pushEvents(events: EngineEvent[]): void {
   for (const event of events) {
+    // A free edit of the character sheet is logged with no card.
+    if (event.type === 'field_edited') continue
     if (event.type === 'mechanics') {
       const { dice, rolls, total, result, source, target, reason } = event as unknown as MechanicsCard
       game.chat.push({
