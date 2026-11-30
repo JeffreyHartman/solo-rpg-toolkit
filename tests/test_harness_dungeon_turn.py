@@ -274,3 +274,32 @@ def test_a_wandering_encounter_starts_combat_with_the_rolled_monsters(tmp_path, 
     assert combat["area"] == "gate"
     assert [(m["name"], m["hp"]) for m in combat["monsters"]] == [("goblins", 4)]
     assert combat["outcome"] is None
+
+
+def wakes(events):
+    return [e for e in events if e["type"] == "wake"]
+
+
+def test_a_wandering_check_that_finds_no_monster_raises_no_wake(tmp_path, data_dir):
+    engine = engine_with(tmp_path, data_dir, [2, 2, 4])
+    run(engine, "search")
+
+    assert wakes(run(engine, "search")) == []
+
+
+def test_a_wandering_check_that_finds_a_monster_wakes_the_referee(tmp_path, data_dir):
+    rolls = [2, 2, 1, 3, 3, 4, 6, 2, 3, 3, 4, 5, 2]
+    engine = engine_with(tmp_path, data_dir, rolls, wandering={"table": "ose/w", "interval": 2})
+    run(engine, "search")
+
+    [wake] = wakes(run(engine, "search"))
+
+    assert "goblins" in wake["reason"]
+
+
+@pytest.mark.parametrize("name", ["search", "listen"])
+def test_a_search_or_listen_that_finds_something_wakes_the_referee_and_one_that_fails_does_not(tmp_path, data_dir, name):
+    engine = engine_with(tmp_path, data_dir, [1, 2], wandering=None)
+
+    assert len(wakes(run(engine, name))) == 1
+    assert wakes(run(engine, name)) == []

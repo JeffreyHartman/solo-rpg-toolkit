@@ -163,7 +163,7 @@ def test_a_natural_1_or_20_decides_an_ability_check(tmp_path, natural, result):
 
 
 def test_a_proposed_auto_procedure_runs_at_once_and_shows_its_card(tmp_path):
-    engine = open_engine(make_campaign(tmp_path), ScriptedDice([1]))
+    engine = open_engine(make_campaign(tmp_path), ScriptedDice([2]))
 
     events = propose(engine, "search", {}, reason="Brannoc checks the walls.")
 
