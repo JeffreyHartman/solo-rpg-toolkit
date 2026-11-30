@@ -106,7 +106,7 @@ def test_the_attack_target_number_comes_from_thac0_and_armor_class(tmp_path):
     card = next(e for e in attack(engine) if e.get("procedure") == "attack")
     assert card["target"]["value"] == 13
     assert "AC 6" in card["target"]["source"]
-    assert card["result"] == "Hit"
+    assert card["outcome"] == "hit"
 
 
 def test_the_damage_card_of_a_hit_has_no_target_number(tmp_path):
@@ -254,7 +254,7 @@ def test_ascending_ac_hits_at_the_ascending_target_and_names_the_rule(tmp_path):
     engine, _ = start(tmp_path, PARTY_FIRST + [12, 4, 1, 1, 10, 5, 2], rules=ASCENDING)
     card = next(e for e in attack(engine) if e.get("procedure") == "attack")
     assert card["target"]["value"] == 13
-    assert card["result"] == "Hit"
+    assert card["outcome"] == "hit"
     assert card["total"] == 13
     assert "ascending AC 13" in card["target"]["source"]
     assert "attack bonus +0" in card["target"]["source"]
@@ -264,7 +264,7 @@ def test_ascending_ac_hits_at_the_ascending_target_and_names_the_rule(tmp_path):
 def test_ascending_ac_misses_one_below_the_target(tmp_path):
     engine, _ = start(tmp_path, PARTY_FIRST + [11, 1, 1, 10, 1, 1, 10, 5, 2], rules=ASCENDING)
     card = next(e for e in attack(engine) if e.get("procedure") == "attack")
-    assert card["result"] == "Miss"
+    assert card["outcome"] == "miss"
     assert card["total"] == 12
 
 
@@ -273,7 +273,7 @@ def test_ascending_attack_bonus_comes_from_thac0(tmp_path):
     engine, _ = start(tmp_path, PARTY_FIRST + [10, 4, 1, 1, 10, 5, 2], party=party, rules=ASCENDING)
     card = next(e for e in attack(engine) if e.get("procedure") == "attack")
     assert card["total"] == 13
-    assert card["result"] == "Hit"
+    assert card["outcome"] == "hit"
     assert "attack bonus +2" in card["target"]["source"]
 
 
@@ -285,7 +285,7 @@ def test_a_monster_attack_uses_the_ascending_ac_of_the_target(tmp_path):
     assert card["target"]["value"] == 16
     assert "ascending AC 16" in card["target"]["source"]
     assert "ascending AC" in card["source"]
-    assert card["result"] == "Hit"
+    assert card["outcome"] == "hit"
 
 
 def test_a_weapon_die_is_rolled_with_variable_weapon_damage(tmp_path):
@@ -321,7 +321,7 @@ def test_the_cards_name_the_strength_modifier_in_descending_ac(tmp_path):
     assert card["target"]["source"] == "OSE attack throw: THAC0 19, STR +1 vs AC 6"
     assert card["rolls"] == [12]
     assert card["total"] == 13
-    assert card["result"] == "Hit"
+    assert card["outcome"] == "hit"
     assert "rolled 13 (12, STR +1)" in card["text"]
     assert damage["rolls"] == [4]
     assert damage["total"] == 5

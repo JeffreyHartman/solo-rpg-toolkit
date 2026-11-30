@@ -127,7 +127,7 @@ def test_new_area_offers_exits_on_its_other_sides(tmp_path):
     assert "w" not in sides and sides
 
 
-def test_explore_emits_a_mechanics_card_with_dice_result_and_source(tmp_path):
+def test_explore_emits_a_mechanics_card_with_dice_outcome_and_source(tmp_path):
     write_fake_table(tmp_path / "data")
     engine = make_engine(tmp_path, [15, 1])
     events = engine.act({"type": "explore", "exit": "e1"})
@@ -136,7 +136,8 @@ def test_explore_emits_a_mechanics_card_with_dice_result_and_source(tmp_path):
     assert card["dice"] == "d20"
     assert card["rolls"] == [15]
     assert card["total"] == 15
-    assert card["result"] == FAKE_RESULT
+    assert card["outcome"] == "chamber"
+    assert card["text"].endswith(FAKE_RESULT)
     assert card["source"] == f"table {TABLE}"
     assert card["text"]
     assert [e["type"] for e in events][-2:] == ["area_revealed", "moved"] or "moved" in [

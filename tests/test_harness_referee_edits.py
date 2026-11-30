@@ -94,7 +94,8 @@ def test_each_edit_shows_a_mechanics_card_with_what_changed_and_the_reason(tmp_p
         assert result["ok"], result.get("error")
         card = result["events"][0]
         assert card["type"] == "mechanics"
-        assert (card["result"], card["reason"], card["source"]) == (did, f"Reason {n}.", "Referee edit")
+        assert (card["outcome_label"], card["reason"], card["source"]) == ("Referee edit", f"Reason {n}.", "Referee edit")
+        assert card["text"] == f"{did}. Reason: Reason {n}."
         assert f"Reason {n}." in card["text"]
     assert engine.state()["party"]["members"][0].get("items") == []
 
@@ -176,7 +177,7 @@ def test_the_referee_attacks_for_the_monster_and_the_engine_rolls_the_attack(tmp
     cards = [e for e in result["events"] if e["type"] == "mechanics"]
     assert cards[0]["reason"] == "Cornered, the goblin fights." and cards[0]["source"] == "Referee edit"
     attack = next(c for c in cards if c["procedure"] == "monster_attack")
-    assert (attack["rolls"], attack["result"]) == ([15], "Hit")
+    assert (attack["rolls"], attack["outcome"], attack["tone"]) == ([15], "hit", "bad")
     assert engine.state()["party"]["members"][0]["hp"] == {"value": 3, "max": 6}
     combat = engine.state()["combat"]
     assert (combat["round"], combat["phase"], combat["waiting"]) == (1, "party", [])
@@ -226,7 +227,7 @@ def test_the_referee_has_no_tool_that_rolls_or_takes_a_die_result(tmp_path):
         "monster": "m1", "kind": "attack", "action": "stabs", "target": "Brannoc", "reason": "It attacks.",
         "roll": 20, "rolls": [20]}))
     attack = next(e for e in result["events"] if e.get("procedure") == "monster_attack")
-    assert (attack["rolls"], attack["result"]) == ([2], "Miss")
+    assert (attack["rolls"], attack["outcome"], attack["tone"]) == ([2], "miss", "good")
 
 
 def test_an_hp_edit_that_takes_a_waiting_monster_to_zero_kills_it_and_ends_the_fight(tmp_path):

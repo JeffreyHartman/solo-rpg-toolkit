@@ -123,14 +123,14 @@ def test_an_ability_check_rolls_under_and_resolves_the_obstacle(tmp_path):
     explore(engine)
     events = check(engine, "STR")  # target 12, rolled 12
     card = next(e for e in events if e["type"] == "mechanics")
-    assert (card["result"], card["target"]["value"]) == ("Success", 12)
+    assert (card["outcome"], card["target"]["value"], card["target"]["compare"]) == ("success", 12, "<=")
     assert encounter(engine)["outcomes"][0]["status"] == "resolved"
 
 
 def test_a_failed_save_marks_the_trap_failed(tmp_path):
     engine = trap_engine(tmp_path, [3, 12])  # breath save 15, DC +2: needs 13, rolled 12
     events = check(engine, "breath")
-    assert next(e for e in events if e["type"] == "mechanics")["result"] == "Failure"
+    assert next(e for e in events if e["type"] == "mechanics")["outcome"] == "failure"
     assert encounter(engine)["outcomes"][0]["status"] == "failed"
 
 
@@ -380,3 +380,32 @@ def test_a_check_against_a_save_takes_the_names_from_the_character(tmp_path):
         check(engine, "breath")
     events = check(engine, "doom")
     assert next(e for e in events if e["type"] == "mechanics")["target"]["value"] == 13
+
+
+def cards(events):
+    return [(e["procedure"], e["outcome"], e["tone"]) for e in events if e["type"] == "mechanics"]
+
+
+def test_each_table_roll_card_names_the_outcome_the_plugin_read_from_the_table(tmp_path):
+    tables = {**DEFAULT_TABLES, "trap-a-osr": [(1, 1, "Snare: reroll, disadvantage"), (2, 20, "Pit: Save")]}
+    engine = make_engine(tmp_path, [1, 9, 1, 2, 1, 17], tables=tables)
+
+    events = explore(engine)
+
+    assert cards(events) == [
+        ("map-generator", "hall", "mixed"),
+        ("encounter", "trap", "bad"),
+        ("encounter-detail", "reroll", "mixed"),
+        ("encounter-detail", "trap", "bad"),
+        ("difficulty-class", "susceptible", "bad"),
+        ("difficulty-class", "modified", "mixed"),
+    ]
+
+
+def test_a_trap_that_is_a_monster_shows_a_monsters_card(tmp_path):
+    tables = {**DEFAULT_TABLES, "trap-a-osr": [(1, 20, "Monster: Change the threat to combat")]}
+    engine = make_engine(tmp_path, [1, 9, 1, 12, 4, 4, 4, 4, 5, 2], tables=tables)
+
+    events = explore(engine)
+
+    assert ("encounter-detail", "combat", "bad") in cards(events)

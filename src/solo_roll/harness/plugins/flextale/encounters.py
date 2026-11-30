@@ -148,7 +148,7 @@ def _draw(data_dir: Path, table: str, dice: DiceSource, events: list[Event]):
     """Yield `(kind, rolled)` for one table roll; a Roll Twice result yields two plain rolls instead."""
     rolled = roll(data_dir, table, dice)
     kind = classify(rolled["result"])
-    events.append(_card_for(kind, card("encounter", rolled, "Encounter")))
+    events.append(_card_for(kind, card("encounter", rolled, "Encounter", kind)))
     if kind != "twice":
         yield kind, rolled
         return
@@ -156,7 +156,7 @@ def _draw(data_dir: Path, table: str, dice: DiceSource, events: list[Event]):
         for _attempt in range(MAX_REROLLS):
             again = roll(data_dir, table, dice)
             again_kind = classify(again["result"])
-            events.append(_card_for(again_kind, card("encounter", again, "Encounter")))
+            events.append(_card_for(again_kind, card("encounter", again, "Encounter", again_kind)))
             if again_kind != "twice":
                 yield again_kind, again
                 break
@@ -193,14 +193,17 @@ def _detail_outcome(kind, base, data_dir, letter, ruleset, dice, events) -> dict
     for _ in range(MAX_REROLLS):
         table = DETAIL_TABLES[kind].format(c=letter, ruleset=ruleset)
         rolled = roll(data_dir, table, dice)
-        events.append(card("encounter", rolled, kind.capitalize()))
         text = rolled["result"]
-        if kind == "trap" and text.lower().startswith("monster"):
+        monsters = kind == "trap" and text.lower().startswith("monster")
+        reroll = re.match(r"^[^:]*:\s*reroll", text, re.IGNORECASE) is not None
+        outcome_id = "combat" if monsters else "reroll" if reroll else kind
+        events.append(card("encounter-detail", rolled, kind.capitalize(), outcome_id))
+        if monsters:
             via = _detail(rolled)
             outcome = _detailed("combat", base, data_dir, letter, ruleset, dice, events)
             outcome["via"] = via
             return outcome
-        if re.match(r"^[^:]*:\s*reroll", text, re.IGNORECASE):
+        if reroll:
             edge += _edge_of(text)
             continue
         break
@@ -234,10 +237,10 @@ def _roll_dc(data_dir, letter, ruleset, dice, events) -> dict[str, Any]:
     edge = 0
     for _ in range(MAX_REROLLS):
         rolled = roll(data_dir, table, dice)
-        events.append(card("difficulty-class", rolled, "DC"))
         text = rolled["result"].strip()
         low = text.lower()
         if low.startswith(("susceptible", "resistant")):
+            events.append(card("difficulty-class", rolled, "DC", "susceptible" if low.startswith("susceptible") else "resistant"))
             edge += -1 if low.startswith("susceptible") else 1
             continue
         match = re.search(r"([+-])\s*(\d+)\s+on roll", text)
@@ -247,5 +250,6 @@ def _roll_dc(data_dir, letter, ruleset, dice, events) -> dict[str, Any]:
             modifier = 0
         else:
             raise FlextaleDataError(f"cannot read the DC result '{text[:40]}' of table {rolled['table']}")
+        events.append(card("difficulty-class", rolled, "DC", "modified" if match else "normal"))
         return {"table": rolled["table"], "roll": rolled["roll"], "result": text[:60], "modifier": modifier, "edge": edge}
     raise FlextaleDataError(f"table {table} kept asking for a reroll")

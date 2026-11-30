@@ -10,10 +10,11 @@ from typing import Any
 
 from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, load_state, write_json
-from .edits import LIGHT_REQUESTED, edit
+from .edits import EDIT_OUTCOMES, LIGHT_REQUESTED, edit
 from .errors import IllegalActionError, PluginError, SettingError, UnknownCommandError
 from .history import record_history
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
+from .outcomes import check_cards
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
     AUTO,
@@ -44,6 +45,8 @@ class Engine:
         dice: DiceSource,
     ):
         self._paths = paths
+        if "edit" not in registry.outcomes:
+            registry.add_outcomes("edit", EDIT_OUTCOMES)
         for key, factory in registry.state_defaults.items():
             if key not in state:
                 state[key] = factory(state)
@@ -62,6 +65,7 @@ class Engine:
         """
         working = copy.deepcopy(self._state)
         events = self._with_triggers(self._run(working, command), working)
+        check_cards(self._registry.outcomes, events)
         self._state = working
         write_json(self._paths.state, self._state)
         append_raw_log(self._paths, self._state["session"], events)
@@ -111,8 +115,8 @@ class Engine:
         """Run a procedure. Its own mechanics card names the target number and the source.
 
         Only a mechanics card whose `procedure` is the name of this procedure gets the
-        target. Other cards from the same handler get no target, and a card that sets its
-        own target keeps it.
+        target. Other cards from the same handler get no target. A card that sets its own
+        target keeps the keys it sets, for example only `compare`.
 
         A handler that ends with a `judgment_request` event raises a judgment call, which
         this method turns into a pending card or a Referee decision. `judgment` is the
@@ -127,7 +131,7 @@ class Engine:
         if target is not None:
             for event in events:
                 if event["type"] == "mechanics" and event.get("procedure") == procedure.name:
-                    event.setdefault("target", dict(command["target"]))
+                    event["target"] = {**command["target"], **event.get("target", {})}
         if events and events[-1]["type"] == "judgment_request":
             request = events.pop()
             resume = {"procedure": procedure.name, "inputs": inputs, "target": target, "data": request["data"]}

@@ -38,25 +38,34 @@ def decide(state: dict[str, Any], monster_id: str, data_dir: Path, ctx: CommandC
         return []
     who = party.monster_label(monster)
     action = roll(data_dir, ACTION_TABLE, ctx.dice)
-    events = [card("simple-ai-action", action, who)]
     text = action["result"]
     kind = "attack" if "attack" in text.lower() else "flee" if "flee" in text.lower() else "other"
+    events = [card("simple-ai-action", action, who, kind)]
     decision: Event = {"type": "monster_decision", "monster": monster_id, "kind": kind, "action": text,
                        "target": None, "text": f"{who} chooses: {text}."}
     if kind == "attack":
         target = roll(data_dir, TARGET_TABLE, ctx.dice)
-        events.append(card("simple-ai-target", target, who))
-        decision["target"] = _pick_member(state, target["result"])
+        pick = _pick(target["result"])
+        events.append(card("simple-ai-target", target, who, pick))
+        decision["target"] = _pick_member(state, pick)
     return [*events, decision]
 
 
-def _pick_member(state: dict[str, Any], text: str) -> str:
+def _pick(text: str) -> str:
+    low = text.lower()
+    if "weak" in low or "lowest" in low:
+        return "weakest"
+    if "strong" in low or "highest" in low:
+        return "strongest"
+    return "first"
+
+
+def _pick_member(state: dict[str, Any], pick: str) -> str:
     members = party.standing(state)
     if not members:
         raise IllegalActionError("no party member is standing to be attacked")
-    low = text.lower()
-    if "weak" in low or "lowest" in low:
+    if pick == "weakest":
         return min(members, key=party.hit_points)["name"]
-    if "strong" in low or "highest" in low:
+    if pick == "strongest":
         return max(members, key=party.hit_points)["name"]
     return members[0]["name"]

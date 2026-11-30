@@ -43,8 +43,8 @@ def test_confirming_a_proposal_runs_it_and_the_card_names_the_target_source(tmp_
 
     assert [e["type"] for e in events] == ["proposal_answered", "mechanics"]
     card = events[1]
-    assert (card["procedure"], card["rolls"], card["total"], card["result"]) == ("ability_check", [9], 9, "Success")
-    assert card["target"] == {"value": 12, "source": "proposal input, set by the Referee"}
+    assert (card["procedure"], card["rolls"], card["total"], card["outcome"]) == ("ability_check", [9], 9, "success")
+    assert card["target"] == {"value": 12, "source": "proposal input, set by the Referee", "compare": "<="}
     assert engine.state()["proposals"]["pending"] == []
 
 
@@ -68,8 +68,8 @@ def test_a_changed_proposal_runs_with_the_players_inputs_and_target(tmp_path):
     events = answer(engine, proposal["id"], "change", {"ability": "DEX", "target": 10})
 
     card = events[1]
-    assert card["result"] == "Failure"
-    assert card["target"] == {"value": 10, "source": "proposal input, set by the player"}
+    assert card["outcome"] == "failure"
+    assert card["target"] == {"value": 10, "source": "proposal input, set by the player", "compare": "<="}
     assert "DEX" in card["text"]
 
 
@@ -79,7 +79,7 @@ def test_a_change_that_keeps_the_target_keeps_the_referees_source(tmp_path):
 
     events = answer(engine, proposal["id"], "change", {"modifier": -2})
 
-    assert (events[1]["total"], events[1]["result"]) == (9, "Success")
+    assert (events[1]["total"], events[1]["outcome"]) == (9, "success")
     assert events[1]["target"]["source"] == "proposal input, set by the Referee"
 
 
@@ -99,7 +99,7 @@ def test_a_change_that_sends_the_same_target_back_keeps_the_referees_source(tmp_
 
     events = answer(engine, proposal["id"], "change", {"ability": "DEX", "target": "12"})
 
-    assert events[1]["target"] == {"value": 12, "source": "proposal input, set by the Referee"}
+    assert events[1]["target"] == {"value": 12, "source": "proposal input, set by the Referee", "compare": "<="}
 
 
 def campaign_with_scores(tmp_path):
@@ -114,7 +114,7 @@ def test_a_target_from_character_data_is_not_an_input_and_the_card_names_it(tmp_
     card = answer(engine, proposal["id"], "confirm")[1]
 
     assert proposal["target"] == {"value": 14, "source": "Brannoc's STR score", "editable": False}
-    assert (card["result"], card["target"]) == ("Success", {"value": 14, "source": "Brannoc's STR score"})
+    assert (card["outcome"], card["target"]) == ("success", {"value": 14, "source": "Brannoc's STR score", "compare": "<="})
 
 
 def test_the_referee_cannot_set_a_target_that_character_data_gives(tmp_path):
@@ -132,7 +132,7 @@ def test_changing_the_ability_finds_the_new_score(tmp_path):
 
     card = answer(engine, proposal["id"], "change", {"ability": "DEX"})[1]
 
-    assert (card["result"], card["target"]) == ("Failure", {"value": 8, "source": "Brannoc's DEX score"})
+    assert (card["outcome"], card["target"]) == ("failure", {"value": 8, "source": "Brannoc's DEX score", "compare": "<="})
 
 
 def test_a_proposal_with_no_target_from_data_or_input_is_refused(tmp_path):
@@ -148,18 +148,19 @@ def test_a_saving_throw_succeeds_at_or_over_the_save_from_character_data(tmp_pat
 
     card = answer(engine, proposal["id"], "confirm")[1]
 
-    assert (card["procedure"], card["total"], card["result"]) == ("saving_throw", 15, "Success")
-    assert card["target"] == {"value": 15, "source": "Brannoc's save vs breath"}
+    assert (card["procedure"], card["total"], card["outcome"]) == ("saving_throw", 15, "success")
+    assert card["target"] == {"value": 15, "source": "Brannoc's save vs breath", "compare": ">="}
 
 
-@pytest.mark.parametrize("natural, result", [(1, "Success"), (20, "Failure")])
+@pytest.mark.parametrize("natural, result", [(1, "success"), (20, "failure")])
 def test_a_natural_1_or_20_decides_an_ability_check(tmp_path, natural, result):
     engine = open_engine(make_campaign(tmp_path), ScriptedDice([natural]))
     proposal = propose(engine, "ability_check",
                        {"member": "Brannoc", "ability": "STR", "target": 10, "modifier": 15 if natural == 1 else -15})
     card = answer(engine, proposal[0]["proposal"]["id"], "confirm")[1]
 
-    assert card["result"] == result
+    assert card["outcome"] == result
+    assert card["flags"] == [f"natural {natural}"]
 
 
 def test_a_proposed_auto_procedure_runs_at_once_and_shows_its_card(tmp_path):
@@ -239,6 +240,9 @@ def test_the_settings_list_each_procedure_with_its_default_and_current_level(tmp
     assert rows["ability_check"]["level"] == "confirm"
 
 
+DONE = {"id": "done", "label": "Done", "tone": "good"}
+
+
 class AimPlugin:
     """A generator whose targeted `aim` procedure returns three mechanics cards."""
 
@@ -246,15 +250,17 @@ class AimPlugin:
     kind = "generator"
 
     def register(self, registry):
-        registry.add_procedure("aim", self._aim, label="Aim", target=True)
+        registry.add_procedure("aim", self._aim, label="Aim", target=True, outcomes=[DONE])
+        registry.add_outcomes("follow_up", [DONE])
+        registry.add_outcomes("counter", [DONE])
         registry.add_target_source("aim", lambda state, inputs, ctx: {"value": 13, "source": "the mark"})
 
     @staticmethod
     def _aim(state, command, ctx):
         return [
-            {"type": "mechanics", "procedure": "aim", "text": "Aimed."},
-            {"type": "mechanics", "procedure": "follow_up", "text": "Followed up."},
-            {"type": "mechanics", "procedure": "counter", "target": {"value": 5, "source": "own"}, "text": "Countered."},
+            {"type": "mechanics", "procedure": "aim", "outcome": "done", "text": "Aimed."},
+            {"type": "mechanics", "procedure": "follow_up", "outcome": "done", "text": "Followed up."},
+            {"type": "mechanics", "procedure": "counter", "outcome": "done", "target": {"value": 5, "source": "own"}, "text": "Countered."},
         ]
 
 
