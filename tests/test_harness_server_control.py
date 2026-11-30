@@ -97,7 +97,7 @@ class HeldReferee:
     def __init__(self):
         self.release = threading.Event()
 
-    async def turn(self, player_input):
+    async def turn(self, player_input, digest=None):
         yield {"type": "text", "text": "Hm."}
         while not self.release.is_set():
             await asyncio.sleep(0.01)

@@ -132,7 +132,7 @@ class AgentSdkReferee:
             session_store_flush="eager",
         )
 
-    async def turn(self, player_input: str) -> AsyncIterator[events.RefereeEvent]:
+    async def turn(self, player_input: str, digest: str | None = None) -> AsyncIterator[events.RefereeEvent]:
         client = await self._connect()
         if self._notice is not None:
             yield events.notice(self._notice)
@@ -140,8 +140,8 @@ class AgentSdkReferee:
         snapshot = self._tools.engine.state()
         opening = session_opening(self._tools.paths, snapshot["session"]) if self._fresh else None
         self._fresh = False
-        self._turn_context = prompt_parts(player_input, snapshot, opening, self._system_prompt)
-        await client.query(turn_prompt(player_input, snapshot, opening))
+        self._turn_context = prompt_parts(player_input, snapshot, opening, self._system_prompt, digest)
+        await client.query(turn_prompt(player_input, snapshot, opening, digest))
         async for message in client.receive_response():
             for event in self._translate(message):
                 yield event
