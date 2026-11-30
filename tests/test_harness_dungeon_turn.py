@@ -303,3 +303,15 @@ def test_a_search_or_listen_that_finds_something_wakes_the_referee_and_one_that_
 
     assert len(wakes(run(engine, name))) == 1
     assert wakes(run(engine, name)) == []
+
+
+def test_a_wandering_encounter_places_one_group_token_in_the_party_area(tmp_path, data_dir):
+    rolls = [2, 2, 1, 3, 3, 4, 6, 2, 3, 3, 4, 5, 2]
+    engine = engine_with(tmp_path, data_dir, rolls, wandering={"table": "ose/w", "interval": 2})
+    run(engine, "search")
+
+    run(engine, "search")
+
+    state = engine.state()
+    [token] = [t for t in state["maps"][state["active_map"]]["tokens"] if t["kind"] == "monster"]
+    assert (token["ref"], token["label"], token["area"]) == ("goblins", "goblins", "gate")

@@ -26,6 +26,7 @@ from ...edits import edit_card
 from ...errors import IllegalActionError
 from ...mapstate import party_area
 from ... import party
+from ...tokens import place_group
 from ...registry import AUTO, CONFIRM, REFEREE, Action, CommandContext, Event, Registry, Target, wake
 
 __all__ = [
@@ -64,6 +65,8 @@ def register(registry: Registry, data_dir: Path) -> None:
         inputs={"member": {"type": "string", "label": "Character"},
                 "description": {"type": "string", "label": "What the character does"}},
     )
+    registry.add_trigger("combat_encounter", _token_trigger(Path(data_dir)))
+    registry.add_trigger("wandering_encounter", _token_trigger(Path(data_dir)))
     registry.add_trigger("combat_encounter", _start_trigger(Path(data_dir)))
     registry.add_trigger("wandering_encounter", _wandering_trigger(Path(data_dir)))
     registry.add_trigger("phase_changed", _phase_trigger(registry))
@@ -76,6 +79,17 @@ def register(registry: Registry, data_dir: Path) -> None:
 
 
 # Starting a fight
+
+def _token_trigger(data_dir: Path):
+    """An encounter with monsters places one monster token for the group in its area, or in the party's area for a wandering encounter."""
+    def trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
+        text = event.get("monsters") or event.get("monster")
+        key, name, count = _group(text, _bestiary(data_dir))
+        label = name if count == 1 else f"{count} {name if name.endswith('s') else name + 's'}"
+        area_id = event.get("area") or party_area(state)
+        return [place_group(state, area_id, key or name, label, f"the encounter roll: {text}")]
+    return trigger
+
 
 def _start_trigger(data_dir: Path):
     def trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
@@ -106,7 +120,8 @@ def _bestiary(data_dir: Path) -> dict[str, dict[str, Any]]:
     return json.loads(path.read_text()) if path.exists() else {}
 
 
-def _monsters(text: str, bestiary: dict[str, dict[str, Any]], ctx: CommandContext) -> list[dict[str, Any]]:
+def _group(text: str, bestiary: dict[str, dict[str, Any]]) -> tuple[str | None, str, int]:
+    """The bestiary key or None, the name, and the count of the monster group that `text` names."""
     words = re.findall(r"[a-z0-9']+", text.lower())
     count = 1
     if words and words[0].isdigit():
@@ -115,8 +130,12 @@ def _monsters(text: str, bestiary: dict[str, dict[str, Any]], ctx: CommandContex
         count, words = NUMBER_WORDS[words[0]], words[1:]
     lowered = text.lower()
     key = next((k for k in bestiary if k in lowered), None)
+    return key, key or " ".join(words) or "monster", count
+
+
+def _monsters(text: str, bestiary: dict[str, dict[str, Any]], ctx: CommandContext) -> list[dict[str, Any]]:
+    key, name, count = _group(text, bestiary)
     stats = bestiary[key] if key else GENERIC
-    name = key or " ".join(words) or "monster"
     monsters = []
     for number in range(1, count + 1):
         hp = max(1, sum(ctx.dice.roll(1, 8) for _ in range(stats["hd"])))
