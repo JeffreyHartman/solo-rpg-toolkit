@@ -41,5 +41,5 @@
   header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .parts { display: flex; flex-direction: column; gap: 4px; }
   summary { display: flex; justify-content: space-between; gap: 12px; cursor: pointer; }
-  pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 40vh; overflow-y: auto; background: var(--panel-2); padding: 6px; border-radius: 6px; }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 40vh; overflow-y: auto; background: var(--raise); padding: 6px; border-radius: var(--radius); }
 </style>
