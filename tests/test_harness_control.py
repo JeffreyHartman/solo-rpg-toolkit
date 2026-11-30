@@ -4,7 +4,7 @@ from harness_fixtures import HAND_MADE_MAP, NO_WANDERING_PLUGINS, make_campaign,
 
 from solo_roll.harness.campaign import create_campaign
 from solo_roll.harness.engine import open_campaign
-from solo_roll.harness.errors import ActorError
+from solo_roll.harness.errors import ActorError, RefereeTurnError
 from solo_roll.harness.judgment import judgment_request
 from solo_roll.harness.registry import CONFIRM, PLAYER, REFEREE
 from solo_roll.rng import ScriptedDice
@@ -211,3 +211,22 @@ def test_a_confirmed_proposal_that_raises_a_judgment_call_wakes_the_referee_only
 
     assert wakes(confirmed) == []
     assert len(wakes(answered)) == 1
+
+
+def test_the_engine_refuses_a_player_command_while_a_referee_turn_runs(tmp_path):
+    engine = lair_engine(tmp_path)
+    engine.referee_turn_running = True
+
+    with pytest.raises(RefereeTurnError):
+        engine.act({"type": "procedure", "name": "wait"}, actor="player")
+    assert engine.act({"type": "procedure", "name": "wait"}, actor="referee")[0]["type"] == "wait"
+
+    engine.referee_turn_running = False
+    assert engine.act({"type": "procedure", "name": "wait"}, actor="player")[0]["type"] == "wait"
+
+
+def test_the_engine_refuses_an_unknown_actor(tmp_path):
+    engine = lair_engine(tmp_path)
+
+    with pytest.raises(ActorError):
+        engine.act({"type": "procedure", "name": "wait"}, actor="goblin")

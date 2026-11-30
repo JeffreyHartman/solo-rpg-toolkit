@@ -11,12 +11,13 @@ from typing import Any
 from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, write_json
 from .edits import LIGHT_REQUESTED, edit
-from .errors import ActorError, IllegalActionError, PluginError, SettingError, UnknownCommandError
+from .errors import ActorError, IllegalActionError, RefereeTurnError, PluginError, SettingError, UnknownCommandError
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
     AUTO,
     CONFIRM_LEVELS,
+    ACTORS,
     PLAYER,
     REFEREE,
     Action,
@@ -63,6 +64,8 @@ class Engine:
         self._registry = registry
         self._settings = CampaignSettings(paths.campaign_settings)
         self._context = CommandContext(dice=dice, settings=self._settings)
+        self.referee_turn_running = False
+        """The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands."""
 
     def act(self, command: dict[str, Any], actor: str = PLAYER) -> list[Event]:
         """Run one command for `actor`, `"player"` or `"referee"`, and return its events in order.
@@ -70,6 +73,10 @@ class Engine:
         The caller sets the actor; the engine never reads it from the command. The state, the raw log, `State.md` and the character notes' mechanical blocks
         change only if the command succeeds.
         """
+        if actor not in ACTORS:
+            raise ActorError(f"actor must be one of {', '.join(ACTORS)}, got {actor!r}")
+        if actor == PLAYER and self.referee_turn_running:
+            raise RefereeTurnError("the Referee is taking its turn; wait for it to finish")
         working = copy.deepcopy(self._state)
         events = self._with_triggers(self._run(working, command, actor), working)
         self._state = working
