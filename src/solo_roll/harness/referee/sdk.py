@@ -7,7 +7,7 @@ import json
 import uuid
 import warnings
 from collections import defaultdict, deque
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from typing import Any
 
 from claude_agent_sdk import (
@@ -71,14 +71,34 @@ BASE_PROMPT = """You are the Referee of a solo tabletop RPG campaign. One player
 """
 
 
-def system_prompt(guides: list[str], paths: CampaignPaths) -> str:
-    """The Referee's system prompt: the base rules, each plugin's Referee guide, then the vault's conventions note.
+RULES_PROMPT = """The rule index lists the rules that you can cite, by key. Read a rule with `mcp__engine__read_rule` before you rule on it. When narration rests on a rule, link it as [[rule:<key>]], for example [[rule:{example}]]; the player sees a link that opens the rule. Use only keys from this list:
+{lines}"""
+
+
+def rule_index_prompt(citations: Mapping[str, Mapping[str, Any]]) -> str:
+    """The part of the system prompt that lists the key and the title of each rule in `citations`, or ""."""
+    if not citations:
+        return ""
+    lines = []
+    for key, cite in citations.items():
+        pages = cite["pages"]
+        where = "no page" if pages is None else f"{'pp.' if '-' in pages else 'p.'} {pages}"
+        lines.append(f"- {key}: {cite['section']} ({cite['book']}, {where})")
+    return RULES_PROMPT.format(example=next(iter(citations)), lines="\n".join(lines))
+
+
+def system_prompt(
+    guides: list[str], paths: CampaignPaths, citations: Mapping[str, Mapping[str, Any]] | None = None
+) -> str:
+    """The Referee's system prompt: the base rules, the rule index of `citations`, each plugin's Referee guide,
+    then the vault's conventions note.
 
     The conventions note is read when the session starts, so the owner's edits apply from the next session.
     """
     conventions = paths.vault / "Conventions.md"
     notes = [conventions.read_text()] if conventions.is_file() else []
-    return "\n\n".join([BASE_PROMPT.format(referee=paths.referee), *guides, *notes])
+    index = rule_index_prompt(citations or {})
+    return "\n\n".join([BASE_PROMPT.format(referee=paths.referee), *([index] if index else []), *guides, *notes])
 
 
 class AgentSdkReferee:
@@ -112,7 +132,9 @@ class AgentSdkReferee:
         server = create_sdk_mcp_server("engine", tools=[self._mcp_tool(t) for t in self._tools.engine_tools.values()])
         paths = self._tools.paths
         return ClaudeAgentOptions(
-            system_prompt=system_prompt(self._tools.engine.referee_guides(), paths),
+            system_prompt=system_prompt(
+                self._tools.engine.referee_guides(), paths, self._tools.engine.rule_citations()
+            ),
             setting_sources=[],
             env={"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "DISABLE_AUTO_COMPACT": "1"},
             tools=list(FILE_TOOLS),

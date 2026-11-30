@@ -232,6 +232,12 @@ def _out_of_character_note(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
 END_SESSION_TOOL = ENGINE_TOOL_PREFIX + "end_session"
 
 
+def _rule_label(engine: Engine, args: dict[str, Any]) -> str:
+    key = str(args.get("key") or "")
+    cite = engine.rule_citations().get(key)
+    return f"Reading the rule {cite['section'] if cite else key}".strip()
+
+
 def _end_session(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
     session = engine.state()["session"]
     if not engine.paths.raw_log(session).exists():
@@ -364,6 +370,17 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
         input_schema={"text": str},
         label=lambda engine, args: "Noting a harness gap",
         run=_out_of_character_note,
+    ),
+    EngineTool(
+        name="read_rule",
+        description=(
+            "Read one rule of the rule index by key: the section of the player's local copy of the book, the same "
+            "text that the player's rules panel shows, or the toolkit's own text for a procedure with no page. "
+            "With no local text, `text` is null and `message` says so; rule from the book, section and pages then."
+        ),
+        input_schema={"key": str},
+        label=_rule_label,
+        run=lambda engine, args: ToolOutcome(output=engine.rule_page(str(args.get("key") or ""))),
     ),
     EngineTool(
         name="end_session",
