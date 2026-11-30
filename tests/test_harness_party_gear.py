@@ -71,7 +71,7 @@ def test_the_player_edits_a_coin_on_the_party_sheet_with_a_player_edit_card(tmp_
     events = engine.act({"type": "set_field", "who": "party", "field": "coins", "part": "gp", "value": 40})
 
     assert party(engine)["coins"] == {"gp": 40, "sp": 0}
-    assert [(e["type"], e["source"]) for e in events] == [("mechanics", "Player edit")]
+    assert [(e["type"], e["outcome_label"]) for e in events] == [("mechanics", "Player edit")]
     assert events[0]["text"] == "Player edit. Party: Coins Gold 0 → 40"
 
 
@@ -83,7 +83,7 @@ def test_the_player_adds_changes_and_removes_a_gear_row_with_a_card_each(tmp_pat
     removed = engine.act({"type": "set_field", "who": "party", "field": "gear", "op": "remove", "row": "Rope"})
 
     assert party(engine)["gear"] == []
-    assert [e[0]["source"] for e in (added, changed, removed)] == ["Player edit"] * 3
+    assert [e[0]["outcome_label"] for e in (added, changed, removed)] == ["Player edit"] * 3
     assert changed[0]["text"] == "Player edit. Party: Party gear Rope Quantity 1 → 2"
 
 
@@ -109,7 +109,7 @@ def test_the_referee_edit_adds_an_item_to_the_party_gear_with_its_card(tmp_path)
     events = referee_edit(engine, "add_item", "silver chalice")
 
     assert party(engine)["gear"] == [{"name": "silver chalice", "quantity": 1}]
-    assert events[0]["source"] == "Referee edit"
+    assert events[0]["outcome_label"] == "Referee edit"
     assert events[0]["text"] == "The party gains silver chalice. Reason: Found in the crypt."
     assert (events[1]["type"], events[1]["side"]) == ("item_added", "party")
 

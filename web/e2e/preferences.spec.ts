@@ -48,7 +48,7 @@ test('after a reload the layout, the display options, and the theme are as the p
   await page.locator('[data-tab="context"]').click()
   await expect.poll(() => saved(harness.campaign).theme).toBe('cyanotype')
   await expect.poll(() => saved(harness.campaign).layout?.floating.map((f: any) => f.id)).toEqual(['party'])
-  await expect.poll(() => saved(harness.campaign).map_options).toEqual({ names: false, key: true, hover: true })
+  await expect.poll(() => saved(harness.campaign).map_options).toEqual({ names: false, key: true, hover: true, doorIcons: false })
 
   await openTable(page, harness.url)
 

@@ -3,6 +3,7 @@
 The plugin reads the outcome from the table text with the same keywords that decide what the roll does.
 """
 from ...registry import Registry
+from .rule_index import CARD_RULES
 
 __all__ = ["OUTCOMES", "register"]
 
@@ -47,4 +48,4 @@ def register(registry: Registry) -> None:
     """Register the outcomes of every table roll that is not a procedure of its own."""
     for name, outcomes in OUTCOMES.items():
         if name not in PROCEDURES:
-            registry.add_outcomes(name, outcomes)
+            registry.add_outcomes(name, outcomes, rule=CARD_RULES[name])

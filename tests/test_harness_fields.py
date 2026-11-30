@@ -138,7 +138,7 @@ def test_the_fake_test_ruleset_has_one_track_on_its_character_card_and_one_list(
     assert [f.as_json() for f in fields] == [
         {"key": "name", "type": "string", "label": "Name", "edit": "free", "card": False},
         {"key": "grit", "type": "track", "label": "Grit", "edit": "correction", "card": True, "min": 0,
-         "max_derived": False},
+         "max_derived": False, "roll": {"procedure": "push", "member": "member"}},
         {"key": "pack", "type": "list", "label": "Pack", "edit": "correction", "card": False, "row_key": "name",
          "fields": [
              {"key": "name", "type": "string", "label": "Item", "edit": "correction", "card": False},

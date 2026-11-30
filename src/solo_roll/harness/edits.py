@@ -30,7 +30,6 @@ __all__ = ["CHANGES", "EDIT_OUTCOMES", "LIGHT_REQUESTED", "edit", "edit_card", "
 
 CHANGES = ("add_item", "remove_item", "light", "hp", "condition", "clear_condition", "coins")
 PARTY_CHANGES = ("add_item", "remove_item", "coins")
-EDIT_SOURCE = "Referee edit"
 EDIT_OUTCOMES = [{"id": "edit", "label": "Referee edit", "tone": "mixed"}]
 """The one outcome of an edit card, which the engine registers under the card procedure `edit`."""
 LIGHT_REQUESTED = "light_requested"
@@ -166,4 +165,4 @@ def _hp(who: dict[str, Any], label: str, value: str, reason: str, base: Event, c
 def edit_card(did: str, reason: str, tone: str = "mixed") -> Event:
     """The mechanics card of a Referee edit with no roll: what changed and why, with its `tone` for the party."""
     return {"type": "mechanics", "procedure": "edit", "outcome": "edit", "tone": tone, "dice": "", "rolls": [],
-            "total": None, "source": EDIT_SOURCE, "reason": reason, "text": f"{did}. Reason: {reason}"}
+            "total": None, "reason": reason, "text": f"{did}. Reason: {reason}"}

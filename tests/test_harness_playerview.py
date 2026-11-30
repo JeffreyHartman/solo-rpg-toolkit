@@ -127,3 +127,28 @@ def test_the_gap_is_not_in_the_engine_state(tmp_path):
     player_state(engine.state())
 
     assert "gap" not in engine.state()["maps"]["level-1"]["connections"][0]
+
+
+def _door_on_gate_hall(door):
+    def change(state):
+        state["maps"]["level-1"]["connections"][0]["door"] = door
+
+    return change
+
+
+def test_the_player_view_shows_a_locked_door_as_closed_until_the_party_knows_of_the_lock(tmp_path):
+    seen = player_state(_engine(tmp_path, _door_on_gate_hall({"state": "locked"})).state())
+
+    assert seen["maps"]["level-1"]["connections"][0]["door"] == {"state": "closed"}
+
+
+def test_the_player_view_shows_a_locked_door_once_the_party_knows_of_the_lock(tmp_path):
+    seen = player_state(_engine(tmp_path, _door_on_gate_hall({"state": "locked", "lock_known": True})).state())
+
+    assert seen["maps"]["level-1"]["connections"][0]["door"] == {"state": "locked"}
+
+
+def test_the_player_view_keeps_a_connection_with_no_door_with_no_door(tmp_path):
+    seen = player_state(_engine(tmp_path).state())
+
+    assert "door" not in seen["maps"]["level-1"]["connections"][0]

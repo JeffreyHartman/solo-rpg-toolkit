@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from ....dungeon import DungeonError, advance_clock, check_wandering
-from ....tables import TableError, load_table, roll_table
+from ....tables import TableError, roll_table
 from ... import party
 from ...errors import IllegalActionError, PluginError
 from ...registry import Action, CommandContext, Event, wake
@@ -15,6 +15,7 @@ from ...registry import Action, CommandContext, Event, wake
 __all__ = [
     "DEFAULT_WANDERING",
     "OUTCOMES",
+    "RULES",
     "ROLLS",
     "dungeon_actions",
     "initial_dungeon",
@@ -40,6 +41,9 @@ OUTCOMES = {
     ],
 }
 """Outcomes of the 1-in-6 rolls. A roll of 1 finds or hears something."""
+
+RULES = {"search": "ose.searching", "listen": "ose.doors"}
+"""The rule that a search or listen card cites when its table names none."""
 
 FOUND_REASONS = {"search": "the search finds something", "listen": "the party hears a sound beyond the door"}
 """The wake reason when a search or listen roll succeeds. OSE gives both a 1-in-6 chance, so only a 1 succeeds."""
@@ -83,7 +87,7 @@ def rest(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) ->
 
 
 def move_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
-    """Moving between areas, or into a newly explored one, takes a dungeon turn."""
+    """A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn."""
     return _take_turn(state, rest=False)
 
 
@@ -110,7 +114,7 @@ def wandering_trigger(data_dir: Path):
                 "total": roll,
                 "target": {"value": chance, "compare": "<=", "source": f"{report['check']['needs']}, every {interval} turns"},
                 "ranges": [{"outcome": "encounter", "max": chance}, {"outcome": "none", "min": chance + 1}],
-                "source": "OSE wandering monsters",
+                "detail": f"d{config.get('die', 6)} {roll}, {report['check']['needs']}, every {interval} turns",
                 "text": f"Wandering monster check: rolled {roll}, needs {report['check']['needs']}. {result}.",
             }
         ]
@@ -149,7 +153,6 @@ def _roll_then_turn(
 ) -> list[Event]:
     try:
         rolled = roll_table(table, data_dir, ctx.dice)
-        source = load_table(table, data_dir).get("source", table)
     except TableError as exc:
         raise PluginError(f"{name}: {exc}") from exc
     hit = rolled["roll"] <= 1
@@ -162,9 +165,11 @@ def _roll_then_turn(
         "total": rolled["roll"],
         "target": {"value": 1, "compare": "<=", "source": "1-in-6"},
         "ranges": [{"outcome": OUTCOMES[name][0]["id"], "max": 1}, {"outcome": OUTCOMES[name][1]["id"], "min": 2}],
-        "source": source,
+        "detail": f"{rolled['dice']} {rolled['roll']}, a 1 succeeds",
         "text": f"{PROCEDURE_LABELS[name]}: rolled {rolled['roll']} on {rolled['dice']}. {rolled['result']}",
     }
+    if "rule" in rolled:
+        card["rule"] = rolled["rule"]
     found = [wake(FOUND_REASONS[name])] if rolled["roll"] == 1 else []
     return [card, *found, *_take_turn(state, rest=False)]
 

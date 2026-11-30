@@ -11,6 +11,7 @@ checks only the structure (ADR 0006) and lays out each area that has no shape.
 from typing import Any
 
 from . import mapstate
+from .doors import door_problems
 from .errors import IllegalActionError
 from .mapgeometry import LayoutError, box, lay_out
 from .registry import Event
@@ -22,7 +23,6 @@ __all__ = [
 FOGS = ("hidden", "known", "explored")
 GRID_TYPES = ("square", "none")
 AREA_KEYS = ("name", "fog", "shape", "terrain", "features", "description")
-PLACE_SOURCE = "Referee"
 PLACE_OUTCOMES = [{"id": "placed", "label": "Party placed", "tone": "mixed"}]
 """The one outcome of a `place_party` card, which the engine registers."""
 
@@ -69,7 +69,7 @@ def referee_map(command: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         **({"ground": command["ground"]} if command.get("ground") else {}),
         "areas": areas,
         "connections": [
-            {key: c[key] for key in ("id", "a", "b", "label") if key in c}
+            {key: c[key] for key in ("id", "a", "b", "label", "door") if key in c}
             for c in command.get("connections") or [] if isinstance(c, dict)
         ],
     }
@@ -79,7 +79,7 @@ def referee_map(command: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
 def check_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> list[str]:
     """Each structure problem of a save-format map, in words the Referee can act on. Empty when it is sound.
 
-    It checks unique ids, connections that name real areas, and shapes inside the map bounds.
+    It checks unique ids, connections that name real areas, door states, and shapes inside the map bounds.
     """
     problems = []
     if not map_id:
@@ -113,6 +113,8 @@ def check_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> l
         for end in ("a", "b"):
             if connection.get(end) not in areas:
                 problems.append(f"connection '{connection_id}' names area {connection.get(end)!r}, which the map does not have")
+        if "door" in connection:
+            problems += door_problems(f"connection '{connection_id}'", connection["door"])
         if connection.get("a") == connection.get("b") and connection.get("a") in areas:
             problems.append(f"connection '{connection_id}' joins area '{connection['a']}' to itself")
     return problems
@@ -164,7 +166,7 @@ def place_party(state: dict[str, Any], command: dict[str, Any]) -> list[Event]:
     mapstate.place_party(state, map_id, area_id)
     did = f"The party is at {target['areas'][area_id]['name']}, on {target['name']}"
     return [{"type": "mechanics", "procedure": "place_party", "outcome": "placed", "dice": "", "rolls": [], "total": None,
-             "source": PLACE_SOURCE, "reason": reason, "map": map_id, "area": area_id,
+             "reason": reason, "map": map_id, "area": area_id,
              "text": f"{did}. Reason: {reason}"}]
 
 

@@ -5,7 +5,8 @@ A procedure registers its outcomes in order, each `{id, label, tone}`. A mechani
   procedure      the name its outcomes are registered under
   outcome        the id of one of those outcomes
   tone           `good`, `mixed` or `bad` for the party; the engine fills the outcome's default
-  dice, rolls, total, source, text
+  dice, rolls, total, text
+  rule, detail   the citation and the numbers of this roll; `rules.py` describes them
   target         optional `{value, compare, source}`, where `compare` is one of `COMPARES`
   flags          optional list of short strings, for example "natural 20"
   ranges         optional `[{outcome, min?, max?}]`: the totals that give each outcome on this roll

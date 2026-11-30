@@ -1,6 +1,6 @@
 """Tests for proposals, target numbers and confirm levels through `Engine.act`."""
 import pytest
-from harness_fixtures import BUILTIN_PLUGINS, HAND_MADE_MAP, make_campaign, open_engine
+from harness_fixtures import BUILTIN_PLUGINS, HAND_MADE_MAP, make_campaign, open_engine, TEST_RULES
 
 from solo_roll.harness.campaign import create_campaign
 from solo_roll.harness.engine import open_campaign
@@ -251,9 +251,10 @@ class AimPlugin:
     kind = "generator"
 
     def register(self, registry):
-        registry.add_procedure("aim", self._aim, label="Aim", target=True, outcomes=[DONE])
-        registry.add_outcomes("follow_up", [DONE])
-        registry.add_outcomes("counter", [DONE])
+        registry.add_rules(TEST_RULES)
+        registry.add_procedure("aim", self._aim, label="Aim", target=True, outcomes=[DONE], rule="test.rule")
+        registry.add_outcomes("follow_up", [DONE], rule="test.rule")
+        registry.add_outcomes("counter", [DONE], rule="test.rule")
         registry.add_target_source("aim", lambda state, inputs, ctx: {"value": 13, "source": "the mark"})
 
     @staticmethod
