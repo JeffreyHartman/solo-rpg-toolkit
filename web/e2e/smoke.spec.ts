@@ -66,7 +66,7 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   await page.getByRole('button', { name: 'Start the campaign' }).click()
   await page.getByText('Create your character').waitFor()
   await page.getByLabel('Name').fill('Tess')
-  await page.getByRole('button', { name: 'Roll character' }).click()
+  await page.getByRole('button', { name: 'Create a character' }).click()
   await expect(page.getByText('Tess the Fighter joins the party.')).toBeVisible()
   await expect(page.getByText('Tess checks her gear.')).toBeVisible()
 

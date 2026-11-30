@@ -101,7 +101,7 @@
     </div>
   {/if}
   {#if sheetMember}<CharacterSheet member={sheetMember} fields={game.fields.member} />{/if}
-  {#if game.state.party.members.length === 0}<CharacterCreation />{/if}
+  {#if game.state.party.members.length === 0}<CharacterCreation form={game.creation} />{/if}
 {:else if !game.library && !game.campaign}
   <p class="waiting dim">Connecting to the harness…</p>
 {/if}

@@ -81,6 +81,22 @@ export interface FieldSpecs {
   campaign: FieldSpec[]
 }
 
+/** One input of the creation form. Mirrors `Engine.creation_form`. */
+export interface CreationInput {
+  name: string
+  type: 'string' | 'text' | 'integer'
+  label: string
+  required: boolean
+  choices?: (string | number)[]
+}
+
+/** The ruleset's creation procedure and its inputs in order. Mirrors `Engine.creation_form`. */
+export interface CreationForm {
+  procedure: string
+  label: string
+  inputs: CreationInput[]
+}
+
 export interface CampaignSummary {
   id: string
   name: string
@@ -172,7 +188,6 @@ export interface EngineState {
   active_map: string | null
   dungeon?: Dungeon
   combat?: Combat | null
-  kept_roll?: { abilities: Record<string, number>; qualifies_for: string[] } | null
   proposals?: { pending: Proposal[] }
   judgments?: { pending: JudgmentCall[] }
 }
@@ -278,6 +293,7 @@ export type ServerMessage =
       actions: Action[]
       settings: CampaignSettings
       fields: FieldSpecs
+      creation: CreationForm | null
       context: ContextReading | null
       campaign: CampaignScreen
     }
