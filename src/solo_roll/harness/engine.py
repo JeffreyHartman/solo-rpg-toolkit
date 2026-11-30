@@ -16,6 +16,7 @@ from .digest import digest
 from .history import read_history, record_history
 from .mapmake import make_map, place_party
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
+from .moves import move_actions, step
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
     AUTO,
@@ -114,6 +115,8 @@ class Engine:
             return self._raise_judgment(working, command, None, REFEREE)
         if kind == "answer_judgment":
             return self._answer_judgment(working, command)
+        if kind == "move":
+            return step(working, command.get("to"), self._registry.move_blocks)
         if kind == "make_map":
             return make_map(working, command)
         if kind == "place_party":
@@ -487,7 +490,8 @@ class Engine:
 
     def available_actions(self) -> list[Action]:
         snapshot = self.state()
-        return [a for provider in self._registry.action_providers for a in provider(snapshot)]
+        provided = [a for provider in self._registry.action_providers for a in provider(snapshot)]
+        return [*move_actions(snapshot), *provided]
 
 
 def _check_referee_setting(key: str, value: Any) -> None:

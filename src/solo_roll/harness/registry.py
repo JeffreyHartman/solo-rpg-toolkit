@@ -20,6 +20,7 @@ __all__ = [
     "CommandContext",
     "CommandHandler",
     "Event",
+    "MoveBlock",
     "Plugin",
     "PluginFactory",
     "Procedure",
@@ -97,6 +98,12 @@ Takes the working state, the event and the context, and returns more events. It
 runs inside the same transaction as the command that caused the event.
 """
 
+MoveBlock = Callable[[dict[str, Any], Event], "str | None"]
+"""Takes the state and the `moved` event that a step of the party token would emit, before the step.
+
+Returns the reason that the step cannot happen, or None to let it pass.
+"""
+
 StateDefault = Callable[[dict[str, Any]], Any]
 """Builds the value of a state key that is missing, from the state loaded so far."""
 
@@ -148,6 +155,7 @@ class Registry:
     procedures: dict[str, Procedure] = field(default_factory=dict)
     triggers: dict[str, list[Trigger]] = field(default_factory=dict)
     state_defaults: dict[str, StateDefault] = field(default_factory=dict)
+    move_blocks: list[MoveBlock] = field(default_factory=list)
     target_sources: dict[str, list[TargetSource]] = field(default_factory=dict)
     settings: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
     judgment_categories: dict[str, str] = field(default_factory=dict)
@@ -253,6 +261,10 @@ class Registry:
 
     def add_trigger(self, event_type: str, trigger: Trigger) -> None:
         self.triggers.setdefault(event_type, []).append(trigger)
+
+    def add_move_block(self, block: MoveBlock) -> None:
+        """Let a ruleset refuse a step of the party token. The engine asks each block in registration order."""
+        self.move_blocks.append(block)
 
     def add_state_default(self, key: str, factory: StateDefault) -> None:
         if key in self.state_defaults:
