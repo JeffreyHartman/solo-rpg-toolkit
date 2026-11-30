@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs'
-import { sendMessage, test } from './fixtures.ts'
+import { test } from './fixtures.ts'
 
 const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
@@ -21,32 +21,41 @@ test('map', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/map.png` })
 })
 
+// The browser cannot propose or raise a judgment call, so these cards start in the saved state.
 test('proposal card', async ({ page, launch }) => {
-  const harness = await launch({ editState: withBrannoc })
-  await page.goto(harness.url)
-  await page.getByText('Gatehouse').first().waitFor()
-  await sendMessage(harness, {
-    type: 'act',
-    command: {
-      type: 'propose', procedure: 'ability_check', inputs: { member: 'Brannoc', ability: 'STR' },
-      reason: 'Brannoc shoulders the stuck gate.',
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      state.proposals = {
+        next_id: 2,
+        pending: [{
+          id: 'p1', procedure: 'ability_check', label: 'Ability check',
+          inputs: { member: 'Brannoc', ability: 'STR', modifier: 0 },
+          target: { value: 14, source: "Brannoc's STR score", editable: false },
+          reason: 'Brannoc shoulders the stuck gate.',
+        }],
+      }
     },
   })
+  await page.goto(harness.url)
   await page.getByText('Ability check').first().waitFor()
   await page.screenshot({ path: `${shots}/proposal.png` })
 })
 
 test('judgment call', async ({ page, launch }) => {
-  const harness = await launch({ editState: withBrannoc })
-  await page.goto(harness.url)
-  await page.getByText('Gatehouse').first().waitFor()
-  await sendMessage(harness, {
-    type: 'act',
-    command: {
-      type: 'judgment', category: 'rules', question: 'Can Brannoc climb the rope in plate?',
-      options: ['yes', 'no'], suggestion: 'yes', reason: 'The rules do not say.',
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      state.judgments = {
+        next_id: 2,
+        pending: [{
+          id: 'j1', category: 'rules', question: 'Can Brannoc climb the rope in plate?', suggestion: 'yes',
+          reason: 'The rules do not say.', options: ['yes', 'no'], resume: null, raised_by: 'referee',
+        }],
+      }
     },
   })
+  await page.goto(harness.url)
   await page.getByText('Can Brannoc climb the rope in plate?').first().waitFor()
   await page.screenshot({ path: `${shots}/judgment.png` })
 })

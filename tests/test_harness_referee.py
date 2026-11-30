@@ -331,3 +331,14 @@ def test_a_turn_with_no_script_left_only_ends(engine, paths):
     referee = scripted(engine, paths)
 
     assert [e["type"] for e in run_turn(referee)] == ["done"]
+
+
+def test_a_scripted_pause_holds_the_turn_open_and_streams_nothing(engine, paths):
+    from solo_roll.harness.referee.scripted import turns_from_json
+
+    [turn] = turns_from_json([[{"say": "Wait."}, {"pause": 0.05}, {"say": "Go."}]])
+    referee = scripted(engine, paths, turn)
+
+    events = run_turn(referee)
+
+    assert [e.get("text") for e in events] == ["Wait.", "Go.", None]

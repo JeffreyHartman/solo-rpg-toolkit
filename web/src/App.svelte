@@ -11,7 +11,7 @@
   import ProposalCard from './lib/ProposalCard.svelte'
   import SettingsMenu from './lib/SettingsMenu.svelte'
   import TopBar from './lib/TopBar.svelte'
-  import { act, game, listCampaigns } from './lib/socket.svelte'
+  import { act, askReferee, game, listCampaigns } from './lib/socket.svelte'
 
   let settingsOpen = $state(false)
   let drawerOpen = $state(false)
@@ -51,15 +51,16 @@
   {/if}
   <div class="dock">
   {#if pending.length || judgments.length}
-    <div class="panel proposals">
+    <fieldset class="panel proposals" disabled={game.refereeBusy}>
       {#each judgments as judgment (judgment.id)}<JudgmentCard {judgment} />{/each}
       {#each pending as proposal (proposal.id)}<ProposalCard {proposal} />{/each}
-    </div>
+    </fieldset>
   {/if}
   <nav class="panel actions">
     <button onclick={listCampaigns}>Campaigns</button>
+    <button onclick={askReferee}>Ask the Referee</button>
     {#each game.actions as a (a.id)}
-      <button onclick={() => act(a.command)}>{a.label}</button>
+      <button disabled={game.refereeBusy} onclick={() => act(a.command)}>{a.label}</button>
     {/each}
   </nav>
   </div>
@@ -82,6 +83,7 @@
   .top { top: 12px; right: 12px; max-width: calc(100vw - 24px); z-index: 3; }
   .settings { top: 72px; right: 12px; width: min(340px, calc(100vw - 24px)); z-index: 2; }
   .drawer { top: 72px; right: 12px; bottom: 12px; width: min(520px, calc(100vw - 24px)); z-index: 2; }
-  .proposals { width: min(380px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
+  .proposals { margin: 0; min-width: 0; width: min(380px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
   .waiting { padding: 24px; }
+  .dock :global(button:disabled) { opacity: 0.5; cursor: default; }
 </style>
