@@ -272,13 +272,17 @@ test('doors', async ({ page, launch }) => {
   await page.getByRole('checkbox', { name: 'Door icons' }).check()
   await page.mouse.move(700, 650)
   await page.screenshot({ path: `${shots}/doors-icons.png` })
+  // Zoom out and pan the trap mark to the right of the space between the docks, so the found secret door of
+  // the gatehouse shows too.
   await page.mouse.move(560, 430)
-  await page.mouse.wheel(0, 200)
-  await page.mouse.move(480, 300)
+  await page.mouse.wheel(0, 450)
+  const trap = map.locator('[data-trap="hall-well"]')
+  const mark = (await trap.boundingBox())!
+  await page.mouse.move(660, 560)
   await page.mouse.down()
-  await page.mouse.move(640, 300, { steps: 5 })
+  await page.mouse.move(660 + 850 - mark.x, 560 + 420 - mark.y, { steps: 5 })
   await page.mouse.up()
-  await map.locator('[data-trap="hall-well"]').hover()
+  await trap.hover()
   await page.getByRole('tooltip').waitFor()
   await page.screenshot({ path: `${shots}/doors-trap.png` })
 })
