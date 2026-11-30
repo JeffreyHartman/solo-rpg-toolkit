@@ -133,17 +133,18 @@
 </svg>
 
 <style>
-  svg { width: 100%; height: 100%; display: block; background: var(--fog); cursor: grab; touch-action: none; }
-  text { fill: var(--ink-dim); font-size: 12px; text-anchor: middle; pointer-events: none; }
-  .link { stroke: #c9a25e66; stroke-width: 4; }
+  svg { width: 100%; height: 100%; display: block; background: var(--map-fog); cursor: grab; touch-action: none; }
+  text { fill: var(--map-label); font-size: 12px; text-anchor: middle; pointer-events: none; }
+  .link { stroke: var(--map-link); stroke-width: var(--map-link-w); }
   .link.dashed { stroke-dasharray: 4 4; }
-  .area rect { fill: var(--room-known); stroke: #c9a25e88; stroke-width: 2; }
-  .area.here rect { fill: #4a3a26; }
+  .area:not(.here) { opacity: calc(1 - var(--map-dim-strength)); }
+  .area rect { fill: var(--map-floor); stroke: var(--map-known-stroke); stroke-width: var(--map-line-w); }
+  .area.here rect { fill: var(--map-floor-here); stroke: var(--map-wall); }
   .area.reach { cursor: pointer; }
   .area.reach:hover rect { stroke: var(--accent); }
-  .exit circle { fill: var(--bg); stroke: #c9a25e88; stroke-width: 2; }
-  .exit text { fill: var(--accent); font-weight: bold; }
+  .exit circle { fill: var(--map-ink-bg); stroke: var(--map-known-stroke); stroke-width: var(--map-line-w); }
+  .exit text { fill: var(--map-ink); font-weight: bold; }
   .exit.reach { cursor: pointer; }
-  .exit.reach circle { stroke: var(--accent); filter: drop-shadow(0 0 4px #c9a25e); }
-  .party { fill: var(--ink); stroke: var(--bg); stroke-width: 2; transition: cx 0.3s, cy 0.3s; }
+  .exit.reach circle { stroke: var(--accent); filter: drop-shadow(0 0 4px var(--map-glow)); }
+  .party { fill: var(--map-token); stroke: var(--map-token-ink); stroke-width: var(--map-line-w); transition: cx 0.3s, cy 0.3s; }
 </style>

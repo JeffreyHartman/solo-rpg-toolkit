@@ -1,0 +1,7 @@
+/* Bundled fonts (latin subset, SIL OFL 1.1, from @fontsource). The harness never requests a font service. */
+@import '@fontsource/alegreya/latin-400.css';
+@import '@fontsource/alegreya/latin-400-italic.css';
+@import '@fontsource/alegreya/latin-700.css';
+@import '@fontsource/alegreya-sans/latin-400.css';
+@import '@fontsource/alegreya-sans/latin-400-italic.css';
+@import '@fontsource/alegreya-sans/latin-700.css';

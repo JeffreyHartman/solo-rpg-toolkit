@@ -35,7 +35,7 @@
 </article>
 
 <style>
-  .judgment { border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+  .judgment { border: 1px solid var(--accent); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
   .reason { font-style: italic; }
   .buttons, form { display: flex; gap: 6px; margin-top: 4px; }
   input { flex: 1; min-width: 0; }

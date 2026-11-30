@@ -1,4 +1,6 @@
 import { mount } from 'svelte'
+import './theme/fonts.css'
+import './theme/lantern.css'
 import './app.css'
 import App from './App.svelte'
 import { connect } from './lib/socket.svelte'

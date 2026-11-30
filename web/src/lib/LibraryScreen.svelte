@@ -62,7 +62,7 @@
 {/if}
 
 <style>
-  .library { position: fixed; inset: 0; overflow: auto; display: flex; flex-wrap: wrap; gap: 24px; padding: 24px; background: var(--bg); }
+  .library { position: fixed; inset: 0; overflow: auto; display: flex; flex-wrap: wrap; gap: 24px; padding: 24px; background: var(--page); }
   section, form { flex: 1 1 320px; display: flex; flex-direction: column; gap: 8px; max-width: 480px; }
   .row { display: flex; flex-direction: column; text-align: left; }
   label, fieldset { display: flex; flex-direction: column; gap: 2px; border: 0; padding: 0; }

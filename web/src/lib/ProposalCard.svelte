@@ -54,7 +54,7 @@
 </article>
 
 <style>
-  .proposal { border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+  .proposal { border: 1px solid var(--accent); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
   .inputs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .reason { font-style: italic; }
   .buttons { display: flex; gap: 6px; margin-top: 4px; }
