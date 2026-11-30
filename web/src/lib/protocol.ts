@@ -372,6 +372,9 @@ export interface Command {
   [field: string]: unknown
 }
 
+/** What a drop of the party token on one area would run: its areas from the party area and its connections, or the engine's refusal. */
+export type Route = { areas: string[]; connections: string[] } | { refused: string }
+
 export interface Action {
   id: string
   label: string
@@ -420,6 +423,7 @@ export type ServerMessage =
       type: 'snapshot'
       state: EngineState
       actions: Action[]
+      routes: Record<string, Route>
       settings: CampaignSettings
       fields: FieldSpecs
       creation: CreationForm | null
@@ -430,7 +434,7 @@ export type ServerMessage =
       preferences: Preferences
     }
   | { type: 'history'; entries: HistoryEntry[] }
-  | { type: 'events'; events: EngineEvent[]; state: EngineState; actions: Action[] }
+  | { type: 'events'; events: EngineEvent[]; state: EngineState; actions: Action[]; routes: Record<string, Route> }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
   | { type: 'player'; text: string }
   // While a Referee turn runs or waits to run, the server refuses every direct action.

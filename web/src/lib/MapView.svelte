@@ -1,4 +1,4 @@
-<!-- The styled render of the active map in map units: ground, areas by terrain, gaps, features, fog, doors, labels, exits, links and the tokens with their labels. Drag pans, the wheel zooms. A click on a door of the party area opens its actions. -->
+<!-- The styled render of the active map in map units: ground, areas by terrain, gaps, features, fog, doors, labels, exits, links and the tokens with their labels. Drag pans, the wheel zooms. A click on a door of the party area opens its actions. A drag of the party token shows the route that the engine lists for the area under the pointer, and the drop sends the drop point. -->
 <script lang="ts">
   import { untrack } from 'svelte'
   import MapDoor from './MapDoor.svelte'
@@ -21,6 +21,8 @@
   let svg = $state<SVGSVGElement>()
   let drag: { x: number; y: number; vx: number; vy: number; moved: boolean } | null = null
   let hover = $state<{ name: string; x: number; y: number } | null>(null)
+  // The party token while the player drags it: the pointer in map units, and where the drag started on screen.
+  let carry = $state<{ at: Point; sx: number; sy: number } | null>(null)
 
   let map = $derived(activeMap(snapshot))
   let g = $derived(map?.grid.size || 10)
@@ -143,6 +145,27 @@
 
   let token = $derived<Point | null>(tokens.find((t) => t.kind === 'party')?.at ?? null)
 
+  let carryArea = $derived(carry ? (shown.find((a) => inArea(a.area, carry!.at)) ?? null) : null)
+  let carryRoute = $derived(carryArea ? game.routes[carryArea.id] : undefined)
+  // The route line runs from the token through the middle of each gap on the way, or the far area when a connection has no gap, to the pointer.
+  let routeLine = $derived.by(() => {
+    if (!carry || !token || !map || !carryRoute || 'refused' in carryRoute) return null
+    const points: Point[] = [token]
+    carryRoute.connections.forEach((id, i) => {
+      const c = map!.connections.find((k) => k.id === id)
+      const far = byId[carryRoute.areas[i + 1]]
+      if (c?.gap) points.push([(c.gap.a[0] + c.gap.b[0]) / 2, (c.gap.a[1] + c.gap.b[1]) / 2])
+      else if (far) points.push(labelPoint(far.area)!)
+    })
+    points.push(carry.at)
+    return points.map((p) => p.join(',')).join(' ')
+  })
+  let carryNote = $derived.by(() => {
+    if (!carry || !carryRoute || !('refused' in carryRoute)) return null
+    const k = view.k * scale
+    return { text: carryRoute.refused, x: view.x + carry.at[0] * k, y: view.y + carry.at[1] * k }
+  })
+
   const SIDE: Record<string, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }
   let openExits = $derived(
     game.actions.flatMap((action) => {
@@ -187,7 +210,19 @@
     menu = null
     drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }
   }
+  function pickUp(e: PointerEvent) {
+    if (game.refereeBusy || e.button !== 0) return
+    e.stopPropagation()
+    menu = null
+    hover = null
+    svg?.setPointerCapture?.(e.pointerId)
+    carry = { at: toMap(e), sx: e.clientX, sy: e.clientY }
+  }
   function onpointermove(e: PointerEvent) {
+    if (carry) {
+      carry.at = toMap(e)
+      return
+    }
     if (drag) {
       const dx = e.clientX - drag.x
       const dy = e.clientY - drag.y
@@ -207,7 +242,14 @@
     const box = svg.getBoundingClientRect()
     hover = under ? { name: under.area.name, x: e.clientX - box.left, y: e.clientY - box.top } : null
   }
-  function onpointerup() {
+  function onpointerup(e: PointerEvent) {
+    if (carry) {
+      const at = toMap(e)
+      const far = Math.hypot(e.clientX - carry.sx, e.clientY - carry.sy) > DRAG_THRESHOLD
+      carry = null
+      if (far) act({ type: 'drop', at })
+      return
+    }
     setTimeout(() => (drag = null))
   }
   function onwheel(e: WheelEvent) {
@@ -356,12 +398,31 @@
           <text x={l.at[0]} y={l.at[1] + r + 8 * u}>{l.label}</text>
         </g>
       {/each}
+      {#if routeLine}<polyline class="route" data-route={carryArea?.id} points={routeLine} />{/if}
       {#each tokens as t (t.id)}
-        <g class="token {t.kind}" class:lit={game.litToken === t.id} data-token={t.id} data-token-kind={t.kind}>
-          <circle cx={t.at[0]} cy={t.at[1]} r={8 * u} />
-          {#if t.label}<text class="token-label" x={t.at[0]} y={t.at[1] + 16 * u}>{t.label}</text>{/if}
-        </g>
+        {#if t.kind === 'party'}
+          <g
+            class="token party"
+            class:lit={game.litToken === t.id}
+            class:carry={!!carry}
+            class:lift={!game.refereeBusy}
+            data-token={t.id}
+            data-token-kind={t.kind}
+            role="button"
+            tabindex="-1"
+            aria-label="Party token"
+            onpointerdown={pickUp}
+          >
+            <circle cx={t.at[0]} cy={t.at[1]} r={8 * u} />
+          </g>
+        {:else}
+          <g class="token {t.kind}" class:lit={game.litToken === t.id} data-token={t.id} data-token-kind={t.kind}>
+            <circle cx={t.at[0]} cy={t.at[1]} r={8 * u} />
+            {#if t.label}<text class="token-label" x={t.at[0]} y={t.at[1] + 16 * u}>{t.label}</text>{/if}
+          </g>
+        {/if}
       {/each}
+      {#if carry}<circle class="token-ghost" data-carry cx={carry.at[0]} cy={carry.at[1]} r={8 * u} />{/if}
     </g>
   </svg>
   {#if menu && menuDoor}
@@ -373,6 +434,7 @@
       {/each}
     </div>
   {/if}
+  {#if carryNote}<div class="route-note" data-route-refused style="left:{carryNote.x}px;top:{carryNote.y - 18}px">{carryNote.text}</div>{/if}
   {#if trapTip}
     <div
       class="hover-name trap-tip"
@@ -433,6 +495,13 @@
   .maplink.reach { cursor: pointer; }
   .maplink.reach rect { stroke: var(--accent); filter: drop-shadow(0 0 4px var(--map-glow)); }
   .token { pointer-events: none; }
+  .token.party.lift { pointer-events: auto; cursor: grab; }
+  .token.party.carry { opacity: 0.45; cursor: grabbing; }
+  .token-ghost { fill: var(--map-token); stroke: var(--accent); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); pointer-events: none; }
+  .route {
+    fill: none; stroke: var(--accent); stroke-width: calc(var(--map-line-w) * 1.5px * var(--u)); stroke-dasharray: calc(6px * var(--u));
+    stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+  }
   .token circle { fill: var(--map-token); stroke: var(--map-token-ink); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); }
   .token.monster circle { fill: var(--map-monster); }
   .token.npc circle { fill: var(--map-npc); }
@@ -444,6 +513,10 @@
   }
   .door-menu button { text-align: left; }
   .door-menu p { margin: 0; color: var(--dim); }
+  .route-note {
+    position: absolute; z-index: 3; transform: translate(-50%, -100%); pointer-events: none; width: max-content; max-width: 260px; background: var(--panel); border: 1px solid var(--edge);
+    border-radius: var(--radius-s); padding: 2px 8px; font-family: var(--font-ui); color: var(--ink);
+  }
   .hover-name {
     position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s);
     padding: 2px 8px; font-family: var(--font-story); color: var(--ink);

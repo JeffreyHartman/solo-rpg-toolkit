@@ -10,7 +10,7 @@ from .mapstate import (
 )
 from .registry import Action, Event, MoveBlock, wake
 
-__all__ = ["link_moved_event", "move_actions", "moved_event", "step", "take_link"]
+__all__ = ["link_moved_event", "move_actions", "moved_event", "route_card", "step", "take_link"]
 
 NO_DOOR_RULES = DoorRules()
 """The door rules of a ruleset with no door procedure, and no dice."""
@@ -133,6 +133,20 @@ def moved_event(state: dict[str, Any], here: str, to: str, connection: str) -> E
         "connection": connection,
         "text": f"The party moves from {area(state, here)['name']} to {area(state, to)['name']}.",
     }
+
+
+def route_card(state: dict[str, Any], walked: list[str], to: str, stop: str | None) -> Event:
+    """The one move card of a route: the areas that the party walked through, in order, and where and why it stopped."""
+    names = [area(state, a)["name"] for a in walked]
+    between = f" by way of {', '.join(names[1:-1])}." if len(names) > 2 else "."
+    card: Event = {"type": "route", "map": active_map_id(state), "areas": list(walked), "to": to}
+    if stop is None:
+        card["text"] = f"The party goes from {names[0]} to {names[-1]}{between}"
+    else:
+        card["text"] = (f"The party sets out from {names[0]} for {area(state, to)['name']}{between}"
+                        f" The route stops in {names[-1]}: {stop}.")
+        card["stopped"] = {"area": walked[-1], "reason": stop}
+    return card
 
 
 def move_actions(state: dict[str, Any], doors: DoorRules = NO_DOOR_RULES) -> list[Action]:

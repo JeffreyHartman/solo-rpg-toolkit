@@ -58,6 +58,21 @@ def test_a_move_command_returns_its_events_with_the_new_state(client):
     assert {a["id"] for a in reply["actions"] if a["id"].startswith("move:")} == {"move:gate", "move:crypt"}
 
 
+def test_each_snapshot_holds_the_routes_that_the_map_shows_during_a_drag(client):
+    with client.websocket_connect("/ws") as ws:
+        hello = ws.receive_json()
+        ws.send_json({"type": "act", "command": {"type": "move", "to": "hall"}})
+        moved = ws.receive_json()
+        ws.send_json({"type": "act", "command": {"type": "drop", "at": [12, 47]}})
+        dropped = ws.receive_json()
+
+    assert hello["routes"] == {}
+    assert moved["routes"] == {"gate": {"areas": ["hall", "gate"], "connections": ["gate-hall"]}}
+    assert [e["type"] for e in dropped["events"]] == ["moved", "turn"]
+    token = next(t for t in dropped["state"]["maps"]["level-1"]["tokens"] if t["kind"] == "party")
+    assert (token["area"], token["x"], token["y"]) == ("gate", 15, 45)
+
+
 def test_a_refused_command_returns_an_error_and_the_socket_stays_open(client):
     with client.websocket_connect("/ws") as ws:
         ws.receive_json()
