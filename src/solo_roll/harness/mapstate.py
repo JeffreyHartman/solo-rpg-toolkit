@@ -43,7 +43,7 @@ __all__ = [
     "active_map", "active_map_id", "add_area", "add_map", "add_token", "area", "area_bounds", "area_links", "areas",
     "connect", "exits", "explore_area", "find_token", "fog", "has_map", "known_exits", "known_links", "maps",
     "move_party", "move_token", "party_area", "party_token", "place_party", "player_maps", "plugin_data",
-    "reached_areas", "remove_token", "search_doors", "set_fog", "set_party_point", "tokens_in", "visible_area",
+    "reached_areas", "remove_token", "search_doors", "set_fog", "set_party_point", "stocker", "tokens_in", "visible_area",
 ]
 
 DEFAULT_GRID = {"type": "square", "size": 10, "distance": 10, "units": "ft", "snap": True}
@@ -105,6 +105,12 @@ def active_map_id(state: dict[str, Any]) -> str | None:
 
 def active_map(state: dict[str, Any]) -> dict[str, Any]:
     return state["maps"][state["active_map"]]
+
+
+def stocker(state: dict[str, Any], map_id: str | None = None) -> str | None:
+    """The stocker of map `map_id`, or of the active map when it is None. None for no stocker or no such map."""
+    map_id = map_id if map_id is not None else state.get("active_map")
+    return state.get("maps", {}).get(map_id, {}).get("stocker")
 
 
 def has_map(state: dict[str, Any]) -> bool:

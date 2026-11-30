@@ -148,6 +148,11 @@ MAKE_MAP_SCHEMA: dict[str, Any] = {
         },
         "ground": {"type": "string", "description": "The terrain outside every area, for example rock, grass or sea."},
         "facts": {"type": "object", "description": "Map facts that procedures read, for example dungeon_level. The state tool lists them."},
+        "stocker": {
+            "type": ["string", "null"],
+            "description": "The plugin that rolls what an area holds during play, from the stockers that the state tool lists, "
+            "or null for none. Default: none for source referee, the generator plugin for source generator.",
+        },
         "areas": {
             "type": "array",
             "items": {
@@ -352,7 +357,8 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
         description=(
             "Return the engine state snapshot, the available actions, the procedures you can propose, the map "
             "facts that the plugins read, with the default of each on a map that does not set it, and the make "
-            "procedures of the generators, with their parameters, for make_map with source generator."
+            "procedures of the generators, with their parameters, for make_map with source generator, and the "
+            "stockers, for the stocker of make_map and set_map."
         ),
         input_schema={},
         label=lambda engine, args: "Checking the state",
@@ -364,6 +370,7 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
                 "judgment_categories": engine.settings()["judgment"],
                 "map_facts": engine.map_facts(),
                 "make_procedures": engine.make_procedures(),
+                "stockers": engine.stockers(),
             }
         ),
     ),

@@ -26,7 +26,7 @@ from . import mapstate
 from .doors import door_problems, player_door, secret_unfound
 from .errors import IllegalActionError
 from .mapgeometry import LayoutError, lay_out
-from .mapmake import AREA_KEYS, area_problems, connection_problems, link_problems
+from .mapmake import AREA_KEYS, area_problems, check_stocker, connection_problems, link_problems
 from .registry import Event
 
 __all__ = ["CHANGES", "set_map"]
@@ -97,10 +97,7 @@ def _record(state: dict[str, Any], map_id: str, a_map: dict[str, Any], command: 
 
 def _stocker(a_map: dict[str, Any], command: dict[str, Any], stockers: Collection[str]) -> dict[str, Any]:
     stocker = command.get("stocker")
-    if stocker is not None and stocker not in stockers:
-        raise IllegalActionError(
-            f"{stocker!r} is not a registered stocker (stockers: {', '.join(stockers) or 'none'}); name one, or null for none"
-        )
+    check_stocker(stocker, stockers)
     a_map["stocker"] = stocker
     return {"stocker": stocker, "text": f"The stocker of {a_map['name']} is now {stocker or 'none'}.", "hidden": True}
 

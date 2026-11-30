@@ -25,6 +25,7 @@ MAP = {
         {"id": "start-dead-end", "a": "start", "b": "dead-end", "label": "crawl"},
     ],
     "plugins": {"flextale": {"kinds": {"start": "hall", "area-2": "hall", "chamber": "chamber", "dead-end": "dead-end"}}},
+    "stocker": "flextale",
 }
 """A FlexTale map as `make` leaves it: the party in `start`, and a hall, a chamber and a dead end around it."""
 
@@ -79,12 +80,15 @@ def write_tables(data_dir: Path, tables: dict[str, list[tuple[int, int, str]]] |
         }))
 
 
-def make_engine(tmp_path: Path, rolls: list[int], drop=(), tables=None, party=None, facts=None, links=(), extra_maps=None):
-    """An engine on `MAP` with `links` added to it, and `extra_maps` by id beside it."""
+def make_engine(
+    tmp_path: Path, rolls: list[int], drop=(), tables=None, party=None, facts=None, links=(), extra_maps=None,
+    stocker="flextale",
+):
+    """An engine on `MAP` with `links` added to it and `stocker` as its stocker, and `extra_maps` by id beside it."""
     data = tmp_path / "data"
     write_tables(data, tables, drop)
     root = create_campaign(
-        tmp_path / "campaign", ["ose", "flextale"], {**MAP, "facts": facts or {}, "links": list(links)}, "start",
+        tmp_path / "campaign", ["ose", "flextale"], {**MAP, "facts": facts or {}, "links": list(links), "stocker": stocker}, "start",
         party or [{"name": "Brannoc", "abilities": {"STR": 14, "DEX": 12}, "saves": {"breath": 15, "death": 12}}],
         extra_maps=extra_maps,
     )

@@ -126,3 +126,16 @@ def test_a_scripted_referee_rolls_a_flextale_level_and_places_the_party_at_its_e
     assert placed["ok"], placed.get("error")
     state = engine.state()
     assert (state["active_map"], state["maps"]["dungeon"]["source"]["kind"]) == ("dungeon", "generator")
+
+
+def test_a_scripted_referee_reads_the_stockers_and_makes_a_map_that_flextale_stocks(tmp_path):
+    from flextale_fakes import make_engine
+
+    engine = make_engine(tmp_path, [])
+    campaign = tmp_path / "campaign"
+
+    listed, made = run_turn(engine, campaign, Call("mcp__engine__state", {}), Call(MAKE_MAP, {**SHIP, "stocker": "flextale"}))
+
+    assert listed["output"]["stockers"] == ["flextale"]
+    assert made["ok"], made.get("error")
+    assert engine.state()["maps"]["ship"]["stocker"] == "flextale"
