@@ -340,6 +340,13 @@ class Engine:
             for p in self._registry.procedures.values()
         ]
 
+    def map_facts(self) -> list[dict[str, Any]]:
+        """Each declared map fact: its key, its default, the plugin that declared it, and its description."""
+        return [
+            {"key": f.key, "default": copy.deepcopy(f.default), "plugin": f.plugin, "description": f.description}
+            for f in self._registry.map_facts.values()
+        ]
+
     def field_specs(self) -> dict[str, list[dict[str, Any]]]:
         """The field specs of the campaign's plugins as JSON, under `member`, `party` and `campaign`."""
         registry = self._registry

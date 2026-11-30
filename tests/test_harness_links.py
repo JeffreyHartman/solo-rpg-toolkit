@@ -1,4 +1,5 @@
 """Tests for links, `{"type": "move", "link": link id}`, through `Engine.act` (ADR 0006)."""
+import asyncio
 import json
 
 import pytest
@@ -9,6 +10,7 @@ from solo_roll.harness.engine import open_campaign
 from solo_roll.harness.errors import CombatMoveError, NoConnectionError
 from solo_roll.harness.mapstate import active_map_id, fog, party_area
 from solo_roll.harness.plugins.ose import OsePlugin
+from solo_roll.harness.referee import Call, ScriptedReferee
 from solo_roll.rng import ScriptedDice
 
 LEVEL_1 = {
@@ -184,3 +186,45 @@ def test_the_turn_clock_and_the_light_continue_across_the_change_of_map(tmp_path
     dungeon = engine.state()["dungeon"]
     assert dungeon["turn"] == 4
     assert dungeon["light"][0]["turns_left"] == 2
+
+
+def test_a_scripted_referee_takes_the_staircase_down_and_back(tmp_path):
+    engine = ose_two_level_engine(tmp_path, [7, 4], {"dungeon_level": 2, "wandering_interval": 1, "wandering_die": 8})
+    level_1 = engine.state()["maps"]["level-1"]
+    referee = ScriptedReferee(engine, engine.paths, turns=[[
+        Call("mcp__engine__move", {"link": "stairs-down"}),
+        Call("mcp__engine__move", {"link": "stairs-up"}),
+    ]])
+
+    async def collect():
+        return [event async for event in referee.turn("Take the stairs.")]
+
+    down, up = [e for e in asyncio.run(collect()) if e["type"] == "tool_result"]
+
+    assert down["ok"], down.get("error")
+    assert (down["output"]["map"], down["output"]["area"]) == ("level-2", "landing")
+    [card] = wandering_cards(down["events"])
+    assert (card["dice"], card["rolls"]) == ("d8", [7])
+    assert (up["output"]["map"], up["output"]["area"]) == ("level-1", "crypt")
+    [card] = wandering_cards(up["events"])
+    assert (card["dice"], card["rolls"]) == ("d6", [4])
+    after = engine.state()["maps"]["level-1"]
+    assert {k: a["fog"] for k, a in after["areas"].items()} == {k: a["fog"] for k, a in level_1["areas"].items()}
+    assert after["tokens"] == level_1["tokens"]
+
+
+def test_the_state_tool_lists_the_declared_map_facts_with_their_defaults(tmp_path):
+    engine = ose_two_level_engine(tmp_path, [], {})
+    referee = ScriptedReferee(engine, engine.paths, turns=[[Call("mcp__engine__state", {})]])
+
+    async def collect():
+        return [event async for event in referee.turn("Look.")]
+
+    [result] = [e for e in asyncio.run(collect()) if e["type"] == "tool_result"]
+
+    facts = {f["key"]: f for f in result["output"]["map_facts"]}
+    assert facts["dungeon_level"]["default"] == 1
+    assert facts["wandering_table"] == {
+        "key": "wandering_table", "default": "ose/w", "plugin": "ose",
+        "description": "The wandering monster table, or null for no wandering checks.",
+    }
