@@ -41,7 +41,7 @@ def test_confirming_a_proposal_runs_it_and_the_card_names_the_target_source(tmp_
 
     events = answer(engine, proposal["id"], "confirm")
 
-    assert [e["type"] for e in events] == ["proposal_answered", "mechanics"]
+    assert [e["type"] for e in events] == ["proposal_answered", "mechanics", "wake"]
     card = events[1]
     assert (card["procedure"], card["rolls"], card["total"], card["result"]) == ("ability_check", [9], 9, "Success")
     assert card["target"] == {"value": 12, "source": "proposal input, set by the Referee"}
@@ -55,7 +55,8 @@ def test_a_rejected_proposal_rolls_nothing_and_changes_no_state(tmp_path):
 
     events = answer(engine, proposal["id"], "reject")
 
-    assert [(e["type"], e["answer"]) for e in events] == [("proposal_answered", "reject")]
+    assert [e["type"] for e in events] == ["proposal_answered", "wake"]
+    assert events[0]["answer"] == "reject"
     after = engine.state()
     assert after["proposals"]["pending"] == []
     assert {k: v for k, v in after.items() if k != "proposals"} == {k: v for k, v in before.items() if k != "proposals"}

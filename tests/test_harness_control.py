@@ -5,7 +5,8 @@ from harness_fixtures import HAND_MADE_MAP, NO_WANDERING_PLUGINS, make_campaign,
 from solo_roll.harness.campaign import create_campaign
 from solo_roll.harness.engine import open_campaign
 from solo_roll.harness.errors import ActorError
-from solo_roll.harness.registry import PLAYER, REFEREE
+from solo_roll.harness.judgment import judgment_request
+from solo_roll.harness.registry import CONFIRM, PLAYER, REFEREE
 from solo_roll.rng import ScriptedDice
 
 
@@ -19,6 +20,15 @@ class LairPlugin:
         for name, starters in (("roar", (REFEREE,)), ("hide", (PLAYER,)), ("wait", (PLAYER, REFEREE))):
             registry.add_procedure(name, _done(name), label=name.title(), starters=starters)
         registry.add_command("collapse", _done("collapse"), starters=(REFEREE,))
+        registry.add_procedure("sneak", _done("sneak"), CONFIRM, label="Sneak")
+        registry.add_judgment_category("lair", "Lair questions")
+        registry.add_procedure("peek", _peek, label="Peek", judgment_categories=("lair",))
+
+
+def _peek(state, command, ctx):
+    if "judgment" not in command:
+        return [judgment_request("lair", "Is the lair empty?", suggestion="yes", reason="r", options=["yes", "no"])]
+    return [{"type": "peeked", "text": f"Peeked: {command['judgment']['answer']}."}]
 
 
 def _done(name):
@@ -86,9 +96,8 @@ def test_a_procedure_starts_for_both_actors_by_default(tmp_path):
 
     assert engine.act({"type": "procedure", "name": "wait"}, actor="player")[0]["type"] == "wait"
     assert engine.act({"type": "procedure", "name": "wait"}, actor="referee")[0]["type"] == "wait"
-    assert {p["name"]: p["starters"] for p in engine.procedures()} == {
-        "roar": ["referee"], "hide": ["player"], "wait": ["player", "referee"],
-    }
+    starters = {p["name"]: p["starters"] for p in engine.procedures()}
+    assert (starters["roar"], starters["hide"], starters["wait"]) == (["referee"], ["player"], ["player", "referee"])
 
 
 def test_a_plugin_command_only_the_referee_starts_is_refused_for_the_player(tmp_path):
@@ -147,3 +156,58 @@ def test_the_shipped_monster_procedures_and_commands_are_for_the_referee_only(tm
         engine.act({"type": "procedure", "name": "simple_ai", "inputs": {"monster": "m1"}}, actor="player")
     with pytest.raises(ActorError):
         engine.act({"type": "monster_action", "monster": "m1", "kind": "flee", "reason": "x"}, actor="player")
+
+
+@pytest.mark.parametrize("reply", ["confirm", "change", "reject"])
+def test_an_answer_to_a_referee_proposal_wakes_the_referee(tmp_path, reply):
+    engine = lair_engine(tmp_path)
+    [proposed] = engine.act({"type": "propose", "procedure": "sneak", "reason": "quietly"}, actor="referee")
+
+    events = engine.act(
+        {"type": "answer_proposal", "id": proposed["proposal"]["id"], "answer": reply, "inputs": {}}, actor="player"
+    )
+
+    assert len(wakes(events)) == 1
+
+
+def test_an_answer_to_a_judgment_call_the_referee_raised_wakes_the_referee(tmp_path):
+    engine = lair_engine(tmp_path)
+    [raised] = engine.act(
+        {"type": "judgment", "category": "lair", "question": "Asleep?", "suggestion": "yes", "reason": "r"},
+        actor="referee",
+    )
+
+    events = engine.act({"type": "answer_judgment", "id": raised["judgment"]["id"], "answer": "no"}, actor="player")
+
+    assert len(wakes(events)) == 1
+
+
+def test_a_judgment_call_raised_inside_a_referee_procedure_wakes_the_referee_when_answered(tmp_path):
+    engine = lair_engine(tmp_path)
+    [raised] = engine.act({"type": "propose", "procedure": "peek", "reason": "r"}, actor="referee")
+
+    events = engine.act({"type": "answer_judgment", "id": raised["judgment"]["id"], "answer": "no"}, actor="player")
+
+    assert [e["type"] for e in events] == ["judgment_answered", "peeked", "wake"]
+
+
+def test_an_answer_to_a_judgment_call_from_a_procedure_the_player_started_raises_no_wake(tmp_path):
+    engine = lair_engine(tmp_path)
+    [raised] = engine.act({"type": "procedure", "name": "peek"}, actor="player")
+
+    events = engine.act({"type": "answer_judgment", "id": raised["judgment"]["id"], "answer": "no"}, actor="player")
+
+    assert wakes(events) == []
+
+
+def test_a_confirmed_proposal_that_raises_a_judgment_call_wakes_the_referee_only_when_that_call_is_answered(tmp_path):
+    engine = lair_engine(tmp_path)
+    engine.change_setting("confirm", "peek", "confirm")
+    [proposed] = engine.act({"type": "propose", "procedure": "peek", "reason": "r"}, actor="referee")
+
+    confirmed = engine.act({"type": "answer_proposal", "id": proposed["proposal"]["id"], "answer": "confirm"})
+    card = next(e["judgment"] for e in confirmed if e["type"] == "judgment_call")
+    answered = engine.act({"type": "answer_judgment", "id": card["id"], "answer": "yes"})
+
+    assert wakes(confirmed) == []
+    assert len(wakes(answered)) == 1
