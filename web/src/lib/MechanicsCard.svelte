@@ -20,6 +20,7 @@
   let dice = $derived(card.rolls.map((value) => ({ value, pips: faces === 6 && value >= 1 && value <= 6 })))
   let rolled = $derived(`${card.dice} [${card.rolls.join(', ')}]${card.total === null ? '' : ` = ${card.total}`}`)
   let target = $derived(card.target?.value !== undefined ? card.target : null)
+  let pages = $derived(card.cite.pages === null ? 'no page' : `${/[-–]/.test(card.cite.pages) ? 'pp.' : 'p.'} ${card.cite.pages}`)
 
   function span(range: OutcomeRange): string {
     if (range.min !== undefined && range.max !== undefined) return range.min === range.max ? `${range.min}` : `${range.min}–${range.max}`
@@ -67,11 +68,14 @@
           {/each}
         </ol>
       {/if}
-      <p class="dim">{card.source}</p>
+      {#if card.detail}
+        <p class="dim">{card.detail}</p>
+      {/if}
     </div>
   {/if}
   <div class="actions">
     <button onclick={() => (open = !open)} aria-expanded={open}>{open ? 'Hide detail' : 'Detail'}</button>
+    <cite class="cite" data-rule={card.cite.rule}>{card.cite.book}, {card.cite.section}, {pages}</cite>
   </div>
 </article>
 
@@ -95,6 +99,7 @@
   .ranges { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 1px; }
   .ranges li { display: flex; justify-content: space-between; padding: 1px 6px; color: var(--dim); border-radius: var(--radius-s); }
   .ranges li.on { color: var(--ink); background: color-mix(in srgb, var(--tone) 18%, transparent); font-weight: 600; }
-  .actions { display: flex; gap: 6px; margin-top: 6px; }
+  .actions { display: flex; gap: 6px; margin-top: 6px; align-items: baseline; }
+  .cite { margin-left: auto; min-width: 0; font-size: 11.5px; font-style: normal; color: var(--dim); text-align: right; }
   .actions button { font-size: 12px; padding: 1px 8px; }
 </style>

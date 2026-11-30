@@ -1,8 +1,10 @@
-<!-- The character sheet of one member as a window over the map: every member field, drawn from its spec, with an edit control for each field that is not derived, and each list field as its own section below. -->
+<!-- The character sheet of one member as a window over the map: every member field, drawn from its spec, with an edit control for each field that is not derived and the roll buttons its spec names, and each list field as its own section below. -->
 <script lang="ts">
   import FieldEditor from './FieldEditor.svelte'
   import ListEditor from './ListEditor.svelte'
+  import RollButtons from './RollButtons.svelte'
   import type { FieldSpec, Member } from './protocol'
+  import { roll } from './roll.svelte'
   import { closeSheet, openSheet } from './sheet.svelte'
 
   let { member, fields }: { member: Member; fields: FieldSpec[] } = $props()
@@ -11,7 +13,8 @@
   let lists = $derived(fields.filter((f) => f.type === 'list'))
 
   function key(e: KeyboardEvent): void {
-    if (e.key === 'Escape') closeSheet()
+    // Escape closes an open roll form first; the sheet's listener runs before the form's.
+    if (e.key === 'Escape' && !roll.procedure) closeSheet()
   }
 </script>
 
@@ -27,6 +30,7 @@
       <div class="field" data-field={spec.key} data-edit={spec.edit}>
         <span class="label dim">{spec.label}</span>
         <FieldEditor {spec} value={member[spec.key]} who={member.name} onrename={openSheet} />
+        {#if spec.roll}<span class="roll-row"><RollButtons {spec} roll={spec.roll} who={member.name} /></span>{/if}
       </div>
     {/each}
     {#each lists as spec (spec.key)}
@@ -48,5 +52,6 @@
   h2 { margin: 0; flex: 1; min-width: 0; font: 600 20px var(--font-story); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   header button { border: none; background: transparent; padding: 0 8px; }
   .fields { overflow-y: auto; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .roll-row { grid-column: 2; margin-top: -4px; }
   .field { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 12px; align-items: center; overflow-wrap: anywhere; }
 </style>

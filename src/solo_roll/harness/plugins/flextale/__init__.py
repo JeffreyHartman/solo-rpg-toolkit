@@ -11,6 +11,7 @@ from ...mapstate import add_area, area, area_bounds, areas, connect, explore_are
 from ...moves import moved_event
 from ...registry import Action, CommandContext, Event, Registry, wake
 from . import checks, encounters, outcomes, simple_ai, treasure
+from .rule_index import RULES, table_rule
 from .tabledata import CONTEXT_FACT, CONTEXTS
 
 __all__ = ["FlextalePlugin", "open_exits"]
@@ -43,6 +44,7 @@ class FlextalePlugin:
         registry.add_command("explore", self._explore)
         registry.add_action_provider(_explore_actions)
         registry.add_referee_guide(REFEREE_GUIDE)
+        registry.add_rules(RULES)
         outcomes.register(registry)
         checks.register(registry)
         treasure.register(registry, self._data_dir, self._ruleset)
@@ -103,7 +105,8 @@ class FlextalePlugin:
                 "dice": rolled["dice"],
                 "rolls": rolled["rolls"],
                 "total": rolled["roll"],
-                "source": f"table {MAP_TABLE}",
+                "rule": table_rule(MAP_TABLE),
+                "detail": f"{rolled['dice']} {rolled['roll']}",
             },
             {"type": "area_revealed", "area": new_id, "text": f"New area: {name}."},
             wake(f"the party explores a new area, {name}"),

@@ -12,7 +12,10 @@ __all__ = ["FakeRuleset"]
 
 MEMBER_FIELDS = {
     "name": {"type": "string", "label": "Name", "edit": "free"},
-    "grit": {"type": "track", "label": "Grit", "edit": "correction", "card": True, "min": 0},
+    "grit": {
+        "type": "track", "label": "Grit", "edit": "correction", "card": True, "min": 0,
+        "roll": {"procedure": "push", "member": "member"},
+    },
     "pack": {
         "type": "list", "label": "Pack", "edit": "correction", "row_key": "name",
         "fields": {
@@ -32,6 +35,9 @@ LABELS = {o["id"]: o["label"] for o in PUSH_OUTCOMES}
 PUSH_RANGES = [{"outcome": "strong", "min": 5, "max": 6}, {"outcome": "weak", "min": 3, "max": 4},
                {"outcome": "miss", "min": 1, "max": 2}]
 
+RULES = {"fake.push": {"book": "Fake Rules", "section": "Pushing On", "pages": "3", "file": "fake.md", "heading": "Pushing On"}}
+"""One rule index entry. No book exists; the rules library of a test holds a synthetic `fake.md`."""
+
 
 class FakeRuleset:
     name = "fake"
@@ -39,6 +45,7 @@ class FakeRuleset:
     hidden = True
 
     def register(self, registry: Registry) -> None:
+        registry.add_rules(RULES)
         registry.add_member_fields(self, MEMBER_FIELDS)
         registry.add_procedure(
             "make_character", _make_character, label="Make a character",
@@ -47,7 +54,7 @@ class FakeRuleset:
         registry.set_creation_procedure(self, "make_character")
         registry.add_procedure(
             "push", push, label="Push on", inputs={"member": {"type": "string", "label": "Character"}},
-            outcomes=PUSH_OUTCOMES,
+            outcomes=PUSH_OUTCOMES, rule="fake.push",
         )
 
 
@@ -69,6 +76,6 @@ def push(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) ->
     outcome = next(r["outcome"] for r in PUSH_RANGES if r["min"] <= roll <= r["max"])
     return [{
         "type": "mechanics", "procedure": "push", "outcome": outcome, "dice": "d6", "rolls": [roll], "total": roll,
-        "ranges": [dict(r) for r in PUSH_RANGES], "source": "Fake test ruleset",
+        "ranges": [dict(r) for r in PUSH_RANGES], "detail": "d6, no modifier",
         "text": f"{member['name']} pushes on: rolled {roll}. {LABELS[outcome]}.",
     }]

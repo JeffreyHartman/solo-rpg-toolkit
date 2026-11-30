@@ -18,6 +18,7 @@ __all__ = [
     "FlextaleDataError",
     "SettingError",
     "PreferenceError",
+    "SessionError",
 ]
 
 
@@ -87,3 +88,7 @@ class SettingError(HarnessError):
 
 class PreferenceError(HarnessError):
     """A table preference change holds a value of the wrong shape."""
+
+
+class SessionError(HarnessError):
+    """A session control that the current session does not allow, for example a close with no play."""

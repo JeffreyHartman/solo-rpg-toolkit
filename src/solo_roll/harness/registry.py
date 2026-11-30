@@ -8,6 +8,7 @@ from ..rng import DiceSource
 from .errors import PluginError
 from .fields import FieldSpec, parse_fields
 from .outcomes import Outcome, parse_outcomes
+from .rules import Rule, parse_rules
 
 __all__ = [
     "ACTORS",
@@ -220,6 +221,10 @@ class Registry:
     door_procedures: dict[str, dict[str, DoorProcedure]] = field(default_factory=dict)
     outcomes: dict[str, tuple[Outcome, ...]] = field(default_factory=dict)
     """Card `procedure` name to its outcomes in order, for procedures and for steps added with `add_outcomes`."""
+    rules: dict[str, Rule] = field(default_factory=dict)
+    """The rule index of every plugin, by key."""
+    card_rules: dict[str, str] = field(default_factory=dict)
+    """Card `procedure` name to the rule key that its card cites when the card names none."""
 
     def add_command(
         self, command_type: str, handler: CommandHandler, *, starters: tuple[str, ...] = ACTORS
@@ -249,12 +254,13 @@ class Registry:
         judgment_categories: tuple[str, ...] = (),
         starters: tuple[str, ...] = ACTORS,
         outcomes: Sequence[Mapping[str, Any]] = (),
+        rule: str | None = None,
     ) -> None:
         """Register a procedure with its default confirm level, its inputs, whether it needs a target number,
         the judgment call categories it can raise, and the actors that can start it.
 
         `outcomes` lists `{id, label, tone}` in order: what its mechanics card can name. A procedure
-        that shows no card of its own registers none.
+        that shows no card of its own registers none. `rule` is the key that its card cites.
         """
         if name in self.procedures:
             raise PluginError(f"procedure '{name}' is already registered")
@@ -267,14 +273,38 @@ class Registry:
         )
         if parsed:
             self._keep_outcomes(name, parsed)
+        if rule is not None:
+            self.card_rules[name] = rule
 
-    def add_outcomes(self, name: str, outcomes: Sequence[Mapping[str, Any]]) -> None:
+    def add_outcomes(self, name: str, outcomes: Sequence[Mapping[str, Any]], *, rule: str | None = None) -> None:
         """Register the outcomes of the cards whose `procedure` is `name`, `{id, label, tone}` in order.
 
         `add_procedure` calls it for a procedure. A plugin calls it directly for a roll that is a step
         of other rules and that nobody runs on its own, for example damage or a wandering check.
+        `rule` is the key that those cards cite.
         """
         self._keep_outcomes(name, parse_outcomes(name, outcomes))
+        if rule is not None:
+            self.card_rules[name] = rule
+
+    def add_rules(self, specs: Mapping[str, Mapping[str, Any]]) -> None:
+        """Add rules to the rule index, `key -> {book, section, pages, file, heading, about?, uses?}`.
+
+        `rules.py` describes a spec. The index holds names and page numbers, never book text.
+        """
+        parsed = parse_rules(specs)
+        for key in parsed:
+            if key in self.rules:
+                raise PluginError(f"rule '{key}' is already in the rule index")
+        self.rules.update(parsed)
+
+    def check_citations(self) -> None:
+        """Refuse a procedure, a card name or a toolkit rule that cites a key that no rule index holds."""
+        cited = [(f"'{name}'", key) for name, key in self.card_rules.items()]
+        cited += [(f"rule '{rule.key}'", key) for rule in self.rules.values() for key in rule.uses]
+        for who, key in cited:
+            if key not in self.rules:
+                raise PluginError(f"{who} cites rule '{key}', which no rule index holds")
 
     def _keep_outcomes(self, name: str, outcomes: tuple[Outcome, ...]) -> None:
         if name in self.outcomes:
@@ -367,12 +397,13 @@ class Registry:
         *,
         label: str = "",
         outcomes: Sequence[Mapping[str, Any]] = (),
+        rule: str | None = None,
     ) -> None:
         """Register a door procedure of the ruleset for a `closed` or a `locked` door.
 
         A ruleset has at most one closed-door procedure; with none, a closed door opens with no roll.
         It can have many locked-door procedures; with none, the player asks the Referee. `outcomes` are
-        those of its mechanics card, whose `procedure` is `name`, as for `add_procedure`.
+        those of its mechanics card, whose `procedure` is `name`, as for `add_procedure`. `rule` is the key that the card cites.
         """
         _require_ruleset(plugin, "door procedures")
         if door_state not in DOOR_PROCEDURE_STATES:
@@ -384,6 +415,8 @@ class Registry:
             raise PluginError(f"{door_state}-door procedure '{name}' is already registered")
         if outcomes:
             self._keep_outcomes(name, parse_outcomes(name, outcomes))
+        if rule is not None:
+            self.card_rules[name] = rule
         registered[name] = DoorProcedure(name, handler, label or name)
 
     def add_state_default(self, key: str, factory: StateDefault) -> None:
@@ -411,4 +444,28 @@ def build_registry(names: list[str], factories: Mapping[str, PluginFactory]) -> 
             raise PluginError(f"unknown plugin '{name}' (known: {', '.join(sorted(factories))})")
         factories[name]().register(registry)
         registry.plugins.append(name)
+    _check_rolls(registry)
+    registry.check_citations()
     return registry
+
+
+def _check_rolls(registry: Registry) -> None:
+    """Check each field's roll button against the procedure it names, once every plugin has registered."""
+    for spec in [*registry.member_fields, *registry.party_fields, *registry.campaign_fields]:
+        if not spec.roll:
+            continue
+        roll = dict(spec.roll)
+        procedure = registry.procedures.get(roll["procedure"])
+        if procedure is None:
+            raise PluginError(f"field '{spec.key}': its roll names no procedure '{roll['procedure']}'")
+        if PLAYER not in procedure.starters:
+            raise PluginError(f"field '{spec.key}': the player cannot start '{procedure.name}', so it has no roll button")
+        for role in ("member", "part"):
+            if role in roll and roll[role] not in procedure.inputs:
+                raise PluginError(f"field '{spec.key}': '{procedure.name}' has no input '{roll[role]}'")
+        choices = procedure.inputs.get(roll.get("part", ""), {}).get("choices")
+        missing = [key for key, _ in spec.parts if choices is not None and key not in choices]
+        if missing:
+            raise PluginError(
+                f"field '{spec.key}': part {', '.join(missing)} is not a choice of the input '{roll['part']}'"
+            )

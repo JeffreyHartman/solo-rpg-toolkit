@@ -6,6 +6,7 @@ from ....rng import DiceSource
 from ....tables import TableNotFoundError, roll_table
 from ...errors import FlextaleDataError
 from ...registry import Event
+from .rule_index import table_rule
 
 __all__ = ["CONTEXTS", "CONTEXT_FACT", "card", "context_letter", "roll"]
 
@@ -36,8 +37,11 @@ def context_letter(state: dict[str, Any], ctx: Any) -> str:
 
 
 def card(procedure: str, rolled: dict[str, Any], label: str, outcome: str) -> Event:
-    """A mechanics card for one table roll. The table text goes into `text`, and `outcome` is what the plugin read from it."""
-    return {
+    """A mechanics card for one table roll. The table text goes into `text`, and `outcome` is what the plugin read from it.
+
+    The card cites the rule that the table names, else the QuickStart section of the table, else the rule of `procedure`.
+    """
+    event: Event = {
         "type": "mechanics",
         "text": f"{label}: rolled {rolled['roll']} on {rolled['dice']}: {rolled['result']}",
         "procedure": procedure,
@@ -45,5 +49,9 @@ def card(procedure: str, rolled: dict[str, Any], label: str, outcome: str) -> Ev
         "dice": rolled["dice"],
         "rolls": rolled["rolls"],
         "total": rolled["roll"],
-        "source": f"table {rolled['table']}",
+        "detail": f"{rolled['dice']} {rolled['roll']} on {rolled['table'].removeprefix('quickstart/')}",
     }
+    rule = rolled.get("rule") or table_rule(rolled["table"])
+    if rule:
+        event["rule"] = rule
+    return event
