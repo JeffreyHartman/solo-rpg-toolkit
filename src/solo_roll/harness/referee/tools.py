@@ -30,7 +30,7 @@ class EngineTool:
     name: str
     description: str
     input_schema: dict[str, Any]
-    """Argument name to Python type, the simple schema form that the SDK `tool` decorator takes."""
+    """Argument name to Python type, the simple schema form that the SDK `tool` decorator takes, or a full JSON Schema object."""
     label: Callable[[Engine, dict[str, Any]], str]
     run: Callable[[Engine, dict[str, Any]], ToolOutcome]
     """Raise a `HarnessError` to refuse; the Referee gets the message as a failed result."""
@@ -39,6 +39,11 @@ class EngineTool:
 def _area_name(engine: Engine, area_id: Any) -> str:
     found = area(engine.state(), area_id)
     return found["name"] if found else str(area_id)
+
+
+def _map_area_name(engine: Engine, map_id: Any, area_id: Any) -> str:
+    found = engine.state().get("maps", {}).get(map_id, {}).get("areas", {}).get(area_id)
+    return found["name"] if found else str(area_id or "an area")
 
 
 def _move(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
@@ -91,6 +96,79 @@ def _create_character(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
             "party": engine.state()["party"]["members"],
             "kept_roll": engine.state().get("kept_roll"),
         }, events=events)
+
+
+_SHAPE = {
+    "type": "array",
+    "description": "Parts in map units: {\"rect\": [x, y, w, h]} or {\"poly\": [[x, y], ...]}. Leave it out to let the engine lay the area out.",
+    "items": {"type": "object"},
+}
+_REASON = {"type": "string", "description": "Why, in one line. The raw log keeps it."}
+MAKE_MAP_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "source": {"type": "string", "enum": ["referee"], "description": "Who supplies the map. Only referee for now."},
+        "map": {"type": "string", "description": "A new map id, unique in the campaign."},
+        "name": {"type": "string"},
+        "reason": _REASON,
+        "size": {"type": "array", "items": {"type": "number"}, "description": "[width, height]: the map bounds in map units."},
+        "grid": {
+            "type": "object",
+            "description": "{type: square | none, size: map units per grid space, distance, units}. Default: square, 10 units, 10 ft.",
+        },
+        "ground": {"type": "string", "description": "The terrain outside every area, for example rock, grass or sea."},
+        "facts": {"type": "object", "description": "Map facts that procedures read, for example dungeon_level."},
+        "areas": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "name": {"type": "string"},
+                    "fog": {"type": "string", "enum": ["hidden", "known", "explored"], "description": "Starting fog. Default hidden."},
+                    "shape": _SHAPE,
+                    "terrain": {"type": "string", "description": "An open tag, for example cavern, water, chasm, road, deck."},
+                    "features": {
+                        "type": "array",
+                        "description": "Labeled points inside the area: {label, at: [x, y], kind?}, kind an icon name such as tree, well or mast.",
+                        "items": {"type": "object"},
+                    },
+                    "description": {"type": "string"},
+                },
+                "required": ["id", "name"],
+            },
+        },
+        "connections": {
+            "type": "array",
+            "description": "Ways between two areas of this map: {id, a, b, label?}.",
+            "items": {"type": "object"},
+        },
+    },
+    "required": ["source", "map", "name", "reason", "size", "areas", "connections"],
+}
+PLACE_PARTY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "map": {"type": "string"},
+        "area": {"type": "string", "description": "An area that a connection reaches."},
+        "reason": {"type": "string", "description": "Why, in one line. The player sees it on the card."},
+    },
+    "required": ["map", "area", "reason"],
+}
+
+
+def _make_map(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
+    events = engine.act({**args, "type": "make_map"})
+    map_id = events[0]["map"]
+    areas = engine.state()["maps"][map_id]["areas"]
+    laid_out = {area_id: areas[area_id]["shape"] for area_id in events[0]["laid_out"]}
+    return ToolOutcome(output={"map": map_id, "laid_out": laid_out}, events=events)
+
+
+def _place_party(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
+    command = {"type": "place_party", **{key: args.get(key) for key in PLACE_PARTY_SCHEMA["properties"]}}
+    events = engine.act(command)
+    return ToolOutcome(output={"map": command["map"], "area": command["area"], "events": events}, events=events)
 
 
 EDIT_INPUT = {"who": str, "change": str, "value": str, "reason": str}
@@ -173,6 +251,28 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
         input_schema={"to": str},
         label=lambda engine, args: f"Moving to {_area_name(engine, args.get('to'))}",
         run=_move,
+    ),
+    EngineTool(
+        name="make_map",
+        description=(
+            "Make a new map by hand: a dungeon, a cave, a town, a ship, a wilderness. The map starts hidden and the "
+            "active map does not change; use place_party to put the party on it. The engine checks only ids, "
+            "connections and bounds, and lays out each area with no shape next to its connections. The result "
+            "gives the shapes it laid out. The player sees no card."
+        ),
+        input_schema=MAKE_MAP_SCHEMA,
+        label=lambda engine, args: f"Making the map {args.get('name') or args.get('map') or ''}".strip(),
+        run=_make_map,
+    ),
+    EngineTool(
+        name="place_party",
+        description=(
+            "Put the party in an area of a map with no link: the map becomes the active map and known, and the area "
+            "becomes explored. The player sees a card with the reason. Refused during combat."
+        ),
+        input_schema=PLACE_PARTY_SCHEMA,
+        label=lambda engine, args: f"Placing the party in {_map_area_name(engine, args.get('map'), args.get('area'))}",
+        run=_place_party,
     ),
     EngineTool(
         name="create_character",
