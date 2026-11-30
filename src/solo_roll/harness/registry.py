@@ -118,6 +118,8 @@ class Procedure:
     """True when the procedure rolls against a target number. The handler gets it as `command["target"]`."""
     judgment_categories: tuple[str, ...] = ()
     """The judgment call categories the procedure can raise."""
+    starters: tuple[str, ...] = ACTORS
+    """The actors that can start the procedure: `"player"`, `"referee"`, or both."""
 
 
 class Plugin(Protocol):
@@ -137,6 +139,7 @@ PluginFactory = Callable[[], Plugin]
 class Registry:
     plugins: list[str] = field(default_factory=list)
     commands: dict[str, CommandHandler] = field(default_factory=dict)
+    command_starters: dict[str, tuple[str, ...]] = field(default_factory=dict)
     action_providers: list[ActionProvider] = field(default_factory=list)
     referee_guides: list[str] = field(default_factory=list)
     procedures: dict[str, Procedure] = field(default_factory=dict)
@@ -147,10 +150,14 @@ class Registry:
     judgment_categories: dict[str, str] = field(default_factory=dict)
     character_schema: dict[str, dict[str, Any]] = field(default_factory=dict)
 
-    def add_command(self, command_type: str, handler: CommandHandler) -> None:
+    def add_command(
+        self, command_type: str, handler: CommandHandler, *, starters: tuple[str, ...] = ACTORS
+    ) -> None:
+        """Register a command type with the actors that can send it."""
         if command_type in self.commands:
             raise PluginError(f"command '{command_type}' is already registered")
         self.commands[command_type] = handler
+        self.command_starters[command_type] = _check_starters(f"command '{command_type}'", starters)
 
     def add_action_provider(self, provider: ActionProvider) -> None:
         self.action_providers.append(provider)
@@ -169,14 +176,17 @@ class Registry:
         inputs: dict[str, dict[str, Any]] | None = None,
         target: bool = False,
         judgment_categories: tuple[str, ...] = (),
+        starters: tuple[str, ...] = ACTORS,
     ) -> None:
-        """Register a procedure with its default confirm level, its inputs, whether it needs a target number, and the judgment call categories it can raise."""
+        """Register a procedure with its default confirm level, its inputs, whether it needs a target number,
+        the judgment call categories it can raise, and the actors that can start it."""
         if name in self.procedures:
             raise PluginError(f"procedure '{name}' is already registered")
         if confirm not in CONFIRM_LEVELS:
             raise PluginError(f"procedure '{name}': confirm level '{confirm}' is not one of {CONFIRM_LEVELS}")
         self.procedures[name] = Procedure(
-            name, handler, confirm, label or name, dict(inputs or {}), target, tuple(judgment_categories)
+            name, handler, confirm, label or name, dict(inputs or {}), target, tuple(judgment_categories),
+            _check_starters(f"procedure '{name}'", starters),
         )
 
     def add_target_source(self, procedure: str, source: TargetSource) -> None:
@@ -215,6 +225,12 @@ class Registry:
         if key in self.state_defaults:
             raise PluginError(f"state key '{key}' already has a default")
         self.state_defaults[key] = factory
+
+
+def _check_starters(what: str, starters: tuple[str, ...]) -> tuple[str, ...]:
+    if not starters or any(s not in ACTORS for s in starters):
+        raise PluginError(f"{what}: starters must be one or both of {ACTORS}, got {starters!r}")
+    return tuple(a for a in ACTORS if a in starters)
 
 
 def build_registry(names: list[str], factories: Mapping[str, PluginFactory]) -> Registry:

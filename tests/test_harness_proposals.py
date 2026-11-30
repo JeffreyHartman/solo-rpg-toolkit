@@ -9,7 +9,7 @@ from solo_roll.rng import ScriptedDice
 
 
 def propose(engine, procedure, inputs, reason="The player tries it."):
-    return engine.act({"type": "propose", "procedure": procedure, "inputs": inputs, "reason": reason})
+    return engine.act({"type": "propose", "procedure": procedure, "inputs": inputs, "reason": reason}, actor="referee")
 
 
 def test_a_proposed_confirm_procedure_waits_as_a_proposal_card_and_rolls_nothing(tmp_path):

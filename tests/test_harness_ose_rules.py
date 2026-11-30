@@ -28,7 +28,7 @@ def into_a_fight(root):
 
 
 def attack_cards(engine):
-    engine.act({"type": "procedure", "name": "initiative"})
+    engine.act({"type": "procedure", "name": "initiative"}, actor="referee")
     events = engine.act({"type": "procedure", "name": "attack", "inputs": {"member": "Brannoc", "monster": "m1"}})
     return {e["procedure"]: e for e in events if e["type"] == "mechanics"}
 

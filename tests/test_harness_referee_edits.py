@@ -138,7 +138,7 @@ def ose_fight(tmp_path, rolls, rules=()):
     write_json(paths.state, state)
     factories = {"ose": lambda: OsePlugin(OSE_DATA_DIR, wandering=None)}
     engine = open_campaign(root, ScriptedDice(rolls), factories)
-    events = engine.act({"type": "procedure", "name": "initiative"})
+    events = engine.act({"type": "procedure", "name": "initiative"}, actor="referee")
     return root, engine, events
 
 

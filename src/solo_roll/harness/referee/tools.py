@@ -11,7 +11,7 @@ from typing import Any
 from ..campaign import CampaignPaths
 from ..engine import Engine
 from ..errors import HarnessError
-from ..registry import Event
+from ..registry import REFEREE, Event
 from .guard import ENGINE_TOOL_PREFIX, PathGuard
 
 __all__ = ["END_SESSION_TOOL", "ENGINE_TOOLS", "EngineTool", "RefereeTools", "ToolOutcome"]
@@ -41,7 +41,7 @@ def _area_name(engine: Engine, area_id: Any) -> str:
 
 
 def _move(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
-    events = engine.act({"type": "move", "to": args.get("to")})
+    events = engine.act({"type": "move", "to": args.get("to")}, actor=REFEREE)
     return ToolOutcome(output={"events": events, "area": engine.state()["party"]["area"]}, events=events)
 
 
@@ -52,7 +52,8 @@ def _propose(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
             "procedure": args.get("procedure"),
             "inputs": args.get("inputs") or {},
             "reason": args.get("reason", ""),
-        }
+        },
+        actor=REFEREE,
     )
     if events and events[0]["type"] == "proposal":
         output = {"status": "waiting for the player", "proposal": events[0]["proposal"]}
@@ -70,7 +71,8 @@ def _judgment_call(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
             "suggestion": args.get("suggestion", ""),
             "reason": args.get("reason", ""),
             "options": args.get("options") or [],
-        }
+        },
+        actor=REFEREE,
     )
     if events[0]["type"] == "judgment_decided":
         output = {"status": "decided", "answer": events[0]["answer"], "reason": events[0]["reason"]}
@@ -84,7 +86,7 @@ def _procedure_label(engine: Engine, name: Any) -> str:
 
 
 def _create_character(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
-    events = engine.act({"type": "procedure", "name": "create_character", "inputs": dict(args)})
+    events = engine.act({"type": "procedure", "name": "create_character", "inputs": dict(args)}, actor=REFEREE)
     return ToolOutcome(output={
             "events": events,
             "party": engine.state()["party"]["members"],
@@ -98,13 +100,13 @@ MONSTER_ACTION_INPUT = {"monster": str, "kind": str, "action": str, "target": st
 
 def _edit(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
     command = {"type": "edit", **{key: args.get(key) for key in EDIT_INPUT}}
-    events = engine.act(command)
+    events = engine.act(command, actor=REFEREE)
     return ToolOutcome(output={"events": events}, events=events)
 
 
 def _monster_action(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
     command = {"type": "monster_action", **{key: args.get(key) for key in MONSTER_ACTION_INPUT}}
-    events = engine.act(command)
+    events = engine.act(command, actor=REFEREE)
     return ToolOutcome(output={"events": events, "combat": engine.state().get("combat")}, events=events)
 
 

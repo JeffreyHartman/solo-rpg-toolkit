@@ -199,7 +199,7 @@ def test_movement_is_refused_during_combat(tmp_path):
 def test_the_referee_proposal_of_an_attack_waits_for_the_player(tmp_path):
     engine, _ = start(tmp_path, PARTY_FIRST + [15, 4, 1, 1, 10, 5, 2])
     proposed = engine.act({"type": "propose", "procedure": "attack", "reason": "He lunges",
-                           "inputs": {"member": "Brannoc", "monster": "m1"}})
+                           "inputs": {"member": "Brannoc", "monster": "m1"}}, actor="referee")
     assert types(proposed) == ["proposal"]
     assert engine.state()["combat"]["monsters"][0]["hp"] == 4
     engine.act({"type": "answer_proposal", "id": "p1", "answer": "confirm"})

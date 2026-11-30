@@ -11,13 +11,14 @@ from typing import Any
 from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, write_json
 from .edits import LIGHT_REQUESTED, edit
-from .errors import IllegalActionError, PluginError, SettingError, UnknownCommandError
+from .errors import ActorError, IllegalActionError, PluginError, SettingError, UnknownCommandError
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
     AUTO,
     CONFIRM_LEVELS,
     PLAYER,
+    REFEREE,
     Action,
     CommandContext,
     Event,
@@ -33,6 +34,14 @@ from .vault import append_raw_log, append_raw_text, write_character_notes, write
 __all__ = ["Engine", "open_campaign"]
 
 MAX_TRIGGER_DEPTH = 8
+
+ACTOR_COMMANDS = {
+    "propose": REFEREE,
+    "judgment": REFEREE,
+    "answer_proposal": PLAYER,
+    "answer_judgment": PLAYER,
+}
+"""The engine commands that only one actor can send."""
 
 
 class Engine:
@@ -61,7 +70,7 @@ class Engine:
         change only if the command succeeds.
         """
         working = copy.deepcopy(self._state)
-        events = self._with_triggers(self._run(working, command), working)
+        events = self._with_triggers(self._run(working, command, actor), working)
         self._state = working
         write_json(self._paths.state, self._state)
         append_raw_log(self._paths, self._state["session"], events)
@@ -69,10 +78,12 @@ class Engine:
         write_character_notes(self._paths, self._state)
         return events
 
-    def _run(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
+    def _run(self, working: dict[str, Any], command: dict[str, Any], actor: str) -> list[Event]:
         kind = command.get("type")
+        if kind in ACTOR_COMMANDS and ACTOR_COMMANDS[kind] != actor:
+            raise ActorError(f"only the {ACTOR_COMMANDS[kind]} can send '{kind}'")
         if kind == "procedure":
-            procedure = self._procedure(command.get("name"))
+            procedure = self._procedure(command.get("name"), actor)
             inputs, target = prepare(self._registry, procedure, working, command.get("inputs") or {}, "player", self._context)
             return self._run_procedure(working, procedure, inputs, target)
         if kind == "propose":
@@ -86,16 +97,23 @@ class Engine:
         if kind == "edit":
             if command.get("change") == "light" and not self._registry.triggers.get(LIGHT_REQUESTED):
                 raise IllegalActionError("no plugin in this campaign keeps track of light")
+            if actor == PLAYER and command.get("who") not in {m["name"] for m in working["party"]["members"]}:
+                raise ActorError(f"the player can edit only a party member, not '{command.get('who')}'")
             return edit(working, command, self._context)
         handler = self._registry.commands.get(command.get("type", ""))
         if handler is None:
             raise UnknownCommandError(f"no plugin handles command '{command.get('type')}'")
+        if actor not in self._registry.command_starters[kind]:
+            raise ActorError(f"only the {' or '.join(self._registry.command_starters[kind])} can send '{kind}'")
         return handler(working, command, self._context)
 
-    def _procedure(self, name: Any) -> Procedure:
+    def _procedure(self, name: Any, actor: str | None = None) -> Procedure:
+        """The registered procedure `name`. With `actor`, refuse it unless the actor is one of its starters."""
         procedure = self._registry.procedures.get(name or "")
         if procedure is None:
             raise UnknownCommandError(f"no plugin registers procedure '{name}'")
+        if actor is not None and actor not in procedure.starters:
+            raise ActorError(f"only the {' or '.join(procedure.starters)} can start '{procedure.label}'")
         return procedure
 
     def _run_procedure(
@@ -211,7 +229,7 @@ class Engine:
 
     def _propose(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
         """Run an Auto procedure at once, or keep a Confirm one as a pending proposal."""
-        procedure = self._procedure(command.get("procedure"))
+        procedure = self._procedure(command.get("procedure"), REFEREE)
         inputs, target = prepare(self._registry, procedure, working, command.get("inputs") or {}, "referee", self._context)
         if self.confirm_level(procedure.name) == AUTO:
             return self._run_procedure(working, procedure, inputs, target)
@@ -263,7 +281,7 @@ class Engine:
         return self._settings.get("confirm", procedure, self._procedure(procedure).confirm)
 
     def procedures(self) -> list[dict[str, Any]]:
-        """Each procedure with its label, inputs, whether it needs a target, and its current confirm level."""
+        """Each procedure with its label, inputs, whether it needs a target, its current confirm level, and its starters."""
         return [
             {
                 "name": p.name,
@@ -272,6 +290,7 @@ class Engine:
                 "target": p.target,
                 "judgment_categories": list(p.judgment_categories),
                 "confirm": self.confirm_level(p.name),
+                "starters": list(p.starters),
             }
             for p in self._registry.procedures.values()
         ]

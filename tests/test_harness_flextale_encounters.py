@@ -107,14 +107,14 @@ def test_a_check_takes_its_target_from_the_dc_table_not_the_proposal(tmp_path):
     row = next(p for p in engine.procedures() if p["name"] == "encounter_check")
     assert row["target"] is True
     events = engine.act({"type": "propose", "procedure": "encounter_check", "reason": "disarm",
-                         "inputs": {"member": "Brannoc", "against": "STR"}})
+                         "inputs": {"member": "Brannoc", "against": "STR"}}, actor="referee")
     proposal = engine.state()["proposals"]["pending"][0]
     assert proposal["target"]["value"] == 12  # STR 14 with +2 on the roll
     assert proposal["target"]["editable"] is False
     assert "DC table" in proposal["target"]["source"]
     with pytest.raises(IllegalActionError):
         engine.act({"type": "propose", "procedure": "encounter_check", "reason": "x",
-                    "inputs": {"member": "Brannoc", "against": "STR", "target": 20}})
+                    "inputs": {"member": "Brannoc", "against": "STR", "target": 20}}, actor="referee")
 
 
 def test_an_ability_check_rolls_under_and_resolves_the_obstacle(tmp_path):
