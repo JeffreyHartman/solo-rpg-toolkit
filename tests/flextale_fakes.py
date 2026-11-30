@@ -92,6 +92,6 @@ def make_engine(tmp_path: Path, rolls: list[int], drop=(), tables=None, party=No
     return open_campaign(root, ScriptedDice(rolls), factories)
 
 
-def explore(engine, to="area-2"):
+def enter(engine, to="area-2"):
     """Move the party from `start` into an area it has not explored, which rolls the encounter of the area."""
     return engine.act({"type": "move", "to": to})

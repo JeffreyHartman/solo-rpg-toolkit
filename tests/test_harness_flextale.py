@@ -197,7 +197,7 @@ def test_the_party_enters_a_made_map_and_its_first_entry_rolls_the_encounter_of_
     assert engine.state()["encounter"]["current"]["table"] == "quickstart/chamber-encounter-a"
 
 
-def test_flextale_offers_no_explore_action(tmp_path):
+def test_flextale_offers_no_explore_action_of_its_own(tmp_path):
     engine = make_engine(tmp_path, [])
 
     assert [a for a in engine.available_actions() if a["command"]["type"] == "explore"] == []
