@@ -40,7 +40,9 @@ export const game = $state({
   // True from the server's `turn` message while a Referee turn runs or waits; direct actions are off.
   refereeBusy: false,
   settings: null as CampaignSettings | null,
-  fields: { member: [], party: [], campaign: [] } as FieldSpecs,
+  fields: { member: [], party: [], campaign: [], combat: [] } as FieldSpecs,
+  // The token that a hover on a combat row lights up on the map.
+  litToken: null as string | null,
   creation: null as CreationForm | null,
   // The latest error message from the server, and how many have come, so a form can tell a new one from an old one.
   lastError: '',

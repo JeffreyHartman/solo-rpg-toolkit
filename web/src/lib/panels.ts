@@ -29,7 +29,7 @@ export const PANELS: PanelSpec[] = [
   },
   {
     id: 'combat', title: 'Combat', side: 'right', component: CombatPanel, follows: true,
-    props: () => ({ combat: game.state?.combat }),
+    props: () => ({ combat: game.state?.combat, columns: game.fields.combat }),
     available: () => !!game.state?.combat,
   },
   { id: 'context', title: 'Context', side: 'right', component: ContextDrawer },
