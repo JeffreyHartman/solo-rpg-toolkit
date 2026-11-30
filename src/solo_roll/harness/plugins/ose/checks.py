@@ -26,6 +26,7 @@ def register(registry: Registry) -> None:
                 "modifier": MODIFIER},
         target=True,
         outcomes=CHECK_OUTCOMES,
+        rule="ose.ability_checks",
     )
     registry.add_target_source("ability_check", _score_target("abilities", "ability", "{name}'s {key} score"))
     registry.add_procedure(
@@ -37,6 +38,7 @@ def register(registry: Registry) -> None:
                 "modifier": MODIFIER},
         target=True,
         outcomes=CHECK_OUTCOMES,
+        rule="ose.saving_throws",
     )
     registry.add_target_source("saving_throw", _score_target("saves", "save", "{name}'s save vs {key}"))
 
@@ -91,6 +93,6 @@ def _card(procedure: str, natural: int, total: int, success: bool, compare: str,
         "total": total,
         "target": {"compare": compare},
         "ranges": ranges,
-        "source": "OSE",
+        "detail": f"d20 {natural}, modifier {total - natural:+d} = {total} vs {need}",
         "text": f"{text} {'Success' if success else 'Failure'}.",
     }

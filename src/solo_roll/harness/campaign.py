@@ -117,6 +117,7 @@ def create_campaign(
     name: str | None = None,
     settings: dict[str, dict[str, Any]] | None = None,
     map_id: str = "level-1",
+    extra_maps: dict[str, dict[str, Any]] | None = None,
 ) -> Path:
     """Write a new campaign folder with `map_data` as its active map `map_id` and the party token in `start`.
 
@@ -124,6 +125,7 @@ def create_campaign(
 
     It also writes the vault and the referee folder. `name` defaults to the folder name.
     `settings` is the starting `settings.json`, `section -> key -> value`; with none the file is not written.
+    `extra_maps` holds more maps by id, stored as they are, hidden unless they set their own `fog`.
     """
     paths = CampaignPaths(Path(root))
     if paths.settings.exists():
@@ -139,6 +141,8 @@ def create_campaign(
         "party": {"members": list(party)},
     }
     add_map(state, map_id, map_data)
+    for extra_id, extra in (extra_maps or {}).items():
+        add_map(state, extra_id, extra)
     place_party(state, map_id, start)
     write_json(paths.state, state)
     create_vault(paths, name or paths.root.name, list(plugins))

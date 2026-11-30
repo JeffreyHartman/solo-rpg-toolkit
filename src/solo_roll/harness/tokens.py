@@ -13,7 +13,7 @@ from . import mapstate
 from .errors import IllegalActionError
 from .registry import Event
 
-__all__ = ["CHANGES", "place_group", "token"]
+__all__ = ["CHANGES", "place_group", "remove_group", "token"]
 
 CHANGES = ("place", "move", "remove")
 PLACED_KINDS = ("monster", "npc")
@@ -45,6 +45,14 @@ def token(state: dict[str, Any], command: dict[str, Any]) -> list[Event]:
 def place_group(state: dict[str, Any], area_id: str, ref: str, label: str, why: str) -> Event:
     """Place a monster token for one group in `area_id` of the active map, for an encounter procedure."""
     return _place(state, {"kind": "monster", "ref": ref, "label": label, "area": area_id}, why)
+
+
+def remove_group(state: dict[str, Any], token_id: str, why: str) -> Event:
+    """Remove the monster or NPC token `token_id`, for a fight whose group is all out, and return its event."""
+    map_id, found = _placed_token(state, token_id)
+    mapstate.remove_token(state, token_id)
+    where = _area_name(state, map_id, found["area"])
+    return _event(state, map_id, [found["area"]], "removed", found, f"The token of {_who(found)} leaves {where}: {why}.", why)
 
 
 def _place(state: dict[str, Any], command: dict[str, Any], reason: str) -> Event:

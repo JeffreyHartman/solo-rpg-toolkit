@@ -11,7 +11,8 @@ from ...mapstate import add_area, area, area_bounds, areas, connect, explore_are
 from ...moves import moved_event
 from ...registry import Action, CommandContext, Event, Registry, wake
 from . import checks, encounters, outcomes, simple_ai, treasure
-from .tabledata import CONTEXTS
+from .rule_index import RULES, table_rule
+from .tabledata import CONTEXT_FACT, CONTEXTS
 
 __all__ = ["FlextalePlugin", "open_exits"]
 
@@ -26,7 +27,7 @@ REFEREE_GUIDE = """## Generator: FlexTale
 - When the party explores a new area, the engine rolls what it holds. Read `encounter.current` in the state and describe exactly that: do not add traps, obstacles, secrets or monsters.
 - A trap or obstacle with status `open` waits for a check. Propose `encounter_check` for the character; the engine sets the target number from the DC table.
 - Monsters act through the engine's Simple AI. Never decide what a monster does or how much damage it deals.
-- Treasure comes only from the `treasure` procedure, and it changes the inventory in the state.
+- Treasure comes only from the `treasure` procedure, and the engine puts it into the party gear and coins.
 """
 
 
@@ -43,12 +44,16 @@ class FlextalePlugin:
         registry.add_command("explore", self._explore)
         registry.add_action_provider(_explore_actions)
         registry.add_referee_guide(REFEREE_GUIDE)
+        registry.add_rules(RULES)
         outcomes.register(registry)
         checks.register(registry)
         treasure.register(registry, self._data_dir, self._ruleset)
         simple_ai.register(registry, self._data_dir)
         registry.add_state_default("encounter", encounters.initial_encounter)
         registry.add_setting("difficulty", "context", "Difficulty context", CONTEXTS, "A")
+        registry.add_map_fact(
+            self, CONTEXT_FACT, None, f"The FlexTale difficulty context of the map ({', '.join(CONTEXTS)}), or null for the campaign setting."
+        )
         registry.add_trigger("area_revealed", encounters.reveal_trigger(self._data_dir, self._ruleset))
         registry.add_trigger("turn", encounters.rest_trigger(self._data_dir, self._ruleset))
         registry.add_trigger("moved", encounters.backtrack_trigger(self._data_dir, self._ruleset))
@@ -100,7 +105,8 @@ class FlextalePlugin:
                 "dice": rolled["dice"],
                 "rolls": rolled["rolls"],
                 "total": rolled["roll"],
-                "source": f"table {MAP_TABLE}",
+                "rule": table_rule(MAP_TABLE),
+                "detail": f"{rolled['dice']} {rolled['roll']}",
             },
             {"type": "area_revealed", "area": new_id, "text": f"New area: {name}."},
             wake(f"the party explores a new area, {name}"),

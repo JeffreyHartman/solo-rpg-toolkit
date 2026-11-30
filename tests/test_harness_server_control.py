@@ -185,7 +185,7 @@ def test_a_character_sheet_edit_starts_no_referee_turn(tmp_path):
         after = ws.receive_json()
 
     assert [e["type"] for e in free["events"]] == ["field_edited"]
-    assert [e["source"] for e in correction["events"]] == ["Player edit"]
+    assert [e["outcome_label"] for e in correction["events"]] == ["Player edit"]
     assert after["type"] == "error"
     assert referee.turns_seen == []
 

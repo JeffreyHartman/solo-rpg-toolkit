@@ -9,7 +9,7 @@ import pytest
 from flextale_fakes import DEFAULT_TABLES, MAP, write_tables
 from solo_roll.harness.campaign import create_campaign
 from solo_roll.harness.engine import open_campaign
-from solo_roll.harness.errors import FlextaleDataError, IllegalActionError
+from solo_roll.harness.errors import DerivedFieldError, FlextaleDataError, IllegalActionError
 from solo_roll.harness.plugins.flextale import FlextalePlugin
 from solo_roll.harness.plugins.ose import OsePlugin
 from solo_roll.rng import ScriptedDice
@@ -32,13 +32,34 @@ PARTY_FIRST = [5, 2]
 MONSTERS_FIRST = [2, 5]
 
 
-def make(tmp_path, rolls, drop=(), party=None, rules=frozenset()):
+class AmbushPlugin:
+    """A test generator whose `ambush` command sends a combat encounter of `monsters`, which OSE answers."""
+
+    name = "ambush"
+    kind = "generator"
+
+    def register(self, registry):
+        registry.add_command("ambush", lambda state, command, ctx: [
+            {"type": "combat_encounter", "area": "start", "outcome": None, "monsters": command["monsters"],
+             "text": "An ambush."}])
+        registry.add_command("rout", rout)
+
+
+def rout(state, command, ctx):
+    """Set every row of the fight out directly, as a ruleset may, with no engine helper."""
+    for row in state["combat"]["rows"]:
+        row["out"] = True
+    return [{"type": "routed", "text": "The foes scatter."}]
+
+
+def make(tmp_path, rolls, drop=(), party=None, rules=frozenset(), tables=TABLES):
     data = tmp_path / "data"
-    write_tables(data, TABLES, drop)
+    write_tables(data, tables, drop)
     (data / "bestiary.json").write_text(json.dumps(BESTIARY))
-    root = create_campaign(tmp_path / "campaign", ["ose", "flextale"], MAP, "start", [dict(BRANNOC)] if party is None else party,
-                           settings={"ose": {rule: "on" for rule in rules}})
-    factories = {"ose": lambda: OsePlugin(data_dir=data, wandering=None), "flextale": lambda: FlextalePlugin(data)}
+    root = create_campaign(tmp_path / "campaign", ["ose", "flextale", "ambush"], MAP, "start",
+                           [dict(BRANNOC)] if party is None else party, settings={"ose": {rule: "on" for rule in rules}})
+    factories = {"ose": lambda: OsePlugin(data_dir=data, wandering=None), "flextale": lambda: FlextalePlugin(data),
+                 "ambush": AmbushPlugin}
     return open_campaign(root, ScriptedDice(rolls), factories)
 
 
@@ -56,12 +77,23 @@ def types(events):
     return [e["type"] for e in events]
 
 
-def test_a_combat_encounter_starts_a_fight_with_monsters_from_the_bestiary(tmp_path):
+def rows(engine):
+    return engine.state()["combat"]["rows"]
+
+
+def ose(engine):
+    return engine.state()["combat"]["plugins"]["ose"]
+
+
+def test_a_combat_encounter_starts_a_fight_in_the_engine_frame(tmp_path):
     engine, events = start(tmp_path, PARTY_FIRST)
     combat = engine.state()["combat"]
-    assert combat["round"] == 1 and combat["phase"] == "party"
-    assert [(m["id"], m["name"], m["hp"], m["ac"], m["status"]) for m in combat["monsters"]] == [
-        ("m1", "goblin", 4, 6, "alive"), ("m2", "goblin", 3, 6, "alive")]
+    [token] = group_tokens(engine)
+    assert (combat["map"], combat["round"], combat["phase_label"]) == (engine.state()["active_map"], 1, "party acts")
+    assert [(r["id"], r["name"], r["token"], r["out"], r["hp"], r["status"]) for r in combat["rows"]] == [
+        ("m1", "goblin", token["id"], False, {"value": 4, "max": 4}, "alive"),
+        ("m2", "goblin", token["id"], False, {"value": 3, "max": 3}, "alive")]
+    assert (ose(engine)["phase"], ose(engine)["first"], ose(engine)["stats"]["m1"]["ac"]) == ("party", "party", 6)
     assert {"combat_started", "phase_changed"} <= set(types(events))
     initiative = next(e for e in events if e.get("procedure") == "initiative")
     assert initiative["rolls"] == [5, 2]
@@ -76,8 +108,9 @@ def test_an_unlisted_monster_gets_a_generic_stat_block(tmp_path):
     factories = {"ose": lambda: OsePlugin(data_dir=data, wandering=None), "flextale": lambda: FlextalePlugin(data)}
     engine = open_campaign(root, ScriptedDice(TO_COMBAT + [4] + PARTY_FIRST), factories)
     engine.act({"type": "explore", "exit": "e1"})
-    [monster] = engine.state()["combat"]["monsters"]
-    assert (monster["name"], monster["ac"], monster["damage"], monster["generic"]) == ("fake wisp", 9, "1d6", True)
+    [monster] = rows(engine)
+    stats = ose(engine)["stats"]["m1"]
+    assert (monster["name"], stats["ac"], stats["damage"], stats["generic"]) == ("fake wisp", 9, "1d6", True)
 
 
 def test_a_full_fight_runs_to_victory_through_the_engine(tmp_path):
@@ -90,7 +123,7 @@ def test_a_full_fight_runs_to_victory_through_the_engine(tmp_path):
     engine, _ = start(tmp_path, tail)
     first = attack(engine)
     assert types(first).count("mechanics") == 6  # attack, damage, ai action, ai target, goblin attack, initiative
-    assert engine.state()["combat"]["monsters"][0]["status"] == "dead"
+    assert (rows(engine)[0]["status"], rows(engine)[0]["out"]) == ("dead", True)
     assert engine.state()["combat"]["round"] == 2
     last = attack(engine, "m2")
     assert "combat_ended" in types(last)
@@ -118,7 +151,7 @@ def test_the_damage_card_of_a_hit_has_no_target_number(tmp_path):
 def test_a_miss_does_no_damage(tmp_path):
     engine, _ = start(tmp_path, PARTY_FIRST + [11, 1, 1, 10, 1, 1, 10, 5, 2])
     events = attack(engine)
-    assert engine.state()["combat"]["monsters"][0]["hp"] == 4
+    assert rows(engine)[0]["hp"]["value"] == 4
     assert not any(e["type"] == "damage" and e["target"] == "m1" for e in events)
 
 
@@ -130,7 +163,7 @@ def test_monsters_that_win_initiative_act_first_and_hurt_through_the_engine(tmp_
     engine, events = start(tmp_path, tail)
     state = engine.state()
     assert state["party"]["members"][0]["hp"] == {"value": 2, "max": 6}
-    assert state["combat"]["phase"] == "party"
+    assert (state["combat"]["plugins"]["ose"]["phase"], state["combat"]["phase_label"]) == ("party", "party acts")
     assert any(e["type"] == "damage" and e["target"] == "Brannoc" and e["hp"] == 2 for e in events)
 
 
@@ -201,9 +234,9 @@ def test_the_referee_proposal_of_an_attack_waits_for_the_player(tmp_path):
     proposed = engine.act({"type": "propose", "procedure": "attack", "reason": "He lunges",
                            "inputs": {"member": "Brannoc", "monster": "m1"}}, actor="referee")
     assert types(proposed) == ["proposal"]
-    assert engine.state()["combat"]["monsters"][0]["hp"] == 4
+    assert rows(engine)[0]["hp"]["value"] == 4
     engine.act({"type": "answer_proposal", "id": "p1", "answer": "confirm"})
-    assert engine.state()["combat"]["monsters"][0]["hp"] == 0
+    assert rows(engine)[0]["hp"]["value"] == 0
 
 
 def test_a_monster_ai_procedure_runs_as_auto(tmp_path):
@@ -258,7 +291,7 @@ def test_ascending_ac_hits_at_the_ascending_target_and_names_the_rule(tmp_path):
     assert card["total"] == 13
     assert "ascending AC 13" in card["target"]["source"]
     assert "attack bonus +0" in card["target"]["source"]
-    assert "ascending AC" in card["source"]
+    assert card["cite"]["rule"] == "ose.ascending_ac"
 
 
 def test_ascending_ac_misses_one_below_the_target(tmp_path):
@@ -284,7 +317,7 @@ def test_a_monster_attack_uses_the_ascending_ac_of_the_target(tmp_path):
     card = next(e for e in events if e.get("procedure") == "monster_attack")
     assert card["target"]["value"] == 16
     assert "ascending AC 16" in card["target"]["source"]
-    assert "ascending AC" in card["source"]
+    assert card["cite"]["rule"] == "ose.ascending_ac"
     assert card["outcome"] == "hit"
 
 
@@ -326,7 +359,8 @@ def test_the_cards_name_the_strength_modifier_in_descending_ac(tmp_path):
     assert damage["rolls"] == [4]
     assert damage["total"] == 5
     assert "(1d6+1 STR)" in damage["text"]
-    assert damage["source"] == "OSE, STR +1"
+    assert damage["detail"] == "1d6, STR +1, at least 1"
+    assert damage["cite"]["rule"] == "ose.damage"
 
 
 def test_the_cards_name_the_strength_modifier_in_ascending_ac(tmp_path):
@@ -358,7 +392,7 @@ def test_a_zero_strength_modifier_leaves_str_off_the_cards(tmp_path):
     assert "STR" not in card["text"]
     assert "STR" not in damage["text"]
     assert "(1d6)" in damage["text"]
-    assert damage["source"] == "OSE"
+    assert damage["detail"] == "1d6, at least 1"
 
 
 def test_a_member_without_abilities_leaves_str_off_the_cards(tmp_path):
@@ -417,7 +451,79 @@ def test_a_combat_encounter_places_one_group_token_with_a_label_in_its_area(tmp_
     engine, events = start(tmp_path, PARTY_FIRST)
 
     [token] = group_tokens(engine)
-    assert (token["ref"], token["label"], token["area"]) == ("goblin", "2 goblins", engine.state()["combat"]["area"])
+    assert (token["ref"], token["label"], token["area"]) == ("goblin", "2 goblins", "area-2")
     shown = next(e for e in events if e["type"] == "token")
     assert not shown.get("hidden")
     assert types(events).index("token") < types(events).index("combat_started")
+
+
+THREE_GOBLINS = {**TABLES, "combat-encounter-a": [(1, 20, "Three fake goblins")]}
+MISS = [1, 1, 10]  # a goblin's turn: attack, closest foe, rolls 10 against need 14
+
+
+def test_when_one_of_three_goblins_dies_the_token_label_changes_and_when_all_are_out_the_token_goes(tmp_path):
+    tail = [4, 3, 2] + PARTY_FIRST + [15, 4] + MISS * 2 + PARTY_FIRST + [18, 2] + MISS + PARTY_FIRST + [18, 1]
+    engine = make(tmp_path, TO_COMBAT + tail, tables=THREE_GOBLINS)
+    engine.act({"type": "explore", "exit": "e1"})
+    [token] = group_tokens(engine)
+    assert token["label"] == "3 goblins"
+
+    first = attack(engine)
+    assert group_tokens(engine)[0]["label"] == "2 goblins"
+    assert any(e["type"] == "token_label" and e["label"] == "2 goblins" for e in first)
+    attack(engine, "m2")
+    assert group_tokens(engine)[0]["label"] == "goblin"
+
+    last = attack(engine, "m3")
+    assert group_tokens(engine) == []
+    removed = next(e for e in last if e["type"] == "token")
+    assert (removed["change"], removed["token"]["id"]) == ("removed", token["id"])
+    assert types(last).index("token") < types(last).index("combat_ended")
+
+
+def test_a_fight_with_two_groups_keeps_two_tokens_and_each_row_names_its_token(tmp_path):
+    engine = make(tmp_path, TO_COMBAT + GOBLIN_HP + PARTY_FIRST + [5, 5, 5, 5])
+    engine.act({"type": "explore", "exit": "e1"})
+    joined = engine.act({"type": "ambush", "monsters": "One fake ogre"})
+
+    goblins, ogre = group_tokens(engine)
+    assert (goblins["label"], ogre["label"]) == ("2 goblins", "ogre")
+    assert [(r["id"], r["name"], r["token"]) for r in rows(engine)] == [
+        ("m1", "goblin", goblins["id"]), ("m2", "goblin", goblins["id"]), ("m3", "ogre", ogre["id"])]
+    assert "combat_joined" in types(joined)
+    assert engine.state()["combat"]["round"] == 1
+
+
+def test_a_group_that_is_all_out_loses_its_token_while_the_fight_goes_on(tmp_path):
+    engine = make(tmp_path, TO_COMBAT + GOBLIN_HP + PARTY_FIRST + [5, 5, 5, 5])
+    engine.act({"type": "explore", "exit": "e1"})
+    engine.act({"type": "ambush", "monsters": "One fake ogre"})
+    engine.act({"type": "edit", "who": "m3", "change": "hp", "value": "-20", "reason": "A falling stone"},
+               actor="referee")
+
+    [goblins] = group_tokens(engine)
+    assert goblins["label"] == "2 goblins"
+    assert engine.state()["combat"]["rows"][2]["out"] is True
+
+
+def test_the_engine_refuses_a_player_edit_of_a_combat_field(tmp_path):
+    engine, _ = start(tmp_path, PARTY_FIRST)
+    before = engine.state()
+    with pytest.raises(DerivedFieldError):
+        engine.act({"type": "set_field", "who": "m1", "field": "hp", "part": "value", "value": 1})
+    assert engine.state() == before
+
+
+def test_the_combat_field_specs_are_the_ose_columns_and_every_one_is_derived(tmp_path):
+    engine, _ = start(tmp_path, PARTY_FIRST)
+    columns = engine.field_specs()["combat"]
+    assert [(c["key"], c["type"], c["edit"]) for c in columns] == [("hp", "track", "derived"), ("status", "choice", "derived")]
+
+
+def test_the_engine_removes_the_token_of_a_group_that_a_plugin_sets_out_directly(tmp_path):
+    engine, _ = start(tmp_path, PARTY_FIRST)
+
+    events = engine.act({"type": "rout"})
+
+    assert group_tokens(engine) == []
+    assert types(events) == ["routed", "token"]

@@ -10,20 +10,32 @@ from typing import Any
 
 from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, load_state, write_json
+from . import combat as combat_frame
 from .edits import EDIT_OUTCOMES, LIGHT_REQUESTED, edit
+from .gear import GEAR_FOUND, PARTY, apply_gear_found, party_field_specs, start_party_gear
 from .fieldedits import SET_FIELD_OUTCOMES, renames, set_field
 from .errors import (
-    ActorError, IllegalActionError, MoveBlockedError, NoConnectionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError,
+    ActorError,
+    DerivedFieldError,
+    IllegalActionError,
+    MoveBlockedError,
+    NoConnectionError,
+    PluginError,
+    RefereeTurnError,
+    SessionError,
+    SettingError,
+    UnknownCommandError,
 )
 from .digest import digest
 from .history import read_history, record_history
 from .mapmake import PLACE_OUTCOMES, make_map, place_party
-from .mapstate import active_map, active_map_id, area, exits, has_map, party_area, set_party_point
+from .mapstate import active_map, active_map_id, area, area_links, exits, has_map, party_area, set_party_point
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .doors import DoorRules
-from .moves import move_actions, route_card, step
+from .moves import move_actions, route_card, step, take_link
 from .routes import drop_area, drop_point, route, routes
 from .outcomes import check_cards
+from .rules import TOOLKIT_RULES, cite_cards
 from .tokens import token
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
@@ -55,6 +67,9 @@ SESSION_STARTED = "session_started"
 REFEREE_CURSOR = "referee_cursor"
 """The state key of the Referee cursor: the number of chat history entries that the Referee has seen."""
 
+OWED_WRITEUPS = "owed_writeups"
+"""The state key of the sessions that closed without a session note, so their write-up runs at the next start."""
+
 ACTOR_COMMANDS = {
     "propose": REFEREE,
     "judgment": REFEREE,
@@ -77,12 +92,16 @@ class Engine:
         dice: DiceSource,
     ):
         self._paths = paths
+        if not TOOLKIT_RULES.keys() & registry.rules.keys():
+            registry.add_rules(TOOLKIT_RULES)
         for name, outcomes in (("edit", EDIT_OUTCOMES), ("set_field", SET_FIELD_OUTCOMES), ("place_party", PLACE_OUTCOMES)):
             if name not in registry.outcomes:
-                registry.add_outcomes(name, outcomes)
+                registry.add_outcomes(name, outcomes, rule=f"toolkit.{name}")
         for key, factory in registry.state_defaults.items():
             if key not in state:
                 state[key] = factory(state)
+        start_party_gear(state, registry.coins)
+        self._party_fields = party_field_specs(registry.coins, registry.party_fields)
         state.setdefault("proposals", empty_proposals())
         state.setdefault("judgments", empty_judgments())
         # A campaign saved before the cursor existed counts its whole chat history as seen.
@@ -90,7 +109,7 @@ class Engine:
         self._state = state
         self._registry = registry
         self._settings = CampaignSettings(paths.campaign_settings)
-        self._context = CommandContext(dice=dice, settings=self._settings)
+        self._context = CommandContext(dice=dice, settings=self._settings, map_facts=dict(registry.map_facts))
         self._doors = DoorRules(registry.door_procedures, self._context)
         self.referee_turn_running = False
         """The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands."""
@@ -107,7 +126,9 @@ class Engine:
             raise RefereeTurnError("the Referee is taking its turn; wait for it to finish")
         working = copy.deepcopy(self._state)
         events = self._run(working, command, actor)
+        events += combat_frame.sweep(working)
         check_cards(self._registry.outcomes, events)
+        cite_cards(self._registry.rules, self._registry.card_rules, events)
         self._state = working
         write_json(self._paths.state, self._state)
         append_raw_log(self._paths, self._state["session"], events)
@@ -142,6 +163,8 @@ class Engine:
             return self._raise_judgment(working, command, None, REFEREE)
         if kind == "answer_judgment":
             return self._answer_judgment(working, command)
+        if kind == "move" and "link" in command:
+            return take_link(working, command.get("link"), self._registry.move_blocks, self._doors)
         if kind == "move":
             return step(working, command.get("to"), self._registry.move_blocks, self._doors)
         if kind == "door":
@@ -152,15 +175,17 @@ class Engine:
             return place_party(working, command)
         if kind == "token":
             return token(working, command)
+        if kind == "set_field" and combat_frame.find_row(working.get("combat") or {"rows": []}, str(command.get("who") or "")):
+            raise DerivedFieldError("a foe in the fight is changed only by the Referee, with edit")
         if kind in ("edit", "set_field"):
-            if actor == PLAYER and command.get("who") not in {m["name"] for m in working["party"]["members"]}:
+            if actor == PLAYER and command.get("who") not in {PARTY, *(m["name"] for m in working["party"]["members"])}:
                 raise ActorError(f"the player can edit only a party member, not '{command.get('who')}'")
         if kind == "edit":
             if command.get("change") == "light" and not self._registry.triggers.get(LIGHT_REQUESTED):
                 raise IllegalActionError("no plugin in this campaign keeps track of light")
             return edit(working, command, self._context)
         if kind == "set_field":
-            return set_field(working, command, self._registry.member_fields)
+            return set_field(working, command, self._registry.member_fields, self._party_fields)
         handler = self._registry.commands.get(command.get("type", ""))
         if handler is None:
             raise UnknownCommandError(f"no plugin handles command '{command.get('type')}'")
@@ -219,14 +244,19 @@ class Engine:
         return routes(self._state)
 
     def _door(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
-        """Run a door action on a connection out of the party area, with no step."""
+        """Run a door action on a connection or a link out of the party area, with no step."""
         if not has_map(working):
             raise NoConnectionError("the party is on no map")
         here = party_area(working)
-        connection = next((c for c, _ in exits(working, here) if c["id"] == command.get("connection")), None)
-        if connection is None:
-            raise NoConnectionError(f"no connection '{command.get('connection')}' out of '{here}'")
-        return self._doors.act(working, connection, command.get("action"), active_map_id(working))
+        if "link" in command:
+            carrier = next((k for k in area_links(working, here) if k["id"] == command.get("link")), None)
+            if carrier is None:
+                raise NoConnectionError(f"no link '{command.get('link')}' out of '{here}'")
+        else:
+            carrier = next((c for c, _ in exits(working, here) if c["id"] == command.get("connection")), None)
+            if carrier is None:
+                raise NoConnectionError(f"no connection '{command.get('connection')}' out of '{here}'")
+        return self._doors.act(working, carrier, command.get("action"), active_map_id(working))
 
     def _procedure(self, name: Any, actor: str | None = None) -> Procedure:
         """The registered procedure `name`. With `actor`, refuse it unless the actor is one of its starters."""
@@ -432,13 +462,24 @@ class Engine:
             for p in self._registry.procedures.values()
         ]
 
+    def map_facts(self) -> list[dict[str, Any]]:
+        """Each declared map fact: its key, its default, the plugin that declared it, and its description."""
+        return [
+            {"key": f.key, "default": copy.deepcopy(f.default), "plugin": f.plugin, "description": f.description}
+            for f in self._registry.map_facts.values()
+        ]
+
     def field_specs(self) -> dict[str, list[dict[str, Any]]]:
-        """The field specs of the campaign's plugins as JSON, under `member`, `party` and `campaign`."""
+        """The field specs of the campaign's plugins as JSON, under `member`, `party`, `campaign` and `combat`.
+
+        `combat` lists the ruleset's columns of a combat row, as list sub-fields.
+        """
         registry = self._registry
         return {
             "member": [f.as_json() for f in registry.member_fields],
-            "party": [f.as_json() for f in registry.party_fields],
+            "party": [f.as_json() for f in self._party_fields],
             "campaign": [f.as_json() for f in registry.campaign_fields],
+            "combat": [f.as_json() for f in registry.combat_fields],
         }
 
     def creation_form(self) -> dict[str, Any] | None:
@@ -523,6 +564,10 @@ class Engine:
         out: list[Event] = []
         for event in events:
             out.append(event)
+            if event["type"] == GEAR_FOUND:
+                apply_gear_found(working, event)
+            if event["type"] == combat_frame.TOKEN_LABEL:
+                combat_frame.apply_token_label(working, event)
             for trigger in self._registry.triggers.get(event["type"], []):
                 out.extend(self._with_triggers(trigger(working, event, self._context), working, depth + 1))
         return out
@@ -549,6 +594,26 @@ class Engine:
         write_json(self._paths.state, self._state)
         write_state_note(self._paths, self._state)
         return events
+
+    def close_without_writeup(self) -> list[Event]:
+        """End the current session like `new_session`, and record that it owes a write-up.
+
+        Raises SessionError if the session has no play.
+        """
+        session = self._state["session"]
+        if not self._paths.raw_log(session).exists():
+            raise SessionError(f"Session {session} has no play to close.")
+        self._state[OWED_WRITEUPS] = sorted({*self.owed_writeups(), session})
+        return self.new_session()
+
+    def owed_writeups(self) -> list[int]:
+        """The sessions that owe a write-up, oldest first."""
+        return list(self._state.get(OWED_WRITEUPS, []))
+
+    def settle_writeup(self, session: int) -> None:
+        """Record that `session` has its session note, so it owes no write-up."""
+        self._state[OWED_WRITEUPS] = [s for s in self.owed_writeups() if s != session]
+        write_json(self._paths.state, self._state)
 
     def session_card(self) -> Event:
         """The "Session N starts" card: the map, the party's area, and each member's HP and conditions.

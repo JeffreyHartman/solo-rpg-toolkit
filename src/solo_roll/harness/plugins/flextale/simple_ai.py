@@ -9,6 +9,7 @@ member still standing.
 from pathlib import Path
 from typing import Any
 
+from ... import combat as combat_frame
 from ... import party
 from ...errors import IllegalActionError
 from ...registry import AUTO, REFEREE, CommandContext, Event, Registry
@@ -34,8 +35,8 @@ def register(registry: Registry, data_dir: Path) -> None:
 
 def decide(state: dict[str, Any], monster_id: str, data_dir: Path, ctx: CommandContext) -> list[Event]:
     combat = state.get("combat")
-    monster = next((m for m in (combat or {}).get("monsters", []) if m["id"] == monster_id), None)
-    if monster is None or monster["status"] != "alive":
+    monster = combat_frame.find_row(combat, monster_id) if combat else None
+    if monster is None or monster["out"]:
         return []
     who = party.monster_label(monster)
     action = roll(data_dir, ACTION_TABLE, ctx.dice)

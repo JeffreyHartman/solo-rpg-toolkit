@@ -1,9 +1,12 @@
-<!-- The party panel: one character card per member, drawn from the ruleset's member field specs. -->
+<!-- The party panel: one character card per member, drawn from the ruleset's member field specs, then the party card. -->
 <script lang="ts">
   import CharacterCard from './CharacterCard.svelte'
-  import type { FieldSpec, Member } from './protocol'
+  import PartyCard from './PartyCard.svelte'
+  import type { FieldSpec, Party } from './protocol'
 
-  let { members, fields }: { members: Member[]; fields: FieldSpec[] } = $props()
+  let { party, fields, partyFields }: { party: Party; fields: FieldSpec[]; partyFields: FieldSpec[] } = $props()
+
+  let members = $derived(party.members)
 </script>
 
 <div class="cards">
@@ -12,6 +15,7 @@
   {:else}
     <p class="dim">No character yet.</p>
   {/each}
+  <PartyCard {party} fields={partyFields} />
 </div>
 
 <style>

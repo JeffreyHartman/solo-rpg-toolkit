@@ -28,6 +28,17 @@ export interface Connection {
 
 export type DoorState = 'open' | 'closed' | 'locked'
 
+// A one-way way out of `area` to an area of another map. The player view drops `target` when its map is hidden,
+// and `target.area` when that area is hidden.
+export interface Link {
+  id: string
+  area: string
+  label: string
+  target?: { map: string; area?: string }
+  at?: Point
+  door?: { state: DoorState }
+}
+
 
 export interface Token {
   id: string
@@ -50,12 +61,28 @@ export interface GameMap {
   ground?: string
   areas: Record<string, Area>
   connections: Connection[]
+  links: Link[]
   tokens: Token[]
 }
 
 /** A party member: its `name`, and the values of the ruleset's member fields under their keys. */
 export interface Member {
   name: string
+  [key: string]: unknown
+}
+
+/** One row of the party gear. */
+export interface GearRow {
+  name: string
+  quantity: number
+}
+
+/** `state.party`: the members, and the party gear and coins that the engine owns. */
+export interface Party {
+  members: Member[]
+  gear?: GearRow[]
+  /** Coin key to amount, with the coins that the ruleset names. */
+  coins?: Record<string, number>
   [key: string]: unknown
 }
 
@@ -100,6 +127,8 @@ export interface FieldSpecs {
   member: FieldSpec[]
   party: FieldSpec[]
   campaign: FieldSpec[]
+  /** The ruleset's columns of a combat row, as list sub-fields. */
+  combat: FieldSpec[]
 }
 
 /** One input of a procedure form. Mirrors `_input_rows` in engine.py. */
@@ -191,7 +220,15 @@ export interface OutcomeRange {
   max?: number
 }
 
-// A mechanics event as src/solo_roll/harness/outcomes.py describes it, after the engine's check.
+// The rule a card cites (src/solo_roll/harness/rules.py). `pages` is null for a procedure that the toolkit builds.
+export interface Citation {
+  rule: string
+  book: string
+  section: string
+  pages: string | null
+}
+
+// A mechanics event as src/solo_roll/harness/outcomes.py and rules.py describe it, after the engine's checks.
 export interface MechanicsCard {
   procedure: string
   outcome: string
@@ -200,7 +237,8 @@ export interface MechanicsCard {
   dice: string
   rolls: number[]
   total: number | null
-  source: string
+  cite: Citation
+  detail?: string
   text: string
   target?: { value?: number; compare?: string; source?: string }
   flags?: string[]
@@ -233,25 +271,28 @@ export interface JudgmentCall {
   options: string[]
 }
 
-export interface Monster {
+/** One foe of a fight: the engine's frame columns, and the ruleset's columns under their keys. */
+export interface CombatRow {
   id: string
   name: string
-  hp: number
-  max_hp: number
-  ac: number
-  status: 'alive' | 'dead' | 'fled'
+  /** The id of the group token on the map. */
+  token: string | null
+  out: boolean
+  [column: string]: unknown
 }
 
+/** Mirrors the combat frame in src/solo_roll/harness/combat.py. */
 export interface Combat {
+  map: string
   round: number
-  phase: 'party' | 'monsters'
-  monsters: Monster[]
+  phase_label: string
+  rows: CombatRow[]
 }
 
 export interface EngineState {
   session: number
   version: number
-  party: { members: Member[] }
+  party: Party
   maps: Record<string, GameMap>
   active_map: string | null
   dungeon?: Dungeon
@@ -331,6 +372,8 @@ export interface Action {
   command: Command
   /** The id of the connection whose door this action uses: a step through it, or a door action. */
   door?: string
+  /** The id of the link whose door this action uses, for a link with a door. */
+  link?: string
   // FlexTale explore actions: where to draw the open exit marker.
   marker?: { area: string; side: 'n' | 'e' | 's' | 'w' }
 }
@@ -390,8 +433,15 @@ export type ServerMessage =
   | { type: 'referee'; event: RefereeEvent }
   | { type: 'settings'; settings: CampaignSettings }
   | ContextReading
-  | { type: 'session'; session: number; note: string | null }
-  | { type: 'error'; message: string }
+  // The browser shows `campaign`, the campaign screen, next: the next session starts there.
+  | { type: 'session'; session: number; note: string | null; campaign: CampaignScreen }
+  // A failed End session write-up offers "Close without write-up".
+  | { type: 'error'; message: string; offer?: ErrorOffer }
+
+export interface ErrorOffer {
+  label: string
+  message: 'close_without_writeup'
+}
 
 export type ProposalAnswer = 'confirm' | 'change' | 'reject'
 
@@ -409,6 +459,7 @@ export type ClientMessage =
   | { type: 'compact' }
   | { type: 'new_session' }
   | { type: 'end_session' }
+  | { type: 'close_without_writeup' }
   | { type: 'list_campaigns' }
   | { type: 'new_campaign'; name: string; ruleset: string; generators: string[]; module?: string }
   | { type: 'open_campaign'; id: string }

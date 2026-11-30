@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ..rng import RandomDice, ScriptedDice
 from .campaign import CampaignPaths, create_campaign
-from .demo import DEMO_MAP, DEMO_PARTY, DEMO_START
+from .demo import DEMO_MAP, DEMO_MAPS, DEMO_PARTY, DEMO_START
 from .engine import open_campaign
 from .errors import HarnessError
 from .library import Library
@@ -119,6 +119,7 @@ def _demo(args, plugins: Mapping[str, PluginFactory]) -> int:
         raise HarnessError(f"no ruleset '{args.ruleset}'")
     root = create_campaign(
         Path(args.campaign), plugins=names, map_data=DEMO_MAP, start=DEMO_START, party=DEMO_PARTY, settings=settings,
+        extra_maps=DEMO_MAPS,
     )
     print(f"Demo campaign created at {root}. Run: solo-harness serve {root}")
     return 0

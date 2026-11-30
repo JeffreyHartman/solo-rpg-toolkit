@@ -1,4 +1,4 @@
-<!-- The styled render of the active map in map units: ground, areas by terrain, gaps, features, fog, doors, labels, exits and the tokens with their labels. Drag pans, the wheel zooms. A click on a door of the party area opens its actions. A drag of the party token shows the route that the engine lists for the area under the pointer, and the drop sends the drop point. -->
+<!-- The styled render of the active map in map units: ground, areas by terrain, gaps, features, fog, doors, labels, exits, links and the tokens with their labels. Drag pans, the wheel zooms. A click on a door of the party area opens its actions. A drag of the party token shows the route that the engine lists for the area under the pointer, and the drop sends the drop point. -->
 <script lang="ts">
   import { untrack } from 'svelte'
   import MapDoor from './MapDoor.svelte'
@@ -7,7 +7,7 @@
   import { mapOptions } from './mapOptions.svelte'
   import { activeMap, areaBounds, inArea, keyedAreas, labelPoint, partyToken, shapePath, tokenPoint } from './maps'
   import type { Area, DoorState, EngineState, Point, Token } from './protocol'
-  import { act, doorActions, exploreActionFor, game, moveActionTo } from './socket.svelte'
+  import { act, doorActions, exploreActionFor, game, linkActionFor, moveActionTo } from './socket.svelte'
 
   let { snapshot }: { snapshot: EngineState } = $props()
 
@@ -170,6 +170,17 @@
     }),
   )
 
+  // A link stands at its `at` point, or below the label point of its area.
+  let mapLinks = $derived(
+    (map?.links ?? []).flatMap((l) => {
+      const home = byId[l.area]
+      if (!home) return []
+      const c = labelPoint(home.area)!
+      const at: Point = l.at ?? [c[0], c[1] + g * 0.8]
+      return [{ id: l.id, label: l.label, at }]
+    }),
+  )
+
   // Centres the party token, or the middle of the map, once for each active map.
   $effect(() => {
     const id = snapshot.active_map
@@ -244,6 +255,11 @@
   function go(area: string) {
     if (drag?.moved) return
     const action = moveActionTo(area)
+    if (action) act(action.command)
+  }
+  function takeLink(link: string) {
+    if (drag?.moved) return
+    const action = linkActionFor(link)
     if (action) act(action.command)
   }
   function explore(exit: string) {
@@ -365,11 +381,20 @@
           <text x={o.marker.x} y={o.marker.y}>?</text>
         </g>
       {/each}
+      {#each mapLinks as l (l.id)}
+        {@const r = 7 * u}
+        <g class="maplink" class:reach={!!linkActionFor(l.id)} data-link={l.id} onclick={() => takeLink(l.id)} role="button" tabindex="0" aria-label={l.label} onkeydown={(e) => e.key === 'Enter' && takeLink(l.id)}>
+          <rect x={l.at[0] - r} y={l.at[1] - r} width={2 * r} height={2 * r} rx={2 * u} />
+          <path d="M{l.at[0] - 4 * u} {l.at[1] + 4 * u}h{3 * u}v{-3 * u}h{3 * u}v{-3 * u}h{3 * u}" />
+          <text x={l.at[0]} y={l.at[1] + r + 8 * u}>{l.label}</text>
+        </g>
+      {/each}
       {#if routeLine}<polyline class="route" data-route={carryArea?.id} points={routeLine} />{/if}
       {#each tokens as t (t.id)}
         {#if t.kind === 'party'}
           <g
             class="token party"
+            class:lit={game.litToken === t.id}
             class:carry={!!carry}
             class:lift={!game.refereeBusy}
             data-token={t.id}
@@ -382,7 +407,7 @@
             <circle cx={t.at[0]} cy={t.at[1]} r={8 * u} />
           </g>
         {:else}
-          <g class="token {t.kind}" data-token={t.id} data-token-kind={t.kind}>
+          <g class="token {t.kind}" class:lit={game.litToken === t.id} data-token={t.id} data-token-kind={t.kind}>
             <circle cx={t.at[0]} cy={t.at[1]} r={8 * u} />
             {#if t.label}<text class="token-label" x={t.at[0]} y={t.at[1] + 16 * u}>{t.label}</text>{/if}
           </g>
@@ -448,6 +473,12 @@
   .exit text { fill: var(--map-ink); font-weight: bold; stroke: none; }
   .exit.reach { cursor: pointer; }
   .exit.reach circle { stroke: var(--accent); filter: drop-shadow(0 0 4px var(--map-glow)); }
+  .maplink rect { fill: var(--map-ink-bg); stroke: var(--map-known-stroke); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); }
+  .maplink path { fill: none; stroke: var(--map-ink); stroke-width: calc(1.5px * var(--u)); }
+  .maplink text { fill: var(--map-label); font-style: italic; font-size: calc(11px * var(--u)); }
+  .maplink { pointer-events: bounding-box; }
+  .maplink.reach { cursor: pointer; }
+  .maplink.reach rect { stroke: var(--accent); filter: drop-shadow(0 0 4px var(--map-glow)); }
   .token { pointer-events: none; }
   .token.party.lift { pointer-events: auto; cursor: grab; }
   .token.party.carry { opacity: 0.45; cursor: grabbing; }
@@ -459,6 +490,7 @@
   .token circle { fill: var(--map-token); stroke: var(--map-token-ink); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); }
   .token.monster circle { fill: var(--map-monster); }
   .token.npc circle { fill: var(--map-npc); }
+  .token.lit circle { stroke: var(--accent); stroke-width: calc(var(--map-line-w) * 3px * var(--u)); }
   .token-label { fill: var(--map-label); font-family: var(--font-ui); font-size: calc(11px * var(--u)); }
   .door-menu {
     position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 4px; min-width: 160px;

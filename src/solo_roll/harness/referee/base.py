@@ -1,6 +1,6 @@
 """The Referee adapter interface and the parts every adapter shares."""
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -88,9 +88,17 @@ def turn_prompt(
     return f"{head}<state>\n{json.dumps(snapshot, indent=2)}\n</state>\n\n{changes}{player_input}"
 
 
-def end_session_request(paths: CampaignPaths, session: int) -> str:
-    """The turn input at End session: write the clean session note from the raw log, then update the records."""
-    raw = paths.raw_log(session).relative_to(paths.vault).as_posix()
+def end_session_request(paths: CampaignPaths, session: int, current: int | None = None) -> str:
+    """The turn input at End session: write the clean session note from the raw log, then update the records.
+
+    `current` is the session about to start when `session` owes its write-up. If sessions were played between
+    them, the request says to keep what those later sessions wrote in the records.
+    """
+    raw = _raw(paths, session)
+    later = (
+        "Sessions after it already updated the records: where a record says what a later session established, keep that.\n"
+        if current is not None and current > session + 1 else ""
+    )
     return (
         f"The player ended session {session}. Do not narrate. Do this, then reply with one line that names the note:\n"
         f"1. Read the raw log `{raw}`.\n"
@@ -99,23 +107,39 @@ def end_session_request(paths: CampaignPaths, session: int) -> str:
         "and [[wikilinks]] to the records it mentions. Add its line to `Sessions/_index.md`.\n"
         "3. Update the records in `NPCs/` and `Locations/` that the session touched (status, location, what changed), "
         "and write records that are missing, with a line in each folder index.\n"
+        f"{later}"
         "Follow `Conventions.md`."
     )
 
 
-def recap_request(paths: CampaignPaths, session: int) -> str:
-    """The turn input of the recap at the start of `session`: retell the previous session from its note, or from its raw log."""
+def recap_request(paths: CampaignPaths, session: int, owed: Sequence[int] = ()) -> str:
+    """The turn input of the recap at the start of `session`: retell the previous session from its note, or from its raw log.
+
+    The recap also reads the raw log of each earlier session in `owed`, whose write-up has not run.
+    """
     previous = session - 1
     note = session_note(paths, previous)
     if note is not None:
         source = f"the session note `{note.relative_to(paths.vault).as_posix()}` and the records that it links"
     else:
-        source = f"the raw log `{paths.raw_log(previous).relative_to(paths.vault).as_posix()}`, since session {previous} has no session note"
+        source = f"the raw log `{_raw(paths, previous)}`, since session {previous} has no session note"
+    older = [s for s in owed if s < previous]
+    if older:
+        logs = ", ".join(f"`{_raw(paths, s)}`" for s in older)
+        names = ", ".join(map(str, older))
+        source += (
+            f". Session {names} has no session note yet, so read its raw log too: {logs}" if len(older) == 1
+            else f". Sessions {names} have no session note yet, so read their raw logs too: {logs}"
+        )
     return (
         f"The player starts session {session}. Before play, give a recap of the story so far in 3 to 6 sentences. "
         f"Read {source}. The recap is not play: do not call engine tools, do not move the story on, and end with "
         "where the party stands now."
     )
+
+
+def _raw(paths: CampaignPaths, session: int) -> str:
+    return paths.raw_log(session).relative_to(paths.vault).as_posix()
 
 
 def session_opening(paths: CampaignPaths, session: int) -> str:

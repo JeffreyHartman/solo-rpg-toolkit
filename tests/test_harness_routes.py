@@ -3,7 +3,7 @@ import copy
 
 import pytest
 from flextale_fakes import write_tables
-from harness_fixtures import NO_WANDERING_PLUGINS
+from harness_fixtures import NO_WANDERING_PLUGINS, TEST_RULES
 
 from solo_roll import OSE_DATA_DIR
 
@@ -185,7 +185,7 @@ def test_a_route_stops_where_combat_starts(tmp_path):
     def ambush(state, event):
         if event["to"] != "hall":
             return []
-        state["combat"] = {"round": 0}
+        state["combat"] = {"round": 0, "rows": []}
         return [{"type": "combat_started", "text": "Combat begins."}]
 
     engine = trigger_engine(tmp_path, ambush)
@@ -302,9 +302,10 @@ class StuckDoorRuleset(BareRuleset):
     def register(self, registry):
         def force(state, attempt, ctx):
             return False, [{"type": "mechanics", "procedure": "force", "outcome": "holds", "dice": "d6", "rolls": [6],
-                            "total": 6, "source": "test", "text": "Rolled 6."}]
+                            "total": 6, "text": "Rolled 6."}]
 
-        registry.add_door_procedure(self, "closed", "force", force, label="Force the door", outcomes=OUTCOMES)
+        registry.add_rules(TEST_RULES)
+        registry.add_door_procedure(self, "closed", "force", force, label="Force the door", outcomes=OUTCOMES, rule="test.rule")
 
 
 def test_a_drop_on_the_next_area_through_a_door_that_holds_leaves_the_party_and_its_token(tmp_path):

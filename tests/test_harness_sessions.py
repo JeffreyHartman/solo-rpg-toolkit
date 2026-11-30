@@ -9,8 +9,9 @@ from harness_fixtures import HAND_MADE_MAP, make_campaign, open_engine
 
 from solo_roll.harness.campaign import CampaignPaths, create_campaign, load_json, write_json
 from solo_roll.harness.history import read_history
-from solo_roll.harness.errors import SettingError
+from solo_roll.harness.errors import SessionError, SettingError
 from solo_roll.harness.referee import Call, ScriptedReferee
+from solo_roll.harness.referee.base import end_session_request, recap_request
 
 
 @pytest.fixture
@@ -152,3 +153,46 @@ def test_a_second_start_with_no_play_between_adds_no_second_card(engine):
     engine.session_card()
 
     assert len(read_history(engine.paths)) == 1
+
+
+def test_close_without_write_up_starts_the_next_session_and_records_the_owed_write_up(engine, paths):
+    engine.act({"type": "move", "to": "hall"})
+
+    events = engine.close_without_writeup()
+
+    assert [e["type"] for e in events] == ["session_ended"]
+    assert engine.state()["session"] == 2
+    assert engine.owed_writeups() == [1]
+    assert open_engine(paths.root).owed_writeups() == [1]
+
+
+def test_close_without_write_up_refuses_a_session_with_no_play(engine):
+    with pytest.raises(SessionError, match="no play"):
+        engine.close_without_writeup()
+
+    assert engine.state()["session"] == 1
+    assert engine.owed_writeups() == []
+
+
+def test_owed_write_ups_list_oldest_first_and_a_settled_one_leaves_the_list(engine, paths):
+    engine.act({"type": "move", "to": "hall"})
+    engine.close_without_writeup()
+    engine.act({"type": "move", "to": "gate"})
+    engine.close_without_writeup()
+
+    assert engine.owed_writeups() == [1, 2]
+    engine.settle_writeup(1)
+    assert open_engine(paths.root).owed_writeups() == [2]
+
+
+def test_the_write_up_request_of_an_owed_session_warns_against_overwriting_later_sessions(paths):
+    assert "later session" not in end_session_request(paths, 1)
+    assert "later session" not in end_session_request(paths, 1, current=2)
+    assert "later session" in end_session_request(paths, 1, current=3)
+
+
+def test_the_recap_names_the_raw_log_of_each_owed_session(paths):
+    request = recap_request(paths, 4, owed=[1])
+
+    assert "Sessions/Raw/Session 001.md" in request
+    assert "Sessions/Raw/Session 003.md" in request
