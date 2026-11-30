@@ -20,7 +20,8 @@ const NOTE = 'Sessions/Session 001 - First Delve.md'
 // One list of steps per Referee turn. A turn starts on free text, on Ask the Referee, on an answer
 // to the Referee, and on a click whose events wake the Referee; a quiet click starts none.
 const REFEREE = [
-  // The opening turn: level 1 from the generator, an approach map by hand with a link to its entrance, and the party there.
+  // The opening turn: level 1 from the generator, an approach map by hand with a link to its entrance, the return link,
+  // and the party at the dungeon mouth.
   [
     {
       call: {
@@ -42,6 +43,15 @@ const REFEREE = [
           ],
           connections: [{ id: 'path', a: 'road', b: 'mouth', label: 'muddy path' }],
           links: [{ id: 'stair', area: 'mouth', label: 'collapsed stair', target: { map: 'level-1', area: 'area-1' } }],
+        },
+      },
+    },
+    {
+      call: {
+        tool: 'mcp__engine__set_map',
+        input: {
+          map: 'level-1', change: 'add_link', reason: 'The way back up.',
+          link: { id: 'up', area: 'area-1', label: 'stair up', target: { map: 'approach', area: 'mouth' } },
         },
       },
     },
@@ -115,6 +125,7 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   await page.getByRole('button', { name: 'Take the collapsed stair' }).click()
   await expect(page.getByText('Stone steps lead down.')).toBeVisible()
   await expect(page.locator('.mapname')).not.toHaveText('The Hill Road')
+  await expect(page.getByRole('button', { name: 'Take the stair up' })).toBeVisible()
   await page.getByRole('button', { name: 'Take the north passage' }).click()
   await expect(page.locator('svg text', { hasText: 'Area 2' })).toBeVisible()
   await expect(page.getByText('A hall opens ahead.')).toBeVisible()

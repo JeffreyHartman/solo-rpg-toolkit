@@ -6,7 +6,7 @@ import pytest
 pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient  # noqa: E402
-from harness_fixtures import make_campaign, open_engine  # noqa: E402
+from harness_fixtures import make_campaign, open_engine, turn_ends  # noqa: E402
 
 from solo_roll.harness.campaign import CampaignPaths  # noqa: E402
 from solo_roll.harness.referee import Call, Fail, Say, ScriptedReferee  # noqa: E402
@@ -35,7 +35,7 @@ def receive_turn(ws):
     messages = []
     while True:
         messages.append(ws.receive_json())
-        if messages[-1] == {"type": "turn", "running": False}:
+        if turn_ends(messages[-1]):
             return messages
 
 

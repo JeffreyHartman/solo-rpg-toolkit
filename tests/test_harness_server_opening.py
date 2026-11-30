@@ -4,7 +4,7 @@ import pytest
 pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient  # noqa: E402
-from harness_fixtures import NO_WANDERING_PLUGINS  # noqa: E402
+from harness_fixtures import NO_WANDERING_PLUGINS, turn_ends  # noqa: E402
 
 from solo_roll.harness.campaign import CampaignPaths, create_campaign  # noqa: E402
 from solo_roll.harness.engine import open_campaign  # noqa: E402
@@ -59,8 +59,12 @@ APPROACH = Call("mcp__engine__make_map", {
     "links": [{"id": "into-pit", "area": "mouth", "label": "Collapsed stair into the hill",
                "target": {"map": "level-1", "area": "room-1"}}],
 })
+RETURN = Call("mcp__engine__set_map", {
+    "map": "level-1", "change": "add_link", "reason": "The way back up.",
+    "link": {"id": "up", "area": "room-1", "label": "stair up", "target": {"map": "approach", "area": "mouth"}},
+})
 PLACE = Call("mcp__engine__place_party", {"map": "approach", "area": "road", "reason": "The party arrives."})
-OPENING = [LEVEL_1, APPROACH, PLACE, Say("Rain falls on the hill road.")]
+OPENING = [LEVEL_1, APPROACH, RETURN, PLACE, Say("Rain falls on the hill road.")]
 
 
 def unplaced(tmp_path, *turns, party=({"name": "Brannoc"},)):
@@ -83,7 +87,7 @@ def receive_turn(ws):
     messages = []
     while True:
         messages.append(ws.receive_json())
-        if messages[-1] == {"type": "turn", "running": False}:
+        if turn_ends(messages[-1]):
             return messages
 
 
@@ -104,6 +108,9 @@ def test_start_the_campaign_runs_the_opening_turn_that_puts_the_party_on_the_app
     state = engine.state()
     assert state["active_map"] == "approach"
     assert state["maps"]["level-1"]["fog"] == "hidden"
+    assert {link["id"]: link["target"] for link in state["maps"]["level-1"]["links"]} == {
+        "stairs-down": None, "up": {"map": "approach", "area": "mouth"},
+    }
     [opening] = referee.turns_seen
     assert "_Campaign.md" in opening.player_input
     assert "digger/pit" in opening.player_input and "`down`" in opening.player_input

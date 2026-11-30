@@ -10,7 +10,7 @@ __all__ = [
     "ActorError",
     "RefereeTurnError",
     "DerivedFieldError",
-    "NoActiveMapError",
+    "StockerError",
     "MoveError",
     "NoConnectionError",
     "CombatMoveError",
@@ -61,8 +61,8 @@ class DerivedFieldError(IllegalActionError):
     """An edit of a field, or a track maximum, that the ruleset calculates."""
 
 
-class NoActiveMapError(IllegalActionError):
-    """A command needs the party on a map, and the Referee has not placed it yet."""
+class StockerError(IllegalActionError):
+    """A map names a stocker that no plugin of the campaign registered."""
 
 
 class MoveError(IllegalActionError):

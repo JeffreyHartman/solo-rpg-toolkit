@@ -12,7 +12,9 @@ Messages from the server, each a JSON object with a `type`:
                                       the browser shows before the table; `referee_turn`
                                       is true while a Referee turn runs or waits to run;
                                       `preferences` is `TablePreferences.read()`; `rules` maps
-                                      each key of the rule index to its citation
+                                      each key of the rule index to its citation; `records` is the
+                                      vault path of each record the markdown panel may show
+                                      (`Engine.record_paths`)
   history   {entries}                 sent only to the connection that sent resume_session or
                                       start_session: the chat history of every session
                                       (`history.player_history`)
@@ -24,9 +26,11 @@ Messages from the server, each a JSON object with a `type`:
                                       drop of the party token on each area would run
                                       (`Engine.routes`), for the map to show during a drag
   player    {text}                    sent to every connection: the player's free text
-  turn      {running}                 sent to every connection when the first Referee turn is
+  turn      {running, records?}       sent to every connection when the first Referee turn is
                                       queued (true) and when the last queued one ends (false);
-                                      while it runs, the engine refuses every direct action
+                                      while it runs, the engine refuses every direct action; the
+                                      end carries `records`, as in the snapshot, since the
+                                      Referee may have written records
   referee   {event}                   sent to every connection: one `referee.events` event; a
                                       `notice` event is a harness note, for example that the
                                       saved Referee conversation could not resume
@@ -36,8 +40,10 @@ Messages from the server, each a JSON object with a `type`:
                                       and each compact: the context reading, the budget,
                                       whether the reading passed it (a warning only), and
                                       what the Referee got that turn (`Referee.turn_context`)
-  session   {session, note, campaign} sent to every connection when the next session
-                                      starts; `note` is the clean note End session wrote, or
+  session   {session, note, campaign, records}
+                                      sent to every connection when the next session
+                                      starts; `records` is as in the snapshot;
+                                      `note` is the clean note End session wrote, or
                                       null; `campaign` is the campaign screen, which the browser
                                       shows next, since play starts there (ADR 0007)
   page      {page}                    sent only to the connection that sent open_page: what the
@@ -69,7 +75,8 @@ Messages from the browser:
                                       `preferences.json`; a key left out keeps its value. The
                                       server sends no reply, and the change is not engine state
   open_page {source, key}             ask for a page of the markdown panel; `source` is a key
-                                      of `PAGE_SOURCES`, so far only "rule"
+                                      of `PAGE_SOURCES`: "rule" (a rule key), "record" (a wiki link
+                                      target), or "search" (a part of a record title)
   compact     {}                      compact the Referee conversation now
   resume_session {}                   open the table on the open session; the reply is `history`;
                                       the Referee continues the session's saved conversation
@@ -156,9 +163,12 @@ NO_BUILD_PAGE = """<!doctype html><meta charset="utf-8"><title>Harness</title>
 
 PAGE_SOURCES: dict[str, Callable[[Engine, dict[str, Any]], dict[str, Any]]] = {
     "rule": lambda engine, message: engine.rule_page(str(message.get("key") or "")),
+    "record": lambda engine, message: engine.record_page(str(message.get("key") or "")),
+    "search": lambda engine, message: engine.record_search(str(message.get("key") or "")),
 }
 """What the read-only markdown panel can show, by `open_page` source. A source takes a name or a key, never a
-path, and raises `HarnessError` for one it does not know. No source reads the Referee folder or the raw log."""
+path, and raises `HarnessError` for one it does not know. No source reads the Referee folder or the raw log.
+A `record` key is a wiki link target, `Folder/Name` or a bare name, and `records.record_page` checks it."""
 
 
 class _Hub:
@@ -196,6 +206,7 @@ class _Hub:
             "referee_turn": self._queued_turns > 0,
             "preferences": TablePreferences(self.engine.paths.preferences).read(),
             "rules": self.engine.rule_citations(),
+            "records": self.engine.record_paths(),
         }
 
     def campaign_screen(self) -> dict[str, Any]:
@@ -473,7 +484,7 @@ class _Hub:
             self._queued_turns -= 1
             if self._queued_turns == 0 and self.engine is not None:
                 self.engine.referee_turn_running = False
-                await self._broadcast({"type": "turn", "running": False})
+                await self._broadcast({"type": "turn", "running": False, "records": self.engine.record_paths()})
 
     def _start(self, work) -> None:
         task = asyncio.create_task(work)
@@ -613,7 +624,10 @@ class _Hub:
             await self._broadcast_events(events)
         await self.referee.new_session()
         session = self.engine.state()["session"]
-        await self._broadcast({"type": "session", "session": session, "note": note, "campaign": self.campaign_screen()})
+        await self._broadcast({
+            "type": "session", "session": session, "note": note, "campaign": self.campaign_screen(),
+            "records": self.engine.record_paths(),
+        })
 
     async def _broadcast_events(self, events: list[dict[str, Any]]) -> None:
         await self._broadcast({"type": "events", "events": player_events(events), **self.snapshot()})

@@ -431,7 +431,8 @@ def flextale_engine(tmp_path, dice=()):
     data = tmp_path / "data"
     write_tables(data)
     campaign = create_campaign(
-        tmp_path / "campaign", ["ose", "flextale"], copy.deepcopy(ROW_MAP), "gate", [{"name": "Brannoc"}]
+        tmp_path / "campaign", ["ose", "flextale"], {**copy.deepcopy(ROW_MAP), "stocker": "flextale"}, "gate",
+        [{"name": "Brannoc"}],
     )
     factories = {
         **NO_WANDERING_PLUGINS, "ose": lambda: OsePlugin(OSE_DATA_DIR, wandering=None), "flextale": lambda: FlextalePlugin(data),

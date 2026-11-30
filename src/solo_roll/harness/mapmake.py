@@ -4,24 +4,25 @@ A `make_map` command with source `referee` is:
 
     {"type": "make_map", "source": "referee", "map": map id, "name", "reason", "size": [width, height],
      "facts"?, "grid"?, "ground"?, "areas": [area], "connections": [{"id", "a", "b", "label"?}],
-     "links"?: [{"id", "area", "label", "target"?: {"map", "area"}, "at"?: [x, y]}]}
+     "links"?: [{"id", "area", "label", "target"?: {"map", "area"}, "at"?: [x, y]}], "stocker"?: str | None}
 
 where an area is `{"id", "name", "fog"?, "shape"?, "terrain"?, "features"?, "description"?}`. Source `generator`
 runs a registered `make` procedure; `generators.py` describes its command. The engine checks only the
 structure (ADR 0006) and lays out each area that has no shape.
 """
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from . import mapstate
 from .doors import door_problems
-from .errors import IllegalActionError
+from .errors import IllegalActionError, StockerError
 from .generators import generator_map
 from .mapgeometry import LayoutError, box, lay_out
 from .registry import CommandContext, Event, MakeProcedure
 
 __all__ = [
-    "AREA_KEYS", "FOGS", "GRID_TYPES", "PLACE_OUTCOMES", "check_map", "make_map", "place_party", "referee_map", "store_map",
+    "AREA_KEYS", "FOGS", "GRID_TYPES", "PLACE_OUTCOMES", "area_problems", "check_map", "check_stocker", "connection_problems", "link_problems",
+    "make_map", "place_party", "referee_map", "store_map",
 ]
 
 FOGS = ("hidden", "known", "explored")
@@ -36,8 +37,11 @@ def make_map(
     command: dict[str, Any],
     makers: Mapping[tuple[str, str], MakeProcedure] | None = None,
     ctx: CommandContext | None = None,
+    stockers: Collection[str] = (),
 ) -> list[Event]:
     """Store the map of a `make_map` command, from source `referee` or from a `make` procedure in `makers`.
+
+    `stockers` names each registered stocker. Raises `StockerError` for a map that names any other.
 
     The `map_made` event names the entrance area of a generator map, and None for a map made by hand.
     """
@@ -48,9 +52,10 @@ def make_map(
     if source == "referee":
         map_data, problems = referee_map(command)
     elif source == "generator" and ctx is not None:
-        map_data, entrance, problems = generator_map(command, makers or {}, ctx)
+        map_data, entrance, problems = generator_map(command, makers or {}, ctx, stockers)
     else:
         raise IllegalActionError(f"make_map cannot make a map from source {source!r}; use source 'referee' or 'generator'")
+    check_stocker(map_data["stocker"], stockers)
     laid_out = store_map(state, map_id, map_data, problems)
     name = map_data["name"]
     by = f" with {command['plugin']}/{command['procedure']}" if source == "generator" else ""
@@ -95,8 +100,17 @@ def referee_map(command: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
             {**{key: k[key] for key in ("id", "area", "label", "at", "door") if key in k}, "target": k.get("target")}
             for k in command.get("links") or [] if isinstance(k, dict)
         ],
+        "stocker": command.get("stocker"),
     }
     return map_data, problems
+
+
+def check_stocker(name: Any, stockers: Collection[str]) -> None:
+    """Raise `StockerError` unless `name` is None or a registered stocker in `stockers`."""
+    if name is not None and name not in stockers:
+        raise StockerError(
+            f"{name!r} is not a registered stocker (stockers: {', '.join(stockers) or 'none'}); name one, or null for none"
+        )
 
 
 def check_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> list[str]:
@@ -125,7 +139,14 @@ def check_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> l
     if not areas:
         problems.append("the map needs at least one area")
     for area_id, an_area in areas.items():
-        problems += _area_problems(area_id, an_area, size)
+        problems += area_problems(area_id, an_area, size)
+    return problems + connection_problems(map_data) + link_problems(state, map_id, map_data)
+
+
+def connection_problems(map_data: dict[str, Any]) -> list[str]:
+    """Each problem of the connections of `map_data`: a missing or repeated id, an area it does not have, a bad door."""
+    problems = []
+    areas = map_data.get("areas") or {}
     seen: set[str] = set()
     for connection in map_data.get("connections") or []:
         connection_id = str(connection.get("id") or "")
@@ -141,10 +162,11 @@ def check_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> l
             problems += door_problems(f"connection '{connection_id}'", connection["door"])
         if connection.get("a") == connection.get("b") and connection.get("a") in areas:
             problems.append(f"connection '{connection_id}' joins area '{connection['a']}' to itself")
-    return problems + _link_problems(state, map_id, map_data)
+    return problems
 
 
-def _link_problems(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> list[str]:
+def link_problems(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> list[str]:
+    """Each problem of the links of `map_data`, the map `map_id`. A target names an area of a stored map or of `map_data`."""
     problems = []
     areas = map_data.get("areas") or {}
     seen: set[str] = set()
@@ -221,11 +243,11 @@ def place_party(state: dict[str, Any], command: dict[str, Any]) -> list[Event]:
             f"area '{area_id}' has no connection or link, so the party cannot stand there; "
             "pick an area that a connection or a link reaches"
         )
-    mapstate.place_party(state, map_id, area_id)
+    _, scenery = mapstate.place_party(state, map_id, area_id)
     did = f"The party is at {target['areas'][area_id]['name']}, on {target['name']}"
     return [{"type": "mechanics", "procedure": "place_party", "outcome": "placed", "dice": "", "rolls": [], "total": None,
              "reason": reason, "map": map_id, "area": area_id,
-             "text": f"{did}. Reason: {reason}"}]
+             "text": f"{did}. Reason: {reason}"}, *scenery]
 
 
 def _reason(command: dict[str, Any], tool: str) -> str:
@@ -244,7 +266,8 @@ def _number_pair(value: Any) -> bool:
             and all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in value))
 
 
-def _area_problems(area_id: str, an_area: dict[str, Any], size: Any) -> list[str]:
+def area_problems(area_id: str, an_area: dict[str, Any], size: Any) -> list[str]:
+    """Each problem of the area `area_id`: no name, a bad fog, a bad shape or feature, a shape outside `size` when it is given."""
     problems = []
     if not an_area.get("name"):
         problems.append(f"area '{area_id}' needs a name")

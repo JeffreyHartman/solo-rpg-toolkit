@@ -3,7 +3,7 @@ import pytest
 from harness_fixtures import BUILTIN_PLUGINS
 
 from solo_roll.harness.campaign import STATE_VERSION, CampaignPaths, load_json
-from solo_roll.harness.errors import CampaignFileError, NoActiveMapError, PluginError
+from solo_roll.harness.errors import CampaignFileError, PluginError
 from solo_roll.harness.library import Library
 from solo_roll.rng import ScriptedDice
 
@@ -65,16 +65,6 @@ def test_a_new_campaign_holds_no_map_and_offers_no_move(library):
     engine, _ = library.open(campaign_id)
     assert engine.available_actions() == []
     assert engine.routes() == {}
-
-
-def test_a_procedure_that_needs_the_party_on_a_map_is_refused_before_it_is_placed(library):
-    campaign_id = library.create("Delve", ruleset="ose", generators=["flextale"])
-    engine, _ = library.open(campaign_id)
-    engine.act({"type": "procedure", "name": "create_character",
-                "inputs": {"class": "Fighter", "character_name": "Brannoc"}})
-
-    with pytest.raises(NoActiveMapError, match="no map yet"):
-        engine.act({"type": "procedure", "name": "rest"})
 
 
 def test_the_premise_from_the_form_goes_into_the_campaign_note(library):

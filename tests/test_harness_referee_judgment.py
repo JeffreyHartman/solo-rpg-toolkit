@@ -2,7 +2,7 @@
 import asyncio
 
 import pytest
-from harness_fixtures import make_campaign, open_engine
+from harness_fixtures import make_campaign, open_engine, turn_ends
 
 from solo_roll.harness.campaign import CampaignPaths
 from solo_roll.harness.referee import Call, Say, ScriptedReferee
@@ -75,7 +75,7 @@ def receive_until_done(ws):
     messages = []
     while True:
         message = ws.receive_json()
-        if message == {"type": "turn", "running": False}:
+        if turn_ends(message):
             return messages
         if message["type"] == "turn":
             continue

@@ -250,8 +250,9 @@ def test_place_party_moves_the_party_with_no_link_and_shows_a_card_with_the_reas
     assert state["maps"]["grotto"]["areas"]["mouth"]["fog"] == "explored"
     assert [t["area"] for t in state["maps"]["grotto"]["tokens"] if t["kind"] == "party"] == ["mouth"]
     assert [t for t in state["maps"]["level-1"]["tokens"] if t["kind"] == "party"] == []
-    [card] = events
+    card, *scenery = events
     assert card["type"] == "mechanics"
+    assert {e["type"] for e in scenery} <= {"area_known"}
     assert card["reason"] == "The party climbs down the well."
     assert "Root-choked mouth" in card["text"]
     assert not card.get("hidden")

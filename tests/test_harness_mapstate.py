@@ -84,9 +84,9 @@ def test_move_party_moves_the_token_to_the_centre_of_the_area_and_changes_no_fog
 def test_explore_area_sets_an_area_explored_once():
     state = _state()
 
-    assert mapstate.explore_area(state, "hall") is True
+    assert mapstate.explore_area(state, "hall") == (True, [])
     assert mapstate.fog(state, "hall") == "explored"
-    assert mapstate.explore_area(state, "hall") is False
+    assert mapstate.explore_area(state, "hall") == (False, [])
 
 
 def test_place_party_on_a_second_map_takes_the_token_off_the_first():
@@ -128,3 +128,14 @@ def test_plugin_data_is_kept_per_plugin_on_the_active_map():
 def test_area_bounds_covers_every_rectangle_and_polygon_of_the_shape():
     assert mapstate.area_bounds({"shape": [{"rect": [10, 10, 20, 5]}, {"poly": [[0, 12], [5, 40], [12, 30]]}]}) == (0, 10, 30, 30)
     assert mapstate.area_bounds({"name": "no shape"}) is None
+
+
+def test_a_map_keeps_its_vault_record_and_the_player_sees_it():
+    state: dict = {"party": {"members": []}}
+    mapstate.add_map(state, "keep", {**HAND_MADE_MAP, "record": "Locations/Old Keep"})
+    mapstate.place_party(state, "keep", "gate")
+    shown = copy.deepcopy(state)
+    mapstate.player_maps(shown)
+
+    assert shown["maps"]["keep"]["record"] == "Locations/Old Keep"
+

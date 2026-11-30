@@ -1,4 +1,5 @@
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { enterTable, sendMessage, test } from './fixtures.ts'
 import { FAKE_RULES } from './harness.ts'
 import { twoGroupFight } from './data/fights.ts'
@@ -388,6 +389,30 @@ test('rule panel', async ({ page, launch }) => {
   await page.locator('article.card cite').getByRole('button').click()
   await page.getByRole('article', { name: 'Rule Pushing On' }).waitFor()
   await page.screenshot({ path: `${shots}/rules.png` })
+})
+
+// Synthetic records; Old Maud's note links a place and a name that no record holds.
+test('record panel', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  const vault = join(harness.campaign, 'vault')
+  writeFileSync(join(vault, 'NPCs', 'Old Maud.md'), '---\ntype: npc\n---\n# Old Maud\n\nShe keeps the ferry at the [[Long Hall]] and owes [[Nobody Here]] a debt.\n\n## Wants\n\n- Her boat back\n')
+  writeFileSync(join(vault, 'Locations', 'Long Hall.md'), '# Long Hall\n\nA cold hall under the keep.\n')
+  let socket: any
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    socket = ws
+    ws.connectToServer()
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByText('Session 1 starts').waitFor()
+  socket.send(JSON.stringify({ type: 'referee', event: { type: 'text', text: 'A woman waves from the ferry: [[Old Maud]].' } }))
+  socket.send(JSON.stringify({ type: 'referee', event: { type: 'done' } }))
+  await page.locator('.narration').last().getByRole('button', { name: 'Old Maud' }).click()
+  await page.getByRole('article', { name: 'Record Old Maud' }).getByRole('link', { name: 'Long Hall' }).click()
+  await page.getByRole('article', { name: 'Record Long Hall' }).waitFor()
+  await page.getByRole('button', { name: 'Back' }).click()
+  await page.getByRole('article', { name: 'Record Old Maud' }).waitFor()
+  await page.screenshot({ path: `${shots}/record.png` })
 })
 
 test('light', async ({ page, launch }) => {

@@ -4,13 +4,12 @@ import pytest
 pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient  # noqa: E402
-from harness_fixtures import make_campaign, open_engine  # noqa: E402
+from harness_fixtures import make_campaign, open_engine, turn_ends  # noqa: E402
 
 from solo_roll.harness.campaign import CampaignPaths  # noqa: E402
 from solo_roll.harness.referee import Call, Say, ScriptedReferee  # noqa: E402
 from solo_roll.harness.server import create_app  # noqa: E402
 
-TURN_ENDS = {"type": "turn", "running": False}
 NOTE = "Sessions/Session 001 - The Gate.md"
 QUIET_LINES = [
     "- The party moves from Long Hall to Gatehouse. Turn 2.",
@@ -33,7 +32,7 @@ def receive_until(ws, done):
 
 
 def receive_turn(ws):
-    return receive_until(ws, lambda m: m == TURN_ENDS)
+    return receive_until(ws, turn_ends)
 
 
 def play_two_quiet_moves(ws):

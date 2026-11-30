@@ -54,3 +54,8 @@ def goblin_fight(map_id: str, token: str | None = None) -> dict:
         "plugins": {"ose": {"phase": "party", "first": "party", "acted": [], "waiting": [], "outcomes": [],
                             "stats": {"m1": {"ac": 6, "thac0": 19, "damage": "1d6", "generic": False}}}},
     }
+
+
+def turn_ends(message: dict) -> bool:
+    """True for the `turn` message that says the last queued Referee turn ended."""
+    return message.get("type") == "turn" and message.get("running") is False

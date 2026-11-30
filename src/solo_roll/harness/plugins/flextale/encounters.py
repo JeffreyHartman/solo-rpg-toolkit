@@ -67,11 +67,8 @@ def area_kind(state: dict[str, Any], area_id: str) -> str | None:
 
 
 def reveal_trigger(data_dir: Path, ruleset: str):
-    """Roll the encounter of an area on the first entry. It rolls only in an area that FlexTale made, so that is
-    the seam where the stocker of the map (ADR 0006) decides instead."""
+    """Roll the encounter of an area on the first entry. An area that FlexTale did not make rolls the hallway table."""
     def trigger(state: dict[str, Any], event: Event, ctx) -> list[Event]:
-        if area_kind(state, event["area"]) is None:
-            return []
         return roll_encounter(state, event["area"], data_dir, ruleset, ctx, "new area")
 
     return trigger

@@ -71,7 +71,14 @@ export const game = $state({
   rules: {} as Record<string, Citation>,
   /** What the markdown panel shows: the latest `page` reply, or null before the first. */
   page: null as Page | null,
+  /** The pages that Back returns to, the latest last. */
+  pageBack: [] as Page[],
+  /** The vault path of each record the markdown panel may show, without `.md`. */
+  records: [] as string[],
 })
+
+// Set when a page request goes out, so that its reply puts the page on show onto `game.pageBack`.
+let pageAsked = false
 
 // Index in game.chat of the narration this turn is streaming into, or -1.
 let openText = -1
@@ -128,7 +135,9 @@ function receive(message: ServerMessage): void {
       game.context = message.context
       game.refereeBusy = message.referee_turn
       game.rules = message.rules
+      game.records = message.records
       game.page = null
+      game.pageBack = []
       // Preferences that wait to be sent are newer than the saved ones.
       if (!unsaved) game.preferences = message.preferences
       break
@@ -146,6 +155,7 @@ function receive(message: ServerMessage): void {
       game.errorCount += 1
       game.chat.push({ kind: 'error', text: message.message, offer: message.offer })
       game.control = null
+      pageAsked = false
       return
     case 'context':
       game.context = message
@@ -154,6 +164,7 @@ function receive(message: ServerMessage): void {
     case 'session':
       game.control = null
       game.campaign = message.campaign
+      game.records = message.records
       game.atTable = false
       game.chat.push({
         kind: 'event',
@@ -166,11 +177,14 @@ function receive(message: ServerMessage): void {
       game.chat.push({ kind: 'player', text: message.text })
       return
     case 'page':
+      if (pageAsked && game.page) game.pageBack.push(game.page)
+      pageAsked = false
       game.page = message.page
       return
     case 'turn':
       game.refereeBusy = message.running
       if (!message.running && game.control === 'opening_turn') game.control = null
+      if (message.records) game.records = message.records
       return
     case 'referee':
       onReferee(message.event)
@@ -266,9 +280,16 @@ export function openCampaign(id: string): void {
   send({ type: 'open_campaign', id })
 }
 
-/** Asks the server for a page of the markdown panel; the `page` reply replaces `game.page`. */
+/** Asks the server for a page of the markdown panel; the `page` reply replaces `game.page`, which Back then returns to. */
 export function openPage(request: PageRequest): void {
+  pageAsked = true
   send({ type: 'open_page', ...request })
+}
+
+/** Shows the page before the one on show again, from memory. */
+export function pageBack(): void {
+  const previous = game.pageBack.pop()
+  if (previous) game.page = previous
 }
 
 export function say(text: string): void {

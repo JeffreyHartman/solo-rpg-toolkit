@@ -269,6 +269,11 @@ class Registry:
     door_procedures: dict[str, dict[str, DoorProcedure]] = field(default_factory=dict)
     make_procedures: dict[tuple[str, str], MakeProcedure] = field(default_factory=dict)
     """The `make` procedures of the generators, by `(plugin name, procedure name)`."""
+    stockers: dict[str, dict[str, Trigger]] = field(default_factory=dict)
+    """The stocking triggers of each stocker, by plugin name and then by event type.
+
+    The engine runs them only for an event on a map whose `stocker` is that plugin.
+    """
     outcomes: dict[str, tuple[Outcome, ...]] = field(default_factory=dict)
     """Card `procedure` name to its outcomes in order, for procedures and for steps added with `add_outcomes`."""
     rules: dict[str, Rule] = field(default_factory=dict)
@@ -513,6 +518,16 @@ class Registry:
             if spec.get("type") not in MAKE_PARAM_TYPES:
                 raise PluginError(f"make procedure '{plugin.name}/{name}': parameter '{key}' needs a type of {MAKE_PARAM_TYPES}")
         self.make_procedures[(plugin.name, name)] = MakeProcedure(plugin.name, name, handler, label or name, specs)
+
+    def add_stocker(self, plugin: Plugin, triggers: Mapping[str, Trigger]) -> None:
+        """Register `plugin` as a stocker with its stocking triggers, `event type -> trigger`.
+
+        The engine runs a stocking trigger only for an event on a map that names `plugin` as its stocker:
+        the map of the event's `map` field, or else the active map.
+        """
+        if plugin.name in self.stockers:
+            raise PluginError(f"'{plugin.name}' is already a stocker")
+        self.stockers[plugin.name] = dict(triggers)
 
     def add_state_default(self, key: str, factory: StateDefault) -> None:
         if key in self.state_defaults:

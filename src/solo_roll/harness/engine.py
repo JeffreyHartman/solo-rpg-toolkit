@@ -30,9 +30,10 @@ from .errors import (
 from .digest import digest
 from .generators import make_procedure_rows
 from .history import read_history, record_history
+from .mapedits import set_map
 from .mapmake import PLACE_OUTCOMES, make_map, place_party
 from .mapstate import (
-    active_map, active_map_id, area, has_map, known_exits, known_links, party_area, set_party_point,
+    active_map, active_map_id, area, has_map, known_exits, known_links, party_area, set_party_point, stocker,
 )
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .doors import DoorRules
@@ -40,6 +41,7 @@ from .moves import move_actions, route_card, step, take_link
 from .routes import drop_area, drop_point, route, routes
 from .outcomes import check_cards
 from .rules import TOOLKIT_RULES, cite_cards
+from .records import record_page, record_paths, record_search
 from .rulebook import rule_page
 from .tokens import token
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
@@ -57,6 +59,7 @@ from .registry import (
     Registry,
     WAKE,
     Target,
+    Trigger,
     build_registry,
     wake,
 )
@@ -81,6 +84,7 @@ ACTOR_COMMANDS = {
     "make_map": REFEREE,
     "place_party": REFEREE,
     "token": REFEREE,
+    "set_map": REFEREE,
     "drop": PLAYER,
     "answer_proposal": PLAYER,
     "answer_judgment": PLAYER,
@@ -182,11 +186,13 @@ class Engine:
         if kind == "door":
             return self._door(working, command)
         if kind == "make_map":
-            return make_map(working, command, self._registry.make_procedures, self._context)
+            return make_map(working, command, self._registry.make_procedures, self._context, self._registry.stockers)
         if kind == "place_party":
             return place_party(working, command)
         if kind == "token":
             return token(working, command)
+        if kind == "set_map":
+            return set_map(working, command, self._registry.stockers)
         if kind == "set_field" and combat_frame.find_row(working.get("combat") or {"rows": []}, str(command.get("who") or "")):
             raise DerivedFieldError("a foe in the fight is changed only by the Referee, with edit")
         if kind in ("edit", "set_field"):
@@ -496,6 +502,10 @@ class Engine:
         """Each `make` procedure of the generators, for `make_map` with source `generator` (`generators.make_procedure_rows`)."""
         return make_procedure_rows(self._registry.make_procedures)
 
+    def stockers(self) -> list[str]:
+        """The plugin name of each registered stocker, which `make_map` and `set_map` accept as a map's stocker."""
+        return list(self._registry.stockers)
+
     def field_specs(self) -> dict[str, list[dict[str, Any]]]:
         """The field specs of the campaign's plugins as JSON, under `member`, `party`, `campaign` and `combat`.
 
@@ -598,9 +608,16 @@ class Engine:
             answer = ENGINE_TRIGGERS.get(event["type"])
             if answer is not None:
                 out.extend(self._with_triggers(answer(working, event), working, depth + 1))
-            for trigger in self._registry.triggers.get(event["type"], []):
+            for trigger in [*self._registry.triggers.get(event["type"], []), *self._stocking(working, event)]:
                 out.extend(self._with_triggers(trigger(working, event, self._context), working, depth + 1))
         return out
+
+    def _stocking(self, working: dict[str, Any], event: Event) -> list[Trigger]:
+        """The stocking trigger for `event` of the stocker of the event's map, or of the active map (ADR 0006)."""
+        map_id = event.get("map")
+        named = stocker(working, map_id if isinstance(map_id, str) else None)
+        trigger = self._registry.stockers.get(named, {}).get(event["type"]) if named else None
+        return [trigger] if trigger else []
 
     def state(self) -> dict[str, Any]:
         return copy.deepcopy(self._state)
@@ -716,6 +733,18 @@ class Engine:
     def rule_page(self, key: str) -> dict[str, Any]:
         """The page of rule `key` that the markdown panel shows and `read_rule` returns (`rulebook.rule_page`)."""
         return rule_page(self._registry.rules, key, self._rules_dir)
+
+    def record_page(self, target: str) -> dict[str, Any]:
+        """The page of the record that the wiki link `target` names (`records.record_page`)."""
+        return record_page(self._paths.vault, self._paths.referee, target)
+
+    def record_search(self, query: str) -> dict[str, Any]:
+        """The records whose title holds `query` (`records.record_search`)."""
+        return record_search(self._paths.vault, self._paths.referee, query)
+
+    def record_paths(self) -> list[str]:
+        """The vault path of each record the markdown panel may show (`records.record_paths`)."""
+        return record_paths(self._paths.vault, self._paths.referee)
 
     def referee_guides(self) -> list[str]:
         return list(self._registry.referee_guides)

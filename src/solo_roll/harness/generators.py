@@ -3,12 +3,13 @@
 A `make_map` command with source `generator` is:
 
     {"type": "make_map", "source": "generator", "map": map id, "plugin", "procedure", "reason",
-     "params"?: {name: value}, "facts"?: {key: value}, "name"?: str}
+     "params"?: {name: value}, "facts"?: {key: value}, "name"?: str, "stocker"?: str | None}
 
-`name` replaces the name that the procedure gives the map.
+`name` replaces the name that the procedure gives the map. With no `stocker` key, the stocker of the map is the
+generator plugin when it is a registered stocker, else none.
 """
 import copy
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from .errors import IllegalActionError
@@ -19,7 +20,10 @@ __all__ = ["generator_map", "make_procedure_rows"]
 
 
 def generator_map(
-    command: dict[str, Any], makers: Mapping[tuple[str, str], MakeProcedure], ctx: CommandContext
+    command: dict[str, Any],
+    makers: Mapping[tuple[str, str], MakeProcedure],
+    ctx: CommandContext,
+    stockers: Collection[str] = (),
 ) -> tuple[dict[str, Any], str, list[str]]:
     """Run the `make` procedure that `command` names. Return the map, its entrance area, and each problem of the entrance.
 
@@ -41,6 +45,7 @@ def generator_map(
         "grid": {**DEFAULT_GRID, **made["map"].get("grid", {})},
         "connections": made["map"].get("connections", []),
         "links": made["map"].get("links", []),
+        "stocker": command["stocker"] if "stocker" in command else maker.plugin if maker.plugin in stockers else None,
     }
     if command.get("name"):
         map_data["name"] = str(command["name"])

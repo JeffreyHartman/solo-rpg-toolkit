@@ -4,7 +4,7 @@ import pytest
 pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient  # noqa: E402
-from harness_fixtures import make_campaign, open_engine  # noqa: E402
+from harness_fixtures import make_campaign, open_engine, turn_ends  # noqa: E402
 
 from solo_roll.harness.campaign import CampaignPaths  # noqa: E402
 from solo_roll.harness.referee import Call, Say, ScriptedReferee  # noqa: E402
@@ -131,7 +131,7 @@ def receive_until_done(ws):
     messages = []
     while True:
         message = ws.receive_json()
-        if message == {"type": "turn", "running": False}:
+        if turn_ends(message):
             return messages
         if message["type"] == "turn":
             continue
