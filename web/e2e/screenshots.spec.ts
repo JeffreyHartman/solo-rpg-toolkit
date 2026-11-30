@@ -143,8 +143,10 @@ for (const { theme, file } of MAP_SHOTS) {
     // Zooms out and pans so that the map between the docks shows every fog look.
     await page.mouse.move(640, 400)
     await page.mouse.wheel(0, 240)
+    // The pan starts on empty ground: a press on the party token would drag the party.
+    await page.mouse.move(640, 600)
     await page.mouse.down()
-    await page.mouse.move(490, 330, { steps: 5 })
+    await page.mouse.move(490, 530, { steps: 5 })
     await page.mouse.up()
     await page.mouse.move(700, 650)
     await page.screenshot({ path: `${shots}/${file}.png` })
