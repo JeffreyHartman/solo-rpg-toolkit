@@ -24,12 +24,18 @@ test('campaign screen', async ({ page, launch }) => {
 })
 
 // Hidden, known and explored areas, with the party in the gatehouse: the crypt stays hidden.
+// A goblin group and an NPC stand with the party; the kobolds in the hall stay out of the player view.
 const withFogLooks = (state: Record<string, any>) => {
   withBrannoc(state)
-  const areas = state.maps[state.active_map].areas
-  areas.hall.fog = 'explored'
-  areas.well.fog = 'known'
-  areas.cells.fog = 'known'
+  const map = state.maps[state.active_map]
+  map.areas.hall.fog = 'explored'
+  map.areas.well.fog = 'known'
+  map.areas.cells.fog = 'known'
+  map.tokens.push(
+    { id: 'monster-1', kind: 'monster', ref: 'goblin', label: '3 goblins', area: 'gate', x: 10, y: 70 },
+    { id: 'npc-1', kind: 'npc', ref: 'Old Maud', area: 'gate', x: 30, y: 70 },
+    { id: 'monster-2', kind: 'monster', ref: 'kobold', label: '2 kobolds', area: 'hall', x: 100, y: 75 },
+  )
 }
 
 test('map', async ({ page, launch }) => {
