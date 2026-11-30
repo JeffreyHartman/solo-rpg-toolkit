@@ -82,9 +82,12 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   await expect(proposal).toContainText('Ability check')
   await expect(proposal).toContainText("Tess's STR score")
   await proposal.getByRole('button', { name: 'Confirm' }).click()
-  const check = page.locator('.card').filter({ hasText: '[8] = 8 vs 12' })
-  await expect(check).toContainText('Success')
-  await expect(check).toContainText("Tess's STR score")
+  const check = page.locator('article.card').filter({ hasText: 'rolled 8, needs 12' })
+  await expect(check.locator('.outcome')).toHaveText('Success')
+  await expect(check).toHaveAttribute('data-tone', 'good')
+  await check.getByRole('button', { name: 'Detail' }).click()
+  await expect(check).toContainText('d20 [8] = 8')
+  await expect(check).toContainText("Needs ≤ 12, Tess's STR score")
   await expect(page.getByText('The door gives way.')).toBeVisible()
   await expect(proposal).toHaveCount(0)
 
@@ -101,7 +104,7 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   await page.reload()
   await page.getByRole('button', { name: 'Resume session 1' }).click()
   await expect(page.getByText('Tess the Fighter joins the party.')).toBeVisible()
-  await expect(page.locator('.card').filter({ hasText: '[8] = 8 vs 12' })).toContainText('Success')
+  await expect(page.locator('article.card').filter({ hasText: 'rolled 8, needs 12' }).locator('.outcome')).toHaveText('Success')
   await expect(page.getByText('Tess climbs the rope.')).toBeVisible()
 
   // The second area starts a fight: the combat panel lists both goblins.

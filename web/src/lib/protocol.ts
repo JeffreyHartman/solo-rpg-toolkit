@@ -124,6 +124,33 @@ export interface Target {
   editable?: boolean
 }
 
+export type Tone = 'good' | 'mixed' | 'bad'
+
+// One outcome's totals on this roll; a missing end is open.
+export interface OutcomeRange {
+  outcome: string
+  label: string
+  min?: number
+  max?: number
+}
+
+// A mechanics event as src/solo_roll/harness/outcomes.py describes it, after the engine's check.
+export interface MechanicsCard {
+  procedure: string
+  outcome: string
+  outcome_label: string
+  tone: Tone
+  dice: string
+  rolls: number[]
+  total: number | null
+  source: string
+  text: string
+  target?: { value?: number; compare?: string; source?: string }
+  flags?: string[]
+  ranges?: OutcomeRange[]
+  reason?: string
+}
+
 export interface InputSpec {
   type: 'string' | 'integer'
   label: string

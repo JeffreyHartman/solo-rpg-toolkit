@@ -13,26 +13,16 @@ import type {
   HistoryEntry,
   PluginsByKind,
   JudgmentOwner,
+  MechanicsCard,
   ProposalAnswer,
   RefereeEvent,
   RefereeSettings,
   ServerMessage,
-  Target,
 } from './protocol'
-
-export interface MechanicsCard {
-  dice: string
-  rolls: number[]
-  total: number
-  result: string
-  source: string
-  target?: Target
-  reason?: string
-}
 
 export type ChatEntry =
   | { kind: 'player' | 'narration' | 'status' | 'event' | 'error' | 'ooc'; text: string }
-  | { kind: 'mechanics'; text: string; card: MechanicsCard }
+  | { kind: 'mechanics'; card: MechanicsCard }
   | { kind: 'tool'; id: string; label: string; outcome: 'running' | 'ok' | 'failed' | 'denied'; error?: string }
 
 export type SessionControl = 'compact' | 'new_session' | 'end_session'
@@ -132,12 +122,7 @@ function receive(message: ServerMessage): void {
 function pushEvents(events: EngineEvent[]): void {
   for (const event of events) {
     if (event.type === 'mechanics') {
-      const { dice, rolls, total, result, source, target, reason } = event as unknown as MechanicsCard
-      game.chat.push({
-        kind: 'mechanics',
-        text: event.text ?? event.type,
-        card: { dice, rolls, total, result, source, target, reason },
-      })
+      game.chat.push({ kind: 'mechanics', card: event as unknown as MechanicsCard })
     } else if (event.type === 'ooc_note') {
       game.chat.push({ kind: 'ooc', text: event.text ?? '' })
     } else {
