@@ -5,6 +5,7 @@ from ....character import (
     ABILITIES,
     CLASS_HIT_DICE,
     CLASS_SAVES,
+    SAVES,
     UNARMORED_AC,
     qualifying_classes,
     roll_abilities,
@@ -14,7 +15,7 @@ from ....character import (
 from ...errors import IllegalActionError
 from ...registry import CommandContext, Event
 
-__all__ = ["CHARACTER_SCHEMA", "CREATE_CHARACTER_INPUTS", "create_character"]
+__all__ = ["MEMBER_FIELDS", "CREATE_CHARACTER_INPUTS", "create_character"]
 
 CREATE_CHARACTER_INPUTS: dict[str, dict[str, Any]] = {
     "class": {"type": "string", "label": "Class"},
@@ -22,16 +23,20 @@ CREATE_CHARACTER_INPUTS: dict[str, dict[str, Any]] = {
     "description": {"type": "string", "label": "Description", "default": ""},
 }
 
-CHARACTER_SCHEMA: dict[str, dict[str, Any]] = {
-    "name": {"type": "string", "label": "Name"},
-    "class": {"type": "string", "label": "Class"},
-    "level": {"type": "integer", "label": "Level"},
-    "description": {"type": "string", "label": "Description"},
-    "abilities": {"type": "object", "label": "Ability scores"},
-    "saves": {"type": "object", "label": "Saving throw targets"},
-    "ac": {"type": "integer", "label": "Armor class"},
-    "hp": {"type": "integer", "label": "Hit points"},
-    "max_hp": {"type": "integer", "label": "Maximum hit points"},
+MEMBER_FIELDS: dict[str, dict[str, Any]] = {
+    "name": {"type": "string", "label": "Name", "edit": "correction"},
+    "class": {"type": "choice", "label": "Class", "edit": "correction", "card": True, "choices": list(CLASS_HIT_DICE)},
+    "level": {"type": "integer", "label": "Level", "edit": "correction", "card": True},
+    "hp": {"type": "track", "label": "Hit points", "edit": "correction", "card": True, "min": 0},
+    "ac": {"type": "integer", "label": "Armor class", "edit": "correction", "card": True},
+    "abilities": {
+        "type": "group", "label": "Ability scores", "edit": "correction", "card": True, "parts": {a: a for a in ABILITIES},
+    },
+    "saves": {
+        "type": "group", "label": "Saving throw targets", "edit": "derived", "parts": {s: s.capitalize() for s in SAVES},
+    },
+    "hit_die": {"type": "string", "label": "Hit die", "edit": "derived"},
+    "description": {"type": "text", "label": "Description", "edit": "free"},
 }
 
 
