@@ -1,6 +1,6 @@
 """Tests for outcomes on mechanics cards (ADR 0009): a procedure registers its outcomes, and the engine checks each card."""
 import pytest
-from harness_fixtures import BUILTIN_PLUGINS, HAND_MADE_MAP, open_engine
+from harness_fixtures import BUILTIN_PLUGINS, HAND_MADE_MAP, open_engine, TEST_RULES
 
 from solo_roll.harness.campaign import create_campaign
 from solo_roll.harness.engine import open_campaign
@@ -56,14 +56,16 @@ class LoosePlugin:
             "toss", self._toss, label="Toss",
             inputs={"as": OPTIONAL, "outcome": OPTIONAL, "tone": OPTIONAL, "result": OPTIONAL},
             outcomes=[{"id": "heads", "label": "Heads", "tone": "good"}, {"id": "tails", "label": "Tails", "tone": "bad"}],
+            rule="test.rule",
         )
-        registry.add_outcomes("splash", [{"id": "wet", "label": "Wet", "tone": "bad"}])
+        registry.add_outcomes("splash", [{"id": "wet", "label": "Wet", "tone": "bad"}], rule="test.rule")
+        registry.add_rules(TEST_RULES)
 
     @staticmethod
     def _toss(state, command, ctx):
         inputs = command["inputs"]
         card = {"type": "mechanics", "procedure": inputs["as"] or "toss", "dice": "d2", "rolls": [1],
-                "total": 1, "source": "test", "text": "Tossed."}
+                "total": 1, "text": "Tossed."}
         for key in ("outcome", "tone", "result"):
             if inputs[key]:
                 card[key] = inputs[key]

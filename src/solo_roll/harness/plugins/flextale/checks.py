@@ -11,6 +11,7 @@ from ... import party
 from ...errors import IllegalActionError
 from ...registry import CONFIRM, CommandContext, Event, Registry, Target, wake
 from .outcomes import OUTCOMES
+from .rule_index import CARD_RULES
 
 __all__ = ["register"]
 
@@ -28,6 +29,7 @@ def register(registry: Registry) -> None:
         },
         target=True,
         outcomes=OUTCOMES["encounter_check"],
+        rule=CARD_RULES["encounter_check"],
     )
     registry.add_target_source("encounter_check", _dc_target)
 
@@ -90,7 +92,8 @@ def encounter_check(state: dict[str, Any], command: dict[str, Any], ctx: Command
     return [
         {
             "type": "mechanics", "procedure": "encounter_check", "outcome": result.lower(), "dice": "d20", "rolls": rolls,
-            "total": total, "target": {"compare": "<=" if under else ">="}, "ranges": ranges, "source": "FlexTale",
+            "total": total, "target": {"compare": "<=" if under else ">="}, "ranges": ranges,
+            "detail": f"d20 {', '.join(map(str, rolls))}, kept {natural}, modifier {inputs['modifier']:+d} = {total} vs {target['value']}",
             "text": f"{member['name']} checks {inputs['against']} against the {challenge['kind']}: rolled {total}, needs {need}. {result}.",
         },
         *sprung,

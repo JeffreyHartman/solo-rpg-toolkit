@@ -5,6 +5,7 @@ from typing import Any
 from ...edits import LIGHT_REQUESTED
 from ...registry import Registry
 from . import checks, combat, dungeon_turn
+from .rule_index import RULES
 from .character import CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, MEMBER_FIELDS, create_character
 
 __all__ = ["OsePlugin"]
@@ -36,21 +37,22 @@ class OsePlugin:
 
     def register(self, registry: Registry) -> None:
         registry.add_referee_guide(REFEREE_GUIDE)
+        registry.add_rules(RULES)
         registry.add_judgment_category("rules", "Rules the OSE book leaves open")
         registry.add_member_fields(self, MEMBER_FIELDS)
         registry.add_state_default("dungeon", dungeon_turn.initial_dungeon(self._wandering))
         registry.add_state_default("kept_roll", lambda _state: None)
         registry.add_procedure(
             "create_character", create_character, label="Create a character", inputs=CREATE_CHARACTER_INPUTS,
-            outcomes=CREATE_CHARACTER_OUTCOMES,
+            outcomes=CREATE_CHARACTER_OUTCOMES, rule="ose.creating_a_character",
         )
         registry.set_creation_procedure(self, "create_character")
         for name in ("search", "listen"):
             registry.add_procedure(
                 name, dungeon_turn.ROLLS[name](self._data_dir), label=dungeon_turn.PROCEDURE_LABELS[name],
-                outcomes=dungeon_turn.OUTCOMES[name],
+                outcomes=dungeon_turn.OUTCOMES[name], rule=dungeon_turn.RULES[name],
             )
-        registry.add_outcomes("wandering_check", dungeon_turn.OUTCOMES["wandering_check"])
+        registry.add_outcomes("wandering_check", dungeon_turn.OUTCOMES["wandering_check"], rule="ose.wandering_check")
         registry.add_procedure("rest", dungeon_turn.rest, label=dungeon_turn.PROCEDURE_LABELS["rest"])
         registry.add_action_provider(dungeon_turn.dungeon_actions)
         registry.add_trigger("turn", dungeon_turn.wandering_trigger(self._data_dir))

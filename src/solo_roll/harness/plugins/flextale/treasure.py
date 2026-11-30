@@ -14,6 +14,7 @@ from ...judgment import judgment_request
 from ...registry import Action, CommandContext, Event, Registry
 from .encounters import pending_combat
 from .outcomes import OUTCOMES
+from .rule_index import CARD_RULES
 from .tabledata import CONTEXTS, card, context_letter, roll
 
 __all__ = ["initial_inventory", "register", "treasure_actions"]
@@ -32,7 +33,8 @@ def register(registry: Registry, data_dir: Path, ruleset: str) -> None:
     registry.add_state_default("inventory", initial_inventory)
     registry.add_judgment_category("treasure", "Treasure choices the book leaves to the player")
     registry.add_procedure(
-        "treasure", _treasure(data_dir, ruleset), label="Collect treasure", outcomes=OUTCOMES["treasure"]
+        "treasure", _treasure(data_dir, ruleset), label="Collect treasure", outcomes=OUTCOMES["treasure"],
+        rule=CARD_RULES["treasure"],
     )
     registry.add_action_provider(treasure_actions)
 
