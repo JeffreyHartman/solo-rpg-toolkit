@@ -86,7 +86,7 @@ class Engine:
         if events:
             record_history(self._paths, self._state["session"], [{"type": "events", "events": events}])
         write_state_note(self._paths, self._state)
-        write_character_notes(self._paths, self._state)
+        write_character_notes(self._paths, self._state, self._registry.member_fields)
         return events
 
     def _run(self, working: dict[str, Any], command: dict[str, Any], actor: str) -> list[Event]:
@@ -321,6 +321,15 @@ class Engine:
             }
             for p in self._registry.procedures.values()
         ]
+
+    def field_specs(self) -> dict[str, list[dict[str, Any]]]:
+        """The field specs of the campaign's plugins as JSON, under `member`, `party` and `campaign`."""
+        registry = self._registry
+        return {
+            "member": [f.as_json() for f in registry.member_fields],
+            "party": [f.as_json() for f in registry.party_fields],
+            "campaign": [f.as_json() for f in registry.campaign_fields],
+        }
 
     def settings(self) -> dict[str, Any]:
         """The campaign settings the engine owns, one list of rows per section, for the settings menu."""

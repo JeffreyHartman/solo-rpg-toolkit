@@ -170,22 +170,3 @@ def test_a_procedure_lists_the_judgment_categories_it_can_raise(tmp_path):
 
     assert rows["scout"]["judgment_categories"] == ["progress"]
     assert rows["search"]["judgment_categories"] == []
-
-
-def test_the_ose_plugin_registers_a_character_schema(tmp_path):
-    from solo_roll.harness.registry import build_registry
-
-    schema = build_registry(["ose"], BUILTIN_PLUGINS).character_schema
-
-    assert {"name", "class", "level", "abilities", "saves", "ac", "hp", "max_hp"} <= set(schema)
-    assert schema["saves"]["type"] == "object"
-
-
-def test_two_plugins_cannot_both_register_a_character_schema():
-    from solo_roll.harness.errors import PluginError
-    from solo_roll.harness.registry import Registry
-
-    registry = Registry()
-    registry.add_character_schema({"name": {"type": "string"}})
-    with pytest.raises(PluginError):
-        registry.add_character_schema({"name": {"type": "string"}})

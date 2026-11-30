@@ -71,8 +71,12 @@ def test_a_light_edit_is_refused_when_no_plugin_keeps_the_light(tmp_path):
         engine.act({"type": "edit", "who": "Brannoc", "change": "light", "value": "torch", "reason": "Found one."})
 
 
+def fighter_campaign(tmp_path, hp=6):
+    return create_campaign(tmp_path / "campaign", ["ose"], HAND_MADE_MAP, "gate", [{**BRANNOC, "hp": {"value": hp, "max": 6}}])
+
+
 def test_each_edit_shows_a_mechanics_card_with_what_changed_and_the_reason(tmp_path):
-    campaign = make_campaign(tmp_path)
+    campaign = fighter_campaign(tmp_path)
     engine = open_engine(campaign)
     edits = [
         ("add_item", "rope", "Brannoc gains rope"),
@@ -105,21 +109,30 @@ def test_an_edit_with_no_reason_is_refused_and_changes_nothing(tmp_path):
     assert "items" not in engine.state()["party"]["members"][0]
 
 
-def test_an_hp_change_in_dice_is_rolled_with_the_engine_dice(tmp_path):
-    campaign = make_campaign(tmp_path)
+def test_an_hp_change_in_dice_is_rolled_with_the_engine_dice_and_heals_no_higher_than_the_maximum(tmp_path):
+    campaign = fighter_campaign(tmp_path, hp=3)
     engine = open_engine(campaign, ScriptedDice([4]))
     engine.act({"type": "edit", "who": "Brannoc", "change": "hp", "value": "+10", "reason": "Healed at the shrine."})
+    assert engine.state()["party"]["members"][0]["hp"] == {"value": 6, "max": 6}
 
     [result] = run_turn(engine, campaign, Call(EDIT, {
         "who": "Brannoc", "change": "hp", "value": "-1d6", "reason": "The ceiling falls on him."}))
 
     card = result["events"][0]
     assert (card["dice"], card["rolls"], card["total"]) == ("1d6", [4], 4)
-    assert engine.state()["party"]["members"][0]["hp"] == 6
+    assert engine.state()["party"]["members"][0]["hp"] == {"value": 2, "max": 6}
+    assert result["events"][1]["hp"] == 2
+
+
+def test_an_hp_change_for_a_member_with_no_hit_points_is_refused(tmp_path):
+    engine = open_engine(make_campaign(tmp_path))
+
+    with pytest.raises(IllegalActionError, match="no hit points"):
+        engine.act({"type": "edit", "who": "Brannoc", "change": "hp", "value": "+1", "reason": "A potion."})
 
 
 MONSTER_ACTION = "mcp__engine__monster_action"
-BRANNOC = {"name": "Brannoc", "class": "Fighter", "level": 1, "hp": 6, "max_hp": 6, "ac": 5,
+BRANNOC = {"name": "Brannoc", "class": "Fighter", "level": 1, "hp": {"value": 6, "max": 6}, "ac": 5,
            "abilities": {"STR": 14}, "saves": {}}
 GOBLIN = {"id": "m1", "name": "goblin", "hp": 4, "max_hp": 4, "ac": 6, "thac0": 19, "damage": "1d6",
           "status": "alive", "generic": False}
@@ -164,7 +177,7 @@ def test_the_referee_attacks_for_the_monster_and_the_engine_rolls_the_attack(tmp
     assert cards[0]["reason"] == "Cornered, the goblin fights." and cards[0]["source"] == "Referee edit"
     attack = next(c for c in cards if c["procedure"] == "monster_attack")
     assert (attack["rolls"], attack["result"]) == ([15], "Hit")
-    assert engine.state()["party"]["members"][0]["hp"] == 3
+    assert engine.state()["party"]["members"][0]["hp"] == {"value": 3, "max": 6}
     combat = engine.state()["combat"]
     assert (combat["round"], combat["phase"], combat["waiting"]) == (1, "party", [])
 

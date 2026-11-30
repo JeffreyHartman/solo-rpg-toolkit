@@ -9,6 +9,7 @@ import type {
   ContextReading,
   EngineEvent,
   EngineState,
+  FieldSpecs,
   HistoryEntry,
   PluginsByKind,
   JudgmentOwner,
@@ -44,6 +45,7 @@ export const game = $state({
   // True from the server's `turn` message while a Referee turn runs or waits; direct actions are off.
   refereeBusy: false,
   settings: null as CampaignSettings | null,
+  fields: { member: [], party: [], campaign: [] } as FieldSpecs,
   context: null as ContextReading | null,
   // The session control sent last, until the server answers it.
   control: null as SessionControl | null,
@@ -80,6 +82,7 @@ function receive(message: ServerMessage): void {
       game.campaign = message.campaign
       game.library = null
       game.settings = message.settings
+      game.fields = message.fields
       game.context = message.context
       game.refereeBusy = message.referee_turn
       break

@@ -5,7 +5,8 @@ const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
 
 const BRANNOC = {
-  name: 'Brannoc', class: 'Fighter', level: 1, hp: 6, max_hp: 6, ac: 5,
+  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
+  description: 'A scarred gate guard who left his post to find the lost bell.',
   abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
 }
@@ -121,4 +122,13 @@ test('docks', async ({ page, launch }) => {
   await page.getByRole('button', { name: 'Float Party' }).click()
   await page.locator('[data-tab="context"]').click()
   await page.screenshot({ path: `${shots}/docks.png` })
+})
+
+test('character sheet', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  await page.getByRole('dialog', { name: 'Brannoc' }).waitFor()
+  await page.screenshot({ path: `${shots}/sheet.png` })
 })
