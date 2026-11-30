@@ -17,6 +17,7 @@ from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal
 from .registry import (
     AUTO,
     CONFIRM_LEVELS,
+    PLAYER,
     Action,
     CommandContext,
     Event,
@@ -53,10 +54,10 @@ class Engine:
         self._settings = CampaignSettings(paths.campaign_settings)
         self._context = CommandContext(dice=dice, settings=self._settings)
 
-    def act(self, command: dict[str, Any]) -> list[Event]:
-        """Run one command and return its events in order.
+    def act(self, command: dict[str, Any], actor: str = PLAYER) -> list[Event]:
+        """Run one command for `actor`, `"player"` or `"referee"`, and return its events in order.
 
-        The state, the raw log, `State.md` and the character notes' mechanical blocks
+        The caller sets the actor; the engine never reads it from the command. The state, the raw log, `State.md` and the character notes' mechanical blocks
         change only if the command succeeds.
         """
         working = copy.deepcopy(self._state)

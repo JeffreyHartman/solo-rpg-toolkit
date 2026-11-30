@@ -246,7 +246,7 @@ def test_moving_takes_a_dungeon_turn_and_burns_the_torch(tmp_path, data_dir):
 
     events = engine.act({"type": "move", "to": "hall"})
 
-    assert [e["type"] for e in events] == ["area_revealed", "moved", "turn"]
+    assert [e["type"] for e in events] == ["area_revealed", "wake", "moved", "turn"]
     dungeon = engine.state()["dungeon"]
     assert dungeon["turn"] == 1
     assert dungeon["light"][0]["turns_left"] == 5

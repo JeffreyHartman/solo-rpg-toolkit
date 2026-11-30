@@ -100,6 +100,7 @@ def test_a_move_appends_its_event_text_to_the_session_raw_log(tmp_path):
     lines = [line for line in log.splitlines() if line.startswith("- ")]
     assert lines == [
         "- New area: Long Hall.",
+        "- The Referee must answer: the party enters Long Hall, an area it has not seen",
         "- The party moves from Gatehouse to Long Hall.",
         "- Turn 1.",
         "- The party moves from Long Hall to Gatehouse.",

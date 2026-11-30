@@ -7,9 +7,13 @@ from ..rng import DiceSource
 from .errors import PluginError
 
 __all__ = [
+    "ACTORS",
     "AUTO",
     "CONFIRM",
     "CONFIRM_LEVELS",
+    "PLAYER",
+    "REFEREE",
+    "WAKE",
     "Action",
     "ActionProvider",
     "CommandContext",
@@ -24,6 +28,8 @@ __all__ = [
     "TargetSource",
     "Trigger",
     "build_registry",
+    "has_wake",
+    "wake",
 ]
 
 Event = dict[str, Any]
@@ -31,6 +37,26 @@ Event = dict[str, Any]
 
 Action = dict[str, Any]
 """An available action: an `id`, a `label`, and the `command` that runs it."""
+
+PLAYER = "player"
+"""The actor of a command from the web app."""
+
+REFEREE = "referee"
+"""The actor of a command from a Referee tool."""
+
+ACTORS = (PLAYER, REFEREE)
+
+WAKE = "wake"
+"""The event type that tells the server the world must answer, so a Referee turn starts (ADR 0005)."""
+
+
+def wake(reason: str) -> Event:
+    """A wake event. `reason` says what the Referee must answer."""
+    return {"type": WAKE, "reason": reason, "text": f"The Referee must answer: {reason}"}
+
+
+def has_wake(events: list[Event]) -> bool:
+    return any(event["type"] == WAKE for event in events)
 
 
 @dataclass(frozen=True)
