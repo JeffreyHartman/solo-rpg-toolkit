@@ -28,6 +28,17 @@ export interface Connection {
 
 export type DoorState = 'open' | 'closed' | 'locked'
 
+// A one-way way out of `area` to an area of another map. The player view drops `target` when its map is hidden,
+// and `target.area` when that area is hidden.
+export interface Link {
+  id: string
+  area: string
+  label: string
+  target?: { map: string; area?: string }
+  at?: Point
+  door?: { state: DoorState }
+}
+
 
 export interface Token {
   id: string
@@ -50,6 +61,7 @@ export interface GameMap {
   ground?: string
   areas: Record<string, Area>
   connections: Connection[]
+  links: Link[]
   tokens: Token[]
 }
 
@@ -337,6 +349,8 @@ export interface Action {
   command: Command
   /** The id of the connection whose door this action uses: a step through it, or a door action. */
   door?: string
+  /** The id of the link whose door this action uses, for a link with a door. */
+  link?: string
   // FlexTale explore actions: where to draw the open exit marker.
   marker?: { area: string; side: 'n' | 'e' | 's' | 'w' }
 }

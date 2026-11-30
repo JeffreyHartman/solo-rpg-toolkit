@@ -25,10 +25,10 @@ from .errors import (
 from .digest import digest
 from .history import read_history, record_history
 from .mapmake import PLACE_OUTCOMES, make_map, place_party
-from .mapstate import active_map, active_map_id, area, exits, has_map, party_area
+from .mapstate import active_map, active_map_id, area, area_links, exits, has_map, party_area
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .doors import DoorRules
-from .moves import move_actions, step
+from .moves import move_actions, step, take_link
 from .outcomes import check_cards
 from .rules import TOOLKIT_RULES, cite_cards
 from .tokens import token
@@ -100,7 +100,7 @@ class Engine:
         self._state = state
         self._registry = registry
         self._settings = CampaignSettings(paths.campaign_settings)
-        self._context = CommandContext(dice=dice, settings=self._settings)
+        self._context = CommandContext(dice=dice, settings=self._settings, map_facts=dict(registry.map_facts))
         self._doors = DoorRules(registry.door_procedures, self._context)
         self.referee_turn_running = False
         """The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands."""
@@ -146,6 +146,8 @@ class Engine:
             return self._raise_judgment(working, command, None, REFEREE)
         if kind == "answer_judgment":
             return self._answer_judgment(working, command)
+        if kind == "move" and "link" in command:
+            return take_link(working, command.get("link"), self._registry.move_blocks, self._doors)
         if kind == "move":
             return step(working, command.get("to"), self._registry.move_blocks, self._doors)
         if kind == "door":
@@ -173,14 +175,19 @@ class Engine:
         return handler(working, command, self._context)
 
     def _door(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
-        """Run a door action on a connection out of the party area, with no step."""
+        """Run a door action on a connection or a link out of the party area, with no step."""
         if not has_map(working):
             raise NoConnectionError("the party is on no map")
         here = party_area(working)
-        connection = next((c for c, _ in exits(working, here) if c["id"] == command.get("connection")), None)
-        if connection is None:
-            raise NoConnectionError(f"no connection '{command.get('connection')}' out of '{here}'")
-        return self._doors.act(working, connection, command.get("action"), active_map_id(working))
+        if "link" in command:
+            carrier = next((k for k in area_links(working, here) if k["id"] == command.get("link")), None)
+            if carrier is None:
+                raise NoConnectionError(f"no link '{command.get('link')}' out of '{here}'")
+        else:
+            carrier = next((c for c, _ in exits(working, here) if c["id"] == command.get("connection")), None)
+            if carrier is None:
+                raise NoConnectionError(f"no connection '{command.get('connection')}' out of '{here}'")
+        return self._doors.act(working, carrier, command.get("action"), active_map_id(working))
 
     def _procedure(self, name: Any, actor: str | None = None) -> Procedure:
         """The registered procedure `name`. With `actor`, refuse it unless the actor is one of its starters."""
@@ -384,6 +391,13 @@ class Engine:
                 "starters": list(p.starters),
             }
             for p in self._registry.procedures.values()
+        ]
+
+    def map_facts(self) -> list[dict[str, Any]]:
+        """Each declared map fact: its key, its default, the plugin that declared it, and its description."""
+        return [
+            {"key": f.key, "default": copy.deepcopy(f.default), "plugin": f.plugin, "description": f.description}
+            for f in self._registry.map_facts.values()
         ]
 
     def field_specs(self) -> dict[str, list[dict[str, Any]]]:

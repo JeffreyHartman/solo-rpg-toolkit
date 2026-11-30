@@ -101,17 +101,20 @@ class DoorRules:
         """The door actions of `carrier` other than the step: `close` for an open door, each locked-door
         procedure for a door that the party knows is locked. `command` names the carrier in the door command."""
         shown = shown_state(carrier.get("door"))
-        key = command.get("connection") or command.get("link")
         if shown == "open":
-            return [_door_action(key, CLOSE, f"Close the {_name(carrier)}", command)]
+            return [_door_action(CLOSE, f"Close the {_name(carrier)}", command)]
         if shown == "locked":
-            return [
-                _door_action(key, name, p.label, command) for name, p in self.procedures.get("locked", {}).items()
-            ]
+            return [_door_action(name, p.label, command) for name, p in self.procedures.get("locked", {}).items()]
         return []
 
 
-def _door_action(key: str, action: str, label: str, command: dict[str, Any]) -> dict[str, Any]:
+def _door_action(action: str, label: str, command: dict[str, Any]) -> dict[str, Any]:
+    """A door action. A connection door names its connection in `door`, and a link door names its link in `link`,
+    with `link:` in its id, so a link and a connection with one id do not share an action id."""
+    if "link" in command:
+        key = command["link"]
+        return {"id": f"door:link:{key}:{action}", "label": label, "link": key, "command": {**command, "action": action}}
+    key = command["connection"]
     return {"id": f"door:{key}:{action}", "label": label, "door": key, "command": {**command, "action": action}}
 
 

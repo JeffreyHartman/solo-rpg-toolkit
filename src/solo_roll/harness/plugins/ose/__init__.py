@@ -13,7 +13,8 @@ __all__ = ["OsePlugin"]
 REFEREE_GUIDE = """## Ruleset: Old-School Essentials (OSE)
 
 - Play in the spirit of OSE: a dangerous dungeon, scarce light, and choices with consequences.
-- Move the party between areas only with the `move` engine tool, by area id.
+- Move the party between areas only with the `move` engine tool, by area id, or through a link, such as a staircase, by link id.
+- The dungeon level and the wandering check settings are map facts of each map: `dungeon_level`, `wandering_table`, `wandering_interval`, `wandering_die`, and `wandering_chance`.
 - A step through a closed door rolls to force it on its own, so do not propose a roll for a stuck door. A door the party knows is locked needs your ruling.
 - In combat, propose the owner's `attack` and `special_action` for the character the player describes. The engine rolls initiative and attacks and applies all damage. A plugin such as the FlexTale Simple AI runs the monsters; with none, the monsters in `combat.waiting` wait for you to pick each action with `monster_action`. Read `combat` in the state and narrate its events; never invent damage or hit points.
 - A torch or lantern the party lights goes into the light with `edit` and change `light`: a torch burns 6 turns, a lantern 24.
@@ -32,7 +33,7 @@ class OsePlugin:
         data_dir: Path,
         wandering: dict[str, Any] | None = dungeon_turn.DEFAULT_WANDERING,
     ):
-        """`data_dir` holds `tables/ose/`. `wandering` is the starting wandering config, or None for no checks."""
+        """`data_dir` holds `tables/ose/`. `wandering` gives the defaults of the wandering map facts, or None for no checks."""
         self._data_dir = Path(data_dir)
         self._wandering = wandering
 
@@ -41,7 +42,9 @@ class OsePlugin:
         registry.add_rules(RULES)
         registry.add_judgment_category("rules", "Rules the OSE book leaves open")
         registry.add_member_fields(self, MEMBER_FIELDS)
-        registry.add_state_default("dungeon", dungeon_turn.initial_dungeon(self._wandering))
+        registry.add_state_default("dungeon", dungeon_turn.initial_dungeon)
+        for key, (default, description) in dungeon_turn.map_facts(self._wandering).items():
+            registry.add_map_fact(self, key, default, description)
         registry.add_state_default("kept_roll", lambda _state: None)
         registry.add_procedure(
             "create_character", create_character, label="Create a character", inputs=CREATE_CHARACTER_INPUTS,

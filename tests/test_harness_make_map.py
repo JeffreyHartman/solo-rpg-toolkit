@@ -307,6 +307,53 @@ def test_an_area_with_no_connection_becomes_known_when_a_touching_area_becomes_e
     assert split() == "known"
 
 
+def test_make_map_stores_links_with_and_without_a_target(engine):
+    links = [
+        {"id": "up", "area": "mouth", "label": "root ladder", "target": {"map": "level-1", "area": "gate"}},
+        {"id": "down", "area": "shrine", "label": "stairs down"},
+    ]
+
+    engine.act(grotto(links=links))
+
+    assert engine.state()["maps"]["grotto"]["links"] == [{**links[0]}, {**links[1], "target": None}]
+
+
+def test_make_map_refuses_a_link_that_names_a_missing_area_or_target(engine):
+    links = [
+        {"id": "a", "area": "nowhere", "label": "hole"},
+        {"id": "b", "area": "mouth", "label": "hole", "target": {"map": "cellar", "area": "x"}},
+        {"id": "c", "area": "mouth", "label": "hole", "target": {"map": "level-1", "area": "attic"}},
+        {"id": "c", "area": "mouth", "label": "hole"},
+        {"id": "e", "area": "mouth"},
+    ]
+
+    message = refusal(engine, grotto(links=links))
+
+    assert "'nowhere'" in message
+    assert "'cellar'" in message
+    assert "'attic'" in message
+    assert "link id 'c' is used twice" in message
+    assert "link 'e' needs a label" in message
+    assert "grotto" not in engine.state()["maps"]
+
+
+def test_a_link_makes_its_area_and_its_target_area_places_the_party_can_stand(engine):
+    engine.act(grotto(links=[{"id": "rope", "area": "split", "label": "rope down"}]))
+
+    engine.act(place(area="split"))
+
+    assert engine.state()["active_map"] == "grotto"
+
+
+def test_a_link_target_counts_as_a_connection_for_the_scenery_rule(engine):
+    engine.act(grotto(links=[{"id": "rope", "area": "pool", "label": "rope down", "target": {"map": "grotto", "area": "split"}}]))
+    engine.act(place(area="shrine"))
+
+    engine.act({"type": "move", "to": "pool"})
+
+    assert engine.state()["maps"]["grotto"]["areas"]["split"]["fog"] == "hidden"
+
+
 def test_make_map_keeps_the_door_of_a_connection(engine):
     connections = [{**GROTTO["connections"][0], "door": {"state": "locked"}}, GROTTO["connections"][1]]
 

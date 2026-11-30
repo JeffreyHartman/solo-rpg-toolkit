@@ -12,7 +12,7 @@ from ...moves import moved_event
 from ...registry import Action, CommandContext, Event, Registry, wake
 from . import checks, encounters, outcomes, simple_ai, treasure
 from .rule_index import RULES, table_rule
-from .tabledata import CONTEXTS
+from .tabledata import CONTEXT_FACT, CONTEXTS
 
 __all__ = ["FlextalePlugin", "open_exits"]
 
@@ -51,6 +51,9 @@ class FlextalePlugin:
         simple_ai.register(registry, self._data_dir)
         registry.add_state_default("encounter", encounters.initial_encounter)
         registry.add_setting("difficulty", "context", "Difficulty context", CONTEXTS, "A")
+        registry.add_map_fact(
+            self, CONTEXT_FACT, None, f"The FlexTale difficulty context of the map ({', '.join(CONTEXTS)}), or null for the campaign setting."
+        )
         registry.add_trigger("area_revealed", encounters.reveal_trigger(self._data_dir, self._ruleset))
         registry.add_trigger("turn", encounters.rest_trigger(self._data_dir, self._ruleset))
         registry.add_trigger("moved", encounters.backtrack_trigger(self._data_dir, self._ruleset))

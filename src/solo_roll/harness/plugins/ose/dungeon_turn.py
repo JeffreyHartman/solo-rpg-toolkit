@@ -1,7 +1,8 @@
 """OSE dungeon turn for the harness: Search, Listen, Rest, the torch, and the wandering check.
 
-The clock and the light come from `solo_roll.dungeon`. The wandering check is a
-trigger on the `turn` event, so any procedure that takes time gets it.
+The clock and the light come from `solo_roll.dungeon` and are campaign state in `state["dungeon"]`. The
+wandering check is a trigger on the `turn` event, so any procedure that takes time gets it. The dungeon
+level and the wandering settings are map facts of the active map (`map_facts`).
 """
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ __all__ = [
     "OUTCOMES",
     "RULES",
     "ROLLS",
+    "map_facts",
     "dungeon_actions",
     "initial_dungeon",
     "light_trigger",
@@ -49,19 +51,33 @@ FOUND_REASONS = {"search": "the search finds something", "listen": "the party he
 """The wake reason when a search or listen roll succeeds. OSE gives both a 1-in-6 chance, so only a 1 succeeds."""
 
 
-def initial_dungeon(wandering: dict[str, Any] | None) -> Any:
-    def build(state: dict[str, Any]) -> dict[str, Any]:
-        bearer = state["party"]["members"][0]["name"] if state["party"]["members"] else None
-        return {
-            "turn": 0,
-            "level": 1,
-            "room": None,
-            "light": [{"kind": "torch", "bearer": bearer, "turns_left": TORCH_TURNS}],
-            "turns_since_rest": 0,
-            "wandering": wandering,
-        }
+WANDERING_FACTS = {"table": "wandering_table", "interval": "wandering_interval", "die": "wandering_die", "chance": "wandering_chance"}
+"""The map fact of each key of a wandering config."""
 
-    return build
+
+def map_facts(wandering: dict[str, Any] | None) -> dict[str, tuple[Any, str]]:
+    """The map facts that OSE reads, `key -> (default, description)`, with defaults from the wandering config.
+
+    With `wandering` None the default `wandering_table` is None, which means no wandering checks.
+    """
+    config = {**DEFAULT_WANDERING, **(wandering or {}), **({} if wandering else {"table": None})}
+    return {
+        "dungeon_level": (1, "The dungeon level of the map."),
+        "wandering_table": (config["table"], "The wandering monster table, or null for no wandering checks."),
+        "wandering_interval": (config["interval"], "Turns between two wandering checks."),
+        "wandering_die": (config["die"], "The die of the wandering check."),
+        "wandering_chance": (config["chance"], "A wandering monster comes on this roll or lower."),
+    }
+
+
+def initial_dungeon(state: dict[str, Any]) -> dict[str, Any]:
+    bearer = state["party"]["members"][0]["name"] if state["party"]["members"] else None
+    return {
+        "turn": 0,
+        "room": None,
+        "light": [{"kind": "torch", "bearer": bearer, "turns_left": TORCH_TURNS}],
+        "turns_since_rest": 0,
+    }
 
 
 def dungeon_actions(state: dict[str, Any]) -> list[Action]:
@@ -93,26 +109,31 @@ def move_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> li
 
 def wandering_trigger(data_dir: Path):
     def run(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
+        config = {key: ctx.fact(state, fact) for key, fact in WANDERING_FACTS.items()}
+        clock = {"turn": state["dungeon"]["turn"], "wandering": config if config["table"] else None}
         try:
-            report = check_wandering(state["dungeon"], data_dir, ctx.dice)
+            report = check_wandering(clock, data_dir, ctx.dice)
         except (DungeonError, TableError) as exc:
             raise PluginError(f"wandering check failed: {exc}") from exc
         if not report["checked"]:
             return []
         roll = report["check"]["roll"]
-        config = state["dungeon"]["wandering"]
-        interval = config.get("interval", 2)
+        interval = config["interval"]
+        level = ctx.fact(state, "dungeon_level")
         result = "Wandering monster" if report["encounter"] else "No encounter"
-        chance = config.get("chance", 1)
+        chance = config["chance"]
         events: list[Event] = [
             {
                 "type": "mechanics",
                 "procedure": "wandering_check",
                 "outcome": "encounter" if report["encounter"] else "none",
-                "dice": f"d{config.get('die', 6)}",
+                "dice": f"d{config['die']}",
                 "rolls": [roll],
                 "total": roll,
-                "target": {"value": chance, "compare": "<=", "source": f"{report['check']['needs']}, every {interval} turns"},
+                "target": {
+                    "value": chance, "compare": "<=",
+                    "source": f"{report['check']['needs']}, every {interval} turns, dungeon level {level}",
+                },
                 "ranges": [{"outcome": "encounter", "max": chance}, {"outcome": "none", "min": chance + 1}],
                 "detail": f"d{config.get('die', 6)} {roll}, {report['check']['needs']}, every {interval} turns",
                 "text": f"Wandering monster check: rolled {roll}, needs {report['check']['needs']}. {result}.",

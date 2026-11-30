@@ -52,6 +52,21 @@ test('session start', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/session.png` })
 })
 
+test('link', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      const keep = state.maps['level-1']
+      for (const id of ['hall', 'crypt']) keep.areas[id].fog = 'explored'
+      Object.assign(keep.tokens.find((t: { kind: string }) => t.kind === 'party'), { area: 'crypt', x: null, y: null })
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByText('stairs down').first().waitFor()
+  await page.screenshot({ path: `${shots}/link.png` })
+})
+
 // The demo harness runs no Referee, so the page gets the failed write-up from the test.
 test('failed write-up', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })

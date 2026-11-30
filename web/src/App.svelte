@@ -15,7 +15,7 @@
   import RollMenu from './lib/RollMenu.svelte'
   import SettingsMenu from './lib/SettingsMenu.svelte'
   import TopBar from './lib/TopBar.svelte'
-  import { partyArea } from './lib/maps'
+  import { activeMap, partyArea } from './lib/maps'
   import { SIDES, TAB_COLUMN, closePanel, conceal, drag, layout, loadLayout, reveal, type Side } from './lib/layout.svelte'
   import { PANELS, isAvailable, panelById } from './lib/panels'
   import { adoptPreferences, watchPreferences } from './lib/preferences.svelte'
@@ -78,6 +78,7 @@
     <div class="top">
       <div class="column">
         <div class="bar status">
+          <span class="mapname">{activeMap(game.state)?.name}</span>
           <span>{here?.name}</span>
           <span class="dim">session {game.state.session}</span>
           {#if game.state.dungeon}<span class="dim">turn {game.state.dungeon.turn} · light: {light}</span>{/if}
@@ -138,6 +139,7 @@
   .column { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; min-width: 0; }
   .column > * { pointer-events: auto; }
   .status { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .mapname { font-weight: bold; }
   .offline { color: var(--mixed); }
   .settings { position: absolute; top: 60px; right: 0; width: min(340px, 100%); z-index: 2; }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; max-width: min(480px, 100%); }

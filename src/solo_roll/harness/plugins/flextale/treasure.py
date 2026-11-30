@@ -55,7 +55,7 @@ def _treasure(data_dir: Path, ruleset: str):
             gain = command["judgment"]["data"]["gain"]
             _settle(gain, command["judgment"]["answer"])
         else:
-            gain = _draw(data_dir, context_letter(ctx.settings), ruleset, ctx.dice, events, notes, 0)
+            gain = _draw(data_dir, context_letter(state, ctx), ruleset, ctx.dice, events, notes, 0)
             for outcome in (state.get("encounter", {}).get("current") or {}).get("outcomes", []):
                 if outcome["kind"] == "treasure" and outcome["status"] == "pending":
                     outcome["status"] = "resolved"
