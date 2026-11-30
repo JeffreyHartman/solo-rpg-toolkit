@@ -1,4 +1,5 @@
 """Tests for `playerview.player_state` on the maps: what of the maps the browser may see (ADR 0006)."""
+import pytest
 from harness_fixtures import make_campaign, open_engine
 
 from solo_roll.harness import mapstate
@@ -176,3 +177,34 @@ def test_the_player_view_keeps_a_connection_with_no_door_with_no_door(tmp_path):
     seen = player_state(_engine(tmp_path).state())
 
     assert "door" not in seen["maps"]["level-1"]["connections"][0]
+
+
+def test_the_player_view_drops_a_connection_whose_secret_door_is_hidden(tmp_path):
+    seen = player_state(_engine(tmp_path, _door_on_gate_hall({"state": "closed", "secret": "hidden"})).state())
+
+    assert [c["id"] for c in seen["maps"]["level-1"]["connections"]] == []
+
+
+def test_the_player_view_shows_a_found_secret_door_as_a_normal_door(tmp_path):
+    seen = player_state(_engine(tmp_path, _door_on_gate_hall({"state": "closed", "secret": "found"})).state())
+
+    assert seen["maps"]["level-1"]["connections"][0]["door"] == {"state": "closed"}
+
+
+@pytest.mark.parametrize("trap_state", ["hidden", "spent"])
+def test_the_player_view_shows_no_trap_that_is_hidden_or_spent(tmp_path, trap_state):
+    door = {"state": "closed", "trap": {"state": trap_state, "text": "A needle in the latch."}}
+
+    seen = player_state(_engine(tmp_path, _door_on_gate_hall(door)).state())
+
+    assert seen["maps"]["level-1"]["connections"][0]["door"] == {"state": "closed"}
+
+
+def test_the_player_view_shows_a_found_trap_with_its_text(tmp_path):
+    door = {"state": "closed", "trap": {"state": "found", "text": "A needle in the latch.", "resets": True}}
+
+    seen = player_state(_engine(tmp_path, _door_on_gate_hall(door)).state())
+
+    assert seen["maps"]["level-1"]["connections"][0]["door"] == {
+        "state": "closed", "trap": {"state": "found", "text": "A needle in the latch."},
+    }

@@ -263,13 +263,17 @@ test('party sheet', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/party-sheet.png` })
 })
 
-// The party in the long hall: an open north door, a closed east door, and the iron door that the party found locked.
+// The party in the long hall: an open north door, a closed east door with a found trap, the iron door that the
+// party found locked, and the found secret door of the gatehouse.
 const withDoors = (state: Record<string, any>) => {
   withBrannoc(state)
   const active = state.maps[state.active_map]
+  const door = (id: string) => active.connections.find((c: any) => c.id === id).door
   active.areas.hall.fog = 'explored'
   active.areas.well.fog = 'known'
-  active.connections.find((c: any) => c.id === 'hall-cells').door.lock_known = true
+  door('hall-cells').lock_known = true
+  door('hall-well').trap.state = 'found'
+  door('gate-vault').secret = 'found'
   Object.assign(active.tokens.find((t: any) => t.kind === 'party'), { area: 'hall', x: null, y: null })
 }
 
@@ -290,6 +294,19 @@ test('doors', async ({ page, launch }) => {
   await page.getByRole('checkbox', { name: 'Door icons' }).check()
   await page.mouse.move(700, 650)
   await page.screenshot({ path: `${shots}/doors-icons.png` })
+  // Zoom out and pan the trap mark to the right of the space between the docks, so the found secret door of
+  // the gatehouse shows too.
+  await page.mouse.move(560, 430)
+  await page.mouse.wheel(0, 450)
+  const trap = map.locator('[data-trap="hall-well"]')
+  const mark = (await trap.boundingBox())!
+  await page.mouse.move(660, 560)
+  await page.mouse.down()
+  await page.mouse.move(660 + 850 - mark.x, 560 + 420 - mark.y, { steps: 5 })
+  await page.mouse.up()
+  await trap.hover()
+  await page.getByRole('tooltip').waitFor()
+  await page.screenshot({ path: `${shots}/doors-trap.png` })
 })
 
 test('roll form', async ({ page, launch }) => {

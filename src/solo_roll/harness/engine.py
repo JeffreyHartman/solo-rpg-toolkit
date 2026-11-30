@@ -30,7 +30,9 @@ from .errors import (
 from .digest import digest
 from .history import read_history, record_history
 from .mapmake import PLACE_OUTCOMES, make_map, place_party
-from .mapstate import active_map, active_map_id, area, area_links, exits, has_map, party_area, set_party_point
+from .mapstate import (
+    active_map, active_map_id, area, has_map, known_exits, known_links, party_area, set_party_point,
+)
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .doors import DoorRules
 from .moves import move_actions, route_card, step, take_link
@@ -269,11 +271,11 @@ class Engine:
             raise NoConnectionError("the party is on no map")
         here = party_area(working)
         if "link" in command:
-            carrier = next((k for k in area_links(working, here) if k["id"] == command.get("link")), None)
+            carrier = next((k for k in known_links(working, here) if k["id"] == command.get("link")), None)
             if carrier is None:
                 raise NoConnectionError(f"no link '{command.get('link')}' out of '{here}'")
         else:
-            carrier = next((c for c, _ in exits(working, here) if c["id"] == command.get("connection")), None)
+            carrier = next((c for c, _ in known_exits(working, here) if c["id"] == command.get("connection")), None)
             if carrier is None:
                 raise NoConnectionError(f"no connection '{command.get('connection')}' out of '{here}'")
         return self._doors.act(working, carrier, command.get("action"), active_map_id(working))

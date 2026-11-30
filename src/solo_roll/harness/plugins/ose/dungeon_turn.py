@@ -13,6 +13,7 @@ from ....tables import TableError, roll_table
 from ... import party
 from ...light import LIGHT, LIGHT_LIT, new_source
 from ...errors import IllegalActionError, PluginError
+from ...mapstate import search_doors
 from ...registry import Action, CommandContext, Event, wake
 
 __all__ = [
@@ -200,7 +201,9 @@ def _roll_then_turn(
     }
     if "rule" in rolled:
         card["rule"] = rolled["rule"]
-    found = [wake(FOUND_REASONS[name])] if rolled["roll"] == 1 else []
+    found = [wake(FOUND_REASONS[name])] if hit else []
+    if hit and name == "search":
+        found = [*search_doors(state), *found]
     return [card, *found, *_take_turn(state, rest=False)]
 
 

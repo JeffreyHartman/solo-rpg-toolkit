@@ -1,9 +1,9 @@
-<!-- One door in map units at `at`, as a map door symbol turned across the passage, or as an upright icon. `angle` is the passage direction in degrees; `g` is one grid space. -->
+<!-- One door in map units at `at`, as a map door symbol turned across the passage, or as an upright icon. `angle` is the passage direction in degrees; `g` is one grid space. A found trap adds a warning mark beside the door, and `ontrap` gets its text while the pointer is on the mark. -->
 <script lang="ts">
   import type { DoorState } from './protocol'
 
   let {
-    id, state, at, angle, g, icon, reach, onclick,
+    id, state, at, angle, g, icon, reach, trap, onclick, ontrap,
   }: {
     id: string
     state: DoorState
@@ -12,7 +12,9 @@
     g: number
     icon: boolean
     reach: boolean
+    trap?: string
     onclick: () => void
+    ontrap: (text: string | null, e: PointerEvent) => void
   } = $props()
 
   const NAMES: Record<DoorState, string> = { open: 'Open door', closed: 'Closed door', locked: 'Locked door' }
@@ -56,6 +58,21 @@
       {/if}
     </g>
   {/if}
+  {#if trap}
+    <g
+      class="trap"
+      data-trap={id}
+      transform="translate({g * 0.55} {-g * 0.55})"
+      role="img"
+      aria-label="Trap: {trap}"
+      onpointerenter={(e) => ontrap(trap, e)}
+      onpointermove={(e) => ontrap(trap, e)}
+      onpointerleave={(e) => ontrap(null, e)}
+    >
+      <path class="warn" d="M0 {-g * 0.3}L{g * 0.28} {g * 0.2}H{-g * 0.28}Z" />
+      <text class="warn-ink" y={g * 0.12} font-size={g * 0.3}>!</text>
+    </g>
+  {/if}
 </g>
 
 <style>
@@ -69,6 +86,9 @@
   [data-door-look='icon'] .ink { fill: var(--map-ink); }
   .stroke { fill: none; stroke: var(--map-ink); stroke-width: calc(var(--map-line-w) * var(--u) * 0.6px); }
   .reach { cursor: pointer; }
+  .warn { fill: var(--bad); stroke: var(--map-ink-bg); stroke-width: calc(var(--map-line-w) * var(--u) * 0.5px); stroke-linejoin: round; }
+  .warn-ink { fill: var(--map-ink-bg); font-weight: 700; text-anchor: middle; pointer-events: none; }
+  .trap { cursor: help; }
   .reach:hover .leaf, .reach:hover .badge, .reach:focus-visible .leaf, .reach:focus-visible .badge {
     stroke: var(--accent); filter: drop-shadow(0 0 3px var(--map-glow));
   }

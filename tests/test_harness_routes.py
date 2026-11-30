@@ -473,3 +473,14 @@ def test_a_drop_on_another_area_during_combat_is_refused(tmp_path):
 
     with pytest.raises(CombatMoveError):
         engine.act({"type": "drop", "at": centre(80)})
+
+
+def test_a_route_stops_where_a_hidden_trap_on_an_open_door_springs(tmp_path):
+    trap = {"state": "hidden", "text": "A needle in the latch."}
+    engine = bare_engine(tmp_path, map_data=with_doors(**{"hall-well": {"state": "open", "trap": trap}}))
+
+    events = engine.act({"type": "drop", "at": centre(120)})
+
+    assert party_area(engine.state()) == "well"
+    assert events[0]["stopped"]["reason"] == "a trap springs on the oak door"
+    assert "trap_sprung" in [e["type"] for e in events]

@@ -164,7 +164,7 @@ MAKE_MAP_SCHEMA: dict[str, Any] = {
         },
         "connections": {
             "type": "array",
-            "description": "Ways between two areas of this map: {id, a, b, label?, door?}. A door is {state}: open, closed or locked; no door is an open gap.",
+            "description": "Ways between two areas of this map: {id, a, b, label?, door?}. A door is {state, secret?, trap?}: state is open, closed or locked; secret is hidden or found, and the player does not see a hidden one; trap is {state: hidden, found or spent, text, resets?}. No door is an open gap.",
             "items": {"type": "object"},
         },
         "links": {

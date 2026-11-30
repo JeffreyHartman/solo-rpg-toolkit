@@ -5,8 +5,8 @@ from typing import Any
 from .doors import DoorRules, shown_state
 from .errors import CombatMoveError, MoveBlockedError, NoConnectionError
 from .mapstate import (
-    active_map_id, area, area_links, exits, explore_area, fog, has_map, maps, move_party, party_area, place_party,
-    tokens_in,
+    active_map_id, area, explore_area, fog, has_map, known_exits, known_links, maps, move_party, party_area,
+    place_party, tokens_in,
 )
 from .registry import Action, Event, MoveBlock, wake
 
@@ -32,7 +32,7 @@ def step(
     if not has_map(state):
         raise NoConnectionError("the party is on no map")
     here = party_area(state)
-    connection = next((c for c, far in exits(state, here) if far == to), None)
+    connection = next((c for c, far in known_exits(state, here) if far == to), None)
     if connection is None:
         raise NoConnectionError(f"no connection from '{here}' to '{to}'")
     moved = moved_event(state, here, to, connection["id"])
@@ -79,7 +79,7 @@ def take_link(
     if not has_map(state):
         raise NoConnectionError("the party is on no map")
     here = party_area(state)
-    link = next((k for k in area_links(state, here) if k["id"] == link_id), None)
+    link = next((k for k in known_links(state, here) if k["id"] == link_id), None)
     if link is None:
         raise NoConnectionError(f"no link '{link_id}' in '{here}'")
     target = link.get("target")
@@ -160,7 +160,7 @@ def move_actions(state: dict[str, Any], doors: DoorRules = NO_DOOR_RULES) -> lis
         return []
     actions = []
     here = party_area(state)
-    for connection, far in exits(state, here):
+    for connection, far in known_exits(state, here):
         shown = shown_state(connection.get("door"))
         on_door = {"door": connection["id"]} if shown else {}
         if shown != "locked":
@@ -172,7 +172,7 @@ def move_actions(state: dict[str, Any], doors: DoorRules = NO_DOOR_RULES) -> lis
                 label = f"Go to {area(state, far)['name']}"
             actions.append({"id": f"move:{far}", "label": label, **on_door, "command": {"type": "move", "to": far}})
         actions.extend(doors.actions(connection, {"type": "door", "connection": connection["id"]}))
-    for link in area_links(state, here):
+    for link in known_links(state, here):
         shown = shown_state(link.get("door"))
         if shown != "locked":
             verb = "Open" if shown == "closed" else "Take"
