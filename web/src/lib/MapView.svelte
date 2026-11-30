@@ -6,7 +6,7 @@
 
   let { snapshot }: { snapshot: EngineState } = $props()
 
-  // Screen pixels per grid space, as before map units.
+  // Screen pixels per grid space.
   const CELL = 32
   const DRAG_THRESHOLD = 4
 
