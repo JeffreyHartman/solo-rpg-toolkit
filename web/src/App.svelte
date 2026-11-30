@@ -17,6 +17,7 @@
   import SettingsMenu from './lib/SettingsMenu.svelte'
   import TopBar from './lib/TopBar.svelte'
   import { activeMap, partyArea } from './lib/maps'
+  import { backToParty, viewedMapId } from './lib/mapView.svelte'
   import { SIDES, TAB_COLUMN, closePanel, conceal, drag, layout, loadLayout, reveal, type Side } from './lib/layout.svelte'
   import { PANELS, isAvailable, panelById } from './lib/panels'
   import { adoptPreferences, watchPreferences } from './lib/preferences.svelte'
@@ -37,6 +38,7 @@
 
   let rolling = $derived(game.procedures.find((p) => p.name === roll.procedure))
   let sheetMember = $derived(game.state?.party.members.find((m) => m.name === sheet.member))
+  let viewed = $derived(game.state ? viewedMapId(game.state) : null)
   let here = $derived(game.state ? partyArea(game.state) : null)
   let floating = $derived(layout.floating.filter((f) => isAvailable(f.id)))
 
@@ -82,6 +84,12 @@
           {#if !game.connected}<span class="offline">Disconnected, retrying…</span>{/if}
         </div>
         <div class="bar"><MapOptions snapshot={game.state} /></div>
+        {#if viewed}
+          <div class="bar viewing">
+            <span>Viewing <b>{game.state.maps[viewed].name}</b>, not where the party is.</span>
+            <button onclick={backToParty}>Back to the party</button>
+          </div>
+        {/if}
       </div>
       <div class="bar"><TopBar ondrawer={toggleContext} onsettings={() => (settingsOpen = !settingsOpen)} /></div>
     </div>
@@ -138,6 +146,7 @@
   .column > * { pointer-events: auto; }
   .status { position: relative; display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .mapname { font-weight: bold; }
+  .viewing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-color: var(--accent); }
   .offline { color: var(--mixed); }
   .settings { position: absolute; top: 60px; right: 0; width: min(340px, 100%); z-index: 2; }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; max-width: min(480px, 100%); }
