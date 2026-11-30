@@ -30,7 +30,7 @@ class OsePlugin:
         data_dir: Path,
         wandering: dict[str, Any] | None = dungeon_turn.DEFAULT_WANDERING,
     ):
-        """`data_dir` holds `tables/ose/`. `wandering` is the starting wandering config, or None for no checks."""
+        """`data_dir` holds `tables/ose/`. `wandering` gives the defaults of the wandering map facts, or None for no checks."""
         self._data_dir = Path(data_dir)
         self._wandering = wandering
 
@@ -38,7 +38,9 @@ class OsePlugin:
         registry.add_referee_guide(REFEREE_GUIDE)
         registry.add_judgment_category("rules", "Rules the OSE book leaves open")
         registry.add_member_fields(self, MEMBER_FIELDS)
-        registry.add_state_default("dungeon", dungeon_turn.initial_dungeon(self._wandering))
+        registry.add_state_default("dungeon", dungeon_turn.initial_dungeon)
+        for key, (default, description) in dungeon_turn.map_facts(self._wandering).items():
+            registry.add_map_fact(self, key, default, description)
         registry.add_state_default("kept_roll", lambda _state: None)
         registry.add_procedure(
             "create_character", create_character, label="Create a character", inputs=CREATE_CHARACTER_INPUTS

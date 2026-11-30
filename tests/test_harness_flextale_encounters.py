@@ -63,6 +63,16 @@ def test_the_difficulty_context_picks_the_table_letter(tmp_path):
     assert encounter(engine)["table"] == "quickstart/hallway-encounter-c"
 
 
+def test_the_difficulty_context_fact_of_the_active_map_wins_over_the_setting(tmp_path):
+    tables = {n.replace("-a", "-c") if "hallway" in n else n: r for n, r in DEFAULT_TABLES.items()}
+    engine = make_engine(tmp_path, [1, 1], tables=tables, facts={"difficulty_context": "C"})
+    engine.change_setting("difficulty", "context", "B")
+
+    explore(engine)
+
+    assert encounter(engine)["table"] == "quickstart/hallway-encounter-c"
+
+
 def test_a_bad_difficulty_context_is_refused(tmp_path):
     from solo_roll.harness.errors import SettingError
     engine = make_engine(tmp_path, [])

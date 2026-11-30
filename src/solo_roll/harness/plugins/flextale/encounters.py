@@ -100,7 +100,7 @@ def roll_encounter(
     state: dict[str, Any], area_id: str, data_dir: Path, ruleset: str, ctx, source: str
 ) -> list[Event]:
     """Roll the encounter table of the area's kind, store the outcomes, and return the events."""
-    letter = context_letter(ctx.settings)
+    letter = context_letter(state, ctx)
     here = area(state, area_id)
     table = area_table(here.get("kind", "hall")).format(c=letter)
     events: list[Event] = []

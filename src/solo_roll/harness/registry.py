@@ -1,4 +1,5 @@
 """The plugin registry: what each plugin of a campaign adds to the engine."""
+import copy
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -17,6 +18,7 @@ __all__ = [
     "WAKE",
     "Action",
     "ActionProvider",
+    "MapFact",
     "CommandContext",
     "CommandHandler",
     "Event",
@@ -62,10 +64,34 @@ def has_wake(events: list[Event]) -> bool:
 
 
 @dataclass(frozen=True)
+class MapFact:
+    """A map fact that a plugin reads, with the value it has on a map that does not set it."""
+
+    key: str
+    default: Any
+    plugin: str
+    description: str = ""
+
+
+@dataclass(frozen=True)
 class CommandContext:
     dice: DiceSource
     settings: Any = None
     """The campaign settings store (`CampaignSettings`), for plugin code that reads a setting it registered."""
+    map_facts: Mapping[str, MapFact] = field(default_factory=dict)
+    """The declared map facts by key."""
+
+    def fact(self, state: dict[str, Any], key: str) -> Any:
+        """The value of map fact `key` on the active map, or its declared default when the map does not set it.
+
+        A map with a fact set to None keeps None. Raises `PluginError` for a key that no plugin declared.
+        """
+        declared = self.map_facts.get(key)
+        if declared is None:
+            raise PluginError(f"no plugin declares the map fact '{key}'")
+        active = state.get("active_map")
+        facts = state["maps"][active].get("facts", {}) if active is not None else {}
+        return copy.deepcopy(facts[key] if key in facts else declared.default)
 
 
 CommandHandler = Callable[[dict[str, Any], dict[str, Any], CommandContext], list[Event]]
@@ -163,6 +189,7 @@ class Registry:
     party_fields: list[FieldSpec] = field(default_factory=list)
     campaign_fields: list[FieldSpec] = field(default_factory=list)
     creation_procedure: str | None = None
+    map_facts: dict[str, MapFact] = field(default_factory=dict)
 
     def add_command(
         self, command_type: str, handler: CommandHandler, *, starters: tuple[str, ...] = ACTORS
@@ -258,6 +285,20 @@ class Registry:
     def add_campaign_fields(self, plugin: Plugin, specs: Mapping[str, Mapping[str, Any]]) -> None:
         """Describe fields that `plugin` keeps under `state[plugin.name]`. Any plugin can call it."""
         self.campaign_fields.extend(parse_fields(specs, plugin=plugin.name))
+
+    def add_map_fact(self, plugin: Plugin, key: str, default: Any, description: str = "") -> None:
+        """Declare map fact `key`, which `plugin` reads with `CommandContext.fact`, and its value on a map that does not set it.
+
+        Two plugins can declare one key only with the same default.
+        """
+        known = self.map_facts.get(key)
+        if known is not None and known.default != default:
+            raise PluginError(
+                f"map fact '{key}' is declared by '{known.plugin}' with default {known.default!r}, "
+                f"and by '{plugin.name}' with default {default!r}"
+            )
+        if known is None:
+            self.map_facts[key] = MapFact(key, copy.deepcopy(default), plugin.name, description)
 
     def add_trigger(self, event_type: str, trigger: Trigger) -> None:
         self.triggers.setdefault(event_type, []).append(trigger)

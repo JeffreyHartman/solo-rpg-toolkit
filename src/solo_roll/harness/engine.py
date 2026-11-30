@@ -16,7 +16,7 @@ from .digest import digest
 from .history import read_history, record_history
 from .mapmake import make_map, place_party
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
-from .moves import move_actions, step
+from .moves import move_actions, step, take_link
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
     AUTO,
@@ -74,7 +74,7 @@ class Engine:
         self._state = state
         self._registry = registry
         self._settings = CampaignSettings(paths.campaign_settings)
-        self._context = CommandContext(dice=dice, settings=self._settings)
+        self._context = CommandContext(dice=dice, settings=self._settings, map_facts=dict(registry.map_facts))
         self.referee_turn_running = False
         """The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands."""
 
@@ -115,6 +115,8 @@ class Engine:
             return self._raise_judgment(working, command, None, REFEREE)
         if kind == "answer_judgment":
             return self._answer_judgment(working, command)
+        if kind == "move" and "link" in command:
+            return take_link(working, command.get("link"), self._registry.move_blocks)
         if kind == "move":
             return step(working, command.get("to"), self._registry.move_blocks)
         if kind == "make_map":
