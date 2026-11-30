@@ -12,6 +12,19 @@
     return span > 0 ? Math.max(0, Math.min(1, (track.value - low) / span)) : 0
   })
   let group = $derived(spec.type === 'group' ? (value as Record<string, unknown>) : null)
+  let rows = $derived(spec.type === 'list' && Array.isArray(value) ? (value as Record<string, unknown>[]) : null)
+
+  function cell(sub: FieldSpec, v: unknown): string {
+    if (sub.type === 'track' && v && typeof v === 'object') return `${(v as Track).value}/${(v as Track).max}`
+    if (sub.type === 'boolean') return v ? 'yes' : 'no'
+    return String(v ?? '')
+  }
+
+  function rowText(row: Record<string, unknown>): string {
+    const cells = (spec.fields ?? []).filter((f) => f.key !== spec.row_key && f.key in row)
+    const key = String(row[spec.row_key ?? ''] ?? '')
+    return cells.length ? `${key} (${cells.map((f) => `${f.label} ${cell(f, row[f.key])}`).join(', ')})` : key
+  }
 </script>
 
 {#if value === undefined || value === null}
@@ -34,6 +47,8 @@
       <span class="part"><span class="dim">{part.label}</span> <b>{group[part.key] ?? ''}</b></span>
     {/each}
   </span>
+{:else if rows}
+  <span class="text">{rows.map(rowText).join('; ') || 'none'}</span>
 {:else if spec.type === 'boolean'}
   <span>{value ? 'Yes' : 'No'}</span>
 {:else if spec.type === 'text'}
