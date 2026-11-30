@@ -128,3 +128,14 @@ def test_plugin_data_is_kept_per_plugin_on_the_active_map():
 def test_area_bounds_covers_every_rectangle_and_polygon_of_the_shape():
     assert mapstate.area_bounds({"shape": [{"rect": [10, 10, 20, 5]}, {"poly": [[0, 12], [5, 40], [12, 30]]}]}) == (0, 10, 30, 30)
     assert mapstate.area_bounds({"name": "no shape"}) is None
+
+
+def test_a_map_keeps_its_vault_record_and_the_player_sees_it():
+    state: dict = {"party": {"members": []}}
+    mapstate.add_map(state, "keep", {**HAND_MADE_MAP, "record": "Locations/Old Keep"})
+    mapstate.place_party(state, "keep", "gate")
+    shown = copy.deepcopy(state)
+    mapstate.player_maps(shown)
+
+    assert shown["maps"]["keep"]["record"] == "Locations/Old Keep"
+

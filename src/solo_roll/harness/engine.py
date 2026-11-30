@@ -41,6 +41,7 @@ from .moves import move_actions, route_card, step, take_link
 from .routes import drop_area, drop_point, route, routes
 from .outcomes import check_cards
 from .rules import TOOLKIT_RULES, cite_cards
+from .records import record_page, record_paths, record_search
 from .rulebook import rule_page
 from .tokens import token
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
@@ -729,6 +730,18 @@ class Engine:
     def rule_page(self, key: str) -> dict[str, Any]:
         """The page of rule `key` that the markdown panel shows and `read_rule` returns (`rulebook.rule_page`)."""
         return rule_page(self._registry.rules, key, self._rules_dir)
+
+    def record_page(self, target: str) -> dict[str, Any]:
+        """The page of the record that the wiki link `target` names (`records.record_page`)."""
+        return record_page(self._paths.vault, self._paths.referee, target)
+
+    def record_search(self, query: str) -> dict[str, Any]:
+        """The records whose title holds `query` (`records.record_search`)."""
+        return record_search(self._paths.vault, self._paths.referee, query)
+
+    def record_paths(self) -> list[str]:
+        """The vault path of each record the markdown panel may show (`records.record_paths`)."""
+        return record_paths(self._paths.vault, self._paths.referee)
 
     def referee_guides(self) -> list[str]:
         return list(self._registry.referee_guides)

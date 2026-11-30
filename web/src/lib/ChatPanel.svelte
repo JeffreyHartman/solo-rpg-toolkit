@@ -2,7 +2,7 @@
   import { tick } from 'svelte'
   import MechanicsCard from './MechanicsCard.svelte'
   import RuleText from './RuleText.svelte'
-  import { ruleSegments, unknownKeys } from './ruleLinks'
+  import { linkSegments, unknownKeys } from './ruleLinks'
   import { control, game, say, type ChatEntry } from './socket.svelte'
 
   const NEAR_BOTTOM = 24
@@ -114,7 +114,7 @@
         {:else if block.entry.kind === 'player'}
           <div class="row turn player"><span class="speaker">You</span><div class="said">{block.entry.text}</div></div>
         {:else if block.entry.kind === 'narration' || block.entry.kind === 'status'}
-          {@const segments = ruleSegments(block.entry.text, game.rules)}
+          {@const segments = linkSegments(block.entry.text, game.rules, game.records)}
           {@const unknown = unknownKeys(segments)}
           <div class="row turn {block.entry.kind}"><span class="speaker">Referee</span><div class="said"><RuleText {segments} /></div></div>
           {#if unknown.length}
