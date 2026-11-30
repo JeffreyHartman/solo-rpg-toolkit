@@ -1,7 +1,7 @@
 """Two small hand-made maps joined by a staircase, for trying the harness before any generator exists.
 
 They show each part of the styled render: rectangles and a polygon, terrain tags, a ground, features
-(one of them of a kind that the render does not know), and links.
+(one of them of a kind that the render does not know), an open gap, one door of each state, and links.
 """
 
 __all__ = ["DEMO_MAP", "DEMO_MAPS", "DEMO_START", "DEMO_PARTY"]
@@ -33,9 +33,9 @@ DEMO_MAP = {
     },
     "connections": [
         {"id": "gate-hall", "a": "gate", "b": "hall", "label": "east arch"},
-        {"id": "hall-crypt", "a": "hall", "b": "crypt", "label": "north stair"},
-        {"id": "hall-well", "a": "hall", "b": "well", "label": "east door"},
-        {"id": "hall-cells", "a": "hall", "b": "cells", "label": "south passage"},
+        {"id": "hall-crypt", "a": "hall", "b": "crypt", "label": "north door", "door": {"state": "open"}},
+        {"id": "hall-well", "a": "hall", "b": "well", "label": "east door", "door": {"state": "closed"}},
+        {"id": "hall-cells", "a": "hall", "b": "cells", "label": "iron door", "door": {"state": "locked"}},
         {"id": "well-crypt", "a": "well", "b": "crypt", "label": "narrow crawl"},
     ],
     "links": [{"id": "crypt-down", "area": "crypt", "label": "stairs down", "at": [110, 28],

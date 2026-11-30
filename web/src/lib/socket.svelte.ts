@@ -166,6 +166,8 @@ function pushEvents(events: EngineEvent[]): void {
   for (const event of events) {
     // A free edit of the character sheet is logged with no card.
     if (event.type === 'field_edited') continue
+    // "Close the door" is logged with no card.
+    if (event.type === 'door_closed') continue
     if (event.type === 'mechanics') {
       game.chat.push({ kind: 'mechanics', card: event as unknown as MechanicsCard })
     } else if (event.type === 'session_started') {
@@ -287,4 +289,10 @@ export function linkActionFor(link: string): Action | undefined {
 export function moveActionTo(area: string): Action | undefined {
   if (game.refereeBusy) return undefined
   return game.actions.find((a) => a.command.type === 'move' && a.command.to === area)
+}
+
+// The actions of the door on connection `connection`: the step through it and the door actions, none during a Referee turn.
+export function doorActions(connection: string): Action[] {
+  if (game.refereeBusy) return []
+  return game.actions.filter((a) => a.door === connection)
 }

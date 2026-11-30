@@ -14,6 +14,7 @@ __all__ = [
     "NoConnectionError",
     "CombatMoveError",
     "MoveBlockedError",
+    "DoorLockedError",
     "FlextaleDataError",
     "SettingError",
     "PreferenceError",
@@ -70,6 +71,10 @@ class CombatMoveError(MoveError):
 
 class MoveBlockedError(MoveError):
     """A block that a plugin registered refuses the step."""
+
+
+class DoorLockedError(MoveError):
+    """The step crosses a door that the party knows is locked."""
 
 
 class FlextaleDataError(HarnessError):

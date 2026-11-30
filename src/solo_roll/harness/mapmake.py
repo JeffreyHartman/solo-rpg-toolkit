@@ -12,6 +12,7 @@ checks only the structure (ADR 0006) and lays out each area that has no shape.
 from typing import Any
 
 from . import mapstate
+from .doors import door_problems
 from .errors import IllegalActionError
 from .mapgeometry import LayoutError, box, lay_out
 from .registry import Event
@@ -70,11 +71,11 @@ def referee_map(command: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         **({"ground": command["ground"]} if command.get("ground") else {}),
         "areas": areas,
         "connections": [
-            {key: c[key] for key in ("id", "a", "b", "label") if key in c}
+            {key: c[key] for key in ("id", "a", "b", "label", "door") if key in c}
             for c in command.get("connections") or [] if isinstance(c, dict)
         ],
         "links": [
-            {**{key: k[key] for key in ("id", "area", "label", "at") if key in k}, "target": k.get("target")}
+            {**{key: k[key] for key in ("id", "area", "label", "at", "door") if key in k}, "target": k.get("target")}
             for k in command.get("links") or [] if isinstance(k, dict)
         ],
     }
@@ -84,8 +85,8 @@ def referee_map(command: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
 def check_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> list[str]:
     """Each structure problem of a save-format map, in words the Referee can act on. Empty when it is sound.
 
-    It checks unique ids, connections and links that name real areas, and shapes inside the map bounds.
-    A link target names an area of a stored map or of `map_data` itself.
+    It checks unique ids, connections and links that name real areas, door states, and shapes inside the
+    map bounds. A link target names an area of a stored map or of `map_data` itself.
     """
     problems = []
     if not map_id:
@@ -119,6 +120,8 @@ def check_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> l
         for end in ("a", "b"):
             if connection.get(end) not in areas:
                 problems.append(f"connection '{connection_id}' names area {connection.get(end)!r}, which the map does not have")
+        if "door" in connection:
+            problems += door_problems(f"connection '{connection_id}'", connection["door"])
         if connection.get("a") == connection.get("b") and connection.get("a") in areas:
             problems.append(f"connection '{connection_id}' joins area '{connection['a']}' to itself")
     return problems + _link_problems(state, map_id, map_data)
@@ -139,6 +142,8 @@ def _link_problems(state: dict[str, Any], map_id: str, map_data: dict[str, Any])
             problems.append(f"link '{link_id}' needs a label, for example \"stairs down\"")
         if "at" in link and not _number_pair(link["at"]):
             problems.append(f"link '{link_id}' has an `at` point {link['at']!r}; use [x, y] in map units")
+        if "door" in link:
+            problems += door_problems(f"link '{link_id}'", link["door"])
         if link.get("area") not in areas:
             problems.append(f"link '{link_id}' is in area {link.get('area')!r}, which the map does not have")
         target = link.get("target")

@@ -14,8 +14,8 @@ the map that the party is on. Positions are in map units. A map is:
       "size"?: [width, height], the map bounds in map units,
       "ground"?: terrain tag,
       "areas": {area id: area},
-      "connections": [{"id", "a", "b", "label"?}],
-      "links": [{"id", "area", "label", "target": {"map", "area"} | None, "at"?: [x, y]}],
+      "connections": [{"id", "a", "b", "label"?, "door"?}],
+      "links": [{"id", "area", "label", "target": {"map", "area"} | None, "at"?: [x, y], "door"?}],
       "tokens": [{"id", "kind": "party" | "monster" | "npc", "ref", "area", "x", "y", "label"?}],
     }
 
@@ -27,11 +27,12 @@ where `shape` is a list of `{"rect": [x, y, w, h]}` and `{"poly": [[x, y], ...]}
 `{"label", "at": [x, y], "kind"?}`. The visible area, the one with the party token, is not stored.
 
 A link is a one-way way out of its `area` to the area `target.area` of the map `target.map`. Its `id` is
-unique inside its map. A link with `target` None leads to no map yet.
+unique inside its map. A link with `target` None leads to no map yet. `doors.py` describes a `door`.
 """
 import copy
 from typing import Any
 
+from .doors import player_door
 from .mapgeometry import gap, in_shape, touches, toward
 
 __all__ = [
@@ -291,6 +292,8 @@ def plugin_data(state: dict[str, Any], plugin: str) -> dict[str, Any]:
 
 def _player_link(link: dict[str, Any], every: dict[str, dict[str, Any]]) -> dict[str, Any]:
     shown = {k: v for k, v in link.items() if k != "target"}
+    if "door" in link:
+        shown["door"] = player_door(link["door"])
     target = link.get("target")
     target_map = every.get(target["map"]) if target else None
     if target_map is None or target_map["fog"] == "hidden":
@@ -303,8 +306,8 @@ def player_maps(state: dict[str, Any]) -> None:
     """Remove from `state` what the player may not see of the maps (ADR 0006).
 
     It drops hidden maps, hidden areas, plugin-only data, and each monster and NPC token outside the
-    visible area. It keeps a connection when one of its
-    areas is explored, even when its other area is hidden. Each kept connection between two areas with
+    visible area. It keeps a connection when one of its areas is explored, even when its other area
+    is hidden, and shows its door as `doors.player_door`. Each kept connection between two areas with
     shapes gets a `gap` (see `mapgeometry.gap`); its end at a hidden area stops one grid space from the
     shown end, so the browser learns nothing of the hidden shape. It keeps a link in an area that is not
     hidden, with its target only when the target map is not hidden, and the target area only when it is
@@ -330,7 +333,9 @@ def player_maps(state: dict[str, Any]) -> None:
 
 
 def _with_gap(connection: dict[str, Any], a_map: dict[str, Any]) -> dict[str, Any]:
-    """`connection` with its `gap`, measured on the full map before its hidden areas are dropped."""
+    """`connection` with its `gap`, measured on the full map before its hidden areas are dropped, and its player door."""
+    if "door" in connection:
+        connection = {**connection, "door": player_door(connection["door"])}
     shape_a = a_map["areas"].get(connection["a"], {}).get("shape")
     shape_b = a_map["areas"].get(connection["b"], {}).get("shape")
     if not shape_a or not shape_b:

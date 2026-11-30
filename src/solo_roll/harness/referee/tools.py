@@ -164,14 +164,14 @@ MAKE_MAP_SCHEMA: dict[str, Any] = {
         },
         "connections": {
             "type": "array",
-            "description": "Ways between two areas of this map: {id, a, b, label?}.",
+            "description": "Ways between two areas of this map: {id, a, b, label?, door?}. A door is {state}: open, closed or locked; no door is an open gap.",
             "items": {"type": "object"},
         },
         "links": {
             "type": "array",
             "description": (
                 "One-way ways from an area of this map to an area of another map, such as a staircase: "
-                "{id, area, label, target?: {map, area}, at?: [x, y]}. Leave out the target for a map not made yet; "
+                "{id, area, label, target?: {map, area}, at?: [x, y], door?}. Leave out the target for a map not made yet; "
                 "taking that link wakes you. A return link is a second link on the other map."
             ),
             "items": {"type": "object"},

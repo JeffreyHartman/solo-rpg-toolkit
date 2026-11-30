@@ -12,12 +12,15 @@ from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, load_state, write_json
 from .edits import EDIT_OUTCOMES, LIGHT_REQUESTED, edit
 from .fieldedits import SET_FIELD_OUTCOMES, renames, set_field
-from .errors import ActorError, IllegalActionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError
+from .errors import (
+    ActorError, IllegalActionError, NoConnectionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError,
+)
 from .digest import digest
 from .history import read_history, record_history
 from .mapmake import PLACE_OUTCOMES, make_map, place_party
-from .mapstate import active_map, area, has_map, party_area
+from .mapstate import active_map, active_map_id, area, area_links, exits, has_map, party_area
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
+from .doors import DoorRules
 from .moves import move_actions, step, take_link
 from .outcomes import check_cards
 from .tokens import token
@@ -85,6 +88,7 @@ class Engine:
         self._registry = registry
         self._settings = CampaignSettings(paths.campaign_settings)
         self._context = CommandContext(dice=dice, settings=self._settings, map_facts=dict(registry.map_facts))
+        self._doors = DoorRules(registry.door_procedures, self._context)
         self.referee_turn_running = False
         """The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands."""
 
@@ -129,9 +133,11 @@ class Engine:
         if kind == "answer_judgment":
             return self._answer_judgment(working, command)
         if kind == "move" and "link" in command:
-            return take_link(working, command.get("link"), self._registry.move_blocks)
+            return take_link(working, command.get("link"), self._registry.move_blocks, self._doors)
         if kind == "move":
-            return step(working, command.get("to"), self._registry.move_blocks)
+            return step(working, command.get("to"), self._registry.move_blocks, self._doors)
+        if kind == "door":
+            return self._door(working, command)
         if kind == "make_map":
             return make_map(working, command)
         if kind == "place_party":
@@ -153,6 +159,21 @@ class Engine:
         if actor not in self._registry.command_starters[kind]:
             raise ActorError(f"only the {' or '.join(self._registry.command_starters[kind])} can send '{kind}'")
         return handler(working, command, self._context)
+
+    def _door(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
+        """Run a door action on a connection or a link out of the party area, with no step."""
+        if not has_map(working):
+            raise NoConnectionError("the party is on no map")
+        here = party_area(working)
+        if "link" in command:
+            carrier = next((k for k in area_links(working, here) if k["id"] == command.get("link")), None)
+            if carrier is None:
+                raise NoConnectionError(f"no link '{command.get('link')}' out of '{here}'")
+        else:
+            carrier = next((c for c, _ in exits(working, here) if c["id"] == command.get("connection")), None)
+            if carrier is None:
+                raise NoConnectionError(f"no connection '{command.get('connection')}' out of '{here}'")
+        return self._doors.act(working, carrier, command.get("action"), active_map_id(working))
 
     def _procedure(self, name: Any, actor: str | None = None) -> Procedure:
         """The registered procedure `name`. With `actor`, refuse it unless the actor is one of its starters."""
@@ -544,7 +565,7 @@ class Engine:
     def available_actions(self) -> list[Action]:
         snapshot = self.state()
         provided = [a for provider in self._registry.action_providers for a in provider(snapshot)]
-        return [*move_actions(snapshot), *provided]
+        return [*move_actions(snapshot, self._doors), *provided]
 
 
 def _session_card_text(card: Event) -> str:

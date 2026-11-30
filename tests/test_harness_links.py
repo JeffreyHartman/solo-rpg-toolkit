@@ -7,9 +7,10 @@ from harness_fixtures import HAND_MADE_MAP
 
 from solo_roll.harness.campaign import CampaignPaths, create_campaign, load_json, write_json
 from solo_roll.harness.engine import open_campaign
-from solo_roll.harness.errors import CombatMoveError, NoConnectionError
+from solo_roll.harness.errors import CombatMoveError, DoorLockedError, NoConnectionError
 from solo_roll.harness.mapstate import active_map_id, fog, party_area
 from solo_roll.harness.plugins.ose import OsePlugin
+from solo_roll.harness.playerview import player_state
 from solo_roll.harness.referee import Call, ScriptedReferee
 from solo_roll.rng import ScriptedDice
 
@@ -228,3 +229,54 @@ def test_the_state_tool_lists_the_declared_map_facts_with_their_defaults(tmp_pat
         "key": "wandering_table", "default": "ose/w", "plugin": "ose",
         "description": "The wandering monster table, or null for no wandering checks.",
     }
+
+
+def door_engine(tmp_path, door):
+    """`two_level_engine` with `door` on the link down."""
+    engine = two_level_engine(tmp_path)
+    state = engine.state()
+    state["maps"]["level-1"]["links"][0]["door"] = door
+    write_json(engine.paths.state, state)
+    return open_campaign(engine.paths.root, ScriptedDice([]), {"bare": BareRuleset})
+
+
+def test_a_closed_door_on_a_link_opens_before_the_party_takes_it(tmp_path):
+    engine = door_engine(tmp_path, {"state": "closed"})
+
+    events = engine.act({"type": "move", "link": "stairs-down"})
+
+    assert events[0] == {"type": "door_opened", "map": "level-1", "link": "stairs-down",
+                         "text": "The party opens the stairs down."}
+    assert active_map_id(engine.state()) == "level-2"
+    assert engine.state()["maps"]["level-1"]["links"][0]["door"]["state"] == "open"
+
+
+def test_a_locked_door_on_a_link_holds_the_party_and_then_refuses_the_link(tmp_path):
+    engine = door_engine(tmp_path, {"state": "locked"})
+
+    held = engine.act({"type": "move", "link": "stairs-down"})
+
+    assert [e["type"] for e in held] == ["door_locked"]
+    assert active_map_id(engine.state()) == "level-1"
+    with pytest.raises(DoorLockedError):
+        engine.act({"type": "move", "link": "stairs-down"})
+    assert [a["id"] for a in engine.available_actions() if a.get("link")] == []
+
+
+def test_the_party_closes_the_open_door_of_a_link_with_a_door_action(tmp_path):
+    engine = door_engine(tmp_path, {"state": "open"})
+    [close] = [a for a in engine.available_actions() if a["command"]["type"] == "door"]
+
+    engine.act(close["command"])
+
+    assert close["id"] == "door:link:stairs-down:close"
+    assert close["link"] == "stairs-down"
+    assert engine.state()["maps"]["level-1"]["links"][0]["door"]["state"] == "closed"
+
+
+def test_the_player_sees_a_locked_link_door_as_closed(tmp_path):
+    engine = door_engine(tmp_path, {"state": "locked"})
+
+    [link] = player_state(engine.state())["maps"]["level-1"]["links"]
+
+    assert link["door"] == {"state": "closed"}

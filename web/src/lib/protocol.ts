@@ -22,7 +22,11 @@ export interface Connection {
   /** Where the connection crosses the walls, set by the player view when both areas have shapes.
    * `a` is on the side of area a and `b` on the side of area b; touching areas share one wall. */
   gap?: { a: Point; b: Point; touching: boolean }
+  /** The door as the player sees it: a locked door shows as closed until the party tries it. No door is an open gap. */
+  door?: { state: DoorState }
 }
+
+export type DoorState = 'open' | 'closed' | 'locked'
 
 // A one-way way out of `area` to an area of another map. The player view drops `target` when its map is hidden,
 // and `target.area` when that area is hidden.
@@ -32,7 +36,9 @@ export interface Link {
   label: string
   target?: { map: string; area?: string }
   at?: Point
+  door?: { state: DoorState }
 }
+
 
 export interface Token {
   id: string
@@ -314,6 +320,10 @@ export interface Action {
   id: string
   label: string
   command: Command
+  /** The id of the connection whose door this action uses: a step through it, or a door action. */
+  door?: string
+  /** The id of the link whose door this action uses, for a link with a door. */
+  link?: string
   // FlexTale explore actions: where to draw the open exit marker.
   marker?: { area: string; side: 'n' | 'e' | 's' | 'w' }
 }

@@ -99,7 +99,7 @@ def rest(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) ->
 
 
 def move_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
-    """Moving between areas, or into a newly explored one, takes a dungeon turn."""
+    """A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn."""
     return _take_turn(state, rest=False)
 
 
