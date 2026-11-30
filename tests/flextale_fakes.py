@@ -1,4 +1,4 @@
-"""Builds small fake FlexTale tables in a temp data folder for the encounter tests."""
+"""Builds small fake FlexTale tables in a temp data folder, and a campaign on a small FlexTale map."""
 import json
 from pathlib import Path
 
@@ -13,17 +13,29 @@ from solo_roll.rng import ScriptedDice
 
 MAP = {
     "name": "Fake dungeon",
-    "areas": {"start": {"name": "Start", "shape": [{"rect": [0, 0, 40, 30]}]}},
-    "connections": [],
-    "plugins": {"flextale": {"open_exits": [
-        {"id": "e1", "area": "start", "side": "e", "label": "east door"},
-        {"id": "e2", "area": "start", "side": "s", "label": "south door"},
-    ]}},
+    "areas": {
+        "start": {"name": "Start", "shape": [{"rect": [0, 0, 40, 30]}]},
+        "area-2": {"name": "Area 2", "shape": [{"rect": [60, 0, 40, 30]}]},
+        "chamber": {"name": "Chamber", "shape": [{"rect": [0, 50, 40, 30]}]},
+        "dead-end": {"name": "Dead end", "shape": [{"rect": [60, 50, 40, 30]}]},
+    },
+    "connections": [
+        {"id": "start-area-2", "a": "start", "b": "area-2", "label": "east passage"},
+        {"id": "start-chamber", "a": "start", "b": "chamber", "label": "south passage"},
+        {"id": "start-dead-end", "a": "start", "b": "dead-end", "label": "crawl"},
+    ],
+    "plugins": {"flextale": {"kinds": {"start": "hall", "area-2": "hall", "chamber": "chamber", "dead-end": "dead-end"}}},
 }
+"""A FlexTale map as `make` leaves it: the party in `start`, and a hall, a chamber and a dead end around it."""
 
-# Each table maps a d20 range to a result. Roll 1-5 on the map table is a hall,
-# 6-10 a chamber, 11-15 a dead end.
-MAP_TABLE = [(1, 5, "A hall"), (6, 10, "A chamber"), (11, 15, "A dead end"), (16, 20, "A stair")]
+# Each table maps a d20 range to a result. The map table names a piece by its kind and its ways out,
+# which the generator reads from plain words: straight, left, right, 4-way, dead end, obstacle, roll again.
+MAP_TABLE = [
+    (1, 2, "Straight hall"), (3, 4, "Straight chamber"), (5, 5, "Left turn hall"), (6, 6, "Right turn hall"),
+    (7, 7, "Fork left/right hall"), (8, 8, "Right turn chamber"), (9, 10, "Fork straight/left chamber"),
+    (11, 12, "Dead end"), (13, 14, "4-way hall"), (15, 16, "Straight hall with obstacle"), (17, 18, "Roll again"),
+    (19, 20, "Dead end chamber"),
+]
 ENCOUNTER = [
     (1, 8, "No Encounter"), (9, 10, "Trap"), (11, 12, "Obstacle"), (13, 14, "Secret"),
     (15, 17, "Combat Encounter"), (18, 18, "Roll Twice"), (19, 20, "Combat and Treasure"),
@@ -34,7 +46,10 @@ DEFAULT_TABLES: dict[str, list[tuple[int, int, str]]] = {
     "chamber-encounter-a": ENCOUNTER,
     "dead-end-encounter-a": ENCOUNTER,
     "trap-a-osr": [(1, 5, "Dart: Save vs breath"), (6, 20, "Pit: Save vs death")],
-    "obstacle-a": [(1, 20, "Rubble: Strength check")],
+    "obstacle-a": [
+        (1, 5, "Rubble: Strength check"), (6, 10, "Locked door: Strength check"),
+        (11, 15, "Trapped and locked door: as a locked door, with a trap"), (16, 20, "Firm: reroll, disadvantage"),
+    ],
     "secret-door-a": [(1, 20, "A hidden latch")],
     "combat-encounter-a": [(1, 10, "Two fake goblins"), (11, 20, "One fake ogre")],
     "difficulty-class-a-osr": [
@@ -64,16 +79,19 @@ def write_tables(data_dir: Path, tables: dict[str, list[tuple[int, int, str]]] |
         }))
 
 
-def make_engine(tmp_path: Path, rolls: list[int], drop=(), tables=None, party=None, facts=None):
+def make_engine(tmp_path: Path, rolls: list[int], drop=(), tables=None, party=None, facts=None, links=(), extra_maps=None):
+    """An engine on `MAP` with `links` added to it, and `extra_maps` by id beside it."""
     data = tmp_path / "data"
     write_tables(data, tables, drop)
     root = create_campaign(
-        tmp_path / "campaign", ["ose", "flextale"], {**MAP, "facts": facts or {}}, "start",
+        tmp_path / "campaign", ["ose", "flextale"], {**MAP, "facts": facts or {}, "links": list(links)}, "start",
         party or [{"name": "Brannoc", "abilities": {"STR": 14, "DEX": 12}, "saves": {"breath": 15, "death": 12}}],
+        extra_maps=extra_maps,
     )
     factories = {**BUILTIN_PLUGINS, "ose": lambda: OsePlugin(OSE_DATA_DIR, wandering=None), "flextale": lambda: FlextalePlugin(data)}
     return open_campaign(root, ScriptedDice(rolls), factories)
 
 
-def explore(engine, exit_id="e1"):
-    return engine.act({"type": "explore", "exit": exit_id})
+def explore(engine, to="area-2"):
+    """Move the party from `start` into an area it has not explored, which rolls the encounter of the area."""
+    return engine.act({"type": "move", "to": to})
