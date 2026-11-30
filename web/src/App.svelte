@@ -5,6 +5,7 @@
   import Dock from './lib/Dock.svelte'
   import JudgmentCard from './lib/JudgmentCard.svelte'
   import LibraryScreen from './lib/LibraryScreen.svelte'
+  import MapOptions from './lib/MapOptions.svelte'
   import MapView from './lib/MapView.svelte'
   import PanelFrame from './lib/PanelFrame.svelte'
   import ProposalCard from './lib/ProposalCard.svelte'
@@ -61,11 +62,14 @@
   <div class="map"><MapView snapshot={game.state} /></div>
   <div class="stage" style="--left-inset:{inset('left')}px;--right-inset:{inset('right')}px">
     <div class="top">
-      <div class="bar status">
-        <span>{here?.name}</span>
-        <span class="dim">session {game.state.session}</span>
-        {#if game.state.dungeon}<span class="dim">turn {game.state.dungeon.turn} · light: {light}</span>{/if}
-        {#if !game.connected}<span class="offline">Disconnected, retrying…</span>{/if}
+      <div class="column">
+        <div class="bar status">
+          <span>{here?.name}</span>
+          <span class="dim">session {game.state.session}</span>
+          {#if game.state.dungeon}<span class="dim">turn {game.state.dungeon.turn} · light: {light}</span>{/if}
+          {#if !game.connected}<span class="offline">Disconnected, retrying…</span>{/if}
+        </div>
+        <div class="bar"><MapOptions snapshot={game.state} /></div>
       </div>
       <div class="bar"><TopBar ondrawer={toggleContext} onsettings={() => (settingsOpen = !settingsOpen)} /></div>
     </div>
@@ -113,6 +117,8 @@
   .top { justify-content: space-between; align-items: flex-start; }
   .bottom { flex-direction: column; align-items: flex-end; }
   .bar { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 8px 12px; max-width: 100%; }
+  .column { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; min-width: 0; }
+  .column > * { pointer-events: auto; }
   .status { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .offline { color: var(--mixed); }
   .settings { position: absolute; top: 60px; right: 0; width: min(340px, 100%); z-index: 2; }

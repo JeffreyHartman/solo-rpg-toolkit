@@ -18,6 +18,9 @@ export interface Connection {
   a: string
   b: string
   label?: string
+  /** Where the connection crosses the walls, set by the player view when both areas have shapes.
+   * `a` is on the side of area a and `b` on the side of area b; touching areas share one wall. */
+  gap?: { a: Point; b: Point; touching: boolean }
 }
 
 export interface Token {

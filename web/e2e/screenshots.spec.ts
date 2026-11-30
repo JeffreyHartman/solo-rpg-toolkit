@@ -25,11 +25,27 @@ test('campaign screen', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/campaign.png` })
 })
 
+// Hidden, known and explored areas, with the party in the gatehouse: the crypt stays hidden.
+const withFogLooks = (state: Record<string, any>) => {
+  withBrannoc(state)
+  const areas = state.maps[state.active_map].areas
+  areas.hall.fog = 'explored'
+  areas.well.fog = 'known'
+  areas.cells.fog = 'known'
+}
+
 test('map', async ({ page, launch }) => {
-  const harness = await launch({ editState: withBrannoc })
+  const harness = await launch({ editState: withFogLooks })
   await page.goto(harness.url)
   await enterTable(page)
   await page.getByText('Gatehouse').first().waitFor()
+  // Zooms out and pans so that the map between the docks shows every fog look.
+  await page.mouse.move(640, 400)
+  await page.mouse.wheel(0, 240)
+  await page.mouse.down()
+  await page.mouse.move(490, 330, { steps: 5 })
+  await page.mouse.up()
+  await page.mouse.move(700, 650)
   await page.screenshot({ path: `${shots}/map.png` })
 })
 
