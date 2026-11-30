@@ -51,13 +51,13 @@
 {/if}
 
 <style>
-  .campaign { position: fixed; inset: 0; overflow: auto; display: flex; flex-wrap: wrap; gap: 48px; padding: 48px 24px; background: var(--bg); justify-content: center; }
+  .campaign { position: fixed; inset: 0; overflow: auto; display: flex; flex-wrap: wrap; gap: 48px; padding: 48px 24px; background: var(--page); justify-content: center; }
   section { flex: 1 1 320px; max-width: 480px; display: flex; flex-direction: column; gap: 10px; }
-  h1 { margin: 0; color: var(--accent); font-weight: normal; }
+  h1 { margin: 0; color: var(--accent); font-family: var(--font-story); font-weight: normal; }
   h2 { margin: 0; font-weight: normal; }
   .big { padding: 10px 16px; font-size: 1.1em; align-self: flex-start; }
   .hint { margin: 0; }
-  .linkish { background: none; border: 0; padding: 0; color: var(--ink-dim); text-decoration: underline; align-self: flex-start; }
+  .linkish { background: none; border: 0; padding: 0; color: var(--dim); text-decoration: underline; align-self: flex-start; }
   ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   li { display: flex; gap: 12px; border-bottom: 1px solid var(--edge); padding-bottom: 6px; }
   .err { color: var(--bad); }

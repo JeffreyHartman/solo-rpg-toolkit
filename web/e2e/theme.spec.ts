@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from './fixtures.ts'
+import { enterTable, expect, test } from './fixtures.ts'
 
 const SRC = join(import.meta.dirname, '..', 'src')
 const THEME_DIR = join(SRC, 'theme')
@@ -33,6 +33,7 @@ test('Lantern is applied, and its fonts load with no request to another host', a
     if (r.url().startsWith('http') && new URL(r.url()).origin !== origin) foreign.push(r.url())
   })
   await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Gatehouse').first().waitFor()
   expect(await page.evaluate(() => (globalThis as any).document.documentElement.dataset.theme)).toBe('lantern')
   const accent = await page.evaluate(() => (globalThis as any).getComputedStyle((globalThis as any).document.documentElement).getPropertyValue('--accent').trim())
