@@ -70,8 +70,8 @@ class Engine:
     def act(self, command: dict[str, Any], actor: str = PLAYER) -> list[Event]:
         """Run one command for `actor`, `"player"` or `"referee"`, and return its events in order.
 
-        The caller sets the actor; the engine never reads it from the command. The state, the raw log, `State.md` and the character notes' mechanical blocks
-        change only if the command succeeds.
+        The caller sets the actor; the engine never reads it from the command. The state, the raw
+        log, `State.md` and the character notes' mechanical blocks change only if the command succeeds.
         """
         if actor not in ACTORS:
             raise ActorError(f"actor must be one of {', '.join(ACTORS)}, got {actor!r}")
