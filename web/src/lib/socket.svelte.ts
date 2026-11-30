@@ -14,6 +14,7 @@ import type {
   HistoryEntry,
   OpenTableMessage,
   PluginsByKind,
+  Preferences,
   JudgmentOwner,
   MechanicsCard,
   ProposalAnswer,
@@ -52,11 +53,18 @@ export const game = $state({
   atTable: false,
   // Set while the New and Open campaign screen is showing; null while a campaign is open.
   library: null as { campaigns: CampaignSummary[]; plugins: PluginsByKind } | null,
+  // The table preferences from the latest snapshot. App.svelte adopts them when this changes.
+  preferences: null as Preferences | null,
 })
 
 // Index in game.chat of the narration this turn is streaming into, or -1.
 let openText = -1
 let socket: WebSocket | null = null
+
+const SAVE_DELAY_MS = 400
+// The latest preferences that wait for the delay to end. A drag changes them many times a second.
+let unsaved: Preferences | null = null
+let saveTimer: ReturnType<typeof setTimeout> | undefined
 
 export function connect(): void {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
@@ -67,6 +75,24 @@ export function connect(): void {
     setTimeout(connect, 1000)
   }
   socket.onmessage = (message) => receive(JSON.parse(message.data) as ServerMessage)
+}
+
+addEventListener('pagehide', flushPreferences)
+
+/** Sends the preferences after a short quiet time. A newer call replaces one that still waits. */
+export function savePreferences(preferences: Preferences): void {
+  unsaved = preferences
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(flushPreferences, SAVE_DELAY_MS)
+}
+
+/** Sends the preferences that wait, now. */
+export function flushPreferences(): void {
+  clearTimeout(saveTimer)
+  if (!unsaved) return
+  const { layout, map_options, theme } = unsaved
+  unsaved = null
+  send({ type: 'set_preferences', layout: layout ?? undefined, map_options, theme: theme ?? undefined })
 }
 
 function receive(message: ServerMessage): void {
@@ -84,6 +110,8 @@ function receive(message: ServerMessage): void {
       game.creation = message.creation
       game.context = message.context
       game.refereeBusy = message.referee_turn
+      // Preferences that wait to be sent are newer than the saved ones.
+      if (!unsaved) game.preferences = message.preferences
       break
     case 'history':
       game.chat = []
@@ -199,10 +227,12 @@ export function listCampaigns(): void {
 }
 
 export function newCampaign(name: string, ruleset: string, generators: string[], module?: string): void {
+  flushPreferences()
   send({ type: 'new_campaign', name, ruleset, generators, module })
 }
 
 export function openCampaign(id: string): void {
+  flushPreferences()
   send({ type: 'open_campaign', id })
 }
 

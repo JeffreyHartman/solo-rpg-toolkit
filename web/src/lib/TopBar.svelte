@@ -1,6 +1,7 @@
 <!-- The top bar: Referee model and effort, the context reading against the budget, and the session controls. -->
 <script lang="ts">
   import { EFFORTS, MODELS, type RefereeSettings } from './protocol'
+  import ThemeMenu from './ThemeMenu.svelte'
   import { control, game, setRefereeSetting } from './socket.svelte'
 
   let { ondrawer, onsettings }: { ondrawer: () => void; onsettings: () => void } = $props()
@@ -62,6 +63,7 @@
   <button onclick={endSession} disabled={game.control !== null}>
     {game.control === 'end_session' ? 'Ending…' : 'End session'}
   </button>
+  <ThemeMenu />
   <button onclick={onsettings}>Settings</button>
 </header>
 
