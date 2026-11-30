@@ -1,8 +1,8 @@
 """Referee edits: a direct change to a party member or a monster when no procedure fits (ADR 0004).
 
 An edit command is `{"type": "edit", "who", "change", "value", "reason"}`. `who` is a party
-member's name, a monster id in the current fight, or `"party"` for the party gear and coins.
-`change` is one of `CHANGES`:
+member's name, the id of a foe's row in the current fight, or `"party"` for the party gear and
+coins. `change` is one of `CHANGES`:
 
   add_item, remove_item   one of the item `value` in `items`, a list of `{name, quantity}`; for the party,
                           in the party gear
@@ -95,7 +95,7 @@ def _subject(state: dict[str, Any], who: str) -> tuple[dict[str, Any], str, str]
     for member in state["party"]["members"]:
         if member["name"] == who:
             return member, "member", who
-    for monster in (state.get("combat") or {}).get("monsters", []):
+    for monster in (state.get("combat") or {}).get("rows", []):
         if monster["id"] == who:
             return monster, "monster", party.monster_label(monster)
     raise IllegalActionError(f"no party member or monster '{who}', and not '{PARTY}'")

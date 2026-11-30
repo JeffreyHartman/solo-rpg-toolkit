@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { enterTable, sendMessage, test } from './fixtures.ts'
+import { twoGroupFight } from './data/fights.ts'
 
 const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
@@ -173,18 +174,13 @@ test('combat', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state) => {
       withBrannoc(state)
-      const goblin = (id: string, hp: number) => ({
-        id, name: 'goblin', hp, max_hp: 4, ac: 6, thac0: 19, damage: '1d6', status: 'alive', generic: false,
-      })
-      state.combat = {
-        area: state.maps[state.active_map].tokens.find((t: any) => t.kind === 'party').area, outcome: null, round: 1, phase: 'party', first: 'party', acted: [],
-        monsters: [goblin('m1', 4), goblin('m2', 3)],
-      }
+      twoGroupFight(state)
     },
   })
   await page.goto(harness.url)
   await enterTable(page)
-  await page.getByText('goblin').first().waitFor()
+  await page.locator('.panel.combat [data-row="m3"]').hover()
+  await page.locator('[data-token="monster-2"].lit').waitFor()
   await page.screenshot({ path: `${shots}/combat.png` })
 })
 

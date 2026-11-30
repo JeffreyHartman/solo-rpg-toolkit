@@ -273,9 +273,10 @@ def test_a_wandering_encounter_starts_combat_with_the_rolled_monsters(tmp_path, 
 
     combat = engine.state()["combat"]
     assert "combat_started" in [e["type"] for e in events]
-    assert combat["area"] == "gate"
-    assert [(m["name"], m["hp"]) for m in combat["monsters"]] == [("goblins", 4)]
-    assert combat["outcome"] is None
+    [token] = [t for t in engine.state()["maps"][combat["map"]]["tokens"] if t["kind"] == "monster"]
+    assert token["area"] == "gate"
+    assert [(m["name"], m["hp"]["value"], m["token"]) for m in combat["rows"]] == [("goblins", 4, token["id"])]
+    assert combat["plugins"]["ose"]["outcomes"] == []
 
 
 def wakes(events):

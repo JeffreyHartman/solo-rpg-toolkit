@@ -348,7 +348,7 @@
         </g>
       {/each}
       {#each tokens as t (t.id)}
-        <g class="token {t.kind}" data-token={t.id} data-token-kind={t.kind}>
+        <g class="token {t.kind}" class:lit={game.litToken === t.id} data-token={t.id} data-token-kind={t.kind}>
           <circle cx={t.at[0]} cy={t.at[1]} r={8 * u} />
           {#if t.label}<text class="token-label" x={t.at[0]} y={t.at[1] + 16 * u}>{t.label}</text>{/if}
         </g>
@@ -421,6 +421,7 @@
   .token circle { fill: var(--map-token); stroke: var(--map-token-ink); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); }
   .token.monster circle { fill: var(--map-monster); }
   .token.npc circle { fill: var(--map-npc); }
+  .token.lit circle { stroke: var(--accent); stroke-width: calc(var(--map-line-w) * 3px * var(--u)); }
   .token-label { fill: var(--map-label); font-family: var(--font-ui); font-size: calc(11px * var(--u)); }
   .door-menu {
     position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 4px; min-width: 160px;

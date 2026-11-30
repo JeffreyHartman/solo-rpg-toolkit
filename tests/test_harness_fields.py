@@ -160,7 +160,30 @@ def test_the_engine_lists_the_field_specs_as_json_by_owner(tmp_path):
 
     assert [f["key"] for f in specs["member"]] == ["name", "grit", "pack"]
     assert [f["key"] for f in specs["party"]] == ["gear"]  # the engine's gear; the fake ruleset names no coins
-    assert specs["campaign"] == []
+    assert specs["campaign"] == [] and specs["combat"] == []
+
+
+def test_the_ruleset_adds_combat_columns_as_list_sub_fields_that_are_derived():
+    registry = Registry()
+    registry.add_combat_fields(Ruleset(), {"hp": {"type": "track", "label": "HP", "min": 0},
+                                           "status": {"type": "choice", "label": "Status", "choices": ["up", "down"]}})
+
+    assert [(f.key, f.type, f.edit) for f in registry.combat_fields] == [("hp", "track", "derived"), ("status", "choice", "derived")]
+
+
+@pytest.mark.parametrize("specs", [
+    {"out": {"type": "boolean", "label": "Out"}},
+    {"hp": {"type": "track", "label": "HP", "min": 0, "edit": "free"}},
+    {"gear": {"type": "list", "label": "Gear"}},
+])
+def test_a_combat_column_that_reuses_a_frame_key_or_is_not_a_row_field_is_refused(specs):
+    with pytest.raises(PluginError):
+        Registry().add_combat_fields(Ruleset(), specs)
+
+
+def test_only_the_ruleset_adds_combat_columns():
+    with pytest.raises(PluginError, match="ruleset"):
+        Registry().add_combat_fields(Generator(), {"hp": {"type": "integer", "label": "HP"}})
 
 
 @pytest.mark.parametrize("ruleset", ["ose", "fake"])

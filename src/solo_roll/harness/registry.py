@@ -41,6 +41,9 @@ __all__ = [
     "wake",
 ]
 
+COMBAT_FRAME_COLUMNS = ("id", "name", "token", "out")
+"""The keys the engine owns on every combat row (`combat.py`)."""
+
 Event = dict[str, Any]
 """One thing that happened: a `type`, a `text` line for the log, and data fields."""
 
@@ -218,6 +221,8 @@ class Registry:
     campaign_fields: list[FieldSpec] = field(default_factory=list)
     coins: tuple[tuple[str, str], ...] = ()
     """The ruleset's coins as `(key, label)` pairs, in order: the parts of `state["party"]["coins"]`."""
+    combat_fields: list[FieldSpec] = field(default_factory=list)
+    """The ruleset's columns of a combat row. Each is `derived`: only the Referee changes a foe, with `edit`."""
     creation_procedure: str | None = None
     map_facts: dict[str, MapFact] = field(default_factory=dict)
     door_procedures: dict[str, dict[str, DoorProcedure]] = field(default_factory=dict)
@@ -391,6 +396,22 @@ class Registry:
             )
         if known is None:
             self.map_facts[key] = MapFact(key, copy.deepcopy(default), plugin.name, description)
+
+    def add_combat_fields(self, plugin: Plugin, specs: Mapping[str, Mapping[str, Any]]) -> None:
+        """Describe the columns that the ruleset adds to each row of `state["combat"]["rows"]`. Only the ruleset calls it, once.
+
+        `specs` is `key -> list sub-field spec` in column order (see `fields.py`), with no `edit`.
+        """
+        _require_ruleset(plugin, "combat fields")
+        if self.combat_fields:
+            raise PluginError("combat fields are already registered")
+        reserved = [key for key in specs if key in COMBAT_FRAME_COLUMNS]
+        if reserved:
+            raise PluginError(f"combat field '{reserved[0]}' is a column of the engine's combat frame")
+        frame = {"id": {"type": "string", "label": "Id"}}
+        [rows] = parse_fields({"rows": {"type": "list", "label": "Foes", "edit": "derived", "row_key": "id",
+                                        "fields": {**frame, **specs}}})
+        self.combat_fields = list(rows.fields[1:])
 
     def add_trigger(self, event_type: str, trigger: Trigger) -> None:
         self.triggers.setdefault(event_type, []).append(trigger)

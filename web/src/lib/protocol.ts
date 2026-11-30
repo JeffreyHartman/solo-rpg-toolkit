@@ -127,6 +127,8 @@ export interface FieldSpecs {
   member: FieldSpec[]
   party: FieldSpec[]
   campaign: FieldSpec[]
+  /** The ruleset's columns of a combat row, as list sub-fields. */
+  combat: FieldSpec[]
 }
 
 /** One input of a procedure form. Mirrors `_input_rows` in engine.py. */
@@ -269,19 +271,22 @@ export interface JudgmentCall {
   options: string[]
 }
 
-export interface Monster {
+/** One foe of a fight: the engine's frame columns, and the ruleset's columns under their keys. */
+export interface CombatRow {
   id: string
   name: string
-  hp: number
-  max_hp: number
-  ac: number
-  status: 'alive' | 'dead' | 'fled'
+  /** The id of the group token on the map. */
+  token: string | null
+  out: boolean
+  [column: string]: unknown
 }
 
+/** Mirrors the combat frame in src/solo_roll/harness/combat.py. */
 export interface Combat {
+  map: string
   round: number
-  phase: 'party' | 'monsters'
-  monsters: Monster[]
+  phase_label: string
+  rows: CombatRow[]
 }
 
 export interface EngineState {

@@ -1,5 +1,6 @@
 <!-- The value of one field, drawn by the type of its field spec. The card and the character sheet both use it. -->
 <script lang="ts">
+  import { cellText } from './cells'
   import type { FieldSpec, Track } from './protocol'
 
   let { spec, value }: { spec: FieldSpec; value: unknown } = $props()
@@ -14,16 +15,10 @@
   let group = $derived(spec.type === 'group' ? (value as Record<string, unknown>) : null)
   let rows = $derived(spec.type === 'list' && Array.isArray(value) ? (value as Record<string, unknown>[]) : null)
 
-  function cell(sub: FieldSpec, v: unknown): string {
-    if (sub.type === 'track' && v && typeof v === 'object') return `${(v as Track).value}/${(v as Track).max}`
-    if (sub.type === 'boolean') return v ? 'yes' : 'no'
-    return String(v ?? '')
-  }
-
   function rowText(row: Record<string, unknown>): string {
     const cells = (spec.fields ?? []).filter((f) => f.key !== spec.row_key && f.key in row)
     const key = String(row[spec.row_key ?? ''] ?? '')
-    return cells.length ? `${key} (${cells.map((f) => `${f.label} ${cell(f, row[f.key])}`).join(', ')})` : key
+    return cells.length ? `${key} (${cells.map((f) => `${f.label} ${cellText(f, row[f.key])}`).join(', ')})` : key
   }
 </script>
 
