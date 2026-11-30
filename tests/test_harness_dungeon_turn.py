@@ -64,7 +64,8 @@ def test_search_shows_a_mechanics_card_for_the_roll(tmp_path, data_dir):
     assert card["type"] == "mechanics"
     assert card["procedure"] == "search"
     assert (card["dice"], card["rolls"], card["total"]) == ("d6", [1], 1)
-    assert card["result"] == "Found."
+    assert (card["outcome"], card["tone"]) == ("found", "good")
+    assert card["text"].endswith("Found.")
     assert card["source"] == "OSE p12"
     assert card["text"]
 
@@ -86,7 +87,8 @@ def test_listen_rolls_the_listen_table_and_takes_a_turn(tmp_path, data_dir):
     events = run(engine, "listen")
 
     assert events[0]["procedure"] == "listen"
-    assert events[0]["result"] == "A sound is heard."
+    assert events[0]["outcome"] == "heard"
+    assert events[0]["text"].endswith("A sound is heard.")
     assert engine.state()["dungeon"]["turn"] == 1
 
 
@@ -112,7 +114,7 @@ def test_the_wandering_check_runs_on_the_second_turn_only(tmp_path, data_dir):
     assert [e["type"] for e in second] == ["mechanics", "turn", "mechanics"]
     check = second[2]
     assert check["procedure"] == "wandering_check"
-    assert (check["dice"], check["rolls"], check["result"]) == ("d6", [4], "No encounter")
+    assert (check["dice"], check["rolls"], check["outcome"], check["tone"]) == ("d6", [4], "none", "good")
 
 
 def test_a_wandering_hit_rolls_the_monster_distance_surprise_and_reaction(tmp_path, data_dir):
@@ -124,7 +126,7 @@ def test_a_wandering_hit_rolls_the_monster_distance_surprise_and_reaction(tmp_pa
     events = run(engine, "search")
 
     encounter = next(e for e in events if e["type"] == "wandering_encounter")
-    assert events[2]["result"] == "Wandering monster"
+    assert (events[2]["outcome"], events[2]["tone"]) == ("encounter", "bad")
     assert encounter["type"] == "wandering_encounter"
     assert encounter["monster"] == "goblins"
     assert encounter["distance_feet"] == 70
@@ -303,3 +305,15 @@ def test_a_search_or_listen_that_finds_something_wakes_the_referee_and_one_that_
 
     assert len(wakes(run(engine, name))) == 1
     assert wakes(run(engine, name)) == []
+
+
+def test_a_wandering_encounter_places_one_group_token_in_the_party_area(tmp_path, data_dir):
+    rolls = [2, 2, 1, 3, 3, 4, 6, 2, 3, 3, 4, 5, 2]
+    engine = engine_with(tmp_path, data_dir, rolls, wandering={"table": "ose/w", "interval": 2})
+    run(engine, "search")
+
+    run(engine, "search")
+
+    state = engine.state()
+    [token] = [t for t in state["maps"][state["active_map"]]["tokens"] if t["kind"] == "monster"]
+    assert (token["ref"], token["label"], token["area"]) == ("goblins", "goblins", "gate")

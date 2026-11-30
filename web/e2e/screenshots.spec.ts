@@ -9,6 +9,7 @@ const BRANNOC = {
   description: 'A scarred gate guard who left his post to find the lost bell.',
   abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
+  items: [{ name: 'Torch', quantity: 6 }, { name: 'Rope, 50 ft', quantity: 1 }, { name: 'Iron rations', quantity: 7 }],
 }
 
 const withBrannoc = (state: Record<string, any>) => {
@@ -73,28 +74,44 @@ test('failed write-up', async ({ page, launch }) => {
 })
 
 // Hidden, known and explored areas, with the party in the gatehouse: the crypt stays hidden.
+// A goblin group and an NPC stand with the party; the kobolds in the hall stay out of the player view.
 const withFogLooks = (state: Record<string, any>) => {
   withBrannoc(state)
-  const areas = state.maps[state.active_map].areas
-  areas.hall.fog = 'explored'
-  areas.well.fog = 'known'
-  areas.cells.fog = 'known'
+  const map = state.maps[state.active_map]
+  map.areas.hall.fog = 'explored'
+  map.areas.well.fog = 'known'
+  map.areas.cells.fog = 'known'
+  map.tokens.push(
+    { id: 'monster-1', kind: 'monster', ref: 'goblin', label: '3 goblins', area: 'gate', x: 10, y: 70 },
+    { id: 'npc-1', kind: 'npc', ref: 'Old Maud', area: 'gate', x: 30, y: 70 },
+    { id: 'monster-2', kind: 'monster', ref: 'kobold', label: '2 kobolds', area: 'hall', x: 100, y: 75 },
+  )
 }
 
-test('map', async ({ page, launch }) => {
-  const harness = await launch({ editState: withFogLooks })
-  await page.goto(harness.url)
-  await enterTable(page)
-  await page.getByText('Gatehouse').first().waitFor()
-  // Zooms out and pans so that the map between the docks shows every fog look.
-  await page.mouse.move(640, 400)
-  await page.mouse.wheel(0, 240)
-  await page.mouse.down()
-  await page.mouse.move(490, 330, { steps: 5 })
-  await page.mouse.up()
-  await page.mouse.move(700, 650)
-  await page.screenshot({ path: `${shots}/map.png` })
-})
+// `map.png` is Lantern, so that the shot compares with older runs; the other themes add a suffix.
+const MAP_SHOTS = [
+  { theme: 'lantern', file: 'map' },
+  { theme: 'survey', file: 'map-survey' },
+  { theme: 'cyanotype', file: 'map-cyanotype' },
+]
+
+for (const { theme, file } of MAP_SHOTS) {
+  test(`map in ${theme}`, async ({ page, launch }) => {
+    const harness = await launch({ editState: withFogLooks })
+    await page.goto(harness.url)
+    await enterTable(page)
+    await page.getByText('Gatehouse').first().waitFor()
+    await page.getByRole('combobox', { name: 'Theme' }).selectOption(theme)
+    // Zooms out and pans so that the map between the docks shows every fog look.
+    await page.mouse.move(640, 400)
+    await page.mouse.wheel(0, 240)
+    await page.mouse.down()
+    await page.mouse.move(490, 330, { steps: 5 })
+    await page.mouse.up()
+    await page.mouse.move(700, 650)
+    await page.screenshot({ path: `${shots}/${file}.png` })
+  })
+}
 
 // The browser cannot propose or raise a judgment call, so these cards start in the saved state.
 test('proposal card', async ({ page, launch }) => {
@@ -196,4 +213,19 @@ test('character sheet', async ({ page, launch }) => {
   await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
   await page.getByRole('dialog', { name: 'Brannoc' }).waitFor()
   await page.screenshot({ path: `${shots}/sheet.png` })
+})
+
+test('cards', async ({ page, launch }) => {
+  const harness = await launch({
+    ruleset: 'fake', dice: [6, 3, 1], editState: (state) => (state.party.members = [{ name: 'Wren', grit: { value: 3, max: 5 } }]),
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  for (let i = 0; i < 3; i++) {
+    await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'Wren' } } })
+  }
+  const cards = page.locator('article.card')
+  await cards.nth(2).waitFor()
+  await cards.nth(1).getByRole('button', { name: 'Detail' }).click()
+  await page.screenshot({ path: `${shots}/cards.png` })
 })

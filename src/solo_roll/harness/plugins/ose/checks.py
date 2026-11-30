@@ -9,10 +9,11 @@ from ....character import ABILITIES, SAVES
 from ... import party
 from ...registry import CONFIRM, CommandContext, Event, Registry, Target
 
-__all__ = ["SAVES", "register"]
+__all__ = ["CHECK_OUTCOMES", "SAVES", "register"]
 
 MEMBER = {"type": "string", "label": "Character"}
 MODIFIER = {"type": "integer", "label": "Modifier added to the d20", "default": 0}
+CHECK_OUTCOMES = [{"id": "success", "label": "Success", "tone": "good"}, {"id": "failure", "label": "Failure", "tone": "bad"}]
 
 
 def register(registry: Registry) -> None:
@@ -24,6 +25,7 @@ def register(registry: Registry) -> None:
         inputs={"member": MEMBER, "ability": {"type": "string", "label": "Ability", "choices": list(ABILITIES)},
                 "modifier": MODIFIER},
         target=True,
+        outcomes=CHECK_OUTCOMES,
     )
     registry.add_target_source("ability_check", _score_target("abilities", "ability", "{name}'s {key} score"))
     registry.add_procedure(
@@ -34,6 +36,7 @@ def register(registry: Registry) -> None:
         inputs={"member": MEMBER, "save": {"type": "string", "label": "Save", "choices": list(SAVES)},
                 "modifier": MODIFIER},
         target=True,
+        outcomes=CHECK_OUTCOMES,
     )
     registry.add_target_source("saving_throw", _score_target("saves", "save", "{name}'s save vs {key}"))
 
@@ -45,9 +48,11 @@ def ability_check(state: dict[str, Any], command: dict[str, Any], ctx: CommandCo
     natural = ctx.dice.roll(1, 20)
     total = natural + inputs["modifier"]
     success = natural == 1 or (natural != 20 and total <= target["value"])
-    result = "Success" if success else "Failure"
-    return [_card("ability_check", natural, total, result,
-                  f"{member['name']} checks {inputs['ability']}: rolled {total}, needs {target['value']} or less. {result}.")]
+    card = _card("ability_check", natural, total, success, "<=", target["value"],
+                 f"{member['name']} checks {inputs['ability']}: rolled {total}, needs {target['value']} or less.")
+    if natural in (1, 20):
+        card["flags"] = [f"natural {natural}"]
+    return [card]
 
 
 def saving_throw(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) -> list[Event]:
@@ -56,9 +61,8 @@ def saving_throw(state: dict[str, Any], command: dict[str, Any], ctx: CommandCon
     member = party.member(state, inputs["member"])
     natural = ctx.dice.roll(1, 20)
     total = natural + inputs["modifier"]
-    result = "Success" if total >= target["value"] else "Failure"
-    return [_card("saving_throw", natural, total, result,
-                  f"{member['name']} saves vs {inputs['save']}: rolled {total}, needs {target['value']} or more. {result}.")]
+    return [_card("saving_throw", natural, total, total >= target["value"], ">=", target["value"],
+                  f"{member['name']} saves vs {inputs['save']}: rolled {total}, needs {target['value']} or more.")]
 
 
 def _score_target(field: str, input_name: str, source: str):
@@ -73,14 +77,20 @@ def _score_target(field: str, input_name: str, source: str):
     return find
 
 
-def _card(procedure: str, natural: int, total: int, result: str, text: str) -> Event:
+def _card(procedure: str, natural: int, total: int, success: bool, compare: str, need: int, text: str) -> Event:
+    """A d20 check card. `text` gets the outcome label, and the ranges count the total, not the natural roll."""
+    under = compare == "<="
+    ranges = [{"outcome": "success", "max": need}, {"outcome": "failure", "min": need + 1}] if under else \
+        [{"outcome": "success", "min": need}, {"outcome": "failure", "max": need - 1}]
     return {
         "type": "mechanics",
         "procedure": procedure,
+        "outcome": "success" if success else "failure",
         "dice": "d20",
         "rolls": [natural],
         "total": total,
-        "result": result,
+        "target": {"compare": compare},
+        "ranges": ranges,
         "source": "OSE",
-        "text": text,
+        "text": f"{text} {'Success' if success else 'Failure'}.",
     }

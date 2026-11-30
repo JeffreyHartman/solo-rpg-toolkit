@@ -61,4 +61,4 @@ def test_the_fake_creation_procedure_adds_a_member_with_its_track(tmp_path):
 
     engine.act({"type": "procedure", "name": "make_character", "inputs": {"character_name": "Wren"}})
 
-    assert engine.state()["party"]["members"] == [{"name": "Wren", "grit": {"value": 3, "max": 3}}]
+    assert engine.state()["party"]["members"] == [{"name": "Wren", "grit": {"value": 3, "max": 3}, "pack": []}]

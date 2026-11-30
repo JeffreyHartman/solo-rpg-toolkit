@@ -16,6 +16,7 @@ __all__ = [
     "MoveBlockedError",
     "FlextaleDataError",
     "SettingError",
+    "PreferenceError",
     "SessionError",
 ]
 
@@ -78,6 +79,10 @@ class FlextaleDataError(HarnessError):
 
 class SettingError(HarnessError):
     """A campaign setting change names an unknown section or key, or a value that is not allowed."""
+
+
+class PreferenceError(HarnessError):
+    """A table preference change holds a value of the wrong shape."""
 
 
 class SessionError(HarnessError):

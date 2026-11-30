@@ -1,14 +1,15 @@
 """The harness server: one WebSocket for the open campaign, plus the built web app.
 
 Messages from the server, each a JSON object with a `type`:
-  snapshot  {state, actions, settings, fields, context, campaign, referee_turn}
+  snapshot  {state, actions, settings, fields, context, campaign, referee_turn, preferences}
                                       sent on connect when a campaign is open, and to every
                                       connection when a campaign is opened; `fields` is the
                                       field specs (`Engine.field_specs`); `context` is
                                       the latest `context` message, or null; `campaign` is
                                       the campaign screen (`sessions.campaign_screen`), which
                                       the browser shows before the table; `referee_turn`
-                                      is true while a Referee turn runs or waits to run
+                                      is true while a Referee turn runs or waits to run;
+                                      `preferences` is `TablePreferences.read()`
   history   {entries}                 sent only to the connection that sent resume_session or
                                       start_session: the chat history of every session
                                       (`history.player_history`)
@@ -53,6 +54,10 @@ Messages from the browser:
                                       Referee raised wakes it
   set_setting {section, key, value}   change one campaign setting; a `referee` model or
                                       effort reaches the Referee before its next turn
+  set_preferences {layout?, map_options?, theme?}
+                                      save the table preferences of the open campaign in
+                                      `preferences.json`; a key left out keeps its value. The
+                                      server sends no reply, and the change is not engine state
   compact     {}                      compact the Referee conversation now
   resume_session {}                   open the table on the open session; the reply is `history`;
                                       the Referee continues the session's saved conversation
@@ -96,6 +101,7 @@ from fastapi.staticfiles import StaticFiles
 from .engine import Engine
 from .history import player_history
 from .errors import HarnessError
+from .preferences import TablePreferences
 from .library import Library
 from .referee.base import Referee, end_session_request, recap_request
 from .playerview import player_events, player_state
@@ -153,6 +159,7 @@ class _Hub:
             "context": self._context,
             "campaign": self.campaign_screen(),
             "referee_turn": self._queued_turns > 0,
+            "preferences": TablePreferences(self.engine.paths.preferences).read(),
         }
 
     def campaign_screen(self) -> dict[str, Any]:
@@ -198,8 +205,8 @@ class _Hub:
         elif kind == "open_campaign":
             await self._switch(ws, None, message.get("id"))
         elif self.engine is None and kind in (
-            "act", "say", "ask", "answer", "answer_judgment", "set_setting", "compact", "new_session", "end_session",
-            CLOSE_WITHOUT_WRITEUP, RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP,
+            "act", "say", "ask", "answer", "answer_judgment", "set_setting", "set_preferences", "compact",
+            "new_session", "end_session", CLOSE_WITHOUT_WRITEUP, RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP,
         ):
             await ws.send_json({"type": "error", "message": "No campaign is open."})
         elif kind == RESUME_SESSION:
@@ -222,6 +229,11 @@ class _Hub:
             await self._act(ws, command, lead="The player answered a judgment call.")
         elif kind == "set_setting":
             await self._set_setting(ws, message)
+        elif kind == "set_preferences":
+            try:
+                TablePreferences(self.engine.paths.preferences).change(message)
+            except HarnessError as exc:
+                await ws.send_json({"type": "error", "message": str(exc)})
         elif kind in ("compact", "new_session", "end_session", CLOSE_WITHOUT_WRITEUP):
             if self.referee is None:
                 await ws.send_json({"type": "error", "message": "No Referee is running for this campaign."})

@@ -173,6 +173,39 @@ def _place_party(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
     return ToolOutcome(output={"map": command["map"], "area": command["area"], "events": events}, events=events)
 
 
+TOKEN_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "change": {"type": "string", "enum": ["place", "move", "remove"]},
+        "reason": _REASON,
+        "kind": {"type": "string", "enum": ["monster", "npc"], "description": "place only."},
+        "ref": {
+            "type": "string",
+            "description": "place only. A monster: its bestiary key. An NPC: the name of its vault record.",
+        },
+        "label": {
+            "type": "string",
+            "description": "place only. Required for a monster: one token stands for one group, for example '3 goblins'.",
+        },
+        "map": {"type": "string", "description": "place only. Default: the active map."},
+        "area": {"type": "string", "description": "place and move: the area the token stands in."},
+        "id": {"type": "string", "description": "move and remove: the token id."},
+    },
+    "required": ["change", "reason"],
+}
+
+
+def _token(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
+    command = {"type": "token", **{key: args[key] for key in TOKEN_SCHEMA["properties"] if key in args}}
+    events = engine.act(command, actor=REFEREE)
+    return ToolOutcome(output={"token": events[0]["token"], "shown": not events[0].get("hidden")}, events=events)
+
+
+def _token_label(engine: Engine, args: dict[str, Any]) -> str:
+    verb = {"place": "Placing", "move": "Moving", "remove": "Removing"}.get(str(args.get("change")), "Changing")
+    return f"{verb} a token"
+
+
 EDIT_INPUT = {"who": str, "change": str, "value": str, "reason": str}
 MONSTER_ACTION_INPUT = {"monster": str, "kind": str, "action": str, "target": str, "reason": str}
 
@@ -275,6 +308,18 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
         input_schema=PLACE_PARTY_SCHEMA,
         label=lambda engine, args: f"Placing the party in {_map_area_name(engine, args.get('map'), args.get('area'))}",
         run=_place_party,
+    ),
+    EngineTool(
+        name="token",
+        description=(
+            "Place, move, or remove a monster or NPC token that you add to the world yourself; an encounter "
+            "procedure places its own monster tokens. A monster token stands for one group and needs a label. "
+            "The player sees a card only when the token is in the party's area or leaves it, and sees the token "
+            "only while the party stands in its area."
+        ),
+        input_schema=TOKEN_SCHEMA,
+        label=_token_label,
+        run=_token,
     ),
     EngineTool(
         name="create_character",

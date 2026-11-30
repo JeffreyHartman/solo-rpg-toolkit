@@ -257,4 +257,4 @@ def test_the_demo_takes_another_ruleset_by_name(tmp_path):
     assert main(["demo", str(tmp_path / "demo"), "--ruleset", "fake"]) == 0
 
     engine = open_engine(tmp_path / "demo")
-    assert [f["key"] for f in engine.field_specs()["member"]] == ["name", "grit"]
+    assert [f["key"] for f in engine.field_specs()["member"]] == ["name", "grit", "pack"]

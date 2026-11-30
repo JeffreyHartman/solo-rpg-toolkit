@@ -4,23 +4,32 @@ A `set_field` command is `{"type": "set_field", "who", "field", "part", "value"}
 party member's name, and `field` is the key of one of its member field specs. `part` names the
 integer of a `group` field, or `value` or `max` of a `track` field; other types take no part.
 
+A `list` field takes one of three shapes:
+  {"op": "add", "value": {sub-field: value, ...}}   add a row; a missing cell gets the empty value of its type
+  {"op": "remove", "row": key}                       remove the row whose key sub-field is `key`
+  {"row": key, "cell": sub-field, "part"?, "value"}  change one cell; `part` is `value` or `max` of a track cell
+
 The edit kind of the spec decides what the edit returns:
   free        one `field_edited` event, which the chat does not show
   correction  one mechanics card from the source "Player edit", with the old and the new value
   derived     nothing: the engine refuses the edit with `DerivedFieldError`
-Both events carry `who`, `field`, `part`, `old` and `new`, so each edit is one event.
+Both events carry `who`, `field`, `part`, `old` and `new`, so each edit is one event. A list edit
+also carries `op` (`add`, `remove` or `set`), `row`, and `cell`; an added row has `old` None and a
+removed row has `new` None.
 """
 from collections.abc import Sequence
 from typing import Any
 
 from .errors import DerivedFieldError, IllegalActionError
-from .fields import FieldSpec
+from .fields import FieldSpec, row_text
 from .registry import Event
 
-__all__ = ["FIELD_EDITED", "PLAYER_EDIT", "renames", "set_field"]
+__all__ = ["FIELD_EDITED", "PLAYER_EDIT", "SET_FIELD_OUTCOMES", "renames", "set_field"]
 
 FIELD_EDITED = "field_edited"
 PLAYER_EDIT = "Player edit"
+SET_FIELD_OUTCOMES = [{"id": "edit", "label": PLAYER_EDIT, "tone": "mixed"}]
+"""The one outcome of a correction card, which the engine registers under the card procedure `set_field`."""
 TRACK_PARTS = ("value", "max")
 
 
@@ -37,6 +46,8 @@ def set_field(state: dict[str, Any], command: dict[str, Any], specs: Sequence[Fi
         raise DerivedFieldError(f"{spec.label} is calculated by the ruleset; nobody edits it")
     part = command.get("part")
     value = command.get("value")
+    if spec.type == "list":
+        return _list_edit(who, subject, spec, command)
     if spec.type == "group":
         old, new, label = _set_group(subject, spec, part, value)
     elif spec.type == "track":
@@ -49,11 +60,15 @@ def set_field(state: dict[str, Any], command: dict[str, Any], specs: Sequence[Fi
             new = _new_name(state, who, new)
         subject[spec.key] = new
     data = {"who": who, "field": spec.key, "part": part, "old": old, "new": new}
+    return _edit_events(spec, data, f"{label} {_shown(old)} → {_shown(new)}", f"{label} is now {_shown(new)}")
+
+
+def _edit_events(spec: FieldSpec, data: dict[str, Any], change: str, free_text: str) -> list[Event]:
+    who = data["who"]
     if spec.edit == "free":
-        return [{"type": FIELD_EDITED, **data, "text": f"{who}: {label} is now {_shown(new)}"}]
-    result = f"{who}: {label} {_shown(old)} → {_shown(new)}"
-    return [{"type": "mechanics", "procedure": "set_field", "dice": "", "rolls": [], "total": None,
-             "result": result, "source": PLAYER_EDIT, **data, "text": f"{PLAYER_EDIT}. {result}"}]
+        return [{"type": FIELD_EDITED, **data, "text": f"{who}: {free_text}"}]
+    return [{"type": "mechanics", "procedure": "set_field", "outcome": "edit", "dice": "", "rolls": [], "total": None,
+             "source": PLAYER_EDIT, **data, "text": f"{PLAYER_EDIT}. {who}: {change}"}]
 
 
 def renames(events: Sequence[Event]) -> list[tuple[str, str]]:
@@ -63,6 +78,90 @@ def renames(events: Sequence[Event]) -> list[tuple[str, str]]:
         if e.get("field") == "name" and e.get("part") is None
         and (e["type"] == FIELD_EDITED or e.get("source") == PLAYER_EDIT) and e["old"] != e["new"]
     ]
+
+
+def _list_edit(who: str, subject: dict[str, Any], spec: FieldSpec, command: dict[str, Any]) -> list[Event]:
+    rows = subject.setdefault(spec.key, [])
+    op = command.get("op") or "set"
+    part = command.get("part")
+    if op == "add":
+        row = _new_row(spec, rows, command.get("value"))
+        rows.append(row)
+        old, new, cell, change = None, row, None, f"{spec.label} + {row_text(spec, row)}"
+    elif op == "remove":
+        old = _row(spec, rows, command.get("row"))
+        rows.remove(old)
+        new, cell, change = None, None, f"{spec.label} − {row_text(spec, old)}"
+    elif op == "set":
+        row = _row(spec, rows, command.get("row"))
+        cell = command.get("cell")
+        sub = spec.sub_field(cell)
+        if sub is None:
+            raise IllegalActionError(f"{spec.label} has no sub-field {cell!r}")
+        label = f"{spec.label} {row[spec.row_key]} {sub.label}"
+        if sub.type == "track":
+            old, new, _ = _set_track(row, sub, part, command.get("value"))
+        else:
+            if part is not None:
+                raise IllegalActionError(f"{sub.label} has no parts")
+            old, new = row.get(cell), _cell(sub, label, command.get("value"))
+            if cell == spec.row_key:
+                _unique(spec, [r for r in rows if r is not row], new)
+            row[cell] = new
+        change = f"{label} {_shown(old)} → {_shown(new)}"
+    else:
+        raise IllegalActionError(f"a list edit adds a row, removes a row, or changes a cell, not {op!r}")
+    row_key = command.get("row") if op != "add" else new[spec.row_key]
+    data = {"who": who, "field": spec.key, "op": op, "row": row_key, "cell": cell, "part": part, "old": old, "new": new}
+    return _edit_events(spec, data, change, change)
+
+
+def _row(spec: FieldSpec, rows: list[dict[str, Any]], key: Any) -> dict[str, Any]:
+    row = next((r for r in rows if str(r.get(spec.row_key)) == str(key)), None)
+    if row is None:
+        raise IllegalActionError(f"{spec.label} has no row {key!r}")
+    return row
+
+
+def _new_row(spec: FieldSpec, rows: list[dict[str, Any]], value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise IllegalActionError(f"a new {spec.label} row is a set of cells, got {value!r}")
+    unknown = [k for k in value if spec.sub_field(k) is None]
+    if unknown:
+        raise IllegalActionError(f"{spec.label} has no sub-field {', '.join(map(repr, unknown))}")
+    row = {}
+    for sub in spec.fields:
+        label = f"{spec.label} {sub.label}"
+        row[sub.key] = _empty(sub) if value.get(sub.key) is None else _cell(sub, label, value[sub.key])
+    _unique(spec, rows, row[spec.row_key])
+    return row
+
+
+def _unique(spec: FieldSpec, others: list[dict[str, Any]], key: Any) -> None:
+    if key == "":
+        raise IllegalActionError(f"a {spec.label} row needs {spec.sub_field(spec.row_key).label}")
+    if any(str(r.get(spec.row_key)) == str(key) for r in others):
+        raise IllegalActionError(f"{spec.label} already has a row {key}")
+
+
+def _cell(sub: FieldSpec, label: str, value: Any) -> Any:
+    if sub.type != "track":
+        checked = _checked(sub, label, value)
+        return checked.strip() if isinstance(checked, str) else checked
+    if not isinstance(value, dict) or set(value) != set(TRACK_PARTS):
+        raise IllegalActionError(f"{label} is a value and a max, got {value!r}")
+    number, top = _integer(label, value["value"]), _integer(label, value["max"])
+    low = sub.min if sub.min is not None else 0
+    if not low <= number <= top:
+        raise IllegalActionError(f"{label} must be from {low} to {top}, got {number}")
+    return {"value": number, "max": top}
+
+
+def _empty(sub: FieldSpec) -> Any:
+    if sub.type == "track":
+        low = sub.min if sub.min is not None else 0
+        return {"value": low, "max": low}
+    return {"string": "", "integer": 0, "boolean": False, "choice": sub.choices[0] if sub.choices else ""}[sub.type]
 
 
 def _new_name(state: dict[str, Any], who: str, value: str) -> str:

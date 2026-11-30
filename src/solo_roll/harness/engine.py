@@ -10,8 +10,8 @@ from typing import Any
 
 from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, load_state, write_json
-from .edits import LIGHT_REQUESTED, edit
-from .fieldedits import renames, set_field
+from .edits import EDIT_OUTCOMES, LIGHT_REQUESTED, edit
+from .fieldedits import SET_FIELD_OUTCOMES, renames, set_field
 from .errors import (
     ActorError,
     IllegalActionError,
@@ -23,10 +23,12 @@ from .errors import (
 )
 from .digest import digest
 from .history import read_history, record_history
-from .mapmake import make_map, place_party
+from .mapmake import PLACE_OUTCOMES, make_map, place_party
 from .mapstate import active_map, area, has_map, party_area
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .moves import move_actions, step
+from .outcomes import check_cards
+from .tokens import token
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
     AUTO,
@@ -64,6 +66,7 @@ ACTOR_COMMANDS = {
     "judgment": REFEREE,
     "make_map": REFEREE,
     "place_party": REFEREE,
+    "token": REFEREE,
     "answer_proposal": PLAYER,
     "answer_judgment": PLAYER,
 }
@@ -79,6 +82,9 @@ class Engine:
         dice: DiceSource,
     ):
         self._paths = paths
+        for name, outcomes in (("edit", EDIT_OUTCOMES), ("set_field", SET_FIELD_OUTCOMES), ("place_party", PLACE_OUTCOMES)):
+            if name not in registry.outcomes:
+                registry.add_outcomes(name, outcomes)
         for key, factory in registry.state_defaults.items():
             if key not in state:
                 state[key] = factory(state)
@@ -105,6 +111,7 @@ class Engine:
             raise RefereeTurnError("the Referee is taking its turn; wait for it to finish")
         working = copy.deepcopy(self._state)
         events = self._with_triggers(self._run(working, command, actor), working)
+        check_cards(self._registry.outcomes, events)
         self._state = working
         write_json(self._paths.state, self._state)
         append_raw_log(self._paths, self._state["session"], events)
@@ -138,6 +145,8 @@ class Engine:
             return make_map(working, command)
         if kind == "place_party":
             return place_party(working, command)
+        if kind == "token":
+            return token(working, command)
         if kind in ("edit", "set_field"):
             if actor == PLAYER and command.get("who") not in {m["name"] for m in working["party"]["members"]}:
                 raise ActorError(f"the player can edit only a party member, not '{command.get('who')}'")
@@ -175,8 +184,8 @@ class Engine:
         """Run a procedure. Its own mechanics card names the target number and the source.
 
         Only a mechanics card whose `procedure` is the name of this procedure gets the
-        target. Other cards from the same handler get no target, and a card that sets its
-        own target keeps it.
+        target. Other cards from the same handler get no target. A card that sets its own
+        target keeps the keys it sets, for example only `compare`.
 
         A handler that ends with a `judgment_request` event raises a judgment call, which
         this method turns into a pending card or a Referee decision. `judgment` is the
@@ -191,7 +200,7 @@ class Engine:
         if target is not None:
             for event in events:
                 if event["type"] == "mechanics" and event.get("procedure") == procedure.name:
-                    event.setdefault("target", dict(command["target"]))
+                    event["target"] = {**command["target"], **event.get("target", {})}
         if events and events[-1]["type"] == "judgment_request":
             request = events.pop()
             resume = {"procedure": procedure.name, "inputs": inputs, "target": target, "data": request["data"]}

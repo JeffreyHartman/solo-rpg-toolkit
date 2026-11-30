@@ -1,5 +1,6 @@
 <!-- The table: the map fills the screen, a tab dock sits at each side, and the bars float over the map between the docks. -->
 <script lang="ts">
+  import { untrack } from 'svelte'
   import CampaignScreen from './lib/CampaignScreen.svelte'
   import CharacterCreation from './lib/CharacterCreation.svelte'
   import CharacterSheet from './lib/CharacterSheet.svelte'
@@ -15,10 +16,16 @@
   import { partyArea } from './lib/maps'
   import { SIDES, TAB_COLUMN, closePanel, conceal, drag, layout, loadLayout, reveal, type Side } from './lib/layout.svelte'
   import { PANELS, isAvailable, panelById } from './lib/panels'
+  import { adoptPreferences, watchPreferences } from './lib/preferences.svelte'
   import { sheet } from './lib/sheet.svelte'
   import { act, askReferee, game, listCampaigns } from './lib/socket.svelte'
 
   loadLayout(null, PANELS)
+  watchPreferences()
+  $effect(() => {
+    const saved = game.preferences
+    if (saved) untrack(() => adoptPreferences(saved))
+  })
 
   let settingsOpen = $state(false)
   let pending = $derived(game.state?.proposals?.pending ?? [])
