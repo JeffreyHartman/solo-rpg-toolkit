@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import MechanicsCard from './MechanicsCard.svelte'
-  import { game, say, type ChatEntry } from './socket.svelte'
+  import { control, game, say, type ChatEntry } from './socket.svelte'
 
   const NEAR_BOTTOM = 24
 
@@ -135,6 +135,12 @@
             <summary>Out-of-character note</summary>
             {block.entry.text}
           </details>
+        {:else if block.entry.kind === 'error' && block.entry.offer}
+          {@const offer = block.entry.offer}
+          <div class="row error">
+            <div class="said">{block.entry.text}</div>
+            <button class="offer" disabled={game.control !== null} onclick={() => control(offer.message)}>{offer.label}</button>
+          </div>
         {:else if block.entry.kind === 'event' || block.entry.kind === 'error'}
           <div class="row {block.entry.kind}"><div class="said">{block.entry.text}</div></div>
         {/if}
@@ -183,6 +189,7 @@
   .session .member { display: flex; gap: 8px; }
   .session .bad { color: var(--bad); }
   .tag { margin-left: 6px; font-variant: small-caps; }
+  .offer { margin-top: 4px; border-color: var(--bad); }
   .jump { position: absolute; right: 12px; bottom: 56px; border-color: var(--accent); }
   form { display: flex; gap: 6px; align-items: flex-end; }
   textarea { flex: 1; min-width: 0; resize: none; max-height: 9em; overflow-y: auto; line-height: 1.4; }

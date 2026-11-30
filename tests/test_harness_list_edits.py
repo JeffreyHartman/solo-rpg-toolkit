@@ -26,7 +26,7 @@ def test_the_player_adds_a_row_and_gets_a_player_edit_card(tmp_path):
                          "value": {"name": "Lantern", "count": 2}})
 
     assert pack(engine) == [ROPE, {"name": "Lantern", "count": 2, "wear": {"value": 0, "max": 0}}]
-    assert card["source"] == "Player edit"
+    assert card["cite"]["rule"] == "toolkit.set_field"
     assert "reason" not in card
     assert (card["op"], card["row"], card["old"]) == ("add", "Lantern", None)
     assert card["text"] == "Player edit. Wren: Pack + Lantern (Count 2, Wear 0/0)"
@@ -112,7 +112,7 @@ def test_the_referee_edit_and_the_player_change_the_same_ose_item_list(tmp_path)
     [card] = engine.act({"type": "set_field", "who": "Brannoc", "field": "items", "row": "rope", "cell": "quantity", "value": 3})
     engine.act({"type": "edit", "who": "Brannoc", "change": "remove_item", "value": "rope", "reason": "used"}, actor="referee")
 
-    assert card["source"] == "Player edit"
+    assert card["cite"]["rule"] == "toolkit.set_field"
     assert engine.state()["party"]["members"][0]["items"] == [{"name": "rope", "quantity": 2}]
     note = character_note(engine.paths, "Brannoc").read_text()
     assert "> - Items: rope (Quantity 2)\n" in note

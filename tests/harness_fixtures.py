@@ -24,6 +24,9 @@ HAND_MADE_MAP = {
     ],
 }
 
+TEST_RULES = {"test.rule": {"book": "Test Book", "section": "Test rule", "pages": "1", "file": "test.md", "heading": "Test rule"}}
+"""A synthetic rule index entry for the cards of a plugin that a test defines."""
+
 NO_WANDERING_PLUGINS = {**BUILTIN_PLUGINS, "ose": lambda: OsePlugin(OSE_DATA_DIR, wandering=None)}
 """The built-in plugins with no wandering checks, so a move consumes no dice."""
 

@@ -36,7 +36,7 @@ from ...registry import AUTO, CONFIRM, REFEREE, Action, CommandContext, Event, R
 
 __all__ = [
     "ASCENDING_AC", "COMBAT_FIELDS", "DEFAULT_DAMAGE", "OPTIONAL_RULES", "VARIABLE_WEAPON_DAMAGE", "attack_ability", "attack_bonus",
-    "attack_source", "attack_target", "attack_throw", "combat_actions", "optional_rules", "register",
+    "attack_rule", "attack_target", "attack_throw", "combat_actions", "optional_rules", "register",
     "weapon_damage",
 ]
 
@@ -75,16 +75,16 @@ def register(registry: Registry, data_dir: Path) -> None:
     for rule in OPTIONAL_RULES:
         registry.add_setting("ose", rule, RULE_LABELS[rule], ["off", "on"], "off")
     registry.add_procedure("initiative", initiative, AUTO, label="Roll initiative", starters=(REFEREE,),
-                           outcomes=INITIATIVE_OUTCOMES)
+                           outcomes=INITIATIVE_OUTCOMES, rule="ose.initiative")
     registry.add_procedure(
         "attack", attack, CONFIRM, label="Attack", target=True,
         inputs={"member": {"type": "string", "label": "Attacker"},
                 "monster": {"type": "string", "label": "Monster id"}},
-        outcomes=ATTACK_OUTCOMES,
+        outcomes=ATTACK_OUTCOMES, rule="ose.attack_rolls",
     )
     registry.add_target_source("attack", _attack_target)
-    registry.add_outcomes("monster_attack", ATTACK_OUTCOMES)
-    registry.add_outcomes("damage", DAMAGE_OUTCOMES)
+    registry.add_outcomes("monster_attack", ATTACK_OUTCOMES, rule="ose.attack_rolls")
+    registry.add_outcomes("damage", DAMAGE_OUTCOMES, rule="ose.damage")
     registry.add_procedure(
         "special_action", special_action, CONFIRM, label="Special action",
         inputs={"member": {"type": "string", "label": "Character"},
@@ -196,7 +196,7 @@ def _initiative(state: dict[str, Any], ctx: CommandContext) -> list[Event]:
     side = "The monsters" if first == "monsters" else "The party"
     return [
         {"type": "mechanics", "procedure": "initiative", "dice": "d6", "rolls": [party, monsters],
-         "total": party, "outcome": first, "source": "OSE side initiative",
+         "total": party, "outcome": first, "detail": f"d6 for each side: party {party}, monsters {monsters}",
          "text": f"Round {combat['round']} initiative: party {party}, monsters {monsters}. {side} act first."},
         {"type": "phase_changed", "phase": first, "round": combat["round"],
          "text": f"Round {combat['round']}: {first} act."},
@@ -338,7 +338,8 @@ def attack(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) 
         parts.append(named)
     shown = f" ({', '.join(parts)})" if len(parts) > 1 else ""
     card = _card(
-        "attack", "d20", [natural], total, "hit" if throw["hit"] else "miss", attack_source(rules),
+        "attack", "d20", [natural], total, "hit" if throw["hit"] else "miss", attack_rule(rules),
+        f"d20 {', '.join(parts)} = {total} vs {target['value']}",
         f"{member['name']} attacks {party.monster_label(monster)}: rolled {total}{shown}, "
         f"needs {target['value']}. {result}.")
     card.update(target={"compare": ">="}, ranges=_throw_ranges(target["value"]))
@@ -408,9 +409,9 @@ def attack_bonus(rules: frozenset[str], thac0: int) -> int:
     return 19 - thac0 if ASCENDING_AC in rules else 0
 
 
-def attack_source(rules: frozenset[str]) -> str:
-    """The source an attack card names: the ascending AC rule when the campaign uses it."""
-    return "OSE, ascending AC" if ASCENDING_AC in rules else "OSE"
+def attack_rule(rules: frozenset[str]) -> str:
+    """The rule key an attack card cites: the ascending AC rule when the campaign uses it."""
+    return "ose.ascending_ac" if ASCENDING_AC in rules else "ose.attack_rolls"
 
 
 def attack_target(rules: frozenset[str], thac0: int, ac: int, defender: str | None = None,
@@ -491,7 +492,8 @@ def _decision_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) 
     throw = attack_throw(rules, stats["thac0"], ac, 0, ctx)
     natural, need, hit = throw["natural"], throw["need"], throw["hit"]
     result = "Hit" if hit else "Miss"
-    card = _card("monster_attack", "d20", [natural], throw["total"], "hit" if hit else "miss", attack_source(rules),
+    card = _card("monster_attack", "d20", [natural], throw["total"], "hit" if hit else "miss", attack_rule(rules),
+                 f"d20 {natural} = {throw['total']} vs {need}",
                  f"{party.monster_label(monster)} attacks {member['name']}: rolled {throw['total']}, needs {need}. {result}.")
     card.update(tone="bad" if hit else "good", ranges=_throw_ranges(need),
                 target={**attack_target(rules, stats["thac0"], ac, f"{member['name']}'s AC {ac}"), "compare": ">="})
@@ -515,8 +517,9 @@ def _damage(state: dict[str, Any], victim: dict[str, Any], notation: str, ctx: C
     name = victim.get("name")
     default = ", default die, no weapon data" if used_default_die else ""
     label = party.monster_label(victim) if side == "monster" else name
-    card = _card("damage", rolled["dice"], rolled["rolls"], amount, "damage",
-                 f"OSE, {named}" if (named := _modifier_text(ability)) else "OSE",
+    named = _modifier_text(ability)
+    card = _card("damage", rolled["dice"], rolled["rolls"], amount, "damage", "ose.damage",
+                 ", ".join(filter(None, [notation, named, "at least 1"])),
                  f"{label} takes {amount} damage ({notation}{bonus:+d} {ability[0]}{default})." if ability and bonus else f"{label} takes {amount} damage ({notation}{default}).")
     card["tone"] = "good" if side == "monster" else "bad"
     events: list[Event] = [
@@ -609,9 +612,10 @@ def _thac0(member: dict[str, Any]) -> int:
     return next(value for top, value in MEMBER_THAC0 if level <= top)
 
 
-def _card(procedure: str, dice: str, rolls: list[int], total: int, outcome: str, source: str, text: str) -> Event:
+def _card(procedure: str, dice: str, rolls: list[int], total: int, outcome: str, rule: str, detail: str,
+          text: str) -> Event:
     return {"type": "mechanics", "procedure": procedure, "outcome": outcome, "dice": dice, "rolls": rolls,
-            "total": total, "source": source, "text": text}
+            "total": total, "rule": rule, "detail": detail, "text": text}
 
 
 def _throw_ranges(need: int) -> list[dict[str, Any]]:

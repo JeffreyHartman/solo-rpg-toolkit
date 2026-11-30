@@ -291,7 +291,7 @@ def test_ascending_ac_hits_at_the_ascending_target_and_names_the_rule(tmp_path):
     assert card["total"] == 13
     assert "ascending AC 13" in card["target"]["source"]
     assert "attack bonus +0" in card["target"]["source"]
-    assert "ascending AC" in card["source"]
+    assert card["cite"]["rule"] == "ose.ascending_ac"
 
 
 def test_ascending_ac_misses_one_below_the_target(tmp_path):
@@ -317,7 +317,7 @@ def test_a_monster_attack_uses_the_ascending_ac_of_the_target(tmp_path):
     card = next(e for e in events if e.get("procedure") == "monster_attack")
     assert card["target"]["value"] == 16
     assert "ascending AC 16" in card["target"]["source"]
-    assert "ascending AC" in card["source"]
+    assert card["cite"]["rule"] == "ose.ascending_ac"
     assert card["outcome"] == "hit"
 
 
@@ -359,7 +359,8 @@ def test_the_cards_name_the_strength_modifier_in_descending_ac(tmp_path):
     assert damage["rolls"] == [4]
     assert damage["total"] == 5
     assert "(1d6+1 STR)" in damage["text"]
-    assert damage["source"] == "OSE, STR +1"
+    assert damage["detail"] == "1d6, STR +1, at least 1"
+    assert damage["cite"]["rule"] == "ose.damage"
 
 
 def test_the_cards_name_the_strength_modifier_in_ascending_ac(tmp_path):
@@ -391,7 +392,7 @@ def test_a_zero_strength_modifier_leaves_str_off_the_cards(tmp_path):
     assert "STR" not in card["text"]
     assert "STR" not in damage["text"]
     assert "(1d6)" in damage["text"]
-    assert damage["source"] == "OSE"
+    assert damage["detail"] == "1d6, at least 1"
 
 
 def test_a_member_without_abilities_leaves_str_off_the_cards(tmp_path):
