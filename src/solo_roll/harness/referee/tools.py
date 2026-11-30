@@ -131,9 +131,15 @@ _REASON = {"type": "string", "description": "Why, in one line. The raw log keeps
 MAKE_MAP_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "source": {"type": "string", "enum": ["referee"], "description": "Who supplies the map. Only referee for now."},
+        "source": {
+            "type": "string", "enum": ["referee", "generator"],
+            "description": "referee: you give the areas and connections. generator: a make procedure of a plugin rolls the whole map.",
+        },
         "map": {"type": "string", "description": "A new map id, unique in the campaign."},
-        "name": {"type": "string"},
+        "name": {"type": "string", "description": "The map name. With source generator it replaces the name the generator gives."},
+        "plugin": {"type": "string", "description": "Source generator: the plugin. The state tool lists the make procedures."},
+        "procedure": {"type": "string", "description": "Source generator: the make procedure of the plugin."},
+        "params": {"type": "object", "description": "Source generator: the parameters of the make procedure."},
         "reason": _REASON,
         "size": {"type": "array", "items": {"type": "number"}, "description": "[width, height]: the map bounds in map units."},
         "grid": {
@@ -177,8 +183,9 @@ MAKE_MAP_SCHEMA: dict[str, Any] = {
             "items": {"type": "object"},
         },
     },
-    "required": ["source", "map", "name", "reason", "size", "areas", "connections"],
+    "required": ["source", "map", "reason"],
 }
+"""Source referee also needs name, size, areas and connections; the engine names what is missing."""
 PLACE_PARTY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -195,7 +202,11 @@ def _make_map(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
     map_id = events[0]["map"]
     areas = engine.state()["maps"][map_id]["areas"]
     laid_out = {area_id: areas[area_id]["shape"] for area_id in events[0]["laid_out"]}
-    return ToolOutcome(output={"map": map_id, "laid_out": laid_out}, events=events)
+    output: dict[str, Any] = {"map": map_id, "laid_out": laid_out}
+    if events[0]["entrance"] is not None:
+        output["entrance"] = events[0]["entrance"]
+        output["links"] = engine.state()["maps"][map_id]["links"]
+    return ToolOutcome(output=output, events=events)
 
 
 def _place_party(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
@@ -277,8 +288,9 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
     EngineTool(
         name="state",
         description=(
-            "Return the engine state snapshot, the available actions, the procedures you can propose, and the map "
-            "facts that the plugins read, with the default of each on a map that does not set it."
+            "Return the engine state snapshot, the available actions, the procedures you can propose, the map "
+            "facts that the plugins read, with the default of each on a map that does not set it, and the make "
+            "procedures of the generators, with their parameters, for make_map with source generator."
         ),
         input_schema={},
         label=lambda engine, args: "Checking the state",
@@ -289,6 +301,7 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
                 "procedures": engine.procedures(),
                 "judgment_categories": engine.settings()["judgment"],
                 "map_facts": engine.map_facts(),
+                "make_procedures": engine.make_procedures(),
             }
         ),
     ),
@@ -329,10 +342,12 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
     EngineTool(
         name="make_map",
         description=(
-            "Make a new map by hand: a dungeon, a cave, a town, a ship, a wilderness. The map starts hidden and the "
-            "active map does not change; use place_party to put the party on it. The engine checks only ids, "
-            "connections and bounds, and lays out each area with no shape next to its connections. The result "
-            "gives the shapes it laid out. The player sees no card."
+            "Make a new map: by hand (source referee) for a dungeon, a cave, a town, a ship, a wilderness, or with "
+            "a make procedure of a generator plugin (source generator), which rolls a whole map. The map starts "
+            "hidden and the active map does not change; use place_party to put the party on it. The engine checks "
+            "only ids, connections and bounds, and lays out each area with no shape next to its connections. The "
+            "result gives the shapes it laid out, and for a generator map its entrance area and its links. The "
+            "player sees no card."
         ),
         input_schema=MAKE_MAP_SCHEMA,
         label=lambda engine, args: f"Making the map {args.get('name') or args.get('map') or ''}".strip(),
