@@ -14,7 +14,7 @@ const BRANNOC = {
 }
 
 const withBrannoc = (state: Record<string, any>) => {
-  state.party.members = [BRANNOC]
+  state.party.members = [structuredClone(BRANNOC)]
 }
 
 test('campaign screen', async ({ page, launch }) => {
@@ -304,4 +304,39 @@ test('light', async ({ page, launch }) => {
   await page.getByRole('button', { name: /^light:/ }).click()
   await page.getByRole('dialog', { name: 'Light' }).waitFor()
   await page.screenshot({ path: `${shots}/light.png` })
+})
+
+// The party in the gatehouse with the hall, crypt, well and cells explored: a drag to the crypt shows a route through the hall, and a drag to the cells shows why the engine refuses it.
+test('route', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      const areas = state.maps[state.active_map].areas
+      for (const id of ['hall', 'crypt', 'well', 'cells']) areas[id].fog = 'explored'
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const map = page.getByRole('application', { name: /^Map/ })
+  await map.locator('[data-area="well"]').waitFor()
+  await page.mouse.move(600, 600)
+  await page.mouse.down()
+  await page.mouse.move(420, 680, { steps: 5 })
+  await page.mouse.up()
+  const centre = async (selector: string) => {
+    const box = (await map.locator(selector).boundingBox())!
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  const from = await centre('[data-token="party"]')
+  const crypt = await centre('[data-area="crypt"]')
+  const cells = await centre('[data-area="cells"]')
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(crypt.x, crypt.y, { steps: 8 })
+  await map.locator('[data-route="crypt"]').waitFor()
+  await page.screenshot({ path: `${shots}/route.png` })
+  await page.mouse.move(cells.x, cells.y, { steps: 8 })
+  await page.locator('[data-route-refused]').waitFor()
+  await page.screenshot({ path: `${shots}/route-refused.png` })
+  await page.mouse.up()
 })
