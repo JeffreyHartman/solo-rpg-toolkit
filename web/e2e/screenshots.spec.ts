@@ -31,6 +31,21 @@ test('map', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/map.png` })
 })
 
+test('link', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      const keep = state.maps['level-1']
+      for (const id of ['hall', 'crypt']) keep.areas[id].fog = 'explored'
+      keep.tokens.find((t: { kind: string }) => t.kind === 'party').area = 'crypt'
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByText('stairs down').first().waitFor()
+  await page.screenshot({ path: `${shots}/link.png` })
+})
+
 // The browser cannot propose or raise a judgment call, so these cards start in the saved state.
 test('proposal card', async ({ page, launch }) => {
   const harness = await launch({

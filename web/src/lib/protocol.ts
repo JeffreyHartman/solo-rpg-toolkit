@@ -20,6 +20,16 @@ export interface Connection {
   label?: string
 }
 
+// A one-way way out of `area` to an area of another map. The player view drops `target` when its map is hidden,
+// and `target.area` when that area is hidden.
+export interface Link {
+  id: string
+  area: string
+  label: string
+  target?: { map: string; area?: string }
+  at?: Point
+}
+
 export interface Token {
   id: string
   kind: 'party' | 'monster' | 'npc'
@@ -41,6 +51,7 @@ export interface GameMap {
   ground?: string
   areas: Record<string, Area>
   connections: Connection[]
+  links: Link[]
   tokens: Token[]
 }
 

@@ -256,6 +256,11 @@ export function exploreActionFor(exit: string): Action | undefined {
   return game.actions.find((a) => a.command.type === 'explore' && a.command.exit === exit)
 }
 
+export function linkActionFor(link: string): Action | undefined {
+  if (game.refereeBusy) return undefined
+  return game.actions.find((a) => a.command.type === 'move' && a.command.link === link)
+}
+
 export function moveActionTo(area: string): Action | undefined {
   if (game.refereeBusy) return undefined
   return game.actions.find((a) => a.command.type === 'move' && a.command.to === area)

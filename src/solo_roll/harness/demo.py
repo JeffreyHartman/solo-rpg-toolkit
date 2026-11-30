@@ -23,7 +23,7 @@ DEMO_MAP = {
         {"id": "hall-cells", "a": "hall", "b": "cells", "label": "south passage"},
         {"id": "well-crypt", "a": "well", "b": "crypt", "label": "narrow crawl"},
     ],
-    "links": [{"id": "crypt-down", "area": "crypt", "label": "stairs down", "at": [100, 10],
+    "links": [{"id": "crypt-down", "area": "crypt", "label": "stairs down", "at": [110, 28],
                "target": {"map": "level-2", "area": "landing"}}],
     "plugins": {"flextale": {"open_exits": [
         {"id": "gate-n", "area": "gate", "side": "n", "label": "north gate"},
@@ -43,7 +43,7 @@ DEMO_MAPS = {
             {"id": "landing-ossuary", "a": "landing", "b": "ossuary", "label": "bone arch"},
             {"id": "landing-cistern", "a": "landing", "b": "cistern", "label": "wet steps"},
         ],
-        "links": [{"id": "landing-up", "area": "landing", "label": "stairs up", "at": [10, 30],
+        "links": [{"id": "landing-up", "area": "landing", "label": "stairs up", "at": [9, 40],
                    "target": {"map": "level-1", "area": "crypt"}}],
     },
 }

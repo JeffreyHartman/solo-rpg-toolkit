@@ -1,8 +1,8 @@
-<!-- Full-screen map layer: the areas of the active map, its exits, and the party token. Drag pans, the wheel zooms. -->
+<!-- Full-screen map layer: the areas of the active map, its exits, its links, and the party token. Drag pans, the wheel zooms. -->
 <script lang="ts">
   import { areaBounds, activeMap, partyToken } from './maps'
   import type { Area, EngineState } from './protocol'
-  import { act, exploreActionFor, game, moveActionTo } from './socket.svelte'
+  import { act, exploreActionFor, game, linkActionFor, moveActionTo } from './socket.svelte'
 
   let { snapshot }: { snapshot: EngineState } = $props()
 
@@ -11,7 +11,7 @@
   const DRAG_THRESHOLD = 4
 
   let view = $state({ x: 0, y: 0, k: 1 })
-  let fitted = false
+  let fitted: string | null = null
   let svg = $state<SVGSVGElement>()
   let drag: { x: number; y: number; vx: number; vy: number; moved: boolean } | null = null
 
@@ -53,6 +53,22 @@
     }),
   )
 
+  // A link stands at its `at` point, or under the centre of its area, and draws above the areas.
+  let mapLinks = $derived(
+    (map?.links ?? []).flatMap((l) => {
+      const near = byId[l.area]
+      if (!near) return []
+      const at = l.at ? { x: l.at[0] * scale, y: l.at[1] * scale } : { x: centre(near).x, y: centre(near).y + 14 }
+      return [{ id: l.id, label: l.label, at }]
+    }),
+  )
+
+  function takeLink(link: string) {
+    if (drag?.moved) return
+    const action = linkActionFor(link)
+    if (action) act(action.command)
+  }
+
   function explore(exit: string) {
     if (drag?.moved) return
     const action = exploreActionFor(exit)
@@ -60,14 +76,14 @@
   }
 
   $effect(() => {
-    if (fitted || !svg || boxes.length === 0) return
+    if (fitted === snapshot.active_map || !svg || boxes.length === 0) return
     const xs = boxes.flatMap((b) => [b.x, b.x + b.w])
     const ys = boxes.flatMap((b) => [b.y, b.y + b.h])
     const box = svg.getBoundingClientRect()
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2
     const cy = (Math.min(...ys) + Math.max(...ys)) / 2
     view = { x: box.width / 2 - cx, y: box.height / 2 - cy, k: 1 }
-    fitted = true
+    fitted = snapshot.active_map
   })
 
   function onpointerdown(e: PointerEvent) {
@@ -117,6 +133,13 @@
         <text x={o.marker.x} y={o.marker.y + 4}>?</text>
       </g>
     {/each}
+    {#each mapLinks as l (l.id)}
+      <g class="maplink" class:reach={!!linkActionFor(l.id)} onclick={() => takeLink(l.id)} role="button" tabindex="0" aria-label={l.label} onkeydown={(e) => e.key === 'Enter' && takeLink(l.id)}>
+        <rect x={l.at.x - 7} y={l.at.y - 7} width="14" height="14" rx="2" />
+        <path d="M {l.at.x - 4} {l.at.y + 4} h 3 v -3 h 3 v -3 h 3" />
+        <text x={l.at.x} y={l.at.y + 20}>{l.label}</text>
+      </g>
+    {/each}
     {#if here}
       <circle class="party" cx={centre(here).x} cy={centre(here).y - 16} r="8" />
     {/if}
@@ -137,5 +160,10 @@
   .exit text { fill: var(--map-ink); font-weight: bold; }
   .exit.reach { cursor: pointer; }
   .exit.reach circle { stroke: var(--accent); filter: drop-shadow(0 0 4px var(--map-glow)); }
+  .maplink rect { fill: var(--map-ink-bg); stroke: var(--map-known-stroke); stroke-width: var(--map-line-w); }
+  .maplink path { fill: none; stroke: var(--map-ink); stroke-width: 1.5; }
+  .maplink text { font-style: italic; font-size: 11px; }
+  .maplink.reach { cursor: pointer; }
+  .maplink.reach rect { stroke: var(--accent); filter: drop-shadow(0 0 4px var(--map-glow)); }
   .party { fill: var(--map-token); stroke: var(--map-token-ink); stroke-width: var(--map-line-w); transition: cx 0.3s, cy 0.3s; }
 </style>

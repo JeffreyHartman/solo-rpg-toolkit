@@ -11,7 +11,7 @@
   import ProposalCard from './lib/ProposalCard.svelte'
   import SettingsMenu from './lib/SettingsMenu.svelte'
   import TopBar from './lib/TopBar.svelte'
-  import { partyArea } from './lib/maps'
+  import { activeMap, partyArea } from './lib/maps'
   import { SIDES, TAB_COLUMN, closePanel, conceal, drag, layout, loadLayout, reveal, type Side } from './lib/layout.svelte'
   import { PANELS, isAvailable, panelById } from './lib/panels'
   import { sheet } from './lib/sheet.svelte'
@@ -65,6 +65,7 @@
   <div class="stage" style="--left-inset:{inset('left')}px;--right-inset:{inset('right')}px">
     <div class="top">
       <div class="bar status">
+        <span class="mapname">{activeMap(game.state)?.name}</span>
         <span>{here?.name}</span>
         <span class="dim">session {game.state.session}</span>
         {#if game.state.dungeon}<span class="dim">turn {game.state.dungeon.turn} · light: {light}</span>{/if}
@@ -119,6 +120,7 @@
   .bottom { flex-direction: column; align-items: flex-end; }
   .bar { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 8px 12px; max-width: 100%; }
   .status { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .mapname { font-weight: bold; }
   .offline { color: var(--mixed); }
   .settings { position: absolute; top: 60px; right: 0; width: min(340px, 100%); z-index: 2; }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; max-width: min(480px, 100%); }
