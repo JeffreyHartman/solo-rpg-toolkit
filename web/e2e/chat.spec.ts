@@ -25,7 +25,7 @@ test.describe('chat', () => {
   }
 
   const gap = (page: any) =>
-    page.locator('.lines').evaluate((el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight)
+    page.locator('.lines').evaluate((el: any) => el.scrollHeight - el.scrollTop - el.clientHeight)
 
   test('follows new text, stops after a scroll up, and jumps back', async ({ page, launch }) => {
     const { box, push } = await open(page, launch)
@@ -40,11 +40,11 @@ test.describe('chat', () => {
     await page.locator('.lines').hover()
     await page.mouse.wheel(0, -600)
     await expect(page.getByRole('button', { name: 'Jump to latest' })).toBeVisible()
-    const top = await page.locator('.lines').evaluate((el: HTMLElement) => el.scrollTop)
+    const top = await page.locator('.lines').evaluate((el: any) => el.scrollTop)
 
     push(' Streamed while the reader is up.')
     await expect(page.getByText('Streamed while the reader is up.')).toHaveCount(1)
-    expect(await page.locator('.lines').evaluate((el: HTMLElement) => el.scrollTop)).toBe(top)
+    expect(await page.locator('.lines').evaluate((el: any) => el.scrollTop)).toBe(top)
 
     await page.getByRole('button', { name: 'Jump to latest' }).click()
     await expect.poll(() => gap(page)).toBeLessThan(24)
@@ -52,7 +52,7 @@ test.describe('chat', () => {
   })
 
   test('Enter sends, Shift+Enter adds a line, Up recalls, the input grows', async ({ page, launch }) => {
-    const { box, push } = await open(page, launch)
+    const { box } = await open(page, launch)
     const one = (await box.boundingBox()).height
     await box.fill('first')
     await box.press('Shift+Enter')
@@ -72,7 +72,7 @@ test.describe('chat', () => {
   })
 
   test('the cards filter hides player text', async ({ page, launch }) => {
-    const { box, push } = await open(page, launch)
+    const { box } = await open(page, launch)
     await box.fill('Hello there')
     await box.press('Enter')
     await expect(page.getByText('Hello there')).toBeVisible()
