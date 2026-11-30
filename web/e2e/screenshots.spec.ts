@@ -14,7 +14,7 @@ const BRANNOC = {
 }
 
 const withBrannoc = (state: Record<string, any>) => {
-  state.party.members = [BRANNOC]
+  state.party.members = [structuredClone(BRANNOC)]
 }
 
 test('campaign screen', async ({ page, launch }) => {
