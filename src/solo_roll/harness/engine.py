@@ -31,6 +31,7 @@ from .doors import DoorRules
 from .moves import move_actions, step
 from .outcomes import check_cards
 from .rules import TOOLKIT_RULES, cite_cards
+from .rulebook import rule_page
 from .tokens import token
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
@@ -83,8 +84,10 @@ class Engine:
         state: dict[str, Any],
         registry: Registry,
         dice: DiceSource,
+        rules_dir: Path | None = None,
     ):
         self._paths = paths
+        self._rules_dir = rules_dir
         if not TOOLKIT_RULES.keys() & registry.rules.keys():
             registry.add_rules(TOOLKIT_RULES)
         for name, outcomes in (("edit", EDIT_OUTCOMES), ("set_field", SET_FIELD_OUTCOMES), ("place_party", PLACE_OUTCOMES)):
@@ -585,6 +588,10 @@ class Engine:
         record_history(self._paths, self._state["session"], [{"type": "events", "events": [event]}])
         return event
 
+    def rule_page(self, key: str) -> dict[str, Any]:
+        """The page of rule `key` that the markdown panel shows and `read_rule` returns (`rulebook.rule_page`)."""
+        return rule_page(self._registry.rules, key, self._rules_dir)
+
     def referee_guides(self) -> list[str]:
         return list(self._registry.referee_guides)
 
@@ -630,13 +637,15 @@ def _check_referee_setting(key: str, value: Any) -> None:
 
 
 def open_campaign(
-    root: Path, dice: DiceSource, factories: Mapping[str, PluginFactory]
+    root: Path, dice: DiceSource, factories: Mapping[str, PluginFactory], rules_dir: Path | None = None
 ) -> Engine:
     """Load a campaign folder and register the plugins its `campaign.json` names.
+
+    `rules_dir` is the rules library; with None, no book rule has local text.
 
     Raises `CampaignVersionError` for a state with no `version` or another version.
     """
     paths = CampaignPaths(Path(root))
     settings = load_json(paths.settings)
     registry = build_registry(list(settings.get("plugins", [])), factories)
-    return Engine(paths, load_state(paths), registry, dice)
+    return Engine(paths, load_state(paths), registry, dice, rules_dir)
