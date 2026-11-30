@@ -1,15 +1,19 @@
 """The harness server: one WebSocket for the open campaign, plus the built web app.
 
 Messages from the server, each a JSON object with a `type`:
-  snapshot  {state, actions, settings, context}
+  snapshot  {state, actions, settings, context, referee_turn}
                                       sent on connect when a campaign is open, and to every
                                       connection when a campaign is opened; `context` is
-                                      the latest `context` message, or null
+                                      the latest `context` message, or null; `referee_turn`
+                                      is true while a Referee turn runs or waits to run
   library   {campaigns, plugins}      sent on connect when no campaign is open, and in reply to
                                       list_campaigns; `plugins` maps each kind to installed names
   events    {events, state, actions}  sent to every connection after a command,
                                       including one a Referee tool ran
   player    {text}                    sent to every connection: the player's free text
+  turn      {running}                 sent to every connection when the first Referee turn is
+                                      queued (true) and when the last queued one ends (false);
+                                      while it runs, the engine refuses every direct action
   referee   {event}                   sent to every connection: one `referee.events` event
   settings  {settings}                sent to every connection after a setting changes
   context   {tokens, budget, over, parts?}
@@ -27,12 +31,15 @@ Pending judgment calls reach the browser in `state.judgments.pending`. Pending p
 a proposal include a `proposal` event.
 
 Messages from the browser:
-  act       {command}                 run one engine command; the Referee then narrates it
+  act       {command}                 run one engine command as the player; a Referee turn
+                                      starts only when its events include a wake (ADR 0005)
   say       {text}                    free text for the Referee; the text and the Referee's
                                       narration go into the session's raw log
+  ask       {}                        "Ask the Referee": start a Referee turn with no text
   answer    {id, answer, inputs?}     answer a proposal: confirm, change (with the
-                                      changed inputs) or reject; the Referee then narrates it
-  answer_judgment {id, answer}        answer a judgment call card; the Referee then narrates it
+                                      changed inputs) or reject; the answer wakes the Referee
+  answer_judgment {id, answer}        answer a judgment call card; an answer to a call the
+                                      Referee raised wakes it
   set_setting {section, key, value}   change one campaign setting; a `referee` model or
                                       effort reaches the Referee before its next turn
   compact     {}                      compact the Referee conversation now
@@ -45,9 +52,11 @@ Messages from the browser:
   new_campaign {name, ruleset, generators, module?}  create a campaign and open it
   open_campaign {id}                  open a saved campaign
 
-Referee turns run one at a time in the background, so `act` and `say` are
-accepted while a turn streams; a `say` waits for the turn before it. Referee
-setting changes, compact, and the session messages wait for the turn too.
+The server runs every browser command with the actor `player`; no message can
+change it. Referee turns run one at a time in the background. A `say` or `ask`
+during a turn waits for the turn before it, while `act` and the answers are
+refused until the last turn ends. Referee setting changes, compact, and the
+session messages wait for the turn too.
 """
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -65,9 +74,15 @@ from .library import Library
 from .referee.base import Referee, end_session_request
 from .playerview import player_events, player_state
 from .referee.tools import END_SESSION_TOOL
+from .registry import PLAYER, has_wake
 from .vault import session_note
 
 __all__ = ["create_app"]
+
+ASK_INPUT = (
+    "The player clicked Ask the Referee, with no message. Narrate what the party perceives now, "
+    "or answer what waits for you."
+)
 
 NO_BUILD_PAGE = """<!doctype html><meta charset="utf-8"><title>Harness</title>
 <p>The web app is not built. Run <code>npm install && npm run build</code> in
@@ -85,6 +100,7 @@ class _Hub:
         self._context: dict[str, Any] | None = None
         self._end_requested = False
         """Set when the latest turn called the Referee's end_session tool."""
+        self._queued_turns = 0
 
     def snapshot(self) -> dict[str, Any]:
         assert self.engine is not None
@@ -92,7 +108,10 @@ class _Hub:
 
     def snapshot_message(self) -> dict[str, Any]:
         assert self.engine is not None
-        return {"type": "snapshot", **self.snapshot(), "settings": self.engine.settings(), "context": self._context}
+        return {
+            "type": "snapshot", **self.snapshot(), "settings": self.engine.settings(), "context": self._context,
+            "referee_turn": self._queued_turns > 0,
+        }
 
     def first_message(self) -> dict[str, Any]:
         if self.engine is None:
@@ -121,7 +140,7 @@ class _Hub:
             await ws.send_json({"type": "error", "message": str(exc)})
             return
         await self.close()
-        self.engine, self.referee, self._context = engine, referee, None
+        self.engine, self.referee, self._context, self._queued_turns = engine, referee, None, 0
         await self._broadcast(self.snapshot_message())
 
     async def handle(self, ws: WebSocket, message: dict[str, Any]) -> None:
@@ -133,13 +152,15 @@ class _Hub:
         elif kind == "open_campaign":
             await self._switch(ws, None, message.get("id"))
         elif self.engine is None and kind in (
-            "act", "say", "answer", "answer_judgment", "set_setting", "compact", "new_session", "end_session"
+            "act", "say", "ask", "answer", "answer_judgment", "set_setting", "compact", "new_session", "end_session"
         ):
             await ws.send_json({"type": "error", "message": "No campaign is open."})
         elif kind == "act":
             await self._act(ws, message.get("command") or {})
         elif kind == "say":
             await self._say(ws, str(message.get("text") or ""))
+        elif kind == "ask":
+            await self._ask(ws)
         elif kind == "answer":
             command = {"type": "answer_proposal", "id": message.get("id"), "answer": message.get("answer")}
             if message.get("inputs") is not None:
@@ -154,7 +175,10 @@ class _Hub:
             if self.referee is None:
                 await ws.send_json({"type": "error", "message": "No Referee is running for this campaign."})
                 return
-            control = {"compact": self._compact, "new_session": self._new_session, "end_session": self._end_session}
+            if kind == "end_session":
+                await self._start_turn(self._end_session(ws))
+                return
+            control = {"compact": self._compact, "new_session": self._new_session}
             self._start(control[kind](ws))
         else:
             await ws.send_json({"type": "error", "message": f"unknown message type {kind!r}"})
@@ -162,16 +186,19 @@ class _Hub:
     async def _act(self, ws: WebSocket, command: dict[str, Any], lead: str = "The player clicked an action.") -> None:
         assert self.engine is not None
         try:
-            events = self.engine.act(command)
+            events = self.engine.act(command, actor=PLAYER)
         except HarnessError as exc:
             await ws.send_json({"type": "error", "message": str(exc)})
             return
         except Exception as exc:  # noqa: BLE001 - a plugin bug must not close the socket
             await ws.send_json({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
             return
+        if self.referee is None or not has_wake(events):
+            await self._broadcast_events(events)
+            return
+        self._queue_turn()
         await self._broadcast_events(events)
-        if self.referee is not None and events:
-            self._start_turn(_narration_request(lead, events))
+        await self._start_turn(self._run_turn(_narration_request(lead, events)), queued=True)
 
     async def _set_setting(self, ws: WebSocket, message: dict[str, Any]) -> None:
         assert self.engine is not None
@@ -195,11 +222,38 @@ class _Hub:
             return
         assert self.engine is not None
         self.engine.log_chat("Player", text)
+        self._queue_turn()
         await self._broadcast({"type": "player", "text": text})
-        self._start_turn(text)
+        await self._start_turn(self._run_turn(text), queued=True)
 
-    def _start_turn(self, player_input: str) -> None:
-        self._start(self._run_turn(player_input))
+    async def _ask(self, ws: WebSocket) -> None:
+        if self.referee is None:
+            await ws.send_json({"type": "error", "message": "No Referee is running for this campaign."})
+            return
+        await self._start_turn(self._run_turn(ASK_INPUT))
+
+    def _queue_turn(self) -> None:
+        """Count one more queued Referee turn. From the first one on, the engine refuses player commands."""
+        assert self.engine is not None
+        self._queued_turns += 1
+        self.engine.referee_turn_running = True
+
+    async def _start_turn(self, work: Awaitable[None], queued: bool = False) -> None:
+        """Run `work`, a Referee turn, in the background. `queued` says the caller already called `_queue_turn`."""
+        if not queued:
+            self._queue_turn()
+        if self._queued_turns == 1:
+            await self._broadcast({"type": "turn", "running": True})
+        self._start(self._finish_turn(work))
+
+    async def _finish_turn(self, work: Awaitable[None]) -> None:
+        try:
+            await work
+        finally:
+            self._queued_turns -= 1
+            if self._queued_turns == 0 and self.engine is not None:
+                self.engine.referee_turn_running = False
+                await self._broadcast({"type": "turn", "running": False})
 
     def _start(self, work) -> None:
         task = asyncio.create_task(work)
