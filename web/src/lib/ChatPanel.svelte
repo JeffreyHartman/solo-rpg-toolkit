@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
+  import MechanicsCard from './MechanicsCard.svelte'
   import { game, say, type ChatEntry } from './socket.svelte'
 
   const NEAR_BOTTOM = 24
@@ -115,20 +116,10 @@
         {:else if block.entry.kind === 'status'}
           <div class="row turn status"><span class="speaker">Referee</span><div class="said">{block.entry.text}</div></div>
         {:else if block.entry.kind === 'mechanics'}
-          {@const card = block.entry.card}
-          <div class="row"><div class="card">
-            {#if card.dice}
-              <b>{card.dice}</b> [{card.rolls.join(', ')}] = {card.total}
-              {#if card.target}<span> vs {card.target.value}</span>{/if}
-            {/if}
-            <div>{card.result}</div>
-            {#if card.reason}<div>Reason: {card.reason}</div>{/if}
-            {#if card.target}<div class="dim">Target: {card.target.source}</div>{/if}
-            <div class="dim">{card.source}</div>
-          </div></div>
+          <div class="row cardrow"><MechanicsCard card={block.entry.card} /></div>
         {:else if block.entry.kind === 'session'}
           {@const card = block.entry.card}
-          <div class="row"><div class="card session" aria-label="Session {card.session} starts">
+          <div class="row"><div class="session" aria-label="Session {card.session} starts">
             <b>Session {card.session} starts</b>
             {#if card.map}<div>{card.map} · {card.area}</div>{/if}
             {#each card.members as member (member.name)}
@@ -184,12 +175,11 @@
   .player .said { color: var(--accent); font-style: italic; border-left: 2px solid var(--accent); padding-left: 8px; }
   .status .said { color: var(--dim); font-style: italic; }
   .status, .tool, .event, .busy, .ooc, .notes { font-size: 13px; color: var(--dim); }
-  .event, .error, .notes, .ooc, .card { margin-left: calc(4.5rem + 8px); }
+  .event, .error, .notes, .ooc, .cardrow { margin-left: calc(4.5rem + 8px); }
   .notes summary, .ooc summary { cursor: pointer; }
   .tool::before { content: '⚙ '; }
   .tool.denied, .tool.failed, .error { color: var(--bad); }
-  .card { border: 1px solid var(--edge); border-radius: var(--radius-s); padding: 4px 6px; font-size: 13px; }
-  .session { border-color: var(--accent); }
+  .session { border: 1px solid var(--accent); border-radius: var(--radius-s); padding: 4px 6px; font-size: 13px; }
   .session .member { display: flex; gap: 8px; }
   .session .bad { color: var(--bad); }
   .tag { margin-left: 6px; font-variant: small-caps; }

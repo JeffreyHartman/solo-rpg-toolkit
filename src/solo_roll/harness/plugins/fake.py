@@ -1,9 +1,10 @@
-"""The fake test ruleset: the smallest ruleset that proves the web app draws a character sheet from field specs alone.
+"""The fake test ruleset: the smallest ruleset that proves the web app draws a character sheet and a card from plugin data alone.
 
 It is hidden from the library list, and a campaign uses it by its name, `fake`.
 """
 from typing import Any
 
+from .. import party
 from ..errors import IllegalActionError
 from ..registry import CommandContext, Event, Registry
 
@@ -13,6 +14,15 @@ MEMBER_FIELDS = {
     "name": {"type": "string", "label": "Name", "edit": "free"},
     "grit": {"type": "track", "label": "Grit", "edit": "correction", "card": True, "min": 0},
 }
+
+PUSH_OUTCOMES = [
+    {"id": "strong", "label": "Strong hit", "tone": "good"},
+    {"id": "weak", "label": "Weak hit", "tone": "mixed"},
+    {"id": "miss", "label": "Miss", "tone": "bad"},
+]
+LABELS = {o["id"]: o["label"] for o in PUSH_OUTCOMES}
+PUSH_RANGES = [{"outcome": "strong", "min": 5, "max": 6}, {"outcome": "weak", "min": 3, "max": 4},
+               {"outcome": "miss", "min": 1, "max": 2}]
 
 
 class FakeRuleset:
@@ -27,6 +37,10 @@ class FakeRuleset:
             inputs={"character_name": {"type": "string", "label": "Name"}},
         )
         registry.set_creation_procedure(self, "make_character")
+        registry.add_procedure(
+            "push", push, label="Push on", inputs={"member": {"type": "string", "label": "Character"}},
+            outcomes=PUSH_OUTCOMES,
+        )
 
 
 def _make_character(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) -> list[Event]:
@@ -38,3 +52,15 @@ def _make_character(state: dict[str, Any], command: dict[str, Any], ctx: Command
         raise IllegalActionError(f"the party already has a character named '{name}'")
     members.append({"name": name, "grit": {"value": 3, "max": 3}})
     return [{"type": "character_created", "member": name, "text": f"{name} joins the party."}]
+
+
+def push(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) -> list[Event]:
+    """Roll a d6: 5 or 6 is a strong hit, 3 or 4 a weak hit, and 1 or 2 a miss."""
+    member = party.member(state, command["inputs"]["member"])
+    roll = ctx.dice.roll(1, 6)
+    outcome = next(r["outcome"] for r in PUSH_RANGES if r["min"] <= roll <= r["max"])
+    return [{
+        "type": "mechanics", "procedure": "push", "outcome": outcome, "dice": "d6", "rolls": [roll], "total": roll,
+        "ranges": [dict(r) for r in PUSH_RANGES], "source": "Fake test ruleset",
+        "text": f"{member['name']} pushes on: rolled {roll}. {LABELS[outcome]}.",
+    }]

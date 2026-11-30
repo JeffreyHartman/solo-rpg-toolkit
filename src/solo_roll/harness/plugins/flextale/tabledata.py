@@ -29,15 +29,15 @@ def context_letter(settings: Any) -> str:
     return value.lower()
 
 
-def card(procedure: str, rolled: dict[str, Any], label: str) -> Event:
-    """A mechanics card for one table roll."""
+def card(procedure: str, rolled: dict[str, Any], label: str, outcome: str) -> Event:
+    """A mechanics card for one table roll. The table text goes into `text`, and `outcome` is what the plugin read from it."""
     return {
         "type": "mechanics",
         "text": f"{label}: rolled {rolled['roll']} on {rolled['dice']}: {rolled['result']}",
         "procedure": procedure,
+        "outcome": outcome,
         "dice": rolled["dice"],
         "rolls": rolled["rolls"],
         "total": rolled["roll"],
-        "result": rolled["result"],
         "source": f"table {rolled['table']}",
     }

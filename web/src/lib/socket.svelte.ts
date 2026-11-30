@@ -15,27 +15,17 @@ import type {
   OpenTableMessage,
   PluginsByKind,
   JudgmentOwner,
+  MechanicsCard,
   ProposalAnswer,
   RefereeEvent,
   RefereeSettings,
   ServerMessage,
   SessionCard,
-  Target,
 } from './protocol'
-
-export interface MechanicsCard {
-  dice: string
-  rolls: number[]
-  total: number
-  result: string
-  source: string
-  target?: Target
-  reason?: string
-}
 
 export type ChatEntry =
   | { kind: 'player' | 'narration' | 'status' | 'event' | 'error' | 'ooc'; text: string }
-  | { kind: 'mechanics'; text: string; card: MechanicsCard }
+  | { kind: 'mechanics'; card: MechanicsCard }
   | { kind: 'session'; text: string; card: SessionCard }
   | { kind: 'tool'; id: string; label: string; outcome: 'running' | 'ok' | 'failed' | 'denied'; error?: string }
 
@@ -149,12 +139,7 @@ function pushEvents(events: EngineEvent[]): void {
     // A free edit of the character sheet is logged with no card.
     if (event.type === 'field_edited') continue
     if (event.type === 'mechanics') {
-      const { dice, rolls, total, result, source, target, reason } = event as unknown as MechanicsCard
-      game.chat.push({
-        kind: 'mechanics',
-        text: event.text ?? event.type,
-        card: { dice, rolls, total, result, source, target, reason },
-      })
+      game.chat.push({ kind: 'mechanics', card: event as unknown as MechanicsCard })
     } else if (event.type === 'session_started') {
       const { session, map, area, members } = event as unknown as SessionCard
       game.chat.push({ kind: 'session', text: event.text ?? event.type, card: { session, map, area, members } })

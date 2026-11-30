@@ -14,6 +14,8 @@ from ...registry import Action, CommandContext, Event, wake
 
 __all__ = [
     "DEFAULT_WANDERING",
+    "OUTCOMES",
+    "ROLLS",
     "dungeon_actions",
     "initial_dungeon",
     "light_trigger",
@@ -29,6 +31,15 @@ TORCH_TURNS = 6  # OSE: a torch burns for 1 hour, which is 6 turns
 LIGHT_TURNS = {"torch": TORCH_TURNS, "lantern": 24}  # OSE: a lantern flask of oil burns for 4 hours
 
 PROCEDURE_LABELS = {"search": "Search", "listen": "Listen at the door", "rest": "Rest"}
+OUTCOMES = {
+    "search": [{"id": "found", "label": "Found", "tone": "good"}, {"id": "nothing", "label": "Nothing found", "tone": "mixed"}],
+    "listen": [{"id": "heard", "label": "A sound", "tone": "good"}, {"id": "nothing", "label": "Nothing heard", "tone": "mixed"}],
+    "wandering_check": [
+        {"id": "none", "label": "No encounter", "tone": "good"},
+        {"id": "encounter", "label": "Wandering monster", "tone": "bad"},
+    ],
+}
+"""Outcomes of the 1-in-6 rolls. A roll of 1 finds or hears something."""
 
 FOUND_REASONS = {"search": "the search finds something", "listen": "the party hears a sound beyond the door"}
 """The wake reason when a search or listen roll succeeds. OSE gives both a 1-in-6 chance, so only a 1 succeeds."""
@@ -64,6 +75,9 @@ def listen(data_dir: Path):
     return lambda state, command, ctx: _roll_then_turn("listen", "ose/listen-at-door", data_dir, state, ctx)
 
 
+ROLLS = {"search": search, "listen": listen}
+
+
 def rest(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) -> list[Event]:
     return _take_turn(state, rest=True)
 
@@ -85,15 +99,18 @@ def wandering_trigger(data_dir: Path):
         config = state["dungeon"]["wandering"]
         interval = config.get("interval", 2)
         result = "Wandering monster" if report["encounter"] else "No encounter"
+        chance = config.get("chance", 1)
         events: list[Event] = [
             {
                 "type": "mechanics",
                 "procedure": "wandering_check",
+                "outcome": "encounter" if report["encounter"] else "none",
                 "dice": f"d{config.get('die', 6)}",
                 "rolls": [roll],
                 "total": roll,
-                "result": result,
-                "source": f"OSE wandering monsters: {report['check']['needs']}, every {interval} turns",
+                "target": {"value": chance, "compare": "<=", "source": f"{report['check']['needs']}, every {interval} turns"},
+                "ranges": [{"outcome": "encounter", "max": chance}, {"outcome": "none", "min": chance + 1}],
+                "source": "OSE wandering monsters",
                 "text": f"Wandering monster check: rolled {roll}, needs {report['check']['needs']}. {result}.",
             }
         ]
@@ -135,13 +152,16 @@ def _roll_then_turn(
         source = load_table(table, data_dir).get("source", table)
     except TableError as exc:
         raise PluginError(f"{name}: {exc}") from exc
+    hit = rolled["roll"] <= 1
     card: Event = {
         "type": "mechanics",
         "procedure": name,
+        "outcome": OUTCOMES[name][0 if hit else 1]["id"],
         "dice": rolled["dice"],
         "rolls": rolled["rolls"],
         "total": rolled["roll"],
-        "result": rolled["result"],
+        "target": {"value": 1, "compare": "<=", "source": "1-in-6"},
+        "ranges": [{"outcome": OUTCOMES[name][0]["id"], "max": 1}, {"outcome": OUTCOMES[name][1]["id"], "min": 2}],
         "source": source,
         "text": f"{PROCEDURE_LABELS[name]}: rolled {rolled['roll']} on {rolled['dice']}. {rolled['result']}",
     }

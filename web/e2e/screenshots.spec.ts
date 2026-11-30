@@ -176,3 +176,18 @@ test('character sheet', async ({ page, launch }) => {
   await page.getByRole('dialog', { name: 'Brannoc' }).waitFor()
   await page.screenshot({ path: `${shots}/sheet.png` })
 })
+
+test('cards', async ({ page, launch }) => {
+  const harness = await launch({
+    ruleset: 'fake', dice: [6, 3, 1], editState: (state) => (state.party.members = [{ name: 'Wren', grit: { value: 3, max: 5 } }]),
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  for (let i = 0; i < 3; i++) {
+    await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'Wren' } } })
+  }
+  const cards = page.locator('article.card')
+  await cards.nth(2).waitFor()
+  await cards.nth(1).getByRole('button', { name: 'Detail' }).click()
+  await page.screenshot({ path: `${shots}/cards.png` })
+})

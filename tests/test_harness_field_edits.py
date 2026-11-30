@@ -68,7 +68,7 @@ def test_a_correction_shows_a_player_edit_card_with_the_old_and_the_new_value_an
     assert card["source"] == "Player edit"
     assert (card["field"], card["old"], card["new"]) == ("level", 1, 2)
     assert "reason" not in card
-    assert card["result"] == "Wren: Level 1 → 2"
+    assert card["text"] == "Player edit. Wren: Level 1 → 2"
 
 
 def test_a_correction_of_a_group_part_shows_the_part_and_keeps_the_other_parts(tmp_path):
@@ -77,7 +77,7 @@ def test_a_correction_of_a_group_part_shows_the_part_and_keeps_the_other_parts(t
     [card] = engine.act({"type": "set_field", "who": "Wren", "field": "scores", "part": "STR", "value": 11})
 
     assert wren(engine)["scores"] == {"STR": 11, "WIT": 12}
-    assert card["result"] == "Wren: Scores Strength 9 → 11"
+    assert card["text"] == "Player edit. Wren: Scores Strength 9 → 11"
 
 
 def test_the_engine_refuses_an_edit_of_a_derived_field_and_changes_nothing(tmp_path):
@@ -102,7 +102,7 @@ def test_a_track_value_edit_keeps_the_maximum(tmp_path):
     [card] = engine.act({"type": "set_field", "who": "Wren", "field": "grit", "part": "value", "value": -1})
 
     assert wren(engine)["grit"] == {"value": -1, "max": 5}
-    assert card["result"] == "Wren: Grit 3/5 → -1/5"
+    assert card["text"] == "Player edit. Wren: Grit 3/5 → -1/5"
 
 
 @pytest.mark.parametrize(("value", "problem"), [(-3, "at least -2"), (6, "at most 5")])
@@ -121,7 +121,7 @@ def test_a_lower_track_maximum_brings_the_value_down_with_it(tmp_path):
     [card] = engine.act({"type": "set_field", "who": "Wren", "field": "grit", "part": "max", "value": 2})
 
     assert wren(engine)["grit"] == {"value": 2, "max": 2}
-    assert card["result"] == "Wren: Grit 3/5 → 2/2"
+    assert card["text"] == "Player edit. Wren: Grit 3/5 → 2/2"
 
 
 def test_the_engine_refuses_a_track_maximum_below_the_minimum(tmp_path):
@@ -160,7 +160,7 @@ def test_a_free_boolean_and_a_choice_correction_save(tmp_path):
     [card] = engine.act({"type": "set_field", "who": "Wren", "field": "calling", "value": "Sage"})
 
     assert (wren(engine)["brave"], wren(engine)["calling"]) == (True, "Sage")
-    assert card["result"] == "Wren: Calling Scout → Sage"
+    assert card["text"] == "Player edit. Wren: Calling Scout → Sage"
 
 
 def test_a_new_name_moves_the_character_note_and_its_index_link(tmp_path):

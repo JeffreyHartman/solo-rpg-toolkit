@@ -18,14 +18,15 @@ class ProgressPlugin:
     def register(self, registry):
         registry.add_judgment_category("progress", "Does an action mark progress?")
         registry.add_state_default("progress", lambda state: 0)
-        registry.add_procedure("scout", self._scout, label="Scout", judgment_categories=("progress",))
+        registry.add_procedure("scout", self._scout, label="Scout", judgment_categories=("progress",),
+                              outcomes=[{"id": "scouted", "label": "Scouted", "tone": "good"}])
 
     @staticmethod
     def _scout(state, command, ctx):
         if "judgment" not in command:
             roll = ctx.dice.roll(1, 6)
             return [
-                {"type": "mechanics", "procedure": "scout", "rolls": [roll], "text": f"Scout rolls {roll}."},
+                {"type": "mechanics", "procedure": "scout", "outcome": "scouted", "rolls": [roll], "text": f"Scout rolls {roll}."},
                 judgment_request(
                     "progress",
                     "Does the scouting mark progress?",
