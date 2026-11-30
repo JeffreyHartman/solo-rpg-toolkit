@@ -13,6 +13,7 @@ from solo_roll.harness.plugins import builtin_plugins
 from solo_roll.harness.plugins.ose import OsePlugin
 from solo_roll.harness.plugins.flextale import FlextalePlugin
 from solo_roll.rng import ScriptedDice
+from solo_roll.harness.mapstate import area, areas, exits, open_exits, party_area
 
 TABLE = "quickstart/map-generator-a"
 FAKE_RESULT = "A fake chamber with a fake fountain"
@@ -71,30 +72,29 @@ def test_explore_places_a_connected_area_and_moves_the_party_in(tmp_path):
     engine = make_engine(tmp_path, [15, 1])
     engine.act({"type": "explore", "exit": "e1"})
     state = engine.state()
-    new_id = state["party"]["area"]
+    new_id = party_area(state)
     assert new_id != "start"
-    new = state["map"]["areas"][new_id]
+    new = area(state, new_id)
     assert new["known"] is True
     assert new["description"] == FAKE_RESULT
-    assert {"a": "start", "b": new_id} == {
-        k: v for k, v in state["map"]["connections"][0].items() if k in ("a", "b")
-    }
-    assert state["map"]["connections"][0]["label"] == "east door"
-    assert [e["id"] for e in state["map"]["open_exits"] if e["area"] == "start"] == ["e2"]
+    [(connection, far)] = exits(state, "start")
+    assert far == new_id and (connection["a"], connection["b"]) == ("start", new_id)
+    assert connection["label"] == "east door"
+    assert [e["id"] for e in open_exits(state, "start")] == ["e2"]
 
 
 def test_new_area_sits_beside_the_exit_without_overlap(tmp_path):
     write_fake_table(tmp_path / "data")
     engine = make_engine(tmp_path, [15, 1, 15, 1])
     engine.act({"type": "explore", "exit": "e1"})
-    first = engine.state()["party"]["area"]
+    first = party_area(engine.state())
     state = engine.state()
-    a, s = state["map"]["areas"][first], state["map"]["areas"]["start"]
+    a, s = area(state, first), area(state, "start")
     assert a["x"] >= s["x"] + s["w"]
     engine.act({"type": "move", "to": "start"})
     engine.act({"type": "explore", "exit": "e2"})
     state = engine.state()
-    rects = [(r["x"], r["y"], r["w"], r["h"]) for r in state["map"]["areas"].values()]
+    rects = [(r["x"], r["y"], r["w"], r["h"]) for r in areas(state).values()]
     for i, p in enumerate(rects):
         for q in rects[i + 1 :]:
             assert p[0] + p[2] <= q[0] or q[0] + q[2] <= p[0] or p[1] + p[3] <= q[1] or q[1] + q[3] <= p[1]
@@ -105,8 +105,8 @@ def test_new_area_offers_exits_on_its_other_sides(tmp_path):
     engine = make_engine(tmp_path, [15, 1])
     engine.act({"type": "explore", "exit": "e1"})
     state = engine.state()
-    here = state["party"]["area"]
-    sides = {e["side"] for e in state["map"]["open_exits"] if e["area"] == here}
+    here = party_area(state)
+    sides = {e["side"] for e in open_exits(state, here)}
     assert "w" not in sides and sides
 
 
@@ -131,7 +131,7 @@ def test_missing_data_raises_an_error_naming_the_import_command(tmp_path):
     engine = make_engine(tmp_path, [15, 1])
     with pytest.raises(FlextaleDataError, match="solo-flextale-import"):
         engine.act({"type": "explore", "exit": "e1"})
-    assert engine.state()["party"]["area"] == "start"
+    assert party_area(engine.state()) == "start"
 
 
 def test_explore_of_an_exit_elsewhere_is_illegal(tmp_path):

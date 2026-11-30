@@ -6,6 +6,7 @@ pytest.importorskip("fastapi")
 from harness_fixtures import make_campaign, open_engine  # noqa: E402
 
 from solo_roll.harness.cli import main  # noqa: E402
+from solo_roll.harness.mapstate import party_area
 
 
 def test_serve_binds_all_interfaces_and_prints_the_lan_url(tmp_path, capsys):
@@ -37,7 +38,7 @@ def test_demo_creates_a_campaign_the_engine_can_walk(tmp_path):
     first = engine.available_actions()[0]
     engine.act(first["command"])
 
-    assert engine.state()["party"]["area"] == first["command"]["to"]
+    assert party_area(engine.state()) == first["command"]["to"]
 
 
 def test_the_demo_campaign_turns_on_both_ose_optional_rules(tmp_path):
