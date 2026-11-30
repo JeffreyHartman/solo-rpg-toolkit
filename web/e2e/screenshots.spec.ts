@@ -92,6 +92,7 @@ test('chat', async ({ page, launch }) => {
     ws.connectToServer()
   })
   await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Gatehouse').first().waitFor()
   const referee = (event: object) => socket.send(JSON.stringify({ type: 'referee', event }))
   for (let i = 1; i <= 4; i++) {
