@@ -10,6 +10,7 @@ import type {
   CreationForm,
   EngineEvent,
   EngineState,
+  ErrorOffer,
   FieldSpecs,
   HistoryEntry,
   OpenTableMessage,
@@ -34,12 +35,13 @@ export interface MechanicsCard {
 }
 
 export type ChatEntry =
-  | { kind: 'player' | 'narration' | 'status' | 'event' | 'error' | 'ooc'; text: string }
+  | { kind: 'player' | 'narration' | 'status' | 'event' | 'ooc'; text: string }
+  | { kind: 'error'; text: string; offer?: ErrorOffer }
   | { kind: 'mechanics'; text: string; card: MechanicsCard }
   | { kind: 'session'; text: string; card: SessionCard }
   | { kind: 'tool'; id: string; label: string; outcome: 'running' | 'ok' | 'failed' | 'denied'; error?: string }
 
-export type SessionControl = 'compact' | 'new_session' | 'end_session'
+export type SessionControl = 'compact' | 'new_session' | 'end_session' | 'close_without_writeup'
 
 export const game = $state({
   connected: false,
@@ -107,7 +109,7 @@ function receive(message: ServerMessage): void {
     case 'error':
       game.lastError = message.message
       game.errorCount += 1
-      game.chat.push({ kind: 'error', text: message.message })
+      game.chat.push({ kind: 'error', text: message.message, offer: message.offer })
       game.control = null
       return
     case 'context':
@@ -116,6 +118,8 @@ function receive(message: ServerMessage): void {
       return
     case 'session':
       game.control = null
+      game.campaign = message.campaign
+      game.atTable = false
       game.chat.push({
         kind: 'event',
         text: message.note
