@@ -20,6 +20,7 @@ import type {
   MechanicsCard,
   ProposalAnswer,
   RefereeEvent,
+  Route,
   RefereeSettings,
   ServerMessage,
   SessionCard,
@@ -37,6 +38,8 @@ export const game = $state({
   connected: false,
   state: null as EngineState | null,
   actions: [] as Action[],
+  // What a drop of the party token on each area would run, by area id, for the map to show during a drag.
+  routes: {} as Record<string, Route>,
   chat: [] as ChatEntry[],
   // True from the server's `turn` message while a Referee turn runs or waits; direct actions are off.
   refereeBusy: false,
@@ -163,6 +166,7 @@ function receive(message: ServerMessage): void {
   }
   game.state = message.state
   game.actions = message.actions
+  game.routes = message.routes ?? {}
 }
 
 function pushEvents(events: EngineEvent[]): void {
@@ -171,6 +175,8 @@ function pushEvents(events: EngineEvent[]): void {
     if (event.type === 'field_edited') continue
     // "Close the door" is logged with no card.
     if (event.type === 'door_closed') continue
+    // The route card names every area, so the steps of a route show no card of their own.
+    if (event.type === 'moved' && event.route) continue
     if (event.type === 'mechanics') {
       game.chat.push({ kind: 'mechanics', card: event as unknown as MechanicsCard })
     } else if (event.type === 'session_started') {
