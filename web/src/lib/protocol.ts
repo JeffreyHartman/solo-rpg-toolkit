@@ -386,8 +386,15 @@ export type ServerMessage =
   | { type: 'referee'; event: RefereeEvent }
   | { type: 'settings'; settings: CampaignSettings }
   | ContextReading
-  | { type: 'session'; session: number; note: string | null }
-  | { type: 'error'; message: string }
+  // The browser shows `campaign`, the campaign screen, next: the next session starts there.
+  | { type: 'session'; session: number; note: string | null; campaign: CampaignScreen }
+  // A failed End session write-up offers "Close without write-up".
+  | { type: 'error'; message: string; offer?: ErrorOffer }
+
+export interface ErrorOffer {
+  label: string
+  message: 'close_without_writeup'
+}
 
 export type ProposalAnswer = 'confirm' | 'change' | 'reject'
 
@@ -405,6 +412,7 @@ export type ClientMessage =
   | { type: 'compact' }
   | { type: 'new_session' }
   | { type: 'end_session' }
+  | { type: 'close_without_writeup' }
   | { type: 'list_campaigns' }
   | { type: 'new_campaign'; name: string; ruleset: string; generators: string[]; module?: string }
   | { type: 'open_campaign'; id: string }

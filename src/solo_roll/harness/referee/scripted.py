@@ -20,7 +20,7 @@ from .base import ContextPart, TurnInput, context_part, prompt_parts, session_op
 from .guard import ENGINE_TOOL_PREFIX
 from .tools import RefereeTools
 
-__all__ = ["Call", "Pause", "Say", "ScriptedReferee", "turns_from_json"]
+__all__ = ["Call", "Fail", "Pause", "Say", "ScriptedReferee", "turns_from_json"]
 
 
 @dataclass(frozen=True)
@@ -41,11 +41,19 @@ class Pause:
     seconds: float
 
 
-Step = Union[Say, Call, Pause]
+@dataclass(frozen=True)
+class Fail:
+    """End the turn with `error`, the way a plan limit or a lost CLI ends a real turn."""
+
+    error: str
+
+
+Step = Union[Say, Call, Pause, Fail]
 
 
 def turns_from_json(turns: Sequence[Sequence[dict[str, Any]]]) -> list[list[Step]]:
-    """Build turns from JSON: each step is `{"say": text}`, `{"pause": seconds}`, or `{"call": {"tool": name, "input": {...}}}`."""
+    """Build turns from JSON: each step is `{"say": text}`, `{"pause": seconds}`, `{"fail": error}`,
+    or `{"call": {"tool": name, "input": {...}}}`."""
     return [[_step(s) for s in turn] for turn in turns]
 
 
@@ -54,6 +62,8 @@ def _step(step: dict[str, Any]) -> Step:
         return Say(step["say"])
     if "pause" in step:
         return Pause(float(step["pause"]))
+    if "fail" in step:
+        return Fail(str(step["fail"]))
     return Call(step["call"]["tool"], step["call"].get("input", {}))
 
 
@@ -91,6 +101,9 @@ class ScriptedReferee:
                 yield events.text(step.text)
             elif isinstance(step, Pause):
                 await asyncio.sleep(step.seconds)
+            elif isinstance(step, Fail):
+                yield events.done(step.error)
+                return
             else:
                 self._calls += 1
                 call_id = f"scripted-{self._calls}"

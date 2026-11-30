@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from harness_fixtures import make_campaign, open_engine  # noqa: E402
 
 from solo_roll.harness.campaign import CampaignPaths  # noqa: E402
-from solo_roll.harness.referee import Call, Say, ScriptedReferee  # noqa: E402
+from solo_roll.harness.referee import Call, Fail, Say, ScriptedReferee  # noqa: E402
 from solo_roll.harness.server import create_app  # noqa: E402
 
 NOTE = "Sessions/Session 001 - The Gate.md"
@@ -134,7 +134,7 @@ def test_new_session_starts_the_next_session_and_a_new_conversation(tmp_path):
         ws.send_json({"type": "say", "text": "Where am I?"})
         receive_until(ws, "context")
 
-    assert messages[-1] == {"type": "session", "session": 2, "note": None}
+    assert (messages[-1]["session"], messages[-1]["note"]) == (2, None)
     assert [e["type"] for e in messages[0]["events"]] == ["session_ended"]
     assert engine.state()["session"] == 2
     opening = referee.turns_seen[-1]
@@ -157,7 +157,7 @@ def test_end_session_has_the_referee_write_the_clean_note_then_starts_the_next_s
     assert "Sessions/Raw/Session 001.md" in request and "Sessions/Session 001 - " in request
     assert "NPCs/" in request and "Locations/" in request
     assert (paths.vault / NOTE).parent == paths.raw_log(1).parent.parent
-    assert messages[-1] == {"type": "session", "session": 2, "note": NOTE}
+    assert (messages[-1]["session"], messages[-1]["note"]) == (2, NOTE)
     assert engine.state()["session"] == 2
 
 
@@ -229,7 +229,7 @@ def test_the_raw_log_holds_the_player_text_and_the_narration_so_a_chat_only_sess
     assert "- Referee: Dust swirls.\n\n  A crow calls.\n" in logged
     assert "Checking." not in logged
     assert "Wrote the note." not in raw_log.read_text()
-    assert messages[-1] == {"type": "session", "session": 2, "note": NOTE}
+    assert (messages[-1]["session"], messages[-1]["note"]) == (2, NOTE)
 
 
 def test_the_referee_end_session_tool_runs_the_end_session_flow(tmp_path):
@@ -248,7 +248,7 @@ def test_the_referee_end_session_tool_runs_the_end_session_flow(tmp_path):
     assert first["ok"] is True
     assert "Sessions/Raw/Session 001.md" in referee.turns_seen[1].player_input
     assert len(referee.turns_seen) == 2
-    assert messages[-1] == {"type": "session", "session": 2, "note": NOTE}
+    assert (messages[-1]["session"], messages[-1]["note"]) == (2, NOTE)
     assert engine.state()["session"] == 2
 
 
@@ -387,3 +387,143 @@ def test_start_without_recap_shows_the_session_card_and_starts_no_referee_turn(t
     assert first.player_input == "I listen at the door."
     assert "<session>" in first.prompt
     assert first.digest.splitlines()[1:] == QUIET_MOVES
+
+
+NOTE_2 = "Sessions/Session 002 - The Well.md"
+CLOSE = {"label": "Close without write-up", "message": "close_without_writeup"}
+
+
+def write_note(path, session):
+    return Call("Write", {"file_path": path, "content": f"---\ntype: session\nsession: {session}\n---\n# Notes\n"})
+
+
+@pytest.mark.parametrize("write_up", [[Fail("You have hit your plan limit.")], [Say("I forgot.")]])
+def test_a_failed_write_up_shows_the_error_with_close_without_write_up(tmp_path, write_up):
+    client, referee, engine = referee_client(tmp_path, [Say("The hall.")], write_up)
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "act", "command": {"type": "move", "to": "hall"}})
+        receive_turn(ws)
+        ws.send_json({"type": "end_session"})
+        error = receive_until(ws, "error")[-1]
+
+    assert error["offer"] == CLOSE
+    assert engine.state()["session"] == 1
+
+
+def test_close_without_write_up_closes_the_session_and_records_the_owed_write_up(tmp_path):
+    client, referee, engine = referee_client(tmp_path, [Say("The hall.")], [Fail("You have hit your plan limit.")])
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "act", "command": {"type": "move", "to": "hall"}})
+        receive_turn(ws)
+        ws.send_json({"type": "end_session"})
+        receive_until(ws, "error")
+        ws.send_json({"type": "close_without_writeup"})
+        messages = receive_until(ws, "session")
+
+    session = messages[-1]
+    assert (session["session"], session["note"]) == (2, None)
+    assert [o["message"] for o in session["campaign"]["offers"]] == ["start_session", "start_without_recap"]
+    [ended] = [m for m in messages if m["type"] == "events"]
+    assert [e["type"] for e in ended["events"]] == ["session_ended"]
+    assert engine.state()["session"] == 2
+    assert engine.owed_writeups() == [1]
+
+
+def test_close_without_write_up_with_no_play_returns_an_error(tmp_path):
+    client, referee, engine = referee_client(tmp_path)
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "close_without_writeup"})
+        error = receive_until(ws, "error")[-1]
+
+    assert "no play" in error["message"]
+    assert engine.owed_writeups() == []
+
+
+def owing(tmp_path, *turns, sessions=1):
+    """A campaign whose first `sessions` sessions closed without a write-up, and a Referee for the next start."""
+    client, referee, engine = referee_client(tmp_path, *turns)
+    for _ in range(sessions):
+        engine.act({"type": "move", "to": "hall" if engine.state()["session"] % 2 else "gate"})
+        engine.close_without_writeup()
+    return client, referee, engine
+
+
+def test_the_next_start_runs_the_owed_write_up_before_the_session_card_and_the_recap(tmp_path):
+    client, referee, engine = owing(
+        tmp_path, [Say("Writing session 1."), write_note(NOTE, 1)], [Say("Last time, you reached the hall.")]
+    )
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "start_session"})
+        before = receive_until(ws, "history")
+        messages = receive_turn(ws)
+
+    write_up, recap = referee.turns_seen
+    assert "Sessions/Raw/Session 001.md" in write_up.player_input
+    assert write_up.digest is None
+    assert "Writing session 1." in [m["event"].get("text") for m in before if m["type"] == "referee"]
+    assert before[-1]["entries"][-1]["events"][0]["type"] == "session_started"
+    assert NOTE in recap.player_input
+    assert recap.conversation == write_up.conversation + 1
+    assert "Last time, you reached the hall." in [m["event"].get("text") for m in messages if m["type"] == "referee"]
+    assert engine.owed_writeups() == []
+
+
+def test_start_without_recap_runs_the_owed_write_up_too(tmp_path):
+    client, referee, engine = owing(tmp_path, [write_note(NOTE, 1)])
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "start_without_recap"})
+        receive_until(ws, "history")
+
+    [write_up] = referee.turns_seen
+    assert "Sessions/Raw/Session 001.md" in write_up.player_input
+    assert engine.owed_writeups() == []
+
+
+def test_two_owed_write_ups_run_oldest_first(tmp_path):
+    client, referee, engine = owing(tmp_path, [write_note(NOTE, 1)], [write_note(NOTE_2, 2)], sessions=2)
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "start_session"})
+        receive_until(ws, "history")
+        receive_turn(ws)
+
+    first, second, recap = referee.turns_seen
+    assert "Sessions/Raw/Session 001.md" in first.player_input
+    assert "Sessions/Raw/Session 002.md" in second.player_input
+    assert NOTE_2 in recap.player_input
+    assert engine.owed_writeups() == []
+
+
+def test_an_owed_write_up_that_fails_again_stays_owed_and_the_recap_reads_its_raw_log(tmp_path):
+    client, referee, engine = owing(tmp_path, [Fail("You have hit your plan limit.")], [Say("Last time...")])
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "start_session"})
+        receive_until(ws, "history")
+        messages = receive_turn(ws)
+
+    write_up, recap = referee.turns_seen
+    assert "Sessions/Raw/Session 001.md" in recap.player_input
+    assert engine.owed_writeups() == [1]
+    notices = [m["event"]["text"] for m in messages if m["type"] == "referee" and m["event"]["type"] == "notice"]
+    assert any("session 1" in n and "stays owed" in n for n in notices)
+
+
+def test_a_failed_owed_write_up_leaves_the_newer_ones_owed_and_the_recap_reads_each_raw_log(tmp_path):
+    client, referee, engine = owing(tmp_path, [Say("I forgot.")], [Say("Last time...")], sessions=2)
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "start_session"})
+        receive_until(ws, "history")
+        receive_turn(ws)
+
+    write_up, recap = referee.turns_seen
+    assert "Sessions/Raw/Session 001.md" in write_up.player_input
+    assert "Sessions/Raw/Session 001.md" in recap.player_input
+    assert "Sessions/Raw/Session 002.md" in recap.player_input
+    assert engine.owed_writeups() == [1, 2]
