@@ -178,7 +178,7 @@ class StockingRuleset(BareRuleset):
     """A fake ruleset that registers itself as a stocker with no stocking triggers."""
 
     def register(self, registry):
-        registry.stockers[self.name] = []
+        registry.add_stocker(self, {})
 
 
 def test_a_scripted_referee_sets_a_registered_stocker_and_then_none(tmp_path):
