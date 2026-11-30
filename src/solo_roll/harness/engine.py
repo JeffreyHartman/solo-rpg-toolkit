@@ -17,6 +17,7 @@ from .history import read_history, record_history
 from .mapmake import make_map, place_party
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .moves import move_actions, step
+from .tokens import token
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
     AUTO,
@@ -49,6 +50,7 @@ ACTOR_COMMANDS = {
     "judgment": REFEREE,
     "make_map": REFEREE,
     "place_party": REFEREE,
+    "token": REFEREE,
     "answer_proposal": PLAYER,
     "answer_judgment": PLAYER,
 }
@@ -121,6 +123,8 @@ class Engine:
             return make_map(working, command)
         if kind == "place_party":
             return place_party(working, command)
+        if kind == "token":
+            return token(working, command)
         if kind == "edit":
             if command.get("change") == "light" and not self._registry.triggers.get(LIGHT_REQUESTED):
                 raise IllegalActionError("no plugin in this campaign keeps track of light")
