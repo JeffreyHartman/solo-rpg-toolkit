@@ -123,7 +123,7 @@ def test_the_first_character_carries_the_unclaimed_torch(tmp_path):
 
     engine.act(create())
 
-    assert engine.state()["dungeon"]["light"][0]["bearer"] == "Brannoc"
+    assert engine.state()["light"][0]["bearer"] == "Brannoc"
 
 
 def test_the_referee_can_create_the_character_the_player_agreed_on(tmp_path):

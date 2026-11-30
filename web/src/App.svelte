@@ -6,6 +6,7 @@
   import CharacterSheet from './lib/CharacterSheet.svelte'
   import Dock from './lib/Dock.svelte'
   import JudgmentCard from './lib/JudgmentCard.svelte'
+  import LightLine from './lib/LightLine.svelte'
   import LibraryScreen from './lib/LibraryScreen.svelte'
   import MapOptions from './lib/MapOptions.svelte'
   import MapView from './lib/MapView.svelte'
@@ -35,11 +36,6 @@
   let pending = $derived(game.state?.proposals?.pending ?? [])
   let judgments = $derived(game.state?.judgments?.pending ?? [])
 
-  let light = $derived(
-    game.state?.dungeon
-      ? game.state.dungeon.light.map((l) => `${l.kind} ${l.turns_left}`).join(', ') || 'darkness'
-      : '',
-  )
   let rolling = $derived(game.procedures.find((p) => p.name === roll.procedure))
   let sheetMember = $derived(game.state?.party.members.find((m) => m.name === sheet.member))
   let viewed = $derived(game.state ? viewedMapId(game.state) : null)
@@ -83,7 +79,8 @@
           <span class="mapname">{activeMap(game.state)?.name}</span>
           <span>{here?.name}</span>
           <span class="dim">session {game.state.session}</span>
-          {#if game.state.dungeon}<span class="dim">turn {game.state.dungeon.turn} · light: {light}</span>{/if}
+          {#if game.state.dungeon}<span class="dim">turn {game.state.dungeon.turn}</span>{/if}
+          <LightLine sources={game.state.light ?? []} members={game.state.party.members} />
           {#if !game.connected}<span class="offline">Disconnected, retrying…</span>{/if}
         </div>
         <div class="bar"><MapOptions snapshot={game.state} /></div>
@@ -127,6 +124,7 @@
     </div>
   {/if}
   {#if sheetMember}<CharacterSheet member={sheetMember} fields={game.fields.member} />{/if}
+  {#if sheet.party}<CharacterSheet member={game.state.party} fields={game.fields.party} who="party" title="Party" />{/if}
   {#if rolling}<RollForm procedure={rolling} filled={roll.filled} />{/if}
   {#if game.state.party.members.length === 0}<CharacterCreation form={game.creation} />{/if}
 {:else if !game.library && !game.campaign}
@@ -146,7 +144,7 @@
   .bar { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 8px 12px; max-width: 100%; }
   .column { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; min-width: 0; }
   .column > * { pointer-events: auto; }
-  .status { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .status { position: relative; display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .mapname { font-weight: bold; }
   .viewing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-color: var(--accent); }
   .offline { color: var(--mixed); }

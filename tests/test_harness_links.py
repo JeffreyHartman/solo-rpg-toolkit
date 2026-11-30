@@ -184,9 +184,8 @@ def test_the_turn_clock_and_the_light_continue_across_the_change_of_map(tmp_path
     engine.act({"type": "move", "link": "stairs-down"})
     engine.act({"type": "move", "to": "vault"})
 
-    dungeon = engine.state()["dungeon"]
-    assert dungeon["turn"] == 4
-    assert dungeon["light"][0]["turns_left"] == 2
+    assert engine.state()["dungeon"]["turn"] == 4
+    assert engine.state()["light"][0]["remaining"] == {"value": 2, "max": 6}
 
 
 def test_a_scripted_referee_takes_the_staircase_down_and_back(tmp_path):

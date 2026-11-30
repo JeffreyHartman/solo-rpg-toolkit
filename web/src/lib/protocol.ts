@@ -73,6 +73,21 @@ export interface Member {
   [key: string]: unknown
 }
 
+/** One row of the party gear. */
+export interface GearRow {
+  name: string
+  quantity: number
+}
+
+/** `state.party`: the members, and the party gear and coins that the engine owns. */
+export interface Party {
+  members: Member[]
+  gear?: GearRow[]
+  /** Coin key to amount, with the coins that the ruleset names. */
+  coins?: Record<string, number>
+  [key: string]: unknown
+}
+
 export type FieldType = 'string' | 'text' | 'integer' | 'boolean' | 'choice' | 'group' | 'track' | 'list'
 export type EditKind = 'free' | 'correction' | 'derived'
 
@@ -114,6 +129,8 @@ export interface FieldSpecs {
   member: FieldSpec[]
   party: FieldSpec[]
   campaign: FieldSpec[]
+  /** The ruleset's columns of a combat row, as list sub-fields. */
+  combat: FieldSpec[]
 }
 
 /** One input of a procedure form. Mirrors `_input_rows` in engine.py. */
@@ -177,15 +194,16 @@ export type HistoryEntry = { session: number } & (
 
 export type PluginsByKind = Record<'ruleset' | 'generator' | 'module', string[]>
 
+// One entry of the engine light list; mirrors src/solo_roll/harness/light.py.
 export interface LightSource {
-  kind: string
+  id: string
+  source: string
   bearer: string | null
-  turns_left: number
+  remaining: Track
 }
 
 export interface Dungeon {
   turn: number
-  light: LightSource[]
   turns_since_rest: number
 }
 
@@ -256,27 +274,31 @@ export interface JudgmentCall {
   options: string[]
 }
 
-export interface Monster {
+/** One foe of a fight: the engine's frame columns, and the ruleset's columns under their keys. */
+export interface CombatRow {
   id: string
   name: string
-  hp: number
-  max_hp: number
-  ac: number
-  status: 'alive' | 'dead' | 'fled'
+  /** The id of the group token on the map. */
+  token: string | null
+  out: boolean
+  [column: string]: unknown
 }
 
+/** Mirrors the combat frame in src/solo_roll/harness/combat.py. */
 export interface Combat {
+  map: string
   round: number
-  phase: 'party' | 'monsters'
-  monsters: Monster[]
+  phase_label: string
+  rows: CombatRow[]
 }
 
 export interface EngineState {
   session: number
   version: number
-  party: { members: Member[] }
+  party: Party
   maps: Record<string, GameMap>
   active_map: string | null
+  light?: LightSource[]
   dungeon?: Dungeon
   combat?: Combat | null
   proposals?: { pending: Proposal[] }
