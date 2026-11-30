@@ -242,7 +242,7 @@ The phase plan from here to a fully playable harness. It was locked on the [road
   - Exit test: OSE, FlexTale, and a Mythic GME generator plugin open in one campaign and play one delve with no engine change.
   - Tag: `v0.10.0`
 - [ ] **Phase 4, The town.** Character creation and import, gold, gear, and the shop, the settlement and the hook, quests, the leave-site action, delve upgrades, character death, and selling, healing, XP, and levels. The party goes to the dungeon with a scene switch.
-  - Issues: [#36 discard a roll](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/36), [#20 inventory and shopping](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/20), [#39 character death](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/39)
+  - Issues: [#36 discard a roll](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/36), [#20 inventory and shopping](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/20), [#39 character death](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/39), [#63 campaign setup with a world-building chat](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/63), [#64 an installed app with a campaigns folder setting](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/64)
   - Exit test: make a new character in the browser and buy gear. Take a hook in the settlement, go to the dungeon with a scene switch, and delve. Go back to town to sell, heal, gain XP, and level up. Also play one character death.
   - Tag: `v0.11.0`
 - [ ] **Phase 5, The road.** Small travel: one procedure, the day clock, wilderness rules, rations, travel encounters and weather, and the travel UI.

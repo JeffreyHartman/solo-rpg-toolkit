@@ -16,6 +16,10 @@ _Avoid_: backend, game server
 One continuous game with its state, journal, and the plugins it uses.
 _Avoid_: game, save, world
 
+**Premise**:
+One line that says what the first adventure of a campaign is about, for example "Find the lost bell in the drowned abbey". The player can write it when the campaign is created. If the player leaves it empty, the Referee writes it.
+_Avoid_: hook (a hook is an adventure lead found in play), pitch, prompt
+
 **Party**:
 The player characters of a campaign. It can hold one character or several.
 _Avoid_: group, team, PC (when it means all of them)
