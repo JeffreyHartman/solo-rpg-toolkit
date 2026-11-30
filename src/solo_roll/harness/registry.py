@@ -1,7 +1,7 @@
 """The plugin registry: what each plugin of a campaign adds to the engine."""
 import copy
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 from ..rng import DiceSource
@@ -474,8 +474,11 @@ def build_registry(names: list[str], factories: Mapping[str, PluginFactory]) -> 
     for name in names:
         if name not in factories:
             raise PluginError(f"unknown plugin '{name}' (known: {', '.join(sorted(factories))})")
+        before = set(registry.rules)
         factories[name]().register(registry)
         registry.plugins.append(name)
+        for key in registry.rules.keys() - before:
+            registry.rules[key] = replace(registry.rules[key], plugin=name)
     _check_rolls(registry)
     registry.check_citations()
     return registry

@@ -1,6 +1,8 @@
 <!-- A mechanics card: the outcome first in its tone color, the dice beside it, and the numbers behind "Detail". -->
 <script lang="ts">
+  import { pagesLabel } from './ruleLinks'
   import type { MechanicsCard, OutcomeRange } from './protocol'
+  import { openRule } from './reader'
 
   let { card }: { card: MechanicsCard } = $props()
   let open = $state(false)
@@ -20,7 +22,7 @@
   let dice = $derived(card.rolls.map((value) => ({ value, pips: faces === 6 && value >= 1 && value <= 6 })))
   let rolled = $derived(`${card.dice} [${card.rolls.join(', ')}]${card.total === null ? '' : ` = ${card.total}`}`)
   let target = $derived(card.target?.value !== undefined ? card.target : null)
-  let pages = $derived(card.cite.pages === null ? 'no page' : `${/[-–]/.test(card.cite.pages) ? 'pp.' : 'p.'} ${card.cite.pages}`)
+  let pages = $derived(pagesLabel(card.cite.pages))
 
   function span(range: OutcomeRange): string {
     if (range.min !== undefined && range.max !== undefined) return range.min === range.max ? `${range.min}` : `${range.min}–${range.max}`
@@ -75,7 +77,7 @@
   {/if}
   <div class="actions">
     <button onclick={() => (open = !open)} aria-expanded={open}>{open ? 'Hide detail' : 'Detail'}</button>
-    <cite class="cite" data-rule={card.cite.rule}>{card.cite.book}, {card.cite.section}, {pages}</cite>
+    <cite class="cite" data-rule={card.cite.rule}><button class="link" title="Read the rule" onclick={() => openRule(card.cite.rule)}>{card.cite.book}, {card.cite.section}, {pages}</button></cite>
   </div>
 </article>
 
@@ -102,4 +104,6 @@
   .actions { display: flex; gap: 6px; margin-top: 6px; align-items: baseline; }
   .cite { margin-left: auto; min-width: 0; font-size: 11.5px; font-style: normal; color: var(--dim); text-align: right; }
   .actions button { font-size: 12px; padding: 1px 8px; }
+  .cite .link { font: inherit; color: inherit; background: none; border: none; padding: 0; text-align: inherit; cursor: pointer; text-decoration: underline dotted; }
+  .cite .link:hover { color: var(--accent); }
 </style>

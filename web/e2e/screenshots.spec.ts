@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { enterTable, sendMessage, test } from './fixtures.ts'
+import { FAKE_RULES } from './harness.ts'
 import { twoGroupFight } from './data/fights.ts'
 
 const shots = 'e2e-output/screenshots'
@@ -66,6 +67,27 @@ test('link', async ({ page, launch }) => {
   await enterTable(page)
   await page.getByText('stairs down').first().waitFor()
   await page.screenshot({ path: `${shots}/link.png` })
+})
+
+test('maps panel', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      const keep = state.maps['level-1']
+      for (const id of ['hall', 'crypt']) keep.areas[id].fog = 'explored'
+      Object.assign(keep.tokens.find((t: { kind: string }) => t.kind === 'party'), { area: 'crypt', x: null, y: null })
+      state.maps['level-2'].fog = 'known'
+      state.maps['level-2'].areas.landing.fog = 'explored'
+      state.maps['level-2'].areas.ossuary.fog = 'known'
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByText('Crypt').first().waitFor()
+  await page.locator('[data-dock="right"]').getByRole('button', { name: 'Maps', exact: true }).click()
+  await page.locator('section.panel[data-panel="maps"]').getByRole('button', { name: /The Undercroft/ }).click()
+  await page.getByRole('button', { name: 'Back to the party' }).waitFor()
+  await page.screenshot({ path: `${shots}/maps.png` })
 })
 
 // The demo harness runs no Referee, so the page gets the failed write-up from the test.
@@ -310,6 +332,27 @@ test('cards', async ({ page, launch }) => {
   await cards.nth(2).waitFor()
   await cards.nth(1).getByRole('button', { name: 'Detail' }).click()
   await page.screenshot({ path: `${shots}/cards.png` })
+})
+
+test('rule panel', async ({ page, launch }) => {
+  const harness = await launch({
+    ruleset: 'fake', dice: [3], rules: FAKE_RULES,
+    editState: (state) => (state.party.members = [{ name: 'Wren', grit: { value: 3, max: 5 } }]),
+  })
+  let socket: any
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    socket = ws
+    ws.connectToServer()
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'Wren' } } })
+  await page.locator('article.card').waitFor()
+  socket.send(JSON.stringify({ type: 'referee', event: { type: 'text', text: 'Wren may push on, as [[rule:fake.push]] says. [[rule:fake.leap]] is no rule.' } }))
+  socket.send(JSON.stringify({ type: 'referee', event: { type: 'done' } }))
+  await page.locator('article.card cite').getByRole('button').click()
+  await page.getByRole('article', { name: 'Rule Pushing On' }).waitFor()
+  await page.screenshot({ path: `${shots}/rules.png` })
 })
 
 test('light', async ({ page, launch }) => {

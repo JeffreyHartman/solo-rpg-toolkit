@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const repo = resolve(here, '..', '..')
 
+/** A synthetic rules library with the text of the fake ruleset's one rule. */
+export const FAKE_RULES = join(here, 'data', 'rules')
+
 export interface Harness {
   url: string
   campaign: string
@@ -24,6 +27,8 @@ export interface HarnessOptions {
   editCampaign?: (campaign: Record<string, any>) => void
   /** Fixed dice in the order the engine asks for them, in place of the seed. The Referee is then the scripted one with no turns. */
   dice?: number[]
+  /** The rules library (`solo-harness serve --rules`); the default is an empty folder, so no rule has local text. */
+  rules?: string
 }
 
 /** The `solo-harness` of this checkout's venv, else the one on the PATH. */
@@ -89,7 +94,8 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     writeFileSync(script, JSON.stringify({ dice: options.dice, referee: [] }))
     referee = ['--referee', 'scripted', '--script', script]
   }
-  const { url, child } = await serve(bin, dir, ['serve', campaign, ...referee])
+  const rules = options.rules ?? join(dir, 'rules')
+  const { url, child } = await serve(bin, dir, ['serve', campaign, ...referee, '--rules', rules])
   return { url, campaign, stop: () => stopServer(child, dir) }
 }
 
