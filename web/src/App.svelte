@@ -6,6 +6,7 @@
   import CharacterSheet from './lib/CharacterSheet.svelte'
   import Dock from './lib/Dock.svelte'
   import JudgmentCard from './lib/JudgmentCard.svelte'
+  import LightLine from './lib/LightLine.svelte'
   import LibraryScreen from './lib/LibraryScreen.svelte'
   import MapOptions from './lib/MapOptions.svelte'
   import MapView from './lib/MapView.svelte'
@@ -31,11 +32,6 @@
   let pending = $derived(game.state?.proposals?.pending ?? [])
   let judgments = $derived(game.state?.judgments?.pending ?? [])
 
-  let light = $derived(
-    game.state?.dungeon
-      ? game.state.dungeon.light.map((l) => `${l.kind} ${l.turns_left}`).join(', ') || 'darkness'
-      : '',
-  )
   let sheetMember = $derived(game.state?.party.members.find((m) => m.name === sheet.member))
   let here = $derived(game.state ? partyArea(game.state) : null)
   let floating = $derived(layout.floating.filter((f) => isAvailable(f.id)))
@@ -76,7 +72,8 @@
         <div class="bar status">
           <span>{here?.name}</span>
           <span class="dim">session {game.state.session}</span>
-          {#if game.state.dungeon}<span class="dim">turn {game.state.dungeon.turn} · light: {light}</span>{/if}
+          {#if game.state.dungeon}<span class="dim">turn {game.state.dungeon.turn}</span>{/if}
+          <LightLine sources={game.state.light ?? []} members={game.state.party.members} />
           {#if !game.connected}<span class="offline">Disconnected, retrying…</span>{/if}
         </div>
         <div class="bar"><MapOptions snapshot={game.state} /></div>
@@ -131,7 +128,7 @@
   .bar { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 8px 12px; max-width: 100%; }
   .column { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; min-width: 0; }
   .column > * { pointer-events: auto; }
-  .status { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .status { position: relative; display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .offline { color: var(--mixed); }
   .settings { position: absolute; top: 60px; right: 0; width: min(340px, 100%); z-index: 2; }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; max-width: min(480px, 100%); }

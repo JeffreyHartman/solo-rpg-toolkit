@@ -208,3 +208,14 @@ test('cards', async ({ page, launch }) => {
   await cards.nth(1).getByRole('button', { name: 'Detail' }).click()
   await page.screenshot({ path: `${shots}/cards.png` })
 })
+
+test('light', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  await sendMessage(harness, { type: 'act', command: { type: 'light', op: 'light', who: 'Brannoc', source: 'lantern' } })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'rest' } })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByRole('button', { name: /^light:/ }).click()
+  await page.getByRole('dialog', { name: 'Light' }).waitFor()
+  await page.screenshot({ path: `${shots}/light.png` })
+})
