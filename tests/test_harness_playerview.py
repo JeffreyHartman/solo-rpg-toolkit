@@ -71,3 +71,27 @@ def test_plugin_only_map_data_is_not_in_the_player_view(tmp_path):
 
     assert "plugins" not in seen["maps"]["level-1"]
     assert engine.state()["maps"]["level-1"]["plugins"]["flextale"]["open_exits"]
+
+
+def _with_links(state):
+    mapstate.add_map(state, "below", {"name": "Below", "areas": {"pit": {"name": "Pit"}}})
+    mapstate.add_map(state, "town", {"name": "Town", "fog": "known", "areas": {
+        "square": {"name": "Square", "fog": "explored"}, "inn": {"name": "Inn"}}})
+    state["maps"]["level-1"]["links"] = [
+        {"id": "down", "area": "gate", "label": "stairs down", "target": {"map": "below", "area": "pit"}},
+        {"id": "out", "area": "gate", "label": "road", "target": {"map": "town", "area": "square"}},
+        {"id": "back", "area": "gate", "label": "back door", "target": {"map": "town", "area": "inn"}},
+        {"id": "dig", "area": "gate", "label": "fresh tunnel", "target": None},
+        {"id": "deep", "area": "crypt", "label": "deep stair", "target": None},
+    ]
+
+
+def test_a_link_in_a_shown_area_is_in_the_player_view_and_a_link_to_a_hidden_map_shows_only_its_label(tmp_path):
+    seen = player_state(_engine(tmp_path, _with_links).state())
+
+    assert seen["maps"]["level-1"]["links"] == [
+        {"id": "down", "area": "gate", "label": "stairs down"},
+        {"id": "out", "area": "gate", "label": "road", "target": {"map": "town", "area": "square"}},
+        {"id": "back", "area": "gate", "label": "back door", "target": {"map": "town"}},
+        {"id": "dig", "area": "gate", "label": "fresh tunnel"},
+    ]

@@ -35,7 +35,7 @@ __all__ = [
     "DEFAULT_GRID", "PARTY_TOKEN",
     "active_map", "active_map_id", "add_area", "add_map", "area", "area_bounds", "area_links", "areas", "connect", "exits",
     "explore_area", "fog", "has_map", "maps", "move_party", "party_area", "party_token", "place_party",
-    "player_maps", "plugin_data",
+    "player_maps", "plugin_data", "reached_areas",
 ]
 
 DEFAULT_GRID = {"type": "square", "size": 10, "distance": 10, "units": "ft", "snap": True}
@@ -124,15 +124,30 @@ def explore_area(state: dict[str, Any], area_id: str) -> bool:
     if target["fog"] == "explored":
         return False
     target["fog"] = "explored"
-    _reveal_scenery(active_map(state), area_id)
+    _reveal_scenery(active_map(state), area_id, reached_areas(state, active_map_id(state)))
     return True
 
 
-def _reveal_scenery(a_map: dict[str, Any], area_id: str) -> None:
+def reached_areas(state: dict[str, Any], map_id: str) -> set[str]:
+    """The areas of map `map_id` that a connection or a link reaches, so the party can stand in them.
+
+    A link reaches its own area and its target area, which can be on another map.
+    """
+    a_map = state["maps"][map_id]
+    reached = {end for c in a_map["connections"] for end in (c["a"], c["b"])}
+    reached |= {link["area"] for link in a_map.get("links", [])}
+    for other in state["maps"].values():
+        reached |= {
+            link["target"]["area"] for link in other.get("links", [])
+            if link.get("target") and link["target"]["map"] == map_id
+        }
+    return reached
+
+
+def _reveal_scenery(a_map: dict[str, Any], area_id: str, connected: set[str]) -> None:
     shape = a_map["areas"][area_id].get("shape")
     if not shape:
         return
-    connected = {end for c in a_map["connections"] for end in (c["a"], c["b"])}
     tolerance = a_map["grid"]["size"] / 4
     for other_id, other in a_map["areas"].items():
         if other_id in connected or other["fog"] != "hidden" or not other.get("shape"):
@@ -204,20 +219,34 @@ def plugin_data(state: dict[str, Any], plugin: str) -> dict[str, Any]:
     return active_map(state)["plugins"].setdefault(plugin, {})
 
 
+def _player_link(link: dict[str, Any], every: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    shown = {k: v for k, v in link.items() if k != "target"}
+    target = link.get("target")
+    target_map = every.get(target["map"]) if target else None
+    if target_map is None or target_map["fog"] == "hidden":
+        return shown
+    known_area = target_map["areas"].get(target["area"], {}).get("fog", "hidden") != "hidden"
+    return {**shown, "target": dict(target) if known_area else {"map": target["map"]}}
+
+
 def player_maps(state: dict[str, Any]) -> None:
     """Remove from `state` what the player may not see of the maps (ADR 0006).
 
     It drops hidden maps, hidden areas and plugin-only data. It keeps a connection when one of its
-    areas is explored, even when its other area is hidden. It changes `state` in place, so pass a copy.
+    areas is explored, even when its other area is hidden. It keeps a link in an area that is not hidden,
+    with its target only when the target map is not hidden, and the target area only when it is not hidden.
+    It changes `state` in place, so pass a copy.
     """
+    every = state.get("maps", {})
     shown = {}
-    for map_id, a_map in state.get("maps", {}).items():
+    for map_id, a_map in every.items():
         if a_map["fog"] == "hidden":
             continue
         explored = {k for k, a in a_map["areas"].items() if a["fog"] == "explored"}
         a_map.pop("plugins", None)
         a_map["areas"] = {k: a for k, a in a_map["areas"].items() if a["fog"] != "hidden"}
         a_map["connections"] = [c for c in a_map["connections"] if c["a"] in explored or c["b"] in explored]
+        a_map["links"] = [_player_link(link, every) for link in a_map.get("links", []) if link["area"] in a_map["areas"]]
         shown[map_id] = a_map
     if "maps" in state:
         state["maps"] = shown
