@@ -8,7 +8,10 @@ from ..campaign import CampaignPaths
 from ..vault import session_note
 from .events import RefereeEvent
 
-__all__ = ["ContextPart", "Referee", "TurnInput", "context_part", "end_session_request", "prompt_parts", "recap_request", "session_opening", "turn_prompt"]
+__all__ = [
+    "ContextPart", "Referee", "TurnInput", "context_part", "end_session_request", "opening_request", "prompt_parts",
+    "recap_request", "session_opening", "turn_prompt",
+]
 
 ContextPart = dict[str, Any]
 """One thing the Referee got in a turn, for the context drawer: `{label, chars, text}`."""
@@ -135,6 +138,48 @@ def recap_request(paths: CampaignPaths, session: int, owed: Sequence[int] = ()) 
         f"The player starts session {session}. Before play, give a recap of the story so far in 3 to 6 sentences. "
         f"Read {source}. The recap is not play: do not call engine tools, do not move the story on, and end with "
         "where the party stands now."
+    )
+
+
+def opening_request(make_procedures: Sequence[dict[str, Any]], maps: dict[str, dict[str, Any]]) -> str:
+    """The turn input of the opening turn of a campaign, which makes the first maps and places the party.
+
+    `make_procedures` are the rows of `Engine.make_procedures`. `maps` are the maps that exist already, by id,
+    which a failed opening turn left, so the Referee goes on from them and does not make them again.
+    """
+    if make_procedures:
+        named = ", ".join(f"`{row['plugin']}/{row['procedure']}`" for row in make_procedures)
+        down = [f"`{row['plugin']}/{row['procedure']}`" for row in make_procedures if any(p["name"] == "down" for p in row["params"])]
+        level = f"Make dungeon level 1 with `make_map`, source `generator`, with the make procedure {named}"
+        if len(make_procedures) > 1:
+            level = f"Make dungeon level 1 with `make_map`, source `generator`, with one of the make procedures {named}"
+        if down:
+            level += f". Set its parameter `down` to true for {', '.join(down)}, so the level has a way down"
+        level += ". Use the map id `level-1`."
+    else:
+        level = (
+            "This campaign has no generator, so make dungeon level 1 by hand with `make_map`, source `referee`, "
+            "with the map id `level-1`."
+        )
+    existing = ""
+    if maps:
+        rows = "\n".join(f"- `{map_id}`: {data['name']}" for map_id, data in maps.items())
+        existing = (
+            f"\nThese maps exist already, from an earlier try at this turn. Go on from them, and do not make them again:\n{rows}\n"
+        )
+    return (
+        "The player starts the campaign. This is the opening turn, and it is play. Do these steps in order:\n"
+        "1. Read the premise in `_Campaign.md`. If it has none, write one line there under `## Premise`, "
+        "in place of the line that says none yet.\n"
+        f"2. {level}\n"
+        "3. Make a small approach map by hand with `make_map`, source `referee`, with the map id `approach`: "
+        "for example a road, a ruined courtyard, and the dungeon mouth. The area at the dungeon mouth holds a link "
+        "to the entrance area of level 1, with a label the player can read. Give that area the fog `known`, "
+        "so the player sees it and the label of its link.\n"
+        "4. Add the return link, from the entrance area of level 1 to the dungeon mouth, with `set_map`.\n"
+        "5. Put the party on the approach map with `place_party`, then narrate the arrival.\n"
+        "Level 1 stays hidden until the party takes the link."
+        f"{existing}"
     )
 
 
