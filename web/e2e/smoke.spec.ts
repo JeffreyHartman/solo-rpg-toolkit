@@ -130,6 +130,7 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   await page.getByRole('button', { name: /^Tess attacks goblin m2/ }).click()
   await expect(page.getByText('Combat ends: victory.')).toBeVisible()
   await expect(combat).toHaveCount(0)
+  await expect(page.locator('section.panel[data-panel="party"]')).toBeVisible()
 
   // End the session: the Referee writes the note and the next session starts.
   page.once('dialog', (dialog) => dialog.accept())
