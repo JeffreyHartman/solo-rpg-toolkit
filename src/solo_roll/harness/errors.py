@@ -15,6 +15,8 @@ __all__ = [
     "CombatMoveError",
     "MoveBlockedError",
     "DoorLockedError",
+    "DropError",
+    "NoRouteError",
     "FlextaleDataError",
     "SettingError",
     "PreferenceError",
@@ -75,6 +77,14 @@ class MoveBlockedError(MoveError):
 
 class DoorLockedError(MoveError):
     """The step crosses a door that the party knows is locked."""
+
+
+class DropError(MoveError):
+    """The drop point of the party token is on no area that the party knows of."""
+
+
+class NoRouteError(MoveError):
+    """No route through explored areas and open ways leads from the area of the party to the drop area."""
 
 
 class FlextaleDataError(HarnessError):

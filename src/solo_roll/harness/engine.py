@@ -13,15 +13,16 @@ from .campaign import CampaignPaths, load_json, load_state, write_json
 from .edits import EDIT_OUTCOMES, LIGHT_REQUESTED, edit
 from .fieldedits import SET_FIELD_OUTCOMES, renames, set_field
 from .errors import (
-    ActorError, IllegalActionError, NoConnectionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError,
+    ActorError, IllegalActionError, MoveBlockedError, NoConnectionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError,
 )
 from .digest import digest
 from .history import read_history, record_history
 from .mapmake import PLACE_OUTCOMES, make_map, place_party
-from .mapstate import active_map, active_map_id, area, exits, has_map, party_area
+from .mapstate import active_map, active_map_id, area, exits, has_map, party_area, set_party_point
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .doors import DoorRules
-from .moves import move_actions, step
+from .moves import move_actions, route_card, step
+from .routes import drop_area, drop_point, route, routes
 from .outcomes import check_cards
 from .tokens import token
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
@@ -37,6 +38,7 @@ from .registry import (
     PluginFactory,
     Procedure,
     Registry,
+    WAKE,
     Target,
     build_registry,
     wake,
@@ -59,6 +61,7 @@ ACTOR_COMMANDS = {
     "make_map": REFEREE,
     "place_party": REFEREE,
     "token": REFEREE,
+    "drop": PLAYER,
     "answer_proposal": PLAYER,
     "answer_judgment": PLAYER,
 }
@@ -103,7 +106,7 @@ class Engine:
         if actor == PLAYER and self.referee_turn_running:
             raise RefereeTurnError("the Referee is taking its turn; wait for it to finish")
         working = copy.deepcopy(self._state)
-        events = self._with_triggers(self._run(working, command, actor), working)
+        events = self._run(working, command, actor)
         check_cards(self._registry.outcomes, events)
         self._state = working
         write_json(self._paths.state, self._state)
@@ -117,9 +120,16 @@ class Engine:
         return events
 
     def _run(self, working: dict[str, Any], command: dict[str, Any], actor: str) -> list[Event]:
+        """The events of `command` with the events of their triggers. A drop runs the triggers of each step itself."""
         kind = command.get("type")
         if kind in ACTOR_COMMANDS and ACTOR_COMMANDS[kind] != actor:
             raise ActorError(f"only the {ACTOR_COMMANDS[kind]} can send '{kind}'")
+        if kind == "drop":
+            return self._drop(working, command)
+        return self._with_triggers(self._command(working, command, actor), working)
+
+    def _command(self, working: dict[str, Any], command: dict[str, Any], actor: str) -> list[Event]:
+        kind = command.get("type")
         if kind == "procedure":
             procedure = self._procedure(command.get("name"), actor)
             inputs, target = prepare(self._registry, procedure, working, command.get("inputs") or {}, "player", self._context)
@@ -157,6 +167,55 @@ class Engine:
         if actor not in self._registry.command_starters[kind]:
             raise ActorError(f"only the {' or '.join(self._registry.command_starters[kind])} can send '{kind}'")
         return handler(working, command, self._context)
+
+    def _drop(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
+        """Drop the party token at `command["at"]`: a move of the token inside its area, one step, or a route.
+
+        A route runs its steps in order, each with its triggers, and stops after a step that wakes the
+        Referee, starts combat, leaves a proposal or a judgment call waiting, or after which the ruleset
+        blocks the next step. A refusal of the first step refuses the whole drop.
+        """
+        if not has_map(working):
+            raise NoConnectionError("the party is on no map")
+        to = drop_area(working, _drop_at(command))
+        at = drop_point(working, to, command["at"])
+        here = party_area(working)
+        if to == here:
+            set_party_point(working, at)
+            return []
+        legs = route(working, to)
+        walked, events, stop = [here], [], None
+        for n, (_, far) in enumerate(legs):
+            try:
+                stepped = step(working, far, self._registry.move_blocks, self._doors)
+            except MoveBlockedError as exc:
+                if n == 0:
+                    raise
+                stop = str(exc)
+                break
+            if len(legs) > 1:
+                for event in stepped:
+                    if event["type"] == "moved":
+                        event["route"] = True
+            stepped = self._with_triggers(stepped, working)
+            events.extend(stepped)
+            if party_area(working) != far:
+                break
+            walked.append(far)
+            stop = _stop_reason(working, stepped) if n < len(legs) - 1 else None
+            if stop:
+                break
+        if party_area(working) == to:
+            set_party_point(working, at)
+        if len(legs) == 1:
+            return events
+        return [route_card(working, walked, to, stop), *events]
+
+    def routes(self) -> dict[str, dict[str, Any]]:
+        """What a drop of the party token on each known or explored area of the active map would run (`routes.routes`)."""
+        if not has_map(self._state) or self._state.get("combat"):
+            return {}
+        return routes(self._state)
 
     def _door(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
         """Run a door action on a connection out of the party area, with no step."""
@@ -558,6 +617,24 @@ class Engine:
         snapshot = self.state()
         provided = [a for provider in self._registry.action_providers for a in provider(snapshot)]
         return [*move_actions(snapshot, self._doors), *provided]
+
+
+def _drop_at(command: dict[str, Any]) -> tuple[float, float]:
+    at = command.get("at")
+    if not (isinstance(at, list) and len(at) == 2 and all(type(v) in (int, float) for v in at)):
+        raise IllegalActionError(f"a drop needs a point [x, y] in map units, got {at!r}")
+    return at[0], at[1]
+
+
+def _stop_reason(working: dict[str, Any], events: list[Event]) -> str | None:
+    """Why a route stops after a step with `events`, or None when it goes on."""
+    if working.get("combat"):
+        return "combat started"
+    if any(e["type"] == "judgment_call" for e in events):
+        return "a judgment call waits for the player"
+    if any(e["type"] == "proposal" for e in events):
+        return "a proposal waits for the player"
+    return next((e["reason"] for e in events if e["type"] == WAKE), None)
 
 
 def _input_rows(procedure: Procedure) -> list[dict[str, Any]]:

@@ -36,7 +36,7 @@ __all__ = [
     "DEFAULT_GRID", "PARTY_TOKEN", "TOKEN_KINDS",
     "active_map", "active_map_id", "add_area", "add_map", "add_token", "area", "area_bounds", "areas", "connect",
     "exits", "explore_area", "find_token", "fog", "has_map", "maps", "move_party", "move_token", "party_area",
-    "party_token", "place_party", "player_maps", "plugin_data", "remove_token", "tokens_in", "visible_area",
+    "party_token", "place_party", "set_party_point", "player_maps", "plugin_data", "remove_token", "tokens_in", "visible_area",
 ]
 
 DEFAULT_GRID = {"type": "square", "size": 10, "distance": 10, "units": "ft", "snap": True}
@@ -157,6 +157,12 @@ def move_party(state: dict[str, Any], area_id: str) -> None:
     token["area"] = area_id
     bounds = area_bounds(areas(state)[area_id])
     token["x"], token["y"] = (bounds[0] + bounds[2] / 2, bounds[1] + bounds[3] / 2) if bounds else (None, None)
+
+
+def set_party_point(state: dict[str, Any], point: list[float]) -> None:
+    """Put the party token at `point` in map units. It does not change the area of the token."""
+    token = party_token(state)
+    token["x"], token["y"] = point
 
 
 def visible_area(state: dict[str, Any], map_id: str) -> str | None:
