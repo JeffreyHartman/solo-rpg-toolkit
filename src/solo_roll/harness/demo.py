@@ -1,6 +1,6 @@
-"""A small hand-made map for trying the harness before any generator exists."""
+"""Two small hand-made maps, joined by a staircase, for trying the harness before any generator exists."""
 
-__all__ = ["DEMO_MAP", "DEMO_START", "DEMO_PARTY"]
+__all__ = ["DEMO_MAP", "DEMO_MAPS", "DEMO_START", "DEMO_PARTY"]
 
 
 def _room(name: str, x: int, y: int, w: int, h: int) -> dict:
@@ -23,10 +23,30 @@ DEMO_MAP = {
         {"id": "hall-cells", "a": "hall", "b": "cells", "label": "south passage"},
         {"id": "well-crypt", "a": "well", "b": "crypt", "label": "narrow crawl"},
     ],
+    "links": [{"id": "crypt-down", "area": "crypt", "label": "stairs down", "at": [100, 10],
+               "target": {"map": "level-2", "area": "landing"}}],
     "plugins": {"flextale": {"open_exits": [
         {"id": "gate-n", "area": "gate", "side": "n", "label": "north gate"},
         {"id": "gate-s", "area": "gate", "side": "s", "label": "south gate"},
     ]}},
 }
+DEMO_MAPS = {
+    "level-2": {
+        "name": "The Undercroft",
+        "facts": {"dungeon_level": 2},
+        "areas": {
+            "landing": _room("Stair Landing", 0, 20, 40, 30),
+            "ossuary": _room("Ossuary", 60, 0, 50, 40),
+            "cistern": _room("Cistern", 60, 60, 50, 40),
+        },
+        "connections": [
+            {"id": "landing-ossuary", "a": "landing", "b": "ossuary", "label": "bone arch"},
+            {"id": "landing-cistern", "a": "landing", "b": "cistern", "label": "wet steps"},
+        ],
+        "links": [{"id": "landing-up", "area": "landing", "label": "stairs up", "at": [10, 30],
+                   "target": {"map": "level-1", "area": "crypt"}}],
+    },
+}
+"""The maps of the demo beside `DEMO_MAP`, by map id. They start hidden."""
 DEMO_START = "gate"
 DEMO_PARTY = [{"name": "Brannoc"}]

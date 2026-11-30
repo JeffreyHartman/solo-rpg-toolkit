@@ -244,3 +244,21 @@ def test_the_demo_takes_another_ruleset_by_name(tmp_path):
 
     engine = open_engine(tmp_path / "demo")
     assert [f["key"] for f in engine.field_specs()["member"]] == ["name", "grit"]
+
+
+def test_the_demo_campaign_has_a_staircase_down_to_a_second_map_and_back(tmp_path):
+    from solo_roll.harness.mapstate import active_map_id
+
+    main(["demo", str(tmp_path / "demo")])
+    engine = open_engine(tmp_path / "demo")
+    for step in ("hall", "crypt"):
+        engine.act({"type": "move", "to": step})
+    [down] = [a for a in engine.available_actions() if "link" in a["command"]]
+
+    engine.act(down["command"])
+    [up] = [a for a in engine.available_actions() if "link" in a["command"]]
+    engine.act(up["command"])
+
+    assert active_map_id(engine.state()) == "level-1"
+    assert party_area(engine.state()) == "crypt"
+    assert engine.state()["maps"]["level-2"]["facts"]["dungeon_level"] == 2
