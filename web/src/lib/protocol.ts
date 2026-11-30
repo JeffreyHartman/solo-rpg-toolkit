@@ -79,6 +79,14 @@ export interface FieldSpec {
   row_key?: string
   /** A list's sub-fields, in column order, each with the edit kind of the list. */
   fields?: FieldSpec[]
+  roll?: FieldRoll
+}
+
+/** A field's roll button: the procedure, the input that gets the member's name, and on a group the input that gets the part key. */
+export interface FieldRoll {
+  procedure: string
+  member?: string
+  part?: string
 }
 
 /** A track's value in the state. Its spec gives the minimum. */
@@ -94,13 +102,23 @@ export interface FieldSpecs {
   campaign: FieldSpec[]
 }
 
-/** One input of the creation form. Mirrors `Engine.creation_form`. */
+/** One input of a procedure form. Mirrors `_input_rows` in engine.py. */
 export interface CreationInput {
   name: string
   type: 'string' | 'text' | 'integer'
   label: string
   required: boolean
   choices?: (string | number)[]
+  default?: string | number
+}
+
+/** A procedure that the player can start, with its inputs in order. Mirrors `Engine.procedure_menu`. */
+export interface MenuProcedure {
+  name: string
+  label: string
+  /** True when it rolls against a target number; plugin data may give it, or the player types it. */
+  target: boolean
+  inputs: CreationInput[]
 }
 
 /** The ruleset's creation procedure and its inputs in order. Mirrors `Engine.creation_form`. */
@@ -353,6 +371,7 @@ export type ServerMessage =
       settings: CampaignSettings
       fields: FieldSpecs
       creation: CreationForm | null
+      procedures: MenuProcedure[]
       context: ContextReading | null
       campaign: CampaignScreen
       referee_turn: boolean

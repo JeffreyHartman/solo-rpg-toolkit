@@ -13,13 +13,14 @@ from solo_roll.harness.campaign import CampaignPaths  # noqa: E402
 from solo_roll.harness.mapstate import party_area  # noqa: E402
 from solo_roll.harness.referee import Say, ScriptedReferee  # noqa: E402
 from solo_roll.harness.server import create_app  # noqa: E402
+from solo_roll.rng import ScriptedDice  # noqa: E402
 
 TURN_ENDS = {"type": "turn", "running": False}
 
 
-def referee_client(tmp_path, *turns):
+def referee_client(tmp_path, *turns, dice=None):
     campaign = make_campaign(tmp_path)
-    engine = open_engine(campaign)
+    engine = open_engine(campaign, dice)
     referee = ScriptedReferee(engine, CampaignPaths(campaign), turns=list(turns))
     return TestClient(create_app(engine, referee=referee)), referee
 
@@ -185,5 +186,31 @@ def test_a_character_sheet_edit_starts_no_referee_turn(tmp_path):
 
     assert [e["type"] for e in free["events"]] == ["field_edited"]
     assert [e["source"] for e in correction["events"]] == ["Player edit"]
+    assert after["type"] == "error"
+    assert referee.turns_seen == []
+
+
+def test_the_snapshot_holds_the_procedure_menu_of_the_player(tmp_path):
+    client, _ = referee_client(tmp_path)
+    with client.websocket_connect("/ws") as ws:
+        hello = ws.receive_json()
+
+    names = [p["name"] for p in hello["procedures"]]
+    assert "ability_check" in names and "initiative" not in names
+
+
+def test_a_check_the_player_starts_shows_its_card_and_starts_no_referee_turn(tmp_path):
+    client, referee = referee_client(tmp_path, [Say("Unused.")], dice=ScriptedDice([9]))
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "act", "command": {
+            "type": "procedure", "name": "ability_check", "inputs": {"member": "Brannoc", "ability": "STR", "target": 12},
+        }})
+        card = ws.receive_json()
+        ws.send_json({"type": "dance"})
+        after = ws.receive_json()
+
+    assert card["type"] == "events"
+    assert [e["type"] for e in card["events"]] == ["mechanics"]
     assert after["type"] == "error"
     assert referee.turns_seen == []

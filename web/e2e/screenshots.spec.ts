@@ -223,6 +223,16 @@ test('doors', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/doors-icons.png` })
 })
 
+test('roll form', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  await page.getByRole('dialog', { name: 'Brannoc' }).getByRole('button', { name: 'Ability check STR' }).click()
+  await page.getByRole('dialog', { name: 'Ability check' }).waitFor()
+  await page.screenshot({ path: `${shots}/roll.png` })
+})
+
 test('cards', async ({ page, launch }) => {
   const harness = await launch({
     ruleset: 'fake', dice: [6, 3, 1], editState: (state) => (state.party.members = [{ name: 'Wren', grit: { value: 3, max: 5 } }]),
