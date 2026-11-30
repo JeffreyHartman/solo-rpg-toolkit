@@ -166,6 +166,9 @@ function onReferee(event: RefereeEvent): void {
       entry.outcome = event.denied ? 'denied' : event.ok ? 'ok' : 'failed'
       entry.error = event.error
     }
+  } else if (event.type === 'notice') {
+    openText = -1
+    game.chat.push({ kind: 'event', text: event.text })
   } else {
     openText = -1
     if (event.error) game.chat.push({ kind: 'error', text: `Referee: ${event.error}` })
