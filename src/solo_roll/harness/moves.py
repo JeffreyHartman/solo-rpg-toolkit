@@ -44,17 +44,19 @@ def step(
     if not passed:
         return events
     move_party(state, to)
-    return [*events, *_arrival(state, to, explore_area(state, to)), moved]
+    return [*events, *_arrival(state, to, *explore_area(state, to)), moved]
 
 
-def _arrival(state: dict[str, Any], to: str, first_entry: bool) -> list[Event]:
-    """`area_revealed` on the first entry to `to` on the active map, and one wake for a first entry or a monster or NPC token there."""
+def _arrival(state: dict[str, Any], to: str, first_entry: bool, scenery: list[Event]) -> list[Event]:
+    """`area_revealed` on the first entry to `to` on the active map, the `area_known` events of `scenery`, and one wake
+    for a first entry or a monster or NPC token there."""
     destination = area(state, to)
     events: list[Event] = []
     reasons = []
     if first_entry:
         events.append({"type": "area_revealed", "area": to, "text": f"New area: {destination['name']}."})
         reasons.append("an area it has not explored")
+    events += scenery
     present = [t.get("label") or t["ref"] for t in tokens_in(state, to)]
     if present:
         reasons.append(f"where it meets {', '.join(present)}")
@@ -99,8 +101,7 @@ def take_link(
     target_map = maps(state).get(target["map"])
     if target_map is None or target["area"] not in target_map["areas"]:
         raise NoConnectionError(f"link '{link['id']}' leads to {target['map']}/{target['area']}, which does not exist")
-    first_entry = place_party(state, target["map"], target["area"])
-    return [*door_events, *_arrival(state, target["area"], first_entry), moved]
+    return [*door_events, *_arrival(state, target["area"], *place_party(state, target["map"], target["area"])), moved]
 
 
 def link_moved_event(state: dict[str, Any], here: str, link: dict[str, Any]) -> Event:

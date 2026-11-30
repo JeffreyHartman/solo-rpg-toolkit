@@ -30,6 +30,7 @@ from .errors import (
 from .digest import digest
 from .generators import make_procedure_rows
 from .history import read_history, record_history
+from .mapedits import set_map
 from .mapmake import PLACE_OUTCOMES, make_map, place_party
 from .mapstate import (
     active_map, active_map_id, area, has_map, known_exits, known_links, party_area, set_party_point,
@@ -81,6 +82,7 @@ ACTOR_COMMANDS = {
     "make_map": REFEREE,
     "place_party": REFEREE,
     "token": REFEREE,
+    "set_map": REFEREE,
     "drop": PLAYER,
     "answer_proposal": PLAYER,
     "answer_judgment": PLAYER,
@@ -187,6 +189,8 @@ class Engine:
             return place_party(working, command)
         if kind == "token":
             return token(working, command)
+        if kind == "set_map":
+            return set_map(working, command, self._registry.stockers)
         if kind == "set_field" and combat_frame.find_row(working.get("combat") or {"rows": []}, str(command.get("who") or "")):
             raise DerivedFieldError("a foe in the fight is changed only by the Referee, with edit")
         if kind in ("edit", "set_field"):

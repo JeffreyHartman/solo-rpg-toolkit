@@ -8,6 +8,8 @@ the map that the party is on. Positions are in map units. A map is:
       "source": {"kind": "generator" | "module" | "referee", "plugin"?: str},
       "fog": "hidden" | "known",
       "facts": {key: value},
+      "record": the name of the vault record of the map | None,
+      "stocker": the plugin that stocks the map during play | None,
       "plugins": {plugin name: plugin-only data},
       "grid": {"type": "square" | "none", "size": units per grid space, "distance": float, "units": str, "snap": bool},
       "background": {"kind": "none"},
@@ -41,7 +43,7 @@ __all__ = [
     "active_map", "active_map_id", "add_area", "add_map", "add_token", "area", "area_bounds", "area_links", "areas",
     "connect", "exits", "explore_area", "find_token", "fog", "has_map", "known_exits", "known_links", "maps",
     "move_party", "move_token", "party_area", "party_token", "place_party", "player_maps", "plugin_data",
-    "reached_areas", "remove_token", "search_doors", "set_party_point", "tokens_in", "visible_area",
+    "reached_areas", "remove_token", "search_doors", "set_fog", "set_party_point", "tokens_in", "visible_area",
 ]
 
 DEFAULT_GRID = {"type": "square", "size": 10, "distance": 10, "units": "ft", "snap": True}
@@ -61,6 +63,8 @@ def add_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> Non
         "source": data.get("source", {"kind": "referee"}),
         "fog": data.get("fog", "hidden"),
         "facts": data.get("facts", {}),
+        "record": data.get("record"),
+        "stocker": data.get("stocker"),
         "plugins": data.get("plugins", {}),
         "grid": {**DEFAULT_GRID, **data.get("grid", {})},
         "background": data.get("background", {"kind": "none"}),
@@ -75,10 +79,10 @@ def add_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> Non
     state.setdefault("active_map", None)
 
 
-def place_party(state: dict[str, Any], map_id: str, area_id: str) -> bool:
+def place_party(state: dict[str, Any], map_id: str, area_id: str) -> tuple[bool, list[Event]]:
     """Make `map_id` the active map and known, and put the party token in `area_id`, which becomes explored.
 
-    The party token leaves the map it was on. Return True when `area_id` was not explored before.
+    The party token leaves the map it was on. Return what `explore_area` returns.
     """
     for other in state["maps"].values():
         other["tokens"] = [t for t in other["tokens"] if t["id"] != PARTY_TOKEN]
@@ -122,17 +126,27 @@ def fog(state: dict[str, Any], area_id: str) -> str:
     return areas(state)[area_id]["fog"]
 
 
-def explore_area(state: dict[str, Any], area_id: str) -> bool:
-    """Set `area_id` explored. Return True when it was not explored before.
+def explore_area(state: dict[str, Any], area_id: str) -> tuple[bool, list[Event]]:
+    """Set `area_id` of the active map explored. Return whether it was not explored before, and the `area_known` events
+    of the scenery it makes known (`set_fog`)."""
+    first = fog(state, area_id) != "explored"
+    return first, set_fog(state, active_map_id(state), area_id, "explored")
 
-    Each hidden area with no connection that touches `area_id` becomes known (ADR 0006).
+
+def set_fog(state: dict[str, Any], map_id: str, area_id: str, value: str) -> list[Event]:
+    """Set the fog of `area_id` on map `map_id`, and return one `area_known` event for each area it makes known.
+
+    An area that becomes explored makes known each hidden area with no connection that touches it (ADR 0006).
+    The event of an area on a hidden map is hidden, so the player gets no card.
     """
-    target = areas(state)[area_id]
-    if target["fog"] == "explored":
-        return False
-    target["fog"] = "explored"
-    _reveal_scenery(active_map(state), area_id, reached_areas(state, active_map_id(state)))
-    return True
+    a_map = state["maps"][map_id]
+    before = a_map["areas"][area_id]["fog"]
+    a_map["areas"][area_id]["fog"] = value
+    if value != "explored" or before == "explored":
+        return []
+    revealed = _reveal_scenery(a_map, area_id, reached_areas(state, map_id))
+    return [{"type": "area_known", "map": map_id, "area": k, "text": f"You can now see {a_map['areas'][k]['name']}.",
+             **({"hidden": True} if a_map["fog"] == "hidden" else {})} for k in revealed]
 
 
 def reached_areas(state: dict[str, Any], map_id: str) -> set[str]:
@@ -151,16 +165,19 @@ def reached_areas(state: dict[str, Any], map_id: str) -> set[str]:
     return reached
 
 
-def _reveal_scenery(a_map: dict[str, Any], area_id: str, connected: set[str]) -> None:
+def _reveal_scenery(a_map: dict[str, Any], area_id: str, connected: set[str]) -> list[str]:
     shape = a_map["areas"][area_id].get("shape")
+    revealed: list[str] = []
     if not shape:
-        return
+        return revealed
     tolerance = a_map["grid"]["size"] / 4
     for other_id, other in a_map["areas"].items():
         if other_id in connected or other["fog"] != "hidden" or not other.get("shape"):
             continue
         if touches(shape, other["shape"], tolerance):
             other["fog"] = "known"
+            revealed.append(other_id)
+    return revealed
 
 
 def party_token(state: dict[str, Any]) -> dict[str, Any]:
