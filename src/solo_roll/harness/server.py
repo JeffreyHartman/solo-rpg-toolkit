@@ -58,8 +58,10 @@ Messages from the browser:
   compact     {}                      compact the Referee conversation now
   resume_session {}                   open the table on the open session; the reply is `history`;
                                       the Referee continues the session's saved conversation
-  start_session {}                    open the table when no session is open; the reply is `history`;
-                                      the Referee starts a new conversation
+  start_session {}                    open the table when no session is open; the reply is `history`,
+                                      which ends with the "Session N starts" card; the Referee starts
+                                      a new conversation, and from session 2 on its recap turn runs
+  start_without_recap {}              the same as start_session, with no recap turn
   new_session {}                      start the next session and a new Referee conversation
   end_session {}                      the Referee writes the clean session note and updates
                                       records, then the next session starts; with no note
@@ -94,11 +96,11 @@ from .history import player_history
 from .errors import HarnessError
 from .preferences import TablePreferences
 from .library import Library
-from .referee.base import Referee, end_session_request
+from .referee.base import Referee, end_session_request, recap_request
 from .playerview import player_events, player_state
 from .referee.tools import END_SESSION_TOOL
 from .registry import PLAYER, has_wake
-from .sessions import RESUME_SESSION, START_SESSION, campaign_screen, is_open
+from .sessions import RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP, campaign_screen, is_open
 from .vault import session_note
 
 __all__ = ["create_app"]
@@ -184,11 +186,13 @@ class _Hub:
             await self._switch(ws, None, message.get("id"))
         elif self.engine is None and kind in (
             "act", "say", "ask", "answer", "answer_judgment", "set_setting", "set_preferences", "compact",
-            "new_session", "end_session", RESUME_SESSION, START_SESSION,
+            "new_session", "end_session", RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP,
         ):
             await ws.send_json({"type": "error", "message": "No campaign is open."})
-        elif kind in (RESUME_SESSION, START_SESSION):
-            await self._open_table(ws, resume=kind == RESUME_SESSION)
+        elif kind == RESUME_SESSION:
+            await self._open_table(ws, resume=True)
+        elif kind in (START_SESSION, START_WITHOUT_RECAP):
+            await self._open_table(ws, resume=False, recap=kind == START_SESSION)
         elif kind == "act":
             await self._act(ws, message.get("command") or {})
         elif kind == "say":
@@ -222,11 +226,12 @@ class _Hub:
         else:
             await ws.send_json({"type": "error", "message": f"unknown message type {kind!r}"})
 
-    async def _open_table(self, ws: WebSocket, resume: bool) -> None:
+    async def _open_table(self, ws: WebSocket, resume: bool, recap: bool = False) -> None:
         """Answer a campaign screen button with the chat history, if the button fits the current session.
 
         A resume keeps the Referee's conversation, which reconnects the saved one after a restart.
-        A start ends any conversation that a closed session left, so play starts a new one.
+        A start ends any conversation that a closed session left, so play starts a new one, and adds
+        the session card to the history. With `recap`, a recap turn follows from session 2 on.
         """
         assert self.engine is not None
         session = self.engine.state()["session"]
@@ -239,7 +244,17 @@ class _Hub:
         if not resume and self.referee is not None:
             async with self._turn_lock:
                 await self.referee.new_session()
+        if not resume:
+            self.engine.session_card()
         await ws.send_json({"type": "history", "entries": player_history(self.engine.paths)})
+        if recap and session > 1 and self.referee is not None:
+            await self._start_turn(self._recap_turn(session))
+
+    async def _recap_turn(self, session: int) -> None:
+        """Run the recap. It stays out of the raw log and the chat history, and it takes no digest,
+        so the first turn of play gets the events that the Referee did not see."""
+        async with self._turn_lock:
+            await self._stream_turn(recap_request(self.engine.paths, session))
 
     async def _act(self, ws: WebSocket, command: dict[str, Any], lead: str = "The player clicked an action.") -> None:
         assert self.engine is not None

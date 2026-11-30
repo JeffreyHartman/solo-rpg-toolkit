@@ -7,10 +7,11 @@ from typing import Any
 from .campaign import CampaignPaths, load_json
 from .vault import session_note
 
-__all__ = ["RESUME_SESSION", "START_SESSION", "campaign_screen", "is_open"]
+__all__ = ["RESUME_SESSION", "START_SESSION", "START_WITHOUT_RECAP", "campaign_screen", "is_open"]
 
 RESUME_SESSION = "resume_session"
 START_SESSION = "start_session"
+START_WITHOUT_RECAP = "start_without_recap"
 
 
 def is_open(paths: CampaignPaths, session: int) -> bool:
@@ -29,7 +30,10 @@ def campaign_screen(paths: CampaignPaths, session: int) -> dict[str, Any]:
     elif session == 1:
         offers = [{"label": "Start the campaign", "message": START_SESSION}]
     else:
-        offers = [{"label": "Start a new session", "message": START_SESSION}]
+        offers = [
+            {"label": "Start a new session", "message": START_SESSION},
+            {"label": "Start without recap", "message": START_WITHOUT_RECAP},
+        ]
     sessions = []
     for number in range(1, session + 1):
         if not is_open(paths, number):

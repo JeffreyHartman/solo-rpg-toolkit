@@ -109,12 +109,22 @@ export interface CampaignSummary {
   session: number
 }
 
+export type OpenTableMessage = 'resume_session' | 'start_session' | 'start_without_recap'
+
+// Mirrors `Engine.session_card` in src/solo_roll/harness/engine.py.
+export interface SessionCard {
+  session: number
+  map: string | null
+  area: string | null
+  members: { name: string; hp: { value: number; max: number } | null; conditions: string[] }[]
+}
+
 // Mirrors src/solo_roll/harness/sessions.py `campaign_screen`.
 export interface CampaignScreen {
   name: string
   session: number
   open: boolean
-  offers: { label: string; message: 'resume_session' | 'start_session' }[]
+  offers: { label: string; message: OpenTableMessage }[]
   sessions: { number: number; note: string | null; open: boolean }[]
 }
 
@@ -334,6 +344,7 @@ export type ClientMessage =
   | { type: 'set_preferences'; layout?: Layout; map_options?: Record<string, boolean>; theme?: string }
   | { type: 'resume_session' }
   | { type: 'start_session' }
+  | { type: 'start_without_recap' }
   | { type: 'compact' }
   | { type: 'new_session' }
   | { type: 'end_session' }

@@ -124,7 +124,7 @@ def test_the_fake_test_ruleset_has_one_track_on_its_character_card():
     fields = build_registry(["fake"], BUILTIN_PLUGINS).member_fields
 
     assert [f.as_json() for f in fields] == [
-        {"key": "name", "type": "string", "label": "Name", "edit": "correction", "card": False},
+        {"key": "name", "type": "string", "label": "Name", "edit": "free", "card": False},
         {"key": "grit", "type": "track", "label": "Grit", "edit": "correction", "card": True, "min": 0,
          "max_derived": False},
     ]
@@ -141,3 +141,14 @@ def test_the_engine_lists_the_field_specs_as_json_by_owner(tmp_path):
 
     assert [f["key"] for f in specs["member"]] == ["name", "grit"]
     assert specs["party"] == [] and specs["campaign"] == []
+
+
+@pytest.mark.parametrize("ruleset", ["ose", "fake"])
+def test_a_member_name_is_a_free_field(ruleset):
+    from harness_fixtures import BUILTIN_PLUGINS
+
+    from solo_roll.harness.registry import build_registry
+
+    fields = {f.key: f for f in build_registry([ruleset], BUILTIN_PLUGINS).member_fields}
+
+    assert fields["name"].edit == "free"

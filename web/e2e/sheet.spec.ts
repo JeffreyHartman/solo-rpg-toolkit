@@ -42,7 +42,48 @@ test('the OSE card shows the card fields and the sheet shows every field', async
   const sheet = page.getByRole('dialog', { name: 'Brannoc' })
   await expect(sheet.locator('[data-field="saves"]')).toContainText('Paralysis')
   await expect(sheet.locator('[data-field="hit_die"]')).toContainText('d8')
-  await expect(sheet.locator('[data-field="description"]')).toContainText('A scarred gate guard.')
+  await expect(sheet.getByLabel('Description')).toHaveValue('A scarred gate guard.')
   await sheet.getByRole('button', { name: 'Close the character sheet' }).click()
   await expect(sheet).toHaveCount(0)
+})
+
+test('the player edits the fake ruleset track on the character sheet and gets a Player edit card', async ({ page, launch }) => {
+  const harness = await launch({ ruleset: 'fake', editState: (state) => (state.party.members = [WREN]) })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Wren/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Wren' })
+
+  await sheet.getByLabel('Grit value').fill('1')
+  await sheet.getByLabel('Grit value').press('Enter')
+
+  await expect(sheet.locator('[data-field="grit"] [role="meter"]')).toHaveAttribute('aria-valuenow', '1')
+  const card = page.locator('.card', { hasText: 'Player edit' })
+  await expect(card).toContainText('Wren: Grit 3/5 → 1/5')
+
+  await sheet.getByLabel('Grit maximum').fill('7')
+  await sheet.getByLabel('Grit maximum').press('Enter')
+  await expect(page.locator('.card', { hasText: 'Grit 1/5 → 1/7' })).toBeVisible()
+})
+
+test('a free edit saves with no card, and a derived field is read-only', async ({ page, launch }) => {
+  const harness = await launch({ editState: (state) => (state.party.members = [BRANNOC]) })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Brannoc' })
+
+  await expect(sheet.locator('[data-field="saves"] input')).toHaveCount(0)
+  await expect(sheet.locator('[data-field="saves"] [aria-readonly="true"]')).toBeVisible()
+
+  await sheet.getByLabel('Description').fill('A scarred gate guard, now a thief-taker.')
+  await sheet.getByLabel('Description').blur()
+  await sheet.getByLabel('Name').fill('Brannoc Vell')
+  await sheet.getByLabel('Name').press('Enter')
+
+  const renamed = page.getByRole('dialog', { name: 'Brannoc Vell' })
+  await expect(renamed).toBeVisible()
+  await expect(renamed.getByLabel('Description')).toHaveValue('A scarred gate guard, now a thief-taker.')
+  await expect(page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc Vell/ })).toBeVisible()
+  await expect(page.locator('.card', { hasText: 'Player edit' })).toHaveCount(0)
 })
