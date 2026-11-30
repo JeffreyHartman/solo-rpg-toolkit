@@ -32,20 +32,30 @@ const withFogLooks = (state: Record<string, any>) => {
   areas.cells.fog = 'known'
 }
 
-test('map', async ({ page, launch }) => {
-  const harness = await launch({ editState: withFogLooks })
-  await page.goto(harness.url)
-  await enterTable(page)
-  await page.getByText('Gatehouse').first().waitFor()
-  // Zooms out and pans so that the map between the docks shows every fog look.
-  await page.mouse.move(640, 400)
-  await page.mouse.wheel(0, 240)
-  await page.mouse.down()
-  await page.mouse.move(490, 330, { steps: 5 })
-  await page.mouse.up()
-  await page.mouse.move(700, 650)
-  await page.screenshot({ path: `${shots}/map.png` })
-})
+// `map.png` is Lantern, so that the shot compares with older runs; the other themes add a suffix.
+const MAP_SHOTS = [
+  { theme: 'lantern', file: 'map' },
+  { theme: 'survey', file: 'map-survey' },
+  { theme: 'cyanotype', file: 'map-cyanotype' },
+]
+
+for (const { theme, file } of MAP_SHOTS) {
+  test(`map in ${theme}`, async ({ page, launch }) => {
+    const harness = await launch({ editState: withFogLooks })
+    await page.goto(harness.url)
+    await enterTable(page)
+    await page.getByText('Gatehouse').first().waitFor()
+    await page.getByRole('combobox', { name: 'Theme' }).selectOption(theme)
+    // Zooms out and pans so that the map between the docks shows every fog look.
+    await page.mouse.move(640, 400)
+    await page.mouse.wheel(0, 240)
+    await page.mouse.down()
+    await page.mouse.move(490, 330, { steps: 5 })
+    await page.mouse.up()
+    await page.mouse.move(700, 650)
+    await page.screenshot({ path: `${shots}/${file}.png` })
+  })
+}
 
 // The browser cannot propose or raise a judgment call, so these cards start in the saved state.
 test('proposal card', async ({ page, launch }) => {

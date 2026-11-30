@@ -1,0 +1,59 @@
+/* Cyanotype: a blueprint theme of white line on deep blue, with IBM Plex Serif and IBM Plex Sans. */
+[data-theme='cyanotype'] {
+  --page: #12385e;
+  --panel: rgb(11 39 67 / 0.94);
+  --panel-solid: #0b2743;
+  --raise: #164270;
+  --ink: #eaf2f8;
+  --dim: #a3bed4;
+  --edge: #3d6a93;
+  --accent: #ffd479;
+  --accent-ink: #0b2743;
+  --accent-fill: #2a5a8c;
+  --good: #8fd0a0;
+  --mixed: #f0b35e;
+  --bad: #ff8f7a;
+
+  --font-story: 'IBM Plex Serif', Georgia, serif;
+  --font-ui: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-size: 16px;
+  --story-size: 15.5px;
+  --radius: 10px;
+  --radius-s: 6px;
+  --shadow: 0 12px 32px rgb(2 14 26 / 0.55);
+
+  --map-fog: #12385e;
+  --map-dim: #04121f;
+  --map-dim-known: 0.55;
+  --map-dim-explored: 0.3;
+  --map-wall: #eaf2f8;
+  --map-wall-w: 1.8;
+  --map-line-w: 2;
+  --map-link-w: 3;
+  --map-floor: #1d4f80;
+  --map-floor-here: #2a6aa6;
+  --map-stone: #1a4876;
+  --map-cavern: #184270;
+  --map-water: #0c3a63;
+  --map-grass: #1b5868;
+  --map-rock: #0c2f52;
+  --map-wood: #275686;
+  --map-chasm: #04121f;
+  --map-pattern: #7fa8cb;
+  --map-water-ink: #8fc8e8;
+  --map-grass-ink: #7fd0c0;
+  --map-grid: #eaf2f833;
+  --map-icon: #eaf2f8;
+  --map-icon-fill: #2a5e92;
+  --map-fire: #ffb04a;
+  --map-tree: #5fb3a0;
+  --map-known-stroke: #eaf2f8aa;
+  --map-link: #ffd479aa;
+  --map-glow: #ffd479;
+  --map-label: #eaf2f8;
+  --map-label-halo: #12385e;
+  --map-ink: #eaf2f8;
+  --map-ink-bg: #12385e;
+  --map-token: #ffd479;
+  --map-token-ink: #12385e;
+}
