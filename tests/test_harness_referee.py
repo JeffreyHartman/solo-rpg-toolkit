@@ -10,6 +10,7 @@ from harness_fixtures import make_campaign, open_engine
 
 from solo_roll.harness.campaign import CampaignPaths
 from solo_roll.harness.referee import Call, Say, ScriptedReferee
+from solo_roll.harness.mapstate import party_area
 
 
 def run_turn(referee, text="I look around."):
@@ -62,7 +63,7 @@ def test_each_turn_receives_the_player_text_and_a_fresh_state_snapshot(engine, p
     run_turn(referee, "second")
 
     assert [t.player_input for t in referee.turns_seen] == ["first", "second"]
-    assert [t.snapshot["party"]["area"] for t in referee.turns_seen] == ["gate", "hall"]
+    assert [party_area(t.snapshot) for t in referee.turns_seen] == ["gate", "hall"]
 
 
 def test_the_move_tool_moves_the_party_through_the_engine(engine, paths):
@@ -75,7 +76,7 @@ def test_the_move_tool_moves_the_party_through_the_engine(engine, paths):
     assert start["label"] == "Moving to Long Hall"
     assert result["type"] == "tool_result" and result["ok"] is True
     assert [e["type"] for e in result["events"]] == ["area_revealed", "moved", "turn"]
-    assert engine.state()["party"]["area"] == "hall"
+    assert party_area(engine.state()) == "hall"
 
 
 def test_an_illegal_move_is_a_failed_tool_result_and_the_party_stays(engine, paths):
@@ -85,7 +86,7 @@ def test_an_illegal_move_is_a_failed_tool_result_and_the_party_stays(engine, pat
 
     assert result["ok"] is False
     assert "crypt" in result["error"]
-    assert engine.state()["party"]["area"] == "gate"
+    assert party_area(engine.state()) == "gate"
 
 
 def test_the_state_tool_returns_the_snapshot(engine, paths):
@@ -94,7 +95,7 @@ def test_the_state_tool_returns_the_snapshot(engine, paths):
     events = run_turn(referee)
 
     assert events[0]["label"] == "Checking the state"
-    assert events[1]["output"]["state"]["party"]["area"] == "gate"
+    assert party_area(events[1]["output"]["state"]) == "gate"
 
 
 def test_reading_a_vault_note_is_allowed_and_labelled_with_its_vault_path(engine, paths):

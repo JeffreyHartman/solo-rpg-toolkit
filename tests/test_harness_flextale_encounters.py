@@ -2,6 +2,7 @@
 import pytest
 
 from solo_roll.harness.errors import FlextaleDataError, IllegalActionError
+from solo_roll.harness.mapstate import party_area
 from flextale_fakes import DEFAULT_TABLES, explore, make_engine
 
 
@@ -309,7 +310,7 @@ def test_a_missing_table_on_the_backtrack_roll_rolls_the_move_back(tmp_path):
     os.remove(tmp_path / "data/tables/quickstart/hallway-encounter-a.json")
     with pytest.raises(FlextaleDataError):
         engine.act({"type": "move", "to": "area-2"})
-    assert engine.state()["party"]["area"] == "start"
+    assert party_area(engine.state()) == "start"
 
 
 def test_state_note_lists_the_inventory_and_the_current_encounter(tmp_path):

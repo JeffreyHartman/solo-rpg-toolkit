@@ -6,6 +6,7 @@ from solo_roll.harness.campaign import CampaignPaths
 from solo_roll.harness.errors import CampaignFileError, PluginError
 from solo_roll.harness.library import Library
 from solo_roll.rng import ScriptedDice
+from solo_roll.harness.mapstate import open_exits
 
 FIGHTER_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5]
 
@@ -35,7 +36,7 @@ def test_a_new_campaign_has_a_vault_a_referee_folder_and_an_empty_party(library)
     assert paths.vault.is_dir() and paths.referee.is_dir() and paths.state.exists()
     engine, _ = library.open(campaign_id)
     assert engine.state()["party"]["members"] == []
-    assert engine.state()["map"]["open_exits"]
+    assert open_exits(engine.state(), "start")
     assert library.campaigns() == [
         {"id": campaign_id, "name": "Tomb Delve", "plugins": ["ose", "flextale", "tomb"], "members": [], "session": 1}
     ]
