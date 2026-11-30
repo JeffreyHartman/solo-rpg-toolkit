@@ -8,7 +8,7 @@ from ..campaign import CampaignPaths
 from ..vault import session_note
 from .events import RefereeEvent
 
-__all__ = ["ContextPart", "Referee", "TurnInput", "context_part", "end_session_request", "prompt_parts", "session_opening", "turn_prompt"]
+__all__ = ["ContextPart", "Referee", "TurnInput", "context_part", "end_session_request", "prompt_parts", "recap_request", "session_opening", "turn_prompt"]
 
 ContextPart = dict[str, Any]
 """One thing the Referee got in a turn, for the context drawer: `{label, chars, text}`."""
@@ -100,6 +100,21 @@ def end_session_request(paths: CampaignPaths, session: int) -> str:
         "3. Update the records in `NPCs/` and `Locations/` that the session touched (status, location, what changed), "
         "and write records that are missing, with a line in each folder index.\n"
         "Follow `Conventions.md`."
+    )
+
+
+def recap_request(paths: CampaignPaths, session: int) -> str:
+    """The turn input of the recap at the start of `session`: retell the previous session from its note, or from its raw log."""
+    previous = session - 1
+    note = session_note(paths, previous)
+    if note is not None:
+        source = f"the session note `{note.relative_to(paths.vault).as_posix()}` and the records that it links"
+    else:
+        source = f"the raw log `{paths.raw_log(previous).relative_to(paths.vault).as_posix()}`, since session {previous} has no session note"
+    return (
+        f"The player starts session {session}. Before play, give a recap of the story so far in 3 to 6 sentences. "
+        f"Read {source}. The recap is not play: do not call engine tools, do not move the story on, and end with "
+        "where the party stands now."
     )
 
 

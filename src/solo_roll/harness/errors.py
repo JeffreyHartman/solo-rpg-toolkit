@@ -9,12 +9,14 @@ __all__ = [
     "IllegalActionError",
     "ActorError",
     "RefereeTurnError",
+    "DerivedFieldError",
     "MoveError",
     "NoConnectionError",
     "CombatMoveError",
     "MoveBlockedError",
     "FlextaleDataError",
     "SettingError",
+    "PreferenceError",
 ]
 
 
@@ -50,6 +52,10 @@ class RefereeTurnError(IllegalActionError):
     """A player command arrived while a Referee turn runs."""
 
 
+class DerivedFieldError(IllegalActionError):
+    """An edit of a field, or a track maximum, that the ruleset calculates."""
+
+
 class MoveError(IllegalActionError):
     """The engine refuses a step of the party token."""
 
@@ -72,3 +78,7 @@ class FlextaleDataError(HarnessError):
 
 class SettingError(HarnessError):
     """A campaign setting change names an unknown section or key, or a value that is not allowed."""
+
+
+class PreferenceError(HarnessError):
+    """A table preference change holds a value of the wrong shape."""

@@ -47,3 +47,29 @@ test('Lantern is applied, and its fonts load with no request to another host', a
   expect(loaded).toContain('Alegreya Sans')
   expect(foreign).toEqual([])
 })
+
+const FONTS = {
+  survey: ['Literata', 'Atkinson Hyperlegible'],
+  cyanotype: ['IBM Plex Serif', 'IBM Plex Sans'],
+}
+
+for (const [theme, families] of Object.entries(FONTS)) {
+  test(`${theme} loads its bundled fonts with no request to another host`, async ({ page, launch }) => {
+    const harness = await launch()
+    const origin = new URL(harness.url).origin
+    const foreign: string[] = []
+    page.on('request', (r) => {
+      if (r.url().startsWith('http') && new URL(r.url()).origin !== origin) foreign.push(r.url())
+    })
+    await page.goto(harness.url)
+    await enterTable(page)
+    await page.getByText('Gatehouse').first().waitFor()
+    await page.getByRole('combobox', { name: 'Theme' }).selectOption(theme)
+    const loaded = await page.evaluate(async (families) => {
+      for (const family of families) await (globalThis as any).document.fonts.load(`16px "${family}"`)
+      return [...(globalThis as any).document.fonts].filter((f: any) => f.status === 'loaded').map((f: any) => f.family.replace(/"/g, ''))
+    }, families)
+    for (const family of families) expect(loaded).toContain(family)
+    expect(foreign).toEqual([])
+  })
+}
