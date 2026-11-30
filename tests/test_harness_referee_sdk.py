@@ -173,6 +173,17 @@ def test_the_judgment_call_tool_declares_every_argument_it_reads(engine, paths):
     assert set(tool.input_schema) == {"category", "question", "suggestion", "reason", "options"}
 
 
+def test_the_map_tools_require_a_reason_and_the_system_prompt_holds_the_map_rules(engine, paths):
+    referee, _ = make_referee(engine, paths)
+    options = referee.options()
+    tools = {t.name: t for t in options.mcp_servers["engine"]["tools"] if t.name in ("make_map", "place_party")}
+
+    assert {"source", "map", "name", "reason", "size", "areas", "connections"} <= set(tools["make_map"].input_schema["required"])
+    assert tools["place_party"].input_schema["required"] == ["map", "area", "reason"]
+    assert "Areas that touch are open to each other" in options.system_prompt
+    assert "Areas do not overlap" in options.system_prompt
+
+
 def test_the_system_prompt_holds_the_vault_conventions_note_as_the_owner_left_it(engine, paths):
     conventions = paths.vault / "Conventions.md"
     conventions.write_text(conventions.read_text() + "\n- Name every tavern after a bird.\n")
@@ -232,7 +243,7 @@ def test_streamed_text_and_a_tool_call_become_referee_events(engine, paths):
 
     assert [e["type"] for e in events] == ["text", "tool_start", "tool_result", "text", "done"]
     assert events[1]["label"] == "Moving to Long Hall"
-    assert [e["type"] for e in events[2]["events"]] == ["area_revealed", "moved", "turn"]
+    assert [e["type"] for e in events[2]["events"]] == ["area_revealed", "wake", "moved", "turn"]
     assert party_area(engine.state()) == "hall"
     assert clients[0].queries[0].endswith("I look around.")
     assert '"area": "gate"' in clients[0].queries[0]

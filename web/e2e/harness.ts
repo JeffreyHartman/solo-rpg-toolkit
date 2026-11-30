@@ -20,6 +20,8 @@ export interface HarnessOptions {
   ruleset?: string
   /** Edits the demo campaign's engine state before the server opens it. */
   editState?: (state: Record<string, any>) => void
+  /** Edits the demo campaign's `campaign.json`, for example its plugin list, before the server opens it. */
+  editCampaign?: (campaign: Record<string, any>) => void
   /** Fixed dice in the order the engine asks for them, in place of the seed. The Referee is then the scripted one with no turns. */
   dice?: number[]
 }
@@ -72,6 +74,13 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     const state = JSON.parse(readFileSync(file, 'utf8'))
     options.editState(state)
     writeFileSync(file, JSON.stringify(state, null, 2))
+  }
+
+  if (options.editCampaign) {
+    const file = join(campaign, 'campaign.json')
+    const config = JSON.parse(readFileSync(file, 'utf8'))
+    options.editCampaign(config)
+    writeFileSync(file, JSON.stringify(config, null, 2))
   }
 
   let referee = ['--referee', 'none', '--seed', String(options.seed ?? 7)]

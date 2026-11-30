@@ -19,12 +19,16 @@ FORCE_DOOR = {
 
 
 def receive_until_done(ws):
+    """Read to the end of the Referee turn. Return the messages up to its `done` event, without the `turn` messages."""
     messages = []
     while True:
         message = ws.receive_json()
-        messages.append(message)
-        if message["type"] == "referee" and message["event"]["type"] == "done":
+        if message == {"type": "turn", "running": False}:
             return messages
+        if message["type"] == "turn":
+            continue
+        if not (messages and messages[-1]["type"] == "referee" and messages[-1]["event"]["type"] == "done"):
+            messages.append(message)
 
 
 def test_the_snapshot_carries_the_campaign_settings(tmp_path):

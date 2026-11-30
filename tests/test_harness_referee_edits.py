@@ -152,7 +152,7 @@ def ose_fight(tmp_path, rolls, rules=()):
     write_json(paths.state, state)
     factories = {"ose": lambda: OsePlugin(OSE_DATA_DIR, wandering=None)}
     engine = open_campaign(root, ScriptedDice(rolls), factories)
-    events = engine.act({"type": "procedure", "name": "initiative"})
+    events = engine.act({"type": "procedure", "name": "initiative"}, actor="referee")
     return root, engine, events
 
 
@@ -236,7 +236,7 @@ def test_an_hp_edit_that_takes_a_waiting_monster_to_zero_kills_it_and_ends_the_f
     [result] = run_turn(engine, campaign, Call(EDIT, {
         "who": "m1", "change": "hp", "value": "-4", "reason": "The rotten floor gives way under it."}))
 
-    assert [e["type"] for e in result["events"]][-3:] == ["hp_changed", "monster_down", "combat_ended"]
+    assert [e["type"] for e in result["events"]][-4:] == ["hp_changed", "monster_down", "combat_ended", "wake"]
     assert engine.state()["combat"] is None
 
 
@@ -248,3 +248,10 @@ def test_the_referee_guide_gives_the_rule_for_when_to_roll(tmp_path):
     assert "outcome is obvious" in prompt and "outcome is uncertain" in prompt
     assert "mcp__engine__edit" in prompt and "mcp__engine__monster_action" in prompt
     assert "the player's own choices" in prompt
+
+
+def test_monsters_that_wait_for_the_referee_wake_it(tmp_path):
+    _, _, events = ose_fight(tmp_path, MONSTERS_FIRST)
+
+    [woken] = [e for e in events if e["type"] == "wake"]
+    assert "goblin" in woken["reason"]

@@ -10,7 +10,7 @@ from ....dungeon import DungeonError, advance_clock, check_wandering
 from ....tables import TableError, load_table, roll_table
 from ... import party
 from ...errors import IllegalActionError, PluginError
-from ...registry import Action, CommandContext, Event
+from ...registry import Action, CommandContext, Event, wake
 
 __all__ = [
     "DEFAULT_WANDERING",
@@ -40,6 +40,9 @@ OUTCOMES = {
     ],
 }
 """Outcomes of the 1-in-6 rolls. A roll of 1 finds or hears something."""
+
+FOUND_REASONS = {"search": "the search finds something", "listen": "the party hears a sound beyond the door"}
+"""The wake reason when a search or listen roll succeeds. OSE gives both a 1-in-6 chance, so only a 1 succeeds."""
 
 
 def initial_dungeon(wandering: dict[str, Any] | None) -> Any:
@@ -124,6 +127,7 @@ def wandering_trigger(data_dir: Path):
                     f"Reaction: {report['reaction']['result']}.",
                 }
             )
+            events.append(wake(f"a wandering monster appears: {monster}"))
         return events
 
     return run
@@ -161,7 +165,8 @@ def _roll_then_turn(
         "source": source,
         "text": f"{PROCEDURE_LABELS[name]}: rolled {rolled['roll']} on {rolled['dice']}. {rolled['result']}",
     }
-    return [card, *_take_turn(state, rest=False)]
+    found = [wake(FOUND_REASONS[name])] if rolled["roll"] == 1 else []
+    return [card, *found, *_take_turn(state, rest=False)]
 
 
 def _take_turn(state: dict[str, Any], rest: bool) -> list[Event]:

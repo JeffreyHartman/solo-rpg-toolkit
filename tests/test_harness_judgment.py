@@ -151,19 +151,19 @@ def test_the_referee_can_raise_a_judgment_call_outside_any_procedure(tmp_path):
         "reason": "Nothing was learned.",
     }
 
-    card = engine.act(command)[0]["judgment"]
+    card = engine.act(command, actor="referee")[0]["judgment"]
     assert engine.state()["judgments"]["pending"] == [card]
     assert card["resume"] is None
     assert engine.act({"type": "answer_judgment", "id": card["id"], "answer": "yes"})[0]["answer"] == "yes"
 
     engine.change_setting("judgment", "progress", "referee")
-    assert [e["type"] for e in engine.act(command)] == ["judgment_decided"]
+    assert [e["type"] for e in engine.act(command, actor="referee")] == ["judgment_decided"]
 
 
 def test_an_unknown_category_is_refused(tmp_path):
     engine = make_engine(tmp_path)
     with pytest.raises(IllegalActionError):
-        engine.act({"type": "judgment", "category": "x", "question": "q", "suggestion": "s", "reason": "r"})
+        engine.act({"type": "judgment", "category": "x", "question": "q", "suggestion": "s", "reason": "r"}, actor="referee")
 
 
 def test_a_procedure_lists_the_judgment_categories_it_can_raise(tmp_path):

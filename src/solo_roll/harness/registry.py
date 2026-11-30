@@ -9,14 +9,19 @@ from .fields import FieldSpec, parse_fields
 from .outcomes import Outcome, parse_outcomes
 
 __all__ = [
+    "ACTORS",
     "AUTO",
     "CONFIRM",
     "CONFIRM_LEVELS",
+    "PLAYER",
+    "REFEREE",
+    "WAKE",
     "Action",
     "ActionProvider",
     "CommandContext",
     "CommandHandler",
     "Event",
+    "MoveBlock",
     "Plugin",
     "PluginFactory",
     "Procedure",
@@ -26,6 +31,8 @@ __all__ = [
     "TargetSource",
     "Trigger",
     "build_registry",
+    "has_wake",
+    "wake",
 ]
 
 Event = dict[str, Any]
@@ -33,6 +40,26 @@ Event = dict[str, Any]
 
 Action = dict[str, Any]
 """An available action: an `id`, a `label`, and the `command` that runs it."""
+
+PLAYER = "player"
+"""The actor of a command from the web app."""
+
+REFEREE = "referee"
+"""The actor of a command from a Referee tool."""
+
+ACTORS = (PLAYER, REFEREE)
+
+WAKE = "wake"
+"""The event type that tells the server the world must answer, so a Referee turn starts (ADR 0005)."""
+
+
+def wake(reason: str) -> Event:
+    """A wake event. `reason` says what the Referee must answer."""
+    return {"type": WAKE, "reason": reason, "text": f"The Referee must answer: {reason}"}
+
+
+def has_wake(events: list[Event]) -> bool:
+    return any(event["type"] == WAKE for event in events)
 
 
 @dataclass(frozen=True)
@@ -72,6 +99,12 @@ Takes the working state, the event and the context, and returns more events. It
 runs inside the same transaction as the command that caused the event.
 """
 
+MoveBlock = Callable[[dict[str, Any], Event], "str | None"]
+"""Takes the state and the `moved` event that a step of the party token would emit, before the step.
+
+Returns the reason that the step cannot happen, or None to let it pass.
+"""
+
 StateDefault = Callable[[dict[str, Any]], Any]
 """Builds the value of a state key that is missing, from the state loaded so far."""
 
@@ -94,6 +127,8 @@ class Procedure:
     """True when the procedure rolls against a target number. The handler gets it as `command["target"]`."""
     judgment_categories: tuple[str, ...] = ()
     """The judgment call categories the procedure can raise."""
+    starters: tuple[str, ...] = ACTORS
+    """The actors that can start the procedure: `"player"`, `"referee"`, or both."""
     outcomes: tuple[Outcome, ...] = ()
     """The outcomes its own mechanics card can name, in order."""
 
@@ -117,24 +152,31 @@ PluginFactory = Callable[[], Plugin]
 class Registry:
     plugins: list[str] = field(default_factory=list)
     commands: dict[str, CommandHandler] = field(default_factory=dict)
+    command_starters: dict[str, tuple[str, ...]] = field(default_factory=dict)
     action_providers: list[ActionProvider] = field(default_factory=list)
     referee_guides: list[str] = field(default_factory=list)
     procedures: dict[str, Procedure] = field(default_factory=dict)
     triggers: dict[str, list[Trigger]] = field(default_factory=dict)
     state_defaults: dict[str, StateDefault] = field(default_factory=dict)
+    move_blocks: list[MoveBlock] = field(default_factory=list)
     target_sources: dict[str, list[TargetSource]] = field(default_factory=dict)
     settings: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
     judgment_categories: dict[str, str] = field(default_factory=dict)
     member_fields: list[FieldSpec] = field(default_factory=list)
     party_fields: list[FieldSpec] = field(default_factory=list)
     campaign_fields: list[FieldSpec] = field(default_factory=list)
+    creation_procedure: str | None = None
     outcomes: dict[str, tuple[Outcome, ...]] = field(default_factory=dict)
     """Card `procedure` name to its outcomes in order, for procedures and for steps added with `add_outcomes`."""
 
-    def add_command(self, command_type: str, handler: CommandHandler) -> None:
+    def add_command(
+        self, command_type: str, handler: CommandHandler, *, starters: tuple[str, ...] = ACTORS
+    ) -> None:
+        """Register a command type with the actors that can send it."""
         if command_type in self.commands:
             raise PluginError(f"command '{command_type}' is already registered")
         self.commands[command_type] = handler
+        self.command_starters[command_type] = _check_starters(f"command '{command_type}'", starters)
 
     def add_action_provider(self, provider: ActionProvider) -> None:
         self.action_providers.append(provider)
@@ -153,9 +195,11 @@ class Registry:
         inputs: dict[str, dict[str, Any]] | None = None,
         target: bool = False,
         judgment_categories: tuple[str, ...] = (),
+        starters: tuple[str, ...] = ACTORS,
         outcomes: Sequence[Mapping[str, Any]] = (),
     ) -> None:
-        """Register a procedure with its default confirm level, its inputs, whether it needs a target number, and the judgment call categories it can raise.
+        """Register a procedure with its default confirm level, its inputs, whether it needs a target number,
+        the judgment call categories it can raise, and the actors that can start it.
 
         `outcomes` lists `{id, label, tone}` in order: what its mechanics card can name. A procedure
         that shows no card of its own registers none.
@@ -166,7 +210,8 @@ class Registry:
             raise PluginError(f"procedure '{name}': confirm level '{confirm}' is not one of {CONFIRM_LEVELS}")
         parsed = parse_outcomes(name, outcomes) if outcomes else ()
         self.procedures[name] = Procedure(
-            name, handler, confirm, label or name, dict(inputs or {}), target, tuple(judgment_categories), parsed
+            name, handler, confirm, label or name, dict(inputs or {}), target, tuple(judgment_categories),
+            _check_starters(f"procedure '{name}'", starters), parsed,
         )
         if parsed:
             self._keep_outcomes(name, parsed)
@@ -183,6 +228,18 @@ class Registry:
         if name in self.outcomes:
             raise PluginError(f"outcomes of '{name}' are already registered")
         self.outcomes[name] = outcomes
+
+    def set_creation_procedure(self, plugin: Plugin, name: str) -> None:
+        """Mark the registered procedure `name` as the one that makes a character. Only the ruleset calls it, once.
+
+        The web app draws the creation form from its inputs.
+        """
+        _require_ruleset(plugin, "the creation procedure", verb="marks")
+        if self.creation_procedure is not None:
+            raise PluginError(f"the creation procedure is already '{self.creation_procedure}'")
+        if name not in self.procedures:
+            raise PluginError(f"no procedure '{name}' to mark as the creation procedure")
+        self.creation_procedure = name
 
     def add_target_source(self, procedure: str, source: TargetSource) -> None:
         """Supply target numbers for a procedure from plugin data.
@@ -212,14 +269,14 @@ class Registry:
 
         `specs` is `key -> spec dict` in display order; `fields.py` lists the keys of a spec dict.
         """
-        _require_ruleset(plugin, "member")
+        _require_ruleset(plugin, "member fields")
         if self.member_fields:
             raise PluginError("member fields are already registered")
         self.member_fields = parse_fields(specs)
 
     def add_party_fields(self, plugin: Plugin, specs: Mapping[str, Mapping[str, Any]]) -> None:
         """Describe the fields of `state["party"]`. Only the ruleset calls it, once."""
-        _require_ruleset(plugin, "party")
+        _require_ruleset(plugin, "party fields")
         if self.party_fields:
             raise PluginError("party fields are already registered")
         self.party_fields = parse_fields(specs)
@@ -231,15 +288,25 @@ class Registry:
     def add_trigger(self, event_type: str, trigger: Trigger) -> None:
         self.triggers.setdefault(event_type, []).append(trigger)
 
+    def add_move_block(self, block: MoveBlock) -> None:
+        """Let a ruleset refuse a step of the party token. The engine asks each block in registration order."""
+        self.move_blocks.append(block)
+
     def add_state_default(self, key: str, factory: StateDefault) -> None:
         if key in self.state_defaults:
             raise PluginError(f"state key '{key}' already has a default")
         self.state_defaults[key] = factory
 
 
-def _require_ruleset(plugin: Plugin, owner: str) -> None:
+def _check_starters(what: str, starters: tuple[str, ...]) -> tuple[str, ...]:
+    if not starters or any(s not in ACTORS for s in starters):
+        raise PluginError(f"{what}: starters must be one or both of {ACTORS}, got {starters!r}")
+    return tuple(a for a in ACTORS if a in starters)
+
+
+def _require_ruleset(plugin: Plugin, what: str, verb: str = "defines") -> None:
     if plugin.kind != "ruleset":
-        raise PluginError(f"only the ruleset defines {owner} fields, not the {plugin.kind} '{plugin.name}'")
+        raise PluginError(f"only the ruleset {verb} {what}, not the {plugin.kind} '{plugin.name}'")
 
 
 def build_registry(names: list[str], factories: Mapping[str, PluginFactory]) -> Registry:

@@ -7,6 +7,13 @@ __all__ = [
     "PluginError",
     "UnknownCommandError",
     "IllegalActionError",
+    "ActorError",
+    "RefereeTurnError",
+    "DerivedFieldError",
+    "MoveError",
+    "NoConnectionError",
+    "CombatMoveError",
+    "MoveBlockedError",
     "FlextaleDataError",
     "SettingError",
 ]
@@ -34,6 +41,34 @@ class UnknownCommandError(HarnessError):
 
 class IllegalActionError(HarnessError):
     """The command is known but the current state does not allow it."""
+
+
+class ActorError(IllegalActionError):
+    """The actor may not run the command: a procedure whose starters leave it out, or a player change outside the party."""
+
+
+class RefereeTurnError(IllegalActionError):
+    """A player command arrived while a Referee turn runs."""
+
+
+class DerivedFieldError(IllegalActionError):
+    """An edit of a field, or a track maximum, that the ruleset calculates."""
+
+
+class MoveError(IllegalActionError):
+    """The engine refuses a step of the party token."""
+
+
+class NoConnectionError(MoveError):
+    """No connection leads from the area of the party to the target, or the party is on no map."""
+
+
+class CombatMoveError(MoveError):
+    """The party cannot step while combat runs."""
+
+
+class MoveBlockedError(MoveError):
+    """A block that a plugin registered refuses the step."""
 
 
 class FlextaleDataError(HarnessError):

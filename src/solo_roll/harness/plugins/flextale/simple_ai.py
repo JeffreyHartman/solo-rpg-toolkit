@@ -11,7 +11,7 @@ from typing import Any
 
 from ... import party
 from ...errors import IllegalActionError
-from ...registry import AUTO, CommandContext, Event, Registry
+from ...registry import AUTO, REFEREE, CommandContext, Event, Registry
 from .tabledata import card, roll
 
 __all__ = ["register"]
@@ -27,6 +27,7 @@ def register(registry: Registry, data_dir: Path) -> None:
     registry.add_procedure(
         "simple_ai", lambda state, command, ctx: run(state, command["inputs"]["monster"], ctx), AUTO,
         label="Monster action", inputs={"monster": {"type": "string", "label": "Monster id"}},
+        starters=(REFEREE,),
     )
     registry.add_trigger("monster_turn", lambda state, event, ctx: run(state, event["monster"], ctx))
 

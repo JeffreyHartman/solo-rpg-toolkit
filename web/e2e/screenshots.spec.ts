@@ -17,51 +17,73 @@ const withBrannoc = (state: Record<string, any>) => {
 
 test('campaign screen', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
-  await sendMessage(harness, {
-    type: 'act',
-    command: { type: 'propose', procedure: 'ability_check', inputs: { member: 'Brannoc', ability: 'STR' }, reason: 'A stuck gate.' },
-  })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'rest' } })
   await page.goto(harness.url)
   await page.getByRole('button', { name: 'Resume session 1' }).waitFor()
   await page.screenshot({ path: `${shots}/campaign.png` })
 })
 
+// Hidden, known and explored areas, with the party in the gatehouse: the crypt stays hidden.
+const withFogLooks = (state: Record<string, any>) => {
+  withBrannoc(state)
+  const areas = state.maps[state.active_map].areas
+  areas.hall.fog = 'explored'
+  areas.well.fog = 'known'
+  areas.cells.fog = 'known'
+}
+
 test('map', async ({ page, launch }) => {
-  const harness = await launch({ editState: withBrannoc })
+  const harness = await launch({ editState: withFogLooks })
   await page.goto(harness.url)
   await enterTable(page)
   await page.getByText('Gatehouse').first().waitFor()
+  // Zooms out and pans so that the map between the docks shows every fog look.
+  await page.mouse.move(640, 400)
+  await page.mouse.wheel(0, 240)
+  await page.mouse.down()
+  await page.mouse.move(490, 330, { steps: 5 })
+  await page.mouse.up()
+  await page.mouse.move(700, 650)
   await page.screenshot({ path: `${shots}/map.png` })
 })
 
+// The browser cannot propose or raise a judgment call, so these cards start in the saved state.
 test('proposal card', async ({ page, launch }) => {
-  const harness = await launch({ editState: withBrannoc })
-  await page.goto(harness.url)
-  await enterTable(page)
-  await page.getByText('Gatehouse').first().waitFor()
-  await sendMessage(harness, {
-    type: 'act',
-    command: {
-      type: 'propose', procedure: 'ability_check', inputs: { member: 'Brannoc', ability: 'STR' },
-      reason: 'Brannoc shoulders the stuck gate.',
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      state.proposals = {
+        next_id: 2,
+        pending: [{
+          id: 'p1', procedure: 'ability_check', label: 'Ability check',
+          inputs: { member: 'Brannoc', ability: 'STR', modifier: 0 },
+          target: { value: 14, source: "Brannoc's STR score", editable: false },
+          reason: 'Brannoc shoulders the stuck gate.',
+        }],
+      }
     },
   })
+  await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Ability check').first().waitFor()
   await page.screenshot({ path: `${shots}/proposal.png` })
 })
 
 test('judgment call', async ({ page, launch }) => {
-  const harness = await launch({ editState: withBrannoc })
-  await page.goto(harness.url)
-  await enterTable(page)
-  await page.getByText('Gatehouse').first().waitFor()
-  await sendMessage(harness, {
-    type: 'act',
-    command: {
-      type: 'judgment', category: 'rules', question: 'Can Brannoc climb the rope in plate?',
-      options: ['yes', 'no'], suggestion: 'yes', reason: 'The rules do not say.',
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      state.judgments = {
+        next_id: 2,
+        pending: [{
+          id: 'j1', category: 'rules', question: 'Can Brannoc climb the rope in plate?', suggestion: 'yes',
+          reason: 'The rules do not say.', options: ['yes', 'no'], resume: null, raised_by: 'referee',
+        }],
+      }
     },
   })
+  await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Can Brannoc climb the rope in plate?').first().waitFor()
   await page.screenshot({ path: `${shots}/judgment.png` })
 })

@@ -5,7 +5,8 @@ A direct action (ADR 0003) gets no Referee turn unless its events include a wake
 ## Consequences
 
 - The server sets an `actor` on each command: `player` for the UI, `referee` for a Referee tool. The client cannot set it. The engine refuses a player command that changes anything outside the party, and refuses a procedure whose `starters` do not include the actor.
-- Each procedure declares its `starters`: `player`, `referee`, or both. The default is both.
+- Each procedure declares its `starters`: `player`, `referee`, or both. The default is both. A plugin command declares its `starters` the same way, so a monster action is for the Referee only.
+- An answer to a proposal, or to a judgment call that the Referee raised, emits a wake: the Referee asked, and the player waits for the narration. A judgment call that a procedure raises counts as raised by the actor that started the procedure. When the answer leaves a new judgment call waiting for the player, the wake waits for the answer to that call.
 - The engine owns the party token move. It checks the connection, the active map, and any block that the ruleset adds. A ruleset adds the cost of a move through the `moved` trigger. A move into an unexplored area is a direct action. The engine reveals the area and emits a wake. A move into an area that holds a token that is not a party token also emits a wake.
 - A direct action with no wake shows only its mechanics card. The Referee does not narrate it. The player can type free text or click "Ask the Referee" at any time.
 - Each field of the character schema has one edit kind: `free` (name, description, notes; logged, no card), `correction` (scores, HP, items, gold; a "Player edit" card with the old value and the new value, and no reason, as ADR 0009 records), or `derived` (calculated by the ruleset; nobody edits it). No field is locked to procedures only.

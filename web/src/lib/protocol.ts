@@ -18,6 +18,9 @@ export interface Connection {
   a: string
   b: string
   label?: string
+  /** Where the connection crosses the walls, set by the player view when both areas have shapes.
+   * `a` is on the side of area a and `b` on the side of area b; touching areas share one wall. */
+  gap?: { a: Point; b: Point; touching: boolean }
 }
 
 export interface Token {
@@ -79,6 +82,22 @@ export interface FieldSpecs {
   member: FieldSpec[]
   party: FieldSpec[]
   campaign: FieldSpec[]
+}
+
+/** One input of the creation form. Mirrors `Engine.creation_form`. */
+export interface CreationInput {
+  name: string
+  type: 'string' | 'text' | 'integer'
+  label: string
+  required: boolean
+  choices?: (string | number)[]
+}
+
+/** The ruleset's creation procedure and its inputs in order. Mirrors `Engine.creation_form`. */
+export interface CreationForm {
+  procedure: string
+  label: string
+  inputs: CreationInput[]
 }
 
 export interface CampaignSummary {
@@ -199,7 +218,6 @@ export interface EngineState {
   active_map: string | null
   dungeon?: Dungeon
   combat?: Combat | null
-  kept_roll?: { abilities: Record<string, number>; qualifies_for: string[] } | null
   proposals?: { pending: Proposal[] }
   judgments?: { pending: JudgmentCall[] }
 }
@@ -305,13 +323,17 @@ export type ServerMessage =
       actions: Action[]
       settings: CampaignSettings
       fields: FieldSpecs
+      creation: CreationForm | null
       context: ContextReading | null
       campaign: CampaignScreen
+      referee_turn: boolean
     }
   | { type: 'history'; entries: HistoryEntry[] }
   | { type: 'events'; events: EngineEvent[]; state: EngineState; actions: Action[] }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
   | { type: 'player'; text: string }
+  // While a Referee turn runs or waits to run, the server refuses every direct action.
+  | { type: 'turn'; running: boolean }
   | { type: 'referee'; event: RefereeEvent }
   | { type: 'settings'; settings: CampaignSettings }
   | ContextReading
@@ -323,6 +345,7 @@ export type ProposalAnswer = 'confirm' | 'change' | 'reject'
 export type ClientMessage =
   | { type: 'act'; command: Command }
   | { type: 'say'; text: string }
+  | { type: 'ask' }
   | { type: 'answer'; id: string; answer: ProposalAnswer; inputs?: Record<string, string | number> }
   | { type: 'answer_judgment'; id: string; answer: string }
   | { type: 'set_setting'; section: string; key: string; value: unknown }

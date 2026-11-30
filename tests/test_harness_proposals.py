@@ -9,7 +9,7 @@ from solo_roll.rng import ScriptedDice
 
 
 def propose(engine, procedure, inputs, reason="The player tries it."):
-    return engine.act({"type": "propose", "procedure": procedure, "inputs": inputs, "reason": reason})
+    return engine.act({"type": "propose", "procedure": procedure, "inputs": inputs, "reason": reason}, actor="referee")
 
 
 def test_a_proposed_confirm_procedure_waits_as_a_proposal_card_and_rolls_nothing(tmp_path):
@@ -41,7 +41,7 @@ def test_confirming_a_proposal_runs_it_and_the_card_names_the_target_source(tmp_
 
     events = answer(engine, proposal["id"], "confirm")
 
-    assert [e["type"] for e in events] == ["proposal_answered", "mechanics"]
+    assert [e["type"] for e in events] == ["proposal_answered", "mechanics", "wake"]
     card = events[1]
     assert (card["procedure"], card["rolls"], card["total"], card["outcome"]) == ("ability_check", [9], 9, "success")
     assert card["target"] == {"value": 12, "source": "proposal input, set by the Referee", "compare": "<="}
@@ -55,7 +55,8 @@ def test_a_rejected_proposal_rolls_nothing_and_changes_no_state(tmp_path):
 
     events = answer(engine, proposal["id"], "reject")
 
-    assert [(e["type"], e["answer"]) for e in events] == [("proposal_answered", "reject")]
+    assert [e["type"] for e in events] == ["proposal_answered", "wake"]
+    assert events[0]["answer"] == "reject"
     after = engine.state()
     assert after["proposals"]["pending"] == []
     assert {k: v for k, v in after.items() if k != "proposals"} == {k: v for k, v in before.items() if k != "proposals"}
@@ -164,7 +165,7 @@ def test_a_natural_1_or_20_decides_an_ability_check(tmp_path, natural, result):
 
 
 def test_a_proposed_auto_procedure_runs_at_once_and_shows_its_card(tmp_path):
-    engine = open_engine(make_campaign(tmp_path), ScriptedDice([1]))
+    engine = open_engine(make_campaign(tmp_path), ScriptedDice([2]))
 
     events = propose(engine, "search", {}, reason="Brannoc checks the walls.")
 

@@ -1,48 +1,80 @@
-<!-- Character creation: the player picks a class, a name and a description; the engine rolls the abilities. -->
+<!-- The creation form: one field per input of the ruleset's creation procedure; the engine checks the values. -->
 <script lang="ts">
-  import { createCharacter, game, OSE_CLASSES, say } from './socket.svelte'
+  import type { CreationForm } from './protocol'
+  import { act, game, say } from './socket.svelte'
 
-  let characterClass = $state(OSE_CLASSES[0])
-  const kept = $derived(game.state?.kept_roll ?? null)
-  const choices = $derived(kept ? OSE_CLASSES.filter((c) => kept.qualifies_for.includes(c)) : OSE_CLASSES)
+  let { form }: { form: CreationForm | null } = $props()
+
+  let values = $state<Record<string, string>>({})
+  // The server's error count when the form was sent; a later error is the engine's answer to it.
+  let sentAt = $state<number | null>(null)
 
   $effect(() => {
-    if (!choices.includes(characterClass)) characterClass = choices[0]
+    const fresh: Record<string, string> = {}
+    for (const input of form?.inputs ?? []) fresh[input.name] = String(input.choices?.[0] ?? '')
+    values = fresh
   })
-  let name = $state('')
-  let description = $state('')
+
+  const ready = $derived(form?.inputs.every((i) => !i.required || values[i.name]?.trim()) ?? false)
+  const refusal = $derived(sentAt !== null && game.errorCount > sentAt ? game.lastError : '')
 
   function submit(event: SubmitEvent): void {
     event.preventDefault()
-    createCharacter(characterClass, name, description)
+    if (!form) return
+    const inputs: Record<string, string | number> = {}
+    for (const input of form.inputs) {
+      const value = values[input.name] ?? ''
+      inputs[input.name] = input.type === 'integer' ? Number(value) : value
+    }
+    sentAt = game.errorCount
+    act({ type: 'procedure', name: form.procedure, inputs })
+  }
+
+  function askForIdeas(): void {
+    const labels = form!.inputs.map((i) => `${i.label}: ${values[i.name] || '(empty)'}`).join('; ')
+    say(`Help me make my character. The creation form so far: ${labels}. Suggest a few ideas for the empty parts.`)
   }
 </script>
 
-<form class="panel creation" onsubmit={submit}>
-  <h3>Create your character</h3>
-  {#if kept}
+{#if form}
+  <form class="panel creation" aria-labelledby="creation-title" onsubmit={submit}>
+    <h3 id="creation-title">Create your character</h3>
+    {#each form.inputs as input (input.name)}
+      <label>
+        {input.label}
+        {#if input.choices}
+          <select bind:value={values[input.name]}>
+            {#each input.choices as choice (choice)}<option value={String(choice)}>{choice}</option>{/each}
+          </select>
+        {:else if input.type === 'text'}
+          <textarea rows="3" bind:value={values[input.name]}></textarea>
+        {:else if input.type === 'integer'}
+          <input type="number" step="1" bind:value={values[input.name]} />
+        {:else}
+          <input bind:value={values[input.name]} />
+        {/if}
+      </label>
+    {/each}
+    {#if refusal}<p class="refusal" role="alert">{refusal}</p>{/if}
+    <div class="row">
+      <button type="button" disabled={game.refereeBusy} onclick={askForIdeas}>Ask the Referee for ideas</button>
+      <button class="primary" disabled={!ready || game.refereeBusy}>{form.label}</button>
+    </div>
+  </form>
+{:else}
+  <div class="panel creation" role="status">
+    <h3>Create your character</h3>
     <p class="dim">
-      Kept scores: {Object.entries(kept.abilities).map(([a, v]) => `${a} ${v}`).join(', ')}.
-      They qualify for: {kept.qualifies_for.join(', ')}.
+      The ruleset of this campaign has no creation procedure, so the browser has no form to draw. Ask the Referee to
+      make your character.
     </p>
-  {:else}
-    <p class="dim">Abilities are rolled 3d6 in order by the engine.</p>
-  {/if}
-  <label>Class <select bind:value={characterClass}>{#each choices as c (c)}<option>{c}</option>{/each}</select></label>
-  <label>Name <input bind:value={name} /></label>
-  <label>Description <textarea rows="3" bind:value={description}></textarea></label>
-  <div class="row">
-    <button type="button" disabled={game.refereeBusy}
-      onclick={() => say(`Help me name and describe a ${characterClass}. Suggest a few names and a short description.`)}>
-      Ask the Referee for ideas
-    </button>
-    <button class="primary" disabled={!name.trim()}>{kept ? 'Create character' : 'Roll character'}</button>
   </div>
-</form>
+{/if}
 
 <style>
   .creation { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 8px 12px; z-index: 2; }
   label { display: flex; flex-direction: column; }
   .row { display: flex; gap: 6px; justify-content: space-between; }
-  h3 { margin: 0; }
+  .refusal { margin: 0; color: var(--bad); }
+  h3, p { margin: 0; }
 </style>

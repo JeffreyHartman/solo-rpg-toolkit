@@ -75,7 +75,7 @@ def test_the_move_tool_moves_the_party_through_the_engine(engine, paths):
     assert start["type"] == "tool_start"
     assert start["label"] == "Moving to Long Hall"
     assert result["type"] == "tool_result" and result["ok"] is True
-    assert [e["type"] for e in result["events"]] == ["area_revealed", "moved", "turn"]
+    assert [e["type"] for e in result["events"]] == ["area_revealed", "wake", "moved", "turn"]
     assert party_area(engine.state()) == "hall"
 
 
@@ -355,3 +355,27 @@ def test_a_turn_with_no_script_left_only_ends(engine, paths):
     referee = scripted(engine, paths)
 
     assert [e["type"] for e in run_turn(referee)] == ["done"]
+
+
+def test_a_scripted_pause_holds_the_turn_open_and_streams_nothing(engine, paths):
+    from solo_roll.harness.referee.scripted import turns_from_json
+
+    [turn] = turns_from_json([[{"say": "Wait."}, {"pause": 0.05}, {"say": "Go."}]])
+    referee = scripted(engine, paths, turn)
+
+    events = run_turn(referee)
+
+    assert [e.get("text") for e in events] == ["Wait.", "Go.", None]
+
+
+def test_a_referee_move_produces_the_same_events_as_the_player_step(tmp_path):
+    player_engine = open_engine(make_campaign(tmp_path / "player"))
+    referee_campaign = make_campaign(tmp_path / "referee")
+    referee_engine = open_engine(referee_campaign)
+    referee = scripted(referee_engine, CampaignPaths(referee_campaign), [Call("mcp__engine__move", {"to": "hall"})])
+
+    player_events = player_engine.act({"type": "move", "to": "hall"}, actor="player")
+    [result] = tool_results(run_turn(referee))
+
+    assert result["events"] == player_events
+    assert party_area(referee_engine.state()) == party_area(player_engine.state()) == "hall"
