@@ -71,12 +71,16 @@ from solo_roll.harness.server import create_app  # noqa: E402
 
 
 def receive_until_done(ws):
+    """Read to the end of the Referee turn. Return the messages up to its `done` event, without the `turn` messages."""
     messages = []
     while True:
         message = ws.receive_json()
-        messages.append(message)
-        if message["type"] == "referee" and message["event"]["type"] == "done":
+        if message == {"type": "turn", "running": False}:
             return messages
+        if message["type"] == "turn":
+            continue
+        if not (messages and messages[-1]["type"] == "referee" and messages[-1]["event"]["type"] == "done"):
+            messages.append(message)
 
 
 def test_a_judgment_answer_reaches_the_engine_and_is_narrated_and_an_owner_change_is_broadcast(tmp_path):

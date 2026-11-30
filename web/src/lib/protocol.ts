@@ -280,11 +280,14 @@ export type ServerMessage =
       fields: FieldSpecs
       context: ContextReading | null
       campaign: CampaignScreen
+      referee_turn: boolean
     }
   | { type: 'history'; entries: HistoryEntry[] }
   | { type: 'events'; events: EngineEvent[]; state: EngineState; actions: Action[] }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
   | { type: 'player'; text: string }
+  // While a Referee turn runs or waits to run, the server refuses every direct action.
+  | { type: 'turn'; running: boolean }
   | { type: 'referee'; event: RefereeEvent }
   | { type: 'settings'; settings: CampaignSettings }
   | ContextReading
@@ -296,6 +299,7 @@ export type ProposalAnswer = 'confirm' | 'change' | 'reject'
 export type ClientMessage =
   | { type: 'act'; command: Command }
   | { type: 'say'; text: string }
+  | { type: 'ask' }
   | { type: 'answer'; id: string; answer: ProposalAnswer; inputs?: Record<string, string | number> }
   | { type: 'answer_judgment'; id: string; answer: string }
   | { type: 'set_setting'; section: string; key: string; value: unknown }

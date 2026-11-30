@@ -15,7 +15,8 @@ const DICE = [
 
 const NOTE = 'Sessions/Session 001 - First Delve.md'
 
-// One list of steps per Referee turn. Every engine event of a click or an answer starts a turn.
+// One list of steps per Referee turn. A turn starts on free text, on Ask the Referee, on an answer
+// to the Referee, and on a click whose events wake the Referee; a quiet click starts none.
 const REFEREE = [
   [{ say: 'Tess checks her gear.' }],
   [{ say: 'A hall opens ahead.' }],
@@ -41,8 +42,7 @@ const REFEREE = [
     },
   ],
   [{ say: 'Tess climbs the rope.' }],
-  [{ say: 'Two goblins leap out.' }],
-  [{ say: 'Tess cuts one goblin down.' }],
+  [{ say: 'Two goblins leap out.' }, { pause: 2 }],
   [{ say: 'The last goblin falls.' }],
   [
     {
@@ -68,6 +68,7 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   await page.getByLabel('Name').fill('Tess')
   await page.getByRole('button', { name: 'Roll character' }).click()
   await expect(page.getByText('Tess the Fighter joins the party.')).toBeVisible()
+  await page.getByRole('button', { name: 'Ask the Referee', exact: true }).click()
   await expect(page.getByText('Tess checks her gear.')).toBeVisible()
 
   // Explore two areas: an exit marker on the map, then an action button.
@@ -124,11 +125,19 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   }
   await page.setViewportSize({ width: 1280, height: 800 })
 
-  await page.getByRole('button', { name: /^Tess attacks goblin m1/ }).click()
+  // The fight's first wake starts a turn, and the attack buttons stay off until it ends.
+  const firstAttack = page.getByRole('button', { name: /^Tess attacks goblin m1/ })
+  await expect(page.getByText('Two goblins leap out.')).toBeVisible()
+  await expect(firstAttack).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Ask the Referee', exact: true })).toBeEnabled()
+  await expect(firstAttack).toBeEnabled()
+  await firstAttack.click()
   await expect(combat).toContainText('dead')
+  // An attack that leaves the fight going wakes no one: no Referee turn starts.
   await expect(page.getByText('The Referee is working…')).toHaveCount(0)
   await page.getByRole('button', { name: /^Tess attacks goblin m2/ }).click()
   await expect(page.getByText('Combat ends: victory.')).toBeVisible()
+  await expect(page.getByText('The last goblin falls.')).toBeVisible()
   await expect(combat).toHaveCount(0)
   await expect(page.locator('section.panel[data-panel="party"]')).toBeVisible()
 

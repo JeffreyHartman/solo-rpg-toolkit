@@ -9,7 +9,7 @@ from typing import Any
 from ....character import ABILITIES
 from ... import party
 from ...errors import IllegalActionError
-from ...registry import CONFIRM, CommandContext, Event, Registry, Target
+from ...registry import CONFIRM, CommandContext, Event, Registry, Target, wake
 
 __all__ = ["register"]
 
@@ -82,10 +82,12 @@ def encounter_check(state: dict[str, Any], command: dict[str, Any], ctx: Command
     result = "Success" if success else "Failure"
     challenge["status"] = "resolved" if success else "failed"
     challenge.pop("hidden", None)
+    sprung = [] if success else [wake(f"{member['name']} fails the check against the {challenge['kind']}")]
     return [
         {
             "type": "mechanics", "procedure": "encounter_check", "dice": "d20", "rolls": rolls,
             "total": total, "result": result, "source": "FlexTale",
             "text": f"{member['name']} checks {inputs['against']} against the {challenge['kind']}: rolled {total}, needs {need}. {result}.",
-        }
+        },
+        *sprung,
     ]

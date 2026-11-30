@@ -1,13 +1,14 @@
 """What the browser may see: the engine state and events without the secrets the Referee keeps.
 
 An encounter outcome with `hidden: True` (an unfound trap or a secret) and an event with `hidden: True`
-stay in engine state and in what the Referee reads. `mapstate.player_maps` decides what of the maps is shown.
+stay in engine state and in what the Referee reads. A wake is for the server, so the browser never
+gets one. `mapstate.player_maps` decides what of the maps is shown.
 """
 import copy
 from typing import Any
 
 from .mapstate import player_maps
-from .registry import Event
+from .registry import WAKE, Event
 
 __all__ = ["player_events", "player_state", "visible_outcomes"]
 
@@ -27,10 +28,10 @@ def player_state(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def player_events(events: list[Event]) -> list[Event]:
-    """`events` without the hidden ones, and without hidden outcomes inside the rest."""
+    """`events` without the hidden ones and the wakes, and without hidden outcomes inside the rest."""
     shown = []
     for event in events:
-        if event.get("hidden"):
+        if event.get("hidden") or event["type"] == WAKE:
             continue
         if "outcomes" in event:
             event = {**event, "outcomes": visible_outcomes(event["outcomes"])}
