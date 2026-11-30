@@ -52,6 +52,8 @@ class Rule:
     heading: str | None = None
     about: str | None = None
     uses: tuple[str, ...] = ()
+    plugin: str | None = None
+    """The plugin that registered it, whose folder in the rules library holds `file`. None for a toolkit rule."""
 
     def cite(self) -> dict[str, Any]:
         """The citation a card carries."""

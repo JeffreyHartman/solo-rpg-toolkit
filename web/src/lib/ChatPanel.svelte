@@ -1,6 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import MechanicsCard from './MechanicsCard.svelte'
+  import RuleText from './RuleText.svelte'
+  import { ruleSegments, unknownKeys } from './ruleLinks'
   import { control, game, say, type ChatEntry } from './socket.svelte'
 
   const NEAR_BOTTOM = 24
@@ -111,10 +113,18 @@
           </details>
         {:else if block.entry.kind === 'player'}
           <div class="row turn player"><span class="speaker">You</span><div class="said">{block.entry.text}</div></div>
-        {:else if block.entry.kind === 'narration'}
-          <div class="row turn narration"><span class="speaker">Referee</span><div class="said">{block.entry.text}</div></div>
-        {:else if block.entry.kind === 'status'}
-          <div class="row turn status"><span class="speaker">Referee</span><div class="said">{block.entry.text}</div></div>
+        {:else if block.entry.kind === 'narration' || block.entry.kind === 'status'}
+          {@const segments = ruleSegments(block.entry.text, game.rules)}
+          {@const unknown = unknownKeys(segments)}
+          <div class="row turn {block.entry.kind}"><span class="speaker">Referee</span><div class="said"><RuleText {segments} /></div></div>
+          {#if unknown.length}
+            <details class="row notes">
+              <summary class="dim">Harness notes ({unknown.length})</summary>
+              {#each unknown as key (key)}
+                <div class="tool failed">The Referee linked the rule '{key}', which no rule index holds.</div>
+              {/each}
+            </details>
+          {/if}
         {:else if block.entry.kind === 'mechanics'}
           <div class="row cardrow"><MechanicsCard card={block.entry.card} /></div>
         {:else if block.entry.kind === 'session'}

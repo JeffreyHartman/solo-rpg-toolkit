@@ -1,8 +1,8 @@
 """The harness server: one WebSocket for the open campaign, plus the built web app.
 
 Messages from the server, each a JSON object with a `type`:
-  snapshot  {state, actions, settings, fields, creation, procedures, context, campaign, referee_turn,
-             preferences}
+  snapshot  {state, actions, routes, settings, fields, creation, procedures, context, campaign, referee_turn,
+             preferences, rules}
                                       sent on connect when a campaign is open, and to every
                                       connection when a campaign is opened; `fields` is the
                                       field specs (`Engine.field_specs`); `procedures` is the
@@ -11,14 +11,18 @@ Messages from the server, each a JSON object with a `type`:
                                       the campaign screen (`sessions.campaign_screen`), which
                                       the browser shows before the table; `referee_turn`
                                       is true while a Referee turn runs or waits to run;
-                                      `preferences` is `TablePreferences.read()`
+                                      `preferences` is `TablePreferences.read()`; `rules` maps
+                                      each key of the rule index to its citation
   history   {entries}                 sent only to the connection that sent resume_session or
                                       start_session: the chat history of every session
                                       (`history.player_history`)
   library   {campaigns, plugins}      sent on connect when no campaign is open, and in reply to
                                       list_campaigns; `plugins` maps each kind to installed names
-  events    {events, state, actions}  sent to every connection after a command,
-                                      including one a Referee tool ran
+  events    {events, state, actions, routes}
+                                      sent to every connection after a command,
+                                      including one a Referee tool ran; `routes` is what a
+                                      drop of the party token on each area would run
+                                      (`Engine.routes`), for the map to show during a drag
   player    {text}                    sent to every connection: the player's free text
   turn      {running}                 sent to every connection when the first Referee turn is
                                       queued (true) and when the last queued one ends (false);
@@ -36,6 +40,8 @@ Messages from the server, each a JSON object with a `type`:
                                       starts; `note` is the clean note End session wrote, or
                                       null; `campaign` is the campaign screen, which the browser
                                       shows next, since play starts there (ADR 0007)
+  page      {page}                    sent only to the connection that sent open_page: what the
+                                      markdown panel shows, for example `Engine.rule_page`
   error     {message, offer?}         sent only to the connection that caused it; an error of
                                       the End session flow that the Referee's end_session
                                       tool started goes to every connection; a failed write-up
@@ -60,6 +66,8 @@ Messages from the browser:
                                       save the table preferences of the open campaign in
                                       `preferences.json`; a key left out keeps its value. The
                                       server sends no reply, and the change is not engine state
+  open_page {source, key}             ask for a page of the markdown panel; `source` is a key
+                                      of `PAGE_SOURCES`, so far only "rule"
   compact     {}                      compact the Referee conversation now
   resume_session {}                   open the table on the open session; the reply is `history`;
                                       the Referee continues the session's saved conversation
@@ -133,6 +141,13 @@ NO_BUILD_PAGE = """<!doctype html><meta charset="utf-8"><title>Harness</title>
 <code>web/</code>, or run <code>npm run dev</code> there and open the Vite URL.</p>"""
 
 
+PAGE_SOURCES: dict[str, Callable[[Engine, dict[str, Any]], dict[str, Any]]] = {
+    "rule": lambda engine, message: engine.rule_page(str(message.get("key") or "")),
+}
+"""What the read-only markdown panel can show, by `open_page` source. A source takes a name or a key, never a
+path, and raises `HarnessError` for one it does not know. No source reads the Referee folder or the raw log."""
+
+
 class _Hub:
     def __init__(self, engine: Engine | None, referee: Referee | None, library: Library | None = None):
         self.engine = engine
@@ -148,7 +163,11 @@ class _Hub:
 
     def snapshot(self) -> dict[str, Any]:
         assert self.engine is not None
-        return {"state": player_state(self.engine.state()), "actions": self.engine.available_actions()}
+        return {
+            "state": player_state(self.engine.state()),
+            "actions": self.engine.available_actions(),
+            "routes": self.engine.routes(),
+        }
 
     def snapshot_message(self) -> dict[str, Any]:
         assert self.engine is not None
@@ -163,6 +182,7 @@ class _Hub:
             "campaign": self.campaign_screen(),
             "referee_turn": self._queued_turns > 0,
             "preferences": TablePreferences(self.engine.paths.preferences).read(),
+            "rules": self.engine.rule_citations(),
         }
 
     def campaign_screen(self) -> dict[str, Any]:
@@ -210,6 +230,7 @@ class _Hub:
         elif self.engine is None and kind in (
             "act", "say", "ask", "answer", "answer_judgment", "set_setting", "set_preferences", "compact",
             "new_session", "end_session", CLOSE_WITHOUT_WRITEUP, RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP,
+            "open_page",
         ):
             await ws.send_json({"type": "error", "message": "No campaign is open."})
         elif kind == RESUME_SESSION:
@@ -232,6 +253,8 @@ class _Hub:
             await self._act(ws, command, lead="The player answered a judgment call.")
         elif kind == "set_setting":
             await self._set_setting(ws, message)
+        elif kind == "open_page":
+            await self._open_page(ws, message)
         elif kind == "set_preferences":
             try:
                 TablePreferences(self.engine.paths.preferences).change(message)
@@ -322,6 +345,19 @@ class _Hub:
         self._queue_turn()
         await self._broadcast_events(events)
         await self._start_turn(self._run_turn(_narration_request(lead, events), digest, take_digest=False), queued=True)
+
+    async def _open_page(self, ws: WebSocket, message: dict[str, Any]) -> None:
+        """Send the asker the page of the markdown panel that `message` names, from one of `PAGE_SOURCES`."""
+        assert self.engine is not None
+        source = PAGE_SOURCES.get(str(message.get("source")))
+        try:
+            if source is None:
+                raise HarnessError(f"no page source {message.get('source')!r}")
+            page = source(self.engine, message)
+        except HarnessError as exc:
+            await ws.send_json({"type": "error", "message": str(exc)})
+            return
+        await ws.send_json({"type": "page", "page": page})
 
     async def _set_setting(self, ws: WebSocket, message: dict[str, Any]) -> None:
         assert self.engine is not None

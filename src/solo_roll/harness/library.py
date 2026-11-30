@@ -32,8 +32,10 @@ class Library:
         factories: Mapping[str, PluginFactory],
         dice: Callable[[], DiceSource],
         referee_factory: RefereeFactory | None = None,
+        rules_dir: Path | None = None,
     ):
         self.root = Path(root)
+        self._rules_dir = rules_dir
         self._factories = factories
         self._dice = dice
         self._referee_factory = referee_factory
@@ -96,6 +98,6 @@ class Library:
         folder = self.root / campaign_id
         if "/" in campaign_id or campaign_id.startswith(".") or not CampaignPaths(folder).settings.exists():
             raise CampaignFileError(f"no campaign '{campaign_id}'")
-        engine = open_campaign(folder, self._dice(), self._factories)
+        engine = open_campaign(folder, self._dice(), self._factories, self._rules_dir)
         referee = self._referee_factory(engine, CampaignPaths(folder)) if self._referee_factory else None
         return engine, referee

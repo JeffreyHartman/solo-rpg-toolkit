@@ -144,6 +144,14 @@ _Avoid_: map setting, map property, tag
 The mark of the party, a group of monsters, or an NPC on a map. A token stands in one area. The player moves only the party token.
 _Avoid_: piece, mini, avatar
 
+**Step**:
+One move of the party token along one connection, or through one link, from the area of the party. Each step emits one `moved` event.
+_Avoid_: hop, single move
+
+**Route**:
+The steps that the engine runs, in one command, when the player drops the party token on an area that is not next to the party. A route goes through explored areas and passes only open ways. It stops after a step that raises a wake.
+_Avoid_: path (when it means a route), travel, auto-move
+
 **Area**:
 One place on a map, for example a room, a corridor, or a chasm. The party can stand only in an area that a connection or a link reaches.
 _Avoid_: room (when it means any area), node, tile

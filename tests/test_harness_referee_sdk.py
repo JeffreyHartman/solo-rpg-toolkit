@@ -507,3 +507,11 @@ def test_a_restart_in_a_session_with_no_play_yet_starts_a_new_conversation(engin
     run_turn(after)
 
     assert new[0].options.resume is None
+
+
+def test_the_system_prompt_lists_the_rule_index_and_read_rule_is_allowed(engine, paths):
+    referee, _ = make_referee(engine, paths)
+    options = referee.options()
+
+    assert "- ose.doors: Doors (Old-School Essentials Classic Fantasy: Adventures, p. 12)" in options.system_prompt
+    assert "mcp__engine__read_rule" in options.allowed_tools

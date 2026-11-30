@@ -16,14 +16,18 @@ import type {
   MenuProcedure,
   OpenTableMessage,
   PluginsByKind,
+  Page,
+  PageRequest,
   Preferences,
   JudgmentOwner,
   MechanicsCard,
   ProposalAnswer,
   RefereeEvent,
+  Route,
   RefereeSettings,
   ServerMessage,
   SessionCard,
+  Citation,
 } from './protocol'
 
 export type ChatEntry =
@@ -39,11 +43,15 @@ export const game = $state({
   connected: false,
   state: null as EngineState | null,
   actions: [] as Action[],
+  // What a drop of the party token on each area would run, by area id, for the map to show during a drag.
+  routes: {} as Record<string, Route>,
   chat: [] as ChatEntry[],
   // True from the server's `turn` message while a Referee turn runs or waits; direct actions are off.
   refereeBusy: false,
   settings: null as CampaignSettings | null,
-  fields: { member: [], party: [], campaign: [] } as FieldSpecs,
+  fields: { member: [], party: [], campaign: [], combat: [] } as FieldSpecs,
+  // The token that a hover on a combat row lights up on the map.
+  litToken: null as string | null,
   creation: null as CreationForm | null,
   procedures: [] as MenuProcedure[],
   // The latest error message from the server, and how many have come, so a form can tell a new one from an old one.
@@ -59,6 +67,10 @@ export const game = $state({
   library: null as { campaigns: CampaignSummary[]; plugins: PluginsByKind } | null,
   // The table preferences from the latest snapshot. App.svelte adopts them when this changes.
   preferences: null as Preferences | null,
+  /** The citation of each rule in the rule index, by key, from the latest snapshot. */
+  rules: {} as Record<string, Citation>,
+  /** What the markdown panel shows: the latest `page` reply, or null before the first. */
+  page: null as Page | null,
 })
 
 // Index in game.chat of the narration this turn is streaming into, or -1.
@@ -115,6 +127,8 @@ function receive(message: ServerMessage): void {
       game.procedures = message.procedures
       game.context = message.context
       game.refereeBusy = message.referee_turn
+      game.rules = message.rules
+      game.page = null
       // Preferences that wait to be sent are newer than the saved ones.
       if (!unsaved) game.preferences = message.preferences
       break
@@ -151,6 +165,9 @@ function receive(message: ServerMessage): void {
     case 'player':
       game.chat.push({ kind: 'player', text: message.text })
       return
+    case 'page':
+      game.page = message.page
+      return
     case 'turn':
       game.refereeBusy = message.running
       return
@@ -167,6 +184,7 @@ function receive(message: ServerMessage): void {
   }
   game.state = message.state
   game.actions = message.actions
+  game.routes = message.routes ?? {}
 }
 
 function pushEvents(events: EngineEvent[]): void {
@@ -175,6 +193,8 @@ function pushEvents(events: EngineEvent[]): void {
     if (event.type === 'field_edited') continue
     // "Close the door" is logged with no card.
     if (event.type === 'door_closed') continue
+    // The route card names every area, so the steps of a route show no card of their own.
+    if (event.type === 'moved' && event.route) continue
     if (event.type === 'mechanics') {
       game.chat.push({ kind: 'mechanics', card: event as unknown as MechanicsCard })
     } else if (event.type === 'session_started') {
@@ -243,6 +263,11 @@ export function newCampaign(name: string, ruleset: string, generators: string[],
 export function openCampaign(id: string): void {
   flushPreferences()
   send({ type: 'open_campaign', id })
+}
+
+/** Asks the server for a page of the markdown panel; the `page` reply replaces `game.page`. */
+export function openPage(request: PageRequest): void {
+  send({ type: 'open_page', ...request })
 }
 
 export function say(text: string): void {

@@ -55,6 +55,8 @@ export interface GameMap {
   name: string
   source: { kind: 'generator' | 'module' | 'referee'; plugin?: string }
   fog: 'hidden' | 'known'
+  /** The name of the vault record of this map, when it has one. */
+  record?: string
   facts: Record<string, unknown>
   grid: { type: 'square' | 'none'; size: number; distance: number; units: string; snap: boolean }
   background: { kind: 'none' }
@@ -68,6 +70,21 @@ export interface GameMap {
 /** A party member: its `name`, and the values of the ruleset's member fields under their keys. */
 export interface Member {
   name: string
+  [key: string]: unknown
+}
+
+/** One row of the party gear. */
+export interface GearRow {
+  name: string
+  quantity: number
+}
+
+/** `state.party`: the members, and the party gear and coins that the engine owns. */
+export interface Party {
+  members: Member[]
+  gear?: GearRow[]
+  /** Coin key to amount, with the coins that the ruleset names. */
+  coins?: Record<string, number>
   [key: string]: unknown
 }
 
@@ -112,6 +129,8 @@ export interface FieldSpecs {
   member: FieldSpec[]
   party: FieldSpec[]
   campaign: FieldSpec[]
+  /** The ruleset's columns of a combat row, as list sub-fields. */
+  combat: FieldSpec[]
 }
 
 /** One input of a procedure form. Mirrors `_input_rows` in engine.py. */
@@ -175,15 +194,16 @@ export type HistoryEntry = { session: number } & (
 
 export type PluginsByKind = Record<'ruleset' | 'generator' | 'module', string[]>
 
+// One entry of the engine light list; mirrors src/solo_roll/harness/light.py.
 export interface LightSource {
-  kind: string
+  id: string
+  source: string
   bearer: string | null
-  turns_left: number
+  remaining: Track
 }
 
 export interface Dungeon {
   turn: number
-  light: LightSource[]
   turns_since_rest: number
 }
 
@@ -210,6 +230,24 @@ export interface Citation {
   section: string
   pages: string | null
 }
+
+// A page of the markdown panel for one rule (`rulebook.rule_page`). With no local text, `text` is null and `message` says so.
+export interface RulePage {
+  source: 'rule'
+  key: string
+  book: string
+  section: string
+  pages: string | null
+  text: string | null
+  message?: string
+  /** The book rules that a toolkit procedure uses. */
+  uses: Citation[]
+}
+
+/** What the markdown panel can show, by `source`. Mirrors `PAGE_SOURCES` in server.py. */
+export type Page = RulePage
+
+export type PageRequest = { source: 'rule'; key: string }
 
 // A mechanics event as src/solo_roll/harness/outcomes.py and rules.py describe it, after the engine's checks.
 export interface MechanicsCard {
@@ -254,27 +292,31 @@ export interface JudgmentCall {
   options: string[]
 }
 
-export interface Monster {
+/** One foe of a fight: the engine's frame columns, and the ruleset's columns under their keys. */
+export interface CombatRow {
   id: string
   name: string
-  hp: number
-  max_hp: number
-  ac: number
-  status: 'alive' | 'dead' | 'fled'
+  /** The id of the group token on the map. */
+  token: string | null
+  out: boolean
+  [column: string]: unknown
 }
 
+/** Mirrors the combat frame in src/solo_roll/harness/combat.py. */
 export interface Combat {
+  map: string
   round: number
-  phase: 'party' | 'monsters'
-  monsters: Monster[]
+  phase_label: string
+  rows: CombatRow[]
 }
 
 export interface EngineState {
   session: number
   version: number
-  party: { members: Member[] }
+  party: Party
   maps: Record<string, GameMap>
   active_map: string | null
+  light?: LightSource[]
   dungeon?: Dungeon
   combat?: Combat | null
   proposals?: { pending: Proposal[] }
@@ -343,6 +385,9 @@ export interface Command {
   [field: string]: unknown
 }
 
+/** What a drop of the party token on one area would run: its areas from the party area and its connections, or the engine's refusal. */
+export type Route = { areas: string[]; connections: string[] } | { refused: string }
+
 export interface Action {
   id: string
   label: string
@@ -389,6 +434,7 @@ export type ServerMessage =
       type: 'snapshot'
       state: EngineState
       actions: Action[]
+      routes: Record<string, Route>
       settings: CampaignSettings
       fields: FieldSpecs
       creation: CreationForm | null
@@ -397,9 +443,13 @@ export type ServerMessage =
       campaign: CampaignScreen
       referee_turn: boolean
       preferences: Preferences
+      /** The citation of each rule in the rule index, by key. */
+      rules: Record<string, Citation>
     }
   | { type: 'history'; entries: HistoryEntry[] }
-  | { type: 'events'; events: EngineEvent[]; state: EngineState; actions: Action[] }
+  // The reply to open_page, sent only to the connection that asked.
+  | { type: 'page'; page: Page }
+  | { type: 'events'; events: EngineEvent[]; state: EngineState; actions: Action[]; routes: Record<string, Route> }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
   | { type: 'player'; text: string }
   // While a Referee turn runs or waits to run, the server refuses every direct action.
@@ -437,3 +487,4 @@ export type ClientMessage =
   | { type: 'list_campaigns' }
   | { type: 'new_campaign'; name: string; ruleset: string; generators: string[]; module?: string }
   | { type: 'open_campaign'; id: string }
+  | ({ type: 'open_page' } & PageRequest)

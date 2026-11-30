@@ -19,6 +19,7 @@ from ..flextale_import import default_output_dir
 from .plugins import builtin_plugins
 from .plugins.ose import OsePlugin
 from .registry import PluginFactory
+from .rulebook import default_rules_dir
 
 __all__ = ["main", "lan_ip"]
 
@@ -64,7 +65,8 @@ def _load_script(args) -> dict:
 
 
 def _serve(
-    args, run: Callable, find_ip: Callable[[], str], plugins: Mapping[str, PluginFactory], web_dist: Path
+    args, run: Callable, find_ip: Callable[[], str], plugins: Mapping[str, PluginFactory], web_dist: Path,
+    rules_dir: Path,
 ) -> int:
     from .server import create_app
 
@@ -100,10 +102,10 @@ def _serve(
 
     engine = referee = library = None
     if args.campaign:
-        engine = open_campaign(Path(args.campaign), dice(), plugins)
+        engine = open_campaign(Path(args.campaign), dice(), plugins, rules_dir)
         referee = make_referee(engine, CampaignPaths(Path(args.campaign)))
     if args.campaigns:
-        library = Library(Path(args.campaigns), plugins, dice=dice, referee_factory=make_referee)
+        library = Library(Path(args.campaigns), plugins, dice=dice, referee_factory=make_referee, rules_dir=rules_dir)
     print(f"Harness for {args.campaign or args.campaigns}: http://{find_ip()}:{args.port}/", flush=True)
     run(create_app(engine, web_dist=web_dist, referee=referee, library=library), host=BIND_HOST, port=args.port)
     return 0
@@ -148,6 +150,9 @@ def main(
     serve.add_argument("--script", default=None,
                        help='JSON {"dice": [...], "referee": [[{"say": text} | {"call": {tool, input}}, ...], ...]}: '
                             "fixed dice for every campaign, and one list of steps per Referee turn")
+    serve.add_argument("--rules", default=None,
+                       help="the rules library: one folder of markdown for each plugin "
+                            "(default: $XDG_DATA_HOME/solo-rpg-toolkit/rules, or ~/.local/share/solo-rpg-toolkit/rules)")
     serve.add_argument("--model", default=None, help="set the campaign's Referee model (default: keep it)")
     serve.add_argument("--effort", default=None, help="set the campaign's Referee effort (default: keep it)")
     demo = sub.add_parser("demo", help="create a campaign with a small hand-made map")
@@ -156,11 +161,14 @@ def main(
     args = parser.parse_args(argv)
 
     try:
-        flextale_data = default_output_dir(os.environ if env is None else env, home or Path.home())
+        env = os.environ if env is None else env
+        home = home or Path.home()
+        flextale_data = default_output_dir(env, home)
         plugins = builtin_plugins(flextale_data, OSE_DATA_DIR)
         if args.command == "serve":
             web_dist = Path(args.web_dist) if args.web_dist else Path(__file__).resolve().parents[3] / "web" / "dist"
-            return _serve(args, run or _uvicorn_run, lan_ip, plugins, web_dist)
+            rules_dir = Path(args.rules) if args.rules else default_rules_dir(env, home)
+            return _serve(args, run or _uvicorn_run, lan_ip, plugins, web_dist, rules_dir)
         return _demo(args, plugins)
     except ImportError as exc:
         print(f"solo-harness needs the harness extra ({exc.name} is missing): "

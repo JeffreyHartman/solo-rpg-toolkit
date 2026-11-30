@@ -274,6 +274,12 @@ def _out_of_character_note(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
 END_SESSION_TOOL = ENGINE_TOOL_PREFIX + "end_session"
 
 
+def _rule_label(engine: Engine, args: dict[str, Any]) -> str:
+    key = str(args.get("key") or "")
+    cite = engine.rule_citations().get(key)
+    return f"Reading the rule {cite['section'] if cite else key}".strip()
+
+
 def _end_session(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
     session = engine.state()["session"]
     if not engine.paths.raw_log(session).exists():
@@ -389,10 +395,11 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
     EngineTool(
         name="edit",
         description=(
-            "Change a party member or a monster when no procedure fits, with a one-line reason the player sees. "
-            "`who` is a member's name or a monster id. `change` is add_item, remove_item, light (a member lights a torch or "
-            "lantern that joins the party's light), hp, condition, or clear_condition. `value` is the item, the "
-            "condition, or for hp a signed change such as -3 or -1d6: the engine rolls any dice. Never pass a die result."
+            "Change a party member, a monster, or the party gear when no procedure fits, with a one-line reason the player sees. "
+            "`who` is a member's name, a monster id, or `party` for the party gear and coins. `change` is add_item, remove_item, "
+            "light (a member lights a torch or lantern that joins the party's light), hp, condition, clear_condition, or "
+            "coins (the party only). `value` is the item, the condition, for coins a signed amount and coin such as +30 gp, "
+            "or for hp a signed change such as -3 or -1d6: the engine rolls any dice. Never pass a die result."
         ),
         input_schema=EDIT_INPUT,
         label=lambda engine, args: f"Changing {args.get('who') or 'the state'}",
@@ -401,7 +408,7 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
     EngineTool(
         name="monster_action",
         description=(
-            "Take the turn of a monster listed in `combat.waiting`, when no plugin runs the monsters. `kind` is "
+            "Take the turn of a monster listed in `combat.plugins.ose.waiting`, when no plugin runs the monsters. `kind` is "
             "attack (name the party member in `target`), flee, or other (pass target \"\"). `action` says what it "
             "does, and `reason` why. The engine rolls any attack and damage with the campaign's rules."
         ),
@@ -418,6 +425,17 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
         input_schema={"text": str},
         label=lambda engine, args: "Noting a harness gap",
         run=_out_of_character_note,
+    ),
+    EngineTool(
+        name="read_rule",
+        description=(
+            "Read one rule of the rule index by key: the section of the player's local copy of the book, the same "
+            "text that the player's rules panel shows, or the toolkit's own text for a procedure with no page. "
+            "With no local text, `text` is null and `message` says so; rule from the book, section and pages then."
+        ),
+        input_schema={"key": str},
+        label=_rule_label,
+        run=lambda engine, args: ToolOutcome(output=engine.rule_page(str(args.get("key") or ""))),
     ),
     EngineTool(
         name="end_session",

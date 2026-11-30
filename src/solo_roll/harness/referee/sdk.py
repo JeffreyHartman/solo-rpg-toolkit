@@ -7,7 +7,7 @@ import json
 import uuid
 import warnings
 from collections import defaultdict, deque
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from typing import Any
 
 from claude_agent_sdk import (
@@ -56,7 +56,7 @@ BASE_PROMPT = """You are the Referee of a solo tabletop RPG campaign. One player
 - The engine owns all mechanical state and every die roll. Never invent a die result, a damage number, an HP change, or a position change. Change mechanical state only with the `mcp__engine__*` tools.
 - Run the world as a human game master would. When the outcome is obvious, decide and act with no roll: a cornered goblin attacks, a shopkeeper sells a torch, a frightened NPC runs. When the outcome is uncertain, use a procedure if one fits, so the dice give the result weight. When the outcome is uncertain and no procedure fits, change the state with `mcp__engine__edit` (items, a lit torch or lantern, HP, conditions); for HP pass dice such as -1d6 and the engine rolls them. A missing procedure never stops play. This covers the world only: the player's own choices for their character stay with the player.
 - Every edit needs a one-line reason; the player sees it on the mechanics card and can dispute it.
-- When `combat.waiting` lists monsters, no plugin runs them: call `mcp__engine__monster_action` for each one with its action and reason. The engine rolls any attack and damage.
+- When `combat.plugins.ose.waiting` lists monsters, no plugin runs them: call `mcp__engine__monster_action` for each one with its action and reason. The engine rolls any attack and damage.
 - When the player's free text needs a roll, call `mcp__engine__propose` with a procedure, its inputs, and a one-line reason. The `mcp__engine__state` tool lists the procedures and their inputs. Pass a `target` input only when no data gives the target number; the engine refuses one that data gives. A Confirm proposal waits for the player: end your turn and narrate nothing about its result.
 - When a decision is a judgment call (the rules leave it open, and the player may want to decide), call `mcp__engine__judgment_call` with a category from `mcp__engine__state`, the question, your suggested answer, and the reason. When the player owns the category, a card waits for the answer: end your turn. When the Referee owns it, the result holds the decision, which you then narrate.
 - Make a new map with `mcp__engine__make_map` and put the party on it with `mcp__engine__place_party`. A staircase or an entrance between two maps is a link, a one-way way out of an area to an area of another map; give the return its own link, and the party takes a link with `mcp__engine__move`. Give maps variety: caves, towns, ships and wilds, with irregular shapes, terrain, features, and labeled connections such as "rope bridge", not rows of plain rooms. Areas that touch are open to each other. A wall between two areas needs a gap, with a connection across it. Areas do not overlap, so a bridge cuts a river into two areas. An area with no connection, such as a chasm, never holds the party; it becomes known when an area that touches it becomes explored.
@@ -71,14 +71,34 @@ BASE_PROMPT = """You are the Referee of a solo tabletop RPG campaign. One player
 """
 
 
-def system_prompt(guides: list[str], paths: CampaignPaths) -> str:
-    """The Referee's system prompt: the base rules, each plugin's Referee guide, then the vault's conventions note.
+RULES_PROMPT = """The rule index lists the rules that you can cite, by key. Read a rule with `mcp__engine__read_rule` before you rule on it. When narration rests on a rule, link it as [[rule:<key>]], for example [[rule:{example}]]; the player sees a link that opens the rule. Use only keys from this list:
+{lines}"""
+
+
+def rule_index_prompt(citations: Mapping[str, Mapping[str, Any]]) -> str:
+    """The part of the system prompt that lists the key and the title of each rule in `citations`, or ""."""
+    if not citations:
+        return ""
+    lines = []
+    for key, cite in citations.items():
+        pages = cite["pages"]
+        where = "no page" if pages is None else f"{'pp.' if '-' in pages else 'p.'} {pages}"
+        lines.append(f"- {key}: {cite['section']} ({cite['book']}, {where})")
+    return RULES_PROMPT.format(example=next(iter(citations)), lines="\n".join(lines))
+
+
+def system_prompt(
+    guides: list[str], paths: CampaignPaths, citations: Mapping[str, Mapping[str, Any]] | None = None
+) -> str:
+    """The Referee's system prompt: the base rules, the rule index of `citations`, each plugin's Referee guide,
+    then the vault's conventions note.
 
     The conventions note is read when the session starts, so the owner's edits apply from the next session.
     """
     conventions = paths.vault / "Conventions.md"
     notes = [conventions.read_text()] if conventions.is_file() else []
-    return "\n\n".join([BASE_PROMPT.format(referee=paths.referee), *guides, *notes])
+    index = rule_index_prompt(citations or {})
+    return "\n\n".join([BASE_PROMPT.format(referee=paths.referee), *([index] if index else []), *guides, *notes])
 
 
 class AgentSdkReferee:
@@ -112,7 +132,9 @@ class AgentSdkReferee:
         server = create_sdk_mcp_server("engine", tools=[self._mcp_tool(t) for t in self._tools.engine_tools.values()])
         paths = self._tools.paths
         return ClaudeAgentOptions(
-            system_prompt=system_prompt(self._tools.engine.referee_guides(), paths),
+            system_prompt=system_prompt(
+                self._tools.engine.referee_guides(), paths, self._tools.engine.rule_citations()
+            ),
             setting_sources=[],
             env={"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "DISABLE_AUTO_COMPACT": "1"},
             tools=list(FILE_TOOLS),
