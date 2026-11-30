@@ -8,6 +8,8 @@ import CombatPanel from './CombatPanel.svelte'
 import PartyPanel from './PartyPanel.svelte'
 import ContextDrawer from './ContextDrawer.svelte'
 import MapsPanel from './MapsPanel.svelte'
+import ReaderPanel from './ReaderPanel.svelte'
+import { READER } from './reader'
 import type { PanelPlace } from './layout.svelte'
 import { game } from './socket.svelte'
 
@@ -41,6 +43,7 @@ export const PANELS: PanelSpec[] = [
     props: () => ({ combat: game.state?.combat, columns: game.fields.combat }),
     available: () => !!game.state?.combat,
   },
+  { id: READER, title: 'Reader', side: 'right', component: ReaderPanel, props: () => ({ page: game.page }) },
   { id: 'context', title: 'Context', side: 'right', component: ContextDrawer },
 ]
 

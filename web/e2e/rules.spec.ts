@@ -1,0 +1,66 @@
+import { FAKE_RULES } from './harness.ts'
+import { enterTable, expect, sendMessage, test } from './fixtures.ts'
+
+const WREN = { name: 'Wren', grit: { value: 3, max: 5 } }
+
+async function pushOnce(page: any, launch: any, rules?: string) {
+  const harness = await launch({ ruleset: 'fake', dice: [3], rules, editState: (state: any) => (state.party.members = [WREN]) })
+  let socket: any
+  await page.routeWebSocket(/\/ws$/, (ws: any) => {
+    socket = ws
+    ws.connectToServer()
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'Wren' } } })
+  await page.locator('article.card').waitFor()
+  const narrate = (text: string) => {
+    socket.send(JSON.stringify({ type: 'referee', event: { type: 'text', text } }))
+    socket.send(JSON.stringify({ type: 'referee', event: { type: 'done' } }))
+  }
+  return { narrate }
+}
+
+const reader = (page: any) => page.locator('section.panel[data-panel="reader"]')
+
+test('a click on a card citation shows that rule section, and only that section', async ({ page, launch }) => {
+  await pushOnce(page, launch, FAKE_RULES)
+
+  await page.locator('article.card cite').getByRole('button').click()
+
+  const rule = reader(page).getByRole('article', { name: 'Rule Pushing On' })
+  await expect(rule.locator('h2').first()).toHaveText('Pushing On')
+  await expect(rule).toContainText('Fake Rules, p. 3')
+  await expect(rule).toContainText('When a character presses forward')
+  await expect(rule.locator('table td').first()).toHaveText('5-6')
+  await expect(rule).toContainText('When Grit Runs Out')
+  await expect(rule).not.toContainText('Resting')
+  await expect(rule).not.toContainText('Synthetic text for the browser tests')
+})
+
+test('with no rules library the panel shows the book, the section and the pages with the message', async ({ page, launch }) => {
+  await pushOnce(page, launch)
+
+  await page.locator('article.card cite').getByRole('button').click()
+
+  const rule = reader(page).getByRole('article', { name: 'Rule Pushing On' })
+  await expect(rule).toContainText('Fake Rules, p. 3')
+  await expect(rule).toContainText('No local text. See the book.')
+})
+
+test('a rule link in narration opens the panel, and an unknown key shows as plain text with a folded note', async ({ page, launch }) => {
+  const { narrate } = await pushOnce(page, launch, FAKE_RULES)
+
+  narrate('You may push on, as [[rule:fake.push]] allows, but [[rule:fake.leap]] is no rule.')
+
+  const narration = page.locator('.narration').last()
+  await expect(narration).toContainText('You may push on, as Pushing On allows, but fake.leap is no rule.')
+  await expect(narration.getByRole('button')).toHaveCount(1)
+  const note = page.locator('details.notes').last()
+  await expect(note).not.toHaveAttribute('open')
+  await expect(note.locator('summary')).toHaveText('Harness notes (1)')
+  await expect(note).toContainText("'fake.leap'")
+
+  await narration.getByRole('button', { name: 'Pushing On' }).click()
+  await expect(reader(page).getByRole('article', { name: 'Rule Pushing On' })).toContainText('When a character presses forward')
+})
