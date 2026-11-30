@@ -29,6 +29,15 @@ def test_a_new_connection_gets_the_state_and_available_actions(client):
     assert (hp["type"], hp["min"]) == ("track", 0)
 
 
+def test_the_snapshot_holds_the_player_view_of_the_maps(client):
+    with client.websocket_connect("/ws") as ws:
+        hello = ws.receive_json()
+
+    shown = hello["state"]["maps"][hello["state"]["active_map"]]
+    assert set(shown["areas"]) == {"gate"}
+    assert "plugins" not in shown
+
+
 def test_a_move_command_returns_its_events_with_the_new_state(client):
     with client.websocket_connect("/ws") as ws:
         ws.receive_json()
@@ -253,6 +262,27 @@ def test_open_campaign_switches_every_connection_and_list_returns_to_the_library
 
     assert opened["type"] == "snapshot"
     assert listing["type"] == "library"
+
+
+def test_opening_a_campaign_in_the_old_one_map_format_returns_an_error_that_says_to_start_a_new_one(library_client):
+    from solo_roll.harness.campaign import load_json, write_json
+
+    client, library = library_client
+    campaign_id = library.create("Old Delve", ruleset="ose", generators=[])
+    paths = CampaignPaths(library.root / campaign_id)
+    state = load_json(paths.state)
+    del state["version"]
+    write_json(paths.state, state)
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "open_campaign", "id": campaign_id})
+        error = ws.receive_json()
+        ws.send_json({"type": "list_campaigns"})
+        listing = ws.receive_json()
+
+    assert error["type"] == "error"
+    assert "Start a new campaign." in error["message"]
+    assert [c["name"] for c in listing["campaigns"]] == ["Old Delve"]
 
 
 def test_act_with_no_campaign_open_returns_an_error(library_client):

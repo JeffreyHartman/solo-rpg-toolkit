@@ -16,7 +16,9 @@ Messages from the server, each a JSON object with a `type`:
   events    {events, state, actions}  sent to every connection after a command,
                                       including one a Referee tool ran
   player    {text}                    sent to every connection: the player's free text
-  referee   {event}                   sent to every connection: one `referee.events` event
+  referee   {event}                   sent to every connection: one `referee.events` event; a
+                                      `notice` event is a harness note, for example that the
+                                      saved Referee conversation could not resume
   settings  {settings}                sent to every connection after a setting changes
   context   {tokens, budget, over, parts?}
                                       sent to every connection after each Referee turn
@@ -42,8 +44,10 @@ Messages from the browser:
   set_setting {section, key, value}   change one campaign setting; a `referee` model or
                                       effort reaches the Referee before its next turn
   compact     {}                      compact the Referee conversation now
-  resume_session {}                   open the table on the open session; the reply is `history`
-  start_session {}                    open the table when no session is open; the reply is `history`
+  resume_session {}                   open the table on the open session; the reply is `history`;
+                                      the Referee continues the session's saved conversation
+  start_session {}                    open the table when no session is open; the reply is `history`;
+                                      the Referee starts a new conversation
   new_session {}                      start the next session and a new Referee conversation
   end_session {}                      the Referee writes the clean session note and updates
                                       records, then the next session starts; with no note
@@ -180,7 +184,11 @@ class _Hub:
             await ws.send_json({"type": "error", "message": f"unknown message type {kind!r}"})
 
     async def _open_table(self, ws: WebSocket, resume: bool) -> None:
-        """Answer a campaign screen button with the chat history, if the button fits the current session."""
+        """Answer a campaign screen button with the chat history, if the button fits the current session.
+
+        A resume keeps the Referee's conversation, which reconnects the saved one after a restart.
+        A start ends any conversation that a closed session left, so play starts a new one.
+        """
         assert self.engine is not None
         session = self.engine.state()["session"]
         if resume and not is_open(self.engine.paths, session):
@@ -189,6 +197,9 @@ class _Hub:
         if not resume and is_open(self.engine.paths, session):
             await ws.send_json({"type": "error", "message": f"Session {session} is open. Use Resume session {session}."})
             return
+        if not resume and self.referee is not None:
+            async with self._turn_lock:
+                await self.referee.new_session()
         await ws.send_json({"type": "history", "entries": player_history(self.engine.paths)})
 
     async def _act(self, ws: WebSocket, command: dict[str, Any], lead: str = "The player clicked an action.") -> None:

@@ -12,12 +12,13 @@ from solo_roll.harness.plugins.flextale import FlextalePlugin
 from solo_roll.rng import ScriptedDice
 
 MAP = {
-    "areas": {"start": {"name": "Start", "x": 0, "y": 0, "w": 4, "h": 3}},
+    "name": "Fake dungeon",
+    "areas": {"start": {"name": "Start", "shape": [{"rect": [0, 0, 40, 30]}]}},
     "connections": [],
-    "open_exits": [
+    "plugins": {"flextale": {"open_exits": [
         {"id": "e1", "area": "start", "side": "e", "label": "east door"},
         {"id": "e2", "area": "start", "side": "s", "label": "south door"},
-    ],
+    ]}},
 }
 
 # Each table maps a d20 range to a result. Roll 1-5 on the map table is a hall,

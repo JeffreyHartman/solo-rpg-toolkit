@@ -74,7 +74,7 @@ test('combat', async ({ page, launch }) => {
         id, name: 'goblin', hp, max_hp: 4, ac: 6, thac0: 19, damage: '1d6', status: 'alive', generic: false,
       })
       state.combat = {
-        area: state.party.area, outcome: null, round: 1, phase: 'party', first: 'party', acted: [],
+        area: state.maps[state.active_map].tokens.find((t: any) => t.kind === 'party').area, outcome: null, round: 1, phase: 'party', first: 'party', acted: [],
         monsters: [goblin('m1', 4), goblin('m2', 3)],
       }
     },

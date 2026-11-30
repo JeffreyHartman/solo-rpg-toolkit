@@ -1,12 +1,16 @@
 // Mirrors the messages in src/solo_roll/harness/server.py.
 
+export type Fog = 'hidden' | 'known' | 'explored'
+export type Point = [number, number]
+export type ShapePart = { rect: [number, number, number, number] } | { poly: Point[] }
+
 export interface Area {
   name: string
-  x: number
-  y: number
-  w: number
-  h: number
-  known: boolean
+  fog: Fog
+  shape?: ShapePart[]
+  terrain?: string
+  features?: { label: string; at: Point; kind?: string }[]
+  description?: string
 }
 
 export interface Connection {
@@ -16,11 +20,28 @@ export interface Connection {
   label?: string
 }
 
-export interface OpenExit {
+export interface Token {
   id: string
+  kind: 'party' | 'monster' | 'npc'
+  ref: string
   area: string
-  side: 'n' | 'e' | 's' | 'w'
-  label: string
+  x: number | null
+  y: number | null
+  label?: string
+}
+
+// One map of the save format (src/solo_roll/harness/mapstate.py), as the player view leaves it.
+export interface GameMap {
+  name: string
+  source: { kind: 'generator' | 'module' | 'referee'; plugin?: string }
+  fog: 'hidden' | 'known'
+  facts: Record<string, unknown>
+  grid: { type: 'square' | 'none'; size: number; distance: number; units: string; snap: boolean }
+  background: { kind: 'none' }
+  ground?: string
+  areas: Record<string, Area>
+  connections: Connection[]
+  tokens: Token[]
 }
 
 /** A party member: its `name`, and the values of the ruleset's member fields under their keys. */
@@ -145,8 +166,10 @@ export interface Combat {
 
 export interface EngineState {
   session: number
-  party: { members: Member[]; area: string }
-  map: { areas: Record<string, Area>; connections: Connection[]; open_exits?: OpenExit[] }
+  version: number
+  party: { members: Member[] }
+  maps: Record<string, GameMap>
+  active_map: string | null
   dungeon?: Dungeon
   combat?: Combat | null
   kept_roll?: { abilities: Record<string, number>; qualifies_for: string[] } | null
@@ -220,6 +243,8 @@ export interface Action {
   id: string
   label: string
   command: Command
+  // FlexTale explore actions: where to draw the open exit marker.
+  marker?: { area: string; side: 'n' | 'e' | 's' | 'w' }
 }
 
 export interface EngineEvent {
@@ -243,6 +268,7 @@ export type RefereeEvent =
       error?: string
       events: EngineEvent[]
     }
+  | { type: 'notice'; text: string }
   | { type: 'done'; error?: string }
 
 export type ServerMessage =

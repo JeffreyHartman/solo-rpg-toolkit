@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from ..rng import DiceSource
-from .campaign import CampaignPaths, load_json, write_json
+from .campaign import CampaignPaths, load_json, load_state, write_json
 from .edits import LIGHT_REQUESTED, edit
 from .errors import IllegalActionError, PluginError, SettingError, UnknownCommandError
 from .history import record_history
@@ -409,8 +409,11 @@ def _check_referee_setting(key: str, value: Any) -> None:
 def open_campaign(
     root: Path, dice: DiceSource, factories: Mapping[str, PluginFactory]
 ) -> Engine:
-    """Load a campaign folder and register the plugins its `campaign.json` names."""
+    """Load a campaign folder and register the plugins its `campaign.json` names.
+
+    Raises `CampaignVersionError` for a state with no `version` or another version.
+    """
     paths = CampaignPaths(Path(root))
     settings = load_json(paths.settings)
     registry = build_registry(list(settings.get("plugins", [])), factories)
-    return Engine(paths, load_json(paths.state), registry, dice)
+    return Engine(paths, load_state(paths), registry, dice)
