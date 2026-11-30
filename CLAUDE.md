@@ -95,6 +95,20 @@ cd web && npm install && npm run build      # the server serves web/dist
 npm run dev                                 # or Vite on 0.0.0.0:5199, proxies /ws to :8765
 ```
 
+`solo-harness demo DIR [--ruleset ose|fake]` makes a campaign with the hand-made demo maps (`fake` is the hidden test ruleset of `plugins/fake.py`). `solo-harness serve [DIR] [--campaigns DIR] [--referee sdk|none|scripted] [--script FILE] [--seed N] [--rules DIR] [--model M] [--effort E] [--port N] [--web-dist DIR]` serves one campaign, or a folder of campaigns that the browser lists and creates.
+
+#### Commands, Referee tools and messages
+
+Every change goes through `Engine.act(command, actor=)`, with the actor `player` or `referee` (ADR 0003, ADR 0005). The built-in commands are `move` (`to` an area, or `link`), `drop` (the party token at a point: a step or a route), `door`, `set_field` (a character sheet edit), `light`, `edit`, `procedure`, `answer_proposal`, `answer_judgment`, and the Referee-only `propose`, `judgment`, `make_map`, `place_party`, `token` and `set_map`. `ACTOR_COMMANDS` in `engine.py` lists the commands of one actor, and a plugin command names its actors with `add_command(starters=)`. A player command whose events hold a wake starts a Referee turn; any other is a quiet direct action. The Referee's engine tools are `ENGINE_TOOLS` in `referee/tools.py`. The WebSocket messages, both ways, are in the docstring of `server.py`; keep it current when you add one.
+
+#### Browser tests
+
+`web/e2e/fixtures.ts` gives every spec its harness:
+
+- `launch(options)` makes a demo campaign and serves it (`startHarness` in `harness.ts`). Options: `ruleset` (`demo --ruleset`), `editState` and `editCampaign` (change `engine/state.json` or `campaign.json` first), `dice` (fixed dice and the scripted Referee with no turns, in place of `seed`), `rules` (the rules library; default empty).
+- `launchScripted({dice, referee})` serves an empty campaigns folder with the scripted Referee (`startScriptedHarness`). A Referee step is `{say}`, `{call: {tool, input}}`, `{pause: seconds}` (the turn stays open), or `{fail: error}` (the turn ends with an error, as a plan limit does). Turns past the script only end.
+- `enterTable(page)` clicks the one offer of the campaign screen. `sendMessage(harness, message)` sends one WebSocket message from Node, for what the browser cannot send.
+
 #### Themes and table preferences
 
 Three themes ship in the web app: Lantern (the default), Survey ink (`survey`) and Cyanotype. A theme is one file in `web/src/theme/<id>.css` that defines every variable under `[data-theme='<id>']`, imported in `main.ts`, plus its fonts in `theme/fonts.css`. `e2e/theme.spec.ts` checks that every theme file defines the same variables, and `THEMES` in `lib/preferences.svelte.ts` lists the ids for the menu. A plugin cannot add a theme in phase 2. The bundled fonts are all SIL OFL 1.1, from `@fontsource`: Alegreya and Alegreya Sans (Lantern), Literata and Atkinson Hyperlegible (Survey ink), IBM Plex Serif and IBM Plex Sans (Cyanotype). Check the license of a new font before you bundle it.
@@ -107,7 +121,7 @@ Rule text is copyrighted, so it never ships (ADR 0008). The server reads it from
 
 #### Looking at the UI
 
-After any change under `web/`, run `cd web && npm run screenshots`. It builds the app, starts `solo-harness serve --referee none --seed 7` on a free port against a temp demo campaign, and saves `campaign`, `campaign-start`, `campaign-creation`, `new-campaign`, `no-map`, `session`, `map` (Lantern), `map-survey`, `map-cyanotype`, `proposal`, `judgment`, `combat`, `cards` and other PNGs to `web/e2e-output/screenshots/` (gitignored). Open them with the Read tool and check them before you report. It is headless and uses no plan usage. `web/e2e/harness.ts` (`startHarness`) and `web/e2e/fixtures.ts` (`launch`) are the reusable server start and stop for other Playwright specs; `launch({ dice: [...] })` swaps the seed for fixed dice and the scripted Referee with no turns, and `enterTable` clicks through the campaign screen; `npm run e2e` runs all of them, including `e2e/smoke.spec.ts`, a whole short delve. That one uses `startScriptedHarness` and the `launchScripted` fixture: `solo-harness serve --campaigns DIR --referee scripted --script FILE`, where the JSON script holds the fixed `dice` and one list of Referee steps per turn, and `web/e2e/data/flextale` holds synthetic generator tables. When the engine asks for dice in a new order, the smoke test's `DICE` list needs the same edit.
+After any change under `web/`, run `cd web && npm run screenshots`. It builds the app, starts `solo-harness serve --referee none --seed 7` on a free port against a temp demo campaign, and saves `campaign`, `campaign-start`, `campaign-creation`, `new-campaign`, `no-map`, `session`, `map` (Lantern), `map-survey`, `map-cyanotype`, `docks`, `sheet` (a character sheet), `rules` and `record` (the markdown panel), `proposal`, `judgment`, `combat`, `cards` and other PNGs to `web/e2e-output/screenshots/` (gitignored). Open them with the Read tool and check them before you report. It is headless and uses no plan usage. `npm run e2e` runs every spec (see Browser tests above), including `e2e/smoke.spec.ts`, the exit test of phase 2 as a scripted delve over two sessions: the create step, the creation form, the opening turn, a route, a door, a check and an edit on the character sheet, a fight, the staircase to level 2, End session, and the recap of session 2. It uses `launchScripted`, and `web/e2e/data/flextale` holds synthetic generator tables. Each of its Referee turns says one line, so the count of Referee lines proves that a quiet direct action started no turn. When the engine asks for dice in a new order, the smoke test's `DICE` list needs the same edit, and a new Referee turn needs its place in `REFEREE`.
 
 #### Screenshots on a PR
 
