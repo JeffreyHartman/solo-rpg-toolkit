@@ -148,3 +148,32 @@ test('character sheet', async ({ page, launch }) => {
   await page.getByRole('dialog', { name: 'Brannoc' }).waitFor()
   await page.screenshot({ path: `${shots}/sheet.png` })
 })
+
+// The party in the long hall: an open north door, a closed east door, and the iron door that the party found locked.
+const withDoors = (state: Record<string, any>) => {
+  withBrannoc(state)
+  const active = state.maps[state.active_map]
+  active.areas.hall.fog = 'explored'
+  active.areas.well.fog = 'known'
+  active.connections.find((c: any) => c.id === 'hall-cells').door.lock_known = true
+  Object.assign(active.tokens.find((t: any) => t.kind === 'party'), { area: 'hall', x: null, y: null })
+}
+
+test('doors', async ({ page, launch }) => {
+  const harness = await launch({ editState: withDoors })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const map = page.getByRole('application', { name: /^Map/ })
+  await map.locator('[data-door="hall-crypt"]').waitFor()
+  await page.mouse.move(640, 400)
+  await page.mouse.wheel(0, -250)
+  await page.mouse.down()
+  await page.mouse.move(560, 430, { steps: 5 })
+  await page.mouse.up()
+  await map.locator('[data-door="hall-cells"]').click()
+  await page.getByRole('menu', { name: 'Door actions' }).waitFor()
+  await page.screenshot({ path: `${shots}/doors.png` })
+  await page.getByRole('checkbox', { name: 'Door icons' }).check()
+  await page.mouse.move(700, 650)
+  await page.screenshot({ path: `${shots}/doors-icons.png` })
+})

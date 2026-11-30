@@ -1,12 +1,13 @@
-<!-- The styled render of the active map in map units: ground, areas by terrain, gaps, features, fog, labels, exits and the party token. Drag pans, the wheel zooms. -->
+<!-- The styled render of the active map in map units: ground, areas by terrain, gaps, features, fog, doors, labels, exits and the party token. Drag pans, the wheel zooms. A click on a door of the party area opens its actions. -->
 <script lang="ts">
   import { untrack } from 'svelte'
+  import MapDoor from './MapDoor.svelte'
   import MapFeature from './MapFeature.svelte'
   import { iconOf, lookOf, type Look } from './mapLooks'
   import { mapOptions } from './mapOptions.svelte'
   import { activeMap, areaBounds, inArea, keyedAreas, labelPoint, partyToken, shapePath } from './maps'
-  import type { Area, EngineState, Point } from './protocol'
-  import { act, exploreActionFor, game, moveActionTo } from './socket.svelte'
+  import type { Area, DoorState, EngineState, Point } from './protocol'
+  import { act, doorActions, exploreActionFor, game, moveActionTo } from './socket.svelte'
 
   let { snapshot }: { snapshot: EngineState } = $props()
 
@@ -71,6 +72,36 @@
     }),
   )
 
+  // Each door sits at the middle of its gap: on the shared wall of touching areas, or across the narrowest band between them.
+  type ShownDoor = { id: string; state: DoorState; at: Point; angle: number; reach: boolean }
+  let doors = $derived<ShownDoor[]>(
+    (map?.connections ?? []).flatMap((c) => {
+      if (!c.door || !c.gap) return []
+      const [ax, ay] = c.gap.a
+      const [bx, by] = c.gap.b
+      return [{
+        id: c.id,
+        state: c.door.state,
+        at: [(ax + bx) / 2, (ay + by) / 2] as Point,
+        angle: (Math.atan2(by - ay, bx - ax) * 180) / Math.PI,
+        reach: c.a === party?.area || c.b === party?.area,
+      }]
+    }),
+  )
+  let menu = $state<{ id: string; x: number; y: number } | null>(null)
+  let menuDoor = $derived(menu ? doors.find((d) => d.id === menu!.id) : undefined)
+  let menuActions = $derived(menu ? doorActions(menu.id) : [])
+
+  function openDoorMenu(d: ShownDoor) {
+    if (drag?.moved || !d.reach || !svg) return
+    const k = view.k * scale
+    menu = { id: d.id, x: view.x + d.at[0] * k, y: view.y + d.at[1] * k }
+  }
+  function runDoorAction(command: Record<string, unknown> & { type: string }) {
+    menu = null
+    act(command)
+  }
+
   // Moves a name up or down inside its area until no feature or token sits under it.
   function namePoint(a: Shown): Point {
     const c = labelPoint(a.area)!
@@ -130,6 +161,7 @@
   }
 
   function onpointerdown(e: PointerEvent) {
+    menu = null
     drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }
   }
   function onpointermove(e: PointerEvent) {
@@ -268,6 +300,10 @@
       {/each}
       {#each gaps.filter((gp) => !gp.lit && !gp.touching) as gp (gp.id)}<path class="dim gap-dim" d={gp.between} stroke-width={g} />{/each}
 
+      {#each doors as d (d.id)}
+        <MapDoor id={d.id} state={d.state} at={d.at} angle={d.angle} {g} icon={mapOptions.doorIcons} reach={d.reach} onclick={() => openDoorMenu(d)} />
+      {/each}
+
       {#each labels as { a, at } (a.id)}
         {#if mapOptions.key}
           {@const y = mapOptions.names ? at[1] - 1.3 * fontSize : at[1]}
@@ -287,6 +323,15 @@
       {#if token}<circle class="party" cx={token[0]} cy={token[1]} r={8 * u} />{/if}
     </g>
   </svg>
+  {#if menu && menuDoor}
+    <div class="door-menu" role="menu" aria-label="Door actions" style="left:{menu.x + 12}px;top:{menu.y + 12}px">
+      {#each menuActions as action (action.id)}
+        <button type="button" role="menuitem" onclick={() => runDoorAction(action.command)}>{action.label}</button>
+      {:else}
+        <p>{menuDoor.state === 'locked' ? 'Locked. Ask the Referee in the chat.' : 'Nothing to do here now.'}</p>
+      {/each}
+    </div>
+  {/if}
   {#if hover}<div class="hover-name" style="left:{hover.x + 14}px;top:{hover.y + 10}px">{hover.name}</div>{/if}
 </div>
 
@@ -335,6 +380,12 @@
   .exit.reach { cursor: pointer; }
   .exit.reach circle { stroke: var(--accent); filter: drop-shadow(0 0 4px var(--map-glow)); }
   .party { fill: var(--map-token); stroke: var(--map-token-ink); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); pointer-events: none; }
+  .door-menu {
+    position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 4px; min-width: 160px;
+    background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s); padding: 6px;
+  }
+  .door-menu button { text-align: left; }
+  .door-menu p { margin: 0; color: var(--dim); }
   .hover-name {
     position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s);
     padding: 2px 8px; font-family: var(--font-story); color: var(--ink);
