@@ -194,13 +194,17 @@ test('character sheet', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/sheet.png` })
 })
 
-// The party in the long hall: an open north door, a closed east door, and the iron door that the party found locked.
+// The party in the long hall: an open north door, a closed east door with a found trap, the iron door that the
+// party found locked, and the found secret door of the gatehouse.
 const withDoors = (state: Record<string, any>) => {
   withBrannoc(state)
   const active = state.maps[state.active_map]
+  const door = (id: string) => active.connections.find((c: any) => c.id === id).door
   active.areas.hall.fog = 'explored'
   active.areas.well.fog = 'known'
-  active.connections.find((c: any) => c.id === 'hall-cells').door.lock_known = true
+  door('hall-cells').lock_known = true
+  door('hall-well').trap.state = 'found'
+  door('gate-vault').secret = 'found'
   Object.assign(active.tokens.find((t: any) => t.kind === 'party'), { area: 'hall', x: null, y: null })
 }
 
@@ -221,6 +225,15 @@ test('doors', async ({ page, launch }) => {
   await page.getByRole('checkbox', { name: 'Door icons' }).check()
   await page.mouse.move(700, 650)
   await page.screenshot({ path: `${shots}/doors-icons.png` })
+  await page.mouse.move(560, 430)
+  await page.mouse.wheel(0, 200)
+  await page.mouse.move(480, 300)
+  await page.mouse.down()
+  await page.mouse.move(640, 300, { steps: 5 })
+  await page.mouse.up()
+  await map.locator('[data-trap="hall-well"]').hover()
+  await page.getByRole('tooltip').waitFor()
+  await page.screenshot({ path: `${shots}/doors-trap.png` })
 })
 
 test('cards', async ({ page, launch }) => {

@@ -22,8 +22,9 @@ export interface Connection {
   /** Where the connection crosses the walls, set by the player view when both areas have shapes.
    * `a` is on the side of area a and `b` on the side of area b; touching areas share one wall. */
   gap?: { a: Point; b: Point; touching: boolean }
-  /** The door as the player sees it: a locked door shows as closed until the party tries it. No door is an open gap. */
-  door?: { state: DoorState }
+  /** The door as the player sees it: a locked door shows as closed until the party tries it, and only a found trap
+   * is sent. A connection with a secret door that is not found is not sent. No door is an open gap. */
+  door?: { state: DoorState; trap?: { state: 'found'; text: string } }
 }
 
 export type DoorState = 'open' | 'closed' | 'locked'

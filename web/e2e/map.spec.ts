@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { enterTable, expect, test } from './fixtures.ts'
+import { enterTable, expect, sendMessage, test } from './fixtures.ts'
 
 const map = (page: Page) => page.getByRole('application', { name: /^Map/ })
 const area = (page: Page, id: string) => map(page).locator(`[data-area="${id}"]`)
@@ -141,6 +141,34 @@ test('a locked door shows as closed until the party tries it, then as locked wit
   await expect(door(page, 'hall-cells')).toHaveAttribute('data-door-state', 'locked')
   await door(page, 'hall-cells').click()
   await expect(doorMenu(page)).toContainText('Locked. Ask the Referee')
+})
+
+test('a hidden secret door and a hidden trap do not show, and a search finds the secret door with a card', async ({ page, launch }) => {
+  // The search rolls 1, which finds; the wandering check of its turn rolls 6.
+  const harness = await launch({ dice: [1, 6], editState: inTheHall })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await door(page, 'hall-well').waitFor()
+  await expect(door(page, 'gate-vault')).toHaveCount(0)
+  await expect(map(page).locator('[data-trap]')).toHaveCount(0)
+
+  await sendMessage(harness, { type: 'act', command: { type: 'move', to: 'gate' } })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'search' } })
+
+  await expect(page.getByText('The search finds a secret door: the loose stone.')).toBeVisible()
+  await expect(door(page, 'gate-vault')).toHaveAttribute('data-door-state', 'closed')
+})
+
+test('a found trap shows a warning mark with its text on hover, and the door menu offers to set it off', async ({ page, launch }) => {
+  await open(page, launch, (state) => {
+    inTheHall(state)
+    state.maps[state.active_map].connections.find((c: any) => c.id === 'hall-well').door.trap.state = 'found'
+  })
+  const mark = map(page).locator('[data-trap="hall-well"]')
+  await mark.hover()
+  await expect(page.getByRole('tooltip')).toHaveText('A blade swings from the lintel.')
+  await door(page, 'hall-well').click()
+  await expect(doorMenu(page).getByRole('menuitem', { name: 'Set off the trap on the east door' })).toBeVisible()
 })
 
 /** A goblin group and an NPC in the gatehouse with the party, and a kobold group in the hall. */

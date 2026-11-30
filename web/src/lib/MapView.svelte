@@ -73,7 +73,7 @@
   )
 
   // Each door sits at the middle of its gap: on the shared wall of touching areas, or across the narrowest band between them.
-  type ShownDoor = { id: string; state: DoorState; at: Point; angle: number; reach: boolean }
+  type ShownDoor = { id: string; state: DoorState; at: Point; angle: number; reach: boolean; trap?: string }
   let doors = $derived<ShownDoor[]>(
     (map?.connections ?? []).flatMap((c) => {
       if (!c.door || !c.gap) return []
@@ -85,9 +85,18 @@
         at: [(ax + bx) / 2, (ay + by) / 2] as Point,
         angle: (Math.atan2(by - ay, bx - ax) * 180) / Math.PI,
         reach: c.a === party?.area || c.b === party?.area,
+        trap: c.door.trap?.text,
       }]
     }),
   )
+  // The tip opens to the left of the pointer on the right half of the map, so the edge of the map does not cut it.
+  let trapTip = $state<{ text: string; x: number; y: number; left: boolean; width: number } | null>(null)
+  function showTrap(text: string | null, e: PointerEvent) {
+    const box = svg?.getBoundingClientRect()
+    trapTip = text && box
+      ? { text, x: e.clientX - box.left, y: e.clientY - box.top, left: e.clientX - box.left > box.width / 2, width: box.width }
+      : null
+  }
   let menu = $state<{ id: string; x: number; y: number } | null>(null)
   let menuDoor = $derived(menu ? doors.find((d) => d.id === menu!.id) : undefined)
   let menuActions = $derived(menu ? doorActions(menu.id) : [])
@@ -304,7 +313,7 @@
       {#each gaps.filter((gp) => !gp.lit && !gp.touching) as gp (gp.id)}<path class="dim gap-dim" d={gp.between} stroke-width={g} />{/each}
 
       {#each doors as d (d.id)}
-        <MapDoor id={d.id} state={d.state} at={d.at} angle={d.angle} {g} icon={mapOptions.doorIcons} reach={d.reach} onclick={() => openDoorMenu(d)} />
+        <MapDoor id={d.id} state={d.state} at={d.at} angle={d.angle} {g} icon={mapOptions.doorIcons} reach={d.reach} trap={d.trap} onclick={() => openDoorMenu(d)} ontrap={showTrap} />
       {/each}
 
       {#each labels as { a, at } (a.id)}
@@ -340,7 +349,13 @@
       {/each}
     </div>
   {/if}
-  {#if hover}<div class="hover-name" style="left:{hover.x + 14}px;top:{hover.y + 10}px">{hover.name}</div>{/if}
+  {#if trapTip}
+    <div
+      class="hover-name trap-tip"
+      role="tooltip"
+      style="{trapTip.left ? `right:${trapTip.width - trapTip.x + 14}px` : `left:${trapTip.x + 14}px`};top:{trapTip.y + 10}px"
+    >{trapTip.text}</div>
+  {:else if hover}<div class="hover-name" style="left:{hover.x + 14}px;top:{hover.y + 10}px">{hover.name}</div>{/if}
 </div>
 
 <style>
