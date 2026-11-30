@@ -5,9 +5,10 @@ import { enterTable, expect, test } from './fixtures.ts'
 // Fixed dice, in the order the engine asks for them.
 const DICE = [
   ...Array(18).fill(4), 6, // Tess: 3d6 x6 (all 12s), d8 hit points
-  1, 1, //                    explore 1: map table (hall), encounter table (no encounter)
+  1, 1, 6, //                 make: straight hall, straight hall, straight chamber
+  1, //                       first entry to Area 2: encounter table (no encounter)
   8, //                       confirmed STR check: 8 against 12, a success
-  6, 15, 1, 4, 3, 5, 2, //    explore 2: map (chamber), encounter (combat), foes (two goblins), their HP, initiative
+  1, 15, 1, 4, 3, 5, 2, //    Area 3: force the door, encounter (combat), foes (two goblins), their HP, initiative
   6, //                       wandering monster check (d6): no encounter
   15, 6, 1, 1, 5, 5, 2, //    attack 1 hits and kills a goblin, the other goblin misses, round 2 initiative
   18, 6, //                   attack 2 kills the last goblin
@@ -18,7 +19,19 @@ const NOTE = 'Sessions/Session 001 - First Delve.md'
 // One list of steps per Referee turn. A turn starts on free text, on Ask the Referee, on an answer
 // to the Referee, and on a click whose events wake the Referee; a quiet click starts none.
 const REFEREE = [
-  [{ say: 'Tess checks her gear.' }],
+  [
+    {
+      call: {
+        tool: 'mcp__engine__make_map',
+        input: {
+          source: 'generator', plugin: 'flextale', procedure: 'dungeon', map: 'dungeon',
+          params: { count: 3 }, reason: 'The level under the hill.',
+        },
+      },
+    },
+    { call: { tool: 'mcp__engine__place_party', input: { map: 'dungeon', area: 'area-1', reason: 'Tess climbs down.' } } },
+    { say: 'Tess checks her gear.' },
+  ],
   [{ say: 'A hall opens ahead.' }],
   [
     { say: 'You set your shoulder to the door.' },
@@ -71,8 +84,9 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   await page.getByRole('button', { name: 'Ask the Referee', exact: true }).click()
   await expect(page.getByText('Tess checks her gear.')).toBeVisible()
 
-  // Explore two areas: an exit marker on the map, then an action button.
-  await page.locator('g.exit').nth(1).click()
+  // The Referee rolled a FlexTale level and put Tess at its entrance. She walks into the next area.
+  await expect(page.getByText('Tess climbs down.')).toBeVisible()
+  await page.getByRole('button', { name: 'Take the north passage' }).click()
   await expect(page.locator('svg text', { hasText: 'Area 2' })).toBeVisible()
   await expect(page.getByText('A hall opens ahead.')).toBeVisible()
 
@@ -108,8 +122,8 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   await expect(page.locator('article.card').filter({ hasText: 'rolled 8, needs 12' }).locator('.outcome')).toHaveText('Success')
   await expect(page.getByText('Tess climbs the rope.')).toBeVisible()
 
-  // The second area starts a fight: the combat panel lists both goblins.
-  await page.getByRole('button', { name: /^Explore the/ }).first().click()
+  // The chamber behind the door starts a fight: the combat panel lists both goblins.
+  await page.getByRole('button', { name: 'Open the north door' }).click()
   await expect(page.locator('svg text', { hasText: 'Area 3' })).toBeVisible()
   const combat = page.locator('.panel.combat')
   await expect(combat).toContainText('goblin m1')
