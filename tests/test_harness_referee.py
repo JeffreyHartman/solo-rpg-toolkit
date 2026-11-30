@@ -131,6 +131,29 @@ def test_the_referee_folder_outside_the_vault_is_allowed(engine, paths):
 @pytest.mark.parametrize(
     "tool, tool_input",
     [
+        ("Read", {"file_path": "conversations/sessions.json"}),
+        ("Write", {"file_path": "conversations/sessions.json", "content": "{}"}),
+        ("Edit", {"file_path": "conversations/sessions.json", "old_string": "{", "new_string": "["}),
+        ("Grep", {"glob": "*.jsonl", "path": "conversations"}),
+        ("Glob", {"pattern": "conversations/*.jsonl"}),
+    ],
+)
+def test_the_saved_conversations_in_the_referee_folder_are_denied(engine, paths, tool, tool_input):
+    paths.conversations.mkdir(parents=True)
+    (paths.conversations / "sessions.json").write_text("{}")
+    inside = {k: str(paths.referee / v) if k in ("file_path", "path", "pattern") else v for k, v in tool_input.items()}
+    referee = scripted(engine, paths, [Call(tool, inside)])
+
+    [result] = tool_results(run_turn(referee))
+
+    assert result["denied"] is True
+    assert "conversation" in result["error"]
+    assert (paths.conversations / "sessions.json").read_text() == "{}"
+
+
+@pytest.mark.parametrize(
+    "tool, tool_input",
+    [
         ("Read", {"file_path": "../campaign.json"}),
         ("Read", {"file_path": "NPCs/../../campaign.json"}),
         ("Write", {"file_path": "../escape.md", "content": "x"}),
