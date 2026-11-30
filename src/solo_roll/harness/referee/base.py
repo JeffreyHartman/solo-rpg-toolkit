@@ -22,17 +22,18 @@ class TurnInput:
     conversation: int = 1
     model: str = ""
     effort: str = ""
+    digest: str | None = None
 
 
 class Referee(Protocol):
     """The Referee of one campaign, one conversation per session.
 
-    `turn` reads a fresh state snapshot from the engine, sends it with the
-    player's input, and yields `events.RefereeEvent`s until a `done` event.
+    `turn` reads a fresh state snapshot from the engine, sends it and the
+    digest (`Engine.take_digest`), if any, with the player's input, and yields `events.RefereeEvent`s until a `done` event.
     The first turn of each conversation also sends `session_opening`.
     """
 
-    def turn(self, player_input: str) -> AsyncIterator[RefereeEvent]: ...
+    def turn(self, player_input: str, digest: str | None = None) -> AsyncIterator[RefereeEvent]: ...
 
     async def close(self) -> None: ...
 
@@ -60,21 +61,31 @@ def context_part(label: str, text: str) -> ContextPart:
 
 
 def prompt_parts(
-    player_input: str, snapshot: dict[str, Any], opening: str | None, system: str | None = None
+    player_input: str,
+    snapshot: dict[str, Any],
+    opening: str | None,
+    system: str | None = None,
+    digest: str | None = None,
 ) -> list[ContextPart]:
     """The parts of `turn_prompt`, plus the system prompt when the adapter has one."""
     parts = [context_part("System prompt", system)] if system is not None else []
     if opening:
         parts.append(context_part("Session opening", opening))
     parts.append(context_part("State snapshot", json.dumps(snapshot, indent=2)))
+    if digest:
+        parts.append(context_part("Digest", digest))
     parts.append(context_part("Player input", player_input))
     return parts
 
 
-def turn_prompt(player_input: str, snapshot: dict[str, Any], opening: str | None = None) -> str:
-    """The user message for one turn: the session opening on a conversation's first turn, the state snapshot, then the player's input."""
+def turn_prompt(
+    player_input: str, snapshot: dict[str, Any], opening: str | None = None, digest: str | None = None
+) -> str:
+    """The user message for one turn: the session opening on a conversation's first turn, the state snapshot,
+    the digest when events happened after the Referee's last turn, then the player's input."""
     head = f"<session>\n{opening}\n</session>\n\n" if opening else ""
-    return f"{head}<state>\n{json.dumps(snapshot, indent=2)}\n</state>\n\n{player_input}"
+    changes = f"<digest>\n{digest}\n</digest>\n\n" if digest else ""
+    return f"{head}<state>\n{json.dumps(snapshot, indent=2)}\n</state>\n\n{changes}{player_input}"
 
 
 def end_session_request(paths: CampaignPaths, session: int) -> str:

@@ -16,8 +16,12 @@ export interface Harness {
 
 export interface HarnessOptions {
   seed?: number
+  /** The demo campaign's ruleset by name (`solo-harness demo --ruleset`); the default is OSE with FlexTale. */
+  ruleset?: string
   /** Edits the demo campaign's engine state before the server opens it. */
   editState?: (state: Record<string, any>) => void
+  /** Edits the demo campaign's `campaign.json`, for example its plugin list, before the server opens it. */
+  editCampaign?: (campaign: Record<string, any>) => void
 }
 
 /** The `solo-harness` of this checkout's venv, else the one on the PATH. */
@@ -59,7 +63,8 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   const bin = harnessBin()
   const dir = mkdtempSync(join(tmpdir(), 'harness-e2e-'))
   const campaign = join(dir, 'demo')
-  const demo = spawnSync(bin, ['demo', campaign], { encoding: 'utf8' })
+  const ruleset = options.ruleset ? ['--ruleset', options.ruleset] : []
+  const demo = spawnSync(bin, ['demo', campaign, ...ruleset], { encoding: 'utf8' })
   if (demo.status !== 0) throw new Error(`solo-harness demo failed:\n${demo.stderr}`)
 
   if (options.editState) {
@@ -67,6 +72,13 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     const state = JSON.parse(readFileSync(file, 'utf8'))
     options.editState(state)
     writeFileSync(file, JSON.stringify(state, null, 2))
+  }
+
+  if (options.editCampaign) {
+    const file = join(campaign, 'campaign.json')
+    const config = JSON.parse(readFileSync(file, 'utf8'))
+    options.editCampaign(config)
+    writeFileSync(file, JSON.stringify(config, null, 2))
   }
 
   const { url, child } = await serve(bin, dir, ['serve', campaign, '--referee', 'none', '--seed', String(options.seed ?? 7)])

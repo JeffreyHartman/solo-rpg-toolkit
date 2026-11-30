@@ -2,6 +2,7 @@
 <script lang="ts">
   import CampaignScreen from './lib/CampaignScreen.svelte'
   import CharacterCreation from './lib/CharacterCreation.svelte'
+  import CharacterSheet from './lib/CharacterSheet.svelte'
   import Dock from './lib/Dock.svelte'
   import JudgmentCard from './lib/JudgmentCard.svelte'
   import LibraryScreen from './lib/LibraryScreen.svelte'
@@ -14,7 +15,8 @@
   import { partyArea } from './lib/maps'
   import { SIDES, TAB_COLUMN, closePanel, conceal, drag, layout, loadLayout, reveal, type Side } from './lib/layout.svelte'
   import { PANELS, isAvailable, panelById } from './lib/panels'
-  import { act, game, listCampaigns } from './lib/socket.svelte'
+  import { sheet } from './lib/sheet.svelte'
+  import { act, askReferee, game, listCampaigns } from './lib/socket.svelte'
 
   loadLayout(null, PANELS)
 
@@ -27,6 +29,7 @@
       ? game.state.dungeon.light.map((l) => `${l.kind} ${l.turns_left}`).join(', ') || 'darkness'
       : '',
   )
+  let sheetMember = $derived(game.state?.party.members.find((m) => m.name === sheet.member))
   let here = $derived(game.state ? partyArea(game.state) : null)
   let floating = $derived(layout.floating.filter((f) => isAvailable(f.id)))
 
@@ -78,15 +81,16 @@
     {/if}
     <div class="bottom">
       {#if pending.length || judgments.length}
-        <div class="bar proposals">
+        <fieldset class="bar proposals" disabled={game.refereeBusy}>
           {#each judgments as judgment (judgment.id)}<JudgmentCard {judgment} />{/each}
           {#each pending as proposal (proposal.id)}<ProposalCard {proposal} />{/each}
-        </div>
+        </fieldset>
       {/if}
       <nav class="bar actions">
         <button onclick={listCampaigns}>Campaigns</button>
+        <button onclick={askReferee}>Ask the Referee</button>
         {#each game.actions as a (a.id)}
-          <button onclick={() => act(a.command)}>{a.label}</button>
+          <button disabled={game.refereeBusy} onclick={() => act(a.command)}>{a.label}</button>
         {/each}
       </nav>
     </div>
@@ -101,7 +105,8 @@
       {panelById(drag.tab.id)?.title}: {drag.tab.to ? `dock ${drag.tab.to.side}` : 'float'}
     </div>
   {/if}
-  {#if game.state.party.members.length === 0}<CharacterCreation />{/if}
+  {#if sheetMember}<CharacterSheet member={sheetMember} fields={game.fields.member} />{/if}
+  {#if game.state.party.members.length === 0}<CharacterCreation form={game.creation} />{/if}
 {:else if !game.library && !game.campaign}
   <p class="waiting dim">Connecting to the harness…</p>
 {/if}
@@ -123,11 +128,12 @@
   .offline { color: var(--mixed); }
   .settings { position: absolute; top: 60px; right: 0; width: min(340px, 100%); z-index: 2; }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; max-width: min(480px, 100%); }
-  .proposals { width: min(380px, 100%); display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
+  .proposals { margin: 0; min-width: 0; width: min(380px, 100%); display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
   .ghost {
     position: fixed; z-index: 100; pointer-events: none; white-space: nowrap; padding: 3px 10px; font-size: 13px;
     background: var(--panel-solid); border: 1px solid var(--accent); border-radius: var(--radius-s); box-shadow: var(--shadow);
   }
   .ghost.flip { transform: translateX(calc(-100% - 24px)); }
   .waiting { padding: 24px; }
+  .bottom :global(button:disabled) { opacity: 0.5; cursor: default; }
 </style>

@@ -215,6 +215,7 @@ def test_a_script_file_sets_the_dice_and_the_scripted_referee_turns(tmp_path):
             "type": "procedure", "name": "create_character",
             "inputs": {"class": "Fighter", "character_name": "Brannoc"}}})
         member = ws.receive_json()["state"]["party"]["members"][0]
+        ws.send_json({"type": "ask"})
         seen = [ws.receive_json() for _ in range(5)]
 
     assert member["abilities"]["STR"] == 9
@@ -250,3 +251,10 @@ def test_a_bad_script_file_exits_one_with_a_message(tmp_path, capsys, content, e
 
     assert code == 1
     assert expected in capsys.readouterr().err
+
+
+def test_the_demo_takes_another_ruleset_by_name(tmp_path):
+    assert main(["demo", str(tmp_path / "demo"), "--ruleset", "fake"]) == 0
+
+    engine = open_engine(tmp_path / "demo")
+    assert [f["key"] for f in engine.field_specs()["member"]] == ["name", "grit"]

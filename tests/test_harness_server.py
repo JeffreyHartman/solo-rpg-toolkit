@@ -25,6 +25,16 @@ def test_a_new_connection_gets_the_state_and_available_actions(client):
     assert hello["type"] == "snapshot"
     assert party_area(hello["state"]) == "gate"
     assert [a["id"] for a in hello["actions"] if a["id"].startswith("move:")] == ["move:hall"]
+    hp = next(f for f in hello["fields"]["member"] if f["key"] == "hp")
+    assert (hp["type"], hp["min"]) == ("track", 0)
+
+
+def test_the_snapshot_holds_the_creation_form(client):
+    with client.websocket_connect("/ws") as ws:
+        hello = ws.receive_json()
+
+    assert hello["creation"]["procedure"] == "create_character"
+    assert [i["name"] for i in hello["creation"]["inputs"]] == ["class", "character_name", "description"]
 
 
 def test_the_snapshot_holds_the_player_view_of_the_maps(client):
@@ -102,12 +112,16 @@ def referee_client(tmp_path, *turns):
 
 
 def receive_until_done(ws):
+    """Read to the end of the Referee turn. Return the messages up to its `done` event, without the `turn` messages."""
     messages = []
     while True:
         message = ws.receive_json()
-        messages.append(message)
-        if message["type"] == "referee" and message["event"]["type"] == "done":
+        if message == {"type": "turn", "running": False}:
             return messages
+        if message["type"] == "turn":
+            continue
+        if not (messages and messages[-1]["type"] == "referee" and messages[-1]["event"]["type"] == "done"):
+            messages.append(message)
 
 
 def test_free_text_echoes_the_player_and_streams_the_narration(tmp_path):
@@ -177,7 +191,7 @@ def test_a_referee_that_fails_ends_the_turn_with_an_error(tmp_path):
     engine = open_engine(campaign)
 
     class BrokenReferee:
-        async def turn(self, player_input):
+        async def turn(self, player_input, digest=None):
             yield {"type": "text", "text": "Hm"}
             raise RuntimeError("the CLI went away")
 
@@ -298,11 +312,11 @@ def test_an_unexpected_error_in_a_command_returns_an_error_and_the_socket_stays_
     real_act = engine.act
     calls = []
 
-    def act(command):
+    def act(command, actor):
         calls.append(command)
         if len(calls) == 1:
             raise RuntimeError("boom")
-        return real_act(command)
+        return real_act(command, actor=actor)
 
     engine.act = act
     with TestClient(create_app(engine)).websocket_connect("/ws") as ws:

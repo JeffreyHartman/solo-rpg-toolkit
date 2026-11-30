@@ -3,8 +3,8 @@ from typing import Any
 
 from ....character import (
     ABILITIES,
-    CLASS_HIT_DICE,
     CLASS_SAVES,
+    SAVES,
     UNARMORED_AC,
     qualifying_classes,
     roll_abilities,
@@ -14,24 +14,31 @@ from ....character import (
 from ...errors import IllegalActionError
 from ...registry import CommandContext, Event
 
-__all__ = ["CHARACTER_SCHEMA", "CREATE_CHARACTER_INPUTS", "create_character"]
+__all__ = ["CLASSES", "MEMBER_FIELDS", "CREATE_CHARACTER_INPUTS", "create_character"]
+
+CLASSES = ["Fighter", "Cleric", "Magic-User", "Thief", "Dwarf", "Elf", "Halfling", "Bard"]
+"""Every class in `CLASS_HIT_DICE`, in the order the creation form lists them."""
 
 CREATE_CHARACTER_INPUTS: dict[str, dict[str, Any]] = {
-    "class": {"type": "string", "label": "Class"},
+    "class": {"type": "string", "label": "Class", "choices": CLASSES},
     "character_name": {"type": "string", "label": "Name"},
-    "description": {"type": "string", "label": "Description", "default": ""},
+    "description": {"type": "text", "label": "Description", "default": ""},
 }
 
-CHARACTER_SCHEMA: dict[str, dict[str, Any]] = {
-    "name": {"type": "string", "label": "Name"},
-    "class": {"type": "string", "label": "Class"},
-    "level": {"type": "integer", "label": "Level"},
-    "description": {"type": "string", "label": "Description"},
-    "abilities": {"type": "object", "label": "Ability scores"},
-    "saves": {"type": "object", "label": "Saving throw targets"},
-    "ac": {"type": "integer", "label": "Armor class"},
-    "hp": {"type": "integer", "label": "Hit points"},
-    "max_hp": {"type": "integer", "label": "Maximum hit points"},
+MEMBER_FIELDS: dict[str, dict[str, Any]] = {
+    "name": {"type": "string", "label": "Name", "edit": "correction"},
+    "class": {"type": "choice", "label": "Class", "edit": "correction", "card": True, "choices": CLASSES},
+    "level": {"type": "integer", "label": "Level", "edit": "correction", "card": True},
+    "hp": {"type": "track", "label": "Hit points", "edit": "correction", "card": True, "min": 0},
+    "ac": {"type": "integer", "label": "Armor class", "edit": "correction", "card": True},
+    "abilities": {
+        "type": "group", "label": "Ability scores", "edit": "correction", "card": True, "parts": {a: a for a in ABILITIES},
+    },
+    "saves": {
+        "type": "group", "label": "Saving throw targets", "edit": "derived", "parts": {s: s.capitalize() for s in SAVES},
+    },
+    "hit_die": {"type": "string", "label": "Hit die", "edit": "derived"},
+    "description": {"type": "text", "label": "Description", "edit": "free"},
 }
 
 
@@ -40,7 +47,8 @@ def create_character(state: dict[str, Any], command: dict[str, Any], ctx: Comman
 
     The command inputs are `class`, `character_name` and an optional `description`.
     Scores that miss the class minimums are kept in `state["kept_roll"]` and reused by the next
-    command, so a failed roll cannot be rerolled; a successful creation clears them.
+    command, so a failed roll cannot be rerolled; a successful creation clears them. While scores
+    are kept, a class they do not allow is refused with `IllegalActionError`.
     """
     inputs = command["inputs"]
     name = str(inputs.get("character_name") or "").strip()
@@ -50,16 +58,19 @@ def create_character(state: dict[str, Any], command: dict[str, Any], ctx: Comman
         raise IllegalActionError("a character needs a name")
     if any(m["name"] == name for m in members):
         raise IllegalActionError(f"the party already has a character named '{name}'")
-    if character_class not in CLASS_HIT_DICE:
-        raise IllegalActionError(f"unknown class '{character_class}' (one of {', '.join(sorted(CLASS_HIT_DICE))})")
 
     kept = state.get("kept_roll")
     scores = dict(kept["abilities"]) if kept else roll_abilities(ctx.dice)
     unmet = unmet_requirements(scores, character_class)
     if unmet:
         qualifies = qualifying_classes(scores)
-        state["kept_roll"] = {"abilities": scores, "qualifies_for": qualifies}
         listed = ", ".join(f"{a} {v}" for a, v in scores.items())
+        if kept:
+            raise IllegalActionError(
+                f"{character_class} needs {', '.join(unmet)}. "
+                f"The kept scores are {listed}; choose one of: {', '.join(qualifies)}."
+            )
+        state["kept_roll"] = {"abilities": scores, "qualifies_for": qualifies}
         return [
             {
                 "type": "mechanics",
@@ -88,8 +99,7 @@ def create_character(state: dict[str, Any], command: dict[str, Any], ctx: Comman
             "saves": dict(CLASS_SAVES[character_class]),
             "ac": UNARMORED_AC,
             "hit_die": rolled["hit_die"],
-            "hp": rolled["hit_points"],
-            "max_hp": rolled["hit_points"],
+            "hp": {"value": rolled["hit_points"], "max": rolled["hit_points"]},
         }
     )
     for light in state.get("dungeon", {}).get("light", []):

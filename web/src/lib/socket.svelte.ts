@@ -7,8 +7,10 @@ import type {
   Command,
   ConfirmLevel,
   ContextReading,
+  CreationForm,
   EngineEvent,
   EngineState,
+  FieldSpecs,
   HistoryEntry,
   PluginsByKind,
   JudgmentOwner,
@@ -41,8 +43,14 @@ export const game = $state({
   state: null as EngineState | null,
   actions: [] as Action[],
   chat: [] as ChatEntry[],
+  // True from the server's `turn` message while a Referee turn runs or waits; direct actions are off.
   refereeBusy: false,
   settings: null as CampaignSettings | null,
+  fields: { member: [], party: [], campaign: [] } as FieldSpecs,
+  creation: null as CreationForm | null,
+  // The latest error message from the server, and how many have come, so a form can tell a new one from an old one.
+  lastError: '',
+  errorCount: 0,
   context: null as ContextReading | null,
   // The session control sent last, until the server answers it.
   control: null as SessionControl | null,
@@ -79,7 +87,10 @@ function receive(message: ServerMessage): void {
       game.campaign = message.campaign
       game.library = null
       game.settings = message.settings
+      game.fields = message.fields
+      game.creation = message.creation
       game.context = message.context
+      game.refereeBusy = message.referee_turn
       break
     case 'history':
       game.chat = []
@@ -91,6 +102,8 @@ function receive(message: ServerMessage): void {
       game.atTable = true
       return
     case 'error':
+      game.lastError = message.message
+      game.errorCount += 1
       game.chat.push({ kind: 'error', text: message.message })
       game.control = null
       return
@@ -109,7 +122,9 @@ function receive(message: ServerMessage): void {
       return
     case 'player':
       game.chat.push({ kind: 'player', text: message.text })
-      game.refereeBusy = true
+      return
+    case 'turn':
+      game.refereeBusy = message.running
       return
     case 'referee':
       onReferee(message.event)
@@ -144,7 +159,6 @@ function pushEvents(events: EngineEvent[]): void {
 }
 
 function onReferee(event: RefereeEvent): void {
-  game.refereeBusy = event.type !== 'done'
   if (event.type === 'text') {
     if (openText < 0) {
       game.chat.push({ kind: 'narration', text: '' })
@@ -199,14 +213,12 @@ export function openCampaign(id: string): void {
   send({ type: 'open_campaign', id })
 }
 
-export const OSE_CLASSES = ['Fighter', 'Cleric', 'Magic-User', 'Thief', 'Dwarf', 'Elf', 'Halfling']
-
-export function createCharacter(characterClass: string, name: string, description: string): void {
-  act({ type: 'procedure', name: 'create_character', inputs: { class: characterClass, character_name: name, description } })
-}
-
 export function say(text: string): void {
   if (text.trim()) send({ type: 'say', text: text.trim() })
+}
+
+export function askReferee(): void {
+  send({ type: 'ask' })
 }
 
 export function answer(id: string, reply: ProposalAnswer, inputs?: Record<string, string | number>): void {
@@ -238,10 +250,13 @@ export function setOption(section: string, key: string, value: string): void {
   send({ type: 'set_setting', section, key, value })
 }
 
+// The map helpers find no action during a Referee turn, so the map offers no move then.
 export function exploreActionFor(exit: string): Action | undefined {
+  if (game.refereeBusy) return undefined
   return game.actions.find((a) => a.command.type === 'explore' && a.command.exit === exit)
 }
 
 export function moveActionTo(area: string): Action | undefined {
+  if (game.refereeBusy) return undefined
   return game.actions.find((a) => a.command.type === 'move' && a.command.to === area)
 }

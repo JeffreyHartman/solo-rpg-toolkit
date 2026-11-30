@@ -164,6 +164,18 @@ _Avoid_: GM turn, AI turn
 An event that tells the harness that the world must answer, so a Referee turn starts. For example, the party enters an unexplored area, or a wandering-monster check finds a monster.
 _Avoid_: trigger (a Trigger is plugin code), interrupt
 
+**Digest**:
+The lines that a Referee turn gets before the player input: one short line for each direct action or other command whose events the Referee did not see. The engine keeps a cursor at the last event that the Referee saw.
+_Avoid_: recap (the Referee's retelling at the start of a session), changelog, summary
+
+**Actor**:
+Who sends an engine command: the player, from the web app, or the Referee, from a Referee tool. The server sets it, and the client cannot change it.
+_Avoid_: user, source
+
+**Starters**:
+The actors that can start a procedure or a plugin command. The default is both. A monster action has the Referee only.
+_Avoid_: permissions, owner (an owner decides a judgment call)
+
 ## Plugins
 
 **Plugin**:

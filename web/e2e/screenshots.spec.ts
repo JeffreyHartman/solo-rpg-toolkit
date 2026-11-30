@@ -5,7 +5,8 @@ const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
 
 const BRANNOC = {
-  name: 'Brannoc', class: 'Fighter', level: 1, hp: 6, max_hp: 6, ac: 5,
+  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
+  description: 'A scarred gate guard who left his post to find the lost bell.',
   abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
 }
@@ -16,10 +17,7 @@ const withBrannoc = (state: Record<string, any>) => {
 
 test('campaign screen', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
-  await sendMessage(harness, {
-    type: 'act',
-    command: { type: 'propose', procedure: 'ability_check', inputs: { member: 'Brannoc', ability: 'STR' }, reason: 'A stuck gate.' },
-  })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'rest' } })
   await page.goto(harness.url)
   await page.getByRole('button', { name: 'Resume session 1' }).waitFor()
   await page.screenshot({ path: `${shots}/campaign.png` })
@@ -49,34 +47,43 @@ test('map', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/map.png` })
 })
 
+// The browser cannot propose or raise a judgment call, so these cards start in the saved state.
 test('proposal card', async ({ page, launch }) => {
-  const harness = await launch({ editState: withBrannoc })
-  await page.goto(harness.url)
-  await enterTable(page)
-  await page.getByText('Gatehouse').first().waitFor()
-  await sendMessage(harness, {
-    type: 'act',
-    command: {
-      type: 'propose', procedure: 'ability_check', inputs: { member: 'Brannoc', ability: 'STR' },
-      reason: 'Brannoc shoulders the stuck gate.',
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      state.proposals = {
+        next_id: 2,
+        pending: [{
+          id: 'p1', procedure: 'ability_check', label: 'Ability check',
+          inputs: { member: 'Brannoc', ability: 'STR', modifier: 0 },
+          target: { value: 14, source: "Brannoc's STR score", editable: false },
+          reason: 'Brannoc shoulders the stuck gate.',
+        }],
+      }
     },
   })
+  await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Ability check').first().waitFor()
   await page.screenshot({ path: `${shots}/proposal.png` })
 })
 
 test('judgment call', async ({ page, launch }) => {
-  const harness = await launch({ editState: withBrannoc })
-  await page.goto(harness.url)
-  await enterTable(page)
-  await page.getByText('Gatehouse').first().waitFor()
-  await sendMessage(harness, {
-    type: 'act',
-    command: {
-      type: 'judgment', category: 'rules', question: 'Can Brannoc climb the rope in plate?',
-      options: ['yes', 'no'], suggestion: 'yes', reason: 'The rules do not say.',
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      state.judgments = {
+        next_id: 2,
+        pending: [{
+          id: 'j1', category: 'rules', question: 'Can Brannoc climb the rope in plate?', suggestion: 'yes',
+          reason: 'The rules do not say.', options: ['yes', 'no'], resume: null, raised_by: 'referee',
+        }],
+      }
     },
   })
+  await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Can Brannoc climb the rope in plate?').first().waitFor()
   await page.screenshot({ path: `${shots}/judgment.png` })
 })
@@ -131,4 +138,13 @@ test('docks', async ({ page, launch }) => {
   await page.getByRole('button', { name: 'Float Party' }).click()
   await page.locator('[data-tab="context"]').click()
   await page.screenshot({ path: `${shots}/docks.png` })
+})
+
+test('character sheet', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  await page.getByRole('dialog', { name: 'Brannoc' }).waitFor()
+  await page.screenshot({ path: `${shots}/sheet.png` })
 })
