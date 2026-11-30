@@ -10,7 +10,7 @@ from ...errors import FlextaleDataError, IllegalActionError
 from ...mapstate import add_area, area, area_bounds, areas, connect, explore_area, move_party, party_area, plugin_data
 from ...moves import moved_event
 from ...registry import Action, CommandContext, Event, Registry, wake
-from . import checks, encounters, simple_ai, treasure
+from . import checks, encounters, outcomes, simple_ai, treasure
 from .tabledata import CONTEXT_FACT, CONTEXTS
 
 __all__ = ["FlextalePlugin", "open_exits"]
@@ -43,6 +43,7 @@ class FlextalePlugin:
         registry.add_command("explore", self._explore)
         registry.add_action_provider(_explore_actions)
         registry.add_referee_guide(REFEREE_GUIDE)
+        outcomes.register(registry)
         checks.register(registry)
         treasure.register(registry, self._data_dir, self._ruleset)
         simple_ai.register(registry, self._data_dir)
@@ -98,10 +99,10 @@ class FlextalePlugin:
                 "type": "mechanics",
                 "text": f"Map generator: rolled {rolled['roll']} on {rolled['dice']}: {rolled['result']}",
                 "procedure": "map-generator",
+                "outcome": _area_kind(rolled["result"]),
                 "dice": rolled["dice"],
                 "rolls": rolled["rolls"],
                 "total": rolled["roll"],
-                "result": rolled["result"],
                 "source": f"table {MAP_TABLE}",
             },
             {"type": "area_revealed", "area": new_id, "text": f"New area: {name}."},

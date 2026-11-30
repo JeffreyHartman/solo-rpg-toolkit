@@ -1,11 +1,13 @@
 <!-- The table: the map fills the screen, a tab dock sits at each side, and the bars float over the map between the docks. -->
 <script lang="ts">
+  import { untrack } from 'svelte'
   import CampaignScreen from './lib/CampaignScreen.svelte'
   import CharacterCreation from './lib/CharacterCreation.svelte'
   import CharacterSheet from './lib/CharacterSheet.svelte'
   import Dock from './lib/Dock.svelte'
   import JudgmentCard from './lib/JudgmentCard.svelte'
   import LibraryScreen from './lib/LibraryScreen.svelte'
+  import MapOptions from './lib/MapOptions.svelte'
   import MapView from './lib/MapView.svelte'
   import PanelFrame from './lib/PanelFrame.svelte'
   import ProposalCard from './lib/ProposalCard.svelte'
@@ -14,10 +16,16 @@
   import { activeMap, partyArea } from './lib/maps'
   import { SIDES, TAB_COLUMN, closePanel, conceal, drag, layout, loadLayout, reveal, type Side } from './lib/layout.svelte'
   import { PANELS, isAvailable, panelById } from './lib/panels'
+  import { adoptPreferences, watchPreferences } from './lib/preferences.svelte'
   import { sheet } from './lib/sheet.svelte'
   import { act, askReferee, game, listCampaigns } from './lib/socket.svelte'
 
   loadLayout(null, PANELS)
+  watchPreferences()
+  $effect(() => {
+    const saved = game.preferences
+    if (saved) untrack(() => adoptPreferences(saved))
+  })
 
   let settingsOpen = $state(false)
   let pending = $derived(game.state?.proposals?.pending ?? [])
@@ -64,12 +72,15 @@
   <div class="map"><MapView snapshot={game.state} /></div>
   <div class="stage" style="--left-inset:{inset('left')}px;--right-inset:{inset('right')}px">
     <div class="top">
-      <div class="bar status">
-        <span class="mapname">{activeMap(game.state)?.name}</span>
-        <span>{here?.name}</span>
-        <span class="dim">session {game.state.session}</span>
-        {#if game.state.dungeon}<span class="dim">turn {game.state.dungeon.turn} · light: {light}</span>{/if}
-        {#if !game.connected}<span class="offline">Disconnected, retrying…</span>{/if}
+      <div class="column">
+        <div class="bar status">
+          <span class="mapname">{activeMap(game.state)?.name}</span>
+          <span>{here?.name}</span>
+          <span class="dim">session {game.state.session}</span>
+          {#if game.state.dungeon}<span class="dim">turn {game.state.dungeon.turn} · light: {light}</span>{/if}
+          {#if !game.connected}<span class="offline">Disconnected, retrying…</span>{/if}
+        </div>
+        <div class="bar"><MapOptions snapshot={game.state} /></div>
       </div>
       <div class="bar"><TopBar ondrawer={toggleContext} onsettings={() => (settingsOpen = !settingsOpen)} /></div>
     </div>
@@ -119,6 +130,8 @@
   .top { justify-content: space-between; align-items: flex-start; }
   .bottom { flex-direction: column; align-items: flex-end; }
   .bar { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 8px 12px; max-width: 100%; }
+  .column { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; min-width: 0; }
+  .column > * { pointer-events: auto; }
   .status { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .mapname { font-weight: bold; }
   .offline { color: var(--mixed); }

@@ -22,6 +22,8 @@ export interface HarnessOptions {
   editState?: (state: Record<string, any>) => void
   /** Edits the demo campaign's `campaign.json`, for example its plugin list, before the server opens it. */
   editCampaign?: (campaign: Record<string, any>) => void
+  /** Fixed dice in the order the engine asks for them, in place of the seed. The Referee is then the scripted one with no turns. */
+  dice?: number[]
 }
 
 /** The `solo-harness` of this checkout's venv, else the one on the PATH. */
@@ -81,7 +83,13 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     writeFileSync(file, JSON.stringify(config, null, 2))
   }
 
-  const { url, child } = await serve(bin, dir, ['serve', campaign, '--referee', 'none', '--seed', String(options.seed ?? 7)])
+  let referee = ['--referee', 'none', '--seed', String(options.seed ?? 7)]
+  if (options.dice) {
+    const script = join(dir, 'script.json')
+    writeFileSync(script, JSON.stringify({ dice: options.dice, referee: [] }))
+    referee = ['--referee', 'scripted', '--script', script]
+  }
+  const { url, child } = await serve(bin, dir, ['serve', campaign, ...referee])
   return { url, campaign, stop: () => stopServer(child, dir) }
 }
 

@@ -1,12 +1,13 @@
 """The plugin registry: what each plugin of a campaign adds to the engine."""
 import copy
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from ..rng import DiceSource
 from .errors import PluginError
 from .fields import FieldSpec, parse_fields
+from .outcomes import Outcome, parse_outcomes
 
 __all__ = [
     "ACTORS",
@@ -154,6 +155,8 @@ class Procedure:
     """The judgment call categories the procedure can raise."""
     starters: tuple[str, ...] = ACTORS
     """The actors that can start the procedure: `"player"`, `"referee"`, or both."""
+    outcomes: tuple[Outcome, ...] = ()
+    """The outcomes its own mechanics card can name, in order."""
 
 
 class Plugin(Protocol):
@@ -190,6 +193,8 @@ class Registry:
     campaign_fields: list[FieldSpec] = field(default_factory=list)
     creation_procedure: str | None = None
     map_facts: dict[str, MapFact] = field(default_factory=dict)
+    outcomes: dict[str, tuple[Outcome, ...]] = field(default_factory=dict)
+    """Card `procedure` name to its outcomes in order, for procedures and for steps added with `add_outcomes`."""
 
     def add_command(
         self, command_type: str, handler: CommandHandler, *, starters: tuple[str, ...] = ACTORS
@@ -218,17 +223,38 @@ class Registry:
         target: bool = False,
         judgment_categories: tuple[str, ...] = (),
         starters: tuple[str, ...] = ACTORS,
+        outcomes: Sequence[Mapping[str, Any]] = (),
     ) -> None:
         """Register a procedure with its default confirm level, its inputs, whether it needs a target number,
-        the judgment call categories it can raise, and the actors that can start it."""
+        the judgment call categories it can raise, and the actors that can start it.
+
+        `outcomes` lists `{id, label, tone}` in order: what its mechanics card can name. A procedure
+        that shows no card of its own registers none.
+        """
         if name in self.procedures:
             raise PluginError(f"procedure '{name}' is already registered")
         if confirm not in CONFIRM_LEVELS:
             raise PluginError(f"procedure '{name}': confirm level '{confirm}' is not one of {CONFIRM_LEVELS}")
+        parsed = parse_outcomes(name, outcomes) if outcomes else ()
         self.procedures[name] = Procedure(
             name, handler, confirm, label or name, dict(inputs or {}), target, tuple(judgment_categories),
-            _check_starters(f"procedure '{name}'", starters),
+            _check_starters(f"procedure '{name}'", starters), parsed,
         )
+        if parsed:
+            self._keep_outcomes(name, parsed)
+
+    def add_outcomes(self, name: str, outcomes: Sequence[Mapping[str, Any]]) -> None:
+        """Register the outcomes of the cards whose `procedure` is `name`, `{id, label, tone}` in order.
+
+        `add_procedure` calls it for a procedure. A plugin calls it directly for a roll that is a step
+        of other rules and that nobody runs on its own, for example damage or a wandering check.
+        """
+        self._keep_outcomes(name, parse_outcomes(name, outcomes))
+
+    def _keep_outcomes(self, name: str, outcomes: tuple[Outcome, ...]) -> None:
+        if name in self.outcomes:
+            raise PluginError(f"outcomes of '{name}' are already registered")
+        self.outcomes[name] = outcomes
 
     def set_creation_procedure(self, plugin: Plugin, name: str) -> None:
         """Mark the registered procedure `name` as the one that makes a character. Only the ruleset calls it, once.

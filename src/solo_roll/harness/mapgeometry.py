@@ -1,4 +1,4 @@
-"""Plane geometry of map shapes in map units: boxes, whether two areas touch, and the layout of areas with no shape.
+"""Plane geometry of map shapes in map units: boxes, whether two areas touch, gaps, and the layout of areas with no shape.
 
 A shape is a list of `{"rect": [x, y, w, h]}` and `{"poly": [[x, y], ...]}` parts (ADR 0006).
 """
@@ -6,7 +6,7 @@ import math
 from collections.abc import Sequence
 from typing import Any
 
-__all__ = ["Box", "LayoutError", "box", "lay_out", "touches"]
+__all__ = ["Box", "LayoutError", "box", "gap", "in_shape", "lay_out", "touches", "toward"]
 
 Box = tuple[float, float, float, float]
 """`(x0, y0, x1, y1)`: the left, top, right and bottom edges."""
@@ -190,3 +190,73 @@ def _separation(mine: Box, theirs: Box, gap: float) -> tuple[float, float] | Non
     x = left - slack if -left < right else right + slack
     y = up - slack if -up < down else down + slack
     return (x, 0.0) if abs(x) < abs(y) else (0.0, y)
+
+
+_GAP_SAMPLES_PER_UNIT = 4
+
+
+def in_shape(shape: Sequence[dict[str, Any]], p: Point) -> bool:
+    """True when `p` lies inside any part of `shape`."""
+    return any(_inside(p, polygon) for polygon in _polygons(shape))
+
+
+def _edges(shape: Sequence[dict[str, Any]]) -> list[tuple[Point, Point]]:
+    return [(a, b) for polygon in _polygons(shape) for a, b in zip(polygon, polygon[1:] + polygon[:1])]
+
+
+def _closest_on(p: Point, a: Point, b: Point) -> Point:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = dx * dx + dy * dy
+    t = 0.0 if length == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length))
+    return a[0] + t * dx, a[1] + t * dy
+
+
+def gap(shape_a: Sequence[dict[str, Any]], shape_b: Sequence[dict[str, Any]], unit: float) -> dict[str, Any]:
+    """Where a connection between two areas crosses their walls, as `{"a": point, "b": point, "touching": bool}`.
+
+    When the areas do not touch, `a` lies on the edge of area a and `b` on the edge of area b, at the middle
+    of the narrowest band between them. When they touch, the two points lie half of `unit` on either side of
+    the middle of the shared edge.
+    """
+    edges_b = _edges(shape_b)
+    step = unit / _GAP_SAMPLES_PER_UNIT
+    samples = []
+    for a, b in _edges(shape_a):
+        n = max(1, math.ceil(math.dist(a, b) / step))
+        for i in range(n + 1):
+            p = (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
+            samples.append((p, (a, b), min(_point_segment(p, c, d) for c, d in edges_b)))
+    narrowest = min(d for _, _, d in samples)
+    band = [(p, edge) for p, edge, d in samples if d <= narrowest + unit * 0.05]
+    middle = (sum(p[0] for p, _ in band) / len(band), sum(p[1] for p, _ in band) / len(band))
+    pa, (ea, eb) = min(band, key=lambda s: math.dist(s[0], middle))
+    if narrowest > unit * 0.01:
+        pb = min((_closest_on(pa, c, d) for c, d in edges_b), key=lambda q: math.dist(pa, q))
+        return {"a": _rounded(pa), "b": _rounded(pb), "touching": False}
+    length = math.dist(ea, eb) or 1.0
+    nx, ny = -(eb[1] - ea[1]) / length, (eb[0] - ea[0]) / length
+    if not in_shape(shape_b, (pa[0] + nx * unit / 4, pa[1] + ny * unit / 4)):
+        nx, ny = -nx, -ny
+    half = unit / 2
+    return {
+        "a": _rounded((pa[0] - nx * half, pa[1] - ny * half)),
+        "b": _rounded((pa[0] + nx * half, pa[1] + ny * half)),
+        "touching": True,
+    }
+
+
+def toward(start: Sequence[float], end: Sequence[float], limit: float) -> list[float]:
+    """The point on the way from `start` to `end` at most `limit` away from `start`."""
+    d = math.dist(start, end)
+    if d <= limit:
+        return list(end)
+    return _rounded((start[0] + (end[0] - start[0]) * limit / d, start[1] + (end[1] - start[1]) * limit / d))
+
+
+def _rounded(p: Point) -> list[float]:
+    return [_number(p[0]), _number(p[1])]
+
+
+def _number(v: float) -> float:
+    r = round(v, 2)
+    return int(r) if r == int(r) else r

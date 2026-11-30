@@ -5,9 +5,10 @@ The Referee side runs through `ScriptedReferee`; `test_harness_referee_sdk.py` c
 import asyncio
 
 import pytest
-from harness_fixtures import make_campaign, open_engine
+from harness_fixtures import HAND_MADE_MAP, make_campaign, open_engine
 
-from solo_roll.harness.campaign import CampaignPaths
+from solo_roll.harness.campaign import CampaignPaths, create_campaign, load_json, write_json
+from solo_roll.harness.history import read_history
 from solo_roll.harness.errors import SettingError
 from solo_roll.harness.referee import Call, ScriptedReferee
 
@@ -112,3 +113,42 @@ def test_a_bad_referee_setting_is_refused_and_saves_nothing(engine, key, value):
         engine.change_setting("referee", key, value)
 
     assert engine.settings()["referee"] == before
+
+
+def test_the_session_card_shows_the_map_the_area_hp_and_conditions_and_opens_no_raw_log(tmp_path):
+    campaign = create_campaign(
+        tmp_path / "campaign",
+        plugins=["ose"],
+        map_data=HAND_MADE_MAP,
+        start="gate",
+        party=[{"name": "Brannoc", "hp": {"value": 5, "max": 8}, "conditions": ["poisoned"]}, {"name": "Iska"}],
+    )
+    engine = open_engine(campaign)
+
+    card = engine.session_card()
+
+    assert card["type"] == "session_started"
+    assert (card["session"], card["map"], card["area"]) == (1, "Hand-made keep", "Gatehouse")
+    assert card["members"] == [
+        {"name": "Brannoc", "hp": {"value": 5, "max": 8}, "conditions": ["poisoned"]},
+        {"name": "Iska", "hp": None, "conditions": []},
+    ]
+    assert card["text"] == "Session 1 starts. Hand-made keep, Gatehouse. Brannoc: HP 5/8, poisoned. Iska."
+    assert [e["events"] for e in read_history(engine.paths)] == [[card]]
+    assert not engine.paths.raw_log(1).exists()
+
+
+def test_the_session_card_before_the_party_is_placed_shows_only_the_party(paths):
+    write_json(paths.state, {**load_json(paths.state), "maps": {}, "active_map": None})
+
+    card = open_engine(paths.root).session_card()
+
+    assert (card["map"], card["area"]) == (None, None)
+    assert card["text"] == "Session 1 starts. Brannoc."
+
+
+def test_a_second_start_with_no_play_between_adds_no_second_card(engine):
+    engine.session_card()
+    engine.session_card()
+
+    assert len(read_history(engine.paths)) == 1

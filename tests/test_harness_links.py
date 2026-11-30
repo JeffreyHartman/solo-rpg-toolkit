@@ -160,8 +160,8 @@ def test_the_next_wandering_check_uses_the_facts_of_the_new_map(tmp_path):
     events = engine.act({"type": "move", "link": "stairs-down"})
 
     [card] = wandering_cards(events)
-    assert (card["dice"], card["rolls"], card["result"]) == ("d8", [7], "No encounter")
-    assert "level 2" in card["source"]
+    assert (card["dice"], card["rolls"], card["outcome"]) == ("d8", [7], "none")
+    assert "level 2" in card["target"]["source"]
 
 
 def test_the_wandering_check_on_a_map_with_no_facts_uses_the_declared_defaults(tmp_path):
@@ -172,7 +172,7 @@ def test_the_wandering_check_on_a_map_with_no_facts_uses_the_declared_defaults(t
 
     [card] = wandering_cards(events)
     assert (card["dice"], card["rolls"]) == ("d6", [4])
-    assert "level 1" in card["source"]
+    assert "level 1" in card["target"]["source"]
 
 
 def test_the_turn_clock_and_the_light_continue_across_the_change_of_map(tmp_path):

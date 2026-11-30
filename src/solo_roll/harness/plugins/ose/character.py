@@ -14,7 +14,7 @@ from ....character import (
 from ...errors import IllegalActionError
 from ...registry import CommandContext, Event
 
-__all__ = ["CLASSES", "MEMBER_FIELDS", "CREATE_CHARACTER_INPUTS", "create_character"]
+__all__ = ["CLASSES", "CREATE_CHARACTER_INPUTS", "CREATE_CHARACTER_OUTCOMES", "MEMBER_FIELDS", "create_character"]
 
 CLASSES = ["Fighter", "Cleric", "Magic-User", "Thief", "Dwarf", "Elf", "Halfling", "Bard"]
 """Every class in `CLASS_HIT_DICE`, in the order the creation form lists them."""
@@ -25,8 +25,13 @@ CREATE_CHARACTER_INPUTS: dict[str, dict[str, Any]] = {
     "description": {"type": "text", "label": "Description", "default": ""},
 }
 
+CREATE_CHARACTER_OUTCOMES = [
+    {"id": "created", "label": "Character created", "tone": "good"},
+    {"id": "kept", "label": "Scores kept", "tone": "mixed"},
+]
+
 MEMBER_FIELDS: dict[str, dict[str, Any]] = {
-    "name": {"type": "string", "label": "Name", "edit": "correction"},
+    "name": {"type": "string", "label": "Name", "edit": "free"},
     "class": {"type": "choice", "label": "Class", "edit": "correction", "card": True, "choices": CLASSES},
     "level": {"type": "integer", "label": "Level", "edit": "correction", "card": True},
     "hp": {"type": "track", "label": "Hit points", "edit": "correction", "card": True, "min": 0},
@@ -81,7 +86,7 @@ def create_character(state: dict[str, Any], command: dict[str, Any], ctx: Comman
                 "procedure": "create_character",
                 "dice": "3d6 x6",
                 "rolls": [scores[a] for a in ABILITIES],
-                "result": f"kept; qualifies for {', '.join(qualifies)}",
+                "outcome": "kept",
                 "source": "OSE Classic Fantasy: Characters",
             }
         ]
@@ -113,7 +118,7 @@ def create_character(state: dict[str, Any], command: dict[str, Any], ctx: Comman
             "dice": "3d6 x6",
             "rolls": list(abilities.values()),
             "total": rolled["hit_points"],
-            "result": f"{character_class} with {rolled['hit_points']} HP",
+            "outcome": "created",
             "source": "OSE Classic Fantasy: Characters",
         },
         {"type": "character_created", "member": name, "text": f"{name} the {character_class} joins the party."},

@@ -13,6 +13,7 @@ from ...errors import FlextaleDataError
 from ...judgment import judgment_request
 from ...registry import Action, CommandContext, Event, Registry
 from .encounters import pending_combat
+from .outcomes import OUTCOMES
 from .tabledata import CONTEXTS, card, context_letter, roll
 
 __all__ = ["initial_inventory", "register", "treasure_actions"]
@@ -30,7 +31,9 @@ def initial_inventory(_state: dict[str, Any]) -> dict[str, Any]:
 def register(registry: Registry, data_dir: Path, ruleset: str) -> None:
     registry.add_state_default("inventory", initial_inventory)
     registry.add_judgment_category("treasure", "Treasure choices the book leaves to the player")
-    registry.add_procedure("treasure", _treasure(data_dir, ruleset), label="Collect treasure")
+    registry.add_procedure(
+        "treasure", _treasure(data_dir, ruleset), label="Collect treasure", outcomes=OUTCOMES["treasure"]
+    )
     registry.add_action_provider(treasure_actions)
 
 
@@ -108,8 +111,8 @@ def _draw(data_dir, letter, ruleset, dice, events, notes, depth) -> dict[str, An
     """Roll the treasure table until a result gives something, and return what it gives."""
     for _ in range(MAX_REROLLS):
         rolled = roll(data_dir, f"treasure-{letter}", dice)
-        events.append(card("treasure", rolled, "Treasure"))
         low = rolled["result"].strip().lower()
+        events.append(card("treasure", rolled, "Treasure", _outcome(low)))
         gain = _empty()
         gain["first"] = rolled["roll"]
         if low.startswith("contact poison"):
@@ -133,23 +136,37 @@ def _draw(data_dir, letter, ruleset, dice, events, notes, depth) -> dict[str, An
     raise FlextaleDataError(f"table treasure-{letter} kept asking for a reroll")
 
 
+def _outcome(low: str) -> str:
+    """The outcome of a roll on the main treasure table, from the same prefixes that `_draw` and `_resolve` read."""
+    for prefix, outcome in (("contact poison", "poison"), ("no treasure", "nothing"), ("additional treasure", "more"),
+                            ("favorable treasure", "favorable")):
+        if low.startswith(prefix):
+            return outcome
+    for level in LEVELS:
+        if low.startswith(f"{level} coin"):
+            return "coins"
+        if low.startswith(f"{level} gem"):
+            return "gems"
+    return "item"
+
+
 def _resolve(low, text, data_dir, letter, ruleset, dice, events, gain) -> None:
     for level in LEVELS:
         if low.startswith(f"{level} coin"):
             rolled = roll(data_dir, f"treasure-{level}-coin-{letter}-{ruleset}", dice)
-            events.append(card("treasure", rolled, "Coins"))
+            events.append(card("treasure", rolled, "Coins", "coins"))
             gain["gp"] += _coins(rolled["result"], CONTEXTS.index(letter.upper()), dice, rolled["table"])
             return
         if low.startswith(f"{level} gem"):
             rolled = roll(data_dir, f"treasure-{level}-gem-{letter}-{ruleset}", dice)
-            events.append(card("treasure", rolled, "Gems"))
+            events.append(card("treasure", rolled, "Gems", "gems"))
             name = rolled["result"].split(":")[0].strip() or "Gem"
             gain["gems"][name] = _gem_count(rolled["result"], dice)
             return
     for prefix, table in ITEM_TABLES.items():
         if low.startswith(prefix):
             rolled = roll(data_dir, table.format(c=letter), dice)
-            events.append(card("treasure", rolled, "Item"))
+            events.append(card("treasure", rolled, "Item", "item"))
             gain["items"][_name(rolled["result"])] = 1
             return
     gain["items"][_name(text)] = 1

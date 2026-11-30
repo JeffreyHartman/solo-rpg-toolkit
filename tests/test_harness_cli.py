@@ -53,6 +53,20 @@ def test_the_demo_campaign_saves_its_fixed_map_in_the_new_format(tmp_path):
     assert party_area(state) == "gate"
 
 
+def test_the_demo_map_has_a_polygon_terrain_tags_a_ground_and_features(tmp_path):
+    from solo_roll.harness.campaign import CampaignPaths, load_json
+    from solo_roll.harness.mapstate import active_map
+
+    main(["demo", str(tmp_path / "demo")])
+
+    demo = active_map(load_json(CampaignPaths(tmp_path / "demo").state))
+    areas = demo["areas"].values()
+    assert demo["ground"]
+    assert any("poly" in part for a in areas for part in a.get("shape", []))
+    assert len({a["terrain"] for a in areas if "terrain" in a}) >= 2
+    assert len({f["kind"] for a in areas for f in a.get("features", []) if "kind" in f}) >= 2
+
+
 def test_the_demo_campaign_turns_on_both_ose_optional_rules(tmp_path):
     main(["demo", str(tmp_path / "demo")])
 

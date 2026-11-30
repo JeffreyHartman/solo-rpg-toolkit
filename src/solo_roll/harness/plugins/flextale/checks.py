@@ -10,6 +10,7 @@ from ....character import ABILITIES
 from ... import party
 from ...errors import IllegalActionError
 from ...registry import CONFIRM, CommandContext, Event, Registry, Target, wake
+from .outcomes import OUTCOMES
 
 __all__ = ["register"]
 
@@ -26,6 +27,7 @@ def register(registry: Registry) -> None:
             "modifier": {"type": "integer", "label": "Modifier added to the d20", "default": 0},
         },
         target=True,
+        outcomes=OUTCOMES["encounter_check"],
     )
     registry.add_target_source("encounter_check", _dc_target)
 
@@ -76,17 +78,19 @@ def encounter_check(state: dict[str, Any], command: dict[str, Any], ctx: Command
     if under:
         success = natural == 1 or (natural != 20 and total <= target["value"])
         need = f"{target['value']} or less"
+        ranges = [{"outcome": "success", "max": target["value"]}, {"outcome": "failure", "min": target["value"] + 1}]
     else:
         success = total >= target["value"]
         need = f"{target['value']} or more"
+        ranges = [{"outcome": "success", "min": target["value"]}, {"outcome": "failure", "max": target["value"] - 1}]
     result = "Success" if success else "Failure"
     challenge["status"] = "resolved" if success else "failed"
     challenge.pop("hidden", None)
     sprung = [] if success else [wake(f"{member['name']} fails the check against the {challenge['kind']}")]
     return [
         {
-            "type": "mechanics", "procedure": "encounter_check", "dice": "d20", "rolls": rolls,
-            "total": total, "result": result, "source": "FlexTale",
+            "type": "mechanics", "procedure": "encounter_check", "outcome": result.lower(), "dice": "d20", "rolls": rolls,
+            "total": total, "target": {"compare": "<=" if under else ">="}, "ranges": ranges, "source": "FlexTale",
             "text": f"{member['name']} checks {inputs['against']} against the {challenge['kind']}: rolled {total}, needs {need}. {result}.",
         },
         *sprung,

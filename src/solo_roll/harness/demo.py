@@ -1,20 +1,35 @@
-"""Two small hand-made maps, joined by a staircase, for trying the harness before any generator exists."""
+"""Two small hand-made maps joined by a staircase, for trying the harness before any generator exists.
+
+They show each part of the styled render: rectangles and a polygon, terrain tags, a ground, features
+(one of them of a kind that the render does not know), and links.
+"""
 
 __all__ = ["DEMO_MAP", "DEMO_MAPS", "DEMO_START", "DEMO_PARTY"]
 
 
-def _room(name: str, x: int, y: int, w: int, h: int) -> dict:
-    return {"name": name, "shape": [{"rect": [x, y, w, h]}]}
+def _room(name: str, x: int, y: int, w: int, h: int, **extra) -> dict:
+    return {"name": name, "shape": [{"rect": [x, y, w, h]}], **extra}
 
 
 DEMO_MAP = {
     "name": "The Old Keep",
+    "ground": "rock",
     "areas": {
-        "gate": _room("Gatehouse", 0, 60, 40, 30),
-        "hall": _room("Long Hall", 60, 60, 80, 30),
-        "well": _room("Well Room", 160, 50, 40, 50),
-        "crypt": _room("Crypt", 80, 0, 40, 40),
-        "cells": _room("Cells", 80, 110, 50, 30),
+        "gate": _room("Gatehouse", 0, 60, 40, 30, terrain="stone"),
+        "hall": _room("Long Hall", 60, 60, 80, 30, terrain="stone", features=[
+            {"label": "pillar", "at": [80, 75], "kind": "pillar"},
+            {"label": "pillar", "at": [120, 75], "kind": "pillar"},
+        ]),
+        "well": _room("Well Room", 160, 50, 40, 50, features=[{"label": "old well", "at": [180, 75], "kind": "well"}]),
+        "crypt": {
+            "name": "Crypt",
+            "terrain": "cavern",
+            "shape": [{"poly": [[80, 0], [120, 4], [128, 22], [114, 40], [84, 38], [72, 18]]}],
+            "features": [{"label": "altar", "at": [100, 14], "kind": "altar"}],
+        },
+        "cells": _room("Cells", 80, 110, 50, 30, terrain="water", features=[
+            {"label": "chains", "at": [120, 125], "kind": "shackles"},
+        ]),
     },
     "connections": [
         {"id": "gate-hall", "a": "gate", "b": "hall", "label": "east arch"},
@@ -33,11 +48,12 @@ DEMO_MAP = {
 DEMO_MAPS = {
     "level-2": {
         "name": "The Undercroft",
+        "ground": "rock",
         "facts": {"dungeon_level": 2},
         "areas": {
-            "landing": _room("Stair Landing", 0, 20, 40, 30),
-            "ossuary": _room("Ossuary", 60, 0, 50, 40),
-            "cistern": _room("Cistern", 60, 60, 50, 40),
+            "landing": _room("Stair Landing", 0, 20, 40, 30, terrain="stone"),
+            "ossuary": _room("Ossuary", 60, 0, 50, 40, terrain="stone"),
+            "cistern": _room("Cistern", 60, 60, 50, 40, terrain="water"),
         },
         "connections": [
             {"id": "landing-ossuary", "a": "landing", "b": "ossuary", "label": "bone arch"},

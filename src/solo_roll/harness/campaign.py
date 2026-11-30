@@ -3,6 +3,7 @@
 Layout under the campaign folder:
   campaign.json          plugin list
   settings.json          campaign settings, changed by the player during play
+  preferences.json       table preferences (layout, map display options, theme), written by `preferences.TablePreferences`
   engine/state.json      engine state, written only by the engine
   engine/chat.jsonl      the chat history of every session, written only by the engine
   vault/                 the Obsidian vault, laid out by `vault.create_vault`
@@ -37,6 +38,10 @@ class CampaignPaths:
     @property
     def campaign_settings(self) -> Path:
         return self.root / "settings.json"
+
+    @property
+    def preferences(self) -> Path:
+        return self.root / "preferences.json"
 
     @property
     def state(self) -> Path:
