@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, test } from './fixtures.ts'
+import { enterTable, expect, test } from './fixtures.ts'
 
 const dock = (page: Page, side: 'left' | 'right') => page.locator(`[data-dock="${side}"]`)
 const tab = (page: Page, side: 'left' | 'right', title: string) =>
@@ -9,6 +9,7 @@ const panel = (page: Page, id: string) => page.locator(`section.panel[data-panel
 async function open(page: Page, launch: any) {
   const harness = await launch()
   await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Gatehouse').first().waitFor()
 }
 

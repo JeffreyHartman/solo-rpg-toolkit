@@ -110,6 +110,7 @@ test('chat', async ({ page, launch }) => {
 test('docks', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
   await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Gatehouse').first().waitFor()
   await page.getByRole('button', { name: 'Float Party' }).click()
   await page.locator('[data-tab="context"]').click()
