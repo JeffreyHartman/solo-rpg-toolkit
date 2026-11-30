@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures.ts'
+import { enterTable, expect, test } from './fixtures.ts'
 
 test.describe('chat', () => {
   /** The demo server runs no Referee, so the page's socket is wrapped to answer each `say` with a turn. */
@@ -18,6 +18,7 @@ test.describe('chat', () => {
       })
     })
     await page.goto(harness.url)
+    await enterTable(page)
     await page.getByText('Gatehouse').first().waitFor()
     const pushEvent = (event: object) => page_ws.send(JSON.stringify({ type: 'referee', event }))
     const push = (text: string) => pushEvent({ type: 'text', text })

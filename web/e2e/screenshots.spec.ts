@@ -92,6 +92,7 @@ test('chat', async ({ page, launch }) => {
     ws.connectToServer()
   })
   await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Gatehouse').first().waitFor()
   const referee = (event: object) => socket.send(JSON.stringify({ type: 'referee', event }))
   for (let i = 1; i <= 4; i++) {
@@ -104,4 +105,14 @@ test('chat', async ({ page, launch }) => {
   referee({ type: 'text', text: 'The torch gutters as the gate groans.' })
   await page.getByText('The torch gutters').waitFor()
   await page.screenshot({ path: `${shots}/chat.png` })
+})
+
+test('docks', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByText('Gatehouse').first().waitFor()
+  await page.getByRole('button', { name: 'Float Party' }).click()
+  await page.locator('[data-tab="context"]').click()
+  await page.screenshot({ path: `${shots}/docks.png` })
 })
