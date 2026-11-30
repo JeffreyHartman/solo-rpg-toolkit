@@ -276,7 +276,7 @@ def test_place_party_refuses_with_no_reason_and_changes_nothing(engine):
 def test_place_party_refuses_during_combat(engine, campaign):
     engine.act(grotto())
     state = engine.state()
-    state["combat"] = {"area": "gate", "monsters": [], "round": 1}
+    state["combat"] = {"map": state["active_map"], "round": 1, "phase_label": "", "rows": [], "plugins": {}}
     write_json(CampaignPaths(campaign).state, state)
     engine = RefereeEngine(open_engine(campaign))
 

@@ -85,18 +85,16 @@ def write_state_note(paths: "CampaignPaths", state: dict[str, Any]) -> None:
         f"Session: {state['session']}\n"
         f"Position: {area_name}\n\n"
         f"## Party\n\n{members}\n"
+        f"{_gear_section(state['party'])}"
         f"{dungeon}"
-        f"{_inventory_section(state['inventory']) if 'inventory' in state else ''}"
         f"{_encounter_section(state['encounter']) if 'encounter' in state else ''}"
     )
 
 
-def _inventory_section(inventory: dict[str, Any]) -> str:
-    lines = [f"Coins: {inventory['gp']} gp"]
-    for label, key in (("Gems", "gems"), ("Items", "items")):
-        counts = inventory[key]
-        lines.append(f"{label}: " + (", ".join(f"{name} x{n}" for name, n in counts.items()) or "none"))
-    return "\n## Inventory\n\n" + "\n".join(lines) + "\n"
+def _gear_section(party: dict[str, Any]) -> str:
+    coins = ", ".join(f"{amount} {coin}" for coin, amount in party.get("coins", {}).items())
+    rows = "".join(f"- {row['name']} x{row['quantity']}\n" for row in party.get("gear", [])) or "No items.\n"
+    return f"\n## Party gear\n\nCoins: {coins or 'none'}\n{rows}"
 
 
 def _encounter_section(encounter: dict[str, Any]) -> str:

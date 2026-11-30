@@ -27,7 +27,7 @@ REFEREE_GUIDE = """## Generator: FlexTale
 - When the party explores a new area, the engine rolls what it holds. Read `encounter.current` in the state and describe exactly that: do not add traps, obstacles, secrets or monsters.
 - A trap or obstacle with status `open` waits for a check. Propose `encounter_check` for the character; the engine sets the target number from the DC table.
 - Monsters act through the engine's Simple AI. Never decide what a monster does or how much damage it deals.
-- Treasure comes only from the `treasure` procedure, and it changes the inventory in the state.
+- Treasure comes only from the `treasure` procedure, and the engine puts it into the party gear and coins.
 """
 
 

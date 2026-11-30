@@ -8,7 +8,9 @@ from . import checks, combat, doors, dungeon_turn
 from .rule_index import RULES
 from .character import CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, MEMBER_FIELDS, create_character
 
-__all__ = ["OsePlugin"]
+__all__ = ["COINS", "OsePlugin"]
+
+COINS = {"cp": "Copper", "sp": "Silver", "ep": "Electrum", "gp": "Gold", "pp": "Platinum"}
 
 REFEREE_GUIDE = """## Ruleset: Old-School Essentials (OSE)
 
@@ -17,7 +19,7 @@ REFEREE_GUIDE = """## Ruleset: Old-School Essentials (OSE)
 - The dungeon level and the wandering check settings are map facts of each map: `dungeon_level`, `wandering_table`, `wandering_interval`, `wandering_die`, and `wandering_chance`.
 - A step through a closed door rolls to force it on its own, so do not propose a roll for a stuck door. A door the party knows is locked needs your ruling.
 - A successful Search finds the hidden secret doors and door traps of the party area on its own. A step through a door with a hidden trap springs it on its own, and you narrate the result.
-- In combat, propose the owner's `attack` and `special_action` for the character the player describes. The engine rolls initiative and attacks and applies all damage. A plugin such as the FlexTale Simple AI runs the monsters; with none, the monsters in `combat.waiting` wait for you to pick each action with `monster_action`. Read `combat` in the state and narrate its events; never invent damage or hit points.
+- In combat, propose the owner's `attack` and `special_action` for the character the player describes. The engine rolls initiative and attacks and applies all damage. A plugin such as the FlexTale Simple AI runs the monsters; with none, the monsters in `combat.plugins.ose.waiting` wait for you to pick each action with `monster_action`. Read `combat` in the state (each foe is a row of `combat.rows`) and narrate its events; never invent damage or hit points.
 - A torch or lantern the party lights goes into the light with `edit` and change `light`: a torch burns 6 turns, a lantern 24.
 - When the party is empty, help the player pick a class, a name and a short description. Then call `create_character`; the engine rolls the 3d6 abilities in order.
 """
@@ -43,6 +45,8 @@ class OsePlugin:
         registry.add_rules(RULES)
         registry.add_judgment_category("rules", "Rules the OSE book leaves open")
         registry.add_member_fields(self, MEMBER_FIELDS)
+        registry.set_coins(self, COINS)
+        registry.add_combat_fields(self, combat.COMBAT_FIELDS)
         registry.add_state_default("dungeon", dungeon_turn.initial_dungeon)
         for key, (default, description) in dungeon_turn.map_facts(self._wandering).items():
             registry.add_map_fact(self, key, default, description)

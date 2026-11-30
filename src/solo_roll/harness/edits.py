@@ -1,9 +1,12 @@
 """Referee edits: a direct change to a party member or a monster when no procedure fits (ADR 0004).
 
 An edit command is `{"type": "edit", "who", "change", "value", "reason"}`. `who` is a party
-member's name or a monster id in the current fight. `change` is one of `CHANGES`:
+member's name, the id of a foe's row in the current fight, or `"party"` for the party gear and
+coins. `change` is one of `CHANGES`:
 
-  add_item, remove_item   one of the item `value` in `items`, a list of `{name, quantity}`
+  add_item, remove_item   one of the item `value` in `items`, a list of `{name, quantity}`; for the party,
+                          in the party gear
+  coins                   the party only: a signed amount and a coin, such as "+30 gp" or "-5 sp"
   light                   a party member lights the light source `value`; a ruleset plugin answers the
                           `light_requested` event and keeps the light. Refused for a monster.
   hp                      a change to `hp` such as "-3", "+2" or "-1d6"; the engine rolls any dice
@@ -12,7 +15,7 @@ member's name or a monster id in the current fight. `change` is one of `CHANGES`
 
 Each edit returns a mechanics card with the change and the reason, then one event that names the
 change, for plugin triggers: `item_added`, `item_removed`, `light_requested`, `hp_changed`,
-`condition_set` or `condition_cleared`.
+`condition_set` `condition_cleared` or `coins_changed`.
 """
 import re
 from typing import Any
@@ -20,15 +23,18 @@ from typing import Any
 from ..dice import DiceError, parse_dice, roll_dice
 from . import party
 from .errors import IllegalActionError
+from .gear import PARTY, add_gear, remove_gear
 from .registry import CommandContext, Event
 
 __all__ = ["CHANGES", "EDIT_OUTCOMES", "LIGHT_REQUESTED", "edit", "edit_card", "remove_item"]
 
-CHANGES = ("add_item", "remove_item", "light", "hp", "condition", "clear_condition")
+CHANGES = ("add_item", "remove_item", "light", "hp", "condition", "clear_condition", "coins")
+PARTY_CHANGES = ("add_item", "remove_item", "coins")
 EDIT_OUTCOMES = [{"id": "edit", "label": "Referee edit", "tone": "mixed"}]
 """The one outcome of an edit card, which the engine registers under the card procedure `edit`."""
 LIGHT_REQUESTED = "light_requested"
 HP_CHANGE = re.compile(r"^([+-])\s*(\S+)$")
+COIN_CHANGE = re.compile(r"^([+-])\s*(\d+)\s*(\S+)$")
 
 
 def edit(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) -> list[Event]:
@@ -43,6 +49,12 @@ def edit(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) ->
         raise IllegalActionError("an edit needs a value")
     who, side, label = _subject(state, str(command.get("who") or ""))
     base = {"who": command["who"], "side": side}
+    if side == PARTY and change not in PARTY_CHANGES:
+        raise IllegalActionError(f"the party takes only {', '.join(PARTY_CHANGES)}, not {change}")
+    if side != PARTY and change == "coins":
+        raise IllegalActionError("only the party holds coins; edit the party with who 'party'")
+    if change == "coins":
+        return _coins(who, value, reason, base)
     if change == "hp":
         return _hp(who, label, value, reason, base, ctx)
     if change == "light":
@@ -51,11 +63,17 @@ def edit(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) ->
         did = f"{label} lights a {value}"
         return [edit_card(did, reason), {"type": LIGHT_REQUESTED, **base, "item": value, "text": f"{did}."}]
     if change == "add_item":
-        _add_item(who, value)
+        if side == PARTY:
+            add_gear(who, value)
+        else:
+            _add_item(who, value)
         did = f"{label} gains {value}"
         return [edit_card(did, reason), {"type": "item_added", **base, "item": value, "text": f"{did}."}]
     if change == "remove_item":
-        remove_item(who, label, value)
+        if side == PARTY:
+            remove_gear(who, value)
+        else:
+            remove_item(who, label, value)
         did = f"{label} loses {value}"
         return [edit_card(did, reason), {"type": "item_removed", **base, "item": value, "text": f"{did}."}]
     conditions = who.setdefault("conditions", [])
@@ -72,13 +90,31 @@ def edit(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) ->
 
 
 def _subject(state: dict[str, Any], who: str) -> tuple[dict[str, Any], str, str]:
+    if who == PARTY:
+        return state["party"], PARTY, "The party"
     for member in state["party"]["members"]:
         if member["name"] == who:
             return member, "member", who
-    for monster in (state.get("combat") or {}).get("monsters", []):
+    for monster in (state.get("combat") or {}).get("rows", []):
         if monster["id"] == who:
             return monster, "monster", party.monster_label(monster)
-    raise IllegalActionError(f"no party member or monster '{who}'")
+    raise IllegalActionError(f"no party member or monster '{who}', and not '{PARTY}'")
+
+
+def _coins(held_by: dict[str, Any], value: str, reason: str, base: Event) -> list[Event]:
+    match = COIN_CHANGE.match(value)
+    if not match:
+        raise IllegalActionError(f"a coins change is a signed amount and a coin, such as +30 gp, got {value!r}")
+    sign, amount, coin = -1 if match.group(1) == "-" else 1, int(match.group(2)), match.group(3)
+    coins = held_by.setdefault("coins", {})
+    if coin not in coins:
+        raise IllegalActionError(f"the party has no coin '{coin}'; its coins are {', '.join(coins) or 'none'}")
+    if coins[coin] + sign * amount < 0:
+        raise IllegalActionError(f"the party has only {coins[coin]} {coin}")
+    coins[coin] += sign * amount
+    did = f"The party {'loses' if sign < 0 else 'gains'} {amount} {coin}"
+    card = edit_card(did, reason, "bad" if sign < 0 else "good")
+    return [card, {"type": "coins_changed", **base, "coin": coin, "change": sign * amount, "text": f"{did}."}]
 
 
 def _add_item(who: dict[str, Any], name: str) -> None:

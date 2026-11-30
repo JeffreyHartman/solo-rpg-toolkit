@@ -10,10 +10,13 @@ from typing import Any
 
 from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, load_state, write_json
+from . import combat as combat_frame
 from .edits import EDIT_OUTCOMES, LIGHT_REQUESTED, edit
+from .gear import GEAR_FOUND, PARTY, apply_gear_found, party_field_specs, start_party_gear
 from .fieldedits import SET_FIELD_OUTCOMES, renames, set_field
 from .errors import (
     ActorError,
+    DerivedFieldError,
     IllegalActionError,
     NoConnectionError,
     PluginError,
@@ -93,6 +96,8 @@ class Engine:
         for key, factory in registry.state_defaults.items():
             if key not in state:
                 state[key] = factory(state)
+        start_party_gear(state, registry.coins)
+        self._party_fields = party_field_specs(registry.coins, registry.party_fields)
         state.setdefault("proposals", empty_proposals())
         state.setdefault("judgments", empty_judgments())
         # A campaign saved before the cursor existed counts its whole chat history as seen.
@@ -117,6 +122,7 @@ class Engine:
             raise RefereeTurnError("the Referee is taking its turn; wait for it to finish")
         working = copy.deepcopy(self._state)
         events = self._with_triggers(self._run(working, command, actor), working)
+        events += combat_frame.sweep(working)
         check_cards(self._registry.outcomes, events)
         cite_cards(self._registry.rules, self._registry.card_rules, events)
         self._state = working
@@ -158,15 +164,17 @@ class Engine:
             return place_party(working, command)
         if kind == "token":
             return token(working, command)
+        if kind == "set_field" and combat_frame.find_row(working.get("combat") or {"rows": []}, str(command.get("who") or "")):
+            raise DerivedFieldError("a foe in the fight is changed only by the Referee, with edit")
         if kind in ("edit", "set_field"):
-            if actor == PLAYER and command.get("who") not in {m["name"] for m in working["party"]["members"]}:
+            if actor == PLAYER and command.get("who") not in {PARTY, *(m["name"] for m in working["party"]["members"])}:
                 raise ActorError(f"the player can edit only a party member, not '{command.get('who')}'")
         if kind == "edit":
             if command.get("change") == "light" and not self._registry.triggers.get(LIGHT_REQUESTED):
                 raise IllegalActionError("no plugin in this campaign keeps track of light")
             return edit(working, command, self._context)
         if kind == "set_field":
-            return set_field(working, command, self._registry.member_fields)
+            return set_field(working, command, self._registry.member_fields, self._party_fields)
         handler = self._registry.commands.get(command.get("type", ""))
         if handler is None:
             raise UnknownCommandError(f"no plugin handles command '{command.get('type')}'")
@@ -401,12 +409,16 @@ class Engine:
         ]
 
     def field_specs(self) -> dict[str, list[dict[str, Any]]]:
-        """The field specs of the campaign's plugins as JSON, under `member`, `party` and `campaign`."""
+        """The field specs of the campaign's plugins as JSON, under `member`, `party`, `campaign` and `combat`.
+
+        `combat` lists the ruleset's columns of a combat row, as list sub-fields.
+        """
         registry = self._registry
         return {
             "member": [f.as_json() for f in registry.member_fields],
-            "party": [f.as_json() for f in registry.party_fields],
+            "party": [f.as_json() for f in self._party_fields],
             "campaign": [f.as_json() for f in registry.campaign_fields],
+            "combat": [f.as_json() for f in registry.combat_fields],
         }
 
     def creation_form(self) -> dict[str, Any] | None:
@@ -491,6 +503,10 @@ class Engine:
         out: list[Event] = []
         for event in events:
             out.append(event)
+            if event["type"] == GEAR_FOUND:
+                apply_gear_found(working, event)
+            if event["type"] == combat_frame.TOKEN_LABEL:
+                combat_frame.apply_token_label(working, event)
             for trigger in self._registry.triggers.get(event["type"], []):
                 out.extend(self._with_triggers(trigger(working, event, self._context), working, depth + 1))
         return out

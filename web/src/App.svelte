@@ -119,6 +119,7 @@
     </div>
   {/if}
   {#if sheetMember}<CharacterSheet member={sheetMember} fields={game.fields.member} />{/if}
+  {#if sheet.party}<CharacterSheet member={game.state.party} fields={game.fields.party} who="party" title="Party" />{/if}
   {#if rolling}<RollForm procedure={rolling} filled={roll.filled} />{/if}
   {#if game.state.party.members.length === 0}<CharacterCreation form={game.creation} />{/if}
 {:else if !game.library && !game.campaign}
