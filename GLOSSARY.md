@@ -112,6 +112,10 @@ _Avoid_: current scene, current level
 A way from an area of one map to an area of another map, for example a staircase or a dungeon entrance. A link goes one way. Taking it moves the party to the other map, which becomes the active map.
 _Avoid_: portal, exit (when it means a way to another map), teleport
 
+**Door**:
+A door on a connection between two areas, or on a link. It is open, closed, or locked. It can also be secret and it can be trapped. A connection with no door is an open way, for example an arch.
+_Avoid_: exit (when it means a door), portal, gate (when it means any door)
+
 **Map fact**:
 A value that a map carries and that procedures read, for example the dungeon level or how often wandering monsters come.
 _Avoid_: map setting, map property, tag
