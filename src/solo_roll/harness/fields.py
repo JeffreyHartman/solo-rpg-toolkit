@@ -25,7 +25,7 @@ from typing import Any
 
 from .errors import PluginError
 
-__all__ = ["EDIT_KINDS", "FIELD_TYPES", "ROW_TYPES", "FieldSpec", "parse_fields"]
+__all__ = ["EDIT_KINDS", "FIELD_TYPES", "ROW_TYPES", "FieldSpec", "cell_text", "parse_fields", "row_text"]
 
 FIELD_TYPES = ("string", "text", "integer", "boolean", "choice", "group", "track", "list")
 ROW_TYPES = ("string", "integer", "boolean", "choice", "track")
@@ -70,6 +70,22 @@ class FieldSpec:
             out["row_key"] = self.row_key
             out["fields"] = [f.as_json() for f in self.fields]
         return out
+
+
+def cell_text(spec: FieldSpec, value: Any) -> str:
+    """One value of a `string`, `integer`, `boolean`, `choice` or `track` field as text, for example `3/5` or `yes`."""
+    if spec.type == "track" and isinstance(value, dict):
+        return f"{value.get('value')}/{value.get('max')}"
+    if spec.type == "boolean":
+        return "yes" if value else "no"
+    return str(value)
+
+
+def row_text(spec: FieldSpec, row: dict[str, Any]) -> str:
+    """One row of the list `spec` on one line: its key, then each other cell, for example `Rope (Count 1, Wear 0/3)`."""
+    cells = [f"{f.label} {cell_text(f, row[f.key])}" for f in spec.fields if f.key != spec.row_key and f.key in row]
+    key = str(row.get(spec.row_key, ""))
+    return f"{key} ({', '.join(cells)})" if cells else key
 
 
 def parse_fields(specs: Mapping[str, Mapping[str, Any]], plugin: str | None = None) -> list[FieldSpec]:

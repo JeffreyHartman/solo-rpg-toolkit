@@ -39,6 +39,10 @@ MEMBER_FIELDS: dict[str, dict[str, Any]] = {
     },
     "hit_die": {"type": "string", "label": "Hit die", "edit": "derived"},
     "description": {"type": "text", "label": "Description", "edit": "free"},
+    "items": {
+        "type": "list", "label": "Items", "edit": "correction", "row_key": "name",
+        "fields": {"name": {"type": "string", "label": "Item"}, "quantity": {"type": "integer", "label": "Quantity"}},
+    },
 }
 
 
