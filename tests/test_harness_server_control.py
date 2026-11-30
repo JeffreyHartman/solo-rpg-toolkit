@@ -169,3 +169,21 @@ def test_opening_another_campaign_during_a_referee_turn_leaves_the_new_one_free(
 
     assert opened["referee_turn"] is False
     assert rested["type"] == "events"
+
+
+def test_a_character_sheet_edit_starts_no_referee_turn(tmp_path):
+    client, referee = referee_client(tmp_path, [Say("Noted.")])
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "act", "command": {"type": "set_field", "who": "Brannoc", "field": "description",
+                                                 "value": "Tall."}})
+        free = ws.receive_json()
+        ws.send_json({"type": "act", "command": {"type": "set_field", "who": "Brannoc", "field": "ac", "value": 4}})
+        correction = ws.receive_json()
+        ws.send_json({"type": "dance"})
+        after = ws.receive_json()
+
+    assert [e["type"] for e in free["events"]] == ["field_edited"]
+    assert [e["source"] for e in correction["events"]] == ["Player edit"]
+    assert after["type"] == "error"
+    assert referee.turns_seen == []

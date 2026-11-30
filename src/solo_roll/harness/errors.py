@@ -9,6 +9,7 @@ __all__ = [
     "IllegalActionError",
     "ActorError",
     "RefereeTurnError",
+    "DerivedFieldError",
     "FlextaleDataError",
     "SettingError",
 ]
@@ -44,6 +45,10 @@ class ActorError(IllegalActionError):
 
 class RefereeTurnError(IllegalActionError):
     """A player command arrived while a Referee turn runs."""
+
+
+class DerivedFieldError(IllegalActionError):
+    """An edit of a field, or a track maximum, that the ruleset calculates."""
 
 
 class FlextaleDataError(HarnessError):

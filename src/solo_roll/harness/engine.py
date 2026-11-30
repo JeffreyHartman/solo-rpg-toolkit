@@ -11,6 +11,7 @@ from typing import Any
 from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, load_state, write_json
 from .edits import LIGHT_REQUESTED, edit
+from .fieldedits import renames, set_field
 from .errors import ActorError, IllegalActionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError
 from .history import record_history
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
@@ -32,7 +33,7 @@ from .registry import (
     wake,
 )
 from .settings import REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS, CampaignSettings
-from .vault import append_raw_log, append_raw_text, write_character_notes, write_state_note
+from .vault import append_raw_log, append_raw_text, rename_character_note, write_character_notes, write_state_note
 
 __all__ = ["Engine", "open_campaign"]
 
@@ -86,6 +87,8 @@ class Engine:
         if events:
             record_history(self._paths, self._state["session"], [{"type": "events", "events": events}])
         write_state_note(self._paths, self._state)
+        for old, new in renames(events):
+            rename_character_note(self._paths, old, new)
         write_character_notes(self._paths, self._state, self._registry.member_fields)
         return events
 
@@ -105,12 +108,15 @@ class Engine:
             return self._raise_judgment(working, command, None, REFEREE)
         if kind == "answer_judgment":
             return self._answer_judgment(working, command)
+        if kind in ("edit", "set_field"):
+            if actor == PLAYER and command.get("who") not in {m["name"] for m in working["party"]["members"]}:
+                raise ActorError(f"the player can edit only a party member, not '{command.get('who')}'")
         if kind == "edit":
             if command.get("change") == "light" and not self._registry.triggers.get(LIGHT_REQUESTED):
                 raise IllegalActionError("no plugin in this campaign keeps track of light")
-            if actor == PLAYER and command.get("who") not in {m["name"] for m in working["party"]["members"]}:
-                raise ActorError(f"the player can edit only a party member, not '{command.get('who')}'")
             return edit(working, command, self._context)
+        if kind == "set_field":
+            return set_field(working, command, self._registry.member_fields)
         handler = self._registry.commands.get(command.get("type", ""))
         if handler is None:
             raise UnknownCommandError(f"no plugin handles command '{command.get('type')}'")
