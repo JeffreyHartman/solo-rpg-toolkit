@@ -1,10 +1,12 @@
 """The harness server: one WebSocket for the open campaign, plus the built web app.
 
 Messages from the server, each a JSON object with a `type`:
-  snapshot  {state, actions, settings, fields, context, campaign, referee_turn, preferences}
+  snapshot  {state, actions, settings, fields, creation, procedures, context, campaign, referee_turn,
+             preferences}
                                       sent on connect when a campaign is open, and to every
                                       connection when a campaign is opened; `fields` is the
-                                      field specs (`Engine.field_specs`); `context` is
+                                      field specs (`Engine.field_specs`); `procedures` is the
+                                      menu of the player (`Engine.procedure_menu`); `context` is
                                       the latest `context` message, or null; `campaign` is
                                       the campaign screen (`sessions.campaign_screen`), which
                                       the browser shows before the table; `referee_turn`
@@ -30,11 +32,14 @@ Messages from the server, each a JSON object with a `type`:
                                       and each compact: the context reading, the budget,
                                       whether the reading passed it (a warning only), and
                                       what the Referee got that turn (`Referee.turn_context`)
-  session   {session, note}           sent to every connection when the next session
-                                      starts; `note` is the clean note End session wrote
-  error     {message}                 sent only to the connection that caused it; an error of
+  session   {session, note, campaign} sent to every connection when the next session
+                                      starts; `note` is the clean note End session wrote, or
+                                      null; `campaign` is the campaign screen, which the browser
+                                      shows next, since play starts there (ADR 0007)
+  error     {message, offer?}         sent only to the connection that caused it; an error of
                                       the End session flow that the Referee's end_session
-                                      tool started goes to every connection
+                                      tool started goes to every connection; a failed write-up
+                                      has `offer` {label, message}: "Close without write-up"
 
 Pending judgment calls reach the browser in `state.judgments.pending`. Pending proposals reach it in `state.proposals.pending`; the events of
 a proposal include a `proposal` event.
@@ -58,8 +63,10 @@ Messages from the browser:
   compact     {}                      compact the Referee conversation now
   resume_session {}                   open the table on the open session; the reply is `history`;
                                       the Referee continues the session's saved conversation
-  start_session {}                    open the table when no session is open; the reply is `history`,
-                                      which ends with the "Session N starts" card; the Referee starts
+  start_session {}                    open the table when no session is open; first each owed
+                                      write-up runs, oldest first, until one fails; the reply is
+                                      `history`, which ends with the "Session N starts" card, then a
+                                      `referee` notice for each write-up still owed; the Referee starts
                                       a new conversation, and from session 2 on its recap turn runs
   start_without_recap {}              the same as start_session, with no recap turn
   new_session {}                      start the next session and a new Referee conversation
@@ -67,6 +74,8 @@ Messages from the browser:
                                       records, then the next session starts; with no note
                                       written, the session stays open and the sender gets an error;
                                       the Referee's end_session tool runs the same flow after its turn
+  close_without_writeup {}            end the open session with no session note: the engine records
+                                      that it owes a write-up, and the next session starts
   list_campaigns {}                   ask for the library
   new_campaign {name, ruleset, generators, module?}  create a campaign and open it
   open_campaign {id}                  open a saved campaign
@@ -77,7 +86,7 @@ during a turn waits for the turn before it, while `act` and the answers are
 refused until the last turn ends. Referee setting changes, compact, and the
 session messages wait for the turn too.
 
-Each Referee turn but the End session write-up starts with the digest
+Each Referee turn but a write-up starts with the digest
 (`Engine.take_digest`) of the events after the Referee cursor, and moves the
 cursor past the events of its own tool calls when it ends.
 """
@@ -100,7 +109,14 @@ from .referee.base import Referee, end_session_request, recap_request
 from .playerview import player_events, player_state
 from .referee.tools import END_SESSION_TOOL
 from .registry import PLAYER, has_wake
-from .sessions import RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP, campaign_screen, is_open
+from .sessions import (
+    CLOSE_WITHOUT_WRITEUP,
+    RESUME_SESSION,
+    START_SESSION,
+    START_WITHOUT_RECAP,
+    campaign_screen,
+    is_open,
+)
 from .vault import session_note
 
 __all__ = ["create_app"]
@@ -109,6 +125,8 @@ ASK_INPUT = (
     "The player clicked Ask the Referee, with no message. Narrate what the party perceives now, "
     "or answer what waits for you."
 )
+
+CLOSE_OFFER = {"label": "Close without write-up", "message": CLOSE_WITHOUT_WRITEUP}
 
 NO_BUILD_PAGE = """<!doctype html><meta charset="utf-8"><title>Harness</title>
 <p>The web app is not built. Run <code>npm install && npm run build</code> in
@@ -140,11 +158,16 @@ class _Hub:
             "settings": self.engine.settings(),
             "fields": self.engine.field_specs(),
             "creation": self.engine.creation_form(),
+            "procedures": self.engine.procedure_menu(),
             "context": self._context,
-            "campaign": campaign_screen(self.engine.paths, self.engine.state()["session"]),
+            "campaign": self.campaign_screen(),
             "referee_turn": self._queued_turns > 0,
             "preferences": TablePreferences(self.engine.paths.preferences).read(),
         }
+
+    def campaign_screen(self) -> dict[str, Any]:
+        assert self.engine is not None
+        return campaign_screen(self.engine.paths, self.engine.state()["session"])
 
     def first_message(self) -> dict[str, Any]:
         if self.engine is None:
@@ -186,7 +209,7 @@ class _Hub:
             await self._switch(ws, None, message.get("id"))
         elif self.engine is None and kind in (
             "act", "say", "ask", "answer", "answer_judgment", "set_setting", "set_preferences", "compact",
-            "new_session", "end_session", RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP,
+            "new_session", "end_session", CLOSE_WITHOUT_WRITEUP, RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP,
         ):
             await ws.send_json({"type": "error", "message": "No campaign is open."})
         elif kind == RESUME_SESSION:
@@ -214,14 +237,14 @@ class _Hub:
                 TablePreferences(self.engine.paths.preferences).change(message)
             except HarnessError as exc:
                 await ws.send_json({"type": "error", "message": str(exc)})
-        elif kind in ("compact", "new_session", "end_session"):
+        elif kind in ("compact", "new_session", "end_session", CLOSE_WITHOUT_WRITEUP):
             if self.referee is None:
                 await ws.send_json({"type": "error", "message": "No Referee is running for this campaign."})
                 return
             if kind == "end_session":
                 await self._start_turn(self._end_session(ws))
                 return
-            control = {"compact": self._compact, "new_session": self._new_session}
+            control = {"compact": self._compact, "new_session": self._new_session, CLOSE_WITHOUT_WRITEUP: self._close_without_writeup}
             self._start(control[kind](ws))
         else:
             await ws.send_json({"type": "error", "message": f"unknown message type {kind!r}"})
@@ -230,8 +253,9 @@ class _Hub:
         """Answer a campaign screen button with the chat history, if the button fits the current session.
 
         A resume keeps the Referee's conversation, which reconnects the saved one after a restart.
-        A start ends any conversation that a closed session left, so play starts a new one, and adds
-        the session card to the history. With `recap`, a recap turn follows from session 2 on.
+        A start runs the owed write-ups, ends any conversation that a closed session or a write-up left,
+        so play starts a new one, and adds the session card to the history. With `recap`, a recap turn
+        follows from session 2 on.
         """
         assert self.engine is not None
         session = self.engine.state()["session"]
@@ -243,18 +267,42 @@ class _Hub:
             return
         if not resume and self.referee is not None:
             async with self._turn_lock:
+                if self.engine.owed_writeups():
+                    await self._begin_turn()
+                    await self._finish_turn(self._owed_writeups(session))
                 await self.referee.new_session()
         if not resume:
             self.engine.session_card()
         await ws.send_json({"type": "history", "entries": player_history(self.engine.paths)})
+        for owed in self.engine.owed_writeups() if not resume else []:
+            text = f"The write-up of session {owed} did not run or failed, so it stays owed."
+            if recap:
+                text += " The recap reads its raw log."
+            await ws.send_json({"type": "referee", "event": {"type": "notice", "text": text}})
         if recap and session > 1 and self.referee is not None:
             await self._start_turn(self._recap_turn(session))
+
+    async def _owed_writeups(self, session: int) -> None:
+        """Run each owed write-up, oldest first, before `session` starts. Call with the turn lock held.
+
+        The first one that fails stays owed with every newer one, so the records never take an older
+        session's facts after a newer session's.
+        """
+        assert self.engine is not None and self.referee is not None
+        paths = self.engine.paths
+        for owed in self.engine.owed_writeups():
+            await self.referee.new_session()
+            ok = await self._stream_turn(end_session_request(paths, owed, current=session))
+            self._end_requested = False
+            if not ok or session_note(paths, owed) is None:
+                return
+            self.engine.settle_writeup(owed)
 
     async def _recap_turn(self, session: int) -> None:
         """Run the recap. It stays out of the raw log and the chat history, and it takes no digest,
         so the first turn of play gets the events that the Referee did not see."""
         async with self._turn_lock:
-            await self._stream_turn(recap_request(self.engine.paths, session))
+            await self._stream_turn(recap_request(self.engine.paths, session, self.engine.owed_writeups()))
 
     async def _act(self, ws: WebSocket, command: dict[str, Any], lead: str = "The player clicked an action.") -> None:
         assert self.engine is not None
@@ -315,11 +363,15 @@ class _Hub:
 
     async def _start_turn(self, work: Awaitable[None], queued: bool = False) -> None:
         """Run `work`, a Referee turn, in the background. `queued` says the caller already called `_queue_turn`."""
+        await self._begin_turn(queued)
+        self._start(self._finish_turn(work))
+
+    async def _begin_turn(self, queued: bool = False) -> None:
+        """Count a Referee turn that `_finish_turn` ends, and tell every connection when it is the first."""
         if not queued:
             self._queue_turn()
         if self._queued_turns == 1:
             await self._broadcast({"type": "turn", "running": True})
-        self._start(self._finish_turn(work))
 
     async def _finish_turn(self, work: Awaitable[None]) -> None:
         try:
@@ -418,6 +470,15 @@ class _Hub:
         async with self._turn_lock:
             await self._next_session(note=None)
 
+    async def _close_without_writeup(self, ws: WebSocket) -> None:
+        async with self._turn_lock:
+            try:
+                events = self.engine.close_without_writeup()
+            except HarnessError as exc:
+                await _send(ws, {"type": "error", "message": str(exc)})
+                return
+            await self._next_session(note=None, events=events)
+
     async def _end_session(self, ws: WebSocket) -> None:
         async with self._turn_lock:
             await self._end_session_locked(lambda payload: _send(ws, payload))
@@ -435,25 +496,31 @@ class _Hub:
         ok = await self._stream_turn(end_session_request(paths, session))
         self._end_requested = False
         if not ok:
-            await reply({"type": "error", "message": "End session failed; the session stays open."})
+            await reply({"type": "error", "message": "End session failed; the session stays open.", "offer": CLOSE_OFFER})
             return
         note = session_note(paths, session)
         if note is None:
             await reply({
                 "type": "error",
                 "message": "The Referee did not write the session note, so the session stays open. Try End session again.",
+                "offer": CLOSE_OFFER,
             })
             return
         await self._next_session(note=note.relative_to(paths.vault).as_posix())
 
-    async def _next_session(self, note: str | None) -> None:
-        """Start the next session and a new Referee conversation. Call with the turn lock held."""
+    async def _next_session(self, note: str | None, events: list[dict[str, Any]] | None = None) -> None:
+        """Start the next session and a new Referee conversation. Call with the turn lock held.
+
+        `events` are those of a session the caller already ended; with None, this ends the current one.
+        """
         assert self.referee is not None
-        events = self.engine.new_session()
+        if events is None:
+            events = self.engine.new_session()
         if events:
             await self._broadcast_events(events)
         await self.referee.new_session()
-        await self._broadcast({"type": "session", "session": self.engine.state()["session"], "note": note})
+        session = self.engine.state()["session"]
+        await self._broadcast({"type": "session", "session": session, "note": note, "campaign": self.campaign_screen()})
 
     async def _broadcast_events(self, events: list[dict[str, Any]]) -> None:
         await self._broadcast({"type": "events", "events": player_events(events), **self.snapshot()})

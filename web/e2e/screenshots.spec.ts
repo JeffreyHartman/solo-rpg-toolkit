@@ -52,6 +52,42 @@ test('session start', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/session.png` })
 })
 
+test('link', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      const keep = state.maps['level-1']
+      for (const id of ['hall', 'crypt']) keep.areas[id].fog = 'explored'
+      Object.assign(keep.tokens.find((t: { kind: string }) => t.kind === 'party'), { area: 'crypt', x: null, y: null })
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByText('stairs down').first().waitFor()
+  await page.screenshot({ path: `${shots}/link.png` })
+})
+
+// The demo harness runs no Referee, so the page gets the failed write-up from the test.
+test('failed write-up', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'rest' } })
+  let socket: any
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    socket = ws
+    ws.connectToServer()
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByLabel('Free text for the Referee').waitFor()
+  socket.send(JSON.stringify({
+    type: 'error',
+    message: 'End session failed; the session stays open.',
+    offer: { label: 'Close without write-up', message: 'close_without_writeup' },
+  }))
+  await page.getByRole('button', { name: 'Close without write-up' }).waitFor()
+  await page.screenshot({ path: `${shots}/writeup-failed.png` })
+})
+
 // Hidden, known and explored areas, with the party in the gatehouse: the crypt stays hidden.
 // A goblin group and an NPC stand with the party; the kobolds in the hall stay out of the player view.
 const withFogLooks = (state: Record<string, any>) => {
@@ -234,6 +270,16 @@ test('doors', async ({ page, launch }) => {
   await map.locator('[data-trap="hall-well"]').hover()
   await page.getByRole('tooltip').waitFor()
   await page.screenshot({ path: `${shots}/doors-trap.png` })
+})
+
+test('roll form', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  await page.getByRole('dialog', { name: 'Brannoc' }).getByRole('button', { name: 'Ability check STR' }).click()
+  await page.getByRole('dialog', { name: 'Ability check' }).waitFor()
+  await page.screenshot({ path: `${shots}/roll.png` })
 })
 
 test('cards', async ({ page, launch }) => {

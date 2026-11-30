@@ -11,7 +11,7 @@ from typing import Any
 from ..campaign import CampaignPaths
 from ..engine import Engine
 from ..errors import HarnessError
-from ..mapstate import area, party_area
+from ..mapstate import active_map_id, area, party_area
 from ..registry import REFEREE, Event
 from .guard import ENGINE_TOOL_PREFIX, PathGuard
 
@@ -46,9 +46,31 @@ def _map_area_name(engine: Engine, map_id: Any, area_id: Any) -> str:
     return found["name"] if found else str(area_id or "an area")
 
 
+MOVE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "to": {"type": "string", "description": "A connected area of the active map, by area id."},
+        "link": {"type": "string", "description": "A link out of the party area, by link id. Give `to` or `link`, not both."},
+    },
+}
+
+
 def _move(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
-    events = engine.act({"type": "move", "to": args.get("to")}, actor=REFEREE)
-    return ToolOutcome(output={"events": events, "area": party_area(engine.state())}, events=events)
+    if args.get("link"):
+        command = {"type": "move", "link": args["link"]}
+    else:
+        command = {"type": "move", "to": args.get("to")}
+    events = engine.act(command, actor=REFEREE)
+    state = engine.state()
+    return ToolOutcome(output={"events": events, "map": active_map_id(state), "area": party_area(state)}, events=events)
+
+
+def _move_label(engine: Engine, args: dict[str, Any]) -> str:
+    if not args.get("link"):
+        return f"Moving to {_area_name(engine, args.get('to'))}"
+    state = engine.state()
+    link = next((k for k in state["maps"][state["active_map"]].get("links", []) if k["id"] == args["link"]), None)
+    return f"Taking the {link['label'] if link else args['link']}"
 
 
 def _propose(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
@@ -119,7 +141,7 @@ MAKE_MAP_SCHEMA: dict[str, Any] = {
             "description": "{type: square | none, size: map units per grid space, distance, units}. Default: square, 10 units, 10 ft.",
         },
         "ground": {"type": "string", "description": "The terrain outside every area, for example rock, grass or sea."},
-        "facts": {"type": "object", "description": "Map facts that procedures read, for example dungeon_level."},
+        "facts": {"type": "object", "description": "Map facts that procedures read, for example dungeon_level. The state tool lists them."},
         "areas": {
             "type": "array",
             "items": {
@@ -143,6 +165,15 @@ MAKE_MAP_SCHEMA: dict[str, Any] = {
         "connections": {
             "type": "array",
             "description": "Ways between two areas of this map: {id, a, b, label?, door?}. A door is {state, secret?, trap?}: state is open, closed or locked; secret is hidden or found, and the player does not see a hidden one; trap is {state: hidden, found or spent, text, resets?}. No door is an open gap.",
+            "items": {"type": "object"},
+        },
+        "links": {
+            "type": "array",
+            "description": (
+                "One-way ways from an area of this map to an area of another map, such as a staircase: "
+                "{id, area, label, target?: {map, area}, at?: [x, y], door?}. Leave out the target for a map not made yet; "
+                "taking that link wakes you. A return link is a second link on the other map."
+            ),
             "items": {"type": "object"},
         },
     },
@@ -245,7 +276,10 @@ def _end_session(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
 ENGINE_TOOLS: tuple[EngineTool, ...] = (
     EngineTool(
         name="state",
-        description="Return the engine state snapshot, the available actions, and the procedures you can propose.",
+        description=(
+            "Return the engine state snapshot, the available actions, the procedures you can propose, and the map "
+            "facts that the plugins read, with the default of each on a map that does not set it."
+        ),
         input_schema={},
         label=lambda engine, args: "Checking the state",
         run=lambda engine, args: ToolOutcome(
@@ -254,6 +288,7 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
                 "actions": engine.available_actions(),
                 "procedures": engine.procedures(),
                 "judgment_categories": engine.settings()["judgment"],
+                "map_facts": engine.map_facts(),
             }
         ),
     ),
@@ -282,9 +317,13 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
     ),
     EngineTool(
         name="move",
-        description="Move the party to a connected area, by area id.",
-        input_schema={"to": str},
-        label=lambda engine, args: f"Moving to {_area_name(engine, args.get('to'))}",
+        description=(
+            "Move the party one step: to a connected area by area id (`to`), or through a link out of the party "
+            "area by link id (`link`). A link moves the party to its target map, which becomes the active map. "
+            "A link with no target moves nothing and wakes you to make the map. Refused during combat."
+        ),
+        input_schema=MOVE_SCHEMA,
+        label=_move_label,
         run=_move,
     ),
     EngineTool(

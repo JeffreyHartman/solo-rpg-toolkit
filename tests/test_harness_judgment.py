@@ -1,6 +1,6 @@
 """Tests for judgment calls: a procedure step raises one, the player answers, the setting moves it to the Referee."""
 import pytest
-from harness_fixtures import BUILTIN_PLUGINS, HAND_MADE_MAP
+from harness_fixtures import BUILTIN_PLUGINS, HAND_MADE_MAP, TEST_RULES
 
 from solo_roll.harness.campaign import create_campaign
 from solo_roll.harness.engine import open_campaign
@@ -18,8 +18,9 @@ class ProgressPlugin:
     def register(self, registry):
         registry.add_judgment_category("progress", "Does an action mark progress?")
         registry.add_state_default("progress", lambda state: 0)
+        registry.add_rules(TEST_RULES)
         registry.add_procedure("scout", self._scout, label="Scout", judgment_categories=("progress",),
-                              outcomes=[{"id": "scouted", "label": "Scouted", "tone": "good"}])
+                              outcomes=[{"id": "scouted", "label": "Scouted", "tone": "good"}], rule="test.rule")
 
     @staticmethod
     def _scout(state, command, ctx):

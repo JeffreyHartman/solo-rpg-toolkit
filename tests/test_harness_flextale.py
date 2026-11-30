@@ -138,7 +138,7 @@ def test_explore_emits_a_mechanics_card_with_dice_outcome_and_source(tmp_path):
     assert card["total"] == 15
     assert card["outcome"] == "chamber"
     assert card["text"].endswith(FAKE_RESULT)
-    assert card["source"] == f"table {TABLE}"
+    assert card["cite"]["rule"] == "flextale.map_generator"
     assert card["text"]
     assert [e["type"] for e in events][-2:] == ["area_revealed", "moved"] or "moved" in [
         e["type"] for e in events

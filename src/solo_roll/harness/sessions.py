@@ -7,11 +7,12 @@ from typing import Any
 from .campaign import CampaignPaths, load_json
 from .vault import session_note
 
-__all__ = ["RESUME_SESSION", "START_SESSION", "START_WITHOUT_RECAP", "campaign_screen", "is_open"]
+__all__ = ["CLOSE_WITHOUT_WRITEUP", "RESUME_SESSION", "START_SESSION", "START_WITHOUT_RECAP", "campaign_screen", "is_open"]
 
 RESUME_SESSION = "resume_session"
 START_SESSION = "start_session"
 START_WITHOUT_RECAP = "start_without_recap"
+CLOSE_WITHOUT_WRITEUP = "close_without_writeup"
 
 
 def is_open(paths: CampaignPaths, session: int) -> bool:

@@ -2,7 +2,7 @@
 import copy
 
 import pytest
-from harness_fixtures import HAND_MADE_MAP
+from harness_fixtures import HAND_MADE_MAP, TEST_RULES
 
 from solo_roll.harness.campaign import (
     CampaignPaths,
@@ -55,7 +55,7 @@ OUTCOMES = [{"id": "gives", "label": "Gives way", "tone": "good"}, {"id": "holds
 
 def card(procedure, roll, gives):
     return {"type": "mechanics", "procedure": procedure, "outcome": "gives" if gives else "holds", "dice": "d6",
-            "rolls": [roll], "total": roll, "source": "test", "text": f"Rolled {roll}."}
+            "rolls": [roll], "total": roll, "text": f"Rolled {roll}."}
 
 
 class StuckDoorRuleset(BareRuleset):
@@ -66,7 +66,8 @@ class StuckDoorRuleset(BareRuleset):
             roll = ctx.dice.roll(1, 6)
             return roll <= 2, [card("force", roll, roll <= 2)]
 
-        registry.add_door_procedure(self, "closed", "force", force, label="Force the door", outcomes=OUTCOMES)
+        registry.add_rules(TEST_RULES)
+        registry.add_door_procedure(self, "closed", "force", force, label="Force the door", outcomes=OUTCOMES, rule="test.rule")
 
 
 def test_a_closed_door_procedure_that_succeeds_opens_the_door_and_the_party_moves(tmp_path):
@@ -155,7 +156,8 @@ class LockpickRuleset(BareRuleset):
             roll = ctx.dice.roll(1, 6)
             return roll <= 3, [card("pick", roll, roll <= 3)]
 
-        registry.add_door_procedure(self, "locked", "pick", pick, label="Pick the lock", outcomes=OUTCOMES)
+        registry.add_rules(TEST_RULES)
+        registry.add_door_procedure(self, "locked", "pick", pick, label="Pick the lock", outcomes=OUTCOMES, rule="test.rule")
 
 
 def door_actions(engine):

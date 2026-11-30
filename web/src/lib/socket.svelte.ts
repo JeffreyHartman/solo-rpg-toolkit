@@ -10,8 +10,10 @@ import type {
   CreationForm,
   EngineEvent,
   EngineState,
+  ErrorOffer,
   FieldSpecs,
   HistoryEntry,
+  MenuProcedure,
   OpenTableMessage,
   PluginsByKind,
   Preferences,
@@ -25,12 +27,13 @@ import type {
 } from './protocol'
 
 export type ChatEntry =
-  | { kind: 'player' | 'narration' | 'status' | 'event' | 'error' | 'ooc'; text: string }
+  | { kind: 'player' | 'narration' | 'status' | 'event' | 'ooc'; text: string }
+  | { kind: 'error'; text: string; offer?: ErrorOffer }
   | { kind: 'mechanics'; card: MechanicsCard }
   | { kind: 'session'; text: string; card: SessionCard }
   | { kind: 'tool'; id: string; label: string; outcome: 'running' | 'ok' | 'failed' | 'denied'; error?: string }
 
-export type SessionControl = 'compact' | 'new_session' | 'end_session'
+export type SessionControl = 'compact' | 'new_session' | 'end_session' | 'close_without_writeup'
 
 export const game = $state({
   connected: false,
@@ -42,6 +45,7 @@ export const game = $state({
   settings: null as CampaignSettings | null,
   fields: { member: [], party: [], campaign: [] } as FieldSpecs,
   creation: null as CreationForm | null,
+  procedures: [] as MenuProcedure[],
   // The latest error message from the server, and how many have come, so a form can tell a new one from an old one.
   lastError: '',
   errorCount: 0,
@@ -108,6 +112,7 @@ function receive(message: ServerMessage): void {
       game.settings = message.settings
       game.fields = message.fields
       game.creation = message.creation
+      game.procedures = message.procedures
       game.context = message.context
       game.refereeBusy = message.referee_turn
       // Preferences that wait to be sent are newer than the saved ones.
@@ -125,7 +130,7 @@ function receive(message: ServerMessage): void {
     case 'error':
       game.lastError = message.message
       game.errorCount += 1
-      game.chat.push({ kind: 'error', text: message.message })
+      game.chat.push({ kind: 'error', text: message.message, offer: message.offer })
       game.control = null
       return
     case 'context':
@@ -134,6 +139,8 @@ function receive(message: ServerMessage): void {
       return
     case 'session':
       game.control = null
+      game.campaign = message.campaign
+      game.atTable = false
       game.chat.push({
         kind: 'event',
         text: message.note
@@ -279,6 +286,11 @@ export function setOption(section: string, key: string, value: string): void {
 export function exploreActionFor(exit: string): Action | undefined {
   if (game.refereeBusy) return undefined
   return game.actions.find((a) => a.command.type === 'explore' && a.command.exit === exit)
+}
+
+export function linkActionFor(link: string): Action | undefined {
+  if (game.refereeBusy) return undefined
+  return game.actions.find((a) => a.command.type === 'move' && a.command.link === link)
 }
 
 export function moveActionTo(area: string): Action | undefined {

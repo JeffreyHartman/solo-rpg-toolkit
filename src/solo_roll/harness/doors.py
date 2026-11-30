@@ -139,16 +139,13 @@ class DoorRules:
         the carrier in the door command."""
         door = carrier.get("door")
         shown = shown_state(door)
-        key = command.get("connection") or command.get("link")
         found: list[dict[str, Any]] = []
         if shown == "open":
-            found.append(_door_action(key, CLOSE, f"Close the {_name(carrier)}", command))
+            found.append(_door_action(CLOSE, f"Close the {_name(carrier)}", command))
         elif shown == "locked":
-            found += [
-                _door_action(key, name, p.label, command) for name, p in self.procedures.get("locked", {}).items()
-            ]
+            found += [_door_action(name, p.label, command) for name, p in self.procedures.get("locked", {}).items()]
         if door is not None and door.get("trap", {}).get("state") == "found":
-            found.append(_door_action(key, SPRING, f"Set off the trap on the {_name(carrier)}", command))
+            found.append(_door_action(SPRING, f"Set off the trap on the {_name(carrier)}", command))
         return found
 
 
@@ -179,7 +176,13 @@ def _spring(carrier: dict[str, Any], where: dict[str, Any]) -> list[Event]:
     ]
 
 
-def _door_action(key: str, action: str, label: str, command: dict[str, Any]) -> dict[str, Any]:
+def _door_action(action: str, label: str, command: dict[str, Any]) -> dict[str, Any]:
+    """A door action. A connection door names its connection in `door`, and a link door names its link in `link`,
+    with `link:` in its id, so a link and a connection with one id do not share an action id."""
+    if "link" in command:
+        key = command["link"]
+        return {"id": f"door:link:{key}:{action}", "label": label, "link": key, "command": {**command, "action": action}}
+    key = command["connection"]
     return {"id": f"door:{key}:{action}", "label": label, "door": key, "command": {**command, "action": action}}
 
 

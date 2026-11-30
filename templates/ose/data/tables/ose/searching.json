@@ -4,6 +4,7 @@
   "description": "OSE 1-in-6 search for a secret door or room trap. Takes one turn. The referee rolls, and each character gets one attempt per area.",
   "dice": "d6",
   "source": "Old-School Essentials Classic Fantasy, Adventures, p12-13",
+  "rule": "ose.searching",
   "entries": [
     "Found.",
     "Nothing found.",

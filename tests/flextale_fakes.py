@@ -64,11 +64,11 @@ def write_tables(data_dir: Path, tables: dict[str, list[tuple[int, int, str]]] |
         }))
 
 
-def make_engine(tmp_path: Path, rolls: list[int], drop=(), tables=None, party=None):
+def make_engine(tmp_path: Path, rolls: list[int], drop=(), tables=None, party=None, facts=None):
     data = tmp_path / "data"
     write_tables(data, tables, drop)
     root = create_campaign(
-        tmp_path / "campaign", ["ose", "flextale"], MAP, "start",
+        tmp_path / "campaign", ["ose", "flextale"], {**MAP, "facts": facts or {}}, "start",
         party or [{"name": "Brannoc", "abilities": {"STR": 14, "DEX": 12}, "saves": {"breath": 15, "death": 12}}],
     )
     factories = {**BUILTIN_PLUGINS, "ose": lambda: OsePlugin(OSE_DATA_DIR, wandering=None), "flextale": lambda: FlextalePlugin(data)}
