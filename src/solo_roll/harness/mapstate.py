@@ -2,8 +2,8 @@
 from typing import Any
 
 __all__ = [
-    "add_area", "add_open_exit", "area", "areas", "close_open_exit", "connect", "exits", "has_map", "hide_unknown_areas", "is_known",
-    "move_party", "open_exits", "party_area", "reveal", "start_map",
+    "add_area", "add_open_exit", "area", "areas", "close_open_exit", "connect", "exits", "has_map",
+    "hide_unknown_areas", "is_known", "move_party", "open_exits", "party_area", "reveal", "start_map",
 ]
 
 
