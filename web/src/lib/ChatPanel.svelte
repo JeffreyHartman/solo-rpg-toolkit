@@ -60,13 +60,13 @@
   .chat { display: flex; flex-direction: column; gap: 8px; height: 100%; }
   .lines { flex: 1; display: flex; flex-direction: column; gap: 4px; }
   .player { color: var(--accent); font-style: italic; }
-  .narration { white-space: pre-wrap; }
-  .status, .tool, .event, .busy, .ooc { font-size: 13px; color: var(--ink-dim); }
+  .narration { white-space: pre-wrap; font-family: var(--font-story); font-size: var(--story-size); line-height: 1.5; }
+  .status, .tool, .event, .busy, .ooc { font-size: 13px; color: var(--dim); }
   .status { font-style: italic; }
   .ooc summary { cursor: pointer; }
   .tool::before { content: '⚙ '; }
   .tool.denied, .tool.failed, .error { color: var(--bad); }
-  .card { border: 1px solid #c9a25e66; border-radius: 4px; padding: 4px 6px; font-size: 13px; }
+  .card { border: 1px solid var(--edge); border-radius: var(--radius-s); padding: 4px 6px; font-size: 13px; }
   .tag { margin-left: 6px; font-variant: small-caps; }
   form { display: flex; gap: 6px; }
   input { flex: 1; min-width: 0; }

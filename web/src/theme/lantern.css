@@ -1,0 +1,41 @@
+/* Lantern, the default theme. A theme is one block of variables selected by data-theme on <html>;
+   a second theme is a sibling file that defines every variable below. */
+[data-theme='lantern'] {
+  --page: #070605;
+  --panel: rgb(23 18 13 / 0.93);
+  --panel-solid: #17120d;
+  --raise: #231b13;
+  --ink: #e8dcc2;
+  --dim: #a39377;
+  --edge: #3f3324;
+  --accent: #c9a25e;
+  --accent-ink: #17120d;
+  --accent-fill: #3a2c16;
+  --good: #93b56f;
+  --mixed: #d9a441;
+  --bad: #d06a53;
+
+  --font-story: 'Alegreya', 'Iowan Old Style', Georgia, serif;
+  --font-ui: 'Alegreya Sans', 'Gill Sans', system-ui, sans-serif;
+  --font-size: 16px;
+  --story-size: 17px;
+  --radius: 3px;
+  --radius-s: 2px;
+  --shadow: 0 14px 36px rgb(0 0 0 / 0.6);
+
+  --map-fog: #070605;
+  --map-dim-strength: 0.35;
+  --map-wall: #6b5638;
+  --map-line-w: 2;
+  --map-link-w: 4;
+  --map-floor: #2b2218;
+  --map-floor-here: #3d2f20;
+  --map-known-stroke: #c9a25e88;
+  --map-link: #c9a25e66;
+  --map-glow: #c9a25e;
+  --map-label: #a39377;
+  --map-ink: #c9a25e;
+  --map-ink-bg: #0e0b08;
+  --map-token: #f3e6c4;
+  --map-token-ink: #1b1611;
+}
