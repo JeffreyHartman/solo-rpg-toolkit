@@ -173,7 +173,8 @@ class Engine:
 
         A route runs its steps in order, each with its triggers, and stops after a step that wakes the
         Referee, starts combat, leaves a proposal or a judgment call waiting, or after which the ruleset
-        blocks the next step. A refusal of the first step refuses the whole drop.
+        blocks the next step. A refusal of the first step refuses the whole drop. Each `moved` event of a
+        route carries `route: True`, so the web app and the digest show only the route card.
         """
         if not has_map(working):
             raise NoConnectionError("the party is on no map")
