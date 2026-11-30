@@ -588,6 +588,10 @@ class Engine:
         record_history(self._paths, self._state["session"], [{"type": "events", "events": [event]}])
         return event
 
+    def rule_citations(self) -> dict[str, dict[str, Any]]:
+        """The citation of every rule in the rule index, by key."""
+        return {key: rule.cite() for key, rule in self._registry.rules.items()}
+
     def rule_page(self, key: str) -> dict[str, Any]:
         """The page of rule `key` that the markdown panel shows and `read_rule` returns (`rulebook.rule_page`)."""
         return rule_page(self._registry.rules, key, self._rules_dir)
