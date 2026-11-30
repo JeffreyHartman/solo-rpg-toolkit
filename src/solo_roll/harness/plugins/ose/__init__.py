@@ -7,7 +7,9 @@ from ...registry import Registry
 from . import checks, combat, dungeon_turn
 from .character import CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, MEMBER_FIELDS, create_character
 
-__all__ = ["OsePlugin"]
+__all__ = ["COINS", "OsePlugin"]
+
+COINS = {"cp": "Copper", "sp": "Silver", "ep": "Electrum", "gp": "Gold", "pp": "Platinum"}
 
 REFEREE_GUIDE = """## Ruleset: Old-School Essentials (OSE)
 
@@ -38,6 +40,7 @@ class OsePlugin:
         registry.add_referee_guide(REFEREE_GUIDE)
         registry.add_judgment_category("rules", "Rules the OSE book leaves open")
         registry.add_member_fields(self, MEMBER_FIELDS)
+        registry.set_coins(self, COINS)
         registry.add_state_default("dungeon", dungeon_turn.initial_dungeon(self._wandering))
         registry.add_state_default("kept_roll", lambda _state: None)
         registry.add_procedure(

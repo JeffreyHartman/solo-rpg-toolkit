@@ -1,7 +1,8 @@
 """Player edits on the character sheet: the `set_field` command (ADR 0005, ADR 0009).
 
 A `set_field` command is `{"type": "set_field", "who", "field", "part", "value"}`. `who` is a
-party member's name, and `field` is the key of one of its member field specs. `part` names the
+party member's name, and `field` is the key of one of its member field specs; or `who` is `"party"`,
+and `field` is the key of a party field spec, such as the party gear or the coins. `part` names the
 integer of a `group` field, or `value` or `max` of a `track` field; other types take no part.
 
 A `list` field takes one of three shapes:
@@ -22,6 +23,7 @@ from typing import Any
 
 from .errors import DerivedFieldError, IllegalActionError
 from .fields import FieldSpec, row_text
+from .gear import PARTY
 from .registry import Event
 
 __all__ = ["FIELD_EDITED", "PLAYER_EDIT", "SET_FIELD_OUTCOMES", "renames", "set_field"]
@@ -33,9 +35,15 @@ SET_FIELD_OUTCOMES = [{"id": "edit", "label": PLAYER_EDIT, "tone": "mixed"}]
 TRACK_PARTS = ("value", "max")
 
 
-def set_field(state: dict[str, Any], command: dict[str, Any], specs: Sequence[FieldSpec]) -> list[Event]:
+def set_field(
+    state: dict[str, Any], command: dict[str, Any], specs: Sequence[FieldSpec], party_specs: Sequence[FieldSpec] = ()
+) -> list[Event]:
+    """Apply one edit to a member with its member field `specs`, or to the party with `party_specs`."""
     who = str(command.get("who") or "")
-    subject = next((m for m in state["party"]["members"] if m["name"] == who), None)
+    if who == PARTY:
+        subject, specs = state["party"], party_specs
+    else:
+        subject = next((m for m in state["party"]["members"] if m["name"] == who), None)
     if subject is None:
         raise IllegalActionError(f"no party member named '{who}'")
     key = command.get("field")
@@ -56,7 +64,7 @@ def set_field(state: dict[str, Any], command: dict[str, Any], specs: Sequence[Fi
         if part is not None:
             raise IllegalActionError(f"{spec.label} has no parts")
         old, new, label = subject.get(spec.key), _checked(spec, spec.label, value), spec.label
-        if spec.key == "name":
+        if spec.key == "name" and who != PARTY:
             new = _new_name(state, who, new)
         subject[spec.key] = new
     data = {"who": who, "field": spec.key, "part": part, "old": old, "new": new}
@@ -64,7 +72,7 @@ def set_field(state: dict[str, Any], command: dict[str, Any], specs: Sequence[Fi
 
 
 def _edit_events(spec: FieldSpec, data: dict[str, Any], change: str, free_text: str) -> list[Event]:
-    who = data["who"]
+    who = "Party" if data["who"] == PARTY else data["who"]
     if spec.edit == "free":
         return [{"type": FIELD_EDITED, **data, "text": f"{who}: {free_text}"}]
     return [{"type": "mechanics", "procedure": "set_field", "outcome": "edit", "dice": "", "rolls": [], "total": None,
@@ -168,6 +176,8 @@ def _new_name(state: dict[str, Any], who: str, value: str) -> str:
     name = value.strip()
     if not name:
         raise IllegalActionError("a party member needs a name")
+    if name.lower() == PARTY:
+        raise IllegalActionError(f"'{name}' names the whole party; a member needs another name")
     if name != who and any(m["name"] == name for m in state["party"]["members"]):
         raise IllegalActionError(f"the party already has a member named {name}")
     return name

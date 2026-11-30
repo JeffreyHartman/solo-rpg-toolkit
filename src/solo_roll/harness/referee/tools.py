@@ -335,10 +335,11 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
     EngineTool(
         name="edit",
         description=(
-            "Change a party member or a monster when no procedure fits, with a one-line reason the player sees. "
-            "`who` is a member's name or a monster id. `change` is add_item, remove_item, light (a member lights a torch or "
-            "lantern that joins the party's light), hp, condition, or clear_condition. `value` is the item, the "
-            "condition, or for hp a signed change such as -3 or -1d6: the engine rolls any dice. Never pass a die result."
+            "Change a party member, a monster, or the party gear when no procedure fits, with a one-line reason the player sees. "
+            "`who` is a member's name, a monster id, or `party` for the party gear and coins. `change` is add_item, remove_item, "
+            "light (a member lights a torch or lantern that joins the party's light), hp, condition, clear_condition, or "
+            "coins (the party only). `value` is the item, the condition, for coins a signed amount and coin such as +30 gp, "
+            "or for hp a signed change such as -3 or -1d6: the engine rolls any dice. Never pass a die result."
         ),
         input_schema=EDIT_INPUT,
         label=lambda engine, args: f"Changing {args.get('who') or 'the state'}",

@@ -159,7 +159,8 @@ def test_the_engine_lists_the_field_specs_as_json_by_owner(tmp_path):
     specs = open_engine(campaign).field_specs()
 
     assert [f["key"] for f in specs["member"]] == ["name", "grit", "pack"]
-    assert specs["party"] == [] and specs["campaign"] == []
+    assert [f["key"] for f in specs["party"]] == ["gear"]  # the engine's gear; the fake ruleset names no coins
+    assert specs["campaign"] == []
 
 
 @pytest.mark.parametrize("ruleset", ["ose", "fake"])
