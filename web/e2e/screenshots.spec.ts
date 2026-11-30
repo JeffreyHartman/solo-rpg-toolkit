@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs'
-import { sendMessage, test } from './fixtures.ts'
+import { enterTable, sendMessage, test } from './fixtures.ts'
 
 const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
@@ -14,9 +14,21 @@ const withBrannoc = (state: Record<string, any>) => {
   state.party.members = [BRANNOC]
 }
 
+test('campaign screen', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  await sendMessage(harness, {
+    type: 'act',
+    command: { type: 'propose', procedure: 'ability_check', inputs: { member: 'Brannoc', ability: 'STR' }, reason: 'A stuck gate.' },
+  })
+  await page.goto(harness.url)
+  await page.getByRole('button', { name: 'Resume session 1' }).waitFor()
+  await page.screenshot({ path: `${shots}/campaign.png` })
+})
+
 test('map', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
   await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Gatehouse').first().waitFor()
   await page.screenshot({ path: `${shots}/map.png` })
 })
@@ -24,6 +36,7 @@ test('map', async ({ page, launch }) => {
 test('proposal card', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
   await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Gatehouse').first().waitFor()
   await sendMessage(harness, {
     type: 'act',
@@ -39,6 +52,7 @@ test('proposal card', async ({ page, launch }) => {
 test('judgment call', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
   await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Gatehouse').first().waitFor()
   await sendMessage(harness, {
     type: 'act',
@@ -65,6 +79,7 @@ test('combat', async ({ page, launch }) => {
     },
   })
   await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('goblin').first().waitFor()
   await page.screenshot({ path: `${shots}/combat.png` })
 })
@@ -77,6 +92,7 @@ test('chat', async ({ page, launch }) => {
     ws.connectToServer()
   })
   await page.goto(harness.url)
+  await enterTable(page)
   await page.getByText('Gatehouse').first().waitFor()
   const referee = (event: object) => socket.send(JSON.stringify({ type: 'referee', event }))
   for (let i = 1; i <= 4; i++) {

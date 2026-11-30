@@ -1,5 +1,6 @@
 <!-- The table: the map fills the screen, a tab dock sits at each side, and the bars float over the map between the docks. -->
 <script lang="ts">
+  import CampaignScreen from './lib/CampaignScreen.svelte'
   import CharacterCreation from './lib/CharacterCreation.svelte'
   import Dock from './lib/Dock.svelte'
   import JudgmentCard from './lib/JudgmentCard.svelte'
@@ -54,7 +55,8 @@
 </script>
 
 <LibraryScreen />
-{#if game.state && !game.library}
+<CampaignScreen />
+{#if game.state && !game.library && game.atTable}
   <div class="map"><MapView snapshot={game.state} /></div>
   <div class="stage" style="--left-inset:{inset('left')}px;--right-inset:{inset('right')}px">
     <div class="top">
@@ -95,7 +97,7 @@
     </div>
   {/if}
   {#if game.state.party.members.length === 0}<CharacterCreation />{/if}
-{:else if !game.library}
+{:else if !game.library && !game.campaign}
   <p class="waiting dim">Connecting to the harness…</p>
 {/if}
 

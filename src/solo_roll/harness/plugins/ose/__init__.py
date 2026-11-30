@@ -4,7 +4,7 @@ from typing import Any
 
 from ...edits import LIGHT_REQUESTED
 from ...errors import IllegalActionError
-from ...mapstate import area, exits
+from ...mapstate import area, exits, is_known, move_party, party_area, reveal
 from ...registry import Action, CommandContext, Event, Registry
 from . import checks, combat, dungeon_turn
 from .character import CHARACTER_SCHEMA, CREATE_CHARACTER_INPUTS, create_character
@@ -61,15 +61,14 @@ class OsePlugin:
 def _move(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) -> list[Event]:
     if state.get("combat"):
         raise IllegalActionError("the party cannot move during combat")
-    here = state["party"]["area"]
+    here = party_area(state)
     target = command.get("to")
     if target not in {far for _, far in exits(state, here)}:
         raise IllegalActionError(f"no connection from '{here}' to '{target}'")
     destination = area(state, target)
-    state["party"]["area"] = target
+    move_party(state, target)
     events: list[Event] = []
-    if not destination.get("known"):
-        destination["known"] = True
+    if reveal(state, target):
         events.append(
             {"type": "area_revealed", "area": target, "text": f"New area: {destination['name']}."}
         )
@@ -86,9 +85,9 @@ def _move(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) -
 
 def _move_actions(state: dict[str, Any]) -> list[Action]:
     actions = []
-    for connection, far in exits(state, state["party"]["area"]):
+    for connection, far in exits(state, party_area(state)):
         far_area = area(state, far)
-        if far_area.get("known"):
+        if is_known(state, far):
             label = f"Go to {far_area['name']}"
         else:
             label = f"Take the {connection.get('label', 'unexplored exit')}"

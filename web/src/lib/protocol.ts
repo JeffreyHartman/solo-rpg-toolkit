@@ -41,6 +41,21 @@ export interface CampaignSummary {
   session: number
 }
 
+// Mirrors src/solo_roll/harness/sessions.py `campaign_screen`.
+export interface CampaignScreen {
+  name: string
+  session: number
+  open: boolean
+  offers: { label: string; message: 'resume_session' | 'start_session' }[]
+  sessions: { number: number; note: string | null; open: boolean }[]
+}
+
+// Mirrors src/solo_roll/harness/history.py.
+export type HistoryEntry = { session: number } & (
+  | { type: 'player' | 'narration'; text: string }
+  | { type: 'events'; events: EngineEvent[] }
+)
+
 export type PluginsByKind = Record<'ruleset' | 'generator' | 'module', string[]>
 
 export interface LightSource {
@@ -210,7 +225,9 @@ export type ServerMessage =
       actions: Action[]
       settings: CampaignSettings
       context: ContextReading | null
+      campaign: CampaignScreen
     }
+  | { type: 'history'; entries: HistoryEntry[] }
   | { type: 'events'; events: EngineEvent[]; state: EngineState; actions: Action[] }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
   | { type: 'player'; text: string }
@@ -228,6 +245,8 @@ export type ClientMessage =
   | { type: 'answer'; id: string; answer: ProposalAnswer; inputs?: Record<string, string | number> }
   | { type: 'answer_judgment'; id: string; answer: string }
   | { type: 'set_setting'; section: string; key: string; value: unknown }
+  | { type: 'resume_session' }
+  | { type: 'start_session' }
   | { type: 'compact' }
   | { type: 'new_session' }
   | { type: 'end_session' }

@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from './fixtures.ts'
+import { enterTable, expect, test } from './fixtures.ts'
 
 // Fixed dice, in the order the engine asks for them.
 const DICE = [
@@ -63,6 +63,7 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   await page.getByLabel('Name').fill('Smoke Test')
   await page.getByLabel('flextale').check()
   await page.getByRole('button', { name: 'Create' }).click()
+  await page.getByRole('button', { name: 'Start the campaign' }).click()
   await page.getByText('Create your character').waitFor()
   await page.getByLabel('Name').fill('Tess')
   await page.getByRole('button', { name: 'Roll character' }).click()
@@ -95,6 +96,13 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   await judgment.getByRole('button', { name: 'yes' }).click()
   await expect(page.getByText('Tess climbs the rope.')).toBeVisible()
   await expect(judgment).toHaveCount(0)
+
+  // A reload shows the campaign screen; the resume brings back the chat with its cards.
+  await page.reload()
+  await page.getByRole('button', { name: 'Resume session 1' }).click()
+  await expect(page.getByText('Tess the Fighter joins the party.')).toBeVisible()
+  await expect(page.locator('.card').filter({ hasText: '[8] = 8 vs 12' })).toContainText('Success')
+  await expect(page.getByText('Tess climbs the rope.')).toBeVisible()
 
   // The second area starts a fight: the combat panel lists both goblins.
   await page.getByRole('button', { name: /^Explore the/ }).first().click()
@@ -131,4 +139,11 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   const vault = join(harness.campaigns, readdirSync(harness.campaigns)[0], 'vault')
   expect(readFileSync(join(vault, NOTE), 'utf8')).toContain('Tess beat two goblins.')
   expect(existsSync(join(vault, 'Sessions', 'Raw', 'Session 001.md'))).toBe(true)
+
+  // Session 2 has no play yet, so the campaign screen offers a new session, whose chat starts with session 1.
+  await page.reload()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Session 1' })).toContainText('First Delve')
+  await enterTable(page)
+  await expect(page.getByText('Session 1 ends.')).toBeVisible()
+  await expect(page.getByText('Tess the Fighter joins the party.')).toBeVisible()
 })

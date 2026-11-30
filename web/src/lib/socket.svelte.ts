@@ -1,12 +1,15 @@
 import type {
   Action,
+  CampaignScreen,
   CampaignSettings,
   CampaignSummary,
   ClientMessage,
   Command,
   ConfirmLevel,
   ContextReading,
+  EngineEvent,
   EngineState,
+  HistoryEntry,
   PluginsByKind,
   JudgmentOwner,
   ProposalAnswer,
@@ -43,6 +46,9 @@ export const game = $state({
   context: null as ContextReading | null,
   // The session control sent last, until the server answers it.
   control: null as SessionControl | null,
+  // The campaign screen from the latest snapshot; the table shows once the player picks one of its offers.
+  campaign: null as CampaignScreen | null,
+  atTable: false,
   // Set while the New and Open campaign screen is showing; null while a campaign is open.
   library: null as { campaigns: CampaignSummary[]; plugins: PluginsByKind } | null,
 })
@@ -68,11 +74,22 @@ function receive(message: ServerMessage): void {
       game.library = { campaigns: message.campaigns, plugins: message.plugins }
       return
     case 'snapshot':
-      if (game.library) game.chat = []
+      game.chat = []
+      game.atTable = false
+      game.campaign = message.campaign
       game.library = null
       game.settings = message.settings
       game.context = message.context
       break
+    case 'history':
+      game.chat = []
+      for (const entry of message.entries) {
+        if (entry.type === 'events') pushEvents(entry.events)
+        else game.chat.push({ kind: entry.type, text: entry.text })
+      }
+      openText = -1
+      game.atTable = true
+      return
     case 'error':
       game.chat.push({ kind: 'error', text: message.message })
       game.control = null
@@ -101,25 +118,29 @@ function receive(message: ServerMessage): void {
       game.settings = message.settings
       return
     case 'events':
-      for (const event of message.events) {
-        if (event.type === 'mechanics') {
-          const { dice, rolls, total, result, source, target, reason } = event as unknown as MechanicsCard
-          game.chat.push({
-            kind: 'mechanics',
-            text: event.text ?? event.type,
-            card: { dice, rolls, total, result, source, target, reason },
-          })
-        } else if (event.type === 'ooc_note') {
-          game.chat.push({ kind: 'ooc', text: event.text ?? '' })
-        } else {
-          game.chat.push({ kind: 'event', text: event.text ?? event.type })
-        }
-      }
+      pushEvents(message.events)
       openText = -1
       break
   }
   game.state = message.state
   game.actions = message.actions
+}
+
+function pushEvents(events: EngineEvent[]): void {
+  for (const event of events) {
+    if (event.type === 'mechanics') {
+      const { dice, rolls, total, result, source, target, reason } = event as unknown as MechanicsCard
+      game.chat.push({
+        kind: 'mechanics',
+        text: event.text ?? event.type,
+        card: { dice, rolls, total, result, source, target, reason },
+      })
+    } else if (event.type === 'ooc_note') {
+      game.chat.push({ kind: 'ooc', text: event.text ?? '' })
+    } else {
+      game.chat.push({ kind: 'event', text: event.text ?? event.type })
+    }
+  }
 }
 
 function onReferee(event: RefereeEvent): void {
@@ -157,6 +178,10 @@ function send(message: ClientMessage): void {
 
 export function act(command: Command): void {
   send({ type: 'act', command })
+}
+
+export function openTable(message: 'resume_session' | 'start_session'): void {
+  send({ type: message })
 }
 
 export function listCampaigns(): void {

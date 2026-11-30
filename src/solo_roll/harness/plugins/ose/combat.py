@@ -24,6 +24,7 @@ from ....character import UNARMORED_AC, ability_modifier
 from ....dice import parse_dice, roll_dice
 from ...edits import edit_card
 from ...errors import IllegalActionError
+from ...mapstate import party_area
 from ... import party
 from ...registry import AUTO, CONFIRM, Action, CommandContext, Event, Registry, Target
 
@@ -96,7 +97,7 @@ def _wandering_trigger(data_dir: Path):
     start = _start_trigger(data_dir)
 
     def trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
-        return start(state, {"area": state["party"]["area"], "outcome": None, "monsters": event["monster"]}, ctx)
+        return start(state, {"area": party_area(state), "outcome": None, "monsters": event["monster"]}, ctx)
     return trigger
 
 

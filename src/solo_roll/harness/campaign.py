@@ -4,6 +4,7 @@ Layout under the campaign folder:
   campaign.json          plugin list
   settings.json          campaign settings, changed by the player during play
   engine/state.json      engine state, written only by the engine
+  engine/chat.jsonl      the chat history of every session, written only by the engine
   vault/                 the Obsidian vault, laid out by `vault.create_vault`
   vault/State.md         read-only state note, rewritten after every command
   vault/Sessions/Raw/    one raw log per session
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from .errors import CampaignFileError
+from .mapstate import start_map
 from .vault import create_vault, write_character_notes, write_state_note
 
 __all__ = ["CampaignPaths", "create_campaign", "load_json", "write_json"]
@@ -35,6 +37,10 @@ class CampaignPaths:
     @property
     def state(self) -> Path:
         return self.root / "engine" / "state.json"
+
+    @property
+    def chat_history(self) -> Path:
+        return self.root / "engine" / "chat.jsonl"
 
     @property
     def vault(self) -> Path:
@@ -90,24 +96,16 @@ def create_campaign(
     paths = CampaignPaths(Path(root))
     if paths.settings.exists():
         raise CampaignFileError(f"a campaign already exists at {paths.root}")
-    areas = {
-        area_id: {**area, "known": area_id == start}
-        for area_id, area in map_data["areas"].items()
-    }
-    if start not in areas:
+    if start not in map_data["areas"]:
         raise CampaignFileError(f"start area '{start}' is not on the map")
     write_json(paths.settings, {"plugins": list(plugins), "name": name or paths.root.name})
     if settings:
         write_json(paths.campaign_settings, settings)
     state = {
         "session": 1,
-        "party": {"members": list(party), "area": start},
-        "map": {
-            "areas": areas,
-            "connections": list(map_data.get("connections", [])),
-            "open_exits": list(map_data.get("open_exits", [])),
-        },
+        "party": {"members": list(party)},
     }
+    start_map(state, map_data, start)
     write_json(paths.state, state)
     create_vault(paths, name or paths.root.name, list(plugins))
     write_state_note(paths, state)
