@@ -360,16 +360,18 @@ def test_a_trap_shows_after_its_check_is_made(tmp_path):
 
 
 def test_the_player_view_drops_unknown_areas_with_their_links_and_exits():
+    from solo_roll.harness import mapstate
     from solo_roll.harness.playerview import player_state
-    state = {"map": {
-        "areas": {"a": {"known": True}, "b": {"known": False}},
+    state = {"party": {"members": []}}
+    mapstate.start_map(state, {
+        "areas": {"a": {}, "b": {}},
         "connections": [{"a": "a", "b": "b"}],
         "open_exits": [{"id": "x", "area": "a"}, {"id": "y", "area": "b"}],
-    }}
-    seen = player_state(state)["map"]
-    assert list(seen["areas"]) == ["a"] and seen["connections"] == []
-    assert [e["id"] for e in seen["open_exits"]] == ["x"]
-    assert len(state["map"]["areas"]) == 2
+    }, "a")
+    seen = player_state(state)
+    assert list(mapstate.areas(seen)) == ["a"] and mapstate.exits(seen, "a") == []
+    assert [e["id"] for e in mapstate.open_exits(seen, "a") + mapstate.open_exits(seen, "b")] == ["x"]
+    assert len(mapstate.areas(state)) == 2
 
 
 def test_resting_rolls_the_current_areas_encounter_table_after_the_turn(tmp_path):

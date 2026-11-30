@@ -4,7 +4,7 @@ from typing import Any
 
 from ....tables import TableNotFoundError, roll_table
 from ...errors import FlextaleDataError, IllegalActionError
-from ...mapstate import area
+from ...mapstate import add_area, add_open_exit, area, areas, close_open_exit, connect, move_party, open_exits, party_area
 from ...registry import Action, CommandContext, Event, Registry
 from . import checks, encounters, simple_ai, treasure
 from .tabledata import CONTEXTS
@@ -52,11 +52,8 @@ class FlextalePlugin:
     ) -> list[Event]:
         if state.get("combat"):
             raise IllegalActionError("the party cannot explore during combat")
-        here = state["party"]["area"]
-        exits = state["map"].setdefault("open_exits", [])
-        used = next(
-            (e for e in exits if e["id"] == command.get("exit") and e["area"] == here), None
-        )
+        here = party_area(state)
+        used = next((e for e in open_exits(state, here) if e["id"] == command.get("exit")), None)
         if used is None:
             raise IllegalActionError(f"no unexplored exit '{command.get('exit')}' in '{here}'")
         try:
@@ -66,29 +63,27 @@ class FlextalePlugin:
                 f"FlexTale tables not found in {self._data_dir}; run `solo-flextale-import <pdf>` first"
             ) from exc
 
-        exits.remove(used)
+        close_open_exit(state, used["id"])
         source_area = area(state, here)
         new_id = _new_area_id(state)
         x, y = _place(state, source_area, used["side"])
-        areas = state["map"]["areas"]
-        areas[new_id] = {
-            "name": f"Area {len(areas) + 1}",
+        name = f"Area {len(areas(state)) + 1}"
+        add_area(state, new_id, {
+            "name": name,
             "description": rolled["result"],
             "x": x, "y": y, "w": AREA_W, "h": AREA_H,
             "known": True,
             "kind": _area_kind(rolled["result"]),
-        }
-        state["map"]["connections"].append(
-            {"id": f"{here}-{new_id}", "a": here, "b": new_id, "label": used["label"]}
-        )
+        })
+        connect(state, {"id": f"{here}-{new_id}", "a": here, "b": new_id, "label": used["label"]})
         entry = OPPOSITE[used["side"]]
         for side in "nesw":
             if side != entry:
-                exits.append(
-                    {"id": f"{new_id}-{side}", "area": new_id, "side": side, "label": f"{_SIDE_NAME[side]} exit"}
+                add_open_exit(
+                    state,
+                    {"id": f"{new_id}-{side}", "area": new_id, "side": side, "label": f"{_SIDE_NAME[side]} exit"},
                 )
-        state["party"]["area"] = new_id
-        name = areas[new_id]["name"]
+        move_party(state, new_id)
         return [
             {
                 "type": "mechanics",
@@ -121,21 +116,19 @@ _SIDE_NAME = {"n": "north", "e": "east", "s": "south", "w": "west"}
 
 
 def _explore_actions(state: dict[str, Any]) -> list[Action]:
-    here = state["party"]["area"]
     return [
         {
             "id": f"explore:{e['id']}",
             "label": f"Explore the {e['label']}",
             "command": {"type": "explore", "exit": e["id"]},
         }
-        for e in state["map"].get("open_exits", [])
-        if e["area"] == here
+        for e in open_exits(state, party_area(state))
     ]
 
 
 def _new_area_id(state: dict[str, Any]) -> str:
-    n = len(state["map"]["areas"]) + 1
-    while f"area-{n}" in state["map"]["areas"]:
+    n = len(areas(state)) + 1
+    while f"area-{n}" in areas(state):
         n += 1
     return f"area-{n}"
 
@@ -152,7 +145,7 @@ def _place(state: dict[str, Any], src: dict[str, Any], side: str) -> tuple[int, 
     else:
         y = src["y"] - AREA_H - GAP
     step = (0, AREA_H + 1) if side in "ew" else (AREA_W + 1, 0)
-    while any(_overlaps(x, y, other) for other in state["map"]["areas"].values()):
+    while any(_overlaps(x, y, other) for other in areas(state).values()):
         x, y = x + step[0], y + step[1]
     return x, y
 
