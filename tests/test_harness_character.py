@@ -78,14 +78,35 @@ def test_a_second_command_uses_the_kept_scores_instead_of_rolling_again(tmp_path
     engine = open_engine(empty_party_campaign(tmp_path), dice)
     engine.act(create(character_class="Elf"))
 
-    engine.act(create(character_class="Elf"))  # same command again: same scores, same refusal
-    assert engine.state()["kept_roll"]["abilities"]["INT"] == 3
     engine.act(create(character_class="Fighter"))
 
     (member,) = engine.state()["party"]["members"]
     assert member["abilities"]["INT"] == 3
     assert member["hp"]["max"] == 7
     assert engine.state()["kept_roll"] is None
+
+
+def test_a_class_the_kept_scores_do_not_allow_is_refused_with_the_reason(tmp_path):
+    engine = open_engine(empty_party_campaign(tmp_path), ScriptedDice(LOW_INT_SCORES))
+    engine.act(create(character_class="Elf"))
+
+    with pytest.raises(IllegalActionError, match=r"Elf needs INT 9.*INT 3.*Fighter"):
+        engine.act(create(character_class="Elf"))
+
+    assert engine.state()["kept_roll"]["abilities"]["INT"] == 3
+    assert engine.state()["party"]["members"] == []
+
+
+def test_the_creation_form_offers_every_class_with_fighter_first_and_an_optional_description(tmp_path):
+    form = open_engine(empty_party_campaign(tmp_path)).creation_form()
+
+    assert form["procedure"] == "create_character"
+    assert [(i["name"], i["type"], i["required"]) for i in form["inputs"]] == [
+        ("class", "string", True), ("character_name", "string", True), ("description", "text", False),
+    ]
+    choices = form["inputs"][0]["choices"]
+    assert choices[0] == "Fighter"
+    assert sorted(choices) == sorted(CLASS_HIT_DICE)
 
 
 def test_the_kept_roll_survives_a_restart(tmp_path):

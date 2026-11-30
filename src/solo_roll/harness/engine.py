@@ -287,6 +287,23 @@ class Engine:
             "campaign": [f.as_json() for f in registry.campaign_fields],
         }
 
+    def creation_form(self) -> dict[str, Any] | None:
+        """The creation procedure's name, label and inputs, in order, or None when the ruleset marks none.
+
+        Each input is `{name, type, label, required}`, plus `choices` when it has a fixed list.
+        """
+        name = self._registry.creation_procedure
+        if name is None:
+            return None
+        procedure = self._registry.procedures[name]
+        inputs = []
+        for key, spec in procedure.inputs.items():
+            row = {"name": key, "type": spec.get("type", "string"), "label": spec.get("label", key)}
+            if "choices" in spec:
+                row["choices"] = list(spec["choices"])
+            inputs.append(row | {"required": "default" not in spec})
+        return {"procedure": name, "label": procedure.label, "inputs": inputs}
+
     def settings(self) -> dict[str, Any]:
         """The campaign settings the engine owns, one list of rows per section, for the settings menu."""
         return {

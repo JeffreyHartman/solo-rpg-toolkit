@@ -125,6 +125,7 @@ class Registry:
     member_fields: list[FieldSpec] = field(default_factory=list)
     party_fields: list[FieldSpec] = field(default_factory=list)
     campaign_fields: list[FieldSpec] = field(default_factory=list)
+    creation_procedure: str | None = None
 
     def add_command(self, command_type: str, handler: CommandHandler) -> None:
         if command_type in self.commands:
@@ -158,6 +159,18 @@ class Registry:
             name, handler, confirm, label or name, dict(inputs or {}), target, tuple(judgment_categories)
         )
 
+    def set_creation_procedure(self, plugin: Plugin, name: str) -> None:
+        """Mark the registered procedure `name` as the one that makes a character. Only the ruleset calls it, once.
+
+        The web app draws the creation form from its inputs.
+        """
+        _require_ruleset(plugin, "the creation procedure", verb="marks")
+        if self.creation_procedure is not None:
+            raise PluginError(f"the creation procedure is already '{self.creation_procedure}'")
+        if name not in self.procedures:
+            raise PluginError(f"no procedure '{name}' to mark as the creation procedure")
+        self.creation_procedure = name
+
     def add_target_source(self, procedure: str, source: TargetSource) -> None:
         """Supply target numbers for a procedure from plugin data.
 
@@ -186,14 +199,14 @@ class Registry:
 
         `specs` is `key -> spec dict` in display order; `fields.py` lists the keys of a spec dict.
         """
-        _require_ruleset(plugin, "member")
+        _require_ruleset(plugin, "member fields")
         if self.member_fields:
             raise PluginError("member fields are already registered")
         self.member_fields = parse_fields(specs)
 
     def add_party_fields(self, plugin: Plugin, specs: Mapping[str, Mapping[str, Any]]) -> None:
         """Describe the fields of `state["party"]`. Only the ruleset calls it, once."""
-        _require_ruleset(plugin, "party")
+        _require_ruleset(plugin, "party fields")
         if self.party_fields:
             raise PluginError("party fields are already registered")
         self.party_fields = parse_fields(specs)
@@ -211,9 +224,9 @@ class Registry:
         self.state_defaults[key] = factory
 
 
-def _require_ruleset(plugin: Plugin, owner: str) -> None:
+def _require_ruleset(plugin: Plugin, what: str, verb: str = "defines") -> None:
     if plugin.kind != "ruleset":
-        raise PluginError(f"only the ruleset defines {owner} fields, not the {plugin.kind} '{plugin.name}'")
+        raise PluginError(f"only the ruleset {verb} {what}, not the {plugin.kind} '{plugin.name}'")
 
 
 def build_registry(names: list[str], factories: Mapping[str, PluginFactory]) -> Registry:
