@@ -6,6 +6,7 @@
   let ruleset = $state('')
   let generators = $state<string[]>([])
   let module = $state('')
+  let premise = $state('')
 
   let plugins = $derived(game.library?.plugins)
   let lastError = $derived.by(() => {
@@ -18,7 +19,7 @@
 
   function submit(event: SubmitEvent): void {
     event.preventDefault()
-    newCampaign(name, ruleset, generators, module || undefined)
+    newCampaign(name, ruleset, generators, module || undefined, premise.trim() || undefined)
   }
 </script>
 
@@ -55,6 +56,10 @@
           {#each plugins.module as p (p)}<option>{p}</option>{/each}
         </select>
       </label>
+      <label>Premise (optional)
+        <input bind:value={premise} placeholder="Find the lost bell in the drowned abbey" />
+        <span class="dim hint">One line about the first adventure. Leave it empty and the Referee writes one.</span>
+      </label>
       <button class="primary" disabled={!name.trim() || !ruleset}>Create</button>
     </form>
     {#if lastError}<p class="err">{lastError}</p>{/if}
@@ -68,5 +73,6 @@
   label, fieldset { display: flex; flex-direction: column; gap: 2px; border: 0; padding: 0; }
   label.check { flex-direction: row; align-items: center; gap: 8px; }
   label.check input { width: auto; margin: 0; }
+  .hint { font-size: 0.9em; }
   .err { color: var(--bad); }
 </style>

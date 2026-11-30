@@ -7,8 +7,21 @@ const DICE = [...Array(18).fill(4), 6] // Tess: 3d6 x6, d8 hit points
 
 const NOTE = 'Sessions/Session 001 - Late Notes.md'
 
+const GATE = {
+  source: 'referee', map: 'approach', name: 'The Gate', reason: 'Where the campaign starts.', size: [100, 30],
+  areas: [
+    { id: 'road', name: 'Road', shape: [{ rect: [0, 0, 40, 30] }] },
+    { id: 'gate', name: 'Gate', shape: [{ rect: [60, 0, 40, 30] }] },
+  ],
+  connections: [{ id: 'lane', a: 'road', b: 'gate', label: 'lane' }],
+}
+
 const REFEREE = [
-  [{ say: 'Tess waits at the gate.' }],
+  [
+    { call: { tool: 'mcp__engine__make_map', input: GATE } },
+    { call: { tool: 'mcp__engine__place_party', input: { map: 'approach', area: 'gate', reason: 'Tess arrives.' } } },
+    { say: 'Tess waits at the gate.' },
+  ],
   [{ fail: 'You have hit your plan limit.' }],
   [
     { call: { tool: 'Write', input: { file_path: NOTE, content: '---\ntype: session\nsession: 1\n---\n# Late Notes\n' } } },
@@ -22,10 +35,11 @@ test('a failed write-up closes without its note, and the next start writes it', 
   await page.goto(harness.url)
   await page.getByLabel('Name', { exact: true }).fill('Late Notes')
   await page.getByRole('button', { name: 'Create' }).click()
-  await page.getByRole('button', { name: 'Start the campaign' }).click()
+  const start = page.getByRole('button', { name: 'Start the campaign' })
+  await expect(start).toBeDisabled()
   await page.getByLabel('Name', { exact: true }).fill('Tess')
   await page.getByRole('button', { name: 'Create a character' }).click()
-  await page.getByRole('button', { name: 'Ask the Referee', exact: true }).click()
+  await start.click()
   await expect(page.getByText('Tess waits at the gate.')).toBeVisible()
 
   page.once('dialog', (dialog) => dialog.accept())

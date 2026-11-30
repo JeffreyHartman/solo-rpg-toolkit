@@ -37,7 +37,7 @@ export type ChatEntry =
   | { kind: 'session'; text: string; card: SessionCard }
   | { kind: 'tool'; id: string; label: string; outcome: 'running' | 'ok' | 'failed' | 'denied'; error?: string }
 
-export type SessionControl = 'compact' | 'new_session' | 'end_session' | 'close_without_writeup'
+export type SessionControl = 'compact' | 'new_session' | 'end_session' | 'close_without_writeup' | 'opening_turn'
 
 export const game = $state({
   connected: false,
@@ -170,6 +170,7 @@ function receive(message: ServerMessage): void {
       return
     case 'turn':
       game.refereeBusy = message.running
+      if (!message.running && game.control === 'opening_turn') game.control = null
       return
     case 'referee':
       onReferee(message.event)
@@ -255,9 +256,9 @@ export function listCampaigns(): void {
   send({ type: 'list_campaigns' })
 }
 
-export function newCampaign(name: string, ruleset: string, generators: string[], module?: string): void {
+export function newCampaign(name: string, ruleset: string, generators: string[], module?: string, premise?: string): void {
   flushPreferences()
-  send({ type: 'new_campaign', name, ruleset, generators, module })
+  send({ type: 'new_campaign', name, ruleset, generators, module, premise })
 }
 
 export function openCampaign(id: string): void {

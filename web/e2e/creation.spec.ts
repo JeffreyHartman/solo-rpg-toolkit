@@ -26,8 +26,8 @@ test('the web source names no OSE class', () => {
 test('the OSE form draws its class, name and description inputs from the creation procedure', async ({ page, launch }) => {
   const harness = await launch({ editState: (state) => (state.party.members = []) })
   await page.goto(harness.url)
-  await enterTable(page)
 
+  await expect(page.getByRole('button', { name: 'Start the campaign' })).toBeDisabled()
   const form = page.getByRole('form', { name: 'Create your character' })
   await expect(form.getByLabel('Class').locator('option')).toHaveText(OSE_CLASSES)
   await expect(form.getByLabel('Name')).toBeVisible()
@@ -43,7 +43,6 @@ test('the form shows the reason the engine refuses a class the kept scores do no
     },
   })
   await page.goto(harness.url)
-  await enterTable(page)
 
   const form = page.getByRole('form', { name: 'Create your character' })
   await form.getByLabel('Class').selectOption('Elf')
@@ -53,9 +52,16 @@ test('the form shows the reason the engine refuses a class the kept scores do no
 })
 
 test('the fake test ruleset makes a character through its own form', async ({ page, launch }) => {
-  const harness = await launch({ ruleset: 'fake', editState: (state) => (state.party.members = []) })
+  // A new campaign holds no map, so its screen keeps "Start the campaign" after the character opens session 1.
+  const harness = await launch({
+    ruleset: 'fake',
+    editState: (state) => {
+      state.party.members = []
+      state.maps = {}
+      state.active_map = null
+    },
+  })
   await page.goto(harness.url)
-  await enterTable(page)
 
   const form = page.getByRole('form', { name: 'Create your character' })
   await expect(form.getByRole('textbox')).toHaveCount(1)
@@ -64,6 +70,8 @@ test('the fake test ruleset makes a character through its own form', async ({ pa
   await form.getByRole('button', { name: 'Make a character' }).click()
 
   await expect(form).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Start the campaign' })).toBeEnabled()
+  await enterTable(page)
   const card = page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Wren/ })
   await expect(card).toContainText('3/3')
 })
