@@ -32,7 +32,7 @@ unique inside its map. A link with `target` None leads to no map yet. `doors.py`
 import copy
 from typing import Any
 
-from .doors import find, player_door, unfound_secret
+from .doors import find, player_door, secret_unfound
 from .mapgeometry import gap, in_shape, touches, toward
 from .registry import Event
 
@@ -278,12 +278,12 @@ def area_links(state: dict[str, Any], area_id: str) -> list[dict[str, Any]]:
 
 def known_exits(state: dict[str, Any], area_id: str) -> list[tuple[dict[str, Any], str]]:
     """`exits` without the connections whose secret door is not found. The party steps only through these."""
-    return [(c, far) for c, far in exits(state, area_id) if not unfound_secret(c)]
+    return [(c, far) for c, far in exits(state, area_id) if not secret_unfound(c.get("door"))]
 
 
 def known_links(state: dict[str, Any], area_id: str) -> list[dict[str, Any]]:
     """`area_links` without the links whose secret door is not found. The party takes only these."""
-    return [link for link in area_links(state, area_id) if not unfound_secret(link)]
+    return [link for link in area_links(state, area_id) if not secret_unfound(link.get("door"))]
 
 
 def search_doors(state: dict[str, Any]) -> list[Event]:
@@ -349,12 +349,12 @@ def player_maps(state: dict[str, Any]) -> None:
         a_map.pop("plugins", None)
         a_map["connections"] = [
             _with_gap(c, a_map) for c in a_map["connections"]
-            if (c["a"] in explored or c["b"] in explored) and not unfound_secret(c)
+            if (c["a"] in explored or c["b"] in explored) and not secret_unfound(c.get("door"))
         ]
         a_map["areas"] = {k: a for k, a in a_map["areas"].items() if a["fog"] != "hidden"}
         a_map["links"] = [
             _player_link(link, every) for link in a_map.get("links", [])
-            if link["area"] in a_map["areas"] and not unfound_secret(link)
+            if link["area"] in a_map["areas"] and not secret_unfound(link.get("door"))
         ]
         shown[map_id] = a_map
     if "maps" in state:

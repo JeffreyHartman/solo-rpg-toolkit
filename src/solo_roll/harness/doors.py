@@ -15,7 +15,7 @@ from .registry import CommandContext, DoorProcedure, Event, wake
 
 __all__ = [
     "CLOSE", "DOOR_STATES", "SECRET_STATES", "SPRING", "TRAP_STATES",
-    "DoorRules", "door_problems", "find", "player_door", "shown_state", "unfound_secret",
+    "DoorRules", "door_problems", "find", "player_door", "secret_unfound", "shown_state",
 ]
 
 DOOR_STATES = ("open", "closed", "locked")
@@ -36,9 +36,8 @@ def shown_state(door: dict[str, Any] | None) -> str | None:
     return door["state"]
 
 
-def unfound_secret(carrier: dict[str, Any]) -> bool:
-    """True when the door of `carrier` is a secret door that the party has not found: the player sees no way there."""
-    door = carrier.get("door")
+def secret_unfound(door: dict[str, Any] | None) -> bool:
+    """True for a secret door that the party has not found: the player does not see its connection."""
     return door is not None and door.get("secret") == "hidden"
 
 
