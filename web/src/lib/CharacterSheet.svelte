@@ -1,11 +1,23 @@
-<!-- The character sheet of one member as a window over the map: every member field, drawn from its spec, with an edit control for each field that is not derived, and each list field as its own section below. -->
+<!-- A sheet as a window over the map: every field, drawn from its spec, with an edit control for each field that is not derived, and each list field as its own section below. It is the character sheet of one member, or the party sheet when `who` is `party`. -->
 <script lang="ts">
   import FieldEditor from './FieldEditor.svelte'
   import ListEditor from './ListEditor.svelte'
-  import type { FieldSpec, Member } from './protocol'
+  import type { FieldSpec } from './protocol'
   import { closeSheet, openSheet } from './sheet.svelte'
 
-  let { member, fields }: { member: Member; fields: FieldSpec[] } = $props()
+  let {
+    member,
+    fields,
+    who = String(member.name),
+    title = String(member.name),
+  }: {
+    /** The values of the fields under their keys. */
+    member: Record<string, unknown>
+    fields: FieldSpec[]
+    /** The `who` of each `set_field` command: a member name, or `party`. */
+    who?: string
+    title?: string
+  } = $props()
 
   let single = $derived(fields.filter((f) => f.type !== 'list'))
   let lists = $derived(fields.filter((f) => f.type === 'list'))
@@ -17,20 +29,20 @@
 
 <svelte:window onkeydown={key} />
 
-<div class="sheet" role="dialog" aria-label={member.name}>
+<div class="sheet" role="dialog" aria-label={title}>
   <header>
-    <h2>{member.name}</h2>
-    <button title="Close" aria-label="Close the character sheet" onclick={closeSheet}>✕</button>
+    <h2>{title}</h2>
+    <button title="Close" aria-label="Close the {who === 'party' ? 'party' : 'character'} sheet" onclick={closeSheet}>✕</button>
   </header>
   <div class="fields">
     {#each single as spec (spec.key)}
       <div class="field" data-field={spec.key} data-edit={spec.edit}>
         <span class="label dim">{spec.label}</span>
-        <FieldEditor {spec} value={member[spec.key]} who={member.name} onrename={openSheet} />
+        <FieldEditor {spec} value={member[spec.key]} {who} onrename={openSheet} />
       </div>
     {/each}
     {#each lists as spec (spec.key)}
-      <ListEditor {spec} value={member[spec.key]} who={member.name} />
+      <ListEditor {spec} value={member[spec.key]} {who} />
     {/each}
   </div>
 </div>

@@ -54,6 +54,21 @@ export interface Member {
   [key: string]: unknown
 }
 
+/** One row of the party gear. */
+export interface GearRow {
+  name: string
+  quantity: number
+}
+
+/** `state.party`: the members, and the party gear and coins that the engine owns. */
+export interface Party {
+  members: Member[]
+  gear?: GearRow[]
+  /** Coin key to amount, with the coins that the ruleset names. */
+  coins?: Record<string, number>
+  [key: string]: unknown
+}
+
 export type FieldType = 'string' | 'text' | 'integer' | 'boolean' | 'choice' | 'group' | 'track' | 'list'
 export type EditKind = 'free' | 'correction' | 'derived'
 
@@ -228,7 +243,7 @@ export interface Combat {
 export interface EngineState {
   session: number
   version: number
-  party: { members: Member[] }
+  party: Party
   maps: Record<string, GameMap>
   active_map: string | null
   dungeon?: Dungeon

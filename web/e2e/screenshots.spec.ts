@@ -194,6 +194,21 @@ test('character sheet', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/sheet.png` })
 })
 
+test('party sheet', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      state.party.coins = { cp: 30, sp: 12, ep: 0, gp: 85, pp: 0 }
+      state.party.gear = [{ name: 'Agate', quantity: 3 }, { name: 'Silver chalice', quantity: 1 }, { name: 'Scroll', quantity: 1 }]
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByTestId('party-card').click()
+  await page.getByRole('dialog', { name: 'Party' }).waitFor()
+  await page.screenshot({ path: `${shots}/party-sheet.png` })
+})
+
 test('cards', async ({ page, launch }) => {
   const harness = await launch({
     ruleset: 'fake', dice: [6, 3, 1], editState: (state) => (state.party.members = [{ name: 'Wren', grit: { value: 3, max: 5 } }]),
