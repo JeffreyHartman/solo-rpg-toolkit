@@ -6,6 +6,7 @@ The harness saves the Referee conversation to the campaign folder as it happens,
 
 - **Conversation files.** Each conversation goes to `referee/conversations/` in the campaign folder, not to `~/.claude/projects/`. Files of closed sessions stay on disk for debugging and never load again.
 - **Open and closed.** A session is open when its raw log exists. No other flag exists. The campaign screen, between the library and the table, shows "Resume session N" for an open session. Otherwise it shows "Start a new session" and "Start without recap".
+- **Session 1.** Session 1 has no recap. The campaign screen shows only "Start the campaign", and campaign setup decides the first turn, so this ADR does not record it.
 - **Resume.** A resume reloads the chat history of the session and shows no recap.
 - **Start.** "Start a new session" runs each owed write-up, oldest first, then opens the table with a "Session N starts" card from the engine and a recap turn. The card shows the map, area, HP, and conditions. The recap uses the current model and effort. It reads the previous session note and the records that it links, or the raw log of a session that has no note. The ADR 0005 digest comes after it.
 - **The recap is not play.** It shows in the chat but does not go into the raw log. A session that holds only a recap stays closed, and End session has nothing to write up.

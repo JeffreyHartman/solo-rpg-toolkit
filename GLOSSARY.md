@@ -49,7 +49,7 @@ The span of play between two End session actions. It is usually one sitting, but
 _Avoid_: game night, run, sitting
 
 **Recap**:
-The Referee's short retelling of the story so far, at the start of a session or after a long gap in play.
+The Referee's short retelling of the story so far, at the start of a new session.
 _Avoid_: summary, previously-on
 
 **Campaign settings**:
@@ -137,15 +137,15 @@ A value that a map carries and that procedures read, for example the dungeon lev
 _Avoid_: map setting, map property, tag
 
 **Token**:
-The mark of a party member, a monster, or an NPC on a map. A token stands in one area. The player moves only the tokens of the party.
+The mark of the party, a group of monsters, or an NPC on a map. A token stands in one area. The player moves only the party token.
 _Avoid_: piece, mini, avatar
 
 **Area**:
-One place on a map that the player can be in, for example a room or a corridor.
+One place on a map, for example a room, a corridor, or a chasm. The party can stand only in an area that a connection or a link reaches.
 _Avoid_: room (when it means any area), node, tile
 
 **Fog**:
-What the player knows of each area of a map. An area is hidden (the player sees nothing), known (the player knows that it exists, for example from a rumor), or explored (the party saw it). The area that holds the party is visible.
+What the player knows of each area of a map. An area is hidden (the player sees nothing), known (the player knows that it exists, for example from a rumor), or explored (the party saw it, or the map starts it explored). The area that holds the party is visible.
 _Avoid_: vision (a later system that decides what each token sees), reveal state
 
 **Available action**:
