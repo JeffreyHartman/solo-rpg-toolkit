@@ -4,8 +4,8 @@ An edit command is `{"type": "edit", "who", "change", "value", "reason"}`. `who`
 member's name or a monster id in the current fight. `change` is one of `CHANGES`:
 
   add_item, remove_item   one of the item `value` in `items`, a list of `{name, quantity}`
-  light                   a party member lights the light source `value`; a ruleset plugin answers the
-                          `light_requested` event and keeps the light. Refused for a monster.
+  light                   a party member lights the light source `value`; the ruleset answers the
+                          `light_requested` event with its burn time. Refused for a monster.
   hp                      a change to `hp` such as "-3", "+2" or "-1d6"; the engine rolls any dice
   condition               add the condition `value` to `conditions`, a list of names
   clear_condition         remove the condition `value`
@@ -20,15 +20,15 @@ from typing import Any
 from ..dice import DiceError, parse_dice, roll_dice
 from . import party
 from .errors import IllegalActionError
+from .light import LIGHT_REQUESTED
 from .registry import CommandContext, Event
 
-__all__ = ["CHANGES", "EDIT_OUTCOMES", "LIGHT_REQUESTED", "edit", "edit_card", "remove_item"]
+__all__ = ["CHANGES", "EDIT_OUTCOMES", "edit", "edit_card", "remove_item"]
 
 CHANGES = ("add_item", "remove_item", "light", "hp", "condition", "clear_condition")
 EDIT_SOURCE = "Referee edit"
 EDIT_OUTCOMES = [{"id": "edit", "label": "Referee edit", "tone": "mixed"}]
 """The one outcome of an edit card, which the engine registers under the card procedure `edit`."""
-LIGHT_REQUESTED = "light_requested"
 HP_CHANGE = re.compile(r"^([+-])\s*(\S+)$")
 
 
@@ -50,7 +50,7 @@ def edit(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) ->
         if side != "member":
             raise IllegalActionError(f"only a party member can light a light source, not {label}")
         did = f"{label} lights a {value}"
-        return [edit_card(did, reason), {"type": LIGHT_REQUESTED, **base, "item": value, "text": f"{did}."}]
+        return [edit_card(did, reason), {"type": LIGHT_REQUESTED, **base, "source": value, "text": f"{did}."}]
     if change == "add_item":
         _add_item(who, value)
         did = f"{label} gains {value}"

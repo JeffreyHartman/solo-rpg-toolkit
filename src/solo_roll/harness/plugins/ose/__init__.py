@@ -2,7 +2,7 @@
 from pathlib import Path
 from typing import Any
 
-from ...edits import LIGHT_REQUESTED
+from ...light import LIGHT, LIGHT_REQUESTED
 from ...registry import Registry
 from . import checks, combat, dungeon_turn
 from .character import CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, MEMBER_FIELDS, create_character
@@ -39,6 +39,7 @@ class OsePlugin:
         registry.add_judgment_category("rules", "Rules the OSE book leaves open")
         registry.add_member_fields(self, MEMBER_FIELDS)
         registry.add_state_default("dungeon", dungeon_turn.initial_dungeon(self._wandering))
+        registry.add_state_default(LIGHT, dungeon_turn.initial_light)
         registry.add_state_default("kept_roll", lambda _state: None)
         registry.add_procedure(
             "create_character", create_character, label="Create a character", inputs=CREATE_CHARACTER_INPUTS,
@@ -53,6 +54,7 @@ class OsePlugin:
         registry.add_outcomes("wandering_check", dungeon_turn.OUTCOMES["wandering_check"])
         registry.add_procedure("rest", dungeon_turn.rest, label=dungeon_turn.PROCEDURE_LABELS["rest"])
         registry.add_action_provider(dungeon_turn.dungeon_actions)
+        registry.add_trigger("turn", dungeon_turn.darkness_trigger)
         registry.add_trigger("turn", dungeon_turn.wandering_trigger(self._data_dir))
         registry.add_trigger("moved", dungeon_turn.move_trigger)
         registry.add_trigger(LIGHT_REQUESTED, dungeon_turn.light_trigger)

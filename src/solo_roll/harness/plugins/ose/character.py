@@ -12,6 +12,7 @@ from ....character import (
     unmet_requirements,
 )
 from ...errors import IllegalActionError
+from ...light import LIGHT
 from ...registry import CommandContext, Event
 
 __all__ = ["CLASSES", "CREATE_CHARACTER_INPUTS", "CREATE_CHARACTER_OUTCOMES", "MEMBER_FIELDS", "create_character"]
@@ -111,8 +112,8 @@ def create_character(state: dict[str, Any], command: dict[str, Any], ctx: Comman
             "hp": {"value": rolled["hit_points"], "max": rolled["hit_points"]},
         }
     )
-    for light in state.get("dungeon", {}).get("light", []):
-        light["bearer"] = light["bearer"] or name
+    for source in state.get(LIGHT, []):
+        source["bearer"] = source["bearer"] or name
     scores = ", ".join(f"{a} {v}" for a, v in abilities.items())
     return [
         {

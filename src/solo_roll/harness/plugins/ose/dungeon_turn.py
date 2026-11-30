@@ -1,7 +1,7 @@
-"""OSE dungeon turn for the harness: Search, Listen, Rest, the torch, and the wandering check.
+"""OSE dungeon turn for the harness: Search, Listen, Rest, the burn time of a light source, and the wandering check.
 
-The clock and the light come from `solo_roll.dungeon`. The wandering check is a
-trigger on the `turn` event, so any procedure that takes time gets it.
+The clock comes from `solo_roll.dungeon`. The engine burns its light list on the `turn` event,
+and the darkness and wandering checks are triggers on that event, so any procedure that takes time gets them.
 """
 from pathlib import Path
 from typing import Any
@@ -9,6 +9,7 @@ from typing import Any
 from ....dungeon import DungeonError, advance_clock, check_wandering
 from ....tables import TableError, load_table, roll_table
 from ... import party
+from ...light import LIGHT, LIGHT_LIT, new_source
 from ...errors import IllegalActionError, PluginError
 from ...registry import Action, CommandContext, Event, wake
 
@@ -16,8 +17,10 @@ __all__ = [
     "DEFAULT_WANDERING",
     "OUTCOMES",
     "ROLLS",
+    "darkness_trigger",
     "dungeon_actions",
     "initial_dungeon",
+    "initial_light",
     "light_trigger",
     "listen",
     "move_trigger",
@@ -47,17 +50,15 @@ FOUND_REASONS = {"search": "the search finds something", "listen": "the party he
 
 def initial_dungeon(wandering: dict[str, Any] | None) -> Any:
     def build(state: dict[str, Any]) -> dict[str, Any]:
-        bearer = state["party"]["members"][0]["name"] if state["party"]["members"] else None
-        return {
-            "turn": 0,
-            "level": 1,
-            "room": None,
-            "light": [{"kind": "torch", "bearer": bearer, "turns_left": TORCH_TURNS}],
-            "turns_since_rest": 0,
-            "wandering": wandering,
-        }
+        return {"turn": 0, "level": 1, "room": None, "turns_since_rest": 0, "wandering": wandering}
 
     return build
+
+
+def initial_light(state: dict[str, Any]) -> list[dict[str, Any]]:
+    """One lit torch, held by the first party member, or by the first character created when the party is empty."""
+    bearer = state["party"]["members"][0]["name"] if state["party"]["members"] else None
+    return [new_source([], "torch", bearer, TORCH_TURNS)]
 
 
 def dungeon_actions(state: dict[str, Any]) -> list[Action]:
@@ -134,14 +135,19 @@ def wandering_trigger(data_dir: Path):
 
 
 def light_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
-    """Answer a `light_requested` edit: the member's torch or lantern burns in the party's light."""
-    kind = event["item"]
+    """Answer `light_requested` with the burn time of a torch or a lantern, which the engine adds to its light."""
+    kind = event["source"]
     if kind not in LIGHT_TURNS:
         raise IllegalActionError(f"OSE has no burn time for '{kind}' (known: {', '.join(LIGHT_TURNS)})")
-    member = party.member(state, event["who"])
-    source = {"kind": kind, "bearer": member["name"], "turns_left": LIGHT_TURNS[kind]}
-    state["dungeon"]["light"].append(source)
-    return [{"type": "light_lit", **source, "text": f"{member['name']}'s {kind} burns for {source['turns_left']} turns."}]
+    name = party.member(state, event["who"])["name"]
+    turns = LIGHT_TURNS[kind]
+    return [{"type": LIGHT_LIT, "source": kind, "bearer": name, "turns": turns,
+             "text": f"{name}'s {kind} burns for {turns} turns."}]
+
+
+def darkness_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
+    """After the engine burns the light on a turn, say so when no source burns."""
+    return [] if state.get(LIGHT) else [{"type": "darkness", "text": "The party is in darkness."}]
 
 
 def _roll_then_turn(
@@ -180,13 +186,4 @@ def _take_turn(state: dict[str, Any], rest: bool) -> list[Event]:
         text += " The party rests."
     elif payload["rest_due"]:
         text += " The party must rest."
-    events: list[Event] = [
-        {"type": "turn", "turn": payload["turn"], "rested": rest, "rest_due": payload["rest_due"], "text": text}
-    ]
-    for source in payload["light_expired"]:
-        events.append(
-            {"type": "light_out", **source, "text": f"{source['bearer']}'s {source['kind']} burns out."}
-        )
-    if payload["in_darkness"]:
-        events.append({"type": "darkness", "text": "The party is in darkness."})
-    return events
+    return [{"type": "turn", "turn": payload["turn"], "rested": rest, "rest_due": payload["rest_due"], "text": text}]
