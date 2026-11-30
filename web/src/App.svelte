@@ -10,6 +10,7 @@
   import ProposalCard from './lib/ProposalCard.svelte'
   import SettingsMenu from './lib/SettingsMenu.svelte'
   import TopBar from './lib/TopBar.svelte'
+  import { partyArea } from './lib/maps'
   import { SIDES, TAB_COLUMN, closePanel, conceal, drag, layout, loadLayout, reveal, type Side } from './lib/layout.svelte'
   import { PANELS, isAvailable, panelById } from './lib/panels'
   import { act, game, listCampaigns } from './lib/socket.svelte'
@@ -25,7 +26,7 @@
       ? game.state.dungeon.light.map((l) => `${l.kind} ${l.turns_left}`).join(', ') || 'darkness'
       : '',
   )
-  let here = $derived(game.state ? game.state.map.areas[game.state.party.area] : null)
+  let here = $derived(game.state ? partyArea(game.state) : null)
   let floating = $derived(layout.floating.filter((f) => isAvailable(f.id)))
 
   /** How far a dock reaches into the screen, so the bars over the map stay clear of it. */

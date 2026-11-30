@@ -1,12 +1,12 @@
 """What the browser may see: the engine state and events without the secrets the Referee keeps.
 
 An encounter outcome with `hidden: True` (an unfound trap or a secret) and an event with `hidden: True`
-stay in engine state and in what the Referee reads. Areas with `known: False` are not shown.
+stay in engine state and in what the Referee reads. `mapstate.player_maps` decides what of the maps is shown.
 """
 import copy
 from typing import Any
 
-from .mapstate import has_map, hide_unknown_areas
+from .mapstate import player_maps
 from .registry import Event
 
 __all__ = ["player_events", "player_state", "visible_outcomes"]
@@ -22,8 +22,7 @@ def player_state(state: dict[str, Any]) -> dict[str, Any]:
     current = shown.get("encounter", {}).get("current")
     if current:
         current["outcomes"] = visible_outcomes(current["outcomes"])
-    if has_map(shown):
-        hide_unknown_areas(shown)
+    player_maps(shown)
     return shown
 
 

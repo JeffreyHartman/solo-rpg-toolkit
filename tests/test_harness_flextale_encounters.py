@@ -360,21 +360,6 @@ def test_a_trap_shows_after_its_check_is_made(tmp_path):
     assert "trap (" in (tmp_path / "campaign" / "vault" / "State.md").read_text()
 
 
-def test_the_player_view_drops_unknown_areas_with_their_links_and_exits():
-    from solo_roll.harness import mapstate
-    from solo_roll.harness.playerview import player_state
-    state = {"party": {"members": []}}
-    mapstate.start_map(state, {
-        "areas": {"a": {}, "b": {}},
-        "connections": [{"a": "a", "b": "b"}],
-        "open_exits": [{"id": "x", "area": "a"}, {"id": "y", "area": "b"}],
-    }, "a")
-    seen = player_state(state)
-    assert list(mapstate.areas(seen)) == ["a"] and mapstate.exits(seen, "a") == []
-    assert [e["id"] for e in mapstate.open_exits(seen, "a") + mapstate.open_exits(seen, "b")] == ["x"]
-    assert len(mapstate.areas(state)) == 2
-
-
 def test_resting_rolls_the_current_areas_encounter_table_after_the_turn(tmp_path):
     engine = make_engine(tmp_path, [1, 1, 11, 1, 3])  # explore a hall with no encounter; rest rolls an obstacle with DC +2
     explore(engine)

@@ -12,10 +12,11 @@ BUILTIN_PLUGINS = builtin_plugins(Path("/nonexistent/flextale-data"), OSE_DATA_D
 """The shipped plugins, with a FlexTale data folder that does not exist. Tests that roll FlexTale tables replace it."""
 
 HAND_MADE_MAP = {
+    "name": "Hand-made keep",
     "areas": {
-        "gate": {"name": "Gatehouse", "x": 0, "y": 4, "w": 4, "h": 3},
-        "hall": {"name": "Long Hall", "x": 6, "y": 4, "w": 6, "h": 3},
-        "crypt": {"name": "Crypt", "x": 6, "y": 0, "w": 4, "h": 3},
+        "gate": {"name": "Gatehouse", "shape": [{"rect": [0, 40, 40, 30]}]},
+        "hall": {"name": "Long Hall", "shape": [{"rect": [60, 40, 60, 30]}]},
+        "crypt": {"name": "Crypt", "shape": [{"rect": [60, 0, 40, 30]}]},
     },
     "connections": [
         {"id": "gate-hall", "a": "gate", "b": "hall", "label": "east arch"},
