@@ -12,7 +12,7 @@ test('the party takes the demo staircase down and the screen names the new map',
       state.party.members = [BRANNOC]
       const keep = state.maps['level-1']
       keep.areas.crypt.fog = 'explored'
-      keep.tokens.find((t: { kind: string }) => t.kind === 'party').area = 'crypt'
+      Object.assign(keep.tokens.find((t: { kind: string }) => t.kind === 'party'), { area: 'crypt', x: null, y: null })
     },
   })
   await page.goto(harness.url)

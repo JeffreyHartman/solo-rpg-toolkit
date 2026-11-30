@@ -57,7 +57,7 @@ test('link', async ({ page, launch }) => {
       withBrannoc(state)
       const keep = state.maps['level-1']
       for (const id of ['hall', 'crypt']) keep.areas[id].fog = 'explored'
-      keep.tokens.find((t: { kind: string }) => t.kind === 'party').area = 'crypt'
+      Object.assign(keep.tokens.find((t: { kind: string }) => t.kind === 'party'), { area: 'crypt', x: null, y: null })
     },
   })
   await page.goto(harness.url)

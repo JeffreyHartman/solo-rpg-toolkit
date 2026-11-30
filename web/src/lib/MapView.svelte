@@ -361,6 +361,7 @@
   .maplink rect { fill: var(--map-ink-bg); stroke: var(--map-known-stroke); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); }
   .maplink path { fill: none; stroke: var(--map-ink); stroke-width: calc(1.5px * var(--u)); }
   .maplink text { fill: var(--map-label); font-style: italic; font-size: calc(11px * var(--u)); }
+  .maplink { pointer-events: bounding-box; }
   .maplink.reach { cursor: pointer; }
   .maplink.reach rect { stroke: var(--accent); filter: drop-shadow(0 0 4px var(--map-glow)); }
   .party { fill: var(--map-token); stroke: var(--map-token-ink); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); pointer-events: none; }
