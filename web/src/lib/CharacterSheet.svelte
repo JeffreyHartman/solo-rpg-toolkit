@@ -1,8 +1,8 @@
-<!-- The character sheet of one member as a window over the map: every member field, drawn from its spec. Read-only for now. -->
+<!-- The character sheet of one member as a window over the map: every member field, drawn from its spec, with an edit control for each field that is not derived. -->
 <script lang="ts">
-  import FieldValue from './FieldValue.svelte'
+  import FieldEditor from './FieldEditor.svelte'
   import type { FieldSpec, Member } from './protocol'
-  import { closeSheet } from './sheet.svelte'
+  import { closeSheet, openSheet } from './sheet.svelte'
 
   let { member, fields }: { member: Member; fields: FieldSpec[] } = $props()
 
@@ -20,9 +20,9 @@
   </header>
   <div class="fields">
     {#each fields as spec (spec.key)}
-      <div class="field" data-field={spec.key}>
+      <div class="field" data-field={spec.key} data-edit={spec.edit}>
         <span class="label dim">{spec.label}</span>
-        <FieldValue {spec} value={member[spec.key]} />
+        <FieldEditor {spec} value={member[spec.key]} who={member.name} onrename={openSheet} />
       </div>
     {/each}
   </div>
@@ -41,5 +41,5 @@
   h2 { margin: 0; flex: 1; min-width: 0; font: 600 20px var(--font-story); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   header button { border: none; background: transparent; padding: 0 8px; }
   .fields { overflow-y: auto; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 8px; }
-  .field { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 12px; align-items: baseline; overflow-wrap: anywhere; }
+  .field { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 12px; align-items: center; overflow-wrap: anywhere; }
 </style>
