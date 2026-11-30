@@ -12,12 +12,14 @@ import type {
   EngineState,
   FieldSpecs,
   HistoryEntry,
+  OpenTableMessage,
   PluginsByKind,
   JudgmentOwner,
   ProposalAnswer,
   RefereeEvent,
   RefereeSettings,
   ServerMessage,
+  SessionCard,
   Target,
 } from './protocol'
 
@@ -34,6 +36,7 @@ export interface MechanicsCard {
 export type ChatEntry =
   | { kind: 'player' | 'narration' | 'status' | 'event' | 'error' | 'ooc'; text: string }
   | { kind: 'mechanics'; text: string; card: MechanicsCard }
+  | { kind: 'session'; text: string; card: SessionCard }
   | { kind: 'tool'; id: string; label: string; outcome: 'running' | 'ok' | 'failed' | 'denied'; error?: string }
 
 export type SessionControl = 'compact' | 'new_session' | 'end_session'
@@ -150,6 +153,9 @@ function pushEvents(events: EngineEvent[]): void {
         text: event.text ?? event.type,
         card: { dice, rolls, total, result, source, target, reason },
       })
+    } else if (event.type === 'session_started') {
+      const { session, map, area, members } = event as unknown as SessionCard
+      game.chat.push({ kind: 'session', text: event.text ?? event.type, card: { session, map, area, members } })
     } else if (event.type === 'ooc_note') {
       game.chat.push({ kind: 'ooc', text: event.text ?? '' })
     } else {
@@ -197,7 +203,7 @@ export function act(command: Command): void {
   send({ type: 'act', command })
 }
 
-export function openTable(message: 'resume_session' | 'start_session'): void {
+export function openTable(message: OpenTableMessage): void {
   send({ type: message })
 }
 

@@ -19,7 +19,7 @@
   let blocks = $derived.by(() => {
     const out: Block[] = []
     for (const entry of game.chat) {
-      if (cardsOnly && entry.kind !== 'mechanics' && entry.kind !== 'event' && entry.kind !== 'error') continue
+      if (cardsOnly && entry.kind !== 'mechanics' && entry.kind !== 'session' && entry.kind !== 'event' && entry.kind !== 'error') continue
       const tail = out.at(-1)
       if (entry.kind === 'tool' && tail && 'tools' in tail) tail.tools.push(entry)
       else if (entry.kind === 'tool') out.push({ tools: [entry] })
@@ -126,6 +126,19 @@
             {#if card.target}<div class="dim">Target: {card.target.source}</div>{/if}
             <div class="dim">{card.source}</div>
           </div></div>
+        {:else if block.entry.kind === 'session'}
+          {@const card = block.entry.card}
+          <div class="row"><div class="card session" aria-label="Session {card.session} starts">
+            <b>Session {card.session} starts</b>
+            {#if card.map}<div>{card.map} · {card.area}</div>{/if}
+            {#each card.members as member (member.name)}
+              <div class="member">
+                <span>{member.name}</span>
+                {#if member.hp}<span class="dim">HP {member.hp.value}/{member.hp.max}</span>{/if}
+                {#if member.conditions.length}<span class="bad">{member.conditions.join(', ')}</span>{/if}
+              </div>
+            {/each}
+          </div></div>
         {:else if block.entry.kind === 'ooc'}
           <details class="row ooc">
             <summary>Out-of-character note</summary>
@@ -176,6 +189,9 @@
   .tool::before { content: '⚙ '; }
   .tool.denied, .tool.failed, .error { color: var(--bad); }
   .card { border: 1px solid var(--edge); border-radius: var(--radius-s); padding: 4px 6px; font-size: 13px; }
+  .session { border-color: var(--accent); }
+  .session .member { display: flex; gap: 8px; }
+  .session .bad { color: var(--bad); }
   .tag { margin-left: 6px; font-variant: small-caps; }
   .jump { position: absolute; right: 12px; bottom: 56px; border-color: var(--accent); }
   form { display: flex; gap: 6px; align-items: flex-end; }

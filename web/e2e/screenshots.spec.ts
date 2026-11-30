@@ -23,6 +23,34 @@ test('campaign screen', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/campaign.png` })
 })
 
+// The demo harness runs no Referee, so the page gets the recap from the test.
+test('session start', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      state.session = 2
+      state.party.members[0].hp = { value: 4, max: 6 }
+      state.party.members[0].conditions = ['poisoned']
+    },
+  })
+  let socket: any
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    socket = ws
+    ws.connectToServer()
+  })
+  await page.goto(harness.url)
+  await page.getByRole('button', { name: 'Start without recap' }).waitFor()
+  await page.screenshot({ path: `${shots}/campaign-start.png` })
+  await page.getByRole('button', { name: 'Start a new session' }).click()
+  await page.getByLabel('Session 2 starts').waitFor()
+  const recap = 'Last time, Brannoc slipped past the gate guards and drank from a fouled well. He stands in the gatehouse now, '
+    + 'sick and short of breath. The lost bell still waits somewhere below.'
+  socket.send(JSON.stringify({ type: 'referee', event: { type: 'text', text: recap } }))
+  socket.send(JSON.stringify({ type: 'referee', event: { type: 'done' } }))
+  await page.getByText('Last time, Brannoc').waitFor()
+  await page.screenshot({ path: `${shots}/session.png` })
+})
+
 test('map', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
   await page.goto(harness.url)
