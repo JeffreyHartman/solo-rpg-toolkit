@@ -24,6 +24,8 @@ where `shape` is a list of `{"rect": [x, y, w, h]}` and `{"poly": [[x, y], ...]}
 import copy
 from typing import Any
 
+from .mapgeometry import gap, toward
+
 __all__ = [
     "DEFAULT_GRID", "PARTY_TOKEN",
     "active_map", "active_map_id", "add_area", "add_map", "area", "area_bounds", "areas", "connect", "exits",
@@ -177,7 +179,9 @@ def player_maps(state: dict[str, Any]) -> None:
     """Remove from `state` what the player may not see of the maps (ADR 0006).
 
     It drops hidden maps, hidden areas and plugin-only data. It keeps a connection when one of its
-    areas is explored, even when its other area is hidden. It changes `state` in place, so pass a copy.
+    areas is explored, even when its other area is hidden. Each kept connection between two areas with
+    shapes gets a `gap` (see `mapgeometry.gap`); its end at a hidden area stops one grid space from the
+    shown end, so the browser learns nothing of the hidden shape. It changes `state` in place, so pass a copy.
     """
     shown = {}
     for map_id, a_map in state.get("maps", {}).items():
@@ -185,8 +189,24 @@ def player_maps(state: dict[str, Any]) -> None:
             continue
         explored = {k for k, a in a_map["areas"].items() if a["fog"] == "explored"}
         a_map.pop("plugins", None)
+        a_map["connections"] = [
+            _with_gap(c, a_map) for c in a_map["connections"] if c["a"] in explored or c["b"] in explored
+        ]
         a_map["areas"] = {k: a for k, a in a_map["areas"].items() if a["fog"] != "hidden"}
-        a_map["connections"] = [c for c in a_map["connections"] if c["a"] in explored or c["b"] in explored]
         shown[map_id] = a_map
     if "maps" in state:
         state["maps"] = shown
+
+
+def _with_gap(connection: dict[str, Any], a_map: dict[str, Any]) -> dict[str, Any]:
+    """`connection` with its `gap`, measured on the full map before its hidden areas are dropped."""
+    shape_a = a_map["areas"].get(connection["a"], {}).get("shape")
+    shape_b = a_map["areas"].get(connection["b"], {}).get("shape")
+    if not shape_a or not shape_b:
+        return connection
+    found = gap(shape_a, shape_b, a_map["grid"]["size"])
+    if a_map["areas"][connection["a"]]["fog"] == "hidden":
+        found["a"] = toward(found["b"], found["a"], a_map["grid"]["size"])
+    if a_map["areas"][connection["b"]]["fog"] == "hidden":
+        found["b"] = toward(found["a"], found["b"], a_map["grid"]["size"])
+    return {**connection, "gap": found}
