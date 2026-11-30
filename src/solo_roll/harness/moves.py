@@ -4,7 +4,9 @@ from typing import Any
 
 from .doors import DoorRules, shown_state
 from .errors import CombatMoveError, MoveBlockedError, NoConnectionError
-from .mapstate import active_map_id, area, exits, explore_area, fog, has_map, move_party, party_area, tokens_in
+from .mapstate import (
+    active_map_id, area, explore_area, fog, has_map, known_exits, move_party, party_area, tokens_in,
+)
 from .registry import Action, Event, MoveBlock, wake
 
 __all__ = ["move_actions", "moved_event", "step"]
@@ -29,7 +31,7 @@ def step(
     if not has_map(state):
         raise NoConnectionError("the party is on no map")
     here = party_area(state)
-    connection = next((c for c, far in exits(state, here) if far == to), None)
+    connection = next((c for c, far in known_exits(state, here) if far == to), None)
     if connection is None:
         raise NoConnectionError(f"no connection from '{here}' to '{to}'")
     moved = moved_event(state, here, to, connection["id"])
@@ -75,7 +77,7 @@ def move_actions(state: dict[str, Any], doors: DoorRules = NO_DOOR_RULES) -> lis
     if not has_map(state):
         return []
     actions = []
-    for connection, far in exits(state, party_area(state)):
+    for connection, far in known_exits(state, party_area(state)):
         shown = shown_state(connection.get("door"))
         on_door = {"door": connection["id"]} if shown else {}
         if shown != "locked":

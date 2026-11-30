@@ -18,7 +18,7 @@ from .errors import (
 from .digest import digest
 from .history import read_history, record_history
 from .mapmake import PLACE_OUTCOMES, make_map, place_party
-from .mapstate import active_map, active_map_id, area, exits, has_map, party_area
+from .mapstate import active_map, active_map_id, area, has_map, known_exits, party_area
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .doors import DoorRules
 from .moves import move_actions, step
@@ -163,7 +163,7 @@ class Engine:
         if not has_map(working):
             raise NoConnectionError("the party is on no map")
         here = party_area(working)
-        connection = next((c for c, _ in exits(working, here) if c["id"] == command.get("connection")), None)
+        connection = next((c for c, _ in known_exits(working, here) if c["id"] == command.get("connection")), None)
         if connection is None:
             raise NoConnectionError(f"no connection '{command.get('connection')}' out of '{here}'")
         return self._doors.act(working, connection, command.get("action"), active_map_id(working))

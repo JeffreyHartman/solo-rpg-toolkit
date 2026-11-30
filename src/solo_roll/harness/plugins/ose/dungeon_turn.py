@@ -10,6 +10,7 @@ from ....dungeon import DungeonError, advance_clock, check_wandering
 from ....tables import TableError, load_table, roll_table
 from ... import party
 from ...errors import IllegalActionError, PluginError
+from ...mapstate import search_doors
 from ...registry import Action, CommandContext, Event, wake
 
 __all__ = [
@@ -165,7 +166,9 @@ def _roll_then_turn(
         "source": source,
         "text": f"{PROCEDURE_LABELS[name]}: rolled {rolled['roll']} on {rolled['dice']}. {rolled['result']}",
     }
-    found = [wake(FOUND_REASONS[name])] if rolled["roll"] == 1 else []
+    found = [wake(FOUND_REASONS[name])] if hit else []
+    if hit and name == "search":
+        found = [*search_doors(state), *found]
     return [card, *found, *_take_turn(state, rest=False)]
 
 

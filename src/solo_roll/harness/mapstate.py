@@ -29,14 +29,15 @@ where `shape` is a list of `{"rect": [x, y, w, h]}` and `{"poly": [[x, y], ...]}
 import copy
 from typing import Any
 
-from .doors import player_door
+from .doors import find, player_door, unfound_secret
+from .registry import Event
 from .mapgeometry import gap, in_shape, touches, toward
 
 __all__ = [
     "DEFAULT_GRID", "PARTY_TOKEN", "TOKEN_KINDS",
     "active_map", "active_map_id", "add_area", "add_map", "add_token", "area", "area_bounds", "areas", "connect",
-    "exits", "explore_area", "find_token", "fog", "has_map", "maps", "move_party", "move_token", "party_area",
-    "party_token", "place_party", "player_maps", "plugin_data", "remove_token", "tokens_in", "visible_area",
+    "exits", "explore_area", "find_token", "fog", "has_map", "known_exits", "maps", "move_party", "move_token", "party_area",
+    "party_token", "place_party", "player_maps", "plugin_data", "remove_token", "search_doors", "tokens_in", "visible_area",
 ]
 
 DEFAULT_GRID = {"type": "square", "size": 10, "distance": 10, "units": "ft", "snap": True}
@@ -250,6 +251,21 @@ def exits(state: dict[str, Any], area_id: str) -> list[tuple[dict[str, Any], str
     return found
 
 
+def known_exits(state: dict[str, Any], area_id: str) -> list[tuple[dict[str, Any], str]]:
+    """`exits` without the connections whose secret door is not found. The party steps only through these."""
+    return [(c, far) for c, far in exits(state, area_id) if not unfound_secret(c)]
+
+
+def search_doors(state: dict[str, Any]) -> list[Event]:
+    """Find each hidden secret door and hidden trap on the connections out of the party area, for a ruleset search.
+
+    It returns one event for each find, and none with no active map.
+    """
+    if not has_map(state):
+        return []
+    return [e for c, _ in exits(state, party_area(state)) for e in find(c, active_map_id(state))]
+
+
 def add_area(state: dict[str, Any], area_id: str, new_area: dict[str, Any]) -> None:
     """Add `new_area` to the active map. With no `fog` it is hidden."""
     areas(state)[area_id] = {**new_area, "fog": new_area.get("fog", "hidden")}
@@ -268,9 +284,10 @@ def plugin_data(state: dict[str, Any], plugin: str) -> dict[str, Any]:
 def player_maps(state: dict[str, Any]) -> None:
     """Remove from `state` what the player may not see of the maps (ADR 0006).
 
-    It drops hidden maps, hidden areas, plugin-only data, and each monster and NPC token outside the
-    visible area. It keeps a connection when one of its areas is explored, even when its other area
-    is hidden, and shows its door as `doors.player_door`. Each kept connection between two areas with
+    It drops hidden maps, hidden areas, plugin-only data, each monster and NPC token outside the
+    visible area, and each connection whose secret door is not found. It keeps any other connection
+    when one of its areas is explored, even when its other area is hidden, and shows its door as
+    `doors.player_door`. Each kept connection between two areas with
     shapes gets a `gap` (see `mapgeometry.gap`); its end at a hidden area stops one grid space from the
     shown end, so the browser learns nothing of the hidden shape. It changes `state` in place, so pass a copy.
     """
@@ -283,7 +300,8 @@ def player_maps(state: dict[str, Any]) -> None:
         explored = {k for k, a in a_map["areas"].items() if a["fog"] == "explored"}
         a_map.pop("plugins", None)
         a_map["connections"] = [
-            _with_gap(c, a_map) for c in a_map["connections"] if c["a"] in explored or c["b"] in explored
+            _with_gap(c, a_map) for c in a_map["connections"]
+            if (c["a"] in explored or c["b"] in explored) and not unfound_secret(c)
         ]
         a_map["areas"] = {k: a for k, a in a_map["areas"].items() if a["fog"] != "hidden"}
         shown[map_id] = a_map

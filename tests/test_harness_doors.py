@@ -289,3 +289,137 @@ def test_an_ose_door_that_the_party_finds_locked_takes_no_roll(tmp_path):
     events = engine.act({"type": "move", "to": "hall"})
 
     assert [e["type"] for e in events] == ["door_locked"]
+
+
+def test_a_step_through_a_hidden_secret_door_is_refused_as_if_there_were_no_connection(tmp_path):
+    from solo_roll.harness.errors import NoConnectionError
+
+    engine = door_engine(tmp_path, {"state": "open", "secret": "hidden"})
+    before = engine.state()
+
+    with pytest.raises(NoConnectionError, match="^no connection from 'gate' to 'hall'$"):
+        engine.act({"type": "move", "to": "hall"})
+
+    assert engine.state() == before
+
+
+def test_a_hidden_secret_door_offers_no_move_and_no_door_action(tmp_path):
+    from solo_roll.harness.errors import NoConnectionError
+
+    engine = door_engine(tmp_path, {"state": "open", "secret": "hidden"})
+
+    assert [a["id"] for a in engine.available_actions() if a["id"].startswith(("move:", "door:"))] == []
+    with pytest.raises(NoConnectionError):
+        engine.act({"type": "door", "connection": "gate-hall", "action": "close"})
+
+
+def test_a_found_secret_door_works_as_a_normal_door(tmp_path):
+    engine = door_engine(tmp_path, {"state": "closed", "secret": "found"})
+
+    events = engine.act({"type": "move", "to": "hall"})
+
+    assert [e["type"] for e in events] == ["door_opened", "area_revealed", "wake", "moved"]
+
+
+NEEDLE = "A needle in the latch."
+
+
+@pytest.mark.parametrize(("resets", "after"), [(False, "spent"), (True, "found")])
+def test_a_step_through_a_door_with_a_hidden_trap_springs_it_with_a_wake_and_the_party_moves(tmp_path, resets, after):
+    trap = {"state": "hidden", "text": NEEDLE, **({"resets": True} if resets else {})}
+    engine = door_engine(tmp_path, {"state": "closed", "trap": trap})
+
+    events = engine.act({"type": "move", "to": "hall"})
+
+    assert [e["type"] for e in events] == ["door_opened", "trap_sprung", "wake", "area_revealed", "wake", "moved"]
+    assert events[1] == {
+        "type": "trap_sprung", "map": "level-1", "connection": "gate-hall",
+        "text": f"A trap springs on the east arch: {NEEDLE}",
+    }
+    assert "trap" in events[2]["reason"]
+    assert gate_door(engine)["trap"]["state"] == after
+    assert party_area(engine.state()) == "hall"
+
+
+@pytest.mark.parametrize("trap_state", ["found", "spent"])
+def test_a_step_through_a_door_with_a_found_or_spent_trap_does_not_spring_it(tmp_path, trap_state):
+    engine = door_engine(tmp_path, {"state": "open", "trap": {"state": trap_state, "text": NEEDLE}})
+
+    events = engine.act({"type": "move", "to": "hall"})
+
+    assert [e["type"] for e in events] == ["area_revealed", "wake", "moved"]
+    assert gate_door(engine)["trap"]["state"] == trap_state
+
+
+def test_a_door_that_holds_does_not_spring_its_trap(tmp_path):
+    engine = door_engine(tmp_path, {"state": "closed", "trap": {"state": "hidden", "text": NEEDLE}}, StuckDoorRuleset, [6])
+
+    events = engine.act({"type": "move", "to": "hall"})
+
+    assert [e["type"] for e in events] == ["mechanics", "door_held"]
+    assert gate_door(engine)["trap"]["state"] == "hidden"
+
+
+@pytest.mark.parametrize(("resets", "after"), [(False, "spent"), (True, "found")])
+def test_the_party_can_set_off_a_found_trap_on_purpose_with_a_wake(tmp_path, resets, after):
+    trap = {"state": "found", "text": NEEDLE, "resets": resets}
+    engine = door_engine(tmp_path, {"state": "closed", "trap": trap})
+    assert door_actions(engine)["door:gate-hall:spring"]["label"] == "Set off the trap on the east arch"
+
+    events = engine.act({"type": "door", "connection": "gate-hall", "action": "spring"})
+
+    assert [e["type"] for e in events] == ["trap_sprung", "wake"]
+    assert gate_door(engine)["trap"]["state"] == after
+    assert gate_door(engine)["state"] == "closed"
+    assert party_area(engine.state()) == "gate"
+
+
+@pytest.mark.parametrize("trap_state", ["hidden", "spent"])
+def test_a_hidden_or_spent_trap_cannot_be_set_off_on_purpose(tmp_path, trap_state):
+    from solo_roll.harness.errors import IllegalActionError
+
+    engine = door_engine(tmp_path, {"state": "closed", "trap": {"state": trap_state, "text": NEEDLE}})
+    assert "door:gate-hall:spring" not in door_actions(engine)
+
+    with pytest.raises(IllegalActionError, match="no trap"):
+        engine.act({"type": "door", "connection": "gate-hall", "action": "spring"})
+
+
+def test_a_successful_ose_search_finds_the_secret_door_and_the_trap_of_the_party_area_each_with_a_card(tmp_path):
+    door = {"state": "closed", "secret": "hidden", "trap": {"state": "hidden", "text": NEEDLE}}
+    engine = ose_door_engine(tmp_path, door, [1])
+
+    events = engine.act({"type": "procedure", "name": "search"})
+
+    finds = [e for e in events if e["type"] in ("secret_door_found", "trap_found")]
+    assert finds == [
+        {"type": "secret_door_found", "map": "level-1", "connection": "gate-hall",
+         "text": "The search finds a secret door: the east arch."},
+        {"type": "trap_found", "map": "level-1", "connection": "gate-hall",
+         "text": f"The search finds a trap on the east arch: {NEEDLE}"},
+    ]
+    assert gate_door(engine) == {"state": "closed", "secret": "found", "trap": {"state": "found", "text": NEEDLE}}
+    assert "move:hall" in {a["id"] for a in engine.available_actions()}
+
+
+def test_a_failed_ose_search_finds_nothing(tmp_path):
+    door = {"state": "closed", "secret": "hidden", "trap": {"state": "hidden", "text": NEEDLE}}
+    engine = ose_door_engine(tmp_path, door, [4])
+
+    events = engine.act({"type": "procedure", "name": "search"})
+
+    assert not [e for e in events if e["type"] in ("secret_door_found", "trap_found")]
+    assert gate_door(engine)["secret"] == "hidden"
+
+
+def test_a_search_finds_nothing_on_a_door_out_of_another_area(tmp_path):
+    engine = ose_door_engine(tmp_path, {"state": "closed"}, [1])
+    paths = CampaignPaths(tmp_path / "campaign")
+    state = load_json(paths.state)
+    state["maps"]["level-1"]["connections"][1]["door"] = {"state": "closed", "secret": "hidden"}
+    write_json(paths.state, state)
+    from harness_fixtures import open_engine
+
+    events = open_engine(tmp_path / "campaign", ScriptedDice([1])).act({"type": "procedure", "name": "search"})
+
+    assert not [e for e in events if e["type"] == "secret_door_found"]

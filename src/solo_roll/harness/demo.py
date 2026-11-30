@@ -1,7 +1,7 @@
 """A small hand-made map for trying the harness before any generator exists.
 
 It shows each part of the styled render: rectangles and a polygon, terrain tags, a ground,
-features, one of them of a kind that the render does not know, an open gap, and one door of each state.
+features, one of them of a kind that the render does not know, an open gap, a door of each state, a secret door, and a trapped door.
 """
 
 __all__ = ["DEMO_MAP", "DEMO_START", "DEMO_PARTY"]
@@ -27,6 +27,7 @@ DEMO_MAP = {
             "shape": [{"poly": [[80, 0], [120, 4], [128, 22], [114, 40], [84, 38], [72, 18]]}],
             "features": [{"label": "altar", "at": [100, 14], "kind": "altar"}],
         },
+        "vault": _room("Hidden Vault", 0, 100, 40, 30),
         "cells": _room("Cells", 80, 110, 50, 30, terrain="water", features=[
             {"label": "chains", "at": [120, 125], "kind": "shackles"},
         ]),
@@ -34,8 +35,12 @@ DEMO_MAP = {
     "connections": [
         {"id": "gate-hall", "a": "gate", "b": "hall", "label": "east arch"},
         {"id": "hall-crypt", "a": "hall", "b": "crypt", "label": "north door", "door": {"state": "open"}},
-        {"id": "hall-well", "a": "hall", "b": "well", "label": "east door", "door": {"state": "closed"}},
+        {"id": "hall-well", "a": "hall", "b": "well", "label": "east door", "door": {
+            "state": "closed", "trap": {"state": "hidden", "text": "A blade swings from the lintel.", "resets": True},
+        }},
         {"id": "hall-cells", "a": "hall", "b": "cells", "label": "iron door", "door": {"state": "locked"}},
+        {"id": "gate-vault", "a": "gate", "b": "vault", "label": "loose stone",
+         "door": {"state": "closed", "secret": "hidden"}},
         {"id": "well-crypt", "a": "well", "b": "crypt", "label": "narrow crawl"},
     ],
     "plugins": {"flextale": {"open_exits": [

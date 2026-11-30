@@ -1,20 +1,30 @@
 """Doors on connections and links (ADR 0006): the step through a door, the door actions, and the door the player sees.
 
-A door is `{"state": "open" | "closed" | "locked", "lock_known"?: bool, "secret"?, "trap"?}` under the key `door`
-of a connection or a link, its carrier. A carrier with no `door` is an open gap. The functions here take the
+A door is `{"state": "open" | "closed" | "locked", "lock_known"?: bool, "secret"?: "hidden" | "found",
+"trap"?: {"state": "hidden" | "found" | "spent", "text": str, "resets"?: bool}}` under the key `door` of a
+connection or a link, its carrier. A carrier with no `door` is an open gap. A trap springs when the party
+passes a door whose trap is hidden, or sets off a found trap on purpose; it then becomes `found` if it
+resets, else `spent`. The functions here take the
 carrier itself, so a link door works like a connection door.
 """
 from dataclasses import dataclass, field
 from typing import Any
 
 from .errors import DoorLockedError, IllegalActionError
-from .registry import CommandContext, DoorProcedure, Event
+from .registry import CommandContext, DoorProcedure, Event, wake
 
-__all__ = ["CLOSE", "DOOR_STATES", "DoorRules", "door_problems", "player_door", "shown_state"]
+__all__ = [
+    "CLOSE", "DOOR_STATES", "SECRET_STATES", "SPRING", "TRAP_STATES",
+    "DoorRules", "door_problems", "find", "player_door", "shown_state", "unfound_secret",
+]
 
 DOOR_STATES = ("open", "closed", "locked")
+SECRET_STATES = ("hidden", "found")
+TRAP_STATES = ("hidden", "found", "spent")
 CLOSE = "close"
 """The door action that closes an open door, with no roll and no card."""
+SPRING = "spring"
+"""The door action that sets off a found trap on purpose."""
 
 
 def shown_state(door: dict[str, Any] | None) -> str | None:
@@ -26,8 +36,17 @@ def shown_state(door: dict[str, Any] | None) -> str | None:
     return door["state"]
 
 
+def unfound_secret(carrier: dict[str, Any]) -> bool:
+    """True when the door of `carrier` is a secret door that the party has not found: the player sees no way there."""
+    door = carrier.get("door")
+    return door is not None and door.get("secret") == "hidden"
+
+
 def player_door(door: dict[str, Any]) -> dict[str, Any]:
-    """The door as the player view carries it: only its shown state."""
+    """The door as the player view carries it: its shown state, and its trap only when the trap is found."""
+    trap = door.get("trap")
+    if trap is not None and trap["state"] == "found":
+        return {"state": shown_state(door), "trap": {"state": "found", "text": trap["text"]}}
     return {"state": shown_state(door)}
 
 
@@ -35,7 +54,15 @@ def door_problems(owner: str, door: Any) -> list[str]:
     """What is wrong with the `door` of the connection or link `owner`, for the structure check of a map."""
     if not isinstance(door, dict) or door.get("state") not in DOOR_STATES:
         return [f"{owner} has a door with no state; give it a state of {', '.join(DOOR_STATES)}"]
-    return []
+    problems = []
+    if "secret" in door and door["secret"] not in SECRET_STATES:
+        problems.append(f"{owner} has a door whose secret is not one of {', '.join(SECRET_STATES)}")
+    trap = door.get("trap")
+    if trap is not None and (
+        not isinstance(trap, dict) or trap.get("state") not in TRAP_STATES or not isinstance(trap.get("text"), str)
+    ):
+        problems.append(f"{owner} has a door trap that needs a state of {', '.join(TRAP_STATES)} and a text")
+    return problems
 
 
 def _name(carrier: dict[str, Any]) -> str:
@@ -57,9 +84,12 @@ class DoorRules:
         `lock_known` and holds the party. A door that the party knows is locked refuses the step.
         """
         door = carrier.get("door")
-        if door is None or door["state"] == "open":
+        if door is None:
             return True, []
         where = {"map": attempt["map"], **_carrier_key(carrier)}
+        hidden_trap = door.get("trap", {}).get("state") == "hidden"
+        if door["state"] == "open":
+            return True, _spring(carrier, where) if hidden_trap else []
         if door["state"] == "locked":
             if door.get("lock_known"):
                 raise DoorLockedError(f"the {_name(carrier)} is locked")
@@ -72,10 +102,12 @@ class DoorRules:
             if not opened:
                 return False, [*events, {"type": "door_held", **where, "text": f"The {_name(carrier)} does not open."}]
         door["state"] = "open"
-        return True, [*events, {"type": "door_opened", **where, "text": f"The party opens the {_name(carrier)}."}]
+        events.append({"type": "door_opened", **where, "text": f"The party opens the {_name(carrier)}."})
+        return True, [*events, *(_spring(carrier, where) if hidden_trap else [])]
 
     def act(self, state: dict[str, Any], carrier: dict[str, Any], action: Any, map_id: str) -> list[Event]:
-        """Run the door action `action` on the door of `carrier`: `close`, or a locked-door procedure by name."""
+        """Run the door action `action` on the door of `carrier`: `close`, `spring` for a found trap, or a
+        locked-door procedure by name."""
         door = carrier.get("door")
         if door is None:
             raise IllegalActionError(f"the {_name(carrier)} has no door")
@@ -86,6 +118,10 @@ class DoorRules:
                 raise IllegalActionError(f"the {_name(carrier)} is not open")
             door["state"] = "closed"
             return [{"type": "door_closed", **where, "text": f"The party closes the {_name(carrier)}."}]
+        if action == SPRING:
+            if door.get("trap", {}).get("state") != "found":
+                raise IllegalActionError(f"the party knows of no trap on the {_name(carrier)}")
+            return _spring(carrier, where)
         procedure = self.procedures.get("locked", {}).get(action)
         if procedure is None:
             raise IllegalActionError(f"no door action '{action}'")
@@ -99,16 +135,48 @@ class DoorRules:
 
     def actions(self, carrier: dict[str, Any], command: dict[str, Any]) -> list[dict[str, Any]]:
         """The door actions of `carrier` other than the step: `close` for an open door, each locked-door
-        procedure for a door that the party knows is locked. `command` names the carrier in the door command."""
-        shown = shown_state(carrier.get("door"))
+        procedure for a door that the party knows is locked, and `spring` for a found trap. `command` names
+        the carrier in the door command."""
+        door = carrier.get("door")
+        shown = shown_state(door)
         key = command.get("connection") or command.get("link")
+        found: list[dict[str, Any]] = []
         if shown == "open":
-            return [_door_action(key, CLOSE, f"Close the {_name(carrier)}", command)]
-        if shown == "locked":
-            return [
+            found.append(_door_action(key, CLOSE, f"Close the {_name(carrier)}", command))
+        elif shown == "locked":
+            found += [
                 _door_action(key, name, p.label, command) for name, p in self.procedures.get("locked", {}).items()
             ]
+        if door is not None and door.get("trap", {}).get("state") == "found":
+            found.append(_door_action(key, SPRING, f"Set off the trap on the {_name(carrier)}", command))
+        return found
+
+
+def find(carrier: dict[str, Any], map_id: str) -> list[Event]:
+    """Set the hidden secret door and the hidden trap of `carrier` to `found`, and return one event for each find."""
+    door = carrier.get("door")
+    if door is None:
         return []
+    where = {"map": map_id, **_carrier_key(carrier)}
+    events: list[Event] = []
+    if door.get("secret") == "hidden":
+        door["secret"] = "found"
+        events.append({"type": "secret_door_found", **where, "text": f"The search finds a secret door: the {_name(carrier)}."})
+    trap = door.get("trap")
+    if trap is not None and trap["state"] == "hidden":
+        trap["state"] = "found"
+        events.append({"type": "trap_found", **where, "text": f"The search finds a trap on the {_name(carrier)}: {trap['text']}"})
+    return events
+
+
+def _spring(carrier: dict[str, Any], where: dict[str, Any]) -> list[Event]:
+    """Spring the trap on the door of `carrier`: it becomes `found` if it resets, else `spent`, and it wakes the Referee."""
+    trap = carrier["door"]["trap"]
+    trap["state"] = "found" if trap.get("resets") else "spent"
+    return [
+        {"type": "trap_sprung", **where, "text": f"A trap springs on the {_name(carrier)}: {trap['text']}"},
+        wake(f"a trap springs on the {_name(carrier)}"),
+    ]
 
 
 def _door_action(key: str, action: str, label: str, command: dict[str, Any]) -> dict[str, Any]:
