@@ -68,3 +68,25 @@ test('combat', async ({ page, launch }) => {
   await page.getByText('goblin').first().waitFor()
   await page.screenshot({ path: `${shots}/combat.png` })
 })
+
+test('chat', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  let socket: any
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    socket = ws
+    ws.connectToServer()
+  })
+  await page.goto(harness.url)
+  await page.getByText('Gatehouse').first().waitFor()
+  const referee = (event: object) => socket.send(JSON.stringify({ type: 'referee', event }))
+  for (let i = 1; i <= 4; i++) {
+    socket.send(JSON.stringify({ type: 'player', text: `I search the ${['door', 'floor', 'walls', 'ceiling'][i - 1]}.` }))
+    referee({ type: 'text', text: 'Dust lifts from the flagstones as you work along the wall.\n\nNothing stirs.' })
+    referee({ type: 'tool_start', id: `t${i}`, label: 'Read the map' })
+    referee({ type: 'tool_result', id: `t${i}`, ok: true })
+    referee({ type: 'done' })
+  }
+  referee({ type: 'text', text: 'The torch gutters as the gate groans.' })
+  await page.getByText('The torch gutters').waitFor()
+  await page.screenshot({ path: `${shots}/chat.png` })
+})
