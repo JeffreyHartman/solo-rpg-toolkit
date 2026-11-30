@@ -62,8 +62,10 @@ export interface GameMap {
   name: string
   source: { kind: 'generator' | 'module' | 'referee'; plugin?: string }
   fog: 'hidden' | 'known'
-  /** The name of the vault record of this map, when it has one. */
-  record?: string
+  /** The name of the vault record of this map, or null when it has none. */
+  record?: string | null
+  /** The plugin that stocks this map during play, or null for none. */
+  stocker?: string | null
   facts: Record<string, unknown>
   grid: { type: 'square' | 'none'; size: number; distance: number; units: string; snap: boolean }
   background: { kind: 'none' }

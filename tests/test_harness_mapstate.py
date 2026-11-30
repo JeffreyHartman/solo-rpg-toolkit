@@ -84,9 +84,9 @@ def test_move_party_moves_the_token_to_the_centre_of_the_area_and_changes_no_fog
 def test_explore_area_sets_an_area_explored_once():
     state = _state()
 
-    assert mapstate.explore_area(state, "hall") is True
+    assert mapstate.explore_area(state, "hall") == (True, [])
     assert mapstate.fog(state, "hall") == "explored"
-    assert mapstate.explore_area(state, "hall") is False
+    assert mapstate.explore_area(state, "hall") == (False, [])
 
 
 def test_place_party_on_a_second_map_takes_the_token_off_the_first():

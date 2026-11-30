@@ -268,6 +268,8 @@ class Registry:
     map_facts: dict[str, MapFact] = field(default_factory=dict)
     door_procedures: dict[str, dict[str, DoorProcedure]] = field(default_factory=dict)
     make_procedures: dict[tuple[str, str], MakeProcedure] = field(default_factory=dict)
+    stockers: dict[str, Any] = field(default_factory=dict)
+    """The registered stockers by plugin name. `set_map` refuses a stocker name that is not a key here."""
     """The `make` procedures of the generators, by `(plugin name, procedure name)`."""
     outcomes: dict[str, tuple[Outcome, ...]] = field(default_factory=dict)
     """Card `procedure` name to its outcomes in order, for procedures and for steps added with `add_outcomes`."""
