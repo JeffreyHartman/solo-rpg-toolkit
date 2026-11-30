@@ -90,3 +90,12 @@ test('chat', async ({ page, launch }) => {
   await page.getByText('The torch gutters').waitFor()
   await page.screenshot({ path: `${shots}/chat.png` })
 })
+
+test('docks', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc })
+  await page.goto(harness.url)
+  await page.getByText('Gatehouse').first().waitFor()
+  await page.getByRole('button', { name: 'Float Party' }).click()
+  await page.locator('[data-tab="context"]').click()
+  await page.screenshot({ path: `${shots}/docks.png` })
+})
