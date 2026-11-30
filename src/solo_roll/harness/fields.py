@@ -18,8 +18,11 @@ Keys of a spec dict:
                 `type` (one of `ROW_TYPES`), `label`, and the `choices`, `min` and `max_derived` of its type,
                 and no `edit`: the edit kind of the list covers every cell
   row_key       a `list` field: the `string` or `integer` sub-field that names a row; two rows cannot share it
+  roll          the roll button: `{procedure, member?, part?}`, where `member` names the procedure input
+                that gets the member's name, and `part`, on a `group` field only, the input that gets
+                the key of the clicked part; `build_registry` checks it against the procedure
 """
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -30,7 +33,8 @@ __all__ = ["EDIT_KINDS", "FIELD_TYPES", "ROW_TYPES", "FieldSpec", "cell_text", "
 FIELD_TYPES = ("string", "text", "integer", "boolean", "choice", "group", "track", "list")
 ROW_TYPES = ("string", "integer", "boolean", "choice", "track")
 EDIT_KINDS = ("free", "correction", "derived")
-_KEYS = {"type", "label", "edit", "card", "choices", "parts", "min", "max_derived", "fields", "row_key"}
+_KEYS = {"type", "label", "edit", "card", "choices", "parts", "min", "max_derived", "fields", "row_key", "roll"}
+_ROLL_KEYS = {"procedure", "member", "part"}
 _ROW_KEYS = {"type", "label", "choices", "min", "max_derived"}
 
 
@@ -51,6 +55,8 @@ class FieldSpec:
     fields: tuple["FieldSpec", ...] = ()
     """A list's sub-fields, in column order. Each carries the edit kind of the list."""
     row_key: str | None = None
+    roll: tuple[tuple[str, str], ...] = ()
+    """The roll button as `(key, value)` pairs of `procedure`, `member` and `part`, or empty for none."""
 
     def sub_field(self, key: Any) -> "FieldSpec | None":
         return next((f for f in self.fields if f.key == key), None)
@@ -69,6 +75,8 @@ class FieldSpec:
         if self.type == "list":
             out["row_key"] = self.row_key
             out["fields"] = [f.as_json() for f in self.fields]
+        if self.roll:
+            out["roll"] = dict(self.roll)
         return out
 
 
@@ -127,7 +135,7 @@ def _parse(key: str, spec: dict[str, Any], plugin: str | None, row_of: FieldSpec
     field = FieldSpec(
         key=key, type=kind, label=label, edit=spec["edit"], card=bool(spec.get("card", False)), choices=choices,
         parts=parts, min=minimum if kind == "track" else None, max_derived=bool(spec.get("max_derived", False)),
-        plugin=plugin,
+        plugin=plugin, roll=_roll(spec.get("roll"), kind, fail),
     )
     if kind != "list":
         return field
@@ -142,3 +150,17 @@ def _parse(key: str, spec: dict[str, Any], plugin: str | None, row_of: FieldSpec
     if keyed.type not in ("string", "integer"):
         raise fail(f"the row key '{row_key}' must be a string or an integer sub-field")
     return replace(field, fields=subs, row_key=row_key)
+
+
+def _roll(roll: Any, kind: str, fail: Callable[[str], PluginError]) -> tuple[tuple[str, str], ...]:
+    if roll is None:
+        return ()
+    if not isinstance(roll, Mapping) or set(roll) - _ROLL_KEYS:
+        raise fail(f"a roll is a dict of {', '.join(sorted(_ROLL_KEYS))}")
+    if not all(isinstance(v, str) and v for v in roll.values()) or "procedure" not in roll:
+        raise fail("a roll needs a procedure name, and each of its keys a string")
+    if kind == "group" and "part" not in roll:
+        raise fail("the roll of a group field names the input that each part fills")
+    if kind != "group" and "part" in roll:
+        raise fail("only the roll of a group field has a part input")
+    return tuple((k, roll[k]) for k in ("procedure", "member", "part") if k in roll)

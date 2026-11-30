@@ -102,6 +102,47 @@ test('each display option changes the map at once', async ({ page, launch }) => 
   await expect(page.locator('.hover-name')).toHaveCount(0)
 })
 
+/** The demo map with the party in the long hall, so its open, closed and locked doors are all in the party area. */
+const inTheHall = (state: Record<string, any>) => {
+  const active = state.maps[state.active_map]
+  active.areas.hall.fog = 'explored'
+  Object.assign(active.tokens.find((t: any) => t.kind === 'party'), { area: 'hall', x: null, y: null })
+}
+const door = (page: Page, id: string) => map(page).locator(`[data-door="${id}"]`)
+const doorMenu = (page: Page) => page.getByRole('menu', { name: 'Door actions' })
+
+test('doors draw above the fog with the state that the player sees, and the option draws them as icons', async ({ page, launch }) => {
+  await open(page, launch, inTheHall)
+  await expect(door(page, 'hall-crypt')).toHaveAttribute('data-door-state', 'open')
+  await expect(door(page, 'hall-well')).toHaveAttribute('data-door-state', 'closed')
+  await expect(door(page, 'hall-cells')).toHaveAttribute('data-door-state', 'closed')
+  await expect(door(page, 'gate-hall')).toHaveCount(0)
+  await expect(door(page, 'hall-well')).toHaveAttribute('data-door-look', 'symbol')
+  await page.getByRole('checkbox', { name: 'Door icons' }).check()
+  await expect(door(page, 'hall-well')).toHaveAttribute('data-door-look', 'icon')
+})
+
+test('a click on an open door offers the step and Close the door, which closes it with no card', async ({ page, launch }) => {
+  await open(page, launch, inTheHall)
+  await door(page, 'hall-crypt').click()
+  await expect(doorMenu(page).getByRole('menuitem')).toHaveText(['Take the north door', 'Close the north door'])
+  const before = await page.locator('.chat .content').textContent()
+  await doorMenu(page).getByRole('menuitem', { name: 'Close the north door' }).click()
+  await expect(door(page, 'hall-crypt')).toHaveAttribute('data-door-state', 'closed')
+  await expect(page.getByText('The party closes the north door.')).toHaveCount(0)
+  expect(await page.locator('.chat .content').textContent()).toEqual(before)
+})
+
+test('a locked door shows as closed until the party tries it, then as locked with no action', async ({ page, launch }) => {
+  await open(page, launch, inTheHall)
+  await door(page, 'hall-cells').click()
+  await doorMenu(page).getByRole('menuitem', { name: 'Open the iron door' }).click()
+  await expect(page.getByText('The iron door is locked.')).toBeVisible()
+  await expect(door(page, 'hall-cells')).toHaveAttribute('data-door-state', 'locked')
+  await door(page, 'hall-cells').click()
+  await expect(doorMenu(page)).toContainText('Locked. Ask the Referee')
+})
+
 /** A goblin group and an NPC in the gatehouse with the party, and a kobold group in the hall. */
 const withTokens = (state: Record<string, any>) => {
   fogLooks(state)

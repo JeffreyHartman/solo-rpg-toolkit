@@ -68,7 +68,7 @@ def _edit_events(spec: FieldSpec, data: dict[str, Any], change: str, free_text: 
     if spec.edit == "free":
         return [{"type": FIELD_EDITED, **data, "text": f"{who}: {free_text}"}]
     return [{"type": "mechanics", "procedure": "set_field", "outcome": "edit", "dice": "", "rolls": [], "total": None,
-             "source": PLAYER_EDIT, **data, "text": f"{PLAYER_EDIT}. {who}: {change}"}]
+             **data, "text": f"{PLAYER_EDIT}. {who}: {change}"}]
 
 
 def renames(events: Sequence[Event]) -> list[tuple[str, str]]:
@@ -76,7 +76,7 @@ def renames(events: Sequence[Event]) -> list[tuple[str, str]]:
     return [
         (e["old"], e["new"]) for e in events
         if e.get("field") == "name" and e.get("part") is None
-        and (e["type"] == FIELD_EDITED or e.get("source") == PLAYER_EDIT) and e["old"] != e["new"]
+        and (e["type"] == FIELD_EDITED or e.get("procedure") == "set_field") and e["old"] != e["new"]
     ]
 
 

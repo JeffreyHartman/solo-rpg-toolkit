@@ -14,9 +14,11 @@ __all__ = [
     "NoConnectionError",
     "CombatMoveError",
     "MoveBlockedError",
+    "DoorLockedError",
     "FlextaleDataError",
     "SettingError",
     "PreferenceError",
+    "SessionError",
 ]
 
 
@@ -72,6 +74,10 @@ class MoveBlockedError(MoveError):
     """A block that a plugin registered refuses the step."""
 
 
+class DoorLockedError(MoveError):
+    """The step crosses a door that the party knows is locked."""
+
+
 class FlextaleDataError(HarnessError):
     """The FlexTale tables are missing from the data folder."""
 
@@ -82,3 +88,7 @@ class SettingError(HarnessError):
 
 class PreferenceError(HarnessError):
     """A table preference change holds a value of the wrong shape."""
+
+
+class SessionError(HarnessError):
+    """A session control that the current session does not allow, for example a close with no play."""

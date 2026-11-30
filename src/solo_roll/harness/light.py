@@ -131,7 +131,7 @@ def _correct(sources: list[dict[str, Any]], source: dict[str, Any], part: Any, v
     track["value"] = min(track["value"], track["max"])
     card: Event = {
         "type": "mechanics", "procedure": "set_field", "outcome": "edit", "dice": "", "rolls": [], "total": None,
-        "source": PLAYER_EDIT, "who": source["bearer"], "field": LIGHT, "op": "set", "row": source["id"],
+        "who": source["bearer"], "field": LIGHT, "op": "set", "row": source["id"],
         "cell": "remaining", "part": part, "old": old, "new": dict(track),
         "text": f"{PLAYER_EDIT}. Light: {before} → {_label(source)}",
     }

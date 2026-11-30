@@ -13,14 +13,25 @@ from .campaign import CampaignPaths, load_json, load_state, write_json
 from .edits import EDIT_OUTCOMES, edit
 from .fieldedits import SET_FIELD_OUTCOMES, renames, set_field
 from .light import LIGHT, LIGHT_LIT, LIGHT_REQUESTED, TURN, burn, light_command, lit, rename_bearer
-from .errors import ActorError, IllegalActionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError
+from .errors import (
+    ActorError,
+    IllegalActionError,
+    NoConnectionError,
+    PluginError,
+    RefereeTurnError,
+    SessionError,
+    SettingError,
+    UnknownCommandError,
+)
 from .digest import digest
 from .history import read_history, record_history
 from .mapmake import PLACE_OUTCOMES, make_map, place_party
-from .mapstate import active_map, area, has_map, party_area
+from .mapstate import active_map, active_map_id, area, area_links, exits, has_map, party_area
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
-from .moves import move_actions, step
+from .doors import DoorRules
+from .moves import move_actions, step, take_link
 from .outcomes import check_cards
+from .rules import TOOLKIT_RULES, cite_cards
 from .tokens import token
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
@@ -51,6 +62,9 @@ SESSION_STARTED = "session_started"
 REFEREE_CURSOR = "referee_cursor"
 """The state key of the Referee cursor: the number of chat history entries that the Referee has seen."""
 
+OWED_WRITEUPS = "owed_writeups"
+"""The state key of the sessions that closed without a session note, so their write-up runs at the next start."""
+
 ACTOR_COMMANDS = {
     "propose": REFEREE,
     "judgment": REFEREE,
@@ -76,9 +90,11 @@ class Engine:
         dice: DiceSource,
     ):
         self._paths = paths
+        if not TOOLKIT_RULES.keys() & registry.rules.keys():
+            registry.add_rules(TOOLKIT_RULES)
         for name, outcomes in (("edit", EDIT_OUTCOMES), ("set_field", SET_FIELD_OUTCOMES), ("place_party", PLACE_OUTCOMES)):
             if name not in registry.outcomes:
-                registry.add_outcomes(name, outcomes)
+                registry.add_outcomes(name, outcomes, rule=f"toolkit.{name}")
         for key, factory in registry.state_defaults.items():
             if key not in state:
                 state[key] = factory(state)
@@ -90,7 +106,8 @@ class Engine:
         self._state = state
         self._registry = registry
         self._settings = CampaignSettings(paths.campaign_settings)
-        self._context = CommandContext(dice=dice, settings=self._settings)
+        self._context = CommandContext(dice=dice, settings=self._settings, map_facts=dict(registry.map_facts))
+        self._doors = DoorRules(registry.door_procedures, self._context)
         self.referee_turn_running = False
         """The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands."""
 
@@ -107,6 +124,7 @@ class Engine:
         working = copy.deepcopy(self._state)
         events = self._with_triggers(self._run(working, command, actor), working)
         check_cards(self._registry.outcomes, events)
+        cite_cards(self._registry.rules, self._registry.card_rules, events)
         self._state = working
         write_json(self._paths.state, self._state)
         append_raw_log(self._paths, self._state["session"], events)
@@ -134,8 +152,12 @@ class Engine:
             return self._raise_judgment(working, command, None, REFEREE)
         if kind == "answer_judgment":
             return self._answer_judgment(working, command)
+        if kind == "move" and "link" in command:
+            return take_link(working, command.get("link"), self._registry.move_blocks, self._doors)
         if kind == "move":
-            return step(working, command.get("to"), self._registry.move_blocks)
+            return step(working, command.get("to"), self._registry.move_blocks, self._doors)
+        if kind == "door":
+            return self._door(working, command)
         if kind == "make_map":
             return make_map(working, command)
         if kind == "place_party":
@@ -168,6 +190,21 @@ class Engine:
     def _check_light_answer(self) -> None:
         if not self._registry.triggers.get(LIGHT_REQUESTED):
             raise IllegalActionError("no plugin in this campaign gives the burn time of a light source")
+
+    def _door(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
+        """Run a door action on a connection or a link out of the party area, with no step."""
+        if not has_map(working):
+            raise NoConnectionError("the party is on no map")
+        here = party_area(working)
+        if "link" in command:
+            carrier = next((k for k in area_links(working, here) if k["id"] == command.get("link")), None)
+            if carrier is None:
+                raise NoConnectionError(f"no link '{command.get('link')}' out of '{here}'")
+        else:
+            carrier = next((c for c, _ in exits(working, here) if c["id"] == command.get("connection")), None)
+            if carrier is None:
+                raise NoConnectionError(f"no connection '{command.get('connection')}' out of '{here}'")
+        return self._doors.act(working, carrier, command.get("action"), active_map_id(working))
 
     def _procedure(self, name: Any, actor: str | None = None) -> Procedure:
         """The registered procedure `name`. With `actor`, refuse it unless the actor is one of its starters."""
@@ -373,6 +410,13 @@ class Engine:
             for p in self._registry.procedures.values()
         ]
 
+    def map_facts(self) -> list[dict[str, Any]]:
+        """Each declared map fact: its key, its default, the plugin that declared it, and its description."""
+        return [
+            {"key": f.key, "default": copy.deepcopy(f.default), "plugin": f.plugin, "description": f.description}
+            for f in self._registry.map_facts.values()
+        ]
+
     def field_specs(self) -> dict[str, list[dict[str, Any]]]:
         """The field specs of the campaign's plugins as JSON, under `member`, `party` and `campaign`."""
         registry = self._registry
@@ -385,19 +429,25 @@ class Engine:
     def creation_form(self) -> dict[str, Any] | None:
         """The creation procedure's name, label and inputs, in order, or None when the ruleset marks none.
 
-        Each input is `{name, type, label, required}`, plus `choices` when it has a fixed list.
+        Each input is a row of `_input_rows`.
         """
         name = self._registry.creation_procedure
         if name is None:
             return None
         procedure = self._registry.procedures[name]
-        inputs = []
-        for key, spec in procedure.inputs.items():
-            row = {"name": key, "type": spec.get("type", "string"), "label": spec.get("label", key)}
-            if "choices" in spec:
-                row["choices"] = list(spec["choices"])
-            inputs.append(row | {"required": "default" not in spec})
-        return {"procedure": name, "label": procedure.label, "inputs": inputs}
+        return {"procedure": name, "label": procedure.label, "inputs": _input_rows(procedure)}
+
+    def procedure_menu(self) -> list[dict[str, Any]]:
+        """Each procedure that the player can start, as `{name, label, target, inputs}` in registration order.
+
+        `target` is true when the procedure rolls against a target number, which plugin data may give.
+        Each input is a row of `_input_rows`.
+        """
+        return [
+            {"name": p.name, "label": p.label, "target": p.target, "inputs": _input_rows(p)}
+            for p in self._registry.procedures.values()
+            if PLAYER in p.starters
+        ]
 
     def settings(self) -> dict[str, Any]:
         """The campaign settings the engine owns, one list of rows per section, for the settings menu."""
@@ -488,6 +538,26 @@ class Engine:
         write_state_note(self._paths, self._state)
         return events
 
+    def close_without_writeup(self) -> list[Event]:
+        """End the current session like `new_session`, and record that it owes a write-up.
+
+        Raises SessionError if the session has no play.
+        """
+        session = self._state["session"]
+        if not self._paths.raw_log(session).exists():
+            raise SessionError(f"Session {session} has no play to close.")
+        self._state[OWED_WRITEUPS] = sorted({*self.owed_writeups(), session})
+        return self.new_session()
+
+    def owed_writeups(self) -> list[int]:
+        """The sessions that owe a write-up, oldest first."""
+        return list(self._state.get(OWED_WRITEUPS, []))
+
+    def settle_writeup(self, session: int) -> None:
+        """Record that `session` has its session note, so it owes no write-up."""
+        self._state[OWED_WRITEUPS] = [s for s in self.owed_writeups() if s != session]
+        write_json(self._paths.state, self._state)
+
     def session_card(self) -> Event:
         """The "Session N starts" card: the map, the party's area, and each member's HP and conditions.
 
@@ -555,7 +625,20 @@ class Engine:
     def available_actions(self) -> list[Action]:
         snapshot = self.state()
         provided = [a for provider in self._registry.action_providers for a in provider(snapshot)]
-        return [*move_actions(snapshot), *provided]
+        return [*move_actions(snapshot, self._doors), *provided]
+
+
+def _input_rows(procedure: Procedure) -> list[dict[str, Any]]:
+    """Each input of `procedure` in order as `{name, type, label, required}`, plus `choices` and `default` when it has them."""
+    rows = []
+    for key, spec in procedure.inputs.items():
+        row = {"name": key, "type": spec.get("type", "string"), "label": spec.get("label", key)}
+        if "choices" in spec:
+            row["choices"] = list(spec["choices"])
+        if "default" in spec:
+            row["default"] = spec["default"]
+        rows.append(row | {"required": "default" not in spec})
+    return rows
 
 
 def _session_card_text(card: Event) -> str:

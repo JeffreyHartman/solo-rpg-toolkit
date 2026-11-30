@@ -3,7 +3,8 @@
 A `make_map` command with source `referee` is:
 
     {"type": "make_map", "source": "referee", "map": map id, "name", "reason", "size": [width, height],
-     "facts"?, "grid"?, "ground"?, "areas": [area], "connections": [{"id", "a", "b", "label"?}]}
+     "facts"?, "grid"?, "ground"?, "areas": [area], "connections": [{"id", "a", "b", "label"?}],
+     "links"?: [{"id", "area", "label", "target"?: {"map", "area"}, "at"?: [x, y]}]}
 
 where an area is `{"id", "name", "fog"?, "shape"?, "terrain"?, "features"?, "description"?}`. The engine
 checks only the structure (ADR 0006) and lays out each area that has no shape.
@@ -11,6 +12,7 @@ checks only the structure (ADR 0006) and lays out each area that has no shape.
 from typing import Any
 
 from . import mapstate
+from .doors import door_problems
 from .errors import IllegalActionError
 from .mapgeometry import LayoutError, box, lay_out
 from .registry import Event
@@ -22,7 +24,6 @@ __all__ = [
 FOGS = ("hidden", "known", "explored")
 GRID_TYPES = ("square", "none")
 AREA_KEYS = ("name", "fog", "shape", "terrain", "features", "description")
-PLACE_SOURCE = "Referee"
 PLACE_OUTCOMES = [{"id": "placed", "label": "Party placed", "tone": "mixed"}]
 """The one outcome of a `place_party` card, which the engine registers."""
 
@@ -69,8 +70,12 @@ def referee_map(command: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         **({"ground": command["ground"]} if command.get("ground") else {}),
         "areas": areas,
         "connections": [
-            {key: c[key] for key in ("id", "a", "b", "label") if key in c}
+            {key: c[key] for key in ("id", "a", "b", "label", "door") if key in c}
             for c in command.get("connections") or [] if isinstance(c, dict)
+        ],
+        "links": [
+            {**{key: k[key] for key in ("id", "area", "label", "at", "door") if key in k}, "target": k.get("target")}
+            for k in command.get("links") or [] if isinstance(k, dict)
         ],
     }
     return map_data, problems
@@ -79,7 +84,8 @@ def referee_map(command: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
 def check_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> list[str]:
     """Each structure problem of a save-format map, in words the Referee can act on. Empty when it is sound.
 
-    It checks unique ids, connections that name real areas, and shapes inside the map bounds.
+    It checks unique ids, connections and links that name real areas, door states, and shapes inside the
+    map bounds. A link target names an area of a stored map or of `map_data` itself.
     """
     problems = []
     if not map_id:
@@ -113,8 +119,43 @@ def check_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> l
         for end in ("a", "b"):
             if connection.get(end) not in areas:
                 problems.append(f"connection '{connection_id}' names area {connection.get(end)!r}, which the map does not have")
+        if "door" in connection:
+            problems += door_problems(f"connection '{connection_id}'", connection["door"])
         if connection.get("a") == connection.get("b") and connection.get("a") in areas:
             problems.append(f"connection '{connection_id}' joins area '{connection['a']}' to itself")
+    return problems + _link_problems(state, map_id, map_data)
+
+
+def _link_problems(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> list[str]:
+    problems = []
+    areas = map_data.get("areas") or {}
+    seen: set[str] = set()
+    for link in map_data.get("links") or []:
+        link_id = str(link.get("id") or "")
+        if not link_id:
+            problems.append(f"a link in area {link.get('area')!r} has no id")
+        elif link_id in seen:
+            problems.append(f"link id '{link_id}' is used twice; give each link its own id")
+        seen.add(link_id)
+        if not link.get("label"):
+            problems.append(f"link '{link_id}' needs a label, for example \"stairs down\"")
+        if "at" in link and not _number_pair(link["at"]):
+            problems.append(f"link '{link_id}' has an `at` point {link['at']!r}; use [x, y] in map units")
+        if "door" in link:
+            problems += door_problems(f"link '{link_id}'", link["door"])
+        if link.get("area") not in areas:
+            problems.append(f"link '{link_id}' is in area {link.get('area')!r}, which the map does not have")
+        target = link.get("target")
+        if target is None:
+            continue
+        if not isinstance(target, dict):
+            problems.append(f"link '{link_id}' needs a target {{map, area}} or null, got {target!r}")
+            continue
+        target_areas = areas if target.get("map") == map_id else state.get("maps", {}).get(target.get("map"), {}).get("areas")
+        if target_areas is None:
+            problems.append(f"link '{link_id}' leads to map {target.get('map')!r}, which does not exist")
+        elif target.get("area") not in target_areas:
+            problems.append(f"link '{link_id}' leads to area {target.get('area')!r}, which map {target.get('map')!r} does not have")
     return problems
 
 
@@ -157,14 +198,15 @@ def place_party(state: dict[str, Any], command: dict[str, Any]) -> list[Event]:
     area_id = command.get("area")
     if area_id not in target["areas"]:
         raise IllegalActionError(f"map '{map_id}' has no area {area_id!r} (areas: {', '.join(target['areas'])})")
-    if not any(area_id in (c["a"], c["b"]) for c in target["connections"]):
+    if area_id not in mapstate.reached_areas(state, map_id):
         raise IllegalActionError(
-            f"area '{area_id}' has no connection, so the party cannot stand there; pick an area that a connection reaches"
+            f"area '{area_id}' has no connection or link, so the party cannot stand there; "
+            "pick an area that a connection or a link reaches"
         )
     mapstate.place_party(state, map_id, area_id)
     did = f"The party is at {target['areas'][area_id]['name']}, on {target['name']}"
     return [{"type": "mechanics", "procedure": "place_party", "outcome": "placed", "dice": "", "rolls": [], "total": None,
-             "source": PLACE_SOURCE, "reason": reason, "map": map_id, "area": area_id,
+             "reason": reason, "map": map_id, "area": area_id,
              "text": f"{did}. Reason: {reason}"}]
 
 

@@ -22,7 +22,23 @@ export interface Connection {
   /** Where the connection crosses the walls, set by the player view when both areas have shapes.
    * `a` is on the side of area a and `b` on the side of area b; touching areas share one wall. */
   gap?: { a: Point; b: Point; touching: boolean }
+  /** The door as the player sees it: a locked door shows as closed until the party tries it. No door is an open gap. */
+  door?: { state: DoorState }
 }
+
+export type DoorState = 'open' | 'closed' | 'locked'
+
+// A one-way way out of `area` to an area of another map. The player view drops `target` when its map is hidden,
+// and `target.area` when that area is hidden.
+export interface Link {
+  id: string
+  area: string
+  label: string
+  target?: { map: string; area?: string }
+  at?: Point
+  door?: { state: DoorState }
+}
+
 
 export interface Token {
   id: string
@@ -45,6 +61,7 @@ export interface GameMap {
   ground?: string
   areas: Record<string, Area>
   connections: Connection[]
+  links: Link[]
   tokens: Token[]
 }
 
@@ -74,6 +91,14 @@ export interface FieldSpec {
   row_key?: string
   /** A list's sub-fields, in column order, each with the edit kind of the list. */
   fields?: FieldSpec[]
+  roll?: FieldRoll
+}
+
+/** A field's roll button: the procedure, the input that gets the member's name, and on a group the input that gets the part key. */
+export interface FieldRoll {
+  procedure: string
+  member?: string
+  part?: string
 }
 
 /** A track's value in the state. Its spec gives the minimum. */
@@ -89,13 +114,23 @@ export interface FieldSpecs {
   campaign: FieldSpec[]
 }
 
-/** One input of the creation form. Mirrors `Engine.creation_form`. */
+/** One input of a procedure form. Mirrors `_input_rows` in engine.py. */
 export interface CreationInput {
   name: string
   type: 'string' | 'text' | 'integer'
   label: string
   required: boolean
   choices?: (string | number)[]
+  default?: string | number
+}
+
+/** A procedure that the player can start, with its inputs in order. Mirrors `Engine.procedure_menu`. */
+export interface MenuProcedure {
+  name: string
+  label: string
+  /** True when it rolls against a target number; plugin data may give it, or the player types it. */
+  target: boolean
+  inputs: CreationInput[]
 }
 
 /** The ruleset's creation procedure and its inputs in order. Mirrors `Engine.creation_form`. */
@@ -169,7 +204,15 @@ export interface OutcomeRange {
   max?: number
 }
 
-// A mechanics event as src/solo_roll/harness/outcomes.py describes it, after the engine's check.
+// The rule a card cites (src/solo_roll/harness/rules.py). `pages` is null for a procedure that the toolkit builds.
+export interface Citation {
+  rule: string
+  book: string
+  section: string
+  pages: string | null
+}
+
+// A mechanics event as src/solo_roll/harness/outcomes.py and rules.py describe it, after the engine's checks.
 export interface MechanicsCard {
   procedure: string
   outcome: string
@@ -178,7 +221,8 @@ export interface MechanicsCard {
   dice: string
   rolls: number[]
   total: number | null
-  source: string
+  cite: Citation
+  detail?: string
   text: string
   target?: { value?: number; compare?: string; source?: string }
   flags?: string[]
@@ -305,6 +349,10 @@ export interface Action {
   id: string
   label: string
   command: Command
+  /** The id of the connection whose door this action uses: a step through it, or a door action. */
+  door?: string
+  /** The id of the link whose door this action uses, for a link with a door. */
+  link?: string
   // FlexTale explore actions: where to draw the open exit marker.
   marker?: { area: string; side: 'n' | 'e' | 's' | 'w' }
 }
@@ -348,6 +396,7 @@ export type ServerMessage =
       settings: CampaignSettings
       fields: FieldSpecs
       creation: CreationForm | null
+      procedures: MenuProcedure[]
       context: ContextReading | null
       campaign: CampaignScreen
       referee_turn: boolean
@@ -362,8 +411,15 @@ export type ServerMessage =
   | { type: 'referee'; event: RefereeEvent }
   | { type: 'settings'; settings: CampaignSettings }
   | ContextReading
-  | { type: 'session'; session: number; note: string | null }
-  | { type: 'error'; message: string }
+  // The browser shows `campaign`, the campaign screen, next: the next session starts there.
+  | { type: 'session'; session: number; note: string | null; campaign: CampaignScreen }
+  // A failed End session write-up offers "Close without write-up".
+  | { type: 'error'; message: string; offer?: ErrorOffer }
+
+export interface ErrorOffer {
+  label: string
+  message: 'close_without_writeup'
+}
 
 export type ProposalAnswer = 'confirm' | 'change' | 'reject'
 
@@ -381,6 +437,7 @@ export type ClientMessage =
   | { type: 'compact' }
   | { type: 'new_session' }
   | { type: 'end_session' }
+  | { type: 'close_without_writeup' }
   | { type: 'list_campaigns' }
   | { type: 'new_campaign'; name: string; ruleset: string; generators: string[]; module?: string }
   | { type: 'open_campaign'; id: string }

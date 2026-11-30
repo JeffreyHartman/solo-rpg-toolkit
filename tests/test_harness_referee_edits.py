@@ -95,7 +95,7 @@ def test_each_edit_shows_a_mechanics_card_with_what_changed_and_the_reason(tmp_p
         assert result["ok"], result.get("error")
         card = result["events"][0]
         assert card["type"] == "mechanics"
-        assert (card["outcome_label"], card["reason"], card["source"]) == ("Referee edit", f"Reason {n}.", "Referee edit")
+        assert (card["outcome_label"], card["reason"], card["cite"]["rule"]) == ("Referee edit", f"Reason {n}.", "toolkit.edit")
         assert card["text"] == f"{did}. Reason: Reason {n}."
         assert f"Reason {n}." in card["text"]
     assert engine.state()["party"]["members"][0].get("items") == []
@@ -176,7 +176,7 @@ def test_the_referee_attacks_for_the_monster_and_the_engine_rolls_the_attack(tmp
 
     assert result["ok"], result.get("error")
     cards = [e for e in result["events"] if e["type"] == "mechanics"]
-    assert cards[0]["reason"] == "Cornered, the goblin fights." and cards[0]["source"] == "Referee edit"
+    assert cards[0]["reason"] == "Cornered, the goblin fights." and cards[0]["cite"]["rule"] == "toolkit.edit"
     attack = next(c for c in cards if c["procedure"] == "monster_attack")
     assert (attack["rolls"], attack["outcome"], attack["tone"]) == ([15], "hit", "bad")
     assert engine.state()["party"]["members"][0]["hp"] == {"value": 3, "max": 6}

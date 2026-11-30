@@ -3,9 +3,10 @@
   import { game, listCampaigns, openTable } from './socket.svelte'
 
   let members = $derived(game.state?.party.members.map((m) => m.name).join(', ') || 'No character yet')
-  let lastError = $derived.by(() => {
+  // The last line of the table, for example the error of a failed start or the note that End session wrote.
+  let lastLine = $derived.by(() => {
     const last = game.chat.at(-1)
-    return last?.kind === 'error' ? last.text : ''
+    return last?.kind === 'error' || last?.kind === 'event' ? last : null
   })
 
   function noteTitle(note: string): string {
@@ -29,7 +30,8 @@
           Session {game.campaign.session - 1} is closed.
         {/if}
       </p>
-      {#if lastError}<p class="err">{lastError}</p>{/if}
+      {#if game.refereeBusy}<p class="dim">The Referee is working…</p>{/if}
+      {#if lastLine}<p class:err={lastLine.kind === 'error'}>{lastLine.text}</p>{/if}
       <button class="linkish" onclick={listCampaigns}>Back to the library</button>
     </section>
     <section class="sessions">

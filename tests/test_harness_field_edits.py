@@ -65,7 +65,8 @@ def test_a_correction_shows_a_player_edit_card_with_the_old_and_the_new_value_an
 
     assert wren(engine)["level"] == 2
     assert card["type"] == "mechanics"
-    assert card["source"] == "Player edit"
+    assert card["outcome_label"] == "Player edit"
+    assert card["cite"] == {"rule": "toolkit.set_field", "book": "Solo RPG Toolkit", "section": "Player edit", "pages": None}
     assert (card["field"], card["old"], card["new"]) == ("level", 1, 2)
     assert "reason" not in card
     assert card["text"] == "Player edit. Wren: Level 1 → 2"

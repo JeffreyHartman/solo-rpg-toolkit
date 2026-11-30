@@ -39,9 +39,11 @@ MEMBER_FIELDS: dict[str, dict[str, Any]] = {
     "ac": {"type": "integer", "label": "Armor class", "edit": "correction", "card": True},
     "abilities": {
         "type": "group", "label": "Ability scores", "edit": "correction", "card": True, "parts": {a: a for a in ABILITIES},
+        "roll": {"procedure": "ability_check", "member": "member", "part": "ability"},
     },
     "saves": {
         "type": "group", "label": "Saving throw targets", "edit": "derived", "parts": {s: s.capitalize() for s in SAVES},
+        "roll": {"procedure": "saving_throw", "member": "member", "part": "save"},
     },
     "hit_die": {"type": "string", "label": "Hit die", "edit": "derived"},
     "description": {"type": "text", "label": "Description", "edit": "free"},
@@ -92,7 +94,7 @@ def create_character(state: dict[str, Any], command: dict[str, Any], ctx: Comman
                 "dice": "3d6 x6",
                 "rolls": [scores[a] for a in ABILITIES],
                 "outcome": "kept",
-                "source": "OSE Classic Fantasy: Characters",
+                "detail": "3d6 for each ability, in order",
             }
         ]
     rolled = roll_character(ctx.dice, character_class, abilities=scores)
@@ -124,7 +126,7 @@ def create_character(state: dict[str, Any], command: dict[str, Any], ctx: Comman
             "rolls": list(abilities.values()),
             "total": rolled["hit_points"],
             "outcome": "created",
-            "source": "OSE Classic Fantasy: Characters",
+            "detail": f"3d6 for each ability, in order; hit die {rolled['hit_die']}",
         },
         {"type": "character_created", "member": name, "text": f"{name} the {character_class} joins the party."},
     ]

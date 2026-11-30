@@ -66,7 +66,7 @@ def test_search_shows_a_mechanics_card_for_the_roll(tmp_path, data_dir):
     assert (card["dice"], card["rolls"], card["total"]) == ("d6", [1], 1)
     assert (card["outcome"], card["tone"]) == ("found", "good")
     assert card["text"].endswith("Found.")
-    assert card["source"] == "OSE p12"
+    assert (card["cite"]["rule"], card["cite"]["pages"]) == ("ose.searching", "13")
     assert card["text"]
 
 

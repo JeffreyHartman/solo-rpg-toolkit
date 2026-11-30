@@ -83,7 +83,7 @@ def test_the_bearer_is_a_party_member(engine):
 def test_a_correction_of_the_remaining_time_shows_a_player_edit_card(engine):
     [card] = engine.act({"type": "light", "op": "set", "id": "l1", "cell": "remaining", "part": "value", "value": 2})
 
-    assert (card["type"], card["source"], card["outcome_label"]) == ("mechanics", "Player edit", "Player edit")
+    assert (card["type"], card["outcome_label"]) == ("mechanics", "Player edit")
     assert card["text"] == "Player edit. Light: torch 6/6 (Brannoc) → torch 2/6 (Brannoc)"
     assert engine.state()["light"][0]["remaining"] == {"value": 2, "max": 6}
 
