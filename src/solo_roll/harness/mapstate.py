@@ -15,8 +15,11 @@ the map that the party is on. Positions are in map units. A map is:
       "ground"?: terrain tag,
       "areas": {area id: area},
       "connections": [{"id", "a", "b", "label"?}],
-      "tokens": [{"id", "kind": "party" | "monster" | "npc", "ref", "area", "x", "y"}],
+      "tokens": [{"id", "kind": "party" | "monster" | "npc", "ref", "area", "x", "y", "label"?}],
     }
+
+A monster token stands for one group and always has a `label` ("3 goblins"); its `ref` is a bestiary
+key. The `ref` of an NPC token is the name of its vault record. The keys `art` and `conditions` are reserved.
 
 An area is `{"name", "fog": "hidden" | "known" | "explored", "shape"?, "terrain"?, "features"?, ...}`,
 where `shape` is a list of `{"rect": [x, y, w, h]}` and `{"poly": [[x, y], ...]}`, and a feature is
@@ -25,18 +28,19 @@ where `shape` is a list of `{"rect": [x, y, w, h]}` and `{"poly": [[x, y], ...]}
 import copy
 from typing import Any
 
-from .mapgeometry import gap, touches, toward
+from .mapgeometry import gap, in_shape, touches, toward
 
 __all__ = [
-    "DEFAULT_GRID", "PARTY_TOKEN",
-    "active_map", "active_map_id", "add_area", "add_map", "area", "area_bounds", "areas", "connect", "exits",
-    "explore_area", "fog", "has_map", "maps", "move_party", "party_area", "party_token", "place_party",
-    "player_maps", "plugin_data",
+    "DEFAULT_GRID", "PARTY_TOKEN", "TOKEN_KINDS",
+    "active_map", "active_map_id", "add_area", "add_map", "add_token", "area", "area_bounds", "areas", "connect",
+    "exits", "explore_area", "find_token", "fog", "has_map", "maps", "move_party", "move_token", "party_area",
+    "party_token", "place_party", "player_maps", "plugin_data", "remove_token", "tokens_in", "visible_area",
 ]
 
 DEFAULT_GRID = {"type": "square", "size": 10, "distance": 10, "units": "ft", "snap": True}
 PARTY_TOKEN = "party"
 """The id and the `ref` of the one token of the whole party."""
+TOKEN_KINDS = ("party", "monster", "npc")
 
 
 def add_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> None:
@@ -153,6 +157,71 @@ def move_party(state: dict[str, Any], area_id: str) -> None:
     token["x"], token["y"] = (bounds[0] + bounds[2] / 2, bounds[1] + bounds[3] / 2) if bounds else (None, None)
 
 
+def visible_area(state: dict[str, Any], map_id: str) -> str | None:
+    """The area that holds the party token when `map_id` is the active map, else None."""
+    return party_area(state) if has_map(state) and map_id == active_map_id(state) else None
+
+
+def find_token(state: dict[str, Any], token_id: str) -> tuple[str, dict[str, Any]] | None:
+    """The map id and the token with id `token_id`, on any map, or None."""
+    for map_id, a_map in state.get("maps", {}).items():
+        for token in a_map["tokens"]:
+            if token["id"] == token_id:
+                return map_id, token
+    return None
+
+
+def tokens_in(state: dict[str, Any], area_id: str) -> list[dict[str, Any]]:
+    """Each monster and NPC token in `area_id` on the active map."""
+    return [t for t in active_map(state)["tokens"] if t["area"] == area_id and t["kind"] != "party"]
+
+
+def add_token(state: dict[str, Any], map_id: str, token: dict[str, Any]) -> dict[str, Any]:
+    """Store a monster or NPC token on `map_id` with a new id and a free spot in its area, and return it.
+
+    `token` holds `kind`, `ref`, `area`, and `label` for a monster.
+    """
+    a_map = state["maps"][map_id]
+    taken = {t["id"] for m in state["maps"].values() for t in m["tokens"]}
+    number = 1
+    while f"{token['kind']}-{number}" in taken:
+        number += 1
+    stored = {**token, "id": f"{token['kind']}-{number}"}
+    stored["x"], stored["y"] = _free_spot(a_map, token["area"], stored["id"])
+    a_map["tokens"].append(stored)
+    return stored
+
+
+def move_token(state: dict[str, Any], token_id: str, area_id: str) -> None:
+    """Put the token `token_id` on a free spot in `area_id` of its own map."""
+    map_id, token = find_token(state, token_id)
+    token["area"] = area_id
+    token["x"], token["y"] = _free_spot(state["maps"][map_id], area_id, token_id)
+
+
+def remove_token(state: dict[str, Any], token_id: str) -> None:
+    for a_map in state.get("maps", {}).values():
+        a_map["tokens"] = [t for t in a_map["tokens"] if t["id"] != token_id]
+
+
+def _free_spot(a_map: dict[str, Any], area_id: str, token_id: str) -> tuple[float | None, float | None]:
+    """A point inside the area, one grid space or more from the other tokens there and from the centre, where the party stands."""
+    an_area = a_map["areas"][area_id]
+    bounds = area_bounds(an_area)
+    if not bounds:
+        return None, None
+    cx, cy = bounds[0] + bounds[2] / 2, bounds[1] + bounds[3] / 2
+    g = a_map["grid"]["size"]
+    others = [(t["x"], t["y"]) for t in a_map["tokens"]
+              if t["area"] == area_id and t["id"] != token_id and t["x"] is not None]
+    rings = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1), (2, 0), (-2, 0), (0, 2), (0, -2)]
+    for dx, dy in rings:
+        p = (cx + dx * g, cy + dy * g)
+        if in_shape(an_area["shape"], p) and all(abs(p[0] - x) + abs(p[1] - y) >= g for x, y in others):
+            return p
+    return cx, cy
+
+
 def area_bounds(an_area: dict[str, Any]) -> tuple[float, float, float, float] | None:
     """The `(x, y, w, h)` box around every rectangle and polygon of the area shape, or None with no shape."""
     points: list[tuple[float, float]] = []
@@ -197,7 +266,8 @@ def plugin_data(state: dict[str, Any], plugin: str) -> dict[str, Any]:
 def player_maps(state: dict[str, Any]) -> None:
     """Remove from `state` what the player may not see of the maps (ADR 0006).
 
-    It drops hidden maps, hidden areas and plugin-only data. It keeps a connection when one of its
+    It drops hidden maps, hidden areas, plugin-only data, and each monster and NPC token outside the
+    visible area. It keeps a connection when one of its
     areas is explored, even when its other area is hidden. Each kept connection between two areas with
     shapes gets a `gap` (see `mapgeometry.gap`); its end at a hidden area stops one grid space from the
     shown end, so the browser learns nothing of the hidden shape. It changes `state` in place, so pass a copy.
@@ -206,6 +276,8 @@ def player_maps(state: dict[str, Any]) -> None:
     for map_id, a_map in state.get("maps", {}).items():
         if a_map["fog"] == "hidden":
             continue
+        visible = visible_area(state, map_id)
+        a_map["tokens"] = [t for t in a_map["tokens"] if t["kind"] == "party" or t["area"] == visible]
         explored = {k for k, a in a_map["areas"].items() if a["fog"] == "explored"}
         a_map.pop("plugins", None)
         a_map["connections"] = [

@@ -1,11 +1,11 @@
-<!-- The styled render of the active map in map units: ground, areas by terrain, gaps, features, fog, labels, exits and the party token. Drag pans, the wheel zooms. -->
+<!-- The styled render of the active map in map units: ground, areas by terrain, gaps, features, fog, labels, exits and the tokens with their labels. Drag pans, the wheel zooms. -->
 <script lang="ts">
   import { untrack } from 'svelte'
   import MapFeature from './MapFeature.svelte'
   import { iconOf, lookOf, type Look } from './mapLooks'
   import { mapOptions } from './mapOptions.svelte'
-  import { activeMap, areaBounds, inArea, keyedAreas, labelPoint, partyToken, shapePath } from './maps'
-  import type { Area, EngineState, Point } from './protocol'
+  import { activeMap, areaBounds, inArea, keyedAreas, labelPoint, partyToken, shapePath, tokenPoint } from './maps'
+  import type { Area, EngineState, Point, Token } from './protocol'
   import { act, exploreActionFor, game, moveActionTo } from './socket.svelte'
 
   let { snapshot }: { snapshot: EngineState } = $props()
@@ -71,12 +71,21 @@
     }),
   )
 
+  // The player view holds only the tokens that the player may see, so each one is drawn.
+  type Placed = { id: string; kind: Token['kind']; label: string; at: Point; area: string }
+  let tokens = $derived<Placed[]>(
+    (map?.tokens ?? []).flatMap((t) => {
+      const at = map ? tokenPoint(map, t) : null
+      return at ? [{ id: t.id, kind: t.kind, label: t.kind === 'party' ? '' : (t.label ?? t.ref), at, area: t.area }] : []
+    }),
+  )
+
   // Moves a name up or down inside its area until no feature or token sits under it.
   function namePoint(a: Shown): Point {
     const c = labelPoint(a.area)!
     const marks: Point[] = [
       ...(a.area.features ?? []).map((f) => f.at),
-      ...(party && party.area === a.id && party.x !== null && party.y !== null ? [[party.x, party.y] as Point] : []),
+      ...tokens.filter((t) => t.area === a.id).map((t) => t.at),
     ]
     const half = (a.area.name.length * fontSize) / 3.4 + g * 0.4
     const lines = mapOptions.key && mapOptions.names ? [0, -1.3 * fontSize] : [0]
@@ -93,12 +102,7 @@
     mapOptions.names || mapOptions.key ? shown.map((a) => ({ a, at: namePoint(a) })) : [],
   )
 
-  let token = $derived.by<Point | null>(() => {
-    if (!party) return null
-    if (party.x !== null && party.y !== null) return [party.x, party.y]
-    const home = map?.areas[party.area]
-    return home ? labelPoint(home) : null
-  })
+  let token = $derived<Point | null>(tokens.find((t) => t.kind === 'party')?.at ?? null)
 
   const SIDE: Record<string, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }
   let openExits = $derived(
@@ -284,7 +288,12 @@
           <text x={o.marker.x} y={o.marker.y}>?</text>
         </g>
       {/each}
-      {#if token}<circle class="party" cx={token[0]} cy={token[1]} r={8 * u} />{/if}
+      {#each tokens as t (t.id)}
+        <g class="token {t.kind}" data-token={t.id} data-token-kind={t.kind}>
+          <circle cx={t.at[0]} cy={t.at[1]} r={8 * u} />
+          {#if t.label}<text class="token-label" x={t.at[0]} y={t.at[1] + 16 * u}>{t.label}</text>{/if}
+        </g>
+      {/each}
     </g>
   </svg>
   {#if hover}<div class="hover-name" style="left:{hover.x + 14}px;top:{hover.y + 10}px">{hover.name}</div>{/if}
@@ -334,7 +343,11 @@
   .exit text { fill: var(--map-ink); font-weight: bold; stroke: none; }
   .exit.reach { cursor: pointer; }
   .exit.reach circle { stroke: var(--accent); filter: drop-shadow(0 0 4px var(--map-glow)); }
-  .party { fill: var(--map-token); stroke: var(--map-token-ink); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); pointer-events: none; }
+  .token { pointer-events: none; }
+  .token circle { fill: var(--map-token); stroke: var(--map-token-ink); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); }
+  .token.monster circle { fill: var(--map-monster); }
+  .token.npc circle { fill: var(--map-npc); }
+  .token-label { fill: var(--map-label); font-family: var(--font-ui); font-size: calc(11px * var(--u)); }
   .hover-name {
     position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s);
     padding: 2px 8px; font-family: var(--font-story); color: var(--ink);

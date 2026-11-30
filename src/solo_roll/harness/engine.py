@@ -20,6 +20,7 @@ from .mapstate import active_map, area, has_map, party_area
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .moves import move_actions, step
 from .outcomes import check_cards
+from .tokens import token
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
     AUTO,
@@ -54,6 +55,7 @@ ACTOR_COMMANDS = {
     "judgment": REFEREE,
     "make_map": REFEREE,
     "place_party": REFEREE,
+    "token": REFEREE,
     "answer_proposal": PLAYER,
     "answer_judgment": PLAYER,
 }
@@ -132,6 +134,8 @@ class Engine:
             return make_map(working, command)
         if kind == "place_party":
             return place_party(working, command)
+        if kind == "token":
+            return token(working, command)
         if kind in ("edit", "set_field"):
             if actor == PLAYER and command.get("who") not in {m["name"] for m in working["party"]["members"]}:
                 raise ActorError(f"the player can edit only a party member, not '{command.get('who')}'")

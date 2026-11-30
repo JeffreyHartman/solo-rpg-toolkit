@@ -9,6 +9,13 @@ export function partyToken(map: GameMap | null): Token | null {
   return map?.tokens.find((t) => t.kind === 'party') ?? null
 }
 
+/** Where `token` stands in map units: its own position, or the label point of its area when it has none. */
+export function tokenPoint(map: GameMap, token: Token): Point | null {
+  if (token.x !== null && token.y !== null) return [token.x, token.y]
+  const home = map.areas[token.area]
+  return home ? labelPoint(home) : null
+}
+
 export function partyArea(state: EngineState): Area | null {
   const map = activeMap(state)
   const token = partyToken(map)
