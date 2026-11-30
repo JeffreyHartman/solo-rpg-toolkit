@@ -16,6 +16,7 @@ __all__ = [
     "MoveBlockedError",
     "FlextaleDataError",
     "SettingError",
+    "SessionError",
 ]
 
 
@@ -77,3 +78,7 @@ class FlextaleDataError(HarnessError):
 
 class SettingError(HarnessError):
     """A campaign setting change names an unknown section or key, or a value that is not allowed."""
+
+
+class SessionError(HarnessError):
+    """A session control that the current session does not allow, for example a close with no play."""

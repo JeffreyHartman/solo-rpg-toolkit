@@ -12,7 +12,15 @@ from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, load_state, write_json
 from .edits import LIGHT_REQUESTED, edit
 from .fieldedits import renames, set_field
-from .errors import ActorError, IllegalActionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError
+from .errors import (
+    ActorError,
+    IllegalActionError,
+    PluginError,
+    RefereeTurnError,
+    SessionError,
+    SettingError,
+    UnknownCommandError,
+)
 from .digest import digest
 from .history import read_history, record_history
 from .mapmake import make_map, place_party
@@ -47,6 +55,9 @@ SESSION_STARTED = "session_started"
 
 REFEREE_CURSOR = "referee_cursor"
 """The state key of the Referee cursor: the number of chat history entries that the Referee has seen."""
+
+OWED_WRITEUPS = "owed_writeups"
+"""The state key of the sessions that closed without a session note, so their write-up runs at the next start."""
 
 ACTOR_COMMANDS = {
     "propose": REFEREE,
@@ -458,6 +469,26 @@ class Engine:
         write_json(self._paths.state, self._state)
         write_state_note(self._paths, self._state)
         return events
+
+    def close_without_writeup(self) -> list[Event]:
+        """End the current session like `new_session`, and record that it owes a write-up.
+
+        Raises SessionError if the session has no play.
+        """
+        session = self._state["session"]
+        if not self._paths.raw_log(session).exists():
+            raise SessionError(f"Session {session} has no play to close.")
+        self._state[OWED_WRITEUPS] = sorted({*self.owed_writeups(), session})
+        return self.new_session()
+
+    def owed_writeups(self) -> list[int]:
+        """The sessions that owe a write-up, oldest first."""
+        return list(self._state.get(OWED_WRITEUPS, []))
+
+    def settle_writeup(self, session: int) -> None:
+        """Record that `session` has its session note, so it owes no write-up."""
+        self._state[OWED_WRITEUPS] = [s for s in self.owed_writeups() if s != session]
+        write_json(self._paths.state, self._state)
 
     def session_card(self) -> Event:
         """The "Session N starts" card: the map, the party's area, and each member's HP and conditions.
