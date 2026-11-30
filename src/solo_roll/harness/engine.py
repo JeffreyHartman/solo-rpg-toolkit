@@ -15,6 +15,7 @@ from .errors import ActorError, IllegalActionError, PluginError, RefereeTurnErro
 from .digest import digest
 from .history import read_history, record_history
 from .mapmake import make_map, place_party
+from .mapstate import active_map, area, has_map, party_area
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
@@ -39,6 +40,8 @@ from .vault import append_raw_log, append_raw_text, write_character_notes, write
 __all__ = ["Engine", "open_campaign"]
 
 MAX_TRIGGER_DEPTH = 8
+
+SESSION_STARTED = "session_started"
 
 REFEREE_CURSOR = "referee_cursor"
 """The state key of the Referee cursor: the number of chat history entries that the Referee has seen."""
@@ -447,6 +450,32 @@ class Engine:
         write_state_note(self._paths, self._state)
         return events
 
+    def session_card(self) -> Event:
+        """The "Session N starts" card: the map, the party's area, and each member's HP and conditions.
+
+        The card goes into the chat history but not into the raw log, so it leaves the session closed.
+        A start right after another start with no play between records no second card.
+        """
+        state = self._state
+        placed = has_map(state)
+        members = [
+            {"name": m["name"], "hp": m.get("hp"), "conditions": list(m.get("conditions", []))}
+            for m in state["party"]["members"]
+        ]
+        card: Event = {
+            "type": SESSION_STARTED,
+            "session": state["session"],
+            "map": active_map(state)["name"] if placed else None,
+            "area": area(state, party_area(state))["name"] if placed else None,
+            "members": members,
+        }
+        card["text"] = _session_card_text(card)
+        history = read_history(self._paths)
+        last = history[-1] if history else None
+        if not (last and last["type"] == "events" and last["events"] == [card]):
+            record_history(self._paths, state["session"], [{"type": "events", "events": [card]}])
+        return card
+
     def take_digest(self, skip_latest: bool = False) -> str | None:
         """The digest of the chat history after the Referee cursor, then move the cursor to the end.
 
@@ -488,6 +517,17 @@ class Engine:
     def available_actions(self) -> list[Action]:
         snapshot = self.state()
         return [a for provider in self._registry.action_providers for a in provider(snapshot)]
+
+
+def _session_card_text(card: Event) -> str:
+    parts = [f"Session {card['session']} starts."]
+    if card["map"] is not None:
+        parts.append(f"{card['map']}, {card['area']}.")
+    for member in card["members"]:
+        hp = member["hp"]
+        details = ([f"HP {hp['value']}/{hp['max']}"] if isinstance(hp, dict) else []) + member["conditions"]
+        parts.append(f"{member['name']}: {', '.join(details)}." if details else f"{member['name']}.")
+    return " ".join(parts)
 
 
 def _check_referee_setting(key: str, value: Any) -> None:
