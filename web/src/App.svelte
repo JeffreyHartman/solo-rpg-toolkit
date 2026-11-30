@@ -2,6 +2,7 @@
 <script lang="ts">
   import CampaignScreen from './lib/CampaignScreen.svelte'
   import CharacterCreation from './lib/CharacterCreation.svelte'
+  import CharacterSheet from './lib/CharacterSheet.svelte'
   import Dock from './lib/Dock.svelte'
   import JudgmentCard from './lib/JudgmentCard.svelte'
   import LibraryScreen from './lib/LibraryScreen.svelte'
@@ -12,6 +13,7 @@
   import TopBar from './lib/TopBar.svelte'
   import { SIDES, TAB_COLUMN, closePanel, conceal, drag, layout, loadLayout, reveal, type Side } from './lib/layout.svelte'
   import { PANELS, isAvailable, panelById } from './lib/panels'
+  import { sheet } from './lib/sheet.svelte'
   import { act, game, listCampaigns } from './lib/socket.svelte'
 
   loadLayout(null, PANELS)
@@ -25,6 +27,7 @@
       ? game.state.dungeon.light.map((l) => `${l.kind} ${l.turns_left}`).join(', ') || 'darkness'
       : '',
   )
+  let sheetMember = $derived(game.state?.party.members.find((m) => m.name === sheet.member))
   let here = $derived(game.state ? game.state.map.areas[game.state.party.area] : null)
   let floating = $derived(layout.floating.filter((f) => isAvailable(f.id)))
 
@@ -96,6 +99,7 @@
       {panelById(drag.tab.id)?.title}: {drag.tab.to ? `dock ${drag.tab.to.side}` : 'float'}
     </div>
   {/if}
+  {#if sheetMember}<CharacterSheet member={sheetMember} fields={game.fields.member} />{/if}
   {#if game.state.party.members.length === 0}<CharacterCreation />{/if}
 {:else if !game.library && !game.campaign}
   <p class="waiting dim">Connecting to the harness…</p>

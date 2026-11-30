@@ -1,0 +1,45 @@
+<!-- The character sheet of one member as a window over the map: every member field, drawn from its spec. Read-only for now. -->
+<script lang="ts">
+  import FieldValue from './FieldValue.svelte'
+  import type { FieldSpec, Member } from './protocol'
+  import { closeSheet } from './sheet.svelte'
+
+  let { member, fields }: { member: Member; fields: FieldSpec[] } = $props()
+
+  function key(e: KeyboardEvent): void {
+    if (e.key === 'Escape') closeSheet()
+  }
+</script>
+
+<svelte:window onkeydown={key} />
+
+<div class="sheet" role="dialog" aria-label={member.name}>
+  <header>
+    <h2>{member.name}</h2>
+    <button title="Close" aria-label="Close the character sheet" onclick={closeSheet}>✕</button>
+  </header>
+  <div class="fields">
+    {#each fields as spec (spec.key)}
+      <div class="field" data-field={spec.key}>
+        <span class="label dim">{spec.label}</span>
+        <FieldValue {spec} value={member[spec.key]} />
+      </div>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .sheet {
+    position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 30;
+    width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 96px); display: flex; flex-direction: column;
+    background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+  header {
+    display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-bottom: 1px solid var(--edge);
+    background: color-mix(in srgb, var(--ink) 6%, var(--panel-solid));
+  }
+  h2 { margin: 0; flex: 1; min-width: 0; font: 600 20px var(--font-story); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header button { border: none; background: transparent; padding: 0 8px; }
+  .fields { overflow-y: auto; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .field { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 12px; align-items: baseline; overflow-wrap: anywhere; }
+</style>
