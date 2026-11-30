@@ -11,9 +11,10 @@ from typing import Any
 from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, load_state, write_json
 from . import combat as combat_frame
-from .edits import EDIT_OUTCOMES, LIGHT_REQUESTED, edit
+from .edits import EDIT_OUTCOMES, edit
 from .gear import GEAR_FOUND, PARTY, apply_gear_found, party_field_specs, start_party_gear
 from .fieldedits import SET_FIELD_OUTCOMES, renames, set_field
+from .light import LIGHT, LIGHT_LIT, LIGHT_REQUESTED, TURN, burn, light_command, lit, rename_bearer
 from .errors import (
     ActorError,
     DerivedFieldError,
@@ -75,8 +76,12 @@ ACTOR_COMMANDS = {
     "token": REFEREE,
     "answer_proposal": PLAYER,
     "answer_judgment": PLAYER,
+    "light": PLAYER,
 }
 """The engine commands that only one actor can send."""
+
+ENGINE_TRIGGERS = {TURN: burn, LIGHT_LIT: lit}
+"""The engine's own answers to an event, which run before the triggers of the plugins."""
 
 
 class Engine:
@@ -98,6 +103,7 @@ class Engine:
                 state[key] = factory(state)
         start_party_gear(state, registry.coins)
         self._party_fields = party_field_specs(registry.coins, registry.party_fields)
+        state.setdefault(LIGHT, [])
         state.setdefault("proposals", empty_proposals())
         state.setdefault("judgments", empty_judgments())
         # A campaign saved before the cursor existed counts its whole chat history as seen.
@@ -170,17 +176,28 @@ class Engine:
             if actor == PLAYER and command.get("who") not in {PARTY, *(m["name"] for m in working["party"]["members"])}:
                 raise ActorError(f"the player can edit only a party member, not '{command.get('who')}'")
         if kind == "edit":
-            if command.get("change") == "light" and not self._registry.triggers.get(LIGHT_REQUESTED):
-                raise IllegalActionError("no plugin in this campaign keeps track of light")
+            if command.get("change") == "light":
+                self._check_light_answer()
             return edit(working, command, self._context)
         if kind == "set_field":
-            return set_field(working, command, self._registry.member_fields, self._party_fields)
+            events = set_field(working, command, self._registry.member_fields, self._party_fields)
+            for old, new in renames(events):
+                rename_bearer(working, old, new)
+            return events
+        if kind == "light":
+            if command.get("op") == "light":
+                self._check_light_answer()
+            return light_command(working, command)
         handler = self._registry.commands.get(command.get("type", ""))
         if handler is None:
             raise UnknownCommandError(f"no plugin handles command '{command.get('type')}'")
         if actor not in self._registry.command_starters[kind]:
             raise ActorError(f"only the {' or '.join(self._registry.command_starters[kind])} can send '{kind}'")
         return handler(working, command, self._context)
+
+    def _check_light_answer(self) -> None:
+        if not self._registry.triggers.get(LIGHT_REQUESTED):
+            raise IllegalActionError("no plugin in this campaign gives the burn time of a light source")
 
     def _door(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
         """Run a door action on a connection or a link out of the party area, with no step."""
@@ -507,6 +524,9 @@ class Engine:
                 apply_gear_found(working, event)
             if event["type"] == combat_frame.TOKEN_LABEL:
                 combat_frame.apply_token_label(working, event)
+            answer = ENGINE_TRIGGERS.get(event["type"])
+            if answer is not None:
+                out.extend(self._with_triggers(answer(working, event), working, depth + 1))
             for trigger in self._registry.triggers.get(event["type"], []):
                 out.extend(self._with_triggers(trigger(working, event, self._context), working, depth + 1))
         return out

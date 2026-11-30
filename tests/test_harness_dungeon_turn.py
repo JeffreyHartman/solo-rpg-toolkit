@@ -78,7 +78,7 @@ def test_search_takes_a_turn_and_burns_the_torch(tmp_path, data_dir):
     assert [e["type"] for e in events] == ["mechanics", "turn"]
     dungeon = engine.state()["dungeon"]
     assert dungeon["turn"] == 1
-    assert dungeon["light"][0]["turns_left"] == 5
+    assert engine.state()["light"][0]["remaining"]["value"] == 5
 
 
 def test_listen_rolls_the_listen_table_and_takes_a_turn(tmp_path, data_dir):
@@ -151,7 +151,7 @@ def test_the_torch_goes_out_after_six_turns(tmp_path, data_dir):
     events = run(engine, "rest")
 
     assert [e["type"] for e in events] == ["turn", "light_out", "darkness"]
-    assert engine.state()["dungeon"]["light"] == []
+    assert engine.state()["light"] == []
 
 
 def test_the_state_note_shows_the_turn_and_the_light(tmp_path, data_dir):
@@ -161,7 +161,7 @@ def test_the_state_note_shows_the_turn_and_the_light(tmp_path, data_dir):
     note = (tmp_path / "campaign" / "vault" / "State.md").read_text()
 
     assert "Turn: 1" in note
-    assert "Light: torch (Brannoc), 5 turns left" in note
+    assert "Light: torch 5/6 (Brannoc)" in note
 
 
 def test_the_state_note_reports_darkness(tmp_path, data_dir):
@@ -171,7 +171,7 @@ def test_the_state_note_reports_darkness(tmp_path, data_dir):
 
     note = (tmp_path / "campaign" / "vault" / "State.md").read_text()
 
-    assert "Light: none (darkness)" in note
+    assert "Light: darkness" in note
 
 
 def test_the_raw_log_records_the_mechanics_card_text(tmp_path, data_dir):
@@ -251,7 +251,7 @@ def test_moving_takes_a_dungeon_turn_and_burns_the_torch(tmp_path, data_dir):
     assert [e["type"] for e in events] == ["area_revealed", "wake", "moved", "turn"]
     dungeon = engine.state()["dungeon"]
     assert dungeon["turn"] == 1
-    assert dungeon["light"][0]["turns_left"] == 5
+    assert engine.state()["light"][0]["remaining"]["value"] == 5
 
 
 def test_moving_runs_the_wandering_check_on_the_second_turn(tmp_path, data_dir):
