@@ -4,9 +4,11 @@ The engine writes the raw session logs and the read-only `State.md`.
 """
 import json
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .fields import FieldSpec
 from .mapstate import area, party_area
 from .playerview import visible_outcomes
 from .registry import Event
@@ -135,15 +137,16 @@ def find_block(text: str) -> tuple[int, int] | None:
     return begin, end + len(BLOCK_END)
 
 
-def write_character_notes(paths: "CampaignPaths", state: dict[str, Any]) -> None:
+def write_character_notes(paths: "CampaignPaths", state: dict[str, Any], fields: Sequence[FieldSpec] = ()) -> None:
     """Rewrite the mechanical block in each party member's note and keep the rest of the note.
 
-    A missing note is created and linked from `Characters/_index.md`.
+    The block prints the member fields of `fields` with their labels, in order, then each other
+    key of the member under its raw key. A missing note is created and linked from `Characters/_index.md`.
     """
     area_name = area(state, party_area(state))["name"]
     for member in state["party"]["members"]:
         note = character_note(paths, member["name"])
-        block = _mechanical_block(member, area_name)
+        block = _mechanical_block(member, area_name, fields)
         if not note.exists():
             note.parent.mkdir(parents=True, exist_ok=True)
             note.write_text(_character_note(member["name"], block))
@@ -160,13 +163,28 @@ def write_character_notes(paths: "CampaignPaths", state: dict[str, Any]) -> None
         note.write_text(text)
 
 
-def _mechanical_block(member: dict[str, Any], area: str) -> str:
+def _mechanical_block(member: dict[str, Any], area: str, fields: Sequence[FieldSpec]) -> str:
     lines = [f"> - Position: {area}"]
+    for spec in fields:
+        if spec.key in member:
+            lines.append(f"> - {spec.label}: {_field_text(spec, member[spec.key])}")
+    specced = {spec.key for spec in fields}
     for key, value in member.items():
-        if key != "name":
-            lines.append(f"> - {key.replace('_', ' ').capitalize()}: {_plain(value)}")
+        if key not in specced:
+            lines.append(f"> - {key}: {_plain(value)}")
     body = "\n".join(lines)
     return f"{BLOCK_BEGIN}\n\n> [!abstract] Mechanics (written by the engine)\n{body}\n\n{BLOCK_END}"
+
+
+def _field_text(spec: FieldSpec, value: Any) -> str:
+    if spec.type == "track" and isinstance(value, dict):
+        return f"{value.get('value')}/{value.get('max')}"
+    if spec.type == "group" and isinstance(value, dict):
+        order = [k for k, _ in spec.parts if k in value] + [k for k in value if k not in dict(spec.parts)]
+        return ", ".join(f"{dict(spec.parts).get(k, k)} {value[k]}" for k in order)
+    if spec.type == "boolean":
+        return "yes" if value else "no"
+    return _plain(value)
 
 
 def _plain(value: Any) -> str:

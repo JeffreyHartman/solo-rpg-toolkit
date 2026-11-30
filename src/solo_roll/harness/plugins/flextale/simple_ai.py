@@ -56,7 +56,7 @@ def _pick_member(state: dict[str, Any], text: str) -> str:
         raise IllegalActionError("no party member is standing to be attacked")
     low = text.lower()
     if "weak" in low or "lowest" in low:
-        return min(members, key=lambda m: m.get("hp", 0))["name"]
+        return min(members, key=party.hit_points)["name"]
     if "strong" in low or "highest" in low:
-        return max(members, key=lambda m: m.get("hp", 0))["name"]
+        return max(members, key=party.hit_points)["name"]
     return members[0]["name"]

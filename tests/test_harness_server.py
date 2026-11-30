@@ -25,6 +25,8 @@ def test_a_new_connection_gets_the_state_and_available_actions(client):
     assert hello["type"] == "snapshot"
     assert party_area(hello["state"]) == "gate"
     assert [a["id"] for a in hello["actions"] if a["id"].startswith("move:")] == ["move:hall"]
+    hp = next(f for f in hello["fields"]["member"] if f["key"] == "hp")
+    assert (hp["type"], hp["min"]) == ("track", 0)
 
 
 def test_the_snapshot_holds_the_player_view_of_the_maps(client):

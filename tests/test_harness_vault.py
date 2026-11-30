@@ -85,7 +85,7 @@ def test_each_party_member_has_a_character_note_with_a_mechanical_block(tmp_path
 
     assert frontmatter(note)["type"] == "character"
     block = mechanical_block(note)
-    assert "Hp: 6" in block and "Ac: 4" in block and "Class: Fighter" in block
+    assert "- hp: 6" in block and "- ac: 4" in block and "- class: Fighter" in block
     assert "Position: Gatehouse" in block
     assert "[[Brannoc]]" in (paths.vault / "Characters" / "_index.md").read_text()
     assert unresolved_links(paths.vault) == []
@@ -102,6 +102,30 @@ def test_the_mechanical_block_follows_the_engine_and_the_story_around_it_stays(t
     assert "Position: Long Hall" in mechanical_block(note)
     assert "Position: Gatehouse" not in note.read_text()
     assert "Brannoc swore an oath at the gate." in note.read_text()
+
+
+def test_the_mechanical_block_prints_each_field_from_the_rulesets_field_specs(tmp_path):
+    campaign = create_campaign(
+        tmp_path / "campaign", plugins=["ose"], map_data=HAND_MADE_MAP, start="gate",
+        party=[{
+            "name": "Brannoc", "class": "Fighter", "hp": {"value": 7, "max": 9}, "ac": 4,
+            "abilities": {"STR": 14, "INT": 9}, "oath": "the gate",
+        }],
+    )
+    note = CampaignPaths(campaign).vault / "Characters" / "Brannoc.md"
+
+    open_engine(campaign).act({"type": "move", "to": "hall"})
+
+    lines = [line.removeprefix("> - ") for line in mechanical_block(note).splitlines() if line.startswith("> - ")]
+    assert lines == [
+        "Position: Long Hall",
+        "Name: Brannoc",
+        "Class: Fighter",
+        "Hit points: 7/9",
+        "Armor class: 4",
+        "Ability scores: STR 14, INT 9",
+        "oath: the gate",
+    ]
 
 
 def run_turn(referee, text="I look around."):
@@ -125,12 +149,12 @@ def write(content, file_path="Characters/Brannoc.md"):
 
 
 BLOCK_CHANGES = {
-    "edit inside the block": lambda text: edit("Hp: 6", "Hp: 60"),
+    "edit inside the block": lambda text: edit("hp: 6", "hp: 60"),
     "edit across a marker": lambda text: edit("# Brannoc\n\n%% engine:begin %%", "# Brannoc"),
     "edit that adds a marker": lambda text: edit("## Goals", "## Goals\n%% engine:end %%"),
     "replace_all that reaches the block": lambda text: edit("6", "60", replace_all=True),
     "write without the block": lambda text: write("# Brannoc\n\nA new life.\n"),
-    "write with a changed block": lambda text: write(text.replace("Hp: 6", "Hp: 60")),
+    "write with a changed block": lambda text: write(text.replace("hp: 6", "hp: 60")),
     "write a second block": lambda text: write(text + "\n%% engine:begin %%\nHp: 60\n%% engine:end %%\n"),
     "write a forged block in a new note": lambda text: write(
         "%% engine:begin %%\nHp: 60\n%% engine:end %%\n", file_path="Characters/Twin.md"

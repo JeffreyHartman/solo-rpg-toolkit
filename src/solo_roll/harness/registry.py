@@ -5,6 +5,7 @@ from typing import Any, Protocol
 
 from ..rng import DiceSource
 from .errors import PluginError
+from .fields import FieldSpec, parse_fields
 
 __all__ = [
     "AUTO",
@@ -95,7 +96,9 @@ class Procedure:
 
 
 class Plugin(Protocol):
-    """A plugin may also have `campaign_settings`, `section -> key -> value`, which a new campaign starts with."""
+    """A plugin may also have `campaign_settings`, `section -> key -> value`, which a new campaign starts with,
+    and `hidden = True`, which leaves it out of the library list while a campaign can still name it.
+    """
 
     name: str
     kind: str  # "ruleset", "generator" or "module"
@@ -119,7 +122,9 @@ class Registry:
     target_sources: dict[str, list[TargetSource]] = field(default_factory=dict)
     settings: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
     judgment_categories: dict[str, str] = field(default_factory=dict)
-    character_schema: dict[str, dict[str, Any]] = field(default_factory=dict)
+    member_fields: list[FieldSpec] = field(default_factory=list)
+    party_fields: list[FieldSpec] = field(default_factory=list)
+    campaign_fields: list[FieldSpec] = field(default_factory=list)
 
     def add_command(self, command_type: str, handler: CommandHandler) -> None:
         if command_type in self.commands:
@@ -176,11 +181,26 @@ class Registry:
             raise PluginError(f"judgment category '{name}' is already registered")
         self.judgment_categories[name] = label
 
-    def add_character_schema(self, fields: dict[str, dict[str, Any]]) -> None:
-        """Describe the fields of a party member in this ruleset, each as a `type` and a `label`. One plugin sets it."""
-        if self.character_schema:
-            raise PluginError("a character schema is already registered")
-        self.character_schema = dict(fields)
+    def add_member_fields(self, plugin: Plugin, specs: Mapping[str, Mapping[str, Any]]) -> None:
+        """Describe the fields of a party member: the character sheet. Only the ruleset calls it, once.
+
+        `specs` is `key -> spec dict` in display order; `fields.py` lists the keys of a spec dict.
+        """
+        _require_ruleset(plugin, "member")
+        if self.member_fields:
+            raise PluginError("member fields are already registered")
+        self.member_fields = parse_fields(specs)
+
+    def add_party_fields(self, plugin: Plugin, specs: Mapping[str, Mapping[str, Any]]) -> None:
+        """Describe the fields of `state["party"]`. Only the ruleset calls it, once."""
+        _require_ruleset(plugin, "party")
+        if self.party_fields:
+            raise PluginError("party fields are already registered")
+        self.party_fields = parse_fields(specs)
+
+    def add_campaign_fields(self, plugin: Plugin, specs: Mapping[str, Mapping[str, Any]]) -> None:
+        """Describe fields that `plugin` keeps under `state[plugin.name]`. Any plugin can call it."""
+        self.campaign_fields.extend(parse_fields(specs, plugin=plugin.name))
 
     def add_trigger(self, event_type: str, trigger: Trigger) -> None:
         self.triggers.setdefault(event_type, []).append(trigger)
@@ -189,6 +209,11 @@ class Registry:
         if key in self.state_defaults:
             raise PluginError(f"state key '{key}' already has a default")
         self.state_defaults[key] = factory
+
+
+def _require_ruleset(plugin: Plugin, owner: str) -> None:
+    if plugin.kind != "ruleset":
+        raise PluginError(f"only the ruleset defines {owner} fields, not the {plugin.kind} '{plugin.name}'")
 
 
 def build_registry(names: list[str], factories: Mapping[str, PluginFactory]) -> Registry:

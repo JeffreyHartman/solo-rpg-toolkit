@@ -236,3 +236,10 @@ def test_a_bad_script_file_exits_one_with_a_message(tmp_path, capsys, content, e
 
     assert code == 1
     assert expected in capsys.readouterr().err
+
+
+def test_the_demo_takes_another_ruleset_by_name(tmp_path):
+    assert main(["demo", str(tmp_path / "demo"), "--ruleset", "fake"]) == 0
+
+    engine = open_engine(tmp_path / "demo")
+    assert [f["key"] for f in engine.field_specs()["member"]] == ["name", "grit"]

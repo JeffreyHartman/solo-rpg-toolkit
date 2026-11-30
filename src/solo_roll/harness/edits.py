@@ -101,6 +101,8 @@ def remove_item(who: dict[str, Any], label: str, name: str) -> None:
 
 
 def _hp(who: dict[str, Any], label: str, value: str, reason: str, base: Event, ctx: CommandContext) -> list[Event]:
+    if "hp" not in who:
+        raise IllegalActionError(f"{label} has no hit points")
     match = HP_CHANGE.match(value)
     if not match:
         raise IllegalActionError(f"an hp change is a signed number or dice, such as -3 or +1d6, got {value!r}")
@@ -118,11 +120,8 @@ def _hp(who: dict[str, Any], label: str, value: str, reason: str, base: Event, c
     card = edit_card(f"{label} {'loses' if sign < 0 else 'gains'} {amount} HP", reason)
     if rolled is not None:
         card.update(dice=rolled["dice"], rolls=rolled["rolls"], total=amount)
-    hp = who.get("hp", 0) + sign * amount
-    top = who.get("max_hp")
-    who["hp"] = max(0, min(hp, top) if top is not None else hp)
-    return [card, {"type": "hp_changed", **base, "change": sign * amount, "hp": who["hp"],
-                   "text": f"{label} has {who['hp']} HP."}]
+    hp = party.set_hit_points(who, party.hit_points(who) + sign * amount)
+    return [card, {"type": "hp_changed", **base, "change": sign * amount, "hp": hp, "text": f"{label} has {hp} HP."}]
 
 
 def edit_card(did: str, reason: str) -> Event:

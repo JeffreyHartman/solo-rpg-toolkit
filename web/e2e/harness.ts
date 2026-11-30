@@ -16,6 +16,8 @@ export interface Harness {
 
 export interface HarnessOptions {
   seed?: number
+  /** The demo campaign's ruleset by name (`solo-harness demo --ruleset`); the default is OSE with FlexTale. */
+  ruleset?: string
   /** Edits the demo campaign's engine state before the server opens it. */
   editState?: (state: Record<string, any>) => void
 }
@@ -59,7 +61,8 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   const bin = harnessBin()
   const dir = mkdtempSync(join(tmpdir(), 'harness-e2e-'))
   const campaign = join(dir, 'demo')
-  const demo = spawnSync(bin, ['demo', campaign], { encoding: 'utf8' })
+  const ruleset = options.ruleset ? ['--ruleset', options.ruleset] : []
+  const demo = spawnSync(bin, ['demo', campaign, ...ruleset], { encoding: 'utf8' })
   if (demo.status !== 0) throw new Error(`solo-harness demo failed:\n${demo.stderr}`)
 
   if (options.editState) {
