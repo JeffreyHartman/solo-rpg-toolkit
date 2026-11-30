@@ -4,6 +4,7 @@ The options follow ADR 0002. The SDK version is pinned in the `harness` extra;
 on every upgrade, check that `memoryFiles` in the context usage is still empty.
 """
 import json
+import uuid
 import warnings
 from collections import defaultdict, deque
 from collections.abc import AsyncIterator, Callable
@@ -28,9 +29,11 @@ from claude_agent_sdk import (
 from ..campaign import CampaignPaths
 from ..engine import Engine
 from ..errors import HarnessError
+from ..sessions import is_open
 from ..settings import REFEREE_DEFAULTS
 from . import events
 from .base import ContextPart, context_part, prompt_parts, session_opening, turn_prompt
+from .conversations import Conversations
 from .guard import ENGINE_TOOL_PREFIX, FILE_TOOLS
 from .tools import EngineTool, RefereeTools, ToolOutcome
 
@@ -88,6 +91,7 @@ class AgentSdkReferee:
         paths.vault.mkdir(parents=True, exist_ok=True)
         paths.referee.mkdir(parents=True, exist_ok=True)
         self._tools = RefereeTools(engine, paths)
+        self._conversations = Conversations(paths)
         self._model = model
         self._effort = effort
         self._client_factory = client_factory
@@ -97,10 +101,12 @@ class AgentSdkReferee:
         self._started: dict[str, str] = {}
         self._labels: dict[str, str] = {}
         self._fresh = True
+        self._notice: str | None = None
         self._turn_context: list[ContextPart] = []
         self._system_prompt = ""
 
-    def options(self) -> ClaudeAgentOptions:
+    def options(self, resume: str | None = None) -> ClaudeAgentOptions:
+        """The SDK options of a conversation: it resumes the saved conversation `resume`, or starts a new one."""
         server = create_sdk_mcp_server("engine", tools=[self._mcp_tool(t) for t in self._tools.engine_tools.values()])
         paths = self._tools.paths
         return ClaudeAgentOptions(
@@ -119,10 +125,17 @@ class AgentSdkReferee:
             model=self._model,
             effort=self._effort,
             include_partial_messages=True,
+            resume=resume,
+            session_id=None if resume else str(uuid.uuid4()),
+            session_store=self._conversations,
+            session_store_flush="eager",
         )
 
     async def turn(self, player_input: str) -> AsyncIterator[events.RefereeEvent]:
         client = await self._connect()
+        if self._notice is not None:
+            yield events.notice(self._notice)
+            self._notice = None
         snapshot = self._tools.engine.state()
         opening = session_opening(self._tools.paths, snapshot["session"]) if self._fresh else None
         self._fresh = False
@@ -138,9 +151,11 @@ class AgentSdkReferee:
             self._client = None
 
     async def new_session(self) -> None:
-        """End the conversation; the next turn connects a new one, which opens from the vault."""
+        """End the conversation; the next turn connects a new one, which opens from the vault.
+
+        The next session is not open yet, so the next connect does not resume.
+        """
         await self.close()
-        self._fresh = True
 
     async def set_model(self, model: str) -> None:
         self._model = model
@@ -171,22 +186,47 @@ class AgentSdkReferee:
             pass
 
     async def _connect(self) -> Any:
+        """Connect the conversation: the saved one if the current session is open, else a new one.
+
+        A resume that fails leaves a notice for the turn and connects a new conversation.
+        """
         if self._client is None:
-            options = self.options()
-            self._system_prompt = str(options.system_prompt)
-            client = self._client_factory(options)
-            with warnings.catch_warnings():
-                # The engine tools skip can_use_tool on purpose; the PreToolUse hook gates every call.
-                warnings.simplefilter("ignore", CanUseToolShadowedWarning)
-                await client.connect()
-            usage = await client.get_context_usage()
-            loaded = usage.get("memoryFiles") or []
-            if loaded:
-                await client.disconnect()
-                names = ", ".join(str(m.get("path", m)) if isinstance(m, dict) else str(m) for m in loaded)
-                raise RefereeConfigError(f"the Referee session loaded memory files: {names}")
-            self._client = client
+            session = self._tools.engine.state()["session"]
+            resume = self._conversations.of(session) if is_open(self._tools.paths, session) else None
+            if resume is not None:
+                try:
+                    self._client = await self._open(session, resume)
+                except RefereeConfigError:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - any failed resume falls back to a new conversation
+                    self._notice = (
+                        f"The Referee could not resume its conversation of session {session} ({exc}). "
+                        "A new conversation starts, and the Referee reads the vault again."
+                    )
+            if self._client is None:
+                self._client = await self._open(session, None)
         return self._client
+
+    async def _open(self, session: int, resume: str | None) -> Any:
+        if resume is not None and not self._conversations.has(resume):
+            raise LookupError("its saved file is missing")
+        options = self.options(resume)
+        self._system_prompt = str(options.system_prompt)
+        client = self._client_factory(options)
+        with warnings.catch_warnings():
+            # The engine tools skip can_use_tool on purpose; the PreToolUse hook gates every call.
+            warnings.simplefilter("ignore", CanUseToolShadowedWarning)
+            await client.connect()
+        usage = await client.get_context_usage()
+        loaded = usage.get("memoryFiles") or []
+        if loaded:
+            await client.disconnect()
+            names = ", ".join(str(m.get("path", m)) if isinstance(m, dict) else str(m) for m in loaded)
+            raise RefereeConfigError(f"the Referee session loaded memory files: {names}")
+        if resume is None:
+            self._conversations.begin(session, options.session_id)
+        self._fresh = resume is None
+        return client
 
     def _translate(self, message: Any) -> list[events.RefereeEvent]:
         if isinstance(message, StreamEvent):
