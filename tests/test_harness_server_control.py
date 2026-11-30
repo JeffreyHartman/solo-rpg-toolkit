@@ -138,3 +138,33 @@ def test_the_snapshot_says_whether_a_referee_turn_runs(tmp_path):
         hello = ws.receive_json()
 
     assert hello["referee_turn"] is False
+
+
+def test_opening_another_campaign_during_a_referee_turn_leaves_the_new_one_free(tmp_path):
+    from harness_fixtures import BUILTIN_PLUGINS
+
+    from solo_roll.harness.library import Library
+    from solo_roll.rng import ScriptedDice
+
+    held = []
+
+    def hold(engine, paths):
+        held.append(HeldReferee())
+        return held[-1]
+
+    library = Library(tmp_path / "campaigns", BUILTIN_PLUGINS, dice=lambda: ScriptedDice([]), referee_factory=hold)
+    first, second = library.create("First", ruleset="ose", generators=[]), library.create("Second", ruleset="ose", generators=[])
+    client = TestClient(create_app(None, library=library))
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "open_campaign", "id": first})
+        ws.receive_json()
+        ws.send_json({"type": "ask"})
+        assert ws.receive_json() == {"type": "turn", "running": True}
+        ws.send_json({"type": "open_campaign", "id": second})
+        opened = next(m for m in iter(ws.receive_json, None) if m["type"] == "snapshot")
+        ws.send_json({"type": "act", "command": {"type": "procedure", "name": "rest"}})
+        rested = next(m for m in iter(ws.receive_json, None) if m["type"] in ("events", "error"))
+
+    assert opened["referee_turn"] is False
+    assert rested["type"] == "events"

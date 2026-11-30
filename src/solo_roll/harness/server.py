@@ -140,7 +140,7 @@ class _Hub:
             await ws.send_json({"type": "error", "message": str(exc)})
             return
         await self.close()
-        self.engine, self.referee, self._context, self._queued_turns = engine, referee, None, 0
+        self.engine, self.referee, self._context = engine, referee, None
         await self._broadcast(self.snapshot_message())
 
     async def handle(self, ws: WebSocket, message: dict[str, Any]) -> None:
@@ -381,8 +381,11 @@ class _Hub:
                 self.sockets.discard(socket)
 
     async def close(self) -> None:
-        for task in list(self._turns):
+        tasks = list(self._turns)
+        for task in tasks:
             task.cancel()
+        # Each cancelled turn ends its count on this campaign's engine before another campaign opens.
+        await asyncio.gather(*tasks, return_exceptions=True)
         if self.referee is not None:
             await self.referee.close()
 
