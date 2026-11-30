@@ -27,7 +27,7 @@ def monster_label(monster: dict[str, Any]) -> str:
 def hit_points(creature: dict[str, Any], missing: int = 0) -> int:
     """The current hit points of a party member or a monster, or `missing` when it has none.
 
-    A member's `hp` is a track, `{value, max}`. A monster keeps `hp` and `max_hp` as numbers.
+    `hp` is a track, `{value, max}`, or a plain number with an optional `max_hp`.
     """
     hp = creature.get("hp")
     if hp is None:

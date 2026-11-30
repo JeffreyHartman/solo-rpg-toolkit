@@ -1,6 +1,6 @@
 """Tests for the control seam through `Engine.act`: the actor, procedure starters, and wakes."""
 import pytest
-from harness_fixtures import HAND_MADE_MAP, NO_WANDERING_PLUGINS, make_campaign, open_engine
+from harness_fixtures import HAND_MADE_MAP, NO_WANDERING_PLUGINS, goblin_fight, make_campaign, open_engine
 
 from solo_roll.harness.campaign import create_campaign
 from solo_roll.harness.engine import open_campaign
@@ -133,9 +133,7 @@ def test_the_referee_cannot_answer_for_the_player(tmp_path, command):
 def test_the_player_cannot_edit_a_monster(tmp_path):
     engine = open_engine(make_campaign(tmp_path))
     state = engine.state()
-    state["combat"] = {"area": "gate", "outcome": None, "round": 1, "phase": "party", "first": "party",
-                       "acted": [], "monsters": [{"id": "m1", "name": "Goblin", "hp": 4, "max_hp": 4, "ac": 6,
-                                                  "thac0": 19, "damage": "1d6", "status": "alive"}]}
+    state["combat"] = goblin_fight(state["active_map"])
     engine._state = state
 
     with pytest.raises(ActorError):

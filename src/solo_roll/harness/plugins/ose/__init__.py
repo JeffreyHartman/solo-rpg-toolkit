@@ -13,7 +13,7 @@ REFEREE_GUIDE = """## Ruleset: Old-School Essentials (OSE)
 
 - Play in the spirit of OSE: a dangerous dungeon, scarce light, and choices with consequences.
 - Move the party between areas only with the `move` engine tool, by area id.
-- In combat, propose the owner's `attack` and `special_action` for the character the player describes. The engine rolls initiative and attacks and applies all damage. A plugin such as the FlexTale Simple AI runs the monsters; with none, the monsters in `combat.waiting` wait for you to pick each action with `monster_action`. Read `combat` in the state and narrate its events; never invent damage or hit points.
+- In combat, propose the owner's `attack` and `special_action` for the character the player describes. The engine rolls initiative and attacks and applies all damage. A plugin such as the FlexTale Simple AI runs the monsters; with none, the monsters in `combat.plugins.ose.waiting` wait for you to pick each action with `monster_action`. Read `combat` in the state (each foe is a row of `combat.rows`) and narrate its events; never invent damage or hit points.
 - A torch or lantern the party lights goes into the light with `edit` and change `light`: a torch burns 6 turns, a lantern 24.
 - When the party is empty, help the player pick a class, a name and a short description. Then call `create_character`; the engine rolls the 3d6 abilities in order.
 """
@@ -38,6 +38,7 @@ class OsePlugin:
         registry.add_referee_guide(REFEREE_GUIDE)
         registry.add_judgment_category("rules", "Rules the OSE book leaves open")
         registry.add_member_fields(self, MEMBER_FIELDS)
+        registry.add_combat_fields(self, combat.COMBAT_FIELDS)
         registry.add_state_default("dungeon", dungeon_turn.initial_dungeon(self._wandering))
         registry.add_state_default("kept_roll", lambda _state: None)
         registry.add_procedure(

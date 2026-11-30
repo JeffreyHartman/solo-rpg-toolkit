@@ -10,9 +10,10 @@ from typing import Any
 
 from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, load_state, write_json
+from . import combat as combat_frame
 from .edits import EDIT_OUTCOMES, LIGHT_REQUESTED, edit
 from .fieldedits import SET_FIELD_OUTCOMES, renames, set_field
-from .errors import ActorError, IllegalActionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError
+from .errors import ActorError, DerivedFieldError, IllegalActionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError
 from .digest import digest
 from .history import read_history, record_history
 from .mapmake import PLACE_OUTCOMES, make_map, place_party
@@ -100,6 +101,7 @@ class Engine:
             raise RefereeTurnError("the Referee is taking its turn; wait for it to finish")
         working = copy.deepcopy(self._state)
         events = self._with_triggers(self._run(working, command, actor), working)
+        events += combat_frame.sweep(working)
         check_cards(self._registry.outcomes, events)
         self._state = working
         write_json(self._paths.state, self._state)
@@ -136,6 +138,8 @@ class Engine:
             return place_party(working, command)
         if kind == "token":
             return token(working, command)
+        if kind == "set_field" and combat_frame.find_row(working.get("combat") or {"rows": []}, str(command.get("who") or "")):
+            raise DerivedFieldError("a foe in the fight is changed only by the Referee, with edit")
         if kind in ("edit", "set_field"):
             if actor == PLAYER and command.get("who") not in {m["name"] for m in working["party"]["members"]}:
                 raise ActorError(f"the player can edit only a party member, not '{command.get('who')}'")
@@ -357,12 +361,16 @@ class Engine:
         ]
 
     def field_specs(self) -> dict[str, list[dict[str, Any]]]:
-        """The field specs of the campaign's plugins as JSON, under `member`, `party` and `campaign`."""
+        """The field specs of the campaign's plugins as JSON, under `member`, `party`, `campaign` and `combat`.
+
+        `combat` lists the ruleset's columns of a combat row, as list sub-fields.
+        """
         registry = self._registry
         return {
             "member": [f.as_json() for f in registry.member_fields],
             "party": [f.as_json() for f in registry.party_fields],
             "campaign": [f.as_json() for f in registry.campaign_fields],
+            "combat": [f.as_json() for f in registry.combat_fields],
         }
 
     def creation_form(self) -> dict[str, Any] | None:
@@ -441,6 +449,8 @@ class Engine:
         out: list[Event] = []
         for event in events:
             out.append(event)
+            if event["type"] == combat_frame.TOKEN_LABEL:
+                combat_frame.apply_token_label(working, event)
             for trigger in self._registry.triggers.get(event["type"], []):
                 out.extend(self._with_triggers(trigger(working, event, self._context), working, depth + 1))
         return out

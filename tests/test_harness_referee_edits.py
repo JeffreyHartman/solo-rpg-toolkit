@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from harness_fixtures import HAND_MADE_MAP, make_campaign, open_engine
+from harness_fixtures import HAND_MADE_MAP, goblin_fight, make_campaign, open_engine
 
 from solo_roll import OSE_DATA_DIR
 from solo_roll.harness.campaign import CampaignPaths, create_campaign, load_json, write_json
@@ -135,8 +135,6 @@ def test_an_hp_change_for_a_member_with_no_hit_points_is_refused(tmp_path):
 MONSTER_ACTION = "mcp__engine__monster_action"
 BRANNOC = {"name": "Brannoc", "class": "Fighter", "level": 1, "hp": {"value": 6, "max": 6}, "ac": 5,
            "abilities": {"STR": 14}, "saves": {}}
-GOBLIN = {"id": "m1", "name": "goblin", "hp": 4, "max_hp": 4, "ac": 6, "thac0": 19, "damage": "1d6",
-          "status": "alive", "generic": False}
 MONSTERS_FIRST = [2, 5]
 PARTY_FIRST = [5, 2]
 
@@ -147,8 +145,7 @@ def ose_fight(tmp_path, rolls, rules=()):
                            settings={"ose": {rule: "on" for rule in rules}})
     paths = CampaignPaths(root)
     state = load_json(paths.state)
-    state["combat"] = {"area": "gate", "outcome": None, "round": 0, "phase": "party", "first": "party",
-                       "acted": [], "monsters": [dict(GOBLIN)]}
+    state["combat"] = goblin_fight(state["active_map"])
     write_json(paths.state, state)
     factories = {"ose": lambda: OsePlugin(OSE_DATA_DIR, wandering=None)}
     engine = open_campaign(root, ScriptedDice(rolls), factories)
@@ -162,7 +159,7 @@ def test_with_no_monster_turn_trigger_the_engine_waits_for_the_referee_to_act(tm
     [turn] = [e for e in events if e["type"] == "monster_turn"]
     assert turn["referee"] is True and "Referee" in turn["text"]
     assert "monsters_done" not in [e["type"] for e in events]
-    assert engine.state()["combat"]["waiting"] == ["m1"]
+    assert engine.state()["combat"]["plugins"]["ose"]["waiting"] == ["m1"]
 
 
 def test_the_referee_attacks_for_the_monster_and_the_engine_rolls_the_attack(tmp_path):
@@ -180,7 +177,7 @@ def test_the_referee_attacks_for_the_monster_and_the_engine_rolls_the_attack(tmp
     assert (attack["rolls"], attack["outcome"], attack["tone"]) == ([15], "hit", "bad")
     assert engine.state()["party"]["members"][0]["hp"] == {"value": 3, "max": 6}
     combat = engine.state()["combat"]
-    assert (combat["round"], combat["phase"], combat["waiting"]) == (1, "party", [])
+    assert (combat["round"], combat["phase_label"], combat["plugins"]["ose"]["waiting"]) == (1, "party acts", [])
 
 
 def test_a_referee_driven_attack_uses_ascending_ac(tmp_path):
@@ -215,7 +212,7 @@ def test_the_referee_cannot_act_for_a_monster_that_is_not_waiting(tmp_path):
         "monster": "m1", "kind": "flee", "action": "runs", "target": "", "reason": "Scared."}))
 
     assert result["ok"] is False
-    assert engine.state()["combat"]["monsters"][0]["status"] == "alive"
+    assert engine.state()["combat"]["rows"][0]["status"] == "alive"
 
 
 def test_the_referee_has_no_tool_that_rolls_or_takes_a_die_result(tmp_path):

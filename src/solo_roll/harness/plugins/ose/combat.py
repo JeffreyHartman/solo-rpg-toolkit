@@ -1,9 +1,13 @@
 """OSE narrative combat: side initiative, attack throws and damage, with no grid.
 
-State lives in `state["combat"]`, which is None outside a fight:
-`{area, outcome, round, phase, first, acted, monsters}`. `outcome` is the index of the encounter outcome behind the fight, or None for a wandering encounter. `phase` is "party" or "monsters".
-`monsters` holds `{id, name, hp, max_hp, ac, thac0, damage, status, generic}` where `status` is
-"alive", "dead" or "fled".
+The fight uses the engine's combat frame (`harness/combat.py`). Each row adds the columns of
+`COMBAT_FIELDS`: `hp`, a track, and `status`, "alive", "dead" or "fled". A row is `out` once it is
+dead or fled. The data only OSE reads is in `combat["plugins"]["ose"]`:
+`{phase, first, acted, waiting, outcomes, stats}`. `phase` is "party" or "monsters". `outcomes`
+lists the indexes of the encounter outcomes behind the fight. `stats` maps a row id to
+`{ac, thac0, damage, generic}`.
+
+An encounter during a fight adds its group to the fight, with its own token.
 
 Stat blocks come from `<data_dir>/bestiary.json`, keyed by monster name. The combat table's
 result text names the monsters: the first bestiary key found in it picks the stat block, and
@@ -12,7 +16,7 @@ generic block (HD 1, AC 9, THAC0 19, 1d6) flagged `generic`.
 
 This module fires `monster_turn` for each living monster and resolves the `monster_decision`
 event that answers it. When a plugin triggers on `monster_turn` (the FlexTale Simple AI), it
-decides. When none does, the monsters' turns wait in `combat["waiting"]` until the Referee picks
+decides. When none does, the monsters' turns wait in `combat["plugins"]["ose"]["waiting"]` until the Referee picks
 each one's action with the `monster_action` command (ADR 0004).
 """
 import json
@@ -25,12 +29,13 @@ from ....dice import parse_dice, roll_dice
 from ...edits import edit_card
 from ...errors import IllegalActionError
 from ...mapstate import party_area
+from ... import combat as frame
 from ... import party
 from ...tokens import place_group
 from ...registry import AUTO, CONFIRM, REFEREE, Action, CommandContext, Event, Registry, Target, wake
 
 __all__ = [
-    "ASCENDING_AC", "DEFAULT_DAMAGE", "OPTIONAL_RULES", "VARIABLE_WEAPON_DAMAGE", "attack_ability", "attack_bonus",
+    "ASCENDING_AC", "COMBAT_FIELDS", "DEFAULT_DAMAGE", "OPTIONAL_RULES", "VARIABLE_WEAPON_DAMAGE", "attack_ability", "attack_bonus",
     "attack_source", "attack_target", "attack_throw", "combat_actions", "optional_rules", "register",
     "weapon_damage",
 ]
@@ -55,6 +60,14 @@ DAMAGE_OUTCOMES = [{"id": "damage", "label": "Damage", "tone": "mixed"}]
 """Damage has one outcome; the card's tone says which side took it."""
 MEMBER_THAC0 = ((3, 19), (6, 17), (9, 14), (12, 12), (99, 10))
 """Attack value by level for every class, a simplification of the per-class OSE tables."""
+PLUGIN = "ose"
+STATUSES = ["alive", "dead", "fled"]
+COMBAT_FIELDS = {
+    "hp": {"type": "track", "label": "HP", "min": 0},
+    "status": {"type": "choice", "label": "Status", "choices": STATUSES},
+}
+"""The columns OSE adds to each combat row."""
+PHASE_LABELS = {"party": "party acts", "monsters": "monsters act"}
 
 
 def register(registry: Registry, data_dir: Path) -> None:
@@ -77,10 +90,8 @@ def register(registry: Registry, data_dir: Path) -> None:
         inputs={"member": {"type": "string", "label": "Character"},
                 "description": {"type": "string", "label": "What the character does"}},
     )
-    registry.add_trigger("combat_encounter", _token_trigger(Path(data_dir)))
-    registry.add_trigger("wandering_encounter", _token_trigger(Path(data_dir)))
-    registry.add_trigger("combat_encounter", _start_trigger(Path(data_dir)))
-    registry.add_trigger("wandering_encounter", _wandering_trigger(Path(data_dir)))
+    registry.add_trigger("combat_encounter", _encounter_trigger(Path(data_dir)))
+    registry.add_trigger("wandering_encounter", _encounter_trigger(Path(data_dir)))
     registry.add_trigger("phase_changed", _phase_trigger(registry))
     registry.add_command("monster_action", monster_action, starters=(REFEREE,))
     registry.add_trigger("hp_changed", _hp_trigger)
@@ -92,39 +103,46 @@ def register(registry: Registry, data_dir: Path) -> None:
 
 # Starting a fight
 
-def _token_trigger(data_dir: Path):
-    """An encounter with monsters places one monster token for the group in its area, or in the party's area for a wandering encounter."""
+def _encounter_trigger(data_dir: Path):
+    """An encounter places one monster token for its group, in its area or the party's, and starts a fight or joins it.
+
+    A combat encounter names `monsters` and its `area` and `outcome`; a wandering encounter names `monster` only.
+    """
     def trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
         text = event.get("monsters") or event.get("monster")
-        key, name, count = _group(text, _bestiary(data_dir))
-        label = name if count == 1 else f"{count} {name if name.endswith('s') else name + 's'}"
+        bestiary = _bestiary(data_dir)
+        key, name, count = _group(text, bestiary)
         area_id = event.get("area") or party_area(state)
-        return [place_group(state, area_id, key or name, label, f"the encounter roll: {text}")]
+        placed = place_group(state, area_id, key or name, _group_label(name, count), f"the encounter roll: {text}")
+        return [placed, *_join(state, text, placed["token"]["id"], event.get("outcome"), bestiary, ctx)]
     return trigger
 
 
-def _start_trigger(data_dir: Path):
-    def trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
-        if state.get("combat"):
-            return []
-        monsters = _monsters(event["monsters"], _bestiary(data_dir), ctx)
-        if event.get("outcome") is not None:
-            state["encounter"]["current"]["outcomes"][event["outcome"]]["status"] = "started"
-        state["combat"] = {"area": event["area"], "outcome": event.get("outcome"), "round": 0,
-                           "phase": "party", "first": "party", "acted": [], "monsters": monsters}
-        names = ", ".join(f"{m['name']} ({m['hp']} HP)" for m in monsters)
-        return [{"type": "combat_started", "monsters": monsters, "text": f"Combat begins against {names}."},
-                *_initiative(state, ctx)]
-    return trigger
+def _join(state: dict[str, Any], text: str, token: str, outcome: int | None,
+          bestiary: dict[str, dict[str, Any]], ctx: CommandContext) -> list[Event]:
+    combat = state.get("combat")
+    started = combat is None
+    if started:
+        combat = frame.start(state, PHASE_LABELS["party"])
+        _ose(combat).update(phase="party", first="party", acted=[], waiting=[], outcomes=[], stats={})
+    if outcome is not None:
+        state["encounter"]["current"]["outcomes"][outcome]["status"] = "started"
+        _ose(combat)["outcomes"].append(outcome)
+    rows = _monsters(combat, text, bestiary, token, ctx)
+    names = ", ".join(f"{m['name']} ({party.hit_points(m)} HP)" for m in rows)
+    if not started:
+        return [{"type": "combat_joined", "rows": rows, "text": f"{names} join the fight."}]
+    return [{"type": "combat_started", "rows": rows, "text": f"Combat begins against {names}."},
+            *_initiative(state, ctx)]
 
 
-def _wandering_trigger(data_dir: Path):
-    """A wandering encounter starts a fight in the party's area, with no encounter outcome behind it."""
-    start = _start_trigger(data_dir)
+def _group_label(name: str, count: int) -> str:
+    """The label of a group token, for example "goblin" or "3 goblins"."""
+    return name if count == 1 else f"{count} {name if name.endswith('s') else name + 's'}"
 
-    def trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
-        return start(state, {"area": party_area(state), "outcome": None, "monsters": event["monster"]}, ctx)
-    return trigger
+
+def _ose(combat: dict[str, Any]) -> dict[str, Any]:
+    return frame.plugin_data(combat, PLUGIN)
 
 
 def _bestiary(data_dir: Path) -> dict[str, dict[str, Any]]:
@@ -145,16 +163,19 @@ def _group(text: str, bestiary: dict[str, dict[str, Any]]) -> tuple[str | None, 
     return key, key or " ".join(words) or "monster", count
 
 
-def _monsters(text: str, bestiary: dict[str, dict[str, Any]], ctx: CommandContext) -> list[dict[str, Any]]:
+def _monsters(combat: dict[str, Any], text: str, bestiary: dict[str, dict[str, Any]], token: str,
+              ctx: CommandContext) -> list[dict[str, Any]]:
+    """Add a row and a stat block for each monster that `text` names, all in the group of `token`."""
     key, name, count = _group(text, bestiary)
     stats = bestiary[key] if key else GENERIC
-    monsters = []
-    for number in range(1, count + 1):
+    rows = []
+    for _ in range(count):
         hp = max(1, sum(ctx.dice.roll(1, 8) for _ in range(stats["hd"])))
-        monsters.append({"id": f"m{number}", "name": name, "hp": hp, "max_hp": hp, "ac": stats["ac"],
-                         "thac0": stats["thac0"], "damage": stats["damage"], "status": "alive",
-                         "generic": key is None})
-    return monsters
+        row = frame.add_row(combat, name, token, hp={"value": hp, "max": hp}, status="alive")
+        _ose(combat)["stats"][row["id"]] = {"ac": stats["ac"], "thac0": stats["thac0"], "damage": stats["damage"],
+                                            "generic": key is None}
+        rows.append(row)
+    return rows
 
 
 # Initiative and phases
@@ -169,7 +190,9 @@ def _initiative(state: dict[str, Any], ctx: CommandContext) -> list[Event]:
     combat = state["combat"]
     party, monsters = ctx.dice.roll(1, 6), ctx.dice.roll(1, 6)
     first = "monsters" if monsters > party else "party"
-    combat.update(round=combat["round"] + 1, first=first, phase=first, acted=[], waiting=[])
+    combat["round"] += 1
+    _ose(combat)["first"] = first
+    _set_phase(combat, first)
     side = "The monsters" if first == "monsters" else "The party"
     return [
         {"type": "mechanics", "procedure": "initiative", "dice": "d6", "rolls": [party, monsters],
@@ -185,13 +208,13 @@ def _phase_trigger(registry: Registry):
         combat = state.get("combat")
         if combat is None or event["phase"] != "monsters":
             return []
-        living = [m for m in combat["monsters"] if m["status"] == "alive"]
+        living = frame.in_fight(combat)
         if registry.triggers.get("monster_turn"):
             out: list[Event] = [
                 {"type": "monster_turn", "monster": m["id"], "text": f"{party.monster_label(m)} acts."} for m in living
             ]
             return [*out, _monsters_done()]
-        combat["waiting"] = [m["id"] for m in living]
+        _ose(combat)["waiting"] = [m["id"] for m in living]
         names = ", ".join(party.monster_label(m) for m in living)
         return [
             *({"type": "monster_turn", "monster": m["id"], "referee": True,
@@ -210,7 +233,7 @@ def monster_action(state: dict[str, Any], command: dict[str, Any], ctx: CommandC
     """
     combat = _require_combat(state)
     monster_id = str(command.get("monster") or "")
-    if monster_id not in combat.get("waiting", []):
+    if monster_id not in _ose(combat).get("waiting", []):
         raise IllegalActionError(f"monster '{monster_id}' is not waiting for the Referee to act")
     monster = _monster(combat, monster_id)
     reason = str(command.get("reason") or "").strip()
@@ -229,7 +252,7 @@ def monster_action(state: dict[str, Any], command: dict[str, Any], ctx: CommandC
         did = f"{who} attacks {target}: {action}"
     else:
         did = f"{who} {'flees' if kind == 'flee' else 'acts'}: {action}"
-    combat["waiting"].remove(monster_id)
+    _ose(combat)["waiting"].remove(monster_id)
     decision: Event = {"type": "monster_decision", "monster": monster_id, "kind": kind, "action": action,
                        "target": target, "text": f"{who} chooses: {action}."}
     return [edit_card(did, reason), decision, *_waiting_done(combat)]
@@ -237,9 +260,10 @@ def monster_action(state: dict[str, Any], command: dict[str, Any], ctx: CommandC
 
 def _waiting_done(combat: dict[str, Any]) -> list[Event]:
     """`monsters_done` once no living monster waits for the Referee."""
-    alive = {m["id"] for m in combat["monsters"] if m["status"] == "alive"}
-    combat["waiting"] = [m for m in combat.get("waiting", []) if m in alive]
-    if combat["phase"] != "monsters" or combat["waiting"]:
+    data = _ose(combat)
+    alive = {m["id"] for m in frame.in_fight(combat)}
+    data["waiting"] = [m for m in data.get("waiting", []) if m in alive]
+    if data["phase"] != "monsters" or data["waiting"]:
         return []
     return [_monsters_done()]
 
@@ -255,12 +279,12 @@ def _hp_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> lis
         return []
     if event["side"] == "monster":
         monster = _monster(combat, event["who"])
-        monster["status"] = "dead"
         label = party.monster_label(monster)
-        events: list[Event] = [{"type": "monster_down", "monster": monster["id"], "text": f"{label} is dead."}]
+        events: list[Event] = [{"type": "monster_down", "monster": monster["id"], "text": f"{label} is dead."},
+                               *_drop(state, monster, "dead")]
     else:
         events = [{"type": "member_down", "member": event["who"], "text": f"{event['who']} falls."}]
-    waited = bool(combat.get("waiting"))
+    waited = bool(_ose(combat).get("waiting"))
     ended = _end_if_over(state)
     if ended or not waited:
         return [*events, *ended]
@@ -278,12 +302,18 @@ def _round_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> 
     return _initiative(state, ctx)
 
 
+def _set_phase(combat: dict[str, Any], phase: str) -> None:
+    """Start the phase of side `phase` with nobody acted and nobody waiting, and name it in the frame."""
+    _ose(combat).update(phase=phase, acted=[], waiting=[])
+    combat["phase_label"] = PHASE_LABELS[phase]
+
+
 def _side_done(combat: dict[str, Any], side: str) -> Event:
     """The event after a side finishes: the other side's phase, or the end of the round."""
-    if side != combat["first"]:
+    if side != _ose(combat)["first"]:
         return {"type": "round_ended", "round": combat["round"], "text": f"Round {combat['round']} ends."}
     other = "party" if side == "monsters" else "monsters"
-    combat.update(phase=other, acted=[], waiting=[])
+    _set_phase(combat, other)
     return {"type": "phase_changed", "phase": other, "round": combat["round"], "text": f"Round {combat['round']}: {other} act."}
 
 
@@ -298,7 +328,7 @@ def attack(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) 
     ability = attack_ability(member)
     thac0 = _thac0(member)
     rules = optional_rules(ctx)
-    throw = attack_throw(rules, thac0, monster["ac"], ability[1], ctx)
+    throw = attack_throw(rules, thac0, _stats(combat, monster)["ac"], ability[1], ctx)
     natural, total, result = throw["natural"], throw["total"], "Hit" if throw["hit"] else "Miss"
     bonus = attack_bonus(rules, thac0)
     parts = [str(natural)]
@@ -317,7 +347,7 @@ def attack(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) 
     events: list[Event] = [card]
     if throw["hit"]:
         notation, used_default_die = weapon_damage(rules, member)
-        events += _damage(monster, notation, ctx, "monster", used_default_die, ability)
+        events += _damage(state, monster, notation, ctx, "monster", used_default_die, ability)
     events += _finish_party_action(state, combat, member)
     return events
 
@@ -334,19 +364,19 @@ def special_action(state: dict[str, Any], command: dict[str, Any], ctx: CommandC
 
 
 def _finish_party_action(state: dict[str, Any], combat: dict[str, Any], member: dict[str, Any]) -> list[Event]:
-    combat["acted"].append(member["name"])
+    _ose(combat)["acted"].append(member["name"])
     ended = _end_if_over(state)
     if ended:
         return ended
-    waiting = [m for m in party.standing(state) if m["name"] not in combat["acted"]]
+    waiting = [m for m in party.standing(state) if m["name"] not in _ose(combat)["acted"]]
     return [] if waiting else [_side_done(combat, "party")]
 
 
 def _attack_target(state: dict[str, Any], inputs: dict[str, Any], ctx: CommandContext) -> Target | None:
     combat = _require_combat(state)
-    monster = _monster(combat, inputs["monster"])
+    ac = _stats(combat, _monster(combat, inputs["monster"]))["ac"]
     member = party.member(state, inputs["member"])
-    return attack_target(optional_rules(ctx), _thac0(member), monster["ac"], f"AC {monster['ac']}",
+    return attack_target(optional_rules(ctx), _thac0(member), ac, f"AC {ac}",
                          attack_ability(member))
 
 
@@ -429,15 +459,15 @@ def weapon_damage(rules: frozenset[str], member: dict[str, Any]) -> tuple[str, b
 
 def combat_actions(state: dict[str, Any]) -> list[Action]:
     combat = state.get("combat")
-    if not combat or combat["phase"] != "party":
+    if not combat or _ose(combat)["phase"] != "party":
         return []
     return [
         {"id": f"attack:{member['name']}:{monster['id']}",
-         "label": f"{member['name']} attacks {party.monster_label(monster)} ({monster['hp']} HP)",
+         "label": f"{member['name']} attacks {party.monster_label(monster)} ({party.hit_points(monster)} HP)",
          "command": {"type": "procedure", "name": "attack",
                      "inputs": {"member": member["name"], "monster": monster["id"]}}}
-        for member in party.standing(state) if member["name"] not in combat["acted"]
-        for monster in combat["monsters"] if monster["status"] == "alive"
+        for member in party.standing(state) if member["name"] not in _ose(combat)["acted"]
+        for monster in frame.in_fight(combat)
     ]
 
 
@@ -449,33 +479,33 @@ def _decision_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) 
         return []
     monster = _monster(combat, event["monster"])
     if event["kind"] == "flee":
-        monster["status"] = "fled"
         return [{"type": "monster_fled", "monster": monster["id"], "text": f"{party.monster_label(monster)} flees."},
-                *_end_if_over(state)]
+                *_drop(state, monster, "fled"), *_end_if_over(state)]
     if event["kind"] != "attack":
         return [{"type": "monster_acted", "monster": monster["id"], "action": event["action"],
                  "text": f"{party.monster_label(monster)}: {event['action']}."}]
     member = party.member(state, event["target"])
     ac = member.get("ac", UNARMORED_AC)
     rules = optional_rules(ctx)
-    throw = attack_throw(rules, monster["thac0"], ac, 0, ctx)
+    stats = _stats(combat, monster)
+    throw = attack_throw(rules, stats["thac0"], ac, 0, ctx)
     natural, need, hit = throw["natural"], throw["need"], throw["hit"]
     result = "Hit" if hit else "Miss"
     card = _card("monster_attack", "d20", [natural], throw["total"], "hit" if hit else "miss", attack_source(rules),
                  f"{party.monster_label(monster)} attacks {member['name']}: rolled {throw['total']}, needs {need}. {result}.")
     card.update(tone="bad" if hit else "good", ranges=_throw_ranges(need),
-                target={**attack_target(rules, monster["thac0"], ac, f"{member['name']}'s AC {ac}"), "compare": ">="})
+                target={**attack_target(rules, stats["thac0"], ac, f"{member['name']}'s AC {ac}"), "compare": ">="})
     if natural in (1, 20):
         card["flags"] = [f"natural {natural}"]
     events = [card]
     if hit:
-        events += _damage(member, monster["damage"], ctx, "member")
+        events += _damage(state, member, stats["damage"], ctx, "member")
     return [*events, *_end_if_over(state)]
 
 
 # Damage and the end of the fight
 
-def _damage(victim: dict[str, Any], notation: str, ctx: CommandContext, side: str,
+def _damage(state: dict[str, Any], victim: dict[str, Any], notation: str, ctx: CommandContext, side: str,
             used_default_die: bool = False, ability: tuple[str, int] | None = None) -> list[Event]:
     """Roll `notation` plus the modifier of `ability`, at least 1 damage, and drop the victim at 0 HP."""
     bonus = ability[1] if ability else 0
@@ -496,26 +526,40 @@ def _damage(victim: dict[str, Any], notation: str, ctx: CommandContext, side: st
     ]
     if hp == 0:
         if side == "monster":
-            victim["status"] = "dead"
-            events.append({"type": "monster_down", "monster": victim["id"], "text": f"{label} is dead."})
+            events += [{"type": "monster_down", "monster": victim["id"], "text": f"{label} is dead."},
+                       *_drop(state, victim, "dead")]
         else:
             events.append({"type": "member_down", "member": name, "text": f"{name} falls."})
     return events
 
 
+def _drop(state: dict[str, Any], monster: dict[str, Any], status: str) -> list[Event]:
+    """Take a monster out of the fight as `status`. The engine removes the token of a group that is all out;
+    a group with monsters left gets a new token label.
+    """
+    combat = state["combat"]
+    monster["status"] = status
+    events = frame.set_out(state, monster["id"], f"no {monster['name']} of the group is left in the fight")
+    left = [r for r in frame.group_rows(combat, monster["token"]) if not r["out"]]
+    if left and monster["token"]:
+        label = _group_label(monster["name"], len(left))
+        events.append(frame.token_label(monster["token"], label, f"The group of {monster['name']}s is now {label}."))
+    return events
+
+
 def _end_if_over(state: dict[str, Any]) -> list[Event]:
-    """Close the fight when no monster is alive (victory) or no member is standing (defeat)."""
+    """Close the fight when no monster is in it (victory) or no member is standing (defeat)."""
     combat = state["combat"]
     if not party.standing(state):
         result = "defeat"
-    elif not any(m["status"] == "alive" for m in combat["monsters"]):
+    elif not frame.in_fight(combat):
         result = "victory"
     else:
         return []
-    if combat["outcome"] is not None:
-        state["encounter"]["current"]["outcomes"][combat["outcome"]]["status"] = "resolved"
-    state["combat"] = None
-    return [{"type": "combat_ended", "result": result, "text": f"Combat ends: {result}."},
+    for outcome in _ose(combat)["outcomes"]:
+        state["encounter"]["current"]["outcomes"][outcome]["status"] = "resolved"
+    removed = frame.end(state, f"the fight ends in {result}")
+    return [*removed, {"type": "combat_ended", "result": result, "text": f"Combat ends: {result}."},
             wake(f"the fight ends in {result}")]
 
 
@@ -530,7 +574,7 @@ def _require_combat(state: dict[str, Any]) -> dict[str, Any]:
 
 def _require_party_turn(state: dict[str, Any]) -> dict[str, Any]:
     combat = _require_combat(state)
-    if combat["phase"] != "party":
+    if _ose(combat)["phase"] != "party":
         raise IllegalActionError("it is not the party's turn in combat")
     return combat
 
@@ -539,18 +583,23 @@ def _readymember(state: dict[str, Any], combat: dict[str, Any], name: str) -> di
     member = party.member(state, name)
     if party.hit_points(member, missing=1) <= 0:
         raise IllegalActionError(f"{name} is down")
-    if name in combat["acted"]:
+    if name in _ose(combat)["acted"]:
         raise IllegalActionError(f"{name} has already acted this round")
     return member
 
 
 def _monster(combat: dict[str, Any], monster_id: str) -> dict[str, Any]:
-    for monster in combat["monsters"]:
-        if monster["id"] == monster_id:
-            if monster["status"] != "alive":
-                raise IllegalActionError(f"monster {monster_id} is {monster['status']}")
-            return monster
-    raise IllegalActionError(f"no monster '{monster_id}' in this fight")
+    """The row of a monster still in the fight."""
+    monster = frame.find_row(combat, monster_id)
+    if monster is None:
+        raise IllegalActionError(f"no monster '{monster_id}' in this fight")
+    if monster["out"]:
+        raise IllegalActionError(f"monster {monster_id} is {monster.get('status') or 'out'}")
+    return monster
+
+
+def _stats(combat: dict[str, Any], monster: dict[str, Any]) -> dict[str, Any]:
+    return _ose(combat)["stats"][monster["id"]]
 
 
 def _thac0(member: dict[str, Any]) -> int:

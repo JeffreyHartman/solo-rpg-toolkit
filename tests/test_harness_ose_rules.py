@@ -3,18 +3,15 @@
 A Library-made OSE campaign uses Ascending Armour Class and Variable Weapon Damage. A campaign with
 no declaration uses descending AC and the default damage die.
 """
-from harness_fixtures import BUILTIN_PLUGINS, HAND_MADE_MAP
+from harness_fixtures import BUILTIN_PLUGINS, HAND_MADE_MAP, goblin_fight
 
 from solo_roll.harness.campaign import CampaignPaths, create_campaign, load_json, write_json
 from solo_roll.harness.engine import open_campaign
 from solo_roll.harness.library import Library
 from solo_roll.rng import ScriptedDice
-from solo_roll.harness.mapstate import party_area
 
 BRANNOC = {"name": "Brannoc", "class": "Fighter", "level": 1, "hp": {"value": 6, "max": 6}, "ac": 5,
            "abilities": {"STR": 14}, "saves": {}}
-GOBLIN = {"id": "m1", "name": "goblin", "hp": 4, "max_hp": 4, "ac": 6, "thac0": 19, "damage": "1d6",
-          "status": "alive", "generic": False}
 # Initiative party 5, monsters 2; the attack d20 rolls 12; the damage d6 rolls 4.
 ROLLS = [5, 2, 12, 4]
 
@@ -23,8 +20,7 @@ def into_a_fight(root):
     paths = CampaignPaths(root)
     state = load_json(paths.state)
     state["party"]["members"] = [dict(BRANNOC)]
-    state["combat"] = {"area": party_area(state), "outcome": None, "round": 0, "phase": "party",
-                       "first": "party", "acted": [], "monsters": [dict(GOBLIN)]}
+    state["combat"] = goblin_fight(state["active_map"])
     write_json(paths.state, state)
 
 
