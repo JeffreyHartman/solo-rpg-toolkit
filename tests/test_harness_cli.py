@@ -41,6 +41,18 @@ def test_demo_creates_a_campaign_the_engine_can_walk(tmp_path):
     assert party_area(engine.state()) == first["command"]["to"]
 
 
+def test_the_demo_campaign_saves_its_fixed_map_in_the_new_format(tmp_path):
+    from solo_roll.harness.campaign import STATE_VERSION, CampaignPaths, load_json
+    from solo_roll.harness.mapstate import active_map
+
+    main(["demo", str(tmp_path / "demo")])
+
+    state = load_json(CampaignPaths(tmp_path / "demo").state)
+    assert state["version"] == STATE_VERSION
+    assert set(active_map(state)["areas"]) == {"gate", "hall", "well", "crypt", "cells"}
+    assert party_area(state) == "gate"
+
+
 def test_the_demo_campaign_turns_on_both_ose_optional_rules(tmp_path):
     main(["demo", str(tmp_path / "demo")])
 

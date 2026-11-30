@@ -3,6 +3,7 @@
 __all__ = [
     "HarnessError",
     "CampaignFileError",
+    "CampaignVersionError",
     "PluginError",
     "UnknownCommandError",
     "IllegalActionError",
@@ -17,6 +18,10 @@ class HarnessError(Exception):
 
 class CampaignFileError(HarnessError):
     """A campaign folder or one of its files is missing or invalid."""
+
+
+class CampaignVersionError(CampaignFileError):
+    """The campaign state has no `version`, or a version this harness does not read."""
 
 
 class PluginError(HarnessError):

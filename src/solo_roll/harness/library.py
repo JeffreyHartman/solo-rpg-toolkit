@@ -21,8 +21,8 @@ KINDS = ("ruleset", "generator", "module")
 RefereeFactory = Callable[[Engine, CampaignPaths], Referee | None]
 """Builds the Referee for an opened campaign."""
 
-START_MAP = {"areas": {"start": {"name": "Entrance", "x": 0, "y": 0, "w": 4, "h": 3}}}
-GENERATOR_EXITS = [
+START_MAP = {"name": "Level 1", "areas": {"start": {"name": "Entrance", "shape": [{"rect": [0, 0, 40, 30]}]}}}
+FLEXTALE_EXITS = [
     {"id": f"start-{side}", "area": "start", "side": side, "label": f"{label} exit"}
     for side, label in (("n", "North"), ("e", "East"), ("s", "South"), ("w", "West"))
 ]
@@ -80,7 +80,7 @@ class Library:
         for plugin, kind in chosen:
             if plugin not in installed[kind]:
                 raise PluginError(f"'{plugin}' is not an installed {kind} (installed: {', '.join(installed[kind]) or 'none'})")
-        map_data = {**START_MAP, "open_exits": GENERATOR_EXITS if generators else []}
+        map_data = {**START_MAP, "plugins": {"flextale": {"open_exits": FLEXTALE_EXITS}} if "flextale" in generators else {}}
         settings: dict[str, dict[str, Any]] = {}
         for plugin, _ in chosen:
             for section, values in getattr(self._factories[plugin](), "campaign_settings", {}).items():

@@ -15,11 +15,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .errors import CampaignFileError
-from .mapstate import start_map
+from .errors import CampaignFileError, CampaignVersionError
+from .mapstate import add_map, place_party
 from .vault import create_vault, write_character_notes, write_state_note
 
-__all__ = ["CampaignPaths", "create_campaign", "load_json", "write_json"]
+__all__ = ["STATE_VERSION", "CampaignPaths", "create_campaign", "load_json", "load_state", "write_json"]
+
+STATE_VERSION = 1
+"""The version of the `state.json` format, the many-maps format of ADR 0006."""
 
 
 @dataclass(frozen=True)
@@ -72,6 +75,22 @@ def load_json(path: Path) -> dict[str, Any]:
         raise CampaignFileError(f"invalid JSON in {path}: {exc}") from exc
 
 
+def load_state(paths: CampaignPaths) -> dict[str, Any]:
+    """The engine state of the campaign. Raises `CampaignVersionError` for a state in another format."""
+    state = load_json(paths.state)
+    version = state.get("version")
+    if version is None:
+        raise CampaignVersionError(
+            f"The campaign at {paths.root} uses the old one-map save format, which this harness cannot open. "
+            "Start a new campaign."
+        )
+    if version != STATE_VERSION:
+        raise CampaignVersionError(
+            f"The campaign at {paths.root} has save format version {version}; this harness reads version {STATE_VERSION}."
+        )
+    return state
+
+
 def write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -87,8 +106,11 @@ def create_campaign(
     party: list[dict[str, Any]],
     name: str | None = None,
     settings: dict[str, dict[str, Any]] | None = None,
+    map_id: str = "level-1",
 ) -> Path:
-    """Write a new campaign folder with the party in `start`, the only known area.
+    """Write a new campaign folder with `map_data` as its active map `map_id` and the party token in `start`.
+
+    `map_data` is one map in the save format of `mapstate`; `start` becomes explored.
 
     It also writes the vault and the referee folder. `name` defaults to the folder name.
     `settings` is the starting `settings.json`, `section -> key -> value`; with none the file is not written.
@@ -101,11 +123,13 @@ def create_campaign(
     write_json(paths.settings, {"plugins": list(plugins), "name": name or paths.root.name})
     if settings:
         write_json(paths.campaign_settings, settings)
-    state = {
+    state: dict[str, Any] = {
+        "version": STATE_VERSION,
         "session": 1,
         "party": {"members": list(party)},
     }
-    start_map(state, map_data, start)
+    add_map(state, map_id, map_data)
+    place_party(state, map_id, start)
     write_json(paths.state, state)
     create_vault(paths, name or paths.root.name, list(plugins))
     write_state_note(paths, state)
