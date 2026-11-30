@@ -1,0 +1,36 @@
+{
+  "id": "fenwold",
+  "name": "The Fenwold",
+  "kind": "wilderness point-crawl",
+  "source": { "kind": "referee" },
+  "grid": { "type": "none", "size": 1, "distance": 1, "units": "mi" },
+  "size": [60, 40],
+  "ground": "marsh",
+  "areas": [
+    { "id": "hollowmere", "name": "Hollowmere", "terrain": "floor" },
+    { "id": "mere", "name": "The Mere", "terrain": "water",
+      "shape": [{ "poly": [[24,14],[33,11],[40,15],[39,24],[31,28],[24,24]] }] },
+    { "id": "causeway-inn", "name": "Causeway inn", "terrain": "floor" },
+    { "id": "abbey", "name": "Drowned abbey", "terrain": "ruin" },
+    { "id": "witch-tree", "name": "Witch tree", "terrain": "forest" },
+    { "id": "ferry", "name": "Bog ferry", "terrain": "water" },
+    { "id": "stones", "name": "Standing stones", "terrain": "grass" },
+    { "id": "peat", "name": "Peat cutters' camp", "terrain": "marsh" },
+    { "id": "heron", "name": "Heron tower", "terrain": "stone" }
+  ],
+  "connections": [
+    { "id": "c1", "a": "hollowmere", "b": "causeway-inn", "label": "the old causeway" },
+    { "id": "c2", "a": "hollowmere", "b": "peat", "label": "cart track" },
+    { "id": "c3", "a": "causeway-inn", "b": "ferry", "label": "duckboards" },
+    { "id": "c4", "a": "ferry", "b": "abbey", "label": "ferry, 1 sp" },
+    { "id": "c5", "a": "peat", "b": "witch-tree", "label": "reed maze" },
+    { "id": "c6", "a": "witch-tree", "b": "stones", "label": "corpse road" },
+    { "id": "c7", "a": "stones", "b": "heron", "label": "ridge path" },
+    { "id": "c8", "a": "heron", "b": "abbey", "label": "eel weirs" },
+    { "id": "c9", "a": "ferry", "b": "mere", "label": "punt" }
+  ],
+  "links": [
+    { "id": "l1", "area": "heron", "label": "Path to the coast", "target": null }
+  ],
+  "facts": {}
+}

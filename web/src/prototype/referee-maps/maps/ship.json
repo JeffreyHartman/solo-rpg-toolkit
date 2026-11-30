@@ -1,0 +1,39 @@
+{
+  "id": "grey-gull",
+  "name": "The Grey Gull",
+  "kind": "ship, main deck",
+  "source": { "kind": "referee" },
+  "grid": { "type": "square", "size": 5, "distance": 5, "units": "ft" },
+  "size": [230, 100],
+  "ground": "sea",
+  "areas": [
+    { "id": "fore", "name": "Forecastle", "terrain": "deck",
+      "shape": [{ "poly": [[160,20],[192,24],[222,45],[192,66],[160,70]] }],
+      "features": [{ "label": "anchor windlass", "at": [176,45], "kind": "wheel" }] },
+    { "id": "main", "name": "Main deck", "terrain": "deck",
+      "shape": [{ "poly": [[62,18],[160,20],[160,70],[62,72]] }],
+      "features": [
+        { "label": "mainmast", "at": [110,45], "kind": "mast" },
+        { "label": "longboat", "at": [88,30], "kind": "boat" },
+        { "label": "water casks", "at": [145,62], "kind": "chest" }
+      ] },
+    { "id": "quarter", "name": "Quarterdeck", "terrain": "deck",
+      "shape": [{ "poly": [[32,19],[62,18],[62,72],[32,71]] }],
+      "features": [{ "label": "ship's wheel", "at": [47,45], "kind": "wheel" }] },
+    { "id": "cabin", "name": "Captain's cabin", "terrain": "floor",
+      "shape": [{ "poly": [[8,45],[16,25],[31,19],[31,71],[16,65]] }],
+      "features": [{ "label": "sea chest", "at": [18,40], "kind": "chest" }, { "label": "chart table", "at": [22,54], "kind": "table" }] },
+    { "id": "pier", "name": "Pier", "terrain": "deck", "shape": [{ "rect": [40,82,170,14] }] }
+  ],
+  "connections": [
+    { "id": "c1", "a": "fore", "b": "main" },
+    { "id": "c2", "a": "main", "b": "quarter", "label": "ladder" },
+    { "id": "c3", "a": "quarter", "b": "cabin", "door": "locked", "at": [31.5,45] },
+    { "id": "c4", "a": "main", "b": "pier", "label": "gangplank" }
+  ],
+  "links": [
+    { "id": "l1", "area": "main", "label": "Hatch to the hold", "at": [132,45], "target": null },
+    { "id": "l2", "area": "pier", "label": "To the quay", "at": [200,89], "target": null }
+  ],
+  "facts": {}
+}

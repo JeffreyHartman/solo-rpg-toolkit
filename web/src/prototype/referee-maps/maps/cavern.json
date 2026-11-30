@@ -1,0 +1,54 @@
+{
+  "id": "drowned-grotto",
+  "name": "The Drowned Grotto",
+  "kind": "cavern",
+  "source": { "kind": "referee" },
+  "grid": { "type": "square", "size": 10, "distance": 10, "units": "ft" },
+  "size": [400, 280],
+  "ground": "rock",
+  "areas": [
+    { "id": "mouth", "name": "Root-choked mouth", "terrain": "cavern",
+      "shape": [{ "poly": [[20,130],[60,110],[95,120],[110,150],[90,180],[50,185],[25,165]] }],
+      "features": [{ "label": "tangled roots", "at": [52,145] }] },
+    { "id": "gallery", "name": "Dripping gallery", "terrain": "cavern",
+      "shape": [{ "poly": [[110,150],[95,120],[130,85],[190,70],[230,90],[235,130],[200,160],[150,170]] }],
+      "features": [
+        { "label": "stalagmite", "at": [160,105], "kind": "stalagmite" },
+        { "label": "stalagmite", "at": [195,122], "kind": "stalagmite" },
+        { "label": "stalagmite", "at": [140,140], "kind": "stalagmite" }
+      ] },
+    { "id": "pool", "name": "Black pool", "terrain": "water",
+      "shape": [{ "poly": [[230,90],[270,70],[320,85],[335,125],[300,150],[255,145],[235,130]] }],
+      "features": [{ "label": "sunken idol", "at": [288,108], "kind": "statue" }] },
+    { "id": "ledge", "name": "North ledge", "terrain": "cavern",
+      "shape": [{ "poly": [[190,70],[130,85],[118,52],[150,22],[210,16],[242,36],[230,62]] }],
+      "features": [{ "label": "cold campfire", "at": [182,44], "kind": "fire" }] },
+    { "id": "split", "name": "The Split", "terrain": "chasm",
+      "shape": [{ "poly": [[200,160],[235,130],[255,145],[250,190],[230,240],[205,262],[185,215],[190,180]] }] },
+    { "id": "far", "name": "Far ledge", "terrain": "cavern",
+      "shape": [{ "poly": [[255,145],[300,150],[340,170],[352,220],[322,256],[262,252],[230,240],[250,190]] }],
+      "features": [{ "label": "bone pile", "at": [296,196], "kind": "rubble" }] },
+    { "id": "hollow", "name": "Fungus hollow", "terrain": "fungus",
+      "shape": [{ "poly": [[90,180],[110,150],[150,170],[200,160],[190,180],[185,215],[140,232],[95,215]] }],
+      "features": [{ "label": "glowing caps", "at": [128,198] }],
+      "details": [{ "terrain": "water", "shape": [{ "poly": [[150,205],[165,198],[175,208],[160,216]] }] }] },
+    { "id": "shrine", "name": "Drowned shrine", "terrain": "stone",
+      "shape": [{ "rect": [345,20,45,45] }],
+      "features": [{ "label": "eel altar", "at": [367,40], "kind": "altar" }] }
+  ],
+  "connections": [
+    { "id": "c1", "a": "mouth", "b": "gallery" },
+    { "id": "c2", "a": "gallery", "b": "ledge", "label": "scramble up" },
+    { "id": "c3", "a": "gallery", "b": "pool", "label": "shelving shore" },
+    { "id": "c4", "a": "mouth", "b": "hollow" },
+    { "id": "c5", "a": "gallery", "b": "hollow" },
+    { "id": "c6", "a": "hollow", "b": "far", "label": "rope bridge" },
+    { "id": "c7", "a": "pool", "b": "shrine", "label": "flooded crawl" },
+    { "id": "c8", "a": "pool", "b": "far", "label": "wade" }
+  ],
+  "links": [
+    { "id": "l1", "area": "far", "label": "Crack descending", "at": [320,236], "target": null },
+    { "id": "l2", "area": "mouth", "label": "Daylight", "at": [34,150], "target": null }
+  ],
+  "facts": { "dungeon_level": 1 }
+}

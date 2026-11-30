@@ -1,0 +1,53 @@
+{
+  "id": "brackenford",
+  "name": "Brackenford",
+  "kind": "town",
+  "source": { "kind": "referee" },
+  "grid": { "type": "none", "size": 10, "distance": 10, "units": "ft" },
+  "size": [600, 400],
+  "ground": "grass",
+  "areas": [
+    { "id": "street", "name": "High street", "terrain": "road", "shape": [{ "rect": [30,190,262,26] }] },
+    { "id": "market", "name": "Market square", "terrain": "cobbles",
+      "shape": [{ "poly": [[120,110],[232,110],[244,190],[108,190]] }],
+      "features": [
+        { "label": "town well", "at": [176,148], "kind": "well" },
+        { "label": "fish stall", "at": [132,128] },
+        { "label": "notice post", "at": [214,170] }
+      ] },
+    { "id": "inn", "name": "The Gilded Pike", "terrain": "floor", "shape": [{ "rect": [32,118,70,66] }],
+      "features": [{ "label": "hearth", "at": [48,134], "kind": "fire" }, { "label": "long table", "at": [72,160], "kind": "table" }] },
+    { "id": "chapel", "name": "Chapel of the Lamp", "terrain": "stone", "shape": [{ "rect": [150,224,74,64] }],
+      "features": [{ "label": "lamp altar", "at": [187,276], "kind": "altar" }] },
+    { "id": "cottages", "name": "Cottages", "terrain": "floor", "shape": [{ "rect": [40,224,64,44] }] },
+    { "id": "river-n", "name": "River Bracken", "terrain": "water",
+      "shape": [{ "poly": [[292,0],[334,0],[346,90],[338,190],[292,190],[300,90]] }] },
+    { "id": "river-s", "name": "River Bracken", "terrain": "water",
+      "shape": [{ "poly": [[292,216],[338,216],[350,300],[342,400],[300,400],[306,300]] }] },
+    { "id": "bridge", "name": "Old stone bridge", "terrain": "stone", "shape": [{ "rect": [292,190,46,26] }] },
+    { "id": "east", "name": "East road", "terrain": "road", "shape": [{ "rect": [338,190,262,26] }] },
+    { "id": "mill", "name": "Weir mill", "terrain": "floor", "shape": [{ "rect": [356,118,62,66] }],
+      "features": [{ "label": "water wheel", "at": [362,150] }, { "label": "millstones", "at": [392,150], "kind": "pillar" }] },
+    { "id": "smithy", "name": "Smithy", "terrain": "floor", "shape": [{ "rect": [440,224,60,50] }],
+      "features": [{ "label": "forge", "at": [470,250], "kind": "fire" }] },
+    { "id": "common", "name": "Sheep common", "terrain": "grass",
+      "shape": [{ "poly": [[440,30],[580,30],[590,170],[450,176]] }],
+      "features": [{ "label": "hanging oak", "at": [520,96], "kind": "tree" }, { "label": "old yew", "at": [470,60], "kind": "tree" }] }
+  ],
+  "connections": [
+    { "id": "c1", "a": "street", "b": "market" },
+    { "id": "c2", "a": "street", "b": "inn", "door": "closed", "label": "inn door" },
+    { "id": "c3", "a": "street", "b": "chapel", "door": "open" },
+    { "id": "c4", "a": "street", "b": "cottages", "door": "closed" },
+    { "id": "c5", "a": "street", "b": "bridge" },
+    { "id": "c6", "a": "bridge", "b": "east" },
+    { "id": "c7", "a": "east", "b": "mill", "door": "locked" },
+    { "id": "c8", "a": "east", "b": "smithy", "door": "open" },
+    { "id": "c9", "a": "east", "b": "common", "label": "stile" }
+  ],
+  "links": [
+    { "id": "l1", "area": "east", "label": "Road to Harrow", "at": [590,203], "target": null },
+    { "id": "l2", "area": "street", "label": "West track", "at": [36,203], "target": null }
+  ],
+  "facts": {}
+}
