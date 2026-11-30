@@ -3,7 +3,8 @@
   import type { CreationForm } from './protocol'
   import { act, game, say } from './socket.svelte'
 
-  let { form }: { form: CreationForm | null } = $props()
+  // `inline` sits in the flow of the campaign screen; otherwise the form floats over the table.
+  let { form, inline = false }: { form: CreationForm | null; inline?: boolean } = $props()
 
   let values = $state<Record<string, string>>({})
   // The server's error count when the form was sent; a later error is the engine's answer to it.
@@ -37,7 +38,7 @@
 </script>
 
 {#if form}
-  <form class="panel creation" aria-labelledby="creation-title" onsubmit={submit}>
+  <form class="panel creation" class:inline aria-labelledby="creation-title" onsubmit={submit}>
     <h3 id="creation-title">Create your character</h3>
     {#each form.inputs as input (input.name)}
       <label>
@@ -62,7 +63,7 @@
     </div>
   </form>
 {:else}
-  <div class="panel creation" role="status">
+  <div class="panel creation" class:inline role="status">
     <h3>Create your character</h3>
     <p class="dim">
       The ruleset of this campaign has no creation procedure, so the browser has no form to draw. Ask the Referee to
@@ -73,6 +74,7 @@
 
 <style>
   .creation { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 8px 12px; z-index: 2; }
+  .creation.inline { position: static; transform: none; width: auto; }
   label { display: flex; flex-direction: column; }
   .row { display: flex; gap: 6px; justify-content: space-between; }
   .refusal { margin: 0; color: var(--bad); }

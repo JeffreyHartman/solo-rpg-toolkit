@@ -111,26 +111,29 @@ def write_json(path: Path, payload: dict[str, Any]) -> None:
 def create_campaign(
     root: Path,
     plugins: list[str],
-    map_data: dict[str, Any],
-    start: str,
+    map_data: dict[str, Any] | None,
+    start: str | None,
     party: list[dict[str, Any]],
     name: str | None = None,
     settings: dict[str, dict[str, Any]] | None = None,
     map_id: str = "level-1",
     extra_maps: dict[str, dict[str, Any]] | None = None,
+    premise: str = "",
 ) -> Path:
     """Write a new campaign folder with `map_data` as its active map `map_id` and the party token in `start`.
 
-    `map_data` is one map in the save format of `mapstate`; `start` becomes explored.
+    `map_data` is one map in the save format of `mapstate`; `start` becomes explored. With `map_data` None
+    the campaign holds no map and no active map, so the Referee's opening turn makes them.
 
     It also writes the vault and the referee folder. `name` defaults to the folder name.
     `settings` is the starting `settings.json`, `section -> key -> value`; with none the file is not written.
     `extra_maps` holds more maps by id, stored as they are, hidden unless they set their own `fog`.
+    `premise` goes into the campaign note; an empty one leaves it for the Referee to write.
     """
     paths = CampaignPaths(Path(root))
     if paths.settings.exists():
         raise CampaignFileError(f"a campaign already exists at {paths.root}")
-    if start not in map_data["areas"]:
+    if map_data is not None and start not in map_data["areas"]:
         raise CampaignFileError(f"start area '{start}' is not on the map")
     write_json(paths.settings, {"plugins": list(plugins), "name": name or paths.root.name})
     if settings:
@@ -139,13 +142,17 @@ def create_campaign(
         "version": STATE_VERSION,
         "session": 1,
         "party": {"members": list(party)},
+        "maps": {},
+        "active_map": None,
     }
-    add_map(state, map_id, map_data)
+    if map_data is not None:
+        add_map(state, map_id, map_data)
     for extra_id, extra in (extra_maps or {}).items():
         add_map(state, extra_id, extra)
-    place_party(state, map_id, start)
+    if map_data is not None:
+        place_party(state, map_id, start)
     write_json(paths.state, state)
-    create_vault(paths, name or paths.root.name, list(plugins))
+    create_vault(paths, name or paths.root.name, list(plugins), premise)
     write_state_note(paths, state)
     write_character_notes(paths, state)
     return paths.root

@@ -21,10 +21,6 @@ KINDS = ("ruleset", "generator", "module")
 RefereeFactory = Callable[[Engine, CampaignPaths], Referee | None]
 """Builds the Referee for an opened campaign."""
 
-START_MAP = {"name": "Level 1", "areas": {"start": {"name": "Entrance", "shape": [{"rect": [0, 0, 40, 30]}]}}}
-"""The one-area map that a new campaign starts on, whatever its generators. The Referee makes the maps of play."""
-
-
 class Library:
     def __init__(
         self,
@@ -68,8 +64,10 @@ class Library:
             )
         return found
 
-    def create(self, name: str, ruleset: str, generators: list[str], module: str | None = None) -> str:
-        """Create a campaign with an empty party and return its id.
+    def create(
+        self, name: str, ruleset: str, generators: list[str], module: str | None = None, premise: str = ""
+    ) -> str:
+        """Create a campaign with an empty party and no map, and return its id. The Referee's opening turn makes the maps.
 
         Each plugin must be installed and of the right kind. A hidden plugin counts as installed.
         """
@@ -89,8 +87,8 @@ class Library:
             for section, values in getattr(self._factories[plugin](), "campaign_settings", {}).items():
                 settings.setdefault(section, {}).update(values)
         create_campaign(
-            self.root / campaign_id, [name_ for name_, _ in chosen], START_MAP, "start", party=[], name=name,
-            settings=settings,
+            self.root / campaign_id, [name_ for name_, _ in chosen], None, None, party=[], name=name,
+            settings=settings, premise=premise,
         )
         return campaign_id
 

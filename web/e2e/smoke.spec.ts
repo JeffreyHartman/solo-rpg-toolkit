@@ -6,10 +6,11 @@ import { enterTable, expect, test } from './fixtures.ts'
 const DICE = [
   ...Array(18).fill(4), 6, // Tess: 3d6 x6 (all 12s), d8 hit points
   1, 1, 6, //                 make: straight hall, straight hall, straight chamber
+  1, //                       first entry to Area 1 down the stair: encounter table (no encounter)
   1, //                       first entry to Area 2: encounter table (no encounter)
+  6, //                       wandering monster check (d6) on turn 2: no encounter
   8, //                       confirmed STR check: 8 against 12, a success
   1, 15, 1, 4, 3, 5, 2, //    Area 3: force the door, encounter (combat), foes (two goblins), their HP, initiative
-  6, //                       wandering monster check (d6): no encounter
   15, 6, 1, 1, 5, 5, 2, //    attack 1 hits and kills a goblin, the other goblin misses, round 2 initiative
   18, 6, //                   attack 2 kills the last goblin
 ]
@@ -19,19 +20,45 @@ const NOTE = 'Sessions/Session 001 - First Delve.md'
 // One list of steps per Referee turn. A turn starts on free text, on Ask the Referee, on an answer
 // to the Referee, and on a click whose events wake the Referee; a quiet click starts none.
 const REFEREE = [
+  // The opening turn: level 1 from the generator, an approach map by hand with a link to its entrance, the return link,
+  // and the party at the dungeon mouth.
   [
     {
       call: {
         tool: 'mcp__engine__make_map',
         input: {
-          source: 'generator', plugin: 'flextale', procedure: 'dungeon', map: 'dungeon',
-          params: { count: 3 }, reason: 'The level under the hill.',
+          source: 'generator', plugin: 'flextale', procedure: 'dungeon', map: 'level-1',
+          params: { count: 3, down: true }, reason: 'The level under the hill.',
         },
       },
     },
-    { call: { tool: 'mcp__engine__place_party', input: { map: 'dungeon', area: 'area-1', reason: 'Tess climbs down.' } } },
-    { say: 'Tess checks her gear.' },
+    {
+      call: {
+        tool: 'mcp__engine__make_map',
+        input: {
+          source: 'referee', map: 'approach', name: 'The Hill Road', reason: 'The way to the dungeon.', size: [100, 40],
+          areas: [
+            { id: 'road', name: 'Hill road', terrain: 'grass', shape: [{ rect: [0, 0, 40, 30] }] },
+            { id: 'mouth', name: 'Dungeon mouth', terrain: 'rock', shape: [{ rect: [60, 0, 40, 30] }] },
+          ],
+          connections: [{ id: 'path', a: 'road', b: 'mouth', label: 'muddy path' }],
+          links: [{ id: 'stair', area: 'mouth', label: 'collapsed stair', target: { map: 'level-1', area: 'area-1' } }],
+        },
+      },
+    },
+    {
+      call: {
+        tool: 'mcp__engine__set_map',
+        input: {
+          map: 'level-1', change: 'add_link', reason: 'The way back up.',
+          link: { id: 'up', area: 'area-1', label: 'stair up', target: { map: 'approach', area: 'mouth' } },
+        },
+      },
+    },
+    { call: { tool: 'mcp__engine__place_party', input: { map: 'approach', area: 'mouth', reason: 'Tess arrives.' } } },
+    { say: 'Rain falls on the hill road.' },
   ],
+  [{ say: 'Stone steps lead down.' }],
   [{ say: 'A hall opens ahead.' }],
   [
     { say: 'You set your shoulder to the door.' },
@@ -72,20 +99,33 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   const harness = await launchScripted({ dice: DICE, referee: REFEREE })
   await page.goto(harness.url)
 
-  // New campaign and character.
+  // New campaign with a premise, then the character on the campaign screen: Start waits for it.
   await page.getByLabel('Name', { exact: true }).fill('Smoke Test')
+  await page.getByLabel('Premise (optional)').fill('Find the lost bell under the hill')
   await page.getByLabel('flextale').check()
   await page.getByRole('button', { name: 'Create' }).click()
-  await page.getByRole('button', { name: 'Start the campaign' }).click()
-  await page.getByText('Create your character').waitFor()
+  const start = page.getByRole('button', { name: 'Start the campaign' })
+  await expect(start).toBeDisabled()
   await page.getByLabel('Name', { exact: true }).fill('Tess')
   await page.getByRole('button', { name: 'Create a character' }).click()
-  await expect(page.getByText('Tess the Fighter joins the party.')).toBeVisible()
-  await page.getByRole('button', { name: 'Ask the Referee', exact: true }).click()
-  await expect(page.getByText('Tess checks her gear.')).toBeVisible()
+  await expect(start).toBeEnabled()
+  const vault = join(harness.campaigns, readdirSync(harness.campaigns)[0], 'vault')
+  expect(readFileSync(join(vault, '_Campaign.md'), 'utf8')).toContain('Find the lost bell under the hill')
 
-  // The Referee rolled a FlexTale level and put Tess at its entrance. She walks into the next area.
-  await expect(page.getByText('Tess climbs down.')).toBeVisible()
+  // The opening turn makes level 1 and the approach map, and puts Tess at the dungeon mouth.
+  await start.click()
+  await expect(page.getByText('Tess the Fighter joins the party.')).toBeVisible()
+  await expect(page.getByText('Session 1 starts')).toBeVisible()
+  await expect(page.getByText('Rain falls on the hill road.')).toBeVisible()
+  await expect(page.locator('.mapname')).toHaveText('The Hill Road')
+  await expect(page.locator('svg text', { hasText: 'collapsed stair' })).toBeVisible()
+  await expect(page.locator('svg text', { hasText: 'Area 1' })).toHaveCount(0)
+
+  // Tess takes the stair down to level 1, then walks into the next area.
+  await page.getByRole('button', { name: 'Take the collapsed stair' }).click()
+  await expect(page.getByText('Stone steps lead down.')).toBeVisible()
+  await expect(page.locator('.mapname')).not.toHaveText('The Hill Road')
+  await expect(page.getByRole('button', { name: 'Take the stair up' })).toBeVisible()
   await page.getByRole('button', { name: 'Take the north passage' }).click()
   await expect(page.locator('svg text', { hasText: 'Area 2' })).toBeVisible()
   await expect(page.getByText('A hall opens ahead.')).toBeVisible()
@@ -162,7 +202,6 @@ test('a short delve from a new campaign to the session note', async ({ page, lau
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'End session' }).click()
   await expect(page.getByText(`Session note written: ${NOTE}. Session 2 begins.`)).toBeVisible()
-  const vault = join(harness.campaigns, readdirSync(harness.campaigns)[0], 'vault')
   expect(readFileSync(join(vault, NOTE), 'utf8')).toContain('Tess beat two goblins.')
   expect(existsSync(join(vault, 'Sessions', 'Raw', 'Session 001.md'))).toBe(true)
 

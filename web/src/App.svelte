@@ -76,7 +76,7 @@
     <div class="top">
       <div class="column">
         <div class="bar status">
-          <span class="mapname">{activeMap(game.state)?.name}</span>
+          <span class="mapname">{activeMap(game.state)?.name ?? 'No map yet'}</span>
           <span>{here?.name}</span>
           <span class="dim">session {game.state.session}</span>
           {#if game.state.dungeon}<span class="dim">turn {game.state.dungeon.turn}</span>{/if}

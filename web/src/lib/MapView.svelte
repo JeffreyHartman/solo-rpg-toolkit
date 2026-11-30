@@ -439,10 +439,23 @@
       style="{trapTip.left ? `right:${trapTip.width - trapTip.x + 14}px` : `left:${trapTip.x + 14}px`};top:{trapTip.y + 10}px"
     >{trapTip.text}</div>
   {:else if hover}<div class="hover-name" style="left:{hover.x + 14}px;top:{hover.y + 10}px">{hover.name}</div>{/if}
+  {#if !map}
+    <div class="empty" role="status">
+      <p>No map yet.</p>
+      <p class="note">The Referee makes the first maps and places the party when the campaign starts.</p>
+    </div>
+  {/if}
 </div>
 
 <style>
   .map-stage { position: relative; width: 100%; height: 100%; }
+  .empty {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; pointer-events: none; text-align: center; padding: 24px; font-family: var(--font-story); color: var(--map-label);
+  }
+  .empty p { margin: 0; max-width: 360px; }
+  .empty p:first-child { font-size: 1.4em; }
+  .empty .note { font-family: var(--font-ui); opacity: 0.8; }
   svg { width: 100%; height: 100%; display: block; background: var(--map-fog); cursor: grab; touch-action: none; user-select: none; }
   text {
     font-family: var(--font-story); font-size: calc(12px * var(--u)); text-anchor: middle; dominant-baseline: middle;

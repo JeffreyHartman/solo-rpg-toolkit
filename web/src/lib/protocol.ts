@@ -493,12 +493,12 @@ export type ServerMessage =
   | ContextReading
   // The browser shows `campaign`, the campaign screen, next: the next session starts there.
   | { type: 'session'; session: number; note: string | null; campaign: CampaignScreen; records: string[] }
-  // A failed End session write-up offers "Close without write-up".
+  // A failed End session write-up offers "Close without write-up"; an opening turn that places no party offers "Try again".
   | { type: 'error'; message: string; offer?: ErrorOffer }
 
 export interface ErrorOffer {
   label: string
-  message: 'close_without_writeup'
+  message: 'close_without_writeup' | 'opening_turn'
 }
 
 export type ProposalAnswer = 'confirm' | 'change' | 'reject'
@@ -518,7 +518,8 @@ export type ClientMessage =
   | { type: 'new_session' }
   | { type: 'end_session' }
   | { type: 'close_without_writeup' }
+  | { type: 'opening_turn' }
   | { type: 'list_campaigns' }
-  | { type: 'new_campaign'; name: string; ruleset: string; generators: string[]; module?: string }
+  | { type: 'new_campaign'; name: string; ruleset: string; generators: string[]; module?: string; premise?: string }
   | { type: 'open_campaign'; id: string }
   | ({ type: 'open_page' } & PageRequest)

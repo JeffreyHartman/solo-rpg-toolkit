@@ -666,7 +666,7 @@ class Engine:
         """The "Session N starts" card: the map, the party's area, and each member's HP and conditions.
 
         The card goes into the chat history but not into the raw log, so it leaves the session closed.
-        A start right after another start with no play between records no second card.
+        A session records one card, so a second start of the same session records none.
         """
         state = self._state
         placed = has_map(state)
@@ -682,9 +682,12 @@ class Engine:
             "members": members,
         }
         card["text"] = _session_card_text(card)
-        history = read_history(self._paths)
-        last = history[-1] if history else None
-        if not (last and last["type"] == "events" and last["events"] == [card]):
+        carded = any(
+            entry["session"] == state["session"] and entry["type"] == "events"
+            and any(e["type"] == SESSION_STARTED for e in entry["events"])
+            for entry in read_history(self._paths)
+        )
+        if not carded:
             record_history(self._paths, state["session"], [{"type": "events", "events": [card]}])
         return card
 
@@ -747,7 +750,10 @@ class Engine:
         return list(self._registry.referee_guides)
 
     def available_actions(self) -> list[Action]:
+        """The action buttons of the table. Before the party is placed on a map, there are none."""
         snapshot = self.state()
+        if not has_map(snapshot):
+            return []
         provided = [a for provider in self._registry.action_providers for a in provider(snapshot)]
         return [*move_actions(snapshot, self._doors), *provided]
 

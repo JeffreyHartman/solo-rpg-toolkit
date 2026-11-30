@@ -55,6 +55,39 @@ test('session start', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/session.png` })
 })
 
+const unplaced = (state: Record<string, any>) => {
+  state.maps = {}
+  state.active_map = null
+}
+
+test('campaign creation', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      unplaced(state)
+      state.party.members = []
+    },
+  })
+  await page.goto(harness.url)
+  await page.getByRole('form', { name: 'Create your character' }).waitFor()
+  await page.screenshot({ path: `${shots}/campaign-creation.png` })
+  await page.getByRole('button', { name: 'Back to the library' }).click()
+  await page.getByLabel('Premise (optional)').fill('Find the lost bell in the drowned abbey')
+  await page.screenshot({ path: `${shots}/new-campaign.png` })
+})
+
+test('no map yet', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      unplaced(state)
+      withBrannoc(state)
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByText('No map yet.').waitFor()
+  await page.screenshot({ path: `${shots}/no-map.png` })
+})
+
 test('link', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state) => {

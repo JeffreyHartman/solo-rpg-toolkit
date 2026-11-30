@@ -51,7 +51,9 @@ Messages from the server, each a JSON object with a `type`:
   error     {message, offer?}         sent only to the connection that caused it; an error of
                                       the End session flow that the Referee's end_session
                                       tool started goes to every connection; a failed write-up
-                                      has `offer` {label, message}: "Close without write-up"
+                                      has `offer` {label, message}: "Close without write-up"; an
+                                      opening turn that leaves the party on no map goes to every
+                                      connection with the offer "Try again"
 
 Pending judgment calls reach the browser in `state.judgments.pending`. Pending proposals reach it in `state.proposals.pending`; the events of
 a proposal include a `proposal` event.
@@ -82,8 +84,14 @@ Messages from the browser:
                                       write-up runs, oldest first, until one fails; the reply is
                                       `history`, which ends with the "Session N starts" card, then a
                                       `referee` notice for each write-up still owed; the Referee starts
-                                      a new conversation, and from session 2 on its recap turn runs
+                                      a new conversation, and from session 2 on its recap turn runs;
+                                      while the party stands on no map in session 1, the opening
+                                      turn runs in its place, in the conversation of an open session
+                                      1, and the start needs a character when the ruleset has a
+                                      creation form
   start_without_recap {}              the same as start_session, with no recap turn
+  opening_turn {}                     "Try again": run the opening turn again, while the party
+                                      stands on no map in session 1
   new_session {}                      start the next session and a new Referee conversation
   end_session {}                      the Referee writes the clean session note and updates
                                       records, then the next session starts; with no note
@@ -92,7 +100,8 @@ Messages from the browser:
   close_without_writeup {}            end the open session with no session note: the engine records
                                       that it owes a write-up, and the next session starts
   list_campaigns {}                   ask for the library
-  new_campaign {name, ruleset, generators, module?}  create a campaign and open it
+  new_campaign {name, ruleset, generators, module?, premise?}
+                                      create a campaign and open it; `premise` goes into its campaign note
   open_campaign {id}                  open a saved campaign
 
 The server runs every browser command with the actor `player`; no message can
@@ -120,17 +129,20 @@ from .history import player_history
 from .errors import HarnessError
 from .preferences import TablePreferences
 from .library import Library
-from .referee.base import Referee, end_session_request, recap_request
+from .mapstate import has_map
+from .referee.base import Referee, end_session_request, opening_request, recap_request
 from .playerview import player_events, player_state
 from .referee.tools import END_SESSION_TOOL
 from .registry import PLAYER, has_wake
 from .sessions import (
     CLOSE_WITHOUT_WRITEUP,
+    OPENING_TURN,
     RESUME_SESSION,
     START_SESSION,
     START_WITHOUT_RECAP,
     campaign_screen,
     is_open,
+    unstarted,
 )
 from .vault import session_note
 
@@ -142,6 +154,7 @@ ASK_INPUT = (
 )
 
 CLOSE_OFFER = {"label": "Close without write-up", "message": CLOSE_WITHOUT_WRITEUP}
+TRY_AGAIN_OFFER = {"label": "Try again", "message": OPENING_TURN}
 
 NO_BUILD_PAGE = """<!doctype html><meta charset="utf-8"><title>Harness</title>
 <p>The web app is not built. Run <code>npm install && npm run build</code> in
@@ -198,7 +211,8 @@ class _Hub:
 
     def campaign_screen(self) -> dict[str, Any]:
         assert self.engine is not None
-        return campaign_screen(self.engine.paths, self.engine.state()["session"])
+        state = self.engine.state()
+        return campaign_screen(self.engine.paths, state["session"], placed=has_map(state))
 
     def first_message(self) -> dict[str, Any]:
         if self.engine is None:
@@ -221,6 +235,7 @@ class _Hub:
                     ruleset=str(create.get("ruleset") or ""),
                     generators=list(create.get("generators") or []),
                     module=create.get("module") or None,
+                    premise=str(create.get("premise") or ""),
                 )
             engine, referee = self.library.open(str(campaign_id))
         except HarnessError as exc:
@@ -241,13 +256,15 @@ class _Hub:
         elif self.engine is None and kind in (
             "act", "say", "ask", "answer", "answer_judgment", "set_setting", "set_preferences", "compact",
             "new_session", "end_session", CLOSE_WITHOUT_WRITEUP, RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP,
-            "open_page",
+            OPENING_TURN, "open_page",
         ):
             await ws.send_json({"type": "error", "message": "No campaign is open."})
         elif kind == RESUME_SESSION:
             await self._open_table(ws, resume=True)
         elif kind in (START_SESSION, START_WITHOUT_RECAP):
             await self._open_table(ws, resume=False, recap=kind == START_SESSION)
+        elif kind == OPENING_TURN:
+            await self._retry_opening(ws)
         elif kind == "act":
             await self._act(ws, message.get("command") or {})
         elif kind == "say":
@@ -289,17 +306,23 @@ class _Hub:
         A resume keeps the Referee's conversation, which reconnects the saved one after a restart.
         A start runs the owed write-ups, ends any conversation that a closed session or a write-up left,
         so play starts a new one, and adds the session card to the history. With `recap`, a recap turn
-        follows from session 2 on.
+        follows from session 2 on. A start of a campaign with the party on no map runs the opening turn;
+        when session 1 is open already, it keeps the conversation.
         """
         assert self.engine is not None
-        session = self.engine.state()["session"]
+        state = self.engine.state()
+        session = state["session"]
+        opening = not resume and unstarted(session, has_map(state))
         if resume and not is_open(self.engine.paths, session):
             await ws.send_json({"type": "error", "message": f"Session {session} is not open, so there is nothing to resume."})
             return
-        if not resume and is_open(self.engine.paths, session):
+        if not resume and not opening and is_open(self.engine.paths, session):
             await ws.send_json({"type": "error", "message": f"Session {session} is open. Use Resume session {session}."})
             return
-        if not resume and self.referee is not None:
+        if opening and not state["party"]["members"] and self.engine.creation_form() is not None:
+            await ws.send_json({"type": "error", "message": "Make a character before you start the campaign."})
+            return
+        if not resume and self.referee is not None and not (opening and is_open(self.engine.paths, session)):
             async with self._turn_lock:
                 if self.engine.owed_writeups():
                     await self._begin_turn()
@@ -315,6 +338,40 @@ class _Hub:
             await ws.send_json({"type": "referee", "event": {"type": "notice", "text": text}})
         if recap and session > 1 and self.referee is not None:
             await self._start_turn(self._recap_turn(session))
+        if opening and self.referee is not None:
+            await self._start_turn(self._opening_turn())
+
+    async def _retry_opening(self, ws: WebSocket) -> None:
+        """"Try again" after an opening turn that left the party on no map: run the opening turn again."""
+        assert self.engine is not None
+        state = self.engine.state()
+        if not unstarted(state["session"], has_map(state)):
+            await ws.send_json({"type": "error", "message": "The campaign has started: the party stands on a map."})
+            return
+        if self.referee is None:
+            await ws.send_json({"type": "error", "message": "No Referee is running for this campaign."})
+            return
+        await self._start_turn(self._opening_turn())
+
+    async def _opening_turn(self) -> None:
+        """Run the opening turn, which is play: it gets the digest and goes into the raw log.
+
+        If the party stands on no map after it, every connection gets an error with "Try again", and the
+        cursor stays before the turn, so the next digest shows the maps that this turn made.
+        """
+        assert self.engine is not None
+        async with self._turn_lock:
+            digest = self.engine.take_digest()
+            request = opening_request(self.engine.make_procedures(), self.engine.state()["maps"])
+            await self._stream_turn(request, log=True, digest=digest)
+            if has_map(self.engine.state()):
+                self.engine.move_cursor()
+                return
+            await self._broadcast({
+                "type": "error",
+                "message": "The opening turn ended before the Referee put the party on a map.",
+                "offer": TRY_AGAIN_OFFER,
+            })
 
     async def _owed_writeups(self, session: int) -> None:
         """Run each owed write-up, oldest first, before `session` starts. Call with the turn lock held.
