@@ -19,6 +19,7 @@ _GLOB_CHARS = set("*?[{")
 _MAX_ALTERNATIVES = 256
 _OUTSIDE = "The Referee can reach only the campaign vault and the referee folder."
 _ENGINE_FILE = "The engine writes this file. Change mechanical state through the engine tools."
+_CONVERSATIONS = "The harness keeps the saved Referee conversations there. They are not records."
 _ENGINE_BLOCK = (
     "The engine writes the mechanical block between the engine markers. Leave it as it is, "
     "and change mechanical state through the engine tools."
@@ -29,6 +30,7 @@ class PathGuard:
     def __init__(self, paths: CampaignPaths):
         self._paths = paths
         self._roots = (paths.vault.resolve(), paths.referee.resolve())
+        self._conversations = paths.conversations.resolve()
 
     def check(self, tool: str, tool_input: dict[str, Any]) -> str | None:
         """Return the reason to deny this call, or None to allow it."""
@@ -43,6 +45,8 @@ class PathGuard:
             resolved = self._resolve(raw)
             if resolved is None:
                 return _OUTSIDE
+            if resolved.is_relative_to(self._conversations):
+                return _CONVERSATIONS
             if tool in _WRITE_TOOLS and self._paths.is_engine_written(resolved):
                 return _ENGINE_FILE
             if tool in _WRITE_TOOLS and _changes_block(tool, resolved, tool_input):
@@ -59,8 +63,13 @@ class PathGuard:
                     return _OUTSIDE
                 searched.append(_static_prefix(alternative))
         for raw in searched:
-            if raw is not None and (not isinstance(raw, str) or self._resolve(raw) is None):
+            if raw is None:
+                continue
+            resolved = self._resolve(raw) if isinstance(raw, str) else None
+            if resolved is None:
                 return _OUTSIDE
+            if resolved.is_relative_to(self._conversations):
+                return _CONVERSATIONS
         return None
 
     def _resolve(self, raw: str) -> Path | None:
