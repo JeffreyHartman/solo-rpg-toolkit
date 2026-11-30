@@ -1,10 +1,12 @@
-<!-- Full-screen map layer: known areas, exits, and the party token. Drag pans, the wheel zooms. -->
+<!-- Full-screen map layer: the areas of the active map, its exits, and the party token. Drag pans, the wheel zooms. -->
 <script lang="ts">
+  import { areaBounds, activeMap, partyToken } from './maps'
   import type { Area, EngineState } from './protocol'
-  import { act, exploreActionFor, moveActionTo } from './socket.svelte'
+  import { act, exploreActionFor, game, moveActionTo } from './socket.svelte'
 
   let { snapshot }: { snapshot: EngineState } = $props()
 
+  // Screen pixels per grid space, as before map units.
   const CELL = 32
   const DRAG_THRESHOLD = 4
 
@@ -13,45 +15,41 @@
   let svg = $state<SVGSVGElement>()
   let drag: { x: number; y: number; vx: number; vy: number; moved: boolean } | null = null
 
-  let areas = $derived(Object.entries(snapshot.map.areas))
-  let known = $derived(areas.filter(([, a]) => a.known))
-  let here = $derived(snapshot.map.areas[snapshot.party.area])
+  let map = $derived(activeMap(snapshot))
+  let scale = $derived(CELL / (map?.grid.size || 1))
+  let partyAt = $derived(partyToken(map)?.area)
+  let boxes = $derived(
+    Object.entries(map?.areas ?? {}).flatMap(([id, a]) => {
+      const b = areaBounds(a)
+      return b ? [{ id, area: a as Area, x: b.x * scale, y: b.y * scale, w: b.w * scale, h: b.h * scale }] : []
+    }),
+  )
+  let byId = $derived(Object.fromEntries(boxes.map((b) => [b.id, b])))
+  let here = $derived(partyAt ? byId[partyAt] : undefined)
 
-  const centre = (a: Area) => ({ x: (a.x + a.w / 2) * CELL, y: (a.y + a.h / 2) * CELL })
+  type Box = { x: number; y: number; w: number; h: number }
+  const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
 
   const EXIT_OFFSET = 18
 
-  // Where the line from the centre of `near` toward `to` crosses its wall.
-  function wallPoint(near: Area, to: { x: number; y: number }) {
-    const c = centre(near)
-    const dx = to.x - c.x
-    const dy = to.y - c.y
-    const t = Math.min(dx ? (near.w * CELL) / 2 / Math.abs(dx) : Infinity, dy ? (near.h * CELL) / 2 / Math.abs(dy) : Infinity)
-    const len = Math.hypot(dx, dy) || 1
-    const wall = { x: c.x + dx * t, y: c.y + dy * t }
-    return { wall, marker: { x: wall.x + (dx / len) * EXIT_OFFSET, y: wall.y + (dy / len) * EXIT_OFFSET } }
-  }
-
+  // A connection shows as a line once the player view holds both of its areas.
   let links = $derived(
-    snapshot.map.connections.flatMap((c) => {
-      const a = snapshot.map.areas[c.a]
-      const b = snapshot.map.areas[c.b]
-      if (!a.known && !b.known) return []
-      const [near, far, farId] = a.known ? [a, b, c.b] : [b, a, c.a]
-      const { wall, marker } = wallPoint(near, centre(far))
-      return [{ id: c.id, from: centre(near), to: centre(far), wall, marker, open: far.known, target: farId }]
+    (map?.connections ?? []).flatMap((c) => {
+      const a = byId[c.a]
+      const b = byId[c.b]
+      return a && b ? [{ id: c.id, from: centre(a), to: centre(b) }] : []
     }),
   )
 
   const SIDE: Record<string, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }
   let openExits = $derived(
-    (snapshot.map.open_exits ?? []).flatMap((e) => {
-      const near = snapshot.map.areas[e.area]
-      if (!near?.known) return []
-      const [dx, dy] = SIDE[e.side]
+    game.actions.flatMap((action) => {
+      const near = action.marker && byId[action.marker.area]
+      if (!action.marker || !near || action.command.type !== 'explore') return []
+      const [dx, dy] = SIDE[action.marker.side]
       const c = centre(near)
-      const wall = { x: c.x + (dx * near.w * CELL) / 2, y: c.y + (dy * near.h * CELL) / 2 }
-      return [{ id: e.id, wall, marker: { x: wall.x + dx * EXIT_OFFSET, y: wall.y + dy * EXIT_OFFSET } }]
+      const wall = { x: c.x + (dx * near.w) / 2, y: c.y + (dy * near.h) / 2 }
+      return [{ id: String(action.command.exit), wall, marker: { x: wall.x + dx * EXIT_OFFSET, y: wall.y + dy * EXIT_OFFSET } }]
     }),
   )
 
@@ -62,12 +60,12 @@
   }
 
   $effect(() => {
-    if (fitted || !svg || known.length === 0) return
-    const xs = known.flatMap(([, a]) => [a.x, a.x + a.w])
-    const ys = known.flatMap(([, a]) => [a.y, a.y + a.h])
+    if (fitted || !svg || boxes.length === 0) return
+    const xs = boxes.flatMap((b) => [b.x, b.x + b.w])
+    const ys = boxes.flatMap((b) => [b.y, b.y + b.h])
     const box = svg.getBoundingClientRect()
-    const cx = ((Math.min(...xs) + Math.max(...xs)) / 2) * CELL
-    const cy = ((Math.min(...ys) + Math.max(...ys)) / 2) * CELL
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2
+    const cy = (Math.min(...ys) + Math.max(...ys)) / 2
     view = { x: box.width / 2 - cx, y: box.height / 2 - cy, k: 1 }
     fitted = true
   })
@@ -104,19 +102,12 @@
 <svg bind:this={svg} {onpointerdown} {onpointermove} {onpointerup} {onwheel} role="application" aria-label="Map">
   <g transform="translate({view.x} {view.y}) scale({view.k})">
     {#each links as l (l.id)}
-      {#if l.open}<line x1={l.from.x} y1={l.from.y} x2={l.to.x} y2={l.to.y} class="link" />{/if}
+      <line x1={l.from.x} y1={l.from.y} x2={l.to.x} y2={l.to.y} class="link" />
     {/each}
-    {#each known as [id, a] (id)}
-      <g class="area" class:here={id === snapshot.party.area} class:reach={!!moveActionTo(id)} onclick={() => go(id)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && go(id)}>
-        <rect x={a.x * CELL} y={a.y * CELL} width={a.w * CELL} height={a.h * CELL} rx="3" />
-        <text x={centre(a).x} y={centre(a).y + 4}>{a.name}</text>
-      </g>
-    {/each}
-    {#each links.filter((l) => !l.open) as l (l.id)}
-      <g class="exit" class:reach={!!(l.target && moveActionTo(l.target))} onclick={() => go(l.target)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && go(l.target)}>
-        <line x1={l.wall.x} y1={l.wall.y} x2={l.marker.x} y2={l.marker.y} class="link dashed" />
-        <circle cx={l.marker.x} cy={l.marker.y} r="10" />
-        <text x={l.marker.x} y={l.marker.y + 4}>?</text>
+    {#each boxes as b (b.id)}
+      <g class="area" class:here={b.id === partyAt} class:reach={!!moveActionTo(b.id)} onclick={() => go(b.id)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && go(b.id)}>
+        <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="3" />
+        <text x={centre(b).x} y={centre(b).y + 4}>{b.area.name}</text>
       </g>
     {/each}
     {#each openExits as o (o.id)}

@@ -12,6 +12,7 @@
   import ProposalCard from './lib/ProposalCard.svelte'
   import SettingsMenu from './lib/SettingsMenu.svelte'
   import TopBar from './lib/TopBar.svelte'
+  import { partyArea } from './lib/maps'
   import { act, game, listCampaigns } from './lib/socket.svelte'
 
   let settingsOpen = $state(false)
@@ -24,7 +25,7 @@
       ? game.state.dungeon.light.map((l) => `${l.kind} ${l.turns_left}`).join(', ') || 'darkness'
       : '',
   )
-  let here = $derived(game.state ? game.state.map.areas[game.state.party.area] : null)
+  let here = $derived(game.state ? partyArea(game.state) : null)
 </script>
 
 <LibraryScreen />
