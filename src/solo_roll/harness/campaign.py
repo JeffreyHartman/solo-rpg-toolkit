@@ -9,6 +9,7 @@ Layout under the campaign folder:
   vault/State.md         read-only state note, rewritten after every command
   vault/Sessions/Raw/    one raw log per session
   referee/               the Referee's secret notes, outside the vault
+  referee/conversations/ the saved Referee conversations, one JSONL file each (ADR 0007)
 """
 import json
 from dataclasses import dataclass
@@ -56,6 +57,10 @@ class CampaignPaths:
     @property
     def referee(self) -> Path:
         return self.root / "referee"
+
+    @property
+    def conversations(self) -> Path:
+        return self.referee / "conversations"
 
     def raw_log(self, session: int) -> Path:
         return self.vault / "Sessions" / "Raw" / f"Session {session:03d}.md"

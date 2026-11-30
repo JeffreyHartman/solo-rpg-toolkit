@@ -5,6 +5,8 @@ Each event is a JSON-ready dict with a `type`:
   tool_start   {id, tool, input, label}                the Referee starts a tool call
   tool_result  {id, tool, ok, denied, output?, error?, events}
                                                        `events` are engine events the call caused
+  notice       {text}                                  a harness note for the player, not narration,
+                                                       for example that a saved conversation could not resume
   done         {error?}                                the turn is over
 Text that comes before a `tool_start` in the same turn is a status line, not narration.
 """
@@ -12,7 +14,7 @@ from typing import Any
 
 from ..registry import Event
 
-__all__ = ["RefereeEvent", "done", "text", "tool_result", "tool_start"]
+__all__ = ["RefereeEvent", "done", "notice", "text", "tool_result", "tool_start"]
 
 RefereeEvent = dict[str, Any]
 
@@ -48,6 +50,10 @@ def tool_result(
     if error is not None:
         result["error"] = error
     return result
+
+
+def notice(note: str) -> RefereeEvent:
+    return {"type": "notice", "text": note}
 
 
 def done(error: str | None = None) -> RefereeEvent:

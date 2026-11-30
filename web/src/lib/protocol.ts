@@ -241,6 +241,7 @@ export type RefereeEvent =
       error?: string
       events: EngineEvent[]
     }
+  | { type: 'notice'; text: string }
   | { type: 'done'; error?: string }
 
 export type ServerMessage =
