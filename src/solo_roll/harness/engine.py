@@ -13,6 +13,7 @@ from .campaign import CampaignPaths, load_json, load_state, write_json
 from .edits import LIGHT_REQUESTED, edit
 from .errors import IllegalActionError, PluginError, SettingError, UnknownCommandError
 from .history import record_history
+from .mapmake import make_map, place_party
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
@@ -85,6 +86,10 @@ class Engine:
             return self._raise_judgment(working, command, None)
         if kind == "answer_judgment":
             return self._answer_judgment(working, command)
+        if kind == "make_map":
+            return make_map(working, command)
+        if kind == "place_party":
+            return place_party(working, command)
         if kind == "edit":
             if command.get("change") == "light" and not self._registry.triggers.get(LIGHT_REQUESTED):
                 raise IllegalActionError("no plugin in this campaign keeps track of light")
