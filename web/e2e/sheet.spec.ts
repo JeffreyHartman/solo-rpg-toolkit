@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { enterTable, expect, test } from './fixtures.ts'
 
 const WREN = { name: 'Wren', grit: { value: 3, max: 5 }, pack: [{ name: 'Rope', count: 1, wear: { value: 0, max: 3 } }] }
@@ -114,4 +116,13 @@ test('the player adds, changes, and removes a row of the fake ruleset list, each
   await pack.getByRole('button', { name: 'Remove Rope' }).click()
   await expect(pack.getByRole('row', { name: /Rope/ })).toHaveCount(0)
   await expect(page.locator('.card', { hasText: 'Wren: Pack − Rope (Count 4, Wear 0/3)' })).toBeVisible()
+})
+
+// The fake test ruleset proves that the sheet, the list and the card come from plugin data, so the web app must not name it.
+test('the web app source names nothing of the fake test ruleset', () => {
+  const src = join(import.meta.dirname, '..', 'src')
+  const named = readdirSync(src, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.(svelte|ts|css)$/.test(file))
+    .filter((file) => /\b(fake|grit)\b|Push on|Strong hit|Weak hit/i.test(readFileSync(join(src, file), 'utf8')))
+  expect(named).toEqual([])
 })
