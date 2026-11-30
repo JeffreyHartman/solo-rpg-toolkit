@@ -114,3 +114,30 @@ def test_the_ose_ruleset_describes_the_character_sheet_with_hit_points_as_a_trac
     assert (fields["hp"].type, fields["hp"].min) == ("track", 0)
     assert [k for k, _ in fields["abilities"].parts] == ["STR", "INT", "WIS", "DEX", "CON", "CHA"]
     assert {k for k, f in fields.items() if f.card} == {"class", "level", "hp", "ac", "abilities"}
+
+
+def test_the_fake_test_ruleset_has_one_track_on_its_character_card():
+    from harness_fixtures import BUILTIN_PLUGINS
+
+    from solo_roll.harness.registry import build_registry
+
+    fields = build_registry(["fake"], BUILTIN_PLUGINS).member_fields
+
+    assert [f.as_json() for f in fields] == [
+        {"key": "name", "type": "string", "label": "Name", "edit": "correction", "card": False},
+        {"key": "grit", "type": "track", "label": "Grit", "edit": "correction", "card": True, "min": 0,
+         "max_derived": False},
+    ]
+
+
+def test_the_engine_lists_the_field_specs_as_json_by_owner(tmp_path):
+    from harness_fixtures import HAND_MADE_MAP, open_engine
+
+    from solo_roll.harness.campaign import create_campaign
+
+    campaign = create_campaign(tmp_path / "c", ["fake"], HAND_MADE_MAP, "gate", party=[])
+
+    specs = open_engine(campaign).field_specs()
+
+    assert [f["key"] for f in specs["member"]] == ["name", "grit"]
+    assert specs["party"] == [] and specs["campaign"] == []

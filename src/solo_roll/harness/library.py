@@ -42,10 +42,12 @@ class Library:
         self._referee_factory = referee_factory
 
     def installed(self) -> dict[str, list[str]]:
-        """The installed plugin names, by kind."""
+        """The installed plugin names, by kind, without the hidden ones."""
         by_kind: dict[str, list[str]] = {kind: [] for kind in KINDS}
         for name, factory in sorted(self._factories.items()):
-            by_kind.setdefault(factory().kind, []).append(name)
+            plugin = factory()
+            if not getattr(plugin, "hidden", False):
+                by_kind.setdefault(plugin.kind, []).append(name)
         return by_kind
 
     def campaigns(self) -> list[dict[str, Any]]:
@@ -68,7 +70,10 @@ class Library:
         return found
 
     def create(self, name: str, ruleset: str, generators: list[str], module: str | None = None) -> str:
-        """Create a campaign with an empty party and return its id. Plugins must be installed and of the right kind."""
+        """Create a campaign with an empty party and return its id.
+
+        Each plugin must be installed and of the right kind. A hidden plugin counts as installed.
+        """
         name = name.strip()
         campaign_id = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
         if not campaign_id:
@@ -78,7 +83,7 @@ class Library:
         if module:
             chosen.append((module, "module"))
         for plugin, kind in chosen:
-            if plugin not in installed[kind]:
+            if plugin not in self._factories or self._factories[plugin]().kind != kind:
                 raise PluginError(f"'{plugin}' is not an installed {kind} (installed: {', '.join(installed[kind]) or 'none'})")
         map_data = {**START_MAP, "open_exits": GENERATOR_EXITS if generators else []}
         settings: dict[str, dict[str, Any]] = {}
