@@ -4,16 +4,7 @@ from typing import Any
 
 from .doors import DoorRules, shown_state
 from .errors import CombatMoveError, MoveBlockedError, NoConnectionError
-from .mapstate import (
-    active_map_id,
-    area,
-    exits,
-    explore_area,
-    fog,
-    has_map,
-    move_party,
-    party_area,
-)
+from .mapstate import active_map_id, area, exits, explore_area, fog, has_map, move_party, party_area, tokens_in
 from .registry import Action, Event, MoveBlock, wake
 
 __all__ = ["move_actions", "moved_event", "step"]
@@ -30,7 +21,8 @@ def step(
     It refuses the step during combat, with no active map, with no connection, and when one of `blocks`
     gives a reason. A door on the connection goes first (`DoorRules.cross`); when it holds, the party
     stays and only the door events return. A step into an area that is not explored explores it and
-    emits `area_revealed` and a wake before `moved`.
+    emits `area_revealed`. A step into an area that is not explored or that holds a monster or NPC token
+    emits one wake before `moved`.
     """
     if state.get("combat"):
         raise CombatMoveError("the party cannot move during combat")
@@ -50,9 +42,15 @@ def step(
         return events
     move_party(state, to)
     destination = area(state, to)
+    reasons = []
     if explore_area(state, to):
         events.append({"type": "area_revealed", "area": to, "text": f"New area: {destination['name']}."})
-        events.append(wake(f"the party enters {destination['name']}, an area it has not explored"))
+        reasons.append("an area it has not explored")
+    present = [t.get("label") or t["ref"] for t in tokens_in(state, to)]
+    if present:
+        reasons.append(f"where it meets {', '.join(present)}")
+    if reasons:
+        events.append(wake(f"the party enters {destination['name']}, {', '.join(reasons)}"))
     events.append(moved)
     return events
 

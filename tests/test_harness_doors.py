@@ -50,15 +50,23 @@ def test_with_no_door_procedure_a_closed_door_opens_with_no_roll_and_the_party_m
     assert party_area(engine.state()) == "hall"
 
 
+OUTCOMES = [{"id": "gives", "label": "Gives way", "tone": "good"}, {"id": "holds", "label": "Holds", "tone": "bad"}]
+
+
+def card(procedure, roll, gives):
+    return {"type": "mechanics", "procedure": procedure, "outcome": "gives" if gives else "holds", "dice": "d6",
+            "rolls": [roll], "total": roll, "source": "test", "text": f"Rolled {roll}."}
+
+
 class StuckDoorRuleset(BareRuleset):
     """A fake ruleset whose closed-door procedure rolls a d6 and opens the door on a 1 or 2."""
 
     def register(self, registry):
         def force(state, attempt, ctx):
             roll = ctx.dice.roll(1, 6)
-            return roll <= 2, [{"type": "mechanics", "procedure": "force", "rolls": [roll], "text": f"Rolled {roll}."}]
+            return roll <= 2, [card("force", roll, roll <= 2)]
 
-        registry.add_door_procedure(self, "closed", "force", force, label="Force the door")
+        registry.add_door_procedure(self, "closed", "force", force, label="Force the door", outcomes=OUTCOMES)
 
 
 def test_a_closed_door_procedure_that_succeeds_opens_the_door_and_the_party_moves(tmp_path):
@@ -145,9 +153,9 @@ class LockpickRuleset(BareRuleset):
     def register(self, registry):
         def pick(state, attempt, ctx):
             roll = ctx.dice.roll(1, 6)
-            return roll <= 3, [{"type": "mechanics", "procedure": "pick", "rolls": [roll], "text": f"Rolled {roll}."}]
+            return roll <= 3, [card("pick", roll, roll <= 3)]
 
-        registry.add_door_procedure(self, "locked", "pick", pick, label="Pick the lock")
+        registry.add_door_procedure(self, "locked", "pick", pick, label="Pick the lock", outcomes=OUTCOMES)
 
 
 def door_actions(engine):
@@ -248,7 +256,7 @@ def test_an_ose_step_through_a_closed_door_rolls_to_force_it_and_on_a_success_mo
 
     assert [e["type"] for e in events] == ["mechanics", "door_opened", "area_revealed", "wake", "moved", "turn"]
     card = events[0]
-    assert (card["procedure"], card["dice"], card["rolls"], card["result"]) == ("force_door", "d6", [3], "Success")
+    assert (card["procedure"], card["dice"], card["rolls"], card["outcome"]) == ("force_door", "d6", [3], "success")
     assert "Brannoc" in card["text"] and "3 or less" in card["text"]
     assert party_area(engine.state()) == "hall"
     assert engine.state()["dungeon"]["turn"] == 1
@@ -260,7 +268,7 @@ def test_an_ose_door_that_holds_keeps_the_party_and_the_turn_passes_with_no_wake
     events = engine.act({"type": "move", "to": "hall"})
 
     assert [e["type"] for e in events] == ["mechanics", "door_held", "turn"]
-    assert events[0]["result"] == "Failure"
+    assert events[0]["outcome"] == "failure"
     assert party_area(engine.state()) == "gate"
     assert engine.state()["dungeon"]["turn"] == 1
     assert gate_door(engine)["state"] == "closed"

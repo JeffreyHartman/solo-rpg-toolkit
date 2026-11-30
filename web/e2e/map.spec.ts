@@ -142,3 +142,22 @@ test('a locked door shows as closed until the party tries it, then as locked wit
   await door(page, 'hall-cells').click()
   await expect(doorMenu(page)).toContainText('Locked. Ask the Referee')
 })
+
+/** A goblin group and an NPC in the gatehouse with the party, and a kobold group in the hall. */
+const withTokens = (state: Record<string, any>) => {
+  fogLooks(state)
+  state.maps[state.active_map].tokens.push(
+    { id: 'monster-1', kind: 'monster', ref: 'goblin', label: '3 goblins', area: 'gate', x: 10, y: 75 },
+    { id: 'npc-1', kind: 'npc', ref: 'Old Maud', area: 'gate', x: 30, y: 75 },
+    { id: 'monster-2', kind: 'monster', ref: 'kobold', label: '2 kobolds', area: 'hall', x: 100, y: 75 },
+  )
+}
+
+test('the map draws each token that the player can see, with its label', async ({ page, launch }) => {
+  await open(page, launch, withTokens)
+  const token = (id: string) => map(page).locator(`[data-token="${id}"]`)
+  await expect(token('party')).toHaveAttribute('data-token-kind', 'party')
+  await expect(token('monster-1')).toContainText('3 goblins')
+  await expect(token('npc-1')).toContainText('Old Maud')
+  await expect(token('monster-2')).toHaveCount(0)
+})

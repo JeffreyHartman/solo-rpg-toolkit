@@ -10,18 +10,20 @@ from typing import Any
 
 from ..rng import DiceSource
 from .campaign import CampaignPaths, load_json, load_state, write_json
-from .edits import LIGHT_REQUESTED, edit
-from .fieldedits import renames, set_field
+from .edits import EDIT_OUTCOMES, LIGHT_REQUESTED, edit
+from .fieldedits import SET_FIELD_OUTCOMES, renames, set_field
 from .errors import (
     ActorError, IllegalActionError, NoConnectionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError,
 )
 from .digest import digest
 from .history import read_history, record_history
-from .mapmake import make_map, place_party
+from .mapmake import PLACE_OUTCOMES, make_map, place_party
+from .mapstate import active_map, active_map_id, area, exits, has_map, party_area
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .doors import DoorRules
-from .mapstate import active_map_id, exits, has_map, party_area
 from .moves import move_actions, step
+from .outcomes import check_cards
+from .tokens import token
 from .proposals import ANSWER_VERBS, ANSWERS, empty_proposals, prepare, proposal_text
 from .registry import (
     AUTO,
@@ -46,6 +48,8 @@ __all__ = ["Engine", "open_campaign"]
 
 MAX_TRIGGER_DEPTH = 8
 
+SESSION_STARTED = "session_started"
+
 REFEREE_CURSOR = "referee_cursor"
 """The state key of the Referee cursor: the number of chat history entries that the Referee has seen."""
 
@@ -54,6 +58,7 @@ ACTOR_COMMANDS = {
     "judgment": REFEREE,
     "make_map": REFEREE,
     "place_party": REFEREE,
+    "token": REFEREE,
     "answer_proposal": PLAYER,
     "answer_judgment": PLAYER,
 }
@@ -69,6 +74,9 @@ class Engine:
         dice: DiceSource,
     ):
         self._paths = paths
+        for name, outcomes in (("edit", EDIT_OUTCOMES), ("set_field", SET_FIELD_OUTCOMES), ("place_party", PLACE_OUTCOMES)):
+            if name not in registry.outcomes:
+                registry.add_outcomes(name, outcomes)
         for key, factory in registry.state_defaults.items():
             if key not in state:
                 state[key] = factory(state)
@@ -96,6 +104,7 @@ class Engine:
             raise RefereeTurnError("the Referee is taking its turn; wait for it to finish")
         working = copy.deepcopy(self._state)
         events = self._with_triggers(self._run(working, command, actor), working)
+        check_cards(self._registry.outcomes, events)
         self._state = working
         write_json(self._paths.state, self._state)
         append_raw_log(self._paths, self._state["session"], events)
@@ -131,6 +140,8 @@ class Engine:
             return make_map(working, command)
         if kind == "place_party":
             return place_party(working, command)
+        if kind == "token":
+            return token(working, command)
         if kind in ("edit", "set_field"):
             if actor == PLAYER and command.get("who") not in {m["name"] for m in working["party"]["members"]}:
                 raise ActorError(f"the player can edit only a party member, not '{command.get('who')}'")
@@ -178,8 +189,8 @@ class Engine:
         """Run a procedure. Its own mechanics card names the target number and the source.
 
         Only a mechanics card whose `procedure` is the name of this procedure gets the
-        target. Other cards from the same handler get no target, and a card that sets its
-        own target keeps it.
+        target. Other cards from the same handler get no target. A card that sets its own
+        target keeps the keys it sets, for example only `compare`.
 
         A handler that ends with a `judgment_request` event raises a judgment call, which
         this method turns into a pending card or a Referee decision. `judgment` is the
@@ -194,7 +205,7 @@ class Engine:
         if target is not None:
             for event in events:
                 if event["type"] == "mechanics" and event.get("procedure") == procedure.name:
-                    event.setdefault("target", dict(command["target"]))
+                    event["target"] = {**command["target"], **event.get("target", {})}
         if events and events[-1]["type"] == "judgment_request":
             request = events.pop()
             resume = {"procedure": procedure.name, "inputs": inputs, "target": target, "data": request["data"]}
@@ -473,6 +484,32 @@ class Engine:
         write_state_note(self._paths, self._state)
         return events
 
+    def session_card(self) -> Event:
+        """The "Session N starts" card: the map, the party's area, and each member's HP and conditions.
+
+        The card goes into the chat history but not into the raw log, so it leaves the session closed.
+        A start right after another start with no play between records no second card.
+        """
+        state = self._state
+        placed = has_map(state)
+        members = [
+            {"name": m["name"], "hp": m.get("hp"), "conditions": list(m.get("conditions", []))}
+            for m in state["party"]["members"]
+        ]
+        card: Event = {
+            "type": SESSION_STARTED,
+            "session": state["session"],
+            "map": active_map(state)["name"] if placed else None,
+            "area": area(state, party_area(state))["name"] if placed else None,
+            "members": members,
+        }
+        card["text"] = _session_card_text(card)
+        history = read_history(self._paths)
+        last = history[-1] if history else None
+        if not (last and last["type"] == "events" and last["events"] == [card]):
+            record_history(self._paths, state["session"], [{"type": "events", "events": [card]}])
+        return card
+
     def take_digest(self, skip_latest: bool = False) -> str | None:
         """The digest of the chat history after the Referee cursor, then move the cursor to the end.
 
@@ -515,6 +552,17 @@ class Engine:
         snapshot = self.state()
         provided = [a for provider in self._registry.action_providers for a in provider(snapshot)]
         return [*move_actions(snapshot, self._doors), *provided]
+
+
+def _session_card_text(card: Event) -> str:
+    parts = [f"Session {card['session']} starts."]
+    if card["map"] is not None:
+        parts.append(f"{card['map']}, {card['area']}.")
+    for member in card["members"]:
+        hp = member["hp"]
+        details = ([f"HP {hp['value']}/{hp['max']}"] if isinstance(hp, dict) else []) + member["conditions"]
+        parts.append(f"{member['name']}: {', '.join(details)}." if details else f"{member['name']}.")
+    return " ".join(parts)
 
 
 def _check_referee_setting(key: str, value: Any) -> None:

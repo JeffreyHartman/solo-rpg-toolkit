@@ -1,0 +1,61 @@
+/* Survey ink: a light theme of ink on survey paper, with Literata and Atkinson Hyperlegible. */
+[data-theme='survey'] {
+  --page: #dde2da;
+  --panel: rgb(243 244 239 / 0.97);
+  --panel-solid: #f3f4ef;
+  --raise: #ffffff;
+  --ink: #23262b;
+  --dim: #55606b;
+  --edge: #b3bbb3;
+  --accent: #2d5d88;
+  --accent-ink: #ffffff;
+  --accent-fill: #d3e1ee;
+  --good: #3a7549;
+  --mixed: #94650f;
+  --bad: #ad3a2a;
+
+  --font-story: 'Literata', Georgia, serif;
+  --font-ui: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  --font-size: 16px;
+  --story-size: 16px;
+  --radius: 1px;
+  --radius-s: 1px;
+  --shadow: 0 1px 0 #b3bbb3, 0 6px 18px rgb(35 38 43 / 0.12);
+
+  --map-fog: #dde2da;
+  --map-dim: #2b3138;
+  --map-dim-known: 0.5;
+  --map-dim-explored: 0.22;
+  --map-wall: #23262b;
+  --map-wall-w: 2.2;
+  --map-line-w: 2;
+  --map-link-w: 3;
+  --map-floor: #f1f2ec;
+  --map-floor-here: #fbfbf6;
+  --map-stone: #e4e6de;
+  --map-cavern: #dbdcd0;
+  --map-water: #b7d1dc;
+  --map-grass: #cddcbe;
+  --map-rock: #a9aba4;
+  --map-wood: #e3d2b2;
+  --map-chasm: #5b626a;
+  --map-pattern: #8a959d;
+  --map-water-ink: #3a7d97;
+  --map-grass-ink: #55793f;
+  --map-grid: #9aa6ae66;
+  --map-icon: #23262b;
+  --map-icon-fill: #c6cbc6;
+  --map-fire: #c4651a;
+  --map-tree: #55793f;
+  --map-known-stroke: #7d8790;
+  --map-link: #2d5d88aa;
+  --map-glow: #2d5d88;
+  --map-label: #23262b;
+  --map-label-halo: #f1f2ec;
+  --map-ink: #23262b;
+  --map-ink-bg: #f1f2ec;
+  --map-token: #e9b44c;
+  --map-token-ink: #23262b;
+  --map-monster: #ad3a2a;
+  --map-npc: #3f6f8f;
+}

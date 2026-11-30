@@ -10,7 +10,7 @@ __all__ = ["DIGEST_HEAD", "digest"]
 
 DIGEST_HEAD = "What changed after your last turn, without you:"
 
-SKIPPED = {"session_ended"}
+SKIPPED = {"session_ended", "session_started"}
 """Event types that say nothing about the game."""
 
 

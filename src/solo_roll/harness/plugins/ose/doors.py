@@ -2,7 +2,7 @@
 from typing import Any
 
 from ...registry import CommandContext, Event, Registry
-from . import dungeon_turn
+from . import checks, dungeon_turn
 
 __all__ = ["force_door", "register"]
 
@@ -13,7 +13,9 @@ DEFAULT_STR = 10
 
 
 def register(registry: Registry, plugin: Any) -> None:
-    registry.add_door_procedure(plugin, "closed", "force_door", force_door, label="Force the door")
+    registry.add_door_procedure(
+        plugin, "closed", "force_door", force_door, label="Force the door", outcomes=checks.CHECK_OUTCOMES
+    )
     registry.add_trigger("door_held", dungeon_turn.move_trigger)
 
 
@@ -25,14 +27,16 @@ def force_door(state: dict[str, Any], attempt: Event, ctx: CommandContext) -> tu
     chance = next((c for top, c in FORCE_CHANCE if score <= top), 5)
     roll = ctx.dice.roll(1, 6)
     opened = roll <= chance
-    result = "Success" if opened else "Failure"
     return opened, [{
         "type": "mechanics",
         "procedure": "force_door",
+        "outcome": "success" if opened else "failure",
         "dice": "d6",
         "rolls": [roll],
         "total": roll,
-        "result": result,
-        "source": f"OSE: force a stuck door, {chance}-in-6 for STR {score}",
-        "text": f"{who} forces the {attempt['label']}: rolled {roll}, needs {chance} or less. {result}.",
+        "target": {"value": chance, "compare": "<=", "source": f"{chance}-in-6 for STR {score}"},
+        "ranges": [{"outcome": "success", "max": chance}, {"outcome": "failure", "min": chance + 1}],
+        "source": "OSE: force a stuck door",
+        "text": f"{who} forces the {attempt['label']}: rolled {roll}, needs {chance} or less. "
+                f"{'Success' if opened else 'Failure'}.",
     }]

@@ -82,3 +82,13 @@ def test_a_campaign_saved_before_the_cursor_existed_counts_its_history_as_seen(t
     state_file.write_text(json.dumps(state))
 
     assert open_engine(campaign).take_digest() is None
+
+
+def test_the_session_card_and_the_session_end_add_no_digest_line(tmp_path):
+    engine = open_engine(make_campaign(tmp_path))
+    engine.act({"type": "move", "to": "hall"})
+    engine.move_cursor()
+    engine.new_session()
+    engine.session_card()
+
+    assert engine.take_digest() is None

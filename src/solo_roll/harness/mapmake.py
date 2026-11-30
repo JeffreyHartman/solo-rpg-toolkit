@@ -16,12 +16,16 @@ from .errors import IllegalActionError
 from .mapgeometry import LayoutError, box, lay_out
 from .registry import Event
 
-__all__ = ["AREA_KEYS", "FOGS", "GRID_TYPES", "check_map", "make_map", "place_party", "referee_map", "store_map"]
+__all__ = [
+    "AREA_KEYS", "FOGS", "GRID_TYPES", "PLACE_OUTCOMES", "check_map", "make_map", "place_party", "referee_map", "store_map",
+]
 
 FOGS = ("hidden", "known", "explored")
 GRID_TYPES = ("square", "none")
 AREA_KEYS = ("name", "fog", "shape", "terrain", "features", "description")
 PLACE_SOURCE = "Referee"
+PLACE_OUTCOMES = [{"id": "placed", "label": "Party placed", "tone": "mixed"}]
+"""The one outcome of a `place_party` card, which the engine registers."""
 
 
 def make_map(state: dict[str, Any], command: dict[str, Any]) -> list[Event]:
@@ -162,8 +166,8 @@ def place_party(state: dict[str, Any], command: dict[str, Any]) -> list[Event]:
         )
     mapstate.place_party(state, map_id, area_id)
     did = f"The party is at {target['areas'][area_id]['name']}, on {target['name']}"
-    return [{"type": "mechanics", "procedure": "place_party", "dice": "", "rolls": [], "total": None,
-             "result": did, "source": PLACE_SOURCE, "reason": reason, "map": map_id, "area": area_id,
+    return [{"type": "mechanics", "procedure": "place_party", "outcome": "placed", "dice": "", "rolls": [], "total": None,
+             "source": PLACE_SOURCE, "reason": reason, "map": map_id, "area": area_id,
              "text": f"{did}. Reason: {reason}"}]
 
 

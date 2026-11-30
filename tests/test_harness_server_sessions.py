@@ -283,3 +283,107 @@ def test_start_session_ends_a_conversation_left_over_from_a_closed_session(tmp_p
     leftover, first = referee.turns_seen
     assert first.conversation == leftover.conversation + 1
     assert "<session>" in first.prompt
+
+
+QUIET_MOVES = [
+    "- The party moves from Long Hall to Gatehouse. Turn 2.",
+    "- The party moves from Gatehouse to Long Hall. Turn 3.",
+]
+
+
+def closed_session_1(tmp_path, *turns, note=False):
+    """A campaign whose session 1 ended with two quiet moves the Referee did not see, and a Referee for session 2."""
+    client, referee, engine = referee_client(tmp_path, *turns)
+    engine.act({"type": "move", "to": "hall"})
+    engine.move_cursor()
+    engine.act({"type": "move", "to": "gate"})
+    engine.act({"type": "move", "to": "hall"})
+    if note:
+        (engine.paths.vault / NOTE).write_text("---\ntype: session\nsession: 1\n---\n# The Gate\n")
+    engine.new_session()
+    return client, referee, engine
+
+
+def test_start_a_new_session_shows_the_session_card_then_a_recap_with_the_current_model(tmp_path):
+    client, referee, _ = closed_session_1(tmp_path, [Say("Last time, you reached the hall.")])
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "set_setting", "section": "referee", "key": "model", "value": "opus"})
+        receive_until(ws, "settings")
+        ws.send_json({"type": "start_session"})
+        history = receive_until(ws, "history")[-1]
+        messages = receive_turn(ws)
+
+    card = history["entries"][-1]["events"][0]
+    assert (card["type"], card["session"], card["area"]) == ("session_started", 2, "Long Hall")
+    texts = [m["event"]["text"] for m in messages if m["type"] == "referee" and m["event"]["type"] == "text"]
+    assert texts == ["Last time, you reached the hall."]
+    [recap] = referee.turns_seen
+    assert recap.model == "opus"
+    assert "3 to 6 sentences" in recap.player_input
+
+
+def test_the_recap_reads_the_previous_session_note(tmp_path):
+    client, referee, _ = closed_session_1(tmp_path, note=True)
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "start_session"})
+        receive_turn(ws)
+
+    assert NOTE in referee.turns_seen[0].player_input
+    assert "Sessions/Raw/" not in referee.turns_seen[0].player_input
+
+
+def test_the_recap_reads_the_raw_log_when_the_previous_session_has_no_note(tmp_path):
+    client, referee, _ = closed_session_1(tmp_path)
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "start_session"})
+        receive_turn(ws)
+
+    assert "Sessions/Raw/Session 001.md" in referee.turns_seen[0].player_input
+
+
+def test_after_a_recap_and_no_play_the_session_stays_closed(tmp_path):
+    client, referee, engine = closed_session_1(tmp_path, [Say("Last time, you reached the hall.")])
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "start_session"})
+        receive_turn(ws)
+    with client.websocket_connect("/ws") as ws:
+        screen = ws.receive_json()["campaign"]
+
+    assert not engine.paths.raw_log(2).exists()
+    assert "Last time" not in engine.paths.chat_history.read_text()
+    assert [o["label"] for o in screen["offers"]] == ["Start a new session", "Start without recap"]
+
+
+def test_unseen_events_from_the_previous_session_reach_the_referee_after_the_recap(tmp_path):
+    client, referee, _ = closed_session_1(tmp_path, [Say("Last time...")], [Say("You listen.")])
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "start_session"})
+        receive_turn(ws)
+        ws.send_json({"type": "say", "text": "I listen at the door."})
+        receive_turn(ws)
+
+    recap, first = referee.turns_seen
+    assert recap.digest is None
+    assert first.conversation == recap.conversation
+    assert first.digest.splitlines()[1:] == QUIET_MOVES
+
+
+def test_start_without_recap_shows_the_session_card_and_starts_no_referee_turn(tmp_path):
+    client, referee, engine = closed_session_1(tmp_path)
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "start_without_recap"})
+        history = receive_until(ws, "history")[-1]
+        ws.send_json({"type": "say", "text": "I listen at the door."})
+        receive_turn(ws)
+
+    assert history["entries"][-1]["events"][0]["type"] == "session_started"
+    [first] = referee.turns_seen
+    assert first.player_input == "I listen at the door."
+    assert "<session>" in first.prompt
+    assert first.digest.splitlines()[1:] == QUIET_MOVES
