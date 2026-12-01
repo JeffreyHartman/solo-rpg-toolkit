@@ -1,5 +1,4 @@
 """Tests for the Referee cursor and `Engine.take_digest`: what changed after the Referee's last turn."""
-import json
 
 from harness_fixtures import make_campaign, open_engine
 
@@ -70,18 +69,6 @@ def test_an_edit_gets_one_line_with_its_reason(tmp_path):
     engine.act({"type": "edit", "who": "Brannoc", "change": "add_item", "value": "rope", "reason": "bought it"})
 
     assert engine.take_digest().splitlines()[1:] == ["- Brannoc gains rope. Reason: bought it"]
-
-
-def test_a_campaign_saved_before_the_cursor_existed_counts_its_history_as_seen(tmp_path):
-    campaign = make_campaign(tmp_path)
-    engine = open_engine(campaign)
-    quiet_moves(engine)
-    state_file = engine.paths.state
-    state = json.loads(state_file.read_text())
-    del state["referee_cursor"]
-    state_file.write_text(json.dumps(state))
-
-    assert open_engine(campaign).take_digest() is None
 
 
 def test_the_session_card_and_the_session_end_add_no_digest_line(tmp_path):

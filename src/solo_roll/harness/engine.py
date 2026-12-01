@@ -120,8 +120,7 @@ class Engine:
         state.setdefault(LIGHT, [])
         state.setdefault("proposals", empty_proposals())
         state.setdefault("judgments", empty_judgments())
-        # A campaign saved before the cursor existed counts its whole chat history as seen.
-        state.setdefault(REFEREE_CURSOR, len(read_history(paths)))
+        state.setdefault(REFEREE_CURSOR, 0)
         self._state = state
         self._registry = registry
         self._settings = CampaignSettings(paths.campaign_settings)
@@ -409,8 +408,7 @@ class Engine:
             "answer": answer,
             "text": f"The player answered ({card['category']}): {card['question']} Answer: {answer}.",
         }
-        # A card saved before cards named who raised them counts as the Referee's.
-        raised_by = card.get("raised_by", REFEREE)
+        raised_by = card["raised_by"]
         events = [answered, *self._resume(working, card["resume"], card["category"], answer, raised_by)]
         if raised_by == REFEREE:
             events.append(wake(f"the player answered the judgment call: {card['question']}"))

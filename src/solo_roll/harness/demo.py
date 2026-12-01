@@ -1,4 +1,4 @@
-"""Two small hand-made maps joined by a staircase, for trying the harness before any generator exists.
+"""Two small hand-made maps joined by a staircase, for trying the harness with no generator.
 
 They show each part of the styled render: rectangles and a polygon, terrain tags, a ground, features
 (one of them of a kind that the render does not know), an open gap, one door of each state, a secret door,
