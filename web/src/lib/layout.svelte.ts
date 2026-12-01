@@ -38,7 +38,7 @@ export interface Layout {
   floating: FloatState[]
 }
 
-/** What the layout needs to know of each panel. App.svelte holds the full registry. */
+/** What the layout needs to know of each panel. panels.ts holds the full registry. */
 export interface PanelPlace {
   id: string
   side: Side
