@@ -3,9 +3,11 @@ from typing import Any
 
 from ....character import (
     ABILITIES,
+    CLASS_HIT_DICE,
     CLASS_SAVES,
     SAVES,
     UNARMORED_AC,
+    class_saves,
     qualifying_classes,
     roll_abilities,
     roll_character,
@@ -15,7 +17,7 @@ from ...errors import IllegalActionError
 from ...light import LIGHT
 from ...registry import CommandContext, Event
 
-__all__ = ["CLASSES", "CREATE_CHARACTER_INPUTS", "CREATE_CHARACTER_OUTCOMES", "MEMBER_FIELDS", "create_character"]
+__all__ = ["CLASSES", "CREATE_CHARACTER_INPUTS", "CREATE_CHARACTER_OUTCOMES", "MEMBER_FIELDS", "create_character", "derive_member"]
 
 CLASSES = ["Fighter", "Cleric", "Magic-User", "Thief", "Dwarf", "Elf", "Halfling", "Bard"]
 """Every class in `CLASS_HIT_DICE`, in the order the creation form lists them."""
@@ -52,6 +54,18 @@ MEMBER_FIELDS: dict[str, dict[str, Any]] = {
         "fields": {"name": {"type": "string", "label": "Item"}, "quantity": {"type": "integer", "label": "Quantity"}},
     },
 }
+
+
+def derive_member(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
+    """Recalculate `saves` and `hit_die` of the member whose class or level a `set_field` card changed."""
+    if event.get("procedure") != "set_field" or event.get("field") not in ("class", "level"):
+        return []
+    member = next((m for m in state["party"]["members"] if m["name"] == event.get("who")), None)
+    if member is None:
+        return []
+    member["saves"] = class_saves(member["class"], member["level"])
+    member["hit_die"] = CLASS_HIT_DICE[member["class"]]
+    return []
 
 
 def create_character(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) -> list[Event]:

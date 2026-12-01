@@ -239,6 +239,9 @@ class Plugin(Protocol):
     def register(self, registry: "Registry") -> None: ...
 
 
+Clock = Callable[[dict[str, Any]], str]
+"""Gives the ruleset's clock text for the status line, for example "turn 3", from the state."""
+
 PluginFactory = Callable[[], Plugin]
 """Builds a plugin. Bind any paths the plugin needs (a data folder) when you make the factory."""
 
@@ -265,6 +268,9 @@ class Registry:
     combat_fields: list[FieldSpec] = field(default_factory=list)
     """The ruleset's columns of a combat row. Each is `derived`: only the Referee changes a foe, with `edit`."""
     creation_procedure: str | None = None
+    clock: Clock | None = None
+    light_sources: tuple[str, ...] = ()
+    """The names of the light sources the ruleset gives a burn time for, in the order the light editor offers them."""
     map_facts: dict[str, MapFact] = field(default_factory=dict)
     door_procedures: dict[str, dict[str, DoorProcedure]] = field(default_factory=dict)
     make_procedures: dict[tuple[str, str], MakeProcedure] = field(default_factory=dict)
@@ -377,6 +383,20 @@ class Registry:
         if name not in self.procedures:
             raise PluginError(f"no procedure '{name}' to mark as the creation procedure")
         self.creation_procedure = name
+
+    def set_clock(self, plugin: Plugin, clock: Clock) -> None:
+        """Give the clock text of the status line. Only the ruleset calls it, once."""
+        _require_ruleset(plugin, "the clock", verb="sets")
+        if self.clock is not None:
+            raise PluginError("the clock is already set")
+        self.clock = clock
+
+    def set_light_sources(self, plugin: Plugin, names: Sequence[str]) -> None:
+        """Name the light sources the ruleset answers `light_requested` for. Only the ruleset calls it, once."""
+        _require_ruleset(plugin, "the light sources", verb="names")
+        if self.light_sources:
+            raise PluginError("the light sources are already named")
+        self.light_sources = tuple(str(n) for n in names)
 
     def add_target_source(self, procedure: str, source: TargetSource) -> None:
         """Supply target numbers for a procedure from plugin data.

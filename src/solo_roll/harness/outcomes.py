@@ -76,7 +76,7 @@ def _check(outcomes: Mapping[str, tuple[Outcome, ...]], card: dict[str, Any]) ->
     target = card.get("target")
     if target and "compare" in target and target["compare"] not in COMPARES:
         raise PluginError(f"the card of '{name}': compare {target['compare']!r} is not one of {', '.join(COMPARES)}")
-    for band in card.get("ranges") or []:
-        if band.get("outcome") not in by_id:
-            raise PluginError(f"the card of '{name}' gives a range for outcome '{band.get('outcome')}' that it did not register")
-        band["label"] = by_id[band["outcome"]].label
+    for roll_range in card.get("ranges") or []:
+        if roll_range.get("outcome") not in by_id:
+            raise PluginError(f"the card of '{name}' gives a range for outcome '{roll_range.get('outcome')}' that it did not register")
+        roll_range["label"] = by_id[roll_range["outcome"]].label

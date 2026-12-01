@@ -37,6 +37,16 @@ def test_the_snapshot_holds_the_creation_form(client):
     assert [i["name"] for i in hello["creation"]["inputs"]] == ["class", "character_name", "description"]
 
 
+def test_each_snapshot_and_events_message_holds_the_status_line_of_the_ruleset(client):
+    with client.websocket_connect("/ws") as ws:
+        hello = ws.receive_json()
+        ws.send_json({"type": "act", "command": {"type": "move", "to": "hall"}})
+        moved = ws.receive_json()
+
+    assert hello["status"] == {"clock": "turn 0", "light_sources": ["torch", "lantern"]}
+    assert moved["status"]["clock"] == "turn 1"
+
+
 def test_the_snapshot_holds_the_player_view_of_the_maps(client):
     with client.websocket_connect("/ws") as ws:
         hello = ws.receive_json()

@@ -3,7 +3,7 @@ from .checks import CheckError
 from .dice import parse_dice, roll_dice
 from .rng import DiceSource
 
-__all__ = ["ABILITIES", "CLASS_HIT_DICE", "CLASS_REQUIREMENTS", "CLASS_SAVES", "SAVES", "UNARMORED_AC", "ability_modifier", "qualifying_classes", "roll_abilities", "roll_character", "unmet_requirements"]
+__all__ = ["ABILITIES", "CLASS_HIT_DICE", "CLASS_REQUIREMENTS", "CLASS_SAVES", "SAVE_TABLES", "SAVES", "UNARMORED_AC", "ability_modifier", "class_saves", "qualifying_classes", "roll_abilities", "roll_character", "unmet_requirements"]
 
 ABILITIES = ("STR", "INT", "WIS", "DEX", "CON", "CHA")
 
@@ -15,18 +15,31 @@ CLASS_HIT_DICE = {
 
 SAVES = ("death", "wands", "paralysis", "breath", "spells")
 
-# Level 1 saving throw targets (OSE Classic Fantasy: Characters, class tables), in `SAVES` order.
-# The Bard row (Advanced Fantasy) is the Thief row.
-CLASS_SAVES = {
-    "Bard": dict(zip(SAVES, (13, 14, 13, 16, 15))),
-    "Cleric": dict(zip(SAVES, (11, 12, 14, 16, 15))),
-    "Dwarf": dict(zip(SAVES, (8, 9, 10, 13, 12))),
-    "Elf": dict(zip(SAVES, (12, 13, 13, 15, 15))),
-    "Fighter": dict(zip(SAVES, (12, 13, 14, 15, 16))),
-    "Halfling": dict(zip(SAVES, (8, 9, 10, 13, 12))),
-    "Magic-User": dict(zip(SAVES, (13, 14, 13, 16, 15))),
-    "Thief": dict(zip(SAVES, (13, 14, 13, 16, 15))),
+# Saving throw targets by level (OSE Classic Fantasy: Characters, class tables), in `SAVES` order. Each row is
+# `(first level, targets)` and holds until the next row. The Bard row (Advanced Fantasy) is the Thief row.
+_THIEF_SAVES = ((1, (13, 14, 13, 16, 15)), (5, (12, 13, 11, 14, 13)), (9, (10, 11, 9, 12, 10)), (13, (8, 9, 7, 10, 8)))
+_SMALL_SAVES = ((1, (8, 9, 10, 13, 12)), (4, (6, 7, 8, 10, 10)), (7, (4, 5, 6, 7, 8)), (10, (2, 3, 4, 4, 6)))
+SAVE_TABLES = {
+    "Bard": _THIEF_SAVES,
+    "Cleric": ((1, (11, 12, 14, 16, 15)), (5, (9, 10, 12, 14, 12)), (9, (6, 7, 9, 11, 9)), (13, (3, 5, 7, 8, 7))),
+    "Dwarf": _SMALL_SAVES,
+    "Elf": ((1, (12, 13, 13, 15, 15)), (4, (10, 11, 11, 13, 12)), (7, (8, 9, 9, 10, 10)), (10, (6, 7, 8, 8, 8))),
+    "Fighter": ((1, (12, 13, 14, 15, 16)), (4, (10, 11, 12, 13, 14)), (7, (8, 9, 10, 10, 12)), (10, (6, 7, 8, 8, 10)),
+                (13, (4, 5, 6, 5, 8))),
+    "Halfling": _SMALL_SAVES[:3],
+    "Magic-User": ((1, (13, 14, 13, 16, 15)), (6, (11, 12, 11, 14, 12)), (11, (8, 9, 8, 11, 8))),
+    "Thief": _THIEF_SAVES,
 }
+
+
+def class_saves(character_class: str, level: int) -> dict[str, int]:
+    """The saving throw targets of `character_class` at `level`. A level past the table keeps its last row."""
+    targets = next(t for first, t in reversed(SAVE_TABLES[character_class]) if level >= first or first == 1)
+    return dict(zip(SAVES, targets))
+
+
+CLASS_SAVES = {c: class_saves(c, 1) for c in SAVE_TABLES}
+"""Level 1 saving throw targets by class."""
 
 UNARMORED_AC = 9
 """Descending armor class of a character with no armor (OSE Classic Fantasy: Characters)."""

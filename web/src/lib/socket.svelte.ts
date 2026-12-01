@@ -27,6 +27,7 @@ import type {
   RefereeSettings,
   ServerMessage,
   SessionCard,
+  StatusLine,
   Citation,
 } from './protocol'
 
@@ -45,6 +46,7 @@ export const game = $state({
   actions: [] as Action[],
   // What a drop of the party token on each area would run, by area id, for the map to show during a drag.
   routes: {} as Record<string, Route>,
+  status: { clock: null, light_sources: [] } as StatusLine,
   chat: [] as ChatEntry[],
   // True from the server's `turn` message while a Referee turn runs or waits; direct actions are off.
   refereeBusy: false,
@@ -204,12 +206,15 @@ function receive(message: ServerMessage): void {
   game.state = message.state
   game.actions = message.actions
   game.routes = message.routes ?? {}
+  game.status = message.status
 }
 
 function pushEvents(events: EngineEvent[]): void {
   for (const event of events) {
     // A free edit of the character sheet is logged with no card.
     if (event.type === 'field_edited') continue
+    // A rename shows in the card or the edit before it, which carries the same text.
+    if (event.type === 'member_renamed') continue
     // "Close the door" is logged with no card.
     if (event.type === 'door_closed') continue
     // The route card names every area, so the steps of a route show no card of their own.

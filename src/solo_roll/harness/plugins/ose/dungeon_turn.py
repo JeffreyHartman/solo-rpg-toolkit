@@ -79,6 +79,10 @@ def initial_dungeon(state: dict[str, Any]) -> dict[str, Any]:
     return {"turn": 0, "room": None, "turns_since_rest": 0}
 
 
+def clock(state: dict[str, Any]) -> str:
+    return f"turn {state['dungeon']['turn']}"
+
+
 def initial_light(state: dict[str, Any]) -> list[dict[str, Any]]:
     """One lit torch, held by the first party member, or by the first character created when the party is empty."""
     bearer = state["party"]["members"][0]["name"] if state["party"]["members"] else None

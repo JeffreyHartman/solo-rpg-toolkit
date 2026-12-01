@@ -2,7 +2,7 @@
 the Referee, and the state note (ADR 0009).
 """
 import pytest
-from harness_fixtures import HAND_MADE_MAP
+from harness_fixtures import HAND_MADE_MAP, make_campaign, open_engine
 
 from solo_roll.harness.campaign import create_campaign
 from solo_roll.harness.engine import open_campaign
@@ -138,9 +138,12 @@ def test_the_referee_edit_changes_the_party_coins(tmp_path):
 
 def test_the_party_takes_no_hp_condition_or_light_edit(tmp_path):
     engine = gear_engine(tmp_path)
-    for change, value in (("hp", "-1"), ("condition", "tired"), ("light", "torch")):
-        with pytest.raises(IllegalActionError):
+    for change, value in (("hp", "-1"), ("condition", "tired")):
+        with pytest.raises(IllegalActionError, match=f"the party takes only .*, not {change}"):
             referee_edit(engine, change, value)
+    lit = open_engine(make_campaign(tmp_path / "lit"))
+    with pytest.raises(IllegalActionError, match="the party takes only .*, not light"):
+        referee_edit(lit, "light", "torch")
 
 
 def test_coins_is_an_edit_only_for_the_party(tmp_path):
