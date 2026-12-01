@@ -12,6 +12,9 @@ const RECORDS: Record<string, string> = {
   'Threads/The Drowned Bell.md': '# The Drowned Bell\n\nA bell rings under the water.\n',
   'NPCs/Old Mag.md': '# Old Mag\n\nThe ferry keeper.\n',
   'Lore & World/Old Mag.md': '# Old Mag\n\nA song.\n',
+  'Threads/The Watcher.md':
+    '# The Watcher\n\nIt sees you.\n\n![eye](https://tracker.example/eye.png)\n\n'
+    + '<img src="//tracker.example/pixel.gif"><p style="background:url(https://tracker.example/bg.png)">Dark.</p>\n',
 }
 
 /** Writes the records into the vault of `harness`, and a Referee secret that a vault symlink points to. */
@@ -112,4 +115,22 @@ test('the maps list opens the record of a map, and a click on an NPC token opens
 
   await page.getByRole('application', { name: /^Map/ }).locator('[data-token="npc-1"]').click()
   await expect(record(page, 'Old Maud')).toContainText('She keeps the ferry.')
+})
+
+test('a record loads no image or style from another host', async ({ page, launch }) => {
+  await open(page, launch)
+  const remote: string[] = []
+  await page.route(/tracker\.example/, (route) => {
+    remote.push(route.request().url())
+    return route.abort()
+  })
+  await page.locator('[data-dock="right"]').getByRole('button', { name: 'Reader', exact: true }).click()
+  await reader(page).getByRole('searchbox', { name: 'Search records' }).fill('watcher')
+  await reader(page).getByRole('searchbox', { name: 'Search records' }).press('Enter')
+  await reader(page).getByRole('button', { name: 'Threads/The Watcher' }).click()
+
+  const watcher = record(page, 'The Watcher')
+  await expect(watcher).toContainText('Dark.')
+  await expect(watcher.locator('[src], [style]')).toHaveCount(0)
+  expect(remote).toEqual([])
 })
