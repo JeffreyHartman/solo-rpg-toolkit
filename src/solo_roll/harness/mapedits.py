@@ -46,9 +46,9 @@ def set_map(state: dict[str, Any], command: dict[str, Any], stockers: Collection
     if not reason:
         raise IllegalActionError(f"set_map {change} needs a reason")
     map_id = command.get("map") or mapstate.active_map_id(state)
-    a_map = state.get("maps", {}).get(map_id)
+    a_map = mapstate.find_map(state, map_id)
     if a_map is None:
-        raise IllegalActionError(f"no map {map_id!r} (maps: {', '.join(state.get('maps', {})) or 'none'})")
+        raise IllegalActionError(f"no map {map_id!r} (maps: {', '.join(mapstate.maps(state)) or 'none'})")
     if change == "stocker":
         event = _stocker(a_map, command, stockers)
     else:

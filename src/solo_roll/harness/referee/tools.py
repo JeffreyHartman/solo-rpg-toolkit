@@ -11,7 +11,7 @@ from typing import Any
 from ..campaign import CampaignPaths
 from ..engine import Engine
 from ..errors import HarnessError
-from ..mapstate import active_map, active_map_id, area, has_map, party_area
+from ..mapstate import active_map, active_map_id, area, find_map, has_map, maps, party_area
 from ..registry import REFEREE, Event
 from .guard import ENGINE_TOOL_PREFIX, PathGuard
 
@@ -42,7 +42,7 @@ def _area_name(engine: Engine, area_id: Any) -> str:
 
 
 def _map_area_name(engine: Engine, map_id: Any, area_id: Any) -> str:
-    found = engine.state().get("maps", {}).get(map_id, {}).get("areas", {}).get(area_id)
+    found = (find_map(engine.state(), map_id) or {}).get("areas", {}).get(area_id)
     return found["name"] if found else str(area_id or "an area")
 
 
@@ -209,12 +209,13 @@ PLACE_PARTY_SCHEMA: dict[str, Any] = {
 def _make_map(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
     events = engine.act({**args, "type": "make_map"}, actor=REFEREE)
     map_id = events[0]["map"]
-    areas = engine.state()["maps"][map_id]["areas"]
+    made = maps(engine.state())[map_id]
+    areas = made["areas"]
     laid_out = {area_id: areas[area_id]["shape"] for area_id in events[0]["laid_out"]}
     output: dict[str, Any] = {"map": map_id, "laid_out": laid_out}
     if events[0]["entrance"] is not None:
         output["entrance"] = events[0]["entrance"]
-        output["links"] = engine.state()["maps"][map_id]["links"]
+        output["links"] = made["links"]
     return ToolOutcome(output=output, events=events)
 
 

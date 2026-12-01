@@ -69,8 +69,8 @@ def _place(state: dict[str, Any], command: dict[str, Any], reason: str) -> Event
     if kind == "monster" and not label:
         raise IllegalActionError("a monster token needs a label that says the size of the group, for example '3 goblins'")
     map_id = command.get("map") or mapstate.active_map_id(state)
-    if map_id not in state.get("maps", {}):
-        raise IllegalActionError(f"no map {map_id!r} (maps: {', '.join(state.get('maps', {})) or 'none'})")
+    if mapstate.find_map(state, map_id) is None:
+        raise IllegalActionError(f"no map {map_id!r} (maps: {', '.join(mapstate.maps(state)) or 'none'})")
     _check_area(state, map_id, command.get("area"))
     new = {"kind": kind, "ref": ref, "area": command["area"], **({"label": label} if label else {})}
     placed = mapstate.add_token(state, map_id, new)
@@ -88,7 +88,7 @@ def _placed_token(state: dict[str, Any], token_id: Any) -> tuple[str, dict[str, 
 
 
 def _check_area(state: dict[str, Any], map_id: str, area_id: Any) -> None:
-    areas = state["maps"][map_id]["areas"]
+    areas = mapstate.maps(state)[map_id]["areas"]
     if area_id not in areas:
         raise IllegalActionError(f"map '{map_id}' has no area {area_id!r} (areas: {', '.join(areas)})")
 
@@ -112,4 +112,4 @@ def _who(the_token: dict[str, Any]) -> str:
 
 
 def _area_name(state: dict[str, Any], map_id: str, area_id: str) -> str:
-    return state["maps"][map_id]["areas"][area_id]["name"]
+    return mapstate.maps(state)[map_id]["areas"][area_id]["name"]
