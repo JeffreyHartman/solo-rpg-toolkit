@@ -11,7 +11,7 @@ from typing import Any
 from ..campaign import CampaignPaths
 from ..engine import Engine
 from ..errors import HarnessError
-from ..mapstate import active_map_id, area, party_area
+from ..mapstate import active_map, active_map_id, area, has_map, party_area
 from ..registry import REFEREE, Event
 from .guard import ENGINE_TOOL_PREFIX, PathGuard
 
@@ -37,7 +37,7 @@ class EngineTool:
 
 
 def _area_name(engine: Engine, area_id: Any) -> str:
-    found = area(engine.state(), area_id)
+    found = area(engine.state(), area_id) if has_map(engine.state()) else None
     return found["name"] if found else str(area_id)
 
 
@@ -51,6 +51,7 @@ MOVE_SCHEMA: dict[str, Any] = {
     "properties": {
         "to": {"type": "string", "description": "A connected area of the active map, by area id."},
         "link": {"type": "string", "description": "A link out of the party area, by link id. Give `to` or `link`, not both."},
+        "connection": {"type": "string", "description": "With `to`: the connection to take, by id, when two join the same areas."},
     },
 }
 
@@ -60,6 +61,8 @@ def _move(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
         command = {"type": "move", "link": args["link"]}
     else:
         command = {"type": "move", "to": args.get("to")}
+        if args.get("connection"):
+            command["connection"] = args["connection"]
     events = engine.act(command, actor=REFEREE)
     state = engine.state()
     return ToolOutcome(output={"events": events, "map": active_map_id(state), "area": party_area(state)}, events=events)
@@ -69,7 +72,8 @@ def _move_label(engine: Engine, args: dict[str, Any]) -> str:
     if not args.get("link"):
         return f"Moving to {_area_name(engine, args.get('to'))}"
     state = engine.state()
-    link = next((k for k in state["maps"][state["active_map"]].get("links", []) if k["id"] == args["link"]), None)
+    links = active_map(state).get("links", []) if has_map(state) else []
+    link = next((k for k in links if k["id"] == args["link"]), None)
     return f"Taking the {link['label'] if link else args['link']}"
 
 
