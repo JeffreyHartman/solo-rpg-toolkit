@@ -530,6 +530,14 @@ class Engine:
         procedure = self._registry.procedures[name]
         return {"procedure": name, "label": procedure.label, "inputs": _input_rows(procedure)}
 
+    def status_line(self) -> dict[str, Any]:
+        """The ruleset's part of the status line: `clock`, its clock text or None, and `light_sources`, the names it lights."""
+        clock = self._registry.clock
+        return {
+            "clock": clock(self._state) if clock is not None else None,
+            "light_sources": list(self._registry.light_sources),
+        }
+
     def procedure_menu(self) -> list[dict[str, Any]]:
         """Each procedure that the player can start, as `{name, label, target, inputs}` in registration order.
 

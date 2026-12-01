@@ -1,8 +1,12 @@
 """Tests for the engine light list through `Engine.act`: the burn on each turn event, the `light` command, and renames."""
 import pytest
-from harness_fixtures import make_campaign, open_engine
+from harness_fixtures import HAND_MADE_MAP, make_campaign, open_engine
 
-from solo_roll.harness.errors import ActorError, IllegalActionError
+from solo_roll.harness.campaign import create_campaign
+from solo_roll.harness.engine import open_campaign
+from solo_roll.harness.errors import ActorError, IllegalActionError, PluginError
+from solo_roll.harness.registry import Registry
+from solo_roll.rng import ScriptedDice
 
 
 @pytest.fixture
@@ -137,3 +141,34 @@ def reopen(engine, state):
 
     write_json(engine.paths.state, state)
     return open_engine(engine.paths.root)
+
+
+def test_the_ose_status_line_gives_the_turn_clock_and_the_light_source_names(engine):
+    rest(engine, 2)
+
+    assert engine.status_line() == {"clock": "turn 2", "light_sources": ["torch", "lantern"]}
+
+
+def test_a_ruleset_with_no_clock_and_no_light_sources_gives_none_and_an_empty_list(tmp_path):
+    class Bare:
+        name = "bare"
+        kind = "ruleset"
+
+        def register(self, registry):
+            registry.add_member_fields(self, {"name": {"type": "string", "label": "Name", "edit": "free"}})
+
+    campaign = create_campaign(tmp_path / "b", ["bare"], HAND_MADE_MAP, "gate", party=[{"name": "Wren"}])
+    engine = open_campaign(campaign, ScriptedDice([]), {"bare": Bare})
+
+    assert engine.status_line() == {"clock": None, "light_sources": []}
+
+
+def test_only_the_ruleset_sets_the_clock_and_the_light_sources():
+    class Generator:
+        name = "gen"
+        kind = "generator"
+
+    with pytest.raises(PluginError, match="only the ruleset"):
+        Registry().set_clock(Generator(), lambda state: "turn 1")
+    with pytest.raises(PluginError, match="only the ruleset"):
+        Registry().set_light_sources(Generator(), ["torch"])

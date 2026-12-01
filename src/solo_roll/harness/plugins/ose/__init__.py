@@ -49,6 +49,8 @@ class OsePlugin:
         registry.add_combat_fields(self, combat.COMBAT_FIELDS)
         registry.add_state_default("dungeon", dungeon_turn.initial_dungeon)
         registry.add_state_default(LIGHT, dungeon_turn.initial_light)
+        registry.set_clock(self, dungeon_turn.clock)
+        registry.set_light_sources(self, list(dungeon_turn.LIGHT_TURNS))
         for key, (default, description) in dungeon_turn.map_facts(self._wandering).items():
             registry.add_map_fact(self, key, default, description)
         registry.add_state_default("kept_roll", lambda _state: None)
