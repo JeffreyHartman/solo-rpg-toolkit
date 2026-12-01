@@ -12,7 +12,7 @@ A `list` field takes one of three shapes:
 
 The edit kind of the spec decides what the edit returns:
   free        one `field_edited` event, which the chat does not show
-  correction  one mechanics card from the source "Player edit", with the old and the new value
+  correction  one "Player edit" mechanics card, with the old and the new value
   derived     nothing: the engine refuses the edit with `DerivedFieldError`
 Both events carry `who`, `field`, `part`, `old` and `new`, so each edit is one event. A list edit
 also carries `op` (`add`, `remove` or `set`), `row`, and `cell`; an added row has `old` None and a
