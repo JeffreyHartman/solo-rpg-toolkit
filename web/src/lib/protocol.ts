@@ -64,8 +64,6 @@ export interface GameMap {
   fog: 'hidden' | 'known'
   /** The name of the vault record of this map, or null when it has none. */
   record?: string | null
-  /** The plugin that stocks this map during play, or null for none. */
-  stocker?: string | null
   facts: Record<string, unknown>
   grid: { type: 'square' | 'none'; size: number; distance: number; units: string; snap: boolean }
   background: { kind: 'none' }
@@ -426,8 +424,6 @@ export interface Action {
   command: Command
   /** The id of the connection whose door this action uses: a step through it, or a door action. */
   door?: string
-  /** The id of the link whose door this action uses, for a link with a door. */
-  link?: string
 }
 
 export interface EngineEvent {

@@ -33,10 +33,17 @@
     draft[sub.key] = part ? { ...(draft[sub.key] as object), [part]: next } : next
   }
 
-  function add(e: SubmitEvent): void {
-    e.preventDefault()
+  function add(): void {
     act({ type: 'set_field', who, field: spec.key, op: 'add', value: { ...draft } })
     reset()
+  }
+
+  function addOnEnter(e: KeyboardEvent): void {
+    if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return
+    // The browser fires the cell's change event after this keydown, and the draft takes the value from it.
+    setTimeout(() => {
+      if (!game.refereeBusy) add()
+    })
   }
 
   function setCell(key: unknown, sub: FieldSpec, next: unknown, part?: string): void {
@@ -46,7 +53,7 @@
 
 <section class="list" data-field={spec.key} data-edit={spec.edit}>
   <h3>{spec.label}</h3>
-  <form onsubmit={add}>
+  <div>
     <table>
       <thead>
         <tr>
@@ -79,17 +86,17 @@
       </tbody>
       {#if editable}
         <tfoot>
-          <tr class="new">
+          <tr class="new" onkeydown={addOnEnter}>
             {#each subs as sub (sub.key)}
               <td><FieldEditor spec={sub} value={draft[sub.key]} {who} name="New {spec.label} {sub.label}"
                 onsend={(next, part) => setDraft(sub, next, part)} /></td>
             {/each}
-            <td><button type="submit" title="Add to {spec.label}" aria-label="Add to {spec.label}" disabled={game.refereeBusy}>+</button></td>
+            <td><button type="button" title="Add to {spec.label}" aria-label="Add to {spec.label}" disabled={game.refereeBusy} onclick={add}>+</button></td>
           </tr>
         </tfoot>
       {/if}
     </table>
-  </form>
+  </div>
 </section>
 
 <style>
