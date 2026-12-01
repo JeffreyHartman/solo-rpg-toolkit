@@ -40,33 +40,33 @@ def test_a_field_spec_with_no_edit_kind_is_refused():
 
 
 @pytest.mark.parametrize(
-    "spec",
+    ("spec", "problem"),
     [
-        {"type": "integer", "label": "Luck", "edit": "sometimes"},
-        {"type": "number", "label": "Luck", "edit": "free"},
-        {"type": "choice", "label": "Class", "edit": "free"},
-        {"type": "group", "label": "Abilities", "edit": "free"},
-        {"type": "track", "label": "Hit points", "edit": "free"},
-        {"type": "integer", "label": "Luck", "edit": "free", "colour": "red"},
-        {"type": "integer", "edit": "free"},
-        {"type": "list", "label": "Pack", "edit": "free", "fields": {"name": {"type": "string", "label": "Item"}}},
-        {"type": "list", "label": "Pack", "edit": "free", "row_key": "id", "fields": {"name": {"type": "string", "label": "Item"}}},
-        {"type": "list", "label": "Pack", "edit": "free", "row_key": "name"},
-        {"type": "list", "label": "Pack", "edit": "free", "row_key": "name", "fields": {
-            "name": {"type": "string", "label": "Item"}, "stats": {"type": "group", "label": "Stats", "parts": {"A": "A"}}}},
-        {"type": "list", "label": "Pack", "edit": "free", "row_key": "name", "fields": {
-            "name": {"type": "string", "label": "Item"}, "bag": {"type": "list", "label": "Bag"}}},
-        {"type": "list", "label": "Pack", "edit": "free", "row_key": "name", "fields": {
-            "name": {"type": "string", "label": "Item", "edit": "free"}}},
-        {"type": "list", "label": "Pack", "edit": "free", "row_key": "wear", "fields": {
-            "wear": {"type": "track", "label": "Wear", "min": 0}}},
+        ({"type": "integer", "label": "Luck", "edit": "sometimes"}, "edit kind 'sometimes'"),
+        ({"type": "number", "label": "Luck", "edit": "free"}, "type 'number'"),
+        ({"type": "choice", "label": "Class", "edit": "free"}, "needs choices"),
+        ({"type": "group", "label": "Abilities", "edit": "free"}, "needs parts"),
+        ({"type": "track", "label": "Hit points", "edit": "free"}, "needs an integer min"),
+        ({"type": "integer", "label": "Luck", "edit": "free", "colour": "red"}, "unknown keys colour"),
+        ({"type": "integer", "edit": "free"}, "needs a label"),
+        ({"type": "list", "label": "Pack", "edit": "free", "fields": {"name": {"type": "string", "label": "Item"}}}, "needs a row_key"),
+        ({"type": "list", "label": "Pack", "edit": "free", "row_key": "id", "fields": {"name": {"type": "string", "label": "Item"}}}, "needs a row_key"),
+        ({"type": "list", "label": "Pack", "edit": "free", "row_key": "name"}, "needs fields"),
+        ({"type": "list", "label": "Pack", "edit": "free", "row_key": "name", "fields": {
+            "name": {"type": "string", "label": "Item"}, "stats": {"type": "group", "label": "Stats", "parts": {"A": "A"}}}}, "sub-field 'stats': unknown keys parts"),
+        ({"type": "list", "label": "Pack", "edit": "free", "row_key": "name", "fields": {
+            "name": {"type": "string", "label": "Item"}, "bag": {"type": "list", "label": "Bag"}}}, "sub-field 'bag': type 'list'"),
+        ({"type": "list", "label": "Pack", "edit": "free", "row_key": "name", "fields": {
+            "name": {"type": "string", "label": "Item", "edit": "free"}}}, "sub-field 'name': unknown keys edit"),
+        ({"type": "list", "label": "Pack", "edit": "free", "row_key": "wear", "fields": {
+            "wear": {"type": "track", "label": "Wear", "min": 0}}}, "row key 'wear' must be a string or an integer"),
     ],
     ids=["unknown edit kind", "unknown type", "choice with no choices", "group with no parts",
          "track with no minimum", "unknown key", "no label", "list with no row key", "row key not a sub-field",
          "list with no sub-fields", "group in a row", "list in a row", "edit kind on a sub-field", "track as the row key"],
 )
-def test_a_malformed_field_spec_is_refused(spec):
-    with pytest.raises(PluginError):
+def test_a_malformed_field_spec_is_refused(spec, problem):
+    with pytest.raises(PluginError, match=problem):
         Registry().add_member_fields(Ruleset(), {"luck": spec})
 
 
@@ -83,7 +83,7 @@ def test_member_fields_are_registered_once():
     registry = Registry()
     registry.add_member_fields(Ruleset(), {"hp": HP})
 
-    with pytest.raises(PluginError):
+    with pytest.raises(PluginError, match="already registered"):
         registry.add_member_fields(Ruleset(), {"hp": HP})
 
 
@@ -171,13 +171,13 @@ def test_the_ruleset_adds_combat_columns_as_list_sub_fields_that_are_derived():
     assert [(f.key, f.type, f.edit) for f in registry.combat_fields] == [("hp", "track", "derived"), ("status", "choice", "derived")]
 
 
-@pytest.mark.parametrize("specs", [
-    {"out": {"type": "boolean", "label": "Out"}},
-    {"hp": {"type": "track", "label": "HP", "min": 0, "edit": "free"}},
-    {"gear": {"type": "list", "label": "Gear"}},
+@pytest.mark.parametrize(("specs", "problem"), [
+    ({"out": {"type": "boolean", "label": "Out"}}, "column of the engine's combat frame"),
+    ({"hp": {"type": "track", "label": "HP", "min": 0, "edit": "free"}}, "sub-field 'hp': unknown keys edit"),
+    ({"gear": {"type": "list", "label": "Gear"}}, "sub-field 'gear': type 'list'"),
 ])
-def test_a_combat_column_that_reuses_a_frame_key_or_is_not_a_row_field_is_refused(specs):
-    with pytest.raises(PluginError):
+def test_a_combat_column_that_reuses_a_frame_key_or_is_not_a_row_field_is_refused(specs, problem):
+    with pytest.raises(PluginError, match=problem):
         Registry().add_combat_fields(Ruleset(), specs)
 
 
