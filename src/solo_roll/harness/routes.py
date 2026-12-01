@@ -45,14 +45,15 @@ def drop_point(state: dict[str, Any], area_id: str, point: Sequence[float]) -> l
 def route(state: dict[str, Any], to: str) -> list[Leg]:
     """The legs from the area of the party to `to`.
 
-    A connected area is one leg, whatever its door: the step runs the door rules. Any other area gets the
+    A connected area is one leg, whatever its door: the step runs the door rules. Of two connections to it, an
+    open way goes before a door. Any other area gets the
     shortest route through explored areas over open ways. Raises `NoRouteError`, which names the first door on
     the shortest way that the closed and locked doors would open, or says that no way leads there.
     """
     here = party_area(state)
-    for connection, far in exits(state, here):
-        if far == to and not secret_unfound(connection.get("door")):
-            return [(connection, far)]
+    direct = [c for c, far in exits(state, here) if far == to and not secret_unfound(c.get("door"))]
+    if direct:
+        return [(next((c for c in direct if open_way(c.get("door"))), direct[0]), to)]
     found = _shortest(state, here, to, lambda c: open_way(c.get("door")))
     if found:
         return found

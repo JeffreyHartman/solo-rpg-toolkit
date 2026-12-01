@@ -485,3 +485,31 @@ def test_a_route_stops_where_a_hidden_trap_on_an_open_door_springs(tmp_path):
     assert party_area(engine.state()) == "well"
     assert events[0]["stopped"]["reason"] == "a trap springs on the oak door"
     assert "trap_sprung" in [e["type"] for e in events]
+
+
+def with_door_and_arch():
+    """`ROW_MAP` with a closed door from Long Hall to Well Room listed before an open arch between the same areas."""
+    map_data = copy.deepcopy(ROW_MAP)
+    map_data["connections"][1:2] = [
+        {"id": "hall-well-door", "a": "hall", "b": "well", "label": "oak door", "door": {"state": "closed"}},
+        {"id": "hall-well-arch", "a": "hall", "b": "well", "label": "arch"},
+    ]
+    return map_data
+
+
+def test_a_route_steps_through_the_connection_it_chose_when_two_join_the_same_areas(tmp_path):
+    engine = bare_engine(tmp_path, map_data=with_door_and_arch())
+
+    events = engine.act({"type": "drop", "at": centre(120)})
+
+    assert party_area(engine.state()) == "crypt"
+    assert [e["connection"] for e in events if e["type"] == "moved"] == ["gate-hall", "hall-well-arch", "well-crypt"]
+
+
+def test_a_drop_on_a_connected_area_takes_the_open_way_before_a_closed_door(tmp_path):
+    engine = bare_engine(tmp_path, map_data=with_door_and_arch(), start="hall")
+    assert engine.routes()["well"]["connections"] == ["hall-well-arch"]
+
+    events = engine.act({"type": "drop", "at": centre(80)})
+
+    assert [e["connection"] for e in events if e["type"] == "moved"] == ["hall-well-arch"]

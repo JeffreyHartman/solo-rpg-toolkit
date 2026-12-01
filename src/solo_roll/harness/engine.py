@@ -182,7 +182,7 @@ class Engine:
         if kind == "move" and "link" in command:
             return take_link(working, command.get("link"), self._registry.move_blocks, self._doors)
         if kind == "move":
-            return step(working, command.get("to"), self._registry.move_blocks, self._doors)
+            return step(working, command.get("to"), self._registry.move_blocks, self._doors, command.get("connection"))
         if kind == "door":
             return self._door(working, command)
         if kind == "make_map":
@@ -240,9 +240,9 @@ class Engine:
             return []
         legs = route(working, to)
         walked, events, stop = [here], [], None
-        for n, (_, far) in enumerate(legs):
+        for n, (connection, far) in enumerate(legs):
             try:
-                stepped = step(working, far, self._registry.move_blocks, self._doors)
+                stepped = step(working, far, self._registry.move_blocks, self._doors, connection["id"])
             except MoveBlockedError as exc:
                 if n == 0:
                     raise
