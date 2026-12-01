@@ -142,6 +142,15 @@ def test_the_engine_refuses_a_fog_the_map_or_the_area_cannot_have(tmp_path):
     assert not on_map["ok"] and not on_area["ok"]
 
 
+def test_the_engine_refuses_to_hide_the_map_the_party_is_on(tmp_path):
+    engine = make_engine(tmp_path)
+
+    [result] = run_turn(engine, Call(SET_MAP, {"change": "fog", "fog": "hidden", "reason": "x"}))
+
+    assert not result["ok"] and "the party is on it" in result["error"]
+    assert engine.state()["maps"][engine.state()["active_map"]]["fog"] == "known"
+
+
 def test_a_scripted_referee_sets_a_map_fact_and_the_record_of_a_map_with_no_card(tmp_path):
     engine = make_engine(tmp_path)
 

@@ -454,8 +454,9 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
         description=(
             "Change one map or one of its areas as the world changes: fog, a map fact, the vault record of the map, "
             "a new area, a new link, the target of a link, a removed link, a door, or the stocker. The engine checks "
-            "the structure as make_map does, and refuses hidden fog for an explored area. The player sees a card "
-            "only for fog that becomes known and for a door change in the party's area; the raw log keeps the rest."
+            "the structure as make_map does, and refuses hidden fog for an explored area or for the map the party "
+            "is on. The player sees a card only for fog that becomes known and for a door change in the party's area; "
+            "the raw log keeps the rest."
         ),
         input_schema=SET_MAP_SCHEMA,
         label=lambda engine, args: "Changing the map",
