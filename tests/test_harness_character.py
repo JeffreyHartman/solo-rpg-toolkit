@@ -133,7 +133,7 @@ def test_the_referee_can_create_the_character_the_player_agreed_on(tmp_path):
 
     root = empty_party_campaign(tmp_path)
     engine = open_engine(root, ScriptedDice(FIGHTER_ROLLS))
-    args = {"class": "Fighter", "character_name": "Brannoc", "description": "A scarred gate guard."}
+    args = {"inputs": {"class": "Fighter", "character_name": "Brannoc", "description": "A scarred gate guard."}}
     referee = ScriptedReferee(engine, CampaignPaths(root), turns=[[Call("mcp__engine__create_character", args)]])
 
     async def run():
@@ -152,7 +152,7 @@ def test_the_referee_tool_result_shows_the_classes_the_kept_scores_qualify_for(t
 
     root = empty_party_campaign(tmp_path)
     engine = open_engine(root, ScriptedDice(LOW_INT_SCORES))
-    args = {"class": "Elf", "character_name": "Brannoc", "description": ""}
+    args = {"inputs": {"class": "Elf", "character_name": "Brannoc", "description": ""}}
     referee = ScriptedReferee(engine, CampaignPaths(root), turns=[[Call("mcp__engine__create_character", args)]])
 
     async def run():
@@ -161,8 +161,9 @@ def test_the_referee_tool_result_shows_the_classes_the_kept_scores_qualify_for(t
     result = next(e for e in asyncio.run(run()) if e["type"] == "tool_result")
 
     assert result["ok"]
-    assert "Fighter" in result["output"]["kept_roll"]["qualifies_for"]
-    assert "Elf" not in result["output"]["kept_roll"]["qualifies_for"]
+    [card] = result["output"]["events"]
+    qualifies = card["text"].split("choose one of: ")[1]
+    assert "Fighter" in qualifies and "Elf" not in qualifies
 
 
 def test_a_new_character_stores_class_saves_and_unarmored_armor_class(tmp_path):

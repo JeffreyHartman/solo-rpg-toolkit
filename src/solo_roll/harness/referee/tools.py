@@ -10,7 +10,7 @@ from typing import Any
 
 from ..campaign import CampaignPaths
 from ..engine import Engine
-from ..errors import HarnessError
+from ..errors import HarnessError, IllegalActionError
 from ..mapstate import active_map_id, area, party_area
 from ..registry import REFEREE, Event
 from .guard import ENGINE_TOOL_PREFIX, PathGuard
@@ -114,12 +114,12 @@ def _procedure_label(engine: Engine, name: Any) -> str:
 
 
 def _create_character(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
-    events = engine.act({"type": "procedure", "name": "create_character", "inputs": dict(args)}, actor=REFEREE)
-    return ToolOutcome(output={
-            "events": events,
-            "party": engine.state()["party"]["members"],
-            "kept_roll": engine.state().get("kept_roll"),
-        }, events=events)
+    form = engine.creation_form()
+    if form is None:
+        raise IllegalActionError("this campaign's ruleset has no creation procedure")
+    command = {"type": "procedure", "name": form["procedure"], "inputs": dict(args.get("inputs") or {})}
+    events = engine.act(command, actor=REFEREE)
+    return ToolOutcome(output={"events": events, "party": engine.state()["party"]["members"]}, events=events)
 
 
 _SHAPE = {
@@ -355,7 +355,8 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
     EngineTool(
         name="state",
         description=(
-            "Return the engine state snapshot, the available actions, the procedures you can propose, the map "
+            "Return the engine state snapshot, the available actions, the procedures you can propose, the creation "
+            "procedure and its inputs, the map "
             "facts that the plugins read, with the default of each on a map that does not set it, and the make "
             "procedures of the generators, with their parameters, for make_map with source generator, and the "
             "stockers, for the stocker of make_map and set_map."
@@ -367,6 +368,7 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
                 "state": engine.state(),
                 "actions": engine.available_actions(),
                 "procedures": engine.procedures(),
+                "creation": engine.creation_form(),
                 "judgment_categories": engine.settings()["judgment"],
                 "map_facts": engine.map_facts(),
                 "make_procedures": engine.make_procedures(),
@@ -459,12 +461,12 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
     EngineTool(
         name="create_character",
         description=(
-            "Roll the player's character with the ruleset's creation procedure, once the player has agreed "
-            "on a class, a name and a description. The engine rolls the abilities. If the scores miss the class "
-            "minimums they are kept: kept_roll lists the classes they qualify for, and the next call uses those scores."
+            "Make the player's character with the ruleset's creation procedure, once the player has agreed on "
+            "its choices. `inputs` holds the inputs that the state tool lists under `creation`. The engine rolls "
+            "any dice, and the result lists the events and the party."
         ),
-        input_schema={"class": str, "character_name": str, "description": str},
-        label=lambda engine, args: f"Creating {args.get('character_name') or 'a character'}",
+        input_schema={"inputs": dict},
+        label=lambda engine, args: "Creating a character",
         run=_create_character,
     ),
     EngineTool(
