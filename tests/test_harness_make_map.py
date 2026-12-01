@@ -308,6 +308,16 @@ def test_an_area_with_no_connection_becomes_known_when_a_touching_area_becomes_e
     assert split() == "known"
 
 
+def test_an_area_with_no_connection_beside_an_area_that_starts_explored_starts_known(engine):
+    command = grotto()
+    command["areas"][1]["fog"] = "explored"
+
+    engine.act(command)
+    engine.act(place(area="pool"))
+
+    assert engine.state()["maps"]["grotto"]["areas"]["split"]["fog"] == "known"
+
+
 def test_make_map_stores_links_with_and_without_a_target(engine):
     links = [
         {"id": "up", "area": "mouth", "label": "root ladder", "target": {"map": "level-1", "area": "gate"}},

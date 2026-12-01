@@ -55,7 +55,8 @@ TOKEN_KINDS = ("party", "monster", "npc")
 def add_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> None:
     """Store a copy of `map_data` as map `map_id`, with the defaults of the save format for each missing field.
 
-    A map and an area with no `fog` start hidden. It does not change the active map.
+    A map and an area with no `fog` start hidden. An area that starts explored makes its scenery known, as `set_fog`
+    does. It does not change the active map.
     """
     data = copy.deepcopy(map_data)
     stored = {
@@ -77,6 +78,10 @@ def add_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> Non
     }
     state.setdefault("maps", {})[map_id] = stored
     state.setdefault("active_map", None)
+    reached = reached_areas(state, map_id)
+    for area_id, an_area in stored["areas"].items():
+        if an_area["fog"] == "explored":
+            _reveal_scenery(stored, area_id, reached)
 
 
 def place_party(state: dict[str, Any], map_id: str, area_id: str) -> tuple[bool, list[Event]]:
