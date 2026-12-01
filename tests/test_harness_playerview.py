@@ -37,6 +37,17 @@ def test_the_player_view_has_no_hidden_area(tmp_path):
     assert {k: a["fog"] for k, a in seen["maps"]["level-1"]["areas"].items()} == {"gate": "explored", "crypt": "known"}
 
 
+def test_the_player_view_has_the_description_of_an_explored_area_only(tmp_path):
+    def describe(state):
+        state["maps"]["level-1"]["areas"]["gate"]["description"] = "Arrow slits."
+        state["maps"]["level-1"]["areas"]["crypt"].update(fog="known", description="A ghoul sleeps in the third niche.")
+
+    areas = player_state(_engine(tmp_path, describe).state())["maps"]["level-1"]["areas"]
+
+    assert areas["gate"]["description"] == "Arrow slits."
+    assert "description" not in areas["crypt"]
+
+
 def test_a_connection_from_an_explored_area_to_a_hidden_area_is_in_the_player_view(tmp_path):
     seen = player_state(_engine(tmp_path).state())
 
