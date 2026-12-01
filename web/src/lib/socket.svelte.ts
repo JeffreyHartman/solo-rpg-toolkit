@@ -92,7 +92,10 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined
 export function connect(): void {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
   socket = new WebSocket(`${scheme}://${location.host}/ws`)
-  socket.onopen = () => (game.connected = true)
+  socket.onopen = () => {
+    game.connected = true
+    flushPreferences()
+  }
   socket.onclose = () => {
     game.connected = false
     setTimeout(connect, 1000)
@@ -112,7 +115,7 @@ export function savePreferences(preferences: Preferences): void {
 /** Sends the preferences that wait, now. */
 export function flushPreferences(): void {
   clearTimeout(saveTimer)
-  if (!unsaved) return
+  if (!unsaved || socket?.readyState !== WebSocket.OPEN) return
   const { layout, map_options, theme } = unsaved
   unsaved = null
   send({ type: 'set_preferences', layout: layout ?? undefined, map_options, theme: theme ?? undefined })
@@ -125,6 +128,7 @@ function receive(message: ServerMessage): void {
       return
     case 'snapshot':
       game.chat = []
+      openText = -1
       game.atTable = false
       game.campaign = message.campaign
       game.library = null

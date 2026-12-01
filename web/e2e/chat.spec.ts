@@ -93,4 +93,27 @@ test.describe('chat', () => {
     await page.locator('details.notes summary').click()
     await expect(page.getByText('Read the map')).toBeVisible()
   })
+
+  test('narration that streams after a new snapshot opens a new line', async ({ page, launch }) => {
+    const harness = await launch()
+    let snapshot = ''
+    let toPage: (raw: string) => void = () => {}
+    await page.routeWebSocket(/\/ws$/, (ws: any) => {
+      const server = ws.connectToServer()
+      toPage = (raw) => ws.send(raw)
+      ws.onMessage((raw: string) => server.send(raw))
+      server.onMessage((raw: string) => {
+        if (JSON.parse(raw).type === 'snapshot') snapshot = raw
+        ws.send(raw)
+      })
+    })
+    await page.goto(harness.url)
+    await enterTable(page)
+    await page.getByText('Gatehouse').first().waitFor()
+    toPage(JSON.stringify({ type: 'referee', event: { type: 'text', text: 'Before the drop.' } }))
+    await expect(page.getByText('Before the drop.')).toBeVisible()
+    toPage(snapshot)
+    toPage(JSON.stringify({ type: 'referee', event: { type: 'text', text: 'After the drop.' } }))
+    await expect(page.getByText('After the drop.')).toBeVisible()
+  })
 })
