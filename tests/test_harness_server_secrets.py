@@ -10,6 +10,7 @@ from harness_fixtures import make_campaign, open_engine, turn_ends  # noqa: E402
 
 from solo_roll.harness.campaign import CampaignPaths  # noqa: E402
 from solo_roll.harness.referee import Call, Say, ScriptedReferee  # noqa: E402
+from solo_roll.harness.registry import REFEREE  # noqa: E402
 from solo_roll.harness.server import create_app  # noqa: E402
 
 CRYPT_MAP = {
@@ -27,8 +28,10 @@ CRYPT_MAP = {
 SECRETS = ("undercroft", "Drowned", "Weeping", "Bone Vault")
 
 
-def play(campaign, *turns, text="Go on."):
+def play(campaign, *turns, text="Go on.", before=None):
     engine = open_engine(campaign)
+    if before is not None:
+        before(engine)
     referee = ScriptedReferee(engine, CampaignPaths(campaign), turns=list(turns))
     with TestClient(create_app(engine, referee=referee)).websocket_connect("/ws") as ws:
         ws.receive_json()
@@ -51,3 +54,18 @@ def test_the_referee_stream_names_no_part_of_a_hidden_map_made_in_a_turn(tmp_pat
     assert leaked(stream) == []
     [start] = [m["event"] for m in stream if m["type"] == "referee" and m["event"]["type"] == "tool_start"]
     assert "input" not in start
+
+
+def test_the_context_drawer_gets_the_player_view_of_the_state_and_the_digest_and_no_tool_output(tmp_path):
+    def make_hidden_map(engine):
+        engine.act({"type": "make_map", **CRYPT_MAP}, actor=REFEREE)
+        engine.act({"type": "move", "to": "hall"})
+
+    messages = play(make_campaign(tmp_path), [Call("mcp__engine__state", {}), Say("Silence.")], before=make_hidden_map)
+
+    [context] = [m for m in messages if m["type"] == "context"]
+    assert leaked(context) == []
+    parts = {p["label"]: p for p in context["parts"]}
+    assert "Long Hall" in parts["Digest"]["text"]
+    assert "Gatehouse" in parts["State snapshot"]["text"]
+    assert parts["Checking the state"]["chars"] > len(parts["Checking the state"]["text"])

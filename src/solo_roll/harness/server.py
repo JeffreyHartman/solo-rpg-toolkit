@@ -39,7 +39,8 @@ Messages from the server, each a JSON object with a `type`:
                                       sent to every connection after each Referee turn
                                       and each compact: the context reading, the budget,
                                       whether the reading passed it (a warning only), and
-                                      what the Referee got that turn (`Referee.turn_context`)
+                                      the player copy of what the Referee got that turn
+                                      (`referee.base.player_parts`)
   session   {session, note, campaign, records}
                                       sent to every connection when the next session
                                       starts; `records` is as in the snapshot;
@@ -124,13 +125,14 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from .digest import Digest
 from .engine import Engine
 from .history import player_history
 from .errors import HarnessError
 from .preferences import TablePreferences
 from .library import Library
 from .mapstate import has_map
-from .referee.base import Referee, end_session_request, opening_request, recap_request
+from .referee.base import Referee, end_session_request, opening_request, player_parts, recap_request
 from .playerview import player_events, player_state
 from .referee.tools import END_SESSION_TOOL
 from .registry import PLAYER, has_wake
@@ -361,9 +363,12 @@ class _Hub:
         """
         assert self.engine is not None
         async with self._turn_lock:
-            digest = self.engine.take_digest()
-            request = opening_request(self.engine.make_procedures(), self.engine.state()["maps"])
-            await self._stream_turn(request, log=True, digest=digest)
+            digest = self.engine.unseen_digest()
+            self.engine.move_cursor()
+            state = self.engine.state()
+            request = opening_request(self.engine.make_procedures(), state["maps"])
+            shown = opening_request(self.engine.make_procedures(), player_state(state).get("maps", {}))
+            await self._stream_turn(request, log=True, digest=digest, shown_input=shown)
             if has_map(self.engine.state()):
                 self.engine.move_cursor()
                 return
@@ -409,10 +414,14 @@ class _Hub:
             await self._broadcast_events(events)
             return
         # The turn input lists this command's events, so the digest leaves them out.
-        digest = self.engine.take_digest(skip_latest=True)
+        digest = self.engine.unseen_digest(skip_latest=True)
+        self.engine.move_cursor()
         self._queue_turn()
         await self._broadcast_events(events)
-        await self._start_turn(self._run_turn(_narration_request(lead, events), digest, take_digest=False), queued=True)
+        shown = _narration_request(lead, player_events(events))
+        await self._start_turn(
+            self._run_turn(_narration_request(lead, events), digest, take_digest=False, shown_input=shown), queued=True
+        )
 
     async def _open_page(self, ws: WebSocket, message: dict[str, Any]) -> None:
         """Send the asker the page of the markdown panel that `message` names, from one of `PAGE_SOURCES`."""
@@ -491,7 +500,9 @@ class _Hub:
         self._turns.add(task)
         task.add_done_callback(self._turns.discard)
 
-    async def _run_turn(self, player_input: str, digest: str | None = None, take_digest: bool = True) -> None:
+    async def _run_turn(
+        self, player_input: str, digest: Digest | None = None, take_digest: bool = True, shown_input: str | None = None
+    ) -> None:
         """Run one Referee turn with the digest, then mark the events of its own tool calls as seen.
 
         With `take_digest`, the digest is taken when the turn starts, after any turn queued before it.
@@ -499,16 +510,20 @@ class _Hub:
         assert self.engine is not None
         async with self._turn_lock:
             if take_digest:
-                digest = self.engine.take_digest()
-            await self._stream_turn(player_input, log=True, digest=digest)
+                digest = self.engine.unseen_digest()
+                self.engine.move_cursor()
+            await self._stream_turn(player_input, log=True, digest=digest, shown_input=shown_input)
             self.engine.move_cursor()
             if self._end_requested:
                 await self._end_session_locked(self._broadcast)
 
-    async def _stream_turn(self, player_input: str, log: bool = False, digest: str | None = None) -> bool:
+    async def _stream_turn(
+        self, player_input: str, log: bool = False, digest: Digest | None = None, shown_input: str | None = None
+    ) -> bool:
         """Run one Referee turn and send the context reading after it. Call with the turn lock held.
 
         The End session write-up gets no `digest`, so unseen events wait for the next session's first turn.
+        The context drawer shows `shown_input`, the player copy of `player_input`, when the input names a secret.
 
         With `log`, the narration goes into the raw log: the text after the turn's last tool call,
         since text before a tool call is a status line. Returns False if the turn ended with an error.
@@ -518,7 +533,7 @@ class _Hub:
         self._end_requested = False
         narration: list[str] = []
         try:
-            async for event in self.referee.turn(player_input, digest):
+            async for event in self.referee.turn(player_input, digest.referee if digest else None):
                 await self._broadcast({"type": "referee", "event": _player_referee_event(event)})
                 if event["type"] == "text":
                     narration.append(event["text"])
@@ -532,7 +547,10 @@ class _Hub:
                     ok = False
             if log:
                 self.engine.log_chat("Referee", "".join(narration))
-            await self._send_context(self.referee.turn_context())
+            shown = player_parts(
+                self.referee.turn_context(), player_input if shown_input is None else shown_input, digest.player if digest else None
+            )
+            await self._send_context(shown)
         # Any adapter failure (a lost CLI, an auth error) must end the turn for the UI.
         except Exception as exc:  # noqa: BLE001
             await self._broadcast({"type": "referee", "event": {"type": "done", "error": str(exc)}})

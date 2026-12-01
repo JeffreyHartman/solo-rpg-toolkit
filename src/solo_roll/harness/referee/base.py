@@ -5,16 +5,22 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from ..campaign import CampaignPaths
+from ..playerview import player_state
 from ..vault import session_note
 from .events import RefereeEvent
 
 __all__ = [
-    "ContextPart", "Referee", "TurnInput", "context_part", "end_session_request", "opening_request", "prompt_parts",
+    "HIDDEN_PART", "ContextPart", "Referee", "TurnInput", "context_part", "end_session_request", "opening_request", "player_parts", "prompt_parts",
     "recap_request", "session_opening", "turn_prompt",
 ]
 
 ContextPart = dict[str, Any]
-"""One thing the Referee got in a turn, for the context drawer: `{label, chars, text}`."""
+"""One thing the Referee got in a turn, for the context drawer: `{label, chars, text, kind}`.
+
+`kind` is `system`, `opening`, `state`, `digest` or `input` for a part of the prompt, and `tool` for a tool result.
+"""
+
+HIDDEN_PART = "(The player does not see this part.)"
 
 
 @dataclass(frozen=True)
@@ -59,8 +65,31 @@ class Referee(Protocol):
         """What the Referee got in the latest turn, in order: the prompt parts, then each tool result."""
 
 
-def context_part(label: str, text: str) -> ContextPart:
-    return {"label": label, "chars": len(text), "text": text}
+def context_part(label: str, text: str, kind: str = "tool") -> ContextPart:
+    return {"label": label, "chars": len(text), "text": text, "kind": kind}
+
+
+def player_parts(parts: Sequence[ContextPart], player_input: str, digest: str | None) -> list[dict[str, Any]]:
+    """The browser copy of `parts`: `{label, chars, text}`, where `chars` is what the Referee got.
+
+    The state is the player view, the digest and the input are the player copies the caller gives,
+    and a tool result shows no text, since its output can hold any secret.
+    """
+    shown = []
+    for part in parts:
+        kind = part["kind"]
+        if kind in ("system", "opening"):
+            text = part["text"]
+        elif kind == "state":
+            text = json.dumps(player_state(json.loads(part["text"])), indent=2)
+        elif kind == "digest":
+            text = digest or HIDDEN_PART
+        elif kind == "input":
+            text = player_input
+        else:
+            text = HIDDEN_PART
+        shown.append({"label": part["label"], "chars": part["chars"], "text": text})
+    return shown
 
 
 def prompt_parts(
@@ -71,13 +100,13 @@ def prompt_parts(
     digest: str | None = None,
 ) -> list[ContextPart]:
     """The parts of `turn_prompt`, plus the system prompt when the adapter has one."""
-    parts = [context_part("System prompt", system)] if system is not None else []
+    parts = [context_part("System prompt", system, "system")] if system is not None else []
     if opening:
-        parts.append(context_part("Session opening", opening))
-    parts.append(context_part("State snapshot", json.dumps(snapshot, indent=2)))
+        parts.append(context_part("Session opening", opening, "opening"))
+    parts.append(context_part("State snapshot", json.dumps(snapshot, indent=2), "state"))
     if digest:
-        parts.append(context_part("Digest", digest))
-    parts.append(context_part("Player input", player_input))
+        parts.append(context_part("Digest", digest, "digest"))
+    parts.append(context_part("Player input", player_input, "input"))
     return parts
 
 

@@ -400,7 +400,7 @@ def test_the_turn_context_lists_what_the_referee_got_with_sizes(engine, paths):
         "System prompt", "Session opening", "State snapshot", "Player input", "Moving to an area"
     ]
     assert first[0]["text"] == clients[0].options.system_prompt
-    assert first[3] == {"label": "Player input", "chars": len("I walk east."), "text": "I walk east."}
+    assert first[3] == {"label": "Player input", "chars": len("I walk east."), "text": "I walk east.", "kind": "input"}
     assert first[4]["text"] == "moved to hall"
     assert all(p["chars"] == len(p["text"]) for p in first)
     assert [p["label"] for p in second] == ["System prompt", "State snapshot", "Player input"]
