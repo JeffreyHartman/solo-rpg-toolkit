@@ -12,9 +12,11 @@ test('the player lights a source, changes its bearer and corrects its time, and 
   await enterTable(page)
   const line = page.getByRole('button', { name: /^light:/ })
   await expect(line).toHaveText('light: torch 6/6 (Brannoc)')
+  await expect(page.locator('.status')).toContainText('turn 0')
 
   await line.click()
   const editor = page.getByRole('dialog', { name: 'Light' })
+  await expect(editor.getByLabel('New light source')).toHaveValue('torch')
   await editor.getByLabel('New light source').fill('lantern')
   await editor.getByLabel('New light bearer').selectOption('Aldo')
   await editor.getByRole('button', { name: 'Light', exact: true }).click()

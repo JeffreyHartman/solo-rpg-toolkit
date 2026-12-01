@@ -149,16 +149,19 @@ def opening_request(make_procedures: Sequence[dict[str, Any]], maps: dict[str, d
     """
     if make_procedures:
         named = ", ".join(f"`{row['plugin']}/{row['procedure']}`" for row in make_procedures)
-        down = [f"`{row['plugin']}/{row['procedure']}`" for row in make_procedures if any(p["name"] == "down" for p in row["params"])]
-        level = f"Make dungeon level 1 with `make_map`, source `generator`, with the make procedure {named}"
-        if len(make_procedures) > 1:
-            level = f"Make dungeon level 1 with `make_map`, source `generator`, with one of the make procedures {named}"
-        if down:
-            level += f". Set its parameter `down` to true for {', '.join(down)}, so the level has a way down"
-        level += ". Use the map id `level-1`."
+        which = "one of the make procedures" if len(make_procedures) > 1 else "the make procedure"
+        first = f"Make the first dungeon map with `make_map`, source `generator`, with {which} {named}"
+        params = "; ".join(
+            f"`{row['plugin']}/{row['procedure']}` takes "
+            + ", ".join(f"`{p['name']}` ({p['label']})" for p in row["params"])
+            for row in make_procedures if row["params"]
+        )
+        if params:
+            first += f". {params}. When a parameter gives the map a way further down, turn it on"
+        first += ". Use the map id `level-1`."
     else:
-        level = (
-            "This campaign has no generator, so make dungeon level 1 by hand with `make_map`, source `referee`, "
+        first = (
+            "This campaign has no generator, so make the first dungeon map by hand with `make_map`, source `referee`, "
             "with the map id `level-1`."
         )
     existing = ""
@@ -171,14 +174,14 @@ def opening_request(make_procedures: Sequence[dict[str, Any]], maps: dict[str, d
         "The player starts the campaign. This is the opening turn, and it is play. Do these steps in order:\n"
         "1. Read the premise in `_Campaign.md`. If it has none, write one line there under `## Premise`, "
         "in place of the line that says none yet.\n"
-        f"2. {level}\n"
+        f"2. {first}\n"
         "3. Make a small approach map by hand with `make_map`, source `referee`, with the map id `approach`: "
         "for example a road, a ruined courtyard, and the dungeon mouth. The area at the dungeon mouth holds a link "
-        "to the entrance area of level 1, with a label the player can read. Give that area the fog `known`, "
+        "to the entrance area of the dungeon map, with a label the player can read. Give that area the fog `known`, "
         "so the player sees it and the label of its link.\n"
-        "4. Add the return link, from the entrance area of level 1 to the dungeon mouth, with `set_map`.\n"
+        "4. Add the return link, from the entrance area of the dungeon map to the dungeon mouth, with `set_map`.\n"
         "5. Put the party on the approach map with `place_party`, then narrate the arrival.\n"
-        "Level 1 stays hidden until the party takes the link."
+        "The dungeon map stays hidden until the party takes the link."
         f"{existing}"
     )
 

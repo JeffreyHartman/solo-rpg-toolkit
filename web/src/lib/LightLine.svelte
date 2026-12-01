@@ -1,13 +1,14 @@
 <!-- The light status line, always in view, and the light editor that a click on it opens. Each change sends one `light` command.
-     The editor is placed against the nearest positioned parent, the status bar. -->
+     The editor is placed against the nearest positioned parent, the status bar. `known` is the ruleset's light sources. -->
 <script lang="ts">
   import type { LightSource, Member } from './protocol'
   import { act, game } from './socket.svelte'
 
-  let { sources, members }: { sources: LightSource[]; members: Member[] } = $props()
+  let { sources, members, known }: { sources: LightSource[]; members: Member[]; known: string[] } = $props()
 
   let open = $state(false)
-  let newSource = $state('torch')
+  let typed = $state<string | null>(null)
+  let newSource = $derived(typed ?? known[0] ?? '')
   let newBearer = $state('')
   let disabled = $derived(game.refereeBusy)
   let line = $derived(sources.map(label).join(', ') || 'darkness')
@@ -58,7 +59,9 @@
         <p class="dim">No light source burns.</p>
       {/each}
       <form class="row" onsubmit={light}>
-        <input aria-label="New light source" bind:value={newSource} {disabled} />
+        <input aria-label="New light source" list="light-sources" value={newSource} {disabled}
+          oninput={(e) => (typed = e.currentTarget.value)} />
+        <datalist id="light-sources">{#each known as name (name)}<option value={name}></option>{/each}</datalist>
         <select aria-label="New light bearer" value={bearer} {disabled} onchange={(e) => (newBearer = e.currentTarget.value)}>
           {#each members as m (m.name)}<option>{m.name}</option>{/each}
         </select>

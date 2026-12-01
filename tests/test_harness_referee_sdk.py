@@ -182,6 +182,7 @@ def test_the_map_tools_require_a_reason_and_the_system_prompt_holds_the_map_rule
     assert tools["place_party"].input_schema["required"] == ["map", "area", "reason"]
     assert "Areas that touch are open to each other" in options.system_prompt
     assert "Areas do not overlap" in options.system_prompt
+    assert "A wall between two areas needs a gap, with a door connection across it" in options.system_prompt
 
 
 def test_the_system_prompt_holds_the_vault_conventions_note_as_the_owner_left_it(engine, paths):

@@ -1,7 +1,7 @@
 """The harness server: one WebSocket for the open campaign, plus the built web app.
 
 Messages from the server, each a JSON object with a `type`:
-  snapshot  {state, actions, routes, settings, fields, creation, procedures, context, campaign, referee_turn,
+  snapshot  {state, actions, routes, status, settings, fields, creation, procedures, context, campaign, referee_turn,
              preferences, rules}
                                       sent on connect when a campaign is open, and to every
                                       connection when a campaign is opened; `fields` is the
@@ -20,11 +20,13 @@ Messages from the server, each a JSON object with a `type`:
                                       (`history.player_history`)
   library   {campaigns, plugins}      sent on connect when no campaign is open, and in reply to
                                       list_campaigns; `plugins` maps each kind to installed names
-  events    {events, state, actions, routes}
+  events    {events, state, actions, routes, status}
                                       sent to every connection after a command,
                                       including one a Referee tool ran; `routes` is what a
                                       drop of the party token on each area would run
-                                      (`Engine.routes`), for the map to show during a drag
+                                      (`Engine.routes`), for the map to show during a drag;
+                                      `status` is the ruleset's part of the status line
+                                      (`Engine.status_line`)
   player    {text}                    sent to every connection: the player's free text
   turn      {running, records?}       sent to every connection when the first Referee turn is
                                       queued (true) and when the last queued one ends (false);
@@ -190,6 +192,7 @@ class _Hub:
             "state": player_state(self.engine.state()),
             "actions": self.engine.available_actions(),
             "routes": self.engine.routes(),
+            "status": self.engine.status_line(),
         }
 
     def snapshot_message(self) -> dict[str, Any]:

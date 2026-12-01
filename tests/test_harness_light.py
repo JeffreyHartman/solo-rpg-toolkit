@@ -1,8 +1,12 @@
 """Tests for the engine light list through `Engine.act`: the burn on each turn event, the `light` command, and renames."""
 import pytest
-from harness_fixtures import make_campaign, open_engine
+from harness_fixtures import HAND_MADE_MAP, make_campaign, open_engine
 
-from solo_roll.harness.errors import ActorError, IllegalActionError
+from solo_roll.harness.campaign import create_campaign
+from solo_roll.harness.engine import open_campaign
+from solo_roll.harness.errors import ActorError, IllegalActionError, PluginError
+from solo_roll.harness.registry import Registry
+from solo_roll.rng import ScriptedDice
 
 
 @pytest.fixture
@@ -118,6 +122,30 @@ def test_renaming_a_member_renames_the_bearer(engine):
     assert engine.state()["light"][0]["bearer"] == "Bran"
 
 
+def test_a_rename_waits_until_no_proposal_waits_for_the_player(engine):
+    engine.act({"type": "propose", "procedure": "saving_throw", "reason": "The gas spreads.",
+                "inputs": {"member": "Brannoc", "save": "death", "target": 12}}, actor="referee")
+
+    with pytest.raises(IllegalActionError, match="proposal or judgment call"):
+        engine.act({"type": "set_field", "who": "Brannoc", "field": "name", "value": "Bran"})
+    assert engine.state()["party"]["members"][0]["name"] == "Brannoc"
+
+
+def test_a_rename_waits_until_no_judgment_call_waits_for_the_player(engine):
+    engine.act({"type": "judgment", "category": "rules", "question": "Does the rope hold?", "suggestion": "yes",
+                "reason": "Old rope."}, actor="referee")
+
+    with pytest.raises(IllegalActionError, match="proposal or judgment call"):
+        engine.act({"type": "set_field", "who": "Brannoc", "field": "name", "value": "Bran"})
+
+
+def test_a_rename_emits_one_member_renamed_event_after_the_edit(engine):
+    events = engine.act({"type": "set_field", "who": "Brannoc", "field": "name", "value": "Bran"})
+
+    assert [(e["type"], e.get("old"), e.get("new")) for e in events] == [
+        ("field_edited", "Brannoc", "Bran"), ("member_renamed", "Brannoc", "Bran")]
+
+
 def test_the_light_continues_when_the_party_changes_maps(engine):
     engine.act({"type": "make_map", "source": "referee", "map": "cellar", "name": "Cellar", "reason": "Below.",
                 "grid": {"type": "square", "size": 10, "distance": 10, "units": "ft"}, "size": [40, 40], "ground": "rock",
@@ -137,3 +165,34 @@ def reopen(engine, state):
 
     write_json(engine.paths.state, state)
     return open_engine(engine.paths.root)
+
+
+def test_the_ose_status_line_gives_the_turn_clock_and_the_light_source_names(engine):
+    rest(engine, 2)
+
+    assert engine.status_line() == {"clock": "turn 2", "light_sources": ["torch", "lantern"]}
+
+
+def test_a_ruleset_with_no_clock_and_no_light_sources_gives_none_and_an_empty_list(tmp_path):
+    class Bare:
+        name = "bare"
+        kind = "ruleset"
+
+        def register(self, registry):
+            registry.add_member_fields(self, {"name": {"type": "string", "label": "Name", "edit": "free"}})
+
+    campaign = create_campaign(tmp_path / "b", ["bare"], HAND_MADE_MAP, "gate", party=[{"name": "Wren"}])
+    engine = open_campaign(campaign, ScriptedDice([]), {"bare": Bare})
+
+    assert engine.status_line() == {"clock": None, "light_sources": []}
+
+
+def test_only_the_ruleset_sets_the_clock_and_the_light_sources():
+    class Generator:
+        name = "gen"
+        kind = "generator"
+
+    with pytest.raises(PluginError, match="only the ruleset"):
+        Registry().set_clock(Generator(), lambda state: "turn 1")
+    with pytest.raises(PluginError, match="only the ruleset"):
+        Registry().set_light_sources(Generator(), ["torch"])

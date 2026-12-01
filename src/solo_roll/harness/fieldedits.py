@@ -12,11 +12,15 @@ A `list` field takes one of three shapes:
 
 The edit kind of the spec decides what the edit returns:
   free        one `field_edited` event, which the chat does not show
-  correction  one mechanics card from the source "Player edit", with the old and the new value
+  correction  one "Player edit" mechanics card, with the old and the new value
   derived     nothing: the engine refuses the edit with `DerivedFieldError`
 Both events carry `who`, `field`, `part`, `old` and `new`, so each edit is one event. A list edit
 also carries `op` (`add`, `remove` or `set`), `row`, and `cell`; an added row has `old` None and a
 removed row has `new` None.
+
+A change of a member's name adds a `member_renamed` event, `{"type", "old", "new", "text"}`, after the edit
+event, with the same text. The engine renames the light bearers on it, and a plugin that keeps member names
+answers it with a trigger.
 """
 from collections.abc import Sequence
 from typing import Any
@@ -26,9 +30,10 @@ from .fields import FieldSpec, row_text
 from .gear import PARTY
 from .registry import Event
 
-__all__ = ["FIELD_EDITED", "PLAYER_EDIT", "SET_FIELD_OUTCOMES", "renames", "set_field"]
+__all__ = ["FIELD_EDITED", "MEMBER_RENAMED", "PLAYER_EDIT", "SET_FIELD_OUTCOMES", "renames", "set_field"]
 
 FIELD_EDITED = "field_edited"
+MEMBER_RENAMED = "member_renamed"
 PLAYER_EDIT = "Player edit"
 SET_FIELD_OUTCOMES = [{"id": "edit", "label": PLAYER_EDIT, "tone": "mixed"}]
 """The one outcome of a correction card, which the engine registers under the card procedure `set_field`."""
@@ -68,7 +73,10 @@ def set_field(
             new = _new_name(state, who, new)
         subject[spec.key] = new
     data = {"who": who, "field": spec.key, "part": part, "old": old, "new": new}
-    return _edit_events(spec, data, f"{label} {_shown(old)} → {_shown(new)}", f"{label} is now {_shown(new)}")
+    events = _edit_events(spec, data, f"{label} {_shown(old)} → {_shown(new)}", f"{label} is now {_shown(new)}")
+    if spec.key == "name" and who != PARTY and old != new:
+        events.append({"type": MEMBER_RENAMED, "old": old, "new": new, "text": events[0]["text"]})
+    return events
 
 
 def _edit_events(spec: FieldSpec, data: dict[str, Any], change: str, free_text: str) -> list[Event]:
@@ -80,12 +88,8 @@ def _edit_events(spec: FieldSpec, data: dict[str, Any], change: str, free_text: 
 
 
 def renames(events: Sequence[Event]) -> list[tuple[str, str]]:
-    """The `(old, new)` member names that the `set_field` events in `events` changed, in order."""
-    return [
-        (e["old"], e["new"]) for e in events
-        if e.get("field") == "name" and e.get("part") is None
-        and (e["type"] == FIELD_EDITED or e.get("procedure") == "set_field") and e["old"] != e["new"]
-    ]
+    """The `(old, new)` member names of the `member_renamed` events in `events`, in order."""
+    return [(e["old"], e["new"]) for e in events if e["type"] == MEMBER_RENAMED]
 
 
 def _list_edit(who: str, subject: dict[str, Any], spec: FieldSpec, command: dict[str, Any]) -> list[Event]:

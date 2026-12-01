@@ -79,8 +79,8 @@
           <span class="mapname">{activeMap(game.state)?.name ?? 'No map yet'}</span>
           <span>{here?.name}</span>
           <span class="dim">session {game.state.session}</span>
-          {#if game.state.dungeon}<span class="dim">turn {game.state.dungeon.turn}</span>{/if}
-          <LightLine sources={game.state.light ?? []} members={game.state.party.members} />
+          {#if game.status.clock}<span class="dim">{game.status.clock}</span>{/if}
+          <LightLine sources={game.state.light ?? []} members={game.state.party.members} known={game.status.light_sources} />
           {#if !game.connected}<span class="offline">Disconnected, retrying…</span>{/if}
         </div>
         <div class="bar"><MapOptions snapshot={game.state} /></div>
