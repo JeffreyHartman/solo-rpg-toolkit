@@ -27,20 +27,14 @@ def monster_label(monster: dict[str, Any]) -> str:
 def hit_points(creature: dict[str, Any], missing: int = 0) -> int:
     """The current hit points of a party member or a monster, or `missing` when it has none.
 
-    `hp` is a track, `{value, max}`, or a plain number with an optional `max_hp`.
+    `hp` is a track, `{value, max}`.
     """
     hp = creature.get("hp")
-    if hp is None:
-        return missing
-    return hp["value"] if isinstance(hp, dict) else hp
+    return missing if hp is None else hp["value"]
 
 
 def set_hit_points(creature: dict[str, Any], value: int) -> int:
     """Set the hit points of `creature` between 0 and its maximum and return them."""
     hp = creature["hp"]
-    if isinstance(hp, dict):
-        hp["value"] = max(0, min(value, hp["max"]))
-        return hp["value"]
-    top = creature.get("max_hp")
-    creature["hp"] = max(0, min(value, top) if top is not None else value)
-    return creature["hp"]
+    hp["value"] = max(0, min(value, hp["max"]))
+    return hp["value"]
