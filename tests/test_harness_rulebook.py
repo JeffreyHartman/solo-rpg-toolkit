@@ -7,7 +7,7 @@ from harness_fixtures import BUILTIN_PLUGINS, HAND_MADE_MAP
 
 from solo_roll.harness.campaign import create_campaign
 from solo_roll.harness.engine import open_campaign
-from solo_roll.harness.errors import HarnessError
+from solo_roll.harness.errors import PageNotFoundError
 from solo_roll.rng import ScriptedDice
 
 FAKE_BOOK = """# Fake Rules
@@ -144,5 +144,5 @@ def test_a_toolkit_procedure_shows_its_about_text_and_the_book_rules_that_it_use
 
 
 def test_an_unknown_rule_key_is_refused(tmp_path):
-    with pytest.raises(HarnessError, match="no rule 'fake.nothing'"):
+    with pytest.raises(PageNotFoundError, match="no rule 'fake.nothing'"):
         engine_with(tmp_path, None).rule_page("fake.nothing")

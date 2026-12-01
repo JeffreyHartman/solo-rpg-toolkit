@@ -84,7 +84,7 @@ def test_the_scripted_turn_context_lists_the_prompt_parts_and_tool_results(engin
     run_turn(referee, "I walk east.")
 
     parts = referee.turn_context()
-    assert [p["label"] for p in parts] == ["Session opening", "State snapshot", "Player input", "Moving to Long Hall"]
+    assert [p["label"] for p in parts] == ["Session opening", "State snapshot", "Player input", "Moving to an area"]
     assert '"area": "hall"' in parts[3]["text"]
 
 

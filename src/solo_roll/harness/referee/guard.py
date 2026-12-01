@@ -20,6 +20,10 @@ _MAX_ALTERNATIVES = 256
 _OUTSIDE = "The Referee can reach only the campaign vault and the referee folder."
 _ENGINE_FILE = "The engine writes this file. Change mechanical state through the engine tools."
 _CONVERSATIONS = "The harness keeps the saved Referee conversations there. They are not records."
+_SEARCH_CONVERSATIONS = (
+    "This search would reach the saved Referee conversations. Limit it to notes: "
+    "a Glob pattern or a Grep glob that ends in .md, such as **/*.md."
+)
 _ENGINE_BLOCK = (
     "The engine writes the mechanical block between the engine markers. Leave it as it is, "
     "and change mechanical state through the engine tools."
@@ -54,6 +58,7 @@ class PathGuard:
             return None
         searched = [tool_input.get("path")]
         pattern = tool_input.get("pattern" if tool == "Glob" else "glob")
+        alternatives: list[str] = []
         if isinstance(pattern, str):
             alternatives = _expand_braces(pattern)
             if alternatives is None:
@@ -62,6 +67,7 @@ class PathGuard:
                 if ".." in PurePath(alternative).parts:
                     return _OUTSIDE
                 searched.append(_static_prefix(alternative))
+        notes_only = bool(alternatives) and all(a.endswith(".md") for a in alternatives)
         for raw in searched:
             if raw is None:
                 continue
@@ -70,6 +76,8 @@ class PathGuard:
                 return _OUTSIDE
             if resolved.is_relative_to(self._conversations):
                 return _CONVERSATIONS
+            if self._conversations.is_relative_to(resolved) and not notes_only:
+                return _SEARCH_CONVERSATIONS
         return None
 
     def _resolve(self, raw: str) -> Path | None:

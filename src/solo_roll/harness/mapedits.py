@@ -64,6 +64,8 @@ def _fog(state: dict[str, Any], map_id: str, a_map: dict[str, Any], command: dic
     if area_id is None:
         if value not in MAP_FOGS:
             raise IllegalActionError(f"the fog of a map must be one of {', '.join(MAP_FOGS)}, got {value!r}")
+        if value == "hidden" and map_id == mapstate.active_map_id(state):
+            raise IllegalActionError(f"map '{map_id}' cannot become hidden while the party is on it")
         a_map["fog"] = value
         return {"fog": value, "text": f"{a_map['name']} is now {value}.", **_unless(value == "known")}
     an_area = _area(a_map, map_id, area_id)

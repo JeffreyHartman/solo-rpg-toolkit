@@ -160,6 +160,31 @@ def test_a_token_that_leaves_the_area_of_the_party_shows_a_card(tmp_path):
     assert [e["change"] for e in player_events(events)] == ["moved"]
 
 
+def test_the_card_of_a_token_that_leaves_the_area_of_the_party_names_and_places_nothing_beyond_it(tmp_path):
+    engine = engine_at_gate(tmp_path)
+    goblins = place(engine, area="gate")
+
+    events = engine.act({"type": "token", "change": "move", "id": goblins, "area": "hall", "reason": "r"}, actor="referee")
+
+    [card] = player_events(events)
+    assert card["text"] == "3 goblins leave Gatehouse. Reason: r"
+    assert card["token"]["area"] == "gate"
+    assert "to" not in card
+    raw = engine.paths.raw_log(engine.state()["session"]).read_text()
+    assert "3 goblins moves from Gatehouse to Long Hall. Reason: r" in raw
+
+
+def test_the_card_of_a_token_that_enters_the_area_of_the_party_does_not_say_where_it_was(tmp_path):
+    engine = engine_at_gate(tmp_path)
+    goblins = place(engine, area="crypt")
+
+    events = engine.act({"type": "token", "change": "move", "id": goblins, "area": "gate", "reason": "r"}, actor="referee")
+
+    [card] = player_events(events)
+    assert card["text"] == "3 goblins arrive in Gatehouse. Reason: r"
+    assert "from" not in card
+
+
 def test_a_token_placed_on_another_map_shows_no_card(tmp_path):
     engine = engine_at_gate(tmp_path)
     engine.act({"type": "make_map", "source": "referee", "map": "below", "name": "Below", "reason": "r",

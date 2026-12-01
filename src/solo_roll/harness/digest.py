@@ -2,11 +2,12 @@
 
 It reads the `events` entries of the chat history, so the events have no second log.
 """
-from typing import Any
+from typing import Any, NamedTuple
 
+from .playerview import player_events
 from .registry import Event
 
-__all__ = ["DIGEST_HEAD", "digest"]
+__all__ = ["DIGEST_HEAD", "Digest", "digest", "digests"]
 
 DIGEST_HEAD = "What changed after your last turn, without you:"
 
@@ -20,6 +21,19 @@ def digest(entries: list[dict[str, Any]]) -> str | None:
     if not lines:
         return None
     return "\n".join([DIGEST_HEAD, *(f"- {line}" for line in lines)])
+
+
+class Digest(NamedTuple):
+    referee: str | None
+    """What the Referee reads."""
+    player: str | None
+    """The copy that the context drawer shows, without hidden events."""
+
+
+def digests(entries: list[dict[str, Any]]) -> Digest:
+    """The digest of `entries` for the Referee and its copy for the player."""
+    shown = [{**e, "events": player_events(e["events"])} if e["type"] == "events" else e for e in entries]
+    return Digest(digest(entries), digest(shown))
 
 
 def group_line(events: list[Event]) -> str:

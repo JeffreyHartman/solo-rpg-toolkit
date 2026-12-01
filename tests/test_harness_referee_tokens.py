@@ -55,3 +55,15 @@ def test_the_engine_refuses_each_token_call_with_no_reason(tmp_path):
     assert [r["ok"] for r in results] == [False, False, False]
     assert all("reason" in r["error"] for r in results)
     assert [t["area"] for t in monsters(engine)] == ["hall"]
+
+
+def test_a_token_that_leaves_the_area_of_the_party_is_shown_with_its_new_area(tmp_path):
+    campaign = make_campaign(tmp_path)
+    engine = open_engine(campaign)
+    [placed] = run_turn(engine, campaign, Call(TOKEN, {**PLACE, "area": "gate"}))
+
+    [moved] = run_turn(engine, campaign, Call(TOKEN, {"change": "move", "id": placed["output"]["token"]["id"],
+                                                      "area": "hall", "reason": "r"}))
+
+    assert moved["output"]["shown"] is True
+    assert moved["output"]["token"]["area"] == "hall"

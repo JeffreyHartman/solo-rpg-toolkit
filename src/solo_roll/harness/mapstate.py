@@ -358,10 +358,10 @@ def _player_link(link: dict[str, Any], every: dict[str, dict[str, Any]]) -> dict
 def player_maps(state: dict[str, Any]) -> None:
     """Remove from `state` what the player may not see of the maps (ADR 0006).
 
-    It drops hidden maps, hidden areas, plugin-only data, each monster and NPC token outside the
-    visible area, and each connection whose secret door is not found. It keeps any other connection
-    when one of its areas is explored, even when its other area is hidden, and shows its door as
-    `doors.player_door`. Each kept connection between two areas with shapes gets a `gap` (see
+    It drops hidden maps, hidden areas, the description of each area that is not explored, plugin-only
+    data, each monster and NPC token outside the visible area, and each connection whose secret door is
+    not found. It keeps any other connection when one of its areas is explored, even when its other area
+    is hidden, and shows its door as `doors.player_door`. Each kept connection between two areas with shapes gets a `gap` (see
     `mapgeometry.gap`); its end at a hidden area stops one grid space from the shown end, so the browser
     learns nothing of the hidden shape. It keeps a link in an area that is not hidden, unless its secret
     door is not found, with its target only when the target map is not hidden, and the target area only
@@ -380,7 +380,7 @@ def player_maps(state: dict[str, Any]) -> None:
             _with_gap(c, a_map) for c in a_map["connections"]
             if (c["a"] in explored or c["b"] in explored) and not secret_unfound(c.get("door"))
         ]
-        a_map["areas"] = {k: a for k, a in a_map["areas"].items() if a["fog"] != "hidden"}
+        a_map["areas"] = {k: _player_area(a) for k, a in a_map["areas"].items() if a["fog"] != "hidden"}
         a_map["links"] = [
             _player_link(link, every) for link in a_map.get("links", [])
             if link["area"] in a_map["areas"] and not secret_unfound(link.get("door"))
@@ -388,6 +388,12 @@ def player_maps(state: dict[str, Any]) -> None:
         shown[map_id] = a_map
     if "maps" in state:
         state["maps"] = shown
+
+
+def _player_area(an_area: dict[str, Any]) -> dict[str, Any]:
+    if an_area["fog"] == "explored":
+        return an_area
+    return {k: v for k, v in an_area.items() if k != "description"}
 
 
 def _with_gap(connection: dict[str, Any], a_map: dict[str, Any]) -> dict[str, Any]:

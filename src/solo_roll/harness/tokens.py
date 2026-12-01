@@ -5,7 +5,8 @@
     {"type": "token", "change": "remove", "id", "reason"}
 
 A monster token needs a `label`. `map` defaults to the active map. The event of a change that the
-party cannot see is hidden, so the player gets no card and the raw log keeps it.
+party cannot see is hidden, so the player gets no card and the raw log keeps it. A move into or out of
+the visible area gives a hidden event with both areas and a card that names only the visible one.
 """
 from typing import Any
 
@@ -39,7 +40,11 @@ def token(state: dict[str, Any], command: dict[str, Any]) -> list[Event]:
     before = found["area"]
     mapstate.move_token(state, found["id"], to)
     text = f"{_who(found)} moves from {_area_name(state, map_id, before)} to {_area_name(state, map_id, to)}. Reason: {reason}"
-    return [_event(state, map_id, [before, to], "moved", found, text, reason, {"from": before})]
+    moved = _event(state, map_id, [before, to], "moved", found, text, reason, {"from": before})
+    seen = mapstate.visible_area(state, map_id)
+    if (before == seen) == (to == seen):
+        return [moved]
+    return [{**moved, "hidden": True}, _edge_card(state, map_id, found, reason)]
 
 
 def place_group(state: dict[str, Any], area_id: str, ref: str, label: str, why: str) -> Event:
@@ -105,6 +110,23 @@ def _event(
     if mapstate.visible_area(state, map_id) not in area_ids:
         event["hidden"] = True
     return event
+
+
+def _edge_card(state: dict[str, Any], map_id: str, before: dict[str, Any], reason: str) -> Event:
+    """The card of a token move into or out of the visible area, which says only what the party sees there.
+
+    A token that leaves keeps its position before the move, and one that arrives names no area it came from.
+    """
+    seen = mapstate.visible_area(state, map_id)
+    plural = before["kind"] == "monster"
+    if before["area"] == seen:
+        shown, verb = before, "leave" if plural else "leaves"
+    else:
+        shown, verb = dict(mapstate.find_token(state, before["id"])[1]), "arrive in" if plural else "arrives in"
+    return {
+        "type": "token", "change": "moved", "map": map_id, "token": shown, "reason": reason,
+        "text": f"{_who(before)} {verb} {_area_name(state, map_id, seen)}. Reason: {reason}",
+    }
 
 
 def _who(the_token: dict[str, Any]) -> str:

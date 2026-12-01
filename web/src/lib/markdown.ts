@@ -1,11 +1,27 @@
-/** Renders markdown to HTML that is safe to put in the page: raw HTML and script URLs do not survive. */
+/**
+ * Renders markdown to HTML that is safe to put in the page: raw HTML, script URLs, inline styles and
+ * media sources that load from another host do not survive.
+ */
 import DOMPurify from 'dompurify'
 import { Marked, marked } from 'marked'
 import type { Citation } from './protocol'
 import { wikiLink } from './ruleLinks'
 
+const MEDIA_ATTRS = ['src', 'srcset', 'poster', 'background', 'xlink:href']
+const REMOTE = /^\s*([a-z][a-z0-9+.-]*:|\/\/)/i
+
+// A record is text the Referee wrote, so a remote image in it would tell another host when the player reads it.
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  for (const name of MEDIA_ATTRS) {
+    const value = node.getAttribute(name)
+    if (value !== null && REMOTE.test(value) && !value.trim().startsWith('data:image/')) node.removeAttribute(name)
+  }
+})
+
+const sanitize = (html: string) => DOMPurify.sanitize(html, { USE_PROFILES: { html: true }, FORBID_ATTR: ['style'] })
+
 export function renderMarkdown(text: string): string {
-  return DOMPurify.sanitize(marked.parse(text, { async: false, gfm: true }))
+  return sanitize(marked.parse(text, { async: false, gfm: true }))
 }
 
 const escape = (text: string) =>
@@ -33,5 +49,5 @@ export function renderRecord(text: string, rules: Record<string, Citation>, reco
       },
     }],
   })
-  return DOMPurify.sanitize(parser.parse(text, { async: false }))
+  return sanitize(parser.parse(text, { async: false }))
 }

@@ -27,7 +27,7 @@ from .errors import (
     SettingError,
     UnknownCommandError,
 )
-from .digest import digest
+from .digest import Digest, digests
 from .generators import make_procedure_rows
 from .history import read_history, record_history
 from .mapedits import set_map
@@ -698,18 +698,13 @@ class Engine:
             record_history(self._paths, state["session"], [{"type": "events", "events": [card]}])
         return card
 
-    def take_digest(self, skip_latest: bool = False) -> str | None:
-        """The digest of the chat history after the Referee cursor, then move the cursor to the end.
+    def unseen_digest(self, skip_latest: bool = False) -> Digest:
+        """The digest of the chat history after the Referee cursor, and its player copy. The cursor stays.
 
-        With `skip_latest`, the latest entry is left out of the digest but still passes the cursor,
-        for the command whose events the turn input already lists.
+        With `skip_latest`, the latest entry is left out, for the command whose events the turn input already lists.
         """
-        entries = read_history(self._paths)
-        unseen = entries[self._state[REFEREE_CURSOR]:]
-        if skip_latest:
-            unseen = unseen[:-1]
-        self._set_cursor(len(entries))
-        return digest(unseen)
+        unseen = read_history(self._paths)[self._state[REFEREE_CURSOR]:]
+        return digests(unseen[:-1] if skip_latest else unseen)
 
     def move_cursor(self) -> None:
         """Mark every event so far as seen by the Referee, for example its own tool calls after its turn."""

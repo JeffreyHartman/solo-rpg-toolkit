@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from harness_fixtures import make_campaign, open_engine, turn_ends  # noqa: E402
 
 from solo_roll.harness.campaign import CampaignPaths  # noqa: E402
-from solo_roll.harness.referee import Call, Say, ScriptedReferee  # noqa: E402
+from solo_roll.harness.referee import Call, Fail, Say, ScriptedReferee  # noqa: E402
 from solo_roll.harness.server import create_app  # noqa: E402
 
 NOTE = "Sessions/Session 001 - The Gate.md"
@@ -141,3 +141,17 @@ def test_events_unseen_before_a_restart_reach_the_first_turn_after_it(tmp_path):
         receive_turn(ws)
 
     assert referee.turns_seen[0].digest.splitlines()[1:] == QUIET_LINES
+
+
+def test_a_failed_turn_leaves_its_digest_for_the_next_turn(tmp_path):
+    client, referee = referee_client(make_campaign(tmp_path), [Say("A hall.")], [Fail("lost the CLI")], [Say("Quiet.")])
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        play_two_quiet_moves(ws)
+        for text in ("I listen.", "I listen again."):
+            ws.send_json({"type": "say", "text": text})
+            receive_turn(ws)
+
+    failed, retried = referee.turns_seen[1:]
+    assert failed.digest.splitlines()[1:] == QUIET_LINES
+    assert retried.digest.splitlines()[1:] == QUIET_LINES

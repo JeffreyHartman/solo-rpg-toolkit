@@ -189,12 +189,12 @@ def test_the_engine_refuses_an_empty_name_or_the_name_of_another_member(tmp_path
 
 def test_the_next_digest_has_one_line_for_each_edit(tmp_path):
     engine = sheet_engine(tmp_path)
-    engine.take_digest()
+    engine.move_cursor()
 
     engine.act({"type": "set_field", "who": "Wren", "field": "notes", "value": "Owes the miller."})
     engine.act({"type": "set_field", "who": "Wren", "field": "grit", "part": "value", "value": 1})
 
-    assert engine.take_digest().splitlines()[1:] == [
+    assert engine.unseen_digest().referee.splitlines()[1:] == [
         "- Wren: Notes is now Owes the miller.",
         "- Player edit. Wren: Grit 3/5 → 1/5",
     ]

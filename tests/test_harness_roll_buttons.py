@@ -131,4 +131,4 @@ def test_a_check_the_player_starts_from_a_roll_button_shows_its_card_raises_no_w
     )
 
     assert [(e["type"], e["outcome"]) for e in events] == [("mechanics", "success")]
-    assert engine.take_digest().splitlines()[1:] == ["- Brannoc checks STR: rolled 9, needs 14 or less. Success."]
+    assert engine.unseen_digest().referee.splitlines()[1:] == ["- Brannoc checks STR: rolled 9, needs 14 or less. Success."]

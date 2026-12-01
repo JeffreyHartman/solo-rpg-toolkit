@@ -73,7 +73,7 @@ def test_the_move_tool_moves_the_party_through_the_engine(engine, paths):
 
     start, result = events[0], events[1]
     assert start["type"] == "tool_start"
-    assert start["label"] == "Moving to Long Hall"
+    assert start["label"] == "Moving to an area"
     assert result["type"] == "tool_result" and result["ok"] is True
     assert [e["type"] for e in result["events"]] == ["area_revealed", "wake", "moved", "turn"]
     assert party_area(engine.state()) == "hall"
@@ -136,6 +136,8 @@ def test_the_referee_folder_outside_the_vault_is_allowed(engine, paths):
         ("Edit", {"file_path": "conversations/sessions.json", "old_string": "{", "new_string": "["}),
         ("Grep", {"glob": "*.jsonl", "path": "conversations"}),
         ("Glob", {"pattern": "conversations/*.jsonl"}),
+        ("Grep", {"pattern": "trap", "path": "."}),
+        ("Glob", {"pattern": "**/*", "path": "."}),
     ],
 )
 def test_the_saved_conversations_in_the_referee_folder_are_denied(engine, paths, tool, tool_input):
@@ -287,7 +289,7 @@ def test_engine_written_files_cannot_be_written_or_edited(engine, paths):
         ("Edit", lambda p: {"file_path": str(p.referee / "Secrets.md"), "old_string": "trap", "new_string": "pit"}),
         ("Glob", lambda p: {"pattern": f"{p.vault}/NPCs/*.md"}),
         ("Glob", lambda p: {"pattern": "*.md", "path": str(p.referee)}),
-        ("Grep", lambda p: {"pattern": "trap", "path": str(p.referee)}),
+        ("Grep", lambda p: {"pattern": "trap", "path": str(p.referee), "glob": "*.md"}),
         ("Grep", lambda p: {"pattern": "x", "path": str(p.vault / "NPCs")}),
     ],
 )
@@ -379,3 +381,11 @@ def test_a_referee_move_produces_the_same_events_as_the_player_step(tmp_path):
 
     assert result["events"] == player_events
     assert party_area(referee_engine.state()) == party_area(player_engine.state()) == "hall"
+
+
+def test_a_search_of_the_referee_folder_is_labeled_without_its_pattern(engine, paths):
+    referee = scripted(engine, paths, [Call("Grep", {"pattern": "trapdoor", "path": str(paths.referee)}), Say("Hm.")])
+
+    [start] = [e for e in run_turn(referee) if e["type"] == "tool_start"]
+
+    assert start["label"] == "Searching the Referee's secret notes"

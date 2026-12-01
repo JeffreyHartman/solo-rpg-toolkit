@@ -12,6 +12,7 @@ from ..campaign import CampaignPaths
 from ..engine import Engine
 from ..errors import HarnessError, IllegalActionError
 from ..mapstate import active_map_id, area, party_area
+from ..playerview import player_state
 from ..registry import REFEREE, Event
 from .guard import ENGINE_TOOL_PREFIX, PathGuard
 
@@ -37,13 +38,15 @@ class EngineTool:
 
 
 def _area_name(engine: Engine, area_id: Any) -> str:
-    found = area(engine.state(), area_id)
-    return found["name"] if found else str(area_id)
+    """The name of `area_id` on the active map when the player can see it, since the chat shows tool labels."""
+    found = area(player_state(engine.state()), area_id)
+    return found["name"] if found else "an area"
 
 
 def _map_area_name(engine: Engine, map_id: Any, area_id: Any) -> str:
-    found = engine.state().get("maps", {}).get(map_id, {}).get("areas", {}).get(area_id)
-    return found["name"] if found else str(area_id or "an area")
+    """The name of `area_id` on `map_id` when the player can see it."""
+    found = player_state(engine.state()).get("maps", {}).get(map_id, {}).get("areas", {}).get(area_id)
+    return found["name"] if found else "an area"
 
 
 MOVE_SCHEMA: dict[str, Any] = {
@@ -245,7 +248,8 @@ TOKEN_SCHEMA: dict[str, Any] = {
 def _token(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
     command = {"type": "token", **{key: args[key] for key in TOKEN_SCHEMA["properties"] if key in args}}
     events = engine.act(command, actor=REFEREE)
-    return ToolOutcome(output={"token": events[0]["token"], "shown": not events[0].get("hidden")}, events=events)
+    shown = any(not e.get("hidden") for e in events)
+    return ToolOutcome(output={"token": events[0]["token"], "shown": shown}, events=events)
 
 
 def _token_label(engine: Engine, args: dict[str, Any]) -> str:
@@ -333,6 +337,7 @@ def _out_of_character_note(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
 
 
 END_SESSION_TOOL = ENGINE_TOOL_PREFIX + "end_session"
+SECRET_NOTES = "the Referee's secret notes"
 
 
 def _rule_label(engine: Engine, args: dict[str, Any]) -> str:
@@ -421,7 +426,7 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
             "player sees no card."
         ),
         input_schema=MAKE_MAP_SCHEMA,
-        label=lambda engine, args: f"Making the map {args.get('name') or args.get('map') or ''}".strip(),
+        label=lambda engine, args: "Making a map",
         run=_make_map,
     ),
     EngineTool(
@@ -451,8 +456,9 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
         description=(
             "Change one map or one of its areas as the world changes: fog, a map fact, the vault record of the map, "
             "a new area, a new link, the target of a link, a removed link, a door, or the stocker. The engine checks "
-            "the structure as make_map does, and refuses hidden fog for an explored area. The player sees a card "
-            "only for fog that becomes known and for a door change in the party's area; the raw log keeps the rest."
+            "the structure as make_map does, and refuses hidden fog for an explored area or for the map the party "
+            "is on. The player sees a card only for fog that becomes known and for a door change in the party's area; "
+            "the raw log keeps the rest."
         ),
         input_schema=SET_MAP_SCHEMA,
         label=lambda engine, args: "Changing the map",
@@ -560,6 +566,8 @@ class RefereeTools:
             return f"Writing {place}"
         if tool == "Edit":
             return f"Editing {place}"
+        if tool in ("Glob", "Grep") and (place == SECRET_NOTES or self.paths.referee.name in str(tool_input.get("pattern", ""))):
+            return f"Searching {SECRET_NOTES}"
         if tool == "Glob":
             return f"Looking for {tool_input.get('pattern', 'notes')}"
         if tool == "Grep":
@@ -573,7 +581,7 @@ class RefereeTools:
             path = self.paths.vault / path
         path = path.resolve()
         if path.is_relative_to(self.paths.referee.resolve()):
-            return "the Referee's secret notes"
+            return SECRET_NOTES
         if path.is_relative_to(self.paths.vault.resolve()):
             relative = path.relative_to(self.paths.vault.resolve()).as_posix()
             return "the notes" if relative == "." else relative

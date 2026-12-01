@@ -22,6 +22,7 @@ __all__ = [
     "SettingError",
     "PreferenceError",
     "SessionError",
+    "PageNotFoundError",
 ]
 
 
@@ -107,3 +108,7 @@ class PreferenceError(HarnessError):
 
 class SessionError(HarnessError):
     """A session control that the current session does not allow, for example a close with no play."""
+
+
+class PageNotFoundError(HarnessError):
+    """The markdown panel has no page for an `open_page` source or key: an unknown source, rule, or record."""
