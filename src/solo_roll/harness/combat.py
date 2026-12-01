@@ -19,10 +19,10 @@ from typing import Any
 
 from . import mapstate
 from .errors import IllegalActionError
-from .registry import COMBAT_FRAME_COLUMNS as FRAME_COLUMNS, Event
+from .registry import Event
 from .tokens import remove_group
 
-__all__ = ["FRAME_COLUMNS", "TOKEN_LABEL", "add_row", "apply_token_label", "end", "find_row", "group_rows",
+__all__ = ["TOKEN_LABEL", "add_row", "apply_token_label", "end", "find_row", "group_rows",
            "in_fight", "plugin_data", "set_out", "start", "sweep", "token_label"]
 
 TOKEN_LABEL = "token_label"

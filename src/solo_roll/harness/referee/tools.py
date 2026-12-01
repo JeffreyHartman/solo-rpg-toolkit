@@ -11,7 +11,8 @@ from typing import Any
 from ..campaign import CampaignPaths
 from ..engine import Engine
 from ..errors import HarnessError, IllegalActionError
-from ..mapstate import active_map_id, area, party_area
+from ..mapedits import CHANGES
+from ..mapstate import active_map, active_map_id, find_map, has_map, maps, party_area
 from ..playerview import player_state
 from ..registry import REFEREE, Event
 from .guard import ENGINE_TOOL_PREFIX, PathGuard
@@ -39,13 +40,17 @@ class EngineTool:
 
 def _area_name(engine: Engine, area_id: Any) -> str:
     """The name of `area_id` on the active map when the player can see it, since the chat shows tool labels."""
-    found = area(player_state(engine.state()), area_id)
-    return found["name"] if found else "an area"
+    shown = player_state(engine.state())
+    return _map_area_name_in(shown, active_map_id(shown), area_id)
 
 
 def _map_area_name(engine: Engine, map_id: Any, area_id: Any) -> str:
     """The name of `area_id` on `map_id` when the player can see it."""
-    found = player_state(engine.state()).get("maps", {}).get(map_id, {}).get("areas", {}).get(area_id)
+    return _map_area_name_in(player_state(engine.state()), map_id, area_id)
+
+
+def _map_area_name_in(shown: dict[str, Any], map_id: Any, area_id: Any) -> str:
+    found = (find_map(shown, map_id) or {}).get("areas", {}).get(area_id)
     return found["name"] if found else "an area"
 
 
@@ -54,6 +59,7 @@ MOVE_SCHEMA: dict[str, Any] = {
     "properties": {
         "to": {"type": "string", "description": "A connected area of the active map, by area id."},
         "link": {"type": "string", "description": "A link out of the party area, by link id. Give `to` or `link`, not both."},
+        "connection": {"type": "string", "description": "With `to`: the connection to take, by id, when two join the same areas."},
     },
 }
 
@@ -63,6 +69,8 @@ def _move(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
         command = {"type": "move", "link": args["link"]}
     else:
         command = {"type": "move", "to": args.get("to")}
+        if args.get("connection"):
+            command["connection"] = args["connection"]
     events = engine.act(command, actor=REFEREE)
     state = engine.state()
     return ToolOutcome(output={"events": events, "map": active_map_id(state), "area": party_area(state)}, events=events)
@@ -72,7 +80,8 @@ def _move_label(engine: Engine, args: dict[str, Any]) -> str:
     if not args.get("link"):
         return f"Moving to {_area_name(engine, args.get('to'))}"
     state = engine.state()
-    link = next((k for k in state["maps"][state["active_map"]].get("links", []) if k["id"] == args["link"]), None)
+    links = active_map(state).get("links", []) if has_map(state) else []
+    link = next((k for k in links if k["id"] == args["link"]), None)
     return f"Taking the {link['label'] if link else args['link']}"
 
 
@@ -208,12 +217,13 @@ PLACE_PARTY_SCHEMA: dict[str, Any] = {
 def _make_map(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
     events = engine.act({**args, "type": "make_map"}, actor=REFEREE)
     map_id = events[0]["map"]
-    areas = engine.state()["maps"][map_id]["areas"]
+    made = maps(engine.state())[map_id]
+    areas = made["areas"]
     laid_out = {area_id: areas[area_id]["shape"] for area_id in events[0]["laid_out"]}
     output: dict[str, Any] = {"map": map_id, "laid_out": laid_out}
     if events[0]["entrance"] is not None:
         output["entrance"] = events[0]["entrance"]
-        output["links"] = engine.state()["maps"][map_id]["links"]
+        output["links"] = made["links"]
     return ToolOutcome(output=output, events=events)
 
 
@@ -262,7 +272,7 @@ SET_MAP_SCHEMA: dict[str, Any] = {
     "properties": {
         "change": {
             "type": "string",
-            "enum": ["fog", "fact", "record", "add_area", "add_link", "link_target", "remove_link", "door", "stocker"],
+            "enum": list(CHANGES),
         },
         "reason": {"type": "string", "description": "Why, in one line. The player sees it when the change shows a card."},
         "map": {"type": "string", "description": "The map to change. Default: the active map."},

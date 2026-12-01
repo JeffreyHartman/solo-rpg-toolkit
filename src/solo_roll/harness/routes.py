@@ -30,12 +30,17 @@ def drop_area(state: dict[str, Any], point: Sequence[float]) -> str:
     raise DropError(NOTHING_THERE)
 
 
-def drop_point(state: dict[str, Any], area_id: str, point: Sequence[float]) -> list[float]:
+def drop_point(state: dict[str, Any], area_id: str, point: Sequence[float], snap: bool | None = None) -> list[float]:
     """Where a token dropped at `point` in `area_id` stands: the centre of the grid space under `point` when the map
-    has a square grid with `snap` on and that centre lies in the area, else `point` itself."""
+    has a square grid that snaps and that centre lies in the area, else `point` itself.
+
+    `snap` is the player's choice for this map; None uses `snap` of the map grid.
+    """
+    if snap is not None and not isinstance(snap, bool):
+        raise DropError(f"snap must be true or false, got {snap!r}")
     grid = active_map(state)["grid"]
     x, y = float(point[0]), float(point[1])
-    if grid["type"] != "square" or not grid.get("snap", True):
+    if grid["type"] != "square" or not (grid.get("snap", True) if snap is None else snap):
         return [x, y]
     size = grid["size"]
     snapped = ((math.floor(x / size) + 0.5) * size, (math.floor(y / size) + 0.5) * size)
@@ -45,14 +50,15 @@ def drop_point(state: dict[str, Any], area_id: str, point: Sequence[float]) -> l
 def route(state: dict[str, Any], to: str) -> list[Leg]:
     """The legs from the area of the party to `to`.
 
-    A connected area is one leg, whatever its door: the step runs the door rules. Any other area gets the
+    A connected area is one leg, whatever its door: the step runs the door rules. Of two connections to it, an
+    open way goes before a door. Any other area gets the
     shortest route through explored areas over open ways. Raises `NoRouteError`, which names the first door on
     the shortest way that the closed and locked doors would open, or says that no way leads there.
     """
     here = party_area(state)
-    for connection, far in exits(state, here):
-        if far == to and not secret_unfound(connection.get("door")):
-            return [(connection, far)]
+    direct = [c for c, far in exits(state, here) if far == to and not secret_unfound(c.get("door"))]
+    if direct:
+        return [(next((c for c in direct if open_way(c.get("door"))), direct[0]), to)]
     found = _shortest(state, here, to, lambda c: open_way(c.get("door")))
     if found:
         return found

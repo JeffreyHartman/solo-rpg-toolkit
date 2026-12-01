@@ -17,11 +17,15 @@ NO_DOOR_RULES = DoorRules()
 
 
 def step(
-    state: dict[str, Any], to: Any, blocks: Sequence[MoveBlock] = (), doors: DoorRules = NO_DOOR_RULES
+    state: dict[str, Any],
+    to: Any,
+    blocks: Sequence[MoveBlock] = (),
+    doors: DoorRules = NO_DOOR_RULES,
+    connection_id: Any = None,
 ) -> list[Event]:
     """Move the party token along the connection from its area to `to`, and return the events of the step.
 
-    It refuses the step during combat, with no active map, with no connection, and when one of `blocks`
+    With `connection_id` the step takes only that connection; without it, the first connection to `to`. It refuses the step during combat, with no active map, with no connection, and when one of `blocks`
     gives a reason. A door on the connection goes first (`DoorRules.cross`); when it holds, the party
     stays and only the door events return. A step into an area that is not explored explores it and
     emits `area_revealed`. A step into an area that is not explored or that holds a monster or NPC token
@@ -32,9 +36,12 @@ def step(
     if not has_map(state):
         raise NoConnectionError("the party is on no map")
     here = party_area(state)
-    connection = next((c for c, far in known_exits(state, here) if far == to), None)
+    connection = next(
+        (c for c, far in known_exits(state, here) if far == to and connection_id in (None, c["id"])), None
+    )
     if connection is None:
-        raise NoConnectionError(f"no connection from '{here}' to '{to}'")
+        via = f" '{connection_id}'" if connection_id is not None else ""
+        raise NoConnectionError(f"no connection{via} from '{here}' to '{to}'")
     moved = moved_event(state, here, to, connection["id"])
     for block in blocks:
         reason = block(state, dict(moved))
@@ -154,14 +161,17 @@ def move_actions(state: dict[str, Any], doors: DoorRules = NO_DOOR_RULES) -> lis
     """One available action for each connection and each link out of the party area, also one into a hidden area,
     and the door actions.
 
-    A door that the party knows is locked offers no move. Each action of a connection door names its connection
+    A door that the party knows is locked offers no move. When two connections join the party area to the same
+    area, each move action names its connection in its id and its command. Each action of a connection door names its connection
     in `door`, and each action of a link door names its link in `link`.
     """
     if not has_map(state):
         return []
     actions = []
     here = party_area(state)
-    for connection, far in known_exits(state, here):
+    ways = known_exits(state, here)
+    for connection, far in ways:
+        shared = sum(f == far for _, f in ways) > 1
         shown = shown_state(connection.get("door"))
         on_door = {"door": connection["id"]} if shown else {}
         if shown != "locked":
@@ -171,7 +181,9 @@ def move_actions(state: dict[str, Any], doors: DoorRules = NO_DOOR_RULES) -> lis
                 label = f"Take the {connection.get('label', 'unexplored exit')}"
             else:
                 label = f"Go to {area(state, far)['name']}"
-            actions.append({"id": f"move:{far}", "label": label, **on_door, "command": {"type": "move", "to": far}})
+            command = {"type": "move", "to": far, **({"connection": connection["id"]} if shared else {})}
+            action_id = f"move:{far}:{connection['id']}" if shared else f"move:{far}"
+            actions.append({"id": action_id, "label": label, **on_door, "command": command})
         actions.extend(doors.actions(connection, {"type": "door", "connection": connection["id"]}))
     for link in known_links(state, here):
         shown = shown_state(link.get("door"))

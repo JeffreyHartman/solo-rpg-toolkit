@@ -158,3 +158,42 @@ def test_there_are_no_move_actions_when_the_party_is_on_no_map(tmp_path):
     engine = bare_engine(tmp_path, active_map=None)
 
     assert move_actions(engine) == {}
+
+
+def two_ways_engine(tmp_path):
+    """An engine with the party in `gate` and two connections to `hall`: a closed oak door, then an open arch."""
+    map_data = {**HAND_MADE_MAP, "connections": [
+        {"id": "gate-hall-door", "a": "gate", "b": "hall", "label": "oak door", "door": {"state": "closed"}},
+        {"id": "gate-hall-arch", "a": "gate", "b": "hall", "label": "arch"},
+    ]}
+    campaign = create_campaign(
+        tmp_path / "two", plugins=["bare"], map_data=map_data, start="gate", party=[{"name": "Brannoc"}]
+    )
+    return open_campaign(campaign, ScriptedDice([]), {"bare": BareRuleset})
+
+
+def test_two_connections_to_one_area_give_two_move_actions_that_name_their_connection(tmp_path):
+    engine = two_ways_engine(tmp_path)
+
+    actions = move_actions(engine)
+
+    assert {k: (a["label"], a["command"]) for k, a in actions.items()} == {
+        "move:hall:gate-hall-door": ("Open the oak door", {"type": "move", "to": "hall", "connection": "gate-hall-door"}),
+        "move:hall:gate-hall-arch": ("Take the arch", {"type": "move", "to": "hall", "connection": "gate-hall-arch"}),
+    }
+
+
+def test_a_step_with_a_connection_goes_through_that_connection(tmp_path):
+    engine = two_ways_engine(tmp_path)
+
+    events = engine.act({"type": "move", "to": "hall", "connection": "gate-hall-arch"})
+
+    assert events[-1]["connection"] == "gate-hall-arch"
+    assert party_area(engine.state()) == "hall"
+
+
+def test_a_step_with_a_connection_that_does_not_reach_the_area_is_refused(tmp_path):
+    engine = bare_engine(tmp_path)
+
+    with pytest.raises(NoConnectionError, match="no connection 'hall-crypt' from 'gate' to 'hall'"):
+        engine.act({"type": "move", "to": "hall", "connection": "hall-crypt"})

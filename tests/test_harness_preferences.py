@@ -35,7 +35,7 @@ def session(campaign, *messages):
 def test_a_campaign_with_nothing_saved_sends_empty_preferences(tmp_path):
     hello = session(make_campaign(tmp_path))
 
-    assert hello["preferences"] == {"layout": None, "map_options": {}, "theme": None}
+    assert hello["preferences"] == {"layout": None, "map_options": {}, "map_snap": {}, "theme": None}
 
 
 def test_the_layout_the_display_options_and_the_theme_load_after_a_server_restart(tmp_path):
@@ -45,7 +45,7 @@ def test_the_layout_the_display_options_and_the_theme_load_after_a_server_restar
 
     hello = session(campaign)
 
-    assert hello["preferences"] == {"layout": LAYOUT, "map_options": options, "theme": "cyanotype"}
+    assert hello["preferences"] == {"layout": LAYOUT, "map_options": options, "map_snap": {}, "theme": "cyanotype"}
 
 
 def test_a_change_of_one_preference_keeps_the_others(tmp_path):
@@ -55,7 +55,16 @@ def test_a_change_of_one_preference_keeps_the_others(tmp_path):
 
     hello = session(campaign)
 
-    assert hello["preferences"] == {"layout": LAYOUT, "map_options": {"key": True}, "theme": "survey"}
+    assert hello["preferences"] == {"layout": LAYOUT, "map_options": {"key": True}, "map_snap": {}, "theme": "survey"}
+
+
+def test_the_snap_of_each_map_loads_after_a_server_restart(tmp_path):
+    campaign = make_campaign(tmp_path)
+    session(campaign, {"type": "set_preferences", "map_snap": {"level-1": False, "town": True}})
+
+    hello = session(campaign)
+
+    assert hello["preferences"]["map_snap"] == {"level-1": False, "town": True}
 
 
 def test_a_new_connection_to_the_same_server_gets_the_saved_preferences(tmp_path):
@@ -98,6 +107,8 @@ def test_a_change_writes_neither_the_state_file_nor_the_raw_log_nor_the_chat_his
         {"layout": "wide"},
         {"map_options": {"names": "yes"}},
         {"map_options": ["names"]},
+        {"map_snap": {"level-1": "off"}},
+        {"map_snap": [True]},
     ],
 )
 def test_a_malformed_preference_is_refused_and_nothing_is_saved(tmp_path, message):
@@ -130,10 +141,10 @@ def test_two_campaigns_keep_their_own_preferences(tmp_path):
         ws.send_json({"type": "open_campaign", "id": two})
         second_again = ws.receive_json()
 
-    assert second["preferences"] == {"layout": None, "map_options": {}, "theme": None}
+    assert second["preferences"] == {"layout": None, "map_options": {}, "map_snap": {}, "theme": None}
     assert first_again["preferences"]["theme"] == "cyanotype"
     assert first_again["preferences"]["layout"] == LAYOUT
-    assert second_again["preferences"] == {"layout": None, "map_options": {}, "theme": "survey"}
+    assert second_again["preferences"] == {"layout": None, "map_options": {}, "map_snap": {}, "theme": "survey"}
 
 
 def test_a_preference_change_with_no_campaign_open_is_refused(tmp_path):
@@ -153,4 +164,4 @@ def test_a_preferences_file_that_is_not_json_does_not_stop_the_campaign_from_ope
 
     hello = session(campaign)
 
-    assert hello["preferences"] == {"layout": None, "map_options": {}, "theme": None}
+    assert hello["preferences"] == {"layout": None, "map_options": {}, "map_snap": {}, "theme": None}

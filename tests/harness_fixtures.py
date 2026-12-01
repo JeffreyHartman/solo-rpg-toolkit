@@ -45,11 +45,11 @@ def open_engine(campaign_dir: Path, dice: DiceSource | None = None) -> Engine:
     return open_campaign(campaign_dir, dice or ScriptedDice([]), NO_WANDERING_PLUGINS)
 
 
-def goblin_fight(map_id: str, token: str | None = None) -> dict:
+def goblin_fight(map_id: str) -> dict:
     """An OSE fight in the engine's combat frame against one goblin `m1`, before its first initiative roll."""
     return {
         "map": map_id, "round": 0, "phase_label": "party acts",
-        "rows": [{"id": "m1", "name": "goblin", "token": token, "out": False, "hp": {"value": 4, "max": 4},
+        "rows": [{"id": "m1", "name": "goblin", "token": None, "out": False, "hp": {"value": 4, "max": 4},
                   "status": "alive"}],
         "plugins": {"ose": {"phase": "party", "first": "party", "acted": [], "waiting": [], "outcomes": [],
                             "stats": {"m1": {"ac": 6, "thac0": 19, "damage": "1d6", "generic": False}}}},

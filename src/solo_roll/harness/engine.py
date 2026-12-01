@@ -120,8 +120,7 @@ class Engine:
         state.setdefault(LIGHT, [])
         state.setdefault("proposals", empty_proposals())
         state.setdefault("judgments", empty_judgments())
-        # A campaign saved before the cursor existed counts its whole chat history as seen.
-        state.setdefault(REFEREE_CURSOR, len(read_history(paths)))
+        state.setdefault(REFEREE_CURSOR, 0)
         self._state = state
         self._registry = registry
         self._settings = CampaignSettings(paths.campaign_settings)
@@ -182,7 +181,7 @@ class Engine:
         if kind == "move" and "link" in command:
             return take_link(working, command.get("link"), self._registry.move_blocks, self._doors)
         if kind == "move":
-            return step(working, command.get("to"), self._registry.move_blocks, self._doors)
+            return step(working, command.get("to"), self._registry.move_blocks, self._doors, command.get("connection"))
         if kind == "door":
             return self._door(working, command)
         if kind == "make_map":
@@ -224,6 +223,8 @@ class Engine:
     def _drop(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
         """Drop the party token at `command["at"]`: a move of the token inside its area, one step, or a route.
 
+        An optional `command["snap"]` says whether the token snaps to the grid, in place of `snap` of the map grid.
+
         A route runs its steps in order, each with its triggers, and stops after a step that wakes the
         Referee, starts combat, leaves a proposal or a judgment call waiting, or after which the ruleset
         blocks the next step. A refusal of the first step refuses the whole drop. Each `moved` event of a
@@ -232,16 +233,16 @@ class Engine:
         if not has_map(working):
             raise NoConnectionError("the party is on no map")
         to = drop_area(working, _drop_at(command))
-        at = drop_point(working, to, command["at"])
+        at = drop_point(working, to, command["at"], command.get("snap"))
         here = party_area(working)
         if to == here:
             set_party_point(working, at)
             return []
         legs = route(working, to)
         walked, events, stop = [here], [], None
-        for n, (_, far) in enumerate(legs):
+        for n, (connection, far) in enumerate(legs):
             try:
-                stepped = step(working, far, self._registry.move_blocks, self._doors)
+                stepped = step(working, far, self._registry.move_blocks, self._doors, connection["id"])
             except MoveBlockedError as exc:
                 if n == 0:
                     raise
@@ -406,8 +407,7 @@ class Engine:
             "answer": answer,
             "text": f"The player answered ({card['category']}): {card['question']} Answer: {answer}.",
         }
-        # A card saved before cards named who raised them counts as the Referee's.
-        raised_by = card.get("raised_by", REFEREE)
+        raised_by = card["raised_by"]
         events = [answered, *self._resume(working, card["resume"], card["category"], answer, raised_by)]
         if raised_by == REFEREE:
             events.append(wake(f"the player answered the judgment call: {card['question']}"))

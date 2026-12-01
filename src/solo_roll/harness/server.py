@@ -73,7 +73,7 @@ Messages from the browser:
                                       Referee raised wakes it
   set_setting {section, key, value}   change one campaign setting; a `referee` model or
                                       effort reaches the Referee before its next turn
-  set_preferences {layout?, map_options?, theme?}
+  set_preferences {layout?, map_options?, map_snap?, theme?}
                                       save the table preferences of the open campaign in
                                       `preferences.json`; a key left out keeps its value. The
                                       server sends no reply, and the change is not engine state
@@ -134,7 +134,7 @@ from .history import player_history
 from .errors import HarnessError, PageNotFoundError
 from .preferences import TablePreferences
 from .library import Library
-from .mapstate import has_map
+from .mapstate import has_map, maps
 from .referee.base import Referee, end_session_request, opening_request, player_parts, recap_request
 from .playerview import player_events, player_state
 from .referee.guard import ENGINE_TOOL_PREFIX
@@ -373,8 +373,8 @@ class _Hub:
         async with self._turn_lock:
             digest = self.engine.unseen_digest()
             state = self.engine.state()
-            request = opening_request(self.engine.make_procedures(), state["maps"])
-            shown = opening_request(self.engine.make_procedures(), player_state(state).get("maps", {}))
+            request = opening_request(self.engine.make_procedures(), maps(state))
+            shown = opening_request(self.engine.make_procedures(), maps(player_state(state)))
             await self._stream_turn(request, log=True, digest=digest, shown_input=shown)
             if has_map(self.engine.state()):
                 self.engine.move_cursor()

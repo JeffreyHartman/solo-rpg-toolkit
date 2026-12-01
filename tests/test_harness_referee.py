@@ -6,9 +6,9 @@ runs them, so these tests cover the vault boundary without the real SDK.
 import asyncio
 
 import pytest
-from harness_fixtures import make_campaign, open_engine
+from harness_fixtures import HAND_MADE_MAP, make_campaign, open_engine
 
-from solo_roll.harness.campaign import CampaignPaths
+from solo_roll.harness.campaign import CampaignPaths, create_campaign, load_json, write_json
 from solo_roll.harness.referee import Call, Say, ScriptedReferee
 from solo_roll.harness.mapstate import party_area
 
@@ -87,6 +87,38 @@ def test_an_illegal_move_is_a_failed_tool_result_and_the_party_stays(engine, pat
     assert result["ok"] is False
     assert "crypt" in result["error"]
     assert party_area(engine.state()) == "gate"
+
+
+@pytest.mark.parametrize("args, label", [
+    ({"to": "hall"}, "Moving to an area"), ({"link": "down"}, "Taking the down"),
+])
+def test_a_move_with_no_active_map_is_a_failed_tool_result_and_the_turn_goes_on(paths, campaign, args, label):
+    write_json(paths.state, {**load_json(paths.state), "active_map": None})
+    engine = open_engine(campaign)
+    referee = scripted(engine, paths, [Call("mcp__engine__move", args), Say("Nothing happens.")])
+
+    events = run_turn(referee)
+
+    assert [(e["type"], e.get("label")) for e in events[:2]] == [("tool_start", label), ("tool_result", None)]
+    assert events[1]["ok"] is False
+    assert events[-1]["type"] == "done"
+
+
+def test_the_move_tool_takes_the_connection_it_names(tmp_path):
+    map_data = {**HAND_MADE_MAP, "connections": [
+        {"id": "gate-hall-door", "a": "gate", "b": "hall", "label": "oak door", "door": {"state": "locked"}},
+        {"id": "gate-hall-arch", "a": "gate", "b": "hall", "label": "arch"},
+    ]}
+    campaign = create_campaign(tmp_path / "two", plugins=["ose"], map_data=map_data, start="gate",
+                               party=[{"name": "Brannoc"}])
+    engine = open_engine(campaign)
+    referee = scripted(engine, CampaignPaths(campaign),
+                       [Call("mcp__engine__move", {"to": "hall", "connection": "gate-hall-arch"})])
+
+    [result] = tool_results(run_turn(referee))
+
+    assert result["ok"] is True, result.get("error")
+    assert party_area(engine.state()) == "hall"
 
 
 def test_the_state_tool_returns_the_snapshot(engine, paths):

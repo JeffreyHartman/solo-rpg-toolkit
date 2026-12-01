@@ -24,9 +24,11 @@ def warren(request):
     connections = [{"id": f"tunnel-{i}", "a": f"den-{i}", "b": f"den-{i + 1}"} for i in range(1, rooms)]
     if request.params["broken"]:
         connections.append({"id": "tunnel-x", "a": "den-1", "b": "nowhere"})
+    links = [{"id": "hatch", "area": "den-1", "label": "hatch"}] if request.params["hatch"] else []
     return {
         "map": {
             "name": "The Warren",
+            "links": links,
             "size": [20 * rooms + 20, 40],
             "areas": areas,
             "connections": connections,
@@ -47,6 +49,7 @@ class Burrow:
             "loose": {"type": "boolean", "label": "Leave the first den unshaped", "default": False},
             "broken": {"type": "boolean", "label": "Dig a tunnel to nowhere", "default": False},
             "entrance": {"type": "string", "label": "Entrance", "default": ""},
+            "hatch": {"type": "boolean", "label": "Dig a hatch that leads to no map yet", "default": False},
         })
 
 
@@ -101,6 +104,12 @@ def test_a_make_procedure_gets_the_map_facts_with_their_defaults_and_the_campaig
     assert (given["softness"], given["dungeon_level"]) == (3, 2)
     assert made["plugins"]["burrow"]["dug_by"] == "nobody"
     assert made["facts"] == {"dungeon_level": 2}
+
+
+def test_a_generator_link_with_no_target_is_stored_with_target_none(engine):
+    dig(engine, params={"hatch": True})
+
+    assert engine.state()["maps"]["warren"]["links"] == [{"id": "hatch", "area": "den-1", "label": "hatch", "target": None}]
 
 
 def test_make_map_with_a_generator_takes_a_name_that_overrides_the_made_one(engine):

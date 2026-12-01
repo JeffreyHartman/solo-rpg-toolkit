@@ -23,7 +23,7 @@ from collections.abc import Collection
 from typing import Any
 
 from . import mapstate
-from .doors import door_problems, player_door, secret_unfound
+from .doors import carrier_key, door_problems, player_door, secret_unfound
 from .errors import IllegalActionError
 from .mapgeometry import LayoutError, lay_out
 from .mapmake import AREA_KEYS, area_problems, check_stocker, connection_problems, link_problems
@@ -31,7 +31,6 @@ from .registry import Event
 
 __all__ = ["CHANGES", "set_map"]
 
-CHANGES = ("fog", "fact", "record", "add_area", "add_link", "link_target", "remove_link", "door", "stocker")
 MAP_FOGS = ("hidden", "known")
 AREA_FOGS = ("hidden", "known", "explored")
 
@@ -46,9 +45,9 @@ def set_map(state: dict[str, Any], command: dict[str, Any], stockers: Collection
     if not reason:
         raise IllegalActionError(f"set_map {change} needs a reason")
     map_id = command.get("map") or mapstate.active_map_id(state)
-    a_map = state.get("maps", {}).get(map_id)
+    a_map = mapstate.find_map(state, map_id)
     if a_map is None:
-        raise IllegalActionError(f"no map {map_id!r} (maps: {', '.join(state.get('maps', {})) or 'none'})")
+        raise IllegalActionError(f"no map {map_id!r} (maps: {', '.join(mapstate.maps(state)) or 'none'})")
     if change == "stocker":
         event = _stocker(a_map, command, stockers)
     else:
@@ -189,7 +188,7 @@ def _door(state: dict[str, Any], map_id: str, a_map: dict[str, Any], command: di
     told = f"is now {player_door(door)['state']}" if door else "is now an open way with no door"
     # A card goes to the browser, so it carries only the door the player sees; the raw log keeps the whole door.
     shown = player_door(door) if seen and door else door
-    return {**({"link": carrier["id"]} if "link" in command else {"connection": carrier["id"]}), "door": shown,
+    return {**carrier_key(carrier), "door": shown,
             "text": f"The {name} {told}.", **_unless(seen)}
 
 
@@ -205,6 +204,7 @@ _CHANGES = {
     "fog": _fog, "fact": _fact, "record": _record, "add_area": _add_area,
     "add_link": _add_link, "link_target": _link_target, "remove_link": _remove_link, "door": _door,
 }
+CHANGES = (*_CHANGES, "stocker")
 
 
 def _link(a_map: dict[str, Any], map_id: str, link_id: Any) -> dict[str, Any]:

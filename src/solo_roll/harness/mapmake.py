@@ -122,7 +122,7 @@ def check_map(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) -> l
     problems = []
     if not map_id:
         problems.append("the map needs an id")
-    elif map_id in state.get("maps", {}):
+    elif map_id in mapstate.maps(state):
         problems.append(f"map id '{map_id}' is taken; pick another id")
     if not map_data.get("name"):
         problems.append("the map needs a name")
@@ -191,7 +191,7 @@ def link_problems(state: dict[str, Any], map_id: str, map_data: dict[str, Any]) 
         if not isinstance(target, dict):
             problems.append(f"link '{link_id}' needs a target {{map, area}} or null, got {target!r}")
             continue
-        target_areas = areas if target.get("map") == map_id else state.get("maps", {}).get(target.get("map"), {}).get("areas")
+        target_areas = areas if target.get("map") == map_id else (mapstate.find_map(state, target.get("map")) or {}).get("areas")
         if target_areas is None:
             problems.append(f"link '{link_id}' leads to map {target.get('map')!r}, which does not exist")
         elif target.get("area") not in target_areas:
@@ -231,7 +231,7 @@ def place_party(state: dict[str, Any], command: dict[str, Any]) -> list[Event]:
     if state.get("combat"):
         raise IllegalActionError("the party cannot be placed during combat; end the combat first")
     map_id = command.get("map")
-    known = mapstate.maps(state) if state.get("maps") else {}
+    known = mapstate.maps(state)
     if map_id not in known:
         raise IllegalActionError(f"no map {map_id!r} (maps: {', '.join(known) or 'none'})")
     target = known[map_id]

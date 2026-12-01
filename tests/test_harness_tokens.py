@@ -54,20 +54,20 @@ def test_the_referee_places_an_npc_token_whose_ref_names_its_record(tmp_path):
     assert (token["kind"], token["ref"], token["area"]) == ("npc", "Old Maud", "gate")
 
 
-@pytest.mark.parametrize("change", [
-    {"reason": ""},
-    {"label": ""},
-    {"ref": ""},
-    {"kind": "party"},
-    {"kind": "dragon"},
-    {"area": "nowhere"},
-    {"map": "nowhere"},
+@pytest.mark.parametrize("change, message", [
+    ({"reason": ""}, "token place needs a reason"),
+    ({"label": ""}, "a monster token needs a label"),
+    ({"ref": ""}, "a monster token needs a ref"),
+    ({"kind": "party"}, "token kind must be monster or npc, got 'party'"),
+    ({"kind": "dragon"}, "token kind must be monster or npc, got 'dragon'"),
+    ({"area": "nowhere"}, "map 'level-1' has no area 'nowhere'"),
+    ({"map": "nowhere"}, "no map 'nowhere'"),
 ])
-def test_the_engine_refuses_a_bad_place_and_changes_nothing(tmp_path, change):
+def test_the_engine_refuses_a_bad_place_and_changes_nothing(tmp_path, change, message):
     engine = engine_at_gate(tmp_path)
     before = engine.state()
 
-    with pytest.raises(IllegalActionError):
+    with pytest.raises(IllegalActionError, match=message):
         engine.act({**GOBLINS, **change}, actor="referee")
 
     assert engine.state() == before
@@ -76,7 +76,7 @@ def test_the_engine_refuses_a_bad_place_and_changes_nothing(tmp_path, change):
 def test_the_player_cannot_send_a_token_command(tmp_path):
     engine = engine_at_gate(tmp_path)
 
-    with pytest.raises(ActorError):
+    with pytest.raises(ActorError, match="only the referee can send 'token'"):
         engine.act(GOBLINS)
 
 
@@ -106,18 +106,18 @@ def test_the_referee_removes_a_token(tmp_path):
     assert tokens(engine) == []
 
 
-@pytest.mark.parametrize("command", [
-    {"change": "move", "area": "crypt", "reason": ""},
-    {"change": "remove", "reason": ""},
-    {"change": "move", "area": "nowhere", "reason": "r"},
-    {"change": "teleport", "reason": "r"},
+@pytest.mark.parametrize("command, message", [
+    ({"change": "move", "area": "crypt", "reason": ""}, "token move needs a reason"),
+    ({"change": "remove", "reason": ""}, "token remove needs a reason"),
+    ({"change": "move", "area": "nowhere", "reason": "r"}, "map 'level-1' has no area 'nowhere'"),
+    ({"change": "teleport", "reason": "r"}, "token change must be one of place, move, remove, got 'teleport'"),
 ])
-def test_the_engine_refuses_a_bad_move_or_remove_and_changes_nothing(tmp_path, command):
+def test_the_engine_refuses_a_bad_move_or_remove_and_changes_nothing(tmp_path, command, message):
     engine = engine_at_gate(tmp_path)
     goblins = place(engine)
     before = engine.state()
 
-    with pytest.raises(IllegalActionError):
+    with pytest.raises(IllegalActionError, match=message):
         engine.act({"type": "token", "id": goblins, **command}, actor="referee")
 
     assert engine.state() == before
@@ -127,8 +127,8 @@ def test_the_engine_refuses_a_bad_move_or_remove_and_changes_nothing(tmp_path, c
 def test_the_engine_refuses_to_move_or_remove_the_party_token_or_an_unknown_token(tmp_path, change):
     engine = engine_at_gate(tmp_path)
 
-    for token_id in ("party", "ghost"):
-        with pytest.raises(IllegalActionError):
+    for token_id, message in (("party", "the party token moves only with move or place_party"), ("ghost", "no token 'ghost'")):
+        with pytest.raises(IllegalActionError, match=message):
             engine.act({"type": "token", "change": change, "id": token_id, "area": "hall", "reason": "r"}, actor="referee")
 
 

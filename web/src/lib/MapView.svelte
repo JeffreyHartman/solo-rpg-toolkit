@@ -5,6 +5,7 @@
   import MapFeature from './MapFeature.svelte'
   import { iconOf, lookOf, type Look } from './mapLooks'
   import { mapOptions } from './mapOptions.svelte'
+  import { snapsOn } from './mapSnap.svelte'
   import { shownMapId, viewedMapId } from './mapView.svelte'
   import { areaBounds, inArea, keyedAreas, labelPoint, partyToken, shapePath, tokenPoint } from './maps'
   import type { Area, DoorState, EngineState, Point, Token } from './protocol'
@@ -242,7 +243,7 @@
       const at = toMap(e)
       const far = Math.hypot(e.clientX - carry.sx, e.clientY - carry.sy) > DRAG_THRESHOLD
       carry = null
-      if (far) act({ type: 'drop', at })
+      if (far) act({ type: 'drop', at, ...(map && shownId ? { snap: snapsOn(shownId, map) } : {}) })
       return
     }
     setTimeout(() => (drag = null))

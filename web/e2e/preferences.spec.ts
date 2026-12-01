@@ -59,3 +59,16 @@ test('after a reload the layout, the display options, and the theme are as the p
   await expect(page.locator('section.panel[data-panel="party"]')).toBeVisible()
   await expect(page.locator('[data-dock="right"] section.panel[data-panel="context"]')).toBeVisible()
 })
+
+test('the snap to grid of the active map is saved for that map and stays after a reload', async ({ page, launch }) => {
+  const harness = await launch()
+  await openTable(page, harness.url)
+  const snap = page.getByLabel('Snap to grid')
+  await expect(snap).toBeChecked()
+
+  await snap.uncheck()
+  await expect.poll(() => Object.values(saved(harness.campaign).map_snap ?? {})).toEqual([false])
+
+  await openTable(page, harness.url)
+  await expect(page.getByLabel('Snap to grid')).not.toBeChecked()
+})

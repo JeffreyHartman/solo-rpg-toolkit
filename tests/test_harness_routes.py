@@ -10,7 +10,9 @@ from solo_roll import OSE_DATA_DIR
 from solo_roll.harness.campaign import CampaignPaths, create_campaign, load_json, write_json
 from solo_roll.harness.digest import digest
 from solo_roll.harness.engine import open_campaign
-from solo_roll.harness.errors import ActorError, CombatMoveError, DoorLockedError, DropError, MoveBlockedError, NoRouteError
+from solo_roll.harness.errors import (
+    ActorError, CombatMoveError, DoorLockedError, DropError, IllegalActionError, MoveBlockedError, NoRouteError,
+)
 from solo_roll.harness.history import read_history
 from solo_roll.harness.mapstate import fog, party_area, party_token
 from solo_roll.harness.plugins.flextale import FlextalePlugin
@@ -358,7 +360,7 @@ def test_a_drop_on_a_hidden_area_is_refused_with_the_reason_of_rock(tmp_path):
 def test_a_drop_with_no_point_is_refused(tmp_path, at):
     engine = bare_engine(tmp_path)
 
-    with pytest.raises(Exception, match="a drop needs a point"):
+    with pytest.raises(IllegalActionError, match="a drop needs a point"):
         engine.act({"type": "drop", "at": at})
 
 
@@ -396,6 +398,32 @@ def test_with_snap_off_the_token_stands_at_the_drop_point(tmp_path):
 
     token = party_token(engine.state())
     assert (token["x"], token["y"]) == (127.5, 3.25)
+
+
+def test_a_drop_with_snap_false_puts_the_token_at_the_drop_point_on_a_map_that_snaps(tmp_path):
+    engine = bare_engine(tmp_path)
+
+    engine.act({"type": "drop", "at": [127.5, 3.25], "snap": False})
+
+    token = party_token(engine.state())
+    assert (token["x"], token["y"]) == (127.5, 3.25)
+
+
+def test_a_drop_with_snap_true_snaps_the_token_on_a_map_that_does_not_snap(tmp_path):
+    map_data = {**copy.deepcopy(ROW_MAP), "grid": {"snap": False}}
+    engine = bare_engine(tmp_path, map_data=map_data)
+
+    engine.act({"type": "drop", "at": [127.5, 3.25], "snap": True})
+
+    token = party_token(engine.state())
+    assert (token["x"], token["y"]) == (125, 5)
+
+
+def test_a_drop_refuses_a_snap_that_is_not_true_or_false(tmp_path):
+    engine = bare_engine(tmp_path)
+
+    with pytest.raises(DropError, match="snap must be true or false"):
+        engine.act({"type": "drop", "at": [127.5, 3.25], "snap": "no"})
 
 
 def test_with_no_grid_the_token_stands_at_the_drop_point(tmp_path):
@@ -485,3 +513,31 @@ def test_a_route_stops_where_a_hidden_trap_on_an_open_door_springs(tmp_path):
     assert party_area(engine.state()) == "well"
     assert events[0]["stopped"]["reason"] == "a trap springs on the oak door"
     assert "trap_sprung" in [e["type"] for e in events]
+
+
+def with_door_and_arch():
+    """`ROW_MAP` with a closed door from Long Hall to Well Room listed before an open arch between the same areas."""
+    map_data = copy.deepcopy(ROW_MAP)
+    map_data["connections"][1:2] = [
+        {"id": "hall-well-door", "a": "hall", "b": "well", "label": "oak door", "door": {"state": "closed"}},
+        {"id": "hall-well-arch", "a": "hall", "b": "well", "label": "arch"},
+    ]
+    return map_data
+
+
+def test_a_route_steps_through_the_connection_it_chose_when_two_join_the_same_areas(tmp_path):
+    engine = bare_engine(tmp_path, map_data=with_door_and_arch())
+
+    events = engine.act({"type": "drop", "at": centre(120)})
+
+    assert party_area(engine.state()) == "crypt"
+    assert [e["connection"] for e in events if e["type"] == "moved"] == ["gate-hall", "hall-well-arch", "well-crypt"]
+
+
+def test_a_drop_on_a_connected_area_takes_the_open_way_before_a_closed_door(tmp_path):
+    engine = bare_engine(tmp_path, map_data=with_door_and_arch(), start="hall")
+    assert engine.routes()["well"]["connections"] == ["hall-well-arch"]
+
+    events = engine.act({"type": "drop", "at": centre(80)})
+
+    assert [e["connection"] for e in events if e["type"] == "moved"] == ["hall-well-arch"]

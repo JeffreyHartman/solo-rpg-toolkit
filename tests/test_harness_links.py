@@ -37,8 +37,8 @@ class BareRuleset:
         pass
 
 
-def two_level_engine(tmp_path, plugin=BareRuleset, dice=None, **state_changes):
-    """An engine for a campaign on `LEVEL_1` and a hidden `LEVEL_2`, with the party in the crypt of level 1."""
+def two_map_engine(tmp_path, plugin=BareRuleset, dice=None, **state_changes):
+    """An engine for a campaign on `LEVEL_1` and a hidden `LEVEL_2`, with the party in the crypt of `LEVEL_1`."""
     campaign = create_campaign(
         tmp_path / "two", plugins=[plugin.name], map_data=LEVEL_1, start="crypt",
         party=[{"name": "Brannoc"}], extra_maps={"level-2": LEVEL_2},
@@ -49,7 +49,7 @@ def two_level_engine(tmp_path, plugin=BareRuleset, dice=None, **state_changes):
 
 
 def test_the_party_takes_a_link_down_to_the_target_area_of_another_map(tmp_path):
-    engine = two_level_engine(tmp_path)
+    engine = two_map_engine(tmp_path)
 
     engine.act({"type": "move", "link": "stairs-down"})
 
@@ -61,7 +61,7 @@ def test_the_party_takes_a_link_down_to_the_target_area_of_another_map(tmp_path)
 
 
 def test_the_first_entry_to_a_target_area_emits_a_wake_and_a_second_entry_does_not(tmp_path):
-    engine = two_level_engine(tmp_path)
+    engine = two_map_engine(tmp_path)
 
     first = engine.act({"type": "move", "link": "stairs-down"})
     engine.act({"type": "move", "link": "stairs-up"})
@@ -75,7 +75,7 @@ def test_the_first_entry_to_a_target_area_emits_a_wake_and_a_second_entry_does_n
 
 
 def test_the_party_takes_the_return_link_and_finds_the_first_map_as_it_left_it(tmp_path):
-    engine = two_level_engine(tmp_path)
+    engine = two_map_engine(tmp_path)
     engine.act({"type": "move", "to": "hall"})
     engine.act({"type": "move", "to": "crypt"})
     left = engine.state()["maps"]["level-1"]
@@ -92,7 +92,7 @@ def test_the_party_takes_the_return_link_and_finds_the_first_map_as_it_left_it(t
 
 
 def test_a_link_with_no_target_changes_no_map_and_emits_a_wake(tmp_path):
-    engine = two_level_engine(tmp_path)
+    engine = two_map_engine(tmp_path)
     state = engine.state()
     state["maps"]["level-1"]["links"][0]["target"] = None
     write_json(engine.paths.state, state)
@@ -109,7 +109,7 @@ def test_a_link_with_no_target_changes_no_map_and_emits_a_wake(tmp_path):
 
 
 def test_the_engine_refuses_a_link_during_combat_and_changes_nothing(tmp_path):
-    engine = two_level_engine(tmp_path, combat={"round": 1})
+    engine = two_map_engine(tmp_path, combat={"round": 1})
     before = engine.state()
 
     with pytest.raises(CombatMoveError):
@@ -120,14 +120,14 @@ def test_the_engine_refuses_a_link_during_combat_and_changes_nothing(tmp_path):
 
 @pytest.mark.parametrize("link", ["stairs-up", "nowhere", None])
 def test_a_link_that_is_not_in_the_party_area_is_refused(tmp_path, link):
-    engine = two_level_engine(tmp_path)
+    engine = two_map_engine(tmp_path)
 
     with pytest.raises(NoConnectionError, match="crypt"):
         engine.act({"type": "move", "link": link})
 
 
 def test_the_engine_offers_one_available_action_for_each_link_in_the_party_area(tmp_path):
-    engine = two_level_engine(tmp_path)
+    engine = two_map_engine(tmp_path)
 
     actions = [a for a in engine.available_actions() if a["command"].get("link")]
 
@@ -231,8 +231,8 @@ def test_the_state_tool_lists_the_declared_map_facts_with_their_defaults(tmp_pat
 
 
 def door_engine(tmp_path, door):
-    """`two_level_engine` with `door` on the link down."""
-    engine = two_level_engine(tmp_path)
+    """`two_map_engine` with `door` on the link down."""
+    engine = two_map_engine(tmp_path)
     state = engine.state()
     state["maps"]["level-1"]["links"][0]["door"] = door
     write_json(engine.paths.state, state)
