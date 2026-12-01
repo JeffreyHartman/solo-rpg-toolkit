@@ -657,7 +657,10 @@ async def _send(ws: WebSocket, payload: dict[str, Any]) -> None:
 
 
 def _player_referee_event(event: dict[str, Any]) -> dict[str, Any]:
-    """A Referee stream event for the browser: a tool result loses its output and its hidden events."""
+    """A Referee stream event for the browser: a tool start loses its input, and a tool result its output and
+    its hidden events."""
+    if event["type"] == "tool_start":
+        return {k: v for k, v in event.items() if k != "input"}
     if event["type"] != "tool_result":
         return event
     return {**{k: v for k, v in event.items() if k != "output"}, "events": player_events(event.get("events", []))}

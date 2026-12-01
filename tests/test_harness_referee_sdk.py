@@ -242,7 +242,7 @@ def test_streamed_text_and_a_tool_call_become_referee_events(engine, paths):
     events = run_turn(referee)
 
     assert [e["type"] for e in events] == ["text", "tool_start", "tool_result", "text", "done"]
-    assert events[1]["label"] == "Moving to Long Hall"
+    assert events[1]["label"] == "Moving to an area"
     assert [e["type"] for e in events[2]["events"]] == ["area_revealed", "wake", "moved", "turn"]
     assert party_area(engine.state()) == "hall"
     assert clients[0].queries[0].endswith("I look around.")
@@ -397,7 +397,7 @@ def test_the_turn_context_lists_what_the_referee_got_with_sizes(engine, paths):
     second = referee.turn_context()
 
     assert [p["label"] for p in first] == [
-        "System prompt", "Session opening", "State snapshot", "Player input", "Moving to Long Hall"
+        "System prompt", "Session opening", "State snapshot", "Player input", "Moving to an area"
     ]
     assert first[0]["text"] == clients[0].options.system_prompt
     assert first[3] == {"label": "Player input", "chars": len("I walk east."), "text": "I walk east."}

@@ -1,0 +1,53 @@
+"""Tests that `harness.server.create_app` sends the browser no secret of a Referee turn, with `ScriptedReferee`."""
+import json
+
+import pytest
+
+pytest.importorskip("fastapi")
+
+from fastapi.testclient import TestClient  # noqa: E402
+from harness_fixtures import make_campaign, open_engine, turn_ends  # noqa: E402
+
+from solo_roll.harness.campaign import CampaignPaths  # noqa: E402
+from solo_roll.harness.referee import Call, Say, ScriptedReferee  # noqa: E402
+from solo_roll.harness.server import create_app  # noqa: E402
+
+CRYPT_MAP = {
+    "source": "referee",
+    "map": "undercroft",
+    "name": "The Drowned Undercroft",
+    "reason": "Below the crypt.",
+    "size": [40, 20],
+    "areas": [
+        {"id": "stair", "name": "Weeping Stair", "shape": [{"rect": [0, 0, 20, 20]}]},
+        {"id": "vault", "name": "Bone Vault", "shape": [{"rect": [20, 0, 20, 20]}]},
+    ],
+    "connections": [{"id": "slab", "a": "stair", "b": "vault", "door": {"state": "closed", "secret": "hidden"}}],
+}
+SECRETS = ("undercroft", "Drowned", "Weeping", "Bone Vault")
+
+
+def play(campaign, *turns, text="Go on."):
+    engine = open_engine(campaign)
+    referee = ScriptedReferee(engine, CampaignPaths(campaign), turns=list(turns))
+    with TestClient(create_app(engine, referee=referee)).websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "say", "text": text})
+        messages = []
+        while not messages or not turn_ends(messages[-1]):
+            messages.append(ws.receive_json())
+    return messages
+
+
+def leaked(messages):
+    sent = json.dumps(messages)
+    return [s for s in SECRETS if s in sent]
+
+
+def test_the_referee_stream_names_no_part_of_a_hidden_map_made_in_a_turn(tmp_path):
+    messages = play(make_campaign(tmp_path), [Call("mcp__engine__make_map", CRYPT_MAP), Say("Silence.")])
+
+    stream = [m for m in messages if m["type"] in ("referee", "events")]
+    assert leaked(stream) == []
+    [start] = [m["event"] for m in stream if m["type"] == "referee" and m["event"]["type"] == "tool_start"]
+    assert "input" not in start

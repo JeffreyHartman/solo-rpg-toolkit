@@ -439,7 +439,7 @@ export interface EngineEvent {
 // turn is a status line, not narration.
 export type RefereeEvent =
   | { type: 'text'; text: string }
-  | { type: 'tool_start'; id: string; tool: string; input: Record<string, unknown>; label: string }
+  | { type: 'tool_start'; id: string; tool: string; label: string }
   | {
       type: 'tool_result'
       id: string

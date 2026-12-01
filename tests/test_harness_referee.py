@@ -73,7 +73,7 @@ def test_the_move_tool_moves_the_party_through_the_engine(engine, paths):
 
     start, result = events[0], events[1]
     assert start["type"] == "tool_start"
-    assert start["label"] == "Moving to Long Hall"
+    assert start["label"] == "Moving to an area"
     assert result["type"] == "tool_result" and result["ok"] is True
     assert [e["type"] for e in result["events"]] == ["area_revealed", "wake", "moved", "turn"]
     assert party_area(engine.state()) == "hall"
@@ -379,3 +379,11 @@ def test_a_referee_move_produces_the_same_events_as_the_player_step(tmp_path):
 
     assert result["events"] == player_events
     assert party_area(referee_engine.state()) == party_area(player_engine.state()) == "hall"
+
+
+def test_a_search_of_the_referee_folder_is_labeled_without_its_pattern(engine, paths):
+    referee = scripted(engine, paths, [Call("Grep", {"pattern": "trapdoor", "path": str(paths.referee)}), Say("Hm.")])
+
+    [start] = [e for e in run_turn(referee) if e["type"] == "tool_start"]
+
+    assert start["label"] == "Searching the Referee's secret notes"
