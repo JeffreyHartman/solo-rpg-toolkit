@@ -122,6 +122,30 @@ def test_renaming_a_member_renames_the_bearer(engine):
     assert engine.state()["light"][0]["bearer"] == "Bran"
 
 
+def test_a_rename_waits_until_no_proposal_waits_for_the_player(engine):
+    engine.act({"type": "propose", "procedure": "saving_throw", "reason": "The gas spreads.",
+                "inputs": {"member": "Brannoc", "save": "death", "target": 12}}, actor="referee")
+
+    with pytest.raises(IllegalActionError, match="proposal or judgment call"):
+        engine.act({"type": "set_field", "who": "Brannoc", "field": "name", "value": "Bran"})
+    assert engine.state()["party"]["members"][0]["name"] == "Brannoc"
+
+
+def test_a_rename_waits_until_no_judgment_call_waits_for_the_player(engine):
+    engine.act({"type": "judgment", "category": "rules", "question": "Does the rope hold?", "suggestion": "yes",
+                "reason": "Old rope."}, actor="referee")
+
+    with pytest.raises(IllegalActionError, match="proposal or judgment call"):
+        engine.act({"type": "set_field", "who": "Brannoc", "field": "name", "value": "Bran"})
+
+
+def test_a_rename_emits_one_member_renamed_event_after_the_edit(engine):
+    events = engine.act({"type": "set_field", "who": "Brannoc", "field": "name", "value": "Bran"})
+
+    assert [(e["type"], e.get("old"), e.get("new")) for e in events] == [
+        ("field_edited", "Brannoc", "Bran"), ("member_renamed", "Brannoc", "Bran")]
+
+
 def test_the_light_continues_when_the_party_changes_maps(engine):
     engine.act({"type": "make_map", "source": "referee", "map": "cellar", "name": "Cellar", "reason": "Below.",
                 "grid": {"type": "square", "size": 10, "distance": 10, "units": "ft"}, "size": [40, 40], "ground": "rock",

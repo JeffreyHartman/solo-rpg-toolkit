@@ -169,7 +169,7 @@ def test_a_new_name_moves_the_character_note_and_its_index_link(tmp_path):
     old_note = character_note(engine.paths, "Wren")
     old_note.write_text(old_note.read_text() + "\nWren fears deep water.\n")
 
-    [event] = engine.act({"type": "set_field", "who": "Wren", "field": "name", "value": " Wren Ashby "})
+    event, _ = engine.act({"type": "set_field", "who": "Wren", "field": "name", "value": " Wren Ashby "})
 
     assert (event["type"], event["new"]) == ("field_edited", "Wren Ashby")
     assert wren(engine)["name"] == "Wren Ashby"

@@ -223,6 +223,17 @@ def test_a_special_action_uses_the_members_turn(tmp_path):
     assert engine.state()["combat"]["round"] == 2
 
 
+def test_a_renamed_member_who_has_acted_cannot_act_again_this_round(tmp_path):
+    engine, _ = start(tmp_path, PARTY_FIRST + [11], party=[dict(BRANNOC), {**BRANNOC, "name": "Aldo"}])
+    attack(engine)
+
+    engine.act({"type": "set_field", "who": "Brannoc", "field": "name", "value": "Bran"})
+
+    assert ose(engine)["acted"] == ["Bran"]
+    with pytest.raises(IllegalActionError, match="already acted"):
+        attack(engine, member="Bran")
+
+
 def test_movement_is_refused_during_combat(tmp_path):
     engine, _ = start(tmp_path, PARTY_FIRST)
     with pytest.raises(IllegalActionError, match="combat"):

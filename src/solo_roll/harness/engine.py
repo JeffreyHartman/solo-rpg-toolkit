@@ -13,8 +13,8 @@ from .campaign import CampaignPaths, load_json, load_state, write_json
 from . import combat as combat_frame
 from .edits import EDIT_OUTCOMES, edit
 from .gear import GEAR_FOUND, PARTY, apply_gear_found, party_field_specs, start_party_gear
-from .fieldedits import SET_FIELD_OUTCOMES, renames, set_field
-from .light import LIGHT, LIGHT_LIT, LIGHT_REQUESTED, TURN, burn, light_command, lit, rename_bearer
+from .fieldedits import MEMBER_RENAMED, SET_FIELD_OUTCOMES, renames, set_field
+from .light import LIGHT, LIGHT_LIT, LIGHT_REQUESTED, TURN, burn, light_command, lit, renamed
 from .errors import (
     ActorError,
     DerivedFieldError,
@@ -92,7 +92,7 @@ ACTOR_COMMANDS = {
 }
 """The engine commands that only one actor can send."""
 
-ENGINE_TRIGGERS = {TURN: burn, LIGHT_LIT: lit}
+ENGINE_TRIGGERS = {TURN: burn, LIGHT_LIT: lit, MEMBER_RENAMED: renamed}
 """The engine's own answers to an event, which run before the triggers of the plugins."""
 
 
@@ -203,10 +203,9 @@ class Engine:
                 self._check_light_answer()
             return edit(working, command, self._context)
         if kind == "set_field":
-            events = set_field(working, command, self._registry.member_fields, self._party_fields)
-            for old, new in renames(events):
-                rename_bearer(working, old, new)
-            return events
+            if command.get("field") == "name" and command.get("who") != PARTY:
+                _check_nothing_waits(working)
+            return set_field(working, command, self._registry.member_fields, self._party_fields)
         if kind == "light":
             if command.get("op") == "light":
                 self._check_light_answer()
@@ -806,6 +805,12 @@ def _session_card_text(card: Event) -> str:
         details = ([f"HP {hp['value']}/{hp['max']}"] if isinstance(hp, dict) else []) + member["conditions"]
         parts.append(f"{member['name']}: {', '.join(details)}." if details else f"{member['name']}.")
     return " ".join(parts)
+
+
+def _check_nothing_waits(state: dict[str, Any]) -> None:
+    """Refuse a rename while a proposal or a judgment call waits, since either may name the member."""
+    if state["proposals"]["pending"] or state["judgments"]["pending"]:
+        raise IllegalActionError("answer the waiting proposal or judgment call before renaming a member")
 
 
 def _check_referee_setting(key: str, value: Any) -> None:

@@ -28,6 +28,7 @@ from ....character import UNARMORED_AC, ability_modifier
 from ....dice import parse_dice, roll_dice
 from ...edits import edit_card
 from ...errors import IllegalActionError
+from ...fieldedits import MEMBER_RENAMED
 from ...mapstate import party_area
 from ... import combat as frame
 from ... import party
@@ -95,6 +96,7 @@ def register(registry: Registry, data_dir: Path) -> None:
     registry.add_trigger("phase_changed", _phase_trigger(registry))
     registry.add_command("monster_action", monster_action, starters=(REFEREE,))
     registry.add_trigger("hp_changed", _hp_trigger)
+    registry.add_trigger(MEMBER_RENAMED, _rename_trigger)
     registry.add_trigger(MONSTERS_DONE, _monsters_done_trigger)
     registry.add_trigger("round_ended", _round_trigger)
     registry.add_trigger("monster_decision", _decision_trigger)
@@ -270,6 +272,14 @@ def _waiting_done(combat: dict[str, Any]) -> list[Event]:
 
 def _monsters_done() -> Event:
     return {"type": MONSTERS_DONE, "text": "The monsters have acted."}
+
+
+def _rename_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:
+    """Carry a renamed member's place in the round's `acted` list over to the new name."""
+    if state.get("combat"):
+        acted = _ose(state["combat"])["acted"]
+        acted[:] = [event["new"] if name == event["old"] else name for name in acted]
+    return []
 
 
 def _hp_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) -> list[Event]:

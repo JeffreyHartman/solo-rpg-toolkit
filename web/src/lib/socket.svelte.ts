@@ -209,6 +209,8 @@ function pushEvents(events: EngineEvent[]): void {
   for (const event of events) {
     // A free edit of the character sheet is logged with no card.
     if (event.type === 'field_edited') continue
+    // A rename shows in the card or the edit before it, which carries the same text.
+    if (event.type === 'member_renamed') continue
     // "Close the door" is logged with no card.
     if (event.type === 'door_closed') continue
     // The route card names every area, so the steps of a route show no card of their own.
