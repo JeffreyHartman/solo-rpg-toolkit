@@ -5,6 +5,7 @@ from harness_fixtures import make_campaign, open_engine
 
 from solo_roll.harness.campaign import CampaignPaths
 from solo_roll.harness.referee import Call, ScriptedReferee
+from solo_roll.rng import ScriptedDice
 
 TOKEN = "mcp__engine__token"
 PLACE = {"change": "place", "kind": "monster", "ref": "goblin", "label": "3 goblins", "area": "hall",
@@ -67,3 +68,16 @@ def test_a_token_that_leaves_the_area_of_the_party_is_shown_with_its_new_area(tm
 
     assert moved["output"]["shown"] is True
     assert moved["output"]["token"]["area"] == "hall"
+
+
+def test_the_referee_starts_a_fight_against_a_token_it_placed(tmp_path):
+    campaign = make_campaign(tmp_path)
+    engine = open_engine(campaign, ScriptedDice([4, 3, 2, 5, 2]))
+    engine.act({"type": "move", "to": "hall"})
+    [placed] = run_turn(engine, campaign, Call(TOKEN, PLACE))
+
+    [fight] = run_turn(engine, campaign, Call("mcp__engine__start_fight", {
+        "tokens": [placed["output"]["token"]["id"]], "reason": "The goblins charge."}))
+
+    assert fight["ok"]
+    assert [r["name"] for r in fight["output"]["combat"]["rows"]] == ["goblin"] * 3

@@ -327,6 +327,23 @@ EDIT_INPUT = {"who": str, "change": str, "value": str, "reason": str}
 MONSTER_ACTION_INPUT = {"monster": str, "kind": str, "action": str, "target": str, "reason": str}
 
 
+START_FIGHT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "tokens": {"type": "array", "items": {"type": "string"},
+                   "description": "Ids of monster tokens in the party's area, from the token tool or the state."},
+        "reason": {"type": "string", "description": "Why the fight starts."},
+    },
+    "required": ["tokens", "reason"],
+}
+
+
+def _start_fight(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
+    command = {"type": "start_fight", "tokens": args.get("tokens"), "reason": args.get("reason")}
+    events = engine.act(command, actor=REFEREE)
+    return ToolOutcome(output={"events": events, "combat": engine.state().get("combat")}, events=events)
+
+
 def _edit(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
     command = {"type": "edit", **{key: args.get(key) for key in EDIT_INPUT}}
     events = engine.act(command, actor=REFEREE)
@@ -509,6 +526,17 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
         input_schema=MONSTER_ACTION_INPUT,
         label=lambda engine, args: f"Acting for monster {args.get('monster') or ''}".strip(),
         run=_monster_action,
+    ),
+    EngineTool(
+        name="start_fight",
+        description=(
+            "Start a fight against monster tokens in the party's area, where the ruleset guide says: the monsters "
+            "join the combat frame and the engine rolls their hit points and initiative. During a fight, the tokens "
+            "join it. Place each token first with the token tool."
+        ),
+        input_schema=START_FIGHT_SCHEMA,
+        label=lambda engine, args: "Starting a fight",
+        run=_start_fight,
     ),
     EngineTool(
         name="out_of_character_note",

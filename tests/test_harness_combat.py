@@ -538,3 +538,76 @@ def test_the_engine_removes_the_token_of_a_group_that_a_plugin_sets_out_directly
 
     assert group_tokens(engine) == []
     assert types(events) == ["routed", "token"]
+
+
+def place(engine, label="2 goblins", ref="goblin", area="start"):
+    [event] = engine.act({"type": "token", "change": "place", "kind": "monster", "ref": ref, "label": label,
+                          "area": area, "reason": "They guard the room."}, actor="referee")
+    return event["token"]["id"]
+
+
+def start_fight(engine, *tokens, reason="The goblins attack.", actor="referee"):
+    return engine.act({"type": "start_fight", "tokens": list(tokens), "reason": reason}, actor=actor)
+
+
+def test_start_fight_turns_a_placed_monster_token_into_a_fight(tmp_path):
+    engine = make(tmp_path, GOBLIN_HP + PARTY_FIRST)
+    token = place(engine)
+
+    events = start_fight(engine, token)
+
+    combat = engine.state()["combat"]
+    assert [(r["name"], r["token"], r["hp"]) for r in combat["rows"]] == [
+        ("goblin", token, {"value": 4, "max": 4}), ("goblin", token, {"value": 3, "max": 3})]
+    assert (combat["round"], ose(engine)["phase"], ose(engine)["outcomes"]) == (1, "party", [])
+    assert {"combat_started", "phase_changed"} <= set(types(events))
+    assert "The goblins attack." in events[0]["text"]
+
+
+def test_start_fight_takes_the_stat_block_from_the_token_ref(tmp_path):
+    engine = make(tmp_path, [6] * 12 + PARTY_FIRST)
+    token = place(engine, label="3 goblin-eating brutes", ref="ogre")
+
+    start_fight(engine, token)
+
+    assert [r["name"] for r in rows(engine)] == ["ogre"] * 3
+    assert ose(engine)["stats"]["m1"]["damage"] == "1d10"
+
+
+def test_a_second_token_joins_a_running_fight(tmp_path):
+    engine = make(tmp_path, GOBLIN_HP + PARTY_FIRST + [5])
+    first, second = place(engine), place(engine, label="goblin")
+    start_fight(engine, first)
+
+    events = start_fight(engine, second)
+
+    assert "combat_joined" in types(events)
+    assert [r["token"] for r in rows(engine)] == [first, first, second]
+
+
+@pytest.mark.parametrize("change, match", [
+    ({"actor": "player"}, "referee"),
+    ({"reason": " "}, "reason"),
+    ({"tokens": []}, "token"),
+    ({"tokens": ["nope"]}, "no token"),
+])
+def test_start_fight_refuses_a_bad_call_and_changes_nothing(tmp_path, change, match):
+    engine = make(tmp_path, GOBLIN_HP + PARTY_FIRST)
+    token = place(engine)
+    call = {"tokens": [token], "reason": "x", "actor": "referee", **change}
+
+    with pytest.raises(IllegalActionError, match=match):
+        start_fight(engine, *call["tokens"], reason=call["reason"], actor=call["actor"])
+
+    assert engine.state()["combat"] is None
+
+
+def test_start_fight_refuses_a_token_outside_the_party_area_or_already_fighting(tmp_path):
+    engine = make(tmp_path, GOBLIN_HP + PARTY_FIRST)
+    away, here = place(engine, area="area-2"), place(engine)
+
+    with pytest.raises(IllegalActionError, match="party's area"):
+        start_fight(engine, away)
+    start_fight(engine, here)
+    with pytest.raises(IllegalActionError, match="already"):
+        start_fight(engine, here)

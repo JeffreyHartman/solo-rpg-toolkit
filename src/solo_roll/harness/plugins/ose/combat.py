@@ -7,7 +7,8 @@ dead or fled. The data only OSE reads is in `combat["plugins"]["ose"]`:
 lists the indexes of the encounter outcomes behind the fight. `stats` maps a row id to
 `{ac, thac0, damage, generic}`.
 
-An encounter during a fight adds its group to the fight, with its own token.
+A rolled combat encounter starts a fight. The Referee's `start_fight` starts one against monster tokens
+that it placed. An encounter or a `start_fight` during a fight adds its group to the fight.
 
 Stat blocks come from `<data_dir>/bestiary.json`, keyed by monster name. The combat table's
 result text names the monsters: the first bestiary key found in it picks the stat block, and
@@ -29,7 +30,7 @@ from ....dice import parse_dice, roll_dice
 from ...edits import edit_card
 from ...errors import IllegalActionError
 from ...fieldedits import MEMBER_RENAMED
-from ...mapstate import party_area
+from ...mapstate import find_token, party_area
 from ... import combat as frame
 from ... import party
 from ...tokens import place_group
@@ -95,6 +96,7 @@ def register(registry: Registry, data_dir: Path) -> None:
     registry.add_trigger("wandering_encounter", _encounter_trigger(Path(data_dir)))
     registry.add_trigger("phase_changed", _phase_trigger(registry))
     registry.add_command("monster_action", monster_action, starters=(REFEREE,))
+    registry.add_command("start_fight", _start_fight(Path(data_dir)), starters=(REFEREE,))
     registry.add_trigger("hp_changed", _hp_trigger)
     registry.add_trigger(MEMBER_RENAMED, _rename_trigger)
     registry.add_trigger(MONSTERS_DONE, _monsters_done_trigger)
@@ -118,6 +120,41 @@ def _encounter_trigger(data_dir: Path):
         placed = place_group(state, area_id, key or name, _group_label(name, count), f"the encounter roll: {text}")
         return [placed, *_join(state, text, placed["token"]["id"], event.get("outcome"), bestiary, ctx)]
     return trigger
+
+
+def _start_fight(data_dir: Path):
+    """The Referee's `start_fight`: the monster tokens of `tokens`, all in the party's area, start a fight or join it.
+
+    A token's `ref` picks the stat block when it names a bestiary key, and its label gives the count.
+    """
+    def command(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) -> list[Event]:
+        reason = str(command.get("reason") or "").strip()
+        if not reason:
+            raise IllegalActionError("start_fight needs a reason")
+        tokens = [_fight_token(state, token_id) for token_id in command.get("tokens") or []]
+        if not tokens:
+            raise IllegalActionError("start_fight needs at least one monster token id in tokens")
+        bestiary = _bestiary(data_dir)
+        events: list[Event] = []
+        for token in tokens:
+            ref = token["ref"].replace("_", " ")
+            text = f"{_group(token['label'], bestiary)[2]} {ref}" if ref in bestiary else token["label"]
+            events.extend(_join(state, text, token["id"], None, bestiary, ctx))
+        events[0] = {**events[0], "reason": reason, "text": f"{events[0]['text']} Reason: {reason}"}
+        return events
+    return command
+
+
+def _fight_token(state: dict[str, Any], token_id: Any) -> dict[str, Any]:
+    found = find_token(state, str(token_id or ""))
+    if found is None or found[1]["kind"] != "monster":
+        raise IllegalActionError(f"no token {token_id!r} is a monster token")
+    token = found[1]
+    if token["area"] != party_area(state):
+        raise IllegalActionError(f"token {token['id']!r} is not in the party's area")
+    if state.get("combat") and frame.group_rows(state["combat"], token["id"]):
+        raise IllegalActionError(f"token {token['id']!r} is already in the fight")
+    return token
 
 
 def _join(state: dict[str, Any], text: str, token: str, outcome: int | None,
