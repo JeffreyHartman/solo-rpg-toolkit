@@ -101,6 +101,21 @@ def test_each_edit_shows_a_mechanics_card_with_what_changed_and_the_reason(tmp_p
     assert engine.state()["party"]["members"][0].get("items") == []
 
 
+def test_the_referee_edits_the_party_gear_and_coins_with_who_party(tmp_path):
+    campaign = make_campaign(tmp_path)
+    engine = open_engine(campaign)
+
+    results = run_turn(engine, campaign,
+                       Call(EDIT, {"who": "party", "change": "add_item", "value": "rope", "reason": "Found in the hall."}),
+                       Call(EDIT, {"who": "party", "change": "coins", "value": "+30 gp", "reason": "A purse."}))
+
+    assert [r["ok"] for r in results] == [True, True], [r.get("error") for r in results]
+    assert [r["events"][0]["type"] for r in results] == ["mechanics", "mechanics"]
+    party = engine.state()["party"]
+    assert party["gear"] == [{"name": "rope", "quantity": 1}]
+    assert party["coins"]["gp"] == 30
+
+
 def test_an_edit_with_no_reason_is_refused_and_changes_nothing(tmp_path):
     campaign = make_campaign(tmp_path)
     engine = open_engine(campaign)
