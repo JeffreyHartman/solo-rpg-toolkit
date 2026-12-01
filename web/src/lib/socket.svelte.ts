@@ -125,6 +125,7 @@ function receive(message: ServerMessage): void {
       return
     case 'snapshot':
       game.chat = []
+      openText = -1
       game.atTable = false
       game.campaign = message.campaign
       game.library = null
