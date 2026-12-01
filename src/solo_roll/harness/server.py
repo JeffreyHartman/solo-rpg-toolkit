@@ -112,8 +112,9 @@ refused until the last turn ends. Referee setting changes, compact, and the
 session messages wait for the turn too.
 
 Each Referee turn but a write-up starts with the digest
-(`Engine.take_digest`) of the events after the Referee cursor, and moves the
-cursor past the events of its own tool calls when it ends.
+(`Engine.unseen_digest`) of the events after the Referee cursor. A turn that
+ends without an error moves the cursor past the digest and the events of its
+own tool calls; after an error the cursor stays, so the next turn gets the digest again.
 """
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -359,12 +360,11 @@ class _Hub:
         """Run the opening turn, which is play: it gets the digest and goes into the raw log.
 
         If the party stands on no map after it, every connection gets an error with "Try again", and the
-        cursor stays before the turn, so the next digest shows the maps that this turn made.
+        cursor stays before the turn's digest, so the next digest shows it again with the maps that this turn made.
         """
         assert self.engine is not None
         async with self._turn_lock:
             digest = self.engine.unseen_digest()
-            self.engine.move_cursor()
             state = self.engine.state()
             request = opening_request(self.engine.make_procedures(), state["maps"])
             shown = opening_request(self.engine.make_procedures(), player_state(state).get("maps", {}))
@@ -415,7 +415,6 @@ class _Hub:
             return
         # The turn input lists this command's events, so the digest leaves them out.
         digest = self.engine.unseen_digest(skip_latest=True)
-        self.engine.move_cursor()
         self._queue_turn()
         await self._broadcast_events(events)
         shown = _narration_request(lead, player_events(events))
@@ -503,17 +502,17 @@ class _Hub:
     async def _run_turn(
         self, player_input: str, digest: Digest | None = None, take_digest: bool = True, shown_input: str | None = None
     ) -> None:
-        """Run one Referee turn with the digest, then mark the events of its own tool calls as seen.
+        """Run one Referee turn with the digest, then mark the digest and the events of its own tool calls as seen.
 
-        With `take_digest`, the digest is taken when the turn starts, after any turn queued before it.
+        With `take_digest`, the digest is taken when the turn starts, after any turn queued before it. After a
+        turn that ends with an error the cursor stays, so the next turn gets the digest again.
         """
         assert self.engine is not None
         async with self._turn_lock:
             if take_digest:
                 digest = self.engine.unseen_digest()
+            if await self._stream_turn(player_input, log=True, digest=digest, shown_input=shown_input):
                 self.engine.move_cursor()
-            await self._stream_turn(player_input, log=True, digest=digest, shown_input=shown_input)
-            self.engine.move_cursor()
             if self._end_requested:
                 await self._end_session_locked(self._broadcast)
 

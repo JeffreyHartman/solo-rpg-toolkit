@@ -699,12 +699,6 @@ class Engine:
         unseen = read_history(self._paths)[self._state[REFEREE_CURSOR]:]
         return digests(unseen[:-1] if skip_latest else unseen)
 
-    def take_digest(self, skip_latest: bool = False) -> str | None:
-        """The Referee's digest (`unseen_digest`), then move the cursor to the end."""
-        digest = self.unseen_digest(skip_latest).referee
-        self.move_cursor()
-        return digest
-
     def move_cursor(self) -> None:
         """Mark every event so far as seen by the Referee, for example its own tool calls after its turn."""
         self._set_cursor(len(read_history(self._paths)))

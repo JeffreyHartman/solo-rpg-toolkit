@@ -38,7 +38,7 @@ class Referee(Protocol):
     """The Referee of one campaign, one conversation per session.
 
     `turn` reads a fresh state snapshot from the engine, sends it and the
-    digest (`Engine.take_digest`), if any, with the player's input, and yields `events.RefereeEvent`s until a `done` event.
+    digest (`Engine.unseen_digest`), if any, with the player's input, and yields `events.RefereeEvent`s until a `done` event.
     The first turn of each conversation also sends `session_opening`.
     """
 
