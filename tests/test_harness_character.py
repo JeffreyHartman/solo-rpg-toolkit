@@ -133,7 +133,7 @@ def test_the_referee_can_create_the_character_the_player_agreed_on(tmp_path):
 
     root = empty_party_campaign(tmp_path)
     engine = open_engine(root, ScriptedDice(FIGHTER_ROLLS))
-    args = {"class": "Fighter", "character_name": "Brannoc", "description": "A scarred gate guard."}
+    args = {"inputs": {"class": "Fighter", "character_name": "Brannoc", "description": "A scarred gate guard."}}
     referee = ScriptedReferee(engine, CampaignPaths(root), turns=[[Call("mcp__engine__create_character", args)]])
 
     async def run():
@@ -152,7 +152,7 @@ def test_the_referee_tool_result_shows_the_classes_the_kept_scores_qualify_for(t
 
     root = empty_party_campaign(tmp_path)
     engine = open_engine(root, ScriptedDice(LOW_INT_SCORES))
-    args = {"class": "Elf", "character_name": "Brannoc", "description": ""}
+    args = {"inputs": {"class": "Elf", "character_name": "Brannoc", "description": ""}}
     referee = ScriptedReferee(engine, CampaignPaths(root), turns=[[Call("mcp__engine__create_character", args)]])
 
     async def run():
@@ -161,8 +161,9 @@ def test_the_referee_tool_result_shows_the_classes_the_kept_scores_qualify_for(t
     result = next(e for e in asyncio.run(run()) if e["type"] == "tool_result")
 
     assert result["ok"]
-    assert "Fighter" in result["output"]["kept_roll"]["qualifies_for"]
-    assert "Elf" not in result["output"]["kept_roll"]["qualifies_for"]
+    [card] = result["output"]["events"]
+    qualifies = card["text"].split("choose one of: ")[1]
+    assert "Fighter" in qualifies and "Elf" not in qualifies
 
 
 def test_a_new_character_stores_class_saves_and_unarmored_armor_class(tmp_path):
@@ -180,3 +181,35 @@ def test_every_class_has_all_five_saves():
 
     assert set(CLASS_SAVES) == set(CLASS_HIT_DICE)
     assert all(tuple(row) == SAVES for row in CLASS_SAVES.values())
+
+
+def correct(engine, field, value):
+    return engine.act({"type": "set_field", "who": "Brannoc", "field": field, "value": value})
+
+
+def test_a_level_correction_recalculates_the_saves_from_the_class_table(tmp_path):
+    engine = open_engine(empty_party_campaign(tmp_path), ScriptedDice(FIGHTER_ROLLS))
+    engine.act(create())
+
+    correct(engine, "level", 4)
+
+    (member,) = engine.state()["party"]["members"]
+    assert member["saves"] == {"death": 10, "wands": 11, "paralysis": 12, "breath": 13, "spells": 14}
+
+
+def test_a_class_correction_recalculates_the_saves_and_the_hit_die(tmp_path):
+    engine = open_engine(empty_party_campaign(tmp_path), ScriptedDice(FIGHTER_ROLLS))
+    engine.act(create())
+
+    correct(engine, "class", "Magic-User")
+
+    (member,) = engine.state()["party"]["members"]
+    assert member["saves"] == {"death": 13, "wands": 14, "paralysis": 13, "breath": 16, "spells": 15}
+    assert member["hit_die"] == "d4"
+
+
+def test_a_level_past_the_class_table_keeps_the_saves_of_its_last_row():
+    from solo_roll.character import class_saves
+
+    assert class_saves("Halfling", 8) == {"death": 4, "wands": 5, "paralysis": 6, "breath": 7, "spells": 8}
+    assert class_saves("Halfling", 12) == class_saves("Halfling", 8)

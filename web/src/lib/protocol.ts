@@ -64,8 +64,6 @@ export interface GameMap {
   fog: 'hidden' | 'known'
   /** The name of the vault record of this map, or null when it has none. */
   record?: string | null
-  /** The plugin that stocks this map during play, or null for none. */
-  stocker?: string | null
   facts: Record<string, unknown>
   grid: { type: 'square' | 'none'; size: number; distance: number; units: string; snap: boolean }
   background: { kind: 'none' }
@@ -211,9 +209,11 @@ export interface LightSource {
   remaining: Track
 }
 
-export interface Dungeon {
-  turn: number
-  turns_since_rest: number
+/** The ruleset's part of the status line. Mirrors `Engine.status_line`. */
+export interface StatusLine {
+  clock: string | null
+  /** The light sources the ruleset gives a burn time for, in the order the light editor offers them. */
+  light_sources: string[]
 }
 
 export interface Target {
@@ -348,7 +348,6 @@ export interface EngineState {
   maps: Record<string, GameMap>
   active_map: string | null
   light?: LightSource[]
-  dungeon?: Dungeon
   combat?: Combat | null
   proposals?: { pending: Proposal[] }
   judgments?: { pending: JudgmentCall[] }
@@ -425,8 +424,6 @@ export interface Action {
   command: Command
   /** The id of the connection whose door this action uses: a step through it, or a door action. */
   door?: string
-  /** The id of the link whose door this action uses, for a link with a door. */
-  link?: string
 }
 
 export interface EngineEvent {
@@ -467,6 +464,7 @@ export type ServerMessage =
       state: EngineState
       actions: Action[]
       routes: Record<string, Route>
+      status: StatusLine
       settings: CampaignSettings
       fields: FieldSpecs
       creation: CreationForm | null
@@ -483,7 +481,14 @@ export type ServerMessage =
   | { type: 'history'; entries: HistoryEntry[] }
   // The reply to open_page, sent only to the connection that asked.
   | { type: 'page'; page: Page }
-  | { type: 'events'; events: EngineEvent[]; state: EngineState; actions: Action[]; routes: Record<string, Route> }
+  | {
+      type: 'events'
+      events: EngineEvent[]
+      state: EngineState
+      actions: Action[]
+      routes: Record<string, Route>
+      status: StatusLine
+    }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
   | { type: 'player'; text: string }
   // While a Referee turn runs or waits to run, the server refuses every direct action.

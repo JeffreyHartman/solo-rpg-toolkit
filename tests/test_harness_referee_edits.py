@@ -101,6 +101,21 @@ def test_each_edit_shows_a_mechanics_card_with_what_changed_and_the_reason(tmp_p
     assert engine.state()["party"]["members"][0].get("items") == []
 
 
+def test_the_referee_edits_the_party_gear_and_coins_with_who_party(tmp_path):
+    campaign = make_campaign(tmp_path)
+    engine = open_engine(campaign)
+
+    results = run_turn(engine, campaign,
+                       Call(EDIT, {"who": "party", "change": "add_item", "value": "rope", "reason": "Found in the hall."}),
+                       Call(EDIT, {"who": "party", "change": "coins", "value": "+30 gp", "reason": "A purse."}))
+
+    assert [r["ok"] for r in results] == [True, True], [r.get("error") for r in results]
+    assert [r["events"][0]["type"] for r in results] == ["mechanics", "mechanics"]
+    party = engine.state()["party"]
+    assert party["gear"] == [{"name": "rope", "quantity": 1}]
+    assert party["coins"]["gp"] == 30
+
+
 def test_an_edit_with_no_reason_is_refused_and_changes_nothing(tmp_path):
     campaign = make_campaign(tmp_path)
     engine = open_engine(campaign)
@@ -253,3 +268,12 @@ def test_monsters_that_wait_for_the_referee_wake_it(tmp_path):
 
     [woken] = [e for e in events if e["type"] == "wake"]
     assert "goblin" in woken["reason"]
+
+
+def test_the_base_prompt_and_the_engine_tools_name_no_plugin_state():
+    from solo_roll.harness.referee.sdk import BASE_PROMPT
+    from solo_roll.harness.referee.tools import ENGINE_TOOLS
+
+    texts = [BASE_PROMPT, *(tool.description for tool in ENGINE_TOOLS)]
+
+    assert not [text for text in texts if "plugins.ose" in text or "plugins.flextale" in text]

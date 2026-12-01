@@ -27,6 +27,7 @@ import type {
   RefereeSettings,
   ServerMessage,
   SessionCard,
+  StatusLine,
   Citation,
 } from './protocol'
 
@@ -45,6 +46,7 @@ export const game = $state({
   actions: [] as Action[],
   // What a drop of the party token on each area would run, by area id, for the map to show during a drag.
   routes: {} as Record<string, Route>,
+  status: { clock: null, light_sources: [] } as StatusLine,
   chat: [] as ChatEntry[],
   // True from the server's `turn` message while a Referee turn runs or waits; direct actions are off.
   refereeBusy: false,
@@ -92,7 +94,10 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined
 export function connect(): void {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
   socket = new WebSocket(`${scheme}://${location.host}/ws`)
-  socket.onopen = () => (game.connected = true)
+  socket.onopen = () => {
+    game.connected = true
+    flushPreferences()
+  }
   socket.onclose = () => {
     game.connected = false
     setTimeout(connect, 1000)
@@ -112,7 +117,7 @@ export function savePreferences(preferences: Preferences): void {
 /** Sends the preferences that wait, now. */
 export function flushPreferences(): void {
   clearTimeout(saveTimer)
-  if (!unsaved) return
+  if (!unsaved || socket?.readyState !== WebSocket.OPEN) return
   const { layout, map_options, map_snap, theme } = unsaved
   unsaved = null
   send({ type: 'set_preferences', layout: layout ?? undefined, map_options, map_snap, theme: theme ?? undefined })
@@ -125,6 +130,7 @@ function receive(message: ServerMessage): void {
       return
     case 'snapshot':
       game.chat = []
+      openText = -1
       game.atTable = false
       game.campaign = message.campaign
       game.library = null
@@ -200,12 +206,15 @@ function receive(message: ServerMessage): void {
   game.state = message.state
   game.actions = message.actions
   game.routes = message.routes ?? {}
+  game.status = message.status
 }
 
 function pushEvents(events: EngineEvent[]): void {
   for (const event of events) {
     // A free edit of the character sheet is logged with no card.
     if (event.type === 'field_edited') continue
+    // A rename shows in the card or the edit before it, which carries the same text.
+    if (event.type === 'member_renamed') continue
     // "Close the door" is logged with no card.
     if (event.type === 'door_closed') continue
     // The route card names every area, so the steps of a route show no card of their own.

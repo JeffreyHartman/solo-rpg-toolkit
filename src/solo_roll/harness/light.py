@@ -32,7 +32,7 @@ __all__ = [
     "light_command",
     "lit",
     "new_source",
-    "rename_bearer",
+    "renamed",
     "status",
 ]
 
@@ -104,10 +104,12 @@ def light_command(state: dict[str, Any], command: dict[str, Any]) -> list[Event]
     return _correct(sources, source, command.get("part"), command.get("value"))
 
 
-def rename_bearer(state: dict[str, Any], old: str, new: str) -> None:
+def renamed(state: dict[str, Any], event: Event) -> list[Event]:
+    """Give each source that the renamed member of a `member_renamed` event bears the member's new name."""
     for source in state.get(LIGHT, []):
-        if source["bearer"] == old:
-            source["bearer"] = new
+        if source["bearer"] == event["old"]:
+            source["bearer"] = event["new"]
+    return []
 
 
 def status(sources: list[dict[str, Any]]) -> str:
