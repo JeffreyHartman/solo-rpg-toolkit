@@ -6,7 +6,7 @@ from ...light import LIGHT, LIGHT_REQUESTED
 from ...registry import Registry
 from . import checks, combat, doors, dungeon_turn
 from .rule_index import RULES
-from .character import CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, MEMBER_FIELDS, create_character
+from .character import CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, MEMBER_FIELDS, create_character, derive_member
 
 __all__ = ["COINS", "OsePlugin"]
 
@@ -59,6 +59,7 @@ class OsePlugin:
             outcomes=CREATE_CHARACTER_OUTCOMES, rule="ose.creating_a_character",
         )
         registry.set_creation_procedure(self, "create_character")
+        registry.add_trigger("mechanics", derive_member)
         for name in ("search", "listen"):
             registry.add_procedure(
                 name, dungeon_turn.ROLLS[name](self._data_dir), label=dungeon_turn.PROCEDURE_LABELS[name],

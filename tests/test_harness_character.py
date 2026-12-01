@@ -180,3 +180,35 @@ def test_every_class_has_all_five_saves():
 
     assert set(CLASS_SAVES) == set(CLASS_HIT_DICE)
     assert all(tuple(row) == SAVES for row in CLASS_SAVES.values())
+
+
+def correct(engine, field, value):
+    return engine.act({"type": "set_field", "who": "Brannoc", "field": field, "value": value})
+
+
+def test_a_level_correction_recalculates_the_saves_from_the_class_table(tmp_path):
+    engine = open_engine(empty_party_campaign(tmp_path), ScriptedDice(FIGHTER_ROLLS))
+    engine.act(create())
+
+    correct(engine, "level", 4)
+
+    (member,) = engine.state()["party"]["members"]
+    assert member["saves"] == {"death": 10, "wands": 11, "paralysis": 12, "breath": 13, "spells": 14}
+
+
+def test_a_class_correction_recalculates_the_saves_and_the_hit_die(tmp_path):
+    engine = open_engine(empty_party_campaign(tmp_path), ScriptedDice(FIGHTER_ROLLS))
+    engine.act(create())
+
+    correct(engine, "class", "Magic-User")
+
+    (member,) = engine.state()["party"]["members"]
+    assert member["saves"] == {"death": 13, "wands": 14, "paralysis": 13, "breath": 16, "spells": 15}
+    assert member["hit_die"] == "d4"
+
+
+def test_a_level_past_the_class_table_keeps_the_saves_of_its_last_row():
+    from solo_roll.character import class_saves
+
+    assert class_saves("Halfling", 8) == {"death": 4, "wands": 5, "paralysis": 6, "breath": 7, "spells": 8}
+    assert class_saves("Halfling", 12) == class_saves("Halfling", 8)
