@@ -23,7 +23,7 @@ from collections.abc import Collection
 from typing import Any
 
 from . import mapstate
-from .doors import door_problems, player_door, secret_unfound
+from .doors import carrier_key, door_problems, player_door, secret_unfound
 from .errors import IllegalActionError
 from .mapgeometry import LayoutError, lay_out
 from .mapmake import AREA_KEYS, area_problems, check_stocker, connection_problems, link_problems
@@ -187,7 +187,7 @@ def _door(state: dict[str, Any], map_id: str, a_map: dict[str, Any], command: di
     told = f"is now {player_door(door)['state']}" if door else "is now an open way with no door"
     # A card goes to the browser, so it carries only the door the player sees; the raw log keeps the whole door.
     shown = player_door(door) if seen and door else door
-    return {**({"link": carrier["id"]} if "link" in command else {"connection": carrier["id"]}), "door": shown,
+    return {**carrier_key(carrier), "door": shown,
             "text": f"The {name} {told}.", **_unless(seen)}
 
 

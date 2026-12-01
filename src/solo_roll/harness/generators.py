@@ -44,7 +44,7 @@ def generator_map(
         "facts": {**made["map"].get("facts", {}), **asked},
         "grid": {**DEFAULT_GRID, **made["map"].get("grid", {})},
         "connections": made["map"].get("connections", []),
-        "links": made["map"].get("links", []),
+        "links": [{**link, "target": link.get("target")} for link in made["map"].get("links", [])],
         "stocker": command["stocker"] if "stocker" in command else maker.plugin if maker.plugin in stockers else None,
     }
     if command.get("name"):

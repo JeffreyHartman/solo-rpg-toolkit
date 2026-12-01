@@ -15,7 +15,7 @@ from .registry import CommandContext, DoorProcedure, Event, wake
 
 __all__ = [
     "CLOSE", "DOOR_STATES", "SECRET_STATES", "SPRING", "TRAP_STATES",
-    "DoorRules", "door_problems", "find", "open_way", "player_door", "secret_unfound", "shown_state",
+    "DoorRules", "carrier_key", "door_problems", "find", "open_way", "player_door", "secret_unfound", "shown_state",
 ]
 
 DOOR_STATES = ("open", "closed", "locked")
@@ -90,7 +90,7 @@ class DoorRules:
         door = carrier.get("door")
         if door is None:
             return True, []
-        where = {"map": attempt["map"], **_carrier_key(carrier)}
+        where = {"map": attempt["map"], **carrier_key(carrier)}
         hidden_trap = door.get("trap", {}).get("state") == "hidden"
         if door["state"] == "open":
             return True, _spring(carrier, where) if hidden_trap else []
@@ -115,7 +115,7 @@ class DoorRules:
         door = carrier.get("door")
         if door is None:
             raise IllegalActionError(f"the {_name(carrier)} has no door")
-        where = {"map": map_id, **_carrier_key(carrier)}
+        where = {"map": map_id, **carrier_key(carrier)}
         shown = shown_state(door)
         if action == CLOSE:
             if shown != "open":
@@ -158,7 +158,7 @@ def find(carrier: dict[str, Any], map_id: str) -> list[Event]:
     door = carrier.get("door")
     if door is None:
         return []
-    where = {"map": map_id, **_carrier_key(carrier)}
+    where = {"map": map_id, **carrier_key(carrier)}
     events: list[Event] = []
     if door.get("secret") == "hidden":
         door["secret"] = "found"
@@ -190,5 +190,6 @@ def _door_action(action: str, label: str, command: dict[str, Any]) -> dict[str, 
     return {"id": f"door:{key}:{action}", "label": label, "door": key, "command": {**command, "action": action}}
 
 
-def _carrier_key(carrier: dict[str, Any]) -> dict[str, Any]:
-    return {"link": carrier["id"]} if "target" in carrier else {"connection": carrier["id"]}
+def carrier_key(carrier: dict[str, Any]) -> dict[str, Any]:
+    """`{"link": id}` for a link, which has an `area`, else `{"connection": id}` for a connection, which has `a` and `b`."""
+    return {"link": carrier["id"]} if "area" in carrier else {"connection": carrier["id"]}

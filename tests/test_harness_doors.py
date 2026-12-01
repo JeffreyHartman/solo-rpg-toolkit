@@ -10,6 +10,7 @@ from solo_roll.harness.campaign import (
     load_json,
     write_json,
 )
+from solo_roll.harness.doors import carrier_key
 from solo_roll.harness.engine import open_campaign
 from solo_roll.harness.mapstate import party_area
 from solo_roll.rng import ScriptedDice
@@ -425,3 +426,12 @@ def test_a_search_finds_nothing_on_a_door_out_of_another_area(tmp_path):
     events = open_engine(tmp_path / "campaign", ScriptedDice([1])).act({"type": "procedure", "name": "search"})
 
     assert not [e for e in events if e["type"] == "secret_door_found"]
+
+
+@pytest.mark.parametrize("carrier, key", [
+    ({"id": "down", "area": "gate", "label": "trapdoor"}, {"link": "down"}),
+    ({"id": "down", "area": "gate", "label": "trapdoor", "target": None}, {"link": "down"}),
+    ({"id": "gate-hall", "a": "gate", "b": "hall"}, {"connection": "gate-hall"}),
+])
+def test_carrier_key_tells_a_link_from_a_connection_by_its_shape(carrier, key):
+    assert carrier_key(carrier) == key
