@@ -1,12 +1,15 @@
 <!-- The display options of the map, and the numbered key when it is on. -->
 <script lang="ts">
   import { mapOptions } from './mapOptions.svelte'
+  import { mapSnap, snapsOn } from './mapSnap.svelte'
   import { activeMap, keyedAreas } from './maps'
   import type { EngineState } from './protocol'
 
   let { snapshot }: { snapshot: EngineState } = $props()
 
   let keyed = $derived(keyedAreas(activeMap(snapshot)))
+  let active = $derived(activeMap(snapshot))
+  let activeId = $derived(snapshot.active_map)
 </script>
 
 <section class="map-options">
@@ -15,6 +18,9 @@
     <label><input type="checkbox" bind:checked={mapOptions.key} /> Numbered key</label>
     <label><input type="checkbox" bind:checked={mapOptions.hover} /> Name on hover</label>
     <label><input type="checkbox" bind:checked={mapOptions.doorIcons} /> Door icons</label>
+    {#if active && activeId && active.grid.type === 'square'}
+      <label><input type="checkbox" checked={snapsOn(activeId, active)} onchange={(e) => (mapSnap[activeId] = e.currentTarget.checked)} /> Snap to grid</label>
+    {/if}
   </div>
   {#if mapOptions.key}
     <ol class="map-key">

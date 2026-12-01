@@ -113,9 +113,9 @@ export function savePreferences(preferences: Preferences): void {
 export function flushPreferences(): void {
   clearTimeout(saveTimer)
   if (!unsaved) return
-  const { layout, map_options, theme } = unsaved
+  const { layout, map_options, map_snap, theme } = unsaved
   unsaved = null
-  send({ type: 'set_preferences', layout: layout ?? undefined, map_options, theme: theme ?? undefined })
+  send({ type: 'set_preferences', layout: layout ?? undefined, map_options, map_snap, theme: theme ?? undefined })
 }
 
 function receive(message: ServerMessage): void {

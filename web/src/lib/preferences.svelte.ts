@@ -1,10 +1,11 @@
 /**
- * The table preferences: the panel layout, the map display options, and the theme.
+ * The table preferences: the panel layout, the map display options, the snap of each map, and the theme.
  * `adoptPreferences` applies what the server saved for the open campaign, and `watchPreferences`
  * sends each later change to the server.
  */
 import { loadLayout, saveLayout } from './layout.svelte'
 import { mapOptions } from './mapOptions.svelte'
+import { mapSnap } from './mapSnap.svelte'
 import { PANELS } from './panels'
 import type { Preferences } from './protocol'
 import { savePreferences } from './socket.svelte'
@@ -26,16 +27,18 @@ let known = ''
 let adopted = false
 
 function current(): Preferences {
-  return { layout: saveLayout(), map_options: $state.snapshot(mapOptions), theme: look.theme }
+  return { layout: saveLayout(), map_options: $state.snapshot(mapOptions), map_snap: $state.snapshot(mapSnap), theme: look.theme }
 }
 
-/** Replaces the layout, the display options, and the theme with the saved ones; a value never saved gets its default. */
+/** Replaces the layout, the display options, the snap of each map, and the theme with the saved ones; a value never saved gets its default. */
 export function adoptPreferences(saved: Preferences): void {
   const options = mapOptions as Record<string, boolean>
   for (const [key, fallback] of Object.entries(DEFAULT_OPTIONS)) {
     const value = saved.map_options[key]
     options[key] = typeof value === 'boolean' ? value : fallback
   }
+  for (const id of Object.keys(mapSnap)) delete mapSnap[id]
+  for (const [id, value] of Object.entries(saved.map_snap ?? {})) if (typeof value === 'boolean') mapSnap[id] = value
   look.theme = THEMES.some((t) => t.id === saved.theme) ? saved.theme! : DEFAULT_THEME
   loadLayout(saved.layout ? $state.snapshot(saved.layout) : null, PANELS)
   known = JSON.stringify(current())
