@@ -40,8 +40,10 @@
 
   function addOnEnter(e: KeyboardEvent): void {
     if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return
-    e.preventDefault()
-    if (!game.refereeBusy) add()
+    // The browser fires the cell's change event after this keydown, and the draft takes the value from it.
+    setTimeout(() => {
+      if (!game.refereeBusy) add()
+    })
   }
 
   function setCell(key: unknown, sub: FieldSpec, next: unknown, part?: string): void {
