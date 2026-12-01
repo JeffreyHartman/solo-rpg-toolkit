@@ -37,7 +37,7 @@ from .conversations import Conversations
 from .guard import ENGINE_TOOL_PREFIX, FILE_TOOLS
 from .tools import EngineTool, RefereeTools, ToolOutcome
 
-__all__ = ["AgentSdkReferee", "RefereeConfigError", "system_prompt"]
+__all__ = ["AgentSdkReferee", "ConversationMissingError", "RefereeConfigError", "system_prompt"]
 
 DEFAULT_MODEL = REFEREE_DEFAULTS["model"]
 DEFAULT_EFFORT = REFEREE_DEFAULTS["effort"]
@@ -47,6 +47,10 @@ ClientFactory = Callable[[ClaudeAgentOptions], Any]
 
 class RefereeConfigError(HarnessError):
     """The Agent SDK session loaded something the Referee must not have."""
+
+
+class ConversationMissingError(HarnessError):
+    """A saved Referee conversation has no file to resume from."""
 
 
 BASE_PROMPT = """You are the Referee of a solo tabletop RPG campaign. One player plays the party.
@@ -233,7 +237,7 @@ class AgentSdkReferee:
 
     async def _open(self, session: int, resume: str | None) -> Any:
         if resume is not None and not self._conversations.has(resume):
-            raise LookupError("its saved file is missing")
+            raise ConversationMissingError("its saved file is missing")
         options = self.options(resume)
         self._system_prompt = str(options.system_prompt)
         client = self._client_factory(options)
