@@ -129,7 +129,7 @@ from fastapi.staticfiles import StaticFiles
 from .digest import Digest
 from .engine import Engine
 from .history import player_history
-from .errors import HarnessError
+from .errors import HarnessError, PageNotFoundError
 from .preferences import TablePreferences
 from .library import Library
 from .mapstate import has_map
@@ -170,7 +170,7 @@ PAGE_SOURCES: dict[str, Callable[[Engine, dict[str, Any]], dict[str, Any]]] = {
     "search": lambda engine, message: engine.record_search(str(message.get("key") or "")),
 }
 """What the read-only markdown panel can show, by `open_page` source. A source takes a name or a key, never a
-path, and raises `HarnessError` for one it does not know. No source reads the Referee folder or the raw log.
+path, and raises `PageNotFoundError` for one it does not know. No source reads the Referee folder or the raw log.
 A `record` key is a wiki link target, `Folder/Name` or a bare name, and `records.record_page` checks it."""
 
 
@@ -428,7 +428,7 @@ class _Hub:
         source = PAGE_SOURCES.get(str(message.get("source")))
         try:
             if source is None:
-                raise HarnessError(f"no page source {message.get('source')!r}")
+                raise PageNotFoundError(f"no page source {message.get('source')!r}")
             page = source(self.engine, message)
         except HarnessError as exc:
             await ws.send_json({"type": "error", "message": str(exc)})

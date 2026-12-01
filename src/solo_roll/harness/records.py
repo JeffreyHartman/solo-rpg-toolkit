@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .errors import HarnessError
+from .errors import PageNotFoundError
 from .rulebook import inside
 
 __all__ = ["record_page", "record_paths", "record_search"]
@@ -41,18 +41,18 @@ def record_page(vault: Path, referee: Path, target: str) -> dict[str, Any]:
 
     A path names one note: `{source: "record", key, name, path, text}`. A bare name with one match opens that
     note; with several, the page is `{source: "matches", key, matches}`, each match `{name, path}`. `text` loses
-    its front matter and its `%% %%` comments. Raises `HarnessError` for no match or a record the panel may not
+    its front matter and its `%% %%` comments. Raises `PageNotFoundError` for no match or a record the panel may not
     show, with one message for both.
     """
     name = target.split("#", 1)[0].strip().removesuffix(".md")
     if "/" in name:
         path = _path(vault, referee, name)
         if path is None:
-            raise HarnessError(f"no record '{target}'")
+            raise PageNotFoundError(f"no record '{target}'")
         return _page(vault, target, path)
     matches = [p for p in record_paths(vault, referee) if _name(p).casefold() == name.casefold()] if name else []
     if not matches:
-        raise HarnessError(f"no record '{target}'")
+        raise PageNotFoundError(f"no record '{target}'")
     if len(matches) > 1:
         return {"source": "matches", "key": target, "matches": [_match(p) for p in matches]}
     return _page(vault, target, matches[0])
@@ -87,7 +87,7 @@ def _page(vault: Path, target: str, path: str) -> dict[str, Any]:
     try:
         text = (vault.resolve() / f"{path}.md").read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
-        raise HarnessError(f"no record '{target}'") from exc
+        raise PageNotFoundError(f"no record '{target}'") from exc
     text = _COMMENT.sub("", _FRONT_MATTER.sub("", text, count=1))
     return {"source": "record", "key": target, "name": _name(path), "path": path, "text": text}
 

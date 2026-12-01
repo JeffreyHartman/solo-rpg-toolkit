@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from .errors import HarnessError
+from .errors import PageNotFoundError
 from .rules import Rule
 
 __all__ = ["NO_LOCAL_TEXT", "default_rules_dir", "inside", "rule_page", "section"]
@@ -65,11 +65,11 @@ def rule_page(rules: Mapping[str, Rule], key: str, root: Path | None) -> dict[st
     `{source: "rule", key, book, section, pages, text, uses}`: `text` is the section from the rules
     library under `root`, or the `about` text of a toolkit procedure. With no local text, `text`
     is None and `message` says to see the book. `uses` holds the citations of the rules a toolkit
-    procedure uses. Raises `HarnessError` for a key that no rule index holds.
+    procedure uses. Raises `PageNotFoundError` for a key that no rule index holds.
     """
     rule = rules.get(key)
     if rule is None:
-        raise HarnessError(f"no rule '{key}' in the rule index")
+        raise PageNotFoundError(f"no rule '{key}' in the rule index")
     text = rule.about if rule.pages is None else _book_text(rule, root)
     page: dict[str, Any] = {
         "source": "rule", **rule.cite(), "key": key, "text": text,
