@@ -268,3 +268,12 @@ def test_monsters_that_wait_for_the_referee_wake_it(tmp_path):
 
     [woken] = [e for e in events if e["type"] == "wake"]
     assert "goblin" in woken["reason"]
+
+
+def test_the_base_prompt_and_the_engine_tools_name_no_plugin_state():
+    from solo_roll.harness.referee.sdk import BASE_PROMPT
+    from solo_roll.harness.referee.tools import ENGINE_TOOLS
+
+    texts = [BASE_PROMPT, *(tool.description for tool in ENGINE_TOOLS)]
+
+    assert not [text for text in texts if "plugins.ose" in text or "plugins.flextale" in text]
