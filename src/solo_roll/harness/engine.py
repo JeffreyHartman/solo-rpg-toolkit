@@ -225,6 +225,8 @@ class Engine:
     def _drop(self, working: dict[str, Any], command: dict[str, Any]) -> list[Event]:
         """Drop the party token at `command["at"]`: a move of the token inside its area, one step, or a route.
 
+        An optional `command["snap"]` says whether the token snaps to the grid, in place of `snap` of the map grid.
+
         A route runs its steps in order, each with its triggers, and stops after a step that wakes the
         Referee, starts combat, leaves a proposal or a judgment call waiting, or after which the ruleset
         blocks the next step. A refusal of the first step refuses the whole drop. Each `moved` event of a
@@ -233,7 +235,7 @@ class Engine:
         if not has_map(working):
             raise NoConnectionError("the party is on no map")
         to = drop_area(working, _drop_at(command))
-        at = drop_point(working, to, command["at"])
+        at = drop_point(working, to, command["at"], command.get("snap"))
         here = party_area(working)
         if to == here:
             set_party_point(working, at)

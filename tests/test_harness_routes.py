@@ -398,6 +398,32 @@ def test_with_snap_off_the_token_stands_at_the_drop_point(tmp_path):
     assert (token["x"], token["y"]) == (127.5, 3.25)
 
 
+def test_a_drop_with_snap_false_puts_the_token_at_the_drop_point_on_a_map_that_snaps(tmp_path):
+    engine = bare_engine(tmp_path)
+
+    engine.act({"type": "drop", "at": [127.5, 3.25], "snap": False})
+
+    token = party_token(engine.state())
+    assert (token["x"], token["y"]) == (127.5, 3.25)
+
+
+def test_a_drop_with_snap_true_snaps_the_token_on_a_map_that_does_not_snap(tmp_path):
+    map_data = {**copy.deepcopy(ROW_MAP), "grid": {"snap": False}}
+    engine = bare_engine(tmp_path, map_data=map_data)
+
+    engine.act({"type": "drop", "at": [127.5, 3.25], "snap": True})
+
+    token = party_token(engine.state())
+    assert (token["x"], token["y"]) == (125, 5)
+
+
+def test_a_drop_refuses_a_snap_that_is_not_true_or_false(tmp_path):
+    engine = bare_engine(tmp_path)
+
+    with pytest.raises(DropError, match="snap must be true or false"):
+        engine.act({"type": "drop", "at": [127.5, 3.25], "snap": "no"})
+
+
 def test_with_no_grid_the_token_stands_at_the_drop_point(tmp_path):
     map_data = {**copy.deepcopy(ROW_MAP), "grid": {"type": "none"}}
     engine = bare_engine(tmp_path, map_data=map_data)

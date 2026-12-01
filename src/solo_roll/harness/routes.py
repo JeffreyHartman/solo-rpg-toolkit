@@ -30,12 +30,17 @@ def drop_area(state: dict[str, Any], point: Sequence[float]) -> str:
     raise DropError(NOTHING_THERE)
 
 
-def drop_point(state: dict[str, Any], area_id: str, point: Sequence[float]) -> list[float]:
+def drop_point(state: dict[str, Any], area_id: str, point: Sequence[float], snap: bool | None = None) -> list[float]:
     """Where a token dropped at `point` in `area_id` stands: the centre of the grid space under `point` when the map
-    has a square grid with `snap` on and that centre lies in the area, else `point` itself."""
+    has a square grid that snaps and that centre lies in the area, else `point` itself.
+
+    `snap` is the player's choice for this map; None uses `snap` of the map grid.
+    """
+    if snap is not None and not isinstance(snap, bool):
+        raise DropError(f"snap must be true or false, got {snap!r}")
     grid = active_map(state)["grid"]
     x, y = float(point[0]), float(point[1])
-    if grid["type"] != "square" or not grid.get("snap", True):
+    if grid["type"] != "square" or not (grid.get("snap", True) if snap is None else snap):
         return [x, y]
     size = grid["size"]
     snapped = ((math.floor(x / size) + 0.5) * size, (math.floor(y / size) + 0.5) * size)

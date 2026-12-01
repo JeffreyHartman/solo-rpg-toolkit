@@ -70,7 +70,7 @@ Messages from the browser:
                                       Referee raised wakes it
   set_setting {section, key, value}   change one campaign setting; a `referee` model or
                                       effort reaches the Referee before its next turn
-  set_preferences {layout?, map_options?, theme?}
+  set_preferences {layout?, map_options?, map_snap?, theme?}
                                       save the table preferences of the open campaign in
                                       `preferences.json`; a key left out keeps its value. The
                                       server sends no reply, and the change is not engine state
