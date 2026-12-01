@@ -156,7 +156,7 @@
         {/if}
       {:else}
         <div class="dim">
-          {cardsOnly ? 'No cards yet.' : 'Click an exit or an area to move, or tell the Referee what you do.'}
+          {cardsOnly ? 'No cards yet.' : 'Click a door or an area to move, or tell the Referee what you do.'}
         </div>
       {/each}
       {#if game.refereeBusy}<div class="busy dim">The Referee is working…</div>{/if}
