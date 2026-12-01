@@ -135,6 +135,7 @@ from .library import Library
 from .mapstate import has_map
 from .referee.base import Referee, end_session_request, opening_request, player_parts, recap_request
 from .playerview import player_events, player_state
+from .referee.guard import ENGINE_TOOL_PREFIX
 from .referee.tools import END_SESSION_TOOL
 from .registry import PLAYER, has_wake
 from .sessions import (
@@ -155,6 +156,9 @@ ASK_INPUT = (
     "The player clicked Ask the Referee, with no message. Narrate what the party perceives now, "
     "or answer what waits for you."
 )
+
+ENGINE_REFUSED = "The engine refused this call."
+TOOL_FAILED = "The call failed."
 
 CLOSE_OFFER = {"label": "Close without write-up", "message": CLOSE_WITHOUT_WRITEUP}
 TRY_AGAIN_OFFER = {"label": "Try again", "message": OPENING_TURN}
@@ -675,12 +679,16 @@ async def _send(ws: WebSocket, payload: dict[str, Any]) -> None:
 
 def _player_referee_event(event: dict[str, Any]) -> dict[str, Any]:
     """A Referee stream event for the browser: a tool start loses its input, and a tool result its output and
-    its hidden events."""
+    its hidden events. A failed call that the guard did not deny shows a fixed line in place of its error,
+    which can name a secret; the Referee still gets the error."""
     if event["type"] == "tool_start":
         return {k: v for k, v in event.items() if k != "input"}
     if event["type"] != "tool_result":
         return event
-    return {**{k: v for k, v in event.items() if k != "output"}, "events": player_events(event.get("events", []))}
+    shown = {**{k: v for k, v in event.items() if k != "output"}, "events": player_events(event.get("events", []))}
+    if "error" in event and not event["denied"]:
+        shown["error"] = ENGINE_REFUSED if event["tool"].startswith(ENGINE_TOOL_PREFIX) else TOOL_FAILED
+    return shown
 
 
 def _narration_request(lead: str, events: list[dict[str, Any]]) -> str:

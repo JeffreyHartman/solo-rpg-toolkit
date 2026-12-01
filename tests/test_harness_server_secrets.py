@@ -69,3 +69,20 @@ def test_the_context_drawer_gets_the_player_view_of_the_state_and_the_digest_and
     assert "Long Hall" in parts["Digest"]["text"]
     assert "Gatehouse" in parts["State snapshot"]["text"]
     assert parts["Checking the state"]["chars"] > len(parts["Checking the state"]["text"])
+
+
+def test_a_refused_engine_tool_reaches_the_browser_with_a_fixed_line_and_the_referee_gets_the_error(tmp_path):
+    no_size = {k: v for k, v in CRYPT_MAP.items() if k != "size"}
+    engine = open_engine(make_campaign(tmp_path))
+    referee = ScriptedReferee(engine, CampaignPaths(engine.paths.root), turns=[[Call("mcp__engine__make_map", no_size)]])
+    with TestClient(create_app(engine, referee=referee)).websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "say", "text": "Go on."})
+        messages = []
+        while not messages or not turn_ends(messages[-1]):
+            messages.append(ws.receive_json())
+
+    [result] = [m["event"] for m in messages if m["type"] == "referee" and m["event"]["type"] == "tool_result"]
+    assert result["ok"] is False and result["error"] == "The engine refused this call."
+    assert leaked(messages) == []
+    assert "undercroft" in referee.turn_context()[-1]["text"]
