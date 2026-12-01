@@ -248,7 +248,8 @@ TOKEN_SCHEMA: dict[str, Any] = {
 def _token(engine: Engine, args: dict[str, Any]) -> ToolOutcome:
     command = {"type": "token", **{key: args[key] for key in TOKEN_SCHEMA["properties"] if key in args}}
     events = engine.act(command, actor=REFEREE)
-    return ToolOutcome(output={"token": events[0]["token"], "shown": not events[0].get("hidden")}, events=events)
+    shown = any(not e.get("hidden") for e in events)
+    return ToolOutcome(output={"token": events[0]["token"], "shown": shown}, events=events)
 
 
 def _token_label(engine: Engine, args: dict[str, Any]) -> str:
