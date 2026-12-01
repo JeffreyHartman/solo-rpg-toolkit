@@ -136,6 +136,8 @@ def test_the_referee_folder_outside_the_vault_is_allowed(engine, paths):
         ("Edit", {"file_path": "conversations/sessions.json", "old_string": "{", "new_string": "["}),
         ("Grep", {"glob": "*.jsonl", "path": "conversations"}),
         ("Glob", {"pattern": "conversations/*.jsonl"}),
+        ("Grep", {"pattern": "trap", "path": "."}),
+        ("Glob", {"pattern": "**/*", "path": "."}),
     ],
 )
 def test_the_saved_conversations_in_the_referee_folder_are_denied(engine, paths, tool, tool_input):
@@ -287,7 +289,7 @@ def test_engine_written_files_cannot_be_written_or_edited(engine, paths):
         ("Edit", lambda p: {"file_path": str(p.referee / "Secrets.md"), "old_string": "trap", "new_string": "pit"}),
         ("Glob", lambda p: {"pattern": f"{p.vault}/NPCs/*.md"}),
         ("Glob", lambda p: {"pattern": "*.md", "path": str(p.referee)}),
-        ("Grep", lambda p: {"pattern": "trap", "path": str(p.referee)}),
+        ("Grep", lambda p: {"pattern": "trap", "path": str(p.referee), "glob": "*.md"}),
         ("Grep", lambda p: {"pattern": "x", "path": str(p.vault / "NPCs")}),
     ],
 )
