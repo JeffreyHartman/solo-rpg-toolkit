@@ -215,3 +215,15 @@ def test_new_campaign_writes_the_premise_into_the_campaign_note(tmp_path):
     assert snapshot["state"]["maps"] == {}
     assert snapshot["actions"] == []
     assert [o["label"] for o in snapshot["campaign"]["offers"]] == ["Start the campaign"]
+
+
+def test_the_opening_request_lists_the_generator_parameters_and_says_map_not_level():
+    from solo_roll.harness.referee.base import opening_request
+
+    rows = [{"plugin": "digger", "procedure": "pit", "label": "Dig a pit",
+             "params": [{"name": "deep", "type": "boolean", "label": "Stairs down", "required": False}]}]
+
+    request = opening_request(rows, {})
+
+    assert "`digger/pit` takes `deep` (Stairs down)" in request
+    assert "level 1" not in request.lower()
