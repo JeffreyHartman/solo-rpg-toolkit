@@ -52,7 +52,7 @@ def run_turn(engine, *steps):
     return [e for e in asyncio.run(collect()) if e["type"] == "tool_result"]
 
 
-def level(engine, map_id="level-1"):
+def map_of(engine, map_id="level-1"):
     return engine.state()["maps"][map_id]
 
 
@@ -67,7 +67,7 @@ def test_a_scripted_referee_sets_the_fog_of_an_area_to_known_with_a_card_that_na
                                                "reason": "A rumor names the crypt."}))
 
     assert result["ok"], result.get("error")
-    assert level(engine)["areas"]["crypt"]["fog"] == "known"
+    assert map_of(engine)["areas"]["crypt"]["fog"] == "known"
     [card] = shown(result["events"])
     assert "Crypt" in card["text"]
     assert card["reason"] == "A rumor names the crypt."
@@ -80,7 +80,7 @@ def test_the_engine_refuses_a_set_map_call_with_no_reason(tmp_path):
 
     assert not result["ok"]
     assert "reason" in result["error"]
-    assert level(engine)["areas"]["crypt"]["fog"] == "hidden"
+    assert map_of(engine)["areas"]["crypt"]["fog"] == "hidden"
 
 
 def test_the_engine_refuses_to_hide_an_explored_area_and_allows_it_for_a_known_one(tmp_path):
@@ -94,9 +94,9 @@ def test_the_engine_refuses_to_hide_an_explored_area_and_allows_it_for_a_known_o
     )
 
     assert not explored["ok"] and "explored" in explored["error"]
-    assert level(engine)["areas"]["gate"]["fog"] == "explored"
+    assert map_of(engine)["areas"]["gate"]["fog"] == "explored"
     assert known["ok"]
-    assert level(engine)["areas"]["crypt"]["fog"] == "hidden"
+    assert map_of(engine)["areas"]["crypt"]["fog"] == "hidden"
     assert shown(known["events"]) == []
 
 
@@ -106,7 +106,7 @@ def test_a_map_that_becomes_known_shows_a_card_that_names_the_map(tmp_path):
     [result] = run_turn(engine, Call(SET_MAP, {"map": "level-2", "change": "fog", "fog": "known",
                                                "reason": "A map of the vaults turns up."}))
 
-    assert level(engine, "level-2")["fog"] == "known"
+    assert map_of(engine, "level-2")["fog"] == "known"
     [card] = shown(result["events"])
     assert "Lower Vaults" in card["text"]
 
@@ -117,7 +117,7 @@ def test_an_area_of_a_hidden_map_that_becomes_known_shows_no_card(tmp_path):
     [result] = run_turn(engine, Call(SET_MAP, {"map": "level-2", "change": "fog", "area": "vault", "fog": "known",
                                                "reason": "The Referee notes the vault."}))
 
-    assert level(engine, "level-2")["areas"]["vault"]["fog"] == "known"
+    assert map_of(engine, "level-2")["areas"]["vault"]["fog"] == "known"
     assert shown(result["events"]) == []
 
 
@@ -126,7 +126,7 @@ def test_an_area_set_to_explored_shows_no_card(tmp_path):
 
     [result] = run_turn(engine, Call(SET_MAP, {"change": "fog", "area": "crypt", "fog": "explored", "reason": "seen"}))
 
-    assert level(engine)["areas"]["crypt"]["fog"] == "explored"
+    assert map_of(engine)["areas"]["crypt"]["fog"] == "explored"
     assert shown(result["events"]) == []
 
 
@@ -153,9 +153,9 @@ def test_a_scripted_referee_sets_a_map_fact_and_the_record_of_a_map_with_no_card
     )
 
     assert fact["ok"] and record["ok"] and cleared["ok"]
-    assert level(engine)["facts"]["dungeon_level"] == 2
-    assert level(engine, "level-2")["record"] == "Lower Vaults"
-    assert level(engine)["record"] == "Old Keep"
+    assert map_of(engine)["facts"]["dungeon_level"] == 2
+    assert map_of(engine, "level-2")["record"] == "Lower Vaults"
+    assert map_of(engine)["record"] == "Old Keep"
     assert all(shown(r["events"]) == [] for r in (fact, record, cleared))
 
 
@@ -170,7 +170,7 @@ def test_the_record_of_a_map_can_be_cleared_and_a_fact_needs_a_key(tmp_path):
     )
 
     assert cleared["ok"]
-    assert level(engine)["record"] is None
+    assert map_of(engine)["record"] is None
     assert not no_key["ok"]
 
 
@@ -191,8 +191,8 @@ def test_a_scripted_referee_sets_a_registered_stocker_and_then_none(tmp_path):
     )
 
     assert named["ok"] and cleared["ok"]
-    assert level(engine, "level-2")["stocker"] == "bare"
-    assert level(engine)["stocker"] is None
+    assert map_of(engine, "level-2")["stocker"] == "bare"
+    assert map_of(engine)["stocker"] is None
     assert shown(named["events"]) == []
 
 
@@ -203,7 +203,7 @@ def test_the_engine_refuses_a_stocker_that_is_not_registered(tmp_path):
 
     assert not result["ok"]
     assert "stocker" in result["error"]
-    assert level(engine).get("stocker") is None
+    assert map_of(engine).get("stocker") is None
 
 
 def test_a_scripted_referee_adds_a_hidden_area_with_a_connection_and_the_party_can_walk_there(tmp_path):
@@ -216,11 +216,11 @@ def test_a_scripted_referee_adds_a_hidden_area_with_a_connection_and_the_party_c
     }))
 
     assert result["ok"], result.get("error")
-    assert level(engine)["areas"]["tunnel"]["fog"] == "hidden"
+    assert map_of(engine)["areas"]["tunnel"]["fog"] == "hidden"
     assert shown(result["events"]) == []
     assert "move:tunnel" in {a["id"] for a in engine.available_actions()}
     engine.act({"type": "move", "to": "tunnel"})
-    assert level(engine)["areas"]["tunnel"]["fog"] == "explored"
+    assert map_of(engine)["areas"]["tunnel"]["fog"] == "explored"
 
 
 def test_the_engine_lays_out_a_new_area_with_no_shape_on_a_map_with_a_size(tmp_path):
@@ -233,7 +233,7 @@ def test_the_engine_lays_out_a_new_area_with_no_shape_on_a_map_with_a_size(tmp_p
     }))
 
     assert result["ok"], result.get("error")
-    assert level(engine, "level-2")["areas"]["cell"]["shape"]
+    assert map_of(engine, "level-2")["areas"]["cell"]["shape"]
 
 
 def test_the_engine_refuses_a_new_area_that_breaks_the_structure_and_names_each_problem(tmp_path):
@@ -248,7 +248,7 @@ def test_the_engine_refuses_a_new_area_that_breaks_the_structure_and_names_each_
     assert not result["ok"]
     for words in ("area id 'hall'", "needs a name", "bad shape", "'gate-hall' is used twice", "'moon'"):
         assert words in result["error"]
-    assert level(engine)["areas"]["hall"]["name"] == "Long Hall"
+    assert map_of(engine)["areas"]["hall"]["name"] == "Long Hall"
 
 
 def test_a_new_area_that_the_player_can_see_shows_a_card(tmp_path):
@@ -290,7 +290,7 @@ def test_the_engine_refuses_a_link_target_that_names_no_area_or_no_link(tmp_path
 
     assert not no_area["ok"] and "'moon'" in no_area["error"]
     assert not no_link["ok"] and "'rope'" in no_link["error"]
-    assert level(engine)["links"][0]["target"] is None
+    assert map_of(engine)["links"][0]["target"] is None
 
 
 def test_a_scripted_referee_adds_a_link_and_a_return_link_and_the_party_takes_both(tmp_path):
@@ -309,7 +309,7 @@ def test_a_scripted_referee_adds_a_link_and_a_return_link_and_the_party_takes_bo
 
     assert there["ok"] and back["ok"], (there.get("error"), back.get("error"))
     assert engine.state()["active_map"] == "level-1"
-    assert level(engine, "level-2")["areas"]["vault"]["fog"] == "explored"
+    assert map_of(engine, "level-2")["areas"]["vault"]["fog"] == "explored"
 
 
 def test_the_engine_refuses_a_new_link_that_breaks_the_structure(tmp_path):
@@ -321,7 +321,7 @@ def test_the_engine_refuses_a_new_link_that_breaks_the_structure(tmp_path):
     assert not result["ok"]
     for words in ("'stairs-down' is used twice", "needs a label", "'moon'", "'level-9'"):
         assert words in result["error"]
-    assert len(level(engine)["links"]) == 1
+    assert len(map_of(engine)["links"]) == 1
 
 
 def test_a_removed_link_is_gone_from_the_available_actions_and_from_the_map(tmp_path):
@@ -333,7 +333,7 @@ def test_a_removed_link_is_gone_from_the_available_actions_and_from_the_map(tmp_
 
     assert result["ok"], result.get("error")
     assert "link:stairs-down" not in {a["id"] for a in engine.available_actions()}
-    assert level(engine)["links"] == []
+    assert map_of(engine)["links"] == []
     assert shown(result["events"]) == []
 
 
@@ -344,7 +344,7 @@ def test_a_door_change_in_the_area_of_the_party_shows_a_card(tmp_path):
                                                "reason": "The east door slams shut."}))
 
     assert result["ok"], result.get("error")
-    assert level(engine)["connections"][0]["door"] == {"state": "closed"}
+    assert map_of(engine)["connections"][0]["door"] == {"state": "closed"}
     [card] = shown(result["events"])
     assert "east arch" in card["text"]
     assert card["reason"] == "The east door slams shut."
@@ -357,7 +357,7 @@ def test_a_door_change_in_another_area_shows_no_card(tmp_path):
                                                "reason": "The cult bars the crypt."}))
 
     assert result["ok"], result.get("error")
-    assert level(engine)["connections"][1]["door"] == {"state": "locked"}
+    assert map_of(engine)["connections"][1]["door"] == {"state": "locked"}
     assert shown(result["events"]) == []
 
 
@@ -375,7 +375,7 @@ def test_a_door_change_that_the_player_cannot_see_shows_no_card_in_the_area_of_t
     [locked] = run_turn(engine, Call(SET_MAP, {"change": "door", "link": "panel", "door": {"state": "locked"}, "reason": "x"}))
     [opened] = run_turn(engine, Call(SET_MAP, {"change": "door", "connection": "gate-hall", "door": {"state": "open"}, "reason": "x"}))
 
-    assert level(engine)["connections"][0]["door"] == {"state": "open", "trap": {"state": "hidden", "text": "darts"}}
+    assert map_of(engine)["connections"][0]["door"] == {"state": "open", "trap": {"state": "hidden", "text": "darts"}}
     assert shown(trap["events"]) == []
     assert secret["ok"], secret.get("error")
     assert shown(locked["events"]) == []
@@ -396,7 +396,7 @@ def test_a_door_field_set_to_null_is_cleared_and_a_null_door_leaves_an_open_way(
 
     assert found["ok"] and gone["ok"]
     assert found["events"][0]["door"] == {"state": "closed"}
-    assert "door" not in level(engine)["connections"][1]
+    assert "door" not in map_of(engine)["connections"][1]
 
 
 def test_the_engine_refuses_a_door_with_no_state_or_a_bad_trap_or_no_carrier(tmp_path):
@@ -412,7 +412,7 @@ def test_the_engine_refuses_a_door_with_no_state_or_a_bad_trap_or_no_carrier(tmp
     assert not no_state["ok"] and "state" in no_state["error"]
     assert not bad_trap["ok"] and "trap" in bad_trap["error"]
     assert not no_carrier["ok"] and "'moon-gate'" in no_carrier["error"]
-    assert "door" not in level(engine)["connections"][0]
+    assert "door" not in map_of(engine)["connections"][0]
 
 
 class StuckDoorRuleset(BareRuleset):
@@ -457,7 +457,7 @@ def test_a_step_that_makes_scenery_known_shows_a_card_that_names_it(tmp_path):
 
     events = engine.act({"type": "move", "to": "hall"})
 
-    assert level(engine)["areas"]["chasm"]["fog"] == "known"
+    assert map_of(engine)["areas"]["chasm"]["fog"] == "known"
     [card] = [e for e in events if e["type"] == "area_known"]
     assert card["area"] == "chasm"
     assert "Chasm" in card["text"]
@@ -468,6 +468,6 @@ def test_an_area_that_set_map_explores_makes_its_scenery_known_with_a_card(tmp_p
 
     [result] = run_turn(engine, Call(SET_MAP, {"change": "fog", "area": "hall", "fog": "explored", "reason": "seen"}))
 
-    assert level(engine)["areas"]["chasm"]["fog"] == "known"
+    assert map_of(engine)["areas"]["chasm"]["fog"] == "known"
     [card] = shown(result["events"])
     assert (card["type"], card["area"]) == ("area_known", "chasm")
