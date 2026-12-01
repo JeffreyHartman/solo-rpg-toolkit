@@ -11,6 +11,7 @@ from typing import Any
 from ..campaign import CampaignPaths
 from ..engine import Engine
 from ..errors import HarnessError
+from ..mapedits import CHANGES
 from ..mapstate import active_map, active_map_id, area, find_map, has_map, maps, party_area
 from ..registry import REFEREE, Event
 from .guard import ENGINE_TOOL_PREFIX, PathGuard
@@ -263,7 +264,7 @@ SET_MAP_SCHEMA: dict[str, Any] = {
     "properties": {
         "change": {
             "type": "string",
-            "enum": ["fog", "fact", "record", "add_area", "add_link", "link_target", "remove_link", "door", "stocker"],
+            "enum": list(CHANGES),
         },
         "reason": {"type": "string", "description": "Why, in one line. The player sees it when the change shows a card."},
         "map": {"type": "string", "description": "The map to change. Default: the active map."},

@@ -31,7 +31,6 @@ from .registry import Event
 
 __all__ = ["CHANGES", "set_map"]
 
-CHANGES = ("fog", "fact", "record", "add_area", "add_link", "link_target", "remove_link", "door", "stocker")
 MAP_FOGS = ("hidden", "known")
 AREA_FOGS = ("hidden", "known", "explored")
 
@@ -203,6 +202,7 @@ _CHANGES = {
     "fog": _fog, "fact": _fact, "record": _record, "add_area": _add_area,
     "add_link": _add_link, "link_target": _link_target, "remove_link": _remove_link, "door": _door,
 }
+CHANGES = (*_CHANGES, "stocker")
 
 
 def _link(a_map: dict[str, Any], map_id: str, link_id: Any) -> dict[str, Any]:
