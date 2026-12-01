@@ -2,7 +2,7 @@
 
 Messages from the server, each a JSON object with a `type`:
   snapshot  {state, actions, routes, settings, fields, creation, procedures, context, campaign, referee_turn,
-             preferences, rules}
+             preferences, rules, records}
                                       sent on connect when a campaign is open, and to every
                                       connection when a campaign is opened; `fields` is the
                                       field specs (`Engine.field_specs`); `procedures` is the
