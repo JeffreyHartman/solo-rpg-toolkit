@@ -10,7 +10,9 @@ from solo_roll import OSE_DATA_DIR
 from solo_roll.harness.campaign import CampaignPaths, create_campaign, load_json, write_json
 from solo_roll.harness.digest import digest
 from solo_roll.harness.engine import open_campaign
-from solo_roll.harness.errors import ActorError, CombatMoveError, DoorLockedError, DropError, MoveBlockedError, NoRouteError
+from solo_roll.harness.errors import (
+    ActorError, CombatMoveError, DoorLockedError, DropError, IllegalActionError, MoveBlockedError, NoRouteError,
+)
 from solo_roll.harness.history import read_history
 from solo_roll.harness.mapstate import fog, party_area, party_token
 from solo_roll.harness.plugins.flextale import FlextalePlugin
@@ -358,7 +360,7 @@ def test_a_drop_on_a_hidden_area_is_refused_with_the_reason_of_rock(tmp_path):
 def test_a_drop_with_no_point_is_refused(tmp_path, at):
     engine = bare_engine(tmp_path)
 
-    with pytest.raises(Exception, match="a drop needs a point"):
+    with pytest.raises(IllegalActionError, match="a drop needs a point"):
         engine.act({"type": "drop", "at": at})
 
 
