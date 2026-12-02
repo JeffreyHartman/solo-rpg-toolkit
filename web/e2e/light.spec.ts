@@ -6,7 +6,7 @@ const member = (name: string) => ({
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
 })
 
-test('the player lights a source, changes its bearer and corrects its time, and only the correction shows a card', async ({ page, launch }) => {
+test('the player lights a source, changes its bearer and corrects its time, and none shows a card', async ({ page, launch }) => {
   const harness = await launch({ editState: (state) => (state.party.members = [member('Brannoc'), member('Aldo')]) })
   await page.goto(harness.url)
   await enterTable(page)
@@ -29,10 +29,10 @@ test('the player lights a source, changes its bearer and corrects its time, and 
   await editor.getByLabel('lantern turns left').fill('20')
   await editor.getByLabel('lantern turns left').press('Enter')
   await expect(line).toHaveText('light: torch 6/6 (Aldo), lantern 20/24 (Aldo)')
-  await expect(page.locator('.card', { hasText: 'Player edit' })).toHaveCount(1)
+  await expect(page.locator('.card', { hasText: 'Player edit' })).toHaveCount(0)
 
   await editor.getByRole('button', { name: 'Remove torch' }).click()
   await editor.getByRole('button', { name: 'Remove lantern' }).click()
   await expect(line).toHaveText('light: darkness')
-  await expect(page.locator('.card', { hasText: 'Player edit' })).toHaveCount(1)
+  await expect(page.locator('.card', { hasText: 'Player edit' })).toHaveCount(0)
 })

@@ -276,7 +276,8 @@ test('a delve over two sessions, from a new campaign to the recap', async ({ pag
   await expect(page.locator('article.card').filter({ hasText: 'rolled 9, needs 12' }).locator('.outcome')).toHaveText('Success')
   await sheet.getByLabel('Hit points value').fill('5')
   await sheet.getByLabel('Hit points value').press('Enter')
-  await expect(page.locator('.card', { hasText: 'Player edit' })).toContainText('Tess: Hit points 6/6 → 5/6')
+  await expect(sheet.getByLabel('Hit points value')).toHaveValue('5')
+  await expect(page.locator('.card', { hasText: 'Player edit' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(sheet).toHaveCount(0)
 

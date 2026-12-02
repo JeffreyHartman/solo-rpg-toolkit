@@ -1,0 +1,38 @@
+import type { Page } from '@playwright/test'
+import { enterTable, expect, test } from './fixtures.ts'
+
+const CITE = { rule: 'ose.attack_rolls', book: 'OSE', section: 'Attack', pages: '1' }
+const card = (fields: object) => ({
+  type: 'mechanics', dice: '', rolls: [], total: null, tone: 'mixed', outcome: 'x', outcome_label: 'X', text: '', cite: CITE, ...fields,
+})
+
+/** Opens the table and replays `entries` through the socket as a `history` message, the way a reload does. */
+async function replay(page: Page, launch: any, entries: object[]) {
+  const harness = await launch()
+  let toPage: (raw: string) => void = () => {}
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    const server = ws.connectToServer()
+    toPage = (raw) => ws.send(raw)
+    ws.onMessage((raw) => server.send(raw))
+    server.onMessage((raw) => ws.send(raw))
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByText('Gatehouse').first().waitFor()
+  toPage(JSON.stringify({ type: 'history', entries }))
+}
+
+const events = (...list: object[]) => ({ type: 'events', events: list })
+
+test('a player sheet edit shows no card in the chat, and a Referee edit still does', async ({ page, launch }) => {
+  await replay(page, launch, [
+    events(
+      card({ procedure: 'set_field', outcome_label: 'Player edit', text: 'Player edit. Ralph: Ability scores STR 8 → 16' }),
+      card({ procedure: 'edit', outcome_label: 'Referee edit', text: 'Ralph lights a lantern.' }),
+    ),
+  ])
+
+  await expect(page.locator('article.card')).toHaveCount(1)
+  await expect(page.locator('article.card')).toContainText('Ralph lights a lantern.')
+  await expect(page.getByText('Player edit')).toHaveCount(0)
+})

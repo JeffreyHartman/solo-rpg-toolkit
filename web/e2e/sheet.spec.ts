@@ -53,7 +53,7 @@ test('the OSE card shows the card fields and the character sheet shows every fie
   await expect(sheet).toHaveCount(0)
 })
 
-test('the player edits the fake ruleset track on the character sheet and gets a Player edit card', async ({ page, launch }) => {
+test('the player edits the fake ruleset track on the character sheet and shows no card in the chat', async ({ page, launch }) => {
   const harness = await launch({ ruleset: 'fake', editState: (state) => (state.party.members = [WREN]) })
   await page.goto(harness.url)
   await enterTable(page)
@@ -64,12 +64,12 @@ test('the player edits the fake ruleset track on the character sheet and gets a 
   await sheet.getByLabel('Grit value').press('Enter')
 
   await expect(sheet.locator('[data-field="grit"] [role="meter"]')).toHaveAttribute('aria-valuenow', '1')
-  const card = page.locator('.card', { hasText: 'Player edit' })
-  await expect(card).toContainText('Wren: Grit 3/5 → 1/5')
+  await expect(page.locator('article.card')).toHaveCount(0)
 
   await sheet.getByLabel('Grit maximum').fill('7')
   await sheet.getByLabel('Grit maximum').press('Enter')
-  await expect(page.locator('.card', { hasText: 'Grit 1/5 → 1/7' })).toBeVisible()
+  await expect(sheet.locator('[data-field="grit"] [role="meter"]')).toHaveAttribute('aria-valuemax', '7')
+  await expect(page.locator('article.card')).toHaveCount(0)
 })
 
 test('a free edit saves with no card, and a derived field is read-only', async ({ page, launch }) => {
@@ -94,7 +94,7 @@ test('a free edit saves with no card, and a derived field is read-only', async (
   await expect(page.locator('.card', { hasText: 'Player edit' })).toHaveCount(0)
 })
 
-test('the player adds, changes, and removes a row of the fake ruleset list, each with a Player edit card', async ({ page, launch }) => {
+test('the player adds, changes, and removes a row of the fake ruleset list, and none shows a card in the chat', async ({ page, launch }) => {
   const harness = await launch({ ruleset: 'fake', editState: (state) => (state.party.members = [WREN]) })
   await page.goto(harness.url)
   await enterTable(page)
@@ -106,16 +106,15 @@ test('the player adds, changes, and removes a row of the fake ruleset list, each
   await pack.getByLabel('New Pack Count').fill('2')
   await pack.getByRole('button', { name: 'Add to Pack' }).click()
   await expect(pack.getByLabel('Lantern Count')).toHaveValue('2')
-  await expect(page.locator('.card', { hasText: 'Wren: Pack + Lantern (Count 2, Wear 0/0)' })).toBeVisible()
   await expect(pack.getByLabel('New Pack Item')).toHaveValue('')
 
   await pack.getByLabel('Rope Count').fill('4')
   await pack.getByLabel('Rope Count').press('Enter')
-  await expect(page.locator('.card', { hasText: 'Wren: Pack Rope Count 1 → 4' })).toBeVisible()
+  await expect(pack.getByLabel('Rope Count')).toHaveValue('4')
 
   await pack.getByRole('button', { name: 'Remove Rope' }).click()
   await expect(pack.getByRole('row', { name: /Rope/ })).toHaveCount(0)
-  await expect(page.locator('.card', { hasText: 'Wren: Pack − Rope (Count 4, Wear 0/3)' })).toBeVisible()
+  await expect(page.locator('article.card')).toHaveCount(0)
 })
 
 test('Enter in a cell of an existing list row changes that row and adds none, and Enter in the new row adds it', async ({ page, launch }) => {
@@ -135,14 +134,13 @@ test('Enter in a cell of an existing list row changes that row and adds none, an
   const pack = page.getByRole('dialog', { name: 'Wren' }).locator('section[data-field="pack"]')
   await pack.getByLabel('Rope Count').fill('4')
   await pack.getByLabel('Rope Count').press('Enter')
-  await expect(page.locator('.card', { hasText: 'Wren: Pack Rope Count 1 → 4' })).toBeVisible()
+  await expect(pack.getByLabel('Rope Count')).toHaveValue('4')
   expect(adds).toEqual([])
-  await expect(page.locator('.card', { hasText: 'Wren: Pack Rope Count 1 → 4' })).toBeVisible()
-  await expect(page.locator('.card', { hasText: 'Wren: Pack + ' })).toHaveCount(0)
+  await expect(page.locator('article.card')).toHaveCount(0)
 
   await pack.getByLabel('New Pack Item').fill('Chalk')
   await pack.getByLabel('New Pack Item').press('Enter')
-  await expect(page.locator('.card', { hasText: 'Wren: Pack + Chalk' })).toBeVisible()
+  await expect(pack.getByLabel('Chalk Count')).toBeVisible()
 })
 
 // The fake test ruleset proves that the sheet, the list and the card come from plugin data, so the web app must not name it.

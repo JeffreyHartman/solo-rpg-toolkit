@@ -219,6 +219,8 @@ function pushEvents(events: EngineEvent[]): void {
     if (event.type === 'door_closed') continue
     // The route card names every area, so the steps of a route show no card of their own.
     if (event.type === 'moved' && event.route) continue
+    // A player's sheet edit stays in the logs but not in the chat.
+    if (event.type === 'mechanics' && event.procedure === 'set_field') continue
     if (event.type === 'mechanics') {
       game.chat.push({ kind: 'mechanics', card: event as unknown as MechanicsCard })
     } else if (event.type === 'session_started') {
