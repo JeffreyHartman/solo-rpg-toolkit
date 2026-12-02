@@ -116,3 +116,12 @@ def test_the_referee_edit_and_the_player_change_the_same_ose_item_list(tmp_path)
     assert engine.state()["party"]["members"][0]["items"] == [{"name": "rope", "quantity": 2}]
     note = character_note(engine.paths, "Brannoc").read_text()
     assert "> - Items: rope (Quantity 2)\n" in note
+
+
+def test_a_new_ose_item_row_without_a_quantity_gets_quantity_one(tmp_path):
+    brannoc = {"name": "Brannoc", "class": "Fighter", "level": 1, "hp": {"value": 6, "max": 6}}
+    engine = open_engine(create_campaign(tmp_path / "c", ["ose"], HAND_MADE_MAP, "gate", party=[brannoc]))
+
+    engine.act({"type": "set_field", "who": "Brannoc", "field": "items", "op": "add", "value": {"name": "Rope"}})
+
+    assert engine.state()["party"]["members"][0]["items"] == [{"name": "Rope", "quantity": 1}]

@@ -141,8 +141,43 @@ test('Enter in a cell of an existing list row changes that row and adds none, an
   await expect(page.locator('.card', { hasText: 'Wren: Pack + ' })).toHaveCount(0)
 
   await pack.getByLabel('New Pack Item').fill('Chalk')
-  await pack.getByLabel('New Pack Item').press('Enter')
+  await pack.getByLabel('New Pack Wear maximum').press('Enter')
   await expect(page.locator('.card', { hasText: 'Wren: Pack + Chalk' })).toBeVisible()
+})
+
+test('typing items with the keyboard only gives quantity 1, walks cell to cell, and scrolls the new row into view', async ({ page, launch }) => {
+  const many = Array.from({ length: 14 }, (_, i) => ({ name: `Gear ${i + 1}`, quantity: 1 }))
+  const harness = await launch({ editState: (state) => (state.party.members = [{ ...BRANNOC, items: many }]) })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  const items = page.getByRole('dialog', { name: 'Brannoc' }).locator('section[data-field="items"]')
+
+  const name = items.getByLabel('New Items Item')
+  const quantity = items.getByLabel('New Items Quantity')
+  await expect(quantity).toHaveValue('1')
+  await name.fill('Rope')
+  await name.press('Enter')
+  await expect(quantity).toBeFocused()
+  await quantity.press('Enter')
+  await expect(items.getByLabel('Rope Quantity')).toHaveValue('1')
+  await expect(items.getByRole('row', { name: 'Rope' })).toBeInViewport()
+  await expect(name).toBeFocused()
+
+  await page.keyboard.type('Lantern')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expect(items.getByLabel('Lantern Quantity')).toHaveValue('1')
+  await expect(items.getByRole('row', { name: 'Lantern' })).toBeInViewport()
+  await expect(name).toBeFocused()
+
+  await items.getByLabel('Gear 14 Quantity').focus()
+  await page.keyboard.press('Enter')
+  await expect(items.getByLabel('Rope Item')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(items.getByLabel('Rope Quantity')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(items.getByLabel('Lantern Item')).toBeFocused()
 })
 
 // The fake test ruleset proves that the sheet, the list and the card come from plugin data, so the web app must not name it.

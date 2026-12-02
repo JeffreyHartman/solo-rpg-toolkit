@@ -173,6 +173,8 @@ def _empty(sub: FieldSpec) -> Any:
     if sub.type == "track":
         low = sub.min if sub.min is not None else 0
         return {"value": low, "max": low}
+    if sub.type == "integer" and sub.default is not None:
+        return sub.default
     return {"string": "", "integer": 0, "boolean": False, "choice": sub.choices[0] if sub.choices else ""}[sub.type]
 
 
