@@ -21,6 +21,7 @@ async function pushOnce(page: any, launch: any, rules?: string) {
   return { narrate }
 }
 
+const tab = (page: any) => page.locator('[data-dock="right"]').getByRole('button', { name: 'Rules & notes', exact: true })
 const reader = (page: any) => page.locator('section.panel[data-panel="reader"]')
 
 test('a click on a card citation shows that rule section, and only that section', async ({ page, launch }) => {
@@ -45,7 +46,9 @@ test('with no rules library the panel shows the book, the section and the pages 
 
   const rule = reader(page).getByRole('article', { name: 'Rule Pushing On' })
   await expect(rule).toContainText('Fake Rules, p. 3')
-  await expect(rule).toContainText('No local text. See the book.')
+  await expect(rule).toContainText('The text of Pushing On is not installed.')
+  await expect(rule.locator('code')).toHaveText(/rules\/fake$/)
+  await expect(tab(page)).toBeVisible()
 })
 
 test('a rule link in narration opens the panel, and an unknown key shows as plain text with a folded note', async ({ page, launch }) => {

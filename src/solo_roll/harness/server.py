@@ -50,7 +50,9 @@ Messages from the server, each a JSON object with a `type`:
                                       null; `campaign` is the campaign screen, which the browser
                                       shows next, since play starts there (ADR 0007)
   page      {page}                    sent only to the connection that sent open_page: what the
-                                      markdown panel shows, for example `Engine.rule_page`
+                                      markdown panel shows, for example `Engine.rule_page`;
+                                      a rule page with no local text has `folder`, where the
+                                      plugin's rule text goes in the rules library
   error     {message, offer?}         sent only to the connection that caused it; an error of
                                       the End session flow that the Referee's end_session
                                       tool started goes to every connection; a failed write-up

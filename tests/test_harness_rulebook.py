@@ -89,6 +89,20 @@ def test_with_no_rules_library_at_all_every_book_rule_has_no_local_text(tmp_path
     assert page["message"] == NO_TEXT
 
 
+def test_a_page_with_no_local_text_names_the_folder_where_the_plugin_text_goes(tmp_path):
+    library = write_library(tmp_path / "rules", {})
+
+    page = engine_with(tmp_path, library).rule_page("fake.push")
+
+    assert page["folder"] == str(library / "fake")
+
+
+def test_a_page_with_local_text_has_no_folder(tmp_path):
+    library = write_library(tmp_path / "rules", {"fake/fake.md": FAKE_BOOK})
+
+    assert "folder" not in engine_with(tmp_path, library).rule_page("fake.push")
+
+
 class EscapingPlugin:
     """A generator whose rule files point out of its folder in the rules library."""
 

@@ -249,6 +249,8 @@ export interface RulePage {
   pages: string | null
   text: string | null
   message?: string
+  /** Where the plugin's rule text goes in the rules library; set with `message` for a book rule. */
+  folder?: string
   /** The book rules that a toolkit procedure uses. */
   uses: Citation[]
 }

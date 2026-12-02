@@ -64,7 +64,8 @@ def rule_page(rules: Mapping[str, Rule], key: str, root: Path | None) -> dict[st
 
     `{source: "rule", key, book, section, pages, text, uses}`: `text` is the section from the rules
     library under `root`, or the `about` text of a toolkit procedure. With no local text, `text`
-    is None and `message` says to see the book. `uses` holds the citations of the rules a toolkit
+    is None and `message` says to see the book; a book rule also has `folder`, the plugin's folder in the
+    rules library, when the toolkit knows the library. `uses` holds the citations of the rules a toolkit
     procedure uses. Raises `PageNotFoundError` for a key that no rule index holds.
     """
     rule = rules.get(key)
@@ -78,6 +79,8 @@ def rule_page(rules: Mapping[str, Rule], key: str, root: Path | None) -> dict[st
     del page["rule"]
     if text is None:
         page["message"] = NO_LOCAL_TEXT
+        if rule.pages is not None and root is not None and rule.plugin is not None:
+            page["folder"] = str(root / rule.plugin)
     return page
 
 
