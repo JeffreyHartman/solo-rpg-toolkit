@@ -84,6 +84,20 @@ def test_a_change_that_keeps_the_target_keeps_the_referees_source(tmp_path):
     assert events[1]["target"]["source"] == "proposal input, set by the Referee"
 
 
+def test_an_unknown_input_is_refused_with_the_inputs_the_procedure_takes(tmp_path):
+    engine = open_engine(make_campaign(tmp_path), ScriptedDice([]))
+
+    with pytest.raises(IllegalActionError, match="ability_check has no input who; it takes member, ability, modifier"):
+        propose(engine, "ability_check", {"member": "Brannoc", "ability": "STR", "target": 12, "who": "Brannoc"})
+
+
+def test_an_input_to_a_procedure_with_no_inputs_is_refused_with_a_hint_to_pass_none(tmp_path):
+    engine = open_engine(make_campaign(tmp_path), ScriptedDice([]))
+
+    with pytest.raises(IllegalActionError, match=r"search has no input who; it takes no inputs, so pass \{\}"):
+        propose(engine, "search", {"who": "Ralph"})
+
+
 def test_a_change_with_a_bad_input_is_refused_and_the_proposal_stays_pending(tmp_path):
     engine = open_engine(make_campaign(tmp_path), ScriptedDice([]))
     proposal = propose(engine, "ability_check", {"member": "Brannoc", "ability": "STR", "target": 12})[0]["proposal"]

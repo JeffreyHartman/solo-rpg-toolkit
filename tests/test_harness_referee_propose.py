@@ -70,3 +70,12 @@ def test_the_state_tool_lists_the_procedures_the_referee_can_propose(tmp_path):
     assert check["confirm"] == "confirm"
     assert check["target"] is True
     assert check["inputs"]["ability"]["choices"] == ["STR", "INT", "WIS", "DEX", "CON", "CHA"]
+
+
+def test_the_propose_tool_tells_the_referee_to_use_only_the_listed_inputs():
+    from solo_roll.harness.referee.tools import ENGINE_TOOLS
+
+    [tool] = [t for t in ENGINE_TOOLS if t.name == "propose"]
+
+    assert "Use only the inputs that `procedures` in the state tool lists" in tool.description
+    assert "pass {} for a procedure with no inputs" in tool.description
