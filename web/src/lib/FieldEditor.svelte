@@ -42,7 +42,7 @@
   {#if track}
     <span class="track">
       <FieldValue {spec} {value} />
-      <input type="number" aria-label="{name} value" min={spec.min} max={track.max} value={track.value} {disabled}
+      <input type="number" aria-label="{name} value" min={spec.min} max={spec.max_derived ? track.max : undefined} value={track.value} {disabled}
         onchange={(e) => send(Number(text(e)), 'value')} />
       <span class="dim">of</span>
       {#if spec.max_derived}

@@ -72,6 +72,21 @@ test('the player edits the fake ruleset track on the character sheet and shows n
   await expect(page.locator('article.card')).toHaveCount(0)
 })
 
+test('a player track value above the maximum raises the maximum', async ({ page, launch }) => {
+  const harness = await launch({ ruleset: 'fake', editState: (state) => (state.party.members = [WREN]) })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Wren/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Wren' })
+
+  await expect(sheet.getByLabel('Grit value')).not.toHaveAttribute('max')
+  await sheet.getByLabel('Grit value').fill('26')
+  await sheet.getByLabel('Grit value').press('Enter')
+
+  await expect(sheet.locator('[data-field="grit"] [role="meter"]')).toHaveAttribute('aria-valuemax', '26')
+  await expect(sheet.locator('[data-field="grit"] [role="meter"]')).toHaveAttribute('aria-valuenow', '26')
+})
+
 test('a free edit saves with no card, and a derived field is read-only', async ({ page, launch }) => {
   const harness = await launch({ editState: (state) => (state.party.members = [BRANNOC]) })
   await page.goto(harness.url)
