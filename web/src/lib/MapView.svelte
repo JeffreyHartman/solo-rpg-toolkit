@@ -137,7 +137,8 @@
     }),
   )
 
-  // Moves a name up or down inside its area until no feature or token sits under it.
+  // Moves a name up or down inside its area until no feature or token sits under it, else to the nearest clear point
+  // on a half grid lattice, which finds room along the arm of a narrow hall.
   function namePoint(a: Shown): Point {
     const c = labelPoint(a.area, g)!
     const marks: Point[] = [
@@ -153,7 +154,12 @@
       const p: Point = [c[0], c[1] + step * fontSize * 0.9]
       if (clear(p)) return p
     }
-    return c
+    const lattice: Point[] = []
+    for (let i = Math.floor(a.box.x / (g / 2)); i <= Math.ceil((a.box.x + a.box.w) / (g / 2)); i++) {
+      for (let j = Math.floor(a.box.y / (g / 2)); j <= Math.ceil((a.box.y + a.box.h) / (g / 2)); j++) lattice.push([(i * g) / 2, (j * g) / 2])
+    }
+    lattice.sort((p, q) => Math.hypot(p[0] - c[0], p[1] - c[1]) - Math.hypot(q[0] - c[0], q[1] - c[1]))
+    return lattice.find(clear) ?? c
   }
   let labels = $derived(
     mapOptions.names || mapOptions.key ? shown.map((a) => ({ a, at: namePoint(a) })) : [],
