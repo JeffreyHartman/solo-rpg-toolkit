@@ -35,7 +35,7 @@ ROW_TYPES = ("string", "integer", "boolean", "choice", "track")
 EDIT_KINDS = ("free", "correction", "derived")
 _KEYS = {"type", "label", "edit", "card", "choices", "parts", "min", "max_derived", "fields", "row_key", "roll"}
 _ROLL_KEYS = {"procedure", "member", "part"}
-_ROW_KEYS = {"type", "label", "choices", "min", "max_derived"}
+_ROW_KEYS = {"type", "label", "choices", "min", "max_derived", "default"}
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,8 @@ class FieldSpec:
     row_key: str | None = None
     roll: tuple[tuple[str, str], ...] = ()
     """The roll button as `(key, value)` pairs of `procedure`, `member` and `part`, or empty for none."""
+    default: int | None = None
+    """The value of an integer sub-field in a new list row that does not give one. None means 0."""
 
     def sub_field(self, key: Any) -> "FieldSpec | None":
         return next((f for f in self.fields if f.key == key), None)
@@ -75,6 +77,8 @@ class FieldSpec:
         if self.type == "list":
             out["row_key"] = self.row_key
             out["fields"] = [f.as_json() for f in self.fields]
+        if self.default is not None:
+            out["default"] = self.default
         if self.roll:
             out["roll"] = dict(self.roll)
         return out
@@ -132,10 +136,13 @@ def _parse(key: str, spec: dict[str, Any], plugin: str | None, row_of: FieldSpec
     minimum = spec.get("min")
     if kind == "track" and type(minimum) is not int:
         raise fail("a track field needs an integer min")
+    default = spec.get("default")
+    if default is not None and (kind != "integer" or type(default) is not int):
+        raise fail("a default is an integer, on an integer sub-field")
     field = FieldSpec(
         key=key, type=kind, label=label, edit=spec["edit"], card=bool(spec.get("card", False)), choices=choices,
         parts=parts, min=minimum if kind == "track" else None, max_derived=bool(spec.get("max_derived", False)),
-        plugin=plugin, roll=_roll(spec.get("roll"), kind, fail),
+        plugin=plugin, roll=_roll(spec.get("roll"), kind, fail), default=default,
     )
     if kind != "list":
         return field

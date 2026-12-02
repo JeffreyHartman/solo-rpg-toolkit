@@ -51,7 +51,7 @@ MEMBER_FIELDS: dict[str, dict[str, Any]] = {
     "description": {"type": "text", "label": "Description", "edit": "free"},
     "items": {
         "type": "list", "label": "Items", "edit": "correction", "row_key": "name",
-        "fields": {"name": {"type": "string", "label": "Item"}, "quantity": {"type": "integer", "label": "Quantity"}},
+        "fields": {"name": {"type": "string", "label": "Item"}, "quantity": {"type": "integer", "label": "Quantity", "default": 1}},
     },
 }
 

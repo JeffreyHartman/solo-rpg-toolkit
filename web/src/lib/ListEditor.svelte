@@ -15,7 +15,7 @@
 
   function empty(sub: FieldSpec): unknown {
     if (sub.type === 'track') return { value: sub.min ?? 0, max: sub.min ?? 0 }
-    if (sub.type === 'integer') return 0
+    if (sub.type === 'integer') return sub.default ?? 0
     if (sub.type === 'boolean') return false
     if (sub.type === 'choice') return sub.choices?.[0] ?? ''
     return ''

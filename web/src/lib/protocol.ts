@@ -116,6 +116,8 @@ export interface FieldSpec {
   /** A list's sub-fields, in column order, each with the edit kind of the list. */
   fields?: FieldSpec[]
   roll?: FieldRoll
+  /** The value of an integer sub-field in a new list row. */
+  default?: number
 }
 
 /** A field's roll button: the procedure, the input that gets the member's name, and on a group the input that gets the part key. */
