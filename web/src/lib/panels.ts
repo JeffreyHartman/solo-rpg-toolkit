@@ -42,7 +42,7 @@ export const PANELS: PanelSpec[] = [
     props: () => ({ combat: game.state?.combat, columns: game.fields.combat }),
     available: () => !!game.state?.combat,
   },
-  { id: READER, title: 'Reader', side: 'right', component: ReaderPanel, props: () => ({ page: game.page }) },
+  { id: READER, title: 'Rules & notes', side: 'right', component: ReaderPanel, props: () => ({ page: game.page }) },
   { id: 'context', title: 'Context', side: 'right', component: ContextDrawer },
 ]
 
