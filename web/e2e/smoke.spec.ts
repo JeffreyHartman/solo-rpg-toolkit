@@ -203,7 +203,7 @@ test('a delve over two sessions, from a new campaign to the recap', async ({ pag
   const check = page.locator('article.card').filter({ hasText: 'rolled 8, needs 12' })
   await expect(check.locator('.outcome')).toHaveText('Success')
   await expect(check).toHaveAttribute('data-tone', 'good')
-  await check.getByRole('button', { name: 'Detail' }).click()
+  await check.getByRole('button', { name: 'Details' }).click()
   await expect(check).toContainText('d20 [8] = 8')
   await expect(check).toContainText("Needs ≤ 12, Tess's STR score")
   await expect(page.getByText('The beam rolls aside.')).toBeVisible()

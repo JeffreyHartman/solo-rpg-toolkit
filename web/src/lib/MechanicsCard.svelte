@@ -1,4 +1,4 @@
-<!-- A mechanics card: the outcome first in its tone color, the dice beside it, and the numbers behind "Detail". -->
+<!-- A mechanics card: the outcome first in its tone color, the dice beside it, and the numbers behind "Details". -->
 <script lang="ts">
   import { pagesLabel } from './ruleLinks'
   import type { MechanicsCard, OutcomeRange } from './protocol'
@@ -22,6 +22,7 @@
   let dice = $derived(card.rolls.map((value) => ({ value, pips: faces === 6 && value >= 1 && value <= 6 })))
   let rolled = $derived(`${card.dice} [${card.rolls.join(', ')}]${card.total === null ? '' : ` = ${card.total}`}`)
   let target = $derived(card.target?.value !== undefined ? card.target : null)
+  let hasDetails = $derived(Boolean(card.dice || target || card.ranges?.length || card.detail))
   let pages = $derived(pagesLabel(card.cite.pages))
 
   function span(range: OutcomeRange): string {
@@ -55,7 +56,7 @@
     </div>
     {#each card.flags ?? [] as flag (flag)}<span class="flag">{flag}</span>{/each}
   </div>
-  {#if open}
+  {#if open && hasDetails}
     <div class="detail">
       {#if card.dice}
         <p>{rolled}</p>
@@ -76,7 +77,9 @@
     </div>
   {/if}
   <div class="actions">
-    <button onclick={() => (open = !open)} aria-expanded={open}>{open ? 'Hide detail' : 'Detail'}</button>
+    {#if hasDetails}
+      <button onclick={() => (open = !open)} aria-expanded={open}>{open ? 'Hide details' : 'Details'}</button>
+    {/if}
     <cite class="cite" data-rule={card.cite.rule}><button class="link" title="Read the rule" onclick={() => openRule(card.cite.rule)}>{card.cite.book}, {card.cite.section}, {pages}</button></cite>
   </div>
 </article>

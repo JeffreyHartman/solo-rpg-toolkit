@@ -36,3 +36,18 @@ test('a player sheet edit shows no card in the chat, and a Referee edit still do
   await expect(page.locator('article.card')).toContainText('Ralph lights a lantern.')
   await expect(page.getByText('Player edit')).toHaveCount(0)
 })
+
+test('the Details button shows only on a card that has details', async ({ page, launch }) => {
+  await replay(page, launch, [
+    events(
+      card({ procedure: 'edit', outcome_label: 'Referee edit', text: 'Ralph lights a lantern.' }),
+      card({ procedure: 'search', outcome_label: 'Nothing found', text: 'Search: rolled 6.', dice: 'd6', rolls: [6], total: 6, detail: 'd6 6, a 1 succeeds' }),
+    ),
+  ])
+
+  const [edit, search] = await page.locator('article.card').all()
+  await expect(edit.getByRole('button', { name: /Details/ })).toHaveCount(0)
+  await search.getByRole('button', { name: 'Details' }).click()
+  await expect(search).toContainText('d6 [6] = 6')
+  await expect(search.getByRole('button', { name: 'Hide details' })).toBeVisible()
+})
