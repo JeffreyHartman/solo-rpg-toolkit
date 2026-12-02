@@ -18,11 +18,31 @@
 
   type Block = { entry: ChatEntry } | { tools: Extract<ChatEntry, { kind: 'tool' }>[] }
 
+  const CARD_KINDS = new Set<ChatEntry['kind']>(['mechanics', 'session', 'round', 'event', 'error'])
+
+  // A failed tool row that a later tool row of the same turn follows was retried, so it shows muted. A player line or
+  // a session start ends a turn.
+  let retried = $derived.by(() => {
+    const out = new Set<ChatEntry>()
+    let later = false
+    for (const entry of game.chat.toReversed()) {
+      if (entry.kind === 'player' || entry.kind === 'session') later = false
+      else if (entry.kind === 'tool') {
+        if (later && entry.outcome === 'failed') out.add(entry)
+        later = true
+      }
+    }
+    return out
+  })
+
+  const isProblem = (tool: ChatEntry): boolean =>
+    tool.kind === 'tool' && (tool.outcome === 'denied' || (tool.outcome === 'failed' && !retried.has(tool)))
+
   // Consecutive tool lines fold into one block of harness notes.
   let blocks = $derived.by(() => {
     const out: Block[] = []
     for (const entry of game.chat) {
-      if (cardsOnly && entry.kind !== 'mechanics' && entry.kind !== 'session' && entry.kind !== 'round' && entry.kind !== 'event' && entry.kind !== 'error') continue
+      if (cardsOnly && !CARD_KINDS.has(entry.kind)) continue
       const tail = out.at(-1)
       if (entry.kind === 'tool' && tail && 'tools' in tail) tail.tools.push(entry)
       else if (entry.kind === 'tool') out.push({ tools: [entry] })
@@ -101,10 +121,10 @@
           <details class="row notes">
             <summary class="dim">
               Harness notes ({block.tools.length}){block.tools.some((t) => t.outcome === 'running') ? '…' : ''}
-              {#if block.tools.some((t) => t.outcome === 'denied')}<span class="tag bad">problem</span>{/if}
+              {#if block.tools.some(isProblem)}<span class="tag bad">problem</span>{/if}
             </summary>
             {#each block.tools as tool, j (j)}
-              <div class="tool {tool.outcome}" title={tool.error ?? ''}>
+              <div class="tool {tool.outcome}" class:problem={isProblem(tool)} title={tool.error ?? ''}>
                 {tool.label}{tool.outcome === 'running' ? '…' : ''}
                 {#if tool.outcome === 'denied'}<span class="tag">denied</span>{/if}
                 {#if tool.outcome === 'failed'}<span class="tag">failed</span>{/if}
