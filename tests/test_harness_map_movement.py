@@ -1,12 +1,14 @@
-"""Tests for where a step puts the party token (`mapgeometry.inner_point`)."""
+"""Tests for where a step puts the party token (`mapgeometry.inner_point`) and for a drop on the gap of an exit."""
 import copy
 
+import pytest
 from flextale_fakes import make_engine
 
 from solo_roll.harness.campaign import create_campaign
 from solo_roll.harness.engine import open_campaign
+from solo_roll.harness.errors import DropError
 from solo_roll.harness.mapgeometry import box, in_shape, inner_point
-from solo_roll.harness.mapstate import party_token
+from solo_roll.harness.mapstate import fog, party_area, party_token
 from solo_roll.rng import ScriptedDice
 
 # The FlexTale level 2 of a playtest save, with every area hidden. Area 3 is an L shaped hall whose box middle is rock.
@@ -84,3 +86,33 @@ def test_a_step_into_a_turned_hall_of_a_made_dungeon_puts_the_token_inside_its_s
     engine.act({"type": "move", "to": "area-2"})
 
     assert in_shape(shape, token_point(engine))
+
+
+@pytest.mark.parametrize("at, to", [([65, 90], "area-3"), ([62, 88], "area-3"), ([30, 55], "area-2")])
+def test_a_drop_on_the_gap_toward_a_hidden_area_steps_through_it(tmp_path, at, to):
+    engine = level_2_engine(tmp_path)
+
+    events = engine.act({"type": "drop", "at": at})
+
+    assert party_area(engine.state()) == to
+    assert fog(engine.state(), to) == "explored"
+    assert [e["type"] for e in events] == ["area_revealed", "wake", "moved"]
+    assert in_shape(LEVEL_2["areas"][to]["shape"], token_point(engine))
+
+
+@pytest.mark.parametrize("at", [[100, 10], [80, 100], [5, 140]])
+def test_a_drop_on_rock_far_from_any_gap_is_still_refused(tmp_path, at):
+    engine = level_2_engine(tmp_path)
+    before = engine.state()
+
+    with pytest.raises(DropError, match="the party knows of no area there"):
+        engine.act({"type": "drop", "at": at})
+
+    assert engine.state() == before
+
+
+def test_a_drop_on_the_gap_of_an_exit_from_another_area_is_refused(tmp_path):
+    engine = level_2_engine(tmp_path)
+
+    with pytest.raises(DropError, match="the party knows of no area there"):
+        engine.act({"type": "drop", "at": [55, 30]})  # the gap from Area 2 to Area 4

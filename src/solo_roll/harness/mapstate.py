@@ -42,7 +42,7 @@ __all__ = [
     "DEFAULT_GRID", "PARTY_TOKEN", "TOKEN_KINDS",
     "active_map", "active_map_id", "add_area", "add_map", "add_token", "area", "area_bounds", "area_links", "areas",
     "connect", "exits", "explore_area", "find_map", "find_token", "fog", "has_map", "known_exits", "known_links", "maps",
-    "move_party", "move_token", "party_area", "party_token", "place_party", "player_maps", "plugin_data",
+    "move_party", "move_token", "party_area", "party_token", "place_party", "player_gap", "player_maps", "plugin_data",
     "reached_areas", "remove_token", "search_doors", "set_fog", "set_party_point", "stocker", "tokens_in", "visible_area",
 ]
 
@@ -410,13 +410,22 @@ def _with_gap(connection: dict[str, Any], a_map: dict[str, Any]) -> dict[str, An
     """`connection` with its `gap`, measured on the full map before its hidden areas are dropped, and its player door."""
     if "door" in connection:
         connection = {**connection, "door": player_door(connection["door"])}
+    found = player_gap(a_map, connection)
+    return {**connection, "gap": found} if found else connection
+
+
+def player_gap(a_map: dict[str, Any], connection: dict[str, Any]) -> dict[str, Any] | None:
+    """The `gap` of `connection` as the player view shows it, or None when one of its areas has no shape.
+
+    Its end at a hidden area stops one grid space from the other end.
+    """
     shape_a = a_map["areas"].get(connection["a"], {}).get("shape")
     shape_b = a_map["areas"].get(connection["b"], {}).get("shape")
     if not shape_a or not shape_b:
-        return connection
+        return None
     found = gap(shape_a, shape_b, a_map["grid"]["size"])
     if a_map["areas"][connection["a"]]["fog"] == "hidden":
         found["a"] = toward(found["b"], found["a"], a_map["grid"]["size"])
     if a_map["areas"][connection["b"]]["fog"] == "hidden":
         found["b"] = toward(found["a"], found["b"], a_map["grid"]["size"])
-    return {**connection, "gap": found}
+    return found

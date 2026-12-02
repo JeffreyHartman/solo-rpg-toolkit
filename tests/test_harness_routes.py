@@ -336,7 +336,7 @@ def test_a_single_step_shows_its_moved_card_and_no_route_card(tmp_path):
     assert "route" not in events[0]
 
 
-@pytest.mark.parametrize("at", [[35, 15], [500, 500]])
+@pytest.mark.parametrize("at", [[35, 50], [500, 500]])
 def test_a_drop_on_rock_is_refused_with_its_reason(tmp_path, at):
     engine = bare_engine(tmp_path)
     before = engine.state()
@@ -541,3 +541,11 @@ def test_a_drop_on_a_connected_area_takes_the_open_way_before_a_closed_door(tmp_
     events = engine.act({"type": "drop", "at": centre(80)})
 
     assert [e["connection"] for e in events if e["type"] == "moved"] == ["hall-well-arch"]
+
+
+def test_a_drop_on_the_passage_between_two_areas_steps_through_it(tmp_path):
+    engine = bare_engine(tmp_path)
+
+    engine.act({"type": "drop", "at": [35, 15]})
+
+    assert party_area(engine.state()) == "hall"

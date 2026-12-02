@@ -18,6 +18,7 @@ from .light import LIGHT, LIGHT_LIT, LIGHT_REQUESTED, TURN, burn, light_command,
 from .errors import (
     ActorError,
     DerivedFieldError,
+    DropError,
     IllegalActionError,
     MoveBlockedError,
     NoConnectionError,
@@ -38,7 +39,7 @@ from .mapstate import (
 from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
 from .doors import DoorRules
 from .moves import move_actions, route_card, step, take_link
-from .routes import drop_area, drop_point, route, routes
+from .routes import drop_area, drop_point, gap_exit, route, routes
 from .outcomes import check_cards
 from .rules import TOOLKIT_RULES, cite_cards
 from .records import record_page, record_paths, record_search
@@ -225,6 +226,9 @@ class Engine:
 
         An optional `command["snap"]` says whether the token snaps to the grid, in place of `snap` of the map grid.
 
+        A drop on no known area, within one grid space of the gap of a known exit out of the party area, is one
+        step through that exit (`routes.gap_exit`), so the party can enter an area it has not seen.
+
         A route runs its steps in order, each with its triggers, and stops after a step that wakes the
         Referee, starts combat, leaves a proposal or a judgment call waiting, or after which the ruleset
         blocks the next step. A refusal of the first step refuses the whole drop. Each `moved` event of a
@@ -232,7 +236,15 @@ class Engine:
         """
         if not has_map(working):
             raise NoConnectionError("the party is on no map")
-        to = drop_area(working, _drop_at(command))
+        point = _drop_at(command)
+        try:
+            to = drop_area(working, point)
+        except DropError:
+            way = gap_exit(working, point)
+            if way is None:
+                raise
+            connection, far = way
+            return self._with_triggers(step(working, far, self._registry.move_blocks, self._doors, connection["id"]), working)
         at = drop_point(working, to, command["at"], command.get("snap"))
         here = party_area(working)
         if to == here:
