@@ -10,10 +10,10 @@ from typing import Any
 
 from .doors import open_way, secret_unfound, shown_state
 from .errors import DropError, NoRouteError
-from .mapgeometry import in_shape
-from .mapstate import active_map, area, areas, exits, fog, party_area
+from .mapgeometry import in_shape, segment_distance
+from .mapstate import active_map, area, areas, exits, fog, known_exits, party_area, player_gap
 
-__all__ = ["NOTHING_THERE", "Leg", "drop_area", "drop_point", "route", "routes"]
+__all__ = ["NOTHING_THERE", "Leg", "drop_area", "drop_point", "gap_exit", "route", "routes"]
 
 NOTHING_THERE = "the party knows of no area there"
 """The refusal of a drop on rock and of a drop on a hidden area: the same words, so a refusal never tells of a hidden area."""
@@ -28,6 +28,22 @@ def drop_area(state: dict[str, Any], point: Sequence[float]) -> str:
         if an_area.get("shape") and an_area["fog"] != "hidden" and in_shape(an_area["shape"], tuple(point)):
             return area_id
     raise DropError(NOTHING_THERE)
+
+
+def gap_exit(state: dict[str, Any], point: Sequence[float]) -> Leg | None:
+    """The known exit out of the party area whose gap, as the player view shows it, lies within one grid space of
+    `point`, or None. The nearest gap wins.
+
+    It lets a drop on a passage or a doorway toward an area the party has not seen take that exit.
+    """
+    a_map = active_map(state)
+    near: list[tuple[float, Leg]] = []
+    for connection, far in known_exits(state, party_area(state)):
+        shown = player_gap(a_map, connection)
+        if shown:
+            near.append((segment_distance(point, shown["a"], shown["b"]), (connection, far)))
+    reach = [(d, leg) for d, leg in near if d <= a_map["grid"]["size"]]
+    return min(reach, key=lambda found: found[0])[1] if reach else None
 
 
 def drop_point(state: dict[str, Any], area_id: str, point: Sequence[float], snap: bool | None = None) -> list[float]:

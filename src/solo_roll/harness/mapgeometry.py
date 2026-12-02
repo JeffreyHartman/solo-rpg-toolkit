@@ -6,7 +6,7 @@ import math
 from collections.abc import Sequence
 from typing import Any
 
-__all__ = ["Box", "LayoutError", "box", "gap", "in_shape", "lay_out", "touches", "toward"]
+__all__ = ["Box", "LayoutError", "box", "gap", "in_shape", "inner_point", "lay_out", "segment_distance", "touches", "toward"]
 
 Box = tuple[float, float, float, float]
 """`(x0, y0, x1, y1)`: the left, top, right and bottom edges."""
@@ -198,6 +198,38 @@ _GAP_SAMPLES_PER_UNIT = 4
 def in_shape(shape: Sequence[dict[str, Any]], p: Point) -> bool:
     """True when `p` lies inside any part of `shape`."""
     return any(_inside(p, polygon) for polygon in _polygons(shape))
+
+
+def inner_point(shape: Sequence[dict[str, Any]], grid: float) -> list[float]:
+    """A point inside `shape`: the middle of its box when that lies inside, else the point inside the shape nearest to
+    that middle on a lattice of half `grid` steps.
+
+    The box middle of an L or T shaped hall lies in the rock of its inner corner. Half steps, not grid space centres,
+    because a FlexTale hall one grid space wide runs along grid lines, so no grid space centre lies inside it. A shape
+    that holds no lattice point gets the box middle.
+    """
+    x0, y0, x1, y1 = box(shape)
+    middle = ((x0 + x1) / 2, (y0 + y1) / 2)
+    if in_shape(shape, middle):
+        return _rounded(middle)
+    half = grid / 2
+    lattice = [
+        (i * half, j * half)
+        for i in range(math.floor(x0 / half), math.ceil(x1 / half) + 1)
+        for j in range(math.floor(y0 / half), math.ceil(y1 / half) + 1)
+    ]
+    inside = [p for p in lattice if _clear_inside(shape, p)]
+    return _rounded(min(inside, key=lambda p: math.dist(p, middle)) if inside else middle)
+
+
+def _clear_inside(shape: Sequence[dict[str, Any]], p: Point) -> bool:
+    """True when `p` lies inside `shape` and on none of its edges."""
+    return in_shape(shape, p) and all(_point_segment(p, a, b) > 1e-9 for a, b in _edges(shape))
+
+
+def segment_distance(p: Sequence[float], a: Sequence[float], b: Sequence[float]) -> float:
+    """The distance from `p` to the nearest point of the segment from `a` to `b`."""
+    return _point_segment((p[0], p[1]), (a[0], a[1]), (b[0], b[1]))
 
 
 def _edges(shape: Sequence[dict[str, Any]]) -> list[tuple[Point, Point]]:

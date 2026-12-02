@@ -13,7 +13,7 @@ export function partyToken(map: GameMap | null): Token | null {
 export function tokenPoint(map: GameMap, token: Token): Point | null {
   if (token.x !== null && token.y !== null) return [token.x, token.y]
   const home = map.areas[token.area]
-  return home ? labelPoint(home) : null
+  return home ? labelPoint(home, map.grid.size || 10) : null
 }
 
 export function partyArea(state: EngineState): Area | null {
@@ -68,15 +68,47 @@ export function inArea(area: Area, p: Point): boolean {
   return (area.shape ?? []).some((part) => inPart(part, p))
 }
 
-// A point inside the area: the middle of its box when that is inside, else the mean of the corners of its first part.
-export function labelPoint(area: Area): Point | null {
+function edges(shape: ShapePart[]): [Point, Point][] {
+  return shape.flatMap((part) => {
+    const p: Point[] = 'rect' in part
+      ? [[part.rect[0], part.rect[1]], [part.rect[0] + part.rect[2], part.rect[1]], [part.rect[0] + part.rect[2], part.rect[1] + part.rect[3]], [part.rect[0], part.rect[1] + part.rect[3]]]
+      : part.poly
+    return p.map((a, i) => [a, p[(i + 1) % p.length]] as [Point, Point])
+  })
+}
+
+/** The distance from `p` to the nearest point of the segment from `a` to `b`. */
+export function segmentDistance(p: Point, a: Point, b: Point): number {
+  const dx = b[0] - a[0]
+  const dy = b[1] - a[1]
+  const length = dx * dx + dy * dy
+  const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length))
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy))
+}
+
+/**
+ * A point inside the area, as `inner_point` in `mapgeometry.py` finds it: the middle of its box when that is inside,
+ * else the point inside nearest to that middle on a lattice of half `grid` steps.
+ */
+export function labelPoint(area: Area, grid: number): Point | null {
   const b = areaBounds(area)
   if (!b) return null
   const middle: Point = [b.x + b.w / 2, b.y + b.h / 2]
   if (inArea(area, middle)) return middle
-  const first = area.shape![0]
-  const corners: Point[] = 'rect' in first ? [[first.rect[0] + first.rect[2] / 2, first.rect[1] + first.rect[3] / 2]] : first.poly
-  return [corners.reduce((s, p) => s + p[0], 0) / corners.length, corners.reduce((s, p) => s + p[1], 0) / corners.length]
+  const half = grid / 2
+  const walls = edges(area.shape!)
+  let best: Point | null = null
+  let bestDistance = Infinity
+  for (let i = Math.floor(b.x / half); i <= Math.ceil((b.x + b.w) / half); i++) {
+    for (let j = Math.floor(b.y / half); j <= Math.ceil((b.y + b.h) / half); j++) {
+      const p: Point = [i * half, j * half]
+      const distance = Math.hypot(p[0] - middle[0], p[1] - middle[1])
+      if (distance >= bestDistance || !inArea(area, p) || walls.some(([a, c]) => segmentDistance(p, a, c) < 1e-9)) continue
+      best = p
+      bestDistance = distance
+    }
+  }
+  return best ?? middle
 }
 
 /** The areas of `map` that have a shape, numbered from 1 in map order, for the numbered key. */
