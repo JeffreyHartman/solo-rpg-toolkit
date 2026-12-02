@@ -77,3 +77,19 @@ test('a new combat round starts with a divider in the chat', async ({ page, laun
   await expect(rounds).toHaveText(['Round 1', 'Round 2'])
   await expect(rounds.first()).toBeVisible()
 })
+
+test('the FlexTale targeting roll folds into the harness notes and has no card', async ({ page, launch }) => {
+  await replay(page, launch, [
+    events(
+      card({ procedure: 'simple-ai-action', outcome_label: 'Attack', text: 'dog m1: rolled 5 on d20: Attack Main' }),
+      card({ procedure: 'simple-ai-target', outcome_label: 'First member standing', text: 'dog m1: rolled 7 on d20: Rearguard' }),
+    ),
+  ])
+
+  await expect(page.locator('article.card')).toHaveCount(1)
+  await expect(page.locator('article.card')).toContainText('Attack Main')
+  const notes = page.locator('details.notes')
+  await expect(notes.locator('summary')).toContainText('Harness notes (1)')
+  await notes.locator('summary').click()
+  await expect(notes).toContainText('dog m1: rolled 7 on d20: Rearguard')
+})
