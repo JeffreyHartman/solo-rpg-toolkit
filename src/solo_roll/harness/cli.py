@@ -1,4 +1,7 @@
-"""solo-harness: create a demo campaign, or serve a campaign to the browser."""
+"""solo-harness: create a demo campaign, or serve a campaign to the browser.
+
+With no subcommand, `solo-harness` runs `serve`.
+"""
 import argparse
 import json
 import os
@@ -20,11 +23,14 @@ from .plugins import builtin_plugins
 from .plugins.ose import OsePlugin
 from .registry import PluginFactory
 from .rulebook import default_rules_dir
+from .userconfig import config_file, save_campaigns, saved_campaigns
 
 __all__ = ["main", "lan_ip"]
 
 DEFAULT_PORT = 8765
 BIND_HOST = "0.0.0.0"
+DEFAULT_CAMPAIGNS = "~/solo-campaigns"
+SUBCOMMANDS = ("serve", "demo")
 
 
 def lan_ip() -> str:
@@ -62,6 +68,32 @@ def _load_script(args) -> dict:
     if not isinstance(script.get("referee", []), list):
         raise HarnessError(f"script file {path}: 'referee' must be a list of turns")
     return script
+
+
+def _campaigns_folder(config: Path, prompt: Callable[[str], str] | None, home: Path) -> Path:
+    """The saved campaigns folder; with none saved, ask with `prompt`, make the folder, and save it."""
+    saved = saved_campaigns(config)
+    if saved is not None:
+        return saved
+    if prompt is None:
+        raise HarnessError(
+            "no campaigns folder is saved yet: run solo-harness serve --campaigns DIR once to choose one"
+        )
+    try:
+        answer = prompt(f"Where do you want to keep your campaigns? [{DEFAULT_CAMPAIGNS}] ").strip()
+    except EOFError as exc:
+        raise HarnessError("no campaigns folder chosen: run solo-harness serve --campaigns DIR") from exc
+    folder = _user_path(answer or DEFAULT_CAMPAIGNS, home)
+    folder.mkdir(parents=True, exist_ok=True)
+    save_campaigns(config, folder)
+    print(f"Saved {folder} as your campaigns folder in {config}.", flush=True)
+    return folder
+
+
+def _user_path(text: str, home: Path) -> Path:
+    if text == "~" or text.startswith("~/"):
+        return home / text[2:]
+    return Path(text).absolute()
 
 
 def _serve(
@@ -133,13 +165,32 @@ def main(
     lan_ip: Callable[[], str] = lan_ip,
     env: Mapping[str, str] | None = None,
     home: Path | None = None,
+    prompt: Callable[[str], str] | None = None,
 ) -> int:
-    parser = argparse.ArgumentParser(prog="solo-harness")
+    """Run `solo-harness` with `argv`; `prompt` asks the user a question, or is None when stdin is no terminal.
+
+    `prompt` defaults to `input` when `argv` is None and stdin is a terminal.
+    """
+    if argv is None:
+        argv = sys.argv[1:]
+        if prompt is None and sys.stdin.isatty():
+            prompt = input
+    if not argv or argv[0] not in (*SUBCOMMANDS, "-h", "--help"):
+        argv = ["serve", *argv]
+    parser = argparse.ArgumentParser(prog="solo-harness", description="With no subcommand, runs serve.")
     sub = parser.add_subparsers(dest="command", required=True)
-    serve = sub.add_parser("serve", help="serve a campaign on the LAN")
-    serve.add_argument("campaign", nargs="?", help="a campaign folder to open at start")
+    serve = sub.add_parser(
+        "serve", help="serve a campaign on the LAN (the default subcommand)",
+        description="Serve one campaign folder, or a folder of campaigns. With neither, serve the saved "
+                    "campaigns folder; with none saved, ask for one in a terminal and save it.",
+    )
+    serve.add_argument("campaign", nargs="?",
+                       help="a campaign folder to open at start; it does not change the saved campaigns folder")
     serve.add_argument("--campaigns", default=None,
-                       help="a folder of campaigns: the browser can create and open campaigns in it")
+                       help="a folder of campaigns: the browser can create and open campaigns in it. "
+                            "It is saved as the default for the next serve, in "
+                            "$XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json "
+                            "(default: ~/.config/solo-rpg-toolkit/harness.json)")
     serve.add_argument("--port", type=int, default=DEFAULT_PORT)
     serve.add_argument("--seed", type=int, default=None,
                        help="seed for the dice; each opened campaign draws its own dice seed from it")
@@ -167,6 +218,11 @@ def main(
         flextale_data = default_output_dir(env, home)
         plugins = builtin_plugins(flextale_data, OSE_DATA_DIR)
         if args.command == "serve":
+            config = config_file(env, home)
+            if args.campaigns:
+                save_campaigns(config, Path(args.campaigns).absolute())
+            elif not args.campaign:
+                args.campaigns = str(_campaigns_folder(config, prompt, home))
             web_dist = Path(args.web_dist) if args.web_dist else Path(__file__).resolve().parents[3] / "web" / "dist"
             rules_dir = Path(args.rules) if args.rules else default_rules_dir(env, home)
             return _serve(args, run or _uvicorn_run, lan_ip, plugins, web_dist, rules_dir)

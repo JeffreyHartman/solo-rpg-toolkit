@@ -290,3 +290,71 @@ def test_the_demo_campaign_has_a_staircase_down_to_a_second_map_and_back(tmp_pat
     assert active_map_id(engine.state()) == "level-1"
     assert party_area(engine.state()) == "crypt"
     assert engine.state()["maps"]["level-2"]["facts"]["dungeon_level"] == 2
+
+
+def config_env(tmp_path):
+    return {"XDG_CONFIG_HOME": str(tmp_path / "config")}
+
+
+def saved_folder(tmp_path):
+    import json
+
+    return json.loads((tmp_path / "config" / "solo-rpg-toolkit" / "harness.json").read_text())["campaigns"]
+
+
+def library_main(tmp_path, argv, prompt=None, served=None):
+    served = [] if served is None else served
+    return main(
+        argv, run=lambda app, host, port: served.append(app), lan_ip=lambda: "10.0.0.2",
+        env=config_env(tmp_path), home=tmp_path / "home", prompt=prompt,
+    )
+
+
+def test_serve_with_campaigns_saves_the_folder_and_a_bare_command_serves_it(tmp_path, capsys):
+    campaigns = tmp_path / "mine"
+
+    assert library_main(tmp_path, ["serve", "--campaigns", str(campaigns), "--referee", "none"]) == 0
+    assert saved_folder(tmp_path) == str(campaigns)
+
+    assert library_main(tmp_path, ["--referee", "none"]) == 0
+    assert capsys.readouterr().out.splitlines()[-1].startswith(f"Harness for {campaigns}:")
+
+
+def test_a_bare_command_with_nothing_saved_asks_once_makes_the_folder_and_saves_it(tmp_path, capsys):
+    questions = []
+
+    def prompt(question):
+        questions.append(question)
+        return ""
+
+    assert library_main(tmp_path, [], prompt=prompt) == 0
+    assert library_main(tmp_path, [], prompt=prompt) == 0
+
+    folder = tmp_path / "home" / "solo-campaigns"
+    assert questions == ["Where do you want to keep your campaigns? [~/solo-campaigns] "]
+    assert folder.is_dir()
+    assert saved_folder(tmp_path) == str(folder)
+
+
+def test_the_answer_to_the_question_names_the_campaigns_folder(tmp_path):
+    assert library_main(tmp_path, ["serve"], prompt=lambda q: "~/games/osr") == 0
+
+    assert saved_folder(tmp_path) == str(tmp_path / "home" / "games" / "osr")
+    assert (tmp_path / "home" / "games" / "osr").is_dir()
+
+
+def test_serve_with_nothing_saved_and_no_terminal_names_the_campaigns_flag(tmp_path, capsys):
+    assert library_main(tmp_path, ["serve"], prompt=None) == 1
+
+    assert "--campaigns" in capsys.readouterr().err
+    assert not (tmp_path / "config").exists()
+
+
+def test_a_single_campaign_folder_does_not_change_the_saved_folder(tmp_path):
+    library_main(tmp_path, ["serve", "--campaigns", str(tmp_path / "mine"), "--referee", "none"])
+    campaign = make_campaign(tmp_path)
+
+    assert library_main(tmp_path, ["serve", str(campaign), "--referee", "none"]) == 0
+    assert library_main(tmp_path, [str(campaign), "--referee", "none"]) == 0
+
+    assert saved_folder(tmp_path) == str(tmp_path / "mine")
