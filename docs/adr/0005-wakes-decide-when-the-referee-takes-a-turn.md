@@ -15,3 +15,8 @@ A direct action (ADR 0003) gets no Referee turn unless its events include a wake
 - Each field of the character schema has one edit kind: `free` (name, description, notes; logged, no card), `correction` (scores, HP, items, gold; a "Player edit" card with the old value and the new value, and no reason, as ADR 0009 records), or `derived` (calculated by the ruleset; nobody edits it). No field is locked to procedures only.
 - The state holds a cursor at the last event that the Referee saw. At the start of each Referee turn, the harness puts a digest of the events after the cursor before the player input, then moves the cursor. If a session ends with unseen events, the first turn of the next session gets the digest after the recap.
 - The engine refuses every direct action while a Referee turn runs, and the UI disables them. A change in the middle of a turn can make the narration or a Referee tool call act on old state.
+
+## Amendments
+
+- Amended 2026-12-01: a player `correction` edit on a character sheet shows no card in the chat, at the owner's request after the Forces of Chaos playtest. The edit stays in the raw log and the chat history file.
+- Amended 2026-12-01: a drop within one grid unit of the gap of a known exit out of the party area takes that exit as one step, even when the drop point is on rock or on an area that is not known (`routes.gap_exit`). The player view already shows that gap, so the step tells nothing of a hidden area. Every other drop on rock or on a hidden area is still refused.
