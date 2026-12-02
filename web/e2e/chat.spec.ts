@@ -105,7 +105,7 @@ test.describe('chat', () => {
     const failed = page.locator('.tool.failed')
     const denied = page.locator('.tool.denied')
     await expect(failed).toHaveAttribute('title', 'no such area')
-    const color = (row: any) => row.evaluate((el: Element) => getComputedStyle(el).color)
+    const color = (row: any) => row.evaluate((el: any) => (globalThis as any).getComputedStyle(el).color)
     expect(await color(failed)).toBe(await color(page.locator('details.notes summary')))
     expect(await color(denied)).not.toBe(await color(failed))
     await expect(page.locator('details.notes summary .tag.bad')).toHaveCount(1)
