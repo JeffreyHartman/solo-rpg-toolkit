@@ -23,6 +23,7 @@
   let rolled = $derived(`${card.dice} [${card.rolls.join(', ')}]${card.total === null ? '' : ` = ${card.total}`}`)
   let target = $derived(card.target?.value !== undefined ? card.target : null)
   let hasDetails = $derived(Boolean(card.dice || target || card.ranges?.length || card.detail))
+  let title = $derived(card.attacker && card.defender ? `${card.attacker} attacks ${card.defender}: ${card.outcome_label}` : card.outcome_label)
   let pages = $derived(pagesLabel(card.cite.pages))
 
   function span(range: OutcomeRange): string {
@@ -33,7 +34,7 @@
   }
 </script>
 
-<article class="card tone-{card.tone}" data-outcome={card.outcome} data-tone={card.tone} aria-label="{card.outcome_label}: {card.text}">
+<article class="card tone-{card.tone}" data-outcome={card.outcome} data-tone={card.tone} aria-label="{title}: {card.text}">
   <div class="main">
     {#if dice.length}
       <div class="dice" aria-hidden="true">
@@ -51,7 +52,7 @@
       </div>
     {/if}
     <div class="words">
-      <p class="outcome">{card.outcome_label}</p>
+      <p class="outcome">{title}</p>
       <p class="line">{card.text}</p>
     </div>
     {#each card.flags ?? [] as flag (flag)}<span class="flag">{flag}</span>{/each}

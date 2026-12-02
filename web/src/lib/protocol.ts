@@ -296,6 +296,9 @@ export interface MechanicsCard {
   flags?: string[]
   ranges?: OutcomeRange[]
   reason?: string
+  /** On an attack card: who attacks and who is attacked. */
+  attacker?: string
+  defender?: string
 }
 
 export interface InputSpec {

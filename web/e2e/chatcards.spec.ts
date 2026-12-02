@@ -51,3 +51,14 @@ test('the Details button shows only on a card that has details', async ({ page, 
   await expect(search).toContainText('d6 [6] = 6')
   await expect(search.getByRole('button', { name: 'Hide details' })).toBeVisible()
 })
+
+test('an attack card names the attacker and the target in its title', async ({ page, launch }) => {
+  await replay(page, launch, [
+    events(
+      card({ procedure: 'attack', outcome: 'hit', outcome_label: 'Hit', attacker: 'Ralph', defender: 'dog m1', text: 'Ralph attacks dog m1: rolled 21. Hit.' }),
+      card({ procedure: 'monster_attack', outcome: 'miss', outcome_label: 'Miss', attacker: 'dog m1', defender: 'Ralph', text: 'dog m1 attacks Ralph: rolled 7. Miss.' }),
+    ),
+  ])
+
+  await expect(page.locator('article.card .outcome')).toHaveText(['Ralph attacks dog m1: Hit', 'dog m1 attacks Ralph: Miss'])
+})
