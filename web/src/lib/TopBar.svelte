@@ -1,17 +1,62 @@
-<!-- The top bar: Referee model and effort, the context reading against the budget, and the session controls. -->
+<!-- The top bar: the menu button, the campaign name, and the context reading against the budget. The session controls are in the menu. -->
 <script lang="ts">
-  import { EFFORTS, MODELS, type RefereeSettings } from './protocol'
   import ThemeMenu from './ThemeMenu.svelte'
-  import { control, game, setRefereeSetting } from './socket.svelte'
+  import { control, game, listCampaigns } from './socket.svelte'
 
   let { ondrawer, onsettings }: { ondrawer: () => void; onsettings: () => void } = $props()
 
-  let referee = $derived(game.settings?.referee)
+  let open = $state(false)
+  let root = $state<HTMLElement>()
   let reading = $derived(game.context)
+  let budget = $derived(game.settings?.referee?.budget ?? 0)
 
   function kilo(tokens: number): string {
     return tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(tokens)
   }
+
+  function items(): HTMLElement[] {
+    return [...(root?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])]
+  }
+
+  function toggle(): void {
+    open = !open
+    if (open) queueMicrotask(() => items()[0]?.focus())
+  }
+
+  function close(refocus = false): void {
+    open = false
+    if (refocus) root?.querySelector<HTMLElement>('.menubutton')?.focus()
+  }
+
+  function run(action: () => void): void {
+    close()
+    action()
+  }
+
+  function onkeydown(event: KeyboardEvent): void {
+    if (!open) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      close(true)
+      return
+    }
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+    const list = items()
+    if (!step || !list.length) return
+    event.preventDefault()
+    const at = list.indexOf(document.activeElement as HTMLElement)
+    list[(at + step + list.length) % list.length].focus()
+  }
+
+  function outside(event: PointerEvent): void {
+    if (open && root && !root.contains(event.target as Node)) close()
+  }
+
+  // Captured, so that a map or panel that stops the event still closes the menu.
+  $effect(() => {
+    document.addEventListener('pointerdown', outside, true)
+    return () => document.removeEventListener('pointerdown', outside, true)
+  })
 
   function newSession(): void {
     if (confirm('Start a new session? The Referee starts a new conversation from the state and the vault.')) {
@@ -26,51 +71,47 @@
   }
 </script>
 
-<header class="bar">
-  {#if referee}
-    <label>
-      <span class="smallcaps dim">Model</span>
-      <select
-        value={referee.model}
-        onchange={(e) => setRefereeSetting('model', e.currentTarget.value as RefereeSettings['model'])}
-      >
-        {#each MODELS as model (model)}<option value={model}>{model}</option>{/each}
-      </select>
-    </label>
-    <label>
-      <span class="smallcaps dim">Effort</span>
-      <select
-        value={referee.effort}
-        onchange={(e) => setRefereeSetting('effort', e.currentTarget.value as RefereeSettings['effort'])}
-      >
-        {#each EFFORTS as effort (effort)}<option value={effort}>{effort}</option>{/each}
-      </select>
-    </label>
-  {/if}
+<svelte:document onkeydown={onkeydown} />
+
+<header class="bar" bind:this={root}>
+  <button class="menubutton" aria-haspopup="menu" aria-expanded={open} onclick={toggle}>Menu</button>
+  <b class="name">{game.campaign?.name ?? ''}</b>
   <button
     class="reading"
     class:over={reading?.over}
     onclick={ondrawer}
     title={reading?.over ? 'The context is over the budget. Compact or start a new session when it suits you.' : 'Show what the Referee got this turn'}
   >
-    Context {reading?.tokens != null ? kilo(reading.tokens) : '–'} / {kilo(reading?.budget ?? referee?.budget ?? 0)}
+    Context {reading?.tokens != null ? kilo(reading.tokens) : '–'} / {kilo(reading?.budget ?? budget)}
     {#if reading?.over}<span class="tag">over budget</span>{/if}
   </button>
-  <button onclick={() => control('compact')} disabled={game.control !== null}>
-    {game.control === 'compact' ? 'Compacting…' : 'Compact'}
-  </button>
-  <button onclick={newSession} disabled={game.control !== null}>New session</button>
-  <button onclick={endSession} disabled={game.control !== null}>
-    {game.control === 'end_session' ? 'Ending…' : 'End session'}
-  </button>
-  <ThemeMenu />
-  <button onclick={onsettings}>Settings</button>
+  {#if open}
+    <div class="menu" role="menu" aria-label="Menu">
+      <button role="menuitem" onclick={() => run(listCampaigns)}>Main menu</button>
+      <button role="menuitem" disabled={game.control !== null} onclick={() => run(newSession)}>New session</button>
+      <button role="menuitem" disabled={game.control !== null} onclick={() => run(endSession)}>
+        {game.control === 'end_session' ? 'Ending…' : 'End session'}
+      </button>
+      <button role="menuitem" disabled={game.control !== null} onclick={() => run(() => control('compact'))}>
+        {game.control === 'compact' ? 'Compacting…' : 'Compact'}
+      </button>
+      <button role="menuitem" onclick={() => run(onsettings)}>Settings</button>
+      <div class="theme"><ThemeMenu /></div>
+    </div>
+  {/if}
 </header>
 
 <style>
-  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  label { display: flex; align-items: center; gap: 4px; }
+  .bar { position: relative; display: flex; align-items: center; gap: 10px; }
+  .name { font-weight: bold; }
   .reading.over { border-color: var(--mixed); color: var(--mixed); }
   .tag { margin-left: 4px; font-size: 12px; }
   button:disabled { opacity: 0.5; cursor: default; }
+  .menu {
+    position: absolute; top: calc(100% + 8px); left: 0; z-index: 3; min-width: 200px; padding: 6px;
+    display: flex; flex-direction: column; gap: 4px; align-items: stretch;
+    background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+  .menu button { text-align: left; }
+  .theme { padding: 4px 6px 2px; }
 </style>

@@ -1,7 +1,7 @@
 // Close without write-up after a failed End session, then the owed write-up at the next start.
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from './fixtures.ts'
+import { expect, menuAction, test } from './fixtures.ts'
 
 const DICE = [...Array(18).fill(4), 6] // Tess: 3d6 x6, d8 hit points
 
@@ -43,7 +43,7 @@ test('a failed write-up closes without its note, and the next start writes it', 
   await expect(page.getByText('Tess waits at the gate.')).toBeVisible()
 
   page.once('dialog', (dialog) => dialog.accept())
-  await page.getByRole('button', { name: 'End session' }).click()
+  await menuAction(page, 'End session')
   await expect(page.getByText('End session failed; the session stays open.')).toBeVisible()
   await page.getByRole('button', { name: 'Close without write-up' }).click()
 

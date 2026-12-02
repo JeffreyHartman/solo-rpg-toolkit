@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, test } from './fixtures.ts'
+import { expect, menuAction, test } from './fixtures.ts'
 
 // Fixed dice, in the order the engine asks for them.
 const DICE = [
@@ -290,7 +290,7 @@ test('a delve over two sessions, from a new campaign to the recap', async ({ pag
 
   // End the session: the Referee writes the note, and the browser goes back to the campaign screen.
   page.once('dialog', (dialog) => dialog.accept())
-  await page.getByRole('button', { name: 'End session' }).click()
+  await menuAction(page, 'End session')
   await expect(page.getByText(`Session note written: ${NOTE}. Session 2 begins.`)).toBeVisible()
   expect(readFileSync(join(vault, NOTE), 'utf8')).toContain('Tess beat two goblins.')
   expect(existsSync(join(vault, 'Sessions', 'Raw', 'Session 001.md'))).toBe(true)

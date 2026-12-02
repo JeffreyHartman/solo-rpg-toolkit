@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { enterTable, expect, test } from './fixtures.ts'
+import { chooseTheme, enterTable, expect, test } from './fixtures.ts'
 
 const themeOf = (page: Page) => page.evaluate(() => (globalThis as any).document.documentElement.dataset.theme)
 const variable = (page: Page, name: string) =>
@@ -21,6 +21,7 @@ async function openTable(page: Page, url: string) {
 test('the theme menu offers three themes, and each one changes the panels and the map', async ({ page, launch }) => {
   const harness = await launch()
   await openTable(page, harness.url)
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
   const menu = page.getByRole('combobox', { name: 'Theme' })
   await expect(menu.locator('option')).toHaveText(['Lantern', 'Survey ink', 'Cyanotype'])
 
@@ -41,7 +42,7 @@ test('the theme menu offers three themes, and each one changes the panels and th
 test('after a reload the layout, the display options, and the theme are as the player left them', async ({ page, launch }) => {
   const harness = await launch()
   await openTable(page, harness.url)
-  await page.getByRole('combobox', { name: 'Theme' }).selectOption('cyanotype')
+  await chooseTheme(page, 'cyanotype')
   await page.getByLabel('Numbered key').check()
   await page.getByLabel('Area names').uncheck()
   await page.getByRole('button', { name: 'Float Party' }).click()
@@ -53,6 +54,9 @@ test('after a reload the layout, the display options, and the theme are as the p
   await openTable(page, harness.url)
 
   expect(await themeOf(page)).toBe('cyanotype')
+  // The floating Party panel covers the button, so it opens from the keyboard.
+  await page.getByRole('button', { name: 'Menu', exact: true }).focus()
+  await page.keyboard.press('Enter')
   await expect(page.getByRole('combobox', { name: 'Theme' })).toHaveValue('cyanotype')
   await expect(page.getByLabel('Numbered key')).toBeChecked()
   await expect(page.getByLabel('Area names')).not.toBeChecked()
