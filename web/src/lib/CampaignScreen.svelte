@@ -1,4 +1,4 @@
-<!-- The campaign screen between the library and the table (ADR 0007): the title and the offers on the left, the sessions on the right. -->
+<!-- The campaign screen between the main menu and the table (ADR 0007): the title and the offers on the left, the sessions on the right. -->
 <script lang="ts">
   import CharacterCreation from './CharacterCreation.svelte'
   import { game, listCampaigns, openTable } from './socket.svelte'
@@ -40,7 +40,7 @@
       </p>
       {#if game.refereeBusy}<p class="dim">The Referee is working…</p>{/if}
       {#if lastLine}<p class:err={lastLine.kind === 'error'}>{lastLine.text}</p>{/if}
-      <button class="linkish" onclick={listCampaigns}>Back to the library</button>
+      <button class="linkish" onclick={listCampaigns}>Main menu</button>
     </section>
     <section class="sessions">
       <h2>Sessions</h2>

@@ -213,3 +213,7 @@ _Avoid_: populator, filler, encounter generator
 **Module**:
 A plugin that holds fixed, authored content, for example a published dungeon with its map and key. A campaign has zero or one.
 _Avoid_: adventure, scenario
+
+**Main menu**:
+The screen that lists the saved campaigns and holds the form for a new one. A player reaches it when the harness starts, and from the menu button at the table.
+_Avoid_: library, landing screen

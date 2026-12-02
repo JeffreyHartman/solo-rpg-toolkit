@@ -70,7 +70,7 @@ test('campaign creation', async ({ page, launch }) => {
   await page.goto(harness.url)
   await page.getByRole('form', { name: 'Create your character' }).waitFor()
   await page.screenshot({ path: `${shots}/campaign-creation.png` })
-  await page.getByRole('button', { name: 'Back to the library' }).click()
+  await page.getByRole('button', { name: 'Main menu' }).click()
   await page.getByLabel('Premise (optional)').fill('Find the lost bell in the drowned abbey')
   await page.screenshot({ path: `${shots}/new-campaign.png` })
 })
