@@ -8,7 +8,7 @@
   import { snapsOn } from './mapSnap.svelte'
   import { shownMapId, viewedMapId } from './mapView.svelte'
   import { areaBounds, inArea, keyedAreas, labelPoint, partyToken, shapePath, tokenPoint } from './maps'
-  import type { Area, DoorState, EngineState, Point, Token } from './protocol'
+  import type { Action, Area, DoorState, EngineState, Point, Token } from './protocol'
   import { openRecord } from './reader'
   import { act, doorActions, game, linkActionFor, moveActionTo } from './socket.svelte'
 
@@ -19,6 +19,11 @@
   const moveTo = (area: string) => (viewing ? undefined : moveActionTo(area))
   const linkVia = (link: string) => (viewing ? undefined : linkActionFor(link))
   const doorsOf = (connection: string) => (viewing ? [] : doorActions(connection))
+  // The move action through one connection out of the party area: the same step as the action bar.
+  const stepThrough = (connection: string, far: string) =>
+    viewing || game.refereeBusy
+      ? undefined
+      : game.actions.find((a) => a.command.type === 'move' && a.command.to === far && (a.command.connection ?? connection) === connection)
 
   // Screen pixels per grid space at zoom 1.
   const CELL = 32
@@ -79,6 +84,8 @@
         between: `M${ax} ${ay}L${bx} ${by}`,
         touching: c.gap.touching,
         lit: c.a === party?.area || c.b === party?.area,
+        step: stepThrough(c.id, c.a === party?.area ? c.b : c.a),
+        label: c.label ?? 'passage',
       }]
     }),
   )
@@ -266,6 +273,10 @@
     const action = moveTo(area)
     if (action) act(action.command)
   }
+  function takeGap(action: Action | undefined) {
+    if (drag?.moved || !action) return
+    act(action.command)
+  }
   function takeLink(link: string) {
     if (drag?.moved) return
     const action = linkVia(link)
@@ -331,7 +342,16 @@
 
       {#each shown.filter((a) => a.look.wall) as a (a.id)}<path class="wall" d={a.path} />{/each}
       {#each gaps as gp (gp.id)}
-        <g data-gap={gp.id}>
+        <g
+          data-gap={gp.id}
+          class:reach={!!gp.step}
+          role="button"
+          tabindex={gp.step ? 0 : -1}
+          aria-disabled={!gp.step}
+          aria-label={gp.label}
+          onclick={() => takeGap(gp.step)}
+          onkeydown={(e) => e.key === 'Enter' && takeGap(gp.step)}
+        >
           {#if !gp.touching}<path class="gap-wall" d={gp.path} stroke-width={g} />{/if}
           <path class="gap-floor" d={gp.path} stroke-width={g * (gp.touching ? 0.8 : 0.75)} />
         </g>
@@ -475,6 +495,9 @@
   .wall { fill: none; stroke: var(--map-wall); stroke-width: calc(var(--map-wall-w) * 2px * var(--u)); stroke-linejoin: round; }
   .gap-wall { stroke: var(--map-wall); fill: none; }
   .gap-floor { stroke: var(--map-floor); fill: none; }
+  [data-gap].reach { cursor: pointer; }
+  [data-gap].reach:hover .gap-floor { stroke: var(--accent); }
+  [data-gap]:focus { outline: none; }
   .floor { stroke: none; }
   .t-floor { fill: var(--map-floor); }
   .t-stone { fill: var(--map-stone); }
