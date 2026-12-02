@@ -125,7 +125,12 @@
 
 <style>
   .bar { position: relative; display: flex; align-items: center; gap: 10px; }
-  .status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; flex: 1; }
+  .status {
+    display: flex; align-items: baseline; gap: 12px; min-width: 0; flex: 1;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .status > :global(*) { flex-shrink: 0; }
+  .bar > button { flex-shrink: 0; white-space: nowrap; }
   .offline { color: var(--mixed); }
   .reading.over { border-color: var(--mixed); color: var(--mixed); }
   .tag { margin-left: 4px; font-size: 12px; }
