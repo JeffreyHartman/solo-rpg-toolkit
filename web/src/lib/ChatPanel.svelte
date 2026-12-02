@@ -22,7 +22,7 @@
   let blocks = $derived.by(() => {
     const out: Block[] = []
     for (const entry of game.chat) {
-      if (cardsOnly && entry.kind !== 'mechanics' && entry.kind !== 'session' && entry.kind !== 'event' && entry.kind !== 'error') continue
+      if (cardsOnly && entry.kind !== 'mechanics' && entry.kind !== 'session' && entry.kind !== 'round' && entry.kind !== 'event' && entry.kind !== 'error') continue
       const tail = out.at(-1)
       if (entry.kind === 'tool' && tail && 'tools' in tail) tail.tools.push(entry)
       else if (entry.kind === 'tool') out.push({ tools: [entry] })
@@ -101,7 +101,7 @@
           <details class="row notes">
             <summary class="dim">
               Harness notes ({block.tools.length}){block.tools.some((t) => t.outcome === 'running') ? '…' : ''}
-              {#if block.tools.some((t) => t.outcome === 'failed' || t.outcome === 'denied')}<span class="tag bad">problem</span>{/if}
+              {#if block.tools.some((t) => t.outcome === 'denied')}<span class="tag bad">problem</span>{/if}
             </summary>
             {#each block.tools as tool, j (j)}
               <div class="tool {tool.outcome}" title={tool.error ?? ''}>
@@ -121,12 +121,14 @@
             <details class="row notes">
               <summary class="dim">Harness notes ({unknown.length})</summary>
               {#each unknown as key (key)}
-                <div class="tool failed">The Referee linked the rule '{key}', which no rule index holds.</div>
+                <div class="tool problem">The Referee linked the rule '{key}', which no rule index holds.</div>
               {/each}
             </details>
           {/if}
         {:else if block.entry.kind === 'mechanics'}
           <div class="row cardrow"><MechanicsCard card={block.entry.card} /></div>
+        {:else if block.entry.kind === 'round'}
+          <div class="row round" role="separator" aria-label="Round {block.entry.round}"><span>Round {block.entry.round}</span></div>
         {:else if block.entry.kind === 'session'}
           {@const card = block.entry.card}
           <div class="row"><div class="session" aria-label="Session {card.session} starts">
@@ -194,7 +196,9 @@
   .event, .error, .notes, .ooc, .cardrow { margin-left: calc(4.5rem + 8px); }
   .notes summary, .ooc summary { cursor: pointer; }
   .tool::before { content: '⚙ '; }
-  .tool.denied, .tool.failed, .error { color: var(--bad); }
+  .tool.denied, .tool.problem, .error { color: var(--bad); }
+  .round { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; font-variant: small-caps; letter-spacing: 0.08em; color: var(--dim); }
+  .round::before, .round::after { content: ''; flex: 1; border-top: 1px solid var(--edge); }
   .session { border: 1px solid var(--accent); border-radius: var(--radius-s); padding: 4px 6px; font-size: 13px; }
   .session .member { display: flex; gap: 8px; }
   .session .bad { color: var(--bad); }

@@ -389,7 +389,8 @@ def attack(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) 
         f"d20 {', '.join(parts)} = {total} vs {target['value']}",
         f"{member['name']} attacks {party.monster_label(monster)}: rolled {total}{shown}, "
         f"needs {target['value']}. {result}.")
-    card.update(target={"compare": ">="}, ranges=_throw_ranges(target["value"]))
+    card.update(target={"compare": ">="}, ranges=_throw_ranges(target["value"]),
+                attacker=member["name"], defender=party.monster_label(monster))
     if natural in (1, 20):
         card["flags"] = [f"natural {natural}"]
     events: list[Event] = [card]
@@ -543,6 +544,7 @@ def _decision_trigger(state: dict[str, Any], event: Event, ctx: CommandContext) 
                  f"d20 {natural} = {throw['total']} vs {need}",
                  f"{party.monster_label(monster)} attacks {member['name']}: rolled {throw['total']}, needs {need}. {result}.")
     card.update(tone="bad" if hit else "good", ranges=_throw_ranges(need),
+                attacker=party.monster_label(monster), defender=member["name"],
                 target={**attack_target(rules, stats["thac0"], ac, f"{member['name']}'s AC {ac}"), "compare": ">="})
     if natural in (1, 20):
         card["flags"] = [f"natural {natural}"]

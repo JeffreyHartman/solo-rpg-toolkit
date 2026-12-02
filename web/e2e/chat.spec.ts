@@ -94,6 +94,23 @@ test.describe('chat', () => {
     await expect(page.getByText('Read the map')).toBeVisible()
   })
 
+  test('a failed tool row is muted with its error in the title, and a denied row stays red', async ({ page, launch }) => {
+    const { pushEvent } = await open(page, launch)
+    pushEvent({ type: 'tool_start', id: 't1', label: 'Move the token' })
+    pushEvent({ type: 'tool_result', id: 't1', ok: false, error: 'no such area' })
+    pushEvent({ type: 'tool_start', id: 't2', label: 'Write a file' })
+    pushEvent({ type: 'tool_result', id: 't2', ok: false, denied: true, error: 'not allowed' })
+    await page.locator('details.notes summary').click()
+
+    const failed = page.locator('.tool.failed')
+    const denied = page.locator('.tool.denied')
+    await expect(failed).toHaveAttribute('title', 'no such area')
+    const color = (row: any) => row.evaluate((el: any) => (globalThis as any).getComputedStyle(el).color)
+    expect(await color(failed)).toBe(await color(page.locator('details.notes summary')))
+    expect(await color(denied)).not.toBe(await color(failed))
+    await expect(page.locator('details.notes summary .tag.bad')).toHaveCount(1)
+  })
+
   test('narration that streams after a new snapshot opens a new line', async ({ page, launch }) => {
     const harness = await launch()
     let snapshot = ''

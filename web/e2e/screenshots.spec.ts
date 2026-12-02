@@ -366,7 +366,7 @@ test('cards', async ({ page, launch }) => {
   }
   const cards = page.locator('article.card')
   await cards.nth(2).waitFor()
-  await cards.nth(1).getByRole('button', { name: 'Detail' }).click()
+  await cards.nth(1).getByRole('button', { name: 'Details' }).click()
   await page.screenshot({ path: `${shots}/cards.png` })
 })
 

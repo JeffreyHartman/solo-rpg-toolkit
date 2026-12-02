@@ -17,7 +17,7 @@ test('the fake test ruleset roll shows each of its three outcomes in its tone', 
   for (const [i, tone] of ['good', 'mixed', 'bad'].entries()) await expect(cards.nth(i)).toHaveAttribute('data-tone', tone)
 
   const weak = cards.nth(1)
-  await weak.getByRole('button', { name: 'Detail' }).click()
+  await weak.getByRole('button', { name: 'Details' }).click()
   await expect(weak).toContainText('d6 [3] = 3')
   await expect(weak.locator('.ranges li.on')).toHaveText(/Weak hit\s*3–4/)
   await expect(weak.locator('.ranges li')).toHaveCount(3)
@@ -25,7 +25,7 @@ test('the fake test ruleset roll shows each of its three outcomes in its tone', 
   await expect(weak).toContainText('d6, no modifier')
 })
 
-test('an OSE check card shows the dice and the target number under Detail', async ({ page, launch }) => {
+test('an OSE check card shows the dice and the target number under Details', async ({ page, launch }) => {
   const harness = await launch({
     dice: [9],
     editState: (state) => (state.party.members = [{ name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14 } }]),
@@ -40,7 +40,7 @@ test('an OSE check card shows the dice and the target number under Detail', asyn
   const card = page.locator('article.card').filter({ hasText: 'needs 14 or less' })
   await expect(card.locator('.outcome')).toHaveText('Success')
   await expect(card).not.toContainText('d20 [9]')
-  await card.getByRole('button', { name: 'Detail' }).click()
+  await card.getByRole('button', { name: 'Details' }).click()
   await expect(card).toContainText('d20 [9] = 9')
   await expect(card).toContainText('Needs ≤ 14')
 })

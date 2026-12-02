@@ -23,7 +23,7 @@ test('the party card shows the coins and the item count, and opens the party she
   await expect(sheet).toHaveCount(0)
 })
 
-test('the player edits a coin and a gear row on the party sheet, each with a Player edit card', async ({ page, launch }) => {
+test('the player edits a coin and a gear row on the party sheet, and none shows a card in the chat', async ({ page, launch }) => {
   const harness = await launch({ editState: withGear })
   await page.goto(harness.url)
   await enterTable(page)
@@ -32,11 +32,10 @@ test('the player edits a coin and a gear row on the party sheet, each with a Pla
 
   await sheet.getByLabel('Coins Gold').fill('55')
   await sheet.getByLabel('Coins Gold').press('Enter')
-  await expect(page.locator('.card', { hasText: 'Player edit' }).filter({ hasText: 'Party: Coins Gold 40 → 55' })).toBeVisible()
   await expect(page.getByTestId('party-coins')).toContainText('55 gp')
 
   await sheet.getByLabel('Agate Quantity').fill('5')
   await sheet.getByLabel('Agate Quantity').press('Enter')
-  await expect(page.locator('.card', { hasText: 'Party: Party gear Agate Quantity 2 → 5' })).toBeVisible()
   await expect(page.getByTestId('party-items')).toHaveText('6')
+  await expect(page.locator('article.card')).toHaveCount(0)
 })

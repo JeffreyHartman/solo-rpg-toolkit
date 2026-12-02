@@ -191,6 +191,7 @@ def test_the_referee_attacks_for_the_monster_and_the_engine_rolls_the_attack(tmp
     assert cards[0]["reason"] == "Cornered, the goblin fights." and cards[0]["cite"]["rule"] == "toolkit.edit"
     attack = next(c for c in cards if c["procedure"] == "monster_attack")
     assert (attack["rolls"], attack["outcome"], attack["tone"]) == ([15], "hit", "bad")
+    assert (attack["attacker"], attack["defender"]) == ("goblin m1", "Brannoc")
     assert engine.state()["party"]["members"][0]["hp"] == {"value": 3, "max": 6}
     combat = engine.state()["combat"]
     assert (combat["round"], combat["phase_label"], combat["plugins"]["ose"]["waiting"]) == (1, "party acts", [])
