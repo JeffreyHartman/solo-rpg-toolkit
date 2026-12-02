@@ -230,7 +230,7 @@ class Procedure:
 
 class Plugin(Protocol):
     """A plugin may also have `campaign_settings`, `section -> key -> value`, which a new campaign starts with,
-    and `hidden = True`, which leaves it out of the library list while a campaign can still name it.
+    and `hidden = True`, which leaves it out of the plugin lists of the Main menu while a campaign can still name it.
     """
 
     name: str

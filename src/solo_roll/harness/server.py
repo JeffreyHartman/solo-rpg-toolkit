@@ -104,7 +104,7 @@ Messages from the browser:
                                       the Referee's end_session tool runs the same flow after its turn
   close_without_writeup {}            end the open session with no session note: the engine records
                                       that it owes a write-up, and the next session starts
-  list_campaigns {}                   ask for the library
+  list_campaigns {}                   ask for the Main menu: the saved campaigns and the plugins
   new_campaign {name, ruleset, generators, module?, premise?}
                                       create a campaign and open it; `premise` goes into its campaign note
   open_campaign {id}                  open a saved campaign
