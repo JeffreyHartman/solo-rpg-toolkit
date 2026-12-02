@@ -17,7 +17,7 @@ Fixed on the branch `fix/playtest-forces-of-chaos`:
 |---|---|
 | The start command is long and needs a folder each time | `solo-harness` with no arguments serves the saved campaigns folder. It asks for the folder on the first start. |
 | "Back to the library": what is a library? The create form keeps old values | The screen is the Main menu. The form resets. |
-| The top bar cannot be hidden, and most of it does not need to be open | A slim top bar with one menu. The menu holds Main menu, sessions, Compact, Settings, and Theme. |
+| The top bar cannot be hidden, and most of it does not need to be open | One slim top bar: a menu, the status line, a Map options button, and the context reading. The menu holds Main menu, sessions, Compact, Settings, and Theme. |
 | A "back" button sits on the actions panel | It moved into the menu. |
 | A new item gets quantity 0 | It gets quantity 1. |
 | Sheet edits flood the chat | Player sheet edits do not show in the chat. They stay in the raw log. |
@@ -26,7 +26,7 @@ Fixed on the branch `fix/playtest-forces-of-chaos`:
 | What is the "Reader" panel? | It is the "Rules & notes" panel. |
 | A rule link opens nothing | The panel says that the rule text is not installed and where it goes. The text itself: [#109](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/109). |
 | The Referee repeats the empty wandering check and the torch turns | The Referee prompt forbids restating a card. It mentions light only when the light goes out next turn. |
-| The harness reported a problem on turn 3 | The Referee proposed `search` with an input `who` that search does not take, then retried. The tool description now names the inputs, and a failed, retried tool row is muted. |
+| The harness reported a problem on turn 3 | The Referee proposed `search` with an input `who` that search does not take, then retried. The tool description tells the Referee to use the inputs that the state lists, and the refusal names the inputs. A failed tool row that the Referee retried is muted. |
 | On level 2 the token could not be dragged or clicked into the next area, and the move put it in the wall | A drop or a click on the gap to an unexplored area steps through it. A token lands inside an L-shaped hall, and the route line follows the hall. |
 | A "Detail" button opens nothing | The button shows only when there are details, and it says "Details". |
 | No button to attack | The action bar already offered one attack button for each foe in the party phase, after the dungeon actions and the moves. It now lists them first. |
