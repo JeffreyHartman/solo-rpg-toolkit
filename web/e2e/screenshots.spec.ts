@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { enterTable, sendMessage, test } from './fixtures.ts'
+import { chooseTheme, enterTable, sendMessage, test } from './fixtures.ts'
 import { FAKE_RULES } from './harness.ts'
 import { twoGroupFight } from './data/fights.ts'
 
@@ -70,7 +70,7 @@ test('campaign creation', async ({ page, launch }) => {
   await page.goto(harness.url)
   await page.getByRole('form', { name: 'Create your character' }).waitFor()
   await page.screenshot({ path: `${shots}/campaign-creation.png` })
-  await page.getByRole('button', { name: 'Back to the library' }).click()
+  await page.getByRole('button', { name: 'Main menu' }).click()
   await page.getByLabel('Premise (optional)').fill('Find the lost bell in the drowned abbey')
   await page.screenshot({ path: `${shots}/new-campaign.png` })
 })
@@ -173,7 +173,7 @@ for (const { theme, file } of MAP_SHOTS) {
     await page.goto(harness.url)
     await enterTable(page)
     await page.getByText('Gatehouse').first().waitFor()
-    await page.getByRole('combobox', { name: 'Theme' }).selectOption(theme)
+    await chooseTheme(page, theme)
     // Zooms out and pans so that the map between the docks shows every fog look.
     // The pan starts on empty map below the areas, so that it does not pick up the party token.
     await page.mouse.move(640, 400)

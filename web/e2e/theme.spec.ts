@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { enterTable, expect, test } from './fixtures.ts'
+import { chooseTheme, enterTable, expect, test } from './fixtures.ts'
 
 const SRC = join(import.meta.dirname, '..', 'src')
 const THEME_DIR = join(SRC, 'theme')
@@ -64,7 +64,7 @@ for (const [theme, families] of Object.entries(FONTS)) {
     await page.goto(harness.url)
     await enterTable(page)
     await page.getByText('Gatehouse').first().waitFor()
-    await page.getByRole('combobox', { name: 'Theme' }).selectOption(theme)
+    await chooseTheme(page, theme)
     const loaded = await page.evaluate(async (families) => {
       for (const family of families) await (globalThis as any).document.fonts.load(`16px "${family}"`)
       return [...(globalThis as any).document.fonts].filter((f: any) => f.status === 'loaded').map((f: any) => f.family.replace(/"/g, ''))

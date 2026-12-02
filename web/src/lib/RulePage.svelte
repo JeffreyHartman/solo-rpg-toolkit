@@ -17,7 +17,14 @@
   {#if page.text !== null}
     <div class="markdown">{@html renderMarkdown(page.text)}</div>
   {:else}
-    <p class="missing">{page.message}</p>
+    <p class="missing">
+      {#if page.folder}
+        The text of {page.section} is not installed. Rule text is copyrighted, so the toolkit does not ship it.
+        To read it here, put the book as markdown files in <code>{page.folder}</code>.
+      {:else}
+        {page.message}
+      {/if}
+    </p>
   {/if}
   {#if page.uses.length}
     <p class="uses dim">Uses:

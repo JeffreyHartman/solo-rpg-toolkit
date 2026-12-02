@@ -95,7 +95,7 @@ test('a name with two matches shows a list to pick from', async ({ page, launch 
 
 test('the title search finds a record that no link names, and never a secret', async ({ page, launch }) => {
   await open(page, launch)
-  await page.locator('[data-dock="right"]').getByRole('button', { name: 'Reader', exact: true }).click()
+  await page.locator('[data-dock="right"]').getByRole('button', { name: 'Rules & notes', exact: true }).click()
 
   await reader(page).getByRole('searchbox', { name: 'Search records' }).fill('drowned')
   await reader(page).getByRole('searchbox', { name: 'Search records' }).press('Enter')
@@ -124,7 +124,7 @@ test('a record loads no image or style from another host', async ({ page, launch
     remote.push(route.request().url())
     return route.abort()
   })
-  await page.locator('[data-dock="right"]').getByRole('button', { name: 'Reader', exact: true }).click()
+  await page.locator('[data-dock="right"]').getByRole('button', { name: 'Rules & notes', exact: true }).click()
   await reader(page).getByRole('searchbox', { name: 'Search records' }).fill('watcher')
   await reader(page).getByRole('searchbox', { name: 'Search records' }).press('Enter')
   await reader(page).getByRole('button', { name: 'Threads/The Watcher' }).click()

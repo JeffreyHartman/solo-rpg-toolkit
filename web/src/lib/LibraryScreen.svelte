@@ -1,5 +1,6 @@
-<!-- New campaign and Open campaign: pick a saved campaign, or choose plugins for a new one. -->
+<!-- The main menu: New campaign and Open campaign: pick a saved campaign, or choose plugins for a new one. -->
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { game, newCampaign, openCampaign } from './socket.svelte'
 
   let name = $state('')
@@ -15,6 +16,19 @@
   })
   $effect(() => {
     if (!ruleset && plugins?.ruleset.length) ruleset = plugins.ruleset[0]
+  })
+
+  // Each time the main menu shows, the form starts empty.
+  let shown = $derived(!!game.library)
+  $effect(() => {
+    if (!shown) return
+    untrack(() => {
+      name = ''
+      generators = []
+      module = ''
+      premise = ''
+      ruleset = plugins?.ruleset[0] ?? ''
+    })
   })
 
   function submit(event: SubmitEvent): void {

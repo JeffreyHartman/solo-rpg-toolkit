@@ -23,6 +23,20 @@ export async function enterTable(page: Page): Promise<void> {
   await page.getByRole('button', { name: /^(Resume session \d+|Start a new session|Start the campaign)$/ }).click()
 }
 
+/** Opens the top bar menu and clicks one item, for example `End session`. */
+export async function menuAction(page: Page, name: string): Promise<void> {
+  const menu = page.getByRole('menu', { name: 'Menu' })
+  if (!(await menu.isVisible())) await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  await menu.getByRole('menuitem', { name, exact: true }).click()
+}
+
+/** Chooses a theme in the top bar menu, then closes the menu. */
+export async function chooseTheme(page: Page, theme: string): Promise<void> {
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Theme' }).selectOption(theme)
+  await page.keyboard.press('Escape')
+}
+
 type Fixtures = {
   /** Starts a harness with the scripted Referee and dice; each one stops at the end of the test. */
   launchScripted: (script: Record<string, unknown>) => Promise<ScriptedHarness>

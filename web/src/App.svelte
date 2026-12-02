@@ -23,7 +23,7 @@
   import { adoptPreferences, watchPreferences } from './lib/preferences.svelte'
   import { roll } from './lib/roll.svelte'
   import { sheet } from './lib/sheet.svelte'
-  import { act, askReferee, game, listCampaigns } from './lib/socket.svelte'
+  import { act, askReferee, game } from './lib/socket.svelte'
 
   loadLayout(null, PANELS)
   watchPreferences()
@@ -104,7 +104,6 @@
         </fieldset>
       {/if}
       <nav class="bar actions">
-        <button onclick={listCampaigns}>Campaigns</button>
         <button onclick={askReferee}>Ask the Referee</button>
         <RollMenu />
         {#each game.actions as a (a.id)}
@@ -148,7 +147,7 @@
   .mapname { font-weight: bold; }
   .viewing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-color: var(--accent); }
   .offline { color: var(--mixed); }
-  .settings { position: absolute; top: 60px; right: 0; width: min(340px, 100%); z-index: 2; }
+  .settings { position: absolute; top: 56px; right: 0; width: min(340px, 100%); z-index: 2; }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; max-width: min(480px, 100%); }
   .proposals { margin: 0; min-width: 0; width: min(380px, 100%); display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
   .ghost {
