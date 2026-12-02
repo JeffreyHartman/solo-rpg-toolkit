@@ -38,13 +38,52 @@
     reset()
   }
 
-  function addOnEnter(e: KeyboardEvent): void {
-    if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return
+  let table: HTMLTableElement | undefined = $state()
+  let addedKey: string | null = null
+
+  function cells(tr: Element): HTMLElement[] {
+    return [...tr.querySelectorAll<HTMLElement>('input, select')].filter((el) => !(el as HTMLInputElement).disabled)
+  }
+
+  function focusCell(el: HTMLElement | undefined): void {
+    el?.focus()
+    if (el instanceof HTMLInputElement) el.select()
+  }
+
+  // Enter moves to the next cell of the row, then to the first cell of the next row. Past the last cell of the
+  // new-item row it adds the item and starts the next one.
+  function onEnter(e: KeyboardEvent): void {
+    const target = e.target
+    if (e.key !== 'Enter' || !(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return
+    const tr = target.closest('tr')
+    if (!tr || !table?.contains(tr)) return
+    e.preventDefault()
+    const row = cells(tr)
+    const at = row.indexOf(target)
+    if (at < row.length - 1) return focusCell(row[at + 1])
+    if (!tr.classList.contains('new')) {
+      const next = tr.nextElementSibling ?? table.querySelector('tfoot tr.new')
+      return focusCell(cells(next ?? tr)[0])
+    }
     // The browser fires the cell's change event after this keydown, and the draft takes the value from it.
     setTimeout(() => {
-      if (!game.refereeBusy) add()
+      if (game.refereeBusy) return
+      const name = draft[rowKey]
+      if (typeof name === 'string' ? name.trim() === '' : name === undefined) return
+      addedKey = String(name)
+      add()
+      focusCell(cells(tr)[0])
     })
   }
+
+  $effect(() => {
+    if (addedKey === null) return
+    const row = rows.find((r) => String(r[rowKey]) === addedKey)
+    if (!row) return
+    addedKey = null
+    const tr = [...(table?.querySelectorAll('tbody tr') ?? [])].find((el) => el.getAttribute('aria-label') === String(row[rowKey]))
+    tr?.scrollIntoView({ block: 'nearest' })
+  })
 
   function setCell(key: unknown, sub: FieldSpec, next: unknown, part?: string): void {
     act({ type: 'set_field', who, field: spec.key, row: key, cell: sub.key, value: next, ...(part ? { part } : {}) })
@@ -54,7 +93,8 @@
 <section class="list" data-field={spec.key} data-edit={spec.edit}>
   <h3>{spec.label}</h3>
   <div>
-    <table>
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <table bind:this={table} onkeydown={onEnter}>
       <thead>
         <tr>
           {#each subs as sub (sub.key)}<th class="dim">{sub.label}</th>{/each}
@@ -86,7 +126,7 @@
       </tbody>
       {#if editable}
         <tfoot>
-          <tr class="new" onkeydown={addOnEnter}>
+          <tr class="new">
             {#each subs as sub (sub.key)}
               <td><FieldEditor spec={sub} value={draft[sub.key]} {who} name="New {spec.label} {sub.label}"
                 onsend={(next, part) => setDraft(sub, next, part)} /></td>
