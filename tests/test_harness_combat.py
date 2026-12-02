@@ -100,6 +100,16 @@ def test_a_combat_encounter_starts_a_fight_in_the_engine_frame(tmp_path):
     assert engine.state()["encounter"]["current"]["outcomes"][0]["status"] == "started"
 
 
+def test_attack_actions_come_before_move_actions_in_a_fight(tmp_path):
+    engine, _ = start(tmp_path, PARTY_FIRST)
+    ids = [a["id"] for a in engine.available_actions()]
+    attacks = [n for n, i in enumerate(ids) if i.startswith("attack:")]
+    moves = [n for n, i in enumerate(ids) if i.startswith("move:")]
+    assert attacks and moves
+    assert attacks == list(range(attacks[0], attacks[0] + len(attacks)))
+    assert attacks[0] == 0 and attacks[-1] < moves[0]
+
+
 def test_an_unlisted_monster_gets_a_generic_stat_block(tmp_path):
     tables = {**TABLES, "combat-encounter-a": [(1, 20, "A fake wisp")]}
     data = tmp_path / "data"

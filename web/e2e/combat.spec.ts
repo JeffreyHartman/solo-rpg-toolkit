@@ -30,14 +30,13 @@ test('a hover on a row lights up its group token on the map', async ({ page, lau
   await expect(token(page, 'monster-2')).not.toHaveClass(/lit/)
 })
 
-test('a foe row that is not out has an Attack button that opens the attack form filled in', async ({ page, launch }) => {
-  const harness = await launch({ dice: [14, 3], editState: (state) => { twoGroupFight(state); state.party.members = [{ name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14 } }] } })
+test('in a fight the action bar lists the attacks right after Ask the Referee and Roll', async ({ page, launch }) => {
+  const harness = await launch({ editState: (state) => { twoGroupFight(state); state.party.members = [{ name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14 } }] } })
   await page.goto(harness.url)
   await enterTable(page)
 
-  await expect(panel(page).locator('[data-row="m2"]').getByRole('button', { name: /^Attack/ })).toHaveCount(0)
-  await panel(page).locator('[data-row="m1"]').getByRole('button', { name: /^Attack/ }).click()
-  const form = page.getByRole('dialog', { name: 'Attack' })
-  await expect(form.getByLabel('Attacker')).toHaveValue('Brannoc')
-  await expect(form.getByLabel('Monster id')).toHaveValue('m1')
+  const names = await page.locator('nav.actions').getByRole('button').allInnerTexts()
+  const attacks = names.flatMap((name, i) => (/ attacks /.test(name) ? [i] : []))
+  expect(attacks.map((i) => names[i])).toEqual(['Brannoc attacks goblin m1 (4 HP)', 'Brannoc attacks ogre m3 (9 HP)'])
+  expect(names.slice(2, 4)).toEqual(attacks.map((i) => names[i]))
 })

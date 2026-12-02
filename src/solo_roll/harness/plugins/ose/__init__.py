@@ -68,7 +68,6 @@ class OsePlugin:
             )
         registry.add_outcomes("wandering_check", dungeon_turn.OUTCOMES["wandering_check"], rule="ose.wandering_check")
         registry.add_procedure("rest", dungeon_turn.rest, label=dungeon_turn.PROCEDURE_LABELS["rest"])
-        registry.add_action_provider(dungeon_turn.dungeon_actions)
         registry.add_trigger("turn", dungeon_turn.darkness_trigger)
         registry.add_trigger("turn", dungeon_turn.wandering_trigger(self._data_dir))
         registry.add_trigger("moved", dungeon_turn.move_trigger)
@@ -76,4 +75,5 @@ class OsePlugin:
         checks.register(registry)
         doors.register(registry, self)
         combat.register(registry, self._data_dir)
+        registry.add_action_provider(dungeon_turn.dungeon_actions)
 
