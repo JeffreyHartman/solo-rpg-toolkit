@@ -95,20 +95,30 @@ export function labelPoint(area: Area, grid: number): Point | null {
   if (!b) return null
   const middle: Point = [b.x + b.w / 2, b.y + b.h / 2]
   if (inArea(area, middle)) return middle
-  const half = grid / 2
   const walls = edges(area.shape!)
+  return nearestOnLattice(b, grid, middle, (p) => inArea(area, p) && !walls.some(([a, c]) => segmentDistance(p, a, c) < 1e-9)) ?? middle
+}
+
+/** The point of the lattice of half `grid` steps over `box` that is nearest to `target` and passes `accept`, or null. */
+export function nearestOnLattice(
+  box: { x: number; y: number; w: number; h: number },
+  grid: number,
+  target: Point,
+  accept: (p: Point) => boolean,
+): Point | null {
+  const half = grid / 2
   let best: Point | null = null
   let bestDistance = Infinity
-  for (let i = Math.floor(b.x / half); i <= Math.ceil((b.x + b.w) / half); i++) {
-    for (let j = Math.floor(b.y / half); j <= Math.ceil((b.y + b.h) / half); j++) {
+  for (let i = Math.floor(box.x / half); i <= Math.ceil((box.x + box.w) / half); i++) {
+    for (let j = Math.floor(box.y / half); j <= Math.ceil((box.y + box.h) / half); j++) {
       const p: Point = [i * half, j * half]
-      const distance = Math.hypot(p[0] - middle[0], p[1] - middle[1])
-      if (distance >= bestDistance || !inArea(area, p) || walls.some(([a, c]) => segmentDistance(p, a, c) < 1e-9)) continue
+      const distance = Math.hypot(p[0] - target[0], p[1] - target[1])
+      if (distance >= bestDistance || !accept(p)) continue
       best = p
       bestDistance = distance
     }
   }
-  return best ?? middle
+  return best
 }
 
 /** The areas of `map` that have a shape, numbered from 1 in map order, for the numbered key. */

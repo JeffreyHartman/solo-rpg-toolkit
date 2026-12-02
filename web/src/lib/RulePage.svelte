@@ -1,4 +1,4 @@
-<!-- One rule in the markdown panel: its citation, then the section from the rules library, the toolkit's text, or the "no local text" message. -->
+<!-- One rule in the markdown panel: its citation, then the section from the rules library, or the server's message with the folder for the book. -->
 <script lang="ts">
   import { pagesLabel } from './ruleLinks'
   import { renderMarkdown } from './markdown'
@@ -18,12 +18,8 @@
     <div class="markdown">{@html renderMarkdown(page.text)}</div>
   {:else}
     <p class="missing">
-      {#if page.folder}
-        The text of {page.section} is not installed. Rule text is copyrighted, so the toolkit does not ship it.
-        To read it here, put the book as markdown files in <code>{page.folder}</code>.
-      {:else}
-        {page.message}
-      {/if}
+      {page.message}
+      {#if page.folder}To read it here, put the book as markdown files in <code>{page.folder}</code>.{/if}
     </p>
   {/if}
   {#if page.uses.length}

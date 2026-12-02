@@ -29,7 +29,7 @@ Fixed on the branch `fix/playtest-forces-of-chaos`:
 | The harness reported a problem on turn 3 | The Referee proposed `search` with an input `who` that search does not take, then retried. The tool description now names the inputs, and a failed, retried tool row is muted. |
 | On level 2 the token could not be dragged or clicked into the next area, and the move put it in the wall | A drop or a click on the gap to an unexplored area steps through it. A token lands inside an L-shaped hall, and the route line follows the hall. |
 | A "Detail" button opens nothing | The button shows only when there are details, and it says "Details". |
-| No button to attack | Each foe in the combat panel has an Attack button. |
+| No button to attack | The action bar already offered one attack button for each foe in the party phase, after the dungeon actions and the moves. It now lists them first. |
 | The Referee told the player the dog's HP | The Referee prompt forbids numbers that the character cannot see. |
 | The Referee narrates, shows the confirm card, then narrates more | The Referee proposes first, with no text, and narrates after the answer. |
 | Too many combat cards; the FlexTale targeting roll has a card | The targeting roll is a collapsed note. |

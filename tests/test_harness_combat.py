@@ -100,6 +100,16 @@ def test_a_combat_encounter_starts_a_fight_in_the_engine_frame(tmp_path):
     assert engine.state()["encounter"]["current"]["outcomes"][0]["status"] == "started"
 
 
+def test_attack_actions_come_before_move_actions_in_a_fight(tmp_path):
+    engine, _ = start(tmp_path, PARTY_FIRST)
+    ids = [a["id"] for a in engine.available_actions()]
+    attacks = [n for n, i in enumerate(ids) if i.startswith("attack:")]
+    moves = [n for n, i in enumerate(ids) if i.startswith("move:")]
+    assert attacks and moves
+    assert attacks == list(range(attacks[0], attacks[0] + len(attacks)))
+    assert attacks[0] == 0 and attacks[-1] < moves[0]
+
+
 def test_an_unlisted_monster_gets_a_generic_stat_block(tmp_path):
     tables = {**TABLES, "combat-encounter-a": [(1, 20, "A fake wisp")]}
     data = tmp_path / "data"
@@ -125,6 +135,9 @@ def test_a_full_fight_runs_to_victory_through_the_engine(tmp_path):
     assert types(first).count("mechanics") == 6  # attack, damage, ai action, ai target, goblin attack, initiative
     assert (rows(engine)[0]["status"], rows(engine)[0]["out"]) == ("dead", True)
     assert engine.state()["combat"]["round"] == 2
+    assert [e["round"] for e in first if e["type"] == "round_started"] == [2]
+    assert [e.get("fold") for e in first if e.get("procedure") == "simple-ai-target"] == [True]
+    assert not any(e.get("fold") for e in first if e.get("procedure") == "simple-ai-action")
     last = attack(engine, "m2")
     assert "combat_ended" in types(last)
     state = engine.state()

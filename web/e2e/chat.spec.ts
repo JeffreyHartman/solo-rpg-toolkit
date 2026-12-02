@@ -94,21 +94,29 @@ test.describe('chat', () => {
     await expect(page.getByText('Read the map')).toBeVisible()
   })
 
-  test('a failed tool row is muted with its error in the title, and a denied row stays red', async ({ page, launch }) => {
+  test('a failed tool row is muted when a later tool row retries it, and red when it ends the turn', async ({ page, launch }) => {
     const { pushEvent } = await open(page, launch)
     pushEvent({ type: 'tool_start', id: 't1', label: 'Move the token' })
     pushEvent({ type: 'tool_result', id: 't1', ok: false, error: 'no such area' })
-    pushEvent({ type: 'tool_start', id: 't2', label: 'Write a file' })
-    pushEvent({ type: 'tool_result', id: 't2', ok: false, denied: true, error: 'not allowed' })
-    await page.locator('details.notes summary').click()
+    pushEvent({ type: 'tool_start', id: 't2', label: 'Move the token again' })
+    pushEvent({ type: 'tool_result', id: 't2', ok: true })
+    const summary = page.locator('details.notes summary')
+    await summary.click()
 
-    const failed = page.locator('.tool.failed')
-    const denied = page.locator('.tool.denied')
-    await expect(failed).toHaveAttribute('title', 'no such area')
     const color = (row: any) => row.evaluate((el: any) => (globalThis as any).getComputedStyle(el).color)
-    expect(await color(failed)).toBe(await color(page.locator('details.notes summary')))
-    expect(await color(denied)).not.toBe(await color(failed))
-    await expect(page.locator('details.notes summary .tag.bad')).toHaveCount(1)
+    const retried = page.locator('.tool.failed').first()
+    await expect(retried).toHaveAttribute('title', 'no such area')
+    expect(await color(retried)).toBe(await color(summary))
+    await expect(summary.locator('.tag.bad')).toHaveCount(0)
+
+    pushEvent({ type: 'tool_start', id: 't3', label: 'Write a file' })
+    pushEvent({ type: 'tool_result', id: 't3', ok: false, denied: true, error: 'not allowed' })
+    pushEvent({ type: 'tool_start', id: 't4', label: 'Open the door' })
+    pushEvent({ type: 'tool_result', id: 't4', ok: false, error: 'no door' })
+    const last = page.locator('.tool.failed').last()
+    expect(await color(last)).not.toBe(await color(retried))
+    expect(await color(page.locator('.tool.denied'))).toBe(await color(last))
+    await expect(summary.locator('.tag.bad')).toHaveCount(1)
   })
 
   test('narration that streams after a new snapshot opens a new line', async ({ page, launch }) => {

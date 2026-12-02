@@ -159,7 +159,7 @@ test('Enter in a cell of an existing list row changes that row and adds none, an
 })
 
 test('typing items with the keyboard only gives quantity 1, walks cell to cell, and scrolls the new row into view', async ({ page, launch }) => {
-  const many = Array.from({ length: 14 }, (_, i) => ({ name: `Gear ${i + 1}`, quantity: 1 }))
+  const many = Array.from({ length: 30 }, (_, i) => ({ name: `Gear ${i + 1}`, quantity: 1 }))
   const harness = await launch({ editState: (state) => (state.party.members = [{ ...BRANNOC, items: many }]) })
   await page.goto(harness.url)
   await enterTable(page)
@@ -174,17 +174,19 @@ test('typing items with the keyboard only gives quantity 1, walks cell to cell, 
   await expect(quantity).toBeFocused()
   await quantity.press('Enter')
   await expect(items.getByLabel('Rope Quantity')).toHaveValue('1')
-  await expect(items.getByRole('row', { name: 'Rope' })).toBeInViewport()
+  await expect(items.getByRole('row', { name: 'Rope' })).toBeInViewport({ ratio: 1 })
   await expect(name).toBeFocused()
+  await expect(name).toBeInViewport({ ratio: 1 })
 
   await page.keyboard.type('Lantern')
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
   await expect(items.getByLabel('Lantern Quantity')).toHaveValue('1')
-  await expect(items.getByRole('row', { name: 'Lantern' })).toBeInViewport()
+  await expect(items.getByRole('row', { name: 'Lantern' })).toBeInViewport({ ratio: 1 })
   await expect(name).toBeFocused()
+  await expect(name).toBeInViewport({ ratio: 1 })
 
-  await items.getByLabel('Gear 14 Quantity').focus()
+  await items.getByLabel('Gear 30 Quantity').focus()
   await page.keyboard.press('Enter')
   await expect(items.getByLabel('Rope Item')).toBeFocused()
   await page.keyboard.press('Enter')

@@ -22,7 +22,7 @@ from .errors import IllegalActionError
 from .registry import Event
 from .tokens import remove_group
 
-__all__ = ["TOKEN_LABEL", "add_row", "apply_token_label", "end", "find_row", "group_rows",
+__all__ = ["TOKEN_LABEL", "add_row", "apply_token_label", "begin_round", "end", "find_row", "group_rows",
            "in_fight", "plugin_data", "set_out", "start", "sweep", "token_label"]
 
 TOKEN_LABEL = "token_label"
@@ -33,6 +33,12 @@ def start(state: dict[str, Any], phase_label: str = "") -> dict[str, Any]:
     state["combat"] = {"map": mapstate.active_map_id(state), "round": 0, "phase_label": phase_label,
                        "rows": [], "plugins": {}}
     return state["combat"]
+
+
+def begin_round(combat: dict[str, Any]) -> Event:
+    """Count the next round and return the `round_started` event, which the chat draws as a divider."""
+    combat["round"] += 1
+    return {"type": "round_started", "round": combat["round"], "text": f"Round {combat['round']} starts."}
 
 
 def add_row(combat: dict[str, Any], name: str, token: str | None, **columns: Any) -> dict[str, Any]:

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { enterTable, expect, sendMessage, test } from './fixtures.ts'
+import { enterTable, expect, mapOption, sendMessage, test } from './fixtures.ts'
 
 const map = (page: Page) => page.getByRole('application', { name: /^Map/ })
 const area = (page: Page, id: string) => map(page).locator(`[data-area="${id}"]`)
@@ -86,18 +86,21 @@ test('each display option changes the map at once', async ({ page, launch }) => 
   const names = map(page).locator('text.name')
   const keys = map(page).locator('text.key')
   await expect(names.filter({ hasText: 'Long Hall' })).toHaveCount(1)
-  await page.getByRole('checkbox', { name: 'Area names' }).uncheck()
+  await (await mapOption(page, 'Area names')).uncheck()
   await expect(names).toHaveCount(0)
 
   await expect(keys).toHaveCount(0)
-  await page.getByRole('checkbox', { name: 'Numbered key' }).check()
+  await (await mapOption(page, 'Numbered key')).check()
   await expect(keys).toHaveCount(4)
   await expect(page.locator('ol.map-key li').filter({ hasText: 'Long Hall' })).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('checkbox', { name: 'Numbered key' })).toBeHidden()
+  await expect(page.locator('ol.map-key li').filter({ hasText: 'Long Hall' })).toBeVisible()
 
   const hall = (await area(page, 'hall').boundingBox())!
   await page.mouse.move(hall.x + hall.width * 0.3, hall.y + hall.height * 0.3)
   await expect(page.locator('.hover-name')).toHaveText('Long Hall')
-  await page.getByRole('checkbox', { name: 'Name on hover' }).uncheck()
+  await (await mapOption(page, 'Name on hover')).uncheck()
   await page.mouse.move(hall.x + hall.width * 0.35, hall.y + hall.height * 0.35)
   await expect(page.locator('.hover-name')).toHaveCount(0)
 })
@@ -118,7 +121,7 @@ test('doors draw above the fog with the state that the player sees, and the opti
   await expect(door(page, 'hall-cells')).toHaveAttribute('data-door-state', 'closed')
   await expect(door(page, 'gate-hall')).toHaveCount(0)
   await expect(door(page, 'hall-well')).toHaveAttribute('data-door-look', 'symbol')
-  await page.getByRole('checkbox', { name: 'Door icons' }).check()
+  await (await mapOption(page, 'Door icons')).check()
   await expect(door(page, 'hall-well')).toHaveAttribute('data-door-look', 'icon')
 })
 

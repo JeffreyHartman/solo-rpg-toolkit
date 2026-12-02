@@ -766,12 +766,13 @@ class Engine:
         return list(self._registry.referee_guides)
 
     def available_actions(self) -> list[Action]:
-        """The action buttons of the table. Before the party is placed on a map, there are none."""
+        """The action buttons of the table. Before the party is placed on a map, there are none. In a fight, the plugins' actions come before the moves."""
         snapshot = self.state()
         if not has_map(snapshot):
             return []
         provided = [a for provider in self._registry.action_providers for a in provider(snapshot)]
-        return [*move_actions(snapshot, self._doors), *provided]
+        moves = move_actions(snapshot, self._doors)
+        return [*provided, *moves] if snapshot.get("combat") else [*moves, *provided]
 
 
 def _drop_at(command: dict[str, Any]) -> tuple[float, float]:

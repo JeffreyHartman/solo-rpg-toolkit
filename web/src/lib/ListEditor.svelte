@@ -39,7 +39,7 @@
   }
 
   let table: HTMLTableElement | undefined = $state()
-  let addedKey: string | null = null
+  let addedKey = $state<string | null>(null)
 
   function cells(tr: Element): HTMLElement[] {
     return [...tr.querySelectorAll<HTMLElement>('input, select')].filter((el) => !(el as HTMLInputElement).disabled)
@@ -50,8 +50,6 @@
     if (el instanceof HTMLInputElement) el.select()
   }
 
-  // Enter moves to the next cell of the row, then to the first cell of the next row. Past the last cell of the
-  // new-item row it adds the item and starts the next one.
   function onEnter(e: KeyboardEvent): void {
     const target = e.target
     if (e.key !== 'Enter' || !(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return
@@ -76,13 +74,11 @@
     })
   }
 
+  // The new-item row scrolls to the bottom edge, so the row added above it stays in view.
   $effect(() => {
-    if (addedKey === null) return
-    const row = rows.find((r) => String(r[rowKey]) === addedKey)
-    if (!row) return
+    if (addedKey === null || !rows.some((r) => String(r[rowKey]) === addedKey)) return
     addedKey = null
-    const tr = [...(table?.querySelectorAll('tbody tr') ?? [])].find((el) => el.getAttribute('aria-label') === String(row[rowKey]))
-    tr?.scrollIntoView({ block: 'nearest' })
+    table?.querySelector('tfoot tr.new')?.scrollIntoView({ block: 'nearest' })
   })
 
   function setCell(key: unknown, sub: FieldSpec, next: unknown, part?: string): void {
