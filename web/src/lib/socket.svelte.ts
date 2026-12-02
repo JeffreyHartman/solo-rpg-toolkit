@@ -36,6 +36,7 @@ export type ChatEntry =
   | { kind: 'error'; text: string; offer?: ErrorOffer }
   | { kind: 'mechanics'; card: MechanicsCard }
   | { kind: 'session'; text: string; card: SessionCard }
+  | { kind: 'round'; round: number }
   | { kind: 'tool'; id: string; label: string; outcome: 'running' | 'ok' | 'failed' | 'denied'; error?: string }
 
 export type SessionControl = 'compact' | 'new_session' | 'end_session' | 'close_without_writeup' | 'opening_turn'
@@ -221,6 +222,10 @@ function pushEvents(events: EngineEvent[]): void {
     if (event.type === 'moved' && event.route) continue
     // A player's sheet edit stays in the logs but not in the chat.
     if (event.type === 'mechanics' && event.procedure === 'set_field') continue
+    if (event.type === 'mechanics' && event.procedure === 'initiative') {
+      const round = Number(/^Round (\d+)/.exec(event.text ?? '')?.[1])
+      if (round) game.chat.push({ kind: 'round', round })
+    }
     if (event.type === 'mechanics') {
       game.chat.push({ kind: 'mechanics', card: event as unknown as MechanicsCard })
     } else if (event.type === 'session_started') {
