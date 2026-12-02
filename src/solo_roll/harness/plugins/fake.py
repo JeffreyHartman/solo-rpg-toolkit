@@ -1,6 +1,6 @@
 """The fake test ruleset: the smallest ruleset that proves the web app draws a character sheet and a card from plugin data alone.
 
-It is hidden from the library list, and a campaign uses it by its name, `fake`.
+It is left out of the plugin lists of the Main menu, and a campaign uses it by its name, `fake`.
 """
 from typing import Any
 

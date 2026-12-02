@@ -81,6 +81,11 @@ LOGIN_EXPIRED = (
     "The Referee's Claude login expired. Run `claude` once in a terminal to renew it, then send your message again."
 )
 
+LOGIN_EXPIRED_MID_TURN = (
+    "The Referee's Claude login expired partway through the turn. The engine kept what already happened. "
+    "Run `claude` once in a terminal to renew the login, then continue."
+)
+
 
 RULES_PROMPT = """The rule index lists the rules that you can cite, by key. Read a rule with `mcp__engine__read_rule` before you rule on it. When narration rests on a rule, link it as [[rule:<key>]], for example [[rule:{example}]]; the player sees a link that opens the rule. Use only keys from this list:
 {lines}"""
@@ -134,6 +139,7 @@ class AgentSdkReferee:
         self._started: dict[str, str] = {}
         self._labels: dict[str, str] = {}
         self._fresh = True
+        self._conversation = ""
         self._notice: str | None = None
         self._turn_context: list[ContextPart] = []
         self._system_prompt = ""
@@ -170,19 +176,24 @@ class AgentSdkReferee:
         """Run one turn; a turn that fails its login before any tool ran is sent once more on a new connection.
 
         On resume the SDK copies the login without its refresh token, so the copied access token expires
-        after about an hour. A new connection copies the current login again.
+        after about an hour. A new connection copies the current login again. The CLI saves the prompt of the
+        failed attempt to the conversation, so the retry first drops what that attempt saved.
         """
         opening = None
+        resume = True
         for retry in (False, True):
-            client = await self._connect()
+            client = await self._connect(resume)
             if self._notice is not None:
                 yield events.notice(self._notice)
                 self._notice = None
             snapshot = self._tools.engine.state()
-            if self._fresh or opening is not None:
+            fresh = self._fresh
+            if fresh or opening is not None:
                 opening = session_opening(self._tools.paths, snapshot["session"])
             self._fresh = False
             self._turn_context = prompt_parts(player_input, snapshot, opening, self._system_prompt, digest)
+            conversation = self._conversation
+            saved = self._conversations.length(conversation)
             await client.query(turn_prompt(player_input, snapshot, opening, digest))
             tool_ran = False
             login_failed = False
@@ -196,10 +207,15 @@ class AgentSdkReferee:
                     yield event
             if not login_failed:
                 return
-            if retry or tool_ran:
+            if tool_ran:
+                yield events.done(error=LOGIN_EXPIRED_MID_TURN)
+                return
+            if retry:
                 yield events.done(error=LOGIN_EXPIRED)
                 return
             await self.close()
+            self._conversations.rewind(conversation, saved)
+            resume = not fresh
 
     async def close(self) -> None:
         if self._client is not None:
@@ -241,14 +257,15 @@ class AgentSdkReferee:
         async for _ in self._client.receive_response():
             pass
 
-    async def _connect(self) -> Any:
-        """Connect the conversation: the saved one if the current session is open, else a new one.
+    async def _connect(self, resume_saved: bool = True) -> Any:
+        """Connect the conversation: the saved one if `resume_saved` and the current session is open, else a new one.
 
         A resume that fails leaves a notice for the turn and connects a new conversation.
         """
         if self._client is None:
             session = self._tools.engine.state()["session"]
-            resume = self._conversations.of(session) if is_open(self._tools.paths, session) else None
+            resumable = resume_saved and is_open(self._tools.paths, session)
+            resume = self._conversations.of(session) if resumable else None
             if resume is not None:
                 try:
                     self._client = await self._open(session, resume)
@@ -282,6 +299,7 @@ class AgentSdkReferee:
         if resume is None:
             self._conversations.begin(session, options.session_id)
         self._fresh = resume is None
+        self._conversation = resume or str(options.session_id)
         return client
 
     def _translate(self, message: Any) -> list[events.RefereeEvent]:

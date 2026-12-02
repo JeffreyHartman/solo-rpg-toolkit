@@ -6,7 +6,7 @@ import json
 from collections.abc import Mapping
 from pathlib import Path
 
-from .errors import HarnessError
+from .errors import UserConfigError
 
 __all__ = ["config_file", "save_campaigns", "saved_campaigns"]
 
@@ -26,18 +26,24 @@ def saved_campaigns(file: Path) -> Path | None:
 
 
 def save_campaigns(file: Path, folder: Path) -> None:
-    """Save `folder` as the campaigns folder in `file`, and keep the other keys of `file`."""
-    config = _read(file) if file.is_file() else {}
+    """Save `folder` as the campaigns folder in `file`, and keep the other keys of `file` when it parses."""
+    try:
+        config = _read(file) if file.is_file() else {}
+    except UserConfigError:
+        config = {}
     config["campaigns"] = str(folder)
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(json.dumps(config, indent=2) + "\n")
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps(config, indent=2) + "\n")
+    except OSError as exc:
+        raise UserConfigError(f"cannot write the harness config {file}: {exc}") from exc
 
 
 def _read(file: Path) -> dict:
     try:
         config = json.loads(file.read_text())
     except (OSError, json.JSONDecodeError) as exc:
-        raise HarnessError(f"cannot read the harness config {file}: {exc}") from exc
+        raise UserConfigError(f"cannot read the harness config {file}: {exc}") from exc
     if not isinstance(config, dict):
-        raise HarnessError(f"the harness config {file} must be a JSON object")
+        raise UserConfigError(f"the harness config {file} must be a JSON object")
     return config

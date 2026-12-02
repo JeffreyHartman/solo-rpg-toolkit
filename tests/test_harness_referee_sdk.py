@@ -4,6 +4,7 @@ These tests check the SDK options from ADR 0002 and how SDK messages become
 Referee events. They never start the real SDK.
 """
 import asyncio
+import uuid
 
 import pytest
 
@@ -12,6 +13,7 @@ sdk = pytest.importorskip("claude_agent_sdk")
 from harness_fixtures import make_campaign, open_engine  # noqa: E402
 
 from solo_roll.harness.campaign import CampaignPaths  # noqa: E402
+from solo_roll.harness.referee.conversations import Conversations  # noqa: E402
 from solo_roll.harness.referee.sdk import AgentSdkReferee, RefereeConfigError  # noqa: E402
 from solo_roll.harness.mapstate import party_area
 
@@ -50,7 +52,7 @@ class FakeClient:
         store = self.options.session_store
         if store is not None:
             conversation = self.options.resume or self.options.session_id
-            line = {"type": "user", "uuid": f"q{len(self.queries)}-{conversation}", "message": {"content": prompt}}
+            line = {"type": "user", "uuid": str(uuid.uuid4()), "message": {"content": prompt}}
             await store.append({"project_key": "p", "session_id": conversation}, [line])
 
     async def receive_response(self):
@@ -523,13 +525,20 @@ def login_expired():
     return assistant(sdk.TextBlock(text="Failed to authenticate. API Error: 401 OAuth access token has expired"))
 
 
+async def save_api_error(options):
+    """Saves the error line that the CLI writes to the transcript when a request fails."""
+    conversation = options.resume or options.session_id
+    line = {"type": "assistant", "uuid": f"err-{conversation}", "isApiErrorMessage": True}
+    await options.session_store.append({"project_key": "p", "session_id": conversation}, [line])
+
+
 def auth_failure():
     message = login_expired()
     message.error = "authentication_failed"
-    return [message, result(is_error=True)]
+    return [save_api_error, message, result(is_error=True)]
 
 
-def test_an_expired_login_reconnects_and_sends_the_turn_again(engine, paths):
+def test_an_expired_login_on_a_new_conversation_starts_a_new_one_again(engine, paths):
     referee, clients = make_referee(engine, paths, auth_failure(), [delta("You look around."), result()])
 
     events = play(engine, referee, "I look around.")
@@ -537,8 +546,26 @@ def test_an_expired_login_reconnects_and_sends_the_turn_again(engine, paths):
     assert [e["type"] for e in events] == ["text", "done"]
     assert events[-1].get("error") is None
     assert clients[0].disconnected
-    assert clients[1].options.resume == clients[0].options.session_id
+    failed, retried = clients[0].options.session_id, clients[1].options.session_id
+    assert clients[1].options.resume is None
+    assert retried != failed
     assert clients[1].queries[0] == clients[0].queries[0]
+    assert not (paths.conversations / f"{failed}.jsonl").exists()
+    assert Conversations(paths).of(1) == retried
+
+
+def test_an_expired_login_on_a_resumed_conversation_saves_the_turn_once(engine, paths):
+    referee, clients = make_referee(engine, paths, [result()], auth_failure(), [delta("It opens."), result()])
+    play(engine, referee, "I look around.")
+
+    events = play(engine, referee, "I open the door.")
+
+    conversation = clients[0].options.session_id
+    assert [e["type"] for e in events] == ["text", "done"]
+    assert clients[1].options.resume == conversation
+    saved = (paths.conversations / f"{conversation}.jsonl").read_text()
+    assert saved.count("I open the door.") == 1
+    assert "isApiErrorMessage" not in saved
 
 
 def test_an_expired_login_on_the_retry_ends_the_turn_with_a_login_error(engine, paths):
@@ -567,7 +594,8 @@ def test_an_expired_login_after_a_tool_ran_does_not_send_the_turn_again(engine, 
     events = play(engine, referee)
 
     assert [e["type"] for e in events] == ["tool_start", "tool_result", "done"]
-    assert "login expired" in events[-1]["error"]
+    assert "expired partway through the turn" in events[-1]["error"]
+    assert "send your message again" not in events[-1]["error"]
     assert len(clients) == 1
 
 

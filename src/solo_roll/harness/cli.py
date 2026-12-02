@@ -15,7 +15,7 @@ from ..rng import RandomDice, ScriptedDice
 from .campaign import CampaignPaths, create_campaign
 from .demo import DEMO_MAP, DEMO_MAPS, DEMO_PARTY, DEMO_START
 from .engine import open_campaign
-from .errors import HarnessError
+from .errors import HarnessError, UserConfigError
 from .library import Library
 from .. import OSE_DATA_DIR
 from ..flextale_import import default_output_dir
@@ -84,10 +84,17 @@ def _campaigns_folder(config: Path, prompt: Callable[[str], str] | None, home: P
     except EOFError as exc:
         raise HarnessError("no campaigns folder chosen: run solo-harness serve --campaigns DIR") from exc
     folder = _user_path(answer or DEFAULT_CAMPAIGNS, home)
-    folder.mkdir(parents=True, exist_ok=True)
+    _make_folder(folder)
     save_campaigns(config, folder)
     print(f"Saved {folder} as your campaigns folder in {config}.", flush=True)
     return folder
+
+
+def _make_folder(folder: Path) -> None:
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise UserConfigError(f"cannot use {folder} as the campaigns folder: {exc}") from exc
 
 
 def _user_path(text: str, home: Path) -> Path:
@@ -98,12 +105,10 @@ def _user_path(text: str, home: Path) -> Path:
 
 def _serve(
     args, run: Callable, find_ip: Callable[[], str], plugins: Mapping[str, PluginFactory], web_dist: Path,
-    rules_dir: Path,
+    rules_dir: Path, save_to: Path | None = None,
 ) -> int:
+    """Serve the campaign and the campaigns folder of `args`, and save the folder to `save_to` once all checks pass."""
     from .server import create_app
-
-    if not args.campaign and not args.campaigns:
-        raise HarnessError("give a campaign folder, or --campaigns for a folder of campaigns")
 
     script = _load_script(args) if args.referee == "scripted" else {}
     turns = script.get("referee", [])
@@ -137,7 +142,11 @@ def _serve(
         engine = open_campaign(Path(args.campaign), dice(), plugins, rules_dir)
         referee = make_referee(engine, CampaignPaths(Path(args.campaign)))
     if args.campaigns:
-        library = Library(Path(args.campaigns), plugins, dice=dice, referee_factory=make_referee, rules_dir=rules_dir)
+        campaigns = Path(args.campaigns).absolute()
+        _make_folder(campaigns)
+        library = Library(campaigns, plugins, dice=dice, referee_factory=make_referee, rules_dir=rules_dir)
+        if save_to is not None:
+            save_campaigns(save_to, campaigns)
     print(f"Harness for {args.campaign or args.campaigns}: http://{find_ip()}:{args.port}/", flush=True)
     run(create_app(engine, web_dist=web_dist, referee=referee, library=library), host=BIND_HOST, port=args.port)
     return 0
@@ -219,13 +228,12 @@ def main(
         plugins = builtin_plugins(flextale_data, OSE_DATA_DIR)
         if args.command == "serve":
             config = config_file(env, home)
-            if args.campaigns:
-                save_campaigns(config, Path(args.campaigns).absolute())
-            elif not args.campaign:
+            save_to = config if args.campaigns else None
+            if not args.campaigns and not args.campaign:
                 args.campaigns = str(_campaigns_folder(config, prompt, home))
             web_dist = Path(args.web_dist) if args.web_dist else Path(__file__).resolve().parents[3] / "web" / "dist"
             rules_dir = Path(args.rules) if args.rules else default_rules_dir(env, home)
-            return _serve(args, run or _uvicorn_run, lan_ip, plugins, web_dist, rules_dir)
+            return _serve(args, run or _uvicorn_run, lan_ip, plugins, web_dist, rules_dir, save_to)
         return _demo(args, plugins)
     except ImportError as exc:
         print(f"solo-harness needs the harness extra ({exc.name} is missing): "
