@@ -86,7 +86,7 @@
   <button class="menubutton" aria-haspopup="menu" aria-expanded={open} onclick={toggle}>Menu</button>
   {#if snapshot}
     <div class="status">
-      <b>{activeMap(snapshot)?.name ?? 'No map yet'}</b>
+      <b class="mapname">{activeMap(snapshot)?.name ?? 'No map yet'}</b>
       <span>{partyArea(snapshot)?.name}</span>
       <span class="dim">session {snapshot.session}</span>
       {#if game.status.clock}<span class="dim">{game.status.clock}</span>{/if}
