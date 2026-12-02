@@ -7,7 +7,7 @@
   import { mapOptions } from './mapOptions.svelte'
   import { snapsOn } from './mapSnap.svelte'
   import { shownMapId, viewedMapId } from './mapView.svelte'
-  import { areaBounds, inArea, keyedAreas, labelPoint, partyToken, shapePath, tokenPoint } from './maps'
+  import { areaBounds, inArea, keyedAreas, labelPoint, nearestOnLattice, partyToken, shapePath, tokenPoint } from './maps'
   import type { Action, Area, DoorState, EngineState, Point, Token } from './protocol'
   import { openRecord } from './reader'
   import { act, doorActions, game, linkActionFor, moveActionTo } from './socket.svelte'
@@ -154,12 +154,7 @@
       const p: Point = [c[0], c[1] + step * fontSize * 0.9]
       if (clear(p)) return p
     }
-    const lattice: Point[] = []
-    for (let i = Math.floor(a.box.x / (g / 2)); i <= Math.ceil((a.box.x + a.box.w) / (g / 2)); i++) {
-      for (let j = Math.floor(a.box.y / (g / 2)); j <= Math.ceil((a.box.y + a.box.h) / (g / 2)); j++) lattice.push([(i * g) / 2, (j * g) / 2])
-    }
-    lattice.sort((p, q) => Math.hypot(p[0] - c[0], p[1] - c[1]) - Math.hypot(q[0] - c[0], q[1] - c[1]))
-    return lattice.find(clear) ?? c
+    return nearestOnLattice(a.box, g, c, clear) ?? c
   }
   let labels = $derived(
     mapOptions.names || mapOptions.key ? shown.map((a) => ({ a, at: namePoint(a) })) : [],
