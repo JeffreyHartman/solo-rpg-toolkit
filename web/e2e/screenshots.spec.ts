@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { chooseTheme, enterTable, sendMessage, test } from './fixtures.ts'
+import { chooseTheme, enterTable, mapOption, sendMessage, test } from './fixtures.ts'
 import { FAKE_RULES } from './harness.ts'
 import { twoGroupFight } from './data/fights.ts'
 
@@ -327,7 +327,7 @@ test('doors', async ({ page, launch }) => {
   await map.locator('[data-door="hall-cells"]').click()
   await page.getByRole('menu', { name: 'Door actions' }).waitFor()
   await page.screenshot({ path: `${shots}/doors.png` })
-  await page.getByRole('checkbox', { name: 'Door icons' }).check()
+  await (await mapOption(page, 'Door icons')).check()
   await page.mouse.move(700, 650)
   await page.screenshot({ path: `${shots}/doors-icons.png` })
   // Zoom out and pan the trap mark to the right of the space between the docks, so the found secret door of

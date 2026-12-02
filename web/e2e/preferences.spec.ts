@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { chooseTheme, enterTable, expect, test } from './fixtures.ts'
+import { chooseTheme, enterTable, expect, mapOption, test } from './fixtures.ts'
 
 const themeOf = (page: Page) => page.evaluate(() => (globalThis as any).document.documentElement.dataset.theme)
 const variable = (page: Page, name: string) =>
@@ -43,8 +43,8 @@ test('after a reload the layout, the display options, and the theme are as the p
   const harness = await launch()
   await openTable(page, harness.url)
   await chooseTheme(page, 'cyanotype')
-  await page.getByLabel('Numbered key').check()
-  await page.getByLabel('Area names').uncheck()
+  await (await mapOption(page, 'Numbered key')).check()
+  await (await mapOption(page, 'Area names')).uncheck()
   await page.getByRole('button', { name: 'Float Party' }).click()
   await page.locator('[data-tab="context"]').click()
   await expect.poll(() => saved(harness.campaign).theme).toBe('cyanotype')
@@ -58,8 +58,11 @@ test('after a reload the layout, the display options, and the theme are as the p
   await page.getByRole('button', { name: 'Menu', exact: true }).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('combobox', { name: 'Theme' })).toHaveValue('cyanotype')
-  await expect(page.getByLabel('Numbered key')).toBeChecked()
-  await expect(page.getByLabel('Area names')).not.toBeChecked()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Map options' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('checkbox', { name: 'Numbered key' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Area names' })).not.toBeChecked()
   await expect(page.locator('section.panel[data-panel="party"]')).toBeVisible()
   await expect(page.locator('[data-dock="right"] section.panel[data-panel="context"]')).toBeVisible()
 })
@@ -67,12 +70,12 @@ test('after a reload the layout, the display options, and the theme are as the p
 test('the snap to grid of the active map is saved for that map and stays after a reload', async ({ page, launch }) => {
   const harness = await launch()
   await openTable(page, harness.url)
-  const snap = page.getByLabel('Snap to grid')
+  const snap = (await mapOption(page, 'Snap to grid'))
   await expect(snap).toBeChecked()
 
   await snap.uncheck()
   await expect.poll(() => Object.values(saved(harness.campaign).map_snap ?? {})).toEqual([false])
 
   await openTable(page, harness.url)
-  await expect(page.getByLabel('Snap to grid')).not.toBeChecked()
+  await expect((await mapOption(page, 'Snap to grid'))).not.toBeChecked()
 })

@@ -6,9 +6,8 @@
   import CharacterSheet from './lib/CharacterSheet.svelte'
   import Dock from './lib/Dock.svelte'
   import JudgmentCard from './lib/JudgmentCard.svelte'
-  import LightLine from './lib/LightLine.svelte'
   import LibraryScreen from './lib/LibraryScreen.svelte'
-  import MapOptions from './lib/MapOptions.svelte'
+  import MapKey from './lib/MapKey.svelte'
   import MapView from './lib/MapView.svelte'
   import PanelFrame from './lib/PanelFrame.svelte'
   import ProposalCard from './lib/ProposalCard.svelte'
@@ -16,7 +15,6 @@
   import RollMenu from './lib/RollMenu.svelte'
   import SettingsMenu from './lib/SettingsMenu.svelte'
   import TopBar from './lib/TopBar.svelte'
-  import { activeMap, partyArea } from './lib/maps'
   import { backToParty, viewedMapId } from './lib/mapView.svelte'
   import { SIDES, TAB_COLUMN, closePanel, conceal, drag, layout, loadLayout, reveal, type Side } from './lib/layout.svelte'
   import { PANELS, isAvailable, panelById } from './lib/panels'
@@ -39,7 +37,6 @@
   let rolling = $derived(game.procedures.find((p) => p.name === roll.procedure))
   let sheetMember = $derived(game.state?.party.members.find((m) => m.name === sheet.member))
   let viewed = $derived(game.state ? viewedMapId(game.state) : null)
-  let here = $derived(game.state ? partyArea(game.state) : null)
   let floating = $derived(layout.floating.filter((f) => isAvailable(f.id)))
 
   /** How far a dock reaches into the screen, so the bars over the map stay clear of it. */
@@ -74,24 +71,14 @@
   <div class="map"><MapView snapshot={game.state} /></div>
   <div class="stage" style="--left-inset:{inset('left')}px;--right-inset:{inset('right')}px">
     <div class="top">
-      <div class="column">
-        <div class="bar status">
-          <span class="mapname">{activeMap(game.state)?.name ?? 'No map yet'}</span>
-          <span>{here?.name}</span>
-          <span class="dim">session {game.state.session}</span>
-          {#if game.status.clock}<span class="dim">{game.status.clock}</span>{/if}
-          <LightLine sources={game.state.light ?? []} members={game.state.party.members} known={game.status.light_sources} />
-          {#if !game.connected}<span class="offline">Disconnected, retrying…</span>{/if}
-        </div>
-        <div class="bar"><MapOptions snapshot={game.state} /></div>
-        {#if viewed}
-          <div class="bar viewing">
-            <span>Viewing <b>{game.state.maps[viewed].name}</b>, not where the party is.</span>
-            <button onclick={backToParty}>Back to the party</button>
-          </div>
-        {/if}
-      </div>
       <div class="bar"><TopBar ondrawer={toggleContext} onsettings={() => (settingsOpen = !settingsOpen)} /></div>
+      {#if viewed}
+        <div class="bar viewing">
+          <span>Viewing <b>{game.state.maps[viewed].name}</b>, not where the party is.</span>
+          <button onclick={backToParty}>Back to the party</button>
+        </div>
+      {/if}
+      <MapKey snapshot={game.state} />
     </div>
     {#if settingsOpen}
       <div class="bar settings"><SettingsMenu onclose={() => (settingsOpen = false)} /></div>
@@ -138,15 +125,11 @@
   }
   .stage > *, .top > *, .bottom > * { pointer-events: auto; }
   .top, .bottom { pointer-events: none; display: flex; flex-wrap: wrap; gap: 8px; }
-  .top { justify-content: space-between; align-items: flex-start; }
+  .top { flex-direction: column; align-items: flex-start; }
+  .top > .bar:first-child { align-self: stretch; }
   .bottom { flex-direction: column; align-items: flex-end; }
   .bar { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 8px 12px; max-width: 100%; }
-  .column { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; min-width: 0; }
-  .column > * { pointer-events: auto; }
-  .status { position: relative; display: flex; flex-wrap: wrap; gap: 4px 12px; }
-  .mapname { font-weight: bold; }
   .viewing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-color: var(--accent); }
-  .offline { color: var(--mixed); }
   .settings { position: absolute; top: 56px; right: 0; width: min(340px, 100%); z-index: 2; }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; max-width: min(480px, 100%); }
   .proposals { margin: 0; min-width: 0; width: min(380px, 100%); display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }

@@ -1,4 +1,4 @@
-import { test as base, type Page } from '@playwright/test'
+import { test as base, type Locator, type Page } from '@playwright/test'
 import { startHarness, startScriptedHarness, type Harness, type HarnessOptions, type ScriptedHarness } from './harness.ts'
 
 /** Sends one browser-to-server message from Node; the server broadcasts its results to the page too. */
@@ -28,6 +28,13 @@ export async function menuAction(page: Page, name: string): Promise<void> {
   const menu = page.getByRole('menu', { name: 'Menu' })
   if (!(await menu.isVisible())) await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await menu.getByRole('menuitem', { name, exact: true }).click()
+}
+
+/** The checkbox of a map display option, after the Map options popover of the top bar is open. */
+export async function mapOption(page: Page, name: string): Promise<Locator> {
+  const box = page.getByRole('checkbox', { name })
+  if (!(await box.isVisible())) await page.getByRole('button', { name: 'Map options' }).click()
+  return box
 }
 
 /** Chooses a theme in the top bar menu, then closes the menu. */

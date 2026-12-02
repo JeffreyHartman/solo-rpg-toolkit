@@ -1,13 +1,18 @@
-<!-- The top bar: the menu button, the campaign name, and the context reading against the budget. The session controls are in the menu. -->
+<!-- The top bar: the menu button, the status line, the map options button and the context reading against the budget. The session controls are in the menu. -->
 <script lang="ts">
+  import LightLine from './LightLine.svelte'
+  import MapOptions from './MapOptions.svelte'
   import ThemeMenu from './ThemeMenu.svelte'
+  import { activeMap, partyArea } from './maps'
   import { control, game, listCampaigns } from './socket.svelte'
 
   let { ondrawer, onsettings }: { ondrawer: () => void; onsettings: () => void } = $props()
 
   let open = $state(false)
+  let optionsOpen = $state(false)
   let root = $state<HTMLElement>()
   let reading = $derived(game.context)
+  let snapshot = $derived(game.state)
   let budget = $derived(game.settings?.referee?.budget ?? 0)
 
   function kilo(tokens: number): string {
@@ -20,12 +25,15 @@
 
   function toggle(): void {
     open = !open
+    optionsOpen = false
     if (open) queueMicrotask(() => items()[0]?.focus())
   }
 
   function close(refocus = false): void {
+    const button = open ? '.menubutton' : '.optionsbutton'
     open = false
-    if (refocus) root?.querySelector<HTMLElement>('.menubutton')?.focus()
+    optionsOpen = false
+    if (refocus) root?.querySelector<HTMLElement>(button)?.focus()
   }
 
   function run(action: () => void): void {
@@ -34,12 +42,13 @@
   }
 
   function onkeydown(event: KeyboardEvent): void {
-    if (!open) return
+    if (!open && !optionsOpen) return
     if (event.key === 'Escape') {
       event.preventDefault()
       close(true)
       return
     }
+    if (!open) return
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
     const list = items()
     if (!step || !list.length) return
@@ -49,7 +58,7 @@
   }
 
   function outside(event: PointerEvent): void {
-    if (open && root && !root.contains(event.target as Node)) close()
+    if ((open || optionsOpen) && root && !root.contains(event.target as Node)) close()
   }
 
   // Captured, so that a map or panel that stops the event still closes the menu.
@@ -75,7 +84,17 @@
 
 <header class="bar" bind:this={root}>
   <button class="menubutton" aria-haspopup="menu" aria-expanded={open} onclick={toggle}>Menu</button>
-  <b class="name">{game.campaign?.name ?? ''}</b>
+  {#if snapshot}
+    <div class="status">
+      <b>{activeMap(snapshot)?.name ?? 'No map yet'}</b>
+      <span>{partyArea(snapshot)?.name}</span>
+      <span class="dim">session {snapshot.session}</span>
+      {#if game.status.clock}<span class="dim">{game.status.clock}</span>{/if}
+      <LightLine sources={snapshot.light ?? []} members={snapshot.party.members} known={game.status.light_sources} />
+      {#if !game.connected}<span class="offline">Disconnected, retrying…</span>{/if}
+    </div>
+    <button class="optionsbutton" aria-haspopup="true" aria-expanded={optionsOpen} onclick={() => { optionsOpen = !optionsOpen; open = false }}>Map options</button>
+  {/if}
   <button
     class="reading"
     class:over={reading?.over}
@@ -85,6 +104,9 @@
     Context {reading?.tokens != null ? kilo(reading.tokens) : '–'} / {kilo(reading?.budget ?? budget)}
     {#if reading?.over}<span class="tag">over budget</span>{/if}
   </button>
+  {#if optionsOpen && snapshot}
+    <div class="menu options" role="group" aria-label="Map options"><MapOptions {snapshot} /></div>
+  {/if}
   {#if open}
     <div class="menu" role="menu" aria-label="Menu">
       <button role="menuitem" onclick={() => run(listCampaigns)}>Main menu</button>
@@ -103,7 +125,8 @@
 
 <style>
   .bar { position: relative; display: flex; align-items: center; gap: 10px; }
-  .name { font-weight: bold; }
+  .status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; flex: 1; }
+  .offline { color: var(--mixed); }
   .reading.over { border-color: var(--mixed); color: var(--mixed); }
   .tag { margin-left: 4px; font-size: 12px; }
   button:disabled { opacity: 0.5; cursor: default; }
@@ -113,5 +136,6 @@
     background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow);
   }
   .menu button { text-align: left; }
+  .options { left: auto; right: 0; }
   .theme { padding: 4px 6px 2px; }
 </style>
