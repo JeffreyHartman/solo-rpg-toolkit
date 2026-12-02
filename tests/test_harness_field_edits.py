@@ -106,14 +106,38 @@ def test_a_track_value_edit_keeps_the_maximum(tmp_path):
     assert card["text"] == "Player edit. Wren: Grit 3/5 → -1/5"
 
 
-@pytest.mark.parametrize(("value", "problem"), [(-3, "at least -2"), (6, "at most 5")])
-def test_the_engine_refuses_a_track_value_outside_the_spec_minimum_and_the_track_maximum(tmp_path, value, problem):
+def test_the_engine_refuses_a_track_value_below_the_spec_minimum(tmp_path):
     engine = sheet_engine(tmp_path)
 
-    with pytest.raises(IllegalActionError, match=problem):
-        engine.act({"type": "set_field", "who": "Wren", "field": "grit", "part": "value", "value": value})
+    with pytest.raises(IllegalActionError, match="at least -2"):
+        engine.act({"type": "set_field", "who": "Wren", "field": "grit", "part": "value", "value": -3})
 
     assert wren(engine)["grit"] == {"value": 3, "max": 5}
+
+
+def test_a_player_track_value_above_the_maximum_raises_the_maximum(tmp_path):
+    engine = sheet_engine(tmp_path)
+
+    [card] = engine.act({"type": "set_field", "who": "Wren", "field": "grit", "part": "value", "value": 26})
+
+    assert wren(engine)["grit"] == {"value": 26, "max": 26}
+    assert card["text"] == "Player edit. Wren: Grit 3/5 → 26/26"
+
+
+def test_the_engine_refuses_a_referee_track_value_above_the_maximum(tmp_path):
+    engine = sheet_engine(tmp_path)
+
+    with pytest.raises(IllegalActionError, match="at most 5"):
+        engine.act({"type": "set_field", "who": "Wren", "field": "grit", "part": "value", "value": 6}, actor="referee")
+
+    assert wren(engine)["grit"] == {"value": 3, "max": 5}
+
+
+def test_the_engine_refuses_a_player_value_above_a_derived_track_maximum(tmp_path):
+    engine = sheet_engine(tmp_path)
+
+    with pytest.raises(IllegalActionError, match="at most 4"):
+        engine.act({"type": "set_field", "who": "Wren", "field": "luck", "part": "value", "value": 9})
 
 
 def test_a_lower_track_maximum_brings_the_value_down_with_it(tmp_path):

@@ -204,7 +204,9 @@ class Engine:
         if kind == "set_field":
             if command.get("field") == "name" and command.get("who") != PARTY:
                 _check_nothing_waits(working)
-            return set_field(working, command, self._registry.member_fields, self._party_fields)
+            return set_field(
+                working, command, self._registry.member_fields, self._party_fields, raise_max=actor == PLAYER
+            )
         if kind == "light":
             if command.get("op") == "light":
                 self._check_light_answer()
