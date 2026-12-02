@@ -151,7 +151,7 @@ export async function startScriptedHarness(script: Record<string, unknown>): Pro
   writeFileSync(scriptFile, JSON.stringify(script))
   const { url, child } = await serve(
     harnessBin(), dir, ['serve', '--campaigns', campaigns, '--referee', 'scripted', '--script', scriptFile],
-    { XDG_DATA_HOME: data },
+    { XDG_DATA_HOME: data, XDG_CONFIG_HOME: join(dir, 'config') },
   )
   return { url, campaigns, stop: () => stopServer(child, dir) }
 }

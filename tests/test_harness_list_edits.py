@@ -72,17 +72,34 @@ def test_the_player_changes_the_value_of_a_track_cell(tmp_path):
         ({"op": "add", "value": {"name": "Lantern", "count": "many"}}, "whole number"),
         ({"op": "remove", "row": "Lantern"}, "no row"),
         ({"row": "Rope", "cell": "colour", "value": 1}, "colour"),
-        ({"row": "Rope", "cell": "wear", "part": "value", "value": 9}, "at most"),
         ({"op": "swap", "row": "Rope"}, "swap"),
     ],
     ids=["second row with the same key", "unknown sub-field", "empty key", "no key", "bad cell type",
-         "remove a missing row", "change an unknown sub-field", "track cell over its max", "unknown op"],
+         "remove a missing row", "change an unknown sub-field", "unknown op"],
 )
 def test_the_engine_refuses_a_bad_row_edit_and_changes_nothing(tmp_path, command, problem):
     engine = fake_engine(tmp_path)
 
     with pytest.raises(IllegalActionError, match=problem):
         engine.act({"type": "set_field", "who": "Wren", "field": "pack", **command})
+
+    assert pack(engine) == [ROPE]
+
+
+def test_a_player_track_cell_above_its_maximum_raises_the_maximum(tmp_path):
+    engine = fake_engine(tmp_path)
+
+    engine.act({"type": "set_field", "who": "Wren", "field": "pack", "row": "Rope", "cell": "wear", "part": "value", "value": 9})
+
+    assert pack(engine)[0]["wear"] == {"value": 9, "max": 9}
+
+
+def test_the_engine_refuses_a_referee_track_cell_above_its_maximum(tmp_path):
+    engine = fake_engine(tmp_path)
+    command = {"type": "set_field", "who": "Wren", "field": "pack", "row": "Rope", "cell": "wear", "part": "value", "value": 9}
+
+    with pytest.raises(IllegalActionError, match="at most"):
+        engine.act(command, actor="referee")
 
     assert pack(engine) == [ROPE]
 

@@ -21,7 +21,7 @@ REFEREE_GUIDE = """## Ruleset: Old-School Essentials (OSE)
 - A successful Search finds the hidden secret doors and door traps of the party area on its own. A step through a door with a hidden trap springs it on its own, and you narrate the result.
 - A rolled combat encounter starts a fight by itself. For monsters that you place with the token tool, call `start_fight` with their token ids when the fight begins, before you propose any attack. With no fight, the engine refuses `attack` and `special_action`.
 - In combat, propose the owner's `attack` and `special_action` for the character the player describes. The engine rolls initiative and attacks and applies all damage. A plugin such as the FlexTale Simple AI runs the monsters; with none, the monsters in `combat.plugins.ose.waiting` wait for you to pick each action with `monster_action`. Read `combat` in the state (each foe is a row of `combat.rows`) and narrate its events; never invent damage or hit points.
-- A torch or lantern the party lights goes into the light with `edit` and change `light`: a torch burns 6 turns, a lantern 24.
+- A torch or lantern the party lights goes into the light with `edit` and change `light`: a torch burns 6 turns, a lantern 24. Mention the light source only when it goes out next turn or goes out, not every turn.
 - When the party is empty, help the player pick a class, a name and a short description. Then call `create_character` with the inputs `class`, `character_name` and `description`; the engine rolls the 3d6 abilities in order. Scores that miss the class minimums are kept, the card lists the classes they qualify for, and the next call uses those scores.
 """
 

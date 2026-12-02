@@ -77,7 +77,8 @@ def proposal_text(proposal: dict[str, Any]) -> str:
 def _check_inputs(procedure: Procedure, raw: dict[str, Any]) -> dict[str, Any]:
     unknown = sorted(set(raw) - set(procedure.inputs))
     if unknown:
-        raise IllegalActionError(f"{procedure.name} has no input {', '.join(unknown)}")
+        takes = f"it takes {', '.join(procedure.inputs)}" if procedure.inputs else "it takes no inputs, so pass {}"
+        raise IllegalActionError(f"{procedure.name} has no input {', '.join(unknown)}; {takes}")
     inputs: dict[str, Any] = {}
     for name, spec in procedure.inputs.items():
         if name in raw:

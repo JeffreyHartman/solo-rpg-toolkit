@@ -41,9 +41,17 @@ TRACK_PARTS = ("value", "max")
 
 
 def set_field(
-    state: dict[str, Any], command: dict[str, Any], specs: Sequence[FieldSpec], party_specs: Sequence[FieldSpec] = ()
+    state: dict[str, Any],
+    command: dict[str, Any],
+    specs: Sequence[FieldSpec],
+    party_specs: Sequence[FieldSpec] = (),
+    raise_max: bool = False,
 ) -> list[Event]:
-    """Apply one edit to a member with its member field `specs`, or to the party with `party_specs`."""
+    """Apply one edit to a member with its member field `specs`, or to the party with `party_specs`.
+
+    With `raise_max`, a track value above the track's max raises the max to that value, unless the ruleset
+    calculates the max; without it, the edit is refused. The engine sets it for a player edit.
+    """
     who = str(command.get("who") or "")
     if who == PARTY:
         subject, specs = state["party"], party_specs
@@ -60,11 +68,11 @@ def set_field(
     part = command.get("part")
     value = command.get("value")
     if spec.type == "list":
-        return _list_edit(who, subject, spec, command)
+        return _list_edit(who, subject, spec, command, raise_max)
     if spec.type == "group":
         old, new, label = _set_group(subject, spec, part, value)
     elif spec.type == "track":
-        old, new, label = _set_track(subject, spec, part, value)
+        old, new, label = _set_track(subject, spec, part, value, raise_max)
     else:
         if part is not None:
             raise IllegalActionError(f"{spec.label} has no parts")
@@ -92,7 +100,9 @@ def renames(events: Sequence[Event]) -> list[tuple[str, str]]:
     return [(e["old"], e["new"]) for e in events if e["type"] == MEMBER_RENAMED]
 
 
-def _list_edit(who: str, subject: dict[str, Any], spec: FieldSpec, command: dict[str, Any]) -> list[Event]:
+def _list_edit(
+    who: str, subject: dict[str, Any], spec: FieldSpec, command: dict[str, Any], raise_max: bool
+) -> list[Event]:
     rows = subject.setdefault(spec.key, [])
     op = command.get("op") or "set"
     part = command.get("part")
@@ -112,7 +122,7 @@ def _list_edit(who: str, subject: dict[str, Any], spec: FieldSpec, command: dict
             raise IllegalActionError(f"{spec.label} has no sub-field {cell!r}")
         label = f"{spec.label} {row[spec.row_key]} {sub.label}"
         if sub.type == "track":
-            old, new, _ = _set_track(row, sub, part, command.get("value"))
+            old, new, _ = _set_track(row, sub, part, command.get("value"), raise_max)
         else:
             if part is not None:
                 raise IllegalActionError(f"{sub.label} has no parts")
@@ -200,7 +210,9 @@ def _set_group(subject: dict[str, Any], spec: FieldSpec, part: Any, value: Any) 
     return old, new, label
 
 
-def _set_track(subject: dict[str, Any], spec: FieldSpec, part: Any, value: Any) -> tuple[Any, Any, str]:
+def _set_track(
+    subject: dict[str, Any], spec: FieldSpec, part: Any, value: Any, raise_max: bool
+) -> tuple[Any, Any, str]:
     if part not in TRACK_PARTS:
         raise IllegalActionError(f"a track edit sets its value or its max, not {part!r}")
     if part == "max" and spec.max_derived:
@@ -214,6 +226,8 @@ def _set_track(subject: dict[str, Any], spec: FieldSpec, part: Any, value: Any) 
         raise IllegalActionError(f"{spec.label} must be at least {low}, got {number}")
     old = dict(track)
     if part == "value":
+        if number > track["max"] and raise_max and not spec.max_derived:
+            track["max"] = number
         if number > track["max"]:
             raise IllegalActionError(f"{spec.label} must be at most {track['max']}, got {number}")
         track["value"] = number

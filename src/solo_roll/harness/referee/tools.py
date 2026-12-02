@@ -412,6 +412,8 @@ ENGINE_TOOLS: tuple[EngineTool, ...] = (
         name="propose",
         description=(
             "Propose a procedure for the player's action, by procedure name, with its inputs and a short reason. "
+            "Use only the inputs that `procedures` in the state tool lists for that procedure, and pass {} for a "
+            "procedure with no inputs. "
             "An Auto procedure runs at once and returns its events. A Confirm procedure becomes a proposal "
             "card that waits for the player to confirm, change, or reject it."
         ),

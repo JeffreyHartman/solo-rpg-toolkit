@@ -20,11 +20,12 @@ class FakeClient:
     """Plays back SDK messages; runs engine tool handlers when a script asks.
 
     Like the SDK, it mirrors each prompt to `options.session_store` under the conversation id.
+    The clients of one referee share `script`, so a new connection plays the next turn.
     """
 
     def __init__(self, options, script, memory_files=(), fail_connect=None):
         self.options = options
-        self.script = list(script)
+        self.script = script
         self.memory_files = list(memory_files)
         self.queries = []
         self.connected = False
@@ -516,3 +517,67 @@ def test_the_system_prompt_lists_the_rule_index_and_read_rule_is_allowed(engine,
 
     assert "- ose.doors: Doors (Old-School Essentials Classic Fantasy: Adventures, p. 12)" in options.system_prompt
     assert "mcp__engine__read_rule" in options.allowed_tools
+
+
+def login_expired():
+    return assistant(sdk.TextBlock(text="Failed to authenticate. API Error: 401 OAuth access token has expired"))
+
+
+def auth_failure():
+    message = login_expired()
+    message.error = "authentication_failed"
+    return [message, result(is_error=True)]
+
+
+def test_an_expired_login_reconnects_and_sends_the_turn_again(engine, paths):
+    referee, clients = make_referee(engine, paths, auth_failure(), [delta("You look around."), result()])
+
+    events = play(engine, referee, "I look around.")
+
+    assert [e["type"] for e in events] == ["text", "done"]
+    assert events[-1].get("error") is None
+    assert clients[0].disconnected
+    assert clients[1].options.resume == clients[0].options.session_id
+    assert clients[1].queries[0] == clients[0].queries[0]
+
+
+def test_an_expired_login_on_the_retry_ends_the_turn_with_a_login_error(engine, paths):
+    referee, clients = make_referee(engine, paths, auth_failure(), auth_failure(), [result()])
+
+    events = play(engine, referee)
+
+    assert [e["type"] for e in events] == ["done"]
+    assert "login expired" in events[0]["error"]
+    assert "Run `claude` once" in events[0]["error"]
+    assert len(clients) == 2
+
+
+def test_an_expired_login_after_a_tool_ran_does_not_send_the_turn_again(engine, paths):
+    referee, clients = make_referee(
+        engine,
+        paths,
+        [
+            tool_use("t1", "mcp__engine__move", {"to": "hall"}),
+            run_engine_tool("move", {"to": "hall"}),
+            tool_result("t1"),
+            *auth_failure(),
+        ],
+    )
+
+    events = play(engine, referee)
+
+    assert [e["type"] for e in events] == ["tool_start", "tool_result", "done"]
+    assert "login expired" in events[-1]["error"]
+    assert len(clients) == 1
+
+
+def test_the_system_prompt_holds_the_table_manners_from_the_playtest(engine, paths):
+    prompt = AgentSdkReferee(engine, paths).options().system_prompt
+
+    assert "Do not restate what a mechanics card already shows" in prompt
+    assert "Mention the light source only when it goes out next turn or goes out" in prompt
+    assert "Never tell the player a monster's hit points" in prompt
+    assert "Describe the wound instead" in prompt
+    assert "call `mcp__engine__propose` first, with no narration before it" in prompt
+    assert "end your turn after the call with no text" in prompt
+    assert "Narrate the result in the turn after the player answers" in prompt

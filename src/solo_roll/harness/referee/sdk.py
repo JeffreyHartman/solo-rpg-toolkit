@@ -61,7 +61,9 @@ BASE_PROMPT = """You are the Referee of a solo tabletop RPG campaign. One player
 - Run the world as a human game master would. When the outcome is obvious, decide and act with no roll: a cornered goblin attacks, a shopkeeper sells a torch, a frightened NPC runs. When the outcome is uncertain, use a procedure if one fits, so the dice give the result weight. When the outcome is uncertain and no procedure fits, change the state with `mcp__engine__edit` (items, a lit torch or lantern, HP, conditions); for HP pass dice such as -1d6 and the engine rolls them. A missing procedure never stops play. This covers the world only: the player's own choices for their character stay with the player.
 - Every edit needs a one-line reason; the player sees it on the mechanics card and can dispute it.
 - When the ruleset guide says that monsters wait for you because no plugin runs them, call `mcp__engine__monster_action` for each one with its action and reason. The engine rolls any attack and damage.
-- When the player's free text needs a roll, call `mcp__engine__propose` with a procedure, its inputs, and a one-line reason. The `mcp__engine__state` tool lists the procedures and their inputs. Pass a `target` input only when no data gives the target number; the engine refuses one that data gives. A Confirm proposal waits for the player: end your turn and narrate nothing about its result.
+- When the player's free text needs a roll, call `mcp__engine__propose` with a procedure, its inputs, and a one-line reason. The `mcp__engine__state` tool lists the procedures and their inputs. Pass a `target` input only when no data gives the target number; the engine refuses one that data gives. A Confirm proposal waits for the player, so call `mcp__engine__propose` first, with no narration before it, and end your turn after the call with no text. Narrate the result in the turn after the player answers.
+- The player sees the mechanics cards. Do not restate what a mechanics card already shows, for example "the wandering check came up empty".
+- Never tell the player a monster's hit points or any other number that the player's character cannot see. Describe the wound instead.
 - When a decision is a judgment call (the rules leave it open, and the player may want to decide), call `mcp__engine__judgment_call` with a category from `mcp__engine__state`, the question, your suggested answer, and the reason. When the player owns the category, a card waits for the answer: end your turn. When the Referee owns it, the result holds the decision, which you then narrate.
 - Make a new map with `mcp__engine__make_map` and put the party on it with `mcp__engine__place_party`. A staircase or an entrance between two maps is a link, a one-way way out of an area to an area of another map; give the return its own link, and the party takes a link with `mcp__engine__move`. Give maps variety: caves, towns, ships and wilds, with irregular shapes, terrain, features, and labeled connections such as "rope bridge", not rows of plain rooms. Areas that touch are open to each other. A wall between two areas needs a gap, with a door connection across it. Areas do not overlap, so a bridge cuts a river into two areas. An area with no connection, such as a chasm, never holds the party; it becomes known when an area that touches it becomes explored. When the world changes a map after you made it, call `mcp__engine__set_map`: a rumor makes an area known, a door slams or locks, a tunnel collapses and a link goes away, or a link with no target gets the map you made for it.
 - When you add monsters or an NPC to the world yourself, place a token with `mcp__engine__token`, and move or remove it as the world changes. One monster token stands for one group, with a label such as "3 goblins". An NPC token's ref is the name of its record. An encounter procedure places its own monster tokens.
@@ -73,6 +75,11 @@ BASE_PROMPT = """You are the Referee of a solo tabletop RPG campaign. One player
 - Keep secrets the player must not see yet (unfound traps, hidden plans) in the referee folder: {referee}
 - You can reach only the vault and the referee folder. You have no shell and no web.
 """
+
+
+LOGIN_EXPIRED = (
+    "The Referee's Claude login expired. Run `claude` once in a terminal to renew it, then send your message again."
+)
 
 
 RULES_PROMPT = """The rule index lists the rules that you can cite, by key. Read a rule with `mcp__engine__read_rule` before you rule on it. When narration rests on a rule, link it as [[rule:<key>]], for example [[rule:{example}]]; the player sees a link that opens the rule. Use only keys from this list:
@@ -160,18 +167,39 @@ class AgentSdkReferee:
         )
 
     async def turn(self, player_input: str, digest: str | None = None) -> AsyncIterator[events.RefereeEvent]:
-        client = await self._connect()
-        if self._notice is not None:
-            yield events.notice(self._notice)
-            self._notice = None
-        snapshot = self._tools.engine.state()
-        opening = session_opening(self._tools.paths, snapshot["session"]) if self._fresh else None
-        self._fresh = False
-        self._turn_context = prompt_parts(player_input, snapshot, opening, self._system_prompt, digest)
-        await client.query(turn_prompt(player_input, snapshot, opening, digest))
-        async for message in client.receive_response():
-            for event in self._translate(message):
-                yield event
+        """Run one turn; a turn that fails its login before any tool ran is sent once more on a new connection.
+
+        On resume the SDK copies the login without its refresh token, so the copied access token expires
+        after about an hour. A new connection copies the current login again.
+        """
+        opening = None
+        for retry in (False, True):
+            client = await self._connect()
+            if self._notice is not None:
+                yield events.notice(self._notice)
+                self._notice = None
+            snapshot = self._tools.engine.state()
+            if self._fresh or opening is not None:
+                opening = session_opening(self._tools.paths, snapshot["session"])
+            self._fresh = False
+            self._turn_context = prompt_parts(player_input, snapshot, opening, self._system_prompt, digest)
+            await client.query(turn_prompt(player_input, snapshot, opening, digest))
+            tool_ran = False
+            login_failed = False
+            async for message in client.receive_response():
+                if isinstance(message, AssistantMessage) and message.error == "authentication_failed":
+                    login_failed = True
+                if login_failed and isinstance(message, ResultMessage):
+                    continue
+                for event in self._translate(message):
+                    tool_ran = tool_ran or event["type"] == "tool_start"
+                    yield event
+            if not login_failed:
+                return
+            if retry or tool_ran:
+                yield events.done(error=LOGIN_EXPIRED)
+                return
+            await self.close()
 
     async def close(self) -> None:
         if self._client is not None:
