@@ -35,7 +35,7 @@ import copy
 from typing import Any
 
 from .doors import find, player_door, secret_unfound
-from .mapgeometry import gap, in_shape, touches, toward
+from .mapgeometry import gap, in_shape, inner_point, touches, toward
 from .registry import Event
 
 __all__ = [
@@ -206,11 +206,11 @@ def party_area(state: dict[str, Any]) -> str:
 
 
 def move_party(state: dict[str, Any], area_id: str) -> None:
-    """Put the party token in the centre of `area_id` on the active map. It changes no fog; call `explore_area` for that."""
+    """Put the party token at the `inner_point` of `area_id` on the active map. It changes no fog; call `explore_area` for that."""
     token = party_token(state)
     token["area"] = area_id
-    bounds = area_bounds(areas(state)[area_id])
-    token["x"], token["y"] = (bounds[0] + bounds[2] / 2, bounds[1] + bounds[3] / 2) if bounds else (None, None)
+    shape = areas(state)[area_id].get("shape")
+    token["x"], token["y"] = inner_point(shape, active_map(state)["grid"]["size"]) if shape else (None, None)
 
 
 def set_party_point(state: dict[str, Any], point: list[float]) -> None:
@@ -267,13 +267,13 @@ def remove_token(state: dict[str, Any], token_id: str) -> None:
 
 
 def _free_spot(a_map: dict[str, Any], area_id: str, token_id: str) -> tuple[float | None, float | None]:
-    """A point inside the area, one grid space or more from the other tokens there and from the centre, where the party stands."""
+    """A point inside the area, one grid space or more from the other tokens there and from its `inner_point`, where the
+    party stands."""
     an_area = a_map["areas"][area_id]
-    bounds = area_bounds(an_area)
-    if not bounds:
+    if not an_area.get("shape"):
         return None, None
-    cx, cy = bounds[0] + bounds[2] / 2, bounds[1] + bounds[3] / 2
     g = a_map["grid"]["size"]
+    cx, cy = inner_point(an_area["shape"], g)
     others = [(t["x"], t["y"]) for t in a_map["tokens"]
               if t["area"] == area_id and t["id"] != token_id and t["x"] is not None]
     rings = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1), (2, 0), (-2, 0), (0, 2), (0, -2)]
