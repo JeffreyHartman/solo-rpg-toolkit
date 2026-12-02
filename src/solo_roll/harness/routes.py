@@ -10,7 +10,7 @@ from typing import Any
 
 from .doors import open_way, secret_unfound, shown_state
 from .errors import DropError, NoRouteError
-from .mapgeometry import in_shape, segment_distance
+from .mapgeometry import in_shape, point_segment_distance
 from .mapstate import active_map, area, areas, exits, fog, known_exits, party_area, player_gap
 
 __all__ = ["NOTHING_THERE", "Leg", "drop_area", "drop_point", "gap_exit", "route", "routes"]
@@ -41,7 +41,7 @@ def gap_exit(state: dict[str, Any], point: Sequence[float]) -> Leg | None:
     for connection, far in known_exits(state, party_area(state)):
         shown = player_gap(a_map, connection)
         if shown:
-            near.append((segment_distance(point, shown["a"], shown["b"]), (connection, far)))
+            near.append((point_segment_distance(point, shown["a"], shown["b"]), (connection, far)))
     reach = [(d, leg) for d, leg in near if d <= a_map["grid"]["size"]]
     return min(reach, key=lambda found: found[0])[1] if reach else None
 

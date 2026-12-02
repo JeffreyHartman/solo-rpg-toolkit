@@ -6,7 +6,10 @@ import math
 from collections.abc import Sequence
 from typing import Any
 
-__all__ = ["Box", "LayoutError", "box", "gap", "in_shape", "inner_point", "lay_out", "segment_distance", "touches", "toward"]
+__all__ = [
+    "Box", "LayoutError", "box", "gap", "in_shape", "inner_point", "lay_out", "point_segment_distance", "touches",
+    "toward",
+]
 
 Box = tuple[float, float, float, float]
 """`(x0, y0, x1, y1)`: the left, top, right and bottom edges."""
@@ -41,10 +44,16 @@ def box(shape: Sequence[dict[str, Any]]) -> Box:
 def _segment_distance(a: Point, b: Point, c: Point, d: Point) -> float:
     if _segments_cross(a, b, c, d):
         return 0.0
-    return min(_point_segment(a, c, d), _point_segment(b, c, d), _point_segment(c, a, b), _point_segment(d, a, b))
+    return min(
+        point_segment_distance(a, c, d),
+        point_segment_distance(b, c, d),
+        point_segment_distance(c, a, b),
+        point_segment_distance(d, a, b),
+    )
 
 
-def _point_segment(p: Point, a: Point, b: Point) -> float:
+def point_segment_distance(p: Sequence[float], a: Sequence[float], b: Sequence[float]) -> float:
+    """The distance from `p` to the nearest point of the segment from `a` to `b`."""
     dx, dy = b[0] - a[0], b[1] - a[1]
     length = dx * dx + dy * dy
     t = 0.0 if length == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length))
@@ -224,12 +233,7 @@ def inner_point(shape: Sequence[dict[str, Any]], grid: float) -> list[float]:
 
 def _clear_inside(shape: Sequence[dict[str, Any]], p: Point) -> bool:
     """True when `p` lies inside `shape` and on none of its edges."""
-    return in_shape(shape, p) and all(_point_segment(p, a, b) > 1e-9 for a, b in _edges(shape))
-
-
-def segment_distance(p: Sequence[float], a: Sequence[float], b: Sequence[float]) -> float:
-    """The distance from `p` to the nearest point of the segment from `a` to `b`."""
-    return _point_segment((p[0], p[1]), (a[0], a[1]), (b[0], b[1]))
+    return in_shape(shape, p) and all(point_segment_distance(p, a, b) > 1e-9 for a, b in _edges(shape))
 
 
 def _edges(shape: Sequence[dict[str, Any]]) -> list[tuple[Point, Point]]:
@@ -257,7 +261,7 @@ def gap(shape_a: Sequence[dict[str, Any]], shape_b: Sequence[dict[str, Any]], un
         n = max(1, math.ceil(math.dist(a, b) / step))
         for i in range(n + 1):
             p = (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
-            samples.append((p, (a, b), min(_point_segment(p, c, d) for c, d in edges_b)))
+            samples.append((p, (a, b), min(point_segment_distance(p, c, d) for c, d in edges_b)))
     narrowest = min(d for _, _, d in samples)
     band = [(p, edge) for p, edge, d in samples if d <= narrowest + unit * 0.05]
     middle = (sum(p[0] for p, _ in band) / len(band), sum(p[1] for p, _ in band) / len(band))
