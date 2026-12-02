@@ -66,7 +66,7 @@ class Conversations:
         return sum(1 for line in path.read_text().splitlines() if line.strip())
 
     def rewind(self, conversation: str, length: int) -> None:
-        """Keep the first `length` entries of `conversation` and drop the rest; at 0 the file goes."""
+        """Keep the first `length` entries of `conversation` and drop the rest; a `length` of 0 deletes the file."""
         path = self._file({"session_id": conversation})
         if path is None or not path.is_file():
             return
