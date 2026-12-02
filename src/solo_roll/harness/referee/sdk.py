@@ -75,6 +75,11 @@ BASE_PROMPT = """You are the Referee of a solo tabletop RPG campaign. One player
 """
 
 
+LOGIN_EXPIRED = (
+    "The Referee's Claude login expired. Run `claude` once in a terminal to renew it, then send your message again."
+)
+
+
 RULES_PROMPT = """The rule index lists the rules that you can cite, by key. Read a rule with `mcp__engine__read_rule` before you rule on it. When narration rests on a rule, link it as [[rule:<key>]], for example [[rule:{example}]]; the player sees a link that opens the rule. Use only keys from this list:
 {lines}"""
 
@@ -160,18 +165,39 @@ class AgentSdkReferee:
         )
 
     async def turn(self, player_input: str, digest: str | None = None) -> AsyncIterator[events.RefereeEvent]:
-        client = await self._connect()
-        if self._notice is not None:
-            yield events.notice(self._notice)
-            self._notice = None
-        snapshot = self._tools.engine.state()
-        opening = session_opening(self._tools.paths, snapshot["session"]) if self._fresh else None
-        self._fresh = False
-        self._turn_context = prompt_parts(player_input, snapshot, opening, self._system_prompt, digest)
-        await client.query(turn_prompt(player_input, snapshot, opening, digest))
-        async for message in client.receive_response():
-            for event in self._translate(message):
-                yield event
+        """Run one turn; a turn that fails its login before any tool ran is sent once more on a new connection.
+
+        On resume the SDK copies the login without its refresh token, so the copied access token expires
+        after about an hour. A new connection copies the current login again.
+        """
+        opening = None
+        for retry in (False, True):
+            client = await self._connect()
+            if self._notice is not None:
+                yield events.notice(self._notice)
+                self._notice = None
+            snapshot = self._tools.engine.state()
+            if self._fresh or opening is not None:
+                opening = session_opening(self._tools.paths, snapshot["session"])
+            self._fresh = False
+            self._turn_context = prompt_parts(player_input, snapshot, opening, self._system_prompt, digest)
+            await client.query(turn_prompt(player_input, snapshot, opening, digest))
+            tool_ran = False
+            login_failed = False
+            async for message in client.receive_response():
+                if isinstance(message, AssistantMessage) and message.error == "authentication_failed":
+                    login_failed = True
+                if login_failed and isinstance(message, ResultMessage):
+                    continue
+                for event in self._translate(message):
+                    tool_ran = tool_ran or event["type"] == "tool_start"
+                    yield event
+            if not login_failed:
+                return
+            if retry or tool_ran:
+                yield events.done(error=LOGIN_EXPIRED)
+                return
+            await self.close()
 
     async def close(self) -> None:
         if self._client is not None:
