@@ -60,3 +60,29 @@ def test_a_conversation_id_that_is_not_a_uuid_writes_nothing(tmp_path):
 
     assert run(store.load(key("../../vault/Home"))) is None
     assert not paths.conversations.exists()
+
+
+def test_rewind_drops_the_entries_saved_after_a_length(tmp_path):
+    paths = CampaignPaths(make_campaign(tmp_path))
+    store = Conversations(paths)
+    run(store.append(key(), [entry("a", "one")]))
+    length = store.length(CONVERSATION)
+    run(store.append(key(), [entry("b", "two"), {"type": "assistant", "uuid": "c", "isApiErrorMessage": True}]))
+
+    store.rewind(CONVERSATION, length)
+    run(store.append(key(), [entry("b", "two")]))
+
+    assert length == 1
+    assert run(Conversations(paths).load(key())) == [entry("a", "one"), entry("b", "two")]
+
+
+def test_rewind_to_no_entries_removes_the_file(tmp_path):
+    paths = CampaignPaths(make_campaign(tmp_path))
+    store = Conversations(paths)
+    length = store.length(CONVERSATION)
+    run(store.append(key(), [entry("a", "one")]))
+
+    store.rewind(CONVERSATION, length)
+
+    assert length == 0
+    assert not store.has(CONVERSATION)

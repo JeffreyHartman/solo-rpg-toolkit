@@ -58,6 +58,25 @@ class Conversations:
         path = self._file({"session_id": conversation})
         return path is not None and path.is_file()
 
+    def length(self, conversation: str) -> int:
+        """The number of entries saved for `conversation`, 0 when it has no file."""
+        path = self._file({"session_id": conversation})
+        if path is None or not path.is_file():
+            return 0
+        return sum(1 for line in path.read_text().splitlines() if line.strip())
+
+    def rewind(self, conversation: str, length: int) -> None:
+        """Keep the first `length` entries of `conversation` and drop the rest; at 0 the file goes."""
+        path = self._file({"session_id": conversation})
+        if path is None or not path.is_file():
+            return
+        self._saved.pop(conversation, None)
+        if length == 0:
+            path.unlink()
+            return
+        lines = [line for line in path.read_text().splitlines() if line.strip()][:length]
+        path.write_text("".join(line + "\n" for line in lines))
+
     def begin(self, session: int, conversation: str) -> None:
         """Make `conversation` the one that a resume of `session` continues. The file of an earlier one stays."""
         index = load_json(self._index) if self._index.is_file() else {}
