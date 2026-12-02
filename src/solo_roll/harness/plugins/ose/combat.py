@@ -229,11 +229,12 @@ def _initiative(state: dict[str, Any], ctx: CommandContext) -> list[Event]:
     combat = state["combat"]
     party, monsters = ctx.dice.roll(1, 6), ctx.dice.roll(1, 6)
     first = "monsters" if monsters > party else "party"
-    combat["round"] += 1
+    started = frame.begin_round(combat)
     _ose(combat)["first"] = first
     _set_phase(combat, first)
     side = "The monsters" if first == "monsters" else "The party"
     return [
+        started,
         {"type": "mechanics", "procedure": "initiative", "dice": "d6", "rolls": [party, monsters],
          "total": party, "outcome": first, "detail": f"d6 for each side: party {party}, monsters {monsters}",
          "text": f"Round {combat['round']} initiative: party {party}, monsters {monsters}. {side} act first."},

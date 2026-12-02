@@ -125,6 +125,9 @@ def test_a_full_fight_runs_to_victory_through_the_engine(tmp_path):
     assert types(first).count("mechanics") == 6  # attack, damage, ai action, ai target, goblin attack, initiative
     assert (rows(engine)[0]["status"], rows(engine)[0]["out"]) == ("dead", True)
     assert engine.state()["combat"]["round"] == 2
+    assert [e["round"] for e in first if e["type"] == "round_started"] == [2]
+    assert [e.get("fold") for e in first if e.get("procedure") == "simple-ai-target"] == [True]
+    assert not any(e.get("fold") for e in first if e.get("procedure") == "simple-ai-action")
     last = attack(engine, "m2")
     assert "combat_ended" in types(last)
     state = engine.state()

@@ -222,14 +222,14 @@ function pushEvents(events: EngineEvent[]): void {
     if (event.type === 'moved' && event.route) continue
     // A player's sheet edit stays in the logs but not in the chat.
     if (event.type === 'mechanics' && event.procedure === 'set_field') continue
-    // The FlexTale targeting roll is a minor detail, so it folds into the harness notes.
-    if (event.type === 'mechanics' && event.procedure === 'simple-ai-target') {
-      game.chat.push({ kind: 'tool', id: '', label: event.text ?? 'Targeting roll', outcome: 'ok' })
+    // A plugin marks a minor card with `fold`, so it shows among the harness notes.
+    if (event.type === 'mechanics' && event.fold === true) {
+      game.chat.push({ kind: 'tool', id: '', label: event.text ?? 'Roll', outcome: 'ok' })
       continue
     }
-    if (event.type === 'mechanics' && event.procedure === 'initiative') {
-      const round = Number(/^Round (\d+)/.exec(event.text ?? '')?.[1])
-      if (round) game.chat.push({ kind: 'round', round })
+    if (event.type === 'round_started') {
+      game.chat.push({ kind: 'round', round: Number(event.round) })
+      continue
     }
     if (event.type === 'mechanics') {
       game.chat.push({ kind: 'mechanics', card: event as unknown as MechanicsCard })

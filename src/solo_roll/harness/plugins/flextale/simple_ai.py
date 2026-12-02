@@ -48,7 +48,7 @@ def decide(state: dict[str, Any], monster_id: str, data_dir: Path, ctx: CommandC
     if kind == "attack":
         target = roll(data_dir, TARGET_TABLE, ctx.dice)
         pick = _pick(target["result"])
-        events.append(card("simple-ai-target", target, who, pick))
+        events.append({**card("simple-ai-target", target, who, pick), "fold": True})
         decision["target"] = _pick_member(state, pick)
     return [*events, decision]
 

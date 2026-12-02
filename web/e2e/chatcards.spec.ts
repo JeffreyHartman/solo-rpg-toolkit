@@ -66,9 +66,11 @@ test('an attack card names the attacker and the target in its title', async ({ p
 test('a new combat round starts with a divider in the chat', async ({ page, launch }) => {
   await replay(page, launch, [
     events(
+      { type: 'round_started', round: 1, text: 'Round 1 starts.' },
       card({ procedure: 'initiative', outcome_label: 'Party first', text: 'Round 1 initiative: party 5, monsters 2. The party act first.' }),
       card({ procedure: 'attack', outcome_label: 'Hit', text: 'Ralph attacks dog m1: Hit.' }),
       { type: 'round_ended', round: 1, text: 'Round 1 ends.' },
+      { type: 'round_started', round: 2, text: 'Round 2 starts.' },
       card({ procedure: 'initiative', outcome_label: 'Monsters first', text: 'Round 2 initiative: party 1, monsters 6. The monsters act first.' }),
     ),
   ])
@@ -78,11 +80,11 @@ test('a new combat round starts with a divider in the chat', async ({ page, laun
   await expect(rounds.first()).toBeVisible()
 })
 
-test('the FlexTale targeting roll folds into the harness notes and has no card', async ({ page, launch }) => {
+test('a card that a plugin marks as folded shows among the harness notes and has no card', async ({ page, launch }) => {
   await replay(page, launch, [
     events(
       card({ procedure: 'simple-ai-action', outcome_label: 'Attack', text: 'dog m1: rolled 5 on d20: Attack Main' }),
-      card({ procedure: 'simple-ai-target', outcome_label: 'First member standing', text: 'dog m1: rolled 7 on d20: Rearguard' }),
+      card({ procedure: 'simple-ai-target', fold: true, outcome_label: 'First member standing', text: 'dog m1: rolled 7 on d20: Rearguard' }),
     ),
   ])
 
