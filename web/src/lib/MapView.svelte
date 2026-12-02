@@ -19,7 +19,7 @@
   const moveTo = (area: string) => (viewing ? undefined : moveActionTo(area))
   const linkVia = (link: string) => (viewing ? undefined : linkActionFor(link))
   const doorsOf = (connection: string) => (viewing ? [] : doorActions(connection))
-  // The move action through one connection out of the party area: the same step as the action bar.
+  // Finds the action bar's own move action, so a click runs the same step.
   const stepThrough = (connection: string, far: string) =>
     viewing || game.refereeBusy
       ? undefined
@@ -137,8 +137,7 @@
     }),
   )
 
-  // Moves a name up or down inside its area until no feature or token sits under it, else to the nearest clear point
-  // on a half grid lattice, which finds room along the arm of a narrow hall.
+  // The lattice fallback finds room along the arm of a narrow hall, where no step up or down clears the name.
   function namePoint(a: Shown): Point {
     const c = labelPoint(a.area, g)!
     const marks: Point[] = [
@@ -164,8 +163,7 @@
 
   let carryArea = $derived(carry ? (shown.find((a) => inArea(a.area, carry!.at)) ?? null) : null)
   let carryRoute = $derived(carryArea ? game.routes[carryArea.id] : undefined)
-  // The route line runs from the token through the middle of each gap on the way, or the far area when a connection has no gap, to the pointer.
-  // It passes the label point of each area between two gaps, so it does not cut the inner corner of an L shaped hall.
+  // The route line passes the label point of each area between two gaps, so it does not cut the inner corner of an L shaped hall.
   let routeLine = $derived.by(() => {
     if (!carry || !token || !map || !carryRoute || 'refused' in carryRoute) return null
     const points: Point[] = [token]

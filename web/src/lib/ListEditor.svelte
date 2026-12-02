@@ -50,8 +50,6 @@
     if (el instanceof HTMLInputElement) el.select()
   }
 
-  // Enter moves to the next cell of the row, then to the first cell of the next row. Past the last cell of the
-  // new-item row it adds the item and starts the next one.
   function onEnter(e: KeyboardEvent): void {
     const target = e.target
     if (e.key !== 'Enter' || !(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return
