@@ -39,7 +39,7 @@
   }
 
   let table: HTMLTableElement | undefined = $state()
-  let addedKey: string | null = null
+  let addedKey = $state<string | null>(null)
 
   function cells(tr: Element): HTMLElement[] {
     return [...tr.querySelectorAll<HTMLElement>('input, select')].filter((el) => !(el as HTMLInputElement).disabled)
@@ -76,13 +76,11 @@
     })
   }
 
+  // The new-item row scrolls to the bottom edge, so the row added above it stays in view.
   $effect(() => {
-    if (addedKey === null) return
-    const row = rows.find((r) => String(r[rowKey]) === addedKey)
-    if (!row) return
+    if (addedKey === null || !rows.some((r) => String(r[rowKey]) === addedKey)) return
     addedKey = null
-    const tr = [...(table?.querySelectorAll('tbody tr') ?? [])].find((el) => el.getAttribute('aria-label') === String(row[rowKey]))
-    tr?.scrollIntoView({ block: 'nearest' })
+    table?.querySelector('tfoot tr.new')?.scrollIntoView({ block: 'nearest' })
   })
 
   function setCell(key: unknown, sub: FieldSpec, next: unknown, part?: string): void {
