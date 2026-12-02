@@ -46,7 +46,7 @@ test('with no rules library the panel shows the book, the section and the pages 
 
   const rule = reader(page).getByRole('article', { name: 'Rule Pushing On' })
   await expect(rule).toContainText('Fake Rules, p. 3')
-  await expect(rule).toContainText('The text of Pushing On is not installed.')
+  await expect(rule).toContainText('No local text. See the book. To read it here, put the book as markdown files in')
   await expect(rule.locator('code')).toHaveText(/rules\/fake$/)
   await expect(tab(page)).toBeVisible()
 })
