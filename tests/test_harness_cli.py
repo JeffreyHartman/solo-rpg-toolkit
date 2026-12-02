@@ -358,3 +358,50 @@ def test_a_single_campaign_folder_does_not_change_the_saved_folder(tmp_path):
     assert library_main(tmp_path, [str(campaign), "--referee", "none"]) == 0
 
     assert saved_folder(tmp_path) == str(tmp_path / "mine")
+
+
+def test_a_bad_script_does_not_change_the_saved_campaigns_folder(tmp_path, capsys):
+    library_main(tmp_path, ["serve", "--campaigns", str(tmp_path / "mine"), "--referee", "none"])
+
+    argv = ["serve", "--campaigns", str(tmp_path / "other"), "--referee", "scripted", "--script", "missing.json"]
+    assert library_main(tmp_path, argv) == 1
+
+    assert "missing.json" in capsys.readouterr().err
+    assert saved_folder(tmp_path) == str(tmp_path / "mine")
+
+
+def test_campaigns_that_names_a_file_fails_and_keeps_the_saved_folder(tmp_path, capsys):
+    library_main(tmp_path, ["serve", "--campaigns", str(tmp_path / "mine"), "--referee", "none"])
+    (tmp_path / "notes.txt").write_text("x")
+
+    assert library_main(tmp_path, ["serve", "--campaigns", str(tmp_path / "notes.txt"), "--referee", "none"]) == 1
+
+    assert "notes.txt" in capsys.readouterr().err
+    assert saved_folder(tmp_path) == str(tmp_path / "mine")
+
+
+def test_an_answer_that_names_a_file_is_an_error(tmp_path, capsys):
+    (tmp_path / "notes.txt").write_text("x")
+
+    assert library_main(tmp_path, ["serve"], prompt=lambda q: str(tmp_path / "notes.txt")) == 1
+
+    assert "notes.txt" in capsys.readouterr().err
+    assert not (tmp_path / "config").exists()
+
+
+def test_a_config_folder_that_cannot_be_made_is_an_error(tmp_path, capsys):
+    (tmp_path / "config").write_text("not a folder")
+
+    assert library_main(tmp_path, ["serve", "--campaigns", str(tmp_path / "mine"), "--referee", "none"]) == 1
+
+    assert "harness config" in capsys.readouterr().err
+
+
+def test_serve_with_campaigns_replaces_a_config_that_does_not_parse(tmp_path):
+    config = tmp_path / "config" / "solo-rpg-toolkit" / "harness.json"
+    config.parent.mkdir(parents=True)
+    config.write_text("{ not json")
+
+    assert library_main(tmp_path, ["serve", "--campaigns", str(tmp_path / "mine"), "--referee", "none"]) == 0
+
+    assert saved_folder(tmp_path) == str(tmp_path / "mine")

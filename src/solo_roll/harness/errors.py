@@ -23,6 +23,7 @@ __all__ = [
     "PreferenceError",
     "SessionError",
     "PageNotFoundError",
+    "UserConfigError",
 ]
 
 
@@ -112,3 +113,7 @@ class SessionError(HarnessError):
 
 class PageNotFoundError(HarnessError):
     """The markdown panel has no page for an `open_page` source or key: an unknown source, rule, or record."""
+
+
+class UserConfigError(HarnessError):
+    """The harness user config or the campaigns folder cannot be read or written."""
