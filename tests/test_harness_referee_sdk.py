@@ -569,3 +569,15 @@ def test_an_expired_login_after_a_tool_ran_does_not_send_the_turn_again(engine, 
     assert [e["type"] for e in events] == ["tool_start", "tool_result", "done"]
     assert "login expired" in events[-1]["error"]
     assert len(clients) == 1
+
+
+def test_the_system_prompt_holds_the_table_manners_from_the_playtest(engine, paths):
+    prompt = AgentSdkReferee(engine, paths).options().system_prompt
+
+    assert "Do not restate what a mechanics card already shows" in prompt
+    assert "Mention the light source only when it goes out next turn or goes out" in prompt
+    assert "Never tell the player a monster's hit points" in prompt
+    assert "Describe the wound instead" in prompt
+    assert "call `mcp__engine__propose` first, with no narration before it" in prompt
+    assert "end your turn after the call with no text" in prompt
+    assert "Narrate the result in the turn after the player answers" in prompt
