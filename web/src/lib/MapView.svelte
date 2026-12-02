@@ -132,7 +132,7 @@
 
   // Moves a name up or down inside its area until no feature or token sits under it.
   function namePoint(a: Shown): Point {
-    const c = labelPoint(a.area)!
+    const c = labelPoint(a.area, g)!
     const marks: Point[] = [
       ...(a.area.features ?? []).map((f) => f.at),
       ...tokens.filter((t) => t.area === a.id).map((t) => t.at),
@@ -157,14 +157,18 @@
   let carryArea = $derived(carry ? (shown.find((a) => inArea(a.area, carry!.at)) ?? null) : null)
   let carryRoute = $derived(carryArea ? game.routes[carryArea.id] : undefined)
   // The route line runs from the token through the middle of each gap on the way, or the far area when a connection has no gap, to the pointer.
+  // It passes the label point of each area between two gaps, so it does not cut the inner corner of an L shaped hall.
   let routeLine = $derived.by(() => {
     if (!carry || !token || !map || !carryRoute || 'refused' in carryRoute) return null
     const points: Point[] = [token]
+    const last = carryRoute.connections.length - 1
     carryRoute.connections.forEach((id, i) => {
       const c = map!.connections.find((k) => k.id === id)
       const far = byId[carryRoute.areas[i + 1]]
-      if (c?.gap) points.push([(c.gap.a[0] + c.gap.b[0]) / 2, (c.gap.a[1] + c.gap.b[1]) / 2])
-      else if (far) points.push(labelPoint(far.area)!)
+      if (c?.gap) {
+        points.push([(c.gap.a[0] + c.gap.b[0]) / 2, (c.gap.a[1] + c.gap.b[1]) / 2])
+        if (far && i < last) points.push(labelPoint(far.area, g)!)
+      } else if (far) points.push(labelPoint(far.area, g)!)
     })
     points.push(carry.at)
     return points.map((p) => p.join(',')).join(' ')
@@ -180,7 +184,7 @@
     (map?.links ?? []).flatMap((l) => {
       const home = byId[l.area]
       if (!home) return []
-      const c = labelPoint(home.area)!
+      const c = labelPoint(home.area, g)!
       const at: Point = l.at ?? [c[0], c[1] + g * 0.8]
       return [{ id: l.id, label: l.label, at }]
     }),
