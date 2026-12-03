@@ -100,6 +100,10 @@ _Avoid_: rules folder, reference
 The conversion of a book that the player owns into local data that the toolkit reads, for example rule text for the rules library, or FlexTale tables. It needs the player's own copy of the book.
 _Avoid_: ingest, extraction (when it means the whole step)
 
+**Books screen**:
+The screen where the player picks the PDFs of a book they own on the machine that runs the harness, checks the pick, and starts a book import. It has one row for each importer.
+_Avoid_: import page, library screen
+
 **Judgment call**:
 A step in a procedure that needs a human decision, for example "does this action mark progress?". The Referee suggests an answer, and the player decides.
 _Avoid_: gut call, ruling
