@@ -1,22 +1,27 @@
 """Turns the pages of one booklet into markdown, following a `BookSpec`.
 
-Per page: drop the ignored fonts and the page number, split the fragments into two columns, group
-each column into lines, then read left column before right. Heading fonts become `#` levels,
-and a bold label that opens a line starts a new paragraph.
+Per page: drop the ignored fonts and the page number, take out the tables, split the rest into two
+columns, group each column into lines, then read left column before right. A table as wide as the
+page splits the page into bands, read top to bottom. Heading fonts become `#` levels, and a bold
+label that opens a line starts a new paragraph.
 """
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from .layout import Frag, Page, Segment
+from .overrides import apply_overrides
 from .spec import BookSpec
+from .tables import Table, find_tables
 
-__all__ = ["Line", "convert", "page_lines"]
+__all__ = ["Line", "convert", "page_lines", "render"]
 
 LINE_TOLERANCE = 4
 BULLET = "▶"
+WIDE_TABLE = 0.6
 
 
 @dataclass
@@ -24,6 +29,7 @@ class Line:
     frags: list[Frag]
     column: int
     page: int
+    band: int = 0
 
     @property
     def top(self) -> int:
@@ -51,18 +57,26 @@ class Line:
         return all(s.bold and not s.italic for s in first.segments if s.text.strip()) and bool(first.text.strip())
 
 
-def page_lines(page: Page, spec: BookSpec) -> list[Line]:
-    """The lines of one page in reading order: the left column top to bottom, then the right."""
+def page_lines(page: Page, spec: BookSpec) -> list[Line | Table]:
+    """The lines and tables of one page in reading order: by band, then the left column top to bottom, then the right."""
     seen: set[tuple[int, int, str]] = set()
-    columns: list[list[Frag]] = [[], []]
+    kept: list[Frag] = []
     for frag in page.frags:
         key = (frag.top, frag.left, frag.text)
         if not frag.text.strip() or frag.font in spec.ignore_fonts or key in seen:
             continue
         seen.add(key)
-        if _is_page_number(frag, page, spec):
-            continue
-        columns[0 if frag.left < page.width * spec.column_split else 1].append(frag)
+        if not _is_page_number(frag, page, spec):
+            kept.append(frag)
+    middle = page.width * spec.column_split
+    deepest = max(spec.heading_fonts.values(), default=0)
+    header_fonts = frozenset(font for font, level in spec.heading_fonts.items() if level == deepest)
+    tables, kept = find_tables(kept, header_fonts, frozenset(spec.heading_fonts) - header_fonts, middle)
+    wide = [t for t in tables if t.left < middle < t.right and t.right - t.left > page.width * WIDE_TABLE]
+    bands = sorted(t.top for t in wide)
+    columns: list[list[Frag]] = [[], []]
+    for frag in kept:
+        columns[0 if frag.left < middle else 1].append(frag)
     lines: list[Line] = []
     for index, frags in enumerate(columns):
         current: Line | None = None
@@ -70,15 +84,35 @@ def page_lines(page: Page, spec: BookSpec) -> list[Line]:
             if current is not None and frag.top - current.top <= LINE_TOLERANCE:
                 current.frags.append(frag)
             else:
-                current = Line([frag], index, page.number)
+                current = Line([frag], index, page.number, _band(frag.top, bands))
                 lines.append(current)
-        for line in lines:
-            line.frags.sort(key=lambda f: f.left)
-    return sorted(lines, key=lambda line: line.column)
+    for line in lines:
+        line.frags.sort(key=lambda f: f.left)
+
+    def order(item: Line | Table) -> tuple[int, int, int]:
+        if isinstance(item, Line):
+            return (item.band, item.column, item.top)
+        if item in wide:
+            return (_band(item.top, bands) + 1, -1, item.top)
+        return (_band(item.top, bands), 0 if item.left < middle else 1, item.top)
+
+    return sorted([*lines, *tables], key=order)
+
+
+def _band(top: int, bands: Sequence[int]) -> int:
+    return sum(1 for b in bands if b < top)
 
 
 def convert(pages: Iterable[Page], spec: BookSpec) -> str:
+    return render(pages, spec)[0]
+
+
+def render(
+    pages: Iterable[Page], spec: BookSpec, overrides: Sequence[Mapping[str, Any]] = (),
+) -> tuple[str, list[str]]:
+    """The markdown of the booklet with `overrides` applied to its tables, and the overrides that matched no table."""
     blocks: list[tuple[str, str]] = []
+    tables: list[Table] = []
     marks: dict[int, int] = {}
     previous: Line | None = None
     for page in pages:
@@ -86,18 +120,25 @@ def convert(pages: Iterable[Page], spec: BookSpec) -> str:
             continue
         marks[len(blocks)] = page.number - spec.page_offset
         for line in page_lines(page, spec):
+            if isinstance(line, Table):
+                line.heading = next((text.lstrip("#").strip() for kind, text in reversed(blocks) if kind[0] == "h"), "")
+                blocks.append(("table", str(len(tables))))
+                tables.append(line)
+                previous = None
+                continue
             level = line.heading_level(spec)
             if level is not None:
                 _heading(blocks, previous, line, level)
             else:
                 _body(blocks, previous, line)
             previous = line
+    unmatched = apply_overrides(tables, overrides)
     parts = []
-    for index, (_, text) in enumerate(blocks):
+    for index, (kind, text) in enumerate(blocks):
         if index in marks:
             parts.append(f"<!-- page {marks[index]} -->")
-        parts.append(_merge_styles(text))
-    return "\n\n".join(parts) + "\n"
+        parts.append(tables[int(text)].markdown() if kind == "table" else _merge_styles(text))
+    return "\n\n".join(parts) + "\n", unmatched
 
 
 def _merge_styles(text: str) -> str:

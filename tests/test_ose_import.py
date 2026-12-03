@@ -2,6 +2,7 @@
 
 The extractor is injected, so no PDF or `pdftohtml` is involved.
 """
+import json
 import re
 from pathlib import Path
 
@@ -195,6 +196,279 @@ def test_main_refuses_a_git_work_tree(tmp_path, capsys):
     (tmp_path / ".git").mkdir()
     assert main([str(tmp_path / "x.pdf"), "--out", str(tmp_path / "lib")], extract=lambda p: "") == 2
     assert "git work tree" in capsys.readouterr().err
+
+
+def test_header_font_row_with_aligned_cells_becomes_a_pipe_table():
+    out = md(
+        text(30, 36, "<b>Fake Table</b>", H3, width=120),
+        text(60, 70, "<b>Roll</b>", H3, width=30), text(60, 200, "<b>Result</b>", H3, width=50),
+        text(83, 80, "1", width=7), text(83, 200, "Alpha", width=40),
+        text(103, 80, "2", width=7), text(103, 200, "Beta", width=40),
+        text(140, 36, "After."),
+    )
+    assert out == (
+        "### Fake Table\n\n"
+        "| Roll | Result |\n| --- | --- |\n| 1 | Alpha |\n| 2 | Beta |\n\n"
+        "After.\n"
+    )
+
+
+def test_merged_fragments_split_into_their_columns():
+    out = md(
+        text(60, 70, "<b>Lvl</b>", H3, width=30), text(60, 248, "<b>AB C D</b>", H3, width=102),
+        text(60, 380, "<b>1 2</b>", H3, width=60),
+        text(83, 80, "1", width=7), text(83, 250, "19 [0] 11 12 7 8", width=190),
+        text(103, 80, "2", width=7), text(103, 246, "17 [+2] 9", width=70), text(103, 341, "10", width=14),
+        text(103, 380, "– 1", width=60),
+    )
+    assert out == (
+        "| Lvl | AB | C | D | 1 | 2 |\n| --- | --- | --- | --- | --- | --- |\n"
+        "| 1 | 19 [0] | 11 | 12 | 7 | 8 |\n| 2 | 17 [+2] | 9 | 10 | – | 1 |\n"
+    )
+
+
+def test_a_page_wide_table_reads_after_both_columns_above_it_and_before_those_below():
+    out = md(
+        text(30, 36, "Left above."), text(30, 340, "Right above."),
+        text(100, 70, "<b>Roll</b>", H3, width=30), text(100, 290, "<b>Result</b>", H3, width=50),
+        text(123, 80, "1", width=7), text(123, 290, "Alpha and more alpha", width=260),
+        text(200, 36, "Left below."), text(200, 340, "Right below."),
+    )
+    assert out == (
+        "Left above.\n\nRight above.\n\n"
+        "| Roll | Result |\n| --- | --- |\n| 1 | Alpha and more alpha |\n\n"
+        "Left below.\n\nRight below.\n"
+    )
+
+
+def test_side_by_side_tables_each_stay_in_their_column():
+    out = md(
+        text(30, 68, "<b>First</b>", H3, width=60), text(30, 348, "<b>Second</b>", H3, width=60),
+        text(60, 73, "<b>A</b>", H3, width=9), text(60, 128, "<b>B</b>", H3, width=9),
+        text(60, 354, "<b>C</b>", H3, width=9), text(60, 409, "<b>D</b>", H3, width=9),
+        text(82, 73, "1", width=7), text(82, 128, "2", width=7),
+        text(82, 354, "3", width=7), text(82, 409, "4", width=7),
+    )
+    assert out == (
+        "### First\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n"
+        "### Second\n\n| C | D |\n| --- | --- |\n| 3 | 4 |\n"
+    )
+
+
+def test_a_footnote_or_a_wider_gap_ends_the_table():
+    out = md(
+        text(60, 70, "<b>A</b>", H3, width=9), text(60, 200, "<b>B</b>", H3, width=9),
+        text(83, 70, "1", width=7), text(83, 200, "2", width=7),
+        text(103, 70, "3", width=7), text(103, 200, "4", width=7),
+        text(126, 63, "* A footnote.", width=100), text(126, 200, "x", width=7),
+        text(300, 70, "<b>C</b>", H3, width=9), text(300, 200, "<b>D</b>", H3, width=9),
+        text(323, 70, "5", width=7), text(323, 200, "6", width=7),
+        text(343, 70, "7", width=7), text(343, 200, "8", width=7),
+        text(370, 70, "Prose after.", width=100),
+    )
+    assert "| 3 | 4 |\n\n* A footnote. x\n\n" in out
+    assert out.endswith("| 7 | 8 |\n\nProse after.\n")
+
+
+def test_header_words_above_one_column_join_it_and_a_group_label_becomes_a_caption():
+    out = md(
+        text(30, 36, "<b>Fake Table</b>", H3, width=120),
+        text(56, 200, "<b>Cost </b>", H3, width=30), text(56, 300, "<b>Saves</b>", H3, width=100),
+        text(78, 70, "<b>Item</b>", H3, width=30), text(78, 200, "<b>(gp)</b>", H3, width=30),
+        text(78, 300, "<b>D W</b>", H3, width=100),
+        text(100, 70, "Rope", width=30), text(100, 205, "1", width=7), text(100, 300, "12 13", width=100),
+    )
+    assert out == (
+        "### Fake Table\n\nSaves\n\n"
+        "| Item | Cost (gp) | D | W |\n| --- | --- | --- | --- |\n| Rope | 1 | 12 | 13 |\n"
+    )
+
+
+def test_a_row_with_an_empty_first_cell_continues_the_row_above():
+    out = md(
+        text(60, 70, "<b>Roll</b>", H3, width=30), text(60, 200, "<b>Effect</b>", H3, width=50),
+        text(83, 75, "2", width=7), text(83, 200, "Sailing is", width=80),
+        text(103, 200, "impossible.", width=80),
+        text(123, 75, "3", width=7), text(123, 200, "Slow.", width=40),
+    )
+    assert out == "| Roll | Effect |\n| --- | --- |\n| 2 | Sailing is impossible. |\n| 3 | Slow. |\n"
+
+
+def test_a_group_label_over_tight_columns_is_a_caption():
+    out = md(
+        text(56, 241, "<b>Spells</b>", H3, width=34),
+        text(78, 70, "<b>Lvl</b>", H3, width=30), text(78, 200, "<b>1 2 3 4 5</b>", H3, width=116),
+        text(100, 80, "1", width=7), text(100, 200, "1 2 3 4 5", width=116),
+    )
+    assert out.startswith("Spells\n\n| Lvl | 1 | 2 | 3 | 4 | 5 |\n")
+
+
+def test_titles_side_by_side_split_tables_whose_header_crosses_the_middle():
+    out = md(
+        text(238, 68, "<b>First</b>", H3, width=60), text(238, 391, "<b>Second</b>", H3, width=60),
+        text(261, 86, "<b>A</b>", H3, width=20), text(261, 282, "<b>Bee</b>", H3, width=45),
+        text(261, 410, "<b>C</b>", H3, width=24), text(261, 490, "<b>D</b>", H3, width=70),
+        text(284, 92, "1", width=7), text(284, 282, "2", width=40),
+        text(284, 418, "3", width=7), text(284, 518, "4", width=15),
+    )
+    assert out == (
+        "### First\n\n| A | Bee |\n| --- | --- |\n| 1 | 2 |\n\n"
+        "### Second\n\n| C | D |\n| --- | --- |\n| 3 | 4 |\n"
+    )
+
+
+def test_single_header_font_lines_side_by_side_are_headings_not_a_table():
+    out = md(
+        text(400, 36, "<b>Left Title</b>", H3, width=120), text(400, 340, "<b>Right Title</b>", H3, width=120),
+        text(422, 36, "Left prose.", width=200), text(422, 340, "Right prose.", width=200),
+    )
+    assert out == "### Left Title\n\nLeft prose.\n\n### Right Title\n\nRight prose.\n"
+
+
+def test_a_merged_fragment_splits_by_position_when_its_words_outnumber_its_cells():
+    out = md(
+        text(261, 86, "<b>A</b>", H3, width=20), text(261, 132, "<b>Spoken Words</b>", H3, width=106),
+        text(261, 282, "<b>Lit</b>", H3, width=45),
+        text(284, 92, "3", width=7), text(284, 132, "Native (broken speech) Illiterate", width=200),
+    )
+    assert out.endswith("| 3 | Native (broken speech) | Illiterate |\n")
+
+
+def test_a_merged_fragment_breaks_at_the_space_nearest_the_column_gap():
+    out = md(
+        text(261, 86, "<b>A</b>", H3, width=20), text(261, 132, "<b>Spoken Words</b>", H3, width=106),
+        text(284, 77, "13–15 Native + 1 additional", width=180),
+    )
+    assert out.endswith("| 13–15 | Native + 1 additional |\n")
+
+
+def test_separate_cells_under_one_header_fragment_split_that_header():
+    out = md(
+        text(60, 80, "<b>CHA</b>", H3, width=20), text(60, 130, "<b>Reactions Max # Loyalty</b>", H3, width=170),
+        text(83, 84, "3", width=7), text(83, 140, "–2 1 4", width=150),
+        text(103, 84, "4", width=7), text(103, 140, "+1", width=16), text(103, 220, "6", width=7),
+        text(103, 280, "9", width=7),
+    )
+    assert out == (
+        "| CHA | Reactions | Max # | Loyalty |\n| --- | --- | --- | --- |\n"
+        "| 3 | –2 | 1 | 4 |\n| 4 | +1 | 6 | 9 |\n"
+    )
+
+
+def test_a_header_that_only_touches_the_middle_stays_one_table():
+    out = md(
+        text(81, 72, "<b>Level</b>", H3, width=30), text(81, 137, "<b>XP</b>", H3, width=16),
+        text(81, 204, "<b>HD</b>", H3, width=18), text(81, 275, "<b>THAC0</b>", H3, width=39),
+        text(81, 364, "<b>D</b>", H3, width=9), text(81, 412, "<b>W</b>", H3, width=12),
+        text(104, 83, "1", width=7), text(104, 142, "0", width=7), text(104, 201, "1d4", width=22),
+        text(104, 277, "19 [0]", width=35), text(104, 361, "13", width=14), text(104, 411, "14", width=14),
+    )
+    assert out == (
+        "| Level | XP | HD | THAC0 | D | W |\n| --- | --- | --- | --- | --- | --- |\n"
+        "| 1 | 0 | 1d4 | 19 [0] | 13 | 14 |\n"
+    )
+
+
+def test_a_mostly_empty_row_continues_the_row_above():
+    out = md(
+        text(60, 40, "<b>Vessel</b>", H3, width=40), text(60, 130, "<b>Cost</b>", H3, width=30),
+        text(60, 180, "<b>Usage</b>", H3, width=40), text(60, 260, "<b>Beam</b>", H3, width=30),
+        text(60, 296, "<b>Dr</b>", H3, width=14),
+        text(83, 40, "Sailing ship", width=70), text(83, 130, "20", width=14),
+        text(83, 180, "Coastal,", width=50), text(83, 260, "25’", width=20), text(83, 296, "2’", width=14),
+        text(103, 40, "(large)", width=40), text(103, 180, "open seas", width=50),
+    )
+    assert out.endswith("| Sailing ship (large) | 20 | Coastal, open seas | 25’ | 2’ |\n")
+
+
+def test_columns_from_a_merged_header_are_evenly_spaced():
+    out = md(
+        text(81, 71, "<b>HD</b>", H3, width=69),
+        text(81, 238, "<b>–3 –2 –1 0 1 2 3 4 5 6 7 8 9</b>", H3, width=346),
+        text(104, 84, "5", width=41), text(104, 238, "17 16 15 14 13 12 11 10 9", width=233),
+        text(104, 492, "8", width=7), text(104, 520, "7", width=7), text(104, 547, "6", width=7),
+        text(104, 575, "5", width=7),
+    )
+    assert out.endswith("| 5 | 17 | 16 | 15 | 14 | 13 | 12 | 11 | 10 | 9 | 8 | 7 | 6 | 5 |\n")
+
+
+TABLE_XML = booklet(
+    text(30, 36, "<b>Alpha</b>", H3, width=120),
+    text(60, 70, "<b>Roll</b>", H3, width=30), text(60, 200, "<b>Result</b>", H3, width=50),
+    text(83, 80, "1", width=7), text(83, 200, "Wrong", width=40),
+    text(103, 80, "2", width=7), text(103, 200, "Beta", width=40),
+)
+
+
+def write_overrides(library: Path, data) -> None:
+    (library / "ose").mkdir(parents=True, exist_ok=True)
+    (library / "ose" / "overrides.json").write_text(json.dumps(data))
+
+
+def test_an_override_changes_a_table_on_every_import(tmp_path):
+    write_overrides(tmp_path, {"fake.md": [
+        {"heading": "Alpha", "ops": [{"op": "cell", "row": 1, "column": 2, "text": "Right"}]},
+    ]})
+    for _ in range(2):
+        report = import_book(PDF, tmp_path, lambda pdf: TABLE_XML, (SPEC,))
+        text_out = (tmp_path / "ose" / "fake.md").read_text()
+        assert "| 1 | Right |\n| 2 | Beta |" in text_out
+        assert report.unmatched == []
+
+
+def test_override_ops_replace_the_header_a_row_or_the_whole_table(tmp_path):
+    write_overrides(tmp_path, {"fake.md": [
+        {"heading": "Alpha", "ops": [
+            {"op": "header", "cells": ["d2", "Outcome"]},
+            {"op": "row", "row": 2, "cells": ["2", "Gamma"]},
+        ]},
+    ]})
+    import_book(PDF, tmp_path, lambda pdf: TABLE_XML, (SPEC,))
+    assert "| d2 | Outcome |\n| --- | --- |\n| 1 | Wrong |\n| 2 | Gamma |" in (tmp_path / "ose" / "fake.md").read_text()
+    write_overrides(tmp_path, {"fake.md": [
+        {"heading": "Alpha", "ops": [{"op": "replace", "header": ["A", "B", "C"], "rows": [["x", "y", "z"]]}]},
+    ]})
+    import_book(PDF, tmp_path, lambda pdf: TABLE_XML, (SPEC,))
+    assert "### Alpha\n\n| A | B | C |\n| --- | --- | --- |\n| x | y | z |\n" in (tmp_path / "ose" / "fake.md").read_text()
+
+
+def test_overrides_that_match_no_table_are_reported(tmp_path, capsys, monkeypatch):
+    write_overrides(tmp_path / "lib", {
+        "fake.md": [
+            {"heading": "Nowhere", "ops": []},
+            {"heading": "Alpha", "table": 2, "ops": []},
+        ],
+        "other.md": [{"heading": "Elsewhere", "ops": []}],
+    })
+    report = import_book(PDF, tmp_path / "lib", lambda pdf: TABLE_XML, (SPEC,))
+    assert report.unmatched == ["Nowhere", "Alpha (table 2)"]
+    monkeypatch.setattr("solo_roll.ose_import.cli.SPECS", (SPEC,))
+    pdf = tmp_path / "x.pdf"
+    pdf.write_bytes(b"")
+    assert main([str(pdf), "--out", str(tmp_path / "lib")], extract=lambda p: TABLE_XML) == 0
+    assert "fake.md: overrides that matched no table: Nowhere; Alpha (table 2)" in capsys.readouterr().err
+
+
+def test_a_bad_overrides_file_is_an_import_error(tmp_path):
+    (tmp_path / "ose").mkdir()
+    (tmp_path / "ose" / "overrides.json").write_text("{not json")
+    with pytest.raises(OseImportError, match="overrides.json"):
+        import_book(PDF, tmp_path, lambda pdf: TABLE_XML, (SPEC,))
+    write_overrides(tmp_path, {"fake.md": [{"heading": "Alpha", "ops": [{"op": "cell", "row": 9, "column": 1, "text": "x"}]}]})
+    with pytest.raises(OseImportError, match="Alpha: no row 9"):
+        import_book(PDF, tmp_path, lambda pdf: TABLE_XML, (SPEC,))
+
+
+def test_the_title_row_not_an_upper_header_row_splits_side_by_side_tables():
+    out = md(
+        text(638, 68, "<b>First</b>", H3, width=112), text(638, 390, "<b>Second</b>", H3, width=149),
+        text(661, 257, "<b>Retainers</b>", H3, width=55), text(661, 406, "<b>Prime </b>", H3, width=37),
+        text(678, 83, "<b>A</b>", H3, width=25), text(678, 135, "<b>Bee</b>", H3, width=197),
+        text(678, 396, "<b>Requisite</b>", H3, width=53), text(678, 492, "<b>D</b>", H3, width=68),
+        text(701, 92, "1", width=7), text(701, 169, "2", width=15),
+        text(701, 412, "3", width=22), text(701, 510, "4", width=34),
+    )
+    assert "### Second\n\n| Prime Requisite | D |\n| --- | --- |\n| 3 | 4 |\n" in out
 
 
 def test_convert_marks_each_book_page_before_its_first_block():
