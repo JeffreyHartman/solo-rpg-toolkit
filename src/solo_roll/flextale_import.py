@@ -284,6 +284,11 @@ def _apply_overrides(payloads: dict[str, dict], overrides: Overrides) -> None:
         _apply_ops(name, payloads[name], ops)
 
 
+def is_quickstart(layout_text: str) -> bool:
+    """True when the layout text of the QuickStart pages holds at least three QuickStart FlexTable titles."""
+    return sum(1 for line in layout_text.splitlines() if _TITLE.match(line)) >= 3
+
+
 def import_flextale(
     pdf: Path,
     out_dir: Path,
@@ -334,7 +339,7 @@ def pdftotext_extract(pdf: Path, mode: str, first: int, last: int) -> str:
     return done.stdout
 
 
-def _check_outside_git(out_dir: Path) -> None:
+def check_outside_git(out_dir: Path) -> None:
     resolved = out_dir.resolve()
     for folder in (resolved, *resolved.parents):
         if (folder / ".git").exists():
@@ -367,7 +372,7 @@ def main(
     try:
         if not args.pdf.is_file():
             raise FlextaleImportError(f"PDF not found: {args.pdf}")
-        _check_outside_git(out_dir)
+        check_outside_git(out_dir)
         overrides_path = args.overrides or out_dir / "overrides.json"
         if args.overrides is None and not overrides_path.is_file():
             overrides = None
