@@ -9,7 +9,7 @@
   function statusText(row: BookRow): string {
     const { have, total, date } = row.status
     if (have === 0) return 'not imported'
-    if (have < total) return `${have} of ${total} booklets`
+    if (have < total) return `${have} of ${total} books`
     return date ? `imported on ${date}` : 'imported'
   }
 
@@ -65,7 +65,7 @@
           {:else if row.check}
             <div class="check" aria-label="Check of {row.title}">
               {#if found.length}
-                <p>Found {found.length} booklet{found.length === 1 ? '' : 's'}:</p>
+                <p>Found {found.length} book{found.length === 1 ? '' : 's'}:</p>
                 <ul>{#each found as f (f.pdf)}<li>{f.book} <span class="dim">({fileName(f.pdf)})</span></li>{/each}</ul>
               {:else}
                 <p>Found none of these books in the pick.</p>

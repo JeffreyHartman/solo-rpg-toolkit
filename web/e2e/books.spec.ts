@@ -28,7 +28,7 @@ test('the player chooses a folder, sees its check, imports it and reads the repo
 
   await expect(dialog).toBeHidden()
   const check = row.getByLabel('Check of Fake Rules')
-  await expect(check).toContainText('Found 2 booklets')
+  await expect(check).toContainText('Found 2 books')
   await expect(check).toContainText('Fake Extras (fake two.pdf)')
   await expect(check).toContainText('1 other PDF not recognised')
   await expect(row).toContainText(shelf)
@@ -54,9 +54,9 @@ test('the player picks single PDFs, and a pick that is gone says so', async ({ p
   await goTo(dialog, shelf)
   await dialog.getByRole('checkbox', { name: 'fake one.pdf' }).check()
   await dialog.getByRole('button', { name: 'Choose 1 PDF' }).click()
-  await expect(row.getByLabel('Check of Fake Rules')).toContainText('Found 1 booklet:')
+  await expect(row.getByLabel('Check of Fake Rules')).toContainText('Found 1 book:')
   await row.getByRole('button', { name: 'Import' }).click()
-  await expect(row).toContainText('1 of 2 booklets')
+  await expect(row).toContainText('1 of 2 books')
 
   await row.getByRole('button', { name: 'Choose…' }).click()
   await goTo(dialog, join(shelf, 'unplugged'))
