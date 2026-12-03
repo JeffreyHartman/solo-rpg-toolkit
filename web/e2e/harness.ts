@@ -76,7 +76,8 @@ async function waitFor(url: string, child: ChildProcess, log: () => string): Pro
 
 /**
  * Makes a demo campaign in a temp folder and serves it on a free port with no Referee
- * and a fixed dice seed. Needs `web/dist` built (`npm run build`).
+ * and a fixed dice seed. HOME and the data folder are temp folders too, so the browse dialog
+ * and the Books screen never read the real ones. Needs `web/dist` built (`npm run build`).
  */
 export async function startHarness(options: HarnessOptions = {}): Promise<Harness> {
   const bin = harnessBin()
@@ -108,8 +109,13 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   }
   const rules = options.rules ?? join(dir, 'rules')
   const books = options.testImporters ? ['--test-importers'] : []
+  const data = join(dir, 'xdg')
+  cpSync(join(here, 'data', 'flextale'), join(data, 'solo-rpg-toolkit', 'flextale'), { recursive: true })
+  const home = join(dir, 'home')
+  mkdirSync(home)
   const { url, child } = await serve(
-    bin, dir, ['serve', campaign, ...referee, '--rules', rules, ...books], { XDG_CONFIG_HOME: join(dir, 'config') },
+    bin, dir, ['serve', campaign, ...referee, '--rules', rules, ...books],
+    { HOME: home, XDG_DATA_HOME: data, XDG_CONFIG_HOME: join(dir, 'config') },
   )
   return { url, campaign, stop: () => stopServer(child, dir) }
 }
