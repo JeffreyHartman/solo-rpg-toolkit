@@ -20,7 +20,7 @@ from .spec import SPECS, BookSpec, RefusedBookError, UnrecognisedBookError, reco
 
 __all__ = [
     "OseImportError", "RefusedPdfError", "Report", "UnrecognisedPdfError", "check_outside_git", "import_book", "main",
-    "pdftohtml_extract",
+    "pdftohtml_extract", "stray_overrides",
 ]
 
 PLUGIN = "ose"
@@ -87,6 +87,16 @@ def import_book(pdf: Path, library: Path, extract: Extractor, specs: tuple[BookS
         if rule.get("file") == spec.file:
             (report.found if section(text, rule["heading"], rule.get("pages")) is not None else report.missing).append(key)
     return report
+
+
+def stray_overrides(library: Path, specs: tuple[BookSpec, ...] = SPECS) -> list[str]:
+    """A report line for each key of the overrides file that names no booklet file of `specs`, so its overrides never apply."""
+    try:
+        overrides = load_overrides(library / PLUGIN / OVERRIDES_FILE)
+    except OverridesError:
+        return []
+    files = {spec.file for spec in specs}
+    return [f"overrides for {key} match no booklet file" for key in sorted(overrides) if key not in files]
 
 
 def check_outside_git(folder: Path) -> None:
@@ -176,6 +186,9 @@ def main(
                 print(f"missing: {', '.join(report.missing)}", file=sys.stderr)
             if report.unmatched:
                 print(f"{report.spec.file}: overrides that matched no table: {'; '.join(report.unmatched)}", file=sys.stderr)
+    if reports:
+        for line in stray_overrides(library, SPECS):
+            print(line, file=sys.stderr)
     for line in refused:
         print(f"refused: {line}")
     if unrecognised:

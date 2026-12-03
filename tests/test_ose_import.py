@@ -630,3 +630,12 @@ def test_a_long_introduction_is_skipped(file, last_intro_page):
 def test_a_bad_number_in_the_xml_is_a_layout_error(xml):
     with pytest.raises(LayoutError):
         parse_pdftohtml(xml)
+
+
+def test_an_override_file_key_that_names_no_booklet_is_reported(tmp_path, capsys, monkeypatch):
+    write_overrides(tmp_path / "lib", {"fake.md": [], "charcters.md": [{"heading": "Alpha", "ops": []}]})
+    monkeypatch.setattr("solo_roll.ose_import.cli.SPECS", (SPEC,))
+    pdf = tmp_path / "x.pdf"
+    pdf.write_bytes(b"")
+    assert main([str(pdf), "--out", str(tmp_path / "lib")], extract=lambda p: TABLE_XML) == 0
+    assert "overrides for charcters.md match no booklet file" in capsys.readouterr().err

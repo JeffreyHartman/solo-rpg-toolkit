@@ -8,7 +8,7 @@ from datetime import date
 from pathlib import Path
 
 from ..harness.books import BookStatus, Detection, Found, ImportReport, Progress
-from .cli import PLUGIN, OseImportError, check_outside_git, import_book, pdftohtml_extract
+from .cli import PLUGIN, OseImportError, check_outside_git, import_book, pdftohtml_extract, stray_overrides
 from .layout import LayoutError, parse_pdftohtml
 from .spec import (
     ADVANCED_CHARACTERS, ADVANCED_MAGIC, ADVANCED_MONSTERS, ADVANCED_TREASURES, ADVENTURES, CLASSIC_CHARACTERS,
@@ -119,7 +119,8 @@ class OseImporter:
                     lines.append(f"{report.spec.name}: overrides that matched no table: {'; '.join(report.unmatched)}")
                     ok = False
             progress(done, len(found))
-        return ImportReport(tuple(lines), ok)
+        stray = stray_overrides(self._rules_dir, SPECS)
+        return ImportReport(tuple(lines + stray), ok and not stray)
 
     def status(self) -> BookStatus:
         folder = self._rules_dir / PLUGIN
