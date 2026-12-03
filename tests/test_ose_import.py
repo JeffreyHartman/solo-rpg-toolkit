@@ -2,6 +2,7 @@
 
 The extractor is injected, so no PDF or `pdftohtml` is involved.
 """
+import re
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ PDF = Path("unused.pdf")
 
 
 def md(*items: str) -> str:
-    return convert(parse_pdftohtml(booklet(*items)), SPEC)
+    return re.sub(r"<!-- page \d+ -->\n\n", "", convert(parse_pdftohtml(booklet(*items)), SPEC))
 
 
 def test_heading_fonts_map_to_levels():
@@ -101,7 +102,7 @@ def test_skipped_pages_are_left_out():
         page(1, text(30, 36, "Cover")), page(2, text(30, 36, "Credits")),
         page(3, text(30, 36, "Kept.")),
     )
-    assert convert(parse_pdftohtml(xml), SPEC) == "Kept.\n"
+    assert convert(parse_pdftohtml(xml), SPEC) == "<!-- page 1 -->\n\nKept.\n"
 
 
 def test_output_resolves_rule_headings():
@@ -142,7 +143,7 @@ def test_import_book_writes_the_file_and_reports_the_index(tmp_path, monkeypatch
     })
     xml = booklet(text(30, 36, "<b>Alpha</b>", H1), text(100, 36, "Body."))
     report = import_book(PDF, tmp_path, lambda pdf: xml, (SPEC,))
-    assert (tmp_path / "ose" / "fake.md").read_text() == "# Alpha\n\nBody.\n"
+    assert (tmp_path / "ose" / "fake.md").read_text() == "<!-- page 1 -->\n\n# Alpha\n\nBody.\n"
     assert (report.found, report.missing) == (["ose.a"], ["ose.b"])
 
 
@@ -185,3 +186,23 @@ def test_main_refuses_a_git_work_tree(tmp_path, capsys):
     (tmp_path / ".git").mkdir()
     assert main([str(tmp_path / "x.pdf"), "--out", str(tmp_path / "lib")], extract=lambda p: "") == 2
     assert "git work tree" in capsys.readouterr().err
+
+
+def test_convert_marks_each_book_page_before_its_first_block():
+    xml = document(
+        page(1), page(2), page(3, text(30, 36, "<b>Alpha</b>", H1)),
+        page(4, text(30, 36, "<b>Beta</b>", H1)),
+    )
+    assert convert(parse_pdftohtml(xml), SPEC) == "<!-- page 1 -->\n\n# Alpha\n\n<!-- page 2 -->\n\n# Beta\n"
+
+
+def test_a_repeated_heading_resolves_by_the_rule_page_after_import(tmp_path):
+    xml = document(
+        page(1, text(10, 40, "Fake Title")), page(2, text(10, 40, "Fake Contents")),
+        page(3, text(30, 36, "<b>Wander</b>", H1), text(100, 36, "Early.")),
+        page(4, text(30, 36, "<b>Wander</b>", H1), text(100, 36, "Cited.")),
+        page(5), page(6),
+    )
+    import_book(PDF, tmp_path, lambda pdf: xml, (SPEC,))
+    from solo_roll.harness.rulebook import section
+    assert section((tmp_path / "ose" / "fake.md").read_text(), "Wander", "2") == "# Wander\n\nCited."

@@ -79,10 +79,12 @@ def page_lines(page: Page, spec: BookSpec) -> list[Line]:
 
 def convert(pages: Iterable[Page], spec: BookSpec) -> str:
     blocks: list[tuple[str, str]] = []
+    marks: dict[int, int] = {}
     previous: Line | None = None
     for page in pages:
         if page.number in spec.skip_pages:
             continue
+        marks[len(blocks)] = page.number - spec.page_offset
         for line in page_lines(page, spec):
             level = line.heading_level(spec)
             if level is not None:
@@ -90,7 +92,12 @@ def convert(pages: Iterable[Page], spec: BookSpec) -> str:
             else:
                 _body(blocks, previous, line)
             previous = line
-    return "\n\n".join(_merge_styles(text) for _, text in blocks) + "\n"
+    parts = []
+    for index, (_, text) in enumerate(blocks):
+        if index in marks:
+            parts.append(f"<!-- page {marks[index]} -->")
+        parts.append(_merge_styles(text))
+    return "\n\n".join(parts) + "\n"
 
 
 def _merge_styles(text: str) -> str:

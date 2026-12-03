@@ -31,6 +31,7 @@ class BookSpec:
     ignore_fonts: frozenset[tuple[str, int]] = frozenset()
     column_split: float = 0.5
     page_number_zone: float = 0.95
+    page_offset: int = 2
 
 
 ADVENTURES = BookSpec(

@@ -62,7 +62,7 @@ def import_book(pdf: Path, library: Path, extract: Extractor, specs: tuple[BookS
     report = Report(spec, path)
     for key, rule in RULES.items():
         if rule.get("file") == spec.file:
-            (report.found if section(text, rule["heading"]) is not None else report.missing).append(key)
+            (report.found if section(text, rule["heading"], rule.get("pages")) is not None else report.missing).append(key)
     return report
 
 
