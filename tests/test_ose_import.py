@@ -287,11 +287,11 @@ def test_header_words_above_one_column_join_it_and_a_group_label_becomes_a_capti
 def test_a_row_with_an_empty_first_cell_continues_the_row_above():
     out = md(
         text(60, 70, "<b>Roll</b>", H3, width=30), text(60, 200, "<b>Effect</b>", H3, width=50),
-        text(83, 75, "2", width=7), text(83, 200, "Sailing is", width=80),
-        text(103, 200, "impossible.", width=80),
-        text(123, 75, "3", width=7), text(123, 200, "Slow.", width=40),
+        text(83, 75, "2", width=7), text(83, 200, "Rowing too", width=80),
+        text(103, 200, "unpleasant.", width=80),
+        text(123, 75, "3", width=7), text(123, 200, "Calm.", width=40),
     )
-    assert out == "| Roll | Effect |\n| --- | --- |\n| 2 | Sailing is impossible. |\n| 3 | Slow. |\n"
+    assert out == "| Roll | Effect |\n| --- | --- |\n| 2 | Rowing too unpleasant. |\n| 3 | Calm. |\n"
 
 
 def test_a_group_label_over_tight_columns_is_a_caption():
@@ -327,31 +327,31 @@ def test_single_header_font_lines_side_by_side_are_headings_not_a_table():
 
 def test_a_merged_fragment_splits_by_position_when_its_words_outnumber_its_cells():
     out = md(
-        text(261, 86, "<b>A</b>", H3, width=20), text(261, 132, "<b>Spoken Words</b>", H3, width=106),
-        text(261, 282, "<b>Lit</b>", H3, width=45),
-        text(284, 92, "3", width=7), text(284, 132, "Native (broken speech) Illiterate", width=200),
+        text(261, 86, "<b>A</b>", H3, width=20), text(261, 132, "<b>Plain Speech</b>", H3, width=106),
+        text(261, 282, "<b>Ink</b>", H3, width=45),
+        text(284, 92, "3", width=7), text(284, 132, "Folksy (halted phrase) Unlettered", width=200),
     )
-    assert out.endswith("| 3 | Native (broken speech) | Illiterate |\n")
+    assert out.endswith("| 3 | Folksy (halted phrase) | Unlettered |\n")
 
 
 def test_a_merged_fragment_breaks_at_the_space_nearest_the_column_gap():
     out = md(
-        text(261, 86, "<b>A</b>", H3, width=20), text(261, 132, "<b>Spoken Words</b>", H3, width=106),
-        text(284, 77, "13–15 Native + 1 additional", width=180),
+        text(261, 86, "<b>A</b>", H3, width=20), text(261, 132, "<b>Plain Speech</b>", H3, width=106),
+        text(284, 77, "13–15 Folksy + 1 secondhand", width=180),
     )
-    assert out.endswith("| 13–15 | Native + 1 additional |\n")
+    assert out.endswith("| 13–15 | Folksy + 1 secondhand |\n")
 
 
 def test_separate_cells_under_one_header_fragment_split_that_header():
     out = md(
-        text(60, 80, "<b>CHA</b>", H3, width=20), text(60, 130, "<b>Reactions Max # Loyalty</b>", H3, width=170),
-        text(83, 84, "3", width=7), text(83, 140, "–2 1 4", width=150),
-        text(103, 84, "4", width=7), text(103, 140, "+1", width=16), text(103, 220, "6", width=7),
-        text(103, 280, "9", width=7),
+        text(60, 80, "<b>MOD</b>", H3, width=20), text(60, 130, "<b>Responses Top # Resolve</b>", H3, width=170),
+        text(83, 84, "3", width=7), text(83, 140, "–1 2 5", width=150),
+        text(103, 84, "4", width=7), text(103, 140, "+2", width=16), text(103, 220, "7", width=7),
+        text(103, 280, "8", width=7),
     )
     assert out == (
-        "| CHA | Reactions | Max # | Loyalty |\n| --- | --- | --- | --- |\n"
-        "| 3 | –2 | 1 | 4 |\n| 4 | +1 | 6 | 9 |\n"
+        "| MOD | Responses | Top # | Resolve |\n| --- | --- | --- | --- |\n"
+        "| 3 | –1 | 2 | 5 |\n| 4 | +2 | 7 | 8 |\n"
     )
 
 
@@ -374,11 +374,11 @@ def test_a_mostly_empty_row_continues_the_row_above():
         text(60, 40, "<b>Vessel</b>", H3, width=40), text(60, 130, "<b>Cost</b>", H3, width=30),
         text(60, 180, "<b>Usage</b>", H3, width=40), text(60, 260, "<b>Beam</b>", H3, width=30),
         text(60, 296, "<b>Dr</b>", H3, width=14),
-        text(83, 40, "Sailing ship", width=70), text(83, 130, "20", width=14),
-        text(83, 180, "Coastal,", width=50), text(83, 260, "25’", width=20), text(83, 296, "2’", width=14),
-        text(103, 40, "(large)", width=40), text(103, 180, "open seas", width=50),
+        text(83, 40, "Wooden barge", width=70), text(83, 130, "40", width=14),
+        text(83, 180, "Harbour,", width=50), text(83, 260, "31’", width=20), text(83, 296, "3’", width=14),
+        text(103, 40, "(heavy)", width=40), text(103, 180, "calm pond", width=50),
     )
-    assert out.endswith("| Sailing ship (large) | 20 | Coastal, open seas | 25’ | 2’ |\n")
+    assert out.endswith("| Wooden barge (heavy) | 40 | Harbour, calm pond | 31’ | 3’ |\n")
 
 
 def test_columns_from_a_merged_header_are_evenly_spaced():
