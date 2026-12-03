@@ -1,14 +1,19 @@
 """The fake test ruleset: the smallest ruleset that proves the web app draws a character sheet and a card from plugin data alone.
 
-It is left out of the plugin lists of the Main menu, and a campaign uses it by its name, `fake`.
+It is left out of the plugin lists of the Main menu, and a campaign uses it by its name, `fake`. `FakeImporter` is its
+book importer for the Books screen, shown only when `solo-harness serve --test-importers` asks for hidden importers.
 """
+from collections.abc import Sequence
+from datetime import date
+from pathlib import Path
 from typing import Any
 
 from .. import party
 from ..errors import IllegalActionError
+from ..books import Detection, Found, ImportReport, Progress, BookStatus
 from ..registry import CommandContext, Event, Registry
 
-__all__ = ["FakeRuleset"]
+__all__ = ["FAKE_BOOKS", "FakeImporter", "FakeRuleset"]
 
 MEMBER_FIELDS = {
     "name": {"type": "string", "label": "Name", "edit": "free"},
@@ -79,3 +84,61 @@ def push(state: dict[str, Any], command: dict[str, Any], ctx: CommandContext) ->
         "ranges": [dict(r) for r in PUSH_RANGES], "detail": "d6, no modifier",
         "text": f"{member['name']} pushes on: rolled {roll}. {LABELS[outcome]}.",
     }]
+
+
+FAKE_BOOKS = {
+    "fake.md": ("Fake Rules", "# Fake Rules\n\n## Pushing On\n\nWhen a character presses forward, roll a d6.\n"),
+    "fake-extra.md": ("Fake Extras", "# Fake Extras\n\n## Resting\n\nA synthetic section.\n"),
+}
+"""The books of the fake importer by the file each writes: the name and the synthetic text."""
+
+FAKE_MARK = b"%FAKE "
+
+
+class FakeImporter:
+    """Imports "PDFs" that are small files starting `%FAKE <file>`, where `<file>` is a key of `FAKE_BOOKS`.
+
+    A `%FAKE refused` file is refused, and any other file is not recognised.
+    """
+    title = "Fake Rules"
+    hidden = True
+
+    def __init__(self, rules_dir: Path):
+        self.folder = rules_dir / "fake"
+
+    def detect(self, pdfs: Sequence[Path], progress: Progress) -> Detection:
+        found, unrecognised, refused = [], [], []
+        for done, pdf in enumerate(pdfs, 1):
+            mark = _fake_mark(pdf)
+            if mark in FAKE_BOOKS:
+                found.append(Found(FAKE_BOOKS[mark][0], pdf))
+            elif mark == "refused":
+                refused.append(f"{pdf.name}: a fake book that this importer refuses")
+            else:
+                unrecognised.append(pdf)
+            progress(done, len(pdfs))
+        return Detection(tuple(found), tuple(unrecognised), tuple(refused))
+
+    def run(self, found: Sequence[Found], progress: Progress) -> ImportReport:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        lines = []
+        for done, book in enumerate(found, 1):
+            file = _fake_mark(book.pdf)
+            (self.folder / file).write_text(FAKE_BOOKS[file][1], encoding="utf-8")
+            lines.append(f"{FAKE_BOOKS[file][0]}: written to {self.folder / file}")
+            progress(done, len(found))
+        return ImportReport(tuple(lines), True)
+
+    def status(self) -> BookStatus:
+        files = [self.folder / f for f in FAKE_BOOKS if (self.folder / f).is_file()]
+        newest = max((f.stat().st_mtime for f in files), default=None)
+        return BookStatus(len(files), len(FAKE_BOOKS), date.fromtimestamp(newest).isoformat() if newest else None)
+
+
+def _fake_mark(pdf: Path) -> str:
+    try:
+        with pdf.open("rb") as handle:
+            head = handle.readline(80)
+    except OSError:
+        return ""
+    return head[len(FAKE_MARK):].decode("utf-8", "replace").strip() if head.startswith(FAKE_MARK) else ""

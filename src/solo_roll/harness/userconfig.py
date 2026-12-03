@@ -1,6 +1,7 @@
-"""The harness user config: `$XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json`, `{"campaigns": "<folder>"}`.
+"""The harness user config: `$XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json`.
 
-`campaigns` is the folder of campaigns that `solo-harness serve` opens when it is given no folder.
+`campaigns` is the folder of campaigns that `solo-harness serve` opens when it is given no folder. `books`
+holds the pick and the last import report of each importer of the Books screen (`books.BookShelf`).
 """
 import json
 from collections.abc import Mapping
@@ -8,7 +9,7 @@ from pathlib import Path
 
 from .errors import UserConfigError
 
-__all__ = ["config_file", "save_campaigns", "saved_campaigns"]
+__all__ = ["config_file", "save_campaigns", "save_value", "saved_campaigns", "saved_value"]
 
 
 def config_file(env: Mapping[str, str], home: Path) -> Path:
@@ -27,11 +28,24 @@ def saved_campaigns(file: Path) -> Path | None:
 
 def save_campaigns(file: Path, folder: Path) -> None:
     """Save `folder` as the campaigns folder in `file`, and keep the other keys of `file` when it parses."""
+    save_value(file, "campaigns", str(folder))
+
+
+def saved_value(file: Path, key: str) -> object:
+    """The value of `key` in `file`, or None when `file` does not exist, does not parse, or lacks the key."""
+    try:
+        return _read(file).get(key) if file.is_file() else None
+    except UserConfigError:
+        return None
+
+
+def save_value(file: Path, key: str, value: object) -> None:
+    """Save `value` under `key` in `file`, and keep the other keys of `file` when it parses."""
     try:
         config = _read(file) if file.is_file() else {}
     except UserConfigError:
         config = {}
-    config["campaigns"] = str(folder)
+    config[key] = value
     try:
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(json.dumps(config, indent=2) + "\n")
