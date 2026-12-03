@@ -4,6 +4,7 @@
   import { renderMarkdown } from './markdown'
   import type { RulePage } from './protocol'
   import { openRule } from './reader'
+  import { openBooks } from './socket.svelte'
 
   let { page }: { page: RulePage } = $props()
   let pages = $derived(pagesLabel(page.pages))
@@ -19,7 +20,10 @@
   {:else}
     <p class="missing">
       {page.message}
-      {#if page.folder}To read it here, put the book as markdown files in <code>{page.folder}</code>.{/if}
+      {#if page.folder}
+        To read it here, <button class="link" onclick={openBooks}>import your books</button>, or put the book as markdown files in
+        <code>{page.folder}</code>.
+      {/if}
     </p>
   {/if}
   {#if page.uses.length}

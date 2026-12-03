@@ -1,6 +1,7 @@
 <!-- The table: the map fills the screen, a tab dock sits at each side, and the bars float over the map between the docks. -->
 <script lang="ts">
   import { untrack } from 'svelte'
+  import BooksScreen from './lib/BooksScreen.svelte'
   import CampaignScreen from './lib/CampaignScreen.svelte'
   import CharacterCreation from './lib/CharacterCreation.svelte'
   import CharacterSheet from './lib/CharacterSheet.svelte'
@@ -116,6 +117,7 @@
 {:else if !game.library && !game.campaign}
   <p class="waiting dim">Connecting to the harness…</p>
 {/if}
+<BooksScreen />
 
 <style>
   .map { position: fixed; inset: 0; }

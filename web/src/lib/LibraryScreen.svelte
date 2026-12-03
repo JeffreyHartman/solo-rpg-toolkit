@@ -1,7 +1,7 @@
 <!-- The main menu: the saved campaigns to open, and the form that makes a new campaign from chosen plugins. -->
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { game, newCampaign, openCampaign } from './socket.svelte'
+  import { game, newCampaign, openBooks, openCampaign } from './socket.svelte'
 
   let name = $state('')
   let ruleset = $state('')
@@ -48,6 +48,9 @@
       {:else}
         <p class="dim">No saved campaigns.</p>
       {/each}
+      <h2 class="later">Books</h2>
+      <p class="dim hint">Import the rule books you own, so the rules show here in full.</p>
+      <button class="books" onclick={openBooks}>Open Books</button>
     </section>
     <form onsubmit={submit}>
       <h2>New campaign</h2>
@@ -88,4 +91,6 @@
   label.check input { width: auto; margin: 0; }
   .hint { font-size: 0.9em; }
   .err { color: var(--bad); }
+  .later { margin-top: 16px; }
+  .books { align-self: flex-start; }
 </style>

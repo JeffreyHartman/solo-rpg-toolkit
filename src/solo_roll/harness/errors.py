@@ -24,6 +24,7 @@ __all__ = [
     "SessionError",
     "PageNotFoundError",
     "UserConfigError",
+    "BookError",
 ]
 
 
@@ -117,3 +118,7 @@ class PageNotFoundError(HarnessError):
 
 class UserConfigError(HarnessError):
     """The harness user config or the campaigns folder cannot be read or written."""
+
+
+class BookError(HarnessError):
+    """The Books screen cannot do what the browser asked: an unknown importer, a bad path, or a pick that is not there."""

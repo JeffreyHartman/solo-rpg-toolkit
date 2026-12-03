@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { chooseTheme, enterTable, mapOption, sendMessage, test } from './fixtures.ts'
-import { FAKE_RULES } from './harness.ts'
+import { chooseTheme, enterTable, goTo, mapOption, sendMessage, test } from './fixtures.ts'
+import { FAKE_RULES, fakeShelf } from './harness.ts'
 import { twoGroupFight } from './data/fights.ts'
 
 const shots = 'e2e-output/screenshots'
@@ -389,6 +389,28 @@ test('rule panel', async ({ page, launch }) => {
   await page.locator('article.card cite').getByRole('button').click()
   await page.getByRole('article', { name: 'Rule Pushing On' }).waitFor()
   await page.screenshot({ path: `${shots}/rules.png` })
+})
+
+// The test importer reads small fake PDFs; the OSE Classic pick names a drive that is not mounted.
+test('books', async ({ page, launch }) => {
+  const shelf = fakeShelf()
+  const harness = await launch({ testImporters: true })
+  await sendMessage(harness, { type: 'choose_books', importer: 'ose-classic', paths: ['/run/media/player/Drive/RPG/Old-School Essentials'] })
+  await page.goto(harness.url)
+  await page.getByRole('button', { name: 'Main menu' }).click()
+  await page.getByRole('button', { name: 'Open Books' }).click()
+  const row = page.getByRole('article', { name: 'Fake Rules' })
+  await row.getByRole('button', { name: 'Choose…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Choose books for Fake Rules' })
+  await goTo(dialog, shelf)
+  await dialog.getByRole('button', { name: 'Choose this folder' }).click()
+  await row.getByRole('button', { name: 'Import' }).click()
+  await row.getByLabel('Last import of Fake Rules').waitFor()
+  await page.screenshot({ path: `${shots}/books.png`, fullPage: true })
+  await row.getByRole('button', { name: 'Choose…' }).click()
+  await dialog.getByRole('list', { name: `Folder ${shelf}` }).waitFor()
+  await dialog.getByRole('checkbox', { name: 'fake one.pdf' }).check()
+  await page.screenshot({ path: `${shots}/browse.png` })
 })
 
 // Synthetic records; Old Maud's note links a place and a name that no record holds.

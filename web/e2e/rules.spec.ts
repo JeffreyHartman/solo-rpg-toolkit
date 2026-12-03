@@ -1,10 +1,12 @@
-import { FAKE_RULES } from './harness.ts'
-import { enterTable, expect, sendMessage, test } from './fixtures.ts'
+import { FAKE_RULES, fakeShelf } from './harness.ts'
+import { enterTable, expect, goTo, sendMessage, test } from './fixtures.ts'
 
 const WREN = { name: 'Wren', grit: { value: 3, max: 5 } }
 
-async function pushOnce(page: any, launch: any, rules?: string) {
-  const harness = await launch({ ruleset: 'fake', dice: [3], rules, editState: (state: any) => (state.party.members = [WREN]) })
+async function pushOnce(page: any, launch: any, rules?: string, testImporters = false) {
+  const harness = await launch({
+    ruleset: 'fake', dice: [3], rules, testImporters, editState: (state: any) => (state.party.members = [WREN]),
+  })
   let socket: any
   await page.routeWebSocket(/\/ws$/, (ws: any) => {
     socket = ws
@@ -46,7 +48,7 @@ test('with no rules library the panel shows the book, the section and the pages 
 
   const rule = reader(page).getByRole('article', { name: 'Rule Pushing On' })
   await expect(rule).toContainText('Fake Rules, p. 3')
-  await expect(rule).toContainText('No local text. See the book. To read it here, put the book as markdown files in')
+  await expect(rule).toContainText('No local text. See the book. To read it here, import your books, or put the book as markdown files in')
   await expect(rule.locator('code')).toHaveText(/rules\/fake$/)
   await expect(tab(page)).toBeVisible()
 })
@@ -66,4 +68,24 @@ test('a rule link in narration opens the panel, and an unknown key shows as plai
 
   await narration.getByRole('button', { name: 'Pushing On' }).click()
   await expect(reader(page).getByRole('article', { name: 'Rule Pushing On' })).toContainText('When a character presses forward')
+})
+
+test('the No local text message links to the Books screen, and the rule reads after an import', async ({ page, launch }) => {
+  const shelf = fakeShelf()
+  await pushOnce(page, launch, undefined, true)
+  await page.locator('article.card cite').getByRole('button').click()
+  const rule = reader(page).getByRole('article', { name: 'Rule Pushing On' })
+
+  await rule.getByRole('button', { name: 'import your books' }).click()
+  const row = page.getByRole('article', { name: 'Fake Rules' })
+  await row.getByRole('button', { name: 'Choose…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Choose books for Fake Rules' })
+  await goTo(dialog, shelf)
+  await dialog.getByRole('button', { name: 'Choose this folder' }).click()
+  await row.getByRole('button', { name: 'Import' }).click()
+  await expect(row.getByLabel('Last import of Fake Rules')).toBeVisible()
+  await page.getByRole('main', { name: 'Books' }).getByRole('button', { name: 'Back' }).click()
+  await page.locator('article.card cite').getByRole('button').click()
+
+  await expect(rule).toContainText('When a character presses forward')
 })

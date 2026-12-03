@@ -508,6 +508,56 @@ export type ServerMessage =
   | { type: 'session'; session: number; note: string | null; campaign: CampaignScreen; records: string[] }
   // A failed End session write-up offers "Close without write-up"; an opening turn that places no party offers "Try again".
   | { type: 'error'; message: string; offer?: ErrorOffer }
+  | { type: 'books'; importers: BookRow[]; busy: Record<string, BookStep> }
+  | ({ type: 'book_progress' } & BookProgress)
+  // The reply to browse, sent only to the connection that asked: names only, never file content.
+  | ({ type: 'folder' } & FolderListing)
+
+/** What is imported of one importer's books, and the date of the newest import. */
+export interface BookStatus {
+  have: number
+  total: number
+  date: string | null
+}
+
+/** A check of a pick: the books it found, the PDFs that are none of them, and the books the importer refuses. */
+export interface BookCheck {
+  found: { book: string; pdf: string }[]
+  unrecognised: string[]
+  refused: string[]
+}
+
+export interface BookReport {
+  date: string
+  lines: string[]
+  ok: boolean
+}
+
+/** One row of the Books screen (`BookShelf.rows`). `missing` lists the paths of the pick that are not there. */
+export interface BookRow {
+  id: string
+  title: string
+  status: BookStatus
+  pick: string[] | null
+  missing: string[]
+  check: BookCheck | null
+  report: BookReport | null
+  error?: string
+}
+
+export type BookStep = 'check' | 'import'
+
+export interface BookProgress {
+  importer: string
+  step: BookStep
+  done: number
+  total: number
+}
+
+/** One folder of the server's disk for the browse dialog, or the reason it cannot be listed. */
+export type FolderListing =
+  | { path: string; parent: string | null; folders: string[]; pdfs: string[]; truncated: boolean; error?: undefined }
+  | { path: string; error: string }
 
 export interface ErrorOffer {
   label: string
@@ -536,3 +586,8 @@ export type ClientMessage =
   | { type: 'new_campaign'; name: string; ruleset: string; generators: string[]; module?: string; premise?: string }
   | { type: 'open_campaign'; id: string }
   | ({ type: 'open_page' } & PageRequest)
+  | { type: 'books' }
+  | { type: 'browse'; path?: string }
+  | { type: 'choose_books'; importer: string; paths: string[] }
+  | { type: 'check_books'; importer: string }
+  | { type: 'import_books'; importer: string }

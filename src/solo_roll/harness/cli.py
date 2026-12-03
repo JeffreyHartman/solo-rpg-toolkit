@@ -19,7 +19,8 @@ from .errors import HarnessError, UserConfigError
 from .library import Library
 from .. import OSE_DATA_DIR
 from ..flextale_import import default_output_dir
-from .plugins import builtin_plugins
+from .books import BookShelf
+from .plugins import builtin_importers, builtin_plugins
 from .plugins.ose import OsePlugin
 from .registry import PluginFactory
 from .rulebook import default_rules_dir
@@ -105,7 +106,7 @@ def _user_path(text: str, home: Path) -> Path:
 
 def _serve(
     args, run: Callable, find_ip: Callable[[], str], plugins: Mapping[str, PluginFactory], web_dist: Path,
-    rules_dir: Path, save_to: Path | None = None,
+    rules_dir: Path, books: BookShelf, home: Path, save_to: Path | None = None,
 ) -> int:
     """Serve the campaign and the campaigns folder of `args`, and save the folder to `save_to` once all checks pass."""
     from .server import create_app
@@ -148,7 +149,8 @@ def _serve(
         if save_to is not None:
             save_campaigns(save_to, campaigns)
     print(f"Harness for {args.campaign or args.campaigns}: http://{find_ip()}:{args.port}/", flush=True)
-    run(create_app(engine, web_dist=web_dist, referee=referee, library=library), host=BIND_HOST, port=args.port)
+    app = create_app(engine, web_dist=web_dist, referee=referee, library=library, books=books, home=home)
+    run(app, host=BIND_HOST, port=args.port)
     return 0
 
 
@@ -214,6 +216,7 @@ def main(
     serve.add_argument("--rules", default=None,
                        help="the rules library: one folder of markdown for each plugin "
                             "(default: $XDG_DATA_HOME/solo-rpg-toolkit/rules, or ~/.local/share/solo-rpg-toolkit/rules)")
+    serve.add_argument("--test-importers", action="store_true", help=argparse.SUPPRESS)
     serve.add_argument("--model", default=None, help="set the campaign's Referee model (default: keep it)")
     serve.add_argument("--effort", default=None, help="set the campaign's Referee effort (default: keep it)")
     demo = sub.add_parser("demo", help="create a campaign with a small hand-made map")
@@ -233,7 +236,8 @@ def main(
                 args.campaigns = str(_campaigns_folder(config, prompt, home))
             web_dist = Path(args.web_dist) if args.web_dist else Path(__file__).resolve().parents[3] / "web" / "dist"
             rules_dir = Path(args.rules) if args.rules else default_rules_dir(env, home)
-            return _serve(args, run or _uvicorn_run, lan_ip, plugins, web_dist, rules_dir, save_to)
+            books = BookShelf(builtin_importers(rules_dir, flextale_data), config, show_hidden=args.test_importers)
+            return _serve(args, run or _uvicorn_run, lan_ip, plugins, web_dist, rules_dir, books, home, save_to)
         return _demo(args, plugins)
     except ImportError as exc:
         print(f"solo-harness needs the harness extra ({exc.name} is missing): "
