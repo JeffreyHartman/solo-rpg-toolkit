@@ -6,7 +6,7 @@ to that folder. A rule page never reads a file outside it.
 import re
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from .errors import PageNotFoundError
 from .rules import Rule
@@ -38,6 +38,13 @@ def inside(base: Path, relative: str) -> Path | None:
     return target
 
 
+class _Heading(NamedTuple):
+    line: int
+    depth: int
+    wanted: bool
+    page: int | None
+
+
 def section(text: str, heading: str, pages: str | None = None) -> str | None:
     """The markdown section under an ATX heading whose text is `heading`, up to the next heading of the
     same or a higher level, or None. Headings inside code fences do not count.
@@ -48,7 +55,7 @@ def section(text: str, heading: str, pages: str | None = None) -> str | None:
     """
     wanted = _normal(heading)
     lines = text.splitlines()
-    headings: list[tuple[int, int, bool, int | None]] = []
+    headings: list[_Heading] = []
     page = None
     fenced = False
     for i, line in enumerate(lines):
@@ -63,14 +70,14 @@ def section(text: str, heading: str, pages: str | None = None) -> str | None:
             continue
         found = _HEADING.match(line)
         if found:
-            headings.append((i, len(found.group(1)), _normal(found.group(2)) == wanted, page))
-    matches = [h for h in headings if h[2]]
+            headings.append(_Heading(i, len(found.group(1)), _normal(found.group(2)) == wanted, page))
+    matches = [h for h in headings if h.wanted]
     if not matches:
         return None
     cited = _page_range(pages)
-    start, level, _, _ = next((h for h in matches if h[3] in cited), matches[0])
-    end = next((i for i, depth, _, _ in headings if i > start and depth <= level), len(lines))
-    body = (line for line in lines[start:end] if not _PAGE_MARKER.match(line))
+    start = next((h for h in matches if h.page in cited), matches[0])
+    end = next((h.line for h in headings if h.line > start.line and h.depth <= start.depth), len(lines))
+    body = (line for line in lines[start.line:end] if not _PAGE_MARKER.match(line))
     return re.sub(r"\n{3,}", "\n\n", "\n".join(body)).strip()
 
 
