@@ -21,6 +21,7 @@ __all__ = ["Line", "convert", "page_lines", "render"]
 
 LINE_TOLERANCE = 4
 BULLET = "▶"
+_BROKEN = re.compile(r"(?<!-)-(\*{0,3})$")
 WIDE_TABLE = 0.6
 
 
@@ -166,7 +167,7 @@ def _body(blocks: list[tuple[str, str]], previous: Line | None, line: Line) -> N
         not in_paragraph
         or line.opens_with_label
         or (same_column and gap > line.height)
-        or (not same_column and not blocks[-1][1].endswith("-"))
+        or (not same_column and not _BROKEN.search(blocks[-1][1]))
     )
     if new:
         blocks.append(("p", text))
@@ -175,12 +176,16 @@ def _body(blocks: list[tuple[str, str]], previous: Line | None, line: Line) -> N
 
 
 def _glue(head: str, tail: str) -> str:
-    if not head.endswith("-") or head.endswith("--"):
+    """Joins a paragraph line to the next. A word split at a line end joins with no space, inside one style too."""
+    broken = _BROKEN.search(head)
+    marker = broken.group(1) if broken else ""
+    if broken is None or re.match(r"\**", tail).group(0) != marker:
         return f"{head} {tail}"
-    first = tail.split(" ", 1)[0]
+    word = tail[len(marker):]
+    first = word.split(" ", 1)[0]
     if first[:1].islower() and "-" not in first:
-        return head[:-1] + tail
-    return head + tail
+        return head[:broken.start()] + word
+    return head[:broken.start() + 1] + word
 
 
 def _continues(previous: Line | None, line: Line) -> bool:

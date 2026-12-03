@@ -611,6 +611,11 @@ def test_the_report_names_a_section_that_is_missing_or_whose_file_was_not_writte
     assert "Found 1 of 3 rule index sections in 2 files; missing: ose.b, ose.c" in capsys.readouterr().out
 
 
+def test_a_word_split_inside_bold_or_italic_text_is_joined():
+    out = md(text(100, 36, "see <i><b>eva-</b></i>"), text(117, 36, "<i><b>sion</b></i> now"))
+    assert out == "see ***evasion*** now\n"
+
+
 @pytest.mark.parametrize(("file", "last_intro_page"), [("characters.md", 9), ("advanced-characters.md", 7)])
 def test_a_long_introduction_is_skipped(file, last_intro_page):
     spec = next(s for s in SPECS if s.file == file)
