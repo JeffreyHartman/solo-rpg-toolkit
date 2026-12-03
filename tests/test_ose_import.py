@@ -611,6 +611,13 @@ def test_the_report_names_a_section_that_is_missing_or_whose_file_was_not_writte
     assert "Found 1 of 3 rule index sections in 2 files; missing: ose.b, ose.c" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(("file", "last_intro_page"), [("characters.md", 9), ("advanced-characters.md", 7)])
+def test_a_long_introduction_is_skipped(file, last_intro_page):
+    spec = next(s for s in SPECS if s.file == file)
+    assert set(range(1, last_intro_page + 1)) <= spec.skip_pages
+    assert last_intro_page + 1 not in spec.skip_pages
+
+
 @pytest.mark.parametrize("xml", [
     '<pdf2xml><page number="x" width="1" height="1"></page></pdf2xml>',
     '<pdf2xml><fontspec id="0" size="big" family="F"/></pdf2xml>',

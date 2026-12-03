@@ -47,28 +47,33 @@ _BANNER = frozenset({("CouncilOT", 90)})
 _CLASSIC = "classic game set"
 _ADVANCED = "advanced expansion set"
 _FRONT_MATTER = frozenset(range(1, 6))
+"""The cover, a blank page, the credits, the contents and a one-page Introduction. The Introduction is Product Identity."""
 
 
-def _booklet(set_name: str, title: str, file: str, page_count: int, marker: str, back_matter: range) -> BookSpec:
+def _booklet(
+    set_name: str, title: str, file: str, page_count: int, marker: str, back_matter: range,
+    front_matter: frozenset[int] = _FRONT_MATTER,
+) -> BookSpec:
     return BookSpec(
         name=f"Old-School Essentials {set_name}: {title}",
         file=file,
         page_count=page_count,
         title=title.casefold(),
         markers=("table of contents", marker),
-        skip_pages=_FRONT_MATTER | frozenset(back_matter),
+        skip_pages=front_matter | frozenset(back_matter),
         heading_fonts=_HEADINGS,
         ignore_fonts=_BANNER,
     )
 
 
 ADVENTURES = _booklet("Classic Fantasy", "Adventures", "adventures.md", 57, _CLASSIC, range(48, 54))
-CLASSIC_CHARACTERS = _booklet("Classic Fantasy", "Characters", "characters.md", 73, _CLASSIC, range(64, 70))
+CLASSIC_CHARACTERS = _booklet(
+    "Classic Fantasy", "Characters", "characters.md", 73, _CLASSIC, range(64, 70), frozenset(range(1, 10)))
 CLASSIC_MAGIC = _booklet("Classic Fantasy", "Magic", "magic.md", 57, _CLASSIC, range(48, 54))
 CLASSIC_MONSTERS = _booklet("Classic Fantasy", "Monsters", "monsters.md", 97, _CLASSIC, range(88, 94))
 CLASSIC_TREASURES = _booklet("Classic Fantasy", "Treasures", "treasures.md", 65, _CLASSIC, range(56, 62))
 ADVANCED_CHARACTERS = _booklet(
-    "Advanced Fantasy", "Characters", "advanced-characters.md", 65, _ADVANCED, range(56, 62))
+    "Advanced Fantasy", "Characters", "advanced-characters.md", 65, _ADVANCED, range(56, 62), frozenset(range(1, 8)))
 ADVANCED_MAGIC = _booklet("Advanced Fantasy", "Magic", "advanced-magic.md", 57, _ADVANCED, range(48, 54))
 ADVANCED_MONSTERS = _booklet(
     "Advanced Fantasy", "Monsters", "advanced-monsters.md", 65, _ADVANCED, range(56, 62))
