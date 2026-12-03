@@ -42,7 +42,8 @@ def test_the_root_folder_has_no_parent(tmp_path):
 
 @pytest.mark.parametrize("make, path, message", [
     (lambda tmp: None, "missing", "No folder at"),
-    (lambda tmp: (tmp / "a.pdf").write_text("x"), "a.pdf", "is a file"),
+    (lambda tmp: (tmp / "a.pdf").write_text("x"), "a.pdf", "No folder at"),
+    (lambda tmp: (tmp / "notes.txt").write_text("x"), "notes.txt", "No folder at"),
 ])
 def test_a_path_that_is_no_folder_is_refused(tmp_path, make, path, message):
     make(tmp_path)

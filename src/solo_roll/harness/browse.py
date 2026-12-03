@@ -19,13 +19,12 @@ def list_folder(path: str, home: Path, limit: int = LIST_LIMIT) -> dict[str, Any
     """`{path, parent, folders, pdfs, truncated}` for the folder `path`: an absolute path, `~/...`, or empty for `home`.
 
     Hidden names and broken symlinks are left out, and a symlink to a folder lists as a folder. Raises
-    `BookError` for a relative path, a missing path, a file, or a folder the server cannot read.
+    `BookError` for a relative path, a path that is no folder, or a folder the server cannot read. A file and
+    a missing path get the same answer, so the dialog never tells whether a file that is no PDF exists.
     """
     folder = _absolute(path.strip(), home)
-    if not folder.exists():
-        raise BookError(f"No folder at {folder}.")
     if not folder.is_dir():
-        raise BookError(f"{folder} is a file, not a folder.")
+        raise BookError(f"No folder at {folder}.")
     folders: list[str] = []
     pdfs: list[str] = []
     truncated = False
