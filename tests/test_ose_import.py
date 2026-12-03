@@ -447,3 +447,15 @@ def test_a_bad_overrides_file_is_an_import_error(tmp_path):
     write_overrides(tmp_path, {"fake.md": [{"heading": "Alpha", "ops": [{"op": "cell", "row": 9, "column": 1, "text": "x"}]}]})
     with pytest.raises(OseImportError, match="Alpha: no row 9"):
         import_book(PDF, tmp_path, lambda pdf: TABLE_XML, (SPEC,))
+
+
+def test_the_title_row_not_an_upper_header_row_splits_side_by_side_tables():
+    out = md(
+        text(638, 68, "<b>First</b>", H3, width=112), text(638, 390, "<b>Second</b>", H3, width=149),
+        text(661, 257, "<b>Retainers</b>", H3, width=55), text(661, 406, "<b>Prime </b>", H3, width=37),
+        text(678, 83, "<b>A</b>", H3, width=25), text(678, 135, "<b>Bee</b>", H3, width=197),
+        text(678, 396, "<b>Requisite</b>", H3, width=53), text(678, 492, "<b>D</b>", H3, width=68),
+        text(701, 92, "1", width=7), text(701, 169, "2", width=15),
+        text(701, 412, "3", width=22), text(701, 510, "4", width=34),
+    )
+    assert "### Second\n\n| Prime Requisite | D |\n| --- | --- |\n| 3 | 4 |\n" in out

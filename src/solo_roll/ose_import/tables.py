@@ -90,7 +90,7 @@ def _by_top(frags: Iterable[Frag]) -> list[list[Frag]]:
 
 
 def _title_split(titles: list[list[Frag]], middle: float) -> float | None:
-    for row in reversed(titles):
+    for row in titles:
         if any(f.right <= middle for f in row) and any(f.left >= middle for f in row):
             return min(f.left for f in row if f.left >= middle)
     return None
