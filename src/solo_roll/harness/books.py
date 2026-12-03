@@ -99,6 +99,10 @@ class BookShelf:
         self._show_hidden = show_hidden
         self._checks: dict[str, Detection] = {}
 
+    def ids(self) -> list[str]:
+        """The ids of the shown importers."""
+        return [i for i, importer in self._importers.items() if self._show_hidden or not importer.hidden]
+
     def rows(self) -> list[dict[str, Any]]:
         """One row for each shown importer: `{id, title, status, pick, missing, check, report}`.
 
@@ -106,9 +110,8 @@ class BookShelf:
         `check` is the latest check of this server, or None; `report` is the saved report of the last import.
         """
         rows = []
-        for importer_id, importer in self._importers.items():
-            if importer.hidden and not self._show_hidden:
-                continue
+        for importer_id in self.ids():
+            importer = self._importers[importer_id]
             saved = self._saved(importer_id)
             pick = saved.get("pick")
             check = self._checks.get(importer_id)
@@ -165,10 +168,9 @@ class BookShelf:
         return last if isinstance(last, str) and last else str(home)
 
     def _importer(self, importer_id: str) -> BookImporter:
-        importer = self._importers.get(importer_id)
-        if importer is None or (importer.hidden and not self._show_hidden):
+        if importer_id not in self.ids():
             raise BookError(f"no importer {importer_id!r}")
-        return importer
+        return self._importers[importer_id]
 
     def _saved(self, importer_id: str) -> dict[str, Any]:
         books = saved_value(self._config, BOOKS_KEY)

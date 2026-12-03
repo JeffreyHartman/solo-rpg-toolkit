@@ -53,6 +53,17 @@ Messages from the server, each a JSON object with a `type`:
                                       markdown panel shows, for example `Engine.rule_page`;
                                       a rule page with no local text has `folder`, where the
                                       plugin's rule text goes in the rules library
+  books     {importers, busy}         the Books screen (`BookShelf.rows`): sent in reply to books, and to every
+                                      connection when a check or an import starts or ends; `busy`
+                                      maps an importer id to the step that runs, "check" or "import";
+                                      a row of a check or import that failed has `error`
+  book_progress {importer, step, done, total}
+                                      sent to every connection while a check or an import runs,
+                                      at most every quarter second, plus its first and last count
+  folder    {path, parent, folders, pdfs, truncated} | {path, error}
+                                      sent only to the connection that sent browse: the names of
+                                      the folders and PDFs in one folder of the server's disk
+                                      (`browse.list_folder`), never file content
   error     {message, offer?}         sent only to the connection that caused it; an error of
                                       the End session flow that the Referee's end_session
                                       tool started goes to every connection; a failed write-up
@@ -108,6 +119,14 @@ Messages from the browser:
   new_campaign {name, ruleset, generators, module?, premise?}
                                       create a campaign and open it; `premise` goes into its campaign note
   open_campaign {id}                  open a saved campaign
+  books {}                            ask for the Books screen; the reply is `books`
+  browse {path?}                      list one folder for the browse dialog; with no path, the folder
+                                      of the last pick, else the home folder; the reply is `folder`
+  choose_books {importer, paths}      save the pick of an importer (absolute paths of folders or
+                                      PDFs) in the user config, then check it in the background;
+                                      a check never imports
+  check_books {importer}              check the saved pick again
+  import_books {importer}             import the books that the latest check found, in the background
 
 The server runs every browser command with the actor `player`; no message can
 change it. Referee turns run one at a time in the background. A `say` or `ask`
@@ -121,6 +140,7 @@ ends without an error moves the cursor past the digest and the events of its
 own tool calls; after an error the cursor stays, so the next turn gets the digest again.
 """
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -130,10 +150,12 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from .books import BookShelf
+from .browse import list_folder
 from .digest import Digest
 from .engine import Engine
 from .history import player_history
-from .errors import HarnessError, PageNotFoundError
+from .errors import BookError, HarnessError, PageNotFoundError
 from .preferences import TablePreferences
 from .library import Library
 from .mapstate import has_map, maps
@@ -167,6 +189,11 @@ TOOL_FAILED = "The call failed."
 CLOSE_OFFER = {"label": "Close without write-up", "message": CLOSE_WITHOUT_WRITEUP}
 TRY_AGAIN_OFFER = {"label": "Try again", "message": OPENING_TURN}
 
+BOOK_MESSAGES = ("books", "browse", "choose_books", "check_books", "import_books")
+BROWSE_TIMEOUT = 10.0
+"""Seconds that a folder listing may take, for example on a drive that stopped answering."""
+PROGRESS_INTERVAL = 0.25
+
 NO_BUILD_PAGE = """<!doctype html><meta charset="utf-8"><title>Harness</title>
 <p>The web app is not built. Run <code>npm install && npm run build</code> in
 <code>web/</code>, or run <code>npm run dev</code> there and open the Vite URL.</p>"""
@@ -183,10 +210,18 @@ A `record` key is a wiki link target, `Folder/Name` or a bare name, and `records
 
 
 class _Hub:
-    def __init__(self, engine: Engine | None, referee: Referee | None, library: Library | None = None):
+    def __init__(
+        self, engine: Engine | None, referee: Referee | None, library: Library | None = None,
+        books: BookShelf | None = None, home: Path | None = None,
+    ):
         self.engine = engine
         self.referee = referee
         self.library = library
+        self.books = books
+        self.home = home or Path("/")
+        self._book_steps: dict[str, str] = {}
+        """The step that runs for each busy importer: "check" or "import"."""
+        self._book_errors: dict[str, str] = {}
         self.sockets: set[WebSocket] = set()
         self._turn_lock = asyncio.Lock()
         self._turns: set[asyncio.Task] = set()
@@ -265,6 +300,8 @@ class _Hub:
             await self._switch(ws, message, None)
         elif kind == "open_campaign":
             await self._switch(ws, None, message.get("id"))
+        elif kind in BOOK_MESSAGES:
+            await self._books(ws, kind, message)
         elif self.engine is None and kind in (
             "act", "say", "ask", "answer", "answer_judgment", "set_setting", "set_preferences", "compact",
             "new_session", "end_session", CLOSE_WITHOUT_WRITEUP, RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP,
@@ -311,6 +348,89 @@ class _Hub:
             self._start(control[kind](ws))
         else:
             await ws.send_json({"type": "error", "message": f"unknown message type {kind!r}"})
+
+    async def _books(self, ws: WebSocket, kind: str, message: dict[str, Any]) -> None:
+        """Answer a message of the Books screen. Disk work runs in a thread, so a slow drive never blocks a turn."""
+        if self.books is None:
+            await ws.send_json({"type": "error", "message": "This server has no Books screen."})
+            return
+        importer = str(message.get("importer") or "")
+        try:
+            if kind == "books":
+                await ws.send_json(await self._books_message())
+            elif kind == "browse":
+                await ws.send_json(await self._folder(str(message.get("path") or "")))
+            elif kind == "choose_books":
+                self._refuse_busy(importer)
+                paths = message.get("paths")
+                await asyncio.to_thread(self.books.choose, importer, paths if isinstance(paths, list) else [])
+                await self._start_book_step(importer, "check")
+            elif kind == "check_books":
+                self._refuse_busy(importer)
+                await self._start_book_step(importer, "check")
+            else:
+                self._refuse_busy(importer)
+                await self._start_book_step(importer, "import")
+        except BookError as exc:
+            await ws.send_json({"type": "error", "message": str(exc)})
+
+    def _refuse_busy(self, importer: str) -> None:
+        if importer in self._book_steps:
+            raise BookError(f"The {self._book_steps[importer]} of {importer} is busy. Wait for it to end.")
+
+    async def _books_message(self) -> dict[str, Any]:
+        assert self.books is not None
+        rows = await asyncio.to_thread(self.books.rows)
+        for row in rows:
+            if row["id"] in self._book_errors:
+                row["error"] = self._book_errors[row["id"]]
+        return {"type": "books", "importers": rows, "busy": dict(self._book_steps)}
+
+    async def _folder(self, path: str) -> dict[str, Any]:
+        assert self.books is not None
+        start = path or self.books.browse_start(self.home)
+        try:
+            listing = await asyncio.wait_for(asyncio.to_thread(list_folder, start, self.home), BROWSE_TIMEOUT)
+        except BookError as exc:
+            return {"type": "folder", "path": start, "error": str(exc)}
+        except TimeoutError:
+            return {"type": "folder", "path": start, "error": f"{start} took too long to read."}
+        return {"type": "folder", **listing}
+
+    async def _start_book_step(self, importer: str, step: str) -> None:
+        """Mark `importer` busy, tell every connection, and run its check or import in the background."""
+        assert self.books is not None
+        if importer not in self.books.ids():
+            raise BookError(f"no importer {importer!r}")
+        self._book_steps[importer] = step
+        self._book_errors.pop(importer, None)
+        await self._broadcast(await self._books_message())
+        self._start(self._book_step(importer, step))
+
+    async def _book_step(self, importer: str, step: str) -> None:
+        assert self.books is not None
+        loop = asyncio.get_running_loop()
+        last = 0.0
+
+        def progress(done: int, total: int) -> None:
+            nonlocal last
+            now = time.monotonic()
+            if 0 < done < total and now - last < PROGRESS_INTERVAL:
+                return
+            last = now
+            payload = {"type": "book_progress", "importer": importer, "step": step, "done": done, "total": total}
+            asyncio.run_coroutine_threadsafe(self._broadcast(payload), loop)
+
+        work = self.books.check if step == "check" else self.books.run_import
+        try:
+            await asyncio.to_thread(work, importer, progress)
+        except HarnessError as exc:
+            self._book_errors[importer] = str(exc)
+        except Exception as exc:  # noqa: BLE001 - an importer bug must not leave the row busy
+            self._book_errors[importer] = f"{type(exc).__name__}: {exc}"
+        finally:
+            self._book_steps.pop(importer, None)
+        await self._broadcast(await self._books_message())
 
     async def _open_table(self, ws: WebSocket, resume: bool, recap: bool = False) -> None:
         """Answer a campaign screen button with the chat history, if the button fits the current session.
@@ -706,9 +826,14 @@ def create_app(
     web_dist: Path | None = None,
     referee: Referee | None = None,
     library: Library | None = None,
+    books: BookShelf | None = None,
+    home: Path | None = None,
 ) -> FastAPI:
-    """Serve `engine`, or no campaign yet when it is None. `library` lets the browser create and open campaigns."""
-    hub = _Hub(engine, referee, library)
+    """Serve `engine`, or no campaign yet when it is None. `library` lets the browser create and open campaigns.
+
+    `books` is the Books screen, and `home` the folder its browse dialog opens when no pick names one.
+    """
+    hub = _Hub(engine, referee, library, books, home)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
