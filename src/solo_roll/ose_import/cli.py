@@ -17,7 +17,8 @@ from .markdown import convert
 from .spec import SPECS, BookSpec, RefusedBookError, UnrecognisedBookError, recognise
 
 __all__ = [
-    "OseImportError", "RefusedPdfError", "Report", "UnrecognisedPdfError", "import_book", "main", "pdftohtml_extract",
+    "OseImportError", "RefusedPdfError", "Report", "UnrecognisedPdfError", "check_outside_git", "import_book", "main",
+    "pdftohtml_extract",
 ]
 
 PLUGIN = "ose"
@@ -80,7 +81,8 @@ def import_book(pdf: Path, library: Path, extract: Extractor, specs: tuple[BookS
     return report
 
 
-def _check_outside_git(folder: Path) -> None:
+def check_outside_git(folder: Path) -> None:
+    """Raise `OseImportError` when `folder` is inside a git work tree, so book text never lands in a repository."""
     resolved = folder.resolve()
     for parent in (resolved, *resolved.parents):
         if (parent / ".git").exists():
@@ -127,7 +129,7 @@ def main(
     home = Path.home() if home is None else home
     library = args.out or default_rules_dir(env, home)
     try:
-        _check_outside_git(library)
+        check_outside_git(library)
     except OseImportError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

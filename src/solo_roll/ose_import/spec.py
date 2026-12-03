@@ -6,12 +6,15 @@ and the text of the first pages, never the file name.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from .layout import Page
 
-__all__ = ["ADVENTURES", "BookSpec", "RefusedBookError", "SPECS", "UnrecognisedBookError", "recognise"]
+__all__ = [
+    "ADVENTURES", "BookSpec", "FRONT_PAGES", "RefusedBookError", "SPECS", "UnrecognisedBookError", "recognise",
+    "recognise_front",
+]
 
 FRONT_PAGES = 4
 
@@ -85,13 +88,20 @@ REFUSED_COVERS: Mapping[str, str] = {
 
 
 def recognise(pages: Sequence[Page], specs: Sequence[BookSpec] = SPECS) -> BookSpec:
-    cover = " ".join(pages[0].text.split()).casefold() if pages else ""
+    return recognise_front(pages[:FRONT_PAGES], lambda: len(pages), specs)
+
+
+def recognise_front(
+    front_pages: Sequence[Page], page_count: Callable[[], int], specs: Sequence[BookSpec] = SPECS,
+) -> BookSpec:
+    """`recognise` from the first `FRONT_PAGES` pages alone. `page_count` is called only for a cover that matches."""
+    cover = " ".join(front_pages[0].text.split()).casefold() if front_pages else ""
     for marker, name in REFUSED_COVERS.items():
         if cover.startswith(marker):
             raise RefusedBookError(
-                f"{name}, {len(pages)} pages: its page numbers differ from the booklets that the rule index cites"
+                f"{name}, {page_count()} pages: its page numbers differ from the booklets that the rule index cites"
             )
-    front = " ".join(page.text for page in pages[:FRONT_PAGES]).casefold()
+    front = " ".join(page.text for page in front_pages[:FRONT_PAGES]).casefold()
     reasons = []
     for spec in specs:
         if not cover.startswith(spec.title):
@@ -99,8 +109,8 @@ def recognise(pages: Sequence[Page], specs: Sequence[BookSpec] = SPECS) -> BookS
         missing = [m for m in spec.markers if m not in front]
         if missing:
             reasons.append(f"{spec.name}: the first pages lack {', '.join(repr(m) for m in missing)}")
-        elif len(pages) != spec.page_count:
-            raise RefusedBookError(f"{spec.name}: {len(pages)} pages, expected {spec.page_count}: another printing?")
+        elif (count := page_count()) != spec.page_count:
+            raise RefusedBookError(f"{spec.name}: {count} pages, expected {spec.page_count}: another printing?")
         else:
             return spec
     raise UnrecognisedBookError("not a supported OSE booklet" + (f" ({'; '.join(reasons)})" if reasons else ""))
