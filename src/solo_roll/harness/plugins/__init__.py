@@ -22,15 +22,19 @@ def builtin_plugins(flextale_data: Path, ose_data: Path) -> dict[str, PluginFact
     }
 
 
-def builtin_importers(rules_dir: Path) -> dict[str, BookImporter]:
-    """The book importers of the Books screen, by id, in row order. They write to the rules library at `rules_dir`.
+def builtin_importers(rules_dir: Path, flextale_data: Path) -> dict[str, BookImporter]:
+    """The book importers of the Books screen, by id, in row order.
+
+    The OSE ones write to the rules library at `rules_dir`, and the FlexTale one to the data folder `flextale_data`.
 
     The hidden `fake` importer has a row only when `solo-harness serve --test-importers` asks for it.
     """
+    from ...flextale_books import FlextaleImporter
     from ...ose_import.importer import ADVANCED, CLASSIC, OseImporter
 
     return {
         "ose-classic": OseImporter("OSE Classic Fantasy", CLASSIC, rules_dir),
         "ose-advanced": OseImporter("OSE Advanced Fantasy", ADVANCED, rules_dir),
+        "flextale": FlextaleImporter(flextale_data),
         "fake": FakeImporter(rules_dir),
     }

@@ -236,7 +236,7 @@ def main(
                 args.campaigns = str(_campaigns_folder(config, prompt, home))
             web_dist = Path(args.web_dist) if args.web_dist else Path(__file__).resolve().parents[3] / "web" / "dist"
             rules_dir = Path(args.rules) if args.rules else default_rules_dir(env, home)
-            books = BookShelf(builtin_importers(rules_dir), config, show_hidden=args.test_importers)
+            books = BookShelf(builtin_importers(rules_dir, flextale_data), config, show_hidden=args.test_importers)
             return _serve(args, run or _uvicorn_run, lan_ip, plugins, web_dist, rules_dir, books, home, save_to)
         return _demo(args, plugins)
     except ImportError as exc:

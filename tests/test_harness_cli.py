@@ -417,9 +417,10 @@ def _book_rows(app) -> list[str]:
 
 
 @pytest.mark.parametrize("flags, rows", [
-    ([], [("ose-classic", "OSE Classic Fantasy"), ("ose-advanced", "OSE Advanced Fantasy")]),
+    ([], [("ose-classic", "OSE Classic Fantasy"), ("ose-advanced", "OSE Advanced Fantasy"),
+          ("flextale", "FlexTale QuickStart")]),
     (["--test-importers"], [("ose-classic", "OSE Classic Fantasy"), ("ose-advanced", "OSE Advanced Fantasy"),
-                            ("fake", "Fake Rules")]),
+                            ("flextale", "FlexTale QuickStart"), ("fake", "Fake Rules")]),
 ])
 def test_serve_gives_the_books_screen_the_ose_rows_and_the_test_row_only_on_request(tmp_path, flags, rows):
     apps = []
