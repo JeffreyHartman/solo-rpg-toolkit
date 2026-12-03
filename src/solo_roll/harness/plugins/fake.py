@@ -4,7 +4,6 @@ It is left out of the plugin lists of the Main menu, and a campaign uses it by i
 book importer for the Books screen, shown only when `solo-harness serve --test-importers` asks for hidden importers.
 """
 from collections.abc import Sequence
-from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -130,9 +129,7 @@ class FakeImporter:
         return ImportReport(tuple(lines), True)
 
     def status(self) -> BookStatus:
-        files = [self.folder / f for f in FAKE_BOOKS if (self.folder / f).is_file()]
-        newest = max((f.stat().st_mtime for f in files), default=None)
-        return BookStatus(len(files), len(FAKE_BOOKS), date.fromtimestamp(newest).isoformat() if newest else None)
+        return BookStatus.of_files([self.folder / f for f in FAKE_BOOKS if (self.folder / f).is_file()], len(FAKE_BOOKS))
 
 
 def _fake_mark(pdf: Path) -> str:

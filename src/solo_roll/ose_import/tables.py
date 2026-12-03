@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 
 from .layout import Frag, Segment
 
-__all__ = ["Table", "find_tables"]
+__all__ = ["LINE_TOLERANCE", "Table", "find_tables", "squash"]
 
 LINE_TOLERANCE = 4
 FIRST_ROW_GAP = 30
@@ -147,9 +147,8 @@ def _build(
         if f.font in header_fonts and id(f) not in used and 0 < top - f.top <= UPPER_GAP
         and f.left > left + LINE_TOLERANCE and f.right > left and f.left < right
     ]
-    for frag in (*header, *upper, *(f for row in rows for f in row)):
-        used.add(id(frag))
-    every = (*header, *upper, *(f for row in rows for f in row))
+    members = (*header, *upper, *(f for row in rows for f in row))
+    used.update(id(frag) for frag in members)
     rows = [_chunks(row) for row in rows]
     columns = _refine(columns, header, rows)
     caption = _join_upper(upper, columns)
@@ -162,7 +161,7 @@ def _build(
         else:
             body.append(cells)
     return Table(
-        min(f.top for f in (*header, *upper)), min(f.left for f in every), max(f.right for f in every),
+        min(f.top for f in (*header, *upper)), min(f.left for f in members), max(f.right for f in members),
         [c.label for c in columns], body, caption,
     )
 
@@ -184,7 +183,7 @@ def _chunks(line: list[Frag]) -> list[Frag]:
 
 
 def _header_columns(frag: Frag) -> list[_Column]:
-    text = _squash(frag.text)
+    text = squash(frag.text)
     tokens = text.split(" ")
     if len(tokens) > 1 and all(_CODE.match(t) for t in tokens):
         return [_Column(t, a, b, True) for t, (a, b) in zip(tokens, _even_spans(frag, tokens))]
@@ -206,7 +205,7 @@ def _refine(columns: list[_Column], header: list[Frag], rows: list[list[Frag]]) 
             refined.append(column)
             continue
         source = next(f for f in header if f.left <= column.center <= f.right)
-        tokens = _squash(source.text).split(" ")
+        tokens = squash(source.text).split(" ")
         parts = [_Column("", f.left, f.right) for f in under]
         for part, label in zip(parts, _groups(source, tokens, parts)):
             part.label = label
@@ -224,7 +223,7 @@ def _join_upper(upper: list[Frag], columns: list[_Column]) -> list[str]:
     caption = []
     for frag in sorted(upper, key=lambda f: f.left):
         inside = [c for i, c in enumerate(columns) if frag.left < edges[i + 1] and frag.right > edges[i]]
-        text = _squash(frag.text)
+        text = squash(frag.text)
         if len(inside) == 1:
             inside[0].label = f"{text} {inside[0].label}"
         else:
@@ -252,7 +251,7 @@ def _cells(line: list[Frag], columns: list[_Column]) -> list[str]:
         return cells
     for frag, tokens, count in zip(line, pieces, counts):
         if count == 1:
-            targets = [(_squash(frag.text), (frag.left + frag.right) / 2)]
+            targets = [(squash(frag.text), (frag.left + frag.right) / 2)]
         else:
             targets = [(t, (a + b) / 2) for t, (a, b) in zip(tokens, _token_spans(frag, tokens))]
         for text, center in targets:
@@ -263,7 +262,7 @@ def _cells(line: list[Frag], columns: list[_Column]) -> list[str]:
 
 def _tokens(frag: Frag) -> list[str]:
     tokens: list[str] = []
-    for word in _squash(frag.text).split(" "):
+    for word in squash(frag.text).split(" "):
         if tokens and word.startswith("["):
             tokens[-1] = f"{tokens[-1]} {word}"
         else:
@@ -308,5 +307,5 @@ def _token_spans(frag: Frag, tokens: list[str]) -> list[tuple[float, float]]:
     return spans
 
 
-def _squash(text: str) -> str:
+def squash(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()

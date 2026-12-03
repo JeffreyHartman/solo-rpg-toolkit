@@ -25,6 +25,7 @@ from pathlib import Path
 
 from .coins import parse_coin_slot
 from .tables import TableError, load_table
+from .worktree import git_work_tree
 
 Extractor = Callable[[Path, str, int, int], str]
 
@@ -340,10 +341,8 @@ def pdftotext_extract(pdf: Path, mode: str, first: int, last: int) -> str:
 
 
 def check_outside_git(out_dir: Path) -> None:
-    resolved = out_dir.resolve()
-    for folder in (resolved, *resolved.parents):
-        if (folder / ".git").exists():
-            raise FlextaleImportError(f"refusing to write inside a git work tree: {folder}")
+    if (tree := git_work_tree(out_dir)) is not None:
+        raise FlextaleImportError(f"refusing to write inside a git work tree: {tree}")
 
 
 def main(

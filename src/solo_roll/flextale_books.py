@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date
 from pathlib import Path
 
 from .flextale_import import (
@@ -63,6 +62,6 @@ class FlextaleImporter:
         return ImportReport(tuple(lines), not result.skipped)
 
     def status(self) -> BookStatus:
-        files = list((self._out_dir / "tables" / "quickstart").glob("*.json"))
-        newest = max((f.stat().st_mtime for f in files), default=None)
-        return BookStatus(1 if files else 0, 1, date.fromtimestamp(newest).isoformat() if newest else None)
+        files = sorted((self._out_dir / "tables" / "quickstart").glob("*.json"))
+        status = BookStatus.of_files(files, 1)
+        return BookStatus(min(status.have, 1), 1, status.date)

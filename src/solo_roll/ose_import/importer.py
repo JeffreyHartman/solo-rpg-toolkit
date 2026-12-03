@@ -1,10 +1,7 @@
 """The OSE rows of the Books screen: a `books.BookImporter` for each set of booklets, Classic and Advanced Fantasy."""
 from __future__ import annotations
 
-import shutil
-import subprocess
 from collections.abc import Callable, Sequence
-from datetime import date
 from pathlib import Path
 
 from ..harness.books import BookStatus, Detection, Found, ImportReport, Progress
@@ -16,26 +13,13 @@ from .spec import (
     UnrecognisedBookError, recognise_front,
 )
 
-__all__ = ["CLASSIC", "ADVANCED", "OseImporter", "pdfinfo_pages", "pdftohtml_front"]
+__all__ = ["CLASSIC", "ADVANCED", "OseImporter", "pdfinfo_pages"]
 
 CLASSIC = (ADVENTURES, CLASSIC_CHARACTERS, CLASSIC_MAGIC, CLASSIC_MONSTERS, CLASSIC_TREASURES)
 ADVANCED = (ADVANCED_CHARACTERS, ADVANCED_MAGIC, ADVANCED_MONSTERS, ADVANCED_TREASURES)
 
 FrontReader = Callable[[Path, int], str]
 PageCounter = Callable[[Path], int]
-
-
-def pdftohtml_front(pdf: Path, last: int) -> str:
-    """The `pdftohtml -xml` output of pages 1 to `last` of the PDF."""
-    if shutil.which("pdftohtml") is None:
-        raise OseImportError("pdftohtml not found; install poppler-utils")
-    done = subprocess.run(
-        ["pdftohtml", "-xml", "-i", "-q", "-enc", "UTF-8", "-f", "1", "-l", str(last), "-stdout", str(pdf)],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-    )
-    if done.returncode != 0:
-        raise OseImportError(f"pdftohtml failed: {done.stderr.strip()}")
-    return done.stdout
 
 
 def pdfinfo_pages(pdf: Path) -> int:
@@ -63,7 +47,7 @@ class OseImporter:
         specs: Sequence[BookSpec],
         rules_dir: Path,
         extract: Callable[[Path], str] = pdftohtml_extract,
-        read_front: FrontReader = pdftohtml_front,
+        read_front: FrontReader = pdftohtml_extract,
         count_pages: PageCounter = pdfinfo_pages,
     ):
         self.title = title
@@ -124,7 +108,5 @@ class OseImporter:
 
     def status(self) -> BookStatus:
         folder = self._rules_dir / PLUGIN
-        files = [folder / s.file for s in self._specs if (folder / s.file).is_file()]
-        newest = max((f.stat().st_mtime for f in files), default=None)
-        return BookStatus(len(files), len(self._specs), date.fromtimestamp(newest).isoformat() if newest else None)
+        return BookStatus.of_files([folder / s.file for s in self._specs if (folder / s.file).is_file()], len(self._specs))
 

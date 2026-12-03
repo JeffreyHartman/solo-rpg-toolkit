@@ -15,11 +15,10 @@ from typing import Any
 from .layout import Frag, Page, Segment
 from .overrides import apply_overrides
 from .spec import BookSpec
-from .tables import Table, find_tables
+from .tables import LINE_TOLERANCE, Table, find_tables, squash
 
 __all__ = ["Line", "convert", "page_lines", "render"]
 
-LINE_TOLERANCE = 4
 BULLET = "▶"
 _BROKEN = re.compile(r"(?<!-)-(\*{0,3})$")
 WIDE_TABLE = 0.6
@@ -42,11 +41,11 @@ class Line:
 
     @property
     def plain(self) -> str:
-        return _squash("".join(_join(self.frags, plain=True)))
+        return squash("".join(_join(self.frags, plain=True)))
 
     @property
     def markdown(self) -> str:
-        return _squash("".join(_join(self.frags, plain=False)))
+        return squash("".join(_join(self.frags, plain=False)))
 
     def heading_level(self, spec: BookSpec) -> int | None:
         levels = {spec.heading_fonts.get(f.font) for f in self.frags}
@@ -218,6 +217,3 @@ def _mark(segments: Iterable[Segment]) -> Iterable[str]:
         trail = seg.text[len(seg.text.rstrip()):]
         yield f"{lead}{marker}{core}{marker}{trail}"
 
-
-def _squash(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip()

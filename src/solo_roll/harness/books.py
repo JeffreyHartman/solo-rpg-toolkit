@@ -16,7 +16,7 @@ from typing import Any, Protocol
 from .errors import BookError
 from .userconfig import save_value, saved_value
 
-__all__ = ["BookImporter", "BookShelf", "BookStatus", "Detection", "Found", "ImportReport", "Progress", "pick_pdfs"]
+__all__ = ["BookImporter", "BookShelf", "BookStatus", "Detection", "Found", "ImportReport", "Progress", "is_pdf_name", "pick_pdfs"]
 
 Progress = Callable[[int, int], None]
 """Called with (done, total) as a check or an import works through the PDFs."""
@@ -46,6 +46,12 @@ class BookStatus:
     have: int
     total: int
     date: str | None = None
+
+    @classmethod
+    def of_files(cls, files: Sequence[Path], total: int) -> BookStatus:
+        """The status of an importer whose output is `files`, those of its `total` books that exist."""
+        newest = max((f.stat().st_mtime for f in files), default=None)
+        return cls(len(files), total, date.fromtimestamp(newest).isoformat() if newest else None)
 
 
 @dataclass(frozen=True)
@@ -82,13 +88,14 @@ def pick_pdfs(pick: Sequence[str]) -> list[Path]:
         if path.is_dir():
             for root, folders, files in os.walk(path):
                 folders[:] = sorted(f for f in folders if not f.startswith("."))
-                pdfs.extend(Path(root) / f for f in sorted(files) if _is_pdf_name(f))
-        elif path.is_file() and _is_pdf_name(path.name):
+                pdfs.extend(Path(root) / f for f in sorted(files) if is_pdf_name(f))
+        elif path.is_file() and is_pdf_name(path.name):
             pdfs.append(path)
     return pdfs
 
 
-def _is_pdf_name(name: str) -> bool:
+def is_pdf_name(name: str) -> bool:
+    """Whether a file name is a PDF that a pick holds: a `.pdf` name that is not hidden."""
     return name.lower().endswith(".pdf") and not name.startswith(".")
 
 

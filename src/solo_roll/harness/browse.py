@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from .books import is_pdf_name
 from .errors import BookError
 
 __all__ = ["LIST_LIMIT", "list_folder"]
@@ -39,7 +40,7 @@ def list_folder(path: str, home: Path, limit: int = LIST_LIMIT) -> dict[str, Any
                 try:
                     if entry.is_dir():
                         folders.append(entry.name)
-                    elif entry.name.lower().endswith(".pdf") and entry.is_file():
+                    elif is_pdf_name(entry.name) and entry.is_file():
                         pdfs.append(entry.name)
                 except OSError:
                     continue

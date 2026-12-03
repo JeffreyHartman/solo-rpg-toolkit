@@ -10,12 +10,14 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..harness.books import pick_pdfs
 from ..harness.plugins.ose.rule_index import RULES
 from ..harness.rulebook import default_rules_dir, section
 from .layout import LayoutError, parse_pdftohtml
 from .markdown import render
 from .overrides import FILE as OVERRIDES_FILE
 from .overrides import OverridesError, load_overrides
+from ..worktree import git_work_tree
 from .spec import SPECS, BookSpec, RefusedBookError, UnrecognisedBookError, recognise
 
 __all__ = [
@@ -49,13 +51,14 @@ class Report:
     unmatched: list[str] = field(default_factory=list)
 
 
-def pdftohtml_extract(pdf: Path) -> str:
-    """The `pdftohtml -xml` output of the whole PDF."""
+def pdftohtml_extract(pdf: Path, last: int | None = None) -> str:
+    """The `pdftohtml -xml` output of the PDF, or of pages 1 to `last`."""
     if shutil.which("pdftohtml") is None:
         raise OseImportError("pdftohtml not found; install poppler-utils")
     done = subprocess.run(
-        ["pdftohtml", "-xml", "-i", "-q", "-enc", "UTF-8", "-stdout", str(pdf)],
-        capture_output=True, text=True, encoding="utf-8",
+        ["pdftohtml", "-xml", "-i", "-q", "-enc", "UTF-8", *(("-f", "1", "-l", str(last)) if last else ()),
+         "-stdout", str(pdf)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
     if done.returncode != 0:
         raise OseImportError(f"pdftohtml failed: {done.stderr.strip()}")
@@ -101,15 +104,8 @@ def stray_overrides(library: Path, specs: tuple[BookSpec, ...] = SPECS) -> list[
 
 def check_outside_git(folder: Path) -> None:
     """Raise `OseImportError` when `folder` is inside a git work tree, so book text never lands in a repository."""
-    resolved = folder.resolve()
-    for parent in (resolved, *resolved.parents):
-        if (parent / ".git").exists():
-            raise OseImportError(f"refusing to write inside a git work tree: {parent}")
-
-
-def _pdfs(path: Path) -> list[Path]:
-    """The PDFs in folder `path` and its subfolders, in name order."""
-    return sorted(p for p in path.rglob("*") if p.suffix.lower() == ".pdf" and p.is_file())
+    if (tree := git_work_tree(folder)) is not None:
+        raise OseImportError(f"refusing to write inside a git work tree: {tree}")
 
 
 def _summary(reports: list[Report]) -> list[str]:
@@ -156,9 +152,9 @@ def main(
     refused: list[str] = []
     unrecognised: list[Path] = []
     for path in args.path:
-        listed = path.is_dir()
-        pdfs = _pdfs(path) if listed else [path]
-        if listed and not pdfs:
+        searched = path.is_dir()
+        pdfs = pick_pdfs([str(path)]) if searched else [path]
+        if searched and not pdfs:
             print(f"error: no PDF found in {path}", file=sys.stderr)
             failed = True
         for pdf in pdfs:
@@ -167,7 +163,7 @@ def main(
                     raise OseImportError(f"PDF not found: {pdf}")
                 report = import_book(pdf, library, extract, SPECS)
             except UnrecognisedPdfError as exc:
-                if not listed:
+                if not searched:
                     print(f"error: {exc}", file=sys.stderr)
                     failed = True
                 elif isinstance(exc, RefusedPdfError):
