@@ -1,6 +1,8 @@
 """The OSE rows of the Books screen: a `books.BookImporter` for each set of booklets, Classic and Advanced Fantasy."""
 from __future__ import annotations
 
+import shutil
+import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 

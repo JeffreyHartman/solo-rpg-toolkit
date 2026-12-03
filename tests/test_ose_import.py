@@ -9,12 +9,12 @@ from pathlib import Path
 import pytest
 
 from solo_roll.ose_import import OseImportError, import_book, main
-from solo_roll.ose_import.cli import RefusedPdfError, UnrecognisedPdfError
+from solo_roll.ose_import.cli import RefusedPdfError
 from solo_roll.ose_import.layout import LayoutError, parse_pdftohtml
 from solo_roll.ose_import.markdown import convert
 from solo_roll.ose_import.spec import SPECS, RefusedBookError, UnrecognisedBookError, recognise
 
-from ose_fakes import BANNER, BODY, FOLIO, H1, H2, H3, SPEC, booklet, booklet_of, document, page, text
+from ose_fakes import BANNER, FOLIO, H1, H2, H3, SPEC, booklet, booklet_of, document, page, text
 
 PDF = Path("unused.pdf")
 

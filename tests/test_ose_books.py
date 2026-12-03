@@ -4,7 +4,10 @@ Each fake PDF is an empty file named after the spec whose XML the injected extra
 """
 from pathlib import Path
 
-from solo_roll.ose_import.importer import OseImporter
+import pytest
+
+from solo_roll.ose_import.cli import OseImportError
+from solo_roll.ose_import.importer import OseImporter, pdfinfo_pages
 from solo_roll.ose_import.spec import ADVANCED_MAGIC, ADVENTURES, CLASSIC_CHARACTERS, SPECS
 
 from ose_fakes import H1, booklet_of, document, front_pages, page, text
@@ -131,3 +134,32 @@ def test_run_reports_an_overrides_key_that_names_no_booklet(tmp_path):
 
     assert "overrides for advnetures.md match no booklet file" in report.lines
     assert report.ok is False
+
+
+def fake_pdfinfo(tmp_path: Path, monkeypatch, output: str) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    tool = bin_dir / "pdfinfo"
+    tool.write_text(f"#!/bin/sh\nprintf '%s' '{output}'\n")
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_dir))
+
+
+def test_pdfinfo_pages_reads_the_page_count(tmp_path, monkeypatch):
+    fake_pdfinfo(tmp_path, monkeypatch, "Title: x\nPages:          36\n")
+
+    assert pdfinfo_pages(tmp_path / "a.pdf") == 36
+
+
+def test_pdfinfo_pages_with_no_page_count_is_an_import_error(tmp_path, monkeypatch):
+    fake_pdfinfo(tmp_path, monkeypatch, "Title: x\nPages:\n")
+
+    with pytest.raises(OseImportError, match="no page count"):
+        pdfinfo_pages(tmp_path / "a.pdf")
+
+
+def test_pdfinfo_pages_without_pdfinfo_says_to_install_poppler(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    with pytest.raises(OseImportError, match="install poppler"):
+        pdfinfo_pages(tmp_path / "a.pdf")
