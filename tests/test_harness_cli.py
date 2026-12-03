@@ -405,3 +405,29 @@ def test_serve_with_campaigns_replaces_a_config_that_does_not_parse(tmp_path):
     assert library_main(tmp_path, ["serve", "--campaigns", str(tmp_path / "mine"), "--referee", "none"]) == 0
 
     assert saved_folder(tmp_path) == str(tmp_path / "mine")
+
+
+def _book_rows(app) -> list[str]:
+    from fastapi.testclient import TestClient
+
+    with TestClient(app).websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "books"})
+        return [(row["id"], row["title"]) for row in ws.receive_json()["importers"]]
+
+
+@pytest.mark.parametrize("flags, rows", [
+    ([], [("ose-classic", "OSE Classic Fantasy"), ("ose-advanced", "OSE Advanced Fantasy")]),
+    (["--test-importers"], [("ose-classic", "OSE Classic Fantasy"), ("ose-advanced", "OSE Advanced Fantasy"),
+                            ("fake", "Fake Rules")]),
+])
+def test_serve_gives_the_books_screen_the_ose_rows_and_the_test_row_only_on_request(tmp_path, flags, rows):
+    apps = []
+
+    main(
+        ["serve", "--campaigns", str(tmp_path / "c"), "--rules", str(tmp_path / "rules"), *flags],
+        run=lambda app, host, port: apps.append(app), lan_ip=lambda: "10.0.0.2",
+        env={"XDG_CONFIG_HOME": str(tmp_path / "config")}, home=tmp_path,
+    )
+
+    assert _book_rows(apps[0]) == rows
