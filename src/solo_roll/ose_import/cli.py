@@ -13,7 +13,9 @@ from pathlib import Path
 from ..harness.plugins.ose.rule_index import RULES
 from ..harness.rulebook import default_rules_dir, section
 from .layout import LayoutError, parse_pdftohtml
-from .markdown import convert
+from .markdown import render
+from .overrides import FILE as OVERRIDES_FILE
+from .overrides import OverridesError, load_overrides
 from .spec import SPECS, BookSpec, UnrecognisedBookError, recognise
 
 __all__ = ["OseImportError", "Report", "import_book", "main", "pdftohtml_extract"]
@@ -33,6 +35,7 @@ class Report:
     path: Path
     found: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
+    unmatched: list[str] = field(default_factory=list)
 
 
 def pdftohtml_extract(pdf: Path) -> str:
@@ -49,17 +52,22 @@ def pdftohtml_extract(pdf: Path) -> str:
 
 
 def import_book(pdf: Path, library: Path, extract: Extractor, specs: tuple[BookSpec, ...] = SPECS) -> Report:
-    """Writes the markdown of the booklet at `pdf` to `<library>/ose/<file>` and reports which rule index sections it holds."""
+    """Writes the markdown of the booklet at `pdf` to `<library>/ose/<file>`, with the tables corrected by
+    `<library>/ose/overrides.json`, and reports which rule index sections it holds."""
     try:
         pages = parse_pdftohtml(extract(pdf))
         spec = recognise(pages, specs)
     except (LayoutError, UnrecognisedBookError) as exc:
         raise OseImportError(f"{pdf.name}: {exc}") from exc
-    text = convert(pages, spec)
+    try:
+        overrides = load_overrides(library / PLUGIN / OVERRIDES_FILE)
+        text, unmatched = render(pages, spec, overrides.get(spec.file, []))
+    except OverridesError as exc:
+        raise OseImportError(str(exc)) from exc
     path = library / PLUGIN / spec.file
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-    report = Report(spec, path)
+    report = Report(spec, path, unmatched=unmatched)
     for key, rule in RULES.items():
         if rule.get("file") == spec.file:
             (report.found if section(text, rule["heading"]) is not None else report.missing).append(key)
@@ -111,4 +119,6 @@ def main(
         print(f"{report.spec.file}: Found {len(report.found)} of {total} rule index sections, written to {report.path}")
         if report.missing:
             print(f"missing: {', '.join(report.missing)}", file=sys.stderr)
+        if report.unmatched:
+            print(f"{report.spec.file}: overrides that matched no table: {'; '.join(report.unmatched)}", file=sys.stderr)
     return 2 if failed else 0

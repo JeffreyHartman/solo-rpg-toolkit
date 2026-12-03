@@ -8,14 +8,16 @@ label that opens a line starts a new paragraph.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from .layout import Frag, Page, Segment
+from .overrides import apply_overrides
 from .spec import BookSpec
 from .tables import Table, find_tables
 
-__all__ = ["Line", "convert", "page_lines"]
+__all__ = ["Line", "convert", "page_lines", "render"]
 
 LINE_TOLERANCE = 4
 BULLET = "▶"
@@ -102,14 +104,24 @@ def _band(top: int, bands: Sequence[int]) -> int:
 
 
 def convert(pages: Iterable[Page], spec: BookSpec) -> str:
+    return render(pages, spec)[0]
+
+
+def render(
+    pages: Iterable[Page], spec: BookSpec, overrides: Sequence[Mapping[str, Any]] = (),
+) -> tuple[str, list[str]]:
+    """The markdown of the booklet with `overrides` applied to its tables, and the overrides that matched no table."""
     blocks: list[tuple[str, str]] = []
+    tables: list[Table] = []
     previous: Line | None = None
     for page in pages:
         if page.number in spec.skip_pages:
             continue
         for line in page_lines(page, spec):
             if isinstance(line, Table):
-                blocks.append(("table", line.markdown()))
+                line.heading = next((text.lstrip("#").strip() for kind, text in reversed(blocks) if kind[0] == "h"), "")
+                blocks.append(("table", str(len(tables))))
+                tables.append(line)
                 previous = None
                 continue
             level = line.heading_level(spec)
@@ -118,7 +130,11 @@ def convert(pages: Iterable[Page], spec: BookSpec) -> str:
             else:
                 _body(blocks, previous, line)
             previous = line
-    return "\n\n".join(_merge_styles(text) for _, text in blocks) + "\n"
+    unmatched = apply_overrides(tables, overrides)
+    text = "\n\n".join(
+        tables[int(text)].markdown() if kind == "table" else _merge_styles(text) for kind, text in blocks
+    )
+    return text + "\n", unmatched
 
 
 def _merge_styles(text: str) -> str:

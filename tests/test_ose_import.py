@@ -2,6 +2,7 @@
 
 The extractor is injected, so no PDF or `pdftohtml` is involved.
 """
+import json
 from pathlib import Path
 
 import pytest
@@ -379,3 +380,70 @@ def test_columns_from_a_merged_header_are_evenly_spaced():
         text(104, 575, "5", width=7),
     )
     assert out.endswith("| 5 | 17 | 16 | 15 | 14 | 13 | 12 | 11 | 10 | 9 | 8 | 7 | 6 | 5 |\n")
+
+
+TABLE_XML = booklet(
+    text(30, 36, "<b>Alpha</b>", H3, width=120),
+    text(60, 70, "<b>Roll</b>", H3, width=30), text(60, 200, "<b>Result</b>", H3, width=50),
+    text(83, 80, "1", width=7), text(83, 200, "Wrong", width=40),
+    text(103, 80, "2", width=7), text(103, 200, "Beta", width=40),
+)
+
+
+def write_overrides(library: Path, data) -> None:
+    (library / "ose").mkdir(parents=True, exist_ok=True)
+    (library / "ose" / "overrides.json").write_text(json.dumps(data))
+
+
+def test_an_override_changes_a_table_on_every_import(tmp_path):
+    write_overrides(tmp_path, {"fake.md": [
+        {"heading": "Alpha", "ops": [{"op": "cell", "row": 1, "column": 2, "text": "Right"}]},
+    ]})
+    for _ in range(2):
+        report = import_book(PDF, tmp_path, lambda pdf: TABLE_XML, (SPEC,))
+        text_out = (tmp_path / "ose" / "fake.md").read_text()
+        assert "| 1 | Right |\n| 2 | Beta |" in text_out
+        assert report.unmatched == []
+
+
+def test_override_ops_replace_the_header_a_row_or_the_whole_table(tmp_path):
+    write_overrides(tmp_path, {"fake.md": [
+        {"heading": "Alpha", "ops": [
+            {"op": "header", "cells": ["d2", "Outcome"]},
+            {"op": "row", "row": 2, "cells": ["2", "Gamma"]},
+        ]},
+    ]})
+    import_book(PDF, tmp_path, lambda pdf: TABLE_XML, (SPEC,))
+    assert "| d2 | Outcome |\n| --- | --- |\n| 1 | Wrong |\n| 2 | Gamma |" in (tmp_path / "ose" / "fake.md").read_text()
+    write_overrides(tmp_path, {"fake.md": [
+        {"heading": "Alpha", "ops": [{"op": "replace", "header": ["A", "B", "C"], "rows": [["x", "y", "z"]]}]},
+    ]})
+    import_book(PDF, tmp_path, lambda pdf: TABLE_XML, (SPEC,))
+    assert "### Alpha\n\n| A | B | C |\n| --- | --- | --- |\n| x | y | z |\n" in (tmp_path / "ose" / "fake.md").read_text()
+
+
+def test_overrides_that_match_no_table_are_reported(tmp_path, capsys, monkeypatch):
+    write_overrides(tmp_path / "lib", {
+        "fake.md": [
+            {"heading": "Nowhere", "ops": []},
+            {"heading": "Alpha", "table": 2, "ops": []},
+        ],
+        "other.md": [{"heading": "Elsewhere", "ops": []}],
+    })
+    report = import_book(PDF, tmp_path / "lib", lambda pdf: TABLE_XML, (SPEC,))
+    assert report.unmatched == ["Nowhere", "Alpha (table 2)"]
+    monkeypatch.setattr("solo_roll.ose_import.cli.SPECS", (SPEC,))
+    pdf = tmp_path / "x.pdf"
+    pdf.write_bytes(b"")
+    assert main([str(pdf), "--out", str(tmp_path / "lib")], extract=lambda p: TABLE_XML) == 0
+    assert "fake.md: overrides that matched no table: Nowhere; Alpha (table 2)" in capsys.readouterr().err
+
+
+def test_a_bad_overrides_file_is_an_import_error(tmp_path):
+    (tmp_path / "ose").mkdir()
+    (tmp_path / "ose" / "overrides.json").write_text("{not json")
+    with pytest.raises(OseImportError, match="overrides.json"):
+        import_book(PDF, tmp_path, lambda pdf: TABLE_XML, (SPEC,))
+    write_overrides(tmp_path, {"fake.md": [{"heading": "Alpha", "ops": [{"op": "cell", "row": 9, "column": 1, "text": "x"}]}]})
+    with pytest.raises(OseImportError, match="Alpha: no row 9"):
+        import_book(PDF, tmp_path, lambda pdf: TABLE_XML, (SPEC,))
