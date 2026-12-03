@@ -1,0 +1,170 @@
+"""Turns the pages of one booklet into markdown, following a `BookSpec`.
+
+Per page: drop the ignored fonts and the page number, split the fragments into two columns, group
+each column into lines, then read left column before right. Heading fonts become `#` levels,
+and a bold label that opens a line starts a new paragraph.
+"""
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+
+from .layout import Frag, Page, Segment
+from .spec import BookSpec
+
+__all__ = ["Line", "convert", "page_lines"]
+
+LINE_TOLERANCE = 4
+BULLET = "▶"
+
+
+@dataclass
+class Line:
+    frags: list[Frag]
+    column: int
+    page: int
+
+    @property
+    def top(self) -> int:
+        return self.frags[0].top
+
+    @property
+    def height(self) -> int:
+        return max(f.height for f in self.frags)
+
+    @property
+    def plain(self) -> str:
+        return _squash("".join(_join(self.frags, plain=True)))
+
+    @property
+    def markdown(self) -> str:
+        return _squash("".join(_join(self.frags, plain=False)))
+
+    def heading_level(self, spec: BookSpec) -> int | None:
+        levels = {spec.heading_fonts.get(f.font) for f in self.frags}
+        return levels.pop() if len(levels) == 1 else None
+
+    @property
+    def opens_with_label(self) -> bool:
+        first = self.frags[0]
+        return all(s.bold and not s.italic for s in first.segments if s.text.strip()) and bool(first.text.strip())
+
+
+def page_lines(page: Page, spec: BookSpec) -> list[Line]:
+    """The lines of one page in reading order: the left column top to bottom, then the right."""
+    seen: set[tuple[int, int, str]] = set()
+    columns: list[list[Frag]] = [[], []]
+    for frag in page.frags:
+        key = (frag.top, frag.left, frag.text)
+        if not frag.text.strip() or frag.font in spec.ignore_fonts or key in seen:
+            continue
+        seen.add(key)
+        if _is_page_number(frag, page, spec):
+            continue
+        columns[0 if frag.left < page.width * spec.column_split else 1].append(frag)
+    lines: list[Line] = []
+    for index, frags in enumerate(columns):
+        current: Line | None = None
+        for frag in sorted(frags, key=lambda f: (f.top, f.left)):
+            if current is not None and frag.top - current.top <= LINE_TOLERANCE:
+                current.frags.append(frag)
+            else:
+                current = Line([frag], index, page.number)
+                lines.append(current)
+        for line in lines:
+            line.frags.sort(key=lambda f: f.left)
+    return sorted(lines, key=lambda line: line.column)
+
+
+def convert(pages: Iterable[Page], spec: BookSpec) -> str:
+    blocks: list[tuple[str, str]] = []
+    previous: Line | None = None
+    for page in pages:
+        if page.number in spec.skip_pages:
+            continue
+        for line in page_lines(page, spec):
+            level = line.heading_level(spec)
+            if level is not None:
+                _heading(blocks, previous, line, level)
+            else:
+                _body(blocks, previous, line)
+            previous = line
+    return "\n\n".join(_merge_styles(text) for _, text in blocks) + "\n"
+
+
+def _merge_styles(text: str) -> str:
+    return re.sub(r"(?<!\*)(\*{1,3}) \1(?!\*)", " ", text)
+
+
+def _heading(blocks: list[tuple[str, str]], previous: Line | None, line: Line, level: int) -> None:
+    kind = f"h{level}"
+    if blocks and blocks[-1][0] == kind and _continues(previous, line) and line.top - previous.top <= line.height:
+        blocks[-1] = (kind, f"{blocks[-1][1]} {line.plain}")
+    else:
+        blocks.append((kind, f"{'#' * level} {line.plain}"))
+
+
+def _body(blocks: list[tuple[str, str]], previous: Line | None, line: Line) -> None:
+    text = line.markdown
+    if text.startswith(BULLET):
+        text = "- " + text[1:].lstrip()
+        blocks.append(("p", text))
+        return
+    in_paragraph = bool(blocks) and blocks[-1][0] == "p" and previous is not None
+    gap = line.top - previous.top if previous is not None else 0
+    same_column = previous is not None and previous.column == line.column and previous.page == line.page
+    new = (
+        not in_paragraph
+        or line.opens_with_label
+        or (same_column and gap > line.height)
+        or (not same_column and not blocks[-1][1].endswith("-"))
+    )
+    if new:
+        blocks.append(("p", text))
+    else:
+        blocks[-1] = ("p", _glue(blocks[-1][1], text))
+
+
+def _glue(head: str, tail: str) -> str:
+    if not head.endswith("-") or head.endswith("--"):
+        return f"{head} {tail}"
+    first = tail.split(" ", 1)[0]
+    if first[:1].islower() and "-" not in first:
+        return head[:-1] + tail
+    return head + tail
+
+
+def _continues(previous: Line | None, line: Line) -> bool:
+    return previous is not None and previous.column == line.column and previous.page == line.page
+
+
+def _is_page_number(frag: Frag, page: Page, spec: BookSpec) -> bool:
+    return frag.text.strip().isdigit() and frag.top > page.height * spec.page_number_zone
+
+
+def _join(frags: Sequence[Frag], plain: bool) -> Iterable[str]:
+    previous: Frag | None = None
+    last = ""
+    for frag in frags:
+        text = "".join(s.text for s in frag.segments) if plain else "".join(_mark(frag.segments))
+        if previous is not None and frag.left - previous.right > 1 and not last.endswith(" ") and not text.startswith(" "):
+            yield " "
+        yield text
+        previous, last = frag, text
+
+
+def _mark(segments: Iterable[Segment]) -> Iterable[str]:
+    for seg in segments:
+        core = seg.text.strip()
+        if not core or not (seg.bold or seg.italic):
+            yield seg.text
+            continue
+        marker = "***" if seg.bold and seg.italic else "**" if seg.bold else "*"
+        lead = seg.text[: len(seg.text) - len(seg.text.lstrip())]
+        trail = seg.text[len(seg.text.rstrip()):]
+        yield f"{lead}{marker}{core}{marker}{trail}"
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
