@@ -609,3 +609,12 @@ def test_the_report_names_a_section_that_is_missing_or_whose_file_was_not_writte
     }
     main([str(folder), "--out", str(tmp_path / "lib")], extract=lambda p: docs[p.name])
     assert "Found 1 of 3 rule index sections in 2 files; missing: ose.b, ose.c" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("xml", [
+    '<pdf2xml><page number="x" width="1" height="1"></page></pdf2xml>',
+    '<pdf2xml><fontspec id="0" size="big" family="F"/></pdf2xml>',
+])
+def test_a_bad_number_in_the_xml_is_a_layout_error(xml):
+    with pytest.raises(LayoutError):
+        parse_pdftohtml(xml)

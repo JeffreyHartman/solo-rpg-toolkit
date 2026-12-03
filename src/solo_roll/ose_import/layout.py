@@ -67,6 +67,13 @@ def parse_pdftohtml(xml: str) -> list[Page]:
         raise LayoutError(f"not pdftohtml XML: {exc}") from exc
     if root.tag != "pdf2xml":
         raise LayoutError("not pdftohtml XML: root element is not pdf2xml")
+    try:
+        return _pages(root)
+    except ValueError as exc:
+        raise LayoutError(f"not pdftohtml XML: {exc}") from exc
+
+
+def _pages(root: ET.Element) -> list[Page]:
     fonts = {
         spec.get("id"): (_SUBSET_PREFIX.sub("", spec.get("family", "")), int(spec.get("size", "0")))
         for spec in root.iter("fontspec")

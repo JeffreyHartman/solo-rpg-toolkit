@@ -44,8 +44,9 @@ def pdfinfo_pages(pdf: Path) -> int:
         raise OseImportError("pdfinfo not found; install poppler-utils")
     done = subprocess.run(["pdfinfo", str(pdf)], capture_output=True, text=True, errors="replace")
     for line in done.stdout.splitlines():
-        if line.startswith("Pages:"):
-            return int(line.split()[1])
+        fields = line.split()
+        if fields[:1] == ["Pages:"] and len(fields) > 1 and fields[1].isdigit():
+            return int(fields[1])
     raise OseImportError(f"pdfinfo found no page count: {done.stderr.strip()}")
 
 
@@ -82,7 +83,7 @@ class OseImporter:
                 spec = recognise_front(front, lambda pdf=pdf: self._count_pages(pdf), SPECS)
             except RefusedBookError as exc:
                 refused.append(f"{pdf.name}: {exc}")
-            except (UnrecognisedBookError, LayoutError, OseImportError, ValueError):
+            except (UnrecognisedBookError, LayoutError, OseImportError):
                 unrecognised.append(pdf)
             else:
                 if spec in self._specs:
