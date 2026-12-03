@@ -103,3 +103,18 @@ def test_run_refuses_a_rules_library_inside_a_git_work_tree(tmp_path):
 
     assert report.ok is False and "git work tree" in report.lines[0]
     assert not (tmp_path / "rules").exists()
+
+
+def test_run_reports_overrides_that_matched_no_table(tmp_path):
+    (tmp_path / "rules" / "ose").mkdir(parents=True)
+    (tmp_path / "rules" / "ose" / "overrides.json").write_text(
+        '{"adventures.md": [{"heading": "Nowhere", "ops": []}]}'
+    )
+    calls = Calls()
+    shelf_importer = importer(tmp_path, calls)
+    detection = shelf_importer.detect(pdfs(tmp_path, "adventures.pdf"), lambda d, t: None)
+
+    report = shelf_importer.run(detection.found, lambda d, t: None)
+
+    assert f"{ADVENTURES.name}: overrides that matched no table: Nowhere" in report.lines
+    assert report.ok is False

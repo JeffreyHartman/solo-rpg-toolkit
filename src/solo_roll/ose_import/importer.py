@@ -114,6 +114,9 @@ class OseImporter:
                     line += f"; missing: {', '.join(report.missing)}"
                     ok = False
                 lines.append(line)
+                if report.unmatched:
+                    lines.append(f"{report.spec.name}: overrides that matched no table: {'; '.join(report.unmatched)}")
+                    ok = False
             progress(done, len(found))
         return ImportReport(tuple(lines), ok)
 
