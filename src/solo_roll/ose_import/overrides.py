@@ -1,4 +1,4 @@
-"""Reads the owner's table corrections and applies them to the tables of one booklet.
+"""Reads the player's table corrections and applies them to the tables of one booklet.
 
 `<library>/ose/overrides.json` maps a booklet file to a list of overrides. Each names a table by
 the heading above it (`heading`, and `table` to pick the nth table under that heading, from 1)
