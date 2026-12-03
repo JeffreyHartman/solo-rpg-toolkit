@@ -11,6 +11,16 @@ const repo = resolve(here, '..', '..')
 /** A synthetic rules library with the text of the fake ruleset's one rule. */
 export const FAKE_RULES = join(here, 'data', 'rules')
 
+/** A temp folder of "PDFs" that the hidden test importer reads: one fake book, one other PDF and a subfolder. */
+export function fakeShelf(): string {
+  const folder = mkdtempSync(join(tmpdir(), 'books-e2e-'))
+  writeFileSync(join(folder, 'fake one.pdf'), '%FAKE fake.md\n')
+  writeFileSync(join(folder, 'notes.pdf'), '%PDF-1.7\n')
+  mkdirSync(join(folder, 'more'))
+  writeFileSync(join(folder, 'more', 'fake two.pdf'), '%FAKE fake-extra.md\n')
+  return folder
+}
+
 export interface Harness {
   url: string
   campaign: string
@@ -29,6 +39,8 @@ export interface HarnessOptions {
   dice?: number[]
   /** The rules library (`solo-harness serve --rules`); the default is an empty folder, so no rule has local text. */
   rules?: string
+  /** Shows the hidden test importer on the Books screen (`serve --test-importers`). */
+  testImporters?: boolean
 }
 
 /** The `solo-harness` of this checkout's venv, else the one on the PATH. */
@@ -95,7 +107,10 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     referee = ['--referee', 'scripted', '--script', script]
   }
   const rules = options.rules ?? join(dir, 'rules')
-  const { url, child } = await serve(bin, dir, ['serve', campaign, ...referee, '--rules', rules])
+  const books = options.testImporters ? ['--test-importers'] : []
+  const { url, child } = await serve(
+    bin, dir, ['serve', campaign, ...referee, '--rules', rules, ...books], { XDG_CONFIG_HOME: join(dir, 'config') },
+  )
   return { url, campaign, stop: () => stopServer(child, dir) }
 }
 

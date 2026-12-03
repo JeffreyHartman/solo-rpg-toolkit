@@ -37,6 +37,13 @@ export async function mapOption(page: Page, name: string): Promise<Locator> {
   return box
 }
 
+/** Types `path` into the browse dialog of the Books screen, and waits for that folder's listing or its error. */
+export async function goTo(dialog: Locator, path: string): Promise<void> {
+  await dialog.getByLabel('Folder path').fill(path)
+  await dialog.getByRole('button', { name: 'Go', exact: true }).click()
+  await dialog.getByRole('list', { name: `Folder ${path}`, exact: true }).or(dialog.getByRole('alert')).waitFor()
+}
+
 /** Chooses a theme in the top bar menu, then closes the menu. */
 export async function chooseTheme(page: Page, theme: string): Promise<void> {
   await page.getByRole('button', { name: 'Menu', exact: true }).click()

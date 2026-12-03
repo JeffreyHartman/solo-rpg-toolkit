@@ -1,5 +1,9 @@
 import type {
   Action,
+  BookProgress,
+  BookRow,
+  BookStep,
+  FolderListing,
   CampaignScreen,
   CampaignSettings,
   CampaignSummary,
@@ -78,6 +82,14 @@ export const game = $state({
   pageBack: [] as Page[],
   /** The vault path of each record the markdown panel may show, without `.md`. */
   records: [] as string[],
+  /** True while the Books screen shows, over the Main menu or the table. */
+  booksOpen: false,
+  /** The latest `books` message: one row for each importer, and the step each busy one runs. */
+  books: null as { importers: BookRow[]; busy: Record<string, BookStep> } | null,
+  /** The latest progress of each busy importer. */
+  bookProgress: {} as Record<string, BookProgress>,
+  /** The latest folder of the browse dialog. */
+  folder: null as FolderListing | null,
 })
 
 // Set when a page request goes out, so that its reply puts the page on show onto `game.pageBack`.
@@ -179,6 +191,19 @@ function receive(message: ServerMessage): void {
           ? `Session note written: ${message.note}. Session ${message.session} begins.`
           : `Session ${message.session} begins.`,
       })
+      return
+    case 'books':
+      game.books = { importers: message.importers, busy: message.busy }
+      for (const id of Object.keys(game.bookProgress)) if (!message.busy[id]) delete game.bookProgress[id]
+      return
+    case 'book_progress':
+      if (game.books?.busy[message.importer]) {
+        const { importer, step, done, total } = message
+        game.bookProgress[importer] = { importer, step, done, total }
+      }
+      return
+    case 'folder':
+      game.folder = message
       return
     case 'player':
       game.chat.push({ kind: 'player', text: message.text })
@@ -298,6 +323,33 @@ export function newCampaign(name: string, ruleset: string, generators: string[],
 export function openCampaign(id: string): void {
   flushPreferences()
   send({ type: 'open_campaign', id })
+}
+
+/** Shows the Books screen and asks the server for its rows. */
+export function openBooks(): void {
+  game.booksOpen = true
+  send({ type: 'books' })
+}
+
+export function closeBooks(): void {
+  game.booksOpen = false
+}
+
+/** Asks for one folder of the server's disk; with no path, the folder of the last pick or the home folder. */
+export function browse(path?: string): void {
+  send({ type: 'browse', path })
+}
+
+export function chooseBooks(importer: string, paths: string[]): void {
+  send({ type: 'choose_books', importer, paths })
+}
+
+export function checkBooks(importer: string): void {
+  send({ type: 'check_books', importer })
+}
+
+export function importBooks(importer: string): void {
+  send({ type: 'import_books', importer })
 }
 
 /** Asks the server for a page of the markdown panel; the `page` reply replaces `game.page`, which Back then returns to. */
