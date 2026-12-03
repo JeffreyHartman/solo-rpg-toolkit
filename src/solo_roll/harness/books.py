@@ -100,8 +100,12 @@ def is_pdf_name(name: str) -> bool:
 
 
 class BookShelf:
-    def __init__(self, importers: Mapping[str, BookImporter], config: Path, show_hidden: bool = False):
+    def __init__(
+        self, importers: Mapping[str, BookImporter], config: Path, show_hidden: bool = False,
+        today: Callable[[], date] = date.today,
+    ):
         self._importers = importers
+        self._today = today
         self._config = config
         self._show_hidden = show_hidden
         self._checks: dict[str, Detection] = {}
@@ -136,7 +140,7 @@ class BookShelf:
     def choose(self, importer_id: str, paths: Sequence[str]) -> None:
         """Save `paths`, absolute paths of folders or PDFs, as the pick of the importer, and forget its last check."""
         self._importer(importer_id)
-        if not paths or not all(isinstance(p, str) and Path(p).is_absolute() for p in paths):
+        if not paths or not all(isinstance(p, str) and _pickable(Path(p)) for p in paths):
             raise BookError("a pick is one or more full paths of folders or PDFs")
         self._save(importer_id, pick=list(paths))
         self._checks.pop(importer_id, None)
@@ -166,13 +170,13 @@ class BookShelf:
             raise BookError("The pick holds none of these books. Choose another folder.")
         progress(0, len(detection.found))
         report = importer.run(detection.found, progress)
-        self._save(importer_id, report={"date": date.today().isoformat(), "lines": list(report.lines), "ok": report.ok})
+        self._save(importer_id, report={"date": self._today().isoformat(), "lines": list(report.lines), "ok": report.ok})
         return report
 
     def browse_start(self, home: Path) -> str:
-        """The folder the browse dialog opens first: the folder of the last pick, else `home`."""
+        """The folder the browse dialog opens first: the folder of the last pick while it exists, else `home`."""
         last = saved_value(self._config, BROWSE_KEY)
-        return last if isinstance(last, str) and last else str(home)
+        return last if isinstance(last, str) and last and Path(last).is_dir() else str(home)
 
     def _importer(self, importer_id: str) -> BookImporter:
         if importer_id not in self.ids():
@@ -189,6 +193,10 @@ class BookShelf:
         books = books if isinstance(books, dict) else {}
         books[importer_id] = {**self._saved(importer_id), **changes}
         save_value(self._config, BOOKS_KEY, books)
+
+
+def _pickable(path: Path) -> bool:
+    return path.is_absolute() and (path.is_dir() or (path.is_file() and is_pdf_name(path.name)))
 
 
 def _check_payload(detection: Detection) -> dict[str, Any]:

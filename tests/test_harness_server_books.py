@@ -106,7 +106,12 @@ def test_import_books_imports_the_checked_books_and_sends_the_report(tmp_path):
 def test_a_failed_check_puts_its_message_on_the_row(tmp_path):
     with client(tmp_path).websocket_connect("/ws") as ws:
         ws.receive_json()
+        (tmp_path / "unmounted").mkdir()
         ws.send_json({"type": "choose_books", "importer": "fake", "paths": [str(tmp_path / "unmounted")]})
+        receive_until(ws, "books")
+        receive_until(ws, "books")
+        (tmp_path / "unmounted").rmdir()
+        ws.send_json({"type": "check_books", "importer": "fake"})
         receive_until(ws, "books")
         done, _ = receive_until(ws, "books")
 

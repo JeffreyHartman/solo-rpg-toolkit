@@ -2,6 +2,7 @@
 
 The importer is the hidden `FakeImporter`, and every PDF is a small file that the test writes.
 """
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -96,8 +97,10 @@ def test_import_writes_the_found_books_and_the_row_shows_the_status_and_the_save
 
 def test_a_missing_pick_shows_on_the_row_and_its_check_says_so(tmp_path):
     gone = tmp_path / "drive" / "OSE"
+    gone.mkdir(parents=True)
     books = shelf(tmp_path)
     books.choose("fake", [str(gone)])
+    gone.rmdir()
 
     assert row(books)["missing"] == [str(gone)]
     with pytest.raises(BookError, match="is not there"):
@@ -131,6 +134,39 @@ def test_the_browse_dialog_starts_in_the_folder_of_the_last_pick(tmp_path):
     shelf(tmp_path).choose("fake", [str(pdf)])
 
     assert shelf(tmp_path).browse_start(tmp_path / "home") == str(tmp_path / "pdfs")
+
+
+def test_the_browse_dialog_starts_at_home_when_the_last_pick_is_gone(tmp_path):
+    folder = tmp_path / "pdfs"
+    folder.mkdir()
+    shelf(tmp_path).choose("fake", [str(folder)])
+    folder.rmdir()
+
+    assert shelf(tmp_path).browse_start(tmp_path / "home") == str(tmp_path / "home")
+
+
+@pytest.mark.parametrize("make", [
+    lambda tmp: tmp / "missing",
+    lambda tmp: (tmp / "notes.txt", (tmp / "notes.txt").write_text("x"))[0],
+])
+def test_a_pick_must_be_folders_or_pdfs_that_exist(tmp_path, make):
+    with pytest.raises(BookError, match="folders or PDFs"):
+        shelf(tmp_path).choose("fake", [str(make(tmp_path))])
+    assert row(shelf(tmp_path))["pick"] is None
+
+
+def test_the_saved_report_carries_the_date_of_the_import(tmp_path):
+    folder = tmp_path / "pdfs"
+    fake_pdf(folder / "a.pdf", "fake.md")
+    books = BookShelf(
+        {"fake": FakeImporter(tmp_path / "rules")}, tmp_path / "config" / "harness.json", True,
+        today=lambda: date(2026, 1, 2),
+    )
+    books.choose("fake", [str(folder)])
+
+    books.run_import("fake", lambda d, t: None)
+
+    assert row(books)["report"]["date"] == "2026-01-02"
 
 
 def test_a_symlink_loop_in_a_picked_folder_does_not_hang_the_check(tmp_path):
