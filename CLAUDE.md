@@ -76,6 +76,9 @@ published adventure. Module specifics belong in the campaign's own `module.md`
 and `dungeon/`. `docs/dungeon-schema.md` is the contract a per-module conversion
 script writes against.
 
+### Importing OSE rule text
+`solo-ose-import PATH... [--out DIR]` converts the player's own OSE booklet PDFs into the rules library (`<DIR>/ose/`, default `$XDG_DATA_HOME/solo-rpg-toolkit/rules`). It needs `pdftohtml` from poppler, runs it through an injected extractor, and refuses any PDF that is not a supported booklet by page count and first-page text. It prints "Found N of M rule index sections". `src/solo_roll/ose_import/` splits into `spec.py` (per-booklet recognition), `layout.py` (pdftohtml XML), `markdown.py` (columns, headings, paragraphs) and `cli.py`. Tests use synthetic XML from `tests/ose_fakes.py`; never commit book text.
+
 ### Adding a fate chart likelihood
 Edit `data/charts/mythic-fate.json` — add to `likelihoods` array and `thresholds` object. Update `KnownLikelihood` frozenset in `src/solo_roll/charts.py`.
 
