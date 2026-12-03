@@ -160,3 +160,48 @@ def test_a_toolkit_procedure_shows_its_about_text_and_the_book_rules_that_it_use
 def test_an_unknown_rule_key_is_refused(tmp_path):
     with pytest.raises(PageNotFoundError, match="no rule 'fake.nothing'"):
         engine_with(tmp_path, None).rule_page("fake.nothing")
+
+
+REPEATED = """# Hazards
+
+## Wandering Monsters
+
+Early text.
+
+<!-- page 13 -->
+
+## Wandering Monsters
+
+Cited text.
+
+## Next
+
+Other.
+"""
+
+
+def test_a_repeated_heading_resolves_to_the_one_on_the_cited_page():
+    from solo_roll.harness.rulebook import section
+    assert section(REPEATED, "Wandering Monsters", "13") == "## Wandering Monsters\n\nCited text."
+
+
+def test_a_page_range_matches_any_page_in_it():
+    from solo_roll.harness.rulebook import section
+    assert section(REPEATED, "Wandering Monsters", "12-14") == "## Wandering Monsters\n\nCited text."
+
+
+def test_a_cited_page_with_no_such_heading_falls_back_to_the_first_match():
+    from solo_roll.harness.rulebook import section
+    assert section(REPEATED, "Wandering Monsters", "40") == "## Wandering Monsters\n\nEarly text."
+
+
+def test_text_with_no_page_markers_resolves_to_the_first_match():
+    from solo_roll.harness.rulebook import section
+    plain = REPEATED.replace("<!-- page 13 -->\n\n", "")
+    assert section(plain, "Wandering Monsters", "13") == "## Wandering Monsters\n\nEarly text."
+
+
+def test_page_markers_are_not_part_of_the_section_text():
+    from solo_roll.harness.rulebook import section
+    assert section(REPEATED, "Hazards") is not None
+    assert "<!--" not in section(REPEATED, "Hazards")

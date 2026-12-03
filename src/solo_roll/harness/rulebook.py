@@ -17,6 +17,7 @@ NO_LOCAL_TEXT = "No local text. See the book."
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
+_PAGE_MARKER = re.compile(r"^<!-- page (\d+) -->$")
 
 
 def default_rules_dir(env: Mapping[str, str], home: Path) -> Path:
@@ -37,26 +38,45 @@ def inside(base: Path, relative: str) -> Path | None:
     return target
 
 
-def section(text: str, heading: str) -> str | None:
-    """The markdown section under the first ATX heading whose text is `heading`, up to the next heading
-    of the same or a higher level, or None. Headings inside code fences do not count."""
+def section(text: str, heading: str, pages: str | None = None) -> str | None:
+    """The markdown section under an ATX heading whose text is `heading`, up to the next heading of the
+    same or a higher level, or None. Headings inside code fences do not count.
+
+    A booklet repeats some headings. When `pages` (for example "13" or "12-13") is given and the text
+    holds `<!-- page N -->` markers, the first matching heading on one of those pages wins; otherwise
+    the first match does. Marker lines are left out of the result.
+    """
     wanted = _normal(heading)
     lines = text.splitlines()
-    start = level = None
+    headings: list[tuple[int, int, bool, int | None]] = []
+    page = None
     fenced = False
     for i, line in enumerate(lines):
         if _FENCE.match(line):
             fenced = not fenced
             continue
-        found = None if fenced else _HEADING.match(line)
-        if not found:
+        if fenced:
             continue
-        depth = len(found.group(1))
-        if start is None and _normal(found.group(2)) == wanted:
-            start, level = i, depth
-        elif start is not None and depth <= level:
-            return "\n".join(lines[start:i]).strip()
-    return None if start is None else "\n".join(lines[start:]).strip()
+        marker = _PAGE_MARKER.match(line)
+        if marker:
+            page = int(marker.group(1))
+            continue
+        found = _HEADING.match(line)
+        if found:
+            headings.append((i, len(found.group(1)), _normal(found.group(2)) == wanted, page))
+    matches = [h for h in headings if h[2]]
+    if not matches:
+        return None
+    cited = _page_range(pages)
+    start, level, _, _ = next((h for h in matches if h[3] in cited), matches[0])
+    end = next((i for i, depth, _, _ in headings if i > start and depth <= level), len(lines))
+    body = (line for line in lines[start:end] if not _PAGE_MARKER.match(line))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(body)).strip()
+
+
+def _page_range(pages: str | None) -> range:
+    numbers = [int(n) for n in re.findall(r"\d+", pages or "")]
+    return range(numbers[0], numbers[-1] + 1) if numbers else range(0)
 
 
 def rule_page(rules: Mapping[str, Rule], key: str, root: Path | None) -> dict[str, Any]:
@@ -94,7 +114,7 @@ def _book_text(rule: Rule, root: Path | None) -> str | None:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return None
-    return section(text, rule.heading)
+    return section(text, rule.heading, rule.pages)
 
 
 def _normal(text: str) -> str:

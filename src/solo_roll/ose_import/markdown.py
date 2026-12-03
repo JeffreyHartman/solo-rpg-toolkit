@@ -113,10 +113,12 @@ def render(
     """The markdown of the booklet with `overrides` applied to its tables, and the overrides that matched no table."""
     blocks: list[tuple[str, str]] = []
     tables: list[Table] = []
+    marks: dict[int, int] = {}
     previous: Line | None = None
     for page in pages:
         if page.number in spec.skip_pages:
             continue
+        marks[len(blocks)] = page.number - spec.page_offset
         for line in page_lines(page, spec):
             if isinstance(line, Table):
                 line.heading = next((text.lstrip("#").strip() for kind, text in reversed(blocks) if kind[0] == "h"), "")
@@ -131,10 +133,12 @@ def render(
                 _body(blocks, previous, line)
             previous = line
     unmatched = apply_overrides(tables, overrides)
-    text = "\n\n".join(
-        tables[int(text)].markdown() if kind == "table" else _merge_styles(text) for kind, text in blocks
-    )
-    return text + "\n", unmatched
+    parts = []
+    for index, (kind, text) in enumerate(blocks):
+        if index in marks:
+            parts.append(f"<!-- page {marks[index]} -->")
+        parts.append(tables[int(text)].markdown() if kind == "table" else _merge_styles(text))
+    return "\n\n".join(parts) + "\n", unmatched
 
 
 def _merge_styles(text: str) -> str:
