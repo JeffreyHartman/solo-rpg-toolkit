@@ -8,11 +8,12 @@ from pathlib import Path
 import pytest
 
 from solo_roll.ose_import import OseImportError, import_book, main
+from solo_roll.ose_import.cli import RefusedPdfError, UnrecognisedPdfError
 from solo_roll.ose_import.layout import LayoutError, parse_pdftohtml
 from solo_roll.ose_import.markdown import convert
-from solo_roll.ose_import.spec import SPECS, UnrecognisedBookError, recognise
+from solo_roll.ose_import.spec import SPECS, RefusedBookError, UnrecognisedBookError, recognise
 
-from ose_fakes import BANNER, BODY, FOLIO, H1, H2, H3, SPEC, booklet, document, page, text
+from ose_fakes import BANNER, BODY, FOLIO, H1, H2, H3, SPEC, booklet, booklet_of, document, page, text
 
 PDF = Path("unused.pdf")
 
@@ -116,14 +117,22 @@ def test_recognise_accepts_the_page_count_and_markers():
 
 
 def test_recognise_refuses_a_wrong_page_count_with_the_reason():
-    with pytest.raises(UnrecognisedBookError, match="7 pages, expected 6"):
+    with pytest.raises(RefusedBookError, match="7 pages, expected 6: another printing"):
         recognise(parse_pdftohtml(booklet(count=7)), (SPEC,))
 
 
 def test_recognise_refuses_missing_markers_with_the_reason():
-    xml = document(*(page(n, text(10, 10, "Other")) for n in range(1, 7)))
-    with pytest.raises(UnrecognisedBookError, match="fake contents"):
+    xml = document(page(1, text(10, 10, "Fake Title")), *(page(n, text(10, 10, "Other")) for n in range(2, 7)))
+    with pytest.raises(UnrecognisedBookError, match="fake contents") as caught:
         recognise(parse_pdftohtml(xml), (SPEC,))
+    assert not isinstance(caught.value, RefusedBookError)
+
+
+def test_recognise_does_not_recognise_a_foreign_cover():
+    xml = document(*(page(n, text(10, 10, "Other")) for n in range(1, 7)))
+    with pytest.raises(UnrecognisedBookError, match="not a supported OSE booklet") as caught:
+        recognise(parse_pdftohtml(xml), (SPEC,))
+    assert not isinstance(caught.value, RefusedBookError)
 
 
 def test_shipped_specs_are_distinct_files():
@@ -148,7 +157,7 @@ def test_import_book_writes_the_file_and_reports_the_index(tmp_path, monkeypatch
 
 
 def test_import_book_wraps_a_refusal(tmp_path):
-    with pytest.raises(OseImportError, match="unused.pdf: not a supported OSE booklet"):
+    with pytest.raises(RefusedPdfError, match="unused.pdf: .*7 pages, expected 6"):
         import_book(PDF, tmp_path, lambda pdf: booklet(count=7), (SPEC,))
 
 
@@ -206,3 +215,123 @@ def test_a_repeated_heading_resolves_by_the_rule_page_after_import(tmp_path):
     import_book(PDF, tmp_path, lambda pdf: xml, (SPEC,))
     from solo_roll.harness.rulebook import section
     assert section((tmp_path / "ose" / "fake.md").read_text(), "Wander", "2") == "# Wander\n\nCited."
+
+
+@pytest.mark.parametrize("spec", SPECS, ids=lambda s: s.file)
+def test_every_shipped_booklet_is_recognised_from_its_page_count_and_front_text(spec):
+    assert recognise(parse_pdftohtml(booklet_of(spec))) is spec
+
+
+def test_the_shipped_booklets_are_the_nine_that_the_owner_has():
+    assert sorted(s.file for s in SPECS) == [
+        "advanced-characters.md", "advanced-magic.md", "advanced-monsters.md", "advanced-treasures.md",
+        "adventures.md", "characters.md", "magic.md", "monsters.md", "treasures.md",
+    ]
+
+
+def test_advanced_booklets_write_their_own_file_names_beside_the_classic_ones(tmp_path):
+    by_file = {s.file: s for s in SPECS}
+    for name in ("characters.md", "advanced-characters.md"):
+        import_book(PDF, tmp_path, lambda pdf, spec=by_file[name]: booklet_of(spec), SPECS)
+    assert sorted(p.name for p in (tmp_path / "ose").iterdir()) == ["advanced-characters.md", "characters.md"]
+
+
+@pytest.mark.parametrize("spec", SPECS, ids=lambda s: s.file)
+def test_a_booklet_with_another_page_count_is_refused_with_the_reason(spec):
+    count = spec.page_count + 1
+    with pytest.raises(RefusedBookError, match=f"{count} pages, expected {spec.page_count}: another printing"):
+        recognise(parse_pdftohtml(booklet_of(spec, count=count)))
+
+
+@pytest.mark.parametrize("cover", ["Rules Tome", "Player\u2019s Tome A D V A N C E D"])
+def test_a_one_volume_tome_is_refused_even_with_a_booklet_marker_in_the_front_text(cover):
+    spec = SPECS[0]
+    xml = booklet_of(spec, count=257, cover=cover)
+    with pytest.raises(RefusedBookError, match="257 pages: its page numbers differ"):
+        recognise(parse_pdftohtml(xml))
+
+
+def test_a_cover_title_alone_does_not_make_a_booklet():
+    spec = SPECS[0]
+    xml = document(page(1, text(10, 40, "Adventures")), *(page(n, text(10, 10, "Other")) for n in range(2, 58)))
+    with pytest.raises(UnrecognisedBookError, match="the first pages lack") as caught:
+        recognise(parse_pdftohtml(xml))
+    assert not isinstance(caught.value, RefusedBookError)
+
+
+def folder_of(tmp_path, names):
+    for name in names:
+        path = tmp_path / "books" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"")
+    return tmp_path / "books"
+
+
+def by_name(spec_files, extra=None):
+    docs = {f"{s.file}.pdf": booklet_of(s) for s in SPECS if s.file in spec_files}
+    docs.update(extra or {})
+    return lambda pdf: docs.get(pdf.name, document(page(1, text(10, 10, "Elsewhere"))))
+
+
+def test_a_folder_is_searched_with_its_subfolders_and_each_booklet_is_written(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("solo_roll.ose_import.cli.RULES", {})
+    folder = folder_of(tmp_path, ["adventures.md.pdf", "sub/deeper/magic.md.pdf", "sub/notes.txt"])
+    code = main([str(folder), "--out", str(tmp_path / "lib")], extract=by_name({"adventures.md", "magic.md"}))
+    assert code == 0
+    assert sorted(p.name for p in (tmp_path / "lib" / "ose").iterdir()) == ["adventures.md", "magic.md"]
+
+
+def test_a_folder_lists_the_refused_and_the_unrecognised_pdfs_and_still_succeeds(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("solo_roll.ose_import.cli.RULES", {})
+    folder = folder_of(tmp_path, ["adventures.md.pdf", "tome.pdf", "Dark Sun.pdf", "other/Crawler.PDF"])
+    tome = booklet_of(SPECS[0], count=257, cover="Player\u2019s Tome")
+    code = main([str(folder), "--out", str(tmp_path / "lib")], extract=by_name({"adventures.md"}, {"tome.pdf": tome}))
+    out = capsys.readouterr()
+    assert code == 0
+    assert "refused: tome.pdf: " in out.out
+    assert "not recognised:" in out.out
+    assert str(folder / "Dark Sun.pdf") in out.out and str(folder / "other" / "Crawler.PDF") in out.out
+    assert "adventures.md.pdf" not in out.out.split("not recognised:")[1]
+
+
+def test_a_named_pdf_that_is_not_a_booklet_is_an_error(tmp_path, capsys):
+    pdf = tmp_path / "x.pdf"
+    pdf.write_bytes(b"")
+    code = main([str(pdf), "--out", str(tmp_path / "lib")], extract=lambda p: document(page(1, text(10, 10, "Elsewhere"))))
+    assert code == 2
+    assert "not a supported OSE booklet" in capsys.readouterr().err
+
+
+def test_a_folder_with_no_pdf_is_an_error(tmp_path, capsys):
+    (tmp_path / "empty").mkdir()
+    assert main([str(tmp_path / "empty"), "--out", str(tmp_path / "lib")], extract=lambda p: "") == 2
+    assert "no PDF found" in capsys.readouterr().err
+
+
+def test_the_report_counts_the_index_over_all_written_files_and_says_when_all_resolve(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("solo_roll.ose_import.cli.RULES", {
+        "ose.a": {"file": "adventures.md", "heading": "Alpha"},
+        "ose.b": {"file": "magic.md", "heading": "Beta"},
+    })
+    folder = folder_of(tmp_path, ["adventures.md.pdf", "magic.md.pdf"])
+    docs = {
+        "adventures.md.pdf": booklet_of(SPECS[0], text(30, 36, "<b>Alpha</b>", H1)),
+        "magic.md.pdf": booklet_of(SPECS[2], text(30, 36, "<b>Beta</b>", H1)),
+    }
+    main([str(folder), "--out", str(tmp_path / "lib")], extract=lambda p: docs[p.name])
+    assert "All 2 rule index sections resolve, in 2 files." in capsys.readouterr().out
+
+
+def test_the_report_names_a_section_that_is_missing_or_whose_file_was_not_written(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("solo_roll.ose_import.cli.RULES", {
+        "ose.a": {"file": "adventures.md", "heading": "Alpha"},
+        "ose.b": {"file": "magic.md", "heading": "Beta"},
+        "ose.c": {"file": "monsters.md", "heading": "Gamma"},
+    })
+    folder = folder_of(tmp_path, ["adventures.md.pdf", "magic.md.pdf"])
+    docs = {
+        "adventures.md.pdf": booklet_of(SPECS[0], text(30, 36, "<b>Alpha</b>", H1)),
+        "magic.md.pdf": booklet_of(SPECS[2]),
+    }
+    main([str(folder), "--out", str(tmp_path / "lib")], extract=lambda p: docs[p.name])
+    assert "Found 1 of 3 rule index sections in 2 files; missing: ose.b, ose.c" in capsys.readouterr().out

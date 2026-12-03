@@ -1,6 +1,6 @@
 """What each supported OSE booklet looks like, and the check that a PDF is one of them.
 
-A `BookSpec` holds the facts that differ between booklets: page count, marker text, the file it
+A `BookSpec` holds the facts that differ between booklets: page count, cover title, marker text, the file it
 writes, the pages to skip and the fonts that mean headings. Recognition reads only the page count
 and the text of the first pages, never the file name.
 """
@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from .layout import Page
 
-__all__ = ["ADVENTURES", "BookSpec", "SPECS", "UnrecognisedBookError", "recognise"]
+__all__ = ["ADVENTURES", "BookSpec", "RefusedBookError", "SPECS", "UnrecognisedBookError", "recognise"]
 
 FRONT_PAGES = 4
 
@@ -20,11 +20,16 @@ class UnrecognisedBookError(Exception):
     """Raised when a PDF is not one of the supported booklets."""
 
 
+class RefusedBookError(UnrecognisedBookError):
+    """Raised when a PDF is an OSE book that the importer will not convert: a one-volume tome, or another printing of a booklet."""
+
+
 @dataclass(frozen=True)
 class BookSpec:
     name: str
     file: str
     page_count: int
+    title: str
     markers: tuple[str, ...]
     skip_pages: frozenset[int]
     heading_fonts: Mapping[tuple[str, int], int]
@@ -34,29 +39,68 @@ class BookSpec:
     page_offset: int = 2
 
 
-ADVENTURES = BookSpec(
-    name="Old-School Essentials Classic Fantasy: Adventures",
-    file="adventures.md",
-    page_count=57,
-    markers=("table of contents", "adventures", "classic game set"),
-    skip_pages=frozenset({1, 2, 3, 4, 5, 48, 49, 50, 51, 52, 53}),
-    heading_fonts={("CouncilOT", 51): 1, ("FuturaCon-Bol", 21): 2, ("FuturaCon-Bol", 18): 3},
-    ignore_fonts=frozenset({("CouncilOT", 90)}),
+_HEADINGS = {("CouncilOT", 51): 1, ("FuturaCon-Bol", 21): 2, ("FuturaCon-Bol", 18): 3}
+_BANNER = frozenset({("CouncilOT", 90)})
+_CLASSIC = "classic game set"
+_ADVANCED = "advanced expansion set"
+_FRONT_MATTER = frozenset(range(1, 6))
+
+
+def _booklet(set_name: str, title: str, file: str, page_count: int, marker: str, back_matter: range) -> BookSpec:
+    return BookSpec(
+        name=f"Old-School Essentials {set_name}: {title}",
+        file=file,
+        page_count=page_count,
+        title=title.casefold(),
+        markers=("table of contents", marker),
+        skip_pages=_FRONT_MATTER | frozenset(back_matter),
+        heading_fonts=_HEADINGS,
+        ignore_fonts=_BANNER,
+    )
+
+
+ADVENTURES = _booklet("Classic Fantasy", "Adventures", "adventures.md", 57, _CLASSIC, range(48, 54))
+CLASSIC_CHARACTERS = _booklet("Classic Fantasy", "Characters", "characters.md", 73, _CLASSIC, range(64, 70))
+CLASSIC_MAGIC = _booklet("Classic Fantasy", "Magic", "magic.md", 57, _CLASSIC, range(48, 54))
+CLASSIC_MONSTERS = _booklet("Classic Fantasy", "Monsters", "monsters.md", 97, _CLASSIC, range(88, 94))
+CLASSIC_TREASURES = _booklet("Classic Fantasy", "Treasures", "treasures.md", 65, _CLASSIC, range(56, 62))
+ADVANCED_CHARACTERS = _booklet(
+    "Advanced Fantasy", "Characters", "advanced-characters.md", 65, _ADVANCED, range(56, 62))
+ADVANCED_MAGIC = _booklet("Advanced Fantasy", "Magic", "advanced-magic.md", 57, _ADVANCED, range(48, 54))
+ADVANCED_MONSTERS = _booklet(
+    "Advanced Fantasy", "Monsters", "advanced-monsters.md", 65, _ADVANCED, range(56, 62))
+ADVANCED_TREASURES = _booklet(
+    "Advanced Fantasy", "Treasures", "advanced-treasures.md", 65, _ADVANCED, range(54, 62))
+
+SPECS: tuple[BookSpec, ...] = (
+    ADVENTURES, CLASSIC_CHARACTERS, CLASSIC_MAGIC, CLASSIC_MONSTERS, CLASSIC_TREASURES,
+    ADVANCED_CHARACTERS, ADVANCED_MAGIC, ADVANCED_MONSTERS, ADVANCED_TREASURES,
 )
 
-SPECS: tuple[BookSpec, ...] = (ADVENTURES,)
+REFUSED_COVERS: Mapping[str, str] = {
+    "rules tome": "Classic Fantasy Rules Tome",
+    "player\u2019s tome": "Advanced Player's Tome",
+}
+"""Cover text of the one-volume books, and their names. Their page numbers differ from the booklets that the rule index cites."""
 
 
 def recognise(pages: Sequence[Page], specs: Sequence[BookSpec] = SPECS) -> BookSpec:
+    cover = " ".join(pages[0].text.split()).casefold() if pages else ""
+    for marker, name in REFUSED_COVERS.items():
+        if cover.startswith(marker):
+            raise RefusedBookError(
+                f"{name}, {len(pages)} pages: its page numbers differ from the booklets that the rule index cites"
+            )
     front = " ".join(page.text for page in pages[:FRONT_PAGES]).casefold()
     reasons = []
     for spec in specs:
-        if len(pages) != spec.page_count:
-            reasons.append(f"{spec.name}: {len(pages)} pages, expected {spec.page_count}")
+        if not cover.startswith(spec.title):
             continue
         missing = [m for m in spec.markers if m not in front]
         if missing:
             reasons.append(f"{spec.name}: the first pages lack {', '.join(repr(m) for m in missing)}")
-            continue
-        return spec
-    raise UnrecognisedBookError("not a supported OSE booklet (" + "; ".join(reasons) + ")")
+        elif len(pages) != spec.page_count:
+            raise RefusedBookError(f"{spec.name}: {len(pages)} pages, expected {spec.page_count}: another printing?")
+        else:
+            return spec
+    raise UnrecognisedBookError("not a supported OSE booklet" + (f" ({'; '.join(reasons)})" if reasons else ""))
