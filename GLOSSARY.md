@@ -92,6 +92,14 @@ _Avoid_: source (when it means the rule), reference
 The list of rules that a plugin can cite, each with its book, section, and pages. It holds no book text.
 _Avoid_: rules list, table of contents
 
+**Rules library**:
+The player's own markdown copy of the rule books, one folder for each plugin, on the player's machine. The harness reads rule text from it. It is never in the toolkit or in a campaign.
+_Avoid_: rules folder, reference
+
+**Book import**:
+The conversion of a book that the player owns into local data that the toolkit reads, for example rule text for the rules library, or FlexTale tables. It needs the player's own copy of the book.
+_Avoid_: ingest, extraction (when it means the whole step)
+
 **Judgment call**:
 A step in a procedure that needs a human decision, for example "does this action mark progress?". The Referee suggests an answer, and the player decides.
 _Avoid_: gut call, ruling
