@@ -5,8 +5,8 @@ Tools for solo tabletop play. A player runs a campaign alone, with procedures an
 ## Play
 
 **Harness**:
-The program in which a player plays a session: map, chat, and state in one place.
-_Avoid_: app, client, VTT
+A virtual tabletop (VTT) for solo play, with an AI Referee: map, chat, and state in one place.
+_Avoid_: app, client
 
 **Engine**:
 The part of the harness that owns all mechanical state and all dice: HP, position, the map, clocks, and inventory counts. Every player action and Referee action that changes mechanical state goes through it.
