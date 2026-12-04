@@ -3,7 +3,7 @@
   "display_name": "Dungeon Trap",
   "description": "Trap types and triggers for dungeon hazards.",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Dungeon Trap",
   "entries": [
     "Aggressive",
     "Allies",

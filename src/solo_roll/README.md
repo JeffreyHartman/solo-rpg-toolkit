@@ -56,13 +56,9 @@ The **fate chart** values (`data/charts/mythic-fate.json`) match the Mythic 2e b
 
 The **event focus** d100 ranges (`data/tables/mythic/event-focus.json`) also match the book.
 
-The **meaning tables** are intentionally left as placeholders. Tana Pigeon's Action / Description word lists are copyrighted. Populate `data/tables/mythic/actions.json` and `descriptions.json` from your book, then call:
+The **meaning tables** ship as `action1`, `action2`, `descriptor1`, and `descriptor2`, and the Elements meaning tables ship under `data/tables/elements/`. `solo-roll meaning-pair` reads `action1` and `descriptor1` by default. `--tables` picks other tables.
 
-```bash
-solo-roll meaning-pair --tables mythic/actions,mythic/descriptions
-```
-
-Until then, `solo-roll meaning-pair` falls back to the bundled `action1`/`descriptor1` tables.
+All Mythic 2e content here is based on Mythic Game Master Emulator Second Edition by Tana Pigeon, published by Word Mill Games, and licensed for our use under the [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) license. Find out more at [www.wordmillgames.com](https://www.wordmillgames.com).
 
 ## Publishing your own skills
 

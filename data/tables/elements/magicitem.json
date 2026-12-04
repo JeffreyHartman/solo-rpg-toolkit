@@ -3,7 +3,7 @@
   "display_name": "Magic Item Description",
   "description": "Magic item effects and properties for treasure or quest rewards.",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Magic Item Description",
   "entries": [
     "Animal",
     "Animate",

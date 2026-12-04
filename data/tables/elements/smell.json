@@ -3,7 +3,7 @@
   "display_name": "Smell",
   "description": "Scent descriptors for setting atmosphere (Acrid, Aromatic, Burnt).",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Smell",
   "entries": [
     "Acrid",
     "Animal",

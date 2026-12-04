@@ -3,7 +3,7 @@
   "display_name": "Character Personality",
   "description": "Personality trait words (stoic, capricious, generous). Combine with characterappearance for full NPC color.",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Character Personality",
   "entries": [
     "Active",
     "Adventurous",

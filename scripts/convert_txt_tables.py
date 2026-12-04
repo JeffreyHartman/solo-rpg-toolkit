@@ -63,7 +63,7 @@ def convert_element(src: Path) -> None:
         "name": name,
         "display_name": display_name,
         "dice": "d100",
-        "source": "solo-rpg-toolkit elements",
+        "source": f"Mythic GME 2e, Elements Meaning Tables: {display_name}",
         "entries": entries,
     }, indent=2) + "\n")
     print(f"wrote {out.relative_to(REPO_ROOT)}")

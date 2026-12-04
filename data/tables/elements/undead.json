@@ -3,7 +3,7 @@
   "display_name": "Undead",
   "description": "Undead types and traits (revenant, husk, shrieker). Pair with creatureabilities for variant horrors.",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Undead",
   "entries": [
     "Active",
     "Aggressive",

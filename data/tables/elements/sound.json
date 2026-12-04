@@ -3,7 +3,7 @@
   "display_name": "Sound",
   "description": "Sound descriptors for setting atmosphere (Banging, Bell, Beseeching).",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Sound",
   "entries": [
     "Activity",
     "Alarm",

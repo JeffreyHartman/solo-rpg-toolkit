@@ -3,7 +3,7 @@
   "display_name": "Location",
   "description": "Generic location features — use when no themed table fits.",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Location",
   "entries": [
     "Abandoned",
     "Active",

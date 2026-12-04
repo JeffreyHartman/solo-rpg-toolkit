@@ -98,9 +98,9 @@ Once you're in Claude Code with the campaign folder open:
 4. **Play** — describe intent, agent tells you which move triggered, you roll dice and report results, agent narrates outcomes and rolls oracles. Say "fate check, X likelihood" or "roll on the Theme oracle" when you want.
 5. **Wrap** — say "good stopping point." Agent writes both session logs (DM-side + player-facing) and updates the mythic state file.
 
-## Optional: populate Mythic 2e meaning tables
+## Mythic 2e tables
 
-The fate chart and event focus tables are pre-populated from the Mythic 2e book. The **meaning tables** (Action + Description word lists) ship as scaffolding only — those lists are copyrighted to Tana Pigeon / Word Mill Games. Drop your own `data/tables/mythic/actions.json` and `descriptions.json` from your book; otherwise the toolkit falls back to the bundled `action1`/`descriptor1` tables, which work fine but flavor differently.
+The toolkit ships the Mythic 2e fate chart, the event focus table, the Actions and Descriptors meaning tables (`action1`, `action2`, `descriptor1`, `descriptor2`), and the 45 Elements meaning tables under `data/tables/elements/`. See the license section for their terms.
 
 ## Windows
 
@@ -116,4 +116,4 @@ Toolkit code: license as you see fit.
 
 The **Ironsworn** rules content in `skills/ironsworn/` (moves, oracles) is by Shawn Tomkin, used under CC BY 4.0. Preserve attribution if you publish modifications.
 
-**Mythic GME 2e** content is NOT included — only the mechanical scaffolding around it. You need your own copy of the book to populate the meaning tables.
+The **Mythic GME 2e** tables (the fate chart, event focus, and the meaning tables in `data/`) and the Mythic text in `skills/mythic-gme/` are based on Mythic Game Master Emulator Second Edition by Tana Pigeon, published by Word Mill Games, and licensed for our use under the [Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)](https://creativecommons.org/licenses/by-nc/4.0/) license. Find out more at [www.wordmillgames.com](https://www.wordmillgames.com). This toolkit is free, is not official, and is not published by Word Mill Games.

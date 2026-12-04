@@ -3,7 +3,7 @@
   "display_name": "Character Identity",
   "description": "Role/identity terms (mentor, rival, fugitive). Useful for naming an NPC's function in the story.",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Character Identity",
   "entries": [
     "Abandoned",
     "Administrator",

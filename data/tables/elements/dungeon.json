@@ -3,7 +3,7 @@
   "display_name": "Dungeon Description",
   "description": "Dungeon room and feature words. Pair with dungeontrap to populate a delve.",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Dungeon Description",
   "entries": [
     "Abandoned",
     "Activity",

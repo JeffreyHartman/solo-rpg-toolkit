@@ -3,7 +3,7 @@
   "display_name": "Terrain",
   "description": "Generic terrain descriptors for wilderness travel and journey rolls.",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Terrain",
   "entries": [
     "Abandoned",
     "Abundant",

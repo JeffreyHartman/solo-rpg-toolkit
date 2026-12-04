@@ -3,7 +3,7 @@
   "display_name": "Noble House",
   "description": "Noble house traits (sigil, motto, current crisis). Pair with civilization for political plots.",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Noble House",
   "entries": [
     "Aggressive",
     "Allies",

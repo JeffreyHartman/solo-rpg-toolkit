@@ -3,7 +3,7 @@
   "display_name": "Creature Description",
   "description": "Single-word creature traits (Aggressive, Armored, Loud). Combine with creatureabilities for monster generation.",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Creature Description",
   "entries": [
     "Aggressive",
     "Agile",

@@ -3,7 +3,7 @@
   "display_name": "Adventure Tone",
   "description": "Mood/genre tags for an adventure (Adventurous, Bleak, Bold). Set up at session start.",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Adventure Tone",
   "entries": [
     "Action",
     "Activity",

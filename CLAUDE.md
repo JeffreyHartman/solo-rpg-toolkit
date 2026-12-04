@@ -177,7 +177,6 @@ Worktrees go in `.worktrees/<feature>` (gitignored).
 ## What NOT to commit
 
 - `reference/` — PDFs (Mythic 2e, etc.) and extracted book content. Copyrighted.
-- `data/tables/mythic/actions.json`, `descriptions.json` — if populated from the Mythic 2e book, those word lists are copyrighted. Ship only scaffolding/empty files.
 - `.worktrees/` — already in `.gitignore`
 - Anything under `pdfs/` or `data/mythic2e.md`
 

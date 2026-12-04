@@ -3,7 +3,7 @@
   "display_name": "Cavern Descriptor",
   "description": "Cavern features — formations, hazards, and signs of inhabitants. Use for underground exploration.",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Cavern Descriptor",
   "entries": [
     "Activity",
     "Ancient",

@@ -3,7 +3,7 @@
   "display_name": "Character",
   "description": "Character archetype/role hooks for quick NPC seeds (Mythic 2e style).",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Character",
   "entries": [
     "Accompanied",
     "Active",

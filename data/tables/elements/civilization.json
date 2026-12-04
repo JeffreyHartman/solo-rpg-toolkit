@@ -3,7 +3,7 @@
   "display_name": "Civilization Description",
   "description": "Culture and society descriptors (theocratic, fractured, isolationist). Pair with city or noblehouse.",
   "dice": "d100",
-  "source": "solo-rpg-toolkit elements",
+  "source": "Mythic GME 2e, Elements Meaning Tables: Civilization Description",
   "entries": [
     "Active",
     "Advanced",
