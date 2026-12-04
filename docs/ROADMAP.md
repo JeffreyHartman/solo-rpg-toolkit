@@ -253,5 +253,4 @@ The phase plan from here to a fully playable harness. It was locked on the [road
 - [ ] **Phase 7, Later, unordered.** Hexcrawl with a generated hex map, tactical grid, other Referee providers, the Ironsworn ruleset, [#37 a party of several characters](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/37), and map art from a local image model, with a map agent if it needs one ([research #55](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/55), [prototype #56](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/56)). Phase 2 draws maps from shapes, so the art is an option, not a need. Each one gets its exit test when its map is charted. If the module that phase 6 picks needs a grid, the phase 6 map can pull the tactical grid forward.
 
 Standing rules:
-- One phase runs at a time, because of the Claude Pro plan limits.
 - Each phase brings the source data that its procedures read. No phase is only data.
