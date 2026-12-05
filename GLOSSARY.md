@@ -188,6 +188,10 @@ _Avoid_: GM turn, AI turn
 An event that tells the harness that the world must answer, so a Referee turn starts. For example, the party enters an unexplored area, or a wandering-monster check finds a monster.
 _Avoid_: trigger (a Trigger is plugin code), interrupt
 
+**Out-of-character message**:
+A chat message from the player or the Referee about the game, not inside the fiction, for example the player's interpretation of a meaning roll. The Referee takes an interpretation from the player as a fact of the fiction.
+_Avoid_: OOC note (alone), meta message, table talk
+
 **Digest**:
 The lines that a Referee turn gets before the player input: one short line for each direct action or other command whose events the Referee did not see. The engine keeps a cursor at the last event that the Referee saw.
 _Avoid_: recap (the Referee's retelling at the start of a session), changelog, summary
@@ -225,6 +229,10 @@ _Avoid_: populator, filler, encounter generator
 **Module**:
 A plugin that holds fixed, authored content, for example a published dungeon with its map and key. A campaign has zero or one.
 _Avoid_: adventure, scenario
+
+**Mythic scene**:
+The Mythic GME unit of story, from Start scene to End scene. A scene check at its start can alter or interrupt it, and the chaos factor can change at its end.
+_Avoid_: scene (alone), map (a map is a set of areas)
 
 **Main menu**:
 The screen that lists the saved campaigns and holds the form for a new one. A player reaches it when the harness starts, and from the menu button at the table.
