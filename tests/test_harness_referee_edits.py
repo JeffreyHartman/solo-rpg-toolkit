@@ -91,7 +91,7 @@ def test_each_edit_shows_a_mechanics_card_with_what_changed_and_the_reason(tmp_p
         Call(EDIT, {"who": "Brannoc", "change": change, "value": value, "reason": f"Reason {n}."})
         for n, (change, value, _) in enumerate(edits)])
 
-    for n, (result, (_, _, did)) in enumerate(zip(results, edits)):
+    for n, (result, (_, _, did)) in enumerate(zip(results, edits, strict=True)):
         assert result["ok"], result.get("error")
         card = result["events"][0]
         assert card["type"] == "mechanics"

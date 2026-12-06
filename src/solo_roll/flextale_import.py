@@ -174,7 +174,7 @@ def _context_tables(table: _Table) -> dict[str, dict]:
     for index, context in enumerate(CONTEXTS):
         for suffix, results in columns:
             ranges = []
-            for band, result in zip(table.bands, results):
+            for band, result in zip(table.bands, results, strict=True):
                 span = _parse_range(band.tokens[index])
                 if span is not None:
                     ranges.append({"min": span[0], "max": span[1], "result": result})

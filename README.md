@@ -36,7 +36,7 @@ The rules library is `$XDG_DATA_HOME/solo-rpg-toolkit/rules/` (default `~/.local
 
 ## Development
 
-See [CLAUDE.md](CLAUDE.md) for the layout, the tests and the conventions, and [docs/ROADMAP.md](docs/ROADMAP.md) for the phase plan.
+Run `scripts/check` before you commit: it runs the linter, the Python tests and the type check of the web app. See [CLAUDE.md](CLAUDE.md) for the rules and the doc for each task, [CODING_STANDARDS.md](CODING_STANDARDS.md) for the conventions, and [docs/ROADMAP.md](docs/ROADMAP.md) for the phase plan.
 
 ## License
 

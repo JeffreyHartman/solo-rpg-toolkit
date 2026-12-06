@@ -83,7 +83,7 @@ def _validate(payload: dict[str, Any], path: Path) -> None:
             )
         return
 
-    # Ranged — validate coverage.
+    # Ranged: validate coverage.
     ranges = payload["ranges"]
     if not isinstance(ranges, list) or not ranges:
         raise TableDataError(f"{path}: ranges must be a non-empty list")

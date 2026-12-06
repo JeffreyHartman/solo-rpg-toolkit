@@ -11,7 +11,7 @@
   let picked = $state<string[]>([])
 
   let listing = $derived(game.folder)
-  let ready = $derived(listing && !listing.error ? listing : null)
+  let ready = $derived(listing && listing.error === undefined ? listing : null)
 
   onMount(() => {
     game.folder = null

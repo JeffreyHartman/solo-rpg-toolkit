@@ -102,7 +102,7 @@ def _split(group: list[Frag], middle: float, title_split: float | None) -> list[
         right = [f for f in group if f.left >= middle]
         if not left or not right:
             return [group]
-        gaps = [b.left - a.right for a, b in zip(group, group[1:])]
+        gaps = [b.left - a.right for a, b in zip(group, group[1:], strict=False)]
         across = gaps.pop(len(left) - 1)
         if all(gap < across for gap in gaps):
             return [left, right]
@@ -157,7 +157,7 @@ def _build(
         cells = _cells(line, columns)
         filled = sum(1 for c in cells if c)
         if body and filled and (not cells[0] or (len(cells) >= 3 and filled * 2 < len(cells))):
-            body[-1] = [f"{a} {b}".strip() for a, b in zip(body[-1], cells)]
+            body[-1] = [f"{a} {b}".strip() for a, b in zip(body[-1], cells, strict=True)]
         else:
             body.append(cells)
     return Table(
@@ -186,7 +186,7 @@ def _header_columns(frag: Frag) -> list[_Column]:
     text = squash(frag.text)
     tokens = text.split(" ")
     if len(tokens) > 1 and all(_CODE.match(t) for t in tokens):
-        return [_Column(t, a, b, True) for t, (a, b) in zip(tokens, _even_spans(frag, tokens))]
+        return [_Column(t, a, b, True) for t, (a, b) in zip(tokens, _even_spans(frag, tokens), strict=True)]
     return [_Column(text, frag.left, frag.right)]
 
 
@@ -207,14 +207,14 @@ def _refine(columns: list[_Column], header: list[Frag], rows: list[list[Frag]]) 
         source = next(f for f in header if f.left <= column.center <= f.right)
         tokens = squash(source.text).split(" ")
         parts = [_Column("", f.left, f.right) for f in under]
-        for part, label in zip(parts, _groups(source, tokens, parts)):
+        for part, label in zip(parts, _groups(source, tokens, parts), strict=True):
             part.label = label
         refined.extend(parts)
     return refined
 
 
 def _edges(columns: list[_Column]) -> list[float]:
-    inner = [(a.right + b.left) / 2 for a, b in zip(columns, columns[1:])]
+    inner = [(a.right + b.left) / 2 for a, b in zip(columns, columns[1:], strict=False)]
     return [float("-inf"), *inner, float("inf")]
 
 
@@ -235,7 +235,7 @@ def _cells(line: list[Frag], columns: list[_Column]) -> list[str]:
     pieces = [_tokens(f) for f in line]
     counts = [
         max(1, min(len(tokens), sum(1 for c in columns if f.left - CENTER_SLACK <= c.center <= f.right + CENTER_SLACK)))
-        for f, tokens in zip(line, pieces)
+        for f, tokens in zip(line, pieces, strict=True)
     ]
     for i, tokens in enumerate(pieces):
         if sum(counts) >= len(columns):
@@ -244,16 +244,16 @@ def _cells(line: list[Frag], columns: list[_Column]) -> list[str]:
     cells = [""] * len(columns)
     if sum(counts) == len(columns):
         index = 0
-        for frag, tokens, count in zip(line, pieces, counts):
+        for frag, tokens, count in zip(line, pieces, counts, strict=True):
             for group in _groups(frag, tokens, columns[index:index + count]):
                 cells[index] = group
                 index += 1
         return cells
-    for frag, tokens, count in zip(line, pieces, counts):
+    for frag, tokens, count in zip(line, pieces, counts, strict=True):
         if count == 1:
             targets = [(squash(frag.text), (frag.left + frag.right) / 2)]
         else:
-            targets = [(t, (a + b) / 2) for t, (a, b) in zip(tokens, _token_spans(frag, tokens))]
+            targets = [(t, (a + b) / 2) for t, (a, b) in zip(tokens, _token_spans(frag, tokens), strict=True)]
         for text, center in targets:
             index = min(range(len(columns)), key=lambda i: abs(columns[i].center - center))
             cells[index] = f"{cells[index]} {text}".strip()
@@ -277,7 +277,7 @@ def _groups(frag: Frag, tokens: list[str], columns: list[_Column]) -> list[str]:
     if len(tokens) == len(columns):
         return tokens
     spans = _token_spans(frag, tokens)
-    spaces = [(a[1] + b[0]) / 2 for a, b in zip(spans, spans[1:])]
+    spaces = [(a[1] + b[0]) / 2 for a, b in zip(spans, spans[1:], strict=False)]
     breaks: list[int] = []
     for j, edge in enumerate(_edges(columns)[1:-1]):
         first = breaks[-1] + 1 if breaks else 0
@@ -286,7 +286,7 @@ def _groups(frag: Frag, tokens: list[str], columns: list[_Column]) -> list[str]:
             break
         breaks.append(min(range(first, last), key=lambda k: abs(spaces[k] - edge)))
     bounds = [0, *(b + 1 for b in breaks), len(tokens)]
-    groups = [" ".join(tokens[a:b]) for a, b in zip(bounds, bounds[1:])]
+    groups = [" ".join(tokens[a:b]) for a, b in zip(bounds, bounds[1:], strict=False)]
     return groups + [""] * (len(columns) - len(groups))
 
 

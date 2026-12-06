@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -u
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+failed=()
+
+scripts/enable-hooks
+
+step() {
+    local name=$1
+    shift
+    echo "==> $name"
+    if ! "$@"; then
+        failed+=("$name")
+        echo "FAILED: $name" >&2
+    fi
+}
+
+uv_run=(uv run --extra dev --extra harness)
+
+web_check() {
+    (
+        cd web || exit 1
+        if [ ! -d node_modules ]; then
+            npm ci || exit 1
+        fi
+        npm run check
+    )
+}
+
+step "ruff" "${uv_run[@]}" ruff check
+step "pytest" "${uv_run[@]}" pytest --tb=short -q
+step "web type check" web_check
+
+if [ ${#failed[@]} -gt 0 ]; then
+    echo "check failed: ${failed[*]}" >&2
+    exit 1
+fi
+echo "check passed: ruff, pytest, web type check"
