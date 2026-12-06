@@ -119,16 +119,35 @@ def test_hook_files_are_executable(name):
     mode = subprocess.run(
         ["git", "ls-files", "--stage", name],
         cwd=HOOKS,
+        env=_git_env(),
         capture_output=True,
         text=True,
     ).stdout
     assert mode.startswith("100755"), "executable bit is not in git"
 
 
+def _git_env() -> dict:
+    redirects = {
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_CONFIG",
+        "GIT_CONFIG_COUNT",
+    }
+    return {
+        key: value
+        for key, value in os.environ.items()
+        if key not in redirects
+        and not key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
+    }
+
+
 def _enable_hooks(repo: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
         [str(ROOT / "scripts" / "enable-hooks")],
         cwd=repo,
+        env=_git_env(),
         capture_output=True,
         text=True,
     )
@@ -138,6 +157,7 @@ def _hooks_path(repo: Path) -> str:
     return subprocess.run(
         ["git", "config", "--local", "--get", "core.hooksPath"],
         cwd=repo,
+        env=_git_env(),
         capture_output=True,
         text=True,
     ).stdout.strip()
@@ -149,7 +169,7 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
     path = tmp_path / "repo"
     path.mkdir()
-    subprocess.run(["git", "init", "-q"], cwd=path, check=True)
+    subprocess.run(["git", "init", "-q"], cwd=path, env=_git_env(), check=True)
     return path
 
 
@@ -160,7 +180,28 @@ def test_enable_hooks_sets_an_empty_hooks_path(repo):
 
 def test_enable_hooks_leaves_a_set_hooks_path_alone(repo):
     subprocess.run(
-        ["git", "config", "core.hooksPath", "mine"], cwd=repo, check=True
+        ["git", "config", "core.hooksPath", "mine"],
+        cwd=repo,
+        env=_git_env(),
+        check=True,
     )
     assert _enable_hooks(repo).returncode == 0
     assert _hooks_path(repo) == "mine"
+
+
+def test_inherited_git_dir_does_not_redirect_the_tests(repo, tmp_path, monkeypatch):
+    other = tmp_path / "other"
+    other.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=other, env=_git_env(), check=True)
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(other))
+    assert _enable_hooks(repo).returncode == 0
+    assert _hooks_path(repo) == ".githooks"
+    untouched = subprocess.run(
+        ["git", "config", "--local", "--get", "core.hooksPath"],
+        cwd=other,
+        env=_git_env(),
+        capture_output=True,
+        text=True,
+    )
+    assert untouched.stdout.strip() == ""
