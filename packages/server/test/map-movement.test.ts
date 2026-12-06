@@ -1,4 +1,7 @@
-/** Tests for where a step puts the party token. Ported from `tests/test_harness_map_movement.py`; the drop and the made dungeon come with map making. */
+/**
+ * Tests for where a step puts the party token. Ported from `tests/test_harness_map_movement.py`. The tests of the drop
+ * and of the made dungeon come with #157.
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inShape, innerPoint } from '../src/geometry.ts'

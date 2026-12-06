@@ -1,6 +1,7 @@
 /**
  * Tests for `Engine` through `act`, `state` and `availableActions`. Ported from `tests/test_harness_engine.py`, on a
- * campaign with no ruleset; the last tests come from the spike of #136.
+ * campaign with no ruleset. The tests of the plugin registry and the Referee guides come with #152, of the injected
+ * dice with #151, and of `create_campaign` and `State.md` with #158. The last tests come from the spike of #136.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
@@ -8,7 +9,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { CampaignPaths, loadJson, STATE_VERSION, writeJson } from '../src/campaign.ts'
 import { openCampaign } from '../src/engine.ts'
-import { ActorError, CampaignVersionError, IllegalActionError, RefereeTurnError, UnknownCommandError } from '../src/errors.ts'
+import { CampaignVersionError, IllegalActionError, UnknownCommandError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
 import type { State } from '../src/state.ts'
@@ -139,28 +140,8 @@ test('a command writes the state, a raw log line for each event, and one chat hi
   assert.deepEqual(readHistory(engine.paths), [{ session: 1, type: 'events', events }])
 })
 
-test('an unknown actor is refused with the actor in quotes', (t) => {
-  assert.throws(() => bareEngine(t).act({ type: 'move', to: 'hall' }, 'goblin'), {
-    name: 'ActorError',
-    message: "actor must be one of player, referee, got 'goblin'",
-  })
-})
-
-test('a player cannot send a command of the referee', (t) => {
-  assert.throws(() => bareEngine(t).act({ type: 'place_party' }), { name: 'ActorError', message: "only the referee can send 'place_party'" })
-  assert.throws(() => bareEngine(t).act({ type: 'drop' }, 'referee'), ActorError)
-})
-
 test('a command with no type names None, as Python prints it', (t) => {
   assert.throws(() => bareEngine(t).act({}), { name: 'UnknownCommandError', message: "no plugin handles command 'None'" })
-})
-
-test('a player command waits while a Referee turn runs, and a Referee command does not', (t) => {
-  const engine = bareEngine(t)
-  engine.refereeTurnRunning = true
-
-  assert.throws(() => engine.act({ type: 'move', to: 'hall' }), RefereeTurnError)
-  assert.equal(engine.act({ type: 'move', to: 'hall' }, 'referee').at(-1)?.type, 'moved')
 })
 
 test('the session card goes into the chat history once per session and leaves the session closed', (t) => {

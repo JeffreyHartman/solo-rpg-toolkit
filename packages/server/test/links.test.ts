@@ -1,6 +1,7 @@
 /**
  * Tests for links, `{type: "move", link: id}`, through `Engine.act` (ADR 0006). Ported from
- * `tests/test_harness_links.py`; the OSE and Referee tests come with those tickets.
+ * `tests/test_harness_links.py`. The OSE tests (wandering check, turn clock and light) come with #155, and the
+ * Referee tests (scripted staircase, state tool) with #153.
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'

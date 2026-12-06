@@ -1,7 +1,8 @@
 /**
  * Tests for doors on connections: the step through a door, the `door` command, door actions and the player view.
  * Ported from `tests/test_harness_doors.py`. A fake door procedure is a `DoorRules` entry that takes its d6 rolls from
- * a list, as `ScriptedDice` would give them.
+ * a list, as `ScriptedDice` would give them. The tests of door procedure registration come with #152, and the OSE
+ * door and search tests with #155.
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'

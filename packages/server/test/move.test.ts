@@ -1,4 +1,7 @@
-/** Tests for the step of the party token, `{type: "move", to: area}`, through `Engine.act`. Ported from `tests/test_harness_move.py`. */
+/**
+ * Tests for the step of the party token, `{type: "move", to: area}`, through `Engine.act`. Ported from
+ * `tests/test_harness_move.py`. The two OSE tests come with #155.
+ */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import type { MoveBlock } from '../src/commands/command.ts'
