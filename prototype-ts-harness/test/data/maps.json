@@ -1,0 +1,263 @@
+{
+  "hand_made": {
+    "name": "Hand-made keep",
+    "areas": {
+      "gate": {
+        "name": "Gatehouse",
+        "shape": [
+          {
+            "rect": [
+              0,
+              40,
+              40,
+              30
+            ]
+          }
+        ]
+      },
+      "hall": {
+        "name": "Long Hall",
+        "shape": [
+          {
+            "rect": [
+              60,
+              40,
+              60,
+              30
+            ]
+          }
+        ]
+      },
+      "crypt": {
+        "name": "Crypt",
+        "shape": [
+          {
+            "rect": [
+              60,
+              0,
+              40,
+              30
+            ]
+          }
+        ]
+      }
+    },
+    "connections": [
+      {
+        "id": "gate-hall",
+        "a": "gate",
+        "b": "hall",
+        "label": "east arch"
+      },
+      {
+        "id": "hall-crypt",
+        "a": "hall",
+        "b": "crypt",
+        "label": "north stair"
+      }
+    ]
+  },
+  "level_2": {
+    "name": "The Warren Depths",
+    "size": [
+      120,
+      180
+    ],
+    "ground": "rock",
+    "areas": {
+      "area-1": {
+        "name": "Area 1",
+        "shape": [
+          {
+            "rect": [
+              10,
+              70,
+              40,
+              40
+            ]
+          },
+          {
+            "rect": [
+              25,
+              60,
+              10,
+              10
+            ]
+          },
+          {
+            "rect": [
+              50,
+              85,
+              10,
+              10
+            ]
+          },
+          {
+            "rect": [
+              25,
+              110,
+              10,
+              10
+            ]
+          }
+        ]
+      },
+      "area-2": {
+        "name": "Area 2",
+        "shape": [
+          {
+            "rect": [
+              10,
+              10,
+              40,
+              40
+            ]
+          },
+          {
+            "rect": [
+              50,
+              25,
+              10,
+              10
+            ]
+          },
+          {
+            "rect": [
+              25,
+              50,
+              10,
+              10
+            ]
+          }
+        ]
+      },
+      "area-3": {
+        "name": "Area 3",
+        "shape": [
+          {
+            "poly": [
+              [
+                85,
+                85
+              ],
+              [
+                95,
+                85
+              ],
+              [
+                95,
+                95
+              ],
+              [
+                95,
+                120
+              ],
+              [
+                85,
+                120
+              ],
+              [
+                85,
+                95
+              ],
+              [
+                60,
+                95
+              ],
+              [
+                60,
+                85
+              ]
+            ]
+          }
+        ]
+      },
+      "area-4": {
+        "name": "Area 4",
+        "shape": [
+          {
+            "poly": [
+              [
+                85,
+                25
+              ],
+              [
+                95,
+                25
+              ],
+              [
+                95,
+                35
+              ],
+              [
+                85,
+                35
+              ],
+              [
+                60,
+                35
+              ],
+              [
+                60,
+                25
+              ]
+            ]
+          }
+        ]
+      },
+      "area-5": {
+        "name": "Area 5",
+        "shape": [
+          {
+            "rect": [
+              70,
+              130,
+              40,
+              40
+            ]
+          },
+          {
+            "rect": [
+              85,
+              120,
+              10,
+              10
+            ]
+          }
+        ]
+      }
+    },
+    "connections": [
+      {
+        "id": "area-1-area-2",
+        "a": "area-1",
+        "b": "area-2",
+        "label": "north door",
+        "door": {
+          "state": "open"
+        }
+      },
+      {
+        "id": "area-1-area-3",
+        "a": "area-1",
+        "b": "area-3",
+        "label": "east passage"
+      },
+      {
+        "id": "area-2-area-4",
+        "a": "area-2",
+        "b": "area-4",
+        "label": "east passage"
+      },
+      {
+        "id": "area-3-area-5",
+        "a": "area-3",
+        "b": "area-5",
+        "label": "south door",
+        "door": {
+          "state": "open"
+        }
+      }
+    ]
+  }
+}

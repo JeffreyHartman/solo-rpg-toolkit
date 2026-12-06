@@ -11,9 +11,9 @@ import { activeMap, areaOf, hasMap, partyArea } from './mapstate.ts'
 import { moveActions, step, takeLink } from './moves.ts'
 import { recordPaths } from './records.ts'
 import { routes } from './routes.ts'
-import type { Event, State } from './state.ts'
+import { show, type Event, type State } from './state.ts'
 import { appendRawLog } from './vault.ts'
-import type { Action, CampaignSettings, Route, StatusLine } from '../../web/src/lib/protocol.ts'
+import type { Action, CampaignSettings, Route, SessionCard as ProtocolSessionCard, StatusLine } from '../../web/src/lib/protocol.ts'
 
 export const PLAYER = 'player'
 export const REFEREE = 'referee'
@@ -67,7 +67,7 @@ export class Engine {
   private command(working: State, command: Command): Event[] {
     if (command.type === 'move' && 'link' in command) return takeLink(working, command.link)
     if (command.type === 'move') return step(working, command.to, command.connection)
-    throw new UnknownCommandError(`no plugin handles command '${String(command.type)}'`)
+    throw new UnknownCommandError(`no plugin handles command '${show(command.type)}'`)
   }
 
   state(): State {
@@ -104,31 +104,31 @@ export class Engine {
    * The "Session N starts" card: the map, the party's area, and each member's HP and conditions. It goes into the
    * chat history but not into the raw log, and a session records one card.
    */
-  sessionCard(): Event {
+  sessionCard(): SessionCard {
     const state = this.state_
     const placed = hasMap(state)
-    const card: Event = {
-      type: SESSION_STARTED,
+    const fields = {
+      type: SESSION_STARTED as typeof SESSION_STARTED,
       session: state.session,
       map: placed ? activeMap(state).name : null,
       area: placed ? areaOf(state, partyArea(state)).name : null,
       members: state.party.members.map((m) => ({ name: m.name, hp: m.hp ?? null, conditions: [...(m.conditions ?? [])] })),
     }
-    card.text = sessionCardText(card)
+    const card: SessionCard = { ...fields, text: sessionCardText(fields) }
     const carded = readHistory(this.paths).some(
       (e) => e.session === state.session && e.type === 'events' && e.events.some((ev) => ev.type === SESSION_STARTED),
     )
-    if (!carded) recordHistory(this.paths, state.session, [{ type: 'events', events: [card] }])
+    if (!carded) recordHistory(this.paths, state.session, [{ type: 'events', events: [{ ...card }] }])
     return card
   }
 }
 
-type CardMember = { name: string; hp: { value: number; max: number } | null; conditions: string[] }
+type SessionCard = ProtocolSessionCard & { type: typeof SESSION_STARTED; text: string }
 
-function sessionCardText(card: Event): string {
+function sessionCardText(card: Omit<SessionCard, 'text'>): string {
   const parts = [`Session ${card.session} starts.`]
   if (card.map !== null) parts.push(`${card.map}, ${card.area}.`)
-  for (const member of card.members as CardMember[]) {
+  for (const member of card.members) {
     const hp = member.hp
     const details = [...(hp !== null && typeof hp === 'object' ? [`HP ${hp.value}/${hp.max}`] : []), ...member.conditions]
     parts.push(details.length ? `${member.name}: ${details.join(', ')}.` : `${member.name}.`)

@@ -112,6 +112,11 @@ export interface State {
   [key: string]: unknown
 }
 
+/** `value` for an error message: a string as it is, anything else as JSON, as Python's f-string shows a value. */
+export function show(value: unknown): string {
+  return typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value))
+}
+
 /** A wake event: `reason` says what the Referee must answer. */
 export function wake(reason: string): Event {
   return { type: WAKE, reason, text: `The Referee must answer: ${reason}` }

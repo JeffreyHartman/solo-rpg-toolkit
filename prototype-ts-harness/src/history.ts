@@ -25,7 +25,7 @@ export function playerHistory(paths: CampaignPaths): HistoryEntry[] {
   for (const entry of readHistory(paths)) {
     if (entry.type === 'events') {
       const events = playerEvents(entry.events)
-      if (events.length) shown.push({ ...entry, events } as HistoryEntry)
+      if (events.length) shown.push({ ...entry, events })
     } else {
       shown.push(entry)
     }

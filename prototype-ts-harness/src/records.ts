@@ -4,10 +4,11 @@ import { join, relative, sep } from 'node:path'
 
 /**
  * Each `.md` file of the vault, without `.md`, sorted. It skips hidden folders, `Sessions/Raw/`, the referee folder,
- * and any file or symlink that resolves outside the vault.
+ * and any file or symlink that resolves outside the vault. A missing vault has no records.
  */
 export function recordPaths(vault: string, referee: string): string[] {
-  const root = realpathSync(vault)
+  const root = safeRealpath(vault)
+  if (root === null) return []
   const refereeRoot = safeRealpath(referee)
   const found = new Set<string>()
   const walk = (folder: string) => {

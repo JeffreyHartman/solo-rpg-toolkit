@@ -8,7 +8,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { extname, join, normalize, sep } from 'node:path'
-import { WebSocketServer, type WebSocket } from 'ws'
+import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import { type Engine, PLAYER } from './engine.ts'
 import { HarnessError } from './errors.ts'
 import { playerHistory } from './history.ts'
@@ -120,6 +120,12 @@ class Hub {
   }
 }
 
+/** The text of one WebSocket message: `ws` gives a Buffer, or an ArrayBuffer or Buffer fragments for other binary types. */
+function text(data: RawData): string {
+  if (Array.isArray(data)) return Buffer.concat(data).toString()
+  return data instanceof ArrayBuffer ? Buffer.from(data).toString() : data.toString()
+}
+
 function send(ws: WebSocket, payload: ServerMessage): void {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(payload))
 }
@@ -161,7 +167,7 @@ export function createApp(engine: Engine, webDist: string | null): { server: Ser
     ws.on('message', (data) => {
       let message: ClientMessage
       try {
-        message = JSON.parse(String(data)) as ClientMessage
+        message = JSON.parse(text(data)) as ClientMessage
       } catch {
         return send(ws, { type: 'error', message: 'a message must be one JSON object' })
       }

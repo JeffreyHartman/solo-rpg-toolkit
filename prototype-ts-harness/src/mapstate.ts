@@ -197,3 +197,36 @@ export function playerGap(map: GameMap, connection: Connection): Gap | null {
   if (map.areas[connection.b]!.fog === 'hidden') found.b = toward(found.a, found.b, map.grid.size)
   return found
 }
+
+export const DEFAULT_GRID = { type: 'square', size: 10, distance: 10, units: 'ft', snap: true } as const
+
+/**
+ * Store a copy of `mapData` as map `mapId`, with the defaults of the save format for each missing field. A map and an
+ * area with no `fog` start hidden. An area that starts explored makes its scenery known. The active map stays.
+ */
+export function addMap(state: State, mapId: string, mapData: Record<string, unknown>): void {
+  const data = structuredClone(mapData) as Partial<GameMap> & { areas?: Record<string, Partial<Area>> }
+  const stored: GameMap = {
+    name: data.name ?? mapId,
+    source: data.source ?? { kind: 'referee' },
+    fog: data.fog ?? 'hidden',
+    facts: data.facts ?? {},
+    record: data.record ?? null,
+    stocker: data.stocker ?? null,
+    plugins: data.plugins ?? {},
+    grid: { ...DEFAULT_GRID, ...data.grid },
+    background: data.background ?? { kind: 'none' },
+    ...(data.size !== undefined ? { size: data.size } : {}),
+    ...(data.ground !== undefined ? { ground: data.ground } : {}),
+    areas: Object.fromEntries(Object.entries(data.areas ?? {}).map(([k, a]) => [k, { ...a, fog: a.fog ?? 'hidden' }])),
+    connections: data.connections ?? [],
+    links: data.links ?? [],
+    tokens: data.tokens ?? [],
+  }
+  state.maps[mapId] = stored
+  state.active_map ??= null
+  const reached = reachedAreas(state, mapId)
+  for (const [areaId, an] of Object.entries(stored.areas)) {
+    if (an.fog === 'explored') revealScenery(stored, areaId, reached)
+  }
+}

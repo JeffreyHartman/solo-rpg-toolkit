@@ -4,7 +4,7 @@ import { CombatMoveError, NoConnectionError } from './errors.ts'
 import {
   activeMapId, areaOf, exploreArea, fog, hasMap, knownExits, knownLinks, moveParty, partyArea, placeParty, tokensIn,
 } from './mapstate.ts'
-import { wake, type Event, type Link, type State } from './state.ts'
+import { show, wake, type Event, type Link, type State } from './state.ts'
 import type { Action } from '../../web/src/lib/protocol.ts'
 
 /**
@@ -18,8 +18,8 @@ export function step(state: State, to: unknown, connectionId: unknown = undefine
   const here = partyArea(state)
   const found = knownExits(state, here).find(([c, far]) => far === to && (connectionId == null || c.id === connectionId))
   if (found === undefined) {
-    const via = connectionId != null ? ` '${connectionId}'` : ''
-    throw new NoConnectionError(`no connection${via} from '${here}' to '${to}'`)
+    const via = connectionId != null ? ` '${show(connectionId)}'` : ''
+    throw new NoConnectionError(`no connection${via} from '${here}' to '${show(to)}'`)
   }
   const [connection, far] = found
   const moved = movedEvent(state, here, far, connection.id)
@@ -54,7 +54,7 @@ export function takeLink(state: State, linkId: unknown): Event[] {
   if (!hasMap(state)) throw new NoConnectionError('the party is on no map')
   const here = partyArea(state)
   const link = knownLinks(state, here).find((k) => k.id === linkId)
-  if (link === undefined) throw new NoConnectionError(`no link '${linkId}' in '${here}'`)
+  if (link === undefined) throw new NoConnectionError(`no link '${show(linkId)}' in '${here}'`)
   const target = link.target ?? null
   const moved = linkMovedEvent(state, here, link)
   const [passed, doorEvents] = cross(link, { ...moved, map: moved.from_map })
