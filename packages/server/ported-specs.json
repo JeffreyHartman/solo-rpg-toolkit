@@ -1,0 +1,10 @@
+[
+  "chat.spec.ts",
+  "chatcards.spec.ts",
+  "docks.spec.ts",
+  "links.spec.ts",
+  "maplist.spec.ts",
+  "menu.spec.ts",
+  "preferences.spec.ts",
+  "theme.spec.ts"
+]

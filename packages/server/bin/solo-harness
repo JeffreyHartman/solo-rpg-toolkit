@@ -1,0 +1,9 @@
+#!/bin/sh
+# Runs `serve` on the TypeScript server, and `demo` and the help on the Python harness. With no subcommand, the
+# arguments are those of `serve`, as in cli.py.
+here=$(cd "$(dirname "$0")" && pwd)
+case "$1" in
+  demo|-h|--help) exec "${PYTHON_HARNESS_BIN:-$here/../../../.venv/bin/solo-harness}" "$@" ;;
+  serve) shift ;;
+esac
+exec node "$here/../src/cli.ts" serve "$@"
