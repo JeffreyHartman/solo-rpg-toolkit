@@ -7,13 +7,15 @@
  * a difference is a defect of the port.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
+import { loadJson, writeJson } from '../src/campaign.ts'
+import { loads } from '../src/python.ts'
 import type { State } from '../src/state.ts'
 
 const server = fileURLToPath(new URL('..', import.meta.url))
@@ -49,7 +51,7 @@ async function start(bin: string, campaign: string): Promise<{ child: ChildProce
 async function record(port: number, steps: unknown[]): Promise<unknown[][]> {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`)
   let got: unknown[] = []
-  ws.on('message', (data: Buffer) => got.push(JSON.parse(data.toString())))
+  ws.on('message', (data: Buffer) => got.push(loads(data.toString())))
   ws.on('close', (code) => got.push({ closed: code }))
   await new Promise((resolve) => ws.once('open', resolve))
   const quiet = async () => {
@@ -83,17 +85,18 @@ function differences(a: unknown, b: unknown, path = '$'): string[] {
 
 /** Set `plugins` in the campaign at `root`, give it a party member, and explore its crypt. */
 function editCampaign(root: string, plugins: string[] | undefined): void {
-  const state = JSON.parse(readFileSync(join(root, 'engine', 'state.json'), 'utf8')) as State
+  const state = loadJson<State>(join(root, 'engine', 'state.json'))
   state.party.members = [{ name: 'Brannoc', hp: { value: 6, max: 6 } }]
   state.maps['level-1']!.areas.crypt!.fog = 'explored'
-  writeFileSync(join(root, 'engine', 'state.json'), JSON.stringify(state, null, 2))
+  writeJson(join(root, 'engine', 'state.json'), state)
   if (plugins === undefined) return
-  const settings = JSON.parse(readFileSync(join(root, 'campaign.json'), 'utf8')) as Record<string, unknown>
-  writeFileSync(join(root, 'campaign.json'), JSON.stringify({ ...settings, plugins }, null, 2))
+  const settings = loadJson(join(root, 'campaign.json'))
+  settings.plugins = plugins
+  writeJson(join(root, 'campaign.json'), settings)
 }
 
 async function main(file: string): Promise<number> {
-  const { steps, plugins } = JSON.parse(readFileSync(file, 'utf8')) as { steps: unknown[]; plugins?: string[] }
+  const { steps, plugins } = loadJson<{ steps: unknown[]; plugins?: string[] }>(file)
   const dir = mkdtempSync(join(tmpdir(), 'compare-servers-'))
   const servers: ChildProcess[] = []
   try {

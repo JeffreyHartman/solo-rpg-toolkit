@@ -5,6 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { loads } from '../src/python.ts'
 
 const server = fileURLToPath(new URL('..', import.meta.url))
 const repo = fileURLToPath(new URL('../../..', import.meta.url))
@@ -15,7 +16,7 @@ function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEn
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
 
-const specs = JSON.parse(readFileSync(`${server}ported-specs.json`, 'utf8')) as string[]
+const specs = loads(readFileSync(`${server}ported-specs.json`, 'utf8')) as string[]
 if (!existsSync(`${web}/dist/index.html`)) run('npm', ['run', 'build', '--workspace', 'web'], repo)
 run(
   'npx',

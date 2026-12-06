@@ -1,18 +1,22 @@
 /**
- * Tests for the rules of `eslint.config.js` that keep the key order of a `PyDict`. Each case is a line of source in
- * `src/`, where the rules apply, and the test counts the errors that ESLint gives on it.
+ * Tests for the rules of `eslint.config.js` that keep the key order of a `PyDict`. Each case is source text that ESLint
+ * reads as the text of a file in `src/`, where every rule applies. The test writes no file.
  */
 import assert from 'node:assert/strict'
-import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 
 const REPO = fileURLToPath(new URL('../../..', import.meta.url))
-const CASE_FILE = join(REPO, 'packages', 'server', 'src', 'lint-case.ts')
+// The project service of typescript-eslint types only the files of the project, so the text takes the path of a real file.
+const CASE_FILE = join(REPO, 'packages', 'server', 'src', 'main.ts')
 
-const HEADER = `import { loads, pyDict, type PyDict } from './python.ts'
+const HEADER = `import { areas, maps } from './mapstate.ts'
+import { loads, pyDict, type PyDict } from './python.ts'
+import type { State } from './state.ts'
+export declare const state: State
+export const accessors = [areas, maps]
 export const dict: PyDict<number> = pyDict([['10', 1], ['9', 2]])
 export const text = '{}'
 export const parsed = loads(text)
@@ -30,6 +34,9 @@ const BYPASSES: Record<string, string> = {
   structuredClone: 'export const a = structuredClone(dict)',
   'globalThis.structuredClone': 'export const a = globalThis.structuredClone(dict)',
   'an alias of structuredClone': 'const copy = structuredClone\nexport const a = copy(dict)',
+  'an object rest of a dict': "const { ['10']: _gone, ...rest } = dict\nexport const a = rest",
+  'a spread of the maps of a state': 'export const a = { ...maps(state) }',
+  'a spread of the areas of a state': "export const a = { ...areas(state), x: state }",
 }
 
 const ALLOWED: Record<string, string> = {
@@ -37,14 +44,10 @@ const ALLOWED: Record<string, string> = {
   'Object.assign into a dict': 'export const a = Object.assign(dict, { x: 1 })',
 }
 
-async function errors(source: string): Promise<string[]> {
-  writeFileSync(CASE_FILE, HEADER + source + '\n')
-  try {
-    const [result] = await new ESLint({ cwd: REPO }).lintFiles([CASE_FILE])
-    return result!.messages.filter((m) => m.severity === 2).map((m) => `${m.ruleId}: ${m.message}`)
-  } finally {
-    rmSync(CASE_FILE, { force: true })
-  }
+/** The errors of ESLint on `source`, read in place of the text of `file`. */
+async function errors(source: string, file = CASE_FILE, header = HEADER): Promise<string[]> {
+  const [result] = await new ESLint({ cwd: REPO }).lintText(header + source + '\n', { filePath: file })
+  return result!.messages.filter((m) => m.severity === 2).map((m) => `${m.ruleId}: ${m.message}`)
 }
 
 test('eslint refuses each way that loses the key order of a PyDict', async () => {
@@ -56,4 +59,17 @@ test('eslint refuses each way that loses the key order of a PyDict', async () =>
 
 test('eslint allows loads, a spread of a plain object, and Object.assign into a dict', async () => {
   for (const [name, source] of Object.entries(ALLOWED)) assert.deepEqual(await errors(source), [], name)
+})
+
+test('eslint refuses the forms that make a plain object in a script and in python.ts, except JSON.parse in python.ts', async () => {
+  const script = join(REPO, 'packages', 'server', 'scripts', 'ported-specs.ts')
+  const python = join(REPO, 'packages', 'server', 'src', 'python.ts')
+  const header = "export const text = '{}'\n"
+  const order = async (source: string, file: string) =>
+    (await errors(source, file, header)).filter((e) => ORDER_RULES.has(e.split(':')[0]!)).length
+
+  assert.equal(await order('export const a: unknown = JSON.parse(text)', script), 1)
+  assert.equal(await order('export const a = Object.fromEntries([])', script), 1)
+  assert.equal(await order('export const a = Object.fromEntries([])', python), 1)
+  assert.equal(await order('export const a: unknown = JSON.parse(text)', python), 0)
 })

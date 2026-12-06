@@ -17,8 +17,9 @@ export type PyValue = null | undefined | boolean | number | string | PyValue[] |
 declare const DICT: unique symbol
 
 /**
- * A Python dict: an object whose keys stay in insertion order, also integer-like keys such as `"10"` and `"9"`. Only
- * `pyDict`, `loads` and `pyCopy` make one, so the type tells it from a `{}` literal, which puts integer-like keys first.
+ * A Python dict: an object whose keys stay in insertion order, also integer-like keys such as `"10"` and `"9"`. Make
+ * one with `pyDict`, `loads` or `pyCopy`. The type check refuses a `{}` literal, which puts integer-like keys first.
+ * An object rest of a dict keeps this type and is a plain object, so the `pydict/keep-order` rule of ESLint refuses it.
  */
 export type PyDict<T = PyValue> = { [key: string]: T } & { readonly [DICT]: true }
 

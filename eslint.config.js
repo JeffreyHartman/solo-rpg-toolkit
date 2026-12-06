@@ -19,10 +19,10 @@ const RESTRICTED_PROPERTIES = [
   { object: 'process', property: 'abort', message: 'throw a typed error, and let the entry point turn it into an exit code.' },
 ]
 
-// No Python check: each of these makes a plain object, which puts integer-like keys first. The rule for dicts is in
-// packages/server/README.md.
-const ORDER_PROPERTIES = [
-  { object: 'JSON', property: 'parse', message: 'read JSON with loads of src/python.ts, which keeps the key order.' },
+// No Python check: JSON.parse and Object.fromEntries make a plain object, which puts integer-like keys first, and
+// structuredClone throws on a PyDict. The rule for dicts is in packages/server/README.md.
+const PARSE = { object: 'JSON', property: 'parse', message: 'read JSON with loads of src/python.ts, which keeps the key order.' }
+const COPIES = [
   { object: 'Object', property: 'fromEntries', message: 'build a dict with pyDict of src/python.ts.' },
   { object: 'globalThis', property: 'structuredClone', message: 'copy with pyCopy of src/python.ts.' },
 ]
@@ -33,7 +33,8 @@ function isPyDict(type) {
   return parts.some((part) => part.getProperties().some((p) => p.getName().startsWith('__@DICT@')))
 }
 
-// A spread of a PyDict, or a copy of one with Object.assign into a new object, makes a plain object.
+// A spread of a PyDict, an object rest of one, or a copy of one with Object.assign into a new object, makes a plain
+// object. The rest keeps the brand in its type, so tsc does not refuse it.
 const keepOrder = {
   meta: { type: 'problem', messages: { copy: 'this copy of a PyDict puts integer-like keys first. Copy it with pyCopy, or set its keys on a pyDict.' } },
   create(context) {
@@ -43,6 +44,7 @@ const keepOrder = {
     }
     return {
       'ObjectExpression > SpreadElement': (node) => check(node.argument),
+      'ObjectPattern > RestElement': (node) => check(node.parent),
       "CallExpression[callee.object.name='Object'][callee.property.name='assign']": (node) => {
         if (node.arguments[0]?.type === 'ObjectExpression') node.arguments.slice(1).forEach(check)
       },
@@ -92,17 +94,18 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/server/src/**/*.ts'],
-    rules: { 'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES, ...ORDER_PROPERTIES] },
+    files: ['packages/server/src/**/*.ts', 'packages/server/scripts/**/*.ts'],
+    rules: { 'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES, PARSE, ...COPIES] },
   },
   {
     // The one JSON.parse of the server: loads reads each JSON string with it.
     files: ['packages/server/src/python.ts'],
-    rules: { 'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES] },
+    rules: { 'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES, ...COPIES] },
   },
   {
+    // Every entry point is in packages/server, so the dict rules stay on.
     files: ENTRY_POINTS,
-    rules: { 'no-restricted-syntax': 'off', 'no-restricted-properties': 'off', 'no-restricted-imports': 'off' },
+    rules: { 'no-restricted-syntax': 'off', 'no-restricted-properties': ['error', PARSE, ...COPIES], 'no-restricted-imports': 'off' },
   },
   {
     // A test reads its data files and the source tree, so it may locate a file. test_only_the_rng_tests_build_random_dice:

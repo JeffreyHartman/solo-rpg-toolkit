@@ -29,7 +29,7 @@ Follow these rules:
 1. Read JSON with `loads`. Every object in the result is a `PyDict`.
 2. Make a dict with `pyDict(entries)`. Type a dict keyed by ids as `PyDict<T>`, so the type check refuses a `{}` literal.
 3. Copy with `pyCopy`. Set and delete keys on the dict itself.
-4. Do not copy a dict with a spread, `Object.assign({}, ...)`, `Object.fromEntries`, `JSON.parse` or `structuredClone`. ESLint refuses each of these in the server package (`test/lint.test.ts`).
+4. Do not copy a dict with a spread, an object rest, `Object.assign({}, ...)`, `Object.fromEntries`, `JSON.parse` or `structuredClone`. ESLint refuses each of these in `src/` and `scripts/` (`test/lint.test.ts`). In `test/`, ESLint refuses a spread, an object rest and `Object.assign({}, ...)` of a `PyDict`, and each `structuredClone`. A test can use `JSON.parse` and `Object.fromEntries`, because `deepEqual` ignores the key order.
 
 ```ts
 const state = loads(text) as State             // not JSON.parse(text)

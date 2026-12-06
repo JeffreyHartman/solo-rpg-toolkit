@@ -16,7 +16,7 @@
  */
 import { find, playerDoor, secretUnfound } from './commands/doors.ts'
 import { gap, inShape, innerPoint, touches, toward, type Gap } from './geometry.ts'
-import { pyCopy, pyDict } from './python.ts'
+import { pyCopy, pyDict, type PyDict } from './python.ts'
 import type { Area, Connection, Event, GameMap, Grid, Link, Point, State, Token } from './state.ts'
 
 export const DEFAULT_GRID: Grid = { type: 'square', size: 10, distance: 10, units: 'ft', snap: true }
@@ -75,8 +75,8 @@ export function placeParty(state: State, mapId: string, areaId: string): [boolea
 }
 
 /** Every map by id, empty before the first map. Change a map only through the helpers here. */
-export function maps(state: State): Record<string, GameMap> {
-  return state.maps ?? {}
+export function maps(state: State): PyDict<GameMap> {
+  return state.maps ?? pyDict()
 }
 
 /** The map `mapId`, or undefined when there is no such map. */
@@ -105,7 +105,7 @@ export function hasMap(state: State): boolean {
 }
 
 /** Every area of the active map by id. Change an area only through the helpers here. */
-export function areas(state: State): Record<string, Area> {
+export function areas(state: State): PyDict<Area> {
   return activeMap(state).areas
 }
 
