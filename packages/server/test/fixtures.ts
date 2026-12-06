@@ -1,8 +1,13 @@
 /** Shared test helpers: temp folders and the test data that Python computed. */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { TestContext } from 'node:test'
+import { CampaignPaths, STATE_VERSION, writeJson } from '../src/campaign.ts'
+import type { CommandRules } from '../src/commands/command.ts'
+import { openCampaign, type Engine } from '../src/engine.ts'
+import { addMap, placeParty, type MapData } from '../src/mapstate.ts'
+import type { GameMap, Member, State } from '../src/state.ts'
 
 function data(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`./data/${name}`, import.meta.url), 'utf8'))
@@ -16,4 +21,43 @@ export function tempFolder(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), 'solo-harness-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   return dir
+}
+
+/** Two maps in the save format: `hand_made`, the map of `HAND_MADE_MAP` in `tests/harness_fixtures.py`, and `level_2`. */
+export const MAPS = data('maps.json') as Record<'hand_made' | 'level_2', GameMap>
+
+/** The output of `test/data/python_geometry.py`. */
+export const PYTHON_GEOMETRY = data('python-geometry.json') as Record<string, unknown>
+
+export const HAND_MADE_MAP = MAPS.hand_made
+
+export interface CampaignOptions {
+  plugins?: string[]
+  mapData?: MapData
+  start?: string
+  party?: Member[]
+  extraMaps?: Record<string, MapData>
+  /** Keys saved over the state after it is made, as the Python tests do with `write_json`. */
+  changes?: Partial<State>
+}
+
+/**
+ * A campaign folder in `root` with `mapData` as map `level-1`, the party token in `start`, and `changes` saved into its
+ * state. It stands in for `create_campaign` of `campaign.py` and writes no vault.
+ */
+export function makeCampaign(root: string, options: CampaignOptions = {}): string {
+  const { plugins = ['bare'], mapData = HAND_MADE_MAP, start = 'gate', party = [{ name: 'Brannoc' }], extraMaps = {}, changes = {} } = options
+  const paths = new CampaignPaths(root)
+  writeJson(paths.settings, { plugins, name: basename(root) })
+  const state: State = { version: STATE_VERSION, session: 1, party: { members: structuredClone(party) }, maps: {}, active_map: null }
+  addMap(state, 'level-1', mapData)
+  for (const [id, extra] of Object.entries(extraMaps)) addMap(state, id, extra)
+  placeParty(state, 'level-1', start)
+  writeJson(paths.state, { ...state, ...changes })
+  return root
+}
+
+/** An engine for `makeCampaign` in a temp folder of the test `t`, with `rules` in place of a ruleset. */
+export function bareEngine(t: TestContext, options: CampaignOptions = {}, rules: Partial<CommandRules> = {}): Engine {
+  return openCampaign(makeCampaign(join(tempFolder(t), 'bare'), options), rules)
 }

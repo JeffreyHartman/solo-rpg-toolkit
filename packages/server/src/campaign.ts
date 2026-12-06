@@ -1,0 +1,115 @@
+/**
+ * The campaign folder, ported from `campaign.py`: where the engine keeps its state and writes into the vault.
+ *
+ * Layout under the campaign folder:
+ *
+ * - `campaign.json`: the plugin list and the name.
+ * - `settings.json`: campaign settings, changed by the player during play.
+ * - `preferences.json`: table preferences (layout, map display options, theme), written by `TablePreferences`.
+ * - `engine/state.json`: engine state, written only by the engine.
+ * - `engine/chat.jsonl`: the chat history of every session, written only by the engine.
+ * - `vault/`: the Obsidian vault. `vault/State.md` is the read-only state note, and `vault/Sessions/Raw/` holds one
+ *   raw log per session.
+ * - `referee/`: the Referee's secret notes, outside the vault. `referee/conversations/` holds the saved Referee
+ *   conversations, one JSONL file each (ADR 0007).
+ */
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { CampaignFileError, CampaignVersionError } from './errors.ts'
+import { pyDumps, pyStr, type PyValue } from './python.ts'
+import type { State } from './state.ts'
+
+/** The version of the `state.json` format, the many-maps format of ADR 0006. */
+export const STATE_VERSION = 1
+
+export class CampaignPaths {
+  readonly root: string
+
+  constructor(root: string) {
+    this.root = root
+  }
+
+  get settings(): string {
+    return join(this.root, 'campaign.json')
+  }
+
+  get campaignSettings(): string {
+    return join(this.root, 'settings.json')
+  }
+
+  get preferences(): string {
+    return join(this.root, 'preferences.json')
+  }
+
+  get state(): string {
+    return join(this.root, 'engine', 'state.json')
+  }
+
+  get chatHistory(): string {
+    return join(this.root, 'engine', 'chat.jsonl')
+  }
+
+  get vault(): string {
+    return join(this.root, 'vault')
+  }
+
+  get stateNote(): string {
+    return join(this.vault, 'State.md')
+  }
+
+  get referee(): string {
+    return join(this.root, 'referee')
+  }
+
+  get conversations(): string {
+    return join(this.referee, 'conversations')
+  }
+
+  /** The folder name of the campaign, its name when `campaign.json` gives none. */
+  get name(): string {
+    return basename(this.root)
+  }
+
+  rawLog(session: number): string {
+    return join(this.vault, 'Sessions', 'Raw', `Session ${pad3(session)}.md`)
+  }
+}
+
+/** `n` with three digits at least, as Python's `f"{n:03d}"`. */
+export function pad3(n: number): string {
+  return n < 0 ? `-${String(-n).padStart(2, '0')}` : String(n).padStart(3, '0')
+}
+
+export function loadJson<T = Record<string, PyValue>>(path: string): T {
+  if (!existsSync(path)) throw new CampaignFileError(`not found: ${path}`)
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as T
+  } catch (error) {
+    throw new CampaignFileError(`invalid JSON in ${path}: ${(error as Error).message}`, { cause: error })
+  }
+}
+
+/** The engine state of the campaign. Throws `CampaignVersionError` for a state in another format. */
+export function loadState(paths: CampaignPaths): State {
+  const state = loadJson<State>(paths.state)
+  const version = state.version as PyValue
+  if (version === undefined || version === null) {
+    throw new CampaignVersionError(
+      `The campaign at ${paths.root} uses the old one-map save format, which this harness cannot open. Start a new campaign.`,
+    )
+  }
+  if (version !== STATE_VERSION) {
+    throw new CampaignVersionError(
+      `The campaign at ${paths.root} has save format version ${pyStr(version)}; this harness reads version ${STATE_VERSION}.`,
+    )
+  }
+  return state
+}
+
+/** Write `payload` as `json.dumps(payload, indent=2)` does, through a temp file, so a crash leaves the old file whole. */
+export function writeJson(path: string, payload: unknown): void {
+  mkdirSync(dirname(path), { recursive: true })
+  const tmp = `${path}.tmp`
+  writeFileSync(tmp, pyDumps(payload as PyValue, 2) + '\n')
+  renameSync(tmp, path)
+}

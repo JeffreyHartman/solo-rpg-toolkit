@@ -47,19 +47,41 @@ function towardZero(fixed: string, ndigits: number): string {
   return ndigits === 0 ? `${sign}${units}` : `${sign}${units.slice(0, -ndigits)}.${units.slice(-ndigits)}`
 }
 
+/**
+ * Python's `sum(values)` of floats since 3.12: Neumaier's compensated sum, so `sum([0.1] * 10)` is `1.0` where a plain
+ * loop gives `0.9999999999999999`.
+ */
+export function pySum(values: number[]): number {
+  let total = 0
+  let compensation = 0
+  for (const x of values) {
+    const t = total + x
+    compensation += Math.abs(total) >= Math.abs(x) ? total - t + x : x - t + total
+    total = t
+  }
+  return compensation !== 0 && Number.isFinite(compensation) ? total + compensation : total
+}
+
 /** Python's `str(value)`, which an f-string prints: a string as it is, anything else as `pyRepr`. */
-export function pyStr(value: PyValue): string {
+export function pyStr(value: unknown): string {
   return typeof value === 'string' ? value : pyRepr(value)
 }
 
 /** Python's `repr(value)`, which `{value!r}` prints. `undefined` prints as `None`, as a missing key read with `get`. */
-export function pyRepr(value: PyValue): string {
+export function pyRepr(value: unknown): string {
   if (value === null || value === undefined) return 'None'
   if (typeof value === 'boolean') return value ? 'True' : 'False'
   if (typeof value === 'number') return numberRepr(value)
   if (typeof value === 'string') return stringRepr(value)
   if (Array.isArray(value)) return `[${value.map(pyRepr).join(', ')}]`
-  return `{${entries(value).map(([k, v]) => `${stringRepr(k)}: ${pyRepr(v)}`).join(', ')}}`
+  if (value instanceof Map || isPlainObject(value)) {
+    return `{${entries(value as Map<string, PyValue>).map(([k, v]) => `${stringRepr(k)}: ${pyRepr(v)}`).join(', ')}}`
+  }
+  throw new TypeError(`pyRepr takes a value that JSON can hold, not ${typeof value}`)
+}
+
+function isPlainObject(value: unknown): value is { [key: string]: PyValue } {
+  return typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype
 }
 
 function entries(value: Map<string, PyValue> | { [key: string]: PyValue }): [string, PyValue][] {

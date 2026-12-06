@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { filesUnder, loadsOrdered, pyDumps, pyRepr, pyRound, pyStr, truthy, type PyValue } from '../src/python.ts'
+import { filesUnder, loadsOrdered, pyDumps, pyRepr, pyRound, pyStr, pySum, truthy, type PyValue } from '../src/python.ts'
 import { PYTHON_VALUES, tempFolder } from './fixtures.ts'
 
 interface PythonValues {
@@ -11,6 +11,7 @@ interface PythonValues {
   round: [number, number, number][]
   str: [PyValue, string][]
   repr: [PyValue, string][]
+  sum: [number[], number][]
   dumps: [PyValue, string, string][]
   ordered: [string, string, string[][]][]
 }
@@ -28,6 +29,10 @@ test('truthy of an empty Map is false, as for an empty dict', () => {
 
 test('pyRound rounds half to even on the binary value, as Python round(x, n)', () => {
   for (const [x, n, want] of VALUES.round) assert.equal(pyRound(x, n), want, `round(${x}, ${n})`)
+})
+
+test('pySum adds floats with compensation, as Python 3.12 sum() does', () => {
+  for (const [values, want] of VALUES.sum) assert.equal(pySum(values), want, JSON.stringify(values))
 })
 
 test('pyStr prints a value as an f-string does', () => {

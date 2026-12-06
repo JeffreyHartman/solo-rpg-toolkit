@@ -29,6 +29,11 @@ DUMPS = [
     {"name": "Éowyn", "hp": {"value": 6, "max": 6}},
 ]
 
+SUM = [
+    [0.1] * 10, [1e100, 1.0, -1e100], [], [1, 2, 3], [0.1, 0.2, 0.3], [-0.0], [1e308, -1e308, 1.0], [0.5, -0.25, 1e-17, 3.3],
+    [77.5, 77.5, 80.0, 80.0, 82.5], [33.333333333333336, 33.333333333333336, 33.333333333333336],
+]
+
 ORDERED = [
     '{"b": 1, "a": 2}',
     '{"2": "two", "1": "one", "x": "ex", "0": "zero"}',
@@ -44,6 +49,7 @@ def main() -> None:
         "round": [[x, n, round(x, n)] for x, n in ROUND],
         "str": [[v, str(v)] for v in STR],
         "repr": [[v, repr(v)] for v in STR],
+        "sum": [[values, sum(values)] for values in SUM],
         "dumps": [[v, json.dumps(v), json.dumps(v, indent=2)] for v in DUMPS],
         "ordered": [[text, json.dumps(json.loads(text)), _keys(json.loads(text))] for text in ORDERED],
     }
