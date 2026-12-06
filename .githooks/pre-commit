@@ -1,3 +1,5 @@
 #!/bin/sh
 uv run --extra dev ruff check || exit 1
-exec npm run --silent lint
+npm run --silent lint || exit 1
+npm run --silent check --workspace @solo-rpg/shared || exit 1
+exec npm run --silent check --workspace @solo-rpg/server

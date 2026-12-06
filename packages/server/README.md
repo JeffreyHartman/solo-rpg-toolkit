@@ -4,8 +4,9 @@ The TypeScript port of the harness server (spec #149 https://github.com/JeffreyH
 Node runs the `.ts` files with type stripping, so the package has no build step.
 The Python harness stays the reference until ticket #164 removes it.
 
-`bin/solo-harness` runs `serve` on this package and sends `demo` and `--help` to the Python harness (`PYTHON_HARNESS_BIN`, default `.venv/bin/solo-harness`).
-`serve` refuses each flag of a part that is not ported, and names the ticket that ports it.
+`bin/solo-harness` runs `serve` on this package and sends `demo`, `-h` and `--help` to the Python harness (`PYTHON_HARNESS_BIN`, default `.venv/bin/solo-harness`).
+`serve` refuses `--campaigns`, `--script`, `--model`, `--effort`, `--test-importers` and a Referee other than `none`, and names the ticket that ports each one.
+`serve` reads `--seed` and `--rules` and does not use them, because no dice and no rules library are ported yet. The browser specs give both flags.
 
 ## Run the checks
 
