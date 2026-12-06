@@ -64,7 +64,7 @@ A table that a harness card rolls can name an optional `rule`: a key of a plugin
 No rebuild. No reinstall. `solo-roll table <name>` reads it directly. Nested paths work too: `data/tables/elements/plottwist.json` → `solo-roll table elements/plottwist`. Use `solo-roll list` (or `solo-roll list <prefix>`) to see what's available.
 
 ### Adding an OSE table
-Same as any table, under `data/tables/ose/`. A 2d6 table uses `ranges`, not
+Same as any table, under `templates/ose/data/tables/ose/`. A 2d6 table uses `ranges`, not
 `entries`, because 2d6 is not uniform; the loader rejects flat entries for any
 multi-die spec. Pad the outermost bands past the natural range (`min: -20`,
 `max: 30`) so a modifier still lands somewhere.
