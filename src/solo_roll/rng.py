@@ -1,3 +1,4 @@
+# planted break — this em dash must fail the convention test
 import random
 from typing import Protocol
 
