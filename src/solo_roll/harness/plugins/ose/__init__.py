@@ -30,7 +30,7 @@ class OsePlugin:
     name = "ose"
     kind = "ruleset"
     campaign_settings = {"ose": {rule: "on" for rule in combat.OPTIONAL_RULES}}
-    """The settings a new campaign starts with: both optional rules, as `templates/ose/rules/combat.md` chooses."""
+    """The settings a new campaign starts with: both optional combat rules on."""
 
     def __init__(
         self,
