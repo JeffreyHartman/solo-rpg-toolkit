@@ -69,7 +69,7 @@ def _segments_cross(a: Point, b: Point, c: Point, d: Point) -> bool:
 
 def _inside(p: Point, polygon: list[Point]) -> bool:
     inside = False
-    for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1]):
+    for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1], strict=True):
         if (ay > p[1]) != (by > p[1]) and p[0] < ax + (p[1] - ay) * (bx - ax) / (by - ay):
             inside = not inside
     return inside
@@ -81,8 +81,8 @@ def touches(one: Sequence[dict[str, Any]], other: Sequence[dict[str, Any]], tole
         for q in _polygons(other):
             if _inside(p[0], q) or _inside(q[0], p):
                 return True
-            for a, b in zip(p, p[1:] + p[:1]):
-                for c, d in zip(q, q[1:] + q[:1]):
+            for a, b in zip(p, p[1:] + p[:1], strict=True):
+                for c, d in zip(q, q[1:] + q[:1], strict=True):
                     if _segment_distance(a, b, c, d) <= tolerance:
                         return True
     return False
@@ -237,7 +237,7 @@ def _clear_inside(shape: Sequence[dict[str, Any]], p: Point) -> bool:
 
 
 def _edges(shape: Sequence[dict[str, Any]]) -> list[tuple[Point, Point]]:
-    return [(a, b) for polygon in _polygons(shape) for a, b in zip(polygon, polygon[1:] + polygon[:1])]
+    return [(a, b) for polygon in _polygons(shape) for a, b in zip(polygon, polygon[1:] + polygon[:1], strict=True)]
 
 
 def _closest_on(p: Point, a: Point, b: Point) -> Point:
