@@ -28,7 +28,6 @@ testpaths = ["tests"]
 pythonpath = ["src", "scripts"]
 
 [tool.ruff]
-extend-exclude = ["templates", "web", "reference"]
 
 [tool.ruff.lint]
 select = ["F", "B"]
