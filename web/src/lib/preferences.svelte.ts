@@ -7,7 +7,7 @@ import { loadLayout, saveLayout } from './layout.svelte'
 import { mapOptions } from './mapOptions.svelte'
 import { mapSnap } from './mapSnap.svelte'
 import { PANELS } from './panels'
-import type { Preferences } from './protocol'
+import type { Preferences } from '@solo-rpg/shared/protocol'
 import { savePreferences } from './socket.svelte'
 
 export const THEMES = [

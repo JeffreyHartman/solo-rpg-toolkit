@@ -33,7 +33,7 @@ import type {
   SessionCard,
   StatusLine,
   Citation,
-} from './protocol'
+} from '@solo-rpg/shared/protocol'
 
 export type ChatEntry =
   | { kind: 'player' | 'narration' | 'status' | 'event' | 'ooc'; text: string }

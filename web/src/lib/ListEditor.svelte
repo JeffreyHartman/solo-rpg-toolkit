@@ -2,7 +2,7 @@
 <script lang="ts">
   import FieldEditor from './FieldEditor.svelte'
   import FieldValue from './FieldValue.svelte'
-  import type { FieldSpec } from './protocol'
+  import type { FieldSpec } from '@solo-rpg/shared/protocol'
   import { act, game } from './socket.svelte'
 
   let { spec, value, who }: { spec: FieldSpec; value: unknown; who: string } = $props()

@@ -1,0 +1,370 @@
+/**
+ * Tests for the WebSocket messages of `createApp`, through a real socket. Ported from `tests/test_harness_server.py`.
+ * The tests of the ruleset parts come with ticket #152, of the Referee with #153, and of the campaign library with #158.
+ */
+import assert from 'node:assert/strict'
+import fs, { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
+import { connect as connectTcp, type Socket } from 'node:net'
+import { get as httpGet, request as httpRequest } from 'node:http'
+import { join, relative } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import type { ServerMessage } from '@solo-rpg/shared/protocol'
+import { loadJson, writeJson } from '../src/campaign.ts'
+import { openCampaign, type Engine } from '../src/engine.ts'
+import { addMap, areas, partyArea } from '../src/mapstate.ts'
+import type { State } from '../src/state.ts'
+import { bareEngine, serveApp, tempFolder, type Client } from './fixtures.ts'
+
+type Of<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>
+
+/** The next message of `client`, which must be of type `type`. */
+async function expectMessage<T extends ServerMessage['type']>(client: Client, type: T): Promise<Of<T>> {
+  const message = await client.receive()
+  assert.equal(message.type, type, JSON.stringify(message))
+  return message as Of<T>
+}
+
+/** A client of a server on a bare campaign, with the snapshot it got first. */
+async function connected(t: TestContext, engine: Engine = bareEngine(t)) {
+  const client = await (await serveApp(t, engine)).connect()
+  return { client, hello: await expectMessage(client, 'snapshot') }
+}
+
+const moveIds = (actions: { id: string }[]) => actions.map((a) => a.id).filter((id) => id.startsWith('move:'))
+
+test('a new connection gets the state and available actions', async (t) => {
+  const { hello } = await connected(t)
+
+  assert.equal(partyArea(hello.state as unknown as State), 'gate')
+  assert.deepEqual(moveIds(hello.actions), ['move:hall'])
+})
+
+test('the snapshot holds the player view of the maps', async (t) => {
+  const { hello } = await connected(t)
+
+  const shown = hello.state.maps[hello.state.active_map!]!
+  assert.deepEqual(Object.keys(shown.areas), ['gate'])
+  assert.ok(!('plugins' in shown))
+})
+
+test('a move command returns its events with the new state', async (t) => {
+  const { client } = await connected(t)
+
+  client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
+  const reply = await expectMessage(client, 'events')
+
+  assert.deepEqual(reply.events.map((e) => e.type), ['area_revealed', 'moved'])
+  assert.equal(partyArea(reply.state as unknown as State), 'hall')
+  assert.deepEqual(new Set(moveIds(reply.actions)), new Set(['move:gate', 'move:crypt']))
+})
+
+test('each snapshot holds the routes that the map shows during a drag', async (t) => {
+  const { client, hello } = await connected(t)
+
+  client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
+  const moved = await expectMessage(client, 'events')
+
+  assert.deepEqual(hello.routes, {})
+  assert.deepEqual(moved.routes, { gate: { areas: ['hall', 'gate'], connections: ['gate-hall'] } })
+})
+
+test('a refused command returns an error and the socket stays open', async (t) => {
+  const { client } = await connected(t)
+
+  client.send({ type: 'act', command: { type: 'move', to: 'crypt' } })
+  const error = await expectMessage(client, 'error')
+  client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
+  await expectMessage(client, 'events')
+
+  assert.ok(error.message.includes('crypt'))
+})
+
+test('an unknown message type returns an error', async (t) => {
+  const { client } = await connected(t)
+
+  client.send({ type: 'dance' })
+
+  assert.deepEqual(await client.receive(), { type: 'error', message: "unknown message type 'dance'" })
+})
+
+test('events reach every open connection', async (t) => {
+  const server = await serveApp(t, bareEngine(t))
+  const mover = await server.connect()
+  const watcher = await server.connect()
+  await expectMessage(mover, 'snapshot')
+  await expectMessage(watcher, 'snapshot')
+
+  mover.send({ type: 'act', command: { type: 'move', to: 'hall' } })
+  await expectMessage(mover, 'events')
+  const seen = await expectMessage(watcher, 'events')
+
+  assert.equal(partyArea(seen.state as unknown as State), 'hall')
+})
+
+test('the built web app is served at the root', async (t) => {
+  const dist = join(tempFolder(t), 'dist')
+  mkdirSync(dist)
+  writeFileSync(join(dist, 'index.html'), '<title>harness</title>')
+  const { url } = await serveApp(t, bareEngine(t), dist)
+
+  const response = await fetch(url)
+
+  assert.equal(response.status, 200)
+  assert.ok((await response.text()).includes('harness'))
+})
+
+test('free text with no referee returns an error', async (t) => {
+  const { client } = await connected(t)
+
+  client.send({ type: 'say', text: 'Hello?' })
+  const error = await expectMessage(client, 'error')
+
+  assert.ok(error.message.includes('Referee'))
+})
+
+test('act with no campaign open returns an error', async (t) => {
+  const client = await (await serveApp(t, null)).connect()
+  await expectMessage(client, 'library')
+
+  client.send({ type: 'act', command: { type: 'move', to: 'x' } })
+
+  assert.deepEqual(await client.receive(), { type: 'error', message: 'No campaign is open.' })
+})
+
+test('an unexpected error in a command returns an error and the socket stays open', async (t) => {
+  const engine = bareEngine(t)
+  const realAct = engine.act.bind(engine)
+  let calls = 0
+  engine.act = (command, actor) => {
+    calls += 1
+    if (calls === 1) throw new Error('boom')
+    return realAct(command, actor)
+  }
+  const { client } = await connected(t, engine)
+
+  client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
+  const error = await expectMessage(client, 'error')
+  client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
+  await expectMessage(client, 'events')
+
+  assert.ok(error.message.includes('boom'))
+})
+
+test('the snapshot leaves out unknown areas and hidden outcomes', async (t) => {
+  const engine = bareEngine(t)
+  const state = engine.state()
+  const secret = { kind: 'secret', status: 'noted', hidden: true, result: 'x', detail: null }
+  state.encounter = { current: { area: 'gate', outcomes: [secret] }, visited: [], backtracks: 0 }
+  writeJson(engine.paths.state, state)
+
+  const { hello } = await connected(t, openCampaign(engine.paths.root))
+
+  assert.ok(!('crypt' in areas(hello.state as unknown as State)))
+  const shown = hello.state as unknown as { encounter: { current: { outcomes: unknown[] } } }
+  assert.deepEqual(shown.encounter.current.outcomes, [])
+})
+
+test('text that is not a JSON object drops the connection with no close frame, as the Python server does', async (t) => {
+  for (const text of ['{not json', '[1, 2]']) {
+    const { client } = await connected(t)
+    client.sendText(text)
+    assert.equal(await client.closed, 1006, text)
+  }
+})
+
+test('a url with a bad percent escape gets not found and the server continues', async (t) => {
+  const dist = join(tempFolder(t), 'dist')
+  mkdirSync(dist)
+  writeFileSync(join(dist, 'index.html'), '<title>harness</title>')
+  const { url, connect } = await serveApp(t, bareEngine(t), dist)
+
+  const response = await fetch(`${url}%zz`)
+
+  assert.equal(response.status, 404)
+  assert.deepEqual(await response.json(), { detail: 'Not Found' })
+  await expectMessage(await connect(), 'snapshot')
+})
+
+test('the first message keeps the order of integer-like map ids and area ids, as Python sends them', async (t) => {
+  const engine = bareEngine(t)
+  const state = loadJson<State>(engine.paths.state)
+  addMap(state, '10', { name: 'Ten', fog: 'known', areas: { b: { name: 'B' } } })
+  addMap(state, '9', { name: 'Nine', fog: 'known', areas: { a: { name: 'A' } } })
+  state.maps['level-1']!.areas['20'] = { name: 'Twenty', fog: 'known', shape: [{ rect: [200, 0, 10, 10] }] }
+  state.maps['level-1']!.areas['3'] = { name: 'Three', fog: 'known', shape: [{ rect: [300, 0, 10, 10] }] }
+  writeJson(engine.paths.state, state)
+
+  const { hello } = await connected(t, openCampaign(engine.paths.root))
+
+  assert.deepEqual(Object.keys(hello.state.maps), ['level-1', '10', '9'])
+  assert.deepEqual(Object.keys(hello.state.maps['level-1']!.areas), ['gate', '20', '3'])
+})
+
+/** A web build in `folder/site/build` with `index.html` and `a.txt`, and a `secret.txt` in `folder`. */
+function siteWithSecret(folder: string): string {
+  const dist = join(folder, 'site', 'build')
+  mkdirSync(dist, { recursive: true })
+  writeFileSync(join(dist, 'index.html'), '<title>harness</title>')
+  writeFileSync(join(dist, 'a.txt'), 'a')
+  writeFileSync(join(folder, 'secret.txt'), 'secret')
+  return dist
+}
+
+test('a relative web build serves no file from outside it', async (t) => {
+  const dist = siteWithSecret(tempFolder(t))
+  mkdirSync(join(dist, 'sub'))
+  const before = process.cwd()
+  process.chdir(join(dist, 'sub'))
+  t.after(() => process.chdir(before))
+  const { url } = await serveApp(t, bareEngine(t), '..')
+
+  const response = await fetch(`${url}..%2f..%2fsecret.txt`)
+
+  assert.equal(response.status, 404)
+  assert.equal((await fetch(`${url}a.txt`)).status, 200)
+})
+
+test('a web build path with a trailing slash serves its files', async (t) => {
+  const dist = siteWithSecret(tempFolder(t))
+  const { url } = await serveApp(t, bareEngine(t), `${relative(process.cwd(), dist)}/`)
+
+  assert.equal(await (await fetch(`${url}a.txt`)).text(), 'a')
+})
+
+test('a request for // gets the root of the web build, or not found with no build, as in Python', async (t) => {
+  for (const [dist, status] of [[null, 404], [siteWithSecret(tempFolder(t)), 200]] as const) {
+    const { url, connect } = await serveApp(t, bareEngine(t), dist)
+    const response = await new Promise<number>((resolve, reject) => {
+      httpGet(`${url.slice(0, -1)}//`, (res) => resolve(res.statusCode ?? 0)).on('error', reject)
+    })
+
+    assert.equal(response, status)
+    await expectMessage(await connect(), 'snapshot')
+  }
+})
+
+test('a state that a handler cannot read closes the socket and the server continues', async (t) => {
+  const engine = bareEngine(t)
+  const state = loadJson<State>(engine.paths.state)
+  ;(state.maps['level-1']!.connections[0] as unknown as { door: null }).door = null
+  writeJson(engine.paths.state, state)
+  const { url, connect } = await serveApp(t, openCampaign(engine.paths.root))
+
+  const client = await connect()
+
+  assert.equal(await client.closed, 1006)
+  assert.equal((await fetch(url)).status, 200)
+})
+
+/** A WebSocket handshake on a raw TCP socket to `url`, resolving once the server answers with 101. */
+async function rawSocket(url: string): Promise<Socket> {
+  const { port } = new URL(url)
+  const socket = connectTcp(Number(port), '127.0.0.1')
+  socket.write(
+    'GET /ws HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+      'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n',
+  )
+  await new Promise<void>((resolve) => socket.once('data', () => resolve()))
+  return socket
+}
+
+/** Each check that a server still answers: a page and a WebSocket snapshot. */
+async function stillServes(url: string, connect: () => Promise<Client>): Promise<void> {
+  assert.equal((await fetch(url)).status, 200)
+  await expectMessage(await connect(), 'snapshot')
+}
+
+for (const [name, frame] of [
+  ['a frame with no mask', [0x81, 0x02, 0x68, 0x69]],
+  ['a frame with a reserved bit', [0xc1, 0x82, 0, 0, 0, 0, 0x68, 0x69]],
+  ['a text frame that is not UTF-8', [0x81, 0x81, 0, 0, 0, 0, 0xff]],
+] as const) {
+  test(`a websocket protocol error closes that socket and the server continues [${name}]`, async (t) => {
+    const { url, connect } = await serveApp(t, bareEngine(t))
+    const socket = await rawSocket(url)
+
+    socket.write(Buffer.from(frame))
+    await new Promise((resolve) => socket.once('close', resolve))
+
+    await stillServes(url, connect)
+  })
+}
+
+test('a file that cannot be read cuts that response and the server continues', async (t) => {
+  const dist = siteWithSecret(tempFolder(t))
+  writeFileSync(join(dist, 'locked.txt'), 'locked')
+  chmodSync(join(dist, 'locked.txt'), 0o000)
+  const { url, connect } = await serveApp(t, bareEngine(t), dist)
+
+  await assert.rejects(async () => (await fetch(`${url}locked.txt`)).text())
+
+  await stillServes(url, connect)
+})
+
+test('an error in the http handler gives 500 and the server continues', async (t) => {
+  const dist = siteWithSecret(tempFolder(t))
+  const { url, connect } = await serveApp(t, bareEngine(t), dist)
+  const stat = t.mock.method(fs, 'statSync', () => {
+    throw new Error('the disk went away')
+  })
+  syncBuiltinESMExports()
+
+  const response = await fetch(`${url}a.txt`)
+  stat.mock.restore()
+  syncBuiltinESMExports()
+
+  assert.equal(response.status, 500)
+  await stillServes(url, connect)
+})
+
+test('an error in a message handler drops that connection and the server continues', async (t) => {
+  const engine = bareEngine(t)
+  engine.act = () => {
+    // A value that is not an Error passes the guard of Hub.act.
+    throw 'boom' as unknown as Error
+  }
+  const { url, connect } = await serveApp(t, engine)
+  const client = await connect()
+  await client.receive()
+
+  client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
+
+  assert.equal(await client.closed, 1006)
+  await stillServes(url, connect)
+})
+
+test('an error of the http server is logged and the server continues', async (t) => {
+  const app = await serveApp(t, bareEngine(t))
+
+  app.server.emit('error', new Error('accept failed'))
+
+  await stillServes(app.url, app.connect)
+})
+
+test('a file whose name starts with two dots is served', async (t) => {
+  const dist = siteWithSecret(tempFolder(t))
+  writeFileSync(join(dist, '..data.txt'), 'data')
+  mkdirSync(join(dist, '..dir'))
+  writeFileSync(join(dist, '..dir', 'x.txt'), 'x')
+  const { url } = await serveApp(t, bareEngine(t), dist)
+
+  assert.equal(await (await fetch(`${url}..data.txt`)).text(), 'data')
+  assert.equal(await (await fetch(`${url}..dir/x.txt`)).text(), 'x')
+})
+
+test('a request with an absolute target is served as its path', async (t) => {
+  const dist = siteWithSecret(tempFolder(t))
+  const { url } = await serveApp(t, bareEngine(t), dist)
+  const { port } = new URL(url)
+
+  const [status, body] = await new Promise<[number, string]>((resolve, reject) => {
+    httpRequest({ host: '127.0.0.1', port, path: `http://127.0.0.1:${port}/a.txt` }, (res) => {
+      let text = ''
+      res.on('data', (chunk: Buffer) => (text += chunk.toString()))
+      res.on('end', () => resolve([res.statusCode ?? 0, text]))
+    }).on('error', reject).end()
+  })
+
+  assert.deepEqual([status, body], [200, 'a'])
+})

@@ -1,7 +1,7 @@
 <!-- The maps that the player knows: each known map and each map that the party went to. A click shows one in the map view with no move of the party. -->
 <script lang="ts">
   import { viewMap, viewedMapId } from './mapView.svelte'
-  import type { EngineState } from './protocol'
+  import type { EngineState } from '@solo-rpg/shared/protocol'
 
   let { state, onrecord }: { state: EngineState; onrecord?: (record: string) => void } = $props()
 

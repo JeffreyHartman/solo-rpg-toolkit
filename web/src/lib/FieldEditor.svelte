@@ -1,7 +1,7 @@
 <!-- The edit control of one field on the character sheet, drawn by the type of its field spec. Each change sends one `set_field` command, or calls `onsend` when one is given. -->
 <script lang="ts">
   import FieldValue from './FieldValue.svelte'
-  import type { FieldSpec, Track } from './protocol'
+  import type { FieldSpec, Track } from '@solo-rpg/shared/protocol'
   import { act, game } from './socket.svelte'
 
   let {

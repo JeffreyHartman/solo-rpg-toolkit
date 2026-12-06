@@ -2,7 +2,7 @@
 <script lang="ts">
   import CharacterCard from './CharacterCard.svelte'
   import PartyCard from './PartyCard.svelte'
-  import type { FieldSpec, Party } from './protocol'
+  import type { FieldSpec, Party } from '@solo-rpg/shared/protocol'
 
   let { party, fields, partyFields }: { party: Party; fields: FieldSpec[]; partyFields: FieldSpec[] } = $props()
 

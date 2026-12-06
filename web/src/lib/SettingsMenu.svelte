@@ -1,6 +1,6 @@
 <!-- The campaign settings menu: the Referee model, effort and context budget, the confirm level of each procedure, and the owner of each judgment call category. -->
 <script lang="ts">
-  import { EFFORTS, MODELS, type ConfirmLevel, type JudgmentOwner, type RefereeSettings } from './protocol'
+  import { EFFORTS, MODELS, type ConfirmLevel, type JudgmentOwner, type RefereeSettings } from '@solo-rpg/shared/protocol'
   import { game, setConfirmLevel, setJudgmentOwner, setOption, setRefereeSetting } from './socket.svelte'
 
   function setBudget(raw: string): void {

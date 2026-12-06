@@ -1,6 +1,6 @@
 <!-- One pending judgment call: the question, the Referee's suggestion and reason, and the answer buttons. -->
 <script lang="ts">
-  import type { JudgmentCall } from './protocol'
+  import type { JudgmentCall } from '@solo-rpg/shared/protocol'
   import { answerJudgment } from './socket.svelte'
 
   let { judgment }: { judgment: JudgmentCall } = $props()

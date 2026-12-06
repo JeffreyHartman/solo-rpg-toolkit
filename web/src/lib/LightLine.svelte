@@ -1,7 +1,7 @@
 <!-- The light status line, always in view, and the light editor that a click on it opens. Each change sends one `light` command.
      The editor is placed against the nearest positioned parent, the status bar. `known` is the ruleset's light sources. -->
 <script lang="ts">
-  import type { LightSource, Member } from './protocol'
+  import type { LightSource, Member } from '@solo-rpg/shared/protocol'
   import { act, game } from './socket.svelte'
 
   let { sources, members, known }: { sources: LightSource[]; members: Member[]; known: string[] } = $props()

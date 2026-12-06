@@ -1,4 +1,4 @@
-import type { GameMap } from './protocol'
+import type { GameMap } from '@solo-rpg/shared/protocol'
 
 /** Whether a drop of the party token snaps to the grid, by map id. The table preferences save it. */
 export const mapSnap = $state<Record<string, boolean>>({})

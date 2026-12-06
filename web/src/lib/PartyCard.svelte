@@ -1,6 +1,6 @@
 <!-- The read-only party card: the party coins and the item count of the party gear. A click opens the party sheet. -->
 <script lang="ts">
-  import type { FieldSpec, Party } from './protocol'
+  import type { FieldSpec, Party } from '@solo-rpg/shared/protocol'
   import { openPartySheet } from './sheet.svelte'
 
   let { party, fields }: { party: Party; fields: FieldSpec[] } = $props()

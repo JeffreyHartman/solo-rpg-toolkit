@@ -3,7 +3,7 @@
   import { mapOptions } from './mapOptions.svelte'
   import { mapSnap, snapsOn } from './mapSnap.svelte'
   import { activeMap } from './maps'
-  import type { EngineState } from './protocol'
+  import type { EngineState } from '@solo-rpg/shared/protocol'
 
   let { snapshot }: { snapshot: EngineState } = $props()
 

@@ -1,5 +1,113 @@
-// Mirrors the messages in src/solo_roll/harness/server.py.
-import type { Layout } from './layout.svelte'
+/**
+ * The WebSocket messages between the harness server and the web app, one union type for each direction:
+ * `ServerMessage` and `ClientMessage`. Both ends compile against this file. Each message is one JSON object with
+ * a `type`.
+ *
+ * Messages from the server:
+ *
+ * - `snapshot` {state, actions, routes, status, settings, fields, creation, procedures, context, campaign,
+ *   referee_turn, preferences, rules, records}: sent on connect when a campaign is open, and to every connection
+ *   when a campaign is opened. `fields` is the field specs (`Engine.field_specs`), `procedures` the menu of the
+ *   player (`Engine.procedure_menu`), `context` the latest `context` message or null, and `campaign` the campaign
+ *   screen (`sessions.campaign_screen`), which the browser shows before the table. `referee_turn` is true while a
+ *   Referee turn runs or waits to run. `preferences` is `TablePreferences.read()`, `rules` maps each key of the rule
+ *   index to its citation, and `records` is the vault path of each record that the markdown panel may show
+ *   (`Engine.record_paths`).
+ * - `history` {entries}: sent only to the connection that sent `resume_session` or `start_session`: the chat
+ *   history of every session (`history.player_history`).
+ * - `library` {campaigns, plugins}: sent on connect when no campaign is open, and in reply to `list_campaigns`.
+ *   `plugins` maps each kind to the installed names. It is `{}` when the server has no campaigns folder.
+ * - `events` {events, state, actions, routes, status}: sent to every connection after a command, also one that a
+ *   Referee tool ran. `routes` is what a drop of the party token on each area would run (`Engine.routes`), for the
+ *   map to show during a drag. `status` is the ruleset's part of the status line (`Engine.status_line`).
+ * - `player` {text}: sent to every connection: the player's free text.
+ * - `turn` {running, records?}: sent to every connection when the first Referee turn is queued (true) and when the
+ *   last queued one ends (false). While it runs, the engine refuses every direct action. The end carries `records`,
+ *   as in the snapshot, since the Referee may have written records.
+ * - `referee` {event}: sent to every connection: one Referee event. A `notice` event is a harness note, for example
+ *   that the saved Referee conversation could not resume. A `tool_start` has no input and a `tool_result` has no
+ *   output: the server strips both for the player.
+ * - `settings` {settings}: sent to every connection after a setting changes.
+ * - `context` {tokens, budget, over, parts}: sent to every connection after each Referee turn and each compact: the
+ *   context reading, the budget, whether the reading passed it (a warning only), and the player copy of what the
+ *   Referee got that turn (`referee.base.player_parts`).
+ * - `session` {session, note, campaign, records}: sent to every connection when the next session starts. `records`
+ *   is as in the snapshot. `note` is the clean note that End session wrote, or null. `campaign` is the campaign
+ *   screen, which the browser shows next, since play starts there (ADR 0007).
+ * - `page` {page}: sent only to the connection that sent `open_page`: what the markdown panel shows, a rule page, a
+ *   record page, or a list of records with `source` "matches" or "search". A rule page with no local text has
+ *   `folder`, where the plugin's rule text goes in the rules library.
+ * - `books` {importers, busy}: the Books screen (`BookShelf.rows`), sent in reply to `books`, and to every
+ *   connection when a check or an import starts or ends. `busy` maps an importer id to the step that runs, "check"
+ *   or "import". A row of a check or import that failed has `error`.
+ * - `book_progress` {importer, step, done, total}: sent to every connection while a check or an import runs, at
+ *   most every quarter second, plus its first and last count.
+ * - `folder` {path, parent, folders, pdfs, truncated} | {path, error}: sent only to the connection that sent
+ *   `browse`: the names of the folders and PDFs in one folder of the server's disk (`browse.list_folder`), never
+ *   file content.
+ * - `error` {message, offer?}: sent only to the connection that caused it. An error of the End session flow that
+ *   the Referee's `end_session` tool started goes to every connection. A failed write-up has `offer` {label,
+ *   message}: "Close without write-up". An opening turn that leaves the party on no map goes to every connection
+ *   with the offer "Try again".
+ *
+ * Pending judgment calls reach the browser in `state.judgments.pending`. Pending proposals reach it in
+ * `state.proposals.pending`, and the events of a proposal include a `proposal` event.
+ *
+ * Messages from the browser:
+ *
+ * - `act` {command}: run one engine command as the player. A Referee turn starts only when its events include a
+ *   wake (ADR 0005).
+ * - `say` {text}: free text for the Referee. The text and the Referee's narration go into the session's raw log.
+ * - `ask` {}: "Ask the Referee": start a Referee turn with no text.
+ * - `answer` {id, answer, inputs?}: answer a proposal: confirm, change (with the changed inputs) or reject. The
+ *   answer wakes the Referee.
+ * - `answer_judgment` {id, answer}: answer a judgment call card. An answer to a call that the Referee raised wakes
+ *   it.
+ * - `set_setting` {section, key, value}: change one campaign setting. A `referee` model or effort reaches the
+ *   Referee before its next turn.
+ * - `set_preferences` {layout?, map_options?, map_snap?, theme?}: save the table preferences of the open campaign
+ *   in `preferences.json`. A key left out keeps its value. The server sends no reply, and the change is not engine
+ *   state.
+ * - `open_page` {source, key}: ask for a page of the markdown panel. `source` is "rule" (a rule key), "record" (a
+ *   wiki link target), or "search" (a part of a record title).
+ * - `compact` {}: compact the Referee conversation now.
+ * - `resume_session` {}: open the table on the open session. The reply is `history`. The Referee continues the
+ *   session's saved conversation.
+ * - `start_session` {}: open the table when no session is open. First each owed write-up runs, oldest first, until
+ *   one fails. The reply is `history`, which ends with the "Session N starts" card, then a `referee` notice for each
+ *   write-up still owed. The Referee starts a new conversation, and from session 2 on its recap turn runs. While the
+ *   party stands on no map in session 1, the opening turn runs in its place, in the conversation of an open
+ *   session 1, and the start needs a character when the ruleset has a creation form.
+ * - `start_without_recap` {}: the same as `start_session`, with no recap turn.
+ * - `opening_turn` {}: "Try again": run the opening turn again, while the party stands on no map in session 1.
+ * - `new_session` {}: start the next session and a new Referee conversation.
+ * - `end_session` {}: the Referee writes the clean session note and updates records, then the next session starts.
+ *   With no note written, the session stays open and the sender gets an error. The Referee's `end_session` tool
+ *   runs the same flow after its turn.
+ * - `close_without_writeup` {}: end the open session with no session note. The engine records that it owes a
+ *   write-up, and the next session starts.
+ * - `list_campaigns` {}: ask for the Main menu: the saved campaigns and the plugins.
+ * - `new_campaign` {name, ruleset, generators, module?, premise?}: create a campaign and open it. `premise` goes
+ *   into its campaign note.
+ * - `open_campaign` {id}: open a saved campaign.
+ * - `books` {}: ask for the Books screen. The reply is `books`.
+ * - `browse` {path?}: list one folder for the browse dialog. With no path, the folder of the last pick, else the
+ *   home folder. The reply is `folder`.
+ * - `choose_books` {importer, paths}: save the pick of an importer (absolute paths of folders or PDFs) in the user
+ *   config, then check it in the background. A check never imports.
+ * - `check_books` {importer}: check the saved pick again.
+ * - `import_books` {importer}: import the books that the latest check found, in the background.
+ *
+ * The server runs every browser command with the actor `player`, and no message can change it. Referee turns run
+ * one at a time in the background. A `say` or `ask` during a turn waits for the turn before it, while `act` and the
+ * answers are refused until the last turn ends. Referee setting changes, compact, and the session messages wait for
+ * the turn too.
+ *
+ * Each Referee turn but a write-up starts with the digest (`Engine.unseen_digest`) of the events after the Referee
+ * cursor. A turn that ends without an error moves the cursor past the digest and the events of its own tool calls.
+ * After an error the cursor stays, so the next turn gets the digest again.
+ */
+import type { Layout } from './layout.ts'
 
 export type Fog = 'hidden' | 'known' | 'explored'
 export type Point = [number, number]
@@ -431,6 +539,8 @@ export interface Action {
   command: Command
   /** The id of the connection whose door this action uses: a step through it, or a door action. */
   door?: string
+  /** The id of the link whose door this action uses: a step through it, or a door action. */
+  link?: string
 }
 
 export interface EngineEvent {
@@ -450,7 +560,6 @@ export type RefereeEvent =
       tool: string
       ok: boolean
       denied: boolean
-      output?: unknown
       error?: string
       events: EngineEvent[]
     }

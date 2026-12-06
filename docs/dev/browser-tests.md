@@ -6,3 +6,6 @@
 - `launchScripted({dice, referee})` serves an empty campaigns folder with the scripted Referee (`startScriptedHarness`). A Referee step is `{say}`, `{call: {tool, input}}`, `{pause: seconds}` (the turn stays open), or `{fail: error}` (the turn ends with an error, as a plan limit does). Turns past the script only end.
 - `fakeShelf()` (`harness.ts`) makes a temp folder of small fake PDFs that the `fake` importer reads, and `goTo(dialog, path)` opens a folder in the browse dialog.
 - `enterTable(page)` clicks the one offer of the campaign screen. `sendMessage(harness, message)` sends one WebSocket message from Node, for what the browser cannot send.
+
+`SOLO_HARNESS_BIN` picks the `solo-harness` that the specs run. The default is `.venv/bin/solo-harness`.
+`npm run e2e:ported` runs the specs of `packages/server/ported-specs.json` on the TypeScript server (see `packages/server/README.md`).
