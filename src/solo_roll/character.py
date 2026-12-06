@@ -35,7 +35,7 @@ SAVE_TABLES = {
 def class_saves(character_class: str, level: int) -> dict[str, int]:
     """The saving throw targets of `character_class` at `level`. A level past the table keeps its last row."""
     targets = next(t for first, t in reversed(SAVE_TABLES[character_class]) if level >= first or first == 1)
-    return dict(zip(SAVES, targets))
+    return dict(zip(SAVES, targets, strict=True))
 
 
 CLASS_SAVES = {c: class_saves(c, 1) for c in SAVE_TABLES}
