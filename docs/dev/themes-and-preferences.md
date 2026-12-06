@@ -1,0 +1,5 @@
+# Themes and table preferences
+
+Three themes ship in the web app: Lantern (the default), Survey ink (`survey`) and Cyanotype. A theme is one file in `web/src/theme/<id>.css` that defines every variable under `[data-theme='<id>']`, imported in `main.ts`, plus its fonts in `theme/fonts.css`. `e2e/theme.spec.ts` checks that every theme file defines the same variables, and `THEMES` in `lib/preferences.svelte.ts` lists the ids for the menu. A plugin cannot add a theme in phase 2. The bundled fonts are all SIL OFL 1.1, from `@fontsource`: Alegreya and Alegreya Sans (Lantern), Literata and Atkinson Hyperlegible (Survey ink), IBM Plex Serif and IBM Plex Sans (Cyanotype). Check the license of a new font before you bundle it.
+
+The server saves the table preferences (panel layout, map display options, theme) for each campaign in `<campaign>/preferences.json`, through `TablePreferences`. They are not engine state: a change writes no state file, raw log entry or chat history entry. The snapshot carries them, and the browser sends `set_preferences` after a quiet 400 ms. To add a map display option, add the key to `mapOptions`; the saved options need no other change.
