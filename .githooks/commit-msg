@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Refuse a commit message that breaks the commit rules.
+
+Git passes the path of the message file. Comment lines and the text after a
+scissors line are not part of the message. A subject that starts with `Merge`
+is exempt.
+"""
+
+import re
+import sys
+
+TYPES = (
+    "feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert"
+)
+SUBJECT = re.compile(rf"^({TYPES})(\([^()\s]+\))?!?: \S")
+SCISSORS = "# ------------------------ >8 ------------------------"
+LIMIT = 72
+
+
+def message_lines(text):
+    lines = []
+    for line in text.splitlines():
+        if line.startswith(SCISSORS):
+            break
+        if not line.startswith("#"):
+            lines.append(line)
+    return lines
+
+
+def problems(lines):
+    subject = lines[0] if lines else ""
+    if subject.startswith("Merge"):
+        return []
+    found = []
+    if len(subject) > LIMIT:
+        found.append(
+            f"Rule 1: the subject is {len(subject)} characters. "
+            f"Shorten it to {LIMIT} or fewer."
+        )
+    if not SUBJECT.match(subject):
+        found.append(
+            "Rule 2: the subject is not in the Conventional Commits form. "
+            "Write `type(scope): subject`, where type is one of "
+            f"{TYPES.replace('|', ', ')}, the scope is optional, and `!` "
+            "before the colon marks a breaking change."
+        )
+    if not any(re.match(r"Agent-Model:\s*\S", line) for line in lines):
+        found.append(
+            "Rule 3: the message has no Agent-Model trailer. Add a last line "
+            "`Agent-Model: <model id>` that names the model that wrote the change."
+        )
+    if any(re.match(r"\s*co-authored-by:", line, re.I) for line in lines):
+        found.append(
+            "Rule 4: the message has a Co-Authored-By trailer. "
+            "Remove the line and keep only the Agent-Model trailer."
+        )
+    return found
+
+
+def main(argv):
+    with open(argv[1], encoding="utf-8") as handle:
+        found = problems(message_lines(handle.read()))
+    if found:
+        print("commit-msg: commit refused.", file=sys.stderr)
+        for item in found:
+            print(f"  {item}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
