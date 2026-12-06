@@ -4,7 +4,6 @@ The viewer (`map/index.html` in an OSE campaign) polls `state/revealed.js` with 
 fresh script tag, because a page opened from file:// cannot fetch JSON.
 """
 import json
-import re
 from pathlib import Path
 
 __all__ = ["RevealError", "load_revealed", "reveal", "hide"]

@@ -416,7 +416,7 @@ def test_a_failed_ose_search_finds_nothing(tmp_path):
 
 
 def test_a_search_finds_nothing_on_a_door_out_of_another_area(tmp_path):
-    engine = ose_door_engine(tmp_path, {"state": "closed"}, [1])
+    ose_door_engine(tmp_path, {"state": "closed"}, [1])
     paths = CampaignPaths(tmp_path / "campaign")
     state = load_json(paths.state)
     state["maps"]["level-1"]["connections"][1]["door"] = {"state": "closed", "secret": "hidden"}
