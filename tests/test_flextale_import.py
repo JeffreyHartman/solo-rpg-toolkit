@@ -73,7 +73,7 @@ def test_continuation_lines_join_the_outcome_and_page_numbers_do_not(tmp_path: P
 
 def _system_row(prefix: str, *cells: str) -> str:
     line = prefix.ljust(48)
-    for col, cell in zip((48, 63, 72), cells):
+    for col, cell in zip((48, 63, 72), cells, strict=False):
         line = line.ljust(col) + cell
     return line.rstrip()
 

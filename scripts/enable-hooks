@@ -1,0 +1,5 @@
+#!/bin/sh
+if [ -z "$(git config --get core.hooksPath)" ]; then
+    git config core.hooksPath .githooks
+    echo "hooks: core.hooksPath set to .githooks"
+fi

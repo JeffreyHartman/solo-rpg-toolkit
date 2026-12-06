@@ -39,7 +39,7 @@ def test_run_quickset_emits_one_result_per_step(scripted_dice):
     assert payload["id"] == "npc_profile"
     assert payload["name"] == "NPC Profile"
     assert len(payload["steps"]) == len(qs["steps"])
-    for result_step, spec_step in zip(payload["steps"], qs["steps"]):
+    for result_step, spec_step in zip(payload["steps"], qs["steps"], strict=True):
         assert result_step["label"] == spec_step["label"]
         assert result_step["table"] == spec_step["table"]
         assert "roll" in result_step and "result" in result_step

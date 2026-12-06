@@ -32,4 +32,4 @@ extend-exclude = ["templates", "web", "reference"]
 
 [tool.ruff.lint]
 select = ["F", "B"]
-ignore = ["B905"]
+ignore = []
