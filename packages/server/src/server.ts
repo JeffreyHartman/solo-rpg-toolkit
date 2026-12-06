@@ -9,7 +9,7 @@ import type { PluginsByKind, ServerMessage } from '@solo-rpg/shared/protocol'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { extname, join, normalize, sep } from 'node:path'
+import { extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import { z } from 'zod'
 import type { Engine } from './engine.ts'
@@ -227,21 +227,40 @@ function parse(data: RawData): Message | null {
   return Incoming.safeParse(value).success ? (value as Message) : null
 }
 
-/**
- * The file of `webDist` that `url` names, with `index.html` for a folder, or null outside `webDist`, for no file, and
- * for a path with a bad percent escape.
- */
-function staticFile(webDist: string, url: string): string | null {
-  let path: string
+/** The decoded path of the request URL `url`, or null for a bad percent escape. */
+function urlPath(url: string): string | null {
   try {
-    path = decodeURIComponent(new URL(url, 'http://localhost').pathname)
+    return decodeURIComponent(url.split(/[?#]/, 1)[0]!)
   } catch {
     return null
   }
-  let file = normalize(join(webDist, path))
-  if (file !== webDist && !file.startsWith(webDist + sep)) return null
+}
+
+/**
+ * The file of `webDist`, an absolute folder, that `url` names, with `index.html` for a folder. Null outside `webDist`,
+ * for no file, and for a path with a bad percent escape.
+ */
+function staticFile(webDist: string, url: string): string | null {
+  const path = urlPath(url)
+  if (path === null) return null
+  let file = join(webDist, path)
+  const inside = relative(webDist, file)
+  if (inside.startsWith('..') || isAbsolute(inside)) return null
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html')
   return existsSync(file) && statSync(file).isFile() ? file : null
+}
+
+/**
+ * Run `work`, a handler of `ws`. An error that the handler does not turn into an error message drops the connection
+ * with no close frame, as the Python server does, and the server goes on.
+ */
+function dropOnError(ws: WebSocket, work: () => void): void {
+  try {
+    work()
+  } catch (error) {
+    console.error(error)
+    ws.terminate()
+  }
 }
 
 function notFound(res: ServerResponse): void {
@@ -250,7 +269,7 @@ function notFound(res: ServerResponse): void {
 
 function serveStatic(webDist: string | null, req: IncomingMessage, res: ServerResponse): void {
   if (webDist === null) {
-    if (new URL(req.url ?? '/', 'http://localhost').pathname === '/') {
+    if (urlPath(req.url ?? '/') === '/') {
       res.writeHead(200, { 'content-type': CONTENT_TYPES['.html']! }).end(NO_BUILD_PAGE)
     } else {
       notFound(res)
@@ -280,18 +299,26 @@ export interface App {
  */
 export function createApp(engine: Engine | null, webDist: string | null = null): App {
   const hub = new Hub(engine)
-  const built = webDist !== null && existsSync(join(webDist, 'index.html')) ? normalize(webDist) : null
-  const server = createServer((req, res) => serveStatic(built, req, res))
+  const built = webDist !== null && existsSync(join(webDist, 'index.html')) ? resolve(webDist) : null
+  const server = createServer((req, res) => {
+    try {
+      serveStatic(built, req, res)
+    } catch (error) {
+      console.error(error)
+      if (!res.headersSent) res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' })
+      res.end('Internal Server Error')
+    }
+  })
   const wss = new WebSocketServer({ server, path: '/ws' })
   wss.on('connection', (ws) => {
     hub.sockets.add(ws)
-    send(ws, hub.firstMessage())
+    ws.on('close', () => hub.sockets.delete(ws))
     ws.on('message', (data) => {
       const message = parse(data)
       if (message === null) ws.terminate()
-      else hub.handle(ws, message)
+      else dropOnError(ws, () => hub.handle(ws, message))
     })
-    ws.on('close', () => hub.sockets.delete(ws))
+    dropOnError(ws, () => send(ws, hub.firstMessage()))
   })
   const listen = (port: number, host: string) =>
     new Promise<number>((resolve, reject) => {

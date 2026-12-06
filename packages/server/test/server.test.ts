@@ -4,7 +4,8 @@
  */
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { get as httpGet } from 'node:http'
+import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { loadJson, writeJson } from '../src/campaign.ts'
@@ -196,4 +197,60 @@ test('the first message keeps the order of integer-like map ids and area ids, as
 
   assert.deepEqual(Object.keys(hello.state.maps), ['level-1', '10', '9'])
   assert.deepEqual(Object.keys(hello.state.maps['level-1']!.areas), ['gate', '20', '3'])
+})
+
+/** A web build in `folder/site/build` with `index.html` and `a.txt`, and a `secret.txt` in `folder`. */
+function siteWithSecret(folder: string): string {
+  const dist = join(folder, 'site', 'build')
+  mkdirSync(dist, { recursive: true })
+  writeFileSync(join(dist, 'index.html'), '<title>harness</title>')
+  writeFileSync(join(dist, 'a.txt'), 'a')
+  writeFileSync(join(folder, 'secret.txt'), 'secret')
+  return dist
+}
+
+test('a relative web build serves no file from outside it', async (t) => {
+  const dist = siteWithSecret(tempFolder(t))
+  mkdirSync(join(dist, 'sub'))
+  const before = process.cwd()
+  process.chdir(join(dist, 'sub'))
+  t.after(() => process.chdir(before))
+  const { url } = await serveApp(t, bareEngine(t), '..')
+
+  const response = await fetch(`${url}..%2f..%2fsecret.txt`)
+
+  assert.equal(response.status, 404)
+  assert.equal((await fetch(`${url}a.txt`)).status, 200)
+})
+
+test('a web build path with a trailing slash serves its files', async (t) => {
+  const dist = siteWithSecret(tempFolder(t))
+  const { url } = await serveApp(t, bareEngine(t), `${relative(process.cwd(), dist)}/`)
+
+  assert.equal(await (await fetch(`${url}a.txt`)).text(), 'a')
+})
+
+test('a request for // gets the root of the web build, or not found with no build, as in Python', async (t) => {
+  for (const [dist, status] of [[null, 404], [siteWithSecret(tempFolder(t)), 200]] as const) {
+    const { url, connect } = await serveApp(t, bareEngine(t), dist)
+    const response = await new Promise<number>((resolve, reject) => {
+      httpGet(`${url.slice(0, -1)}//`, (res) => resolve(res.statusCode ?? 0)).on('error', reject)
+    })
+
+    assert.equal(response, status)
+    await expectMessage(await connect(), 'snapshot')
+  }
+})
+
+test('a state that a handler cannot read closes the socket and the server continues', async (t) => {
+  const engine = bareEngine(t)
+  const state = loadJson<State>(engine.paths.state)
+  ;(state.maps['level-1']!.connections[0] as unknown as { door: null }).door = null
+  writeJson(engine.paths.state, state)
+  const { url, connect } = await serveApp(t, openCampaign(engine.paths.root))
+
+  const client = await connect()
+
+  assert.equal(await client.closed, 1006)
+  assert.equal((await fetch(url)).status, 200)
 })
