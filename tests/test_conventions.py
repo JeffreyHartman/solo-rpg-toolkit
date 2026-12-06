@@ -1,6 +1,7 @@
 """Convention tests: each test reads the real source tree and fails when a file breaks one repository rule.
 
 A file that needs an exception goes in the allowed dict of its test; the dict value gives the reason.
+A test also fails on an entry that its file no longer needs.
 """
 
 import ast
@@ -15,8 +16,6 @@ REPO = Path(__file__).resolve().parents[1]
 SRC = REPO / "src" / "solo_roll"
 TESTS = REPO / "tests"
 WEB_SRC = REPO / "web" / "src"
-
-UNUSED_ENTRY = "is on the allowed list and no longer breaks the rule; delete its entry"
 
 SKIPPED_FOLDERS = {"node_modules", "dist", ".worktrees", ".git", "__pycache__", "e2e-output", ".venv"}
 
@@ -39,11 +38,8 @@ def _parse(path: Path) -> ast.AST:
     return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 
 
-def _offenders(paths, find, allowed) -> list[str]:
-    """Return `path:line` for each hit of `find(path)` in a file that is not in `allowed`.
-
-    An entry of `allowed` whose file has no hit is an offender too.
-    """
+def _offenders(paths, find, allowed) -> tuple[list[str], list[str]]:
+    """Return `path:line` for each hit of `find(path)` outside `allowed`, and the entries of `allowed` with no hit."""
     found = []
     unused = set(allowed)
     for path in paths:
@@ -53,17 +49,27 @@ def _offenders(paths, find, allowed) -> list[str]:
                 unused.discard(_rel(path))
             continue
         found.extend(hits)
-    found.extend(f"{name}: {UNUSED_ENTRY}" for name in sorted(unused))
-    return found
+    return found, sorted(unused)
 
 
-def _report(rule: str, offenders: list[str], instead: str, allowed_in: str) -> str:
-    return (
-        f"{rule}\n  "
-        + "\n  ".join(offenders)
-        + f"\nInstead: {instead}\nIf the exception is real, add the file to the allowed list in "
-        f"{allowed_in} with the reason as its value."
-    )
+def _report(
+    rule: str, offenders: list[str], instead: str, allowed_in: str, unused: list[str], unused_in: str | None = None
+) -> str:
+    parts = []
+    if offenders:
+        parts.append(
+            f"{rule}\n  "
+            + "\n  ".join(offenders)
+            + f"\nInstead: {instead}\nIf the exception is real, add the file to the allowed list in "
+            f"{allowed_in} with the reason as its value."
+        )
+    if unused:
+        parts.append(
+            "An allowed list holds an entry that no longer breaks the rule.\n  "
+            + "\n  ".join(unused)
+            + f"\nInstead: delete the entry from {unused_in or allowed_in}."
+        )
+    return "\n".join(parts)
 
 
 THIRD_PARTY_IMPORT_ALLOWED: dict[str, str] = {}
@@ -87,12 +93,13 @@ def _third_party_imports(path: Path) -> list[int]:
 
 def test_only_the_harness_imports_third_party_packages():
     modules = [p for p in _files(SRC, (".py",)) if "harness" not in p.relative_to(SRC).parts]
-    bad = _offenders(modules, _third_party_imports, THIRD_PARTY_IMPORT_ALLOWED)
-    assert not bad, _report(
+    bad, unused = _offenders(modules, _third_party_imports, THIRD_PARTY_IMPORT_ALLOWED)
+    assert not bad and not unused, _report(
         "A module outside src/solo_roll/harness imports a third-party package; the package has zero runtime dependencies.",
         bad,
         "use the standard library, or move the code into src/solo_roll/harness, whose `harness` extra holds the dependency.",
         "THIRD_PARTY_IMPORT_ALLOWED",
+        unused,
     )
 
 
@@ -113,12 +120,13 @@ def _game_names(path: Path) -> list[int]:
 
 
 def test_web_app_source_names_no_game():
-    bad = _offenders(_files(WEB_SRC, (".ts", ".svelte", ".css", ".html", ".js")), _game_names, GAME_NAME_ALLOWED)
-    assert not bad, _report(
+    bad, unused = _offenders(_files(WEB_SRC, (".ts", ".svelte", ".css", ".html", ".js")), _game_names, GAME_NAME_ALLOWED)
+    assert not bad and not unused, _report(
         "The web app source names a game (ose, flextale, ironsworn, mythic); ADR 0009 says it draws every game from plugin data.",
         bad,
         "read the name, label or field spec from the plugin data the server sends, or move the game-specific part into a plugin under src/solo_roll/harness/plugins.",
         "GAME_NAME_ALLOWED",
+        unused,
     )
 
 
@@ -154,12 +162,13 @@ def _path_lookups(path: Path) -> list[int]:
 
 
 def test_path_lookups_stay_in_allowed_files():
-    bad = _offenders(_files(SRC, (".py",)), _path_lookups, PATH_LOOKUP_ALLOWED)
-    assert not bad, _report(
+    bad, unused = _offenders(_files(SRC, (".py",)), _path_lookups, PATH_LOOKUP_ALLOWED)
+    assert not bad and not unused, _report(
         "`Path.home()`, `expanduser()` or `__file__` appears in a helper; helpers take paths as parameters.",
         bad,
         "add a path parameter and have the entry point pass the home folder (`Path.home()`, `expanduser()`) or the file location in.",
         "PATH_LOOKUP_ALLOWED",
+        unused,
     )
 
 
@@ -191,12 +200,13 @@ def _exits(path: Path) -> list[int]:
 
 
 def test_only_entry_points_end_the_process():
-    bad = _offenders(_files(SRC, (".py",)), _exits, EXIT_ALLOWED)
-    assert not bad, _report(
+    bad, unused = _offenders(_files(SRC, (".py",)), _exits, EXIT_ALLOWED)
+    assert not bad and not unused, _report(
         "`sys.exit`, `os._exit` or `SystemExit` appears outside an entry point; only `main()` turns an error into an exit code.",
         bad,
         "raise a typed exception (such as `CharacterError`) and let the entry point's `main()` translate it to an exit code.",
         "EXIT_ALLOWED",
+        unused,
     )
 
 
@@ -218,12 +228,13 @@ def _random_dice_calls(path: Path) -> list[int]:
 
 
 def test_only_the_rng_tests_build_random_dice():
-    bad = _offenders(_files(TESTS, (".py",)), _random_dice_calls, RANDOM_DICE_ALLOWED)
-    assert not bad, _report(
+    bad, unused = _offenders(_files(TESTS, (".py",)), _random_dice_calls, RANDOM_DICE_ALLOWED)
+    assert not bad and not unused, _report(
         "A test outside tests/test_rng.py builds a `RandomDice`; seeded or not, that tests CPython's `random`, not our code.",
         bad,
         "inject `ScriptedDice([...])` from solo_roll.rng with explicit values.",
         "RANDOM_DICE_ALLOWED",
+        unused,
     )
 
 
@@ -256,18 +267,19 @@ def _comment_dashes(path: Path) -> list[int]:
 
 def test_no_comment_holds_an_em_dash():
     sources = _files(SRC, (".py",)) + _files(WEB_SRC, (".ts", ".svelte", ".css", ".html", ".js"))
-    bad = _offenders(sources, _comment_dashes, EM_DASH_COMMENT_ALLOWED)
-    assert not bad, _report(
+    bad, unused = _offenders(sources, _comment_dashes, EM_DASH_COMMENT_ALLOWED)
+    assert not bad and not unused, _report(
         "A code comment holds an em dash.",
         bad,
         "write the comment with a period, a comma or a colon in its place.",
         "EM_DASH_COMMENT_ALLOWED",
+        unused,
     )
 
 
-# Doc folders that record a past state: a doc under one of them can name a path that does not exist.
+# Docs and doc folders that record a past state: such a doc can name a path that does not exist.
 DOC_PATH_ALLOWED: dict[str, str] = {
-    "docs/bugs/": "bug reports on the Ironsworn skill, which moved to JeffreyHartman/solo-roll (#132)",
+    "docs/bugs/ironsworn-skill-architecture.md": "bug report on the Ironsworn skill, which moved to JeffreyHartman/solo-roll (#132); it proposes a script that was never written",
     "docs/superpowers/": "plans and specs of the `solo-roll` CLI and the skills, which moved to JeffreyHartman/solo-roll (#132)",
 }
 
@@ -314,15 +326,16 @@ def test_docs_name_only_paths_that_exist():
     unused = set(DOC_PATH_ALLOWED)
     for doc in docs:
         missing = sorted(set(_missing_doc_paths(doc)))
-        folder = next((prefix for prefix in DOC_PATH_ALLOWED if _rel(doc).startswith(prefix)), None)
-        if folder is None:
+        entry = next((prefix for prefix in DOC_PATH_ALLOWED if _rel(doc).startswith(prefix)), None)
+        if entry is None:
             bad.extend(f"{_rel(doc)}: {named}" for named in missing)
         elif missing:
-            unused.discard(folder)
-    bad.extend(f"{folder}: {UNUSED_ENTRY}" for folder in sorted(unused))
-    assert not bad, _report(
+            unused.discard(entry)
+    assert not bad and not unused, _report(
         "A doc names a path of this repository that does not exist.",
         bad,
         "correct the path, or delete the sentence.",
-        "DOC_PATH_ALLOWED (a folder of docs that record a past state) or DOC_PATH_UNTRACKED_ALLOWED (a path that a clean clone lacks)",
+        "DOC_PATH_ALLOWED (a doc or a doc folder that records a past state) or DOC_PATH_UNTRACKED_ALLOWED (a path that a clean clone lacks)",
+        sorted(unused),
+        "DOC_PATH_ALLOWED",
     )
