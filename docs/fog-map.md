@@ -1,5 +1,8 @@
 # Building a fog-of-war map from a module PDF
 
+This note was written for the Claude Code OSE play mode, which #132 deleted.
+Its `tools/install_map.py`, `map/` viewer and template describe that mode.
+
 This note covers how to turn a published dungeon map into three things. The
 first is a player viewer that reveals areas by id. The second is an exit table
 for the referee. The third is a set of per-area crops. It assumes python3 with

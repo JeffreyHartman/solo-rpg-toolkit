@@ -16,5 +16,8 @@ venv/
 dist/
 build/
 
+# OSE book text from the deleted play mode, which old checkouts still hold
+/templates/ose/rules/
+
 # Playwright output (screenshots and traces)
 /web/e2e-output/

@@ -23,6 +23,7 @@ web/                  # Svelte app and Playwright tests
 tests/                # pytest
 docs/
   ROADMAP.md          # phase plan
+  superpowers/        # specs/ and plans/ from the brainstorming workflow
   adr/                # decisions
 reference/            # Local-only PDFs + extracted markdown (gitignored)
 ```
@@ -41,7 +42,7 @@ Approach is TDD: write failing test → run it (confirm fail) → implement mini
 
 ### Editable install during dev
 ```bash
-uv tool install --editable . --reinstall
+uv tool install --editable '.[harness]' --reinstall
 ```
 `src/solo_roll/` edits propagate without reinstall. After adding a new entry point, run with `--reinstall` to register it.
 

@@ -4,6 +4,7 @@ from .rng import DiceSource
 
 __all__ = ["ABILITIES", "CharacterError", "CLASS_HIT_DICE", "CLASS_REQUIREMENTS", "CLASS_SAVES", "SAVE_TABLES", "SAVES", "UNARMORED_AC", "ability_modifier", "class_saves", "qualifying_classes", "roll_abilities", "roll_character", "unmet_requirements"]
 
+
 class CharacterError(Exception):
     """An unknown class or an ability score off the modifier table."""
 
