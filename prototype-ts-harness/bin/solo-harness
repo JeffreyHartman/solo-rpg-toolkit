@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs `serve` on the TypeScript slice and every other subcommand, such as `demo`, on the Python harness.
+here=$(cd "$(dirname "$0")" && pwd)
+if [ "$1" = serve ]; then
+  shift
+  exec node "$here/../src/cli.ts" serve "$@"
+fi
+exec "${PYTHON_HARNESS_BIN:-$here/../../.venv/bin/solo-harness}" "$@"

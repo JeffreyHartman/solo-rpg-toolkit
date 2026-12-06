@@ -1,0 +1,28 @@
+{
+  "name": "prototype-ts-harness",
+  "private": true,
+  "version": "0.0.0",
+  "description": "PROTOTYPE, do not merge: a thin slice of the harness engine and server in TypeScript (issue #136).",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "check": "tsc -p tsconfig.json && eslint . && node --test test/*.test.ts",
+    "test": "node --test test/*.test.ts",
+    "serve": "node src/cli.ts serve"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.329",
+    "@anthropic-ai/sdk": "1.11.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "ws": "8.23.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.2",
+    "@types/ws": "8.18.1",
+    "eslint": "10.15.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0"
+  }
+}
