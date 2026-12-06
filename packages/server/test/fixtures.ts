@@ -3,10 +3,13 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import type { TestContext } from 'node:test'
+import type { ServerMessage } from '@solo-rpg/shared/protocol'
+import { WebSocket } from 'ws'
 import { CampaignPaths, STATE_VERSION, writeJson } from '../src/campaign.ts'
 import type { CommandRules } from '../src/commands/command.ts'
 import { openCampaign, type Engine } from '../src/engine.ts'
 import { addMap, placeParty, type MapData } from '../src/mapstate.ts'
+import { createApp } from '../src/server.ts'
 import type { GameMap, Member, State } from '../src/state.ts'
 
 function data(name: string): unknown {
@@ -60,4 +63,53 @@ export function makeCampaign(root: string, options: CampaignOptions = {}): strin
 /** An engine for `makeCampaign` in a temp folder of the test `t`, with `rules` in place of a ruleset. */
 export function bareEngine(t: TestContext, options: CampaignOptions = {}, rules: Partial<CommandRules> = {}): Engine {
   return openCampaign(makeCampaign(join(tempFolder(t), 'bare'), options), rules)
+}
+
+/** A WebSocket connection to a test server. `receive` waits for the next message, up to `RECEIVE_TIMEOUT` ms. */
+export interface Client {
+  receive: () => Promise<ServerMessage>
+  send: (message: unknown) => void
+  /** Send `text` as it is, not as JSON. */
+  sendText: (text: string) => void
+  /** Resolves to the close code when the server closes the socket. */
+  closed: Promise<number>
+}
+
+const RECEIVE_TIMEOUT = 2000
+
+/**
+ * Serve `engine` (null for no campaign) on a free port of 127.0.0.1 until the test `t` ends. `connect` opens a
+ * WebSocket client to it, which the server's `stop` closes.
+ */
+export async function serveApp(t: TestContext, engine: Engine | null, webDist: string | null = null) {
+  const app = createApp(engine, webDist)
+  const port = await app.listen(0, '127.0.0.1')
+  t.after(app.stop)
+  const url = `http://127.0.0.1:${port}/`
+  const connect = async (): Promise<Client> => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`)
+    const queue: ServerMessage[] = []
+    const waiting: ((message: ServerMessage) => void)[] = []
+    ws.on('message', (data: Buffer) => {
+      const message = JSON.parse(data.toString()) as ServerMessage
+      const waiter = waiting.shift()
+      if (waiter) waiter(message)
+      else queue.push(message)
+    })
+    const closed = new Promise<number>((resolve) => ws.once('close', resolve))
+    await new Promise((resolve, reject) => ws.once('open', resolve).once('error', reject))
+    const receive = () => {
+      const next = queue.shift()
+      if (next) return Promise.resolve(next)
+      return new Promise<ServerMessage>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('no message from the server')), RECEIVE_TIMEOUT)
+        waiting.push((message) => {
+          clearTimeout(timer)
+          resolve(message)
+        })
+      })
+    }
+    return { receive, send: (message) => ws.send(JSON.stringify(message)), sendText: (text) => ws.send(text), closed }
+  }
+  return { url, connect }
 }

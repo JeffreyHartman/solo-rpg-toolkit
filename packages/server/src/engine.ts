@@ -5,7 +5,10 @@
  * The plugin registry is not ported yet, so no ruleset adds commands, triggers, actions, fields, procedures, rules,
  * door procedures, move blocks or a clock, and `act` writes no vault notes.
  */
-import type { Action, CampaignSettings as SettingsRows, RefereeSettings, Route, SessionCard as SessionCardFields, StatusLine } from '@solo-rpg/shared/protocol'
+import type {
+  Action, CampaignSettings as SettingsRows, Citation, CreationForm, FieldSpecs, MenuProcedure, RefereeSettings, Route,
+  SessionCard as SessionCardFields, StatusLine,
+} from '@solo-rpg/shared/protocol'
 import { CampaignPaths, loadState, writeJson } from './campaign.ts'
 import type { CommandFamily, CommandRules } from './commands/command.ts'
 import { DoorRules, doorCommands } from './commands/doors.ts'
@@ -116,6 +119,26 @@ export class Engine {
   /** The ruleset's part of the status line: its clock text or null, and the light sources it gives a burn time for. */
   statusLine(): StatusLine {
     return { clock: null, light_sources: [] }
+  }
+
+  /** The field specs of the campaign's plugins, under `member`, `party`, `campaign` and `combat`. */
+  fieldSpecs(): FieldSpecs {
+    return { member: [], party: [], campaign: [], combat: [] }
+  }
+
+  /** The creation procedure's name, label and inputs, or null when the ruleset marks none. */
+  creationForm(): CreationForm | null {
+    return null
+  }
+
+  /** Each procedure that the player can start, in registration order. */
+  procedureMenu(): MenuProcedure[] {
+    return []
+  }
+
+  /** The citation of every rule in the rule index, by key. */
+  ruleCitations(): Record<string, Citation> {
+    return {}
   }
 
   /** The campaign settings the engine owns, one list of rows per section, for the settings menu. */

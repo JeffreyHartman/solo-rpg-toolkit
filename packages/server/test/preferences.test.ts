@@ -1,0 +1,129 @@
+/**
+ * Tests for the table preferences over the WebSocket of `createApp`: save, load, and what a save leaves alone. Ported
+ * from `tests/test_harness_preferences.py`. The test of two campaigns in one library comes with ticket #158.
+ */
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import type { Preferences, ServerMessage } from '@solo-rpg/shared/protocol'
+import { CampaignPaths } from '../src/campaign.ts'
+import { openCampaign } from '../src/engine.ts'
+import { makeCampaign, serveApp, tempFolder } from './fixtures.ts'
+
+const LAYOUT = {
+  docks: {
+    left: { tabs: ['chat'], open: 'chat', before: null, width: 420, collapsed: false },
+    right: { tabs: ['party'], open: null, before: null, width: 320, collapsed: true },
+  },
+  floating: [{ id: 'maps', x: 40, y: 60, w: 380, h: 440 }],
+}
+
+const EMPTY = { layout: null, map_options: {}, map_snap: {}, theme: null }
+
+function campaign(t: TestContext): string {
+  return makeCampaign(join(tempFolder(t), 'bare'))
+}
+
+/** Opens a new server over `root`, sends `messages`, and returns the preferences of the snapshot it sent first. */
+async function session(t: TestContext, root: string, ...messages: object[]): Promise<Preferences> {
+  const client = await (await serveApp(t, openCampaign(root))).connect()
+  const hello = await client.receive()
+  for (const message of messages) client.send(message)
+  client.send({ type: 'list_campaigns' })
+  assert.equal((await client.receive()).type, 'library', 'a preference change gets no reply')
+  return (hello as Extract<ServerMessage, { type: 'snapshot' }>).preferences
+}
+
+test('a campaign with nothing saved sends empty preferences', async (t) => {
+  assert.deepEqual(await session(t, campaign(t)), EMPTY)
+})
+
+test('the layout the display options and the theme load after a server restart', async (t) => {
+  const root = campaign(t)
+  const options = { names: false, key: true, hover: true }
+  await session(t, root, { type: 'set_preferences', layout: LAYOUT, map_options: options, theme: 'cyanotype' })
+
+  assert.deepEqual(await session(t, root), { layout: LAYOUT, map_options: options, map_snap: {}, theme: 'cyanotype' })
+})
+
+test('a change of one preference keeps the others', async (t) => {
+  const root = campaign(t)
+  await session(t, root, { type: 'set_preferences', theme: 'survey', layout: LAYOUT })
+  await session(t, root, { type: 'set_preferences', map_options: { key: true } })
+
+  assert.deepEqual(await session(t, root), { layout: LAYOUT, map_options: { key: true }, map_snap: {}, theme: 'survey' })
+})
+
+test('the snap of each map loads after a server restart', async (t) => {
+  const root = campaign(t)
+  await session(t, root, { type: 'set_preferences', map_snap: { 'level-1': false, town: true } })
+
+  assert.deepEqual((await session(t, root)).map_snap, { 'level-1': false, town: true })
+})
+
+test('a new connection to the same server gets the saved preferences', async (t) => {
+  const server = await serveApp(t, openCampaign(campaign(t)))
+  const ws = await server.connect()
+  await ws.receive()
+  ws.send({ type: 'set_preferences', theme: 'survey' })
+  ws.send({ type: 'list_campaigns' })
+  await ws.receive()
+
+  const late = await server.connect()
+  const hello = (await late.receive()) as Extract<ServerMessage, { type: 'snapshot' }>
+
+  assert.equal(hello.preferences.theme, 'survey')
+})
+
+test('a change writes neither the state file nor the raw log nor the chat history', async (t) => {
+  const root = campaign(t)
+  openCampaign(root).act({ type: 'move', to: 'hall' })
+  const paths = new CampaignPaths(root)
+  const watched = [paths.state, paths.chatHistory, paths.rawLog(1)]
+  const before = watched.map((p) => readFileSync(p))
+
+  await session(t, root, { type: 'set_preferences', theme: 'survey', layout: LAYOUT, map_options: { names: false } })
+
+  assert.deepEqual(watched.map((p) => readFileSync(p)), before)
+  assert.ok(existsSync(paths.preferences))
+})
+
+const MALFORMED = [
+  { theme: 'Not A Theme!' },
+  { theme: 3 },
+  { layout: 'wide' },
+  { map_options: { names: 'yes' } },
+  { map_options: ['names'] },
+  { map_snap: { 'level-1': 'off' } },
+  { map_snap: [true] },
+]
+
+for (const message of MALFORMED) {
+  test(`a malformed preference is refused and nothing is saved [${JSON.stringify(message)}]`, async (t) => {
+    const root = campaign(t)
+    const client = await (await serveApp(t, openCampaign(root))).connect()
+    await client.receive()
+
+    client.send({ type: 'set_preferences', ...message })
+
+    assert.equal((await client.receive()).type, 'error')
+    assert.ok(!existsSync(new CampaignPaths(root).preferences))
+  })
+}
+
+test('a preference change with no campaign open is refused', async (t) => {
+  const client = await (await serveApp(t, null)).connect()
+  await client.receive()
+
+  client.send({ type: 'set_preferences', theme: 'survey' })
+
+  assert.deepEqual(await client.receive(), { type: 'error', message: 'No campaign is open.' })
+})
+
+test('a preferences file that is not json does not stop the campaign from opening', async (t) => {
+  const root = campaign(t)
+  writeFileSync(new CampaignPaths(root).preferences, '{not json')
+
+  assert.deepEqual(await session(t, root), EMPTY)
+})
