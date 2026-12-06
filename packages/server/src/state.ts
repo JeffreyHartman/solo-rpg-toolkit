@@ -3,6 +3,7 @@
  * events and actors of `Engine.act`. `packages/shared/src/protocol.ts` types the same state after the player view.
  */
 import type { Command, Fog, Point, ShapePart } from '@solo-rpg/shared/protocol'
+import type { PyDict } from './python.ts'
 
 export type { Command, Fog, Point, ShapePart }
 
@@ -34,7 +35,7 @@ export interface Door {
   state: 'open' | 'closed' | 'locked'
   lock_known?: boolean
   secret?: 'hidden' | 'found'
-  trap?: Trap
+  trap?: Trap | null
 }
 
 export interface Area {
@@ -92,12 +93,12 @@ export interface GameMap {
   facts: Record<string, unknown>
   record: string | null
   stocker: string | null
-  plugins: Record<string, Record<string, unknown>>
+  plugins: PyDict<Record<string, unknown>>
   grid: Grid
   background: { kind: 'none' }
   size?: [number, number]
   ground?: string
-  areas: Record<string, Area>
+  areas: PyDict<Area>
   connections: Connection[]
   links: Link[]
   tokens: Token[]
@@ -114,7 +115,7 @@ export interface State {
   version: number
   session: number
   party: { members: Member[]; gear?: { name: string; quantity: number }[]; coins?: Record<string, number>; [key: string]: unknown }
-  maps: Record<string, GameMap>
+  maps: PyDict<GameMap>
   active_map: string | null
   combat?: unknown
   light?: unknown[]

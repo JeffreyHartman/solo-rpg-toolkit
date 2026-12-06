@@ -19,6 +19,29 @@ Run these commands from the repo root:
 - The ported browser specs on this server: `npm run e2e:ported`. Extra arguments go to `playwright test`.
 - The messages of this server against the Python server: `npm run compare --workspace @solo-rpg/server`.
 
+## Dicts keep their key order
+
+A Python dict keeps its keys in insertion order. A JavaScript object puts integer-like keys such as `"10"` and `"9"` first, in number order.
+Map ids, area ids and token ids can be integer-like, so the port keeps each dict of JSON data in a `PyDict` of `src/python.ts`.
+
+Follow these rules:
+
+1. Read JSON with `loads`. Every object in the result is a `PyDict`.
+2. Make a dict with `pyDict(entries)`. Type a dict keyed by ids as `PyDict<T>`, so the type check refuses a `{}` literal.
+3. Copy with `pyCopy`. Set and delete keys on the dict itself.
+4. Do not copy a dict with a spread, `Object.assign({}, ...)`, `Object.fromEntries`, `JSON.parse` or `structuredClone`. ESLint refuses each of these in the server package (`test/lint.test.ts`).
+
+```ts
+const state = loads(text) as State             // not JSON.parse(text)
+const shown = pyDict<GameMap>()                 // not const shown: Record<string, GameMap> = {}
+for (const [id, map] of Object.entries(state.maps)) shown[id] = pyCopy(map)   // not { ...state.maps }
+```
+
+Two limits stay:
+
+- Zod gives a plain object as its output. Check a value with `safeParse(value).success`, and keep `value` (see `parse` in `src/server.ts`).
+- The Agent SDK gives tool input as plain objects. A Referee tool call cannot keep the order of integer-like ids (#153, #157).
+
 ## Where things go
 
 | What | Where |
@@ -26,6 +49,7 @@ Run these commands from the repo root:
 | A command family | A module under `src/commands/` that exports a `CommandFamily`. Add it to `ENGINE_COMMANDS` in `src/engine.ts`. `ACTOR_COMMANDS` there says who may send each command. |
 | What a ruleset adds to a command | A field of `CommandRules` in `src/commands/command.ts`, until #152 ports the plugin registry. |
 | A WebSocket message | Its type in `packages/shared/src/protocol.ts`, with a line in the doc comment there. Handle it in `Hub.handle` of `src/server.ts`. |
+| A dict keyed by ids | A `PyDict`. See "Dicts keep their key order" above. |
 | A Python behavior that JavaScript does not copy | A helper in `src/python.ts`, tested in `test/python.test.ts` against values that Python computed. |
 | A unit test | `test/<module>.test.ts`. Shared helpers are in `test/fixtures.ts`. |
 | A server test | `test/server.test.ts`, or a test file for its feature. Use `serveApp` of `test/fixtures.ts`, which serves on a free port of 127.0.0.1 and stops at the end of the test. |

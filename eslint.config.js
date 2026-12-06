@@ -12,6 +12,44 @@ const PATH_LOOKUPS = [
   { selector: "MemberExpression[object.name='process'][property.name='env']", message: 'take the value of the environment as a parameter, and let an entry point read it.' },
 ]
 
+// test_path_lookups_stay_in_allowed_files and test_only_entry_points_end_the_process.
+const RESTRICTED_PROPERTIES = [
+  { object: 'os', property: 'homedir', message: 'take the home folder as a parameter.' },
+  { object: 'process', property: 'exit', message: 'throw a typed error, and let the entry point turn it into an exit code.' },
+  { object: 'process', property: 'abort', message: 'throw a typed error, and let the entry point turn it into an exit code.' },
+]
+
+// No Python check: each of these makes a plain object, which puts integer-like keys first. The rule for dicts is in
+// packages/server/README.md.
+const ORDER_PROPERTIES = [
+  { object: 'JSON', property: 'parse', message: 'read JSON with loads of src/python.ts, which keeps the key order.' },
+  { object: 'Object', property: 'fromEntries', message: 'build a dict with pyDict of src/python.ts.' },
+  { object: 'globalThis', property: 'structuredClone', message: 'copy with pyCopy of src/python.ts.' },
+]
+
+/** True for a type that is a PyDict of src/python.ts, or a union that holds one. */
+function isPyDict(type) {
+  const parts = type.isUnion() ? type.types : [type]
+  return parts.some((part) => part.getProperties().some((p) => p.getName().startsWith('__@DICT@')))
+}
+
+// A spread of a PyDict, or a copy of one with Object.assign into a new object, makes a plain object.
+const keepOrder = {
+  meta: { type: 'problem', messages: { copy: 'this copy of a PyDict puts integer-like keys first. Copy it with pyCopy, or set its keys on a pyDict.' } },
+  create(context) {
+    const services = context.sourceCode.parserServices
+    const check = (node) => {
+      if (isPyDict(services.getTypeAtLocation(node))) context.report({ node, messageId: 'copy' })
+    }
+    return {
+      'ObjectExpression > SpreadElement': (node) => check(node.argument),
+      "CallExpression[callee.object.name='Object'][callee.property.name='assign']": (node) => {
+        if (node.arguments[0]?.type === 'ObjectExpression') node.arguments.slice(1).forEach(check)
+      },
+    }
+  },
+}
+
 export default tseslint.config(
   { ignores: ['**/node_modules/', 'web/', 'src/', 'tests/', '.venv/', '.worktrees/'] },
   js.configs.recommended,
@@ -34,11 +72,7 @@ export default tseslint.config(
       // test_path_lookups_stay_in_allowed_files: helpers take paths and settings as parameters.
       'no-restricted-syntax': ['error', ...PATH_LOOKUPS],
       // test_path_lookups_stay_in_allowed_files and test_only_entry_points_end_the_process.
-      'no-restricted-properties': ['error',
-        { object: 'os', property: 'homedir', message: 'take the home folder as a parameter.' },
-        { object: 'process', property: 'exit', message: 'throw a typed error, and let the entry point turn it into an exit code.' },
-        { object: 'process', property: 'abort', message: 'throw a typed error, and let the entry point turn it into an exit code.' },
-      ],
+      'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES],
       'no-restricted-imports': ['error', {
         paths: [
           { name: 'node:os', importNames: ['homedir'], message: 'take the home folder as a parameter.' },
@@ -50,9 +84,21 @@ export default tseslint.config(
     },
   },
   {
-    // No Python check: a copy of the state keeps the key order of each dict (`pyCopy` in src/python.ts).
     files: ['packages/server/**/*.ts'],
-    rules: { 'no-restricted-globals': ['error', { name: 'structuredClone', message: 'use pyCopy, which keeps the key order of a dict.' }] },
+    plugins: { pydict: { rules: { 'keep-order': keepOrder } } },
+    rules: {
+      'no-restricted-globals': ['error', { name: 'structuredClone', message: 'copy with pyCopy of src/python.ts.' }],
+      'pydict/keep-order': 'error',
+    },
+  },
+  {
+    files: ['packages/server/src/**/*.ts'],
+    rules: { 'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES, ...ORDER_PROPERTIES] },
+  },
+  {
+    // The one JSON.parse of the server: loads reads each JSON string with it.
+    files: ['packages/server/src/python.ts'],
+    rules: { 'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES] },
   },
   {
     files: ENTRY_POINTS,

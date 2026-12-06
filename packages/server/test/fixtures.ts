@@ -11,7 +11,7 @@ import { openCampaign, type Engine } from '../src/engine.ts'
 import { addMap, placeParty, type MapData } from '../src/mapstate.ts'
 import { createApp } from '../src/server.ts'
 import type { GameMap, Member, State } from '../src/state.ts'
-import { pyCopy } from '../src/python.ts'
+import { loads, pyCopy, pyDict } from '../src/python.ts'
 
 function data(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`./data/${name}`, import.meta.url), 'utf8'))
@@ -53,7 +53,7 @@ export function makeCampaign(root: string, options: CampaignOptions = {}): strin
   const { plugins = ['bare'], mapData = HAND_MADE_MAP, start = 'gate', party = [{ name: 'Brannoc' }], extraMaps = {}, changes = {} } = options
   const paths = new CampaignPaths(root)
   writeJson(paths.settings, { plugins, name: basename(root) })
-  const state: State = { version: STATE_VERSION, session: 1, party: { members: pyCopy(party) }, maps: {}, active_map: null }
+  const state: State = { version: STATE_VERSION, session: 1, party: { members: pyCopy(party) }, maps: pyDict(), active_map: null }
   addMap(state, 'level-1', mapData)
   for (const [id, extra] of Object.entries(extraMaps)) addMap(state, id, extra)
   placeParty(state, 'level-1', start)
@@ -68,6 +68,7 @@ export function bareEngine(t: TestContext, options: CampaignOptions = {}, rules:
 
 /** A WebSocket connection to a test server. `receive` waits for the next message, up to `RECEIVE_TIMEOUT` ms. */
 export interface Client {
+  /** The next message, read with `loads`, so its dicts keep the key order of the text. */
   receive: () => Promise<ServerMessage>
   send: (message: unknown) => void
   /** Send `text` as it is, not as JSON. */
@@ -92,7 +93,7 @@ export async function serveApp(t: TestContext, engine: Engine | null, webDist: s
     const queue: ServerMessage[] = []
     const waiting: ((message: ServerMessage) => void)[] = []
     ws.on('message', (data: Buffer) => {
-      const message = JSON.parse(data.toString()) as ServerMessage
+      const message = loads(data.toString()) as unknown as ServerMessage
       const waiter = waiting.shift()
       if (waiter) waiter(message)
       else queue.push(message)

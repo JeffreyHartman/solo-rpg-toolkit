@@ -4,7 +4,7 @@ import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  filesUnder, loads, loadsOrdered, pad3, pyCopy, pyDict, pyDumps, pyMin, pyRepr, pyResolve, pyRound, pyStr, pySum, truthy, type PyValue,
+  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyMin, pyRepr, pyResolve, pyRound, pyStr, pySum, truthy, type PyValue,
 } from '../src/python.ts'
 import { PYTHON_VALUES, tempFolder } from './fixtures.ts'
 
@@ -16,17 +16,15 @@ interface PythonValues {
   sum: [number[], number][]
   dumps: [PyValue, string, string][]
   ordered: [string, string, string[][]][]
+  compact: [string, string][]
+  deepcopy: [string, string][]
+  dict_ops: [[string, PyValue][], ['set' | 'del', string, PyValue?][], string[], string][]
 }
 
 const VALUES = PYTHON_VALUES as unknown as PythonValues
 
 test('truthy is Python bool(): an empty list, dict and string are no value', () => {
   for (const [value, want] of VALUES.truthy) assert.equal(truthy(value), want, JSON.stringify(value))
-})
-
-test('truthy of an empty Map is false, as for an empty dict', () => {
-  assert.equal(truthy(new Map()), false)
-  assert.equal(truthy(new Map([['a', 1]])), true)
 })
 
 test('pyRound rounds half to even on the binary value, as Python round(x, n)', () => {
@@ -56,19 +54,7 @@ test('pyDumps writes JSON as json.dumps does, with and without indent', () => {
   }
 })
 
-test('loadsOrdered keeps the key order of the JSON text, also for integer-like keys, as json.loads does', () => {
-  for (const [text, dumped, keys] of VALUES.ordered) {
-    const value = loadsOrdered(text)
-    assert.equal(pyDumps(value), dumped, text)
-    assert.deepEqual(keysOf(value), keys, text)
-  }
-})
-
-test('loadsOrdered refuses text that is not JSON', () => {
-  for (const text of ['', '{', '{"a" 1}', '[1,]', 'nul', '"a', '1 2']) assert.throws(() => loadsOrdered(text), SyntaxError, text)
-})
-
-test('loads gives objects that keep the key order of the JSON text, as json.loads does', () => {
+test('loads keeps the key order of the JSON text, also for integer-like keys and __proto__, as json.loads does', () => {
   for (const [text, dumped, keys] of VALUES.ordered) {
     const value = loads(text)
     assert.equal(pyDumps(value), dumped, text)
@@ -76,25 +62,41 @@ test('loads gives objects that keep the key order of the JSON text, as json.load
   }
 })
 
-test('JSON.stringify writes a dict of loads in the order of its keys', () => {
-  assert.equal(JSON.stringify(loads('{"10": 1, "9": 2, "a": 3}')), '{"10":1,"9":2,"a":3}')
+test('a __proto__ key of loads is a key and not the prototype', () => {
+  const command = loads('{"type": "move", "__proto__": {"to": "hall"}}') as Record<string, PyValue>
+  assert.equal(Object.getPrototypeOf(command), Object.prototype)
+  assert.ok(!('to' in command))
 })
 
-test('pyCopy keeps the key order of a dict, where structuredClone does not', () => {
-  const dict = loads('{"10": {"2": 2, "1": 1}, "9": [{"b": 1, "0": 0}]}')
-  assert.equal(pyDumps(pyCopy(dict)), '{"10": {"2": 2, "1": 1}, "9": [{"b": 1, "0": 0}]}')
+test('loads refuses text that is not JSON', () => {
+  for (const text of ['', '{', '{"a" 1}', '[1,]', 'nul', '"a', '1 2']) assert.throws(() => loads(text), SyntaxError, text)
+})
+
+test('JSON.stringify writes a dict of loads as json.dumps with no spaces does', () => {
+  for (const [text, want] of VALUES.compact) assert.equal(JSON.stringify(loads(text)), want, text)
+})
+
+test('pyCopy keeps the key order of each dict, as copy.deepcopy does', () => {
+  for (const [text, want] of VALUES.deepcopy) assert.equal(pyDumps(pyCopy(loads(text))), want, text)
+})
+
+test('pyCopy refuses a value that JSON cannot hold, such as a Map', () => {
+  assert.throws(() => pyCopy(new Map([['a', 1]])), TypeError)
 })
 
 test('pyDict puts a new key last and drops a deleted key, as a Python dict does', () => {
-  const dict = pyDict([['10', 1], ['9', 2]])
-  dict['1'] = 3
-  delete dict['10']
-  dict['10'] = 4
-  assert.deepEqual(Object.keys(dict), ['9', '1', '10'])
+  for (const [entries, steps, keys, dumped] of VALUES.dict_ops) {
+    const dict = pyDict(entries)
+    for (const [op, key, value] of steps) {
+      if (op === 'set') dict[key] = value!
+      else delete dict[key]
+    }
+    assert.deepEqual(Object.keys(dict), keys, JSON.stringify(steps))
+    assert.equal(pyDumps(dict), dumped)
+  }
 })
 
 function keysOf(value: PyValue): string[][] {
-  if (value instanceof Map) return [[...value.keys()], ...[...value.values()].flatMap(keysOf)]
   if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
     return [Object.keys(value), ...Object.values(value).flatMap(keysOf)]
   }

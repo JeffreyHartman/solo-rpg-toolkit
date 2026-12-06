@@ -223,8 +223,8 @@ function parse(data: RawData): Message | null {
   } catch {
     return null
   }
-  const checked = Incoming.safeParse(value)
-  return checked.success ? checked.data : null
+  // Zod's output is a plain object, which puts integer-like keys first, so the checked input goes on.
+  return Incoming.safeParse(value).success ? (value as Message) : null
 }
 
 /**

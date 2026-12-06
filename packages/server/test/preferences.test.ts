@@ -127,3 +127,16 @@ test('a preferences file that is not json does not stop the campaign from openin
 
   assert.deepEqual(await session(t, root), EMPTY)
 })
+
+test('a preference change keeps the order of integer-like map ids, as json.loads does', async (t) => {
+  const root = campaign(t)
+  const client = await (await serveApp(t, openCampaign(root))).connect()
+  await client.receive()
+
+  client.sendText('{"type": "set_preferences", "map_snap": {"10": true, "9": false}}')
+  client.send({ type: 'list_campaigns' })
+  await client.receive()
+
+  const saved = readFileSync(new CampaignPaths(root).preferences, 'utf8')
+  assert.ok(saved.indexOf('"10"') < saved.indexOf('"9"'), saved)
+})

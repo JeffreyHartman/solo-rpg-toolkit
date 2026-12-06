@@ -11,6 +11,7 @@ import type { Preferences } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { loadJson, writeJson } from './campaign.ts'
 import { CampaignFileError, PreferenceError } from './errors.ts'
+import { pyDict, type PyValue } from './python.ts'
 
 const THEME_NAME = /^[a-z0-9-]{1,32}$/
 const KEYS = ['layout', 'map_options', 'map_snap', 'theme'] as const
@@ -56,7 +57,7 @@ export class TablePreferences {
    * `PreferenceError`, and saves nothing, when a value has the wrong shape.
    */
   change(changes: Record<string, unknown>): void {
-    const given = Object.fromEntries(KEYS.filter((k) => Object.hasOwn(changes, k)).map((k) => [k, changes[k]]))
+    const given = pyDict(KEYS.filter((k) => Object.hasOwn(changes, k)).map((k) => [k, changes[k] as PyValue]))
     if ('layout' in given && !isObject(given.layout)) throw new PreferenceError('The layout must be an object.')
     if (!allBooleans('map_options' in given ? given.map_options : {})) throw new PreferenceError('The map options must be an object of true and false values.')
     if (!allBooleans('map_snap' in given ? given.map_snap : {})) {
@@ -66,6 +67,8 @@ export class TablePreferences {
     if (typeof theme !== 'string' || !THEME_NAME.test(theme)) {
       throw new PreferenceError('The theme must be a name of lowercase letters, digits, and hyphens.')
     }
-    writeJson(this.path, { ...this.read(), ...given })
+    const saved = pyDict(Object.entries(this.read()) as [string, PyValue][])
+    for (const [key, value] of Object.entries(given)) saved[key] = value
+    writeJson(this.path, saved)
   }
 }

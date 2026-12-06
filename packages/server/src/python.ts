@@ -1,8 +1,9 @@
 /**
  * Python behaviors that the port keeps and that JavaScript does not copy (spec #149). Use these helpers where the
  * Python code relied on one: `truthy` for `if value`, `pyRound` for `round`, `pyStr` and `pyRepr` for an f-string,
- * `pyDumps` for `json.dumps`, `loads` and `pyDict` for a dict, `pyCopy` for `copy.deepcopy`, `filesUnder` for `os.walk`,
- * `pyResolve` for `Path.resolve`, `pad3` for `f"{n:03d}"` and `pyMin` for `min` with a key.
+ * `pyDumps` for `json.dumps`, `loads` for `json.loads`, `pyDict` for a dict, `pyCopy` for `copy.deepcopy`, `filesUnder`
+ * for `os.walk`, `pyResolve` for `Path.resolve`, `pad3` for `f"{n:03d}"` and `pyMin` for `min` with a key. The rule
+ * for dicts is in `packages/server/README.md`.
  *
  * JavaScript has no float with no fraction, so a number that is an integer always prints as a Python int: `1.0`
  * prints as `1`.
@@ -10,8 +11,16 @@
 import { readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
-/** A value as Python's `json.loads` gives it. `loadsOrdered` gives a `Map` for a dict, `JSON.parse` an object. */
-export type PyValue = null | undefined | boolean | number | string | PyValue[] | Map<string, PyValue> | { [key: string]: PyValue }
+/** A value as Python's `json.loads` gives it. `loads` gives a `PyDict` for each JSON object. */
+export type PyValue = null | undefined | boolean | number | string | PyValue[] | { [key: string]: PyValue }
+
+declare const DICT: unique symbol
+
+/**
+ * A Python dict: an object whose keys stay in insertion order, also integer-like keys such as `"10"` and `"9"`. Only
+ * `pyDict`, `loads` and `pyCopy` make one, so the type tells it from a `{}` literal, which puts integer-like keys first.
+ */
+export type PyDict<T = PyValue> = { [key: string]: T } & { readonly [DICT]: true }
 
 /** Python's `bool(value)`: None, False, 0, and an empty string, list or dict are false. */
 export function truthy(value: PyValue): boolean {
@@ -19,7 +28,6 @@ export function truthy(value: PyValue): boolean {
   if (typeof value === 'number') return value !== 0
   if (typeof value === 'boolean') return value
   if (typeof value === 'string' || Array.isArray(value)) return value.length > 0
-  if (value instanceof Map) return value.size > 0
   return Object.keys(value).length > 0
 }
 
@@ -75,9 +83,7 @@ export function pyRepr(value: unknown): string {
   if (typeof value === 'number') return numberRepr(value)
   if (typeof value === 'string') return stringRepr(value)
   if (Array.isArray(value)) return `[${value.map(pyRepr).join(', ')}]`
-  if (value instanceof Map || isPlainObject(value)) {
-    return `{${entries(value as Map<string, PyValue>).map(([k, v]) => `${stringRepr(k)}: ${pyRepr(v)}`).join(', ')}}`
-  }
+  if (isPlainObject(value)) return `{${entries(value).map(([k, v]) => `${stringRepr(k)}: ${pyRepr(v)}`).join(', ')}}`
   throw new TypeError(`pyRepr takes a value that JSON can hold, not ${typeof value}`)
 }
 
@@ -85,9 +91,8 @@ function isPlainObject(value: unknown): value is { [key: string]: PyValue } {
   return typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype
 }
 
-function entries(value: Map<string, PyValue> | { [key: string]: PyValue }): [string, PyValue][] {
-  const all = value instanceof Map ? [...value.entries()] : Object.entries(value)
-  return all.filter(([, v]) => v !== undefined)
+function entries(value: { [key: string]: PyValue }): [string, PyValue][] {
+  return Object.entries(value).filter(([, v]) => v !== undefined)
 }
 
 /** Python's `repr` of an int, or of a float: the shortest digits, with an exponent below 1e-4 and from 1e16. */
@@ -133,8 +138,8 @@ function escapeCode(code: number): string {
 
 /**
  * Python's `json.dumps(value)` or `json.dumps(value, indent=indent)`: `", "` and `": "` between items with no
- * indent, `","` with one, and U+007F and each character past it as `\uXXXX`. A `Map` writes as an object in its order,
- * and a key whose value is `undefined` is left out, as `JSON.stringify` does.
+ * indent, `","` with one, and U+007F and each character past it as `\uXXXX`. A key whose value is `undefined` is left
+ * out, as `JSON.stringify` does.
  */
 export function pyDumps(value: PyValue, indent?: number): string {
   return dump(value, indent, '')
@@ -164,11 +169,8 @@ function stringJson(text: string): string {
   return JSON.stringify(text).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
 }
 
-/**
- * Python's `json.loads(text)`, with each JSON object as a `Map` in the order of the text. `JSON.parse` puts
- * integer-like keys first, in number order, where a Python dict keeps them where they were. Throws `SyntaxError`.
- */
-export function loadsOrdered(text: string): PyValue {
+/** Python's `json.loads(text)`, with each JSON object as a `PyDict`. Throws `SyntaxError`. */
+export function loads(text: string): PyValue {
   const reader = new JsonReader(text)
   const value = reader.value()
   reader.end()
@@ -176,11 +178,10 @@ export function loadsOrdered(text: string): PyValue {
 }
 
 /**
- * A Python dict: an object whose keys stay in insertion order, also integer-like keys, which a plain object puts first
- * in number order. `Object.keys`, `Object.entries`, `for in` and `JSON.stringify` follow that order. A spread
- * (`{...dict}`) and `structuredClone` do not: use `pyCopy` to copy one.
+ * A new `PyDict` with `entries` in order. A set of a new key puts it last, also `"__proto__"`, which stays a key and
+ * never becomes the prototype. A delete drops the key, and a later set puts it last again.
  */
-export function pyDict<T = PyValue>(entries: Iterable<readonly [string, T]> = []): Record<string, T> {
+export function pyDict<T = PyValue>(entries: Iterable<readonly [string, T]> = []): PyDict<T> {
   const order: string[] = []
   const empty: Record<string, T> = {}
   const dict = new Proxy(empty, {
@@ -188,31 +189,29 @@ export function pyDict<T = PyValue>(entries: Iterable<readonly [string, T]> = []
       if (typeof key === 'string' && !Object.hasOwn(target, key)) order.push(key)
       return Reflect.defineProperty(target, key, descriptor)
     },
+    set(target, key, value, receiver) {
+      if (typeof key !== 'string' || Object.hasOwn(target, key)) return Reflect.set(target, key, value)
+      return Reflect.defineProperty(receiver as object, key, { value, writable: true, enumerable: true, configurable: true })
+    },
     deleteProperty(target, key) {
       if (typeof key === 'string' && Object.hasOwn(target, key)) order.splice(order.indexOf(key), 1)
       return Reflect.deleteProperty(target, key)
     },
     ownKeys: () => [...order],
-  })
+  }) as PyDict<T>
   for (const [key, value] of entries) dict[key] = value
   return dict
 }
 
-/** Python's `json.loads(text)`, with each JSON object as a `pyDict`. Throws `SyntaxError`. */
-export function loads(text: string): PyValue {
-  return fromMaps(loadsOrdered(text))
-}
-
-function fromMaps(value: PyValue): PyValue {
-  if (value instanceof Map) return pyDict([...value].map(([k, v]) => [k, fromMaps(v)] as const))
-  return Array.isArray(value) ? value.map(fromMaps) : value
-}
-
-/** Python's `copy.deepcopy(value)` of a JSON value: each object becomes a `pyDict` with the keys in the same order. */
+/**
+ * Python's `copy.deepcopy(value)` of a JSON value: each object becomes a `PyDict` with its keys in the same order.
+ * Throws `TypeError` for an object that JSON cannot hold, such as a `Map`.
+ */
 export function pyCopy<T>(value: T): T {
   if (Array.isArray(value)) return value.map(pyCopy) as T
   if (value === null || typeof value !== 'object') return value
-  return pyDict(Object.entries(value).map(([k, v]) => [k, pyCopy(v as PyValue)] as const)) as T
+  if (!isPlainObject(value)) throw new TypeError(`pyCopy takes a value that JSON can hold, not ${value.constructor.name}`)
+  return pyDict(Object.entries(value).map(([k, v]) => [k, pyCopy(v)] as const)) as T
 }
 
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y
@@ -248,21 +247,21 @@ class JsonReader {
     if (this.at < this.text.length) this.fail('the end of the text')
   }
 
-  private object(): Map<string, PyValue> {
-    const map = new Map<string, PyValue>()
+  private object(): PyDict {
+    const dict = pyDict()
     this.at++
     this.skip()
-    if (this.take('}')) return map
+    if (this.take('}')) return dict
     do {
       this.skip()
       const key = this.string()
       this.skip()
       this.expect(':')
-      map.set(key, this.value())
+      dict[key] = this.value()
       this.skip()
     } while (this.take(','))
     this.expect('}')
-    return map
+    return dict
   }
 
   private array(): PyValue[] {

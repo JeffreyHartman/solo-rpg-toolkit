@@ -41,7 +41,7 @@ export function addMap(state: State, mapId: string, mapData: MapData): void {
     facts: data.facts ?? {},
     record: data.record ?? null,
     stocker: data.stocker ?? null,
-    plugins: data.plugins ?? {},
+    plugins: pyDict(Object.entries(data.plugins ?? {})),
     grid: { ...DEFAULT_GRID, ...data.grid },
     background: data.background ?? { kind: 'none' },
     ...('size' in data ? { size: data.size! } : {}),
@@ -51,7 +51,7 @@ export function addMap(state: State, mapId: string, mapData: MapData): void {
     links: data.links ?? [],
     tokens: data.tokens ?? [],
   }
-  state.maps ??= {}
+  state.maps ??= pyDict()
   state.maps[mapId] = stored
   state.active_map ??= null
   const reached = reachedAreas(state, mapId)
@@ -338,7 +338,7 @@ export function pluginData(state: State, plugin: string): Record<string, unknown
  */
 export function playerMaps(state: State): void {
   const every = maps(state)
-  const shown: Record<string, GameMap> = {}
+  const shown = pyDict<GameMap>()
   for (const [mapId, map] of Object.entries(every)) {
     if (map.fog === 'hidden') continue
     const visible = visibleArea(state, mapId)

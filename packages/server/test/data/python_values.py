@@ -7,6 +7,7 @@ A dict with integer-like keys goes in as JSON text, since `JSON.parse` in the te
 JavaScript has no float with no fraction, so no case holds one. The `walk` and `resolve` cases run on the folder tree
 of `TREE`, which the test makes again in a temp folder.
 """
+import copy
 import json
 import os
 import tempfile
@@ -44,7 +45,27 @@ ORDERED = [
     '{"10": [1, {"3": 3, "1": 1}], "9": null}',
     '{"01": 1, "1": 2, "-1": 3, "4294967295": 4, "4294967294": 5}',
     '[{"5": 5, "4": 4}, "s", 1.5, true]',
+    '{"__proto__": 5, "a": 1}',
+    '{"type": "move", "__proto__": {"to": "hall"}}',
+    '{"10": {"2": "a", "1": "b"}, "9": [{"3": 0, "0": 1}], "a": 1}',
 ]
+
+# Each case: the first entries of a dict, then ("set", key, value) and ("del", key) steps.
+DICT_OPS = [
+    [[["10", 1], ["9", 2]], [["set", "1", 3], ["del", "10"], ["set", "10", 4]]],
+    [[["b", 1], ["a", 2]], [["set", "b", 3], ["del", "zz"]]],
+    [[["a", 1]], [["set", "__proto__", 2], ["set", "0", 3]]],
+]
+
+
+def _dict_ops(entries, steps):
+    dict_ = dict(entries)
+    for step in steps:
+        if step[0] == "set":
+            dict_[step[1]] = step[2]
+        else:
+            dict_.pop(step[1], None)
+    return [entries, steps, list(dict_), json.dumps(dict_)]
 
 FORMAT_03 = [0, 7, 42, 999, 1000, 12345, -5, -42, -100]
 
@@ -84,6 +105,9 @@ def main() -> None:
         "sum": [[values, sum(values)] for values in SUM],
         "dumps": [[v, json.dumps(v), json.dumps(v, indent=2)] for v in DUMPS],
         "ordered": [[text, json.dumps(json.loads(text)), _keys(json.loads(text))] for text in ORDERED],
+        "compact": [[text, json.dumps(json.loads(text), separators=(",", ":"), ensure_ascii=False)] for text in ORDERED],
+        "deepcopy": [[text, json.dumps(copy.deepcopy(json.loads(text)))] for text in ORDERED],
+        "dict_ops": [_dict_ops(entries, steps) for entries, steps in DICT_OPS],
         "format03": [[n, f"{n:03d}"] for n in FORMAT_03],
         "min": [[keys, min(range(len(keys)), key=keys.__getitem__)] for keys in MIN],
         **_tree_values(),

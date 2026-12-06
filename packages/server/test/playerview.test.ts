@@ -4,6 +4,7 @@ import { test, type TestContext } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
 import { openCampaign, type Engine } from '../src/engine.ts'
 import { addMap } from '../src/mapstate.ts'
+import { pyDict } from '../src/python.ts'
 import { playerState } from '../src/playerview.ts'
 import type { Door, GameMap, State } from '../src/state.ts'
 import { bareEngine } from './fixtures.ts'
@@ -72,7 +73,7 @@ test('a move puts the connections of the new area in the player view', (t) => {
 
 test('plugin only map data is not in the player view', (t) => {
   const engine = engineWith(t, (state) => {
-    level1(state).plugins = { flextale: { kinds: { gate: 'hall' } } }
+    level1(state).plugins = pyDict([['flextale', { kinds: { gate: 'hall' } }]])
   })
   const seen = level1(playerState(engine.state()) as unknown as State)
   assert.ok(!('plugins' in seen))

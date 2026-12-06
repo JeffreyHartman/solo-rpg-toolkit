@@ -7,9 +7,9 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
-import { writeJson } from '../src/campaign.ts'
+import { loadJson, writeJson } from '../src/campaign.ts'
 import { openCampaign, type Engine } from '../src/engine.ts'
-import { areas, partyArea } from '../src/mapstate.ts'
+import { addMap, areas, partyArea } from '../src/mapstate.ts'
 import type { State } from '../src/state.ts'
 import { bareEngine, serveApp, tempFolder, type Client } from './fixtures.ts'
 
@@ -181,4 +181,19 @@ test('a url with a bad percent escape gets not found and the server continues', 
   assert.equal(response.status, 404)
   assert.deepEqual(await response.json(), { detail: 'Not Found' })
   await expectMessage(await connect(), 'snapshot')
+})
+
+test('the first message keeps the order of integer-like map ids and area ids, as Python sends them', async (t) => {
+  const engine = bareEngine(t)
+  const state = loadJson<State>(engine.paths.state)
+  addMap(state, '10', { name: 'Ten', fog: 'known', areas: { b: { name: 'B' } } })
+  addMap(state, '9', { name: 'Nine', fog: 'known', areas: { a: { name: 'A' } } })
+  state.maps['level-1']!.areas['20'] = { name: 'Twenty', fog: 'known', shape: [{ rect: [200, 0, 10, 10] }] }
+  state.maps['level-1']!.areas['3'] = { name: 'Three', fog: 'known', shape: [{ rect: [300, 0, 10, 10] }] }
+  writeJson(engine.paths.state, state)
+
+  const { hello } = await connected(t, openCampaign(engine.paths.root))
+
+  assert.deepEqual(Object.keys(hello.state.maps), ['level-1', '10', '9'])
+  assert.deepEqual(Object.keys(hello.state.maps['level-1']!.areas), ['gate', '20', '3'])
 })

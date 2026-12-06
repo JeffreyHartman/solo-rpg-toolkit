@@ -16,7 +16,7 @@ import { moveActions, moveCommands } from './commands/moves.ts'
 import { ActorError, RefereeTurnError, UnknownCommandError } from './errors.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { activeMap, area, hasMap, partyArea } from './mapstate.ts'
-import { pyCopy, pyRepr, pyStr } from './python.ts'
+import { pyCopy, pyDict, pyRepr, pyStr } from './python.ts'
 import { recordPaths } from './records.ts'
 import { routes } from './routes.ts'
 import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
@@ -143,7 +143,7 @@ export class Engine {
 
   /** The campaign settings the engine owns, one list of rows per section, for the settings menu. */
   settings(): SettingsRows {
-    const referee = Object.fromEntries(
+    const referee = pyDict(
       Object.entries(REFEREE_DEFAULTS).map(([key, fallback]) => [key, this.settingsStore.get('referee', key, fallback)]),
     )
     return { confirm: [], options: [], judgment: [], referee: referee as unknown as RefereeSettings }
