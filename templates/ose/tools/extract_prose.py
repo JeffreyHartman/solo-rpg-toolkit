@@ -71,7 +71,7 @@ for pno, page in enumerate(ET.fromstring(xml).iter(f"{NS}page"), start=1):
             if not lefts or x - lefts[-1] > COL_GAP:
                 lefts.append(x)
 
-        def col(x):
+        def col(x, lefts=lefts):
             return max(i for i, left in enumerate(lefts) if left <= x + 0.01)
 
     cells.sort(key=lambda c: (col(c[0]), c[1], c[0]))
@@ -81,7 +81,7 @@ for pno, page in enumerate(ET.fromstring(xml).iter(f"{NS}page"), start=1):
             print(f"[{x:6.1f} {y:6.1f}] {text}" if args.marks else text)
         continue
 
-    out, cur, prev = [], [], None
+    out, cur, prev, cur_x = [], [], None, 0.0
     for x, y, text in cells:
         # A deeper indent continues a list item; a shallower one starts a block.
         if cur and (prev is None or y - prev > LINE_GAP or x < cur_x - 2.0):
