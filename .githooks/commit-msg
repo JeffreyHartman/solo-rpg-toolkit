@@ -2,8 +2,9 @@
 """Refuse a commit message that breaks the commit rules.
 
 Git passes the path of the message file. Comment lines and the text after a
-scissors line are not part of the message. A subject that starts with `Merge`
-is exempt.
+scissors line are not part of the message. A subject that starts with the word
+`Merge` and a space is exempt. The Agent-Model trailer must be in the last
+paragraph.
 """
 
 import re
@@ -27,9 +28,20 @@ def message_lines(text):
     return lines
 
 
+def last_paragraph(lines):
+    while lines and not lines[-1].strip():
+        lines = lines[:-1]
+    paragraph = []
+    for line in reversed(lines):
+        if not line.strip():
+            break
+        paragraph.append(line)
+    return paragraph
+
+
 def problems(lines):
     subject = lines[0] if lines else ""
-    if subject.startswith("Merge"):
+    if subject.startswith("Merge "):
         return []
     found = []
     if len(subject) > LIMIT:
@@ -44,10 +56,11 @@ def problems(lines):
             f"{TYPES.replace('|', ', ')}, the scope is optional, and `!` "
             "before the colon marks a breaking change."
         )
-    if not any(re.match(r"Agent-Model:\s*\S", line) for line in lines):
+    if not any(re.match(r"Agent-Model:\s*\S", line) for line in last_paragraph(lines)):
         found.append(
-            "Rule 3: the message has no Agent-Model trailer. Add a last line "
-            "`Agent-Model: <model id>` that names the model that wrote the change."
+            "Rule 3: the last paragraph has no Agent-Model trailer with a value. "
+            "End the message with a paragraph that holds the line "
+            "`Agent-Model: <model id>`, which names the model that wrote the change."
         )
     if any(re.match(r"\s*co-authored-by:", line, re.I) for line in lines):
         found.append(

@@ -69,7 +69,7 @@ def test_missing_trailer_is_refused(tmp_path):
     result = _commit_msg(tmp_path, "fix: a thing\n")
     assert result.returncode == 1
     assert "Agent-Model:" in result.stderr
-    assert "last line" in result.stderr
+    assert "last paragraph" in result.stderr
 
 
 def test_trailer_in_a_comment_does_not_count(tmp_path):
@@ -102,6 +102,48 @@ def test_co_authored_by_in_a_comment_is_ignored(tmp_path):
 def test_merge_subject_passes_without_the_checks(tmp_path):
     subject = "Merge branch 'ticket/140-git-hooks' into feat/" + "x" * 80
     assert _commit_msg(tmp_path, subject + "\n").returncode == 0
+
+
+@pytest.mark.parametrize(
+    "subject",
+    [
+        "Merge branch 'x'",
+        "Merge pull request #1 from a/b",
+        "Merge ticket/137-check-command: the check command (#137)",
+        "Merge remote-tracking branch 'origin/main'",
+        "Merge tag 'v1'",
+    ],
+)
+def test_git_merge_subjects_pass(tmp_path, subject):
+    assert _commit_msg(tmp_path, subject + "\n").returncode == 0
+
+
+@pytest.mark.parametrize("subject", ["Merged the parser fix", "Merge-sort: whatever"])
+def test_subject_that_only_starts_with_merge_is_refused(tmp_path, subject):
+    assert _commit_msg(tmp_path, subject + "\n").returncode == 1
+
+
+def test_trailer_in_the_middle_is_refused(tmp_path):
+    message = f"fix: a thing\n\n{TRAILER}\n\nMore body\n"
+    result = _commit_msg(tmp_path, message)
+    assert result.returncode == 1
+    assert "last paragraph" in result.stderr
+
+
+def test_trailer_with_another_trailer_after_it_passes(tmp_path):
+    message = f"fix: a thing\n\nBody\n\n{TRAILER}\nRefs: #1\nSigned-off-by: A <a@b.c>\n"
+    assert _commit_msg(tmp_path, message).returncode == 0
+
+
+def test_trailing_blank_lines_and_comments_are_ignored(tmp_path):
+    message = f"fix: a thing\n\n{TRAILER}\n\n# note\n\n"
+    assert _commit_msg(tmp_path, message).returncode == 0
+
+
+def test_trailer_without_a_value_is_refused(tmp_path):
+    result = _commit_msg(tmp_path, "fix: a thing\n\nAgent-Model:\n")
+    assert result.returncode == 1
+    assert "Agent-Model:" in result.stderr
 
 
 def test_every_failed_rule_is_reported(tmp_path):
