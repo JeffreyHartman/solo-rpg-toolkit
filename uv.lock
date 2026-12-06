@@ -1337,7 +1337,7 @@ wheels = [
 ]
 
 [[package]]
-name = "solo-roll"
+name = "solo-rpg-toolkit"
 version = "0.1.0"
 source = { editable = "." }
 
