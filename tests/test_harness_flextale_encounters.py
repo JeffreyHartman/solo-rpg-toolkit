@@ -55,7 +55,7 @@ def test_a_missing_encounter_table_raises_the_typed_error_and_changes_nothing(tm
 
 
 def test_the_difficulty_context_picks_the_table_letter(tmp_path):
-    from flextale_fakes import DEFAULT_TABLES, write_tables
+    from flextale_fakes import DEFAULT_TABLES
     tables = {n.replace("-a", "-c") if "hallway" in n else n: r for n, r in DEFAULT_TABLES.items()}
     engine = make_engine(tmp_path, [1], tables=tables)
     engine.change_setting("difficulty", "context", "C")
@@ -117,7 +117,7 @@ def test_a_check_takes_its_target_from_the_dc_table_not_the_proposal(tmp_path):
     engine = trap_engine(tmp_path, [3])
     row = next(p for p in engine.procedures() if p["name"] == "encounter_check")
     assert row["target"] is True
-    events = engine.act({"type": "propose", "procedure": "encounter_check", "reason": "disarm",
+    engine.act({"type": "propose", "procedure": "encounter_check", "reason": "disarm",
                          "inputs": {"member": "Brannoc", "against": "STR"}}, actor="referee")
     proposal = engine.state()["proposals"]["pending"][0]
     assert proposal["target"]["value"] == 12  # STR 14 with +2 on the roll

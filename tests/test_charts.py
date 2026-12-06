@@ -1,5 +1,4 @@
 import pytest
-from pathlib import Path
 from solo_roll import DEFAULT_DATA_DIR
 from solo_roll.charts import (
     FateChartError,

@@ -36,7 +36,7 @@ from .mapmake import PLACE_OUTCOMES, make_map, place_party
 from .mapstate import (
     active_map, active_map_id, area, has_map, known_exits, known_links, party_area, set_party_point, stocker,
 )
-from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, REFEREE, empty_judgments, judgment_text
+from .judgment import ASK, JUDGMENT_OWNERS, OWNER_LABELS, empty_judgments, judgment_text
 from .doors import DoorRules
 from .moves import move_actions, route_card, step, take_link
 from .routes import drop_area, drop_point, gap_exit, route, routes

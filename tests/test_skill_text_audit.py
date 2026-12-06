@@ -3,7 +3,6 @@ cites: `PLAYER_VAULT_PATH` use, Ask the Oracle odds, Mythic state layout,
 referee output, `repair_hyphenation` and `load_revealed`.
 
 Each test carries the 2026-11-18 audit finding number where one applies."""
-import json
 import re
 import subprocess
 from pathlib import Path
