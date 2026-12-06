@@ -9,7 +9,7 @@ import type {
   Action, CampaignSettings as SettingsRows, Citation, CreationForm, FieldSpecs, MenuProcedure, RefereeSettings, Route,
   SessionCard as SessionCardFields, StatusLine,
 } from '@solo-rpg/shared/protocol'
-import { CampaignPaths, loadState, writeJson } from './campaign.ts'
+import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import type { CommandFamily, CommandRules } from './commands/command.ts'
 import { DoorRules, doorCommands } from './commands/doors.ts'
 import { moveActions, moveCommands } from './commands/moves.ts'
@@ -195,5 +195,7 @@ function sessionCardText(card: Omit<SessionCard, 'text'>): string {
  */
 export function openCampaign(root: string, rules: Partial<CommandRules> = {}): Engine {
   const paths = new CampaignPaths(root)
+  // cli.py names campaign.json when a folder holds no campaign, so it is read first.
+  loadJson(paths.settings)
   return new Engine(paths, loadState(paths), rules)
 }

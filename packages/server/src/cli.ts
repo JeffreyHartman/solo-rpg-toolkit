@@ -1,17 +1,11 @@
 /**
- * The entry point of `solo-harness serve` on the TypeScript server. `bin/solo-harness` sends every other subcommand to
- * the Python harness. A harness error exits with code 1, as in `cli.py`.
+ * The entry point of `solo-harness` on the TypeScript server: it gives `main` the machine, and ends the process with
+ * its exit code. `bin/solo-harness` sends `demo` and the help to the Python harness.
  */
 import { createSocket } from 'node:dgram'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { openCampaign } from './engine.ts'
-import { HarnessError } from './errors.ts'
-import { createApp } from './server.ts'
-import { BIND_HOST, serveOptions } from './serve.ts'
-
-const REPO = fileURLToPath(new URL('../../..', import.meta.url))
+import { main } from './main.ts'
+import type { App } from './server.ts'
 
 /** The address of the interface that routes off this machine. A UDP connect sends no packet. */
 function lanIp(): Promise<string> {
@@ -26,25 +20,20 @@ function lanIp(): Promise<string> {
   })
 }
 
-async function serve(argv: string[]): Promise<void> {
-  const options = serveOptions(argv, REPO)
-  const app = createApp(openCampaign(options.campaign), existsSync(join(options.webDist, 'index.html')) ? options.webDist : null)
-  console.log(`Harness for ${options.campaign}: http://${await lanIp()}:${options.port}/`)
-  await app.listen(options.port, BIND_HOST)
-  process.once('SIGTERM', () => void app.stop().then(() => process.exit(0)))
-  process.once('SIGINT', () => void app.stop().then(() => process.exit(0)))
+/** Listen until SIGTERM or SIGINT, then drop every connection, as uvicorn does. */
+async function run(app: App, host: string, port: number): Promise<void> {
+  await app.listen(port, host)
+  await new Promise<void>((resolve) => {
+    process.once('SIGTERM', resolve)
+    process.once('SIGINT', resolve)
+  })
+  await app.stop()
 }
 
-async function main(argv: string[]): Promise<void> {
-  const [command, ...rest] = argv
-  try {
-    if (command !== 'serve') throw new HarnessError(`the TypeScript server runs only serve, not ${String(command)}`)
-    await serve(rest)
-  } catch (error) {
-    if (!(error instanceof HarnessError) && !(error instanceof TypeError && 'code' in error)) throw error
-    console.error(`solo-harness: ${error.message}`)
-    process.exit(error instanceof HarnessError ? 1 : 2)
-  }
-}
-
-await main(process.argv.slice(2))
+process.exitCode = await main(process.argv.slice(2), {
+  repo: fileURLToPath(new URL('../../..', import.meta.url)),
+  run,
+  lanIp,
+  stdout: (line) => console.log(line),
+  stderr: (line) => console.error(line),
+})

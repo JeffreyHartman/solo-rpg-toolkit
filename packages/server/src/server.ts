@@ -227,13 +227,25 @@ function parse(data: RawData): Message | null {
   return checked.success ? checked.data : null
 }
 
-/** The file of `webDist` that `url` names, with `index.html` for a folder, or null outside `webDist` or for no file. */
+/**
+ * The file of `webDist` that `url` names, with `index.html` for a folder, or null outside `webDist`, for no file, and
+ * for a path with a bad percent escape.
+ */
 function staticFile(webDist: string, url: string): string | null {
-  const path = decodeURIComponent(new URL(url, 'http://localhost').pathname)
+  let path: string
+  try {
+    path = decodeURIComponent(new URL(url, 'http://localhost').pathname)
+  } catch {
+    return null
+  }
   let file = normalize(join(webDist, path))
   if (file !== webDist && !file.startsWith(webDist + sep)) return null
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html')
   return existsSync(file) && statSync(file).isFile() ? file : null
+}
+
+function notFound(res: ServerResponse): void {
+  res.writeHead(404, { 'content-type': 'application/json' }).end('{"detail":"Not Found"}')
 }
 
 function serveStatic(webDist: string | null, req: IncomingMessage, res: ServerResponse): void {
@@ -241,13 +253,13 @@ function serveStatic(webDist: string | null, req: IncomingMessage, res: ServerRe
     if (new URL(req.url ?? '/', 'http://localhost').pathname === '/') {
       res.writeHead(200, { 'content-type': CONTENT_TYPES['.html']! }).end(NO_BUILD_PAGE)
     } else {
-      res.writeHead(404, { 'content-type': 'application/json' }).end('{"detail":"Not Found"}')
+      notFound(res)
     }
     return
   }
   const file = staticFile(webDist, req.url ?? '/')
   if (file === null) {
-    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Not Found')
+    notFound(res)
     return
   }
   res.writeHead(200, { 'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream' })

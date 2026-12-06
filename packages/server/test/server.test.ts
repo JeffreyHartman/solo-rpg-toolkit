@@ -169,3 +169,16 @@ test('text that is not a JSON object drops the connection with no close frame, a
     assert.equal(await client.closed, 1006, text)
   }
 })
+
+test('a url with a bad percent escape gets not found and the server continues', async (t) => {
+  const dist = join(tempFolder(t), 'dist')
+  mkdirSync(dist)
+  writeFileSync(join(dist, 'index.html'), '<title>harness</title>')
+  const { url, connect } = await serveApp(t, bareEngine(t), dist)
+
+  const response = await fetch(`${url}%zz`)
+
+  assert.equal(response.status, 404)
+  assert.deepEqual(await response.json(), { detail: 'Not Found' })
+  await expectMessage(await connect(), 'snapshot')
+})
