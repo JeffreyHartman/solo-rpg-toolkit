@@ -4,7 +4,7 @@
  */
 import { existsSync } from 'node:fs'
 import { loadJson, writeJson } from './campaign.ts'
-import type { PyValue } from './python.ts'
+import { pyCopy, type PyValue } from './python.ts'
 
 export const REFEREE_MODELS = ['sonnet', 'opus', 'haiku'] as const
 export const REFEREE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
@@ -27,7 +27,7 @@ export class CampaignSettings {
   }
 
   section(section: string): Record<string, PyValue> {
-    return structuredClone(this.data[section] ?? {})
+    return pyCopy(this.data[section] ?? {})
   }
 
   set(section: string, key: string, value: PyValue): void {

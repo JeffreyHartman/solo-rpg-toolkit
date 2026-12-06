@@ -16,7 +16,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { CampaignFileError, CampaignVersionError } from './errors.ts'
-import { pyDumps, pyStr, type PyValue } from './python.ts'
+import { loads, pyDumps, pyStr, type PyValue } from './python.ts'
 import type { State } from './state.ts'
 
 /** The version of the `state.json` format, the many-maps format of ADR 0006. */
@@ -83,7 +83,7 @@ export function pad3(n: number): string {
 export function loadJson<T = Record<string, PyValue>>(path: string): T {
   if (!existsSync(path)) throw new CampaignFileError(`not found: ${path}`)
   try {
-    return JSON.parse(readFileSync(path, 'utf8')) as T
+    return loads(readFileSync(path, 'utf8')) as T
   } catch (error) {
     throw new CampaignFileError(`invalid JSON in ${path}: ${(error as Error).message}`, { cause: error })
   }

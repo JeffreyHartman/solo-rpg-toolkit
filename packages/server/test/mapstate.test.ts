@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as mapstate from '../src/mapstate.ts'
 import type { State } from '../src/state.ts'
+import { pyCopy } from '../src/python.ts'
 import { HAND_MADE_MAP } from './fixtures.ts'
 
 function emptyState(): State {
@@ -94,7 +95,7 @@ test('explore area sets an area explored once', () => {
 test('place party on a second map takes the token off the first', () => {
   const state = keepState()
   mapstate.addMap(state, 'town', { name: 'Town', areas: { square: { name: 'Square', shape: [{ rect: [0, 0, 10, 10] }] } } })
-  const { tokens: _tokens, ...keepBefore } = structuredClone(mapstate.maps(state).keep!)
+  const { tokens: _tokens, ...keepBefore } = pyCopy(mapstate.maps(state).keep!)
 
   mapstate.placeParty(state, 'town', 'square')
 
@@ -135,7 +136,7 @@ test('a map keeps its vault record and the player sees it', () => {
   const state = emptyState()
   mapstate.addMap(state, 'keep', { ...HAND_MADE_MAP, record: 'Locations/Old Keep' })
   mapstate.placeParty(state, 'keep', 'gate')
-  const shown = structuredClone(state)
+  const shown = pyCopy(state)
 
   mapstate.playerMaps(shown)
 

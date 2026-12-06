@@ -8,7 +8,7 @@
  */
 import type { EngineState } from '@solo-rpg/shared/protocol'
 import { playerMaps } from './mapstate.ts'
-import { truthy, type PyValue } from './python.ts'
+import { pyCopy, truthy, type PyValue } from './python.ts'
 import { WAKE, type Event, type State } from './state.ts'
 
 type Outcome = { hidden?: PyValue; [key: string]: unknown }
@@ -19,7 +19,7 @@ export function visibleOutcomes(outcomes: Outcome[]): Outcome[] {
 
 /** A copy of `state` for the player. */
 export function playerState(state: State): EngineState {
-  const shown = structuredClone(state)
+  const shown = pyCopy(state)
   const current = (shown.encounter as { current?: { outcomes: Outcome[] } | null } | undefined)?.current
   if (truthy(current as PyValue)) current!.outcomes = visibleOutcomes(current!.outcomes)
   playerMaps(shown)

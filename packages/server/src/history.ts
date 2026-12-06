@@ -10,7 +10,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { CampaignPaths } from './campaign.ts'
 import { playerEvents } from './playerview.ts'
-import { pyDumps, type PyValue } from './python.ts'
+import { loads, pyDumps, type PyValue } from './python.ts'
 import type { Event } from './state.ts'
 
 export type Entry = { type: 'player' | 'narration'; text: string } | { type: 'events'; events: Event[] }
@@ -26,7 +26,7 @@ export function readHistory(paths: CampaignPaths): StoredEntry[] {
   return readFileSync(paths.chatHistory, 'utf8')
     .split('\n')
     .filter((line) => line.trim())
-    .map((line) => JSON.parse(line) as StoredEntry)
+    .map((line) => loads(line) as unknown as StoredEntry)
 }
 
 /** The chat history for the browser: hidden events are left out, and an entry left with no events is dropped. */

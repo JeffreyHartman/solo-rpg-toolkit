@@ -42,10 +42,17 @@ export default tseslint.config(
       'no-restricted-imports': ['error', {
         paths: [
           { name: 'node:os', importNames: ['homedir'], message: 'take the home folder as a parameter.' },
+          { name: 'os', importNames: ['homedir'], message: 'take the home folder as a parameter.' },
           { name: 'node:process', importNames: ['env', 'exit', 'abort'], message: 'only an entry point reads the environment or ends the process.' },
+          { name: 'process', importNames: ['env', 'exit', 'abort'], message: 'only an entry point reads the environment or ends the process.' },
         ],
       }],
     },
+  },
+  {
+    // No Python check: a copy of the state keeps the key order of each dict (`pyCopy` in src/python.ts).
+    files: ['packages/server/**/*.ts'],
+    rules: { 'no-restricted-globals': ['error', { name: 'structuredClone', message: 'use pyCopy, which keeps the key order of a dict.' }] },
   },
   {
     files: ENTRY_POINTS,

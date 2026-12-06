@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { filesUnder, loadsOrdered, pyDumps, pyRepr, pyRound, pyStr, pySum, truthy, type PyValue } from '../src/python.ts'
+import { filesUnder, loads, loadsOrdered, pyCopy, pyDict, pyDumps, pyRepr, pyRound, pyStr, pySum, truthy, type PyValue } from '../src/python.ts'
 import { PYTHON_VALUES, tempFolder } from './fixtures.ts'
 
 interface PythonValues {
@@ -66,8 +66,36 @@ test('loadsOrdered refuses text that is not JSON', () => {
   for (const text of ['', '{', '{"a" 1}', '[1,]', 'nul', '"a', '1 2']) assert.throws(() => loadsOrdered(text), SyntaxError, text)
 })
 
+test('loads gives objects that keep the key order of the JSON text, as json.loads does', () => {
+  for (const [text, dumped, keys] of VALUES.ordered) {
+    const value = loads(text)
+    assert.equal(pyDumps(value), dumped, text)
+    assert.deepEqual(keysOf(value), keys, text)
+  }
+})
+
+test('JSON.stringify writes a dict of loads in the order of its keys', () => {
+  assert.equal(JSON.stringify(loads('{"10": 1, "9": 2, "a": 3}')), '{"10":1,"9":2,"a":3}')
+})
+
+test('pyCopy keeps the key order of a dict, where structuredClone does not', () => {
+  const dict = loads('{"10": {"2": 2, "1": 1}, "9": [{"b": 1, "0": 0}]}')
+  assert.equal(pyDumps(pyCopy(dict)), '{"10": {"2": 2, "1": 1}, "9": [{"b": 1, "0": 0}]}')
+})
+
+test('pyDict puts a new key last and drops a deleted key, as a Python dict does', () => {
+  const dict = pyDict([['10', 1], ['9', 2]])
+  dict['1'] = 3
+  delete dict['10']
+  dict['10'] = 4
+  assert.deepEqual(Object.keys(dict), ['9', '1', '10'])
+})
+
 function keysOf(value: PyValue): string[][] {
   if (value instanceof Map) return [[...value.keys()], ...[...value.values()].flatMap(keysOf)]
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    return [Object.keys(value), ...Object.values(value).flatMap(keysOf)]
+  }
   if (Array.isArray(value)) return value.flatMap(keysOf)
   return []
 }

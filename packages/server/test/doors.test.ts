@@ -10,11 +10,12 @@ import type { Engine } from '../src/engine.ts'
 import { DoorLockedError, IllegalActionError, NoConnectionError } from '../src/errors.ts'
 import { partyArea } from '../src/mapstate.ts'
 import type { Door, Event } from '../src/state.ts'
+import { pyCopy } from '../src/python.ts'
 import { bareEngine, HAND_MADE_MAP } from './fixtures.ts'
 
 /** An engine with the party in `gate` and `door` on the connection `gate-hall`. */
 function doorEngine(t: TestContext, door: Door | null, doors = new DoorRules()): Engine {
-  const mapData = structuredClone(HAND_MADE_MAP)
+  const mapData = pyCopy(HAND_MADE_MAP)
   if (door !== null) mapData.connections[0]!.door = door
   return bareEngine(t, { mapData }, { doors })
 }

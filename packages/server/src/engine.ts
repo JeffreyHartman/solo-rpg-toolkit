@@ -16,7 +16,7 @@ import { moveActions, moveCommands } from './commands/moves.ts'
 import { ActorError, RefereeTurnError, UnknownCommandError } from './errors.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { activeMap, area, hasMap, partyArea } from './mapstate.ts'
-import { pyRepr, pyStr } from './python.ts'
+import { pyCopy, pyRepr, pyStr } from './python.ts'
 import { recordPaths } from './records.ts'
 import { routes } from './routes.ts'
 import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
@@ -80,7 +80,7 @@ export class Engine {
       throw new ActorError(`actor must be one of ${ACTORS.join(', ')}, got ${pyRepr(actor)}`)
     }
     if (actor === PLAYER && this.refereeTurnRunning) throw new RefereeTurnError('the Referee is taking its turn; wait for it to finish')
-    const working = structuredClone(this.current)
+    const working = pyCopy(this.current)
     const events = this.run(working, command, actor as Actor)
     this.current = working
     writeJson(this.paths.state, this.current)
@@ -101,7 +101,7 @@ export class Engine {
 
   /** A copy of the state, which the caller may change. */
   state(): State {
-    return structuredClone(this.current)
+    return pyCopy(this.current)
   }
 
   /** The action buttons of the table. Before the party is placed on a map, there are none. */

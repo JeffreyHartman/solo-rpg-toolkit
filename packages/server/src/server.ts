@@ -18,7 +18,7 @@ import { playerHistory } from './history.ts'
 import { hasMap } from './mapstate.ts'
 import { playerEvents, playerState } from './playerview.ts'
 import { TablePreferences } from './preferences.ts'
-import { pyRepr, truthy, type PyValue } from './python.ts'
+import { loads, pyRepr, truthy, type PyValue } from './python.ts'
 import {
   CLOSE_WITHOUT_WRITEUP, OPENING_TURN, RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP, campaignScreen, isOpen, unstarted,
 } from './sessions.ts'
@@ -219,7 +219,7 @@ function text(data: RawData): string {
 function parse(data: RawData): Message | null {
   let value: unknown
   try {
-    value = JSON.parse(text(data))
+    value = loads(text(data))
   } catch {
     return null
   }

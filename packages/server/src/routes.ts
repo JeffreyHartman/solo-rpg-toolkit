@@ -7,7 +7,7 @@ import type { Route } from '@solo-rpg/shared/protocol'
 import { openWay, secretUnfound, shownState } from './commands/doors.ts'
 import { NoRouteError } from './errors.ts'
 import { area, areas, exits, fog, partyArea } from './mapstate.ts'
-import { pyStr } from './python.ts'
+import { pyDict, pyStr } from './python.ts'
 import type { Connection, State } from './state.ts'
 
 /** One step of a route: the connection, and the area on its far side. */
@@ -40,7 +40,7 @@ export function route(state: State, to: string): Leg[] {
  */
 export function routes(state: State): Record<string, Route> {
   const here = partyArea(state)
-  const out: Record<string, Route> = {}
+  const out = pyDict<Route>()
   for (const [areaId, an] of Object.entries(areas(state))) {
     if (areaId === here || an.fog === 'hidden') continue
     let legs: Leg[]

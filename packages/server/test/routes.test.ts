@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { MapData } from '../src/mapstate.ts'
 import type { Door } from '../src/state.ts'
+import { pyCopy } from '../src/python.ts'
 import { bareEngine } from './fixtures.ts'
 
 /** Five 30 by 30 areas in a row, 10 apart, on a 10-unit grid. Every area but `end` starts explored. */
@@ -28,7 +29,7 @@ const ROW_MAP: MapData = {
 
 /** `ROW_MAP` with a door on each connection named in `doors`. */
 function withDoors(doors: Record<string, Door>): MapData {
-  const mapData = structuredClone(ROW_MAP)
+  const mapData = pyCopy(ROW_MAP)
   for (const connection of mapData.connections ?? []) {
     const door = doors[connection.id]
     if (door) Object.assign(connection, { door, label: 'oak door' })

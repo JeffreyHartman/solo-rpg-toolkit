@@ -1,7 +1,7 @@
 /**
  * Python behaviors that the port keeps and that JavaScript does not copy (spec #149). Use these helpers where the
  * Python code relied on one: `truthy` for `if value`, `pyRound` for `round`, `pyStr` and `pyRepr` for an f-string,
- * `pyDumps` for `json.dumps`, `loadsOrdered` for a dict with integer-like keys, `filesUnder` for `os.walk`.
+ * `pyDumps` for `json.dumps`, `loads` and `pyDict` for a dict, `pyCopy` for `copy.deepcopy`, `filesUnder` for `os.walk`.
  *
  * JavaScript has no float with no fraction, so a number that is an integer always prints as a Python int: `1.0`
  * prints as `1`.
@@ -172,6 +172,46 @@ export function loadsOrdered(text: string): PyValue {
   const value = reader.value()
   reader.end()
   return value
+}
+
+/**
+ * A Python dict: an object whose keys stay in insertion order, also integer-like keys, which a plain object puts first
+ * in number order. `Object.keys`, `Object.entries`, `for in` and `JSON.stringify` follow that order. A spread
+ * (`{...dict}`) and `structuredClone` do not: use `pyCopy` to copy one.
+ */
+export function pyDict<T = PyValue>(entries: Iterable<readonly [string, T]> = []): Record<string, T> {
+  const order: string[] = []
+  const empty: Record<string, T> = {}
+  const dict = new Proxy(empty, {
+    defineProperty(target, key, descriptor) {
+      if (typeof key === 'string' && !Object.hasOwn(target, key)) order.push(key)
+      return Reflect.defineProperty(target, key, descriptor)
+    },
+    deleteProperty(target, key) {
+      if (typeof key === 'string' && Object.hasOwn(target, key)) order.splice(order.indexOf(key), 1)
+      return Reflect.deleteProperty(target, key)
+    },
+    ownKeys: () => [...order],
+  })
+  for (const [key, value] of entries) dict[key] = value
+  return dict
+}
+
+/** Python's `json.loads(text)`, with each JSON object as a `pyDict`. Throws `SyntaxError`. */
+export function loads(text: string): PyValue {
+  return fromMaps(loadsOrdered(text))
+}
+
+function fromMaps(value: PyValue): PyValue {
+  if (value instanceof Map) return pyDict([...value].map(([k, v]) => [k, fromMaps(v)] as const))
+  return Array.isArray(value) ? value.map(fromMaps) : value
+}
+
+/** Python's `copy.deepcopy(value)` of a JSON value: each object becomes a `pyDict` with the keys in the same order. */
+export function pyCopy<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(pyCopy) as T
+  if (value === null || typeof value !== 'object') return value
+  return pyDict(Object.entries(value).map(([k, v]) => [k, pyCopy(v as PyValue)] as const)) as T
 }
 
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y

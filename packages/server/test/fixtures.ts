@@ -11,6 +11,7 @@ import { openCampaign, type Engine } from '../src/engine.ts'
 import { addMap, placeParty, type MapData } from '../src/mapstate.ts'
 import { createApp } from '../src/server.ts'
 import type { GameMap, Member, State } from '../src/state.ts'
+import { pyCopy } from '../src/python.ts'
 
 function data(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`./data/${name}`, import.meta.url), 'utf8'))
@@ -52,7 +53,7 @@ export function makeCampaign(root: string, options: CampaignOptions = {}): strin
   const { plugins = ['bare'], mapData = HAND_MADE_MAP, start = 'gate', party = [{ name: 'Brannoc' }], extraMaps = {}, changes = {} } = options
   const paths = new CampaignPaths(root)
   writeJson(paths.settings, { plugins, name: basename(root) })
-  const state: State = { version: STATE_VERSION, session: 1, party: { members: structuredClone(party) }, maps: {}, active_map: null }
+  const state: State = { version: STATE_VERSION, session: 1, party: { members: pyCopy(party) }, maps: {}, active_map: null }
   addMap(state, 'level-1', mapData)
   for (const [id, extra] of Object.entries(extraMaps)) addMap(state, id, extra)
   placeParty(state, 'level-1', start)

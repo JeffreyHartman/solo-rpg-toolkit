@@ -173,3 +173,16 @@ test('the session card goes into the chat history once per session and leaves th
   assert.equal(readHistory(engine.paths).length, 1)
   assert.ok(!existsSync(engine.paths.rawLog(1)))
 })
+
+test('a move reveals the areas it sees in the order of the saved state, also for integer-like ids', (t) => {
+  const engine = bareEngine(t)
+  const state = loadJson<State>(engine.paths.state)
+  state.maps['level-1']!.areas['10'] = { name: 'Ten', fog: 'hidden', shape: [{ rect: [60, 70, 20, 20] }] }
+  state.maps['level-1']!.areas['9'] = { name: 'Nine', fog: 'hidden', shape: [{ rect: [100, 70, 20, 20] }] }
+  writeJson(engine.paths.state, state)
+
+  const events = openCampaign(engine.paths.root).act({ type: 'move', to: 'hall' })
+
+  assert.deepEqual(events.filter((e) => e.type === 'area_known').map((e) => e.area), ['10', '9'])
+  assert.deepEqual(Object.keys(loadJson<State>(engine.paths.state).maps['level-1']!.areas), ['gate', 'hall', 'crypt', '10', '9'])
+})

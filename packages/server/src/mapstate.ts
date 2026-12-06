@@ -16,6 +16,7 @@
  */
 import { find, playerDoor, secretUnfound } from './commands/doors.ts'
 import { gap, inShape, innerPoint, touches, toward, type Gap } from './geometry.ts'
+import { pyCopy, pyDict } from './python.ts'
 import type { Area, Connection, Event, GameMap, Grid, Link, Point, State, Token } from './state.ts'
 
 export const DEFAULT_GRID: Grid = { type: 'square', size: 10, distance: 10, units: 'ft', snap: true }
@@ -32,7 +33,7 @@ export type MapData = Partial<Omit<GameMap, 'areas'>> & { areas?: Record<string,
  * not change the active map.
  */
 export function addMap(state: State, mapId: string, mapData: MapData): void {
-  const data = structuredClone(mapData)
+  const data = pyCopy(mapData)
   const stored: GameMap = {
     name: data.name ?? mapId,
     source: data.source ?? { kind: 'referee' },
@@ -45,7 +46,7 @@ export function addMap(state: State, mapId: string, mapData: MapData): void {
     background: data.background ?? { kind: 'none' },
     ...('size' in data ? { size: data.size! } : {}),
     ...('ground' in data ? { ground: data.ground! } : {}),
-    areas: Object.fromEntries(Object.entries(data.areas ?? {}).map(([id, a]) => [id, { ...a, fog: a.fog ?? 'hidden' }])),
+    areas: pyDict(Object.entries(data.areas ?? {}).map(([id, a]) => [id, { ...a, fog: a.fog ?? 'hidden' }])),
     connections: data.connections ?? [],
     links: data.links ?? [],
     tokens: data.tokens ?? [],
@@ -347,7 +348,7 @@ export function playerMaps(state: State): void {
     map.connections = map.connections
       .filter((c) => (explored.has(c.a) || explored.has(c.b)) && !secretUnfound(c.door))
       .map((c) => withGap(c, map))
-    map.areas = Object.fromEntries(Object.entries(map.areas).filter(([, a]) => a.fog !== 'hidden').map(([k, a]) => [k, playerArea(a)]))
+    map.areas = pyDict(Object.entries(map.areas).filter(([, a]) => a.fog !== 'hidden').map(([k, a]) => [k, playerArea(a)]))
     map.links = (map.links ?? [])
       .filter((link) => Object.hasOwn(map.areas, link.area) && !secretUnfound(link.door))
       .map((link) => playerLink(link, every))
