@@ -27,8 +27,5 @@ packages = ["src/solo_roll"]
 testpaths = ["tests"]
 pythonpath = ["src", "scripts"]
 
-[tool.ruff]
-
 [tool.ruff.lint]
 select = ["F", "B"]
-ignore = []
