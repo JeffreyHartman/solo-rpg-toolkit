@@ -69,7 +69,7 @@ def test_missing_trailer_is_refused(tmp_path):
     result = _commit_msg(tmp_path, "fix: a thing\n")
     assert result.returncode == 1
     assert "Agent-Model:" in result.stderr
-    assert "last line" in result.stderr
+    assert "last paragraph" in result.stderr
 
 
 def test_trailer_in_a_comment_does_not_count(tmp_path):
@@ -104,6 +104,48 @@ def test_merge_subject_passes_without_the_checks(tmp_path):
     assert _commit_msg(tmp_path, subject + "\n").returncode == 0
 
 
+@pytest.mark.parametrize(
+    "subject",
+    [
+        "Merge branch 'x'",
+        "Merge pull request #1 from a/b",
+        "Merge ticket/137-check-command: the check command (#137)",
+        "Merge remote-tracking branch 'origin/main'",
+        "Merge tag 'v1'",
+    ],
+)
+def test_git_merge_subjects_pass(tmp_path, subject):
+    assert _commit_msg(tmp_path, subject + "\n").returncode == 0
+
+
+@pytest.mark.parametrize("subject", ["Merged the parser fix", "Merge-sort: whatever"])
+def test_subject_that_only_starts_with_merge_is_refused(tmp_path, subject):
+    assert _commit_msg(tmp_path, subject + "\n").returncode == 1
+
+
+def test_trailer_in_the_middle_is_refused(tmp_path):
+    message = f"fix: a thing\n\n{TRAILER}\n\nMore body\n"
+    result = _commit_msg(tmp_path, message)
+    assert result.returncode == 1
+    assert "last paragraph" in result.stderr
+
+
+def test_trailer_with_another_trailer_after_it_passes(tmp_path):
+    message = f"fix: a thing\n\nBody\n\n{TRAILER}\nRefs: #1\nSigned-off-by: A <a@b.c>\n"
+    assert _commit_msg(tmp_path, message).returncode == 0
+
+
+def test_trailing_blank_lines_and_comments_are_ignored(tmp_path):
+    message = f"fix: a thing\n\n{TRAILER}\n\n# note\n\n"
+    assert _commit_msg(tmp_path, message).returncode == 0
+
+
+def test_trailer_without_a_value_is_refused(tmp_path):
+    result = _commit_msg(tmp_path, "fix: a thing\n\nAgent-Model:\n")
+    assert result.returncode == 1
+    assert "Agent-Model:" in result.stderr
+
+
 def test_every_failed_rule_is_reported(tmp_path):
     result = _commit_msg(tmp_path, "Bad " + "x" * 80 + "\n")
     assert result.returncode == 1
@@ -119,16 +161,35 @@ def test_hook_files_are_executable(name):
     mode = subprocess.run(
         ["git", "ls-files", "--stage", name],
         cwd=HOOKS,
+        env=_git_env(),
         capture_output=True,
         text=True,
     ).stdout
     assert mode.startswith("100755"), "executable bit is not in git"
 
 
+def _git_env() -> dict:
+    redirects = {
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_CONFIG",
+        "GIT_CONFIG_COUNT",
+    }
+    return {
+        key: value
+        for key, value in os.environ.items()
+        if key not in redirects
+        and not key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
+    }
+
+
 def _enable_hooks(repo: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
         [str(ROOT / "scripts" / "enable-hooks")],
         cwd=repo,
+        env=_git_env(),
         capture_output=True,
         text=True,
     )
@@ -138,6 +199,7 @@ def _hooks_path(repo: Path) -> str:
     return subprocess.run(
         ["git", "config", "--local", "--get", "core.hooksPath"],
         cwd=repo,
+        env=_git_env(),
         capture_output=True,
         text=True,
     ).stdout.strip()
@@ -149,7 +211,7 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
     path = tmp_path / "repo"
     path.mkdir()
-    subprocess.run(["git", "init", "-q"], cwd=path, check=True)
+    subprocess.run(["git", "init", "-q"], cwd=path, env=_git_env(), check=True)
     return path
 
 
@@ -160,7 +222,28 @@ def test_enable_hooks_sets_an_empty_hooks_path(repo):
 
 def test_enable_hooks_leaves_a_set_hooks_path_alone(repo):
     subprocess.run(
-        ["git", "config", "core.hooksPath", "mine"], cwd=repo, check=True
+        ["git", "config", "core.hooksPath", "mine"],
+        cwd=repo,
+        env=_git_env(),
+        check=True,
     )
     assert _enable_hooks(repo).returncode == 0
     assert _hooks_path(repo) == "mine"
+
+
+def test_inherited_git_dir_does_not_redirect_the_tests(repo, tmp_path, monkeypatch):
+    other = tmp_path / "other"
+    other.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=other, env=_git_env(), check=True)
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(other))
+    assert _enable_hooks(repo).returncode == 0
+    assert _hooks_path(repo) == ".githooks"
+    untouched = subprocess.run(
+        ["git", "config", "--local", "--get", "core.hooksPath"],
+        cwd=other,
+        env=_git_env(),
+        capture_output=True,
+        text=True,
+    )
+    assert untouched.stdout.strip() == ""
