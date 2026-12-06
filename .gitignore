@@ -16,7 +16,7 @@ venv/
 dist/
 build/
 
-# OSE book text for the template, kept locally only
+# OSE book text from the deleted play mode, which old checkouts still hold
 /templates/ose/rules/
 
 # Playwright output (screenshots and traces)

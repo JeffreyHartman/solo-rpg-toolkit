@@ -1,7 +1,7 @@
 # Browser harness
 `src/solo_roll/harness/` holds the engine, the plugin registry, the plugins and
 the FastAPI server; `web/` holds the Svelte app. The server needs the `harness`
-extra, so `solo-roll` keeps zero runtime dependencies.
+extra, so the package keeps zero runtime dependencies.
 ```bash
 uv sync --extra dev --extra harness
 solo-harness demo /tmp/demo && solo-harness serve /tmp/demo   # binds 0.0.0.0:8765

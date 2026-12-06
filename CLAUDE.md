@@ -1,7 +1,7 @@
 # Solo RPG Toolkit
 
-You are working in the **toolkit source**: the `solo-roll` CLI, the `solo-campaign` bootstrap, the harness, the skills and the JSON data tables behind them.
-To play, a user runs `solo-campaign <name> <path>` and then `claude` in that campaign folder, which has its own `CLAUDE.md`.
+This repo holds the browser harness: a virtual tabletop for solo play, with an AI Referee (see `GLOSSARY.md`).
+The `solo-roll` CLI, `solo-campaign` and the Claude Code skills are in [JeffreyHartman/solo-roll](https://github.com/JeffreyHartman/solo-roll) (#132).
 
 ## Rules
 
@@ -11,6 +11,7 @@ To play, a user runs `solo-campaign <name> <path>` and then `claude` in that cam
 - Load the `writing-for-agents` skill before you edit `CLAUDE.md`, a skill, or another agent doc.
 - When you add a WebSocket message, update the docstring of `src/solo_roll/harness/server.py`, which lists every message in both directions.
 - Review agents apply `CODING_STANDARDS.md`.
+- `rng.py`, `dice.py`, `tables.py`, `data/tables/`, `data/charts/` and `data/quicksets/` are also in the `solo-roll` repo. Neither repo depends on the other, and each copy changes on its own, so do not sync them.
 
 ## Do not commit
 
@@ -20,10 +21,7 @@ To play, a user runs `solo-campaign <name> <path>` and then `claude` in that cam
 
 - Adding a table: `docs/dev/adding-a-table.md`.
 - Adding a table under `templates/ose/`: `docs/dev/adding-an-ose-table.md`.
-- Changing the OSE campaign template: `docs/dev/ose-campaign-template.md`.
 - Importing or fixing OSE rule text: `docs/dev/importing-ose-rule-text.md`.
-- Adding a fate chart likelihood: `docs/dev/fate-chart-likelihood.md`.
-- Adding a `solo-roll` subcommand: `docs/dev/solo-roll-subcommand.md`.
 - Installing the CLIs for development, or adding an entry point: `docs/dev/editable-install.md`.
 - Running or serving the harness, or `solo-harness` flags: `docs/dev/browser-harness.md`.
 - Adding a command or a Referee tool, or changing who may send one: `docs/dev/harness-commands.md`.

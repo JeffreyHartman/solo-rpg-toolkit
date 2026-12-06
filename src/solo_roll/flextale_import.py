@@ -353,7 +353,7 @@ def main(
 ) -> int:
     parser = argparse.ArgumentParser(
         prog="solo-flextale-import",
-        description="Write the FlexTale QuickStart tables from your PDF as solo-roll table JSON.",
+        description="Write the FlexTale QuickStart tables from your PDF as table JSON.",
     )
     parser.add_argument("pdf", type=Path, help="path to the FlexTale Solo Adventuring Toolkit PDF")
     parser.add_argument(

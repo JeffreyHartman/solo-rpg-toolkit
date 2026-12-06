@@ -79,7 +79,7 @@ def test_only_the_harness_imports_third_party_packages():
     modules = [p for p in _files(SRC, (".py",)) if "harness" not in p.relative_to(SRC).parts]
     bad = _offenders(modules, _third_party_imports, THIRD_PARTY_IMPORT_ALLOWED)
     assert not bad, _report(
-        "A module outside src/solo_roll/harness imports a third-party package; `solo-roll` has zero runtime dependencies.",
+        "A module outside src/solo_roll/harness imports a third-party package; the package has zero runtime dependencies.",
         bad,
         "use the standard library, or move the code into src/solo_roll/harness, whose `harness` extra holds the dependency.",
         "THIRD_PARTY_IMPORT_ALLOWED",
@@ -115,8 +115,6 @@ def test_web_app_source_names_no_game():
 # Scope is src/solo_roll. Tests and scripts find the repo root with `__file__` as a matter of course.
 PATH_LOOKUP_ALLOWED: dict[str, str] = {
     "src/solo_roll/__init__.py": "locates the packaged data folder next to the package",
-    "src/solo_roll/campaign.py": "entry point: finds the toolkit checkout for the campaign template",
-    "src/solo_roll/cli.py": "entry point: reads the per-user data override under the home folder",
     "src/solo_roll/flextale_import.py": "entry point helper: falls back to the home folder only when the caller gave none",
     "src/solo_roll/harness/cli.py": "entry point: defaults the home folder and the web build folder",
     "src/solo_roll/ose_import/cli.py": "entry point helper: falls back to the home folder only when the caller gave none",
@@ -157,8 +155,6 @@ def test_path_lookups_stay_in_allowed_files():
 
 # Scope is src/solo_roll; scripts are standalone programs.
 EXIT_ALLOWED: dict[str, str] = {
-    "src/solo_roll/campaign.py": "entry point `solo-campaign`",
-    "src/solo_roll/cli.py": "entry point `solo-roll`",
     "src/solo_roll/flextale_import.py": "entry point `solo-flextale-import`",
     "src/solo_roll/harness/cli.py": "entry point `solo-harness`",
 }
@@ -189,7 +185,7 @@ def test_only_entry_points_end_the_process():
     assert not bad, _report(
         "`sys.exit`, `os._exit` or `SystemExit` appears outside an entry point; only `main()` turns an error into an exit code.",
         bad,
-        "raise a typed exception (such as `CampaignError`) and let the entry point's `main()` translate it to an exit code.",
+        "raise a typed exception (such as `CharacterError`) and let the entry point's `main()` translate it to an exit code.",
         "EXIT_ALLOWED",
     )
 
@@ -257,20 +253,10 @@ def test_no_comment_holds_an_em_dash():
     )
 
 
-# Docs that name paths which never existed or no longer exist because they record a past state or a proposal.
+# Doc folders that record a past state: a doc under one of them can name a path that does not exist.
 DOC_PATH_ALLOWED: dict[str, str] = {
-    "docs/bugs/ironsworn-journey-progress-track.md": "bug report that proposes `skills/ironsworn/moves.md`, which was never created",
-    "docs/bugs/ironsworn-npc-creation-protocol.md": "bug report that proposes `skills/ironsworn/npcs.md`, which was never created",
-    "docs/bugs/ironsworn-pay-the-price-procedure.md": "bug report that proposes `skills/ironsworn/moves.md`, which was never created",
-    "docs/bugs/ironsworn-skill-architecture.md": "bug report that proposes `moves.md`, `npcs.md` and a script that were never created",
-    "docs/bugs/ironsworn-weak-hit-cost-options.md": "bug report that proposes `skills/ironsworn/moves.md`, which was never created",
-    "docs/superpowers/plans/2026-04-19-solo-roll-core.md": "plan of the first layout, which moved `data/*.txt` to `data/tables/*.json`",
-    "docs/superpowers/plans/2026-04-26-vault-consolidation.md": "plan that moved the example campaign's vault folders",
-    "docs/superpowers/specs/2026-04-19-solo-roll-core-design.md": "spec of the first layout, which moved `data/*.txt` to `data/tables/*.json`",
-    "docs/superpowers/specs/2026-04-24-ironsworn-truths-skill-design.md": "spec that names skill files that were renamed or never created",
-    "docs/superpowers/specs/2026-04-26-ironsworn-live-stat-tracking-design.md": "spec that names `skills/ironsworn/moves.md`, which was never created",
-    "docs/superpowers/specs/2026-04-26-vault-templates-progress-tracks-design.md": "spec that names a vault file that was renamed",
-    "docs/superpowers/specs/2026-04-30-narrative-voices-design.md": "spec that names a test file that was never created",
+    "docs/bugs/": "bug reports on the Ironsworn skill, which moved to JeffreyHartman/solo-roll (#132)",
+    "docs/superpowers/": "plans and specs of the `solo-roll` CLI and the skills, which moved to JeffreyHartman/solo-roll (#132)",
 }
 
 # Paths that the docs name on purpose and that a clean clone does not hold (a repo-relative path or folder prefix).
@@ -314,12 +300,12 @@ def test_docs_name_only_paths_that_exist():
     docs = [REPO / "CLAUDE.md", *_files(REPO / "docs", (".md",))]
     bad = []
     for doc in docs:
-        if _rel(doc) in DOC_PATH_ALLOWED:
+        if _rel(doc).startswith(tuple(DOC_PATH_ALLOWED)):
             continue
         bad.extend(f"{_rel(doc)}: {named}" for named in sorted(set(_missing_doc_paths(doc))))
     assert not bad, _report(
         "A doc names a path of this repository that does not exist.",
         bad,
         "correct the path, or delete the sentence.",
-        "DOC_PATH_ALLOWED (a doc that records a past state) or DOC_PATH_UNTRACKED_ALLOWED (a path that a clean clone lacks)",
+        "DOC_PATH_ALLOWED (a folder of docs that record a past state) or DOC_PATH_UNTRACKED_ALLOWED (a path that a clean clone lacks)",
     )
