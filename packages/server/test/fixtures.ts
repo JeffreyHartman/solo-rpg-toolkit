@@ -113,5 +113,5 @@ export async function serveApp(t: TestContext, engine: Engine | null, webDist: s
     }
     return { receive, send: (message) => ws.send(JSON.stringify(message)), sendText: (text) => ws.send(text), closed }
   }
-  return { url, connect }
+  return { url, connect, server: app.server }
 }

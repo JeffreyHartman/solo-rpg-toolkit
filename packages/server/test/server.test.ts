@@ -3,8 +3,10 @@
  * The tests of the ruleset parts come with ticket #152, of the Referee with #153, and of the campaign library with #158.
  */
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { get as httpGet } from 'node:http'
+import fs, { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
+import { connect as connectTcp, type Socket } from 'node:net'
+import { get as httpGet, request as httpRequest } from 'node:http'
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
@@ -253,4 +255,116 @@ test('a state that a handler cannot read closes the socket and the server contin
 
   assert.equal(await client.closed, 1006)
   assert.equal((await fetch(url)).status, 200)
+})
+
+/** A WebSocket handshake on a raw TCP socket to `url`, resolving once the server answers with 101. */
+async function rawSocket(url: string): Promise<Socket> {
+  const { port } = new URL(url)
+  const socket = connectTcp(Number(port), '127.0.0.1')
+  socket.write(
+    'GET /ws HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+      'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n',
+  )
+  await new Promise<void>((resolve) => socket.once('data', () => resolve()))
+  return socket
+}
+
+/** Each check that a server still answers: a page and a WebSocket snapshot. */
+async function stillServes(url: string, connect: () => Promise<Client>): Promise<void> {
+  assert.equal((await fetch(url)).status, 200)
+  await expectMessage(await connect(), 'snapshot')
+}
+
+for (const [name, frame] of [
+  ['a frame with no mask', [0x81, 0x02, 0x68, 0x69]],
+  ['a frame with a reserved bit', [0xc1, 0x82, 0, 0, 0, 0, 0x68, 0x69]],
+  ['a text frame that is not UTF-8', [0x81, 0x81, 0, 0, 0, 0, 0xff]],
+] as const) {
+  test(`a websocket protocol error closes that socket and the server continues [${name}]`, async (t) => {
+    const { url, connect } = await serveApp(t, bareEngine(t))
+    const socket = await rawSocket(url)
+
+    socket.write(Buffer.from(frame))
+    await new Promise((resolve) => socket.once('close', resolve))
+
+    await stillServes(url, connect)
+  })
+}
+
+test('a file that cannot be read cuts that response and the server continues', async (t) => {
+  const dist = siteWithSecret(tempFolder(t))
+  writeFileSync(join(dist, 'locked.txt'), 'locked')
+  chmodSync(join(dist, 'locked.txt'), 0o000)
+  const { url, connect } = await serveApp(t, bareEngine(t), dist)
+
+  await assert.rejects(async () => (await fetch(`${url}locked.txt`)).text())
+
+  await stillServes(url, connect)
+})
+
+test('an error in the http handler gives 500 and the server continues', async (t) => {
+  const dist = siteWithSecret(tempFolder(t))
+  const { url, connect } = await serveApp(t, bareEngine(t), dist)
+  const stat = t.mock.method(fs, 'statSync', () => {
+    throw new Error('the disk went away')
+  })
+  syncBuiltinESMExports()
+
+  const response = await fetch(`${url}a.txt`)
+  stat.mock.restore()
+  syncBuiltinESMExports()
+
+  assert.equal(response.status, 500)
+  await stillServes(url, connect)
+})
+
+test('an error in a message handler drops that connection and the server continues', async (t) => {
+  const engine = bareEngine(t)
+  engine.act = () => {
+    // A value that is not an Error passes the guard of Hub.act.
+    throw 'boom' as unknown as Error
+  }
+  const { url, connect } = await serveApp(t, engine)
+  const client = await connect()
+  await client.receive()
+
+  client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
+
+  assert.equal(await client.closed, 1006)
+  await stillServes(url, connect)
+})
+
+test('an error of the http server is logged and the server continues', async (t) => {
+  const app = await serveApp(t, bareEngine(t))
+
+  app.server.emit('error', new Error('accept failed'))
+
+  await stillServes(app.url, app.connect)
+})
+
+test('a file whose name starts with two dots is served', async (t) => {
+  const dist = siteWithSecret(tempFolder(t))
+  writeFileSync(join(dist, '..data.txt'), 'data')
+  mkdirSync(join(dist, '..dir'))
+  writeFileSync(join(dist, '..dir', 'x.txt'), 'x')
+  const { url } = await serveApp(t, bareEngine(t), dist)
+
+  assert.equal(await (await fetch(`${url}..data.txt`)).text(), 'data')
+  assert.equal(await (await fetch(`${url}..dir/x.txt`)).text(), 'x')
+})
+
+test('a request with an absolute target is served as its path', async (t) => {
+  const dist = siteWithSecret(tempFolder(t))
+  const { url } = await serveApp(t, bareEngine(t), dist)
+  const { port } = new URL(url)
+
+  const [status, body] = await new Promise<[number, string]>((resolve, reject) => {
+    httpRequest({ host: '127.0.0.1', port, path: `http://127.0.0.1:${port}/a.txt` }, (res) => {
+      let text = ''
+      res.on('data', (chunk: Buffer) => (text += chunk.toString()))
+      res.on('end', () => resolve([res.statusCode ?? 0, text]))
+    }).on('error', reject).end()
+  })
+
+  assert.deepEqual([status, body], [200, 'a'])
 })

@@ -9,7 +9,8 @@ import type { PluginsByKind, ServerMessage } from '@solo-rpg/shared/protocol'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { pipeline } from 'node:stream'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import { z } from 'zod'
 import type { Engine } from './engine.ts'
@@ -227,25 +228,29 @@ function parse(data: RawData): Message | null {
   return Incoming.safeParse(value).success ? (value as Message) : null
 }
 
-/** The decoded path of the request URL `url`, or null for a bad percent escape. */
+const ABSOLUTE_TARGET = /^[a-z][a-z\d+.-]*:\/\/[^/]*/i
+
+/**
+ * The decoded path of the request target `url`, which is a path or an absolute URL, or null for a bad percent escape.
+ */
 function urlPath(url: string): string | null {
   try {
-    return decodeURIComponent(url.split(/[?#]/, 1)[0]!)
+    return decodeURIComponent(url.replace(ABSOLUTE_TARGET, '').split(/[?#]/, 1)[0] || '/')
   } catch {
     return null
   }
 }
 
 /**
- * The file of `webDist`, an absolute folder, that `url` names, with `index.html` for a folder. Null outside `webDist`,
- * for no file, and for a path with a bad percent escape.
+ * The file of `webDist`, an absolute folder, that `url` names, with `index.html` for a folder. Null for a path that
+ * leaves `webDist` through a `..` part, for no file, and for a path with a bad percent escape.
  */
 function staticFile(webDist: string, url: string): string | null {
   const path = urlPath(url)
   if (path === null) return null
   let file = join(webDist, path)
   const inside = relative(webDist, file)
-  if (inside.startsWith('..') || isAbsolute(inside)) return null
+  if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return null
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html')
   return existsSync(file) && statSync(file).isFile() ? file : null
 }
@@ -261,6 +266,11 @@ function dropOnError(ws: WebSocket, work: () => void): void {
     console.error(error)
     ws.terminate()
   }
+}
+
+/** Log an error that ends one request or connection, so that the server goes on. */
+function logError(error: Error): void {
+  console.error(error)
 }
 
 function notFound(res: ServerResponse): void {
@@ -282,7 +292,10 @@ function serveStatic(webDist: string | null, req: IncomingMessage, res: ServerRe
     return
   }
   res.writeHead(200, { 'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream' })
-  createReadStream(file).pipe(res)
+  // A read error after the status line cuts the connection, as Starlette does.
+  pipeline(createReadStream(file), res, (error) => {
+    if (error) res.destroy()
+  })
 }
 
 export interface App {
@@ -309,9 +322,14 @@ export function createApp(engine: Engine | null, webDist: string | null = null):
       res.end('Internal Server Error')
     }
   })
+  server.on('error', logError)
   const wss = new WebSocketServer({ server, path: '/ws' })
+  // The WebSocketServer emits each error of `server` again.
+  wss.on('error', logError)
   wss.on('connection', (ws) => {
     hub.sockets.add(ws)
+    // A protocol error such as a frame with no mask: ws has sent the close frame already.
+    ws.on('error', logError)
     ws.on('close', () => hub.sockets.delete(ws))
     ws.on('message', (data) => {
       const message = parse(data)
