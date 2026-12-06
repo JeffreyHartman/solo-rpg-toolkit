@@ -1,54 +1,14 @@
-import json
-
+"""Tests for `solo_roll.character`: `roll_character` scores, hit points and class
+minimums, and `CharacterError` for a bad class or ability score."""
 import pytest
 
-from solo_roll.checks import CheckError, morale_check, surprise_check
-from solo_roll.character import roll_character
+from solo_roll.character import CharacterError, ability_modifier, roll_character
 from solo_roll.rng import ScriptedDice
 
 
-class TestMorale:
-    def test_equal_to_score_holds(self):
-        result = morale_check(8, ScriptedDice([4, 4]))
-        assert result["roll"] == 8
-        assert result["holds"] is True
-
-    def test_above_score_breaks(self):
-        result = morale_check(8, ScriptedDice([5, 4]))
-        assert result["roll"] == 9
-        assert result["holds"] is False
-        assert "flee" in result["result"].lower()
-
-    def test_modifier_applies(self):
-        result = morale_check(8, ScriptedDice([4, 4]), modifier=1)
-        assert result["roll"] == 9
-        assert result["holds"] is False
-
-    def test_twelve_never_checks(self):
-        result = morale_check(12, ScriptedDice([]))
-        assert result["holds"] is True
-        assert result["checked"] is False
-
-    def test_two_never_holds(self):
-        result = morale_check(2, ScriptedDice([]))
-        assert result["holds"] is False
-        assert result["checked"] is False
-
-    @pytest.mark.parametrize("bad", [1, 13, -3])
-    def test_rejects_out_of_range_score(self, bad):
-        with pytest.raises(CheckError):
-            morale_check(bad, ScriptedDice([]))
-
-
-class TestSurprise:
-    def test_one_and_two_surprise(self):
-        assert surprise_check(ScriptedDice([1]))["surprised"] is True
-        assert surprise_check(ScriptedDice([2]))["surprised"] is True
-
-    def test_three_and_up_do_not(self):
-        assert surprise_check(ScriptedDice([3]))["surprised"] is False
-        assert surprise_check(ScriptedDice([6]))["surprised"] is False
-
+def test_ability_modifier_rejects_a_score_off_the_table():
+    with pytest.raises(CharacterError, match="out of range: 25"):
+        ability_modifier(25)
 
 class TestCharacter:
     def test_rolls_six_scores_in_order(self):
@@ -80,13 +40,13 @@ class TestCharacter:
         assert rolled["hit_points"] == 7
 
     def test_rejects_unknown_class(self):
-        with pytest.raises(CheckError):
+        with pytest.raises(CharacterError):
             roll_character(ScriptedDice([3] * 19), character_class="Warlock")
 
 
 class TestClassRequirements:
     """`roll_character` reports `eligible` and `unmet_requirements` against the
-    class minimums in templates/ose/CLAUDE.md. Audit finding 19."""
+    class minimums of OSE. Audit finding 19."""
 
     def rolled(self, scores, cls):
         dice = [d for score in scores for d in (score // 3,) * 3]

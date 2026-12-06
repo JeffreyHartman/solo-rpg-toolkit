@@ -1,9 +1,13 @@
 """OSE character generation: 3d6 down the line, class hit die, CON-modified HP."""
-from .checks import CheckError
 from .dice import parse_dice, roll_dice
 from .rng import DiceSource
 
-__all__ = ["ABILITIES", "CLASS_HIT_DICE", "CLASS_REQUIREMENTS", "CLASS_SAVES", "SAVE_TABLES", "SAVES", "UNARMORED_AC", "ability_modifier", "class_saves", "qualifying_classes", "roll_abilities", "roll_character", "unmet_requirements"]
+__all__ = ["ABILITIES", "CharacterError", "CLASS_HIT_DICE", "CLASS_REQUIREMENTS", "CLASS_SAVES", "SAVE_TABLES", "SAVES", "UNARMORED_AC", "ability_modifier", "class_saves", "qualifying_classes", "roll_abilities", "roll_character", "unmet_requirements"]
+
+
+class CharacterError(Exception):
+    """An unknown class or an ability score off the modifier table."""
+
 
 ABILITIES = ("STR", "INT", "WIS", "DEX", "CON", "CHA")
 
@@ -64,7 +68,7 @@ def ability_modifier(score: int, ability: str = "STR") -> int:
     for low, high, modifier in bands:
         if low <= score <= high:
             return modifier
-    raise CheckError(f"ability score out of range: {score}")
+    raise CharacterError(f"ability score out of range: {score}")
 
 
 def roll_abilities(dice: DiceSource) -> dict[str, int]:
@@ -85,7 +89,7 @@ def qualifying_classes(scores: dict[str, int]) -> list[str]:
 def roll_character(dice: DiceSource, character_class: str = "Fighter", abilities: dict[str, int] | None = None) -> dict:
     """Roll a character of `character_class`. `abilities` reuses earlier scores instead of rolling new ones."""
     if character_class not in CLASS_HIT_DICE:
-        raise CheckError(
+        raise CharacterError(
             f"unknown class '{character_class}' — "
             f"one of {', '.join(sorted(CLASS_HIT_DICE))}"
         )

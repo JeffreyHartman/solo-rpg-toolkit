@@ -1,13 +1,11 @@
 [project]
-name = "solo-roll"
+name = "solo-rpg-toolkit"
 version = "0.1.0"
-description = "Deterministic dice, table lookup, and Mythic chart math for the Solo RPG GM Assistant toolkit"
+description = "A browser VTT for solo tabletop RPGs, with an AI Referee"
 requires-python = ">=3.10"
 dependencies = []
 
 [project.scripts]
-solo-roll = "solo_roll.cli:main"
-solo-campaign = "solo_roll.campaign:main"
 solo-harness = "solo_roll.harness.cli:main"
 solo-flextale-import = "solo_roll.flextale_import:main"
 solo-ose-import = "solo_roll.ose_import:main"
@@ -25,4 +23,4 @@ packages = ["src/solo_roll"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "scripts"]
+pythonpath = ["src"]

@@ -1,40 +1,34 @@
 # Solo RPG Toolkit — Repo Notes for Claude Code
 
-You are working in the **toolkit source**, not a running campaign. When developing here you're modifying skills, the `solo-roll` CLI, the `solo-campaign` bootstrap, or the JSON data tables that back them.
-
-If a user wants to **play** a session, they run `solo-campaign <name> <path>` to scaffold a campaign dir, then `claude` inside that dir — that campaign's `CLAUDE.md` is a different file.
-
-## What this project is
-
-A Python package plus Claude Code skills for solo tabletop RPGs:
-- `solo-roll` — dice + table lookups + Mythic GME 2e fate chart math
-- `solo-campaign` — scaffolds a fresh campaign folder, symlinks selected skills into `<campaign>/.claude/skills/` (project-local), creates Obsidian vault subdirs
-- Skills under `skills/` — `ironsworn` (rules/moves/oracles), `mythic-gme` (fate/scene/event), `solo-journaler` (dual-vault notes)
-
-Both CLIs ship from one package (`solo-roll` on PyPI naming, two `[project.scripts]` entries).
+This repo holds the browser harness: a virtual tabletop for solo play, with an AI Referee (see `GLOSSARY.md`). The `solo-roll` CLI, `solo-campaign` and the Claude Code skills are in [JeffreyHartman/solo-roll](https://github.com/JeffreyHartman/solo-roll) (#132).
 
 ## Layout
 
 ```
-src/solo_roll/        # Python package — both CLIs ship here
-  cli.py              # `solo-roll` entry point (table, fate-check, meaning-pair, quickset, roll)
-  campaign.py         # `solo-campaign` entry point + helpers
+src/solo_roll/        # Python package (the import name stays solo_roll)
+  harness/            # engine, plugin registry, plugins, Referee, FastAPI server
+  ose_import/         # `solo-ose-import`
+  flextale_import.py  # `solo-flextale-import`
   rng.py              # DiceSource protocol + RandomDice + ScriptedDice
+  dice.py             # dice notation parser + roll_dice
   tables.py           # JSON table loader + roll_table
-  charts.py           # Fate chart math + fate_check
-  quicksets.py        # Multi-step chain runner
+  character.py        # OSE ability scores, classes, saves (the OSE plugin reads it)
+  dungeon.py          # OSE dungeon clock and wandering check (the OSE plugin reads it)
 data/
-  tables/             # JSON d-tables (action1, descriptor1, elements/*, mythic/*)
-  charts/             # Fate chart JSON
+  tables/             # Mythic GME 2e d-tables (action1, descriptor1, elements/*, mythic/*)
+  charts/             # Mythic fate chart JSON
   quicksets/          # Multi-step chain definitions
-skills/               # Claude Code skills (markdown only)
-example-campaign/     # Template that solo-campaign copies
-tests/                # pytest, all unit tests
+templates/ose/data/   # OSE tables and bestiary, read through `OSE_DATA_DIR`
+web/                  # Svelte app and Playwright tests
+tests/                # pytest
 docs/
-  ROADMAP.md          # Sub-projects + checkboxes
-  superpowers/        # specs/ and plans/ from brainstorming workflow
+  ROADMAP.md          # phase plan
+  superpowers/        # specs/ and plans/ from the brainstorming workflow
+  adr/                # decisions
 reference/            # Local-only PDFs + extracted markdown (gitignored)
 ```
+
+`rng.py`, `dice.py`, `tables.py`, `data/tables/`, `data/charts/` and `data/quicksets/` are also in the `solo-roll` repo. Neither repo depends on the other, and each copy changes on its own, so do not sync them.
 
 ## Dev workflow
 
@@ -48,7 +42,7 @@ Approach is TDD: write failing test → run it (confirm fail) → implement mini
 
 ### Editable install during dev
 ```bash
-uv tool install --editable . --reinstall
+uv tool install --editable '.[harness]' --reinstall
 ```
 `src/solo_roll/` edits propagate without reinstall. After adding a new entry point, run with `--reinstall` to register it.
 
@@ -57,24 +51,17 @@ Drop a JSON file into `data/tables/<name>.json`. Two formats — mutually exclus
 - **Flat:** `{name, display_name, description, dice, source, entries: ["...", ...]}` — index by roll-1
 - **Weighted:** `{name, display_name, description, dice, source, ranges: [{min, max, result}, ...]}` — used for d100 lookups with non-uniform weights
 
-`description` is a one-line string explaining what the table covers. It is optional in the schema, but ship every new table with one — `solo-roll list` surfaces it as the table's user-facing summary, and the test suite asserts every shipped table has one.
+`description` is a one-line string explaining what the table covers. It is optional in the schema, but ship every new table with one: the test suite asserts every shipped table has one.
 
 A table that a harness card rolls can name an optional `rule`: a key of a plugin's rule index (ADR 0008). The card then cites that rule. `roll_table` returns the key.
 
-No rebuild. No reinstall. `solo-roll table <name>` reads it directly. Nested paths work too: `data/tables/elements/plottwist.json` → `solo-roll table elements/plottwist`. Use `solo-roll list` (or `solo-roll list <prefix>`) to see what's available.
+No rebuild. No reinstall. `load_table(name, data_dir)` and `roll_table` read it directly. Nested paths work too: `data/tables/elements/plottwist.json` is `elements/plottwist`.
 
 ### Adding an OSE table
-Same as any table, under `data/tables/ose/`. A 2d6 table uses `ranges`, not
+Same as any table, under `templates/ose/data/tables/ose/`. A 2d6 table uses `ranges`, not
 `entries`, because 2d6 is not uniform; the loader rejects flat entries for any
 multi-die spec. Pad the outermost bands past the natural range (`min: -20`,
 `max: 30`) so a modifier still lands somewhere.
-
-### Adding to the OSE campaign template
-`templates/ose/` is the engine plus the OSE system layer. It must stay
-module-neutral: nothing in `CLAUDE.md`, `rules/`, or the output style may name a
-published adventure. Module specifics belong in the campaign's own `module.md`
-and `dungeon/`. `docs/dungeon-schema.md` is the contract a per-module conversion
-script writes against.
 
 ### Importing OSE rule text
 `solo-ose-import PATH... [--out DIR]` converts the player's own OSE booklet PDFs, or the PDFs in a folder and its subfolders, into the rules library (`<DIR>/ose/`, default `$XDG_DATA_HOME/solo-rpg-toolkit/rules`). It needs `pdftohtml` from poppler, runs it through an injected extractor, and recognises the nine Classic and Advanced Fantasy booklets by page count, cover title and front-page text, and refuses the one-volume tomes and other printings. Advanced booklets write `advanced-<name>.md`. It prints "Found N of M rule index sections" for each file and a total. Each book page starts with a `<!-- page N -->` marker that `rulebook.section` uses to pick the cited page of a repeated heading. `src/solo_roll/ose_import/` splits into `spec.py` (per-booklet recognition), `layout.py` (pdftohtml XML), `markdown.py` (columns, headings, paragraphs), `tables.py` (pipe tables from column positions), `overrides.py`, `cli.py` and `importer.py` (the two OSE rows of the Books screen). Tests use synthetic XML from `tests/ose_fakes.py`; never commit book text.
@@ -85,18 +72,10 @@ A table the parser gets wrong is fixed in `<DIR>/ose/overrides.json`, which ever
 {"characters.md": [{"heading": "Cleric Saving Throws", "ops": [{"op": "cell", "row": 2, "column": 3, "text": "10"}]}]}
 ```
 
-### Adding a fate chart likelihood
-Edit `data/charts/mythic-fate.json` — add to `likelihoods` array and `thresholds` object. Update `KnownLikelihood` frozenset in `src/solo_roll/charts.py`.
-
-### Adding a `solo-roll` subcommand
-1. Add `_cmd_<name>(args)` handler in `src/solo_roll/cli.py`
-2. Register parser in `main()` next to existing subcommands
-3. Add tests in `tests/test_cli.py` using `subprocess.run(["solo-roll", ...])`
-
 ### Browser harness
 `src/solo_roll/harness/` holds the engine, the plugin registry, the plugins and
 the FastAPI server; `web/` holds the Svelte app. The server needs the `harness`
-extra, so `solo-roll` keeps zero runtime dependencies.
+extra, so the package keeps zero runtime dependencies.
 ```bash
 uv sync --extra dev --extra harness
 solo-harness demo /tmp/demo && solo-harness serve /tmp/demo   # binds 0.0.0.0:8765
@@ -161,7 +140,7 @@ Then link each image in the PR body as `https://raw.githubusercontent.com/Jeffre
 - Keep functions small, **inject paths/dependencies** for testability — don't have helpers reach for `Path.home()` or `__file__` inside; pass them in
 - Tests use `tmp_path` and `monkeypatch` — no real filesystem state outside tmp
 - **Don't add golden-value tests against seeded stdlib RNG** — those test CPython's `random`, not our code. Inject `ScriptedDice` with explicit values instead.
-- Helpers raise typed exceptions (`CampaignError`, `FateChartError`, `TableNotFoundError`); only `main()` translates to exit codes
+- Helpers raise typed exceptions (`TableNotFoundError`, `DungeonError`, `CharacterError`); only `main()` translates to exit codes
 - JSON output for CLIs: 2-space indent, `json.dumps(payload, indent=2)`
 
 ## Big features go through superpowers
@@ -180,9 +159,9 @@ Worktrees go in `.worktrees/<feature>` (gitignored).
 - `.worktrees/` — already in `.gitignore`
 - Anything under `pdfs/` or `data/mythic2e.md`
 
-## Current sub-project status
+## Current status
 
-See `docs/ROADMAP.md`. As of `v0.2.0`: sub-projects 1 (core CLI), 2 (mythic skill rewrite), 3 (campaign bootstrap) shipped. Next: PDF→markdown pipeline, enhanced journaling, additional systems, distribution.
+See `docs/ROADMAP.md` for the phase plan and the tags.
 
 ## Agent skills
 

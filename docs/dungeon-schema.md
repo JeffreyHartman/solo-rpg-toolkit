@@ -1,5 +1,9 @@
 # The `dungeon/` contract
 
+This contract was written for the Claude Code OSE play mode, which #132 deleted.
+Its `solo-roll turn`, `solo-roll check` and `state/` references describe that mode.
+Phase 6 revises the contract for a harness module plugin.
+
 A campaign's `dungeon/` directory is the only module-specific content the engine
 needs. Everything else in an OSE campaign folder is reusable as-is.
 
@@ -10,8 +14,7 @@ runs to the last page. Writing one converter per module is an afternoon. What is
 worth standardising is the output.
 
 So: per module, write a conversion script against this schema. The engine then
-works without modification. `templates/ose/tools/extract_prose.py` dumps any page
-range of a multi-column PDF in reading order and is the usual starting point.
+works without modification.
 
 ## Layout
 
