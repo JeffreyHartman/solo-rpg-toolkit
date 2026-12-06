@@ -1081,7 +1081,9 @@
       "broken.md": "nowhere.md",
       "b/up": "..",
       "sl": "b/c",
-      "loop": "loop"
+      "loop": "loop",
+      "ping": "pong",
+      "pong": "ping"
     }
   },
   "walk": [
@@ -1091,6 +1093,8 @@
     "broken.md",
     "filelink.md",
     "loop",
+    "ping",
+    "pong",
     "real/a.md",
     "real/notes.txt",
     "z.md",
@@ -1145,6 +1149,28 @@
     [
       "b/./c//a.md",
       "b/c/a.md"
+    ]
+  ],
+  "resolve_loops": [
+    [
+      "loop",
+      "Symlink loop from 'loop'"
+    ],
+    [
+      "loop/x.md",
+      "Symlink loop from 'loop/x.md'"
+    ],
+    [
+      "link/../loop",
+      "Symlink loop from 'loop'"
+    ],
+    [
+      "ping",
+      "Symlink loop from 'ping'"
+    ],
+    [
+      "ping/a.md",
+      "Symlink loop from 'ping/a.md'"
     ]
   ]
 }

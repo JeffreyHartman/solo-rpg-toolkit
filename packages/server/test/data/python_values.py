@@ -74,13 +74,16 @@ MIN = [[3, 1, 1], [2], [5, 5], [0.5, -0.0, 0.0], [-1, -3, -3, 2]]
 TREE = {
     "folders": ["b/c", "real", "empty", ".hidden"],
     "files": ["z.md", "B.md", "\u00e9.md", "b/c/a.md", "real/a.md", ".hidden/h.md", "real/notes.txt"],
-    "links": {"link": "real", "filelink.md": "z.md", "broken.md": "nowhere.md", "b/up": "..", "sl": "b/c", "loop": "loop"},
+    "links": {"link": "real", "filelink.md": "z.md", "broken.md": "nowhere.md", "b/up": "..", "sl": "b/c", "loop": "loop",
+              "ping": "pong", "pong": "ping"},
 }
 
 RESOLVE = [
     "z.md", "link/a.md", "filelink.md", "broken.md", "missing/b.md", "link/missing/c.md", "b/up/real/a.md",
     "sl/../c/a.md", "sl/../real/a.md", "sl/../../z.md", "missing/../z.md", "b/./c//a.md",
 ]
+
+RESOLVE_LOOPS = ["loop", "loop/x.md", "link/../loop", "ping", "ping/a.md"]
 
 
 def _tree_values() -> dict:
@@ -95,8 +98,18 @@ def _tree_values() -> dict:
             (root / name).symlink_to(target)
         walked = sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs)
         resolved = [[path, os.path.relpath((root / path).resolve(), root)] for path in RESOLVE]
+        loops = [[path, _loop_error(root / path, root)] for path in RESOLVE_LOOPS]
         missing = sorted(f for _, _, fs in os.walk(root / "missing") for f in fs)
-    return {"tree": TREE, "walk": walked, "walk_missing": missing, "resolve": resolved}
+    return {"tree": TREE, "walk": walked, "walk_missing": missing, "resolve": resolved, "resolve_loops": loops}
+
+
+def _loop_error(path: Path, root: Path) -> str:
+    """The message of the RuntimeError of `path.resolve()`, with `root` cut from the path in it."""
+    try:
+        path.resolve()
+    except RuntimeError as error:
+        return str(error).replace(f"{root}/", "")
+    raise AssertionError(f"no loop in {path}")
 
 
 def main() -> None:

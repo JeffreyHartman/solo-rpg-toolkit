@@ -4,7 +4,7 @@ import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyMin, pyRepr, pyResolve, pyRound, pyStr, pySum, truthy, type PyValue,
+  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyMin, pyRepr, pyResolve, pyRound, SymlinkLoopError, pyStr, pySum, truthy, type PyValue,
 } from '../src/python.ts'
 import { PYTHON_VALUES, tempFolder } from './fixtures.ts'
 
@@ -115,6 +115,7 @@ const TREE_VALUES = PYTHON_VALUES as unknown as {
   walk: string[]
   walk_missing: string[]
   resolve: [string, string][]
+  resolve_loops: [string, string][]
   format03: [number, string][]
   min: [number[], number][]
 }
@@ -147,6 +148,13 @@ test('filesUnder does not enter a folder that enter refuses', (t) => {
 test('pyResolve resolves each symlink and keeps a missing part, as Path.resolve does', (t) => {
   const root = makeTree(t)
   for (const [path, want] of TREE_VALUES.resolve) assert.equal(relative(root, pyResolve(`${root}/${path}`)), want, path)
+})
+
+test('pyResolve throws SymlinkLoopError for a symlink loop, as Path.resolve raises RuntimeError', (t) => {
+  const root = makeTree(t)
+  for (const [path, message] of TREE_VALUES.resolve_loops) {
+    assert.throws(() => pyResolve(`${root}/${path}`), (e) => e instanceof SymlinkLoopError && e.message.replace(`${root}/`, '') === message, path)
+  }
 })
 
 test('pad3 writes an int with three digits at least, as the format 03d does', () => {

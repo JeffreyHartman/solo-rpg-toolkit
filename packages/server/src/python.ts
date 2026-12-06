@@ -344,13 +344,23 @@ function isFolder(path: string): boolean {
   }
 }
 
+/** Python's `RuntimeError` from `Path.resolve()` for a path that goes through a symlink loop. */
+export class SymlinkLoopError extends Error {}
+
 /**
  * Python's `Path(path).resolve()`, a port of `os.path.realpath`: it reads `path` part by part from the left, follows
  * each symlink, also one whose target does not exist, and reads a `..` part after the symlink before it. A missing part
- * stays as it is. A relative `path` starts at the working folder. A symlink loop stops the resolve at the loop.
+ * stays as it is. A relative `path` starts at the working folder.
+ *
+ * @throws SymlinkLoopError when the path goes through a symlink loop, as Python 3.12 raises `RuntimeError`.
  */
 export function pyResolve(path: string): string {
   const [resolved] = joinRealPath(isAbsolute(path) ? '' : process.cwd(), path, new Map())
+  try {
+    statSync(resolved)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ELOOP') throw new SymlinkLoopError(`Symlink loop from ${pyRepr(resolved)}`, { cause: error })
+  }
   return resolved
 }
 
