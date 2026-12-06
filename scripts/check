@@ -28,10 +28,13 @@ web_check() {
 
 step "ruff" "${uv_run[@]}" ruff check
 step "pytest" "${uv_run[@]}" pytest --tb=short -q
+step "eslint" npm run lint
+step "shared tsc" npm run check --workspace @solo-rpg/shared
+step "server tsc and node --test" npm run check --workspace @solo-rpg/server
 step "web type check" web_check
 
 if [ ${#failed[@]} -gt 0 ]; then
     echo "check failed: ${failed[*]}" >&2
     exit 1
 fi
-echo "check passed: ruff, pytest, web type check"
+echo "check passed: ruff, pytest, eslint, shared tsc, server tsc and node --test, web type check"

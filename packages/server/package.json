@@ -1,0 +1,27 @@
+{
+  "name": "@solo-rpg/server",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The harness engine and server in TypeScript, run by Node with type stripping and no build step.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "solo-harness": "bin/solo-harness"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json && node --test",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@solo-rpg/shared": "*",
+    "ws": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/ws": "8.18.2",
+    "typescript": "6.0.3"
+  }
+}
