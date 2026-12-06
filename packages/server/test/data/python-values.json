@@ -1079,7 +1079,9 @@
       "link": "real",
       "filelink.md": "z.md",
       "broken.md": "nowhere.md",
-      "b/up": ".."
+      "b/up": "..",
+      "sl": "b/c",
+      "loop": "loop"
     }
   },
   "walk": [
@@ -1088,6 +1090,7 @@
     "b/c/a.md",
     "broken.md",
     "filelink.md",
+    "loop",
     "real/a.md",
     "real/notes.txt",
     "z.md",
@@ -1122,6 +1125,26 @@
     [
       "b/up/real/a.md",
       "real/a.md"
+    ],
+    [
+      "sl/../c/a.md",
+      "b/c/a.md"
+    ],
+    [
+      "sl/../real/a.md",
+      "b/real/a.md"
+    ],
+    [
+      "sl/../../z.md",
+      "z.md"
+    ],
+    [
+      "missing/../z.md",
+      "z.md"
+    ],
+    [
+      "b/./c//a.md",
+      "b/c/a.md"
     ]
   ]
 }

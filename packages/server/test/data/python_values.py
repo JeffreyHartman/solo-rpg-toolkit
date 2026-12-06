@@ -74,10 +74,13 @@ MIN = [[3, 1, 1], [2], [5, 5], [0.5, -0.0, 0.0], [-1, -3, -3, 2]]
 TREE = {
     "folders": ["b/c", "real", "empty", ".hidden"],
     "files": ["z.md", "B.md", "\u00e9.md", "b/c/a.md", "real/a.md", ".hidden/h.md", "real/notes.txt"],
-    "links": {"link": "real", "filelink.md": "z.md", "broken.md": "nowhere.md", "b/up": ".."},
+    "links": {"link": "real", "filelink.md": "z.md", "broken.md": "nowhere.md", "b/up": "..", "sl": "b/c", "loop": "loop"},
 }
 
-RESOLVE = ["z.md", "link/a.md", "filelink.md", "broken.md", "missing/b.md", "link/missing/c.md", "b/up/real/a.md"]
+RESOLVE = [
+    "z.md", "link/a.md", "filelink.md", "broken.md", "missing/b.md", "link/missing/c.md", "b/up/real/a.md",
+    "sl/../c/a.md", "sl/../real/a.md", "sl/../../z.md", "missing/../z.md", "b/./c//a.md",
+]
 
 
 def _tree_values() -> dict:

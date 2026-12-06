@@ -146,7 +146,7 @@ test('filesUnder does not enter a folder that enter refuses', (t) => {
 
 test('pyResolve resolves each symlink and keeps a missing part, as Path.resolve does', (t) => {
   const root = makeTree(t)
-  for (const [path, want] of TREE_VALUES.resolve) assert.equal(relative(root, pyResolve(join(root, path))), want, path)
+  for (const [path, want] of TREE_VALUES.resolve) assert.equal(relative(root, pyResolve(`${root}/${path}`)), want, path)
 })
 
 test('pad3 writes an int with three digits at least, as the format 03d does', () => {

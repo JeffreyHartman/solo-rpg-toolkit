@@ -8,8 +8,8 @@
  * JavaScript has no float with no fraction, so a number that is an integer always prints as a Python int: `1.0`
  * prints as `1`.
  */
-import { readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { lstatSync, readdirSync, readlinkSync, statSync } from 'node:fs'
+import { dirname, isAbsolute, join, sep } from 'node:path'
 
 /** A value as Python's `json.loads` gives it. `loads` gives a `PyDict` for each JSON object. */
 export type PyValue = null | undefined | boolean | number | string | PyValue[] | { [key: string]: PyValue }
@@ -343,30 +343,50 @@ function isFolder(path: string): boolean {
   }
 }
 
-const MAX_LINKS = 40
-
 /**
- * Python's `Path(path).resolve()`: the absolute path with each symlink resolved, also a symlink whose target does not
- * exist. A missing part stays as it is. A `..` part is read before the symlinks, where Python reads it after.
+ * Python's `Path(path).resolve()`, a port of `os.path.realpath`: it reads `path` part by part from the left, follows
+ * each symlink, also one whose target does not exist, and reads a `..` part after the symlink before it. A missing part
+ * stays as it is. A relative `path` starts at the working folder. A symlink loop stops the resolve at the loop.
  */
-export function pyResolve(path: string, links = 0): string {
-  const absolute = resolve(path)
-  try {
-    return realpathSync(absolute)
-  } catch {
-    // A part is missing: resolve the parent, then follow this part if it is a symlink.
+export function pyResolve(path: string): string {
+  const [resolved] = joinRealPath(isAbsolute(path) ? '' : process.cwd(), path, new Map())
+  return resolved
+}
+
+/** `rest` resolved onto the resolved `start`, and whether no loop stopped it. `seen` maps each symlink to its target. */
+function joinRealPath(start: string, rest: string, seen: Map<string, string | null>): [string, boolean] {
+  let path = isAbsolute(rest) ? sep : start
+  const parts = rest.split(sep)
+  for (const [i, name] of parts.entries()) {
+    if (name === '' || name === '.') continue
+    if (name === '..') {
+      path = path === '' ? '..' : dirname(path)
+      continue
+    }
+    const next = join(path, name)
+    let link: string | null = null
+    try {
+      if (lstatSync(next).isSymbolicLink()) link = readlinkSync(next)
+    } catch {
+      // A missing part is not a symlink.
+    }
+    if (link === null) {
+      path = next
+      continue
+    }
+    const known = seen.get(next)
+    if (known !== undefined) {
+      if (known === null) return [join(next, ...parts.slice(i + 1)), false]
+      path = known
+      continue
+    }
+    seen.set(next, null)
+    const [target, ok] = joinRealPath(path, link, seen)
+    if (!ok) return [join(target, ...parts.slice(i + 1)), false]
+    seen.set(next, target)
+    path = target
   }
-  const parent = dirname(absolute)
-  if (parent === absolute) return absolute
-  const joined = join(pyResolve(parent, links), basename(absolute))
-  if (links >= MAX_LINKS) return joined
-  let target: string
-  try {
-    target = readlinkSync(joined)
-  } catch {
-    return joined
-  }
-  return pyResolve(resolve(dirname(joined), target), links + 1)
+  return [path, true]
 }
 
 /** `n` with three digits at least, as Python's `f"{n:03d}"`: the sign counts as a digit. */
