@@ -1,6 +1,6 @@
 """Convention tests: each test reads the real source tree and fails when a file breaks one repository rule.
 
-A file that needs an exception goes on the allowed list of its test, with a comment that gives the reason.
+A file that needs an exception goes in the allowed dict of its test; the dict value gives the reason.
 """
 
 import ast
@@ -52,13 +52,10 @@ def _report(rule: str, offenders: list[str], instead: str, allowed_in: str) -> s
         f"{rule}\n  "
         + "\n  ".join(offenders)
         + f"\nInstead: {instead}\nIf the exception is real, add the file to the allowed list in "
-        f"{allowed_in} with a comment that gives the reason."
+        f"{allowed_in} with the reason as its value."
     )
 
 
-# --- 1. zero runtime dependencies outside the harness ---------------------------------
-
-# Files outside the harness package that may import a third-party package.
 THIRD_PARTY_IMPORT_ALLOWED: dict[str, str] = {}
 
 
@@ -89,19 +86,19 @@ def test_only_the_harness_imports_third_party_packages():
     )
 
 
-# --- 2. the web app names no game (ADR 0009) ------------------------------------------
-
 # Scope is web/src only. The e2e specs and their data drive the demo rulesets by name, so they are not web app code.
 GAME_NAME_ALLOWED: dict[str, str] = {}
 
-GAME_NAME = re.compile(r"(?<![A-Za-z])(?:ose|flextale|ironsworn|mythic)(?-i:(?![a-z]))", re.IGNORECASE)
+GAME_NAMES = {"ose", "flextale", "ironsworn", "mythic"}
+
+WORD_PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 
 
 def _game_names(path: Path) -> list[int]:
     return [
         n
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-        if GAME_NAME.search(line)
+        if GAME_NAMES.intersection(part.lower() for part in WORD_PART.findall(line))
     ]
 
 
@@ -115,8 +112,6 @@ def test_web_app_source_names_no_game():
     )
 
 
-# --- 3. no home folder or own-file lookups in helpers ---------------------------------
-
 # Scope is src/solo_roll. Tests and scripts find the repo root with `__file__` as a matter of course.
 PATH_LOOKUP_ALLOWED: dict[str, str] = {
     "src/solo_roll/__init__.py": "locates the packaged data folder next to the package",
@@ -128,33 +123,37 @@ PATH_LOOKUP_ALLOWED: dict[str, str] = {
 }
 
 
+def _is_path_class(node: ast.expr) -> bool:
+    return (isinstance(node, ast.Name) and node.id == "Path") or (
+        isinstance(node, ast.Attribute) and node.attr == "Path"
+    )
+
+
 def _path_lookups(path: Path) -> list[int]:
     lines = []
     for node in ast.walk(_parse(path)):
         if isinstance(node, ast.Name) and node.id == "__file__":
             lines.append(node.lineno)
-        elif (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "home"
-            and isinstance(node.func.value, ast.Name)
-            and node.func.value.id == "Path"
-        ):
-            lines.append(node.lineno)
+        elif isinstance(node, ast.Call):
+            func = node.func
+            home = isinstance(func, ast.Attribute) and func.attr == "home" and _is_path_class(func.value)
+            expanduser = (isinstance(func, ast.Attribute) and func.attr == "expanduser") or (
+                isinstance(func, ast.Name) and func.id == "expanduser"
+            )
+            if home or expanduser:
+                lines.append(node.lineno)
     return lines
 
 
 def test_path_lookups_stay_in_allowed_files():
     bad = _offenders(_files(SRC, (".py",)), _path_lookups, PATH_LOOKUP_ALLOWED)
     assert not bad, _report(
-        "`Path.home()` or `__file__` appears in a helper; helpers take paths as parameters.",
+        "`Path.home()`, `expanduser()` or `__file__` appears in a helper; helpers take paths as parameters.",
         bad,
-        "add a path parameter and have the entry point pass `Path.home()` or the file location in.",
+        "add a path parameter and have the entry point pass the home folder (`Path.home()`, `expanduser()`) or the file location in.",
         "PATH_LOOKUP_ALLOWED",
     )
 
-
-# --- 4. only entry points end the process ---------------------------------------------
 
 # Scope is src/solo_roll; scripts are standalone programs.
 EXIT_ALLOWED: dict[str, str] = {
@@ -172,9 +171,14 @@ def _exits(path: Path) -> list[int]:
             lines.append(node.lineno)
         elif (
             isinstance(node, ast.Attribute)
-            and node.attr == "exit"
             and isinstance(node.value, ast.Name)
-            and node.value.id == "sys"
+            and (node.value.id, node.attr) in {("sys", "exit"), ("os", "_exit")}
+        ):
+            lines.append(node.lineno)
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.module in {"sys", "os"}
+            and any(a.name in {"exit", "_exit"} for a in node.names)
         ):
             lines.append(node.lineno)
     return lines
@@ -183,16 +187,13 @@ def _exits(path: Path) -> list[int]:
 def test_only_entry_points_end_the_process():
     bad = _offenders(_files(SRC, (".py",)), _exits, EXIT_ALLOWED)
     assert not bad, _report(
-        "`sys.exit` or `SystemExit` appears outside an entry point; only `main()` turns an error into an exit code.",
+        "`sys.exit`, `os._exit` or `SystemExit` appears outside an entry point; only `main()` turns an error into an exit code.",
         bad,
         "raise a typed exception (such as `CampaignError`) and let the entry point's `main()` translate it to an exit code.",
         "EXIT_ALLOWED",
     )
 
 
-# --- 5. tests use scripted dice -------------------------------------------------------
-
-# The test file of the dice source itself may build a seeded `RandomDice`.
 RANDOM_DICE_ALLOWED: dict[str, str] = {
     "tests/test_rng.py": "tests `RandomDice` itself",
 }
@@ -210,21 +211,19 @@ def _random_dice_calls(path: Path) -> list[int]:
     ]
 
 
-def test_tests_make_no_seeded_random_dice():
+def test_only_the_rng_tests_build_random_dice():
     bad = _offenders(_files(TESTS, (".py",)), _random_dice_calls, RANDOM_DICE_ALLOWED)
     assert not bad, _report(
-        "A test builds a `RandomDice`; that tests CPython's `random`, not our code.",
+        "A test outside tests/test_rng.py builds a `RandomDice`; seeded or not, that tests CPython's `random`, not our code.",
         bad,
         "inject `ScriptedDice([...])` from solo_roll.rng with explicit values.",
         "RANDOM_DICE_ALLOWED",
     )
 
 
-# --- 6. no em dash in a code comment --------------------------------------------------
-
 EM_DASH_COMMENT_ALLOWED: dict[str, str] = {}
 
-WEB_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/|<!--.*?-->", re.DOTALL)
+WEB_COMMENT = re.compile(r"(?<!:)//[^\n]*|/\*.*?\*/|<!--.*?-->", re.DOTALL)
 
 
 def _python_comment_dashes(path: Path) -> list[int]:
@@ -258,8 +257,6 @@ def test_no_comment_holds_an_em_dash():
     )
 
 
-# --- 7. paths in the docs exist -------------------------------------------------------
-
 # Docs that name paths which never existed or no longer exist because they record a past state or a proposal.
 DOC_PATH_ALLOWED: dict[str, str] = {
     "docs/bugs/ironsworn-journey-progress-track.md": "bug report that proposes `skills/ironsworn/moves.md`, which was never created",
@@ -285,8 +282,9 @@ DOC_PATH_UNTRACKED_ALLOWED: dict[str, str] = {
     "web/e2e-output/": "ignored by git: Playwright screenshots and traces",
 }
 
-# Folders that are ignored by git, so `git ls-files` does not list them, but that the docs name.
-IGNORED_TOP_LEVEL_FOLDERS = ("reference", "pdfs")
+IGNORED_TOP_LEVEL_FOLDERS = tuple(
+    prefix.rstrip("/") for prefix in DOC_PATH_UNTRACKED_ALLOWED if prefix.endswith("/") and prefix.count("/") == 1
+)
 
 PATH_PLACEHOLDER = re.compile(r"[<>*{}$]|YYYY|\.\.\.")
 
