@@ -124,3 +124,43 @@ def test_hook_files_are_executable(name):
     ).stdout
     assert mode.startswith("100755"), "executable bit is not in git"
 
+
+def _enable_hooks(repo: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [str(ROOT / "scripts" / "enable-hooks")],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
+
+
+def _hooks_path(repo: Path) -> str:
+    return subprocess.run(
+        ["git", "config", "--local", "--get", "core.hooksPath"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    path = tmp_path / "repo"
+    path.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=path, check=True)
+    return path
+
+
+def test_enable_hooks_sets_an_empty_hooks_path(repo):
+    assert _enable_hooks(repo).returncode == 0
+    assert _hooks_path(repo) == ".githooks"
+
+
+def test_enable_hooks_leaves_a_set_hooks_path_alone(repo):
+    subprocess.run(
+        ["git", "config", "core.hooksPath", "mine"], cwd=repo, check=True
+    )
+    assert _enable_hooks(repo).returncode == 0
+    assert _hooks_path(repo) == "mine"
