@@ -1,7 +1,9 @@
 /**
  * Tests for `main`, the `solo-harness` command line of the TypeScript server. Ported from `tests/test_harness_cli.py`.
- * The serve tests pass `--referee none`, since the Agent SDK Referee comes with #162. The demo tests stay in Python
- * until #163 ports `demo`, and the campaigns folder tests come with #158.
+ * The serve tests pass `--referee none`. The tests of `demo` come with #163, of the Referee model, effort and the
+ * Agent SDK Referee with #162, of the campaigns folder, the saved folder and the library with #158, of the FlexTale
+ * data folder with #157, of each campaign's dice with #151, of the script file and the scripted Referee with #153,
+ * and of the Books screen with #160.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -45,6 +47,13 @@ test('serve on a folder with no campaign exits with an error', async (t) => {
 
   assert.equal(code, 1)
   assert.ok(err.includes('campaign.json'), err)
+})
+
+test('serve needs a campaign or a campaign folder', async () => {
+  const { code, err } = await runMain(['serve'])
+
+  assert.equal(code, 1)
+  assert.ok(err.includes('--campaigns'), err)
 })
 
 test('serve prints the campaign folder as it was given', async (t) => {

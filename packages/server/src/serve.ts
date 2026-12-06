@@ -85,8 +85,10 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
   for (const [flag, ticket] of Object.entries(NOT_PORTED)) {
     if (values[flag as keyof typeof values] !== undefined) throw new HarnessError(`--${flag} is not ported yet (${ticket})`)
   }
+  if (campaign === undefined) {
+    throw new HarnessError('no campaigns folder chosen: give a campaign folder, since serve --campaigns DIR is not ported yet (#158)')
+  }
   if (values.referee !== 'none') throw new HarnessError(`--referee ${values.referee} is not ported yet: use --referee none (#153)`)
-  if (campaign === undefined) throw new HarnessError('give the campaign folder: the campaigns folder is not ported yet (#158)')
   return {
     campaign,
     port: values.port === undefined ? DEFAULT_PORT : Number(values.port),

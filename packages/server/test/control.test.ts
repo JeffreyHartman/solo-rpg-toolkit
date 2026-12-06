@@ -1,12 +1,31 @@
 /**
- * Tests for who may send each command, and for the wait while a Referee turn runs, through `Engine.act`. Ported from
- * `tests/test_harness_control.py` on a campaign with no ruleset, so a move stands in for the `wait` procedure. The
- * tests of proposals, judgment calls and procedures come with #153 and #152.
+ * Tests for the wakes of a move, who may send each command, and the wait while a Referee turn runs, through
+ * `Engine.act`. Ported from `tests/test_harness_control.py` on a campaign with no ruleset, so a move stands in for the
+ * `wait` procedure and no `turn` event follows a move. The tests of procedures and plugin commands come with #152, of
+ * proposals and judgment calls with #153, and of monsters with #156.
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ActorError, RefereeTurnError } from '../src/errors.ts'
+import { WAKE } from '../src/state.ts'
 import { bareEngine } from './fixtures.ts'
+
+test('a move into an area the party has not seen wakes the referee with a reason', (t) => {
+  const events = bareEngine(t).act({ type: 'move', to: 'hall' }, 'player')
+
+  const wakes = events.filter((e) => e.type === WAKE)
+  assert.equal(wakes.length, 1)
+  assert.ok(String(wakes[0]!.reason).includes('Long Hall'), JSON.stringify(wakes))
+})
+
+test('a move to an explored area raises no wake', (t) => {
+  const engine = bareEngine(t)
+  engine.act({ type: 'move', to: 'hall' }, 'player')
+
+  const events = engine.act({ type: 'move', to: 'gate' }, 'player')
+
+  assert.deepEqual(events.map((e) => e.type), ['moved'])
+})
 
 const REFEREE_ONLY = [
   { type: 'propose', procedure: 'wait', reason: 'x' },

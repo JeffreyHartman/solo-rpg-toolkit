@@ -271,7 +271,7 @@ test('carrier key tells a link from a connection by its shape', () => {
 
 test('a door with a null trap has no problems and a search finds no trap on it', (t) => {
   assert.deepEqual(doorProblems('c1', { state: 'open', trap: null }), [])
-  const engine = doorEngine(t, { state: 'closed', trap: null } as unknown as Door)
+  const engine = doorEngine(t, { state: 'closed', trap: null })
   const state = engine.state()
 
   assert.deepEqual(searchDoors(state), [])
