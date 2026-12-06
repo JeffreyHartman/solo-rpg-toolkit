@@ -4,6 +4,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 failed=()
 
+scripts/enable-hooks
+
 step() {
     local name=$1
     shift
