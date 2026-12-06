@@ -16,7 +16,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { CampaignFileError, CampaignVersionError } from './errors.ts'
-import { loads, pyDumps, pyStr, type PyValue } from './python.ts'
+import { loads, pad3, pyDumps, pyStr, type PyValue } from './python.ts'
 import type { State } from './state.ts'
 
 /** The version of the `state.json` format, the many-maps format of ADR 0006. */
@@ -73,11 +73,6 @@ export class CampaignPaths {
   rawLog(session: number): string {
     return join(this.vault, 'Sessions', 'Raw', `Session ${pad3(session)}.md`)
   }
-}
-
-/** `n` with three digits at least, as Python's `f"{n:03d}"`. */
-export function pad3(n: number): string {
-  return n < 0 ? `-${String(-n).padStart(2, '0')}` : String(n).padStart(3, '0')
 }
 
 export function loadJson<T = Record<string, PyValue>>(path: string): T {

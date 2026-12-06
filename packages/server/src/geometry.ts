@@ -2,7 +2,7 @@
  * Plane geometry of map shapes in map units, ported from `mapgeometry.py` without `lay_out`, which comes with map
  * making. A shape is a list of `{rect: [x, y, w, h]}` and `{poly: [[x, y], ...]}` parts (ADR 0006).
  */
-import { pyRound, pySum } from './python.ts'
+import { pyMin, pyRound, pySum } from './python.ts'
 import type { Point, ShapePart } from './state.ts'
 
 export type Box = [number, number, number, number]
@@ -115,7 +115,7 @@ export function innerPoint(shape: ShapePart[], grid: number): Point {
     for (let j = Math.floor(y0 / half); j <= Math.ceil(y1 / half); j++) lattice.push([i * half, j * half])
   }
   const within = lattice.filter((p) => clearInside(shape, p))
-  return rounded(within.length ? minBy(within, (p) => dist(p, middle)) : middle)
+  return rounded(within.length ? pyMin(within, (p) => dist(p, middle)) : middle)
 }
 
 /** True when `p` lies inside `shape` and on none of its edges. */
@@ -142,9 +142,9 @@ export function gap(shapeA: ShapePart[], shapeB: ShapePart[], unit: number): Gap
   const narrowest = Math.min(...samples.map((s) => s.d))
   const band = samples.filter((s) => s.d <= narrowest + unit * 0.05)
   const middle: Point = [pySum(band.map((s) => s.p[0])) / band.length, pySum(band.map((s) => s.p[1])) / band.length]
-  const { p: pa, edge: [ea, eb] } = minBy(band, (s) => dist(s.p, middle))
+  const { p: pa, edge: [ea, eb] } = pyMin(band, (s) => dist(s.p, middle))
   if (narrowest > unit * 0.01) {
-    const pb = minBy(edgesB.map(([c, d]) => closestOn(pa, c, d)), (q) => dist(pa, q))
+    const pb = pyMin(edgesB.map(([c, d]) => closestOn(pa, c, d)), (q) => dist(pa, q))
     return { a: rounded(pa), b: rounded(pb), touching: false }
   }
   const length = dist(ea, eb) || 1
@@ -163,20 +163,6 @@ export function toward(start: Point, end: Point, limit: number): Point {
   const d = dist(start, end)
   if (d <= limit) return [end[0], end[1]]
   return rounded([start[0] + ((end[0] - start[0]) * limit) / d, start[1] + ((end[1] - start[1]) * limit) / d])
-}
-
-/** The first item with the least `key`, as Python's `min(items, key=...)` picks it. `items` holds one item at least. */
-function minBy<T>(items: T[], key: (item: T) => number): T {
-  let best = items[0] as T
-  let bestKey = key(best)
-  for (const item of items.slice(1)) {
-    const k = key(item)
-    if (k < bestKey) {
-      best = item
-      bestKey = k
-    }
-  }
-  return best
 }
 
 function rounded(p: Point): Point {

@@ -1,9 +1,11 @@
 /** Tests for the helpers of `src/python.ts` against the values that `test/data/python_values.py` computed. */
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { test } from 'node:test'
-import { filesUnder, loads, loadsOrdered, pyCopy, pyDict, pyDumps, pyRepr, pyRound, pyStr, pySum, truthy, type PyValue } from '../src/python.ts'
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import {
+  filesUnder, loads, loadsOrdered, pad3, pyCopy, pyDict, pyDumps, pyMin, pyRepr, pyResolve, pyRound, pyStr, pySum, truthy, type PyValue,
+} from '../src/python.ts'
 import { PYTHON_VALUES, tempFolder } from './fixtures.ts'
 
 interface PythonValues {
@@ -100,14 +102,59 @@ function keysOf(value: PyValue): string[][] {
   return []
 }
 
-test('filesUnder reads a missing folder as empty, as os.walk does', (t) => {
-  assert.deepEqual(filesUnder(join(tempFolder(t), 'missing')), [])
+interface Tree {
+  folders: string[]
+  files: string[]
+  links: Record<string, string>
+}
+
+const TREE_VALUES = PYTHON_VALUES as unknown as {
+  tree: Tree
+  walk: string[]
+  walk_missing: string[]
+  resolve: [string, string][]
+  format03: [number, string][]
+  min: [number[], number][]
+}
+
+/** The folder tree of `test/data/python_values.py` in a temp folder of `t`, and its root. */
+function makeTree(t: TestContext): string {
+  const root = join(realpathSync(tempFolder(t)), 'tree')
+  const { folders, files, links } = TREE_VALUES.tree
+  for (const folder of folders) mkdirSync(join(root, folder), { recursive: true })
+  for (const file of files) writeFileSync(join(root, file), '')
+  for (const [name, target] of Object.entries(links)) symlinkSync(target, join(root, name))
+  return root
+}
+
+test('filesUnder lists the files that os.walk lists, and no symlink to a folder', (t) => {
+  const root = makeTree(t)
+  assert.deepEqual(filesUnder(root).map((path) => relative(root, path)), TREE_VALUES.walk)
 })
 
-test('filesUnder lists the files of every subfolder, sorted', (t) => {
-  const dir = tempFolder(t)
-  mkdirSync(join(dir, 'b', 'c'), { recursive: true })
-  writeFileSync(join(dir, 'z.md'), '')
-  writeFileSync(join(dir, 'b', 'c', 'a.md'), '')
-  assert.deepEqual(filesUnder(dir), [join(dir, 'b', 'c', 'a.md'), join(dir, 'z.md')])
+test('filesUnder reads a missing folder as empty, as os.walk does', (t) => {
+  assert.deepEqual(filesUnder(join(makeTree(t), 'missing')), TREE_VALUES.walk_missing)
+})
+
+test('filesUnder does not enter a folder that enter refuses', (t) => {
+  const root = makeTree(t)
+  const shown = filesUnder(root, (name) => !name.startsWith('.')).map((path) => relative(root, path))
+  assert.deepEqual(shown, TREE_VALUES.walk.filter((path) => !path.startsWith('.hidden/')))
+})
+
+test('pyResolve resolves each symlink and keeps a missing part, as Path.resolve does', (t) => {
+  const root = makeTree(t)
+  for (const [path, want] of TREE_VALUES.resolve) assert.equal(relative(root, pyResolve(join(root, path))), want, path)
+})
+
+test('pad3 writes an int with three digits at least, as the format 03d does', () => {
+  for (const [n, want] of TREE_VALUES.format03) assert.equal(pad3(n), want, String(n))
+})
+
+test('pyMin picks the first item with the least key, as min with a key does', () => {
+  for (const [keys, want] of TREE_VALUES.min) {
+    const indexes = keys.map((_, i) => i)
+    assert.equal(pyMin(indexes, (i) => keys[i]!), want, JSON.stringify(keys))
+  }
+  assert.throws(() => pyMin([], () => 0), RangeError)
 })

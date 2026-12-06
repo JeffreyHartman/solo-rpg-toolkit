@@ -6,10 +6,10 @@
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { carrierKey, DoorRules, type Carrier, type DoorProcedure } from '../src/commands/doors.ts'
+import { carrierKey, doorProblems, DoorRules, type Carrier, type DoorProcedure } from '../src/commands/doors.ts'
 import type { Engine } from '../src/engine.ts'
 import { DoorLockedError, IllegalActionError, NoConnectionError } from '../src/errors.ts'
-import { partyArea } from '../src/mapstate.ts'
+import { partyArea, searchDoors } from '../src/mapstate.ts'
 import type { Door, Event } from '../src/state.ts'
 import { pyCopy } from '../src/python.ts'
 import { bareEngine, HAND_MADE_MAP } from './fixtures.ts'
@@ -267,4 +267,12 @@ const CARRIERS: [Carrier, ReturnType<typeof carrierKey>][] = [
 
 test('carrier key tells a link from a connection by its shape', () => {
   for (const [carrier, key] of CARRIERS) assert.deepEqual(carrierKey(carrier), key)
+})
+
+test('a door with a null trap has no problems and a search finds no trap on it', (t) => {
+  assert.deepEqual(doorProblems('c1', { state: 'open', trap: null }), [])
+  const engine = doorEngine(t, { state: 'closed', trap: null } as unknown as Door)
+  const state = engine.state()
+
+  assert.deepEqual(searchDoors(state), [])
 })

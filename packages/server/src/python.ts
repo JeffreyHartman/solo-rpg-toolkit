@@ -1,13 +1,14 @@
 /**
  * Python behaviors that the port keeps and that JavaScript does not copy (spec #149). Use these helpers where the
  * Python code relied on one: `truthy` for `if value`, `pyRound` for `round`, `pyStr` and `pyRepr` for an f-string,
- * `pyDumps` for `json.dumps`, `loads` and `pyDict` for a dict, `pyCopy` for `copy.deepcopy`, `filesUnder` for `os.walk`.
+ * `pyDumps` for `json.dumps`, `loads` and `pyDict` for a dict, `pyCopy` for `copy.deepcopy`, `filesUnder` for `os.walk`,
+ * `pyResolve` for `Path.resolve`, `pad3` for `f"{n:03d}"` and `pyMin` for `min` with a key.
  *
  * JavaScript has no float with no fraction, so a number that is an integer always prints as a Python int: `1.0`
  * prints as `1`.
  */
-import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 
 /** A value as Python's `json.loads` gives it. `loadsOrdered` gives a `Map` for a dict, `JSON.parse` an object. */
 export type PyValue = null | undefined | boolean | number | string | PyValue[] | Map<string, PyValue> | { [key: string]: PyValue }
@@ -309,10 +310,11 @@ class JsonReader {
 }
 
 /**
- * Every file under `root`, also in subfolders, sorted by code point as Python's `sorted` does. As `os.walk` does, a
- * missing folder or one that cannot be read gives no files. A symlink to a folder is not followed.
+ * Every file under `root` that Python's `os.walk(root)` lists, also in subfolders, sorted by code point as `sorted`
+ * does. A missing folder or one that cannot be read gives no files. A symlink to a folder is not entered and is not a
+ * file. `enter(name)` says whether to walk into a subfolder, as an edit of `dirs` in the loop of `os.walk` does.
  */
-export function filesUnder(root: string): string[] {
+export function filesUnder(root: string, enter: (name: string) => boolean = () => true): string[] {
   const found: string[] = []
   const walk = (folder: string) => {
     let names
@@ -323,12 +325,69 @@ export function filesUnder(root: string): string[] {
     }
     for (const entry of names) {
       const path = join(folder, entry.name)
-      if (entry.isDirectory()) walk(path)
-      else found.push(path)
+      if (entry.isDirectory()) {
+        if (enter(entry.name)) walk(path)
+      } else if (!(entry.isSymbolicLink() && isFolder(path))) {
+        found.push(path)
+      }
     }
   }
   walk(root)
   return found.sort(byCodePoint)
+}
+
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+const MAX_LINKS = 40
+
+/**
+ * Python's `Path(path).resolve()`: the absolute path with each symlink resolved, also a symlink whose target does not
+ * exist. A missing part stays as it is. A `..` part is read before the symlinks, where Python reads it after.
+ */
+export function pyResolve(path: string, links = 0): string {
+  const absolute = resolve(path)
+  try {
+    return realpathSync(absolute)
+  } catch {
+    // A part is missing: resolve the parent, then follow this part if it is a symlink.
+  }
+  const parent = dirname(absolute)
+  if (parent === absolute) return absolute
+  const joined = join(pyResolve(parent, links), basename(absolute))
+  if (links >= MAX_LINKS) return joined
+  let target: string
+  try {
+    target = readlinkSync(joined)
+  } catch {
+    return joined
+  }
+  return pyResolve(resolve(dirname(joined), target), links + 1)
+}
+
+/** `n` with three digits at least, as Python's `f"{n:03d}"`: the sign counts as a digit. */
+export function pad3(n: number): string {
+  return n < 0 ? `-${String(-n).padStart(2, '0')}` : String(n).padStart(3, '0')
+}
+
+/** Python's `min(items, key=key)`: the first item with the least key. Throws `RangeError` for no items. */
+export function pyMin<T>(items: readonly T[], key: (item: T) => number): T {
+  if (items.length === 0) throw new RangeError('min() arg is an empty sequence')
+  let best: T = items[0]!
+  let bestKey = key(best)
+  for (const item of items.slice(1)) {
+    const k = key(item)
+    if (k < bestKey) {
+      best = item
+      bestKey = k
+    }
+  }
+  return best
 }
 
 /** Python's order of two strings: by code point. JavaScript's default sort compares UTF-16 units. */

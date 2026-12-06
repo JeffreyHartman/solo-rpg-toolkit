@@ -4,9 +4,13 @@ Run it from the repo root and save the output:
 `uv run python packages/server/test/data/python_values.py > packages/server/test/data/python-values.json`
 
 A dict with integer-like keys goes in as JSON text, since `JSON.parse` in the test would reorder its keys.
-JavaScript has no float with no fraction, so no case holds one.
+JavaScript has no float with no fraction, so no case holds one. The `walk` and `resolve` cases run on the folder tree
+of `TREE`, which the test makes again in a temp folder.
 """
 import json
+import os
+import tempfile
+from pathlib import Path
 
 TRUTHY = [None, False, True, 0, 1, -1, 0.5, "", "a", " ", [], [0], {}, {"a": None}]
 
@@ -42,6 +46,34 @@ ORDERED = [
     '[{"5": 5, "4": 4}, "s", 1.5, true]',
 ]
 
+FORMAT_03 = [0, 7, 42, 999, 1000, 12345, -5, -42, -100]
+
+MIN = [[3, 1, 1], [2], [5, 5], [0.5, -0.0, 0.0], [-1, -3, -3, 2]]
+
+TREE = {
+    "folders": ["b/c", "real", "empty", ".hidden"],
+    "files": ["z.md", "B.md", "\u00e9.md", "b/c/a.md", "real/a.md", ".hidden/h.md", "real/notes.txt"],
+    "links": {"link": "real", "filelink.md": "z.md", "broken.md": "nowhere.md", "b/up": ".."},
+}
+
+RESOLVE = ["z.md", "link/a.md", "filelink.md", "broken.md", "missing/b.md", "link/missing/c.md", "b/up/real/a.md"]
+
+
+def _tree_values() -> dict:
+    """The files that `os.walk` lists and the `Path.resolve` results, relative to the root of `TREE`."""
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp).resolve() / "tree"
+        for folder in TREE["folders"]:
+            (root / folder).mkdir(parents=True)
+        for file in TREE["files"]:
+            (root / file).write_text("")
+        for name, target in TREE["links"].items():
+            (root / name).symlink_to(target)
+        walked = sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs)
+        resolved = [[path, os.path.relpath((root / path).resolve(), root)] for path in RESOLVE]
+        missing = sorted(f for _, _, fs in os.walk(root / "missing") for f in fs)
+    return {"tree": TREE, "walk": walked, "walk_missing": missing, "resolve": resolved}
+
 
 def main() -> None:
     values = {
@@ -52,6 +84,9 @@ def main() -> None:
         "sum": [[values, sum(values)] for values in SUM],
         "dumps": [[v, json.dumps(v), json.dumps(v, indent=2)] for v in DUMPS],
         "ordered": [[text, json.dumps(json.loads(text)), _keys(json.loads(text))] for text in ORDERED],
+        "format03": [[n, f"{n:03d}"] for n in FORMAT_03],
+        "min": [[keys, min(range(len(keys)), key=keys.__getitem__)] for keys in MIN],
+        **_tree_values(),
     }
     print(json.dumps(values, indent=2))
 

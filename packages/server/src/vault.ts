@@ -4,8 +4,8 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { pad3, type CampaignPaths } from './campaign.ts'
-import { byCodePoint } from './python.ts'
+import type { CampaignPaths } from './campaign.ts'
+import { byCodePoint, pad3 } from './python.ts'
 import type { Event } from './state.ts'
 
 /** Add one line to the raw log of `session` for each event: its text, or its type when it has none. */

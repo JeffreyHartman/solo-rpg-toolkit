@@ -72,7 +72,7 @@ export function doorProblems(owner: string, door: unknown): string[] {
     problems.push(`${owner} has a door whose secret is not one of ${SECRET_STATES.join(', ')}`)
   }
   const trap = given.trap as Partial<Record<string, unknown>> | null | undefined
-  if (trap !== undefined && (!isObject(trap) || !(TRAP_STATES as readonly unknown[]).includes(trap.state) || typeof trap.text !== 'string')) {
+  if (trap !== undefined && trap !== null && (!isObject(trap) || !(TRAP_STATES as readonly unknown[]).includes(trap.state) || typeof trap.text !== 'string')) {
     problems.push(`${owner} has a door trap that needs a state of ${TRAP_STATES.join(', ')} and a text`)
   }
   return problems
@@ -179,7 +179,7 @@ export function find(carrier: Carrier, mapId: string | null): Event[] {
     door.secret = 'found'
     events.push({ type: 'secret_door_found', ...where, text: `The search finds a secret door: the ${name(carrier)}.` })
   }
-  if (door.trap !== undefined && door.trap.state === 'hidden') {
+  if (door.trap !== undefined && door.trap !== null && door.trap.state === 'hidden') {
     door.trap.state = 'found'
     events.push({ type: 'trap_found', ...where, text: `The search finds a trap on the ${name(carrier)}: ${door.trap.text}` })
   }
