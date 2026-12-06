@@ -1,0 +1,30 @@
+{
+  "plugins": [],
+  "steps": [
+    { "type": "start_session" },
+    { "type": "start_session" },
+    { "type": "resume_session" },
+    { "type": "act", "command": { "type": "move", "to": "hall" } },
+    { "type": "act", "command": { "type": "move", "to": "nowhere" } },
+    { "type": "act", "command": { "type": "move" } },
+    { "type": "act", "command": { "type": "fly" } },
+    { "type": "act" },
+    { "type": "act", "command": { "type": "move", "to": "gate" } },
+    { "type": "act", "command": { "type": "move", "link": "nowhere" } },
+    { "type": "set_preferences", "theme": "survey", "map_snap": { "level-1": false } },
+    { "type": "set_preferences", "theme": 3 },
+    { "type": "set_preferences", "layout": "wide" },
+    { "type": "list_campaigns" },
+    { "type": "open_campaign", "id": "x" },
+    { "type": "opening_turn" },
+    { "type": "say", "text": "Hello?" },
+    { "type": "ask" },
+    { "type": "compact" },
+    { "type": "end_session" },
+    { "type": "dance" },
+    { "kind": "no type" },
+    { "type": "open_page", "source": "nowhere", "key": "x" },
+    { "type": "answer", "id": "p1", "answer": "confirm" },
+    "a JSON string and not an object, which closes the socket"
+  ]
+}

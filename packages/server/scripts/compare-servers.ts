@@ -1,0 +1,124 @@
+/**
+ * Sends the same browser messages to the Python server and to the TypeScript server, and prints each reply that
+ * differs. Each server serves its own copy of one demo campaign on a free port of 127.0.0.1, with no Referee.
+ *
+ * Usage: `node scripts/compare-servers.ts scripts/compare/move-slice.json`. The file holds `steps`, a list of browser
+ * messages, and `plugins`, the plugin list of the campaign. With `"plugins": []` both servers run with no ruleset, so
+ * a difference is a defect of the port.
+ */
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
+import { fileURLToPath } from 'node:url'
+import { WebSocket } from 'ws'
+import type { State } from '../src/state.ts'
+
+const server = fileURLToPath(new URL('..', import.meta.url))
+const repo = fileURLToPath(new URL('../../..', import.meta.url))
+const PYTHON_BIN = process.env.PYTHON_HARNESS_BIN ?? join(repo, '.venv', 'bin', 'solo-harness')
+const TS_BIN = join(server, 'bin', 'solo-harness')
+const QUIET_MS = 300
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer().once('error', reject)
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as { port: number }
+      probe.close(() => resolve(port))
+    })
+  })
+}
+
+async function start(bin: string, campaign: string): Promise<{ child: ChildProcess; port: number }> {
+  const port = await freePort()
+  const child = spawn(bin, ['serve', campaign, '--referee', 'none', '--seed', '7', '--port', String(port)], { stdio: 'ignore' })
+  for (let i = 0; i < 300; i++) {
+    try {
+      if ((await fetch(`http://127.0.0.1:${port}/`)).ok) return { child, port }
+    } catch {
+      await new Promise((r) => setTimeout(r, 100))
+    }
+  }
+  throw new Error(`${bin} did not answer on port ${port}`)
+}
+
+/** The messages that `port` sends on connect and after each step, each list ended when the socket is quiet. */
+async function record(port: number, steps: unknown[]): Promise<unknown[][]> {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`)
+  let got: unknown[] = []
+  ws.on('message', (data: Buffer) => got.push(JSON.parse(data.toString())))
+  ws.on('close', (code) => got.push({ closed: code }))
+  await new Promise((resolve) => ws.once('open', resolve))
+  const quiet = async () => {
+    let seen = -1
+    while (seen !== got.length) {
+      seen = got.length
+      await new Promise((r) => setTimeout(r, QUIET_MS))
+    }
+    const out = got
+    got = []
+    return out
+  }
+  const replies = [await quiet()]
+  for (const step of steps) {
+    ws.send(JSON.stringify(step))
+    replies.push(await quiet())
+  }
+  ws.close()
+  return replies
+}
+
+/** The paths where `a` and `b` differ, as `$.key[0]` strings. */
+function differences(a: unknown, b: unknown, path = '$'): string[] {
+  if (isDeepStrictEqual(a, b)) return []
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) {
+    return [`${path}: python ${JSON.stringify(a)} typescript ${JSON.stringify(b)}`]
+  }
+  const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])]
+  return keys.flatMap((k) => differences((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], Array.isArray(a) ? `${path}[${k}]` : `${path}.${k}`))
+}
+
+/** Set `plugins` in the campaign at `root`, give it a party member, and explore its crypt. */
+function editCampaign(root: string, plugins: string[] | undefined): void {
+  const state = JSON.parse(readFileSync(join(root, 'engine', 'state.json'), 'utf8')) as State
+  state.party.members = [{ name: 'Brannoc', hp: { value: 6, max: 6 } }]
+  state.maps['level-1']!.areas.crypt!.fog = 'explored'
+  writeFileSync(join(root, 'engine', 'state.json'), JSON.stringify(state, null, 2))
+  if (plugins === undefined) return
+  const settings = JSON.parse(readFileSync(join(root, 'campaign.json'), 'utf8')) as Record<string, unknown>
+  writeFileSync(join(root, 'campaign.json'), JSON.stringify({ ...settings, plugins }, null, 2))
+}
+
+async function main(file: string): Promise<number> {
+  const { steps, plugins } = JSON.parse(readFileSync(file, 'utf8')) as { steps: unknown[]; plugins?: string[] }
+  const dir = mkdtempSync(join(tmpdir(), 'compare-servers-'))
+  const servers: ChildProcess[] = []
+  try {
+    const demo = spawnSync(PYTHON_BIN, ['demo', join(dir, 'python')], { encoding: 'utf8' })
+    if (demo.status !== 0) throw new Error(demo.stderr)
+    editCampaign(join(dir, 'python'), plugins)
+    cpSync(join(dir, 'python'), join(dir, 'typescript'), { recursive: true })
+    const python = await start(PYTHON_BIN, join(dir, 'python'))
+    const typescript = await start(TS_BIN, join(dir, 'typescript'))
+    servers.push(python.child, typescript.child)
+    const [a, b] = await Promise.all([record(python.port, steps), record(typescript.port, steps)])
+    let differ = 0
+    for (const [i, step] of [null, ...steps].entries()) {
+      const found = differences(a[i], b[i])
+      if (found.length === 0) continue
+      differ++
+      console.log(`\n${i === 0 ? 'connect' : JSON.stringify(step)}`)
+      for (const line of found) console.log(`  ${line.length > 400 ? `${line.slice(0, 400)}...` : line}`)
+    }
+    console.log(`\n${differ} of ${steps.length + 1} replies differ`)
+    return differ === 0 ? 0 : 1
+  } finally {
+    for (const child of servers) child.kill('SIGTERM')
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+process.exit(await main(process.argv[2] ?? join(server, 'scripts', 'compare', 'move-slice.json')))

@@ -213,8 +213,8 @@ function text(data: RawData): string {
 }
 
 /**
- * The browser message in `data`, or null for text that is not one JSON object. Starlette closes the socket with an
- * internal error then, so the caller does too.
+ * The browser message in `data`, or null for text that is not one JSON object. The Python server drops the
+ * connection with no close frame then, so the caller does too, and the browser gets close code 1006.
  */
 function parse(data: RawData): Message | null {
   let value: unknown
@@ -276,7 +276,7 @@ export function createApp(engine: Engine | null, webDist: string | null = null):
     send(ws, hub.firstMessage())
     ws.on('message', (data) => {
       const message = parse(data)
-      if (message === null) ws.close(1011)
+      if (message === null) ws.terminate()
       else hub.handle(ws, message)
     })
     ws.on('close', () => hub.sockets.delete(ws))

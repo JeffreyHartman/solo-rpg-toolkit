@@ -13,7 +13,8 @@
   "scripts": {
     "check": "tsc -p tsconfig.json && node --test",
     "test": "node --test",
-    "e2e:ported": "node scripts/ported-specs.ts"
+    "e2e:ported": "node scripts/ported-specs.ts",
+    "compare": "node scripts/compare-servers.ts"
   },
   "dependencies": {
     "@solo-rpg/shared": "*",

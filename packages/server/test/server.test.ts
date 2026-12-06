@@ -162,10 +162,10 @@ test('the snapshot leaves out unknown areas and hidden outcomes', async (t) => {
   assert.deepEqual(shown.encounter.current.outcomes, [])
 })
 
-test('text that is not a JSON object closes the socket with an internal error, as Starlette does', async (t) => {
+test('text that is not a JSON object drops the connection with no close frame, as the Python server does', async (t) => {
   for (const text of ['{not json', '[1, 2]']) {
     const { client } = await connected(t)
     client.sendText(text)
-    assert.equal(await client.closed, 1011, text)
+    assert.equal(await client.closed, 1006, text)
   }
 })
