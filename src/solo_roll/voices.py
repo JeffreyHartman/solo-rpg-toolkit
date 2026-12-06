@@ -122,7 +122,7 @@ def inject_voice_block(claude_md: str, voice_body: str) -> tuple[str, str | None
         new_text = claude_md[:starts[0]] + block + claude_md[end_pos:]
         return new_text, None
 
-    # No markers — insert before anchor heading.
+    # No markers: insert before anchor heading.
     anchor_match = re.search(rf"^{re.escape(ANCHOR_HEADING)}\s*$",
                              claude_md, re.MULTILINE)
     if anchor_match:
@@ -134,7 +134,7 @@ def inject_voice_block(claude_md: str, voice_body: str) -> tuple[str, str | None
         )
         return new_text, None
 
-    # Anchor heading missing — append at end.
+    # Anchor heading missing: append at end.
     sep = "" if claude_md.endswith("\n") else "\n"
     new_text = claude_md + sep + "\n" + block + "\n"
     warning = (
