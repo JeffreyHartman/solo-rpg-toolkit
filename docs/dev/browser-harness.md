@@ -6,8 +6,8 @@ extra, so the package keeps zero runtime dependencies.
 uv sync --extra dev --extra harness
 solo-harness demo /tmp/demo && solo-harness serve /tmp/demo   # binds 0.0.0.0:8765
 solo-harness                                # serve the saved campaigns folder
-cd web && npm install && npm run build      # the server serves web/dist
-npm run dev                                 # or Vite on 0.0.0.0:5199, proxies /ws to :8765
+npm install && npm run build --workspace web    # the server serves web/dist
+npm run dev --workspace web                     # or Vite on 0.0.0.0:5199, proxies /ws to :8765
 ```
 
 `solo-harness demo DIR [--ruleset ose|fake]` makes a campaign with the hand-made demo maps (`fake` is the hidden test ruleset of `plugins/fake.py`). `solo-harness serve [DIR] [--campaigns DIR] [--referee sdk|none|scripted] [--script FILE] [--seed N] [--rules DIR] [--model M] [--effort E] [--port N] [--web-dist DIR]` serves one campaign, or a folder of campaigns that the browser lists and creates.

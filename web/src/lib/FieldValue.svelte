@@ -1,7 +1,7 @@
 <!-- The value of one field, drawn by the type of its field spec. The card and the character sheet both use it. -->
 <script lang="ts">
   import { cellText } from './cells'
-  import type { FieldSpec, Track } from './protocol'
+  import type { FieldSpec, Track } from '@solo-rpg/shared/protocol'
 
   let { spec, value }: { spec: FieldSpec; value: unknown } = $props()
 

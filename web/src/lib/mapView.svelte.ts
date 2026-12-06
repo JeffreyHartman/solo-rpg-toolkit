@@ -2,7 +2,7 @@
  * Which map the map view shows. The player may look at a known map other than the active map;
  * the view is local to the browser, so no command goes to the engine when it changes.
  */
-import type { EngineState } from './protocol'
+import type { EngineState } from '@solo-rpg/shared/protocol'
 
 /** The map being looked at, and the active map when the player chose it. */
 export const lookAt = $state<{ id: string | null; from: string | null }>({ id: null, from: null })

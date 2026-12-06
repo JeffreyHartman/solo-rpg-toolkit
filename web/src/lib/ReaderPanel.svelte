@@ -1,6 +1,6 @@
 <!-- The read-only markdown panel: a Back button and the title search of the records, then one page at a time, drawn by the view of its source. -->
 <script lang="ts">
-  import type { Page } from './protocol'
+  import type { Page } from '@solo-rpg/shared/protocol'
   import RecordList from './RecordList.svelte'
   import RecordPage from './RecordPage.svelte'
   import RulePage from './RulePage.svelte'

@@ -1,7 +1,7 @@
 <!-- The foes of the current fight: the engine's combat frame, with one cell for each column the ruleset's combat field specs name. A hover on a row lights up its group token on the map. -->
 <script lang="ts">
   import { cellText } from './cells'
-  import type { Combat, FieldSpec } from './protocol'
+  import type { Combat, FieldSpec } from '@solo-rpg/shared/protocol'
   import { game } from './socket.svelte'
 
   let { combat, columns }: { combat: Combat; columns: FieldSpec[] } = $props()

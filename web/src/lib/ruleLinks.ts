@@ -1,5 +1,5 @@
 /** Splits narration around its wiki links: the rule links `[[rule:<key>]]` of ADR 0008, and the record links `[[Record]]`. */
-import type { Citation } from './protocol'
+import type { Citation } from '@solo-rpg/shared/protocol'
 
 export type Segment =
   | { text: string }

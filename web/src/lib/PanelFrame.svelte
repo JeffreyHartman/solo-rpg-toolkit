@@ -1,6 +1,7 @@
 <!-- One panel, docked or floating. A drag on the header floats a docked panel; a drop at a screen edge docks it. -->
 <script lang="ts">
-  import { closePanel, dockPanel, drag, floatPanel, layout, moveFloat, raiseFloat, sizeFloat, type Side } from './layout.svelte'
+  import { closePanel, dockPanel, drag, floatPanel, layout, moveFloat, raiseFloat, sizeFloat } from './layout.svelte'
+  import type { Side } from '@solo-rpg/shared/layout'
   import type { PanelSpec } from './panels'
 
   let { spec, side }: { spec: PanelSpec; side: Side | 'float' } = $props()

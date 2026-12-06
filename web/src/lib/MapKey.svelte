@@ -2,7 +2,7 @@
 <script lang="ts">
   import { mapOptions } from './mapOptions.svelte'
   import { activeMap, keyedAreas } from './maps'
-  import type { EngineState } from './protocol'
+  import type { EngineState } from '@solo-rpg/shared/protocol'
 
   let { snapshot }: { snapshot: EngineState } = $props()
 

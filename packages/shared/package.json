@@ -1,0 +1,11 @@
+{
+  "name": "@solo-rpg/shared",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The message types that the harness server and the web app both compile against.",
+  "type": "module",
+  "exports": {
+    "./protocol": "./src/protocol.ts",
+    "./layout": "./src/layout.ts"
+  }
+}

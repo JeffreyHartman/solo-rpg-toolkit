@@ -1,7 +1,7 @@
 <!-- A mechanics card: the outcome first in its tone color, the dice beside it, and the numbers behind "Details". -->
 <script lang="ts">
   import { pagesLabel } from './ruleLinks'
-  import type { MechanicsCard, OutcomeRange } from './protocol'
+  import type { MechanicsCard, OutcomeRange } from '@solo-rpg/shared/protocol'
   import { openRule } from './reader'
 
   let { card }: { card: MechanicsCard } = $props()

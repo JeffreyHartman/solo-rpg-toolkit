@@ -1,0 +1,13 @@
+{
+  "name": "solo-rpg-toolkit",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "packages/server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=24"
+  }
+}

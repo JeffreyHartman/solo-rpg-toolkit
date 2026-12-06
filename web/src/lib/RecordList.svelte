@@ -1,6 +1,6 @@
 <!-- A list of records to pick from: the records a bare name matches, or the results of a title search. -->
 <script lang="ts">
-  import type { RecordList } from './protocol'
+  import type { RecordList } from '@solo-rpg/shared/protocol'
   import { openRecord } from './reader'
   import { pathTarget } from './ruleLinks'
 

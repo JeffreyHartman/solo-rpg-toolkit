@@ -2,7 +2,7 @@
 <script lang="ts">
   import { pagesLabel } from './ruleLinks'
   import { renderMarkdown } from './markdown'
-  import type { RulePage } from './protocol'
+  import type { RulePage } from '@solo-rpg/shared/protocol'
   import { openRule } from './reader'
   import { openBooks } from './socket.svelte'
 

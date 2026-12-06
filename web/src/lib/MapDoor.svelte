@@ -1,6 +1,6 @@
 <!-- One door in map units at `at`, as a map door symbol turned across the passage, or as an upright icon. `angle` is the passage direction in degrees; `g` is one grid space. A found trap adds a warning mark beside the door, and `ontrap` gets its text while the pointer is on the mark. -->
 <script lang="ts">
-  import type { DoorState } from './protocol'
+  import type { DoorState } from '@solo-rpg/shared/protocol'
 
   let {
     id, state, at, angle, g, icon, reach, trap, onclick, ontrap,

@@ -12,7 +12,7 @@ You need [`uv`](https://docs.astral.sh/uv/), Node.js and a Claude plan for the R
 git clone https://github.com/JeffreyHartman/solo-rpg-toolkit.git
 cd solo-rpg-toolkit
 uv sync --extra dev --extra harness
-cd web && npm install && npm run build && cd ..
+npm install && npm run build --workspace web
 uv run solo-harness
 ```
 

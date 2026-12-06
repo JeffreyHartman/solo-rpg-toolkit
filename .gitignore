@@ -21,3 +21,5 @@ build/
 
 # Playwright output (screenshots and traces)
 /web/e2e-output/
+# Node
+node_modules/

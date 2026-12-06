@@ -3,7 +3,7 @@
   import FieldEditor from './FieldEditor.svelte'
   import ListEditor from './ListEditor.svelte'
   import RollButtons from './RollButtons.svelte'
-  import type { FieldSpec } from './protocol'
+  import type { FieldSpec } from '@solo-rpg/shared/protocol'
   import { roll } from './roll.svelte'
   import { closeSheet, openSheet } from './sheet.svelte'
 

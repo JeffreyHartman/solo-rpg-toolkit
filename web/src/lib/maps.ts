@@ -1,5 +1,5 @@
 // Reads of the maps in the player view, and the geometry of area shapes in map units.
-import type { Area, EngineState, GameMap, Point, ShapePart, Token } from './protocol'
+import type { Area, EngineState, GameMap, Point, ShapePart, Token } from '@solo-rpg/shared/protocol'
 
 export function activeMap(state: EngineState): GameMap | null {
   return state.active_map ? (state.maps[state.active_map] ?? null) : null

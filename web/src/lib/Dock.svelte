@@ -1,7 +1,8 @@
 <!-- One side dock: a column of tabs at the screen edge and the one open panel. Tabs drag to reorder, change side, or float. -->
 <script lang="ts">
   import PanelFrame from './PanelFrame.svelte'
-  import { TAB_COLUMN, dockPanel, drag, floatPanel, layout, setCollapsed, setWidth, sideOf, toggleTab, type Side } from './layout.svelte'
+  import { TAB_COLUMN, dockPanel, drag, floatPanel, layout, setCollapsed, setWidth, sideOf, toggleTab } from './layout.svelte'
+  import type { Side } from '@solo-rpg/shared/layout'
   import { isAvailable, panelById } from './panels'
 
   let { side }: { side: Side } = $props()

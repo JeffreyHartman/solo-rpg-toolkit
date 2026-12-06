@@ -18,14 +18,12 @@ step() {
 
 uv_run=(uv run --extra dev --extra harness)
 
+if [ ! -d node_modules ]; then
+    npm ci
+fi
+
 web_check() {
-    (
-        cd web || exit 1
-        if [ ! -d node_modules ]; then
-            npm ci || exit 1
-        fi
-        npm run check
-    )
+    npm run check --workspace web
 }
 
 step "ruff" "${uv_run[@]}" ruff check
