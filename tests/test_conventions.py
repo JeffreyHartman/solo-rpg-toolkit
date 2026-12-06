@@ -16,6 +16,8 @@ SRC = REPO / "src" / "solo_roll"
 TESTS = REPO / "tests"
 WEB_SRC = REPO / "web" / "src"
 
+UNUSED_ENTRY = "is on the allowed list and no longer breaks the rule; delete its entry"
+
 SKIPPED_FOLDERS = {"node_modules", "dist", ".worktrees", ".git", "__pycache__", "e2e-output", ".venv"}
 
 
@@ -38,12 +40,20 @@ def _parse(path: Path) -> ast.AST:
 
 
 def _offenders(paths, find, allowed) -> list[str]:
-    """Return `path:line` for each hit of `find(path)` in a file that is not in `allowed`."""
+    """Return `path:line` for each hit of `find(path)` in a file that is not in `allowed`.
+
+    An entry of `allowed` whose file has no hit is an offender too.
+    """
     found = []
+    unused = set(allowed)
     for path in paths:
+        hits = [f"{_rel(path)}:{line}" for line in find(path)]
         if _rel(path) in allowed:
+            if hits:
+                unused.discard(_rel(path))
             continue
-        found.extend(f"{_rel(path)}:{line}" for line in find(path))
+        found.extend(hits)
+    found.extend(f"{name}: {UNUSED_ENTRY}" for name in sorted(unused))
     return found
 
 
@@ -240,11 +250,13 @@ def _web_comment_dashes(path: Path) -> list[int]:
     ]
 
 
+def _comment_dashes(path: Path) -> list[int]:
+    return _python_comment_dashes(path) if path.suffix == ".py" else _web_comment_dashes(path)
+
+
 def test_no_comment_holds_an_em_dash():
-    bad = _offenders(_files(SRC, (".py",)), _python_comment_dashes, EM_DASH_COMMENT_ALLOWED)
-    bad += _offenders(
-        _files(WEB_SRC, (".ts", ".svelte", ".css", ".html", ".js")), _web_comment_dashes, EM_DASH_COMMENT_ALLOWED
-    )
+    sources = _files(SRC, (".py",)) + _files(WEB_SRC, (".ts", ".svelte", ".css", ".html", ".js"))
+    bad = _offenders(sources, _comment_dashes, EM_DASH_COMMENT_ALLOWED)
     assert not bad, _report(
         "A code comment holds an em dash.",
         bad,
@@ -299,10 +311,15 @@ def _missing_doc_paths(path: Path) -> list[str]:
 def test_docs_name_only_paths_that_exist():
     docs = [REPO / "CLAUDE.md", *_files(REPO / "docs", (".md",))]
     bad = []
+    unused = set(DOC_PATH_ALLOWED)
     for doc in docs:
-        if _rel(doc).startswith(tuple(DOC_PATH_ALLOWED)):
-            continue
-        bad.extend(f"{_rel(doc)}: {named}" for named in sorted(set(_missing_doc_paths(doc))))
+        missing = sorted(set(_missing_doc_paths(doc)))
+        folder = next((prefix for prefix in DOC_PATH_ALLOWED if _rel(doc).startswith(prefix)), None)
+        if folder is None:
+            bad.extend(f"{_rel(doc)}: {named}" for named in missing)
+        elif missing:
+            unused.discard(folder)
+    bad.extend(f"{folder}: {UNUSED_ENTRY}" for folder in sorted(unused))
     assert not bad, _report(
         "A doc names a path of this repository that does not exist.",
         bad,
