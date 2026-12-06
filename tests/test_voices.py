@@ -1,5 +1,4 @@
 """Tests for voice loader, validator, and CLAUDE.md injection helper."""
-from pathlib import Path
 
 import pytest
 

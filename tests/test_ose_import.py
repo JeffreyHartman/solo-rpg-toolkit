@@ -526,7 +526,6 @@ def test_a_one_volume_tome_is_refused_even_with_a_booklet_marker_in_the_front_te
 
 
 def test_a_cover_title_alone_does_not_make_a_booklet():
-    spec = SPECS[0]
     xml = document(page(1, text(10, 40, "Adventures")), *(page(n, text(10, 10, "Other")) for n in range(2, 58)))
     with pytest.raises(UnrecognisedBookError, match="the first pages lack") as caught:
         recognise(parse_pdftohtml(xml))
