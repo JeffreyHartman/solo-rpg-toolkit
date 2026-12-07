@@ -1,8 +1,6 @@
 /**
  * Tests for `parseOutcomes` and `checkCards` through `Registry.addOutcomes` and `Engine.act`, ported from
- * `tests/test_harness_outcomes.py`.
- *
- * `a hit point edit of a member is bad as a loss and good as a gain` comes with the `edit` command (#154).
+ * `tests/test_harness_outcomes.py`. The hit point edit test runs on a campaign with no ruleset in place of OSE (#155).
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -134,6 +132,16 @@ test('the raw log line of a card names its outcome', (t) => {
   const log = readFileSync(engine.paths.rawLog(1), 'utf8')
   assert.ok(log.includes('- Wren pushes on: rolled 4. Weak hit.\n'), log)
 })
+
+for (const [change, tone] of [['-1', 'bad'], ['+1', 'good']]) {
+  test(`a hit point edit of a member is bad as a loss and good as a gain [${change}-${tone}]`, (t) => {
+    const engine = bareEngine(t, { party: [{ name: 'Brannoc', hp: { value: 3, max: 6 } }] })
+
+    const [card] = engine.act({ type: 'edit', who: 'Brannoc', change: 'hp', value: change, reason: 'A fall.' })
+
+    assert.deepEqual([card!.outcome, card!.outcome_label, card!.tone], ['edit', 'Referee edit', tone])
+  })
+}
 
 const BAD_LISTS: [string, OutcomeSpec[], string][] = [
   ['outcomes0-no outcomes', [], 'no outcomes'],

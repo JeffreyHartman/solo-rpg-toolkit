@@ -158,6 +158,9 @@ const PY_SPACE = new Set([
   0x2028, 0x2029, 0x202f, 0x205f, 0x3000,
 ].map((code) => String.fromCodePoint(code)))
 
+/** A regex character class of the characters that Python's `\s` matches in a `str` pattern, as `str.isspace()` gives them. */
+export const PY_SPACE_CLASS = `[${[...PY_SPACE].join('')}]`
+
 /** Python's `text.strip()`: it drops the characters where `str.isspace()` is true, from both ends. */
 export function pyStrip(text: string): string {
   const chars = [...text]

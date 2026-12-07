@@ -1,7 +1,7 @@
 /**
  * Tests for roll buttons and the procedure menu: a field spec names a procedure, and the player starts it (ADR 0009).
- * Ported from `tests/test_harness_roll_buttons.py`. The tests on the OSE ruleset come with #155, and the test of a
- * check from a roll button, which runs the OSE ability check and the digest, with #154.
+ * Ported from `tests/test_harness_roll_buttons.py`. The tests on the OSE ruleset come with #155. The check from a roll
+ * button runs the ability check of the OSE stand-in.
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
@@ -11,6 +11,7 @@ import { builtinPlugins } from '../src/plugins/index.ts'
 import { pyDict, type PyDict, type PyValue } from '../src/python.ts'
 import { buildRegistry, PLAYER, REFEREE, Registry, type Actor, type Plugin, type PluginFactory } from '../src/registry.ts'
 import { bareEngine, lairEngine, testPlugin } from './fixtures.ts'
+import { oseEngine } from './ose-stand-in.ts'
 
 const RULESET = testPlugin('rules', 'ruleset')
 
@@ -140,4 +141,14 @@ test('the fake test ruleset names its roll on its track', () => {
   const fields = Object.fromEntries(buildRegistry(['fake'], builtinPlugins()).memberFields.map((f) => [f.key, f.asJson()]))
 
   assert.deepEqual(fields.grit!.roll, { procedure: 'push', member: 'member' })
+})
+
+test('a check the player starts from a roll button shows its card raises no wake and takes one digest line', (t) => {
+  const engine = oseEngine(t, [9], { party: [{ name: 'Brannoc', abilities: { STR: 14 } }] })
+  engine.moveCursor()
+
+  const events = engine.act({ type: 'procedure', name: 'ability_check', inputs: { member: 'Brannoc', ability: 'STR' } }, PLAYER)
+
+  assert.deepEqual(events.map((e) => [e.type, e.outcome]), [['mechanics', 'success']])
+  assert.deepEqual(engine.unseenDigest().referee!.split('\n').slice(1), ['- Brannoc checks STR: rolled 9, needs 14 or less. Success.'])
 })

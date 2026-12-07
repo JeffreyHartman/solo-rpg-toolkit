@@ -3,7 +3,8 @@
  * `Engine.act`. Ported from `tests/test_harness_control.py`. The move tests run on a campaign with no ruleset, so no
  * `turn` event follows a move, and a move stands in for the `wait` procedure in the Referee turn test.
  *
- * The tests of monsters come with #156.
+ * `the player cannot edit a monster` writes the goblin fight into the state, and the test of the shipped monster
+ * procedures comes with #156.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -93,6 +94,14 @@ for (const command of PLAYER_ONLY) {
     assert.throws(() => bareEngine(t).act(command, 'referee'), ActorError)
   })
 }
+
+test('the player cannot edit a monster', (t) => {
+  const fight = { map: 'level-1', round: 0, rows: [{ id: 'm1', name: 'goblin', token: null, out: false, hp: { value: 4, max: 4 } }] }
+  const engine = bareEngine(t, { changes: { combat: fight } })
+
+  assert.throws(() => engine.act({ type: 'edit', who: 'm1', change: 'hp', value: '-1', reason: 'x' }, 'player'), ActorError)
+  engine.act({ type: 'edit', who: 'Brannoc', change: 'condition', value: 'tired', reason: 'x' }, 'player')
+})
 
 for (const reply of ['confirm', 'change', 'reject']) {
   test(`an answer to a referee proposal wakes the referee [${reply}]`, (t) => {

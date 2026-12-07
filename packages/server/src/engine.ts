@@ -13,10 +13,13 @@ import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import type { CommandFamily } from './commands/command.ts'
 import { DoorRules, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
 import { doorCommands } from './commands/doors.ts'
+import { EDIT_OUTCOMES, editCommands } from './commands/edits.ts'
+import { fieldEditCommands, SET_FIELD_OUTCOMES } from './commands/fieldedits.ts'
 import { moveActions, moveCommands } from './commands/moves.ts'
 import { digests, type Digest } from './digest.ts'
 import { ActorError, IllegalActionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError } from './errors.ts'
-import { partyFieldSpecs, startPartyGear } from './gear.ts'
+import type { FieldSpec } from './fields.ts'
+import { applyGearFound, GEAR_FOUND, partyFieldSpecs, startPartyGear } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { ASK, JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments, judgmentText } from './judgment.ts'
 import { activeMap, area, hasMap, partyArea } from './mapstate.ts'
@@ -54,15 +57,15 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
 }
 
 /** The built-in commands by type. A new command family adds its module's `CommandFamily` here. */
-const ENGINE_COMMANDS: CommandFamily = { ...moveCommands, ...doorCommands }
+const ENGINE_COMMANDS: CommandFamily = { ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands }
 
 /** The most triggers that can fire one another in a chain before the engine refuses the command. */
 const MAX_TRIGGER_DEPTH = 8
 
-// TODO(#154): move these outcome lists to the ports of `edits.py`, `fieldedits.py` and `mapmake.py`.
+// TODO(#157): take the `place_party` outcomes from the port of `mapmake.py`.
 const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
-  ['edit', [{ id: 'edit', label: 'Referee edit', tone: 'mixed' }]],
-  ['set_field', [{ id: 'edit', label: 'Player edit', tone: 'mixed' }]],
+  ['edit', EDIT_OUTCOMES],
+  ['set_field', SET_FIELD_OUTCOMES],
   ['place_party', [{ id: 'placed', label: 'Party placed', tone: 'mixed' }]],
 ]
 
@@ -115,7 +118,7 @@ export class Engine {
   private readonly registry: Registry
   private readonly context: CommandContext
   private readonly doors: DoorRules
-  private readonly partyFields
+  private readonly partyFields: FieldSpec[]
   /** The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands. */
   refereeTurnRunning = false
 
@@ -184,7 +187,11 @@ export class Engine {
     if (kind === 'judgment') return this.raiseJudgment(working, command, null, REFEREE)
     if (kind === 'answer_judgment') return this.answerJudgment(working, command)
     const builtin = typeof kind === 'string' && Object.hasOwn(ENGINE_COMMANDS, kind) ? ENGINE_COMMANDS[kind] : undefined
-    if (builtin !== undefined) return builtin({ state: working, command, actor, registry: this.registry, doors: this.doors })
+    if (builtin !== undefined) {
+      return builtin({
+        state: working, command, actor, registry: this.registry, doors: this.doors, context: this.context, partyFields: this.partyFields,
+      })
+    }
     const type = Object.hasOwn(command, 'type') ? command.type : ''
     const handler = typeof type === 'string' && Object.hasOwn(this.registry.commands, type) ? this.registry.commands[type] : undefined
     if (handler === undefined) throw new UnknownCommandError(`no plugin handles command '${pyStr(command.type)}'`)
@@ -199,7 +206,8 @@ export class Engine {
     const out: Event[] = []
     for (const event of events) {
       out.push(event)
-      // TODO(#154, #155, #156, #157): run the engine triggers, the gear and token label events, and the stockers here.
+      if (event.type === GEAR_FOUND) applyGearFound(working, event)
+      // TODO(#155, #156, #157): run the engine triggers (`burn`, `lit`, `renamed`), the token label events and the stockers here.
       const triggers = Object.hasOwn(this.registry.triggers, event.type) ? this.registry.triggers[event.type]! : []
       for (const trigger of triggers) out.push(...this.withTriggers(trigger(working, event, this.context), working, depth + 1))
     }
