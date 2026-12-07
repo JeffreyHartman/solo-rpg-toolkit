@@ -10,6 +10,7 @@ import { connect as connectTcp, type Socket } from 'node:net'
 import { get as httpGet, request as httpRequest } from 'node:http'
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { WebSocket } from 'ws'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { CampaignPaths, loadJson, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
@@ -17,7 +18,8 @@ import { Library } from '../src/library.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { addMap, areas, partyArea } from '../src/mapstate.ts'
 import type { State } from '../src/state.ts'
-import { BUILTIN_PLUGINS, bareEngine, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
+import { createApp } from '../src/server.ts'
+import { BUILTIN_PLUGINS, bareEngine, connectTo, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
 
 type Of<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>
 
@@ -465,4 +467,42 @@ test('a request with an absolute target is served as its path', async (t) => {
   })
 
   assert.deepEqual([status, body], [200, 'a'])
+})
+
+test('a message over 16 MiB closes the connection with code 1009, as uvicorn does', async (t) => {
+  const client = await (await serveApp(t, bareEngine(t))).connect()
+  await client.receive()
+
+  client.sendText('x'.repeat(16 * 1024 * 1024 + 1))
+
+  assert.equal(await client.closed, 1009)
+})
+
+test('the server pings each connection, and drops one that answers no ping by the next one', async (t) => {
+  const app = createApp(bareEngine(t), null, null, null, null, '/', 20)
+  const port = await app.listen(0, '127.0.0.1')
+  t.after(app.stop)
+  const silent = new WebSocket(`ws://127.0.0.1:${port}/ws`, { autoPong: false })
+  let pings = 0
+  silent.on('ping', () => pings++)
+  const closed = new Promise<number>((resolve) => silent.once('close', resolve))
+  const answering = await connectTo(port)
+  await answering.receive()
+
+  assert.equal(await closed, 1006)
+  assert.equal(pings, 1)
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  answering.send({ type: 'act', command: { type: 'nothing' } })
+  assert.equal((await answering.receive()).type, 'error')
+})
+
+test('a port in use rejects the listen and logs nothing', async (t) => {
+  const first = createApp(bareEngine(t))
+  const port = await first.listen(0, '127.0.0.1')
+  t.after(first.stop)
+  const errors = t.mock.method(console, 'error', () => undefined)
+  const second = createApp(bareEngine(t))
+
+  await assert.rejects(second.listen(port, '127.0.0.1'), { code: 'EADDRINUSE' })
+  assert.equal(errors.mock.callCount(), 0)
 })

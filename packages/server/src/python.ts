@@ -242,6 +242,8 @@ const ERRNO: Record<string, [number, string]> = {
   EIO: [5, 'Input/output error'],
   ELOOP: [40, 'Too many levels of symbolic links'],
   ENAMETOOLONG: [36, 'File name too long'],
+  EADDRINUSE: [98, 'Address already in use'],
+  EADDRNOTAVAIL: [99, 'Cannot assign requested address'],
 }
 
 /** The `strerror` of the `OSError` that Python raises for a file error of Node, such as `Permission denied`. */

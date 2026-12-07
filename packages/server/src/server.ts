@@ -878,6 +878,10 @@ function serveStatic(webDist: string | null, req: IncomingMessage, res: ServerRe
   })
 }
 
+// uvicorn's defaults: `ws_ping_interval` and `ws_ping_timeout` of 20 s, and `ws_max_size` of 16 MiB.
+const PING_MS = 20_000
+const MAX_MESSAGE_BYTES = 16 * 1024 * 1024
+
 export interface App {
   server: Server
   /** Listen on `host` and `port`, 0 for a free port, and resolve to the port. */
@@ -889,11 +893,12 @@ export interface App {
 /**
  * The harness server for `engine`, or for no campaign when it is null. `library` lets the browser create and open
  * campaigns. It serves the web app in `webDist` when that folder holds `index.html`, else a page that says to build it.
- * `books` is the Books screen, and `home` the folder its browse dialog opens when no pick names one.
+ * `books` is the Books screen, and `home` the folder its browse dialog opens when no pick names one. Each connection
+ * gets a ping every `pingMs`, and a connection that answers no ping before the next one is dropped.
  */
 export function createApp(
   engine: Engine | null, webDist: string | null = null, referee: ServedReferee | null = null, library: Library | null = null,
-  books: BookShelf | null = null, home = '/',
+  books: BookShelf | null = null, home = '/', pingMs = PING_MS,
 ): App {
   const hub = new Hub(engine, referee, library, books, home)
   const built = webDist !== null && existsSync(join(webDist, 'index.html')) ? resolve(webDist) : null
@@ -906,15 +911,27 @@ export function createApp(
       res.end('Internal Server Error')
     }
   })
-  server.on('error', logError)
-  const wss = new WebSocketServer({ server, path: '/ws' })
-  // The WebSocketServer emits each error of `server` again.
-  wss.on('error', logError)
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MESSAGE_BYTES })
+  // The WebSocketServer emits each error of `server` again, which `listen` rejects with or the handler of `server` logs.
+  wss.on('error', () => undefined)
   wss.on('connection', (ws) => {
     hub.sockets.add(ws)
     // A protocol error such as a frame with no mask: ws has sent the close frame already.
     ws.on('error', logError)
-    ws.on('close', () => hub.sockets.delete(ws))
+    let answered = true
+    ws.on('pong', () => (answered = true))
+    const pings = setInterval(() => {
+      if (!answered) {
+        ws.terminate()
+        return
+      }
+      answered = false
+      ws.ping()
+    }, pingMs)
+    ws.on('close', () => {
+      clearInterval(pings)
+      hub.sockets.delete(ws)
+    })
     // Each message waits for the one before it from the same connection, as the receive loop of `server.py` awaits it.
     let handled = dropOnError(ws, () => send(ws, hub.firstMessage()))
     ws.on('message', (data) => {
@@ -926,7 +943,11 @@ export function createApp(
   const listen = (port: number, host: string) =>
     new Promise<number>((resolve, reject) => {
       server.once('error', reject)
-      server.listen(port, host, () => resolve((server.address() as AddressInfo).port))
+      server.listen(port, host, () => {
+        server.off('error', reject)
+        server.on('error', logError)
+        resolve((server.address() as AddressInfo).port)
+      })
     })
   const stop = async () => {
     await new Promise<void>((resolve) => {
