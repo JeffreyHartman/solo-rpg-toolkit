@@ -36,8 +36,9 @@ export interface ServeOptions {
   port: number
   webDist: string
   referee: 'none' | 'scripted'
+  seed?: string
   /** The script file of `--script`, which `--referee scripted` needs. */
-  script: string | undefined
+  script?: string
 }
 
 const NOT_PORTED: Record<string, string> = {
@@ -49,7 +50,7 @@ const NOT_PORTED: Record<string, string> = {
 
 /**
  * The options of `serve` from `argv`, the arguments after `serve`. `repo` is the checkout whose `web/dist` is the
- * default web build. `--seed` and `--rules` are read and not used, since no dice and no rules library are ported.
+ * default web build. `--rules` is read and not used, since no rules library is ported.
  * Throws `UsageError` where argparse exits with code 2, and `HarnessError` for a part that is not ported.
  */
 export function serveOptions(argv: string[], repo: string): ServeOptions {
@@ -91,12 +92,14 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
     throw new HarnessError('no campaigns folder chosen: give a campaign folder, since serve --campaigns DIR is not ported yet (#158)')
   }
   if (values.referee === 'sdk') throw new HarnessError('--referee sdk is not ported yet: use --referee none or scripted (#162)')
+  if (values.referee === 'scripted' && !values.script) throw new HarnessError('--referee scripted needs --script FILE')
   return {
     campaign,
     port: values.port === undefined ? DEFAULT_PORT : Number(values.port),
     webDist: values['web-dist'] ?? join(repo, 'web', 'dist'),
     referee: values.referee as 'none' | 'scripted',
-    script: values.script,
+    ...(values.seed === undefined ? {} : { seed: values.seed }),
+    ...(values.script === undefined ? {} : { script: values.script }),
   }
 }
 

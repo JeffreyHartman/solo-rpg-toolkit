@@ -3,18 +3,22 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { HarnessError } from '../src/errors.ts'
 import { DEFAULT_PORT, serveOptions, UsageError } from '../src/serve.ts'
+import { diceFromScript, loadScript } from '../src/script.ts'
+import { join } from 'node:path'
+import { writeFileSync } from 'node:fs'
+import { tempFolder } from './fixtures.ts'
 
 const REPO = '/repo'
 
 test('serve reads the campaign, the port and the web build of the flags, and keeps the paths as given', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'none', '--port', '9000', '--web-dist', 'dist', '--seed', '7'], REPO), {
-    campaign: 'camp', port: 9000, webDist: 'dist', referee: 'none', script: undefined,
+    campaign: 'camp', port: 9000, webDist: 'dist', referee: 'none', seed: '7',
   })
 })
 
 test('serve takes the default port and the web build of the checkout', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'none'], REPO), {
-    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'none', script: undefined,
+    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'none',
   })
 })
 
@@ -32,6 +36,20 @@ test('serve reads the scripted Referee and its script file', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'scripted', '--script', 's.json'], REPO), {
     campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'scripted', script: 's.json',
   })
+})
+
+test('a script file sets fixed dice in order', (t) => {
+  const path = join(tempFolder(t), 'script.json')
+  writeFileSync(path, JSON.stringify({ dice: [3, 4], referee: [] }))
+  const dice = diceFromScript(loadScript(path))!
+  assert.equal(dice.roll(1, 6), 3)
+  assert.equal(dice.roll(1, 6), 4)
+})
+
+test('the last duplicate dice key sets the script dice', (t) => {
+  const path = join(tempFolder(t), 'script.json')
+  writeFileSync(path, '{"dice":[1.0],"dice":[3]}')
+  assert.equal(diceFromScript(loadScript(path))!.roll(1, 6), 3)
 })
 
 test('serve refuses no campaign folder and a port that is not a number', () => {

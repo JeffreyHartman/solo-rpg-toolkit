@@ -7,11 +7,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { openCampaign, type Engine } from '../src/engine.ts'
+import type { Engine } from '../src/engine.ts'
 import { HarnessError, IllegalActionError } from '../src/errors.ts'
 import type { Registry } from '../src/registry.ts'
 import type { Event } from '../src/state.ts'
-import { makeCampaign, tempFolder } from './fixtures.ts'
+import { makeCampaign, tempFolder, openTestCampaign } from './fixtures.ts'
 import { oseEngine, oseRegistry } from './ose-stand-in.ts'
 
 const VALUES = JSON.parse(readFileSync(new URL('./data/referee-values.json', import.meta.url), 'utf8')) as {
@@ -39,7 +39,7 @@ const STR_12 = { member: 'Brannoc', ability: 'STR', target: 12 }
 /** A campaign folder in a temp folder of `t`, and a function that opens it with the stand-in registry. */
 function campaign(t: TestContext, party = [{ name: 'Brannoc' }]) {
   const root = makeCampaign(join(tempFolder(t), 'scored'), { party })
-  return (rolls: number[] = [], registry: Registry = oseRegistry(rolls)) => openCampaign(root, {}, registry)
+  return (rolls: number[] = [], registry: Registry = oseRegistry(rolls)) => openTestCampaign(root, {}, registry)
 }
 
 const SCORED = [{ name: 'Brannoc', abilities: { STR: 14, DEX: 8 }, saves: { breath: 15 } }]

@@ -3,8 +3,8 @@
  * Python code relied on one: `truthy` for `if value`, `pyRound` for `round`, `pyStrip` for `strip`, `pyParseInt` for
  * `int` of a string, `pyReadText` for `Path.read_text`, `pyStr` and `pyRepr` for an f-string,
  * `pyDumps` for `json.dumps`, `loads` for `json.loads`, `pyDict` for a dict, `pyCopy` for `copy.deepcopy`, `filesUnder`
- * for `os.walk`, `pyResolve` for `Path.resolve`, `pad3` for `f"{n:03d}"` and `pyMin` for `min` with a key. The rule
- * for dicts is in `packages/server/README.md`.
+ * for `os.walk`, `pyResolve` for `Path.resolve`, `pad3` for `f"{n:03d}"`, `pyIndex` for a list index and `pyMin` for
+ * `min` with a key. The rule for dicts is in `packages/server/README.md`.
  *
  * JavaScript has no float with no fraction, so a number that is an integer always prints as a Python int: `1.0`
  * prints as `1`.
@@ -299,9 +299,12 @@ function stringJson(text: string): string {
   return JSON.stringify(text).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
 }
 
-/** Python's `json.loads(text)`, with each JSON object as a `PyDict`. Throws `SyntaxError`. */
-export function loads(text: string): PyValue {
-  const reader = new JsonReader(text)
+/**
+ * Python's `json.loads(text)`, with each JSON object as a `PyDict`. Throws `SyntaxError`. `onNumber` receives the
+ * path and source text of each number, for callers that distinguish a JSON integer from a float.
+ */
+export function loads(text: string, onNumber?: (path: readonly (string | number)[], source: string) => void): PyValue {
+  const reader = new JsonReader(text, onNumber)
   const value = reader.value()
   reader.end()
   return value
@@ -345,6 +348,13 @@ export function pyCopy<T>(value: T): T {
 }
 
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y
+const JSON_INTEGER = /^-?(?:0|[1-9]\d*)$/
+
+/** Whether `source` is the JSON token of an integer rather than a float, including `1.0` and `1e0`. */
+export function isJsonInteger(source: string): boolean {
+  return JSON_INTEGER.test(source)
+}
+
 const WHITESPACE = /[ \t\n\r]*/y
 // `JSON.parse` of the match refuses a control character and a wrong escape.
 const STRING = /"(?:[^"\\]|\\.)*"/y
@@ -352,16 +362,18 @@ const STRING = /"(?:[^"\\]|\\.)*"/y
 class JsonReader {
   private at = 0
   private readonly text: string
+  private readonly onNumber?: (path: readonly (string | number)[], source: string) => void
 
-  constructor(text: string) {
+  constructor(text: string, onNumber?: (path: readonly (string | number)[], source: string) => void) {
     this.text = text
+    this.onNumber = onNumber
   }
 
-  value(): PyValue {
+  value(path: (string | number)[] = []): PyValue {
     this.skip()
     const char = this.text[this.at]
-    if (char === '{') return this.object()
-    if (char === '[') return this.array()
+    if (char === '{') return this.object(path)
+    if (char === '[') return this.array(path)
     if (char === '"') return this.string()
     for (const [word, value] of [['true', true], ['false', false], ['null', null]] as const) {
       if (this.text.startsWith(word, this.at)) {
@@ -369,7 +381,9 @@ class JsonReader {
         return value
       }
     }
-    return Number(this.match(NUMBER, 'a value'))
+    const source = this.match(NUMBER, 'a value')
+    this.onNumber?.(path, source)
+    return Number(source)
   }
 
   end(): void {
@@ -377,7 +391,7 @@ class JsonReader {
     if (this.at < this.text.length) this.fail('the end of the text')
   }
 
-  private object(): PyDict {
+  private object(path: (string | number)[]): PyDict {
     const dict = pyDict()
     this.at++
     this.skip()
@@ -387,20 +401,20 @@ class JsonReader {
       const key = this.string()
       this.skip()
       this.expect(':')
-      dict[key] = this.value()
+      dict[key] = this.value([...path, key])
       this.skip()
     } while (this.take(','))
     this.expect('}')
     return dict
   }
 
-  private array(): PyValue[] {
+  private array(path: (string | number)[]): PyValue[] {
     const list: PyValue[] = []
     this.at++
     this.skip()
     if (this.take(']')) return list
     do {
-      list.push(this.value())
+      list.push(this.value([...path, list.length]))
       this.skip()
     } while (this.take(','))
     this.expect(']')
@@ -532,6 +546,21 @@ function joinRealPath(start: string, rest: string, seen: Map<string, string | nu
 /** `n` with three digits at least, as Python's `f"{n:03d}"`: the sign counts as a digit. */
 export function pad3(n: number): string {
   return n < 0 ? `-${String(-n).padStart(2, '0')}` : String(n).padStart(3, '0')
+}
+
+/** Python's `IndexError`, which a list index past either end raises. */
+export class IndexError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'IndexError'
+  }
+}
+
+/** Python's `items[index]`: a negative index counts from the end. Throws `IndexError` past either end. */
+export function pyIndex<T>(items: readonly T[], index: number): T {
+  const at = index < 0 ? items.length + index : index
+  if (at < 0 || at >= items.length) throw new IndexError('list index out of range')
+  return items[at]!
 }
 
 /** Python's `min(items, key=key)`: the first item with the least key. Throws `RangeError` for no items. */

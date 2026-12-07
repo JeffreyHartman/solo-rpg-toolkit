@@ -11,13 +11,13 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
-import { openCampaign, type Engine } from '../src/engine.ts'
+import type { Engine } from '../src/engine.ts'
 import { partyArea } from '../src/mapstate.ts'
 import type { ContextPart } from '../src/referee/base.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { ServedReferee } from '../src/server.ts'
-import { makeCampaign, serveApp, tempFolder, type Client } from './fixtures.ts'
+import { makeCampaign, serveApp, tempFolder, type Client, openTestCampaign } from './fixtures.ts'
 import { oseEngine, oseRegistry } from './ose-stand-in.ts'
 
 type Message = ServerMessage & Record<string, unknown>
@@ -192,7 +192,7 @@ for (const command of [{ type: 'procedure', name: 'roar', actor: 'referee' }, { 
 function roarEngine(t: TestContext): Engine {
   const registry = oseRegistry()
   registry.addProcedure('roar', () => [], undefined, { label: 'Roar', starters: ['referee'] })
-  return openCampaign(makeCampaign(join(tempFolder(t), 'roar')), {}, registry)
+  return openTestCampaign(makeCampaign(join(tempFolder(t), 'roar')), {}, registry)
 }
 
 test('ask the referee starts a turn with no text', async (t) => {
@@ -332,7 +332,7 @@ test('events unseen before a restart reach the first turn after it', async (t) =
   const first = await refereeClient(t, [], [], engine)
   await playTwoQuietMoves(first.client)
 
-  const { client, referee } = await refereeClient(t, [], [], openCampaign(engine.paths.root, {}, oseRegistry()))
+  const { client, referee } = await refereeClient(t, [], [], openTestCampaign(engine.paths.root, {}, oseRegistry()))
   client.send({ type: 'say', text: 'Back again.' })
   await receiveTurn(client)
 
@@ -404,7 +404,7 @@ const leaked = (value: unknown) => SECRETS.filter((secret) => JSON.stringify(val
 /** A campaign with the hidden map `undercroft`, which `make_map` of the Python test makes (#157). */
 function hiddenMapEngine(t: TestContext): Engine {
   const root = makeCampaign(join(tempFolder(t), 'secrets'), { extraMaps: { undercroft: UNDERCROFT as never } })
-  return openCampaign(root, {}, oseRegistry())
+  return openTestCampaign(root, {}, oseRegistry())
 }
 
 test('the context drawer gets the player view of the state and the digest and no tool output', async (t) => {

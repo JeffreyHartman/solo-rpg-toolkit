@@ -9,9 +9,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { groupLine } from '../src/digest.ts'
-import { openCampaign, type Engine } from '../src/engine.ts'
+import type { Engine } from '../src/engine.ts'
 import { recordHistory } from '../src/history.ts'
-import { bareEngine } from './fixtures.ts'
+import { bareEngine, openTestCampaign } from './fixtures.ts'
 
 /** Two quiet direct actions: into the hall wakes, back to the gate and into the hall again do not. */
 function quietMoves(engine: Engine): void {
@@ -49,7 +49,7 @@ test('the cursor survives a restart', (t) => {
   engine.moveCursor()
   engine.act({ type: 'move', to: 'gate' })
 
-  const reopened = openCampaign(engine.paths.root)
+  const reopened = openTestCampaign(engine.paths.root)
 
   assert.deepEqual(lines(reopened.unseenDigest().referee), ['- The party moves from Long Hall to Gatehouse.'])
 })

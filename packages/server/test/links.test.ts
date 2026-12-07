@@ -6,12 +6,12 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
-import { openCampaign, type Engine } from '../src/engine.ts'
+import type { Engine } from '../src/engine.ts'
 import { CombatMoveError, DoorLockedError, NoConnectionError } from '../src/errors.ts'
 import { activeMapId, fog, partyArea, searchDoors, type MapData } from '../src/mapstate.ts'
 import { playerState } from '../src/playerview.ts'
 import type { Door, State } from '../src/state.ts'
-import { bareEngine, HAND_MADE_MAP } from './fixtures.ts'
+import { bareEngine, HAND_MADE_MAP, openTestCampaign } from './fixtures.ts'
 
 const LEVEL_1: MapData = {
   ...HAND_MADE_MAP,
@@ -38,7 +38,7 @@ function reopened(engine: Engine, change: (state: State) => void): Engine {
   const state = engine.state()
   change(state)
   writeJson(engine.paths.state, state)
-  return openCampaign(engine.paths.root)
+  return openTestCampaign(engine.paths.root)
 }
 
 test('the party takes a link down to the target area of another map', (t) => {

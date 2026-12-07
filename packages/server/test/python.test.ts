@@ -4,9 +4,8 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyGet, pyLen, pyMin, pyOr, pyOSErrorText, pyReplace, pySplitlines, pyRepr, pyResolve, pyRound, SymlinkLoopError, pyStr,
-  pyReadText, pyStrip,
-  pySum, truthy, type PyValue,
+  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyGet, pyIndex, pyLen, pyMin, pyOr, pyOSErrorText, pyReadText, pyReplace, pyRepr,
+  pyResolve, pyRound, pySplitlines, pyStr, pyStrip, pySum, SymlinkLoopError, truthy, type PyValue,
 } from '../src/python.ts'
 import { PYTHON_VALUES, tempFolder } from './fixtures.ts'
 
@@ -220,4 +219,10 @@ test('pyOSErrorText prints a file error as Python OSError does', () => {
   const folder = Object.assign(new Error('EISDIR: illegal operation'), { code: 'EISDIR' })
   assert.equal(pyOSErrorText(missing, '/nonexist/x.md'), "[Errno 2] No such file or directory: '/nonexist/x.md'")
   assert.equal(pyOSErrorText(folder, '/tmp'), "[Errno 21] Is a directory: '/tmp'")
+})
+
+test('pyIndex reads a negative index from the end and throws IndexError past either end, as a list index does', () => {
+  const items = ['a', 'b', 'c']
+  assert.deepEqual([0, 2, -1, -3].map((i) => pyIndex(items, i)), ['a', 'c', 'c', 'a'])
+  for (const i of [3, -4]) assert.throws(() => pyIndex(items, i), { name: 'IndexError', message: 'list index out of range' })
 })

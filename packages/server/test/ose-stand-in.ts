@@ -7,11 +7,11 @@
  */
 import type { TestContext } from 'node:test'
 import { join } from 'node:path'
-import { openCampaign, type Engine } from '../src/engine.ts'
+import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
 import { CONFIRM, Registry, type CommandHandler } from '../src/registry.ts'
 import type { Event, Member, State } from '../src/state.ts'
-import { makeCampaign, tempFolder, type CampaignOptions } from './fixtures.ts'
+import { makeCampaign, tempFolder, type CampaignOptions, openTestCampaign } from './fixtures.ts'
 
 export const ABILITIES = ['STR', 'INT', 'WIS', 'DEX', 'CON', 'CHA']
 export const SAVES = ['death', 'wands', 'paralysis', 'breath', 'spells']
@@ -109,5 +109,5 @@ export function oseRegistry(rolls: number[] = []): Registry {
 
 /** An engine on a `makeCampaign` campaign in a temp folder of `t`, with the stand-in registry and `rolls`. */
 export function oseEngine(t: TestContext, rolls: number[] = [], options: CampaignOptions = {}, name = 'ose'): Engine {
-  return openCampaign(makeCampaign(join(tempFolder(t), name), options), {}, oseRegistry(rolls))
+  return openTestCampaign(makeCampaign(join(tempFolder(t), name), options), {}, oseRegistry(rolls))
 }

@@ -12,13 +12,13 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { CampaignPaths, loadJson, writeJson } from '../src/campaign.ts'
-import { openCampaign, type Engine } from '../src/engine.ts'
+import type { Engine } from '../src/engine.ts'
 import { partyArea } from '../src/mapstate.ts'
 import type { State } from '../src/state.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Say, ScriptedReferee, turnsFromJson, type Step } from '../src/referee/scripted.ts'
 import { ENGINE_TOOLS } from '../src/referee/tools.ts'
-import { HAND_MADE_MAP, makeCampaign, tempFolder } from './fixtures.ts'
+import { HAND_MADE_MAP, makeCampaign, tempFolder, openTestCampaign } from './fixtures.ts'
 import { oseEngine, oseRegistry } from './ose-stand-in.ts'
 
 async function runTurn(referee: ScriptedReferee, text = 'I look around.'): Promise<RefereeEvent[]> {
@@ -93,7 +93,7 @@ for (const [args, label] of [[{ to: 'hall' }, 'Moving to an area'], [{ link: 'do
     const state = loadJson<State>(paths.state)
     state.active_map = null
     writeJson(paths.state, state)
-    const engine = openCampaign(root, {}, oseRegistry())
+    const engine = openTestCampaign(root, {}, oseRegistry())
 
     const events = await runTurn(scripted(engine, [Call('mcp__engine__move', args), Say('Nothing happens.')]))
 

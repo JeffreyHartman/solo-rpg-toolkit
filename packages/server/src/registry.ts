@@ -4,6 +4,7 @@
  *
  * TODO(#152): replace this stand-in with the full registry.
  */
+import type { DiceSource } from './rng.ts'
 import type { CampaignSettings } from './settings.ts'
 import { ACTORS, type Actor, type Event, type State } from './state.ts'
 
@@ -28,8 +29,9 @@ export interface Target {
   editable?: boolean
 }
 
-/** What a command handler reads besides the state. The dice come with #151. */
+/** What a command handler reads besides the state: the campaign's dice and settings. */
 export interface CommandContext {
+  dice: DiceSource
   settings: CampaignSettings
 }
 

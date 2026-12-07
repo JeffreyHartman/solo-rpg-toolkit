@@ -11,10 +11,10 @@ import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { loadJson, writeJson } from '../src/campaign.ts'
-import { openCampaign, type Engine } from '../src/engine.ts'
+import type { Engine } from '../src/engine.ts'
 import { addMap, areas, partyArea } from '../src/mapstate.ts'
 import type { State } from '../src/state.ts'
-import { bareEngine, serveApp, tempFolder, type Client } from './fixtures.ts'
+import { bareEngine, openTestCampaign, serveApp, tempFolder, type Client } from './fixtures.ts'
 
 type Of<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>
 
@@ -158,7 +158,7 @@ test('the snapshot leaves out unknown areas and hidden outcomes', async (t) => {
   state.encounter = { current: { area: 'gate', outcomes: [secret] }, visited: [], backtracks: 0 }
   writeJson(engine.paths.state, state)
 
-  const { hello } = await connected(t, openCampaign(engine.paths.root))
+  const { hello } = await connected(t, openTestCampaign(engine.paths.root))
 
   assert.ok(!('crypt' in areas(hello.state as unknown as State)))
   const shown = hello.state as unknown as { encounter: { current: { outcomes: unknown[] } } }
@@ -195,7 +195,7 @@ test('the first message keeps the order of integer-like map ids and area ids, as
   state.maps['level-1']!.areas['3'] = { name: 'Three', fog: 'known', shape: [{ rect: [300, 0, 10, 10] }] }
   writeJson(engine.paths.state, state)
 
-  const { hello } = await connected(t, openCampaign(engine.paths.root))
+  const { hello } = await connected(t, openTestCampaign(engine.paths.root))
 
   assert.deepEqual(Object.keys(hello.state.maps), ['level-1', '10', '9'])
   assert.deepEqual(Object.keys(hello.state.maps['level-1']!.areas), ['gate', '20', '3'])
@@ -249,7 +249,7 @@ test('a state that a handler cannot read closes the socket and the server contin
   const state = loadJson<State>(engine.paths.state)
   ;(state.maps['level-1']!.connections[0] as unknown as { door: null }).door = null
   writeJson(engine.paths.state, state)
-  const { url, connect } = await serveApp(t, openCampaign(engine.paths.root))
+  const { url, connect } = await serveApp(t, openTestCampaign(engine.paths.root))
 
   const client = await connect()
 

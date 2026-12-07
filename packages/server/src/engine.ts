@@ -23,6 +23,7 @@ import { checkHashable, pyCopy, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, pySt
 import { recordPaths } from './records.ts'
 import { AUTO, CONFIRM_LEVELS, Registry, type CommandContext, type Procedure, type Target } from './registry.ts'
 import { routes } from './routes.ts'
+import type { DiceSource } from './rng.ts'
 import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
 import { appendRawLog, appendRawText } from './vault.ts'
@@ -92,6 +93,7 @@ function field(dict: Record<string, unknown>, key: string): string {
 
 export class Engine {
   readonly paths: CampaignPaths
+  readonly dice: DiceSource
   private current: State
   private readonly settingsStore: CampaignSettings
   private readonly rules: CommandRules
@@ -101,8 +103,9 @@ export class Engine {
   refereeTurnRunning = false
 
   /** `rules` stands in for the plugin registry, which builds the door procedures and the move blocks. */
-  constructor(paths: CampaignPaths, state: State, rules: Partial<CommandRules> = {}, registry: Registry = new Registry()) {
+  constructor(paths: CampaignPaths, state: State, rules: Partial<CommandRules>, dice: DiceSource, registry: Registry = new Registry()) {
     this.paths = paths
+    this.dice = dice
     state.party.gear ??= []
     state.party.coins ??= {}
     state.light ??= []
@@ -113,7 +116,7 @@ export class Engine {
     this.settingsStore = new CampaignSettings(paths.campaignSettings)
     this.rules = { doors: rules.doors ?? new DoorRules(), moveBlocks: rules.moveBlocks ?? [] }
     this.registry = registry
-    this.context = { settings: this.settingsStore }
+    this.context = { dice, settings: this.settingsStore }
   }
 
   /**
@@ -534,9 +537,9 @@ function sessionCardText(card: Omit<SessionCard, 'text'>): string {
  * Load the campaign folder `root`. Throws `CampaignVersionError` for a state with no `version` or another version.
  * The plugins that its `campaign.json` names are not registered yet.
  */
-export function openCampaign(root: string, rules: Partial<CommandRules> = {}, registry: Registry = new Registry()): Engine {
+export function openCampaign(root: string, rules: Partial<CommandRules>, dice: DiceSource, registry: Registry = new Registry()): Engine {
   const paths = new CampaignPaths(root)
   // cli.py names campaign.json when a folder holds no campaign, so it is read first.
   loadJson(paths.settings)
-  return new Engine(paths, loadState(paths), rules, registry)
+  return new Engine(paths, loadState(paths), rules, dice, registry)
 }

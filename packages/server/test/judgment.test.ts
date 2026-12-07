@@ -7,11 +7,11 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { openCampaign, type Engine } from '../src/engine.ts'
+import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, SettingError } from '../src/errors.ts'
 import { judgmentRequest } from '../src/judgment.ts'
 import type { CommandHandler } from '../src/registry.ts'
-import { makeCampaign, tempFolder } from './fixtures.ts'
+import { makeCampaign, tempFolder, openTestCampaign } from './fixtures.ts'
 import { oseRegistry } from './ose-stand-in.ts'
 
 const scout: CommandHandler = (state, command) => {
@@ -37,7 +37,7 @@ function campaign(t: TestContext) {
     const registry = oseRegistry()
     registry.addJudgmentCategory('progress', 'Does an action mark progress?')
     registry.addProcedure('scout', scout, undefined, { label: 'Scout', judgmentCategories: ['progress'] })
-    return openCampaign(root, {}, registry)
+    return openTestCampaign(root, {}, registry)
   }
 }
 

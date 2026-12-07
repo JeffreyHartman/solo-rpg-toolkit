@@ -1,7 +1,7 @@
 /** Shared test helpers: temp folders and the test data that Python computed. */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { WebSocket } from 'ws'
@@ -11,7 +11,9 @@ import { openCampaign, type Engine } from '../src/engine.ts'
 import { addMap, placeParty, type MapData } from '../src/mapstate.ts'
 import { createApp, type ServedReferee } from '../src/server.ts'
 import type { GameMap, Member, State } from '../src/state.ts'
+import type { Registry } from '../src/registry.ts'
 import { loads, pyCopy, pyDict } from '../src/python.ts'
+import { ScriptedDice } from '../src/rng.ts'
 
 function data(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`./data/${name}`, import.meta.url), 'utf8'))
@@ -25,6 +27,13 @@ export function tempFolder(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), 'solo-harness-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   return dir
+}
+
+/** Write one table payload under the `tables` folder of `root`. */
+export function writeTable(root: string, name: string, payload: unknown): void {
+  const path = join(root, 'tables', `${name}.json`)
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, JSON.stringify(payload))
 }
 
 /** Two maps in the save format: `hand_made`, the map of `HAND_MADE_MAP` in `tests/harness_fixtures.py`, and `level_2`. */
@@ -61,9 +70,14 @@ export function makeCampaign(root: string, options: CampaignOptions = {}): strin
   return root
 }
 
+/** Open a test campaign with no implicit random values. Tests that roll give their own explicit `ScriptedDice`. */
+export function openTestCampaign(root: string, rules: Partial<CommandRules> = {}, registry?: Registry): Engine {
+  return openCampaign(root, rules, new ScriptedDice([]), registry)
+}
+
 /** An engine for `makeCampaign` in a temp folder of the test `t`, with `rules` in place of a ruleset. */
 export function bareEngine(t: TestContext, options: CampaignOptions = {}, rules: Partial<CommandRules> = {}): Engine {
-  return openCampaign(makeCampaign(join(tempFolder(t), 'bare'), options), rules)
+  return openTestCampaign(makeCampaign(join(tempFolder(t), 'bare'), options), rules)
 }
 
 /** A WebSocket connection to a test server. `receive` waits for the next message, up to `RECEIVE_TIMEOUT` ms. */

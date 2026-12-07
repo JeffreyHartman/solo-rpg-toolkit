@@ -8,12 +8,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
-import { openCampaign } from '../src/engine.ts'
 import { ActorError, RefereeTurnError } from '../src/errors.ts'
 import { judgmentRequest } from '../src/judgment.ts'
 import { CONFIRM, Registry, type CommandHandler } from '../src/registry.ts'
 import { WAKE, type Event } from '../src/state.ts'
-import { bareEngine, makeCampaign, tempFolder } from './fixtures.ts'
+import { bareEngine, makeCampaign, tempFolder, openTestCampaign } from './fixtures.ts'
 
 const done = (name: string): CommandHandler => () => [{ type: name, text: `${name[0]!.toUpperCase()}${name.slice(1)}.` }]
 
@@ -31,7 +30,7 @@ function lairEngine(t: TestContext) {
   registry.addProcedure('sneak', done('sneak'), CONFIRM, { label: 'Sneak' })
   registry.addJudgmentCategory('lair', 'Lair questions')
   registry.addProcedure('peek', peek, undefined, { label: 'Peek', judgmentCategories: ['lair'] })
-  return openCampaign(makeCampaign(join(tempFolder(t), 'lair')), {}, registry)
+  return openTestCampaign(makeCampaign(join(tempFolder(t), 'lair')), {}, registry)
 }
 
 const wakes = (events: Event[]) => events.filter((e) => e.type === WAKE)
@@ -144,7 +143,7 @@ for (const name of ['valueOf', 'constructor', 'toString']) {
     const aim: CommandHandler = (_state, command) => [{ type: 'aimed', text: `Aimed at ${String((command.target as { value: number }).value)}.` }]
     registry.addProcedure(name, aim, undefined, { target: true })
     registry.addTargetSource(name, () => null)
-    const engine = openCampaign(makeCampaign(join(tempFolder(t), 'aim')), {}, registry)
+    const engine = openTestCampaign(makeCampaign(join(tempFolder(t), 'aim')), {}, registry)
 
     const events = engine.act({ type: 'procedure', name, inputs: { target: 5 } }, 'referee')
 
