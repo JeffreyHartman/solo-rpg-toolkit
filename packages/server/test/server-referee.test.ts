@@ -18,7 +18,7 @@ import { ScriptedDice } from '../src/rng.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { ServedReferee } from '../src/server.ts'
-import { BUILTIN_PLUGINS, makeCampaign, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry } from './fixtures.ts'
+import { BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry } from './fixtures.ts'
 
 type Message = ServerMessage & Record<string, unknown>
 type RefereeMessage = { type: 'referee'; event: Record<string, unknown> & { type: string } }
@@ -266,6 +266,27 @@ test('opening another campaign during a referee turn leaves the new one free', a
 
   assert.equal(opened.referee_turn, false)
   assert.equal(rested.type, 'events', JSON.stringify(rested))
+})
+
+test('a start that waits on an owed write up keeps its connection when another campaign opens', async (t) => {
+  const engine = reopen(makeCampaign(join(tempFolder(t), 'owing'), { plugins: ['ose'] }), undefined, NO_WANDERING_PLUGINS)
+  engine.act({ type: 'move', to: 'hall' })
+  engine.closeWithoutWriteup()
+  const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]))
+  const other = library.create('Other', { ruleset: 'ose', generators: [] })
+  const served = await serveApp(t, engine, null, heldReferee().referee, library)
+  const starter = await served.connect()
+  const switcher = await served.connect()
+  await starter.receive()
+  await switcher.receive()
+  starter.send({ type: 'start_session' })
+  assert.deepEqual(await starter.receive(), { type: 'turn', running: true })
+
+  switcher.send({ type: 'open_campaign', id: other })
+  await receiveUntil(starter, (m) => m.type === 'snapshot')
+  starter.send({ type: 'list_campaigns' })
+
+  assert.equal((await receiveUntil(starter, (m) => m.type === 'library')).at(-1)!.type, 'library')
 })
 
 test('a character sheet edit starts no referee turn', async (t) => {

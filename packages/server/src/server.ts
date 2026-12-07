@@ -678,10 +678,12 @@ function staticFile(webDist: string, url: string): string | null {
 
 /**
  * Run `work`, a handler of `ws`. An error that the handler does not turn into an error message drops the connection
- * with no close frame, as the Python server does, and the server goes on.
+ * with no close frame, as the Python server does, and the server goes on. `Cancelled` ends the handler only.
  */
 function dropOnError(ws: WebSocket, work: () => void | Promise<void>): Promise<void> {
   const drop = (error: unknown) => {
+    // A handler that waited on a campaign that another campaign replaced ends there, and its connection stays.
+    if (error instanceof Cancelled) return
     console.error(error)
     ws.terminate()
   }
