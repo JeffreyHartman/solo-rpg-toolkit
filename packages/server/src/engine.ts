@@ -24,14 +24,14 @@ import { applyGearFound, GEAR_FOUND, partyFieldSpecs, startPartyGear } from './g
 import { readHistory, recordHistory } from './history.ts'
 import { ASK, JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments, judgmentText } from './judgment.ts'
 import { ENGINE_TRIGGERS, lightCommands } from './light.ts'
-import { activeMap, area, hasMap, partyArea } from './mapstate.ts'
+import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
 import { ANSWER_VERBS, ANSWERS, emptyProposals, prepare, proposalText } from './proposals.ts'
 import { checkHashable, pyCopy, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
-  AUTO, buildRegistry, CommandContext, CONFIRM_LEVELS, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Target,
+  AUTO, buildRegistry, CommandContext, CONFIRM_LEVELS, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Target, type Trigger,
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
@@ -214,13 +214,23 @@ export class Engine {
     for (const event of events) {
       out.push(event)
       if (event.type === GEAR_FOUND) applyGearFound(working, event)
-      // TODO(#156, #157): apply the token label events and run the stockers here.
+      // TODO(#156): apply the token label events of the combat frame here.
       const answer = Object.hasOwn(ENGINE_TRIGGERS, event.type) ? ENGINE_TRIGGERS[event.type]! : undefined
       if (answer !== undefined) out.push(...this.withTriggers(answer(working, event), working, depth + 1))
       const triggers = Object.hasOwn(this.registry.triggers, event.type) ? this.registry.triggers[event.type]! : []
-      for (const trigger of triggers) out.push(...this.withTriggers(trigger(working, event, this.context), working, depth + 1))
+      for (const trigger of [...triggers, ...this.stocking(working, event)]) out.push(...this.withTriggers(trigger(working, event, this.context), working, depth + 1))
     }
     return out
+  }
+
+  /** The stocking trigger for `event` of the stocker of the event's map, or of the active map (ADR 0006). */
+  private stocking(working: State, event: Event): Trigger[] {
+    const mapId = event.map
+    const named = stocker(working, typeof mapId === 'string' ? mapId : null)
+    if (!named || !Object.hasOwn(this.registry.stockers, named)) return []
+    const triggers = this.registry.stockers[named]!
+    const trigger = Object.hasOwn(triggers, event.type) ? triggers[event.type] : undefined
+    return trigger ? [trigger] : []
   }
 
   /** The registered procedure `name`. With `actor`, refuse it unless the actor is one of its starters. */
