@@ -59,13 +59,24 @@ test('the rule index lists each rule with its pages as the Python Referee does',
   for (const [entries, expected] of VALUES.rule_index) assert.equal(ruleIndexPrompt(pyDict(entries)), expected)
 })
 
-test('each ported engine tool sends the JSON Schema that the Python SDK sends', () => {
-  const python = new Map(VALUES.wire_schemas)
-  for (const tool of ENGINE_TOOLS) assert.deepEqual(wireSchema(tool.inputSchema), python.get(tool.name), tool.name)
+test('each engine tool sends the JSON Schema that the Python SDK sends', () => {
+  assert.deepEqual(ENGINE_TOOLS.map((tool) => [tool.name, wireSchema(tool.inputSchema)]), VALUES.wire_schemas)
 })
 
 test('bad tool arguments get the message of jsonschema', () => {
   for (const [schema, value, expected] of VALUES.validate) assert.equal(validationError(schema, value), expected, JSON.stringify(value))
+})
+
+/**
+ * Each case of `best-match-values.json` sets two properties of a valid argument object to values of other types. The
+ * messages come from `jsonschema.validate` of jsonschema 4.26.0.
+ */
+test('among errors at one depth bad tool arguments get the error that jsonschema best_match picks', () => {
+  const schemas = new Map(VALUES.wire_schemas)
+  const cases = JSON.parse(readFileSync(new URL('./data/best-match-values.json', import.meta.url), 'utf8')) as [string, unknown, string | null][]
+  const differ = cases.filter(([tool, value, expected]) => validationError(schemas.get(tool)!, value) !== expected)
+
+  assert.deepEqual(differ.slice(0, 3), [])
 })
 
 test('the text of a tool result content is read as _content_text reads it', () => {
@@ -138,4 +149,11 @@ test('the warning that canUseTool is shadowed is dropped and other warnings stil
 
   assert.equal(got, 7)
   assert.deepEqual(seen, ['OTHER: something else', 'CLAUDE_SDK_CAN_USE_TOOL_SHADOWED: after'])
+})
+
+test('the SDK process does not inherit the Claude Code markers of a parent session', (t) => {
+  const engine = campaignEngine(t)
+  const referee = new AgentSdkReferee(engine, engine.paths, { env: { PATH: '/usr/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli' } })
+
+  assert.deepEqual(referee.options().env, { PATH: '/usr/bin', DISABLE_AUTO_COMPACT: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' })
 })

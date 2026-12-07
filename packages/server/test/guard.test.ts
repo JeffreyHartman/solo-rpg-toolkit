@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { PathGuard } from '../src/referee/guard.ts'
+import { NulPathError, PathGuard } from '../src/referee/guard.ts'
 import { oseEngine } from './fixtures.ts'
 
 const ENGINE_BLOCK =
@@ -66,4 +66,19 @@ test('a replace_all of true replaces every match', (t) => {
   const guard = guardWith(t, { 'Characters/F.md': 'X\nXbegin %%\n' })
 
   assert.equal(guard.check('Edit', { file_path: 'Characters/F.md', old_string: 'X', new_string: '%% engine:', replace_all: true }), ENGINE_BLOCK)
+})
+
+const NUL_CASES: [string, Record<string, unknown>][] = [
+  ['Read', { file_path: 'a\0b.md' }],
+  ['Write', { file_path: 'NPCs/a\0b.md', content: 'x' }],
+  ['Glob', { pattern: '*.md', path: 'NPCs\0' }],
+  ['Grep', { pattern: 'x', glob: 'a\0/*.md' }],
+]
+
+NUL_CASES.forEach(([tool, toolInput]) => {
+  test(`the guard throws on a path with a nul character as Python did [${tool}]`, (t) => {
+    const guard = guardWith(t, {})
+
+    assert.throws(() => guard.check(tool, toolInput), NulPathError)
+  })
 })

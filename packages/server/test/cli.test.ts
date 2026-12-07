@@ -13,6 +13,8 @@ import type { PluginFactory } from '../src/registry.ts'
 import type { App } from '../src/server.ts'
 import type { State } from '../src/state.ts'
 import { ScriptedReferee } from '../src/referee/scripted.ts'
+import type { RefereeClient } from '../src/referee/sdk.ts'
+import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { DEFAULT_TABLES, MAP, writeTables } from './flextale-fakes.ts'
 import { connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder, type Client, one } from './fixtures.ts'
 import { CampaignPaths, loadState, STATE_VERSION } from '../src/campaign.ts'
@@ -368,6 +370,32 @@ async function serveRecorded(root: string, ...flags: string[]) {
   const ran = await runMain(['serve', root, ...flags], undefined, undefined, { sdkReferee })
   return { ...ran, seen }
 }
+
+test('serve gives the Agent SDK Referee the environment of main', async (t) => {
+  const seen: Options[] = []
+  const sdkClient = (options: Options): RefereeClient => {
+    seen.push(options)
+    const done = { type: 'result', subtype: 'success', is_error: false } as unknown as SDKMessage
+    return {
+      connect: () => Promise.resolve(),
+      query: () => Promise.resolve(),
+      receiveResponse: async function* () {
+        yield await Promise.resolve(done)
+      },
+      disconnect: () => Promise.resolve(),
+      setModel: () => Promise.resolve(),
+      getContextUsage: () => Promise.resolve({ totalTokens: 1 }),
+    }
+  }
+  const { code, apps } = await runMain(['serve', campaign(t), '--referee', 'sdk'], undefined, undefined, { env: { PATH: '/main/bin' }, sdkClient })
+  const client = await serve(t, apps[0]!)
+
+  client.send({ type: 'say', text: 'I look around.' })
+  for (let message = await client.receive(); !(message.type === 'referee' && message.event.type === 'done'); message = await client.receive());
+
+  assert.equal(code, 0)
+  assert.equal(seen[0]!.env!.PATH, '/main/bin')
+})
 
 test('serve starts the referee with the campaign model and effort', async (t) => {
   const root = campaign(t)

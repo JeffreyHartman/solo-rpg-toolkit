@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { HookCallback, Options, SDKMessage, SessionStore } from '@anthropic-ai/claude-agent-sdk'
@@ -14,12 +14,18 @@ import { partyArea } from '../src/mapstate.ts'
 import { Conversations } from '../src/referee/conversations.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { serverTools } from '../src/referee/mcp.ts'
-import { AgentSdkReferee, RefereeConfigError, type ContextUsage, type RefereeClient } from '../src/referee/sdk.ts'
+import { AgentSdkReferee, RefereeClosedError, RefereeConfigError, type ContextUsage, type RefereeClient } from '../src/referee/sdk.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder } from './fixtures.ts'
 
 const ENV = { PATH: '/usr/bin', HOME: '/home/player' }
 
 type ScriptItem = SDKMessage | ((options: Options) => Promise<SDKMessage | null>)
+
+/** Holds a fake client in `connect`: the client calls `enter`, then waits for `passed`. */
+interface ConnectGate {
+  enter(): void
+  passed: Promise<void>
+}
 
 /**
  * Plays back SDK messages, and runs engine tool handlers when a script asks. Like the SDK, it mirrors each prompt to
@@ -36,18 +42,23 @@ class FakeClient implements RefereeClient {
   readonly models: string[] = []
   totalTokens = 3700
   private readonly failConnect: Error | null
+  private readonly gate: ConnectGate | null
 
-  constructor(options: Options, script: ScriptItem[][], memoryFiles: unknown[] = [], failConnect: Error | null = null) {
+  constructor(options: Options, script: ScriptItem[][], memoryFiles: unknown[] = [], failConnect: Error | null = null, gate: ConnectGate | null = null) {
     this.options = options
     this.script = script
     this.memoryFiles = memoryFiles
     this.failConnect = failConnect
+    this.gate = gate
   }
 
-  connect(): Promise<void> {
-    if (this.failConnect !== null) return Promise.reject(this.failConnect)
+  async connect(): Promise<void> {
+    if (this.gate !== null) {
+      this.gate.enter()
+      await this.gate.passed
+    }
+    if (this.failConnect !== null) throw this.failConnect
     this.connected = true
-    return Promise.resolve()
   }
 
   getContextUsage(): Promise<ContextUsage> {
@@ -134,15 +145,18 @@ interface Made {
   clients: FakeClient[]
 }
 
-/** An `AgentSdkReferee` on fake clients. With `failResume`, a client that resumes throws it on connect. */
-function makeReferee(engine: Engine, turns: ScriptItem[][], options: { memoryFiles?: unknown[]; failResume?: Error } = {}): Made {
+/**
+ * An `AgentSdkReferee` on fake clients. With `failResume`, a client that resumes throws it on connect. With `gate`, each
+ * client waits in `connect` for the gate.
+ */
+function makeReferee(engine: Engine, turns: ScriptItem[][], options: { memoryFiles?: unknown[]; failResume?: Error; gate?: ConnectGate } = {}): Made {
   const clients: FakeClient[] = []
   const script = [...turns]
   const referee = new AgentSdkReferee(engine, engine.paths, {
     env: ENV,
     clientFactory: (sdkOptions) => {
       const failure = sdkOptions.resume ? (options.failResume ?? null) : null
-      clients.push(new FakeClient(sdkOptions, script, options.memoryFiles, failure))
+      clients.push(new FakeClient(sdkOptions, script, options.memoryFiles, failure, options.gate ?? null))
       return clients.at(-1)!
     },
   })
@@ -184,6 +198,8 @@ test('options load no user settings and turn off memory and auto compact', async
   assert.ok((options.systemPrompt as string).includes('OSE'))
   assert.ok((options.systemPrompt as string).includes(engine.paths.referee))
   assert.ok(options.sessionStore instanceof Conversations)
+  assert.deepEqual([options.strictMcpConfig, options.permissionMode, options.includePartialMessages], [true, 'acceptEdits', true])
+  assert.equal(options.sessionStoreFlush, 'eager')
   assert.deepEqual(Object.keys(options.mcpServers!), ['engine'])
   assert.deepEqual(engineTools(options).map((tool) => `mcp__engine__${tool.name}`), options.allowedTools)
 })
@@ -250,6 +266,20 @@ test('loaded memory files stop the referee', async (t) => {
   const { referee, clients } = makeReferee(engine, [[result()]], { memoryFiles: [{ path: 'MEMORY.md', type: 'AutoMem' }] })
 
   await assert.rejects(runTurn(referee), (error: Error) => error instanceof RefereeConfigError && error.message.includes('MEMORY.md'))
+  assert.ok(clients[0]!.disconnected)
+})
+
+test('loaded memory files stop a resumed conversation too', async (t) => {
+  const root = campaign(t)
+  const engine = openEngine(root)
+  const before = makeReferee(engine, [[result()]])
+  await play(engine, before.referee)
+  await before.referee.close()
+  const { referee, clients } = makeReferee(openEngine(root), [[result()]], { memoryFiles: ['MEMORY.md'] })
+
+  await assert.rejects(runTurn(referee), RefereeConfigError)
+  assert.equal(clients.length, 1)
+  assert.equal(clients[0]!.options.resume, before.clients[0]!.options.sessionId)
   assert.ok(clients[0]!.disconnected)
 })
 
@@ -639,4 +669,95 @@ test('the system prompt holds the table manners from the playtest', (t) => {
   assert.ok(prompt.includes('call `mcp__engine__propose` first, with no narration before it'))
   assert.ok(prompt.includes('end your turn after the call with no text'))
   assert.ok(prompt.includes('Narrate the result in the turn after the player answers'))
+})
+
+/** A gate for `connect`: `entered` settles when a client starts to connect, and the connect waits for `open`. */
+function connectGate(): ConnectGate & { entered: Promise<void>; open: () => void } {
+  let open = () => {}
+  let entered = () => {}
+  return {
+    entered: new Promise<void>((resolve) => (entered = resolve)),
+    enter: () => entered(),
+    passed: new Promise<void>((resolve) => (open = resolve)),
+    open: () => open(),
+  }
+}
+
+test('a close during the first connect stops the turn before it sends the prompt', async (t) => {
+  const engine = openEngine(campaign(t))
+  const gate = connectGate()
+  const { referee, clients } = makeReferee(engine, [[result()]], { gate })
+
+  const turn = runTurn(referee)
+  await gate.entered
+  await referee.close()
+  gate.open()
+
+  await assert.rejects(turn, RefereeClosedError)
+  assert.deepEqual(clients[0]!.queries, [])
+  assert.ok(clients[0]!.disconnected)
+  assert.equal(await referee.contextUsage(), null)
+})
+
+test('a close during a resume does not start a new conversation', async (t) => {
+  const root = campaign(t)
+  const engine = openEngine(root)
+  const before = makeReferee(engine, [[result()]])
+  await play(engine, before.referee)
+  await before.referee.close()
+  const gate = connectGate()
+  const { referee, clients } = makeReferee(openEngine(root), [[result()]], { gate })
+
+  const turn = runTurn(referee)
+  await gate.entered
+  await referee.close()
+  gate.open()
+
+  await assert.rejects(turn, RefereeClosedError)
+  assert.equal(clients.length, 1)
+  assert.equal(clients[0]!.options.resume, before.clients[0]!.options.sessionId)
+  assert.ok(clients[0]!.disconnected)
+})
+
+test('a message with no parent tool use id is the referee own text and tool call', async (t) => {
+  const engine = openEngine(campaign(t))
+  const streamed = delta('You see a door.') as { parent_tool_use_id?: unknown }
+  const called = toolUse('t1', 'Read', { file_path: 'NPCs/Mag.md' }) as { parent_tool_use_id?: unknown }
+  delete streamed.parent_tool_use_id
+  delete called.parent_tool_use_id
+  const { referee } = makeReferee(engine, [[streamed as SDKMessage, called as SDKMessage, result()]])
+
+  const events = await runTurn(referee)
+
+  assert.deepEqual(events.map((e) => e.type), ['text', 'tool_start', 'done'])
+})
+
+test('the pre tool use hook denies a call that the guard cannot check', async (t) => {
+  const engine = openEngine(campaign(t))
+  symlinkSync('loop', join(engine.paths.vault, 'loop'))
+  const { referee, clients } = makeReferee(engine, [[result()]])
+  await runTurn(referee)
+  const hook = hookOf(clients[0]!.options)
+
+  const reply = (await hook({ tool_name: 'Read', tool_input: { file_path: 'loop/x.md' } } as never, 't1', { signal: new AbortController().signal })) as {
+    hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string }
+  }
+
+  assert.equal(reply.hookSpecificOutput.permissionDecision, 'deny')
+  assert.ok(reply.hookSpecificOutput.permissionDecisionReason.startsWith('The harness could not check this call: Symlink loop'))
+})
+
+test('the pre tool use hook denies a path with a nul character', async (t) => {
+  const engine = openEngine(campaign(t))
+  const { referee, clients } = makeReferee(engine, [[result()]])
+  await runTurn(referee)
+  const hook = hookOf(clients[0]!.options)
+
+  const reply = await hook({ tool_name: 'Read', tool_input: { file_path: 'a\0b.md' } } as never, 't1', { signal: new AbortController().signal })
+
+  assert.deepEqual(reply, {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'The harness could not check this call: embedded null character in path',
+    },
+  })
 })

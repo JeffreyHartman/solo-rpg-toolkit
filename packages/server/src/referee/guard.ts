@@ -24,6 +24,13 @@ const ENGINE_BLOCK =
 
 type ToolInput = Record<string, unknown>
 
+/** A tool call names a path with a NUL character, which `Path.resolve` of the Python guard refused with `ValueError`. */
+export class NulPathError extends Error {
+  constructor() {
+    super('embedded null character in path')
+  }
+}
+
 export class PathGuard {
   private readonly paths: CampaignPaths
   private readonly roots: string[]
@@ -42,6 +49,7 @@ export class PathGuard {
     if (tool === 'Read' || tool === 'Write' || tool === 'Edit') {
       const raw = toolInput.file_path
       if (typeof raw !== 'string' || !raw) return `${tool} needs a file_path.`
+      if (raw.includes('\0')) throw new NulPathError()
       const resolved = this.resolve(raw)
       if (resolved === null) return OUTSIDE
       if (within(this.conversations, resolved)) return CONVERSATIONS
@@ -64,6 +72,7 @@ export class PathGuard {
     const notesOnly = alternatives.length > 0 && alternatives.every((a) => a.endsWith('.md'))
     for (const raw of searched) {
       if (raw === undefined || raw === null) continue
+      if (typeof raw === 'string' && raw.includes('\0')) throw new NulPathError()
       const resolved = typeof raw === 'string' ? this.resolve(raw) : null
       if (resolved === null) return OUTSIDE
       if (within(this.conversations, resolved)) return CONVERSATIONS
