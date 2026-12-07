@@ -1,8 +1,7 @@
 /**
  * Tests for the `read_rule` engine tool (ADR 0008). Ported from `tests/test_harness_referee_rules.py`.
  *
- * Every rule file here is synthetic text that the test writes. The system prompt test needs `referee/sdk.ts`, which
- * is #162.
+ * Every rule file here is synthetic text that the test writes.
  */
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -11,6 +10,7 @@ import { test } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
+import { systemPrompt } from '../src/referee/sdk.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { makeCampaign, reopen, tempFolder } from './fixtures.ts'
 
@@ -63,4 +63,15 @@ test('read rule with an unknown key fails with a clear message', async (t) => {
   assert.equal(start.label, 'Reading the rule fake.nothing')
   assert.equal(result.ok, false)
   assert.ok(result.error!.includes("no rule 'fake.nothing'"))
+})
+
+test('the system prompt lists each rule key with its title and the link form', (t) => {
+  const engine = fakeEngine(tempFolder(t), null)
+
+  const prompt = systemPrompt([], engine.paths, engine.ruleCitations())
+
+  assert.ok(prompt.includes('- fake.push: Pushing On (Fake Rules, p. 3)'))
+  assert.ok(prompt.includes('- toolkit.edit: Referee edit (Solo RPG Toolkit, no page)'))
+  assert.ok(prompt.includes('[[rule:<key>]]'))
+  assert.ok(prompt.includes('mcp__engine__read_rule'))
 })

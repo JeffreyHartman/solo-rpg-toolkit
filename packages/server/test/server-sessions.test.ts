@@ -2,9 +2,7 @@
  * Tests for the session messages of `createApp`, with `ScriptedReferee`: New session, End session, the `end_session`
  * tool, starts with and without a recap, and owed write-ups. Ported from `tests/test_harness_server_sessions.py`.
  *
- * Not ported: the context, budget, model, effort and compact tests come with #162. The recap test that first sets the
- * model to `opus` runs here without that step and without its model assertion, since a running Referee takes a new
- * model with #162.
+ * The context, budget, model, effort and compact tests of the same Python file are here too.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -69,6 +67,146 @@ async function moveIntoTheHall(client: Client): Promise<void> {
   client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
   await receiveTurn(client)
 }
+
+test('a context reading follows each turn with what the referee got', async (t) => {
+  const { served, referee } = await refereeClient(t, [Say('Dust.')])
+  referee.contextTokens = 4200
+  const client = await connect(served)
+  client.send({ type: 'say', text: 'I look around.' })
+  const context = (await receiveUntil(client, 'context')).at(-1)!
+
+  assert.deepEqual([context.tokens, context.over], [4200, false])
+  assert.equal(context.budget, 60000)
+  assert.deepEqual((context.parts as { label: string }[]).map((p) => p.label), ['Session opening', 'State snapshot', 'Player input'])
+})
+
+test('a reading over the budget warns and play goes on', async (t) => {
+  const { served, referee } = await refereeClient(t, [Say('One.')], [Say('Two.')])
+  referee.contextTokens = 90000
+  const client = await connect(served)
+  client.send({ type: 'say', text: 'first' })
+  const warned = (await receiveUntil(client, 'context')).at(-1)!
+  client.send({ type: 'say', text: 'second' })
+  const messages = await receiveUntil(client, 'context')
+
+  assert.equal(warned.over, true)
+  assert.ok(texts(messages).includes('Two.'))
+  assert.equal(referee.turnsSeen.length, 2)
+})
+
+test('a new connection gets the latest context reading', async (t) => {
+  const { served, referee } = await refereeClient(t, [Say('Dust.')])
+  referee.contextTokens = 4200
+  const client = await served.connect()
+  assert.equal(((await client.receive()) as Message).context, null)
+  client.send({ type: 'say', text: 'I look around.' })
+  await receiveUntil(client, 'context')
+  const late = await served.connect()
+  const hello = (await late.receive()) as Message
+
+  assert.equal((hello.context as { tokens: number }).tokens, 4200)
+})
+
+test('model and effort changes reach the next turn in the same conversation', async (t) => {
+  const { served, referee, engine } = await refereeClient(t, [Say('One.')], [Say('Two.')])
+  const client = await connect(served)
+  client.send({ type: 'say', text: 'first' })
+  client.send({ type: 'set_setting', section: 'referee', key: 'model', value: 'opus' })
+  client.send({ type: 'set_setting', section: 'referee', key: 'effort', value: 'high' })
+  client.send({ type: 'say', text: 'second' })
+  const messages = await receiveUntil(client, 'context')
+  messages.push(...(await receiveUntil(client, 'context')))
+
+  const [first, second] = referee.turnsSeen
+  assert.deepEqual([first!.model, first!.effort], ['sonnet', 'low'])
+  assert.deepEqual([second!.model, second!.effort], ['opus', 'high'])
+  assert.equal(first!.conversation, second!.conversation)
+  const settings = messages.filter((m) => m.type === 'settings').at(-1)!.settings as { referee: { model: string } }
+  assert.equal(settings.referee.model, 'opus')
+  assert.equal(engine.settings().referee.effort, 'high')
+})
+
+test('compact runs a manual compact and sends the new reading', async (t) => {
+  const { served, referee } = await refereeClient(t)
+  referee.contextTokens = 1100
+  const client = await connect(served)
+  client.send({ type: 'compact' })
+  const context = (await receiveUntil(client, 'context')).at(-1)!
+
+  assert.equal(referee.compacts, 1)
+  assert.equal(context.tokens, 1100)
+})
+
+test('a budget change sends the reading against the new budget', async (t) => {
+  const { served, referee } = await refereeClient(t, [Say('Dust.')])
+  referee.contextTokens = 4200
+  const client = await connect(served)
+  client.send({ type: 'say', text: 'I look around.' })
+  await receiveUntil(client, 'context')
+  client.send({ type: 'set_setting', section: 'referee', key: 'budget', value: 4000 })
+  const context = (await receiveUntil(client, 'context')).at(-1)!
+
+  assert.deepEqual([context.tokens, context.budget, context.over], [4200, 4000, true])
+})
+
+test('a compact keeps the parts of the last turn in the new reading', async (t) => {
+  const { served, referee } = await refereeClient(t, [Say('Dust.')])
+  referee.contextTokens = 4200
+  const client = await connect(served)
+  client.send({ type: 'say', text: 'I look around.' })
+  const before = (await receiveUntil(client, 'context')).at(-1)!
+  referee.contextTokens = 900
+  client.send({ type: 'compact' })
+  const after = (await receiveUntil(client, 'context')).at(-1)!
+
+  assert.equal(after.tokens, 900)
+  assert.deepEqual(after.parts, before.parts)
+})
+
+test('a budget change before any reading sends no reading', async (t) => {
+  const { served } = await refereeClient(t)
+  const client = await connect(served)
+  client.send({ type: 'set_setting', section: 'referee', key: 'budget', value: 4000 })
+  await receiveUntil(client, 'settings')
+  client.send({ type: 'list_campaigns' })
+
+  assert.equal(((await client.receive()) as Message).type, 'library')
+})
+
+/** A `ScriptedReferee` whose `compact`, `setModel` and `setEffort` throw `failure`. */
+class FailingReferee extends ScriptedReferee {
+  failure = new Error('the CLI is gone')
+  override compact(): Promise<void> {
+    return Promise.reject(this.failure)
+  }
+  override setModel(): Promise<void> {
+    return Promise.reject(this.failure)
+  }
+  override setEffort(): Promise<void> {
+    return Promise.reject(this.failure)
+  }
+}
+
+test('a failed compact sends its error to the sender', async (t) => {
+  const engine = campaignEngine(t)
+  const served = await serveApp(t, engine, null, new FailingReferee(engine, engine.paths))
+  const client = await connect(served)
+  client.send({ type: 'compact' })
+
+  assert.deepEqual(await client.receive(), { type: 'error', message: 'Compact failed: the CLI is gone' })
+})
+
+test('a model or effort the referee cannot take sends an error to every connection and the setting stays saved', async (t) => {
+  const engine = campaignEngine(t)
+  const served = await serveApp(t, engine, null, new FailingReferee(engine, engine.paths))
+  const client = await connect(served)
+  const other = await connect(served)
+  client.send({ type: 'set_setting', section: 'referee', key: 'effort', value: 'high' })
+
+  assert.equal(((await other.receive()) as Message).type, 'settings')
+  assert.deepEqual(await other.receive(), { type: 'error', message: 'The Referee could not change effort: the CLI is gone' })
+  assert.equal(engine.settings().referee.effort, 'high')
+})
 
 test('new session starts the next session and a new conversation', async (t) => {
   const { served, referee, engine } = await refereeClient(t, [Say('You stand at the gate.')], [Say('Session two.')])
@@ -219,6 +357,8 @@ async function closedSession1(t: TestContext, turns: Step[][], note = false) {
 test('start a new session shows the session card then a recap with the current model', async (t) => {
   const { served, referee } = await closedSession1(t, [[Say('Last time, you reached the hall.')]])
   const client = await connect(served)
+  client.send({ type: 'set_setting', section: 'referee', key: 'model', value: 'opus' })
+  await receiveUntil(client, 'settings')
   client.send({ type: 'start_session' })
   const history = (await receiveUntil(client, 'history')).at(-1)!
   const messages = await receiveTurn(client)
@@ -228,6 +368,7 @@ test('start a new session shows the session card then a recap with the current m
   assert.deepEqual([card.type, card.session, card.area], ['session_started', 2, 'Long Hall'])
   assert.deepEqual(refereeEvents(messages).filter((e) => e.type === 'text').map((e) => e.text), ['Last time, you reached the hall.'])
   assert.equal(referee.turnsSeen.length, 1)
+  assert.equal(referee.turnsSeen[0]!.model, 'opus')
   assert.ok(referee.turnsSeen[0]!.playerInput.includes('3 to 6 sentences'))
 })
 

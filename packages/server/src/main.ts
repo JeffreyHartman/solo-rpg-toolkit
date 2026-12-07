@@ -12,7 +12,9 @@ import { Library } from './library.ts'
 import { pyCopy, pyDict, pyOSErrorText, pyPath, pyStrip, type PyDict } from './python.ts'
 import { defaultDataDir } from './plugins/flextale/index.ts'
 import { builtinPlugins } from './plugins/index.ts'
+import type { Referee } from './referee/base.ts'
 import { ScriptedReferee } from './referee/scripted.ts'
+import { AgentSdkReferee } from './referee/sdk.ts'
 import { defaultRulesDir } from './rulebook.ts'
 import type { PluginFactory } from './registry.ts'
 import { RandomDice, SeededRandom } from './rng.ts'
@@ -45,6 +47,8 @@ export interface MainDeps {
    * when the input is no terminal.
    */
   prompt?: (question: string) => Promise<string | null>
+  /** Make the Agent SDK Referee of `--referee sdk`. The default is `AgentSdkReferee` on `env`. Tests pass a fake. */
+  sdkReferee?: (engine: Engine, paths: CampaignPaths, model: string, effort: string) => Referee
 }
 
 /**
@@ -67,7 +71,16 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     const seeds = new SeededRandom(options.seed)
     const dice = () => scriptedDice ?? new RandomDice(seeds.getrandbits64())
     const rulesDir = options.rules ?? defaultRulesDir(deps.env, deps.home)
-    const makeReferee = (engine: Engine, paths: CampaignPaths) => (script === null ? null : new ScriptedReferee(engine, paths, refereeTurns(script)))
+    const sdkReferee = deps.sdkReferee ?? ((engine, paths, model, effort) => new AgentSdkReferee(engine, paths, { env: deps.env, model, effort }))
+    const makeReferee = (engine: Engine, paths: CampaignPaths): Referee | null => {
+      if (script !== null) return new ScriptedReferee(engine, paths, refereeTurns(script))
+      if (options.referee !== 'sdk') return null
+      for (const key of ['model', 'effort'] as const) {
+        if (options[key] !== undefined) engine.changeSetting('referee', key, options[key])
+      }
+      const chosen = engine.settings().referee
+      return sdkReferee(engine, paths, chosen.model, chosen.effort)
+    }
     let engine: Engine | null = null
     let referee = null
     if (options.campaign) {

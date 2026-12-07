@@ -126,11 +126,13 @@ export interface ServeOptions {
   script?: string
   /** The rules library of `--rules`. With none, `main` takes the default library. */
   rules?: string
+  /** The Referee model of `--model`, which the Agent SDK Referee saves in the campaign settings before it starts. */
+  model?: string
+  /** The Referee effort of `--effort`, saved as `model` is. */
+  effort?: string
 }
 
 const NOT_PORTED: Record<string, string> = {
-  model: '#162',
-  effort: '#162',
   'test-importers': '#160',
 }
 
@@ -186,15 +188,16 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
     ...(values.seed === undefined ? {} : { seed: pyIntText(values.seed)! }),
     ...(values.script === undefined ? {} : { script: values.script }),
     ...(values.rules ? { rules: values.rules } : {}),
+    ...(values.model === undefined ? {} : { model: values.model }),
+    ...(values.effort === undefined ? {} : { effort: values.effort }),
   }
 }
 
 /**
- * Throw `HarnessError` for a Referee that `options` cannot run: the Agent SDK Referee, which is not ported, and a
- * scripted Referee with no script. `main` checks this after it chooses the campaigns folder, as `cli.py` does.
+ * Throw `HarnessError` for a scripted Referee with no script. `main` checks this after it chooses the campaigns folder,
+ * as `cli.py` does.
  */
-export function checkReferee(options: ServeOptions): asserts options is ServeOptions & { referee: 'none' | 'scripted' } {
-  if (options.referee === 'sdk') throw new HarnessError('--referee sdk is not ported yet: use --referee none or scripted (#162)')
+export function checkReferee(options: ServeOptions): void {
   if (options.referee === 'scripted' && !options.script) throw new HarnessError('--referee scripted needs --script FILE')
 }
 
