@@ -38,6 +38,9 @@ import { routes } from './routes.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
+import { tokenCommands } from './tokens.ts'
+import { makeProcedureRows } from './generators.ts'
+import { mapMakeCommands, PLACE_OUTCOMES } from './mapmake.ts'
 import { appendRawLog, appendRawText } from './vault.ts'
 
 export const SESSION_STARTED = 'session_started'
@@ -61,17 +64,16 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
 
 /** The built-in commands by type. A new command family adds its module's `CommandFamily` here. */
 const ENGINE_COMMANDS: CommandFamily = {
-  ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands,
+  ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...tokenCommands, ...mapMakeCommands,
 }
 
 /** The most triggers that can fire one another in a chain before the engine refuses the command. */
 const MAX_TRIGGER_DEPTH = 8
 
-// TODO(#157): take the `place_party` outcomes from the port of `mapmake.py`.
 const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
   ['edit', EDIT_OUTCOMES],
   ['set_field', SET_FIELD_OUTCOMES],
-  ['place_party', [{ id: 'placed', label: 'Party placed', tone: 'mixed' }]],
+  ['place_party', PLACE_OUTCOMES],
 ]
 
 /** The "Session N starts" card, as `Engine.sessionCard` returns it. */
@@ -479,9 +481,9 @@ export class Engine {
     }))
   }
 
-  /** Each `make` procedure of the generators, for `make_map` with source `generator`. TODO(#157): `make_procedure_rows`. */
+  /** Each `make` procedure of the generators, for `make_map` with source `generator` (`generators.makeProcedureRows`). */
   makeProcedures(): Record<string, unknown>[] {
-    return []
+    return makeProcedureRows(this.registry.makeProcedures)
   }
 
   /** The plugin name of each registered stocker, which `make_map` and `set_map` accept as a map's stocker. */

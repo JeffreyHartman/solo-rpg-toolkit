@@ -130,6 +130,50 @@ export function pyHypot(...values: number[]): number {
   return h / scale
 }
 
+/**
+ * Python's `f"{x:g}"`: six significant digits, half to even, with no trailing zeros, and an exponent of two digits or
+ * more when the exponent is below -4 or from 6.
+ */
+export function pyFormatG(x: number): string {
+  if (Number.isNaN(x)) return 'nan'
+  if (!Number.isFinite(x)) return x > 0 ? 'inf' : '-inf'
+  if (x === 0) return Object.is(x, -0) ? '-0' : '0'
+  const [mantissa, exponent] = sixDigits(x)
+  const trimmed = mantissa.includes('.') ? mantissa.replace(/\.?0+$/, '') : mantissa
+  if (exponent < -4 || exponent >= 6) {
+    return `${trimmed}e${exponent < 0 ? '-' : '+'}${String(Math.abs(exponent)).padStart(2, '0')}`
+  }
+  const sign = trimmed.startsWith('-') ? '-' : ''
+  const digits = trimmed.replace(/^-/, '').replace('.', '')
+  const point = exponent + 1
+  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${digits}`
+  const whole = digits.padEnd(point, '0').slice(0, point)
+  const fraction = digits.slice(point)
+  return `${sign}${whole}${fraction ? `.${fraction}` : ''}`
+}
+
+/** `x` rounded half to even to six significant digits, as the mantissa text `d.ddddd` and the decimal exponent. */
+function sixDigits(x: number): [string, number] {
+  const exponent = Number(x.toExponential(5).split('e')[1])
+  if (5 - exponent >= 0 && 5 - exponent <= MAX_DIGITS) {
+    const [mantissa, power] = pyRound(x, 5 - exponent).toExponential(5).split('e') as [string, string]
+    return [mantissa, Number(power)]
+  }
+  if (!Number.isInteger(x)) {
+    const [mantissa, power] = x.toExponential(5).split('e') as [string, string]
+    return [mantissa, Number(power)]
+  }
+  const negative = x < 0
+  const n = BigInt(Math.abs(x))
+  const unit = 10n ** BigInt(String(n).length - 6)
+  let kept = n / unit
+  const rest = n % unit
+  if (rest * 2n > unit || (rest * 2n === unit && kept % 2n === 1n)) kept += 1n
+  const text = String(kept)
+  const power = String(n).length - 6 + text.length - 1
+  return [`${negative ? '-' : ''}${text[0]}.${text.slice(1, 6)}`, power]
+}
+
 /** Python's `str(value)`, which an f-string prints: a string as it is, anything else as `pyRepr`. */
 export function pyStr(value: unknown): string {
   return typeof value === 'string' ? value : pyRepr(value)
