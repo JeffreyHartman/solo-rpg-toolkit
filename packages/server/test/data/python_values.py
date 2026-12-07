@@ -34,6 +34,22 @@ DUMPS = [
     {"name": "Éowyn", "hp": {"value": 6, "max": 6}},
 ]
 
+JSON_ERRORS = [
+    "", "   ", "{nope", "[]", "{}", '{"a": 1,}', "[1,]", "[1 2]", '{"a" 1}', '{"a": }', '{"a": 1', "[", "{", '"abc',
+    '"a\\qb"', '"\\u12"', '"\\u12x4"', '"\\ud800\\u12x4"', '"tab\there"', "nul", "-", "01", "1.", "1e", "1e+",
+    "-Infinity", "NaN", "\ufeff{}", '{"a": 1}\n\nx', "line1\n  [1,\n  ?]", '"caf\u00e9" x', "[1, 2]]", '{"k": [true, fals]}',
+    '"\\u00e9"', "[1e5, -0.5, 2E-3]", "[1,\n  ?]", '"\U0001f600" x', '"\\"', "{\"a\":1 , \"b\" : [ ] }",
+]
+
+
+def _json_error(text: str) -> str | None:
+    try:
+        json.loads(text)
+    except json.JSONDecodeError as exc:
+        return str(exc)
+    return None
+
+
 FORMAT_G = [
     0, 100, 12.5, -7.25, 1e6, 1234567, 999999.5, 1234565, 0.0001, 0.00001234, 123456.5, 0.1 + 0.2, 1e21, 2.5e-7, 60.000000001,
     200, 1e16, -0.0001, 33.333333333333336,
@@ -158,6 +174,8 @@ def main() -> None:
         "sum": [[values, sum(values)] for values in SUM],
         "format_g": [[x, f"{x:g}"] for x in FORMAT_G],
         "dumps": [[v, json.dumps(v), json.dumps(v, indent=2)] for v in DUMPS],
+        "json_errors": [[text, _json_error(text)] for text in JSON_ERRORS],
+        "dumps_unicode": [[v, json.dumps(v, indent=2, ensure_ascii=False)] for v in DUMPS if v != "\ud800"],
         "ordered": [[text, json.dumps(json.loads(text)), _keys(json.loads(text))] for text in ORDERED],
         "compact": [[text, json.dumps(json.loads(text), separators=(",", ":"), ensure_ascii=False)] for text in ORDERED],
         "deepcopy": [[text, json.dumps(copy.deepcopy(json.loads(text)))] for text in ORDERED],

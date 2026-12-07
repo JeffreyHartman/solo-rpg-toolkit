@@ -1,4 +1,5 @@
 /** Shared test helpers: temp folders and the test data that Python computed. */
+import type { BookShelf } from '../src/books.ts'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -196,13 +197,14 @@ export interface Client {
 const RECEIVE_TIMEOUT = 2000
 
 /**
- * Serve `engine` (null for no campaign), with `referee` and `library` if given, on a free port of 127.0.0.1 until the test `t` ends. `connect` opens a
+ * Serve `engine` (null for no campaign), with `referee`, `library` and the Books screen `books` if given, on a free port of 127.0.0.1 until the test `t` ends. `connect` opens a
  * WebSocket client to it, which the server's `stop` closes.
  */
 export async function serveApp(
   t: TestContext, engine: Engine | null, webDist: string | null = null, referee: ServedReferee | null = null, library: Library | null = null,
+  books: BookShelf | null = null, home = '/',
 ) {
-  const app = createApp(engine, webDist, referee, library)
+  const app = createApp(engine, webDist, referee, library, books, home)
   const port = await app.listen(0, '127.0.0.1')
   t.after(app.stop)
   const url = `http://127.0.0.1:${port}/`

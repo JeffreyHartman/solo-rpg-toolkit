@@ -10,7 +10,8 @@ The Python harness stays the reference until ticket #164 removes it.
 With `--referee sdk`, `--model` and `--effort` change the campaign's Referee settings before the Referee starts.
 `serve` opens a campaign folder, a folder of campaigns (`--campaigns`), or the campaigns folder saved in `$XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json`.
 With no folder saved, it asks for one in a terminal.
-`serve` refuses `--test-importers` and names the ticket that ports it.
+`serve --test-importers` shows the hidden fake importer on the Books screen, for the browser tests.
+`bin/solo-ose-import` and `bin/solo-flextale-import` run the book importers of `src/ose-import/` and `src/flextale-import.ts`, with the same arguments and output as the Python commands.
 `serve` reads the rules library from `--rules`, else from `$XDG_DATA_HOME/solo-rpg-toolkit/rules`, else from `~/.local/share/solo-rpg-toolkit/rules`.
 
 ## Run the checks

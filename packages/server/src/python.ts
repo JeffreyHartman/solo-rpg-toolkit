@@ -239,6 +239,16 @@ const ERRNO: Record<string, [number, string]> = {
   EEXIST: [17, 'File exists'],
   ENOTDIR: [20, 'Not a directory'],
   EISDIR: [21, 'Is a directory'],
+  EIO: [5, 'Input/output error'],
+  ELOOP: [40, 'Too many levels of symbolic links'],
+  ENAMETOOLONG: [36, 'File name too long'],
+}
+
+/** The `strerror` of the `OSError` that Python raises for a file error of Node, such as `Permission denied`. */
+export function pyStrerror(error: unknown): string {
+  const known = ERRNO[(error as NodeJS.ErrnoException).code ?? '']
+  if (known !== undefined) return known[1]
+  return error instanceof Error ? error.message : pyStr(error)
 }
 
 /**
@@ -482,22 +492,23 @@ function escapeCode(code: number): string {
 /**
  * Python's `json.dumps(value)` or `json.dumps(value, indent=indent)`: `", "` and `": "` between items with no
  * indent, `","` with one, and U+007F and each character past it as `\uXXXX`. A key whose value is `undefined` is left
- * out, as `JSON.stringify` does.
+ * out, as `JSON.stringify` does. With `ensureAscii` false, as `ensure_ascii=False`, those characters stay as they are;
+ * a lone surrogate is still escaped, where Python would write it as it is.
  */
-export function pyDumps(value: PyValue, indent?: number): string {
-  return dump(value, indent, '')
+export function pyDumps(value: PyValue, indent?: number, ensureAscii = true): string {
+  return dump(value, indent, '', ensureAscii ? stringJson : (text) => JSON.stringify(text))
 }
 
-function dump(value: PyValue, indent: number | undefined, outer: string): string {
+function dump(value: PyValue, indent: number | undefined, outer: string, string: (text: string) => string): string {
   if (value === null || value === undefined) return 'null'
   if (typeof value === 'boolean') return value ? 'true' : 'false'
   if (typeof value === 'number') return numberJson(value)
-  if (typeof value === 'string') return stringJson(value)
+  if (typeof value === 'string') return string(value)
   const items: [string | null, PyValue][] = Array.isArray(value) ? value.map((v) => [null, v]) : entries(value)
   const [open, close] = Array.isArray(value) ? ['[', ']'] : ['{', '}']
   if (items.length === 0) return `${open}${close}`
   const inner = indent === undefined ? '' : outer + ' '.repeat(indent)
-  const parts = items.map(([k, v]) => `${k === null ? '' : `${stringJson(k)}: `}${dump(v, indent, inner)}`)
+  const parts = items.map(([k, v]) => `${k === null ? '' : `${string(k)}: `}${dump(v, indent, inner, string)}`)
   if (indent === undefined) return `${open}${parts.join(', ')}${close}`
   return `${open}\n${inner}${parts.join(`,\n${inner}`)}\n${outer}${close}`
 }
@@ -521,6 +532,119 @@ export function loads(text: string, onNumber?: (path: readonly (string | number)
   const value = reader.value()
   reader.end()
   return value
+}
+
+/**
+ * The message of the `JSONDecodeError` that Python's `json.loads(text)` raises, such as
+ * `Expecting ',' delimiter: line 2 column 3 (char 9)`, or null where Python loads `text`.
+ */
+export function pyJsonErrorText(text: string): string | null {
+  const chars = [...text]
+  const fail = (message: string, at: number) => new PyJsonError(message, chars, at)
+  const space = (at: number) => {
+    while (at < chars.length && ' \t\n\r'.includes(chars[at]!)) at++
+    return at
+  }
+  const value = (at: number): number => {
+    const char = chars[at]
+    if (char === '"') return string(at)
+    if (char === '{') return object(at)
+    if (char === '[') return array(at)
+    for (const word of ['null', 'true', 'false', 'NaN', 'Infinity', '-Infinity']) {
+      if (chars.slice(at, at + word.length).join('') === word) return at + word.length
+    }
+    const end = numberEnd(at)
+    if (end === null) throw fail('Expecting value', at)
+    return end
+  }
+  const digit = (at: number) => {
+    const char = chars[at]
+    return char !== undefined && char >= '0' && char <= '9'
+  }
+  const digitsEnd = (at: number) => {
+    while (digit(at)) at++
+    return at
+  }
+  const numberEnd = (start: number): number | null => {
+    let at = chars[start] === '-' ? start + 1 : start
+    if (chars[at] === '0') at++
+    else if (digit(at)) at = digitsEnd(at)
+    else return null
+    if (chars[at] === '.' && digit(at + 1)) at = digitsEnd(at + 1)
+    if (chars[at] === 'e' || chars[at] === 'E') {
+      const sign = chars[at + 1] === '+' || chars[at + 1] === '-' ? at + 2 : at + 1
+      if (digit(sign)) at = digitsEnd(sign)
+    }
+    return at
+  }
+  const string = (start: number): number => {
+    let at = start + 1
+    for (;;) {
+      while (at < chars.length && chars[at] !== '"' && chars[at] !== '\\') {
+        if (chars[at]!.codePointAt(0)! < 0x20) throw fail('Invalid control character at', at)
+        at++
+      }
+      if (at >= chars.length) throw fail('Unterminated string starting at', start)
+      if (chars[at] === '"') return at + 1
+      at++
+      if (at >= chars.length) throw fail('Unterminated string starting at', start)
+      if (chars[at] !== 'u') {
+        if (!'"\\/bfnrt'.includes(chars[at]!)) throw fail('Invalid \\escape', at - 1)
+        at++
+        continue
+      }
+      const end = at + 5
+      if (end >= chars.length || !isHex(at + 1)) throw fail('Invalid \\uXXXX escape', at)
+      const code = Number.parseInt(chars.slice(at + 1, end).join(''), 16)
+      at = end
+      if (code >= 0xd800 && code <= 0xdbff && end + 6 < chars.length && chars[end] === '\\' && chars[end + 1] === 'u') {
+        if (!isHex(end + 2)) throw fail('Invalid \\uXXXX escape', end + 1)
+        at = end + 6
+      }
+    }
+  }
+  const isHex = (at: number) => chars.slice(at, at + 4).every((c) => /^[0-9a-fA-F]$/.test(c))
+  const object = (start: number): number => {
+    let at = space(start + 1)
+    if (chars[at] === '}') return at + 1
+    for (;;) {
+      if (chars[at] !== '"') throw fail('Expecting property name enclosed in double quotes', at)
+      at = space(string(at))
+      if (chars[at] !== ':') throw fail("Expecting ':' delimiter", at)
+      at = space(value(space(at + 1)))
+      if (chars[at] === '}') return at + 1
+      if (chars[at] !== ',') throw fail("Expecting ',' delimiter", at)
+      at = space(at + 1)
+    }
+  }
+  const array = (start: number): number => {
+    let at = space(start + 1)
+    if (chars[at] === ']') return at + 1
+    for (;;) {
+      at = space(value(at))
+      if (chars[at] === ']') return at + 1
+      if (chars[at] !== ',') throw fail("Expecting ',' delimiter", at)
+      at = space(at + 1)
+    }
+  }
+  try {
+    if (chars[0] === '﻿') throw fail('Unexpected UTF-8 BOM (decode using utf-8-sig)', 0)
+    const end = space(value(space(0)))
+    if (end !== chars.length) throw fail('Extra data', end)
+    return null
+  } catch (error) {
+    if (error instanceof PyJsonError) return error.message
+    throw error
+  }
+}
+
+class PyJsonError extends Error {
+  constructor(message: string, chars: readonly string[], at: number) {
+    const before = chars.slice(0, at)
+    const line = before.filter((c) => c === '\n').length + 1
+    const column = at - before.lastIndexOf('\n')
+    super(`${message}: line ${line} column ${column} (char ${at})`)
+  }
 }
 
 /**
@@ -611,6 +735,13 @@ class JsonReader {
       if (this.text.startsWith(word, this.at)) {
         this.at += word.length
         return value
+      }
+    }
+    for (const word of ['NaN', 'Infinity', '-Infinity']) {
+      if (this.text.startsWith(word, this.at)) {
+        this.at += word.length
+        this.onNumber?.(path, word)
+        return Number(word)
       }
     }
     const source = this.match(NUMBER, 'a value')
@@ -734,6 +865,22 @@ export function pyPath(first: string, ...rest: string[]): string {
     parts.push(...path.split('/').filter((part) => part !== '' && part !== '.'))
   }
   return anchor + parts.join('/') || '.'
+}
+
+/**
+ * Python's `os.path.normpath` on POSIX: it drops empty and `.` parts and reads each `..` as text, so `a/../b` is `b`.
+ * Unlike `normalize` of Node, it keeps a leading `//` and drops a trailing slash.
+ */
+export function pyNormpath(path: string): string {
+  if (path === '') return '.'
+  const slashes = path.startsWith('//') && !path.startsWith('///') ? 2 : path.startsWith('/') ? 1 : 0
+  const parts: string[] = []
+  for (const part of path.split('/')) {
+    if (part === '' || part === '.') continue
+    if (part !== '..' || (!slashes && !parts.length) || parts.at(-1) === '..') parts.push(part)
+    else if (parts.length) parts.pop()
+  }
+  return '/'.repeat(slashes) + parts.join('/') || '.'
 }
 
 /** Python's `RuntimeError` from `Path.resolve()` for a path that goes through a symlink loop. */

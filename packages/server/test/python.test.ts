@@ -5,7 +5,7 @@ import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
   pyIntOf,
-  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyLen, pyMin, pyOr, pyOSErrorText,
+  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyJsonErrorText, pyLen, pyMin, pyOr, pyOSErrorText,
   pyCasefold, pyPath, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, truthy,
   type PyValue,
 } from '../src/python.ts'
@@ -20,6 +20,8 @@ interface PythonValues {
   sum: [number[], number][]
   format_g: [number, string][]
   dumps: [PyValue, string, string][]
+  dumps_unicode: [PyValue, string][]
+  json_errors: [string, string | null][]
   ordered: [string, string, string[][]][]
   compact: [string, string][]
   deepcopy: [string, string][]
@@ -61,6 +63,14 @@ test('pyDumps writes JSON as json.dumps does, with and without indent', () => {
     assert.equal(pyDumps(value), compact, compact)
     assert.equal(pyDumps(value, 2), indented, indented)
   }
+})
+
+test('pyDumps keeps non-ASCII characters as json.dumps does with ensure_ascii=False', () => {
+  for (const [value, want] of VALUES.dumps_unicode) assert.equal(pyDumps(value, 2, false), want, want)
+})
+
+test('pyJsonErrorText gives the message of the JSONDecodeError that json.loads raises, or null', () => {
+  for (const [text, want] of VALUES.json_errors) assert.equal(pyJsonErrorText(text), want, text)
 })
 
 test('loads keeps the key order of the JSON text, also for integer-like keys and __proto__, as json.loads does', () => {

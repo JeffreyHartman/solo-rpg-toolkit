@@ -1,9 +1,9 @@
-/**
- * The plugins that ship with the toolkit, by the name a `campaign.json` uses, ported from `plugins/__init__.py`.
- * The book importers of the Books screen are #160.
- */
+/** The plugins and the book importers that ship with the toolkit, ported from `plugins/__init__.py`. */
+import type { BookImporter } from '../books.ts'
+import { FlextaleImporter } from '../flextale-books.ts'
+import { ADVANCED, CLASSIC, OseImporter } from '../ose-import/importer.ts'
 import type { PluginFactory } from '../registry.ts'
-import { FakeRuleset } from './fake.ts'
+import { FakeImporter, FakeRuleset } from './fake.ts'
 import { FlextalePlugin } from './flextale/index.ts'
 import { OsePlugin } from './ose/index.ts'
 
@@ -18,4 +18,18 @@ export function builtinPlugins(flextaleData: string, oseData: string): Record<st
     flextale: () => new FlextalePlugin(flextaleData),
     fake: () => new FakeRuleset(),
   }
+}
+
+/**
+ * The book importers of the Books screen, by id, in row order. The OSE ones write to the rules library at `rulesDir`,
+ * and the FlexTale one to the data folder `flextaleData`. The hidden `fake` importer has a row only when
+ * `solo-harness serve --test-importers` asks for it.
+ */
+export function builtinImporters(rulesDir: string, flextaleData: string): Map<string, BookImporter> {
+  return new Map<string, BookImporter>([
+    ['ose-classic', new OseImporter('OSE Classic Fantasy', CLASSIC, rulesDir)],
+    ['ose-advanced', new OseImporter('OSE Advanced Fantasy', ADVANCED, rulesDir)],
+    ['flextale', new FlextaleImporter(flextaleData)],
+    ['fake', new FakeImporter(rulesDir)],
+  ])
 }

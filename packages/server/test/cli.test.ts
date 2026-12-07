@@ -1,7 +1,7 @@
 /**
  * Tests for `main`, the `solo-harness` command line of the TypeScript server. Ported from `tests/test_harness_cli.py`.
  * The serve tests pass `--referee none`, except the tests of the Referee model and effort, which record the Agent SDK
- * Referee that `main` makes. The tests of the Books screen come with #160.
+ * Referee that `main` makes.
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -557,3 +557,33 @@ test('serve with campaigns replaces a config that does not parse', async (t) => 
 
   assert.equal(savedFolder(root), join(root, 'mine'))
 })
+
+/** The id and title of each row that the Books screen of `app` sends. */
+async function bookRows(t: TestContext, app: App): Promise<[string, string][]> {
+  const ws = await serve(t, app)
+  await ws.receive()
+  ws.send({ type: 'books' })
+  const reply = await ws.receive()
+  assert.equal(reply.type, 'books')
+  return reply.importers.map((row) => [row.id, row.title])
+}
+
+const BOOK_ROWS: [string[], [string, string][]][] = [
+  [[], [['ose-classic', 'OSE Classic Fantasy'], ['ose-advanced', 'OSE Advanced Fantasy'], ['flextale', 'FlexTale QuickStart']]],
+  [['--test-importers'], [
+    ['ose-classic', 'OSE Classic Fantasy'], ['ose-advanced', 'OSE Advanced Fantasy'], ['flextale', 'FlexTale QuickStart'],
+    ['fake', 'Fake Rules'],
+  ]],
+]
+
+for (const [flags, rows] of BOOK_ROWS) {
+  test(`serve gives the books screen the ose rows and the test row only on request [${flags.join(' ')}]`, async (t) => {
+    const root = tempFolder(t)
+    const { apps } = await runMain(
+      ['serve', '--campaigns', join(root, 'c'), '--rules', join(root, 'rules'), '--referee', 'none', ...flags], undefined, undefined,
+      { env: { XDG_CONFIG_HOME: join(root, 'config') }, home: root },
+    )
+
+    assert.deepEqual(await bookRows(t, apps[0]!), rows)
+  })
+}

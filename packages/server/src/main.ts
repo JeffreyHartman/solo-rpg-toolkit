@@ -11,7 +11,8 @@ import { HarnessError, UserConfigError } from './errors.ts'
 import { Library } from './library.ts'
 import { pyCopy, pyDict, pyOSErrorText, pyPath, pyStrip, type PyDict } from './python.ts'
 import { defaultDataDir } from './plugins/flextale/index.ts'
-import { builtinPlugins } from './plugins/index.ts'
+import { BookShelf } from './books.ts'
+import { builtinImporters, builtinPlugins } from './plugins/index.ts'
 import type { Referee } from './referee/base.ts'
 import { ScriptedReferee } from './referee/scripted.ts'
 import { AgentSdkReferee } from './referee/sdk.ts'
@@ -58,7 +59,8 @@ export interface MainDeps {
 export async function main(argv: string[], deps: MainDeps): Promise<number> {
   try {
     if (argv[0] === '-h' || argv[0] === '--help') throw new HelpRequest(TOP_HELP)
-    const plugins = { ...builtinPlugins(defaultDataDir(deps.env, deps.home), join(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }
+    const flextaleData = defaultDataDir(deps.env, deps.home)
+    const plugins = { ...builtinPlugins(flextaleData, join(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }
     if (argv[0] === 'demo') return demo(demoOptions(argv.slice(1)), plugins, deps)
     const options = serveOptions(argv[0] === 'serve' ? argv.slice(1) : argv, deps.repo)
     const cwd = deps.cwd ?? process.cwd()
@@ -71,6 +73,7 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     const seeds = new SeededRandom(options.seed)
     const dice = () => scriptedDice ?? new RandomDice(seeds.getrandbits64())
     const rulesDir = options.rules ?? defaultRulesDir(deps.env, deps.home)
+    const books = new BookShelf(builtinImporters(rulesDir, flextaleData), config, options.testImporters)
     const sdkReferee = deps.sdkReferee ?? ((engine, paths, model, effort) => new AgentSdkReferee(engine, paths, { env: deps.env, model, effort }))
     const makeReferee = (engine: Engine, paths: CampaignPaths): Referee | null => {
       if (script !== null) return new ScriptedReferee(engine, paths, refereeTurns(script))
@@ -96,7 +99,7 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     }
     const webDist = existsSync(join(options.webDist, 'index.html')) ? options.webDist : null
     deps.stdout(`Harness for ${options.campaign || options.campaigns!}: http://${await deps.lanIp()}:${options.port}/`)
-    await deps.run(createApp(engine, webDist, referee, library), BIND_HOST, options.port)
+    await deps.run(createApp(engine, webDist, referee, library, books, deps.home), BIND_HOST, options.port)
     return 0
   } catch (error) {
     if (error instanceof HelpRequest) {

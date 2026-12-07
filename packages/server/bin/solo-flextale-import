@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs `solo-flextale-import` on the TypeScript port of flextale_import.py.
+here=$(cd "$(dirname "$0")" && pwd)
+exec node "$here/../src/flextale-import-cli.ts" "$@"

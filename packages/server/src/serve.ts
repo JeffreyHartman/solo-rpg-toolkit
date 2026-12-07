@@ -1,6 +1,5 @@
 /**
- * The flags of `solo-harness serve`, read as `cli.py` reads them with argparse. The flags of the parts that are not
- * ported yet are refused with the ticket that ports them.
+ * The flags of `solo-harness serve`, read as `cli.py` reads them with argparse.
  */
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -126,21 +125,18 @@ export interface ServeOptions {
   script?: string
   /** The rules library of `--rules`. With none, `main` takes the default library. */
   rules?: string
+  /** `--test-importers`: the Books screen shows the hidden importers, such as the fake one of the browser tests. */
+  testImporters: boolean
   /** The Referee model of `--model`, which the Agent SDK Referee saves in the campaign settings before it starts. */
   model?: string
   /** The Referee effort of `--effort`, saved as `model` is. */
   effort?: string
 }
 
-const NOT_PORTED: Record<string, string> = {
-  'test-importers': '#160',
-}
-
 /**
  * The options of `serve` from `argv`, the arguments after `serve`. `repo` is the checkout whose `web/dist` is the
  * default web build.
- * Throws `UsageError` where argparse exits with code 2, `HelpRequest` for `-h`, and `HarnessError` for a part that is
- * not ported.
+ * Throws `UsageError` where argparse exits with code 2, and `HelpRequest` for `-h`.
  */
 export function serveOptions(argv: string[], repo: string): ServeOptions {
   let parsed
@@ -176,9 +172,6 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
   }
   const [campaign, ...extra] = positionals
   if (extra.length > 0) throw new UsageError(`unrecognized arguments: ${extra.join(' ')}`, null)
-  for (const [flag, ticket] of Object.entries(NOT_PORTED)) {
-    if (values[flag as keyof typeof values] !== undefined) throw new HarnessError(`--${flag} is not ported yet (${ticket})`)
-  }
   return {
     ...(campaign ? { campaign } : {}),
     ...(values.campaigns ? { campaigns: values.campaigns } : {}),
@@ -188,6 +181,7 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
     ...(values.seed === undefined ? {} : { seed: pyIntText(values.seed)! }),
     ...(values.script === undefined ? {} : { script: values.script }),
     ...(values.rules ? { rules: values.rules } : {}),
+    testImporters: values['test-importers'] === true,
     ...(values.model === undefined ? {} : { model: values.model }),
     ...(values.effort === undefined ? {} : { effort: values.effort }),
   }
@@ -239,5 +233,9 @@ function usageError(error: unknown, argv: string[], command: 'serve' | 'demo', h
     return new UsageError(`unrecognized arguments: ${unknown ?? error.message}`, null)
   }
   const flag = /'(--[a-z-]+)/.exec(error.message)?.[1]
+  const valued = argv.find((arg) => flag !== undefined && arg.startsWith(`${flag}=`))
+  if (valued !== undefined && /does not take an argument/.test(error.message)) {
+    return new UsageError(`argument ${flag}: ignored explicit argument '${valued.slice(flag!.length + 1)}'`, command)
+  }
   return new UsageError(flag ? `argument ${flag}: expected one argument` : error.message, command)
 }

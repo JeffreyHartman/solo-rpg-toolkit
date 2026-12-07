@@ -2,10 +2,10 @@
  * The harness server, ported from `server.py`: one WebSocket at `/ws` for the open campaign, plus the built web app.
  * The doc comment of `packages/shared/src/protocol.ts` lists every message in both directions.
  *
- * The Referee turns of `say`, `ask` and a waking `act` run here, with the campaign library and the session flow. No
- * Books screen is ported yet, so the server answers as `server.py` does with none.
+ * The Referee turns of `say`, `ask` and a waking `act` run here, with the campaign library, the session flow and the
+ * Books screen.
  */
-import type { ContextReading, ErrorOffer, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
+import type { BookRow as ProtocolBookRow, BookStep, ContextReading, ErrorOffer, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -13,15 +13,17 @@ import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import { z } from 'zod'
+import type { BookRow, BookShelf } from './books.ts'
+import { listFolder } from './browse.ts'
 import type { Digest } from './digest.ts'
 import type { Engine } from './engine.ts'
-import { HarnessError, PageNotFoundError } from './errors.ts'
+import { BookError, HarnessError, PageNotFoundError } from './errors.ts'
 import { playerHistory } from './history.ts'
 import type { Library } from './library.ts'
 import { hasMap, maps } from './mapstate.ts'
 import { playerEvents, playerState } from './playerview.ts'
 import { TablePreferences } from './preferences.ts'
-import { loads, pyGet, pyList, pyOr, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
+import { loads, pyDict, pyGet, pyList, pyOr, pyOSErrorText, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
 import { endSessionRequest, openingRequest, playerParts, recapRequest, type Referee } from './referee/base.ts'
 import type { RefereeEvent } from './referee/events.ts'
 import { ENGINE_TOOL_PREFIX } from './referee/guard.ts'
@@ -43,6 +45,10 @@ const CONTENT_TYPES: Record<string, string> = {
 }
 
 const BOOK_MESSAGES = ['books', 'browse', 'choose_books', 'check_books', 'import_books']
+/** Milliseconds that a folder listing may take, for example on a drive that stopped answering. */
+const BROWSE_TIMEOUT = 10_000
+/** The fewest milliseconds between two `book_progress` messages of one step, apart from its first and last. */
+const PROGRESS_INTERVAL = 250
 
 const ENGINE_MESSAGES = [
   'act', 'say', 'ask', 'answer', 'answer_judgment', 'set_setting', 'set_preferences', 'compact', 'new_session',
@@ -85,15 +91,22 @@ export type ServedReferee = Referee
 /** Thrown into the work of a campaign that another campaign replaced, as asyncio cancels a task. */
 class Cancelled extends Error {}
 
-/** The connections of the server, and the campaign open on it, if any. */
+/** The connections of the server, the campaign open on it, if any, and the Books screen. */
 class Hub {
   readonly sockets = new Set<WebSocket>()
   private table: Table | null
   private readonly library: Library | null
+  private readonly books: BookShelf | null
+  private readonly home: string
+  /** The step that runs for each busy importer: "check" or "import". */
+  private readonly bookSteps = new Map<string, BookStep>()
+  private readonly bookErrors = new Map<string, string>()
 
-  constructor(engine: Engine | null, referee: ServedReferee | null, library: Library | null) {
+  constructor(engine: Engine | null, referee: ServedReferee | null, library: Library | null, books: BookShelf | null, home: string) {
     this.table = engine === null ? null : new Table(this, engine, referee)
     this.library = library
+    this.books = books
+    this.home = home
   }
 
   firstMessage(): ServerMessage {
@@ -112,7 +125,7 @@ class Hub {
     if (kind === 'list_campaigns') return reply(this.libraryMessage())
     if (kind === 'new_campaign') return this.switch(ws, message, null)
     if (kind === 'open_campaign') return this.switch(ws, null, message.id ?? null)
-    if (BOOK_MESSAGES.includes(kind as string)) return reply(error('This server has no Books screen.'))
+    if (BOOK_MESSAGES.includes(kind as string)) return this.bookMessage(ws, kind as string, message)
     if (this.table === null) {
       if (ENGINE_MESSAGES.includes(kind as string)) return reply(error(NO_CAMPAIGN))
       return reply(error(`unknown message type ${pyRepr(kind)}`))
@@ -141,6 +154,82 @@ class Hub {
     await this.close()
     this.table = new Table(this, ...opened)
     this.broadcast(this.table.snapshotMessage())
+  }
+
+  /** Answer a message of the Books screen. A check and an import run in the background, so no turn waits for them. */
+  private async bookMessage(ws: WebSocket, kind: string, message: Message): Promise<void> {
+    const books = this.books
+    if (books === null) return send(ws, error('This server has no Books screen.'))
+    const importer = pyStr(pyOr(message.importer, ''))
+    try {
+      if (kind === 'books') return send(ws, this.booksMessage(books))
+      if (kind === 'browse') return send(ws, await this.folder(books, pyStr(pyOr(message.path, ''))))
+      this.refuseBusy(importer)
+      if (kind === 'choose_books') books.choose(importer, Array.isArray(message.paths) ? (message.paths as PyValue[]) : [])
+      this.startBookStep(books, importer, kind === 'import_books' ? 'import' : 'check')
+    } catch (caught) {
+      if (!(caught instanceof BookError)) throw caught
+      send(ws, error(caught.message))
+    }
+  }
+
+  private refuseBusy(importer: string): void {
+    const step = this.bookSteps.get(importer)
+    if (step !== undefined) throw new BookError(`The ${step} of ${importer} is busy. Wait for it to end.`)
+  }
+
+  private booksMessage(books: BookShelf): ServerMessage {
+    const rows: BookRow[] = books.rows()
+    for (const row of rows) {
+      const failed = this.bookErrors.get(row.id)
+      if (failed !== undefined) row.error = failed
+    }
+    return { type: 'books', importers: rows as ProtocolBookRow[], busy: pyDict([...this.bookSteps]) }
+  }
+
+  /** The listing for the browse dialog: of `path`, else of the folder of the last pick, else of the home folder. */
+  private async folder(books: BookShelf, path: string): Promise<ServerMessage> {
+    const start = path || books.browseStart(this.home)
+    let timer: NodeJS.Timeout | undefined
+    const timeout = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), BROWSE_TIMEOUT)))
+    try {
+      const listing = await Promise.race([listFolder(start, this.home), timeout])
+      if (listing === null) return { type: 'folder', path: start, error: `${start} took too long to read.` }
+      return { type: 'folder', ...listing }
+    } catch (caught) {
+      if (!(caught instanceof BookError)) throw caught
+      return { type: 'folder', path: start, error: caught.message }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /** Mark `importer` busy, tell every connection, and run its check or import in the background. */
+  private startBookStep(books: BookShelf, importer: string, step: BookStep): void {
+    if (!books.ids().includes(importer)) throw new BookError(`no importer ${pyRepr(importer)}`)
+    this.bookSteps.set(importer, step)
+    this.bookErrors.delete(importer)
+    this.broadcast(this.booksMessage(books))
+    this.bookStep(books, importer, step).catch(logError)
+  }
+
+  private async bookStep(books: BookShelf, importer: string, step: BookStep): Promise<void> {
+    let last = -Infinity
+    const progress = (done: number, total: number) => {
+      const now = performance.now()
+      if (done > 0 && done < total && now - last < PROGRESS_INTERVAL) return
+      last = now
+      this.broadcast({ type: 'book_progress', importer, step, done, total })
+    }
+    try {
+      if (step === 'check') await books.check(importer, progress)
+      else await books.runImport(importer, progress)
+    } catch (caught) {
+      this.bookErrors.set(importer, caught instanceof HarnessError ? caught.message : pythonError(caught))
+    } finally {
+      this.bookSteps.delete(importer)
+    }
+    this.broadcast(this.booksMessage(books))
   }
 
   /** End the open campaign's Referee turns and its Referee. */
@@ -665,6 +754,20 @@ function narrationRequest(lead: string, events: Event[]): string {
   return `${lead} The engine reports:\n${lines}\nNarrate the result.`
 }
 
+const OS_ERRORS: Record<string, string> = {
+  ENOENT: 'FileNotFoundError', EACCES: 'PermissionError', EPERM: 'PermissionError', EEXIST: 'FileExistsError',
+  EISDIR: 'IsADirectoryError', ENOTDIR: 'NotADirectoryError',
+}
+
+/** `f"{type(exc).__name__}: {exc}"` of an importer bug, with a file error of Node named as Python's `OSError`. */
+function pythonError(caught: unknown): string {
+  const failed = caught as NodeJS.ErrnoException
+  if (typeof failed?.code === 'string' && failed.syscall !== undefined) {
+    return `${OS_ERRORS[failed.code] ?? 'OSError'}: ${pyOSErrorText(failed, failed.path ?? '')}`
+  }
+  return caught instanceof Error ? `${caught.name}: ${caught.message}` : `Exception: ${pyStr(caught)}`
+}
+
 /** `str(exc)` of an error that a Referee adapter raised. */
 function errorText(caught: unknown): string {
   return caught instanceof Error ? caught.message : pyStr(caught)
@@ -786,11 +889,13 @@ export interface App {
 /**
  * The harness server for `engine`, or for no campaign when it is null. `library` lets the browser create and open
  * campaigns. It serves the web app in `webDist` when that folder holds `index.html`, else a page that says to build it.
+ * `books` is the Books screen, and `home` the folder its browse dialog opens when no pick names one.
  */
 export function createApp(
   engine: Engine | null, webDist: string | null = null, referee: ServedReferee | null = null, library: Library | null = null,
+  books: BookShelf | null = null, home = '/',
 ): App {
-  const hub = new Hub(engine, referee, library)
+  const hub = new Hub(engine, referee, library, books, home)
   const built = webDist !== null && existsSync(join(webDist, 'index.html')) ? resolve(webDist) : null
   const server = createServer((req, res) => {
     try {

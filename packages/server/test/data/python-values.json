@@ -798,6 +798,279 @@
       "{\n  \"name\": \"\\u00c9owyn\",\n  \"hp\": {\n    \"value\": 6,\n    \"max\": 6\n  }\n}"
     ]
   ],
+  "json_errors": [
+    [
+      "",
+      "Expecting value: line 1 column 1 (char 0)"
+    ],
+    [
+      "   ",
+      "Expecting value: line 1 column 4 (char 3)"
+    ],
+    [
+      "{nope",
+      "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+    ],
+    [
+      "[]",
+      null
+    ],
+    [
+      "{}",
+      null
+    ],
+    [
+      "{\"a\": 1,}",
+      "Expecting property name enclosed in double quotes: line 1 column 9 (char 8)"
+    ],
+    [
+      "[1,]",
+      "Expecting value: line 1 column 4 (char 3)"
+    ],
+    [
+      "[1 2]",
+      "Expecting ',' delimiter: line 1 column 4 (char 3)"
+    ],
+    [
+      "{\"a\" 1}",
+      "Expecting ':' delimiter: line 1 column 6 (char 5)"
+    ],
+    [
+      "{\"a\": }",
+      "Expecting value: line 1 column 7 (char 6)"
+    ],
+    [
+      "{\"a\": 1",
+      "Expecting ',' delimiter: line 1 column 8 (char 7)"
+    ],
+    [
+      "[",
+      "Expecting value: line 1 column 2 (char 1)"
+    ],
+    [
+      "{",
+      "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+    ],
+    [
+      "\"abc",
+      "Unterminated string starting at: line 1 column 1 (char 0)"
+    ],
+    [
+      "\"a\\qb\"",
+      "Invalid \\escape: line 1 column 3 (char 2)"
+    ],
+    [
+      "\"\\u12\"",
+      "Invalid \\uXXXX escape: line 1 column 3 (char 2)"
+    ],
+    [
+      "\"\\u12x4\"",
+      "Invalid \\uXXXX escape: line 1 column 3 (char 2)"
+    ],
+    [
+      "\"\\ud800\\u12x4\"",
+      "Invalid \\uXXXX escape: line 1 column 9 (char 8)"
+    ],
+    [
+      "\"tab\there\"",
+      "Invalid control character at: line 1 column 5 (char 4)"
+    ],
+    [
+      "nul",
+      "Expecting value: line 1 column 1 (char 0)"
+    ],
+    [
+      "-",
+      "Expecting value: line 1 column 1 (char 0)"
+    ],
+    [
+      "01",
+      "Extra data: line 1 column 2 (char 1)"
+    ],
+    [
+      "1.",
+      "Extra data: line 1 column 2 (char 1)"
+    ],
+    [
+      "1e",
+      "Extra data: line 1 column 2 (char 1)"
+    ],
+    [
+      "1e+",
+      "Extra data: line 1 column 2 (char 1)"
+    ],
+    [
+      "-Infinity",
+      null
+    ],
+    [
+      "NaN",
+      null
+    ],
+    [
+      "\ufeff{}",
+      "Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)"
+    ],
+    [
+      "{\"a\": 1}\n\nx",
+      "Extra data: line 3 column 1 (char 10)"
+    ],
+    [
+      "line1\n  [1,\n  ?]",
+      "Expecting value: line 1 column 1 (char 0)"
+    ],
+    [
+      "\"caf\u00e9\" x",
+      "Extra data: line 1 column 8 (char 7)"
+    ],
+    [
+      "[1, 2]]",
+      "Extra data: line 1 column 7 (char 6)"
+    ],
+    [
+      "{\"k\": [true, fals]}",
+      "Expecting value: line 1 column 14 (char 13)"
+    ],
+    [
+      "\"\\u00e9\"",
+      null
+    ],
+    [
+      "[1e5, -0.5, 2E-3]",
+      null
+    ],
+    [
+      "[1,\n  ?]",
+      "Expecting value: line 2 column 3 (char 6)"
+    ],
+    [
+      "\"\ud83d\ude00\" x",
+      "Extra data: line 1 column 5 (char 4)"
+    ],
+    [
+      "\"\\\"",
+      "Unterminated string starting at: line 1 column 1 (char 0)"
+    ],
+    [
+      "{\"a\":1 , \"b\" : [ ] }",
+      null
+    ]
+  ],
+  "dumps_unicode": [
+    [
+      null,
+      "null"
+    ],
+    [
+      true,
+      "true"
+    ],
+    [
+      0,
+      "0"
+    ],
+    [
+      -7,
+      "-7"
+    ],
+    [
+      0.5,
+      "0.5"
+    ],
+    [
+      1e-05,
+      "1e-05"
+    ],
+    [
+      123.456,
+      "123.456"
+    ],
+    [
+      "",
+      "\"\""
+    ],
+    [
+      "plain",
+      "\"plain\""
+    ],
+    [
+      "q\"uote",
+      "\"q\\\"uote\""
+    ],
+    [
+      "back\\slash",
+      "\"back\\\\slash\""
+    ],
+    [
+      "\n\r\t\b\f",
+      "\"\\n\\r\\t\\b\\f\""
+    ],
+    [
+      "\u0000\u001f",
+      "\"\\u0000\\u001f\""
+    ],
+    [
+      "\u007f",
+      "\"\u007f\""
+    ],
+    [
+      "\u0080",
+      "\"\u0080\""
+    ],
+    [
+      "caf\u00e9",
+      "\"caf\u00e9\""
+    ],
+    [
+      "\u2014",
+      "\"\u2014\""
+    ],
+    [
+      "\ud83d\ude00",
+      "\"\ud83d\ude00\""
+    ],
+    [
+      [],
+      "[]"
+    ],
+    [
+      {},
+      "{}"
+    ],
+    [
+      [
+        1,
+        [
+          2,
+          []
+        ],
+        {}
+      ],
+      "[\n  1,\n  [\n    2,\n    []\n  ],\n  {}\n]"
+    ],
+    [
+      {
+        "a": [
+          1,
+          2
+        ],
+        "b": {
+          "c": null
+        }
+      },
+      "{\n  \"a\": [\n    1,\n    2\n  ],\n  \"b\": {\n    \"c\": null\n  }\n}"
+    ],
+    [
+      {
+        "name": "\u00c9owyn",
+        "hp": {
+          "value": 6,
+          "max": 6
+        }
+      },
+      "{\n  \"name\": \"\u00c9owyn\",\n  \"hp\": {\n    \"value\": 6,\n    \"max\": 6\n  }\n}"
+    ]
+  ],
   "ordered": [
     [
       "{\"b\": 1, \"a\": 2}",
