@@ -18,8 +18,9 @@ import { parseCoinSlot } from './coins.ts'
 import { ArgsExit, flextaleArgs } from './flextale-args.ts'
 import { defaultDataDir } from './plugins/flextale/index.ts'
 import {
-  loads, PY_SPACE_CLASS, pyDict, pyDumps, pyEquals, pyInt, pyJsonErrorText, pyLen, pyMin, pyOSErrorText, pyPath,
-  pyReadTextStrict, pyRepr, pySplitlines, pyStr, pyStrip, type PyDict, type PyValue,
+  JsonFloats, loadsWithFloats, PY_SPACE_CLASS, pyDict, pyDumps, pyEquals, pyInt, pyJsonErrorText, pyLen, pyMin,
+  pyOSErrorText, pyPath, pyReadTextStrict, pyRepr, pyReprAt, pySplitlines, pyStr, pyStrAt, pyStrip, type PyDict,
+  type PyValue, UnicodeDecodeError,
 } from './python.ts'
 import { loadTable, TableError } from './tables.ts'
 import { gitWorkTree } from './worktree.ts'
@@ -240,8 +241,11 @@ function shortCoinBands(name: string, payload: Payload): string[] {
     .map((b) => `${pyStr(b.min)}-${pyStr(b.max)}`)
 }
 
-/** The ops of each table that an overrides file names. */
-export type Overrides = PyDict
+/** The ops of each table that an overrides file names, and the numbers of the file that Python reads as a float. */
+export interface Overrides {
+  readonly tables: PyDict
+  readonly floats: JsonFloats
+}
 
 /** Reads an overrides file; the shape is checked when the ops are applied. */
 export function loadOverrides(path: string): Overrides {
@@ -252,26 +256,33 @@ export function loadOverrides(path: string): Overrides {
     if (!(error as NodeJS.ErrnoException).code) throw error
     throw new FlextaleImportError(`cannot read overrides file ${path}: ${pyOSErrorText(error, path)}`, { cause: error })
   }
+  return parseOverrides(text, path)
+}
+
+/** The overrides in `text`, the content of the overrides file `path`. */
+export function parseOverrides(text: string, path: string): Overrides {
   let data
   try {
-    data = loads(text)
+    data = loadsWithFloats(text)
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error
     const message = pyJsonErrorText(text) ?? error.message
     throw new FlextaleImportError(`overrides file ${path} is not valid JSON: ${message}`, { cause: error })
   }
-  if (!isDict(data)) throw new FlextaleImportError(`overrides file ${path} must be a JSON object keyed by table name`)
-  return data
+  if (!isDict(data.value)) throw new FlextaleImportError(`overrides file ${path} must be a JSON object keyed by table name`)
+  return { tables: data.value, floats: data.floats }
 }
 
 function isDict(value: PyValue): value is PyDict {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-function findBand(name: string, ranges: PyValue[], match: PyValue): number {
+function findBand(name: string, ranges: PyValue[], match: PyValue, floats: JsonFloats): number {
   if (!(Array.isArray(match) && match.length === 2)) throw new FlextaleImportError(`override for ${name}: 'match' must be [min, max]`)
   const index = ranges.findIndex((b) => pyEquals([item(b, 'min'), item(b, 'max')], match))
-  if (index < 0) throw new FlextaleImportError(`override for ${name}: no band ${pyStr(match[0])}-${pyStr(match[1])} to match`)
+  if (index < 0) {
+    throw new FlextaleImportError(`override for ${name}: no band ${pyStrAt(match, 0, floats)}-${pyStrAt(match, 1, floats)} to match`)
+  }
   return index
 }
 
@@ -299,22 +310,28 @@ function compareKeys([minA, maxA]: [number, PyValue], [minB, maxB]: [number, PyV
   throw new TypeError(`'<' not supported between ${pyRepr(maxA)} and ${pyRepr(maxB)}`)
 }
 
-function applyOps(name: string, payload: Payload, ops: PyValue): void {
+function applyOps(name: string, payload: Payload, ops: PyValue, floats: JsonFloats): void {
   if (!Array.isArray(ops)) throw new FlextaleImportError(`override for ${name}: expected a list of ops`)
   const ranges = payload.ranges
   for (const op of ops) {
     const kind = isDict(op) ? op.op : undefined
     if (kind === 'set' && isDict(op)) {
-      const target = ranges[findBand(name, ranges, op.match)] as PyDict
-      for (const key of ['min', 'max', 'result']) if (Object.hasOwn(op, key)) target[key] = op[key]
+      const target = ranges[findBand(name, ranges, op.match, floats)] as PyDict
+      for (const key of ['min', 'max', 'result']) {
+        if (!Object.hasOwn(op, key)) continue
+        target[key] = op[key]
+        floats.copy(op, key, target, key)
+      }
     } else if (kind === 'add' && isDict(op)) {
-      ranges.push(band(op.min, op.max, op.result))
+      const added = band(op.min, op.max, op.result)
+      for (const key of ['min', 'max', 'result']) floats.copy(op, key, added, key)
+      ranges.push(added)
     } else if (kind === 'remove' && isDict(op)) {
-      ranges.splice(findBand(name, ranges, op.match), 1)
+      ranges.splice(findBand(name, ranges, op.match, floats), 1)
     } else if (kind === 'replace' && isDict(op)) {
       ranges.splice(0, ranges.length, ...listOf(op.ranges))
     } else {
-      throw new FlextaleImportError(`override for ${name}: unknown op ${pyRepr(kind)}`)
+      throw new FlextaleImportError(`override for ${name}: unknown op ${isDict(op) ? pyReprAt(op, 'op', floats) : pyRepr(kind)}`)
     }
   }
   const keys = new Map(ranges.map((b) => [b, bandKey(b)]))
@@ -331,7 +348,7 @@ function listOf(value: PyValue): PyValue[] {
 }
 
 function applyOverrides(payloads: PyDict<Payload>, overrides: Overrides): void {
-  for (const [name, ops] of Object.entries(overrides)) {
+  for (const [name, ops] of Object.entries(overrides.tables)) {
     if (!Object.hasOwn(payloads, name)) {
       const creates = Array.isArray(ops) && ops.some((op) => isDict(op) && op.op === 'replace')
       if (!creates) {
@@ -341,9 +358,11 @@ function applyOverrides(payloads: PyDict<Payload>, overrides: Overrides): void {
       }
       payloads[name] = tablePayload(name, name, [])
     }
-    applyOps(name, payloads[name]!, ops)
+    applyOps(name, payloads[name]!, ops, overrides.floats)
   }
 }
+
+const NO_OVERRIDES: Overrides = { tables: pyDict(), floats: new JsonFloats() }
 
 /** Whether the layout text of the QuickStart pages holds at least three QuickStart FlexTable titles. */
 export function isQuickstart(layoutText: string): boolean {
@@ -367,13 +386,14 @@ export async function importFlextale(
   for (const table of parseLayout(layout)) for (const [name, payload] of Object.entries(contextTables(table))) payloads[name] = payload
   const raw = await extract(pdf, 'raw', firstPage, lastPage)
   for (const [name, payload] of Object.entries(simpleAiTables(raw))) payloads[name] = payload
-  applyOverrides(payloads, overrides ?? pyDict())
+  const { floats } = overrides ?? NO_OVERRIDES
+  applyOverrides(payloads, overrides ?? NO_OVERRIDES)
 
   const result: ImportResult = { written: [], skipped: pyDict(), flagged: pyDict() }
   for (const [name, payload] of Object.entries(payloads)) {
     const path = pyPath(outDir, 'tables', `${name}.json`)
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, `${pyDumps(payload, 2, false)}\n`)
+    writeFileSync(path, `${pyDumps(payload, 2, false, floats)}\n`)
     try {
       loadTable(name, outDir)
     } catch (error) {
@@ -389,24 +409,43 @@ export async function importFlextale(
   return result
 }
 
-/** Runs poppler's `pdftotext` on pages `first` to `last` of `pdf`. */
-export const pdftotextExtract: Extractor = (pdf, mode, first, last) =>
+/** An extractor that runs `tool`, poppler's `pdftotext` or a stand-in, on pages `first` to `last` of `pdf`. */
+export const pdftotextExtractor = (tool: string): Extractor => (pdf, mode, first, last) =>
   new Promise((resolve, reject) => {
     const args = [`-${mode}`, '-f', String(first), '-l', String(last), pdf, '-']
-    execFile('pdftotext', args, { encoding: 'buffer', maxBuffer: 1 << 30 }, (error, stdout, stderr) => {
-      if (error && (error as NodeJS.ErrnoException).code === 'ENOENT') {
-        reject(new FlextaleImportError('pdftotext not found; install poppler-utils'))
-      } else if (error) {
-        reject(new FlextaleImportError(`pdftotext failed: ${pyStrip(text(stderr))}`))
-      } else {
-        resolve(text(stdout))
+    execFile(tool, args, { encoding: 'buffer', maxBuffer: 1 << 30 }, (error, stdout, stderr) => {
+      // A throw in this callback is an uncaught exception that ends the server, so a decode error rejects.
+      try {
+        if (error && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+          reject(new FlextaleImportError('pdftotext not found; install poppler-utils'))
+        } else if (error) {
+          reject(new FlextaleImportError(`pdftotext failed: ${pyStrip(text(stderr))}`))
+        } else {
+          resolve(text(stdout))
+        }
+      } catch (caught) {
+        if (!(caught instanceof UnicodeDecodeError)) throw caught
+        reject(caught)
       }
     })
   })
 
-/** Bytes as Python's text mode reads them: strict UTF-8 with universal newlines. */
+/** Runs poppler's `pdftotext` on pages `first` to `last` of `pdf`. */
+export const pdftotextExtract = pdftotextExtractor('pdftotext')
+
+/**
+ * Bytes as Python's text mode reads them: strict UTF-8 with universal newlines.
+ *
+ * @throws UnicodeDecodeError for bytes that are not valid UTF-8.
+ */
 function text(bytes: Buffer): string {
-  return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/\r\n?/g, '\n')
+  let decoded
+  try {
+    decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch (error) {
+    throw new UnicodeDecodeError("'utf-8' codec can't decode the output of pdftotext", { cause: error })
+  }
+  return decoded.replace(/\r\n?/g, '\n')
 }
 
 /** Throws `FlextaleImportError` when `outDir` is inside a git work tree. */
