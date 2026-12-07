@@ -2,6 +2,7 @@
  * The plugin registry, ported from `registry.py`: what each plugin of a campaign adds to the engine (ADR 0009).
  * `buildRegistry` registers the named plugins in order; discovery is explicit, and an unknown name fails.
  */
+import { isDeepStrictEqual } from 'node:util'
 import type { Action } from '@solo-rpg/shared/protocol'
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { PluginError } from './errors.ts'
@@ -434,13 +435,14 @@ export class Registry {
    */
   addMapFact(plugin: Plugin, key: string, default_: PyValue, description = ''): void {
     const known = this.mapFacts[key]
-    if (known !== undefined && known.default !== default_) {
+    if (known !== undefined && !isDeepStrictEqual(known.default, default_)) {
       throw new PluginError(
         `map fact '${key}' is declared by '${known.plugin}' with default ${pyRepr(known.default)}, ` +
         `and by '${plugin.name}' with default ${pyRepr(default_)}`,
       )
     }
-    if (known === undefined) this.mapFacts[key] = new MapFact(key, pyCopy(default_), plugin.name, description)  }
+    if (known === undefined) this.mapFacts[key] = new MapFact(key, pyCopy(default_), plugin.name, description)
+  }
 
   /**
    * Describe the columns that the ruleset adds to each row of `state.combat.rows`. Only the ruleset calls it, once.

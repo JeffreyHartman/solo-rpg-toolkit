@@ -83,7 +83,8 @@ function check(outcomes: PyDict<Outcome[]>, card: Record<string, PyValue>): void
   const target = card.target
   if (truthy(target) && Object.hasOwn(target as object, 'compare') && !(COMPARES as readonly unknown[]).includes((target as Record<string, PyValue>).compare)) {
     throw new PluginError(`the card of '${pyStr(name)}': compare ${pyRepr((target as Record<string, PyValue>).compare)} is not one of ${COMPARES.join(', ')}`)
-  }  for (const rollRange of truthy(card.ranges) ? (card.ranges as Record<string, PyValue>[]) : []) {
+  }
+  for (const rollRange of truthy(card.ranges) ? (card.ranges as Record<string, PyValue>[]) : []) {
     const rangeOutcome = rollRange.outcome
     if (typeof rangeOutcome !== 'string' || !Object.hasOwn(byId, rangeOutcome)) {
       throw new PluginError(`the card of '${pyStr(name)}' gives a range for outcome '${pyStr(rangeOutcome)}' that it did not register`)
