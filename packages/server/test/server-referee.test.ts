@@ -3,9 +3,9 @@
  * parts of `tests/test_harness_server.py`, `test_harness_server_control.py`, `test_harness_server_digest.py`,
  * `test_harness_server_proposals.py`, `test_harness_server_secrets.py` and `test_harness_referee_judgment.py`.
  *
- * Not ported: the session end tests need End session (#158), the tests with `edit` need #154, and the tests with
- * `make_map` need #157, so the secrets tests use a hidden map in the campaign and a refused move. The settings tests
- * need `set_setting` (#161), and the campaign library test needs #158.
+ * Not ported: the session end tests need End session (#158), and the tests with `make_map` need #157, so the secrets
+ * tests use a hidden map in the campaign and a refused move. The settings tests need `set_setting` (#161), and the
+ * campaign library test needs #158.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -16,6 +16,7 @@ import { partyArea } from '../src/mapstate.ts'
 import type { ContextPart } from '../src/referee/base.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
+import { pyDict } from '../src/python.ts'
 import type { ServedReferee } from '../src/server.ts'
 import { makeCampaign, serveApp, tempFolder, type Client, openTestCampaign } from './fixtures.ts'
 import { oseEngine, oseRegistry } from './ose-stand-in.ts'
@@ -248,6 +249,52 @@ test('a new connection during a referee turn gets a snapshot that says the turn 
   assert.equal(hello.referee_turn, true)
 })
 
+/** The stand-in registry with the OSE member fields `description` (free) and `ac` (correction). TODO(#155): OSE. */
+function sheetEngine(t: TestContext): Engine {
+  const registry = oseRegistry()
+  registry.addMemberFields({ name: 'ose', kind: 'ruleset', register: () => {} }, pyDict([
+    ['description', { type: 'text', label: 'Description', edit: 'free' }],
+    ['ac', { type: 'integer', label: 'Armour class', edit: 'correction' }],
+  ]))
+  return openTestCampaign(makeCampaign(join(tempFolder(t), 'sheet')), registry)
+}
+
+test('a character sheet edit starts no referee turn', async (t) => {
+  const { client, referee } = await refereeClient(t, [[Say('Noted.')]], [], sheetEngine(t))
+  client.send({ type: 'act', command: { type: 'set_field', who: 'Brannoc', field: 'description', value: 'Tall.' } })
+  const free = (await client.receive()) as Message
+  client.send({ type: 'act', command: { type: 'set_field', who: 'Brannoc', field: 'ac', value: 4 } })
+  const correction = (await client.receive()) as Message
+  client.send({ type: 'dance' })
+  const after = await client.receive()
+
+  assert.deepEqual(events(free), ['field_edited'])
+  assert.deepEqual((correction.events as { outcome_label: string }[]).map((e) => e.outcome_label), ['Player edit'])
+  assert.equal(after.type, 'error')
+  assert.deepEqual(referee.turnsSeen, [])
+})
+
+// `roar` stands in for `initiative`, as above.
+test('the snapshot holds the procedure menu of the player', async (t) => {
+  const { hello } = await refereeClient(t, [], [], roarEngine(t))
+
+  const names = (hello.procedures as { name: string }[]).map((p) => p.name)
+  assert.ok(names.includes('ability_check') && !names.includes('roar'))
+})
+
+test('a check the player starts shows its card and starts no referee turn', async (t) => {
+  const { client, referee } = await refereeClient(t, [[Say('Unused.')]], [9])
+  client.send({ type: 'act', command: { type: 'procedure', name: 'ability_check', inputs: { member: 'Brannoc', ability: 'STR', target: 12 } } })
+  const card = (await client.receive()) as Message
+  client.send({ type: 'dance' })
+  const after = await client.receive()
+
+  assert.equal(card.type, 'events')
+  assert.deepEqual(events(card), ['mechanics'])
+  assert.equal(after.type, 'error')
+  assert.deepEqual(referee.turnsSeen, [])
+})
+
 // test_harness_server_digest.py
 
 const QUIET_LINES = ['- The party moves from Long Hall to Gatehouse.', '- The party moves from Gatehouse to Long Hall.']
@@ -291,8 +338,8 @@ test('a second turn with no new events gets no digest', async (t) => {
 })
 
 test('the events of the referees own tool calls are not in the next digest', async (t) => {
-  // `edit` of the Python test is #154, so the Referee's own call is a move.
-  const { client, referee } = await refereeClient(t, [[Call('mcp__engine__move', { to: 'hall' }), Say('A hall.')], [Say('Quiet.')]])
+  const rest = Call('mcp__engine__edit', { who: 'Brannoc', change: 'add_item', value: 'rope', reason: 'found it' })
+  const { client, referee } = await refereeClient(t, [[rest, Say('Rope.')], [Say('Quiet.')]])
   for (const text of ['I search.', 'I wait.']) {
     client.send({ type: 'say', text })
     await receiveTurn(client)

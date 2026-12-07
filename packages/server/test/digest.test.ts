@@ -2,9 +2,8 @@
  * Tests for the Referee cursor and `Engine.unseenDigest`: what changed after the Referee's last turn. Ported from
  * `tests/test_harness_digest.py` on a campaign with no ruleset, so a move has no `Turn N.` line.
  *
- * Not ported: the session end tests need `Engine.new_session` (#158), the edit test the `edit` command (#154), and the
- * hidden token test the `token` command (#157). In its place, the player copy test writes a hidden event into the
- * chat history.
+ * Not ported: the session end tests need `Engine.new_session` (#158), and the hidden token test the `token` command
+ * (#157). In its place, the player copy test writes a hidden event into the chat history.
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -59,6 +58,13 @@ test('skip latest leaves out the latest entry', (t) => {
   quietMoves(engine)
 
   assert.deepEqual(lines(engine.unseenDigest(true).referee), ['- The party moves from Long Hall to Gatehouse.'])
+})
+
+test('an edit gets one line with its reason', (t) => {
+  const engine = bareEngine(t)
+  engine.act({ type: 'edit', who: 'Brannoc', change: 'add_item', value: 'rope', reason: 'bought it' })
+
+  assert.deepEqual(lines(engine.unseenDigest().referee), ['- Brannoc gains rope. Reason: bought it'])
 })
 
 test('the player copy of the digest leaves out hidden events', (t) => {

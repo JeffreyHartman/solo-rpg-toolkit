@@ -1,8 +1,8 @@
 /**
  * The engine tools the Referee can call, and the labels the UI shows for every tool, ported from `referee/tools.py`.
- * The framework and the labels here serve the tools that later tickets add: #154 (`edit`, `create_character`), #156
- * (`start_fight`, `monster_action`), #157 (`make_map`, `place_party`, `token`, `set_map`) and #158 (`end_session`).
- * `read_rule` is in `rule-tools.ts`.
+ * The framework and the labels here serve the tools that later tickets add: #156 (`start_fight`, `monster_action`),
+ * #157 (`make_map`, `place_party`, `token`, `set_map`) and #158 (`end_session`). `create_character` and `edit` are in
+ * `edit-tools.ts`, and `read_rule` is in `rule-tools.ts`.
  */
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
@@ -12,6 +12,7 @@ import { activeMap, activeMapId, findMap, hasMap, partyArea } from '../mapstate.
 import { playerState } from '../playerview.ts'
 import { checkHashable, pyDict, pyGet, pyOr, pyResolve, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
 import { REFEREE, type Event, type State } from '../state.ts'
+import { CREATE_CHARACTER_TOOL, EDIT_TOOL } from './edit-tools.ts'
 import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
 import { READ_RULE } from './rule-tools.ts'
 
@@ -178,6 +179,8 @@ export const ENGINE_TOOLS: EngineTool[] = [
     label: moveLabel,
     run: move,
   },
+  CREATE_CHARACTER_TOOL,
+  EDIT_TOOL,
   {
     name: 'out_of_character_note',
     description:
