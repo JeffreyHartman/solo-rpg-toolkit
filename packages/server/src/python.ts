@@ -1,6 +1,6 @@
 /**
  * Python behaviors that the port keeps and that JavaScript does not copy (spec #149). Use these helpers where the
- * Python code relied on one: `truthy` for `if value`, `pyRound` for `round`, `pyStrip` for `strip`, `pyParseInt` for
+ * Python code relied on one: `truthy` for `if value`, `pyRound` for `round`, `pyStrip` for `strip`, `pyInt` for
  * `int` of a string, `pyReadText` for `Path.read_text`, `pyStr` and `pyRepr` for an f-string,
  * `pyDumps` for `json.dumps`, `loads` for `json.loads`, `pyDict` for a dict, `pyCopy` for `copy.deepcopy`, `filesUnder`
  * for `os.walk`, `pyResolve` for `Path.resolve`, `pad3` for `f"{n:03d}"`, `pyIndex` for a list index and `pyMin` for
@@ -83,9 +83,12 @@ export function pyOr<T>(value: unknown, fallback: T): unknown {
   return truthy(value as PyValue) ? value : fallback
 }
 
-/** Python's `dict.get(key, fallback)`: the value of an own key, even `null`, else `fallback`. */
-export function pyGet(dict: Record<string, unknown>, key: string, fallback: unknown = undefined): unknown {
-  return Object.hasOwn(dict, key) ? dict[key] : fallback
+/**
+ * Python's `dict.get(key, fallback)`: the value of `key` when `dict` holds it as its own key, even `null`, else
+ * `fallback`. A key such as `"constructor"` does not read `Object.prototype`.
+ */
+export function pyGet<T, F = undefined>(dict: Readonly<Record<string, T>>, key: unknown, fallback?: F): T | F {
+  return typeof key === 'string' && Object.hasOwn(dict, key) ? dict[key]! : (fallback as F)
 }
 
 /**
@@ -147,40 +150,50 @@ export function pyOSErrorText(error: unknown, path: string): string {
   return `[Errno ${known[0]}] ${known[1]}: ${pyRepr(path)}`
 }
 
-/** The characters that Python's `str.isspace()` takes, which `str.strip()` removes. */
-const PY_SPACE = '\t\n\v\f\r\x1c\x1d\x1e\x1f \x85\xa0                　'
+// Python's str.isspace() is true for the categories Zs, Zl and Zp, the characters with bidirectional class WS, B or
+// S, and the ASCII whitespace. It is false for the BOM (Cf), which ECMAScript's trim() strips.
+const PY_SPACE = new Set([
+  0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x85, 0xa0, 0x1680,
+  0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a,
+  0x2028, 0x2029, 0x202f, 0x205f, 0x3000,
+].map((code) => String.fromCodePoint(code)))
 
-/** Python's `text.strip()`. JavaScript's `trim()` differs: it keeps `\x1c` to `\x1f` and `\x85`, and removes U+FEFF. */
+/** Python's `text.strip()`: it drops the characters where `str.isspace()` is true, from both ends. */
 export function pyStrip(text: string): string {
+  const chars = [...text]
   let start = 0
-  let end = text.length
-  while (start < end && PY_SPACE.includes(text[start]!)) start++
-  while (end > start && PY_SPACE.includes(text[end - 1]!)) end--
-  return text.slice(start, end)
+  let end = chars.length
+  while (start < end && PY_SPACE.has(chars[start]!)) start++
+  while (end > start && PY_SPACE.has(chars[end - 1]!)) end--
+  return chars.slice(start, end).join('')
 }
 
-/** The space that Python's `int(text)` takes around the digits: `PY_SPACE` without `\x1c` to `\x1f`. */
-const INT_SPACE = `[${PY_SPACE.replace(/[\x1c-\x1f]/g, '')}]*`
-const INT_TEXT = new RegExp(`^${INT_SPACE}([+-]?)(\\p{Nd}+(?:_\\p{Nd}+)*)${INT_SPACE}$`, 'u')
+/** Python's `int(text)` of a string: the whole number in Unicode decimal digits, or null where `int` raises `ValueError`. */
+export function pyInt(text: string): number | null {
+  const digits = pyIntText(text)
+  return digits === null ? null : Number(digits) + 0
+}
 
-/**
- * Python's `int(text)` for a string, or null where Python raises `ValueError`. Python takes any Unicode decimal digit,
- * such as `１２`, and one underscore between two digits.
- */
-export function pyParseInt(text: string): number | null {
+// int() strips the characters of PY_SPACE apart from the separators \x1c to \x1f.
+const INT_SPACE = `[${[...PY_SPACE].filter((c) => c < '\x1c' || c > '\x1f').join('')}]*`
+const INT_TEXT = new RegExp(`^${INT_SPACE}([+-]?\\p{Nd}+(?:_\\p{Nd}+)*)${INT_SPACE}$`, 'u')
+
+/** The text of `int(text)` in ASCII digits with its sign, for example `-12` for ` -1_٢ `, or null where `int` raises. */
+export function pyIntText(text: string): string | null {
   const match = INT_TEXT.exec(text)
   if (match === null) return null
-  let value = 0
-  for (const digit of match[2]!.replaceAll('_', '')) value = value * 10 + digitValue(digit)
-  return match[1] === '-' ? -value || 0 : value
+  return [...match[1]!.replaceAll('_', '')].map((c) => (/\p{Nd}/u.test(c) ? String(digitValue(c)) : c)).join('')
 }
 
-/** The value of a Unicode decimal digit. Each run of `\p{Nd}` starts at a zero, and the run of math digits holds five sets. */
+/** The value of the decimal digit `digit`. Unicode puts each set of decimal digits in a run of ten, from 0 to 9. */
 function digitValue(digit: string): number {
-  const code = digit.codePointAt(0)!
-  let zero = code
-  while (/\p{Nd}/u.test(String.fromCodePoint(zero - 1))) zero--
-  return (code - zero) % 10
+  let code = digit.codePointAt(0)!
+  let value = 0
+  while (/\p{Nd}/u.test(String.fromCodePoint(code - 1))) {
+    code--
+    value++
+  }
+  return value % 10
 }
 
 /**

@@ -5,6 +5,7 @@
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { HarnessError } from './errors.ts'
+import { pyInt, pyIntText } from './python.ts'
 
 export const DEFAULT_PORT = 8765
 export const BIND_HOST = '0.0.0.0'
@@ -78,7 +79,7 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
   const { values, positionals } = parsed
   for (const flag of ['port', 'seed'] as const) {
     const text = values[flag]
-    if (text !== undefined && !/^\s*[-+]?\d+\s*$/.test(text)) throw new UsageError(`argument --${flag}: invalid int value: '${text}'`, true)
+    if (text !== undefined && pyInt(text) === null) throw new UsageError(`argument --${flag}: invalid int value: '${text}'`, true)
   }
   if (!REFEREES.includes(values.referee)) {
     throw new UsageError(`argument --referee: invalid choice: '${values.referee}' (choose from ${REFEREES.join(', ')})`, true)
@@ -95,10 +96,10 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
   if (values.referee === 'scripted' && !values.script) throw new HarnessError('--referee scripted needs --script FILE')
   return {
     campaign,
-    port: values.port === undefined ? DEFAULT_PORT : Number(values.port),
+    port: values.port === undefined ? DEFAULT_PORT : pyInt(values.port)!,
     webDist: values['web-dist'] ?? join(repo, 'web', 'dist'),
     referee: values.referee as 'none' | 'scripted',
-    ...(values.seed === undefined ? {} : { seed: values.seed }),
+    ...(values.seed === undefined ? {} : { seed: pyIntText(values.seed)! }),
     ...(values.script === undefined ? {} : { script: values.script }),
   }
 }

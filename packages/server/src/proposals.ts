@@ -3,7 +3,7 @@
  * answer. The engine keeps pending proposals in `state.proposals.pending`.
  */
 import { IllegalActionError } from './errors.ts'
-import { byCodePoint, pyCopy, pyDict, pyGet, pyParseInt, pyRepr, pyStr } from './python.ts'
+import { byCodePoint, pyCopy, pyDict, pyGet, pyInt, pyRepr, pyStr } from './python.ts'
 import type { CommandContext, Procedure, Registry, Target } from './registry.ts'
 import type { State } from './state.ts'
 
@@ -92,7 +92,7 @@ function asInt(name: string, value: unknown): number {
     if (!Number.isFinite(value)) throw new IllegalActionError(`${name} must be a whole number, got ${pyRepr(value)}`)
     return Math.trunc(value) + 0
   }
-  const parsed = typeof value === 'string' ? pyParseInt(value) : null
+  const parsed = typeof value === 'string' ? pyInt(value) : null
   if (parsed !== null) return parsed
   throw new IllegalActionError(`${name} must be a whole number, got ${pyRepr(value)}`)
 }

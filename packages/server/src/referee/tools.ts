@@ -46,7 +46,7 @@ function areaName(engine: Engine, areaId: unknown): string {
 function mapAreaNameIn(shown: State, mapId: unknown, areaId: unknown): string {
   checkHashable(areaId)
   const areas = findMap(shown, mapId)?.areas ?? {}
-  const found = pyGet(areas, pyStr(areaId)) as { name: string } | undefined
+  const found = pyGet<{ name: string }>(areas, pyStr(areaId))
   return typeof areaId === 'string' && truthy(found) ? found!.name : 'an area'
 }
 
