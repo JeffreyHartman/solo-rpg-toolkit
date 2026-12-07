@@ -1,0 +1,29 @@
+{
+  "plugins": [],
+  "steps": [
+    { "type": "act", "command": { "type": "drop", "at": [5, 65] } },
+    { "type": "act", "command": { "type": "drop", "at": [5.5, 66.25], "snap": false } },
+    { "type": "act", "command": { "type": "drop", "at": [50, 75] } },
+    { "type": "act", "command": { "type": "drop", "at": [10, 70] } },
+    { "type": "act", "command": { "type": "drop", "at": [100, 20] } },
+    { "type": "act", "command": { "type": "drop", "at": [20, 75] } },
+    { "type": "act", "command": { "type": "drop", "at": [300, 300] } },
+    { "type": "act", "command": { "type": "drop", "at": [20, 115] } },
+    { "type": "act", "command": { "type": "drop" } },
+    { "type": "act", "command": { "type": "drop", "at": null } },
+    { "type": "act", "command": { "type": "drop", "at": "x" } },
+    { "type": "act", "command": { "type": "drop", "at": [1] } },
+    { "type": "act", "command": { "type": "drop", "at": [1, true] } },
+    { "type": "act", "command": { "type": "drop", "at": [1, "2"] } },
+    { "type": "act", "command": { "type": "drop", "at": { "x": 1, "y": 2 } } },
+    { "type": "act", "command": { "type": "drop", "at": [5, 65], "snap": "no" } },
+    { "type": "act", "command": { "type": "drop", "at": [5, 65], "snap": null } },
+    { "type": "act", "command": { "type": "drop", "at": [5, 65], "snap": 1 } },
+    { "type": "act", "command": { "type": "drop", "at": [5, 65], "__proto__": { "polluted": 1 } } },
+    { "type": "act", "command": { "type": "drop", "at": [5, 65], "snap": { "__proto__": true } } },
+    { "type": "act", "command": { "type": "token", "change": "place", "kind": "monster", "ref": "goblin", "label": "goblin", "area": "gate", "reason": "r" } },
+    { "type": "act", "command": { "type": "make_map", "source": "referee", "map": "x", "reason": "r" } },
+    { "type": "act", "command": { "type": "set_map", "change": "fog", "map": "level-1", "reason": "r" } },
+    { "type": "act", "command": { "type": "place_party", "map": "level-2", "area": "landing", "reason": "r" } }
+  ]
+}
