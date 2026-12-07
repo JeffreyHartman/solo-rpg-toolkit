@@ -3,6 +3,7 @@
  * its exit code. `bin/solo-harness` sends `demo` and the help to the Python harness.
  */
 import { createSocket } from 'node:dgram'
+import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { main } from './main.ts'
 import type { App } from './server.ts'
@@ -36,4 +37,6 @@ process.exitCode = await main(process.argv.slice(2), {
   lanIp,
   stdout: (line) => console.log(line),
   stderr: (line) => console.error(line),
+  env: process.env,
+  home: homedir(),
 })

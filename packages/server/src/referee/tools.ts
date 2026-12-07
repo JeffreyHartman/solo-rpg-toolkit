@@ -1,8 +1,8 @@
 /**
  * The engine tools the Referee can call, and the labels the UI shows for every tool, ported from `referee/tools.py`.
  * The framework and the labels here serve the tools that later tickets add: #154 (`edit`, `create_character`), #156
- * (`start_fight`, `monster_action`), #157 (`make_map`, `place_party`, `token`, `set_map`), #158 (`end_session`) and
- * #159 (`read_rule`).
+ * (`start_fight`, `monster_action`), #157 (`make_map`, `place_party`, `token`, `set_map`) and #158 (`end_session`).
+ * `read_rule` is in `rule-tools.ts`.
  */
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
@@ -13,6 +13,7 @@ import { playerState } from '../playerview.ts'
 import { checkHashable, pyDict, pyGet, pyOr, pyResolve, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
 import { REFEREE, type Event, type State } from '../state.ts'
 import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
+import { READ_RULE } from './rule-tools.ts'
 
 export const SECRET_NOTES = "the Referee's secret notes"
 
@@ -186,6 +187,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
     label: () => 'Noting a harness gap',
     run: outOfCharacterNote,
   },
+  READ_RULE,
 ]
 
 export class RefereeTools {

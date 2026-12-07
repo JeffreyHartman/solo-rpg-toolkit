@@ -24,6 +24,9 @@ function data(name: string): unknown {
 /** The output of `test/data/python_values.py`. */
 export const PYTHON_VALUES = data('python-values.json') as Record<string, unknown>
 
+/** The output of `test/data/rulebook_values.py`. */
+export const RULEBOOK_VALUES = data('rulebook-values.json') as Record<string, unknown>
+
 /** A new temp folder that is removed when the test `t` ends. */
 export function tempFolder(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), 'solo-harness-test-'))
@@ -71,9 +74,11 @@ export function testPlugin(
   return plugin
 }
 
-/** Open the campaign folder `root` with the shipped plugins and `factories` over them. */
-export function reopen(root: string, dice: DiceSource = new ScriptedDice([]), factories: Record<string, PluginFactory> = {}): Engine {
-  return openCampaign(root, dice, { ...builtinPlugins(), ...factories })
+/** Open the campaign folder `root` with the shipped plugins and `factories` over them, and the rules library `rulesDir`. */
+export function reopen(
+  root: string, dice: DiceSource = new ScriptedDice([]), factories: Record<string, PluginFactory> = {}, rulesDir: string | null = null,
+): Engine {
+  return openCampaign(root, dice, { ...builtinPlugins(), ...factories }, rulesDir)
 }
 
 /**
@@ -165,30 +170,33 @@ export async function serveApp(t: TestContext, engine: Engine | null, webDist: s
   const port = await app.listen(0, '127.0.0.1')
   t.after(app.stop)
   const url = `http://127.0.0.1:${port}/`
-  const connect = async (): Promise<Client> => {
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`)
-    const queue: ServerMessage[] = []
-    const waiting: ((message: ServerMessage) => void)[] = []
-    ws.on('message', (data: Buffer) => {
-      const message = loads(data.toString()) as unknown as ServerMessage
-      const waiter = waiting.shift()
-      if (waiter) waiter(message)
-      else queue.push(message)
-    })
-    const closed = new Promise<number>((resolve) => ws.once('close', resolve))
-    await new Promise((resolve, reject) => ws.once('open', resolve).once('error', reject))
-    const receive = () => {
-      const next = queue.shift()
-      if (next) return Promise.resolve(next)
-      return new Promise<ServerMessage>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('no message from the server')), RECEIVE_TIMEOUT)
-        waiting.push((message) => {
-          clearTimeout(timer)
-          resolve(message)
-        })
-      })
-    }
-    return { receive, send: (message) => ws.send(JSON.stringify(message)), sendText: (text) => ws.send(text), closed }
-  }
+  const connect = () => connectTo(port)
   return { url, connect, server: app.server }
+}
+
+/** A WebSocket client to the harness server on `port` of 127.0.0.1. */
+export async function connectTo(port: number): Promise<Client> {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`)
+  const queue: ServerMessage[] = []
+  const waiting: ((message: ServerMessage) => void)[] = []
+  ws.on('message', (data: Buffer) => {
+    const message = loads(data.toString()) as unknown as ServerMessage
+    const waiter = waiting.shift()
+    if (waiter) waiter(message)
+    else queue.push(message)
+  })
+  const closed = new Promise<number>((resolve) => ws.once('close', resolve))
+  await new Promise((resolve, reject) => ws.once('open', resolve).once('error', reject))
+  const receive = () => {
+    const next = queue.shift()
+    if (next) return Promise.resolve(next)
+    return new Promise<ServerMessage>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('no message from the server')), RECEIVE_TIMEOUT)
+      waiting.push((message) => {
+        clearTimeout(timer)
+        resolve(message)
+      })
+    })
+  }
+  return { receive, send: (message) => ws.send(JSON.stringify(message)), sendText: (text) => ws.send(text), closed }
 }

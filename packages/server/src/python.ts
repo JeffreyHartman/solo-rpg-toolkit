@@ -168,6 +168,16 @@ export function pyStrip(text: string): string {
   return chars.slice(start, end).join('')
 }
 
+/** A regex character class, for the `u` flag, of the characters that Python's `\s` matches in a str pattern. */
+export const PY_SPACE_CLASS = `[${[...PY_SPACE].join('')}]`
+
+const PY_SPACE_RUN = new RegExp(`${PY_SPACE_CLASS}+`, 'u')
+
+/** Python's `text.split()`: the words between runs of the characters where `str.isspace()` is true. */
+export function pySplit(text: string): string[] {
+  return text.split(PY_SPACE_RUN).filter((word) => word !== '')
+}
+
 /** Python's `int(text)` of a string: the whole number in Unicode decimal digits, or null where `int` raises `ValueError`. */
 export function pyInt(text: string): number | null {
   const digits = pyIntText(text)
@@ -202,6 +212,53 @@ function digitValue(digit: string): number {
  */
 export function pyReadText(path: string): string {
   return readFileSync(path, 'utf8').replace(/\r\n?/g, '\n')
+}
+
+/** Python's `UnicodeDecodeError`: the bytes of a file are not valid UTF-8. */
+export class UnicodeDecodeError extends Error {
+  override name = 'UnicodeDecodeError'
+}
+
+const STRICT_UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
+/**
+ * Python's `path.read_text(encoding="utf-8")`: each `\r\n` and each `\r` reads as `\n`, and a BOM stays in the text.
+ *
+ * @throws UnicodeDecodeError for bytes that are not valid UTF-8.
+ */
+export function pyReadTextStrict(path: string): string {
+  let text
+  try {
+    text = STRICT_UTF8.decode(readFileSync(path))
+  } catch (error) {
+    if (error instanceof TypeError) throw new UnicodeDecodeError(`'utf-8' codec can't decode ${pyRepr(path)}`, { cause: error })
+    throw error
+  }
+  return text.replace(/\r\n?/g, '\n')
+}
+
+// Where String.prototype.toUpperCase().toLowerCase() differs from str.casefold() of Python 3.12 (Unicode 15.0): the
+// letters that casefold keeps, among them those that Unicode 15.0 does not have, and the Cherokee lowercase letters,
+// which casefold maps to uppercase.
+const CASEFOLD_KEEPS = [
+  [0x131, 0x131], [0x13a0, 0x13f5], [0x1c89, 0x1c89], [0xa7cb, 0xa7cc], [0xa7ce, 0xa7ce], [0xa7d2, 0xa7d2],
+  [0xa7d4, 0xa7d4], [0xa7da, 0xa7da], [0xa7dc, 0xa7dc], [0x10d50, 0x10d65], [0x16ea0, 0x16eb8],
+]
+const CASEFOLD_UPPER = [[0x13f8, 0x13fd], [0xab70, 0xabbf]]
+
+const inRanges = (code: number, ranges: number[][]) => ranges.some(([low, high]) => code >= low! && code <= high!)
+
+/** Python's `text.casefold()`, for example `ss` for `ß` and `ẞ`. Each code point folds on its own, as in Python. */
+export function pyCasefold(text: string): string {
+  let folded = ''
+  for (const char of text) {
+    const code = char.codePointAt(0)!
+    if (code === 0x1e9e) folded += 'ss'
+    else if (inRanges(code, CASEFOLD_KEEPS)) folded += char
+    else if (inRanges(code, CASEFOLD_UPPER)) folded += char.toUpperCase()
+    else folded += char.toUpperCase().toLowerCase()
+  }
+  return folded
 }
 
 /** Python's `len(text)`: the number of Unicode code points, not UTF-16 code units. */
@@ -517,6 +574,23 @@ function isFolder(path: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * `str(Path(first) / ...rest)` of Python's `pathlib` on POSIX: an absolute part starts the path again, and empty and `.`
+ * parts and repeated slashes drop out. Unlike `join` of Node, it keeps each `..` part.
+ */
+export function pyPath(first: string, ...rest: string[]): string {
+  let anchor = ''
+  let parts: string[] = []
+  for (const path of [first, ...rest]) {
+    if (path.startsWith('/')) {
+      anchor = path.startsWith('//') && !path.startsWith('///') ? '//' : '/'
+      parts = []
+    }
+    parts.push(...path.split('/').filter((part) => part !== '' && part !== '.'))
+  }
+  return anchor + parts.join('/') || '.'
 }
 
 /** Python's `RuntimeError` from `Path.resolve()` for a path that goes through a symlink loop. */

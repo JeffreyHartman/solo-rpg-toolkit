@@ -3,11 +3,11 @@
  * The doc comment of `packages/shared/src/protocol.ts` lists every message in both directions.
  *
  * The Referee turns of `say`, `ask` and a waking `act` run here. No campaign library or Books screen is ported yet, so
- * the server answers as `server.py` does with none of them. `set_setting` and `open_page` are refused until tickets
- * #161 and #159 port them, and the session flow with a Referee (`compact`, `new_session`, `end_session`, the recap and
+ * the server answers as `server.py` does with none of them. `set_setting` is refused until ticket #161 ports it, and
+ * the session flow with a Referee (`compact`, `new_session`, `end_session`, the recap and
  * the opening turn) until #158 and #162.
  */
-import type { ContextReading, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
+import type { ContextReading, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -22,7 +22,7 @@ import { playerHistory } from './history.ts'
 import { hasMap } from './mapstate.ts'
 import { playerEvents, playerState } from './playerview.ts'
 import { TablePreferences } from './preferences.ts'
-import { loads, pyOr, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
+import { loads, pyGet, pyOr, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
 import { playerParts, type Referee } from './referee/base.ts'
 import type { RefereeEvent } from './referee/events.ts'
 import { ENGINE_TOOL_PREFIX } from './referee/guard.ts'
@@ -50,7 +50,16 @@ const ENGINE_MESSAGES = [
 
 const SESSION_MESSAGES: Record<string, string> = { compact: '#162', new_session: '#158', end_session: '#158', [CLOSE_WITHOUT_WRITEUP]: '#158' }
 
-const PAGE_SOURCES = ['rule', 'record', 'search']
+/**
+ * What the read-only markdown panel can show, by `open_page` source. A source takes a name or a key, never a path, and
+ * throws `PageNotFoundError` for one it does not know. No source reads the Referee folder or the raw log. A `record`
+ * key is a wiki link target, `Folder/Name` or a bare name, and `records.recordPage` checks it.
+ */
+const PAGE_SOURCES: Record<string, (engine: Engine, message: Message) => Page> = {
+  rule: (engine, message) => engine.rulePage(pyStr(pyOr(message.key, ''))),
+  record: (engine, message) => engine.recordPage(pyStr(pyOr(message.key, ''))),
+  search: (engine, message) => engine.recordSearch(pyStr(pyOr(message.key, ''))),
+}
 
 const NO_CAMPAIGN = 'No campaign is open.'
 const NO_REFEREE = 'No Referee is running for this campaign.'
@@ -311,11 +320,19 @@ class Hub {
     await this.referee?.close()
   }
 
+  /** Send the asker the page of the markdown panel that `message` names, from one of `PAGE_SOURCES`. */
   private openPage(ws: WebSocket, message: Message): void {
-    this.guard(ws, () => {
-      if (!PAGE_SOURCES.includes(String(message.source))) throw new PageNotFoundError(`no page source ${pyRepr(message.source)}`)
-      throw new HarnessError('The TypeScript server does not show pages yet (#159).')
-    })
+    let page: Page
+    try {
+      const source = pyGet(PAGE_SOURCES, pyStr(message.source))
+      if (source === undefined) throw new PageNotFoundError(`no page source ${pyRepr(message.source)}`)
+      page = source(this.engine!, message)
+    } catch (caught) {
+      if (!(caught instanceof HarnessError)) throw caught
+      send(ws, error(caught.message))
+      return
+    }
+    send(ws, { type: 'page', page })
   }
 
   /**
