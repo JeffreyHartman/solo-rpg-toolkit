@@ -3,7 +3,7 @@
  * the layout of areas with no shape. A shape is a list of `{rect: [x, y, w, h]}` and `{poly: [[x, y], ...]}` parts (ADR 0006).
  */
 import { pyCos, pySin } from './libm.ts'
-import { pyDict, pyHypot, pyMin, pyRepr, pyRound, pyStr, pySum, type PyDict } from './python.ts'
+import { pyDict, pyHypot, pyMin, pyRepr, pyRound, pyStr, pySum, pySumFloats, type PyDict } from './python.ts'
 import type { Point, ShapePart } from './state.ts'
 
 export type Box = [number, number, number, number]
@@ -148,7 +148,7 @@ export function gap(shapeA: ShapePart[], shapeB: ShapePart[], unit: number): Gap
   }
   const narrowest = Math.min(...samples.map((s) => s.d))
   const band = samples.filter((s) => s.d <= narrowest + unit * 0.05)
-  const middle: Point = [pySum(band.map((s) => s.p[0])) / band.length, pySum(band.map((s) => s.p[1])) / band.length]
+  const middle: Point = [pySumFloats(band.map((s) => s.p[0])) / band.length, pySumFloats(band.map((s) => s.p[1])) / band.length]
   const { p: pa, edge: [ea, eb] } = pyMin(band, (s) => dist(s.p, middle))
   if (narrowest > unit * 0.01) {
     const pb = pyMin(edgesB.map(([c, d]) => closestOn(pa, c, d)), (q) => dist(pa, q))

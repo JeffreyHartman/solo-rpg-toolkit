@@ -259,3 +259,13 @@ test('the settings rows keep a stored confirm level or judgment owner that is no
   assert.equal(engine.settings().judgment[0]!.owner, 3)
   assert.equal(engine.procedures().find((p) => p.name === 'roar')!.confirm, 5)
 })
+
+test('a campaign whose version is true opens, as Python reads true as 1', (t) => {
+  const root = makeCampaign(join(tempFolder(t), 'campaign'))
+  const paths = new CampaignPaths(root)
+  const state = loadJson<Record<string, unknown>>(paths.state)
+  state.version = true
+  writeJson(paths.state, state)
+
+  assert.equal(reopen(root).state().active_map, 'level-1')
+})

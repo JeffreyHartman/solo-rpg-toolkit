@@ -60,10 +60,31 @@ function towardZero(fixed: string, ndigits: number): string {
 }
 
 /**
- * Python's `sum(values)` of floats since 3.12: Neumaier's compensated sum, so `sum([0.1] * 10)` is `1.0` where a plain
- * loop gives `0.9999999999999999`.
+ * Python 3.12's `sum(values)`. Leading whole numbers add exactly, the first float adds with no compensation, then each
+ * float adds with Neumaier's compensation and each whole number adds plainly. A JavaScript number cannot tell `2` from
+ * `2.0`, so a whole value counts as an int. Use `pySumFloats` for a list that Python holds as floats only.
  */
 export function pySum(values: number[]): number {
+  let total = 0
+  let at = 0
+  while (at < values.length && Number.isInteger(values[at]!)) total += values[at++]!
+  if (at === values.length) return total
+  total += values[at++]!
+  let compensation = 0
+  for (const x of values.slice(at)) {
+    if (Number.isInteger(x)) {
+      total += x
+      continue
+    }
+    const t = total + x
+    compensation += Math.abs(total) >= Math.abs(x) ? total - t + x : x - t + total
+    total = t
+  }
+  return compensation !== 0 && Number.isFinite(compensation) ? total + compensation : total
+}
+
+/** Python 3.12's `sum(values)` of floats: Neumaier's compensated sum, so `sum([0.1] * 10)` is `1.0` where a plain loop gives `0.9999999999999999`. */
+export function pySumFloats(values: number[]): number {
   let total = 0
   let compensation = 0
   for (const x of values) {
@@ -201,6 +222,26 @@ export function pyList(value: unknown): unknown[] {
   if (typeof value === 'string') return [...value]
   if (value !== null && typeof value === 'object') return Object.keys(value)
   throw new TypeError(`'${pyTypeName(value)}' object is not iterable`)
+}
+
+/**
+ * Python's `dict(value)` for a JSON value: a dict is copied, a list or string of pairs gives its pairs, and anything
+ * else raises Python's `TypeError` or `ValueError`. A key that is not text becomes its `pyStr`, because a `PyDict`
+ * holds text keys only.
+ */
+export function pyDictOf(value: unknown): PyDict<PyValue> {
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) return pyDict(Object.entries(value as Record<string, PyValue>))
+  const out = pyDict<PyValue>()
+  pyList(value).forEach((item, index) => {
+    if (item === null || typeof item !== 'object' && typeof item !== 'string') {
+      throw new TypeError(`cannot convert dictionary update sequence element #${index} to a sequence`)
+    }
+    const pair = pyList(item)
+    if (pair.length !== 2) throw new ValueError(`dictionary update sequence element #${index} has length ${pair.length}; 2 is required`)
+    checkHashable(pair[0])
+    out[pyStr(pair[0])] = pair[1] as PyValue
+  })
+  return out
 }
 
 /** Throw Python's `TypeError` for a list or dict used as a dict key, as `key in dict` and `dict.get(key)` do. */
