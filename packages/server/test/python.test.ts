@@ -356,9 +356,15 @@ test('pyIsDigit is true for every code point where Python str.isdigit() is true'
   for (const code of VALUES.digit_code_points) assert.ok(pyIsDigit(String.fromCodePoint(code)), `U+${code.toString(16)}`)
 })
 
-// Node 24 knows the digits of Unicode 16, and Python 3.12 knows those of Unicode 15 (finding P17 of the final review).
-test('pyIsDigit is false for every code point where Python str.isdigit() is false', { todo: 'Unicode 16 digits' }, () => {
+// Digits that Node 24 knows from Unicode 16 and 17 and Python 3.12 does not. The owner accepted them (finding 25 of #165).
+const NEWER_DIGITS: [number, number][] = [
+  [0x10d40, 0x10d49], [0x116d0, 0x116e3], [0x11bf0, 0x11bf9], [0x11de0, 0x11de9],
+  [0x16130, 0x16139], [0x16d70, 0x16d79], [0x1ccf0, 0x1ccf9], [0x1e5f1, 0x1e5fa],
+]
+
+test('pyIsDigit is false for every code point where Python str.isdigit() is false', () => {
   const digits = new Set(VALUES.digit_code_points)
+  for (const [first, last] of NEWER_DIGITS) for (let code = first; code <= last; code++) digits.add(code)
   for (let code = 0; code <= 0x10ffff; code++) {
     if (code >= 0xd800 && code <= 0xdfff) continue
     assert.equal(pyIsDigit(String.fromCodePoint(code)), digits.has(code), `U+${code.toString(16)}`)
