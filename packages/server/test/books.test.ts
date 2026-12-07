@@ -29,27 +29,27 @@ function shelf(temp: string, showHidden = true): BookShelf {
   return new BookShelf(new Map([['fake', new FakeImporter(join(temp, 'rules'))]]), join(temp, 'config', 'harness.json'), showHidden)
 }
 
-function row(books: BookShelf): BookRow {
-  return books.rows().find((r) => r.id === 'fake')!
+async function row(books: BookShelf): Promise<BookRow> {
+  return (await books.rows()).find((r) => r.id === 'fake')!
 }
 
 function temp(t: TestContext): string {
   return tempFolder(t)
 }
 
-test('a pick survives a new shelf on the same config', (t) => {
+test('a pick survives a new shelf on the same config', async (t) => {
   const tmp = temp(t)
   const folder = join(tmp, 'pdfs')
   mkdirSync(folder)
-  shelf(tmp).choose('fake', [folder])
+  await shelf(tmp).choose('fake', [folder])
 
-  assert.deepEqual(row(shelf(tmp)).pick, [folder])
+  assert.deepEqual((await row(shelf(tmp))).pick, [folder])
 })
 
-test('a hidden importer has no row unless the shelf shows hidden ones', (t) => {
+test('a hidden importer has no row unless the shelf shows hidden ones', async (t) => {
   const tmp = temp(t)
-  assert.deepEqual(shelf(tmp, false).rows(), [])
-  assert.equal(row(shelf(tmp)).title, 'Fake Rules')
+  assert.deepEqual(await shelf(tmp, false).rows(), [])
+  assert.equal((await row(shelf(tmp))).title, 'Fake Rules')
 })
 
 test('a check lists found refused and unrecognised pdfs and imports nothing', async (t) => {
@@ -60,15 +60,15 @@ test('a check lists found refused and unrecognised pdfs and imports nothing', as
   fakePdf(join(folder, 'tome.pdf'), 'refused')
   writeFileSync(join(folder, 'readme.txt'), 'not a pdf')
   const books = shelf(tmp)
-  books.choose('fake', [folder])
+  await books.choose('fake', [folder])
 
   await books.check('fake', none)
 
-  const check = row(books).check!
+  const check = (await row(books)).check!
   assert.deepEqual(check.found, [{ book: 'Fake Rules', pdf: one }])
   assert.deepEqual(check.unrecognised, [other])
   assert.deepEqual(check.refused, ['tome.pdf: a fake book that this importer refuses'])
-  assert.deepEqual(row(books).status, { have: 0, total: 2, date: null })
+  assert.deepEqual((await row(books)).status, { have: 0, total: 2, date: null })
 })
 
 test('a check reports progress over every pdf of the pick', async (t) => {
@@ -76,7 +76,7 @@ test('a check reports progress over every pdf of the pick', async (t) => {
   const folder = join(tmp, 'pdfs')
   for (let n = 0; n < 3; n++) fakePdf(join(folder, `${n}.pdf`))
   const books = shelf(tmp)
-  books.choose('fake', [folder])
+  await books.choose('fake', [folder])
   const seen: [number, number][] = []
 
   await books.check('fake', (done, total) => seen.push([done, total]))
@@ -89,7 +89,7 @@ test('a pick of single pdfs checks only those', async (t) => {
   const one = fakePdf(join(tmp, 'pdfs', 'a.pdf'), 'fake.md')
   fakePdf(join(tmp, 'pdfs', 'b.pdf'), 'fake-extra.md')
   const books = shelf(tmp)
-  books.choose('fake', [one])
+  await books.choose('fake', [one])
 
   assert.deepEqual((await books.check('fake', none)).found.map((f) => f.pdf), [one])
 })
@@ -99,13 +99,13 @@ test('import writes the found books and the row shows the status and the saved r
   const folder = join(tmp, 'pdfs')
   fakePdf(join(folder, 'a.pdf'), 'fake.md')
   const books = shelf(tmp)
-  books.choose('fake', [folder])
+  await books.choose('fake', [folder])
   await books.check('fake', none)
 
   await books.runImport('fake', none)
 
   assert.ok(statSync(join(tmp, 'rules', 'fake', 'fake.md')).isFile())
-  const afterRestart = row(shelf(tmp))
+  const afterRestart = await row(shelf(tmp))
   assert.ok(afterRestart.status.have === 1 && afterRestart.status.date)
   const report = afterRestart.report as Record<string, PyValue>
   assert.equal(report.ok, true)
@@ -117,10 +117,10 @@ test('a missing pick shows on the row and its check says so', async (t) => {
   const gone = join(tmp, 'drive', 'OSE')
   mkdirSync(gone, { recursive: true })
   const books = shelf(tmp)
-  books.choose('fake', [gone])
+  await books.choose('fake', [gone])
   rmdirSync(gone)
 
-  assert.deepEqual(row(books).missing, [gone])
+  assert.deepEqual((await row(books)).missing, [gone])
   await assert.rejects(books.check('fake', none), (error: Error) => error instanceof BookError && /is not there/.test(error.message))
 })
 
@@ -128,40 +128,40 @@ test('import of a pick with no book is refused', async (t) => {
   const tmp = temp(t)
   fakePdf(join(tmp, 'pdfs', 'a.pdf'))
   const books = shelf(tmp)
-  books.choose('fake', [join(tmp, 'pdfs')])
+  await books.choose('fake', [join(tmp, 'pdfs')])
 
   await assert.rejects(books.runImport('fake', none), (error: Error) => error instanceof BookError && /none of these books/.test(error.message))
 })
 
 for (const paths of [[], ['relative/folder'], [3]] as PyValue[][]) {
-  test(`a pick must be full paths [${JSON.stringify(paths)}]`, (t) => {
-    assert.throws(() => shelf(temp(t)).choose('fake', paths), BookError)
+  test(`a pick must be full paths [${JSON.stringify(paths)}]`, async (t) => {
+    await assert.rejects(shelf(temp(t)).choose('fake', paths), BookError)
   })
 }
 
-test('a hidden importer cannot be used when hidden ones are not shown', (t) => {
+test('a hidden importer cannot be used when hidden ones are not shown', async (t) => {
   const tmp = temp(t)
-  assert.throws(() => shelf(tmp, false).choose('fake', [tmp]), new BookError("no importer 'fake'"))
+  await assert.rejects(shelf(tmp, false).choose('fake', [tmp]), new BookError("no importer 'fake'"))
 })
 
-test('the browse dialog starts in the folder of the last pick', (t) => {
+test('the browse dialog starts in the folder of the last pick', async (t) => {
   const tmp = temp(t)
   const pdf = fakePdf(join(tmp, 'pdfs', 'a.pdf'))
-  assert.equal(shelf(tmp).browseStart(join(tmp, 'home')), join(tmp, 'home'))
+  assert.equal(await shelf(tmp).browseStart(join(tmp, 'home')), join(tmp, 'home'))
 
-  shelf(tmp).choose('fake', [pdf])
+  await shelf(tmp).choose('fake', [pdf])
 
-  assert.equal(shelf(tmp).browseStart(join(tmp, 'home')), join(tmp, 'pdfs'))
+  assert.equal(await shelf(tmp).browseStart(join(tmp, 'home')), join(tmp, 'pdfs'))
 })
 
-test('the browse dialog starts at home when the last pick is gone', (t) => {
+test('the browse dialog starts at home when the last pick is gone', async (t) => {
   const tmp = temp(t)
   const folder = join(tmp, 'pdfs')
   mkdirSync(folder)
-  shelf(tmp).choose('fake', [folder])
+  await shelf(tmp).choose('fake', [folder])
   rmdirSync(folder)
 
-  assert.equal(shelf(tmp).browseStart(join(tmp, 'home')), join(tmp, 'home'))
+  assert.equal(await shelf(tmp).browseStart(join(tmp, 'home')), join(tmp, 'home'))
 })
 
 const MAKERS: [string, (tmp: string) => string][] = [
@@ -173,10 +173,10 @@ const MAKERS: [string, (tmp: string) => string][] = [
 ]
 
 for (const [name, make] of MAKERS) {
-  test(`a pick must be folders or pdfs that exist [${name}]`, (t) => {
+  test(`a pick must be folders or pdfs that exist [${name}]`, async (t) => {
     const tmp = temp(t)
-    assert.throws(() => shelf(tmp).choose('fake', [make(tmp)]), (error: Error) => error instanceof BookError && /folders or PDFs/.test(error.message))
-    assert.equal(row(shelf(tmp)).pick, null)
+    await assert.rejects(shelf(tmp).choose('fake', [make(tmp)]), (error: Error) => error instanceof BookError && /folders or PDFs/.test(error.message))
+    assert.equal((await row(shelf(tmp))).pick, null)
   })
 }
 
@@ -188,11 +188,11 @@ test('the saved report carries the date of the import', async (t) => {
     new Map([['fake', new FakeImporter(join(tmp, 'rules'))]]), join(tmp, 'config', 'harness.json'), true,
     () => new Date(2026, 0, 2),
   )
-  books.choose('fake', [folder])
+  await books.choose('fake', [folder])
 
   await books.runImport('fake', none)
 
-  assert.equal((row(books).report as Record<string, PyValue>).date, '2026-01-02')
+  assert.equal(((await row(books)).report as Record<string, PyValue>).date, '2026-01-02')
 })
 
 test('a symlink loop in a picked folder does not hang the check', async (t) => {
@@ -201,7 +201,7 @@ test('a symlink loop in a picked folder does not hang the check', async (t) => {
   fakePdf(join(folder, 'a.pdf'), 'fake.md')
   symlinkSync(folder, join(folder, 'loop'))
   const books = shelf(tmp)
-  books.choose('fake', [folder])
+  await books.choose('fake', [folder])
 
   assert.equal((await books.check('fake', none)).found.length, 1)
 })
@@ -225,10 +225,27 @@ test('a pick walks files before subfolders, each by code point, and skips hidden
   fakePdf(join(tmp, 'elsewhere', 'out.pdf'))
   symlinkSync(join(tmp, 'elsewhere'), join(folder, 'link'))
   const books = shelf(tmp)
-  books.choose('fake', [folder])
+  await books.choose('fake', [folder])
 
   const check = await books.check('fake', none)
 
   assert.deepEqual(check.unrecognised, want)
   assert.equal(existsSync(join(tmp, 'rules')), false)
+})
+
+test('a check walks the pick without holding the event loop', async (t) => {
+  const tmp = temp(t)
+  const folder = join(tmp, 'pdfs')
+  for (let n = 0; n < 5; n++) fakePdf(join(folder, `d${n}`, `${n}.pdf`))
+  const books = shelf(tmp)
+  await books.choose('fake', [folder])
+  let ticked = false
+  setImmediate(() => (ticked = true))
+  const tickedWhenWalked: boolean[] = []
+
+  await books.check('fake', (done) => {
+    if (done === 0) tickedWhenWalked.push(ticked)
+  })
+
+  assert.deepEqual(tickedWhenWalked, [true])
 })

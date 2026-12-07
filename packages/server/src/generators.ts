@@ -10,7 +10,7 @@
  */
 import { IllegalActionError } from './errors.ts'
 import { DEFAULT_GRID } from './mapstate.ts'
-import { byCodePoint, checkHashable, pyCopy, pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
+import { isWholeNumber, byCodePoint, checkHashable, pyCopy, pyDict, pyDictOf, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
 import type { CommandContext, MakeProcedure } from './registry.ts'
 
 /**
@@ -28,7 +28,7 @@ export function generatorMap(
     throw new IllegalActionError(`no make procedure '${pyStr(command.plugin)}/${pyStr(command.procedure)}' (make procedures: ${known})`)
   }
   const params = checkParams(maker, pyOr(command.params, pyDict()))
-  const asked = pyDict(Object.entries((pyOr(command.facts, pyDict())) as Record<string, PyValue>))
+  const asked = pyDictOf(pyOr(command.facts, pyDict()))
   const facts = pyDict<PyValue>(Object.entries(ctx.mapFacts).map(([key, fact]) => [key, pyCopy(fact.default)]))
   for (const [key, value] of Object.entries(asked)) facts[key] = value
   const made = maker.handler({ params, facts, settings: ctx.settings, dice: ctx.dice }) as { map: Record<string, PyValue>; entrance?: unknown }
@@ -103,7 +103,7 @@ function typed(name: string, kind: string, value: PyValue): PyValue {
     return value
   }
   if (kind === 'integer') {
-    if (typeof value !== 'number' || !Number.isInteger(value)) throw new IllegalActionError(`${name} must be a whole number, got ${pyRepr(value)}`)
+    if (!isWholeNumber(value)) throw new IllegalActionError(`${name} must be a whole number, got ${pyRepr(value)}`)
     return value
   }
   return pyStr(value)

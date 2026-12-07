@@ -11,7 +11,7 @@ import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
 import { Registry, type MakeRequest } from '../src/registry.ts'
-import { ScriptedDice } from '../src/rng.ts'
+import { ScriptedDice, ValueError } from '../src/rng.ts'
 import type { CampaignSettings } from '../src/settings.ts'
 import type { Event } from '../src/state.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin } from './fixtures.ts'
@@ -95,6 +95,11 @@ test('make map stores the map of a make procedure with source generator', (t) =>
   assert.equal(madeEvent.hidden, true)
 })
 
+test('make map with facts that are text fails as a ValueError, as Python dict() does', (t) => {
+  const engine = engineFor(t)
+  assert.throws(() => dig(engine, { facts: 'x' }), (e) => e instanceof ValueError)
+})
+
 test('a make procedure gets the map facts with their defaults and the campaign settings', (t) => {
   const engine = engineFor(t)
   dig(engine, { facts: { dungeon_level: 2 } })
@@ -125,6 +130,7 @@ test('the parameters of a make procedure are checked against its schema', (t) =>
 
   assert.ok(refusal(engine, { params: { depth: 2 } }).includes("no parameter 'depth'"))
   assert.ok(refusal(engine, { params: { rooms: 'many' } }).includes('rooms must be a whole number'))
+  assert.ok(refusal(engine, { params: { rooms: 1e21 } }).includes('rooms must be a whole number, got 1e+21'))
   assert.ok(refusal(engine, { params: { loose: 'yes' } }).includes('loose must be true or false'))
 })
 

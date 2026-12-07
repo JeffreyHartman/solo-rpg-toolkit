@@ -8,7 +8,7 @@
  */
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { IllegalActionError, PluginError } from './errors.ts'
-import { pyDict, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import { isWholeNumber, pyDict, pyGet, pyItem, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import type { Event, State } from './state.ts'
 
 export const GEAR_FOUND = 'gear_found'
@@ -68,7 +68,7 @@ export function gearFound(
   text: string | null = null,
 ): Event {
   const kept = pyDict<PyValue>(Object.entries(coins ?? {}).filter(([, v]) => truthy(v)))
-  const rows = items.map((i) => pyDict<PyValue>([['name', pyStr(i.name)], ['quantity', pyGet(i, 'quantity', 1)]]))
+  const rows = items.map((i) => pyDict<PyValue>([['name', pyStr(pyItem(i, 'name'))], ['quantity', pyGet(i, 'quantity', 1)]]))
   for (const [key, amount] of Object.entries(kept)) {
     if (!isInt(amount) || amount < 0) {
       throw new PluginError(`gear_found: the amount of ${key} must be a whole number of 0 or more, got ${pyRepr(amount)}`)
@@ -90,7 +90,7 @@ export function gearFound(
 }
 
 function isInt(value: PyValue): value is number {
-  return typeof value === 'number' && Number.isInteger(value)
+  return isWholeNumber(value)
 }
 
 /**

@@ -22,7 +22,7 @@
  *   member's name, and `part`, on a `group` field only, the input that gets the key of the clicked part.
  */
 import { PluginError } from './errors.ts'
-import { byCodePoint, pyDict, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
+import { isWholeNumber, byCodePoint, pyDict, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
 
 /** A spec dict as a plugin writes it. Its keys are the ones this module lists. */
 export type FieldSpecData = Record<string, PyValue>
@@ -172,11 +172,11 @@ function parseOne(key: string, spec: FieldSpecData, plugin: string | null, rowOf
   const parts = entriesOf(spec.parts).map(([k, v]) => [pyStr(k), pyStr(v)] as [string, string])
   if (kind === 'group' && parts.length === 0) throw fail('a group field needs parts')
   const minimum = spec.min
-  if (kind === 'track' && (typeof minimum !== 'number' || !Number.isInteger(minimum))) {
+  if (kind === 'track' && !isWholeNumber(minimum)) {
     throw fail('a track field needs an integer min')
   }
   const default_ = spec.default
-  if (default_ !== null && default_ !== undefined && (kind !== 'integer' || typeof default_ !== 'number' || !Number.isInteger(default_))) {
+  if (default_ !== null && default_ !== undefined && (kind !== 'integer' || !isWholeNumber(default_))) {
     throw fail('a default is an integer, on an integer sub-field')
   }
   const field = new FieldSpec(

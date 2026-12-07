@@ -178,13 +178,15 @@ export function classify(text: string): string {
   throw new FlextaleDataError(`cannot tell what the encounter result '${head(text, 40)}' means`)
 }
 
-/** `[kind, rolled]` for one table roll; a Roll Twice result gives two plain rolls instead. */
-function draw(rolling: Rolling, table: string): [string, TableRoll][] {
+/** Yields `[kind, rolled]` for one table roll; a Roll Twice result yields two plain rolls instead. */
+function* draw(rolling: Rolling, table: string): Generator<[string, TableRoll]> {
   const rolled = roll(rolling.dataDir, table, rolling.dice)
   const kind = classify(rolled.result)
   rolling.events.push(cardFor(kind, card('encounter', rolled, 'Encounter', kind)))
-  if (kind !== 'twice') return [[kind, rolled]]
-  const drawn: [string, TableRoll][] = []
+  if (kind !== 'twice') {
+    yield [kind, rolled]
+    return
+  }
   for (let n = 0; n < 2; n++) {
     let kept = false
     for (let attempt = 0; attempt < MAX_REROLLS; attempt++) {
@@ -192,14 +194,13 @@ function draw(rolling: Rolling, table: string): [string, TableRoll][] {
       const againKind = classify(again.result)
       rolling.events.push(cardFor(againKind, card('encounter', again, 'Encounter', againKind)))
       if (againKind !== 'twice') {
-        drawn.push([againKind, again])
+        yield [againKind, again]
         kept = true
         break
       }
     }
     if (!kept) throw new FlextaleDataError(`table ${table} kept rolling Roll Twice`)
   }
-  return drawn
 }
 
 function outcomesOf(kind: string, rolled: TableRoll, rolling: Rolling): Outcome[] {

@@ -34,6 +34,14 @@ export function truthy(value: PyValue): boolean {
   return Object.keys(value).length > 0
 }
 
+/**
+ * True for a number that Python's `loads` reads as an int. JavaScript has one number type, so a value of 1e21 or more
+ * stands for a float such as `1e+21`, which Python's `type(value) is int` refuses.
+ */
+export function isWholeNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && Math.abs(value) < 1e21
+}
+
 const MAX_DIGITS = 20
 
 /**
@@ -60,10 +68,31 @@ function towardZero(fixed: string, ndigits: number): string {
 }
 
 /**
- * Python's `sum(values)` of floats since 3.12: Neumaier's compensated sum, so `sum([0.1] * 10)` is `1.0` where a plain
- * loop gives `0.9999999999999999`.
+ * Python 3.12's `sum(values)`. Leading whole numbers add exactly, the first float adds with no compensation, then each
+ * float adds with Neumaier's compensation and each whole number adds plainly. A JavaScript number cannot tell `2` from
+ * `2.0`, so a whole value counts as an int. Use `pySumFloats` for a list that Python holds as floats only.
  */
 export function pySum(values: number[]): number {
+  let total = 0
+  let at = 0
+  while (at < values.length && Number.isInteger(values[at]!)) total += values[at++]!
+  if (at === values.length) return total
+  total += values[at++]!
+  let compensation = 0
+  for (const x of values.slice(at)) {
+    if (Number.isInteger(x)) {
+      total += x
+      continue
+    }
+    const t = total + x
+    compensation += Math.abs(total) >= Math.abs(x) ? total - t + x : x - t + total
+    total = t
+  }
+  return compensation !== 0 && Number.isFinite(compensation) ? total + compensation : total
+}
+
+/** Python 3.12's `sum(values)` of floats: Neumaier's compensated sum, so `sum([0.1] * 10)` is `1.0` where a plain loop gives `0.9999999999999999`. */
+export function pySumFloats(values: number[]): number {
   let total = 0
   let compensation = 0
   for (const x of values) {
@@ -174,6 +203,18 @@ function sixDigits(x: number): [string, number] {
   return [`${negative ? '-' : ''}${text[0]}.${text.slice(1, 6)}`, power]
 }
 
+/** Python's `repr(container[key])`, where `floats` marks the numbers that are floats. */
+export function pyReprAt(container: PyValue[] | PyDict, key: string | number, floats: JsonFloats): string {
+  const value = (container as Record<string | number, PyValue>)[key]
+  return typeof value === 'number' && floats.has(container, key) ? numberRepr(value, true) : repr(value, floats)
+}
+
+/** Python's `str(container[key])`, where `floats` marks the numbers that are floats. */
+export function pyStrAt(container: PyValue[] | PyDict, key: string | number, floats: JsonFloats): string {
+  const value = (container as Record<string | number, PyValue>)[key]
+  return typeof value === 'string' ? value : pyReprAt(container, key, floats)
+}
+
 /** Python's `str(value)`, which an f-string prints: a string as it is, anything else as `pyRepr`. */
 export function pyStr(value: unknown): string {
   return typeof value === 'string' ? value : pyRepr(value)
@@ -201,6 +242,26 @@ export function pyList(value: unknown): unknown[] {
   if (typeof value === 'string') return [...value]
   if (value !== null && typeof value === 'object') return Object.keys(value)
   throw new TypeError(`'${pyTypeName(value)}' object is not iterable`)
+}
+
+/**
+ * Python's `dict(value)` for a JSON value: a dict is copied, a list or string of pairs gives its pairs, and anything
+ * else raises Python's `TypeError` or `ValueError`. A key that is not text becomes its `pyStr`, because a `PyDict`
+ * holds text keys only.
+ */
+export function pyDictOf(value: unknown): PyDict<PyValue> {
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) return pyDict(Object.entries(value as Record<string, PyValue>))
+  const out = pyDict<PyValue>()
+  pyList(value).forEach((item, index) => {
+    if (item === null || typeof item !== 'object' && typeof item !== 'string') {
+      throw new TypeError(`cannot convert dictionary update sequence element #${index} to a sequence`)
+    }
+    const pair = pyList(item)
+    if (pair.length !== 2) throw new ValueError(`dictionary update sequence element #${index} has length ${pair.length}; 2 is required`)
+    checkHashable(pair[0])
+    out[pyStr(pair[0])] = pair[1] as PyValue
+  })
+  return out
 }
 
 /** Throw Python's `TypeError` for a list or dict used as a dict key, as `key in dict` and `dict.get(key)` do. */
@@ -449,12 +510,18 @@ export function pyReplace(text: string, old: string, replacement: string, count:
 
 /** Python's `repr(value)`, which `{value!r}` prints. `undefined` prints as `None`, as a missing key read with `get`. */
 export function pyRepr(value: unknown): string {
+  return repr(value)
+}
+
+function repr(value: unknown, floats?: JsonFloats): string {
   if (value === null || value === undefined) return 'None'
   if (typeof value === 'boolean') return value ? 'True' : 'False'
   if (typeof value === 'number') return numberRepr(value)
   if (typeof value === 'string') return stringRepr(value)
-  if (Array.isArray(value)) return `[${value.map(pyRepr).join(', ')}]`
-  if (isPlainObject(value)) return `{${entries(value).map(([k, v]) => `${stringRepr(k)}: ${pyRepr(v)}`).join(', ')}}`
+  const item = (container: object, key: string | number, v: unknown) =>
+    typeof v === 'number' && floats?.has(container, key) ? numberRepr(v, true) : repr(v, floats)
+  if (Array.isArray(value)) return `[${value.map((v, i) => item(value, i, v)).join(', ')}]`
+  if (isPlainObject(value)) return `{${entries(value).map(([k, v]) => `${stringRepr(k)}: ${item(value, k, v)}`).join(', ')}}`
   throw new TypeError(`pyRepr takes a value that JSON can hold, not ${typeof value}`)
 }
 
@@ -466,11 +533,16 @@ function entries(value: { [key: string]: PyValue }): [string, PyValue][] {
   return Object.entries(value).filter(([, v]) => v !== undefined)
 }
 
-/** Python's `repr` of an int, or of a float: the shortest digits, with an exponent below 1e-4 and from 1e16. */
-function numberRepr(value: number): string {
+/**
+ * Python's `repr` of an int, or of a float: the shortest digits, with an exponent below 1e-4 and from 1e16. A number
+ * with no fraction is an int unless `float` is true. A whole number of 1e21 or more prints as a float, as
+ * `isWholeNumber` reads it.
+ */
+function numberRepr(value: number, float = false): string {
   if (Number.isNaN(value)) return 'nan'
   if (!Number.isFinite(value)) return value > 0 ? 'inf' : '-inf'
-  if (Number.isInteger(value)) return BigInt(value).toString()
+  if (Number.isInteger(value) && !float && Math.abs(value) < 1e21) return BigInt(value).toString()
+  if (Object.is(value, -0)) return '-0.0'
   const [mantissa = '', exponentText = '0'] = value.toExponential().split('e')
   const sign = mantissa.startsWith('-') ? '-' : ''
   const digits = mantissa.replace(/[-.]/g, '')
@@ -513,28 +585,34 @@ function escapeCode(code: number): string {
  * out, as `JSON.stringify` does. With `ensureAscii` false, as `ensure_ascii=False`, those characters stay as they are;
  * a lone surrogate is still escaped, where Python would write it as it is.
  */
-export function pyDumps(value: PyValue, indent?: number, ensureAscii = true): string {
-  return dump(value, indent, '', ensureAscii ? stringJson : (text) => JSON.stringify(text))
+export function pyDumps(value: PyValue, indent?: number, ensureAscii = true, floats?: JsonFloats): string {
+  return dump(value, indent, '', ensureAscii ? stringJson : (text) => JSON.stringify(text), floats, false)
 }
 
-function dump(value: PyValue, indent: number | undefined, outer: string, string: (text: string) => string): string {
+function dump(
+  value: PyValue, indent: number | undefined, outer: string, string: (text: string) => string, floats: JsonFloats | undefined,
+  float: boolean,
+): string {
   if (value === null || value === undefined) return 'null'
   if (typeof value === 'boolean') return value ? 'true' : 'false'
-  if (typeof value === 'number') return numberJson(value)
+  if (typeof value === 'number') return numberJson(value, float)
   if (typeof value === 'string') return string(value)
-  const items: [string | null, PyValue][] = Array.isArray(value) ? value.map((v) => [null, v]) : entries(value)
+  const items: [string | number, PyValue][] = Array.isArray(value) ? value.map((v, i) => [i, v]) : entries(value)
   const [open, close] = Array.isArray(value) ? ['[', ']'] : ['{', '}']
   if (items.length === 0) return `${open}${close}`
   const inner = indent === undefined ? '' : outer + ' '.repeat(indent)
-  const parts = items.map(([k, v]) => `${k === null ? '' : `${string(k)}: `}${dump(v, indent, inner, string)}`)
+  const parts = items.map(([k, v]) => {
+    const child = dump(v, indent, inner, string, floats, floats?.has(value, k) ?? false)
+    return `${typeof k === 'number' ? '' : `${string(k)}: `}${child}`
+  })
   if (indent === undefined) return `${open}${parts.join(', ')}${close}`
   return `${open}\n${inner}${parts.join(`,\n${inner}`)}\n${outer}${close}`
 }
 
-function numberJson(value: number): string {
+function numberJson(value: number, float: boolean): string {
   if (Number.isNaN(value)) return 'NaN'
   if (!Number.isFinite(value)) return value > 0 ? 'Infinity' : '-Infinity'
-  return numberRepr(value)
+  return numberRepr(value, float)
 }
 
 function stringJson(text: string): string {
@@ -550,6 +628,47 @@ export function loads(text: string, onNumber?: (path: readonly (string | number)
   const value = reader.value()
   reader.end()
   return value
+}
+
+/**
+ * The JSON numbers with no fraction that Python reads as a float, such as `20.0` or `2e1`. Each mark is on the list or
+ * dict that holds the number and its key there, so it moves with that list or dict. `pyRepr` and `pyDumps` print a
+ * marked number as a float.
+ */
+export class JsonFloats {
+  private readonly marks = new WeakMap<object, Set<string | number>>()
+
+  has(container: object, key: string | number): boolean {
+    return this.marks.get(container)?.has(key) ?? false
+  }
+
+  /** Mark `container[key]` as a float when `float` is true, else remove its mark. */
+  set(container: object, key: string | number, float: boolean): void {
+    const keys = this.marks.get(container) ?? new Set()
+    if (float) keys.add(key)
+    else keys.delete(key)
+    this.marks.set(container, keys)
+  }
+
+  /** Copy the mark of `from[fromKey]` to `to[toKey]`. */
+  copy(from: object, fromKey: string | number, to: object, toKey: string | number): void {
+    this.set(to, toKey, this.has(from, fromKey))
+  }
+}
+
+/** `loads(text)`, and the numbers of the value that Python reads as a float with no fraction. Throws `SyntaxError`. */
+export function loadsWithFloats(text: string): { value: PyValue; floats: JsonFloats } {
+  const paths: (readonly (string | number)[])[] = []
+  const value = loads(text, (path, source) => {
+    if (!isJsonInteger(source) && path.length) paths.push(path)
+  })
+  const floats = new JsonFloats()
+  for (const path of paths) {
+    let container = value as Record<string | number, PyValue>
+    for (const key of path.slice(0, -1)) container = container[key] as Record<string | number, PyValue>
+    floats.set(container, path.at(-1)!, true)
+  }
+  return { value, floats }
 }
 
 /**

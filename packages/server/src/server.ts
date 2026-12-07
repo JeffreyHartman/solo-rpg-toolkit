@@ -152,11 +152,11 @@ class Hub {
     if (books === null) return send(ws, error('This server has no Books screen.'))
     const importer = pyStr(pyOr(message.importer, ''))
     try {
-      if (kind === 'books') return send(ws, this.booksMessage(books))
+      if (kind === 'books') return send(ws, await this.booksMessage(books))
       if (kind === 'browse') return send(ws, await this.folder(books, pyStr(pyOr(message.path, ''))))
       this.refuseBusy(importer)
-      if (kind === 'choose_books') books.choose(importer, Array.isArray(message.paths) ? (message.paths as PyValue[]) : [])
-      this.startBookStep(books, importer, kind === 'import_books' ? 'import' : 'check')
+      if (kind === 'choose_books') await books.choose(importer, Array.isArray(message.paths) ? (message.paths as PyValue[]) : [])
+      await this.startBookStep(books, importer, kind === 'import_books' ? 'import' : 'check')
     } catch (caught) {
       if (!(caught instanceof BookError)) throw caught
       send(ws, error(caught.message))
@@ -168,8 +168,8 @@ class Hub {
     if (step !== undefined) throw new BookError(`The ${step} of ${importer} is busy. Wait for it to end.`)
   }
 
-  private booksMessage(books: BookShelf): ServerMessage {
-    const rows: BookRow[] = books.rows()
+  private async booksMessage(books: BookShelf): Promise<ServerMessage> {
+    const rows: BookRow[] = await books.rows()
     for (const row of rows) {
       const failed = this.bookErrors.get(row.id)
       if (failed !== undefined) row.error = failed
@@ -179,7 +179,7 @@ class Hub {
 
   /** The listing for the browse dialog: of `path`, else of the folder of the last pick, else of the home folder. */
   private async folder(books: BookShelf, path: string): Promise<ServerMessage> {
-    const start = path || books.browseStart(this.home)
+    const start = path || (await books.browseStart(this.home))
     let timer: NodeJS.Timeout | undefined
     const timeout = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), BROWSE_TIMEOUT)))
     try {
@@ -195,11 +195,11 @@ class Hub {
   }
 
   /** Mark `importer` busy, tell every connection, and run its check or import in the background. */
-  private startBookStep(books: BookShelf, importer: string, step: BookStep): void {
+  private async startBookStep(books: BookShelf, importer: string, step: BookStep): Promise<void> {
     if (!books.ids().includes(importer)) throw new BookError(`no importer ${pyRepr(importer)}`)
     this.bookSteps.set(importer, step)
     this.bookErrors.delete(importer)
-    this.broadcast(this.booksMessage(books))
+    this.broadcast(await this.booksMessage(books))
     this.bookStep(books, importer, step).catch(logError)
   }
 
@@ -219,7 +219,7 @@ class Hub {
     } finally {
       this.bookSteps.delete(importer)
     }
-    this.broadcast(this.booksMessage(books))
+    this.broadcast(await this.booksMessage(books))
   }
 
   /** End the open campaign's Referee turns and its Referee. */
