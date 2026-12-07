@@ -2,8 +2,9 @@
  * Tests for the session messages of `createApp`, with `ScriptedReferee`: New session, End session, the `end_session`
  * tool, starts with and without a recap, and owed write-ups. Ported from `tests/test_harness_server_sessions.py`.
  *
- * Not ported: the context, budget, model, effort and compact tests come with #162 and #161. The recap test that first
- * sets the model to `opus` with `set_setting` (#161) runs here without that step and without its model assertion.
+ * Not ported: the context, budget, model, effort and compact tests come with #162. The recap test that first sets the
+ * model to `opus` runs here without that step and without its model assertion, since a running Referee takes a new
+ * model with #162.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
