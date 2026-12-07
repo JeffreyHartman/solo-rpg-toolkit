@@ -1,0 +1,66 @@
+/**
+ * Tests for the `read_rule` engine tool (ADR 0008). Ported from `tests/test_harness_referee_rules.py`.
+ *
+ * Every rule file here is synthetic text that the test writes. The system prompt test needs `referee/sdk.ts`, which
+ * is #162.
+ */
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import type { Engine } from '../src/engine.ts'
+import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
+import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
+import { ScriptedDice } from '../src/rng.ts'
+import { makeCampaign, reopen, tempFolder } from './fixtures.ts'
+
+type ToolStartEvent = Extract<RefereeEvent, { type: 'tool_start' }>
+
+const FAKE_BOOK = '# Fake Rules\n\n## Pushing On\n\nA synthetic rule: roll a d6.\n\n## Resting\n\nAnother rule.\n'
+
+function fakeEngine(temp: string, rulesDir: string | null): Engine {
+  const root = makeCampaign(join(temp, 'c'), { plugins: ['fake'], party: [{ name: 'Wren' }] })
+  return reopen(root, new ScriptedDice([]), {}, rulesDir)
+}
+
+async function readRule(temp: string, rulesDir: string | null, key: string): Promise<[Engine, ToolStartEvent, ToolResultEvent]> {
+  const engine = fakeEngine(temp, rulesDir)
+  const referee = new ScriptedReferee(engine, engine.paths, [[Call('mcp__engine__read_rule', { key })]])
+  const events: RefereeEvent[] = []
+  for await (const event of referee.turn('Can Wren push on?')) events.push(event)
+  const [start, result] = events
+  assert.ok(start?.type === 'tool_start' && result?.type === 'tool_result')
+  return [engine, start, result]
+}
+
+test('read rule returns the page that the panel shows', async (t) => {
+  const temp = tempFolder(t)
+  const library = join(temp, 'rules')
+  mkdirSync(join(library, 'fake'), { recursive: true })
+  writeFileSync(join(library, 'fake', 'fake.md'), FAKE_BOOK)
+
+  const [engine, start, result] = await readRule(temp, library, 'fake.push')
+
+  assert.equal(start.label, 'Reading the rule Pushing On')
+  assert.ok(result.ok)
+  assert.deepEqual(result.output, engine.rulePage('fake.push'))
+  assert.equal((result.output as { text: string }).text, '## Pushing On\n\nA synthetic rule: roll a d6.')
+  assert.deepEqual(result.events, [])
+})
+
+test('read rule with no local text says so and names the book', async (t) => {
+  const [, , result] = await readRule(tempFolder(t), null, 'fake.push')
+
+  const output = result.output as Record<string, unknown>
+  assert.equal(output.text, null)
+  assert.equal(output.message, 'No local text. See the book.')
+  assert.equal(output.pages, '3')
+})
+
+test('read rule with an unknown key fails with a clear message', async (t) => {
+  const [, start, result] = await readRule(tempFolder(t), null, 'fake.nothing')
+
+  assert.equal(start.label, 'Reading the rule fake.nothing')
+  assert.equal(result.ok, false)
+  assert.ok(result.error!.includes("no rule 'fake.nothing'"))
+})
