@@ -11,7 +11,7 @@ import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
 import { Registry, type MakeRequest } from '../src/registry.ts'
-import { ScriptedDice } from '../src/rng.ts'
+import { ScriptedDice, ValueError } from '../src/rng.ts'
 import type { CampaignSettings } from '../src/settings.ts'
 import type { Event } from '../src/state.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin } from './fixtures.ts'
@@ -93,6 +93,11 @@ test('make map stores the map of a make procedure with source generator', (t) =>
   const [madeEvent] = events as [Event]
   assert.deepEqual([madeEvent.type, madeEvent.map, madeEvent.entrance, madeEvent.source], ['map_made', 'warren', 'den-1', 'generator'])
   assert.equal(madeEvent.hidden, true)
+})
+
+test('make map with facts that are text fails as a ValueError, as Python dict() does', (t) => {
+  const engine = engineFor(t)
+  assert.throws(() => dig(engine, { facts: 'x' }), (e) => e instanceof ValueError)
 })
 
 test('a make procedure gets the map facts with their defaults and the campaign settings', (t) => {

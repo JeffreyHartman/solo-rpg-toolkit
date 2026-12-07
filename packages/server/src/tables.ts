@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DiceError, parseDice, rollDice } from './dice.ts'
-import { isJsonInteger, loads, pyIndex, pyRepr } from './python.ts'
+import { isJsonInteger, loads, pyIndex, pyRepr, pyStr } from './python.ts'
 import type { DiceSource } from './rng.ts'
 
 export const DICE_FACES: Record<string, number> = {
@@ -61,8 +61,9 @@ export interface TableRoll {
 type NumberTypes = Map<string, boolean>
 
 export function loadTable(name: string, dataDir: string): Table {
-  const path = join(dataDir, 'tables', `${name}.json`)
-  if (!existsSync(path)) throw new TableNotFoundError(`Table not found: ${name} (looked in ${path})`)
+  const text = pyStr(name)
+  const path = join(dataDir, 'tables', `${text}.json`)
+  if (!existsSync(path)) throw new TableNotFoundError(`Table not found: ${text} (looked in ${path})`)
   const numberTypes: NumberTypes = new Map()
   let payload
   try {

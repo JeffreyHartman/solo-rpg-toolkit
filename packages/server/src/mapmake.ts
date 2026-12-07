@@ -16,7 +16,7 @@ import { IllegalActionError, StockerError } from './errors.ts'
 import { generatorMap } from './generators.ts'
 import { box, layOut, LayoutError } from './geometry.ts'
 import { addMap, DEFAULT_GRID, findMap, maps, placeParty as putParty, reachedAreas, type MapData } from './mapstate.ts'
-import { checkHashable, pyDict, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import { checkHashable, pyDict, pyDictOf, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import type { CommandContext, MakeProcedure } from './registry.ts'
 import type { Event, ShapePart, State } from './state.ts'
 
@@ -99,7 +99,7 @@ export function refereeMap(command: Dict): [PyDict<PyValue>, string[]] {
   const mapData = pyDict<PyValue>([
     ['name', pyStr(pyOr(command.name, ''))],
     ['source', pyDict([['kind', 'referee']])],
-    ['facts', pyDict(Object.entries(pyOr(command.facts, pyDict()) as Record<string, PyValue>))],
+    ['facts', pyDictOf(pyOr(command.facts, pyDict()))],
     ['grid', pyDict([...Object.entries(DEFAULT_GRID), ...mapping(pyOr(command.grid, pyDict()))])],
     ['size', (command.size ?? null) as PyValue],
   ])

@@ -27,6 +27,15 @@ test('load flat table', (t) => {
   assert.equal(table.dice, 'd4')
 })
 
+test('a table name that is a list is a missing table named by its Python text', (t) => {
+  const data = dataDir(t)
+  writeTable(data, 'sample', { name: 'sample', dice: 'd4', source: 'test', entries: ['a', 'b', 'c', 'd'] })
+  assert.throws(
+    () => loadTable(['sample'] as unknown as string, data),
+    (e) => e instanceof TableNotFoundError && e.message.startsWith("Table not found: ['sample'] (looked in "),
+  )
+})
+
 test('roll table names the rule key that the table cites', (t) => {
   const data = dataDir(t)
   writeTable(data, 'ruled', { name: 'ruled', dice: 'd2', rule: 'test.toss', entries: ['a', 'b'] })
