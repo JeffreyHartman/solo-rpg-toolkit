@@ -15,7 +15,7 @@ import { BookShelf } from './books.ts'
 import { builtinImporters, builtinPlugins } from './plugins/index.ts'
 import type { Referee } from './referee/base.ts'
 import { ScriptedReferee } from './referee/scripted.ts'
-import { AgentSdkReferee } from './referee/sdk.ts'
+import { AgentSdkReferee, type ClientFactory } from './referee/sdk.ts'
 import { defaultRulesDir } from './rulebook.ts'
 import type { PluginFactory } from './registry.ts'
 import { RandomDice, SeededRandom } from './rng.ts'
@@ -50,6 +50,8 @@ export interface MainDeps {
   prompt?: (question: string) => Promise<string | null>
   /** Make the Agent SDK Referee of `--referee sdk`. The default is `AgentSdkReferee` on `env`. Tests pass a fake. */
   sdkReferee?: (engine: Engine, paths: CampaignPaths, model: string, effort: string) => Referee
+  /** The connection of the default Agent SDK Referee. The default is `SdkClient`. Tests pass a fake. */
+  sdkClient?: ClientFactory
 }
 
 /**
@@ -74,7 +76,8 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     const dice = () => scriptedDice ?? new RandomDice(seeds.getrandbits64())
     const rulesDir = options.rules ?? defaultRulesDir(deps.env, deps.home)
     const books = new BookShelf(builtinImporters(rulesDir, flextaleData), config, options.testImporters)
-    const sdkReferee = deps.sdkReferee ?? ((engine, paths, model, effort) => new AgentSdkReferee(engine, paths, { env: deps.env, model, effort }))
+    const clientFactory = deps.sdkClient ? { clientFactory: deps.sdkClient } : {}
+    const sdkReferee = deps.sdkReferee ?? ((engine, paths, model, effort) => new AgentSdkReferee(engine, paths, { env: deps.env, model, effort, ...clientFactory }))
     const makeReferee = (engine: Engine, paths: CampaignPaths): Referee | null => {
       if (script !== null) return new ScriptedReferee(engine, paths, refereeTurns(script))
       if (options.referee !== 'sdk') return null

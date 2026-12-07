@@ -198,6 +198,8 @@ test('options load no user settings and turn off memory and auto compact', async
   assert.ok((options.systemPrompt as string).includes('OSE'))
   assert.ok((options.systemPrompt as string).includes(engine.paths.referee))
   assert.ok(options.sessionStore instanceof Conversations)
+  assert.deepEqual([options.strictMcpConfig, options.permissionMode, options.includePartialMessages], [true, 'acceptEdits', true])
+  assert.equal(options.sessionStoreFlush, 'eager')
   assert.deepEqual(Object.keys(options.mcpServers!), ['engine'])
   assert.deepEqual(engineTools(options).map((tool) => `mcp__engine__${tool.name}`), options.allowedTools)
 })
@@ -264,6 +266,20 @@ test('loaded memory files stop the referee', async (t) => {
   const { referee, clients } = makeReferee(engine, [[result()]], { memoryFiles: [{ path: 'MEMORY.md', type: 'AutoMem' }] })
 
   await assert.rejects(runTurn(referee), (error: Error) => error instanceof RefereeConfigError && error.message.includes('MEMORY.md'))
+  assert.ok(clients[0]!.disconnected)
+})
+
+test('loaded memory files stop a resumed conversation too', async (t) => {
+  const root = campaign(t)
+  const engine = openEngine(root)
+  const before = makeReferee(engine, [[result()]])
+  await play(engine, before.referee)
+  await before.referee.close()
+  const { referee, clients } = makeReferee(openEngine(root), [[result()]], { memoryFiles: ['MEMORY.md'] })
+
+  await assert.rejects(runTurn(referee), RefereeConfigError)
+  assert.equal(clients.length, 1)
+  assert.equal(clients[0]!.options.resume, before.clients[0]!.options.sessionId)
   assert.ok(clients[0]!.disconnected)
 })
 
