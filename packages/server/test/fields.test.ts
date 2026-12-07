@@ -9,10 +9,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PluginError } from '../src/errors.ts'
 import type { FieldSpecData } from '../src/fields.ts'
-import { builtinPlugins } from '../src/plugins/index.ts'
 import { pyDict, type PyDict, type PyValue } from '../src/python.ts'
 import { buildRegistry, Registry } from '../src/registry.ts'
-import { bareEngine, testPlugin } from './fixtures.ts'
+import { bareEngine, testPlugin, BUILTIN_PLUGINS } from './fixtures.ts'
 
 const ruleset = testPlugin('rules', 'ruleset')
 const generator = testPlugin('oracle', 'generator')
@@ -125,7 +124,7 @@ test('a field spec reads as json with only the keys of its type', () => {
 })
 
 test('the fake test ruleset has one track on its character card and one list', () => {
-  const fields = buildRegistry(['fake'], builtinPlugins()).memberFields
+  const fields = buildRegistry(['fake'], BUILTIN_PLUGINS).memberFields
 
   assert.deepEqual(fields.map((f) => f.asJson()), [
     { key: 'name', type: 'string', label: 'Name', edit: 'free', card: false },
@@ -183,7 +182,7 @@ test('only the ruleset adds combat columns', () => {
 })
 
 test('a member name is a free field [fake]', () => {
-  const fields = buildRegistry(['fake'], builtinPlugins()).memberFields
+  const fields = buildRegistry(['fake'], BUILTIN_PLUGINS).memberFields
 
   assert.equal(fields.find((f) => f.key === 'name')!.edit, 'free')
 })

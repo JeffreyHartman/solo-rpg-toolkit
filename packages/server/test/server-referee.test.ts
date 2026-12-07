@@ -16,10 +16,8 @@ import { partyArea } from '../src/mapstate.ts'
 import type { ContextPart } from '../src/referee/base.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
-import { pyDict } from '../src/python.ts'
 import type { ServedReferee } from '../src/server.ts'
-import { makeCampaign, serveApp, tempFolder, type Client, openTestCampaign } from './fixtures.ts'
-import { oseEngine, oseRegistry } from './ose-stand-in.ts'
+import { makeCampaign, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry } from './fixtures.ts'
 
 type Message = ServerMessage & Record<string, unknown>
 type RefereeMessage = { type: 'referee'; event: Record<string, unknown> & { type: string } }
@@ -86,7 +84,7 @@ test('an engine tool in a turn also sends the engine events and new state', asyn
 
   const kinds = messages.map((m) => (m.type === 'referee' ? (m as RefereeMessage).event.type : m.type))
   assert.deepEqual(kinds, ['player', 'text', 'tool_start', 'tool_result', 'events', 'done'])
-  assert.deepEqual(events(messages[4]!), ['area_revealed', 'moved'])
+  assert.deepEqual(events(messages[4]!), ['area_revealed', 'moved', 'turn'])
   assert.equal(partyArea(messages[4]!.state as never), 'hall')
 })
 
@@ -170,7 +168,7 @@ test('a quiet move shows its events and starts no referee turn', async (t) => {
   const after = await client.receive()
 
   assert.equal(quiet.type, 'events')
-  assert.deepEqual(events(quiet), ['moved'])
+  assert.deepEqual(events(quiet), ['moved', 'turn'])
   assert.equal(after.type, 'error')
   assert.equal(referee.turnsSeen.length, 1)
 })
@@ -249,18 +247,8 @@ test('a new connection during a referee turn gets a snapshot that says the turn 
   assert.equal(hello.referee_turn, true)
 })
 
-/** The stand-in registry with the OSE member fields `description` (free) and `ac` (correction). TODO(#155): OSE. */
-function sheetEngine(t: TestContext): Engine {
-  const registry = oseRegistry()
-  registry.addMemberFields({ name: 'ose', kind: 'ruleset', register: () => {} }, pyDict([
-    ['description', { type: 'text', label: 'Description', edit: 'free' }],
-    ['ac', { type: 'integer', label: 'Armour class', edit: 'correction' }],
-  ]))
-  return openTestCampaign(makeCampaign(join(tempFolder(t), 'sheet')), registry)
-}
-
 test('a character sheet edit starts no referee turn', async (t) => {
-  const { client, referee } = await refereeClient(t, [[Say('Noted.')]], [], sheetEngine(t))
+  const { client, referee } = await refereeClient(t, [[Say('Noted.')]])
   client.send({ type: 'act', command: { type: 'set_field', who: 'Brannoc', field: 'description', value: 'Tall.' } })
   const free = (await client.receive()) as Message
   client.send({ type: 'act', command: { type: 'set_field', who: 'Brannoc', field: 'ac', value: 4 } })
@@ -297,7 +285,7 @@ test('a check the player starts shows its card and starts no referee turn', asyn
 
 // test_harness_server_digest.py
 
-const QUIET_LINES = ['- The party moves from Long Hall to Gatehouse.', '- The party moves from Gatehouse to Long Hall.']
+const QUIET_LINES = ['- The party moves from Long Hall to Gatehouse. Turn 2.', '- The party moves from Gatehouse to Long Hall. Turn 3.']
 
 /** Wake the Referee with a move into the hall, then make two quiet moves. */
 async function playTwoQuietMoves(client: Client): Promise<void> {

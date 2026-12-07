@@ -3,11 +3,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type { TestContext } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { WebSocket } from 'ws'
 import { CampaignPaths, loadState, STATE_VERSION, writeJson } from '../src/campaign.ts'
 import { Engine, openCampaign } from '../src/engine.ts'
 import { builtinPlugins } from '../src/plugins/index.ts'
+import { OsePlugin } from '../src/plugins/ose/index.ts'
 import { CONFIRM, PLAYER, REFEREE, type Actor, type CommandHandler, type Plugin, type PluginFactory, Registry } from '../src/registry.ts'
 import { ScriptedDice, type DiceSource } from '../src/rng.ts'
 import type { RuleSpecData } from '../src/rules.ts'
@@ -78,7 +80,7 @@ export function testPlugin(
 export function reopen(
   root: string, dice: DiceSource = new ScriptedDice([]), factories: Record<string, PluginFactory> = {}, rulesDir: string | null = null,
 ): Engine {
-  return openCampaign(root, dice, { ...builtinPlugins(), ...factories }, rulesDir)
+  return openCampaign(root, dice, { ...BUILTIN_PLUGINS, ...factories }, rulesDir)
 }
 
 /**
@@ -101,9 +103,36 @@ export function makeCampaign(root: string, options: CampaignOptions = {}): strin
  * An engine on the campaign folder `root` with `registry` in place of the plugins that its `campaign.json` names, and
  * scripted dice with no rolls.
  */
-export function openTestCampaign(root: string, registry: Registry = new Registry()): Engine {
+export function openTestCampaign(root: string, registry: Registry = new Registry(), dice: DiceSource = new ScriptedDice([])): Engine {
   const paths = new CampaignPaths(root)
-  return new Engine(paths, loadState(paths), registry, new ScriptedDice([]))
+  return new Engine(paths, loadState(paths), registry, dice)
+}
+
+/** The shipped plugins with an OSE ruleset that runs no wandering checks, so a move takes no dice (`NO_WANDERING_PLUGINS`). */
+/** The OSE data folder of the checkout, `OSE_DATA_DIR` of `solo_roll/__init__.py`. */
+export const OSE_DATA_DIR = fileURLToPath(new URL('../../../templates/ose/data', import.meta.url))
+
+/** The shipped plugins, `BUILTIN_PLUGINS` of `harness_fixtures.py`. */
+export const BUILTIN_PLUGINS = builtinPlugins(OSE_DATA_DIR)
+
+export const NO_WANDERING_PLUGINS: Record<string, PluginFactory> = { ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, null) }
+
+/**
+ * A registry with the OSE ruleset with no wandering checks, and `TEST_RULES`, so a test can add procedures that cite
+ * `test.rule`.
+ */
+export function oseRegistry(): Registry {
+  const registry = new Registry()
+  NO_WANDERING_PLUGINS.ose!().register(registry)
+  registry.plugins.push('ose')
+  registry.addRules(TEST_RULES)
+  return registry
+}
+
+/** An engine on an OSE `makeCampaign` campaign in a temp folder of `t`, with `oseRegistry` and the scripted dice `rolls`. */
+export function oseEngine(t: TestContext, rolls: number[] = [], options: CampaignOptions = {}, name = 'ose'): Engine {
+  const root = makeCampaign(join(tempFolder(t), name), { plugins: ['ose'], ...options })
+  return openTestCampaign(root, oseRegistry(), options.dice ?? new ScriptedDice(rolls))
 }
 
 /**

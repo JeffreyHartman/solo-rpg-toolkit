@@ -16,7 +16,7 @@ import { createApp, type App } from './server.ts'
 import { BIND_HOST, serveOptions, UsageError } from './serve.ts'
 
 export interface MainDeps {
-  /** The checkout whose `web/dist` is the default web build. */
+  /** The checkout whose `web/dist` is the default web build, and whose `templates/ose/data` holds the OSE tables. */
   repo: string
   /** Serve `app` on `host` and `port`. */
   run: (app: App, host: string, port: number) => Promise<void>
@@ -43,7 +43,7 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     const seeds = new SeededRandom(options.seed)
     const dice = () => scriptedDice ?? new RandomDice(seeds.getrandbits64())
     const rulesDir = options.rules ?? defaultRulesDir(deps.env, deps.home)
-    const engine = openCampaign(options.campaign, dice(), { ...builtinPlugins(), ...deps.plugins }, rulesDir)
+    const engine = openCampaign(options.campaign, dice(), { ...builtinPlugins(join(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }, rulesDir)
     const referee = script === null ? null : new ScriptedReferee(engine, engine.paths, refereeTurns(script))
     const webDist = existsSync(join(options.webDist, 'index.html')) ? options.webDist : null
     deps.stdout(`Harness for ${options.campaign}: http://${await deps.lanIp()}:${options.port}/`)

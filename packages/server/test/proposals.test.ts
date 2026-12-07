@@ -10,9 +10,9 @@ import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { HarnessError, IllegalActionError } from '../src/errors.ts'
 import type { Registry } from '../src/registry.ts'
+import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { makeCampaign, tempFolder, openTestCampaign } from './fixtures.ts'
-import { oseEngine, oseRegistry } from './ose-stand-in.ts'
+import { makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry } from './fixtures.ts'
 
 const VALUES = JSON.parse(readFileSync(new URL('./data/referee-values.json', import.meta.url), 'utf8')) as {
   as_int: [unknown, { value?: number; error?: string }][]
@@ -36,10 +36,10 @@ function proposed(events: Event[]): Card {
 
 const STR_12 = { member: 'Brannoc', ability: 'STR', target: 12 }
 
-/** A campaign folder in a temp folder of `t`, and a function that opens it with the stand-in registry. */
+/** An OSE campaign folder in a temp folder of `t`, and a function that opens it with `oseRegistry` and `rolls`. */
 function campaign(t: TestContext, party = [{ name: 'Brannoc' }]) {
-  const root = makeCampaign(join(tempFolder(t), 'scored'), { party })
-  return (rolls: number[] = [], registry: Registry = oseRegistry(rolls)) => openTestCampaign(root, registry)
+  const root = makeCampaign(join(tempFolder(t), 'scored'), { party, plugins: ['ose'] })
+  return (rolls: number[] = [], registry: Registry = oseRegistry()) => openTestCampaign(root, registry, new ScriptedDice(rolls))
 }
 
 const SCORED = [{ name: 'Brannoc', abilities: { STR: 14, DEX: 8 }, saves: { breath: 15 } }]

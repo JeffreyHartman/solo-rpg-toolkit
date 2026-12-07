@@ -21,8 +21,9 @@
 import { DiceError, parseDice, rollDice, type DiceRoll } from '../dice.ts'
 import { IllegalActionError } from '../errors.ts'
 import { addGear, PARTY, removeGear } from '../gear.ts'
+import { checkLightAnswer, LIGHT_REQUESTED } from '../light.ts'
 import { hitPoints, monsterLabel, setHitPoints } from '../party.ts'
-import { pyInt, pyOr, pyRepr, pyStr, pyStrip, PY_SPACE_CLASS } from '../python.ts'
+import { pyInt, pyIsDigit, pyOr, pyRepr, pyStr, pyStrip, PY_SPACE_CLASS } from '../python.ts'
 import type { CommandContext } from '../registry.ts'
 import { ValueError } from '../rng.ts'
 import type { Event, State } from '../state.ts'
@@ -33,23 +34,10 @@ export const CHANGES = ['add_item', 'remove_item', 'light', 'hp', 'condition', '
 const PARTY_CHANGES = ['add_item', 'remove_item', 'coins']
 /** The one outcome of an edit card, which the engine registers under the card procedure `edit`. */
 export const EDIT_OUTCOMES = [{ id: 'edit', label: 'Referee edit', tone: 'mixed' }]
-/** The event that asks the ruleset for the burn time of a light source. TODO(#155): move it to the port of `light.py`. */
-export const LIGHT_REQUESTED = 'light_requested'
 
 const NOT_SPACE = `[^${PY_SPACE_CLASS.slice(1)}`
 const HP_CHANGE = new RegExp(`^([+-])${PY_SPACE_CLASS}*(${NOT_SPACE}+)$`, 'u')
 const COIN_CHANGE = new RegExp(`^([+-])${PY_SPACE_CLASS}*(\\p{Nd}+)${PY_SPACE_CLASS}*(${NOT_SPACE}+)$`, 'u')
-/**
- * The characters where Python's `str.isdigit()` is true: the decimal digits, and the digits that are not decimals,
- * such as `²`, for which `int()` raises `ValueError`. The list comes from Python 3.12.
- */
-const DIGITS = new RegExp(
-  '^[\\p{Nd}\\u00b2\\u00b3\\u00b9\\u1369-\\u1371\\u19da\\u2070\\u2074-\\u2079\\u2080-\\u2089\\u2460-\\u2468' +
-    '\\u2474-\\u247c\\u2488-\\u2490\\u24ea\\u24f5-\\u24fd\\u24ff\\u2776-\\u277e\\u2780-\\u2788\\u278a-\\u2792' +
-    '\\u{10a40}-\\u{10a43}\\u{10e60}-\\u{10e68}\\u{11052}-\\u{1105a}\\u{1f100}-\\u{1f10a}]+$',
-  'u',
-)
-
 type Creature = Record<string, unknown>
 
 export function edit(state: State, command: Record<string, unknown>, ctx: CommandContext): Event[] {
@@ -155,7 +143,7 @@ function hp(who: Creature, label: string, value: string, reason: string, base: R
   const amountText = match[2]!
   let rolled: DiceRoll | null = null
   let amount: number
-  if (DIGITS.test(amountText)) {
+  if (pyIsDigit(amountText)) {
     const number = pyInt(amountText)
     if (number === null) throw new ValueError(`invalid literal for int() with base 10: ${pyRepr(amountText)}`)
     amount = number
@@ -190,10 +178,7 @@ export function editCard(did: string, reason: string, tone = 'mixed'): Event {
 export const editCommands: CommandFamily = {
   edit: (run) => {
     checkPlayerEdits(run)
-    if (run.command.change === 'light') {
-      const answers = Object.hasOwn(run.registry.triggers, LIGHT_REQUESTED) ? run.registry.triggers[LIGHT_REQUESTED]! : []
-      if (!answers.length) throw new IllegalActionError('no plugin in this campaign gives the burn time of a light source')
-    }
+    if (run.command.change === 'light') checkLightAnswer(run.registry)
     return edit(run.state, run.command, run.context)
   },
 }

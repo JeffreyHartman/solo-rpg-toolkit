@@ -7,11 +7,9 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { PluginError } from '../src/errors.ts'
 import type { FieldSpecData } from '../src/fields.ts'
-import { builtinPlugins } from '../src/plugins/index.ts'
 import { pyDict, type PyDict, type PyValue } from '../src/python.ts'
 import { buildRegistry, PLAYER, REFEREE, Registry, type Actor, type Plugin, type PluginFactory } from '../src/registry.ts'
-import { bareEngine, lairEngine, testPlugin } from './fixtures.ts'
-import { oseEngine } from './ose-stand-in.ts'
+import { bareEngine, lairEngine, testPlugin, oseEngine, BUILTIN_PLUGINS } from './fixtures.ts'
 
 const RULESET = testPlugin('rules', 'ruleset')
 
@@ -138,7 +136,7 @@ test('the menu gives each input with its label choices and default', (t) => {
 })
 
 test('the fake test ruleset names its roll on its track', () => {
-  const fields = Object.fromEntries(buildRegistry(['fake'], builtinPlugins()).memberFields.map((f) => [f.key, f.asJson()]))
+  const fields = Object.fromEntries(buildRegistry(['fake'], BUILTIN_PLUGINS).memberFields.map((f) => [f.key, f.asJson()]))
 
   assert.deepEqual(fields.grit!.roll, { procedure: 'push', member: 'member' })
 })
