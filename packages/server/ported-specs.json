@@ -18,6 +18,7 @@
   "rolls.spec.ts",
   "routes.spec.ts",
   "rules.spec.ts",
+  "screenshots.spec.ts",
   "sheet.spec.ts",
   "smoke.spec.ts",
   "start.spec.ts",
