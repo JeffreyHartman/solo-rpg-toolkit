@@ -7,7 +7,7 @@ import { addMap } from '../src/mapstate.ts'
 import { pyDict } from '../src/python.ts'
 import { playerState } from '../src/playerview.ts'
 import type { Door, GameMap, State } from '../src/state.ts'
-import { bareEngine, openTestCampaign } from './fixtures.ts'
+import { bareEngine, reopen } from './fixtures.ts'
 
 /** An engine on the hand-made map, with `change(state)` applied to the saved state first. */
 function engineWith(t: TestContext, change?: (state: State) => void): Engine {
@@ -16,7 +16,7 @@ function engineWith(t: TestContext, change?: (state: State) => void): Engine {
   const state = engine.state()
   change(state)
   writeJson(engine.paths.state, state)
-  return openTestCampaign(engine.paths.root)
+  return reopen(engine.paths.root)
 }
 
 function level1(state: State): GameMap {

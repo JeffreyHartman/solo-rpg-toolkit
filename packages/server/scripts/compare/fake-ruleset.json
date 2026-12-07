@@ -1,0 +1,24 @@
+{
+  "plugins": ["fake"],
+  "steps": [
+    { "type": "act", "command": { "type": "procedure", "name": "make_character", "inputs": { "character_name": "  Wren " } } },
+    { "type": "act", "command": { "type": "procedure", "name": "make_character", "inputs": { "character_name": "Wren" } } },
+    { "type": "act", "command": { "type": "procedure", "name": "make_character", "inputs": { "character_name": "   " } } },
+    { "type": "act", "command": { "type": "procedure", "name": "make_character", "inputs": {} } },
+    { "type": "act", "command": { "type": "procedure", "name": "make_character", "inputs": null } },
+    { "type": "act", "command": { "type": "procedure", "name": "make_character", "inputs": { "character_name": 7 } } },
+    { "type": "act", "command": { "type": "procedure", "name": "make_character", "inputs": { "character_name": "Ash", "x": 1, "__proto__": 2 } } },
+    { "type": "act", "command": { "type": "procedure", "name": "push", "inputs": { "member": "Wren" } } },
+    { "type": "act", "command": { "type": "procedure", "name": "push", "inputs": { "member": "Nobody" } } },
+    { "type": "act", "command": { "type": "procedure", "name": "push", "inputs": { "member": "Wren", "target": 3 } } },
+    { "type": "act", "command": { "type": "procedure", "name": "nowhere" } },
+    { "type": "act", "command": { "type": "procedure", "name": "__proto__" } },
+    { "type": "act", "command": { "type": "procedure", "name": null } },
+    { "type": "act", "command": { "type": "procedure", "name": 3 } },
+    { "type": "act", "command": { "type": "procedure" } },
+    { "type": "act", "command": { "type": "__proto__" } },
+    { "type": "act", "command": { "type": "constructor" } },
+    { "type": "act", "command": { "type": null } },
+    { "type": "act", "command": { "type": "move", "to": "hall" } }
+  ]
+}

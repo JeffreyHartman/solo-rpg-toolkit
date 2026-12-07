@@ -1,37 +1,17 @@
 /**
  * Tests for the wakes of a move, who may send each command, and the wait while a Referee turn runs, through
- * `Engine.act`. Ported from `tests/test_harness_control.py` on a campaign with no ruleset, so a move stands in for the
- * `wait` procedure and no `turn` event follows a move. The proposal and judgment call wakes run on the procedures of
- * `lairEngine`. The tests of procedure starters and plugin commands come with #152, and of monsters with #156.
+ * `Engine.act`. Ported from `tests/test_harness_control.py`. The move tests run on a campaign with no ruleset, so no
+ * `turn` event follows a move, and a move stands in for the `wait` procedure in the Referee turn test.
+ *
+ * The tests of monsters come with #156.
  */
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
 import { join } from 'node:path'
-import type { TestContext } from 'node:test'
+import { test } from 'node:test'
 import { ActorError, RefereeTurnError } from '../src/errors.ts'
-import { judgmentRequest } from '../src/judgment.ts'
-import { CONFIRM, Registry, type CommandHandler } from '../src/registry.ts'
+import { Registry, type CommandHandler } from '../src/registry.ts'
 import { WAKE, type Event } from '../src/state.ts'
-import { bareEngine, makeCampaign, tempFolder, openTestCampaign } from './fixtures.ts'
-
-const done = (name: string): CommandHandler => () => [{ type: name, text: `${name[0]!.toUpperCase()}${name.slice(1)}.` }]
-
-const peek: CommandHandler = (_state, command) => {
-  if (!('judgment' in command)) {
-    return [judgmentRequest('lair', 'Is the lair empty?', { suggestion: 'yes', reason: 'r', options: ['yes', 'no'] })]
-  }
-  return [{ type: 'peeked', text: `Peeked: ${(command.judgment as { answer: string }).answer}.` }]
-}
-
-/** The `lair` ruleset of the Python test: `wait` for both actors, `sneak` at Confirm, and `peek`, which raises a call. */
-function lairEngine(t: TestContext) {
-  const registry = new Registry()
-  registry.addProcedure('wait', done('wait'), undefined, { label: 'Wait' })
-  registry.addProcedure('sneak', done('sneak'), CONFIRM, { label: 'Sneak' })
-  registry.addJudgmentCategory('lair', 'Lair questions')
-  registry.addProcedure('peek', peek, undefined, { label: 'Peek', judgmentCategories: ['lair'] })
-  return openTestCampaign(makeCampaign(join(tempFolder(t), 'lair')), {}, registry)
-}
+import { bareEngine, lairEngine, makeCampaign, openTestCampaign, tempFolder } from './fixtures.ts'
 
 const wakes = (events: Event[]) => events.filter((e) => e.type === WAKE)
 
@@ -50,6 +30,46 @@ test('a move to an explored area raises no wake', (t) => {
   const events = engine.act({ type: 'move', to: 'gate' }, 'player')
 
   assert.deepEqual(events.map((e) => e.type), ['moved'])
+})
+
+test('a player command for a procedure only the referee starts is refused and changes nothing', (t) => {
+  const engine = lairEngine(t)
+  const before = engine.state()
+
+  assert.throws(() => engine.act({ type: 'procedure', name: 'roar' }, 'player'), ActorError)
+
+  assert.deepEqual(engine.state(), before)
+})
+
+test('the referee can run a procedure only it starts', (t) => {
+  const engine = lairEngine(t)
+
+  const events = engine.act({ type: 'propose', procedure: 'roar', reason: 'the lair wakes' }, 'referee')
+
+  assert.deepEqual(events.map((e) => e.type), ['roar'])
+})
+
+test('the referee cannot start a procedure only the player starts', (t) => {
+  const engine = lairEngine(t)
+
+  assert.throws(() => engine.act({ type: 'procedure', name: 'hide' }, 'referee'), ActorError)
+  assert.throws(() => engine.act({ type: 'propose', procedure: 'hide', reason: 'x' }, 'referee'), ActorError)
+})
+
+test('a procedure starts for both actors by default', (t) => {
+  const engine = lairEngine(t)
+
+  assert.equal(engine.act({ type: 'procedure', name: 'wait' }, 'player')[0]!.type, 'wait')
+  assert.equal(engine.act({ type: 'procedure', name: 'wait' }, 'referee')[0]!.type, 'wait')
+  const starters = Object.fromEntries(engine.procedures().map((p) => [p.name as string, p.starters as string[]]))
+  assert.deepEqual([starters.roar, starters.hide, starters.wait], [['referee'], ['player'], ['player', 'referee']])
+})
+
+test('a plugin command only the referee starts is refused for the player', (t) => {
+  const engine = lairEngine(t)
+
+  assert.throws(() => engine.act({ type: 'collapse' }, 'player'), ActorError)
+  assert.equal(engine.act({ type: 'collapse' }, 'referee')[0]!.type, 'collapse')
 })
 
 const REFEREE_ONLY = [
@@ -143,7 +163,7 @@ for (const name of ['valueOf', 'constructor', 'toString']) {
     const aim: CommandHandler = (_state, command) => [{ type: 'aimed', text: `Aimed at ${String((command.target as { value: number }).value)}.` }]
     registry.addProcedure(name, aim, undefined, { target: true })
     registry.addTargetSource(name, () => null)
-    const engine = openTestCampaign(makeCampaign(join(tempFolder(t), 'aim')), {}, registry)
+    const engine = openTestCampaign(makeCampaign(join(tempFolder(t), 'aim')), registry)
 
     const events = engine.act({ type: 'procedure', name, inputs: { target: 5 } }, 'referee')
 

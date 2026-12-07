@@ -360,6 +360,25 @@ export function pyCopy<T>(value: T): T {
   return pyDict(Object.entries(value).map(([k, v]) => [k, pyCopy(v)] as const)) as T
 }
 
+/** Python's `repr(tuple(values))`: parens, a trailing comma for one item, and each value as `pyRepr`. */
+export function pyTupleRepr(values: readonly PyValue[]): string {
+  const items = values.map(pyRepr).join(', ')
+  return `(${values.length === 1 ? `${items},` : items})`
+}
+
+/** Python's `a == b` of two JSON values: dicts by their keys in any order, and a boolean equal to 1 or 0. */
+export function pyEquals(a: PyValue, b: PyValue): boolean {
+  const scalar = (v: PyValue) => (typeof v === 'boolean' ? Number(v) : v)
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => pyEquals(v, b[i]))
+  }
+  if (a !== null && b !== null && typeof a === 'object' && typeof b === 'object') {
+    const keys = Object.keys(a)
+    return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && pyEquals(a[k], b[k]))
+  }
+  return scalar(a) === scalar(b)
+}
+
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y
 const JSON_INTEGER = /^-?(?:0|[1-9]\d*)$/
 

@@ -48,11 +48,12 @@ Two limits stay:
 | What | Where |
 | --- | --- |
 | A command family | A module under `src/commands/` that exports a `CommandFamily`. Add it to `ENGINE_COMMANDS` in `src/engine.ts`. `ACTOR_COMMANDS` there says who may send each command. |
-| What a ruleset adds to a command | A field of `CommandRules` in `src/commands/command.ts`, until #152 ports the plugin registry. |
+| What a plugin adds to the engine | A method of `Registry` in `src/registry.ts`, as `registry.py` has it. A command handler reads it from `CommandRun.registry`. |
+| A shipped plugin | A factory in `builtinPlugins` of `src/plugins/index.ts`. |
 | A WebSocket message | Its type in `packages/shared/src/protocol.ts`, with a line in the doc comment there. Handle it in `Hub.handle` of `src/server.ts`. |
 | A dict keyed by ids | A `PyDict`. See "Dicts keep their key order" above. |
 | A Python behavior that JavaScript does not copy | A helper in `src/python.ts`, tested in `test/python.test.ts` against values that Python computed. |
-| A unit test | `test/<module>.test.ts`. Shared helpers are in `test/fixtures.ts`. |
+| A unit test | `test/<module>.test.ts`. Shared helpers are in `test/fixtures.ts`: `bareEngine` takes a function that registers a test ruleset, and `testPlugin` makes a plugin. |
 | A server test | `test/server.test.ts`, or a test file for its feature. Use `serveApp` of `test/fixtures.ts`, which serves on a free port of 127.0.0.1 and stops at the end of the test. |
 | Values that Python computed | A generator script in `test/data/` with the output JSON beside it. The script's docstring gives the command that writes the JSON. |
 | A ported browser spec | Its file name in `ported-specs.json`. Add a spec only when all of its tests pass on this server. Do not remove one. |

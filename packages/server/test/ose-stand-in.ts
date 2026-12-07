@@ -3,15 +3,16 @@
  * `saving_throw`, `search` and `listen`, and the `rules` judgment call category. Each handler takes its d20 or d6 from
  * `rolls`, in order, as `ScriptedDice` gives them.
  *
- * TODO(#151, #152, #155): use the real dice, registry and OSE plugin when they are ported.
+ * TODO(#155): replace this stand-in with the OSE plugin, which rolls with the campaign dice.
  */
 import type { TestContext } from 'node:test'
 import { join } from 'node:path'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
-import { CONFIRM, Registry, type CommandHandler } from '../src/registry.ts'
+import { CONFIRM, Registry, type CommandHandler, type InputSpec } from '../src/registry.ts'
 import type { Event, Member, State } from '../src/state.ts'
-import { makeCampaign, tempFolder, type CampaignOptions, openTestCampaign } from './fixtures.ts'
+import { pyDict } from '../src/python.ts'
+import { makeCampaign, openTestCampaign, tempFolder, TEST_RULES, type CampaignOptions } from './fixtures.ts'
 
 export const ABILITIES = ['STR', 'INT', 'WIS', 'DEX', 'CON', 'CHA']
 export const SAVES = ['death', 'wands', 'paralysis', 'breath', 'spells']
@@ -59,9 +60,15 @@ function scoreTarget(fieldName: string, inputName: string, source: (name: string
   }
 }
 
+// The outcomes of `checks.py` and `dungeon_turn.py`.
+const CHECK_OUTCOMES = [{ id: 'success', label: 'Success', tone: 'good' }, { id: 'failure', label: 'Failure', tone: 'bad' }]
+const SEARCH_OUTCOMES = [{ id: 'found', label: 'Found', tone: 'good' }, { id: 'nothing', label: 'Nothing found', tone: 'mixed' }]
+const LISTEN_OUTCOMES = [{ id: 'heard', label: 'A sound', tone: 'good' }, { id: 'nothing', label: 'Nothing heard', tone: 'mixed' }]
+
 /** The stand-in registry. `rolls` is the scripted dice, which the handlers take from in order. */
 export function oseRegistry(rolls: number[] = []): Registry {
   const registry = new Registry()
+  registry.addRules(TEST_RULES)
   const abilityCheck: CommandHandler = (state, command) => {
     const [inputs, target] = inputsAndTarget(command)
     const who = member(state, inputs.member as string)
@@ -84,14 +91,18 @@ export function oseRegistry(rolls: number[] = []): Registry {
   registry.addJudgmentCategory('rules', 'Rules the OSE book leaves open')
   registry.addProcedure('ability_check', abilityCheck, CONFIRM, {
     label: 'Ability check',
-    inputs: { member: MEMBER, ability: { type: 'string', label: 'Ability', choices: ABILITIES }, modifier: MODIFIER },
+    inputs: pyDict<InputSpec>([['member', MEMBER], ['ability', { type: 'string', label: 'Ability', choices: ABILITIES }], ['modifier', MODIFIER]]),
     target: true,
+    outcomes: CHECK_OUTCOMES,
+    rule: 'test.rule',
   })
   registry.addTargetSource('ability_check', scoreTarget('abilities', 'ability', (name, key) => `${name}'s ${key} score`))
   registry.addProcedure('saving_throw', savingThrow, CONFIRM, {
     label: 'Saving throw',
-    inputs: { member: MEMBER, save: { type: 'string', label: 'Save', choices: SAVES }, modifier: MODIFIER },
+    inputs: pyDict<InputSpec>([['member', MEMBER], ['save', { type: 'string', label: 'Save', choices: SAVES }], ['modifier', MODIFIER]]),
     target: true,
+    outcomes: CHECK_OUTCOMES,
+    rule: 'test.rule',
   })
   registry.addTargetSource('saving_throw', scoreTarget('saves', 'save', (name, key) => `${name}'s save vs ${key}`))
   registry.addProcedure('search', () => {
@@ -100,14 +111,16 @@ export function oseRegistry(rolls: number[] = []): Registry {
       { type: 'mechanics', procedure: 'search', outcome: rolled === 1 ? 'found' : 'nothing', rolls: [rolled], text: 'The party searches.' },
       { type: 'turn', text: 'A turn passes.' },
     ]
-  }, undefined, { label: 'Search for secret doors' })
-  registry.addProcedure('listen', () => [{ type: 'mechanics', procedure: 'listen', text: 'The party listens.' }], undefined, {
+  }, undefined, { label: 'Search for secret doors', outcomes: SEARCH_OUTCOMES, rule: 'test.rule' })
+  registry.addProcedure('listen', () => [{ type: 'mechanics', procedure: 'listen', outcome: 'nothing', text: 'The party listens.' }], undefined, {
     label: 'Listen at the door',
+    outcomes: LISTEN_OUTCOMES,
+    rule: 'test.rule',
   })
   return registry
 }
 
 /** An engine on a `makeCampaign` campaign in a temp folder of `t`, with the stand-in registry and `rolls`. */
 export function oseEngine(t: TestContext, rolls: number[] = [], options: CampaignOptions = {}, name = 'ose'): Engine {
-  return openTestCampaign(makeCampaign(join(tempFolder(t), name), options), {}, oseRegistry(rolls))
+  return openTestCampaign(makeCampaign(join(tempFolder(t), name), options), oseRegistry(rolls))
 }

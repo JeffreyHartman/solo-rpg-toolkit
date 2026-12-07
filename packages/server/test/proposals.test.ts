@@ -39,7 +39,7 @@ const STR_12 = { member: 'Brannoc', ability: 'STR', target: 12 }
 /** A campaign folder in a temp folder of `t`, and a function that opens it with the stand-in registry. */
 function campaign(t: TestContext, party = [{ name: 'Brannoc' }]) {
   const root = makeCampaign(join(tempFolder(t), 'scored'), { party })
-  return (rolls: number[] = [], registry: Registry = oseRegistry(rolls)) => openTestCampaign(root, {}, registry)
+  return (rolls: number[] = [], registry: Registry = oseRegistry(rolls)) => openTestCampaign(root, registry)
 }
 
 const SCORED = [{ name: 'Brannoc', abilities: { STR: 14, DEX: 8 }, saves: { breath: 15 } }]
@@ -269,13 +269,17 @@ test('the settings list each procedure with its default and current level', (t) 
   assert.equal(rows.ability_check!.level, 'confirm')
 })
 
+const DONE = { id: 'done', label: 'Done', tone: 'good' }
+
 test('the target goes only on the card of the procedure that ran', (t) => {
   const registry = oseRegistry()
   registry.addProcedure('aim', () => [
     { type: 'mechanics', procedure: 'aim', outcome: 'done', text: 'Aimed.' },
     { type: 'mechanics', procedure: 'follow_up', outcome: 'done', text: 'Followed up.' },
     { type: 'mechanics', procedure: 'counter', outcome: 'done', target: { value: 5, source: 'own' }, text: 'Countered.' },
-  ], undefined, { label: 'Aim', target: true })
+  ], undefined, { label: 'Aim', target: true, outcomes: [DONE], rule: 'test.rule' })
+  registry.addOutcomes('follow_up', [DONE], 'test.rule')
+  registry.addOutcomes('counter', [DONE], 'test.rule')
   registry.addTargetSource('aim', () => ({ value: 13, source: 'the mark' }))
   const engine = campaign(t)([], registry)
 

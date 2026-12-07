@@ -3,7 +3,7 @@
  * answer. The engine keeps pending proposals in `state.proposals.pending`.
  */
 import { IllegalActionError } from './errors.ts'
-import { byCodePoint, pyCopy, pyDict, pyGet, pyInt, pyRepr, pyStr } from './python.ts'
+import { byCodePoint, pyCopy, pyDict, pyEquals, pyGet, pyInt, pyRepr, pyStr, type PyDict, type PyValue } from './python.ts'
 import type { CommandContext, Procedure, Registry, Target } from './registry.ts'
 import type { State } from './state.ts'
 
@@ -16,15 +16,22 @@ export function emptyProposals(): { pending: unknown[]; next_id: number } {
   return { pending: [], next_id: 1 }
 }
 
+/**
+ * Check the inputs of a procedure and find its target number.
+ *
+ * `setBy` ("referee" or "player") names who gave a `target` input, for the target source. `fallback` is the target
+ * to keep when no plugin data gives one and `raw` has no `target`. Throws `IllegalActionError` for a bad input, for
+ * a `target` input when plugin data gives the target, and for a missing target.
+ */
 export function prepare(
   registry: Registry,
   procedure: Procedure,
   state: State,
-  raw: Record<string, unknown>,
+  raw: Record<string, PyValue>,
   setBy: 'referee' | 'player',
   ctx: CommandContext,
   fallback: Target | null = null,
-): [Record<string, unknown>, Target | null] {
+): [PyDict<PyValue>, Target | null] {
   const rest = pyDict(Object.entries(raw).filter(([key]) => key !== 'target'))
   const given = pyGet(raw, 'target', null) ?? undefined
   const inputs = checkInputs(procedure, rest)
@@ -32,7 +39,7 @@ export function prepare(
     if (given !== undefined) throw new IllegalActionError(`${procedure.name} rolls against no target number`)
     return [inputs, null]
   }
-  for (const source of Object.hasOwn(registry.targetSources, procedure.name) ? registry.targetSources[procedure.name]! : []) {
+  for (const source of pyGet(registry.targetSources, procedure.name) ?? []) {
     const found = source(state, inputs, ctx)
     if (found !== null) {
       if (given !== undefined) {
@@ -62,7 +69,7 @@ export function proposalText(proposal: {
   return `${text}. Reason: ${proposal.reason}`
 }
 
-function checkInputs(procedure: Procedure, raw: Record<string, unknown>): Record<string, unknown> {
+function checkInputs(procedure: Procedure, raw: PyDict<PyValue>): PyDict<PyValue> {
   const unknown = Object.keys(raw).filter((key) => !Object.hasOwn(procedure.inputs, key)).sort(byCodePoint)
   if (unknown.length) {
     const takes = Object.keys(procedure.inputs).length
@@ -70,23 +77,25 @@ function checkInputs(procedure: Procedure, raw: Record<string, unknown>): Record
       : 'it takes no inputs, so pass {}'
     throw new IllegalActionError(`${procedure.name} has no input ${unknown.join(', ')}; ${takes}`)
   }
-  const inputs = pyDict<unknown>()
+  const inputs = pyDict<PyValue>()
   for (const [name, spec] of Object.entries(procedure.inputs)) {
-    let value: unknown
-    if (Object.hasOwn(raw, name)) value = raw[name]
-    else if (Object.hasOwn(spec, 'default')) value = spec.default
+    let value: PyValue
+    if (Object.hasOwn(raw, name)) value = raw[name]!
+    else if (Object.hasOwn(spec, 'default')) value = spec.default!
     else throw new IllegalActionError(`${procedure.name} needs the input '${name}'`)
     if (spec.type === 'integer') value = asInt(name, value)
     else value = pyStr(value)
-    if (spec.choices !== undefined && !spec.choices.some((choice) => choice === value)) {
-      throw new IllegalActionError(`${procedure.name}: ${name} must be one of ${spec.choices.map((c) => pyStr(c)).join(', ')}`)
+    if (Object.hasOwn(spec, 'choices') && !(spec.choices as PyValue[]).some((c) => pyEquals(c, value))) {
+      throw new IllegalActionError(
+        `${procedure.name}: ${name} must be one of ${(spec.choices as PyValue[]).map((c) => pyStr(c)).join(', ')}`,
+      )
     }
     inputs[name] = value
   }
   return inputs
 }
 
-function asInt(name: string, value: unknown): number {
+function asInt(name: string, value: PyValue): number {
   if (typeof value === 'boolean') throw new IllegalActionError(`${name} must be a whole number`)
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) throw new IllegalActionError(`${name} must be a whole number, got ${pyRepr(value)}`)

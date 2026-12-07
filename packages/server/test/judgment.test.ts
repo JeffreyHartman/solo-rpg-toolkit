@@ -36,8 +36,10 @@ function campaign(t: TestContext) {
   return (): Engine => {
     const registry = oseRegistry()
     registry.addJudgmentCategory('progress', 'Does an action mark progress?')
-    registry.addProcedure('scout', scout, undefined, { label: 'Scout', judgmentCategories: ['progress'] })
-    return openTestCampaign(root, {}, registry)
+    registry.addProcedure('scout', scout, undefined, {
+      label: 'Scout', judgmentCategories: ['progress'], outcomes: [{ id: 'scouted', label: 'Scouted', tone: 'good' }], rule: 'test.rule',
+    })
+    return openTestCampaign(root, registry)
   }
 }
 

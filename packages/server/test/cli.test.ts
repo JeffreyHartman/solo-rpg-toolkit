@@ -13,12 +13,12 @@ import { test, type TestContext } from 'node:test'
 import { WebSocket } from 'ws'
 import { main, type MainDeps } from '../src/main.ts'
 import { loads } from '../src/python.ts'
-import { Registry } from '../src/registry.ts'
+import type { PluginFactory } from '../src/registry.ts'
 import type { App } from '../src/server.ts'
-import { makeCampaign, tempFolder } from './fixtures.ts'
+import { makeCampaign, tempFolder, testPlugin } from './fixtures.ts'
 
 /** `main` with `argv`, a `run` that only records its host and port, and a fixed LAN address. */
-async function runMain(argv: string[], lanIp = '192.168.1.40', registry?: Registry) {
+async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<string, PluginFactory>) {
   const calls: [string, number][] = []
   const apps: App[] = []
   const out: string[] = []
@@ -33,7 +33,7 @@ async function runMain(argv: string[], lanIp = '192.168.1.40', registry?: Regist
     lanIp: () => Promise.resolve(lanIp),
     stdout: (line) => out.push(line),
     stderr: (line) => err.push(line),
-    ...(registry === undefined ? {} : { registry }),
+    ...(plugins === undefined ? {} : { plugins }),
   }
   const code = await main(argv, deps)
   return { code, calls, apps, out: out.join('\n'), err: err.join('\n') }
@@ -71,12 +71,14 @@ test('a script file sets the dice and the scripted referee turns', async (t) => 
     dice: [...Array<number>(18).fill(3), 4],
     referee: [[{ say: 'Welcome.' }, { call: { tool: 'mcp__engine__state', input: {} } }]],
   }))
-  const registry = new Registry()
-  registry.addProcedure('roll_str', (_state, _command, ctx) => {
-    const total = [1, 2, 3].reduce((sum) => sum + ctx.dice.roll(1, 6), 0)
-    return [{ type: 'rolled', text: `STR ${total}.` }]
+  const roller = () => testPlugin('roller', 'ruleset', (registry) => {
+    registry.addProcedure('roll_str', (_state, _command, ctx) => {
+      const total = [1, 2, 3].reduce((sum) => sum + ctx.dice.roll(1, 6), 0)
+      return [{ type: 'rolled', text: `STR ${total}.` }]
+    })
   })
-  const { code, apps } = await runMain(['serve', campaign(t), '--referee', 'scripted', '--script', script], undefined, registry)
+  const folder = makeCampaign(join(tempFolder(t), 'scripted'), { plugins: ['roller'] })
+  const { code, apps } = await runMain(['serve', folder, '--referee', 'scripted', '--script', script], undefined, { roller })
   assert.equal(code, 0)
   const app = apps[0]!
   const port = await app.listen(0, '127.0.0.1')

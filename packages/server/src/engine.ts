@@ -1,29 +1,35 @@
 /**
  * The engine, ported from `engine.py`: the only owner of the state (ADR 0001), with `act` as the one entry point for
- * every change. The command handlers live in one module for each command family under `commands/`.
+ * every change. The command handlers live in one module for each command family under `commands/`, and the plugins
+ * of the campaign add theirs through the registry.
  *
- * The plugin registry is not ported yet, so no ruleset adds commands, triggers, actions, fields, procedures, rules,
- * door procedures, move blocks or a clock, and `act` writes no vault notes.
+ * The engine triggers, the stockers, the combat frame and the vault notes are not ported yet.
  */
 import type {
-  Action, CampaignSettings as SettingsRows, Citation, ConfirmLevel, CreationForm, JudgmentOwner, FieldSpecs, MenuProcedure, RefereeSettings, Route,
+  Action, CampaignSettings as SettingsRows, Citation, CreationForm, FieldSpecs, MenuProcedure, RefereeSettings, Route,
   SessionCard as SessionCardFields, StatusLine,
 } from '@solo-rpg/shared/protocol'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
-import type { CommandFamily, CommandRules } from './commands/command.ts'
-import { DoorRules, doorCommands } from './commands/doors.ts'
+import type { CommandFamily } from './commands/command.ts'
+import { DoorRules, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
+import { doorCommands } from './commands/doors.ts'
 import { moveActions, moveCommands } from './commands/moves.ts'
 import { digests, type Digest } from './digest.ts'
-import { ActorError, IllegalActionError, RefereeTurnError, SettingError, UnknownCommandError } from './errors.ts'
+import { ActorError, IllegalActionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError } from './errors.ts'
+import { partyFieldSpecs, startPartyGear } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { ASK, JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments, judgmentText } from './judgment.ts'
 import { activeMap, area, hasMap, partyArea } from './mapstate.ts'
+import { checkCards } from './outcomes.ts'
 import { ANSWER_VERBS, ANSWERS, emptyProposals, prepare, proposalText } from './proposals.ts'
-import { checkHashable, pyCopy, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip } from './python.ts'
+import { checkHashable, pyCopy, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import { recordPaths } from './records.ts'
-import { AUTO, CONFIRM_LEVELS, Registry, type CommandContext, type Procedure, type Target } from './registry.ts'
-import { routes } from './routes.ts'
+import {
+  AUTO, buildRegistry, CommandContext, CONFIRM_LEVELS, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Target,
+} from './registry.ts'
 import type { DiceSource } from './rng.ts'
+import { routes } from './routes.ts'
+import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
 import { appendRawLog, appendRawText } from './vault.ts'
@@ -50,6 +56,16 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
 /** The built-in commands by type. A new command family adds its module's `CommandFamily` here. */
 const ENGINE_COMMANDS: CommandFamily = { ...moveCommands, ...doorCommands }
 
+/** The most triggers that can fire one another in a chain before the engine refuses the command. */
+const MAX_TRIGGER_DEPTH = 8
+
+// TODO(#154): move these outcome lists to the ports of `edits.py`, `fieldedits.py` and `mapmake.py`.
+const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
+  ['edit', [{ id: 'edit', label: 'Referee edit', tone: 'mixed' }]],
+  ['set_field', [{ id: 'edit', label: 'Player edit', tone: 'mixed' }]],
+  ['place_party', [{ id: 'placed', label: 'Party placed', tone: 'mixed' }]],
+]
+
 /** The "Session N starts" card, as `Engine.sessionCard` returns it. */
 export type SessionCard = SessionCardFields & { type: typeof SESSION_STARTED; text: string }
 
@@ -58,7 +74,7 @@ interface ProposalCard {
   id: string
   procedure: string
   label: string
-  inputs: Record<string, unknown>
+  inputs: PyDict<PyValue>
   target: Target | null
   reason: string
 }
@@ -81,7 +97,7 @@ interface JudgmentCard {
 /** What a judgment call keeps so that its procedure goes on from the answer. */
 interface Resume {
   procedure: string
-  inputs: Record<string, unknown>
+  inputs: PyDict<PyValue>
   target: Target | null
   data: unknown
 }
@@ -96,27 +112,37 @@ export class Engine {
   readonly dice: DiceSource
   private current: State
   private readonly settingsStore: CampaignSettings
-  private readonly rules: CommandRules
   private readonly registry: Registry
   private readonly context: CommandContext
+  private readonly doors: DoorRules
+  private readonly partyFields
   /** The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands. */
   refereeTurnRunning = false
 
-  /** `rules` stands in for the plugin registry, which builds the door procedures and the move blocks. */
-  constructor(paths: CampaignPaths, state: State, rules: Partial<CommandRules>, dice: DiceSource, registry: Registry = new Registry()) {
+  constructor(paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource) {
     this.paths = paths
     this.dice = dice
-    state.party.gear ??= []
-    state.party.coins ??= {}
+    if (!Object.keys(TOOLKIT_RULES).some((key) => Object.hasOwn(registry.rules, key))) registry.addRules(TOOLKIT_RULES)
+    for (const [name, outcomes] of TOOLKIT_OUTCOMES) {
+      if (!Object.hasOwn(registry.outcomes, name)) registry.addOutcomes(name, outcomes, `toolkit.${name}`)
+    }
+    for (const [key, factory] of Object.entries(registry.stateDefaults)) {
+      if (!Object.hasOwn(state, key)) state[key] = factory(state)
+    }
+    startPartyGear(state, registry.coins)
+    this.partyFields = partyFieldSpecs(registry.coins, registry.partyFields)
     state.light ??= []
     state.proposals ??= emptyProposals()
     state.judgments ??= emptyJudgments()
     state[REFEREE_CURSOR] ??= 0
     this.current = state
-    this.settingsStore = new CampaignSettings(paths.campaignSettings)
-    this.rules = { doors: rules.doors ?? new DoorRules(), moveBlocks: rules.moveBlocks ?? [] }
     this.registry = registry
-    this.context = { dice, settings: this.settingsStore }
+    this.settingsStore = new CampaignSettings(paths.campaignSettings)
+    this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)))
+    this.doors = new DoorRules({
+      closed: bindDoors(registry.doorProcedures.closed, this.context),
+      locked: bindDoors(registry.doorProcedures.locked, this.context),
+    })
   }
 
   /**
@@ -130,7 +156,10 @@ export class Engine {
     }
     if (actor === PLAYER && this.refereeTurnRunning) throw new RefereeTurnError('the Referee is taking its turn; wait for it to finish')
     const working = pyCopy(this.current)
-    const events = this.run(working, command, actor as Actor)
+    const events = this.withTriggers(this.command(working, command, actor as Actor), working)
+    // TODO(#156): add the events of the combat frame sweep here.
+    checkCards(this.registry.outcomes, events as Record<string, PyValue>[])
+    citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
     this.current = working
     writeJson(this.paths.state, this.current)
     appendRawLog(this.paths, this.current.session, events)
@@ -138,16 +167,15 @@ export class Engine {
     return events
   }
 
-  private run(working: State, command: Record<string, unknown>, actor: Actor): Event[] {
+  private command(working: State, command: Record<string, unknown>, actor: Actor): Event[] {
     const kind = command.type
     checkHashable(kind)
     if (typeof kind === 'string' && Object.hasOwn(ACTOR_COMMANDS, kind) && ACTOR_COMMANDS[kind] !== actor) {
       throw new ActorError(`only the ${ACTOR_COMMANDS[kind]} can send '${kind}'`)
     }
-    // TODO(#152): the registry port also brings plugin commands and triggers here.
     if (kind === 'procedure') {
       const procedure = this.procedure(command.name, actor)
-      const raw = pyOr(command.inputs, pyDict()) as Record<string, unknown>
+      const raw = pyOr(command.inputs, pyDict()) as Record<string, PyValue>
       const [inputs, target] = prepare(this.registry, procedure, working, raw, PLAYER, this.context)
       return this.runProcedure(working, procedure, inputs, target, actor)
     }
@@ -155,9 +183,27 @@ export class Engine {
     if (kind === 'answer_proposal') return this.answer(working, command)
     if (kind === 'judgment') return this.raiseJudgment(working, command, null, REFEREE)
     if (kind === 'answer_judgment') return this.answerJudgment(working, command)
-    const handler = typeof kind === 'string' && Object.hasOwn(ENGINE_COMMANDS, kind) ? ENGINE_COMMANDS[kind] : undefined
-    if (handler === undefined) throw new UnknownCommandError(`no plugin handles command '${pyStr(kind)}'`)
-    return handler({ state: working, command, actor, rules: this.rules })
+    const builtin = typeof kind === 'string' && Object.hasOwn(ENGINE_COMMANDS, kind) ? ENGINE_COMMANDS[kind] : undefined
+    if (builtin !== undefined) return builtin({ state: working, command, actor, registry: this.registry, doors: this.doors })
+    const type = Object.hasOwn(command, 'type') ? command.type : ''
+    const handler = typeof type === 'string' && Object.hasOwn(this.registry.commands, type) ? this.registry.commands[type] : undefined
+    if (handler === undefined) throw new UnknownCommandError(`no plugin handles command '${pyStr(command.type)}'`)
+    const starters = this.registry.commandStarters[type as string]!
+    if (!starters.includes(actor)) throw new ActorError(`only the ${starters.join(' or ')} can send '${pyStr(kind)}'`)
+    return handler(working, command, this.context)
+  }
+
+  /** Insert the events of each plugin trigger right after the event that fired it. */
+  private withTriggers(events: Event[], working: State, depth = 0): Event[] {
+    if (depth > MAX_TRIGGER_DEPTH) throw new PluginError('triggers keep firing each other')
+    const out: Event[] = []
+    for (const event of events) {
+      out.push(event)
+      // TODO(#154, #155, #156, #157): run the engine triggers, the gear and token label events, and the stockers here.
+      const triggers = Object.hasOwn(this.registry.triggers, event.type) ? this.registry.triggers[event.type]! : []
+      for (const trigger of triggers) out.push(...this.withTriggers(trigger(working, event, this.context), working, depth + 1))
+    }
+    return out
   }
 
   /** The registered procedure `name`. With `actor`, refuse it unless the actor is one of its starters. */
@@ -181,22 +227,21 @@ export class Engine {
   private runProcedure(
     working: State,
     procedure: Procedure,
-    inputs: Record<string, unknown>,
+    inputs: PyDict<PyValue>,
     target: Target | null,
     starter: string,
     judgment: Record<string, unknown> | null = null,
   ): Event[] {
     const command: Record<string, unknown> = { type: 'procedure', name: procedure.name, inputs }
-    const shown = target === null ? null : { value: target.value, source: target.source }
-    if (shown !== null) command.target = shown
+    const given = target === null ? null : pyDict<PyValue>([['value', target.value], ['source', target.source]])
+    if (given !== null) command.target = given
     if (judgment !== null) command.judgment = judgment
     const events = procedure.handler(working, command, this.context)
-    if (shown !== null) {
+    if (given !== null) {
       for (const event of events) {
-        if (event.type === 'mechanics' && event.procedure === procedure.name) {
-          const own = pyGet(event, 'target', pyDict()) as Record<string, unknown>
-          event.target = pyDict([...Object.entries(shown), ...Object.entries(own)])
-        }
+        if (event.type !== 'mechanics' || event.procedure !== procedure.name) continue
+        const own = pyGet(event, 'target', pyDict()) as PyDict<PyValue>
+        event.target = pyDict([...Object.entries(given), ...Object.entries(own)])
       }
     }
     if (events.length && events[events.length - 1]!.type === 'judgment_request') {
@@ -276,15 +321,10 @@ export class Engine {
     return events
   }
 
-  /** Who decides a category, from the campaign settings: "ask" (the player, the default) or "referee". */
-  judgmentOwner(category: string): string {
-    return this.settingsStore.get('judgment', category, ASK) as string
-  }
-
   /** Run an Auto procedure at once, or keep a Confirm one as a pending proposal. */
   private propose(working: State, command: Record<string, unknown>): Event[] {
     const procedure = this.procedure(command.procedure, REFEREE)
-    const raw = pyOr(command.inputs, pyDict()) as Record<string, unknown>
+    const raw = pyOr(command.inputs, pyDict()) as Record<string, PyValue>
     const [inputs, target] = prepare(this.registry, procedure, working, raw, REFEREE, this.context)
     if (this.confirmLevel(procedure.name) === AUTO) return this.runProcedure(working, procedure, inputs, target, REFEREE)
     const proposals = working.proposals!
@@ -322,7 +362,7 @@ export class Engine {
     if (reply === 'reject') return [answered, woken]
     let { inputs, target } = proposal
     if (reply === 'change') {
-      const changes = pyDict(Object.entries(pyOr(command.inputs, pyDict()) as Record<string, unknown>))
+      const changes = pyDict(Object.entries(pyOr(command.inputs, pyDict()) as Record<string, PyValue>))
       const fallback = target !== null && target.editable ? target : null
       // The card sends every field back, so an unchanged target keeps its source.
       if (fallback !== null && pyStr(changes.target) === pyStr(fallback.value)) delete changes.target
@@ -335,12 +375,64 @@ export class Engine {
     return events
   }
 
-  /** The confirm level from the campaign settings, or the procedure's default. */
-  confirmLevel(procedure: string): string {
-    return this.settingsStore.get('confirm', procedure, this.procedure(procedure).confirm) as string
+  /** The confirm level from the campaign settings, or the procedure's default. A hand-edited file can hold any value. */
+  confirmLevel(procedure: string): PyValue {
+    return this.settingsStore.get('confirm', procedure, this.procedure(procedure).confirm)
   }
 
-  /** Each procedure with its label, inputs, whether it needs a target, its confirm level, and its starters. */
+  /** A copy of the state, which the caller may change. */
+  state(): State {
+    return pyCopy(this.current)
+  }
+
+  /** The action buttons of the table. Before the party is placed on a map, there are none. In a fight, the plugins' actions come before the moves. */
+  availableActions(): Action[] {
+    const snapshot = this.state()
+    if (!hasMap(snapshot)) return []
+    const provided = this.registry.actionProviders.flatMap((provider) => provider(snapshot))
+    const moves = moveActions(snapshot, this.doors)
+    return truthy(snapshot.combat as PyValue) ? [...provided, ...moves] : [...moves, ...provided]
+  }
+
+  /** What a drop of the party token on each known or explored area of the active map would run (`routes.routes`). */
+  routes(): Record<string, Route> {
+    if (!hasMap(this.current) || this.current.combat) return {}
+    return routes(this.current)
+  }
+
+  /** The ruleset's part of the status line: its clock text or null, and the light sources it gives a burn time for. */
+  statusLine(): StatusLine {
+    const clock = this.registry.clock
+    return { clock: clock === null ? null : clock(this.current), light_sources: [...this.registry.lightSources] }
+  }
+
+  /** The field specs of the campaign's plugins as JSON, under `member`, `party`, `campaign` and `combat`. */
+  fieldSpecs(): FieldSpecs {
+    const registry = this.registry
+    return {
+      member: registry.memberFields.map((f) => f.asJson()),
+      party: this.partyFields.map((f) => f.asJson()),
+      campaign: registry.campaignFields.map((f) => f.asJson()),
+      combat: registry.combatFields.map((f) => f.asJson()),
+    } as unknown as FieldSpecs
+  }
+
+  /** The creation procedure's name, label and inputs, in order, or null when the ruleset marks none. */
+  creationForm(): CreationForm | null {
+    const name = this.registry.creationProcedure
+    if (name === null) return null
+    const procedure = this.registry.procedures[name]!
+    return { procedure: name, label: procedure.label, inputs: inputRows(procedure) } as unknown as CreationForm
+  }
+
+  /** Each procedure that the player can start, as `{name, label, target, inputs}` in registration order. */
+  procedureMenu(): MenuProcedure[] {
+    return Object.values(this.registry.procedures)
+      .filter((p) => p.starters.includes(PLAYER))
+      .map((p) => ({ name: p.name, label: p.label, target: p.target, inputs: inputRows(p) }) as unknown as MenuProcedure)
+  }
+
+  /** Each procedure with its label, inputs, whether it needs a target, its current confirm level, and its starters. */
   procedures(): Record<string, unknown>[] {
     return Object.values(this.registry.procedures).map((p) => ({
       name: p.name,
@@ -353,20 +445,21 @@ export class Engine {
     }))
   }
 
-  // TODO(#152): the registry port fills these three from the plugins.
   /** Each declared map fact: its key, its default, the plugin that declared it, and its description. */
   mapFacts(): Record<string, unknown>[] {
-    return []
+    return Object.values(this.registry.mapFacts).map((f) => ({
+      key: f.key, default: pyCopy(f.default), plugin: f.plugin, description: f.description,
+    }))
   }
 
-  /** Each `make` procedure of the generators, for `make_map` with source `generator`. */
+  /** Each `make` procedure of the generators, for `make_map` with source `generator`. TODO(#157): `make_procedure_rows`. */
   makeProcedures(): Record<string, unknown>[] {
     return []
   }
 
-  /** The plugin name of each registered stocker. */
+  /** The plugin name of each registered stocker, which `make_map` and `set_map` accept as a map's stocker. */
   stockers(): string[] {
-    return []
+    return Object.keys(this.registry.stockers)
   }
 
   /**
@@ -429,68 +522,40 @@ export class Engine {
     return event
   }
 
-  /** A copy of the state, which the caller may change. */
-  state(): State {
-    return pyCopy(this.current)
-  }
-
-  /** The action buttons of the table. Before the party is placed on a map, there are none. */
-  availableActions(): Action[] {
-    const snapshot = this.state()
-    return hasMap(snapshot) ? moveActions(snapshot, this.rules.doors) : []
-  }
-
-  /** What a drop of the party token on each known or explored area of the active map would run (`routes.routes`). */
-  routes(): Record<string, Route> {
-    if (!hasMap(this.current) || this.current.combat) return {}
-    return routes(this.current)
-  }
-
-  /** The ruleset's part of the status line: its clock text or null, and the light sources it gives a burn time for. */
-  statusLine(): StatusLine {
-    return { clock: null, light_sources: [] }
-  }
-
-  /** The field specs of the campaign's plugins, under `member`, `party`, `campaign` and `combat`. */
-  fieldSpecs(): FieldSpecs {
-    return { member: [], party: [], campaign: [], combat: [] }
-  }
-
-  /** The creation procedure's name, label and inputs, or null when the ruleset marks none. */
-  creationForm(): CreationForm | null {
-    return null
-  }
-
-  /** Each procedure that the player can start, in registration order. */
-  procedureMenu(): MenuProcedure[] {
-    return []
+  /** The markdown that each plugin adds to the Referee's system prompt, in plugin order. */
+  refereeGuides(): string[] {
+    return [...this.registry.refereeGuides]
   }
 
   /** The citation of every rule in the rule index, by key. */
   ruleCitations(): Record<string, Citation> {
-    return {}
+    return pyDict(Object.entries(this.registry.rules).map(([key, rule]) => [key, rule.cite()])) as unknown as Record<string, Citation>
+  }
+
+  /** Who decides a judgment call category, from the campaign settings: "ask" (the player, the default) or "referee". */
+  judgmentOwner(category: string): PyValue {
+    return this.settingsStore.get('judgment', category, ASK)
   }
 
   /** The campaign settings the engine owns, one list of rows per section, for the settings menu. */
   settings(): SettingsRows {
+    const registry = this.registry
     const referee = pyDict(
       Object.entries(REFEREE_DEFAULTS).map(([key, fallback]) => [key, this.settingsStore.get('referee', key, fallback)]),
     )
     return {
-      confirm: Object.values(this.registry.procedures).map((p) => ({
-        procedure: p.name,
-        label: p.label,
-        default: p.confirm as ConfirmLevel,
-        level: this.confirmLevel(p.name) as ConfirmLevel,
+      confirm: Object.values(registry.procedures).map((p) => ({
+        procedure: p.name, label: p.label, default: p.confirm, level: this.confirmLevel(p.name),
       })),
-      options: [],
-      judgment: Object.entries(this.registry.judgmentCategories).map(([category, label]) => ({
-        category,
-        label,
-        owner: this.judgmentOwner(category) as JudgmentOwner,
+      options: registry.settings.map((spec) => ({
+        section: spec.section, key: spec.key, label: spec.label, choices: spec.choices, default: spec.default,
+        value: this.settingsStore.get(spec.section, spec.key, spec.default),
+      })),
+      judgment: Object.entries(registry.judgmentCategories).map(([category, label]) => ({
+        category, label, owner: this.judgmentOwner(category),
       })),
       referee: referee as unknown as RefereeSettings,
-    }
+    } as unknown as SettingsRows
   }
 
   /** The vault path of each record the markdown panel may show (`records.recordPaths`). */
@@ -533,13 +598,36 @@ function sessionCardText(card: Omit<SessionCard, 'text'>): string {
   return parts.join(' ')
 }
 
+/** The door procedures of one door state, each with the command context bound into its handler. */
+function bindDoors(procedures: PyDict<DoorProcedure> | undefined, ctx: CommandContext): Record<string, BoundDoorProcedure> {
+  return pyDict(Object.entries(procedures ?? {}).map(([name, p]) => [name, {
+    label: p.label,
+    handler: (state: State, attempt: Record<string, unknown>) => p.handler(state, attempt, ctx),
+  }]))
+}
+
+/** Each input of `procedure` in order as `{name, type, label, required}`, plus `choices` and `default` when it has them. */
+function inputRows(procedure: Procedure): PyDict<PyValue>[] {
+  return Object.entries(procedure.inputs).map(([key, spec]) => {
+    const row = pyDict<PyValue>([
+      ['name', key],
+      ['type', Object.hasOwn(spec, 'type') ? spec.type! : 'string'],
+      ['label', Object.hasOwn(spec, 'label') ? spec.label! : key],
+    ])
+    if (Object.hasOwn(spec, 'choices')) row.choices = [...(spec.choices as PyValue[])]
+    if (Object.hasOwn(spec, 'default')) row.default = spec.default!
+    row.required = !Object.hasOwn(spec, 'default')
+    return row
+  })
+}
+
 /**
- * Load the campaign folder `root`. Throws `CampaignVersionError` for a state with no `version` or another version.
- * The plugins that its `campaign.json` names are not registered yet.
+ * Load the campaign folder `root` and register the plugins its `campaign.json` names. Throws `CampaignVersionError`
+ * for a state with no `version` or another version, and `PluginError` for an unknown plugin.
  */
-export function openCampaign(root: string, rules: Partial<CommandRules>, dice: DiceSource, registry: Registry = new Registry()): Engine {
+export function openCampaign(root: string, dice: DiceSource, factories: Record<string, PluginFactory>): Engine {
   const paths = new CampaignPaths(root)
-  // cli.py names campaign.json when a folder holds no campaign, so it is read first.
-  loadJson(paths.settings)
-  return new Engine(paths, loadState(paths), rules, dice, registry)
+  const settings = loadJson<{ plugins?: string[] }>(paths.settings)
+  const registry = buildRegistry([...(settings.plugins ?? [])], factories)
+  return new Engine(paths, loadState(paths), registry, dice)
 }

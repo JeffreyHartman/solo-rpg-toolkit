@@ -1,0 +1,138 @@
+/**
+ * The rule index (ADR 0008) and the citation of each mechanics card, ported from `rules.py`.
+ *
+ * A plugin registers its rules by key. Each rule is
+ *
+ * - `book`, `section`: names only, never book text.
+ * - `pages`: the pages in the book, for example "26" or "12-13"; null for a procedure the toolkit builds.
+ * - `file`, `heading`: where its text lives in the local rules library; required when `pages` is set.
+ * - `about`: the toolkit's own text for a rule with no pages, which it requires.
+ * - `uses`: optional keys of the book rules that a toolkit procedure uses.
+ *
+ * A card cites a rule by key: its own `rule`, else the rule that its `procedure` registered. The engine replaces
+ * the key with `cite: {rule, book, section, pages}`. The rules library that `file` names is #159.
+ */
+import { PluginError } from './errors.ts'
+import { byCodePoint, pyDict, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+
+/** A rule spec as a plugin writes it. */
+export type RuleSpecData = Record<string, PyValue>
+
+export const TOOLKIT_BOOK = 'Solo RPG Toolkit'
+
+/** The rules of the cards that the engine itself makes. The engine adds them to every registry. */
+export const TOOLKIT_RULES: PyDict<RuleSpecData> = pyDict([
+  ['toolkit.edit', pyDict([
+    ['book', TOOLKIT_BOOK], ['section', 'Referee edit'], ['pages', null],
+    ['about', 'The Referee changes the state with no roll and gives a reason. The engine applies the change.'],
+  ])],
+  ['toolkit.set_field', pyDict([
+    ['book', TOOLKIT_BOOK], ['section', 'Player edit'], ['pages', null],
+    ['about', 'The player corrects a field on the character sheet. The card keeps the old and the new value.'],
+  ])],
+  ['toolkit.place_party', pyDict([
+    ['book', TOOLKIT_BOOK], ['section', 'Place the party'], ['pages', null],
+    ['about', 'The Referee puts the party in an area of a map. That map becomes the active map.'],
+  ])],
+])
+
+const KEYS = ['book', 'section', 'pages', 'file', 'heading', 'about', 'uses']
+
+/** One rule of the index. */
+export class Rule {
+  readonly key: string
+  readonly book: string
+  readonly section: string
+  readonly pages: string | null
+  readonly file: string | null
+  readonly heading: string | null
+  readonly about: string | null
+  readonly uses: string[]
+  /** The plugin that registered it, whose folder in the rules library holds `file`. Null for a toolkit rule. */
+  readonly plugin: string | null
+
+  constructor(
+    key: string,
+    book: string,
+    section: string,
+    pages: string | null,
+    file: string | null = null,
+    heading: string | null = null,
+    about: string | null = null,
+    uses: string[] = [],
+    plugin: string | null = null,
+  ) {
+    this.key = key
+    this.book = book
+    this.section = section
+    this.pages = pages
+    this.file = file
+    this.heading = heading
+    this.about = about
+    this.uses = uses
+    this.plugin = plugin
+  }
+
+  /** The citation a card carries. */
+  cite(): PyDict<PyValue> {
+    return pyDict([['rule', this.key], ['book', this.book], ['section', this.section], ['pages', this.pages]])
+  }
+}
+
+/** Check rule specs, `key -> spec`, and return them as rules. Throws `PluginError` for a bad spec. */
+export function parseRules(specs: PyDict<RuleSpecData>): PyDict<Rule> {
+  const rules = pyDict<Rule>()
+  for (const [key, spec] of Object.entries(specs)) {
+    const extra = Object.keys(spec).filter((k) => !KEYS.includes(k))
+    if (extra.length) {
+      throw new PluginError(`rule '${key}': unknown keys ${pyRepr(extra.slice().sort(byCodePoint))}; a rule index holds names and pages only`)
+    }
+    for (const name of ['book', 'section'] as const) {
+      if (!text(spec[name])) throw new PluginError(`rule '${key}' needs a ${name}`)
+    }
+    const pages = spec.pages
+    if (pages === null || pages === undefined) {
+      if (!text(spec.about)) throw new PluginError(`rule '${key}' has no pages, so it needs an about text`)
+    } else if (!text(pages)) {
+      throw new PluginError(`rule '${key}': pages must be a string such as "12-13", got ${pyRepr(pages)}`)
+    } else if (!(text(spec.file) && text(spec.heading))) {
+      throw new PluginError(`rule '${key}' has pages, so it needs the file and the heading of its text`)
+    }
+    const pages_ = spec.pages
+    rules[key] = new Rule(
+      key, spec.book as string, spec.section as string, text(pages_) ? pages_ : null,
+      (spec.file ?? null) as string | null, (spec.heading ?? null) as string | null, (spec.about ?? null) as string | null,
+      truthy(spec.uses) ? (spec.uses as PyValue[]).map((u) => pyStr(u)) : [],
+    )
+  }
+  return rules
+}
+
+/** Give each mechanics card in `events` its citation in place. Throws `PluginError` for a card that cannot cite. */
+export function citeCards(rules: PyDict<Rule>, cardRules: PyDict<string>, events: Record<string, PyValue>[]): void {
+  for (const card of events) {
+    if (card.type !== 'mechanics') continue
+    const name = card.procedure
+    if (Object.hasOwn(card, 'source')) {
+      throw new PluginError(`the card of '${pyStr(name)}' carries a free source string; cite a rule key`)
+    }
+    let given: PyValue = null
+    if (Object.hasOwn(card, 'rule')) {
+      given = card.rule!
+      delete card.rule
+    }
+    const key = truthy(given) ? given : pyGet(cardRules, typeof name === 'string' && name !== '' ? name : '')
+    if (key === null || key === undefined) {
+      throw new PluginError(`the card of '${pyStr(name)}' cites no rule, and '${pyStr(name)}' registers none`)
+    }
+    const rule = pyGet(rules, key)
+    if (rule === undefined) {
+      throw new PluginError(`the card of '${pyStr(name)}' cites rule '${pyStr(key)}', which no rule index holds`)
+    }
+    card.cite = rule.cite()
+  }
+}
+
+function text(value: PyValue): value is string {
+  return typeof value === 'string' && truthy(pyStrip(value))
+}

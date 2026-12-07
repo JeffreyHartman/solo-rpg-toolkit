@@ -192,7 +192,7 @@ for (const command of [{ type: 'procedure', name: 'roar', actor: 'referee' }, { 
 function roarEngine(t: TestContext): Engine {
   const registry = oseRegistry()
   registry.addProcedure('roar', () => [], undefined, { label: 'Roar', starters: ['referee'] })
-  return openTestCampaign(makeCampaign(join(tempFolder(t), 'roar')), {}, registry)
+  return openTestCampaign(makeCampaign(join(tempFolder(t), 'roar')), registry)
 }
 
 test('ask the referee starts a turn with no text', async (t) => {
@@ -332,7 +332,7 @@ test('events unseen before a restart reach the first turn after it', async (t) =
   const first = await refereeClient(t, [], [], engine)
   await playTwoQuietMoves(first.client)
 
-  const { client, referee } = await refereeClient(t, [], [], openTestCampaign(engine.paths.root, {}, oseRegistry()))
+  const { client, referee } = await refereeClient(t, [], [], openTestCampaign(engine.paths.root, oseRegistry()))
   client.send({ type: 'say', text: 'Back again.' })
   await receiveTurn(client)
 
@@ -404,7 +404,7 @@ const leaked = (value: unknown) => SECRETS.filter((secret) => JSON.stringify(val
 /** A campaign with the hidden map `undercroft`, which `make_map` of the Python test makes (#157). */
 function hiddenMapEngine(t: TestContext): Engine {
   const root = makeCampaign(join(tempFolder(t), 'secrets'), { extraMaps: { undercroft: UNDERCROFT as never } })
-  return openTestCampaign(root, {}, oseRegistry())
+  return openTestCampaign(root, oseRegistry())
 }
 
 test('the context drawer gets the player view of the state and the digest and no tool output', async (t) => {

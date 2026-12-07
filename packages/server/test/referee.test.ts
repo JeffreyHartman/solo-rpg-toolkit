@@ -93,7 +93,7 @@ for (const [args, label] of [[{ to: 'hall' }, 'Moving to an area'], [{ link: 'do
     const state = loadJson<State>(paths.state)
     state.active_map = null
     writeJson(paths.state, state)
-    const engine = openTestCampaign(root, {}, oseRegistry())
+    const engine = openTestCampaign(root, oseRegistry())
 
     const events = await runTurn(scripted(engine, [Call('mcp__engine__move', args), Say('Nothing happens.')]))
 

@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import type { MoveBlock } from '../src/commands/command.ts'
+import type { MoveBlock } from '../src/registry.ts'
 import type { Engine } from '../src/engine.ts'
 import { CombatMoveError, MoveBlockedError, NoConnectionError } from '../src/errors.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
@@ -60,7 +60,7 @@ test('a step when the party is on no map is refused', (t) => {
 
 test('a step that the ruleset blocks is refused with its reason and changes nothing', (t) => {
   const narrow: MoveBlock = (_state, step) => (step.to === 'crypt' ? 'the crypt stair is too narrow' : null)
-  const engine = bareEngine(t, {}, { moveBlocks: [narrow] })
+  const engine = bareEngine(t, {}, (registry) => registry.addMoveBlock(narrow))
   engine.act({ type: 'move', to: 'hall' })
   const before = engine.state()
 
@@ -75,7 +75,7 @@ test('a ruleset block gets the step and lets other steps pass', (t) => {
     seen.push(step)
     return null
   }
-  const engine = bareEngine(t, {}, { moveBlocks: [watchful] })
+  const engine = bareEngine(t, {}, (registry) => registry.addMoveBlock(watchful))
 
   engine.act({ type: 'move', to: 'hall' })
 

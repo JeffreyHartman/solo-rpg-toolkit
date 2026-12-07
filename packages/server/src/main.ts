@@ -6,8 +6,9 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { openCampaign } from './engine.ts'
 import { HarnessError } from './errors.ts'
-import type { Registry } from './registry.ts'
+import { builtinPlugins } from './plugins/index.ts'
 import { ScriptedReferee } from './referee/scripted.ts'
+import type { PluginFactory } from './registry.ts'
 import { RandomDice, SeededRandom } from './rng.ts'
 import { diceFromScript, loadScript, refereeTurns } from './script.ts'
 import { createApp, type App } from './server.ts'
@@ -22,8 +23,8 @@ export interface MainDeps {
   lanIp: () => Promise<string>
   stdout: (line: string) => void
   stderr: (line: string) => void
-  /** The procedures of the campaign. TODO(#152): the registry of the built-in plugins takes its place. */
-  registry?: Registry
+  /** Plugin factories that a campaign may name besides the built-in plugins, for tests. */
+  plugins?: Record<string, PluginFactory>
 }
 
 /** Run `solo-harness` with `argv`, and return the exit code. With no subcommand, `argv` are the arguments of `serve`. */
@@ -36,7 +37,7 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     const scriptedDice = script === null ? undefined : diceFromScript(script)
     const seeds = new SeededRandom(options.seed)
     const dice = () => scriptedDice ?? new RandomDice(seeds.getrandbits64())
-    const engine = openCampaign(options.campaign, {}, dice(), deps.registry)
+    const engine = openCampaign(options.campaign, dice(), { ...builtinPlugins(), ...deps.plugins })
     const referee = script === null ? null : new ScriptedReferee(engine, engine.paths, refereeTurns(script))
     const webDist = existsSync(join(options.webDist, 'index.html')) ? options.webDist : null
     deps.stdout(`Harness for ${options.campaign}: http://${await deps.lanIp()}:${options.port}/`)

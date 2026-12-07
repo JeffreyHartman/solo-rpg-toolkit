@@ -4,8 +4,9 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyGet, pyIndex, pyLen, pyMin, pyOr, pyOSErrorText, pyReadText, pyReplace, pyRepr,
-  pyResolve, pyRound, pySplitlines, pyStr, pyStrip, pySum, SymlinkLoopError, truthy, type PyValue,
+  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyLen, pyMin, pyOr, pyOSErrorText,
+  pyReadText, pyReplace, pyRepr, pyResolve, pyRound, pySplitlines, pyStr, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, truthy,
+  type PyValue,
 } from '../src/python.ts'
 import { PYTHON_VALUES, tempFolder } from './fixtures.ts'
 
@@ -20,6 +21,10 @@ interface PythonValues {
   compact: [string, string][]
   deepcopy: [string, string][]
   dict_ops: [[string, PyValue][], ['set' | 'del', string, PyValue?][], string[], string][]
+  strip: [string, string][]
+  tuple_repr: [PyValue[], string][]
+  int: [string, number | null][]
+  equal: [PyValue, PyValue, boolean][]
 }
 
 const VALUES = PYTHON_VALUES as unknown as PythonValues
@@ -219,6 +224,22 @@ test('pyOSErrorText prints a file error as Python OSError does', () => {
   const folder = Object.assign(new Error('EISDIR: illegal operation'), { code: 'EISDIR' })
   assert.equal(pyOSErrorText(missing, '/nonexist/x.md'), "[Errno 2] No such file or directory: '/nonexist/x.md'")
   assert.equal(pyOSErrorText(folder, '/tmp'), "[Errno 21] Is a directory: '/tmp'")
+})
+
+test('pyStrip drops the characters that Python str.isspace names, and no others', () => {
+  for (const [text, want] of VALUES.strip) assert.equal(pyStrip(text), want, JSON.stringify(text))
+})
+
+test('pyTupleRepr prints a list as repr of a tuple does', () => {
+  for (const [values, want] of VALUES.tuple_repr) assert.equal(pyTupleRepr(values), want, JSON.stringify(values))
+})
+
+test('pyInt reads a string as int does, or gives null where int raises ValueError', () => {
+  for (const [text, want] of VALUES.int) assert.equal(pyInt(text), want, JSON.stringify(text))
+})
+
+test('pyEquals compares JSON values as == does, with a boolean equal to 1 or 0', () => {
+  for (const [a, b, want] of VALUES.equal) assert.equal(pyEquals(a, b), want, JSON.stringify([a, b]))
 })
 
 test('pyIndex reads a negative index from the end and throws IndexError past either end, as a list index does', () => {
