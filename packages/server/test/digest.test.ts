@@ -1,15 +1,11 @@
 /**
  * Tests for the Referee cursor and `Engine.unseenDigest`: what changed after the Referee's last turn. Ported from
  * `tests/test_harness_digest.py` on a campaign with no ruleset, so a move has no `Turn N.` line.
- *
- * Not ported: the hidden token test needs the `token` command (#157). In its place, the player copy test writes a
- * hidden event into the chat history.
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { groupLine } from '../src/digest.ts'
 import type { Engine } from '../src/engine.ts'
-import { recordHistory } from '../src/history.ts'
 import { bareEngine, openTestCampaign } from './fixtures.ts'
 
 /** Two quiet direct actions: into the hall wakes, back to the gate and into the hall again do not. */
@@ -90,7 +86,7 @@ test('the session card and the session end add no digest line', (t) => {
 
 test('the player copy of the digest leaves out hidden events', (t) => {
   const engine = bareEngine(t)
-  recordHistory(engine.paths, 1, [{ type: 'events', events: [{ type: 'token_placed', hidden: true, text: 'Old Tam lurks in the Crypt.' }] }])
+  engine.act({ type: 'token', change: 'place', kind: 'npc', ref: 'Old Tam', area: 'crypt', reason: 'lurks' }, 'referee')
   engine.act({ type: 'move', to: 'hall' })
 
   const digest = engine.unseenDigest()

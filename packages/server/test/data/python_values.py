@@ -34,6 +34,11 @@ DUMPS = [
     {"name": "Éowyn", "hp": {"value": 6, "max": 6}},
 ]
 
+FORMAT_G = [
+    0, 100, 12.5, -7.25, 1e6, 1234567, 999999.5, 1234565, 0.0001, 0.00001234, 123456.5, 0.1 + 0.2, 1e21, 2.5e-7, 60.000000001,
+    200, 1e16, -0.0001, 33.333333333333336,
+]
+
 SUM = [
     [0.1] * 10, [1e100, 1.0, -1e100], [], [1, 2, 3], [0.1, 0.2, 0.3], [-0.0], [1e308, -1e308, 1.0], [0.5, -0.25, 1e-17, 3.3],
     [77.5, 77.5, 80.0, 80.0, 82.5], [33.333333333333336, 33.333333333333336, 33.333333333333336],
@@ -151,6 +156,7 @@ def main() -> None:
         "str": [[v, str(v)] for v in STR],
         "repr": [[v, repr(v)] for v in STR],
         "sum": [[values, sum(values)] for values in SUM],
+        "format_g": [[x, f"{x:g}"] for x in FORMAT_G],
         "dumps": [[v, json.dumps(v), json.dumps(v, indent=2)] for v in DUMPS],
         "ordered": [[text, json.dumps(json.loads(text)), _keys(json.loads(text))] for text in ORDERED],
         "compact": [[text, json.dumps(json.loads(text), separators=(",", ":"), ensure_ascii=False)] for text in ORDERED],

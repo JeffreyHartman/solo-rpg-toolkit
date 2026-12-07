@@ -1,8 +1,6 @@
 /**
  * Tests for the engine light list through `Engine.act`: the burn on each turn event, the `light` command, and renames.
  * Ported from `tests/test_harness_light.py`.
- *
- * `the light continues when the party changes maps` needs `make_map` (#157).
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -178,6 +176,22 @@ test('a rename emits one member renamed event after the edit', (t) => {
   assert.deepEqual(events.map((e) => [e.type, e.old ?? null, e.new ?? null]), [
     ['field_edited', 'Brannoc', 'Bran'], ['member_renamed', 'Brannoc', 'Bran'],
   ])
+})
+
+test('the light continues when the party changes maps', (t) => {
+  const engine = oseEngine(t)
+  engine.act({
+    type: 'make_map', source: 'referee', map: 'cellar', name: 'Cellar', reason: 'Below.',
+    grid: { type: 'square', size: 10, distance: 10, units: 'ft' }, size: [40, 40], ground: 'rock',
+    areas: [{ id: 'steps', name: 'Steps', shape: [{ rect: [0, 0, 20, 20] }] }, { id: 'vault', name: 'Vault', shape: [{ rect: [20, 0, 20, 20] }] }],
+    connections: [{ id: 'c1', a: 'steps', b: 'vault', label: 'arch' }],
+  }, 'referee')
+  engine.act({ type: 'place_party', map: 'cellar', area: 'steps', reason: 'Down.' }, 'referee')
+
+  rest(engine)
+
+  assert.equal(engine.state().active_map, 'cellar')
+  assert.deepEqual(light(engine)[0]!.remaining, { value: 5, max: 6 })
 })
 
 test('the ose status line gives the turn clock and the light source names', (t) => {

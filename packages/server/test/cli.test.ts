@@ -1,8 +1,7 @@
 /**
  * Tests for `main`, the `solo-harness` command line of the TypeScript server. Ported from `tests/test_harness_cli.py`.
  * The serve tests pass `--referee none`, except the tests of the Referee model and effort, which record the Agent SDK
- * Referee that `main` makes. The tests of `demo` come with #163, of the FlexTale data folder with #157, and of the
- * Books screen with #160.
+ * Referee that `main` makes. The tests of `demo` come with #163, and of the Books screen with #160.
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -13,6 +12,7 @@ import type { PluginFactory } from '../src/registry.ts'
 import type { App } from '../src/server.ts'
 import type { State } from '../src/state.ts'
 import { ScriptedReferee } from '../src/referee/scripted.ts'
+import { DEFAULT_TABLES, MAP, writeTables } from './flextale-fakes.ts'
 import { connectTo, makeCampaign, openTestCampaign, tempFolder, type Client } from './fixtures.ts'
 
 /** `main` with `argv`, a `run` that only records its host and port, and a fixed LAN address. */
@@ -73,6 +73,29 @@ test('serve needs a campaign or a campaign folder', async () => {
 
   assert.equal(code, 1)
   assert.ok(err.includes('--campaigns'), err)
+})
+
+test('serve reads flextale tables from the data folder main is given', async (t) => {
+  const root = tempFolder(t)
+  // The server rolls unseeded dice, so every encounter roll must land on a table this test writes.
+  const quiet: [number, number, string][] = [[1, 20, 'No Encounter']]
+  writeTables(join(root, 'xdg', 'solo-rpg-toolkit', 'flextale'), {
+    ...DEFAULT_TABLES, 'hallway-encounter-a': quiet, 'chamber-encounter-a': quiet, 'dead-end-encounter-a': quiet,
+  })
+  const folder = makeCampaign(join(root, 'campaign'), { plugins: ['ose', 'flextale'], mapData: MAP, start: 'start' })
+
+  const { apps } = await runMain(['serve', folder, '--referee', 'none'], '10.0.0.2', undefined, {
+    env: { XDG_DATA_HOME: join(root, 'xdg') }, home: join(root, 'home'),
+  })
+  const app = apps[0]!
+  const port = await app.listen(0, '127.0.0.1')
+  t.after(app.stop)
+  const client = await connectTo(port)
+  await client.receive()
+  client.send({ type: 'act', command: { type: 'move', to: 'area-2' } })
+  const reply = await client.receive()
+
+  assert.equal(reply.type, 'events', JSON.stringify(reply))
 })
 
 test('a script file sets the dice and the scripted referee turns', async (t) => {

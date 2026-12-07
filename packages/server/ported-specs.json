@@ -14,7 +14,9 @@
   "preferences.spec.ts",
   "records.spec.ts",
   "rolls.spec.ts",
+  "routes.spec.ts",
   "sheet.spec.ts",
+  "start.spec.ts",
   "theme.spec.ts",
   "writeup.spec.ts"
 ]

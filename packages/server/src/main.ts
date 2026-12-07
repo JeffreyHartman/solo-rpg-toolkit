@@ -9,6 +9,7 @@ import { openCampaign, type Engine } from './engine.ts'
 import { HarnessError, UserConfigError } from './errors.ts'
 import { Library } from './library.ts'
 import { pyOSErrorText, pyPath, pyStrip } from './python.ts'
+import { defaultDataDir } from './plugins/flextale/index.ts'
 import { builtinPlugins } from './plugins/index.ts'
 import type { Referee } from './referee/base.ts'
 import { ScriptedReferee } from './referee/scripted.ts'
@@ -34,9 +35,9 @@ export interface MainDeps {
   stderr: (line: string) => void
   /** Plugin factories that a campaign may name besides the built-in plugins, for tests. */
   plugins?: Record<string, PluginFactory>
-  /** The environment, which can name the data folder of the default rules library (`XDG_DATA_HOME`). */
+  /** The environment, which can name the data folder of the rules library and the FlexTale tables (`XDG_DATA_HOME`). */
   env: Readonly<Record<string, string | undefined>>
-  /** The home folder, which holds the default rules library when the environment names no data folder. */
+  /** The home folder, which holds the rules library and the FlexTale tables when the environment names no data folder. */
   home: string
   /** The folder that a relative campaigns folder starts from. The default is the folder of the process. */
   cwd?: string
@@ -65,7 +66,7 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     const seeds = new SeededRandom(options.seed)
     const dice = () => scriptedDice ?? new RandomDice(seeds.getrandbits64())
     const rulesDir = options.rules ?? defaultRulesDir(deps.env, deps.home)
-    const plugins = { ...builtinPlugins(join(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }
+    const plugins = { ...builtinPlugins(defaultDataDir(deps.env, deps.home), join(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }
     const sdkReferee = deps.sdkReferee ?? ((engine, paths, model, effort) => new AgentSdkReferee(engine, paths, { env: deps.env, model, effort }))
     const makeReferee = (engine: Engine, paths: CampaignPaths): Referee | null => {
       if (script !== null) return new ScriptedReferee(engine, paths, refereeTurns(script))

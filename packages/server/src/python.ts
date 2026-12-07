@@ -74,6 +74,106 @@ export function pySum(values: number[]): number {
   return compensation !== 0 && Number.isFinite(compensation) ? total + compensation : total
 }
 
+/** The exact product `x * y` as a high part and a low part: Dekker's product with Veltkamp's split. */
+function exactProduct(x: number, y: number): [number, number] {
+  const z = x * y
+  const split = (a: number): [number, number] => {
+    const c = 134217729 * a
+    const hi = c - (c - a)
+    return [hi, a - hi]
+  }
+  const [xh, xl] = split(x)
+  const [yh, yl] = split(y)
+  return [z, xh * yh - z + xh * yl + xl * yh + xl * yl]
+}
+
+/** The exact sum `a + b`, for `|a| >= |b|`, as a high part and a low part. */
+function fastTwoSum(a: number, b: number): [number, number] {
+  const x = a + b
+  return [x, b - (x - a)]
+}
+
+/**
+ * Python's `math.hypot(*values)` and `math.dist`: `vector_norm` of CPython 3.12, which scales, squares and adds with
+ * no loss, then corrects the square root. `Math.hypot` can differ from it in the last bit.
+ */
+export function pyHypot(...values: number[]): number {
+  const vec = values.map(Math.abs)
+  if (vec.some((v) => v === Infinity)) return Infinity
+  if (vec.some(Number.isNaN)) return NaN
+  const max = Math.max(0, ...vec)
+  if (max === 0 || vec.length <= 1) return max
+  let maxE = Math.floor(Math.log2(max)) + 1
+  while (max * 2 ** -maxE >= 1) maxE += 1
+  while (max * 2 ** -maxE < 0.5) maxE -= 1
+  if (maxE < -1023) return Math.hypot(...values)
+  const scale = 2 ** -maxE
+  let csum = 1
+  let frac1 = 0
+  let frac2 = 0
+  for (const v of vec) {
+    const x = v * scale
+    const [hi, lo] = exactProduct(x, x)
+    const [sum, rest] = fastTwoSum(csum, hi)
+    csum = sum
+    frac1 += lo
+    frac2 += rest
+  }
+  let h = Math.sqrt(csum - 1 + (frac1 + frac2))
+  const [hi, lo] = exactProduct(-h, h)
+  const [sum, rest] = fastTwoSum(csum, hi)
+  csum = sum
+  frac1 += lo
+  frac2 += rest
+  const x = csum - 1 + (frac1 + frac2)
+  h += x / (2 * h)
+  return h / scale
+}
+
+/**
+ * Python's `f"{x:g}"`: six significant digits, half to even, with no trailing zeros, and an exponent of two digits or
+ * more when the exponent is below -4 or from 6.
+ */
+export function pyFormatG(x: number): string {
+  if (Number.isNaN(x)) return 'nan'
+  if (!Number.isFinite(x)) return x > 0 ? 'inf' : '-inf'
+  if (x === 0) return Object.is(x, -0) ? '-0' : '0'
+  const [mantissa, exponent] = sixDigits(x)
+  const trimmed = mantissa.includes('.') ? mantissa.replace(/\.?0+$/, '') : mantissa
+  if (exponent < -4 || exponent >= 6) {
+    return `${trimmed}e${exponent < 0 ? '-' : '+'}${String(Math.abs(exponent)).padStart(2, '0')}`
+  }
+  const sign = trimmed.startsWith('-') ? '-' : ''
+  const digits = trimmed.replace(/^-/, '').replace('.', '')
+  const point = exponent + 1
+  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${digits}`
+  const whole = digits.padEnd(point, '0').slice(0, point)
+  const fraction = digits.slice(point)
+  return `${sign}${whole}${fraction ? `.${fraction}` : ''}`
+}
+
+/** `x` rounded half to even to six significant digits, as the mantissa text `d.ddddd` and the decimal exponent. */
+function sixDigits(x: number): [string, number] {
+  const exponent = Number(x.toExponential(5).split('e')[1])
+  if (5 - exponent >= 0 && 5 - exponent <= MAX_DIGITS) {
+    const [mantissa, power] = pyRound(x, 5 - exponent).toExponential(5).split('e') as [string, string]
+    return [mantissa, Number(power)]
+  }
+  if (!Number.isInteger(x)) {
+    const [mantissa, power] = x.toExponential(5).split('e') as [string, string]
+    return [mantissa, Number(power)]
+  }
+  const negative = x < 0
+  const n = BigInt(Math.abs(x))
+  const unit = 10n ** BigInt(String(n).length - 6)
+  let kept = n / unit
+  const rest = n % unit
+  if (rest * 2n > unit || (rest * 2n === unit && kept % 2n === 1n)) kept += 1n
+  const text = String(kept)
+  const power = String(n).length - 6 + text.length - 1
+  return [`${negative ? '-' : ''}${text[0]}.${text.slice(1, 6)}`, power]
+}
+
 /** Python's `str(value)`, which an f-string prints: a string as it is, anything else as `pyRepr`. */
 export function pyStr(value: unknown): string {
   return typeof value === 'string' ? value : pyRepr(value)

@@ -2,9 +2,6 @@
  * Tests for `AgentSdkReferee` with a fake client in place of the Claude CLI, ported from
  * `tests/test_harness_referee_sdk.py`. They check the SDK options of ADR 0002 and how SDK messages become Referee
  * events. They never start the real SDK.
- *
- * "the map tools require a reason and the system prompt holds the map rules" checks only the system prompt: the
- * `make_map` and `place_party` tools come with #157.
  */
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -202,8 +199,12 @@ test('the judgment call tool declares every argument it reads', (t) => {
 test('the map tools require a reason and the system prompt holds the map rules', (t) => {
   const engine = openEngine(campaign(t))
   const { referee } = makeReferee(engine, [])
-  const prompt = referee.options().systemPrompt as string
+  const options = referee.options()
+  const prompt = options.systemPrompt as string
+  const tools = new Map(engineTools(options).map((tool) => [tool.name, tool.inputSchema]))
 
+  for (const name of ['source', 'map', 'reason']) assert.ok((tools.get('make_map')!.required as string[]).includes(name), name)
+  assert.deepEqual(tools.get('place_party')!.required, ['map', 'area', 'reason'])
   assert.ok(prompt.includes('Areas that touch are open to each other'))
   assert.ok(prompt.includes('Areas do not overlap'))
   assert.ok(prompt.includes('A wall between two areas needs a gap, with a door connection across it'))

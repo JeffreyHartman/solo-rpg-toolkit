@@ -1,9 +1,6 @@
 /**
  * Tests for `citeCards` through `Engine.act`, `parseRules` through `Registry.addRules`, and `Registry.checkCitations`
  * through `buildRegistry`, ported from `tests/test_harness_rules.py`.
- *
- * The tests of the shipped plugins' citations run on `[ose]` in place of `[ose, flextale]`, since FlexTale registers
- * nothing until #157.
  */
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -111,7 +108,7 @@ for (const [inputs, message] of UNCITED) {
 }
 
 /** Every shipped plugin, in campaigns that the registry accepts: one ruleset each. */
-const SHIPPED_CAMPAIGNS = [['ose'], ['fake']]
+const SHIPPED_CAMPAIGNS = [['ose', 'flextale'], ['fake']]
 
 for (const plugins of SHIPPED_CAMPAIGNS) {
   test(`every key that the shipped plugins and tables cite is in a rule index[${plugins.join('-')}]`, () => {
