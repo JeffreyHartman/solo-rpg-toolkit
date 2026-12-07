@@ -15,6 +15,7 @@ const WRITE_TOOLS = new Set(['Write', 'Edit'])
 const GLOB_CHARS = '*?[{'
 const MAX_ALTERNATIVES = 256
 const OUTSIDE = 'The Referee can reach only the campaign vault and the referee folder.'
+const NUL_PATH = 'A path cannot hold a NUL character.'
 const ENGINE_FILE = 'The engine writes this file. Change mechanical state through the engine tools.'
 const CONVERSATIONS = 'The harness keeps the saved Referee conversations there. They are not records.'
 const SEARCH_CONVERSATIONS =
@@ -42,6 +43,7 @@ export class PathGuard {
     if (tool === 'Read' || tool === 'Write' || tool === 'Edit') {
       const raw = toolInput.file_path
       if (typeof raw !== 'string' || !raw) return `${tool} needs a file_path.`
+      if (raw.includes('\0')) return NUL_PATH
       const resolved = this.resolve(raw)
       if (resolved === null) return OUTSIDE
       if (within(this.conversations, resolved)) return CONVERSATIONS
@@ -64,6 +66,7 @@ export class PathGuard {
     const notesOnly = alternatives.length > 0 && alternatives.every((a) => a.endsWith('.md'))
     for (const raw of searched) {
       if (raw === undefined || raw === null) continue
+      if (typeof raw === 'string' && raw.includes('\0')) return NUL_PATH
       const resolved = typeof raw === 'string' ? this.resolve(raw) : null
       if (resolved === null) return OUTSIDE
       if (within(this.conversations, resolved)) return CONVERSATIONS

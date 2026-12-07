@@ -67,3 +67,18 @@ test('a replace_all of true replaces every match', (t) => {
 
   assert.equal(guard.check('Edit', { file_path: 'Characters/F.md', old_string: 'X', new_string: '%% engine:', replace_all: true }), ENGINE_BLOCK)
 })
+
+const NUL_CASES: [string, Record<string, unknown>][] = [
+  ['Read', { file_path: 'a\0b.md' }],
+  ['Write', { file_path: 'NPCs/a\0b.md', content: 'x' }],
+  ['Glob', { pattern: '*.md', path: 'NPCs\0' }],
+  ['Grep', { pattern: 'x', glob: 'a\0/*.md' }],
+]
+
+NUL_CASES.forEach(([tool, toolInput]) => {
+  test(`the guard denies a path with a nul character, where Python raised [${tool}]`, (t) => {
+    const guard = guardWith(t, {})
+
+    assert.equal(guard.check(tool, toolInput), 'A path cannot hold a NUL character.')
+  })
+})
