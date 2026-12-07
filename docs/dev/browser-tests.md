@@ -7,5 +7,4 @@
 - `fakeShelf()` (`harness.ts`) makes a temp folder of small fake PDFs that the `fake` importer reads, and `goTo(dialog, path)` opens a folder in the browse dialog.
 - `enterTable(page)` clicks the one offer of the campaign screen. `sendMessage(harness, message)` sends one WebSocket message from Node, for what the browser cannot send.
 
-`SOLO_HARNESS_BIN` picks the `solo-harness` that the specs run. The default is `.venv/bin/solo-harness`.
-`npm run e2e:ported` runs the specs of `packages/server/ported-specs.json` on the TypeScript server (see `packages/server/README.md`).
+The specs run `packages/server/bin/solo-harness`. `npm run e2e --workspace web` builds the app and runs every spec. To run one file, run `npx playwright test e2e/<name>.spec.ts` in `web/` after a build.

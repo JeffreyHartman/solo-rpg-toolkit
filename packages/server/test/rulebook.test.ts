@@ -1,7 +1,7 @@
 /**
  * Tests for `Engine.rulePage` and `section` of `src/rulebook.ts`: the section of a rule's text that the rules library
  * holds (ADR 0008). Ported from `tests/test_harness_rulebook.py`, with `section` also checked against the values that
- * `test/data/rulebook_values.py` computed.
+ * the Python harness computed (`test/data/rulebook-values.json`).
  *
  * Every rule file here is synthetic text that the test writes.
  */

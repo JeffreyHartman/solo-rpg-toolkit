@@ -1,7 +1,7 @@
 /**
  * Tests for proposals, target numbers and confirm levels through `Engine.act`. Ported from
  * `tests/test_harness_proposals.py`, with the OSE ruleset. The checks of `_as_int` run against
- * the values that `test/data/referee_values.py` computed.
+ * the values that the Python harness computed (`test/data/referee-values.json`).
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

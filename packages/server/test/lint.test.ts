@@ -61,15 +61,12 @@ test('eslint allows loads, a spread of a plain object, and Object.assign into a 
   for (const [name, source] of Object.entries(ALLOWED)) assert.deepEqual(await errors(source), [], name)
 })
 
-test('eslint refuses the forms that make a plain object in a script and in python.ts, except JSON.parse in python.ts', async () => {
-  const script = join(REPO, 'packages', 'server', 'scripts', 'ported-specs.ts')
+test('eslint refuses the forms that make a plain object in python.ts, except JSON.parse', async () => {
   const python = join(REPO, 'packages', 'server', 'src', 'python.ts')
   const header = "export const text = '{}'\n"
-  const order = async (source: string, file: string) =>
-    (await errors(source, file, header)).filter((e) => ORDER_RULES.has(e.split(':')[0]!)).length
+  const order = async (source: string) =>
+    (await errors(source, python, header)).filter((e) => ORDER_RULES.has(e.split(':')[0]!)).length
 
-  assert.equal(await order('export const a: unknown = JSON.parse(text)', script), 1)
-  assert.equal(await order('export const a = Object.fromEntries([])', script), 1)
-  assert.equal(await order('export const a = Object.fromEntries([])', python), 1)
-  assert.equal(await order('export const a: unknown = JSON.parse(text)', python), 0)
+  assert.equal(await order('export const a = Object.fromEntries([])'), 1)
+  assert.equal(await order('export const a: unknown = JSON.parse(text)'), 0)
 })

@@ -1,4 +1,3 @@
-#!/bin/sh
-# Runs `solo-flextale-import` on the TypeScript port of flextale_import.py.
-here=$(cd "$(dirname "$0")" && pwd)
-exec node "$here/../src/flextale-import-cli.ts" "$@"
+#!/usr/bin/env node
+// Runs `solo-flextale-import`. Node resolves a symlink to this file, so the import works from node_modules/.bin.
+import '../src/flextale-import-cli.ts'

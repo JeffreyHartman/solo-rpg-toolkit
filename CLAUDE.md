@@ -5,13 +5,13 @@ The `solo-roll` CLI, `solo-campaign` and the Claude Code skills are in [JeffreyH
 
 ## Rules
 
-- Run `scripts/check` before you commit. Run one test with `uv run --extra dev --extra harness pytest -k <pattern>`.
+- Run `scripts/check` before you commit. Run one test with `node --test --test-name-pattern '<pattern>' packages/server/test/<file>.test.ts`.
 - A change that touches only docs goes to `main` with no branch.
 - Ask the developer in the terms of `GLOSSARY.md`. Define a new term before its first use.
 - Load the `writing-for-agents` skill before you edit `CLAUDE.md`, a skill, or another agent doc.
 - When you add a WebSocket message, update the doc comment of `packages/shared/src/protocol.ts`, which lists every message in both directions.
 - Review agents apply `CODING_STANDARDS.md`.
-- `rng.py`, `dice.py`, `tables.py`, `data/tables/`, `data/charts/` and `data/quicksets/` are also in the `solo-roll` repo. Neither repo depends on the other, and each copy changes on its own, so do not sync them.
+- `data/tables/`, `data/charts/` and `data/quicksets/` are also in the `solo-roll` repo, and `packages/server/src/rng.ts`, `dice.ts` and `tables.ts` port its `rng.py`, `dice.py` and `tables.py`. Neither repo depends on the other, and each copy changes on its own, so do not sync them.
 
 ## Do not commit
 

@@ -1,6 +1,6 @@
 /**
  * Tests for `recordPaths` and `recordPage` of `src/records.ts`. Ported from `tests/test_harness_records.py`, with the
- * front matter and comment cuts checked against the values that `test/data/rulebook_values.py` computed.
+ * front matter and comment cuts checked against the values that the Python harness computed (`test/data/rulebook-values.json`).
  * `server-records.test.ts` tests the index, the record pages and the search through the server.
  */
 import assert from 'node:assert/strict'

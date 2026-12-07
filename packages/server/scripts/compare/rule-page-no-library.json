@@ -1,8 +1,0 @@
-{
-  "plugins": ["fake"],
-  "rules": {},
-  "steps": [
-    { "type": "open_page", "source": "rule", "key": "fake.push" },
-    { "type": "open_page", "source": "rule", "key": "toolkit.set_field" }
-  ]
-}

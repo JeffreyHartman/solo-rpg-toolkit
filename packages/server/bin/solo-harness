@@ -1,4 +1,3 @@
-#!/bin/sh
-# Runs `solo-harness` on the TypeScript server.
-here=$(cd "$(dirname "$0")" && pwd)
-exec node "$here/../src/cli.ts" "$@"
+#!/usr/bin/env node
+// Runs `solo-harness` on the TypeScript server. Node resolves a symlink to this file, so the import works from node_modules/.bin.
+import '../src/cli.ts'
