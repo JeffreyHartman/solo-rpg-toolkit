@@ -40,6 +40,7 @@ import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
 import { tokenCommands } from './tokens.ts'
 import { makeProcedureRows } from './generators.ts'
+import { mapEditCommands } from './mapedits.ts'
 import { mapMakeCommands, PLACE_OUTCOMES } from './mapmake.ts'
 import { appendRawLog, appendRawText } from './vault.ts'
 
@@ -64,7 +65,7 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
 
 /** The built-in commands by type. A new command family adds its module's `CommandFamily` here. */
 const ENGINE_COMMANDS: CommandFamily = {
-  ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...tokenCommands, ...mapMakeCommands,
+  ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...tokenCommands, ...mapMakeCommands, ...mapEditCommands,
 }
 
 /** The most triggers that can fire one another in a chain before the engine refuses the command. */

@@ -1,19 +1,20 @@
 /**
  * The engine tools the Referee can call, and the labels the UI shows for every tool, ported from `referee/tools.py`.
- * The framework and the labels here serve the tools that later tickets add: #156 (`start_fight`, `monster_action`),
- * #157 (`make_map`, `place_party`, `token`, `set_map`) and #158 (`end_session`). `create_character` and `edit` are in
- * `edit-tools.ts`, and `read_rule` is in `rule-tools.ts`.
+ * The framework and the labels here serve the tools that later tickets add: #156 (`start_fight`, `monster_action`)
+ * and #158 (`end_session`). `create_character` and `edit` are in `edit-tools.ts`, the map tools in `map-tools.ts`, and
+ * `read_rule` is in `rule-tools.ts`.
  */
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
-import { activeMap, activeMapId, findMap, hasMap, partyArea } from '../mapstate.ts'
+import { activeMap, activeMapId, hasMap, partyArea } from '../mapstate.ts'
 import { playerState } from '../playerview.ts'
-import { checkHashable, pyDict, pyGet, pyOr, pyResolve, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
+import { pyDict, pyGet, pyOr, pyResolve, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
 import { REFEREE, type Event, type State } from '../state.ts'
 import { CREATE_CHARACTER_TOOL, EDIT_TOOL } from './edit-tools.ts'
 import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
+import { MAP_TOOLS, mapAreaNameIn } from './map-tools.ts'
 import { READ_RULE } from './rule-tools.ts'
 
 export const SECRET_NOTES = "the Referee's secret notes"
@@ -43,13 +44,6 @@ const MOVE_SCHEMA: Record<string, unknown> = {
 function areaName(engine: Engine, areaId: unknown): string {
   const shown = playerState(engine.state()) as unknown as State
   return mapAreaNameIn(shown, activeMapId(shown), areaId)
-}
-
-function mapAreaNameIn(shown: State, mapId: unknown, areaId: unknown): string {
-  checkHashable(areaId)
-  const areas = findMap(shown, mapId)?.areas ?? {}
-  const found = pyGet<{ name: string }>(areas, pyStr(areaId))
-  return typeof areaId === 'string' && truthy(found) ? found!.name : 'an area'
 }
 
 function move(engine: Engine, args: Record<string, unknown>): ToolOutcome {
@@ -179,6 +173,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
     label: moveLabel,
     run: move,
   },
+  ...MAP_TOOLS,
   CREATE_CHARACTER_TOOL,
   EDIT_TOOL,
   {
