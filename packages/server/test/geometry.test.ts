@@ -1,4 +1,4 @@
-/** Tests for `src/geometry.ts` against the values that `test/data/python_geometry.py` computed for the maps of `test/data/maps.json`. */
+/** Tests for `src/geometry.ts` against the values that the Python harness computed (`test/data/python-geometry.json`) for the maps of `test/data/maps.json`. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { gap, innerPoint, layOut, LayoutError, toward, type Gap } from '../src/geometry.ts'

@@ -1,6 +1,6 @@
 /**
  * Tests for the prompt texts of `referee/base.ts`: the JSON of the state as Python's `json.dumps(snapshot, indent=2)`
- * prints it, and `chars` counted as Python's `len`. The values come from `test/data/referee_values.py`.
+ * prints it, and `chars` counted as Python's `len`. The values come from the Python harness (`test/data/referee-values.json`).
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

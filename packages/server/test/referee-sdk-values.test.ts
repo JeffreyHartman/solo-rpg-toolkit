@@ -1,7 +1,7 @@
 /**
  * Tests for the parts of `referee/sdk.ts` and `referee/mcp.ts` that must equal what the Python SDK Referee computes:
  * the prompts, the JSON Schema of each engine tool, the argument check messages of `jsonschema`, and the tool result
- * text. The values come from `test/data/sdk_values.py`.
+ * text. The values come from the Python harness (`test/data/sdk-values.json`).
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

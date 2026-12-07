@@ -1,6 +1,6 @@
 /**
  * Tests for `makeDungeon` of `src/plugins/flextale/layout.ts` against the maps that `layout.py` makes for the same
- * dice, from `test/data/flextale_values.py`. The key order of each map must match too.
+ * dice, from the Python harness (`test/data/flextale-values.json`). The key order of each map must match too.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

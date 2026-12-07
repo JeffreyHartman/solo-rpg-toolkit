@@ -1,7 +1,8 @@
 """Print the message of `json.loads` for each text of `TEXTS`, or None where it loads, for `test/python-json.test.ts`.
 
-Run it from the repo root and save the output:
-`uv run python packages/server/test/data/json_errors.py > packages/server/test/data/json-errors.json`
+Run it with Python 3.12, the version of the deleted Python harness, from the repo root and save the output. Another
+version gives other messages:
+`python3.12 packages/server/test/data/json_errors.py > packages/server/test/data/json-errors.json`
 """
 import json
 

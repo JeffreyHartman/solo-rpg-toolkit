@@ -1,7 +1,8 @@
 """Print the values that `test/python.test.ts` checks `src/python.ts` against, as Python computes them.
 
-Run it from the repo root and save the output:
-`uv run python packages/server/test/data/python_values.py > packages/server/test/data/python-values.json`
+Run it with Python 3.12, the version of the deleted Python harness, from the repo root and save the output. Another
+version gives other messages:
+`python3.12 packages/server/test/data/python_values.py > packages/server/test/data/python-values.json`
 
 A dict with integer-like keys goes in as JSON text, since `JSON.parse` in the test would reorder its keys.
 JavaScript has no float with no fraction, so no case holds one. The `walk` and `resolve` cases run on the folder tree

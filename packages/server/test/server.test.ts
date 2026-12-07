@@ -1,7 +1,7 @@
 /**
  * Tests for the WebSocket messages of `createApp`, through a real socket. Ported from `tests/test_harness_server.py`.
- * The ruleset tests run on the fake ruleset or a ruleset of the test in place of OSE. The tests of the Referee come
- * with #153.
+ * The ruleset tests run on the fake ruleset or a ruleset of the test in place of OSE. The tests of the Referee are
+ * in `server-referee.test.ts`.
  */
 import assert from 'node:assert/strict'
 import fs, { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
