@@ -9,7 +9,7 @@ import { CampaignPaths, STATE_VERSION, writeJson } from '../src/campaign.ts'
 import type { CommandRules } from '../src/commands/command.ts'
 import { openCampaign, type Engine } from '../src/engine.ts'
 import { addMap, placeParty, type MapData } from '../src/mapstate.ts'
-import { createApp } from '../src/server.ts'
+import { createApp, type ServedReferee } from '../src/server.ts'
 import type { GameMap, Member, State } from '../src/state.ts'
 import { loads, pyCopy, pyDict } from '../src/python.ts'
 
@@ -80,11 +80,11 @@ export interface Client {
 const RECEIVE_TIMEOUT = 2000
 
 /**
- * Serve `engine` (null for no campaign) on a free port of 127.0.0.1 until the test `t` ends. `connect` opens a
+ * Serve `engine` (null for no campaign), with `referee` if given, on a free port of 127.0.0.1 until the test `t` ends. `connect` opens a
  * WebSocket client to it, which the server's `stop` closes.
  */
-export async function serveApp(t: TestContext, engine: Engine | null, webDist: string | null = null) {
-  const app = createApp(engine, webDist)
+export async function serveApp(t: TestContext, engine: Engine | null, webDist: string | null = null, referee: ServedReferee | null = null) {
+  const app = createApp(engine, webDist, referee)
   const port = await app.listen(0, '127.0.0.1')
   t.after(app.stop)
   const url = `http://127.0.0.1:${port}/`

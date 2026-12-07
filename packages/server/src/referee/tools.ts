@@ -1,0 +1,250 @@
+/**
+ * The engine tools the Referee can call, and the labels the UI shows for every tool, ported from `referee/tools.py`.
+ * The framework and the labels here serve the tools that later tickets add: #154 (`edit`, `create_character`), #156
+ * (`start_fight`, `monster_action`), #157 (`make_map`, `place_party`, `token`, `set_map`), #158 (`end_session`) and
+ * #159 (`read_rule`).
+ */
+import { basename, isAbsolute, join, relative, sep } from 'node:path'
+import type { CampaignPaths } from '../campaign.ts'
+import type { Engine } from '../engine.ts'
+import { HarnessError } from '../errors.ts'
+import { activeMap, activeMapId, findMap, hasMap, partyArea } from '../mapstate.ts'
+import { playerState } from '../playerview.ts'
+import { checkHashable, pyDict, pyGet, pyOr, pyResolve, pyStr, truthy, type PyValue } from '../python.ts'
+import { REFEREE, type Event, type State } from '../state.ts'
+import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
+
+export const SECRET_NOTES = "the Referee's secret notes"
+
+export interface ToolOutcome {
+  output: unknown
+  events: Event[]
+}
+
+export interface EngineTool {
+  name: string
+  description: string
+  inputSchema: Record<string, unknown>
+  label: (engine: Engine, args: Record<string, unknown>) => string
+  run: (engine: Engine, args: Record<string, unknown>) => ToolOutcome
+}
+
+const MOVE_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    to: { type: 'string', description: 'A connected area of the active map, by area id.' },
+    link: { type: 'string', description: 'A link out of the party area, by link id. Give `to` or `link`, not both.' },
+    connection: { type: 'string', description: 'With `to`: the connection to take, by id, when two join the same areas.' },
+  },
+}
+
+function areaName(engine: Engine, areaId: unknown): string {
+  const shown = playerState(engine.state()) as unknown as State
+  return mapAreaNameIn(shown, activeMapId(shown), areaId)
+}
+
+function mapAreaNameIn(shown: State, mapId: unknown, areaId: unknown): string {
+  checkHashable(areaId)
+  const areas = findMap(shown, mapId)?.areas ?? {}
+  const found = pyGet(areas, pyStr(areaId)) as { name: string } | undefined
+  return typeof areaId === 'string' && truthy(found) ? found!.name : 'an area'
+}
+
+function move(engine: Engine, args: Record<string, unknown>): ToolOutcome {
+  let command: Record<string, unknown>
+  if (truthy(args.link as PyValue)) command = { type: 'move', link: args.link }
+  else {
+    command = { type: 'move', to: pyGet(args, 'to', null) }
+    if (truthy(args.connection as PyValue)) command.connection = args.connection
+  }
+  const events = engine.act(command, REFEREE)
+  const state = engine.state()
+  return { output: { events, map: activeMapId(state), area: partyArea(state) }, events }
+}
+
+function moveLabel(engine: Engine, args: Record<string, unknown>): string {
+  if (!truthy(args.link as PyValue)) return `Moving to ${areaName(engine, args.to)}`
+  const state = engine.state()
+  const links = hasMap(state) ? (activeMap(state).links ?? []) : []
+  const link = links.find((k) => k.id === args.link)
+  return `Taking the ${link ? link.label : pyStr(args.link)}`
+}
+
+function propose(engine: Engine, args: Record<string, unknown>): ToolOutcome {
+  const events = engine.act(
+    {
+      type: 'propose',
+      procedure: pyGet(args, 'procedure', null),
+      inputs: pyOr(args.inputs, pyDict()),
+      reason: pyGet(args, 'reason', ''),
+    },
+    REFEREE,
+  )
+  let output: Record<string, unknown>
+  if (events.length && events[0]!.type === 'proposal') {
+    output = { status: 'waiting for the player', proposal: events[0]!.proposal }
+  } else {
+    output = { status: 'ran', events }
+  }
+  return { output, events }
+}
+
+function judgmentCall(engine: Engine, args: Record<string, unknown>): ToolOutcome {
+  const events = engine.act(
+    {
+      type: 'judgment',
+      category: pyGet(args, 'category', null),
+      question: pyGet(args, 'question', ''),
+      suggestion: pyGet(args, 'suggestion', ''),
+      reason: pyGet(args, 'reason', ''),
+      options: pyOr(args.options, []),
+    },
+    REFEREE,
+  )
+  let output: Record<string, unknown>
+  if (events[0]!.type === 'judgment_decided') {
+    output = { status: 'decided', answer: events[0]!.answer, reason: events[0]!.reason }
+  } else {
+    output = { status: 'waiting for the player', judgment: events[0]!.judgment }
+  }
+  return { output, events }
+}
+
+function procedureLabel(engine: Engine, name: unknown): string {
+  const found = engine.procedures().find((p) => p.name === name)
+  return found ? (found.label as string) : pyStr(name)
+}
+
+function outOfCharacterNote(engine: Engine, args: Record<string, unknown>): ToolOutcome {
+  const text = pyStr(pyOr(args.text, '')).trim()
+  if (!text) throw new HarnessError('The note is empty.')
+  return { output: { status: 'noted' }, events: [engine.logNote(text)] }
+}
+
+export const ENGINE_TOOLS: EngineTool[] = [
+  {
+    name: 'state',
+    description:
+      'Return the engine state snapshot, the available actions, the procedures you can propose, the creation ' +
+      'procedure and its inputs, the map facts that the plugins read, with the default of each on a map that does not ' +
+      'set it, and the make procedures of the generators, with their parameters, for make_map with source generator, ' +
+      'and the stockers, for the stocker of make_map and set_map.',
+    inputSchema: {},
+    label: () => 'Checking the state',
+    run: (engine) => ({
+      output: {
+        state: engine.state(),
+        actions: engine.availableActions(),
+        procedures: engine.procedures(),
+        creation: engine.creationForm(),
+        judgment_categories: engine.settings().judgment,
+        map_facts: engine.mapFacts(),
+        make_procedures: engine.makeProcedures(),
+        stockers: engine.stockers(),
+      },
+      events: [],
+    }),
+  },
+  {
+    name: 'propose',
+    description:
+      'Propose a procedure for the player\u2019s action, by procedure name, with its inputs and a short reason. ' +
+      'Use only the inputs that `procedures` in the state tool lists for that procedure, and pass {} for a ' +
+      'procedure with no inputs. An Auto procedure runs at once and returns its events. A Confirm procedure becomes ' +
+      'a proposal card that waits for the player to confirm, change, or reject it.',
+    inputSchema: { procedure: 'str', inputs: 'dict', reason: 'str' },
+    label: (engine, args) => `Proposing ${procedureLabel(engine, args.procedure)}`,
+    run: propose,
+  },
+  {
+    name: 'judgment_call',
+    description:
+      'Raise a judgment call for a decision the rules leave open, with your suggested answer and the reason. ' +
+      'When the player owns the category, a card waits for the player\u2019s answer. When the Referee owns it, your ' +
+      'suggestion is the decision and the log records your reason. `options` lists the answers the player may pick ' +
+      'from; pass [] to leave the answer free.',
+    inputSchema: { category: 'str', question: 'str', suggestion: 'str', reason: 'str', options: 'list[str]' },
+    label: () => 'Raising a judgment call',
+    run: judgmentCall,
+  },
+  {
+    name: 'move',
+    description:
+      'Move the party one step: to a connected area by area id (`to`), or through a link out of the party area by ' +
+      'link id (`link`). A link moves the party to its target map, which becomes the active map. A link with no ' +
+      'target moves nothing and wakes you to make the map. Refused during combat.',
+    inputSchema: MOVE_SCHEMA,
+    label: moveLabel,
+    run: move,
+  },
+  {
+    name: 'out_of_character_note',
+    description:
+      'Tell the player something about the harness, not the story: a tool you lack or a rule the engine cannot run. ' +
+      'The chat shows it collapsed and the raw log keeps it. Never put it in narration.',
+    inputSchema: { text: 'str' },
+    label: () => 'Noting a harness gap',
+    run: outOfCharacterNote,
+  },
+]
+
+export class RefereeTools {
+  readonly engine: Engine
+  readonly paths: CampaignPaths
+  readonly guard: PathGuard
+  private readonly engineTools: Record<string, EngineTool>
+
+  constructor(engine: Engine, paths: CampaignPaths, tools: EngineTool[] = ENGINE_TOOLS) {
+    this.engine = engine
+    this.paths = paths
+    this.guard = new PathGuard(paths)
+    const engineTools: Record<string, EngineTool> = {}
+    for (const tool of tools) engineTools[tool.name] = tool
+    this.engineTools = engineTools
+  }
+
+  get engineToolNames(): string[] {
+    return Object.keys(this.engineTools).map((name) => ENGINE_TOOL_PREFIX + name)
+  }
+
+  /** Run an engine tool by its full or short name. Raises `HarnessError` on refusal. */
+  runEngine(tool: string, args: Record<string, unknown>): ToolOutcome {
+    const short = tool.startsWith(ENGINE_TOOL_PREFIX) ? tool.slice(ENGINE_TOOL_PREFIX.length) : tool
+    if (!Object.hasOwn(this.engineTools, short)) throw new HarnessError(`no engine tool '${tool}'`)
+    return this.engineTools[short]!.run(this.engine, args)
+  }
+
+  label(tool: string, toolInput: Record<string, unknown>): string {
+    const short = tool.startsWith(ENGINE_TOOL_PREFIX) ? tool.slice(ENGINE_TOOL_PREFIX.length) : tool
+    if (tool.startsWith(ENGINE_TOOL_PREFIX) && Object.hasOwn(this.engineTools, short)) {
+      return this.engineTools[short]!.label(this.engine, toolInput)
+    }
+    const target = pyOr(toolInput.file_path, pyOr(toolInput.path, ''))
+    const place = truthy(target as PyValue) ? this.display(target as string) : 'the notes'
+    if (tool === 'Read') return `Reading ${place}`
+    if (tool === 'Write') return `Writing ${place}`
+    if (tool === 'Edit') return `Editing ${place}`
+    if ((tool === 'Glob' || tool === 'Grep') && (place === SECRET_NOTES || pyStr(pyGet(toolInput, 'pattern', '')).includes(basename(this.paths.referee)))) {
+      return `Searching ${SECRET_NOTES}`
+    }
+    if (tool === 'Glob') return `Looking for ${pyStr(pyGet(toolInput, 'pattern', 'notes'))}`
+    if (tool === 'Grep') return `Searching ${place} for '${pyStr(pyGet(toolInput, 'pattern', ''))}'`
+    return `Using ${tool}`
+  }
+
+  /** Name a path for the player: vault-relative, and never a referee folder file name. */
+  private display(raw: string): string {
+    const path = pyResolve(isAbsolute(raw) ? raw : join(this.paths.vault, raw))
+    if (within(pyResolve(this.paths.referee), path)) return SECRET_NOTES
+    const vault = pyResolve(this.paths.vault)
+    if (within(vault, path)) {
+      const shown = relative(vault, path).split(sep).join('/')
+      return shown === '' ? 'the notes' : shown
+    }
+    return raw
+  }
+}
+
+function within(folder: string, path: string): boolean {
+  return path === folder || path.startsWith(folder + sep)
+}
