@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createServer, type AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { main, type MainDeps } from '../src/main.ts'
@@ -17,7 +18,10 @@ import { connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen
 import { CampaignPaths, loadState, STATE_VERSION } from '../src/campaign.ts'
 import { activeMap, activeMapId, partyArea } from '../src/mapstate.ts'
 
-/** `main` with `argv`, a `run` that only records its host and port, and a fixed LAN address. */
+/**
+ * `main` with `argv`, a `run` that only records its host and port, and a fixed LAN address. The working folder does not
+ * exist, so a relative campaigns folder that a test leaves in `argv` fails and writes nothing.
+ */
 async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<string, PluginFactory>, extra: Partial<MainDeps> = {}) {
   const calls: [string, number][] = []
   const apps: App[] = []
@@ -35,6 +39,7 @@ async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<
     stderr: (line) => err.push(line),
     env: {},
     home: '/home/nobody',
+    cwd: '/nonexistent-cwd',
     ...(plugins === undefined ? {} : { plugins }),
     ...extra,
   }
@@ -600,3 +605,16 @@ for (const [flags, rows] of BOOK_ROWS) {
     assert.deepEqual(await bookRows(t, apps[0]!), rows)
   })
 }
+
+test('serve on a port in use prints the error of uvicorn and exits 3', async (t) => {
+  const taken = createServer()
+  await new Promise<void>((resolve) => taken.listen(0, '0.0.0.0', resolve))
+  t.after(() => taken.close())
+  const { port } = taken.address() as AddressInfo
+  const run: MainDeps['run'] = (app, host, at) => app.listen(at, host).then(app.stop)
+
+  const { code, err } = await runMain(['serve', campaign(t), '--port', String(port), '--referee', 'none'], undefined, undefined, { run })
+
+  assert.equal(code, 3)
+  assert.equal(err, `ERROR:    [Errno 98] error while attempting to bind on address ('0.0.0.0', ${port}): address already in use`)
+})

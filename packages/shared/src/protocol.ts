@@ -7,30 +7,31 @@
  *
  * - `snapshot` {state, actions, routes, status, settings, fields, creation, procedures, context, campaign,
  *   referee_turn, preferences, rules, records}: sent on connect when a campaign is open, and to every connection
- *   when a campaign is opened. `fields` is the field specs (`Engine.field_specs`), `procedures` the menu of the
- *   player (`Engine.procedure_menu`), `context` the latest `context` message or null, and `campaign` the campaign
- *   screen (`sessions.campaign_screen`), which the browser shows before the table. `referee_turn` is true while a
+ *   when a campaign is opened. `fields` is the field specs (`Engine.fieldSpecs`), `procedures` the menu of the
+ *   player (`Engine.procedureMenu`), `context` the latest `context` message or null, and `campaign` the campaign
+ *   screen (`campaignScreen` of `sessions.ts`), which the browser shows before the table. `referee_turn` is true while a
  *   Referee turn runs or waits to run. `preferences` is `TablePreferences.read()`, `rules` maps each key of the rule
  *   index to its citation, and `records` is the vault path of each record that the markdown panel may show
- *   (`Engine.record_paths`).
+ *   (`Engine.recordPaths`).
  * - `history` {entries}: sent only to the connection that sent `resume_session` or `start_session`: the chat
- *   history of every session (`history.player_history`).
+ *   history of every session (`playerHistory` of `history.ts`).
  * - `library` {campaigns, plugins}: sent on connect when no campaign is open, and in reply to `list_campaigns`.
  *   `plugins` maps each kind to the installed names. It is `{}` when the server has no campaigns folder.
  * - `events` {events, state, actions, routes, status}: sent to every connection after a command, also one that a
  *   Referee tool ran. `routes` is what a drop of the party token on each area would run (`Engine.routes`), for the
- *   map to show during a drag. `status` is the ruleset's part of the status line (`Engine.status_line`).
+ *   map to show during a drag. `status` is the ruleset's part of the status line (`Engine.statusLine`).
  * - `player` {text}: sent to every connection: the player's free text.
  * - `turn` {running, records?}: sent to every connection when the first Referee turn is queued (true) and when the
  *   last queued one ends (false). While it runs, the engine refuses every direct action. The end carries `records`,
  *   as in the snapshot, since the Referee may have written records.
  * - `referee` {event}: sent to every connection: one Referee event. A `notice` event is a harness note, for example
  *   that the saved Referee conversation could not resume. A `tool_start` has no input and a `tool_result` has no
- *   output: the server strips both for the player.
+ *   output: the server strips both for the player. The notice that a session write-up is still owed goes only to the
+ *   connection that sent `start_session`.
  * - `settings` {settings}: sent to every connection after a setting changes.
- * - `context` {tokens, budget, over, parts}: sent to every connection after each Referee turn and each compact: the
- *   context reading, the budget, whether the reading passed it (a warning only), and the player copy of what the
- *   Referee got that turn (`referee.base.player_parts`).
+ * - `context` {tokens, budget, over, parts}: sent to every connection after each Referee turn, each compact and each
+ *   change of the Referee budget: the context reading, the budget, whether the reading passed it (a warning only), and the player copy of what the
+ *   Referee got that turn (`playerParts` of `referee/base.ts`).
  * - `session` {session, note, campaign, records}: sent to every connection when the next session starts. `records`
  *   is as in the snapshot. `note` is the clean note that End session wrote, or null. `campaign` is the campaign
  *   screen, which the browser shows next, since play starts there (ADR 0007).
@@ -43,12 +44,13 @@
  * - `book_progress` {importer, step, done, total}: sent to every connection while a check or an import runs, at
  *   most every quarter second, plus its first and last count.
  * - `folder` {path, parent, folders, pdfs, truncated} | {path, error}: sent only to the connection that sent
- *   `browse`: the names of the folders and PDFs in one folder of the server's disk (`browse.list_folder`), never
+ *   `browse`: the names of the folders and PDFs in one folder of the server's disk (`listFolder` of `browse.ts`), never
  *   file content.
  * - `error` {message, offer?}: sent only to the connection that caused it. An error of the End session flow that
  *   the Referee's `end_session` tool started goes to every connection. A failed write-up has `offer` {label,
  *   message}: "Close without write-up". An opening turn that leaves the party on no map goes to every connection
- *   with the offer "Try again".
+ *   with the offer "Try again". A Referee model or effort that the running Referee could not take goes to every
+ *   connection.
  *
  * Pending judgment calls reach the browser in `state.judgments.pending`. Pending proposals reach it in
  * `state.proposals.pending`, and the events of a proposal include a `proposal` event.
@@ -103,7 +105,7 @@
  * answers are refused until the last turn ends. Referee setting changes, compact, and the session messages wait for
  * the turn too.
  *
- * Each Referee turn but a write-up starts with the digest (`Engine.unseen_digest`) of the events after the Referee
+ * Each Referee turn but a write-up starts with the digest (`Engine.unseenDigest`) of the events after the Referee
  * cursor. A turn that ends without an error moves the cursor past the digest and the events of its own tool calls.
  * After an error the cursor stays, so the next turn gets the digest again.
  */
@@ -241,7 +243,7 @@ export interface Track {
   max: number
 }
 
-/** Mirrors `Engine.field_specs`. */
+/** Mirrors `Engine.fieldSpecs`. */
 export interface FieldSpecs {
   member: FieldSpec[]
   party: FieldSpec[]
@@ -260,7 +262,7 @@ export interface CreationInput {
   default?: string | number
 }
 
-/** A procedure that the player can start, with its inputs in order. Mirrors `Engine.procedure_menu`. */
+/** A procedure that the player can start, with its inputs in order. Mirrors `Engine.procedureMenu`. */
 export interface MenuProcedure {
   name: string
   label: string
@@ -269,7 +271,7 @@ export interface MenuProcedure {
   inputs: CreationInput[]
 }
 
-/** The ruleset's creation procedure and its inputs in order. Mirrors `Engine.creation_form`. */
+/** The ruleset's creation procedure and its inputs in order. Mirrors `Engine.creationForm`. */
 export interface CreationForm {
   procedure: string
   label: string
@@ -319,7 +321,7 @@ export interface LightSource {
   remaining: Track
 }
 
-/** The ruleset's part of the status line. Mirrors `Engine.status_line`. */
+/** The ruleset's part of the status line. Mirrors `Engine.statusLine`. */
 export interface StatusLine {
   clock: string | null
   /** The light sources the ruleset gives a burn time for, in the order the light editor offers them. */
@@ -350,7 +352,7 @@ export interface Citation {
   pages: string | null
 }
 
-// A page of the markdown panel for one rule (`rulebook.rule_page`). With no local text, `text` is null and `message` says so.
+// A page of the markdown panel for one rule (`rulePage` of `rulebook.ts`). With no local text, `text` is null and `message` says so.
 export interface RulePage {
   source: 'rule'
   key: string
@@ -365,7 +367,7 @@ export interface RulePage {
   uses: Citation[]
 }
 
-/** A vault record in the markdown panel (`records.record_page`): `path` is its vault path without `.md`, and `text` has no front matter. */
+/** A vault record in the markdown panel (`recordPage` of `records.ts`): `path` is its vault path without `.md`, and `text` has no front matter. */
 export interface RecordPage {
   source: 'record'
   /** The wiki link target that was asked for. */

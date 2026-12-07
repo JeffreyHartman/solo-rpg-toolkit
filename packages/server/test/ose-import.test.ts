@@ -700,3 +700,14 @@ test('an override number written as a float is no row and prints as python print
   await assert.rejects(importBook(PDF, tmp, () => TABLE_XML, [SPEC]), (error) =>
     error instanceof OseImportError && error.message === 'override for Alpha: no row 1.0')
 })
+
+test('a help flag with an explicit value after = is a usage error, and -hx asks for the help, as argparse reads them', async () => {
+  for (const flag of ['-h=x', '--he=x']) {
+    const result = await run([flag], byName([]))
+    assert.equal(result.code, 2, flag)
+    assert.ok(result.err.endsWith("solo-ose-import: error: argument -h/--help: ignored explicit argument 'x'\n"), result.err)
+  }
+  const help = await run(['-hx'], byName([]))
+  assert.equal(help.code, 0)
+  assert.match(help.out, /^usage: solo-ose-import/)
+})

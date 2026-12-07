@@ -2,7 +2,7 @@
  * The flags of `solo-harness serve`, read as `cli.py` reads them with argparse.
  */
 import { join } from 'node:path'
-import { parseArgs } from 'node:util'
+import { parseArgs, type ParseArgsOptionsConfig } from 'node:util'
 import { HarnessError } from './errors.ts'
 import { pyInt, pyIntText } from './python.ts'
 
@@ -85,6 +85,27 @@ options:
 
 const USAGES = { serve: SERVE_USAGE, demo: DEMO_USAGE }
 
+const SERVE_OPTIONS = {
+  port: { type: 'string' },
+  seed: { type: 'string' },
+  'web-dist': { type: 'string' },
+  referee: { type: 'string', default: 'sdk' },
+  rules: { type: 'string' },
+  campaigns: { type: 'string' },
+  script: { type: 'string' },
+  model: { type: 'string' },
+  effort: { type: 'string' },
+  'test-importers': { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+} as const satisfies ParseArgsOptionsConfig
+
+const DEMO_OPTIONS = {
+  ruleset: { type: 'string', default: 'ose' },
+  help: { type: 'boolean', short: 'h' },
+} as const satisfies ParseArgsOptionsConfig
+
+const NEGATIVE_NUMBER = /^-\p{Nd}+$|^-\p{Nd}*\.\p{Nd}+$/u
+
 /**
  * A command line that argparse refuses: `text` is what it prints, and the exit code is 2. `command` is the
  * subcommand whose usage it prints, or null for the usage of `solo-harness`.
@@ -139,27 +160,12 @@ export interface ServeOptions {
  * Throws `UsageError` where argparse exits with code 2, and `HelpRequest` for `-h`.
  */
 export function serveOptions(argv: string[], repo: string): ServeOptions {
+  const args = argparseArgv(argv, SERVE_OPTIONS, 'serve')
   let parsed
   try {
-    parsed = parseArgs({
-      args: argv,
-      allowPositionals: true,
-      options: {
-        port: { type: 'string' },
-        seed: { type: 'string' },
-        'web-dist': { type: 'string' },
-        referee: { type: 'string', default: 'sdk' },
-        rules: { type: 'string' },
-        campaigns: { type: 'string' },
-        script: { type: 'string' },
-        model: { type: 'string' },
-        effort: { type: 'string' },
-        'test-importers': { type: 'boolean' },
-        help: { type: 'boolean', short: 'h' },
-      },
-    })
+    parsed = parseArgs({ args, allowPositionals: true, options: SERVE_OPTIONS })
   } catch (error) {
-    throw usageError(error, argv, 'serve', SERVE_HELP)
+    throw usageError(error, args, 'serve', SERVE_HELP)
   }
   const { values, positionals } = parsed
   if (values.help) throw new HelpRequest(SERVE_HELP)
@@ -203,15 +209,12 @@ export interface DemoOptions {
 
 /** The options of `demo` from `argv`, the arguments after `demo`. Throws `UsageError` and `HelpRequest` as argparse exits. */
 export function demoOptions(argv: string[]): DemoOptions {
+  const args = argparseArgv(argv, DEMO_OPTIONS, 'demo')
   let parsed
   try {
-    parsed = parseArgs({
-      args: argv,
-      allowPositionals: true,
-      options: { ruleset: { type: 'string', default: 'ose' }, help: { type: 'boolean', short: 'h' } },
-    })
+    parsed = parseArgs({ args, allowPositionals: true, options: DEMO_OPTIONS })
   } catch (error) {
-    throw usageError(error, argv, 'demo', DEMO_HELP)
+    throw usageError(error, args, 'demo', DEMO_HELP)
   }
   const { values, positionals } = parsed
   if (values.help) throw new HelpRequest(DEMO_HELP)
@@ -222,6 +225,60 @@ export function demoOptions(argv: string[]): DemoOptions {
 }
 
 /**
+ * `argv` rewritten so that `parseArgs` reads it as argparse reads it. A long option given by a prefix that names only
+ * that option gets its full name, the value of an option joins it with `=` so that a negative number is a value, and
+ * each positional goes after `--` so that a negative number is a positional.
+ * Throws `UsageError` for a prefix that names more than one option.
+ */
+function argparseArgv(argv: string[], options: ParseArgsOptionsConfig, command: 'serve' | 'demo'): string[] {
+  const flags: string[] = []
+  const positionals: string[] = []
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!
+    if (arg === '--') {
+      positionals.push(...argv.slice(i + 1))
+      break
+    }
+    if (!isOption(arg)) {
+      positionals.push(arg)
+      continue
+    }
+    if (!arg.startsWith('--')) {
+      // argparse reads `-hx` as `-h`, and refuses a value after `-h=`.
+      if (arg.startsWith('-h=')) throw new UsageError(`argument -h/--help: ignored explicit argument '${arg.slice(3)}'`, command)
+      flags.push(arg.startsWith('-h') ? '-h' : arg)
+      continue
+    }
+    const at = arg.indexOf('=')
+    const name = longOption(at < 0 ? arg : arg.slice(0, at), arg, options, command)
+    const next = argv[i + 1]
+    if (at >= 0) {
+      flags.push(`${name}${arg.slice(at)}`)
+    } else if (options[name.slice(2)]?.type === 'string' && next !== undefined && next !== '--' && !isOption(next)) {
+      flags.push(`${name}=${next}`)
+      i++
+    } else {
+      flags.push(name)
+    }
+  }
+  return [...flags, '--', ...positionals]
+}
+
+/** True for an argument that argparse reads as an option: it starts with `-`, and it is not `-` or a negative number. */
+function isOption(arg: string): boolean {
+  return arg.startsWith('-') && arg !== '-' && !NEGATIVE_NUMBER.test(arg)
+}
+
+/** The long option that `prefix` names in `options`, or `prefix` itself when it names none. */
+function longOption(prefix: string, arg: string, options: ParseArgsOptionsConfig, command: 'serve' | 'demo'): string {
+  const names = Object.keys(options).map((name) => `--${name}`)
+  if (names.includes(prefix)) return prefix
+  const matches = names.filter((name) => name.startsWith(prefix))
+  if (matches.length > 1) throw new UsageError(`ambiguous option: ${arg} could match ${matches.join(', ')}`, command)
+  return matches[0] ?? prefix
+}
+
+/**
  * The error to throw for an error of `parseArgs`: an unknown option, or an option with no value. argparse reports an
  * unknown option only at the end, so a `-h` beside one still asks for the help `help`.
  */
@@ -229,13 +286,14 @@ function usageError(error: unknown, argv: string[], command: 'serve' | 'demo', h
   if (!(error instanceof TypeError) || !('code' in error)) return error
   if (error.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') {
     if (argv.includes('-h') || argv.includes('--help')) return new HelpRequest(help)
-    const unknown = argv.find((arg) => arg.startsWith('-') && error.message.includes(`'${arg.split('=')[0]}'`))
+    const unknown = argv.find((arg) => arg.startsWith('-') && arg !== '--' && error.message.includes(`'${arg.split('=')[0]}'`))
     return new UsageError(`unrecognized arguments: ${unknown ?? error.message}`, null)
   }
-  const flag = /'(--[a-z-]+)/.exec(error.message)?.[1]
+  const flag = /'(?:-[a-z], )?(--[a-z-]+)/.exec(error.message)?.[1]
   const valued = argv.find((arg) => flag !== undefined && arg.startsWith(`${flag}=`))
   if (valued !== undefined && /does not take an argument/.test(error.message)) {
-    return new UsageError(`argument ${flag}: ignored explicit argument '${valued.slice(flag!.length + 1)}'`, command)
+    const name = flag === '--help' ? '-h/--help' : flag
+    return new UsageError(`argument ${name}: ignored explicit argument '${valued.slice(flag!.length + 1)}'`, command)
   }
   return new UsageError(flag ? `argument ${flag}: expected one argument` : error.message, command)
 }

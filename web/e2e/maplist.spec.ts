@@ -97,7 +97,8 @@ test('a click shows another map with its fog, no command reaches the engine, and
   await expect(map(page)).toHaveAttribute('aria-label', 'Map The Old Keep')
   await expect(map(page).locator('[data-token-kind="party"]')).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'Back to the party' })).toHaveCount(0)
-  expect(sent).toEqual([])
+  // A layout save of the Maps tab that `openList` opened can arrive late, and it is no command.
+  expect(sent.filter((frame) => !frame.includes('"type":"set_preferences"'))).toEqual([])
 })
 
 test('the party taking a link while the player views another map returns the view to the party', async ({ page, launch }) => {

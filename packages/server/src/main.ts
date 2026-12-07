@@ -9,7 +9,7 @@ import { DEMO_MAP, DEMO_MAPS, DEMO_PARTY, DEMO_START } from './demo.ts'
 import { openCampaign, type Engine } from './engine.ts'
 import { HarnessError, UserConfigError } from './errors.ts'
 import { Library } from './library.ts'
-import { pyCopy, pyDict, pyOSErrorText, pyPath, pyStrip, type PyDict } from './python.ts'
+import { pyCopy, pyDict, pyOSErrorText, pyPath, pyRepr, pyStrerror, pyStrip, type PyDict } from './python.ts'
 import { defaultDataDir } from './plugins/flextale/index.ts'
 import { BookShelf } from './books.ts'
 import { builtinImporters, builtinPlugins } from './plugins/index.ts'
@@ -41,8 +41,11 @@ export interface MainDeps {
   env: Readonly<Record<string, string | undefined>>
   /** The home folder, which holds the rules library and the FlexTale tables when the environment names no data folder. */
   home: string
-  /** The folder that a relative campaigns folder starts from. The default is the folder of the process. */
-  cwd?: string
+  /**
+   * The folder of the process, where a relative campaigns folder starts. A campaign path of `serve` or `demo` stays as
+   * typed, so that messages print it as typed, and Node reads it from the folder of the process.
+   */
+  cwd: string
   /**
    * Ask the user `question` in the terminal and resolve to the answer, or to null at the end of the input. Absent
    * when the input is no terminal.
@@ -63,7 +66,7 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     const plugins = { ...builtinPlugins(flextaleData, pyPath(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }
     if (argv[0] === 'demo') return demo(demoOptions(argv.slice(1)), plugins, deps)
     const options = serveOptions(argv[0] === 'serve' ? argv.slice(1) : argv, deps.repo)
-    const cwd = deps.cwd ?? process.cwd()
+    const { cwd } = deps
     const config = configFile(deps.env, deps.home)
     const saveTo = options.campaigns ? config : null
     if (!options.campaigns && !options.campaign) options.campaigns = await campaignsFolder(config, deps, cwd)
@@ -99,7 +102,13 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     }
     const webDist = existsSync(pyPath(options.webDist, 'index.html')) ? options.webDist : null
     deps.stdout(`Harness for ${options.campaign || options.campaigns!}: http://${await deps.lanIp()}:${options.port}/`)
-    await deps.run(createApp(engine, webDist, referee, library, books, deps.home), BIND_HOST, options.port)
+    try {
+      await deps.run(createApp(engine, webDist, referee, library, books, deps.home), BIND_HOST, options.port)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).syscall !== 'listen') throw error
+      deps.stderr(`ERROR:    ${bindErrorText(error, BIND_HOST, options.port)}`)
+      return 3
+    }
     return 0
   } catch (error) {
     if (error instanceof HelpRequest) {
@@ -144,6 +153,12 @@ async function campaignsFolder(config: string, deps: MainDeps, cwd: string): Pro
   saveCampaigns(config, folder)
   deps.stdout(`Saved ${folder} as your campaigns folder in ${config}.`)
   return folder
+}
+
+/** The text of uvicorn's error for a socket that cannot listen on `host` and `port`. */
+function bindErrorText(error: unknown, host: string, port: number): string {
+  const errno = -((error as NodeJS.ErrnoException).errno ?? 0)
+  return `[Errno ${errno}] error while attempting to bind on address (${pyRepr(host)}, ${port}): ${pyStrerror(error).toLowerCase()}`
 }
 
 function makeFolder(folder: string): void {
