@@ -18,16 +18,98 @@ const SERVE_USAGE = `usage: solo-harness serve [-h] [--campaigns CAMPAIGNS] [--p
                           [--rules RULES] [--model MODEL] [--effort EFFORT]
                           [campaign]`
 
+const DEMO_USAGE = 'usage: solo-harness demo [-h] [--ruleset RULESET] campaign'
+
 const TOP_USAGE = 'usage: solo-harness [-h] {serve,demo} ...'
 
-/** A command line that argparse refuses: `text` is what it prints, and the exit code is 2. */
+/** The help of argparse at a width of 80 columns, for `solo-harness -h`. */
+export const TOP_HELP = `${TOP_USAGE}
+
+With no subcommand, runs serve.
+
+positional arguments:
+  {serve,demo}
+    serve       serve a campaign on the LAN (the default subcommand)
+    demo        create a campaign with a small hand-made map
+
+options:
+  -h, --help    show this help message and exit`
+
+/** The help of argparse at a width of 80 columns, for `solo-harness serve -h`. */
+export const SERVE_HELP = `${SERVE_USAGE}
+
+Serve one campaign folder, or a folder of campaigns. With neither, serve the
+saved campaigns folder; with none saved, ask for one in a terminal and save
+it.
+
+positional arguments:
+  campaign              a campaign folder to open at start; it does not change
+                        the saved campaigns folder
+
+options:
+  -h, --help            show this help message and exit
+  --campaigns CAMPAIGNS
+                        a folder of campaigns: the browser can create and open
+                        campaigns in it. It is saved as the default for the
+                        next serve, in $XDG_CONFIG_HOME/solo-rpg-
+                        toolkit/harness.json (default: ~/.config/solo-rpg-
+                        toolkit/harness.json)
+  --port PORT
+  --seed SEED           seed for the dice; each opened campaign draws its own
+                        dice seed from it
+  --web-dist WEB_DIST   built web app folder (default: web/dist in this
+                        checkout)
+  --referee {sdk,none,scripted}
+                        sdk: Claude through the Agent SDK on your plan; none:
+                        no Referee; scripted: the turns of --script, for tests
+  --script SCRIPT       JSON {"dice": [...], "referee": [[{"say": text} |
+                        {"call": {tool, input}} | {"pause": seconds} |
+                        {"fail": error}, ...], ...]}: fixed dice for every
+                        campaign, and one list of steps per Referee turn
+  --rules RULES         the rules library: one folder of markdown for each
+                        plugin (default: $XDG_DATA_HOME/solo-rpg-
+                        toolkit/rules, or ~/.local/share/solo-rpg-
+                        toolkit/rules)
+  --model MODEL         set the campaign's Referee model (default: keep it)
+  --effort EFFORT       set the campaign's Referee effort (default: keep it)`
+
+/** The help of argparse at a width of 80 columns, for `solo-harness demo -h`. */
+export const DEMO_HELP = `${DEMO_USAGE}
+
+positional arguments:
+  campaign
+
+options:
+  -h, --help         show this help message and exit
+  --ruleset RULESET  the ruleset by name (default: ose, with the FlexTale
+                     generator)`
+
+const USAGES = { serve: SERVE_USAGE, demo: DEMO_USAGE }
+
+/**
+ * A command line that argparse refuses: `text` is what it prints, and the exit code is 2. `command` is the
+ * subcommand whose usage it prints, or null for the usage of `solo-harness`.
+ */
 export class UsageError extends Error {
   readonly text: string
 
-  constructor(message: string, serve: boolean) {
+  constructor(message: string, command: 'serve' | 'demo' | null) {
     super(message)
     this.name = 'UsageError'
-    this.text = serve ? `${SERVE_USAGE}\nsolo-harness serve: error: ${message}` : `${TOP_USAGE}\nsolo-harness: error: ${message}`
+    this.text = command === null
+      ? `${TOP_USAGE}\nsolo-harness: error: ${message}`
+      : `${USAGES[command]}\nsolo-harness ${command}: error: ${message}`
+  }
+}
+
+/** A command line that asks for help: `text` is what argparse prints, and the exit code is 0. */
+export class HelpRequest extends Error {
+  readonly text: string
+
+  constructor(text: string) {
+    super('help')
+    this.name = 'HelpRequest'
+    this.text = text
   }
 }
 
@@ -44,18 +126,21 @@ export interface ServeOptions {
   script?: string
   /** The rules library of `--rules`. With none, `main` takes the default library. */
   rules?: string
+  /** The Referee model of `--model`, which the Agent SDK Referee saves in the campaign settings before it starts. */
+  model?: string
+  /** The Referee effort of `--effort`, saved as `model` is. */
+  effort?: string
 }
 
 const NOT_PORTED: Record<string, string> = {
-  model: '#162',
-  effort: '#162',
   'test-importers': '#160',
 }
 
 /**
  * The options of `serve` from `argv`, the arguments after `serve`. `repo` is the checkout whose `web/dist` is the
  * default web build.
- * Throws `UsageError` where argparse exits with code 2, and `HarnessError` for a part that is not ported.
+ * Throws `UsageError` where argparse exits with code 2, `HelpRequest` for `-h`, and `HarnessError` for a part that is
+ * not ported.
  */
 export function serveOptions(argv: string[], repo: string): ServeOptions {
   let parsed
@@ -74,21 +159,23 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
         model: { type: 'string' },
         effort: { type: 'string' },
         'test-importers': { type: 'boolean' },
+        help: { type: 'boolean', short: 'h' },
       },
     })
   } catch (error) {
-    throw usageError(error, argv)
+    throw usageError(error, argv, 'serve', SERVE_HELP)
   }
   const { values, positionals } = parsed
+  if (values.help) throw new HelpRequest(SERVE_HELP)
   for (const flag of ['port', 'seed'] as const) {
     const text = values[flag]
-    if (text !== undefined && pyInt(text) === null) throw new UsageError(`argument --${flag}: invalid int value: '${text}'`, true)
+    if (text !== undefined && pyInt(text) === null) throw new UsageError(`argument --${flag}: invalid int value: '${text}'`, 'serve')
   }
   if (!REFEREES.includes(values.referee)) {
-    throw new UsageError(`argument --referee: invalid choice: '${values.referee}' (choose from ${REFEREES.join(', ')})`, true)
+    throw new UsageError(`argument --referee: invalid choice: '${values.referee}' (choose from ${REFEREES.join(', ')})`, 'serve')
   }
   const [campaign, ...extra] = positionals
-  if (extra.length > 0) throw new UsageError(`unrecognized arguments: ${extra.join(' ')}`, false)
+  if (extra.length > 0) throw new UsageError(`unrecognized arguments: ${extra.join(' ')}`, null)
   for (const [flag, ticket] of Object.entries(NOT_PORTED)) {
     if (values[flag as keyof typeof values] !== undefined) throw new HarnessError(`--${flag} is not ported yet (${ticket})`)
   }
@@ -101,25 +188,56 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
     ...(values.seed === undefined ? {} : { seed: pyIntText(values.seed)! }),
     ...(values.script === undefined ? {} : { script: values.script }),
     ...(values.rules ? { rules: values.rules } : {}),
+    ...(values.model === undefined ? {} : { model: values.model }),
+    ...(values.effort === undefined ? {} : { effort: values.effort }),
   }
 }
 
 /**
- * Throw `HarnessError` for a Referee that `options` cannot run: the Agent SDK Referee, which is not ported, and a
- * scripted Referee with no script. `main` checks this after it chooses the campaigns folder, as `cli.py` does.
+ * Throw `HarnessError` for a scripted Referee with no script. `main` checks this after it chooses the campaigns folder,
+ * as `cli.py` does.
  */
-export function checkReferee(options: ServeOptions): asserts options is ServeOptions & { referee: 'none' | 'scripted' } {
-  if (options.referee === 'sdk') throw new HarnessError('--referee sdk is not ported yet: use --referee none or scripted (#162)')
+export function checkReferee(options: ServeOptions): void {
   if (options.referee === 'scripted' && !options.script) throw new HarnessError('--referee scripted needs --script FILE')
 }
 
-/** The `UsageError` for an error of `parseArgs`: an unknown option, or an option with no value. */
-function usageError(error: unknown, argv: string[]): unknown {
+export interface DemoOptions {
+  /** The folder of the new campaign, as the command line gives it. */
+  campaign: string
+  ruleset: string
+}
+
+/** The options of `demo` from `argv`, the arguments after `demo`. Throws `UsageError` and `HelpRequest` as argparse exits. */
+export function demoOptions(argv: string[]): DemoOptions {
+  let parsed
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: { ruleset: { type: 'string', default: 'ose' }, help: { type: 'boolean', short: 'h' } },
+    })
+  } catch (error) {
+    throw usageError(error, argv, 'demo', DEMO_HELP)
+  }
+  const { values, positionals } = parsed
+  if (values.help) throw new HelpRequest(DEMO_HELP)
+  const [campaign, ...extra] = positionals
+  if (campaign === undefined) throw new UsageError('the following arguments are required: campaign', 'demo')
+  if (extra.length > 0) throw new UsageError(`unrecognized arguments: ${extra.join(' ')}`, null)
+  return { campaign, ruleset: values.ruleset }
+}
+
+/**
+ * The error to throw for an error of `parseArgs`: an unknown option, or an option with no value. argparse reports an
+ * unknown option only at the end, so a `-h` beside one still asks for the help `help`.
+ */
+function usageError(error: unknown, argv: string[], command: 'serve' | 'demo', help: string): unknown {
   if (!(error instanceof TypeError) || !('code' in error)) return error
   if (error.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') {
+    if (argv.includes('-h') || argv.includes('--help')) return new HelpRequest(help)
     const unknown = argv.find((arg) => arg.startsWith('-') && error.message.includes(`'${arg.split('=')[0]}'`))
-    return new UsageError(`unrecognized arguments: ${unknown ?? error.message}`, false)
+    return new UsageError(`unrecognized arguments: ${unknown ?? error.message}`, null)
   }
   const flag = /'(--[a-z-]+)/.exec(error.message)?.[1]
-  return new UsageError(flag ? `argument ${flag}: expected one argument` : error.message, true)
+  return new UsageError(flag ? `argument ${flag}: expected one argument` : error.message, command)
 }

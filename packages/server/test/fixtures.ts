@@ -93,7 +93,7 @@ export function reopen(
 export function makeCampaign(root: string, options: CampaignOptions = {}): string {
   const { plugins = [], mapData = HAND_MADE_MAP, start = 'gate', party = [{ name: 'Brannoc' }], extraMaps = {}, changes = {}, settings = null } = options
   createCampaign(root, plugins, {
-    mapData: mapData as GameMap, start, party: pyCopy(party) as never, extraMaps: pyDict(Object.entries(extraMaps)) as PyDict<GameMap>, settings,
+    mapData, start, party: pyCopy(party) as never, extraMaps: pyDict(Object.entries(extraMaps)), settings,
   })
   if (Object.keys(changes).length) {
     const paths = new CampaignPaths(root)

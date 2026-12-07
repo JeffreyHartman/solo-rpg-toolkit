@@ -1,6 +1,6 @@
 /**
  * The entry point of `solo-harness` on the TypeScript server: it gives `main` the machine, and ends the process with
- * its exit code. `bin/solo-harness` sends `demo` and the help to the Python harness.
+ * its exit code.
  */
 import { createSocket } from 'node:dgram'
 import { homedir } from 'node:os'

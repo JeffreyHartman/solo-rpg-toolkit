@@ -2,8 +2,6 @@
  * Tests for the Referee turns of `createApp` through a real socket, with `ScriptedReferee`. Ported from the Referee
  * parts of `tests/test_harness_server.py`, `test_harness_server_control.py`, `test_harness_server_digest.py`,
  * `test_harness_server_proposals.py`, `test_harness_server_secrets.py` and `test_harness_referee_judgment.py`.
- *
- * Not ported: the model and effort change of a running Referee needs #162.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -12,7 +10,7 @@ import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../src/engine.ts'
 import { partyArea } from '../src/mapstate.ts'
 import { Library } from '../src/library.ts'
-import type { ContextPart, Referee } from '../src/referee/base.ts'
+import type { ContextPart } from '../src/referee/base.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
@@ -125,6 +123,9 @@ function heldReferee(first: RefereeEvent[] = [{ type: 'text', text: 'Hm.' }], fa
     },
     close: () => Promise.resolve(),
     newSession: () => Promise.resolve(),
+    setModel: () => Promise.resolve(),
+    setEffort: () => Promise.resolve(),
+    compact: () => Promise.resolve(),
     contextUsage: () => Promise.resolve(null),
     turnContext: (): ContextPart[] => [],
   }
@@ -241,7 +242,7 @@ test('a new connection during a referee turn gets a snapshot that says the turn 
 })
 
 test('opening another campaign during a referee turn leaves the new one free', async (t) => {
-  const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]), () => heldReferee().referee as Referee)
+  const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]), () => heldReferee().referee)
   const first = library.create('First', { ruleset: 'ose', generators: [] })
   const second = library.create('Second', { ruleset: 'ose', generators: [] })
   const client = await (await serveApp(t, null, null, null, library)).connect()

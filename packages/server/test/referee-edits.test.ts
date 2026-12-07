@@ -1,10 +1,7 @@
 /**
- * Tests for the Referee's `edit` tool: it changes a party member, a monster or the party gear. Ported from
- * `tests/test_harness_referee_edits.py`. The dice are scripted; a test that must not roll gets no dice, so any roll
- * fails it.
- *
- * Not ported: `the referee guide gives the rule for when to roll` and `the base prompt and the engine tools name no
- * plugin state` need the system prompt of the SDK Referee (#162).
+ * Tests for the Referee's `edit` tool, which changes a party member, a monster or the party gear, and its
+ * `monster_action` tool, which takes a monster's turn. Ported from `tests/test_harness_referee_edits.py`. The dice are
+ * scripted; a test that must not roll gets no dice, so any roll fails it.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -19,6 +16,8 @@ import { pyDict } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Member } from '../src/state.ts'
 import type { LightSource } from '../src/light.ts'
+import { basePrompt, systemPrompt } from '../src/referee/sdk.ts'
+import { ENGINE_TOOLS } from '../src/referee/tools.ts'
 import { bareEngine, goblinFight, makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, type CampaignOptions } from './fixtures.ts'
 
 const EDIT = 'mcp__engine__edit'
@@ -248,10 +247,26 @@ test('an hp edit that takes a waiting monster to zero kills it and ends the figh
   assert.equal(engine.state().combat, null)
 })
 
+test('the referee guide gives the rule for when to roll', (t) => {
+  const engine = oseEngine(t)
+
+  const prompt = systemPrompt(engine.refereeGuides(), engine.paths)
+
+  assert.ok(prompt.includes('outcome is obvious') && prompt.includes('outcome is uncertain'))
+  assert.ok(prompt.includes('mcp__engine__edit') && prompt.includes('mcp__engine__monster_action'))
+  assert.ok(prompt.includes("the player's own choices"))
+})
+
 test('monsters that wait for the referee wake it', (t) => {
   const [, events] = oseFight(t, MONSTERS_FIRST)
 
   const woken = events.filter((e) => e.type === 'wake')
   assert.equal(woken.length, 1)
   assert.ok((woken[0]!.reason as string).includes('goblin'))
+})
+
+test('the base prompt and the engine tools name no plugin state', () => {
+  const texts = [basePrompt('{referee}'), ...ENGINE_TOOLS.map((tool) => tool.description)]
+
+  assert.deepEqual(texts.filter((text) => text.includes('plugins.ose') || text.includes('plugins.flextale')), [])
 })

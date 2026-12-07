@@ -182,6 +182,9 @@ test('after a referee turn every connection gets the records index with the new 
     },
     close: () => Promise.resolve(),
     newSession: () => Promise.resolve(),
+    setModel: () => Promise.resolve(),
+    setEffort: () => Promise.resolve(),
+    compact: () => Promise.resolve(),
     contextUsage: () => Promise.resolve(null),
     turnContext: (): ContextPart[] => [],
   }

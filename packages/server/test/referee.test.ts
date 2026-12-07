@@ -4,7 +4,7 @@
  * `tests/test_harness_referee.py`, `test_harness_referee_propose.py`, `test_harness_referee_judgment.py` and
  * `test_harness_referee_ooc_note.py`.
  *
- * The campaign has no ruleset, so a move has no `turn` event. The test of the GM voice in the system prompt comes with #162.
+ * The campaign has no ruleset, so a move has no `turn` event.
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -16,6 +16,7 @@ import { partyArea } from '../src/mapstate.ts'
 import type { State } from '../src/state.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Say, ScriptedReferee, turnsFromJson, type Step } from '../src/referee/scripted.ts'
+import { systemPrompt } from '../src/referee/sdk.ts'
 import { ENGINE_TOOLS } from '../src/referee/tools.ts'
 import { HAND_MADE_MAP, makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry } from './fixtures.ts'
 
@@ -568,4 +569,11 @@ test('an empty note is refused', async (t) => {
 
     assert.equal(result.ok, false, JSON.stringify(text))
   }
+})
+
+test('the prompt asks for the gm voice and names the note tool', (t) => {
+  const prompt = systemPrompt([], new CampaignPaths(makeCampaign(join(tempFolder(t), 'campaign'))))
+
+  assert.ok(prompt.includes('game master'))
+  assert.ok(prompt.includes('mcp__engine__out_of_character_note'))
 })
