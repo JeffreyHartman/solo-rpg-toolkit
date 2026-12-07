@@ -138,6 +138,20 @@ for (const name of ['__proto__', 'constructor', 'toString', null, 7, 0, '']) {
   })
 }
 
+for (const name of ['valueOf', 'constructor', 'toString']) {
+  test(`a procedure with a target and the name of an Object member runs with its target [${name}]`, (t) => {
+    const registry = new Registry()
+    const aim: CommandHandler = (_state, command) => [{ type: 'aimed', text: `Aimed at ${String((command.target as { value: number }).value)}.` }]
+    registry.addProcedure(name, aim, undefined, { target: true })
+    registry.addTargetSource(name, () => null)
+    const engine = openCampaign(makeCampaign(join(tempFolder(t), 'aim')), {}, registry)
+
+    const events = engine.act({ type: 'procedure', name, inputs: { target: 5 } }, 'referee')
+
+    assert.equal(events.find((e) => e.type === 'aimed')?.text, 'Aimed at 5.')
+  })
+}
+
 for (const name of [['wait'], { a: 1 }]) {
   test(`a list or dict as a procedure name or a command type is a TypeError, as in Python [${JSON.stringify(name)}]`, (t) => {
     const engine = lairEngine(t)

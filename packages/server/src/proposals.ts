@@ -32,7 +32,7 @@ export function prepare(
     if (given !== undefined) throw new IllegalActionError(`${procedure.name} rolls against no target number`)
     return [inputs, null]
   }
-  for (const source of registry.targetSources[procedure.name] ?? []) {
+  for (const source of Object.hasOwn(registry.targetSources, procedure.name) ? registry.targetSources[procedure.name]! : []) {
     const found = source(state, inputs, ctx)
     if (found !== null) {
       if (given !== undefined) {

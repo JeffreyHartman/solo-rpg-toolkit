@@ -76,6 +76,7 @@ export class Registry {
   }
 
   addTargetSource(procedure: string, source: TargetSource): void {
-    ;(this.targetSources[procedure] ??= []).push(source)
+    if (Object.hasOwn(this.targetSources, procedure)) this.targetSources[procedure]!.push(source)
+    else this.targetSources[procedure] = [source]
   }
 }
