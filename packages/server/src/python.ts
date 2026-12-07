@@ -253,6 +253,21 @@ export function pyStrerror(error: unknown): string {
   return error instanceof Error ? error.message : pyStr(error)
 }
 
+/** True for an error of Node's file system, which has a POSIX code such as `ENOENT`. */
+export function isFileSystemError(error: unknown): boolean {
+  return error instanceof Error && ERRNO[(error as NodeJS.ErrnoException).code ?? ''] !== undefined
+}
+
+/** Python's `OSError`: a file operation failed. The message is the text that Python prints for it. */
+export class OSError extends Error {
+  override name = 'OSError'
+}
+
+/** Python's `StopIteration`: `next()` found no item and had no default. */
+export class StopIteration extends Error {
+  override name = 'StopIteration'
+}
+
 /**
  * A file error of Node as Python's `OSError` prints it, for example `[Errno 2] No such file or directory: '/a.md'`.
  * `path` is the file that Python names. An error with no known code keeps Node's message.
@@ -382,9 +397,10 @@ const STRICT_UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
  * @throws UnicodeDecodeError for bytes that are not valid UTF-8.
  */
 export function pyReadTextStrict(path: string): string {
+  const bytes = readFileSync(path)
   let text
   try {
-    text = STRICT_UTF8.decode(readFileSync(path))
+    text = STRICT_UTF8.decode(bytes)
   } catch (error) {
     if (error instanceof TypeError) throw new UnicodeDecodeError(`'utf-8' codec can't decode ${pyRepr(path)}`, { cause: error })
     throw error
