@@ -1,12 +1,12 @@
 /** Shared test helpers: temp folders and the test data that Python computed. */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { WebSocket } from 'ws'
-import { CampaignPaths, loadState, STATE_VERSION, writeJson } from '../src/campaign.ts'
+import { CampaignPaths, createCampaign, loadState, writeJson } from '../src/campaign.ts'
 import { Engine, openCampaign } from '../src/engine.ts'
 import { builtinPlugins } from '../src/plugins/index.ts'
 import { OsePlugin } from '../src/plugins/ose/index.ts'
@@ -14,7 +14,7 @@ import { CONFIRM, PLAYER, REFEREE, type Actor, type CommandHandler, type Plugin,
 import { ScriptedDice, type DiceSource } from '../src/rng.ts'
 import type { RuleSpecData } from '../src/rules.ts'
 import { judgmentRequest } from '../src/judgment.ts'
-import { addMap, placeParty, type MapData } from '../src/mapstate.ts'
+import type { MapData } from '../src/mapstate.ts'
 import { createApp, type ServedReferee } from '../src/server.ts'
 import type { GameMap, Member, State } from '../src/state.ts'
 import { loads, pyCopy, pyDict, type PyDict } from '../src/python.ts'
@@ -84,18 +84,20 @@ export function reopen(
 }
 
 /**
- * A campaign folder in `root` with `mapData` as map `level-1`, the party token in `start`, and `changes` saved into its
- * state. It stands in for `create_campaign` of `campaign.py` and writes no vault.
+ * A campaign folder in `root` made by `createCampaign`, with `mapData` as map `level-1`, the party token in `start`,
+ * and `changes` saved into its state, as `make_campaign` of `harness_fixtures.py` and `write_json` in the Python tests.
  */
 export function makeCampaign(root: string, options: CampaignOptions = {}): string {
   const { plugins = [], mapData = HAND_MADE_MAP, start = 'gate', party = [{ name: 'Brannoc' }], extraMaps = {}, changes = {} } = options
-  const paths = new CampaignPaths(root)
-  writeJson(paths.settings, { plugins, name: basename(root) })
-  const state: State = { version: STATE_VERSION, session: 1, party: { members: pyCopy(party) }, maps: pyDict(), active_map: null }
-  addMap(state, 'level-1', mapData)
-  for (const [id, extra] of Object.entries(extraMaps)) addMap(state, id, extra)
-  placeParty(state, 'level-1', start)
-  writeJson(paths.state, { ...state, ...changes })
+  createCampaign(root, plugins, {
+    mapData: mapData as GameMap, start, party: pyCopy(party) as never, extraMaps: pyDict(Object.entries(extraMaps)) as PyDict<GameMap>,
+  })
+  if (Object.keys(changes).length) {
+    const paths = new CampaignPaths(root)
+    const state = loadState(paths)
+    for (const [key, value] of Object.entries(changes)) state[key] = value
+    writeJson(paths.state, state)
+  }
   return root
 }
 

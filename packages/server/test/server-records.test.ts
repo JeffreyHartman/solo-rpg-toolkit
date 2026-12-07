@@ -57,7 +57,7 @@ test('a bare name with one match opens the record without its front matter', asy
 
 test('a link with a folder path opens that note when the name has two matches', async (t) => {
   const [paths] = campaign(t)
-  mkdirSync(join(paths.vault, 'Lore & World'))
+  mkdirSync(join(paths.vault, 'Lore & World'), { recursive: true })
   writeFileSync(join(paths.vault, 'Lore & World', 'Old Mag.md'), '# Old Mag\n\nA song.\n')
   const client = await clientFor(t, paths)
   await client.receive()
@@ -70,7 +70,7 @@ test('a link with a folder path opens that note when the name has two matches', 
 
 test('a bare name with two matches shows the list to pick from', async (t) => {
   const [paths] = campaign(t)
-  mkdirSync(join(paths.vault, 'Lore & World'))
+  mkdirSync(join(paths.vault, 'Lore & World'), { recursive: true })
   writeFileSync(join(paths.vault, 'Lore & World', 'Old Mag.md'), '# Old Mag\n\nA song.\n')
   const client = await clientFor(t, paths)
   await client.receive()
@@ -85,7 +85,7 @@ test('a bare name with two matches shows the list to pick from', async (t) => {
 
 test('the title search finds a record that no link names', async (t) => {
   const [paths] = campaign(t)
-  mkdirSync(join(paths.vault, 'Threads'))
+  mkdirSync(join(paths.vault, 'Threads'), { recursive: true })
   writeFileSync(join(paths.vault, 'Threads', 'The Drowned Bell.md'), '# The Drowned Bell\n')
   const client = await clientFor(t, paths)
   await client.receive()

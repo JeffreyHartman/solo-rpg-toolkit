@@ -10,15 +10,16 @@ import type {
   RefereeSettings, Route, RulePage,
   SessionCard as SessionCardFields, StatusLine,
 } from '@solo-rpg/shared/protocol'
+import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import type { CommandFamily } from './commands/command.ts'
 import { DoorRules, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
 import { doorCommands } from './commands/doors.ts'
 import { EDIT_OUTCOMES, editCommands } from './commands/edits.ts'
-import { fieldEditCommands, SET_FIELD_OUTCOMES } from './commands/fieldedits.ts'
+import { fieldEditCommands, renames, SET_FIELD_OUTCOMES } from './commands/fieldedits.ts'
 import { moveActions, moveCommands } from './commands/moves.ts'
 import { digests, type Digest } from './digest.ts'
-import { ActorError, IllegalActionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError } from './errors.ts'
+import { ActorError, IllegalActionError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
 import type { FieldSpec } from './fields.ts'
 import { applyGearFound, GEAR_FOUND, partyFieldSpecs, startPartyGear } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
@@ -38,12 +39,14 @@ import { routes } from './routes.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
-import { appendRawLog, appendRawText } from './vault.ts'
+import { appendRawLog, appendRawText, renameCharacterNote, writeCharacterNotes, writeStateNote } from './vault.ts'
 
 export const SESSION_STARTED = 'session_started'
 
 /** The state key of the Referee cursor: the number of chat history entries that the Referee has seen. */
 export const REFEREE_CURSOR = 'referee_cursor'
+
+export const OWED_WRITEUPS = 'owed_writeups'
 
 /** The engine commands that only one actor can send. */
 export const ACTOR_COMMANDS: Record<string, Actor> = {
@@ -157,8 +160,8 @@ export class Engine {
 
   /**
    * Run one command for `actor`, `"player"` or `"referee"`, and return its events in order. The caller sets the
-   * actor; the engine never reads it from the command. The state, the raw log and the chat history change only if
-   * the command succeeds.
+   * actor; the engine never reads it from the command. The state, the raw log, the chat history, `State.md` and the
+   * mechanical blocks of the character notes change only if the command succeeds.
    */
   act(command: Record<string, unknown>, actor: string = PLAYER): Event[] {
     if (!(ACTORS as readonly string[]).includes(actor)) {
@@ -174,6 +177,9 @@ export class Engine {
     writeJson(this.paths.state, this.current)
     appendRawLog(this.paths, this.current.session, events)
     if (events.length) recordHistory(this.paths, this.current.session, [{ type: 'events', events }])
+    writeStateNote(this.paths, this.current)
+    for (const [old, new_] of renames(events)) renameCharacterNote(this.paths, old, new_)
+    writeCharacterNotes(this.paths, this.current, this.registry.memberFields)
     return events
   }
 
@@ -593,6 +599,41 @@ export class Engine {
   /** The vault path of each record the markdown panel may show (`records.recordPaths`). */
   recordPaths(): string[] {
     return recordPaths(this.paths.vault, this.paths.referee)
+  }
+
+  /**
+   * End the current session and start the next one, if the current session has a raw log. A session with no raw log
+   * has had no play, so it keeps its number and this returns no events.
+   */
+  newSession(): Event[] {
+    const session = this.current.session
+    if (!existsSync(this.paths.rawLog(session))) return []
+    const events: Event[] = [{ type: 'session_ended', session, text: `Session ${session} ends.` }]
+    appendRawLog(this.paths, session, events)
+    recordHistory(this.paths, session, [{ type: 'events', events }])
+    this.current.session = session + 1
+    writeJson(this.paths.state, this.current)
+    writeStateNote(this.paths, this.current)
+    return events
+  }
+
+  /** End the current session as `newSession` does, and record that it owes a write-up. Throws `SessionError` if it has no play. */
+  closeWithoutWriteup(): Event[] {
+    const session = this.current.session
+    if (!existsSync(this.paths.rawLog(session))) throw new SessionError(`Session ${session} has no play to close.`)
+    this.current[OWED_WRITEUPS] = [...new Set([...this.owedWriteups(), session])].sort((a, b) => a - b)
+    return this.newSession()
+  }
+
+  /** The sessions that owe a write-up, oldest first. */
+  owedWriteups(): number[] {
+    return [...((Object.hasOwn(this.current, OWED_WRITEUPS) ? this.current[OWED_WRITEUPS] : []) as number[])]
+  }
+
+  /** Record that `session` has its session note, so it owes no write-up. */
+  settleWriteup(session: number): void {
+    this.current[OWED_WRITEUPS] = this.owedWriteups().filter((s) => s !== session)
+    writeJson(this.paths.state, this.current)
   }
 
   /**

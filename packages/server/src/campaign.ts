@@ -16,8 +16,10 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
 import { CampaignFileError, CampaignVersionError } from './errors.ts'
-import { loads, pad3, pyDumps, pyResolve, pyStr, type PyValue } from './python.ts'
-import type { State } from './state.ts'
+import { addMap, placeParty } from './mapstate.ts'
+import { loads, pad3, pyCopy, pyDict, pyDumps, pyResolve, pyStr, type PyDict, type PyValue } from './python.ts'
+import type { GameMap, State } from './state.ts'
+import { createVault, writeCharacterNotes, writeStateNote } from './vault.ts'
 
 /** The version of the `state.json` format, the many-maps format of ADR 0006. */
 export const STATE_VERSION = 1
@@ -114,4 +116,46 @@ export function writeJson(path: string, payload: unknown): void {
   const tmp = `${path}.tmp`
   writeFileSync(tmp, pyDumps(payload as PyValue, 2) + '\n')
   renameSync(tmp, path)
+}
+
+export interface NewCampaign {
+  /** One map in the save format of `mapstate`, the active map `mapId`. With null the campaign holds no map. */
+  mapData?: GameMap | null
+  /** The area of `mapData` where the party token starts. It becomes explored. */
+  start?: string | null
+  party?: Record<string, PyValue>[]
+  /** The campaign name. It defaults to the folder name. */
+  name?: string | null
+  /** The starting `settings.json`, `section -> key -> value`. With none the file is not written. */
+  settings?: PyDict<PyDict> | null
+  mapId?: string
+  /** More maps by id, stored as they are, hidden unless they set their own `fog`. */
+  extraMaps?: PyDict<GameMap> | null
+  /** The premise for the campaign note. An empty one leaves it for the Referee to write. */
+  premise?: string
+}
+
+/**
+ * Write a new campaign folder at `root` with the plugins `plugins`, then the vault and the referee folder. With no
+ * `mapData` the campaign holds no map and no active map, so the Referee's opening turn makes them. Throws
+ * `CampaignFileError` when `root` holds a campaign already, or when `start` is not an area of `mapData`.
+ */
+export function createCampaign(root: string, plugins: readonly string[], options: NewCampaign = {}): string {
+  const { mapData = null, start = null, party = [], name = null, settings = null, mapId = 'level-1', extraMaps = null, premise = '' } = options
+  const paths = new CampaignPaths(root)
+  if (existsSync(paths.settings)) throw new CampaignFileError(`a campaign already exists at ${paths.root}`)
+  if (mapData !== null && (start === null || !Object.hasOwn(mapData.areas, start))) {
+    throw new CampaignFileError(`start area '${pyStr(start)}' is not on the map`)
+  }
+  writeJson(paths.settings, pyDict<PyValue>([['plugins', [...plugins]], ['name', name || paths.name]]))
+  if (settings !== null && Object.keys(settings).length) writeJson(paths.campaignSettings, settings)
+  const state: State = { version: STATE_VERSION, session: 1, party: { members: pyCopy(party) as State['party']['members'] }, maps: pyDict(), active_map: null }
+  if (mapData !== null) addMap(state, mapId, mapData)
+  for (const [extraId, extra] of Object.entries(extraMaps ?? {})) addMap(state, extraId, extra)
+  if (mapData !== null) placeParty(state, mapId, start!)
+  writeJson(paths.state, state)
+  createVault(paths, name || paths.name, plugins, premise)
+  writeStateNote(paths, state)
+  writeCharacterNotes(paths, state)
+  return paths.root
 }
