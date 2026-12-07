@@ -35,6 +35,7 @@ const BYPASSES: Record<string, string> = {
   'globalThis.structuredClone': 'export const a = globalThis.structuredClone(dict)',
   'an alias of structuredClone': 'const copy = structuredClone\nexport const a = copy(dict)',
   'an object rest of a dict': "const { ['10']: _gone, ...rest } = dict\nexport const a = rest",
+  'an object rest assigned from a dict': 'let rest: object\n;({ ...rest } = dict)\nexport const a = rest',
   'a spread of the maps of a state': 'export const a = { ...maps(state) }',
   'a spread of the areas of a state': "export const a = { ...areas(state), x: state }",
 }

@@ -10,6 +10,10 @@ export const ENTRY_POINTS = ['packages/server/src/cli.ts', 'packages/server/src/
 const PATH_LOOKUPS = [
   { selector: "MetaProperty[meta.name='import'][property.name='meta']", message: 'import.meta locates a file. Take the path as a parameter, and let an entry point pass it in.' },
   { selector: "MemberExpression[object.name='process'][property.name='env']", message: 'take the value of the environment as a parameter, and let an entry point read it.' },
+  { selector: "MemberExpression[object.name='process'][property.value='env']", message: 'take the value of the environment as a parameter, and let an entry point read it.' },
+  { selector: "VariableDeclarator[init.name='process'] > ObjectPattern", message: 'take the value of the environment as a parameter, and let an entry point read it.' },
+  { selector: "MemberExpression[object.name='globalThis'][property.name='process']", message: 'only an entry point reads the process.' },
+  { selector: "AssignmentExpression[left.object.name='process'][left.property.name='exitCode']", message: 'throw a typed error, and let the entry point turn it into an exit code.' },
 ]
 
 // test_path_lookups_stay_in_allowed_files and test_only_entry_points_end_the_process.
@@ -17,6 +21,7 @@ const RESTRICTED_PROPERTIES = [
   { object: 'os', property: 'homedir', message: 'take the home folder as a parameter.' },
   { object: 'process', property: 'exit', message: 'throw a typed error, and let the entry point turn it into an exit code.' },
   { object: 'process', property: 'abort', message: 'throw a typed error, and let the entry point turn it into an exit code.' },
+  { object: 'process', property: 'kill', message: 'only an entry point ends the process.' },
 ]
 
 // No Python check: JSON.parse and Object.fromEntries make a plain object, which puts integer-like keys first, and
@@ -25,6 +30,14 @@ const PARSE = { object: 'JSON', property: 'parse', message: 'read JSON with load
 const COPIES = [
   { object: 'Object', property: 'fromEntries', message: 'build a dict with pyDict of src/python.ts.' },
   { object: 'globalThis', property: 'structuredClone', message: 'copy with pyCopy of src/python.ts.' },
+]
+
+// test_only_the_rng_tests_build_random_dice: a RandomDice built by name, through a namespace import, or under an alias.
+const RANDOM_DICE_MESSAGE = 'inject ScriptedDice with explicit values.'
+const RANDOM_DICE = [
+  { selector: "NewExpression[callee.name='RandomDice']", message: RANDOM_DICE_MESSAGE },
+  { selector: "NewExpression[callee.property.name='RandomDice']", message: RANDOM_DICE_MESSAGE },
+  { selector: "ImportSpecifier[imported.name='RandomDice']", message: RANDOM_DICE_MESSAGE },
 ]
 
 /** True for a type that is a PyDict of src/python.ts, or a union that holds one. */
@@ -45,6 +58,10 @@ const keepOrder = {
     return {
       'ObjectExpression > SpreadElement': (node) => check(node.argument),
       'ObjectPattern > RestElement': (node) => check(node.parent),
+      // The pattern of an assignment has the type of its target, so the check reads the assigned value.
+      "AssignmentExpression[left.type='ObjectPattern']": (node) => {
+        if (node.left.properties.some((p) => p.type === 'RestElement')) check(node.right)
+      },
       "CallExpression[callee.object.name='Object'][callee.property.name='assign']": (node) => {
         if (node.arguments[0]?.type === 'ObjectExpression') node.arguments.slice(1).forEach(check)
       },
@@ -69,7 +86,7 @@ export default tseslint.config(
       '@typescript-eslint/no-floating-promises': ['error', {
         allowForKnownSafeCalls: [{ from: 'package', package: 'node:test', name: ['test', 'describe', 'it', 'suite'] }],
       }],
-      // CODING_STANDARDS.md: a helper throws a typed error.
+      // CODING_STANDARDS.md: a helper throws a typed error. This rule refuses a thrown value that is not an Error; it allows a plain Error.
       '@typescript-eslint/only-throw-error': 'error',
       // test_path_lookups_stay_in_allowed_files: helpers take paths and settings as parameters.
       'no-restricted-syntax': ['error', ...PATH_LOOKUPS],
@@ -108,12 +125,12 @@ export default tseslint.config(
     rules: { 'no-restricted-syntax': 'off', 'no-restricted-properties': ['error', PARSE, ...COPIES], 'no-restricted-imports': 'off' },
   },
   {
-    // A test reads its data files and the source tree, so it may locate a file. test_only_the_rng_tests_build_random_dice:
-    // only the rng test builds seeded dice; every other test injects ScriptedDice with explicit values.
+    // A test reads its data files and the source tree, so it may locate a file. Only the rng test builds seeded dice;
+    // every other test injects ScriptedDice with explicit values.
     files: ['packages/*/test/**/*.ts'],
     ignores: ['packages/server/test/rng.test.ts'],
     rules: {
-      'no-restricted-syntax': ['error', { selector: "NewExpression[callee.name='RandomDice']", message: 'inject ScriptedDice with explicit values.' }],
+      'no-restricted-syntax': ['error', ...RANDOM_DICE],
     },
   },
   {
