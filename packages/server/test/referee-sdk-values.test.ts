@@ -59,9 +59,8 @@ test('the rule index lists each rule with its pages as the Python Referee does',
   for (const [entries, expected] of VALUES.rule_index) assert.equal(ruleIndexPrompt(pyDict(entries)), expected)
 })
 
-test('each ported engine tool sends the JSON Schema that the Python SDK sends', () => {
-  const python = new Map(VALUES.wire_schemas)
-  for (const tool of ENGINE_TOOLS) assert.deepEqual(wireSchema(tool.inputSchema), python.get(tool.name), tool.name)
+test('each engine tool sends the JSON Schema that the Python SDK sends', () => {
+  assert.deepEqual(ENGINE_TOOLS.map((tool) => [tool.name, wireSchema(tool.inputSchema)]), VALUES.wire_schemas)
 })
 
 test('bad tool arguments get the message of jsonschema', () => {

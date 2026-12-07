@@ -27,8 +27,6 @@ test('a context part counts its characters as python len does', () => {
   assert.equal(contextPart('x', 'a\u{1F600}b').chars, 3)
 })
 
-test('the ported engine tools have the order and descriptions of the Python tools', () => {
-  const ported = new Set(ENGINE_TOOLS.map((tool) => tool.name))
-  const python = VALUES.tools.filter(([name]) => ported.has(name))
-  assert.deepEqual(ENGINE_TOOLS.map((tool) => [tool.name, tool.description]), python)
+test('the engine tools are the Python tools with their order and descriptions', () => {
+  assert.deepEqual(ENGINE_TOOLS.map((tool) => [tool.name, tool.description]), VALUES.tools)
 })
