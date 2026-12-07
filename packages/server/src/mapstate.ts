@@ -16,7 +16,7 @@
  */
 import { find, playerDoor, secretUnfound } from './commands/doors.ts'
 import { gap, inShape, innerPoint, touches, toward, type Gap } from './geometry.ts'
-import { pyCopy, pyDict, type PyDict } from './python.ts'
+import { pyCopy, pyDict, pyGet, type PyDict } from './python.ts'
 import type { Area, Connection, Event, GameMap, Grid, Link, Point, State, Token } from './state.ts'
 
 export const DEFAULT_GRID: Grid = { type: 'square', size: 10, distance: 10, units: 'ft', snap: true }
@@ -366,9 +366,9 @@ function playerArea(an: Area): Area {
 function playerLink(link: Link, every: Record<string, GameMap>): Link {
   const { target, ...rest } = link
   const shown = { ...rest, ...(link.door !== undefined ? { door: playerDoor(link.door) } : {}) } as Link
-  const targetMap = target ? every[target.map] : undefined
+  const targetMap = target ? pyGet(every, target.map) : undefined
   if (!target || targetMap === undefined || targetMap.fog === 'hidden') return shown
-  const knownArea = (targetMap.areas[target.area]?.fog ?? 'hidden') !== 'hidden'
+  const knownArea = (pyGet(targetMap.areas, target.area)?.fog ?? 'hidden') !== 'hidden'
   return { ...shown, target: knownArea ? { ...target } : ({ map: target.map } as Link['target']) }
 }
 

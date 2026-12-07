@@ -10,7 +10,7 @@ import { IllegalActionError, PluginError } from '../../errors.ts'
 import { LIGHT, LIGHT_LIT, newSource, type LightSource } from '../../light.ts'
 import { searchDoors } from '../../mapstate.ts'
 import { member } from '../../party.ts'
-import { pyDict, pyStr, truthy, type PyDict, type PyValue } from '../../python.ts'
+import { pyDict, pyStr, pyTypeName, truthy, type PyDict, type PyValue } from '../../python.ts'
 import type { ActionProvider, CommandContext, CommandHandler, Trigger } from '../../registry.ts'
 import { rollTable, TableError } from '../../tables.ts'
 import { wake, type Event, type State } from '../../state.ts'
@@ -101,6 +101,15 @@ export const rest: CommandHandler = (state) => takeTurn(state, true)
 /** A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn. */
 export const moveTrigger: Trigger = (state) => takeTurn(state, false)
 
+/** Python's `value + 1` for a JSON value: a number or a bool adds, anything else raises Python's `TypeError`. */
+function pyAddOne(value: unknown): number {
+  if (typeof value === 'number') return value + 1
+  if (typeof value === 'boolean') return Number(value) + 1
+  const type = pyTypeName(value)
+  if (type === 'str' || type === 'list') throw new TypeError(`can only concatenate ${type} (not "int") to ${type}`)
+  throw new TypeError(`unsupported operand type(s) for +: '${type}' and 'int'`)
+}
+
 /** The message of a Python exception in an f-string. */
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -133,7 +142,7 @@ export function wanderingTrigger(dataDir: string): Trigger {
       rolls: [roll],
       total: roll,
       target: { value: chance, compare: '<=', source: `${needs}, every ${pyStr(interval)} turns, dungeon level ${pyStr(level)}` },
-      ranges: [{ outcome: 'encounter', max: chance }, { outcome: 'none', min: (chance as number) + 1 }],
+      ranges: [{ outcome: 'encounter', max: chance }, { outcome: 'none', min: pyAddOne(chance) }],
       detail: `d${pyStr(config.die)} ${roll}, ${needs}, every ${pyStr(interval)} turns`,
       text: `Wandering monster check: rolled ${roll}, needs ${needs}. ${result}.`,
     }]

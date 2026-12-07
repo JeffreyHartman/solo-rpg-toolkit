@@ -9,7 +9,7 @@ import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { gearFound } from '../src/gear.ts'
-import { pyDict, type PyValue } from '../src/python.ts'
+import { KeyError, pyDict, type PyValue } from '../src/python.ts'
 import { REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
 import { makeCampaign, oseEngine, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
@@ -172,4 +172,8 @@ test('a ruleset party field cannot take the key of the engine gear', (t) => {
   const root = makeCampaign(join(tempFolder(t), 's'), { plugins: ['squat'], party: [] })
 
   assert.throws(() => reopen(root, undefined, { squat: squatter }), refused(PluginError, "engine owns the party field 'gear'"))
+})
+
+test('an item with no name raises a KeyError, as Python indexes the name', () => {
+  assert.throws(() => gearFound(null, [{ quantity: 1 }]), new KeyError('name'))
 })

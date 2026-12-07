@@ -103,7 +103,8 @@ export function loadState(paths: CampaignPaths): State {
       `The campaign at ${paths.root} uses the old one-map save format, which this harness cannot open. Start a new campaign.`,
     )
   }
-  if (version !== STATE_VERSION) {
+  // Python compares `True == 1`, so a version of true opens.
+  if (version !== STATE_VERSION && version !== true) {
     throw new CampaignVersionError(
       `The campaign at ${paths.root} has save format version ${pyStr(version)}; this harness reads version ${STATE_VERSION}.`,
     )
