@@ -7,7 +7,10 @@
  * `column`, `text`), `row` (`row`, `cells`), `header` (`cells`) and `replace` (`header`, `rows`). Rows and columns
  * count from 1; row 1 is the first row under the header.
  */
-import { isJsonInteger, loads, pyDict, pyJsonErrorText, pyOSErrorText, pyReadTextStrict, pyRepr, pyStr, pyTypeName, type PyDict, type PyValue } from '../python.ts'
+import {
+  JsonFloats, loadsWithFloats, pyDict, pyJsonErrorText, pyOSErrorText, pyReadTextStrict, pyRepr, pyReprAt, pyStr, pyStrAt,
+  pyTypeName, type PyDict, type PyValue,
+} from '../python.ts'
 import { stat } from '../books.ts'
 import type { Table } from './tables.ts'
 
@@ -21,14 +24,14 @@ export class OverridesError extends Error {
 type JsonPath = readonly (string | number)[]
 
 /**
- * The overrides of an overrides file, and the JSON paths of its numbers that Python reads as a float, such as `2.0`.
- * A float is no row number for Python, and prints as `2.0`.
+ * The overrides of an overrides file, and its numbers that Python reads as a float, such as `2.0`. A float is no row
+ * number for Python, and prints as `2.0`.
  */
 export class Overrides {
   readonly data: PyDict<PyValue[]>
-  private readonly floats: ReadonlySet<string>
+  private readonly floats: JsonFloats
 
-  constructor(data: PyDict<PyValue[]> = pyDict(), floats: ReadonlySet<string> = new Set()) {
+  constructor(data: PyDict<PyValue[]> = pyDict(), floats = new JsonFloats()) {
     this.data = data
     this.floats = floats
   }
@@ -38,19 +41,35 @@ export class Overrides {
     return { items: Object.hasOwn(this.data, file) ? this.data[file]! : [], at: [file], values: this }
   }
 
-  /** Python's `isinstance(value, int)` of the JSON value at `path`: true for an integer and a boolean. */
+  /** Python's `isinstance(value, int)` of `value`, read at `path`: true for an integer and a boolean. */
   isInt(value: PyValue, path: JsonPath): boolean {
-    return typeof value === 'boolean' || (typeof value === 'number' && !this.isFloat(path))
+    if (typeof value === 'boolean') return true
+    const place = this.place(path)
+    return typeof value === 'number' && !(place !== null && this.floats.has(...place))
   }
 
-  /** Python's `str(value)` of the JSON value at `path`. */
+  /** Python's `str(value)` of `value`, read at `path`. */
   str(value: PyValue, path: JsonPath): string {
-    if (typeof value === 'number' && this.isFloat(path)) return floatStr(value)
-    return pyStr(value)
+    const place = this.place(path)
+    return place === null ? pyStr(value) : pyStrAt(...place, this.floats)
   }
 
-  private isFloat(path: JsonPath): boolean {
-    return this.floats.has(JSON.stringify(path))
+  /** Python's `repr(value)` of `value`, read at `path`. */
+  repr(value: PyValue, path: JsonPath): string {
+    const place = this.place(path)
+    return place === null ? pyRepr(value) : pyReprAt(...place, this.floats)
+  }
+
+  /** The list or dict at `path` without its last key, and that key, or null when the file has no value at `path`. */
+  private place(path: JsonPath): [PyValue[] | PyDict, string | number] | null {
+    let container: PyValue = this.data
+    for (const key of path.slice(0, -1)) {
+      if (container === null || typeof container !== 'object' || !Object.hasOwn(container, key)) return null
+      container = (container as Record<string | number, PyValue>)[key]
+    }
+    const last = path.at(-1)
+    if (last === undefined || container === null || typeof container !== 'object' || !Object.hasOwn(container, last)) return null
+    return [container as PyValue[] | PyDict, last]
   }
 }
 
@@ -61,19 +80,11 @@ export interface BookletOverrides {
   readonly values: Overrides
 }
 
-/** Python's `str` of a float. */
-function floatStr(value: number): string {
-  if (!Number.isInteger(value)) return pyRepr(value)
-  if (Math.abs(value) >= 1e16) return value.toExponential()
-  return Object.is(value, -0) ? '-0.0' : `${value}.0`
-}
-
 /** The overrides in `path`, or none when the file does not exist. */
 export function loadOverrides(path: string): Overrides {
   if (stat(path) === null) return new Overrides()
-  const floats = new Set<string>()
   let text: string
-  let data: PyValue
+  let loaded: { value: PyValue; floats: JsonFloats }
   try {
     text = pyReadTextStrict(path)
   } catch (error) {
@@ -81,17 +92,16 @@ export function loadOverrides(path: string): Overrides {
     throw error
   }
   try {
-    data = loads(text, (at, source) => {
-      if (!isJsonInteger(source)) floats.add(JSON.stringify(at))
-    })
+    loaded = loadsWithFloats(text)
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error
     throw new OverridesError(`cannot read ${path}: ${pyJsonErrorText(text) ?? error.message}`, { cause: error })
   }
-  if (!isDict(data) || !Object.values(data).every(Array.isArray)) {
+  const { value, floats } = loaded
+  if (!isDict(value) || !Object.values(value).every(Array.isArray)) {
     throw new OverridesError(`${path} must be a JSON object of booklet file to a list of overrides`)
   }
-  return new Overrides(data as PyDict<PyValue[]>, floats)
+  return new Overrides(value as PyDict<PyValue[]>, floats)
 }
 
 /** Applies each override to its table and returns the overrides that matched no table. */
@@ -133,7 +143,7 @@ function applyOp(table: Table, op: PyDict, heading: string, values: Overrides, a
     }
     row[Number(column) - 1] = values.str(get(op, 'text', ''), [...at, 'text'])
   } else {
-    throw new OverridesError(`override for ${heading}: unknown op ${pyRepr(kind)}`)
+    throw new OverridesError(`override for ${heading}: unknown op ${values.repr(kind, [...at, 'op'])}`)
   }
 }
 

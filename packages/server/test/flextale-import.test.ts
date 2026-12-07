@@ -9,10 +9,11 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  FlextaleImportError, importFlextale, loadOverrides, main, type Extractor, type Overrides,
+  FlextaleImportError, importFlextale, loadOverrides, main, parseOverrides, pdftotextExtractor, type Extractor,
+  type Overrides,
 } from '../src/flextale-import.ts'
 import { defaultDataDir } from '../src/plugins/flextale/index.ts'
-import { loads, pyDumps, type PyValue } from '../src/python.ts'
+import { pyDumps, UnicodeDecodeError, type PyValue } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { loadTable, rollTable } from '../src/tables.ts'
 import { tempFolder } from './fixtures.ts'
@@ -226,7 +227,7 @@ const TARGET = 'quickstart/simple-ai-target'
 
 /** The overrides of `table` with `ops`, read from JSON as `loadOverrides` reads them. */
 function fix(ops: PyValue[], table = TARGET): Overrides {
-  return loads(JSON.stringify({ [table]: ops })) as Overrides
+  return parseOverrides(JSON.stringify({ [table]: ops }), 'overrides.json')
 }
 
 test('add op fills a gap so the table loads', async (t) => {
@@ -325,7 +326,7 @@ async function runWithOverrides(t: TestContext, extra: string[], overridesText?:
   return { ...(await runMain([pdf, outDir, ...extra], fakeExtractor({ raw: GAP_RAW }), dir)), outDir, dir }
 }
 
-const FIX_TEXT = pyDumps(fix([{ op: 'add', min: 11, max: 11, result: 'Between' }]))
+const FIX_TEXT = pyDumps(fix([{ op: 'add', min: 11, max: 11, result: 'Between' }]).tables)
 
 test('main applies overrides json from the output folder', async (t) => {
   const run = await runWithOverrides(t, [], FIX_TEXT)
@@ -351,7 +352,7 @@ test('main exits two when the named overrides file is missing', async (t) => {
 })
 
 test('main exits two on a bad override op', async (t) => {
-  const run = await runWithOverrides(t, [], pyDumps(fix([{ op: 'frob' }])))
+  const run = await runWithOverrides(t, [], pyDumps(fix([{ op: 'frob' }]).tables))
 
   assert.equal(run.code, 2)
   assert.ok(run.err.includes('unknown op'))
@@ -390,4 +391,54 @@ test('main warns about a flagged coin band but exits zero', async (t) => {
 
   assert.equal(run.code, 0)
   assert.ok(run.err.includes(COIN_TABLE) && run.err.includes('1-10'))
+})
+
+test('main skips a table whose override gives a float max, as Python does', async (t) => {
+  const text = `{"${TARGET}": [{"op": "add", "min": 11, "max": 11.0, "result": "Between"}]}`
+
+  const run = await runWithOverrides(t, [], text)
+
+  assert.equal(run.code, 1)
+  assert.ok(run.err.includes(`skipped ${TARGET}: `))
+  assert.ok(run.err.includes('range min/max must be ints'))
+})
+
+test('a float in a match or an op prints as Python prints it', async (t) => {
+  const dir = tempFolder(t)
+  const unmatched = parseOverrides(`{"${TARGET}": [{"op": "set", "match": [3.0, 4], "result": "x"}]}`, 'o.json')
+  await assert.rejects(
+    importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), 23, 65, unmatched),
+    (error) => error instanceof FlextaleImportError && error.message.endsWith('no band 3.0-4 to match'),
+  )
+  const unknown = parseOverrides(`{"${TARGET}": [{"op": 1.0}]}`, 'o.json')
+  await assert.rejects(
+    importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), 23, 65, unknown),
+    (error) => error instanceof FlextaleImportError && error.message.endsWith('unknown op 1.0'),
+  )
+})
+
+/** A fake `pdftotext` in a temp folder that prints `bytes` to standard output or, with `code`, to standard error. */
+function fakeTool(t: TestContext, bytes: string, code = 0): string {
+  const tool = join(tempFolder(t), 'pdftotext')
+  const stream = code ? '>&2' : ''
+  writeFileSync(tool, `#!/bin/sh\nprintf '${bytes}' ${stream}\nexit ${code}\n`, { mode: 0o755 })
+  return tool
+}
+
+test('pdftotext output that is not UTF-8 rejects with a UnicodeDecodeError', async (t) => {
+  const extract = pdftotextExtractor(fakeTool(t, '\\377\\376'))
+
+  await assert.rejects(extract(PDF, 'layout', 1, 2), UnicodeDecodeError)
+})
+
+test('pdftotext errors that are not UTF-8 reject with a UnicodeDecodeError', async (t) => {
+  const extract = pdftotextExtractor(fakeTool(t, '\\377\\376', 1))
+
+  await assert.rejects(extract(PDF, 'layout', 1, 2), UnicodeDecodeError)
+})
+
+test('pdftotext output reads with universal newlines', async (t) => {
+  const extract = pdftotextExtractor(fakeTool(t, 'a\\r\\nb\\rc'))
+
+  assert.equal(await extract(PDF, 'layout', 1, 2), 'a\nb\nc')
 })
