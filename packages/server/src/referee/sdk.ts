@@ -6,12 +6,12 @@
 import { query, type Options, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+
 import type { CampaignPaths } from '../campaign.ts'
 import type { Citation } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
-import { pyDumps, pyReadTextStrict, pyStr, type PyValue } from '../python.ts'
+import { pyDumps, pyReadTextStrict, pyStr, type PyValue, pyPath } from '../python.ts'
 import { isOpen } from '../sessions.ts'
 import { REFEREE_DEFAULTS } from '../settings.ts'
 import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee } from './base.ts'
@@ -424,7 +424,7 @@ export function ruleIndexPrompt(citations: Readonly<Record<string, Citation>>): 
  * the next conversation.
  */
 export function systemPrompt(guides: readonly string[], paths: CampaignPaths, citations: Readonly<Record<string, Citation>> = {}): string {
-  const conventions = join(paths.vault, 'Conventions.md')
+  const conventions = pyPath(paths.vault, 'Conventions.md')
   const notes = isFile(conventions) ? [pyReadTextStrict(conventions)] : []
   const index = ruleIndexPrompt(citations)
   return [basePrompt(paths.referee), ...(index ? [index] : []), ...guides, ...notes].join('\n\n')

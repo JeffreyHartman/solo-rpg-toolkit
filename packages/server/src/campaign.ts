@@ -14,10 +14,10 @@
  *   conversations, one JSONL file each (ADR 0007).
  */
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, sep } from 'node:path'
+import { basename, dirname, sep } from 'node:path'
 import { CampaignFileError, CampaignVersionError } from './errors.ts'
 import { addMap, placeParty, type MapData } from './mapstate.ts'
-import { loads, pad3, pyCopy, pyDict, pyDumps, pyReadTextStrict, pyResolve, pyStr, type PyDict, type PyValue } from './python.ts'
+import { loads, pad3, pyCopy, pyDict, pyDumps, pyReadTextStrict, pyResolve, pyStr, type PyDict, type PyValue, pyPath } from './python.ts'
 import type { State } from './state.ts'
 import { createVault, writeCharacterNotes, writeStateNote } from './vault.ts'
 
@@ -32,55 +32,55 @@ export class CampaignPaths {
   }
 
   get settings(): string {
-    return join(this.root, 'campaign.json')
+    return pyPath(this.root, 'campaign.json')
   }
 
   get campaignSettings(): string {
-    return join(this.root, 'settings.json')
+    return pyPath(this.root, 'settings.json')
   }
 
   get preferences(): string {
-    return join(this.root, 'preferences.json')
+    return pyPath(this.root, 'preferences.json')
   }
 
   get state(): string {
-    return join(this.root, 'engine', 'state.json')
+    return pyPath(this.root, 'engine', 'state.json')
   }
 
   get chatHistory(): string {
-    return join(this.root, 'engine', 'chat.jsonl')
+    return pyPath(this.root, 'engine', 'chat.jsonl')
   }
 
   get vault(): string {
-    return join(this.root, 'vault')
+    return pyPath(this.root, 'vault')
   }
 
   get stateNote(): string {
-    return join(this.vault, 'State.md')
+    return pyPath(this.vault, 'State.md')
   }
 
   get referee(): string {
-    return join(this.root, 'referee')
+    return pyPath(this.root, 'referee')
   }
 
   get conversations(): string {
-    return join(this.referee, 'conversations')
+    return pyPath(this.referee, 'conversations')
   }
 
   /** The folder name of the campaign, its name when `campaign.json` gives none. */
   get name(): string {
-    return basename(this.root)
+    return this.root === '.' ? '' : basename(this.root)
   }
 
   rawLog(session: number): string {
-    return join(this.vault, 'Sessions', 'Raw', `Session ${pad3(session)}.md`)
+    return pyPath(this.vault, 'Sessions', 'Raw', `Session ${pad3(session)}.md`)
   }
 
   /** True for a vault file that only the engine writes. `resolved` must be a resolved path. */
   isEngineWritten(resolved: string): boolean {
     const vault = pyResolve(this.vault)
-    const raw = join(vault, 'Sessions', 'Raw')
-    return resolved === join(vault, 'State.md') || resolved === raw || resolved.startsWith(raw + sep)
+    const raw = pyPath(vault, 'Sessions', 'Raw')
+    return resolved === pyPath(vault, 'State.md') || resolved === raw || resolved.startsWith(raw + sep)
   }
 }
 

@@ -4,13 +4,13 @@
  * map tools in `map-tools.ts`, and `read_rule` is in `rule-tools.ts`.
  */
 import { existsSync } from 'node:fs'
-import { basename, isAbsolute, join, relative, sep } from 'node:path'
+import { basename, isAbsolute, relative, sep } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
 import { activeMap, activeMapId, hasMap, partyArea } from '../mapstate.ts'
 import { playerState } from '../playerview.ts'
-import { pyDict, pyGet, pyOr, pyResolve, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
+import { pyDict, pyGet, pyOr, pyResolve, pyStr, pyStrip, truthy, type PyValue, pyPath } from '../python.ts'
 import { REFEREE, type Event, type State } from '../state.ts'
 import { MONSTER_ACTION_TOOL, START_FIGHT_TOOL } from './combat-tools.ts'
 import { CREATE_CHARACTER_TOOL, EDIT_TOOL } from './edit-tools.ts'
@@ -265,7 +265,7 @@ export class RefereeTools {
 
   /** Name a path for the player: vault-relative, and never a referee folder file name. */
   private display(raw: string): string {
-    const path = pyResolve(isAbsolute(raw) ? raw : join(this.paths.vault, raw))
+    const path = pyResolve(isAbsolute(raw) ? raw : pyPath(this.paths.vault, raw))
     if (within(pyResolve(this.paths.referee), path)) return SECRET_NOTES
     const vault = pyResolve(this.paths.vault)
     if (within(vault, path)) {

@@ -8,9 +8,9 @@
  */
 import type { SessionKey, SessionStore, SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
 import { appendFileSync, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { loadJson, writeJson, type CampaignPaths } from '../campaign.ts'
-import { loads, pyCopy, pyDict, pyDumps, pyReadTextStrict, pySplitlines, pyStrip, type PyDict, type PyValue } from '../python.ts'
+import { loads, pyCopy, pyDict, pyDumps, pyReadTextStrict, pySplitlines, pyStrip, type PyDict, type PyValue, pyPath } from '../python.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -21,7 +21,7 @@ export class Conversations implements SessionStore {
 
   constructor(paths: CampaignPaths) {
     this.folder = paths.conversations
-    this.index = join(paths.conversations, 'sessions.json')
+    this.index = pyPath(paths.conversations, 'sessions.json')
   }
 
   /**
@@ -98,7 +98,7 @@ export class Conversations implements SessionStore {
    */
   private file(key: SessionKey): string | null {
     if (key.subpath || typeof key.sessionId !== 'string' || !UUID.test(key.sessionId)) return null
-    return join(this.folder, `${key.sessionId}.jsonl`)
+    return pyPath(this.folder, `${key.sessionId}.jsonl`)
   }
 }
 

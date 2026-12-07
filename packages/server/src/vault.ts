@@ -3,13 +3,13 @@
  * raw session logs, the read-only `State.md`, and the mechanical block of each character note.
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname } from 'node:path'
 import type { CampaignPaths } from './campaign.ts'
 import { rowText, type FieldSpec } from './fields.ts'
 import { status, type LightSource } from './light.ts'
 import { area, hasMap, partyArea } from './mapstate.ts'
 import { visibleOutcomes } from './playerview.ts'
-import { byCodePoint, pad3, pyDumps, pyOr, pyReadTextStrict, pyReplace, pySplitlines, pyStr, pyStrip, truthy, type PyValue } from './python.ts'
+import { byCodePoint, pad3, pyDumps, pyOr, pyReadTextStrict, pyReplace, pySplitlines, pyStr, pyStrip, truthy, type PyValue, pyPath } from './python.ts'
 import type { Event, State } from './state.ts'
 
 export const BLOCK_BEGIN = '%% engine:begin %%'
@@ -45,7 +45,7 @@ function openRawLog(paths: CampaignPaths, session: number): string {
   if (!existsSync(path)) {
     writeFileSync(path, `# Session ${pad3(session)} raw log\n\n`)
     const stem = basename(path, '.md')
-    appendFileSync(join(dirname(path), '_index.md'), `- [[Sessions/Raw/${stem}|${stem}]]\n`)
+    appendFileSync(pyPath(dirname(path), '_index.md'), `- [[Sessions/Raw/${stem}|${stem}]]\n`)
   }
   return path
 }
@@ -111,7 +111,7 @@ function dungeonSection(dungeon: Dict): string {
 
 /** The note of the party member called `name`. Characters Obsidian rejects in a name become `-`. */
 export function characterNote(paths: CampaignPaths, name: string): string {
-  return join(paths.vault, 'Characters', `${noteStem(name)}.md`)
+  return pyPath(paths.vault, 'Characters', `${noteStem(name)}.md`)
 }
 
 function noteStem(name: string): string {
@@ -127,7 +127,7 @@ export function renameCharacterNote(paths: CampaignPaths, old: string, new_: str
   const target = characterNote(paths, new_)
   if (!existsSync(source) || existsSync(target)) return
   renameSync(source, target)
-  const index = join(paths.vault, 'Characters', '_index.md')
+  const index = pyPath(paths.vault, 'Characters', '_index.md')
   if (existsSync(index)) {
     writeFileSync(index, pyReplace(pyReadTextStrict(index), `- [[${noteStem(old)}]]\n`, `- [[${noteStem(new_)}]]\n`, -1))
   }
@@ -154,7 +154,7 @@ export function writeCharacterNotes(paths: CampaignPaths, state: State, fields: 
     if (!existsSync(note)) {
       mkdirSync(dirname(note), { recursive: true })
       writeFileSync(note, newCharacterNote(name, block))
-      appendFileSync(join(paths.vault, 'Characters', '_index.md'), `- [[${noteStem(name)}]]\n`)
+      appendFileSync(pyPath(paths.vault, 'Characters', '_index.md'), `- [[${noteStem(name)}]]\n`)
       continue
     }
     let text = pyReadTextStrict(note)
@@ -220,12 +220,12 @@ function newCharacterNote(name: string, block: string): string {
  */
 export function createVault(paths: CampaignPaths, name: string, plugins: readonly string[], premise = ''): void {
   mkdirSync(paths.referee, { recursive: true })
-  writeNew(join(paths.vault, 'Home.md'), home(name))
-  writeNew(join(paths.vault, '_Campaign.md'), campaignNote(name, plugins, premise))
-  writeNew(join(paths.vault, 'Conventions.md'), CONVENTIONS)
+  writeNew(pyPath(paths.vault, 'Home.md'), home(name))
+  writeNew(pyPath(paths.vault, '_Campaign.md'), campaignNote(name, plugins, premise))
+  writeNew(pyPath(paths.vault, 'Conventions.md'), CONVENTIONS)
   for (const [folder, purpose] of FOLDERS) {
     const title = folder.slice(folder.lastIndexOf('/') + 1)
-    writeNew(join(paths.vault, folder, '_index.md'), `---\ntype: index\nfolder: ${folder}\n---\n# ${title}\n\n${purpose}\n\n`)
+    writeNew(pyPath(paths.vault, folder, '_index.md'), `---\ntype: index\nfolder: ${folder}\n---\n# ${title}\n\n${purpose}\n\n`)
   }
 }
 
@@ -294,7 +294,7 @@ How the records in this vault are written. The Referee follows these rules, and 
 
 /** The vault path of the clean note for `session` in `Sessions/` (`Session NNN - Title.md`), or null if it has none yet. */
 export function sessionNote(paths: CampaignPaths, session: number): string | null {
-  const folder = join(paths.vault, 'Sessions')
+  const folder = pyPath(paths.vault, 'Sessions')
   if (!existsSync(folder)) return null
   const prefix = `Session ${pad3(session)}`
   const notes = readdirSync(folder).filter((f) => f.startsWith(prefix) && f.endsWith('.md') && f.length >= prefix.length + 3).sort(byCodePoint)

@@ -3,7 +3,7 @@
  * the machine, so a test can drive `main` with no socket.
  */
 import { existsSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+
 import { CampaignPaths, createCampaign } from './campaign.ts'
 import { DEMO_MAP, DEMO_MAPS, DEMO_PARTY, DEMO_START } from './demo.ts'
 import { openCampaign, type Engine } from './engine.ts'
@@ -60,7 +60,7 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
   try {
     if (argv[0] === '-h' || argv[0] === '--help') throw new HelpRequest(TOP_HELP)
     const flextaleData = defaultDataDir(deps.env, deps.home)
-    const plugins = { ...builtinPlugins(flextaleData, join(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }
+    const plugins = { ...builtinPlugins(flextaleData, pyPath(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }
     if (argv[0] === 'demo') return demo(demoOptions(argv.slice(1)), plugins, deps)
     const options = serveOptions(argv[0] === 'serve' ? argv.slice(1) : argv, deps.repo)
     const cwd = deps.cwd ?? process.cwd()
@@ -97,7 +97,7 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
       library = new Library(campaigns, plugins, dice, makeReferee, rulesDir)
       if (saveTo !== null) saveCampaigns(saveTo, campaigns)
     }
-    const webDist = existsSync(join(options.webDist, 'index.html')) ? options.webDist : null
+    const webDist = existsSync(pyPath(options.webDist, 'index.html')) ? options.webDist : null
     deps.stdout(`Harness for ${options.campaign || options.campaigns!}: http://${await deps.lanIp()}:${options.port}/`)
     await deps.run(createApp(engine, webDist, referee, library, books, deps.home), BIND_HOST, options.port)
     return 0

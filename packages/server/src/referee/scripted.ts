@@ -3,11 +3,11 @@
  * each scripted tool call through the same path guard and engine tools as the Agent SDK adapter.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
-import { isFileSystemError, OSError, pyDict, pyDumps, pyGet, pyOSErrorText, pyReadTextStrict, pyReplace, pyStr, truthy, type PyValue } from '../python.ts'
+import { isFileSystemError, OSError, pyDict, pyDumps, pyGet, pyOSErrorText, pyReadTextStrict, pyReplace, pyStr, truthy, type PyValue, pyPath } from '../python.ts'
 import { REFEREE_DEFAULTS } from '../settings.ts'
 import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee, type TurnInput } from './base.ts'
 import { done, text, toolResult, toolStart, type RefereeEvent, type ToolResultEvent } from './events.ts'
@@ -189,6 +189,6 @@ export class ScriptedReferee implements Referee {
 
   /** The file that a vault-relative or absolute `raw` names, as `Path` joins it in Python: `''` is the vault. */
   private path(raw: string): string {
-    return isAbsolute(raw) ? raw : join(this.tools.paths.vault, raw)
+    return isAbsolute(raw) ? raw : pyPath(this.tools.paths.vault, raw)
   }
 }
