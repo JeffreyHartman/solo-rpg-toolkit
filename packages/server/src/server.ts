@@ -3,9 +3,8 @@
  * The doc comment of `packages/shared/src/protocol.ts` lists every message in both directions.
  *
  * The Referee turns of `say`, `ask` and a waking `act` run here. No campaign library or Books screen is ported yet, so
- * the server answers as `server.py` does with none of them. `set_setting` is refused until ticket #161 ports it, and
- * the session flow with a Referee (`compact`, `new_session`, `end_session`, the recap and
- * the opening turn) until #158 and #162.
+ * the server answers as `server.py` does with none of them. The session flow with a Referee (`compact`, `new_session`,
+ * `end_session`, the recap and the opening turn) is refused until #158 and #162.
  */
 import type { ContextReading, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
 import { createReadStream, existsSync, statSync } from 'node:fs'
@@ -154,7 +153,7 @@ class Hub {
     if (kind === 'answer_judgment') {
       return this.act(ws, { type: 'answer_judgment', id: message.id ?? null, answer: message.answer ?? null }, 'The player answered a judgment call.')
     }
-    if (kind === 'set_setting') return reply(error('The TypeScript server does not change settings yet (#161).'))
+    if (kind === 'set_setting') return this.setSetting(ws, message)
     if (kind === 'open_page') return this.openPage(ws, message)
     if (kind === 'set_preferences') {
       this.guard(ws, () => new TablePreferences(this.engine!.paths.preferences).change(message))
@@ -305,6 +304,17 @@ class Hub {
       return false
     }
     return ok
+  }
+
+  /** Change one campaign setting and send the settings to every connection, or an error to `ws` only. */
+  private setSetting(ws: WebSocket, message: Message): void {
+    const engine = this.engine!
+    const changed = this.guard(ws, () => {
+      engine.changeSetting(pyStr(message.section ?? null), pyStr(message.key ?? null), message.value ?? null)
+    })
+    if (!changed) return
+    this.broadcast({ type: 'settings', settings: engine.settings() })
+    // TODO(#162): a `referee` model or effort restarts the Referee, and a budget sends a new context reading.
   }
 
   /** Send the context reading of the latest turn to every connection. */

@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Preferences, ServerMessage } from '@solo-rpg/shared/protocol'
 import { CampaignPaths } from '../src/campaign.ts'
+import { loads, pyCopy, pyDumps, type PyDict } from '../src/python.ts'
 import { makeCampaign, serveApp, tempFolder, reopen } from './fixtures.ts'
 
 const LAYOUT = {
@@ -139,3 +140,26 @@ test('a preference change keeps the order of integer-like map ids, as json.loads
   const saved = readFileSync(new CampaignPaths(root).preferences, 'utf8')
   assert.ok(saved.indexOf('"10"') < saved.indexOf('"9"'), saved)
 })
+
+interface PythonPreferences { saved: string; read: Preferences; change: PyDict; changed: string }
+
+const PYTHON_PREFERENCES = loads(readFileSync(new URL('./data/preferences-values.json', import.meta.url), 'utf8')) as unknown as Record<string, PythonPreferences>
+
+for (const [name, values] of Object.entries(PYTHON_PREFERENCES)) {
+  test(`preferences that the python harness saved load and change as python changes them [${name}]`, async (t) => {
+    const root = campaign(t)
+    const path = new CampaignPaths(root).preferences
+    writeFileSync(path, values.saved)
+
+    const change = pyCopy(values.change)
+    change.type = 'set_preferences'
+    const client = await (await serveApp(t, reopen(root))).connect()
+    const hello = (await client.receive()) as Extract<ServerMessage, { type: 'snapshot' }>
+    client.sendText(pyDumps(change))
+    client.send({ type: 'list_campaigns' })
+    await client.receive()
+
+    assert.deepEqual(hello.preferences, values.read)
+    assert.equal(readFileSync(path, 'utf8'), values.changed)
+  })
+}

@@ -1,11 +1,12 @@
 /**
  * Tests for the session card and the Referee settings of `Engine`. Ported from `tests/test_harness_sessions.py`. The
- * tests of new sessions, write-ups and the Referee turn come with tickets #153 and #158, and the settings change with #161.
+ * tests of new sessions, write-ups and the Referee turn come with tickets #153 and #158.
  */
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
+import { SettingError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
 import { bareEngine, reopen } from './fixtures.ts'
 
@@ -15,6 +16,35 @@ test('a new campaign runs the referee on sonnet at low effort with a budget', (t
   assert.deepEqual([referee.model, referee.effort], ['sonnet', 'low'])
   assert.ok(referee.budget > 0)
 })
+
+test('referee settings change and persist', (t) => {
+  const engine = bareEngine(t)
+  engine.changeSetting('referee', 'model', 'opus')
+  engine.changeSetting('referee', 'effort', 'high')
+  engine.changeSetting('referee', 'budget', 80000)
+
+  assert.deepEqual(reopen(engine.paths.root).settings().referee, { model: 'opus', effort: 'high', budget: 80000 })
+})
+
+const BAD_REFEREE_SETTINGS: [string, unknown, string][] = [
+  ['model', 'gpt', "model must be one of sonnet, opus, haiku, got 'gpt'"],
+  ['effort', 'extreme', "effort must be one of low, medium, high, xhigh, max, got 'extreme'"],
+  ['budget', 0, 'budget must be a positive whole number of tokens, got 0'],
+  ['budget', 'lots', "budget must be a positive whole number of tokens, got 'lots'"],
+  ['budget', true, 'budget must be a positive whole number of tokens, got True'],
+  ['voice', 'x', "no Referee setting 'voice'"],
+]
+
+for (const [key, value, message] of BAD_REFEREE_SETTINGS) {
+  test(`a bad referee setting is refused and saves nothing [${key}-${String(value)}]`, (t) => {
+    const engine = bareEngine(t)
+    const before = engine.settings().referee
+
+    assert.throws(() => engine.changeSetting('referee', key, value), new SettingError(message))
+
+    assert.deepEqual(engine.settings().referee, before)
+  })
+}
 
 test('the session card shows the map the area hp and conditions and opens no raw log', (t) => {
   const engine = bareEngine(t, {

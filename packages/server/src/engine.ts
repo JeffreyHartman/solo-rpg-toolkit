@@ -27,7 +27,7 @@ import { ENGINE_TRIGGERS, lightCommands } from './light.ts'
 import { activeMap, area, hasMap, partyArea } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
 import { ANSWER_VERBS, ANSWERS, emptyProposals, prepare, proposalText } from './proposals.ts'
-import { checkHashable, pyCopy, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import { checkHashable, pyCopy, pyDict, pyGet, pyEquals, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
@@ -36,7 +36,7 @@ import {
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
-import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
+import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
 import { appendRawLog, appendRawText } from './vault.ts'
 
@@ -479,13 +479,23 @@ export class Engine {
     return Object.keys(this.registry.stockers)
   }
 
-  /**
-   * Check and save one campaign setting of the `confirm` or `judgment` section. Raises `SettingError` and saves nothing
-   * for a bad one. TODO(#161): the `referee` section and the plugin settings.
-   */
+  /** Check and save one campaign setting. Raises `SettingError` and saves nothing for a bad one. */
   changeSetting(section: string, key: string, value: unknown): void {
+    const spec = this.registry.findSetting(section, key)
+    if (spec !== undefined) {
+      if (!spec.choices.some((choice) => pyEquals(choice, value as PyValue))) {
+        throw new SettingError(`${section}.${key} must be one of ${spec.choices.join(', ')}, got ${pyRepr(value)}`)
+      }
+      this.settingsStore.set(section, key, value as PyValue)
+      return
+    }
     if (section === 'judgment') {
       this.changeJudgmentOwner(key, value)
+      return
+    }
+    if (section === 'referee') {
+      checkRefereeSetting(key, value)
+      this.settingsStore.set(section, key, value as PyValue)
       return
     }
     if (section !== 'confirm') throw new SettingError(`no campaign setting section '${section}'`)
@@ -651,6 +661,20 @@ function inputRows(procedure: Procedure): PyDict<PyValue>[] {
     row.required = !Object.hasOwn(spec, 'default')
     return row
   })
+}
+
+/** `_check_referee_setting` of `engine.py`. A float with no fraction is a whole number here, as `loads` reads it. */
+function checkRefereeSetting(key: string, value: unknown): void {
+  if (key === 'model' && !(REFEREE_MODELS as readonly unknown[]).includes(value)) {
+    throw new SettingError(`model must be one of ${REFEREE_MODELS.join(', ')}, got ${pyRepr(value)}`)
+  }
+  if (key === 'effort' && !(REFEREE_EFFORTS as readonly unknown[]).includes(value)) {
+    throw new SettingError(`effort must be one of ${REFEREE_EFFORTS.join(', ')}, got ${pyRepr(value)}`)
+  }
+  if (key === 'budget' && !(Number.isInteger(value) && (value as number) > 0)) {
+    throw new SettingError(`budget must be a positive whole number of tokens, got ${pyRepr(value)}`)
+  }
+  if (!Object.hasOwn(REFEREE_DEFAULTS, key)) throw new SettingError(`no Referee setting '${key}'`)
 }
 
 /**

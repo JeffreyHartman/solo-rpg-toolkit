@@ -1,0 +1,66 @@
+{
+  "python_wrote": {
+    "saved": "{\n  \"layout\": {\n    \"docks\": {\n      \"left\": {\n        \"tabs\": [\n          \"chat\"\n        ],\n        \"open\": \"chat\",\n        \"before\": null,\n        \"width\": 420,\n        \"collapsed\": false\n      }\n    },\n    \"floating\": [\n      {\n        \"id\": \"maps\",\n        \"x\": 40,\n        \"y\": 60,\n        \"w\": 380,\n        \"h\": 440\n      }\n    ]\n  },\n  \"map_options\": {\n    \"grid\": true,\n    \"labels\": false\n  },\n  \"map_snap\": {\n    \"10\": true,\n    \"9\": false,\n    \"level-1\": true\n  },\n  \"theme\": \"survey\"\n}\n",
+    "read": {
+      "layout": {
+        "docks": {
+          "left": {
+            "tabs": [
+              "chat"
+            ],
+            "open": "chat",
+            "before": null,
+            "width": 420,
+            "collapsed": false
+          }
+        },
+        "floating": [
+          {
+            "id": "maps",
+            "x": 40,
+            "y": 60,
+            "w": 380,
+            "h": 440
+          }
+        ]
+      },
+      "map_options": {
+        "grid": true,
+        "labels": false
+      },
+      "map_snap": {
+        "10": true,
+        "9": false,
+        "level-1": true
+      },
+      "theme": "survey"
+    },
+    "change": {
+      "theme": "lantern",
+      "map_snap": {
+        "10": false,
+        "9": true
+      }
+    },
+    "changed": "{\n  \"layout\": {\n    \"docks\": {\n      \"left\": {\n        \"tabs\": [\n          \"chat\"\n        ],\n        \"open\": \"chat\",\n        \"before\": null,\n        \"width\": 420,\n        \"collapsed\": false\n      }\n    },\n    \"floating\": [\n      {\n        \"id\": \"maps\",\n        \"x\": 40,\n        \"y\": 60,\n        \"w\": 380,\n        \"h\": 440\n      }\n    ]\n  },\n  \"map_options\": {\n    \"grid\": true,\n    \"labels\": false\n  },\n  \"map_snap\": {\n    \"10\": false,\n    \"9\": true\n  },\n  \"theme\": \"lantern\"\n}\n"
+  },
+  "hand_edited": {
+    "saved": "{\"layout\": [1], \"map_options\": {\"grid\": true}, \"map_snap\": \"x\", \"theme\": 5, \"extra\": \"Café\"}\n",
+    "read": {
+      "layout": null,
+      "map_options": {
+        "grid": true
+      },
+      "map_snap": {},
+      "theme": null
+    },
+    "change": {
+      "theme": "lantern",
+      "map_snap": {
+        "10": false,
+        "9": true
+      }
+    },
+    "changed": "{\n  \"layout\": null,\n  \"map_options\": {\n    \"grid\": true\n  },\n  \"map_snap\": {\n    \"10\": false,\n    \"9\": true\n  },\n  \"theme\": \"lantern\"\n}\n"
+  }
+}
