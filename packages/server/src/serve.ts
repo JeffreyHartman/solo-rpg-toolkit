@@ -5,7 +5,7 @@
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { HarnessError } from './errors.ts'
-import { pyInt } from './python.ts'
+import { pyInt, pyIntText } from './python.ts'
 
 export const DEFAULT_PORT = 8765
 export const BIND_HOST = '0.0.0.0'
@@ -35,14 +35,14 @@ export interface ServeOptions {
   /** The campaign folder as the command line gives it, as `cli.py` prints it. */
   campaign: string
   port: number
-  /** The seed of the dice, or null for a random seed. */
-  seed: number | null
   webDist: string
+  seed?: string
+  referee?: 'scripted'
+  script?: string
 }
 
 const NOT_PORTED: Record<string, string> = {
   campaigns: '#158',
-  script: '#153',
   model: '#162',
   effort: '#162',
   'test-importers': '#160',
@@ -91,12 +91,17 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
   if (campaign === undefined) {
     throw new HarnessError('no campaigns folder chosen: give a campaign folder, since serve --campaigns DIR is not ported yet (#158)')
   }
-  if (values.referee !== 'none') throw new HarnessError(`--referee ${values.referee} is not ported yet: use --referee none (#153)`)
+  if (values.referee === 'scripted' && values.script === undefined) throw new HarnessError('--referee scripted needs --script FILE')
+  if (values.referee !== 'none' && values.referee !== 'scripted') {
+    throw new HarnessError(`--referee ${values.referee} is not ported yet: use --referee none (#153)`)
+  }
   return {
     campaign,
     port: values.port === undefined ? DEFAULT_PORT : pyInt(values.port)!,
-    seed: values.seed === undefined ? null : pyInt(values.seed),
     webDist: values['web-dist'] ?? join(repo, 'web', 'dist'),
+    ...(values.seed === undefined ? {} : { seed: pyIntText(values.seed)! }),
+    ...(values.referee === 'scripted' ? { referee: values.referee } : {}),
+    ...(values.script === undefined ? {} : { script: values.script }),
   }
 }
 

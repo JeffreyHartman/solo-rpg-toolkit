@@ -4,7 +4,7 @@ import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyInt, pyMin, pyRepr, pyResolve, pyRound, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, pyStr, truthy, type PyValue,
+  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyIndex, pyInt, pyMin, pyRepr, pyResolve, pyRound, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, pyStr, truthy, type PyValue,
 } from '../src/python.ts'
 import { PYTHON_VALUES, tempFolder } from './fixtures.ts'
 
@@ -187,4 +187,10 @@ test('pyInt reads a string as int does, or gives null where int raises ValueErro
 
 test('pyEquals compares JSON values as == does, with a boolean equal to 1 or 0', () => {
   for (const [a, b, want] of VALUES.equal) assert.equal(pyEquals(a, b), want, JSON.stringify([a, b]))
+})
+
+test('pyIndex reads a negative index from the end and throws IndexError past either end, as a list index does', () => {
+  const items = ['a', 'b', 'c']
+  assert.deepEqual([0, 2, -1, -3].map((i) => pyIndex(items, i)), ['a', 'c', 'c', 'a'])
+  for (const i of [3, -4]) assert.throws(() => pyIndex(items, i), { name: 'IndexError', message: 'list index out of range' })
 })

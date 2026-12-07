@@ -1,7 +1,7 @@
 /** Shared test helpers: temp folders and the test data that Python computed. */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { WebSocket } from 'ws'
@@ -28,6 +28,13 @@ export function tempFolder(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), 'solo-harness-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   return dir
+}
+
+/** Write one table payload under the `tables` folder of `root`. */
+export function writeTable(root: string, name: string, payload: unknown): void {
+  const path = join(root, 'tables', `${name}.json`)
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, JSON.stringify(payload))
 }
 
 /** Two maps in the save format: `hand_made`, the map of `HAND_MADE_MAP` in `tests/harness_fixtures.py`, and `level_2`. */

@@ -8,12 +8,21 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { CampaignPaths, loadJson, STATE_VERSION, writeJson } from '../src/campaign.ts'
+import { openCampaign } from '../src/engine.ts'
 import { CampaignVersionError, IllegalActionError, PluginError, UnknownCommandError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { State } from '../src/state.ts'
 import { bareEngine, lairEngine, lairPlugin, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
+
+test('open campaign keeps the dice it is given', (t) => {
+  const root = makeCampaign(join(tempFolder(t), 'campaign'))
+  const dice = new ScriptedDice([4])
+  const engine = openCampaign(root, dice, {})
+  assert.equal(engine.dice, dice)
+  assert.equal(engine.dice.roll(1, 6), 4)
+})
 
 test('move to a connected area changes the party position', (t) => {
   const engine = bareEngine(t)

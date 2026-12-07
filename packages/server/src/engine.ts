@@ -70,6 +70,7 @@ export type SessionCard = SessionCardFields & { type: typeof SESSION_STARTED; te
 
 export class Engine {
   readonly paths: CampaignPaths
+  readonly dice: DiceSource
   private current: State
   private readonly settingsStore: CampaignSettings
   private readonly registry: Registry
@@ -81,6 +82,7 @@ export class Engine {
 
   constructor(paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource) {
     this.paths = paths
+    this.dice = dice
     if (!Object.keys(TOOLKIT_RULES).some((key) => Object.hasOwn(registry.rules, key))) registry.addRules(TOOLKIT_RULES)
     for (const [name, outcomes] of TOOLKIT_OUTCOMES) {
       if (!Object.hasOwn(registry.outcomes, name)) registry.addOutcomes(name, outcomes, `toolkit.${name}`)
