@@ -1,11 +1,12 @@
 /**
- * Tests for where a step puts the party token. Ported from `tests/test_harness_map_movement.py`. The tests of the drop
- * come with #157.
+ * Tests for where a step puts the party token (`innerPoint`) and for a drop on the gap of an exit. Ported from
+ * `tests/test_harness_map_movement.py`.
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { box, inShape, innerPoint } from '../src/geometry.ts'
-import { partyToken } from '../src/mapstate.ts'
+import { DropError } from '../src/errors.ts'
+import { fog, partyArea, partyToken } from '../src/mapstate.ts'
 import type { Point } from '../src/state.ts'
 import { makeEngine } from './flextale-fakes.ts'
 import { bareEngine, MAPS } from './fixtures.ts'
@@ -46,4 +47,37 @@ test('a step into a turned hall of a made dungeon puts the token inside its shap
 
   const token = partyToken(engine.state())
   assert.ok(inShape(shape, [token.x, token.y] as Point))
+})
+
+const DROPS_ON_GAPS: [Point, string][] = [[[65, 90], 'area-3'], [[62, 88], 'area-3'], [[30, 55], 'area-2']]
+for (const [at, to] of DROPS_ON_GAPS) {
+  test(`a drop on the gap toward a hidden area steps through it [${JSON.stringify(at)}]`, (t) => {
+    const engine = bareEngine(t, { mapData: LEVEL_2, start: 'area-1' })
+
+    const events = engine.act({ type: 'drop', at })
+
+    assert.equal(partyArea(engine.state()), to)
+    assert.equal(fog(engine.state(), to), 'explored')
+    assert.deepEqual(events.map((e) => e.type), ['area_revealed', 'wake', 'moved'])
+    const token = partyToken(engine.state())
+    assert.ok(inShape(LEVEL_2.areas[to]!.shape!, [token.x, token.y] as Point))
+  })
+}
+
+for (const at of [[100, 10], [80, 100], [5, 140]]) {
+  test(`a drop on rock far from any gap is still refused [${JSON.stringify(at)}]`, (t) => {
+    const engine = bareEngine(t, { mapData: LEVEL_2, start: 'area-1' })
+    const before = engine.state()
+
+    assert.throws(() => engine.act({ type: 'drop', at }), (e) => e instanceof DropError && e.message === 'the party knows of no area there')
+
+    assert.deepEqual(engine.state(), before)
+  })
+}
+
+test('a drop on the gap of an exit from another area is refused', (t) => {
+  const engine = bareEngine(t, { mapData: LEVEL_2, start: 'area-1' })
+
+  // The gap from Area 2 to Area 4.
+  assert.throws(() => engine.act({ type: 'drop', at: [55, 30] }), (e) => e instanceof DropError && e.message === 'the party knows of no area there')
 })

@@ -85,9 +85,14 @@ test('each snapshot holds the routes that the map shows during a drag', async (t
 
   client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
   const moved = await expectMessage(client, 'events')
+  client.send({ type: 'act', command: { type: 'drop', at: [12, 47] } })
+  const dropped = await expectMessage(client, 'events')
 
   assert.deepEqual(hello.routes, {})
   assert.deepEqual(moved.routes, { gate: { areas: ['hall', 'gate'], connections: ['gate-hall'] } })
+  assert.deepEqual(dropped.events.map((e) => e.type), ['moved'])
+  const token = dropped.state.maps['level-1']!.tokens.find((t) => t.kind === 'party')!
+  assert.deepEqual([token.area, token.x, token.y], ['gate', 15, 45])
 })
 
 test('a refused command returns an error and the socket stays open', async (t) => {

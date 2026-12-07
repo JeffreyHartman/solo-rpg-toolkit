@@ -47,7 +47,7 @@ test('layOut gives the shapes that lay_out gives, or its LayoutError', () => {
     if (c.error !== undefined) {
       assert.throws(() => layOut(c.size, c.fixed, c.free, c.connections), (e) => e instanceof LayoutError && e.message === c.error, `case ${n}`)
     } else {
-      assert.deepEqual({ ...layOut(c.size, c.fixed, c.free, c.connections) }, c.result, `case ${n}`)
+      assert.deepEqual(layOut(c.size, c.fixed, c.free, c.connections), c.result, `case ${n}`)
     }
   }
 })
