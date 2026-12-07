@@ -492,22 +492,23 @@ function escapeCode(code: number): string {
 /**
  * Python's `json.dumps(value)` or `json.dumps(value, indent=indent)`: `", "` and `": "` between items with no
  * indent, `","` with one, and U+007F and each character past it as `\uXXXX`. A key whose value is `undefined` is left
- * out, as `JSON.stringify` does.
+ * out, as `JSON.stringify` does. With `ensureAscii` false, as `ensure_ascii=False`, those characters stay as they are;
+ * a lone surrogate is still escaped, where Python would write it as it is.
  */
-export function pyDumps(value: PyValue, indent?: number): string {
-  return dump(value, indent, '')
+export function pyDumps(value: PyValue, indent?: number, ensureAscii = true): string {
+  return dump(value, indent, '', ensureAscii ? stringJson : (text) => JSON.stringify(text))
 }
 
-function dump(value: PyValue, indent: number | undefined, outer: string): string {
+function dump(value: PyValue, indent: number | undefined, outer: string, string: (text: string) => string): string {
   if (value === null || value === undefined) return 'null'
   if (typeof value === 'boolean') return value ? 'true' : 'false'
   if (typeof value === 'number') return numberJson(value)
-  if (typeof value === 'string') return stringJson(value)
+  if (typeof value === 'string') return string(value)
   const items: [string | null, PyValue][] = Array.isArray(value) ? value.map((v) => [null, v]) : entries(value)
   const [open, close] = Array.isArray(value) ? ['[', ']'] : ['{', '}']
   if (items.length === 0) return `${open}${close}`
   const inner = indent === undefined ? '' : outer + ' '.repeat(indent)
-  const parts = items.map(([k, v]) => `${k === null ? '' : `${stringJson(k)}: `}${dump(v, indent, inner)}`)
+  const parts = items.map(([k, v]) => `${k === null ? '' : `${string(k)}: `}${dump(v, indent, inner, string)}`)
   if (indent === undefined) return `${open}${parts.join(', ')}${close}`
   return `${open}\n${inner}${parts.join(`,\n${inner}`)}\n${outer}${close}`
 }

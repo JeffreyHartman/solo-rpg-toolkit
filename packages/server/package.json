@@ -9,7 +9,8 @@
   },
   "bin": {
     "solo-harness": "bin/solo-harness",
-    "solo-ose-import": "bin/solo-ose-import"
+    "solo-ose-import": "bin/solo-ose-import",
+    "solo-flextale-import": "bin/solo-flextale-import"
   },
   "scripts": {
     "check": "tsc -p tsconfig.json && node --test",

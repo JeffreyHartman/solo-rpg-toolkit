@@ -1,5 +1,6 @@
 /** The plugins and the book importers that ship with the toolkit, ported from `plugins/__init__.py`. */
 import type { BookImporter } from '../books.ts'
+import { FlextaleImporter } from '../flextale-books.ts'
 import { ADVANCED, CLASSIC, OseImporter } from '../ose-import/importer.ts'
 import type { PluginFactory } from '../registry.ts'
 import { FakeImporter, FakeRuleset } from './fake.ts'
@@ -28,6 +29,7 @@ export function builtinImporters(rulesDir: string, flextaleData: string): Map<st
   return new Map<string, BookImporter>([
     ['ose-classic', new OseImporter('OSE Classic Fantasy', CLASSIC, rulesDir)],
     ['ose-advanced', new OseImporter('OSE Advanced Fantasy', ADVANCED, rulesDir)],
+    ['flextale', new FlextaleImporter(flextaleData)],
     ['fake', new FakeImporter(rulesDir)],
   ])
 }
