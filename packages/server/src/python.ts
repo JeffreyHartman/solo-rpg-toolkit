@@ -1,6 +1,7 @@
 /**
  * Python behaviors that the port keeps and that JavaScript does not copy (spec #149). Use these helpers where the
- * Python code relied on one: `truthy` for `if value`, `pyRound` for `round`, `pyStr` and `pyRepr` for an f-string,
+ * Python code relied on one: `truthy` for `if value`, `pyRound` for `round`, `pyStrip` for `strip`, `pyInt` for
+ * `int` of a string, `pyReadText` for `Path.read_text`, `pyStr` and `pyRepr` for an f-string,
  * `pyDumps` for `json.dumps`, `loads` for `json.loads`, `pyDict` for a dict, `pyCopy` for `copy.deepcopy`, `filesUnder`
  * for `os.walk`, `pyResolve` for `Path.resolve`, `pad3` for `f"{n:03d}"`, `pyIndex` for a list index and `pyMin` for
  * `min` with a key. The rule for dicts is in `packages/server/README.md`.
@@ -8,7 +9,7 @@
  * JavaScript has no float with no fraction, so a number that is an integer always prints as a Python int: `1.0`
  * prints as `1`.
  */
-import { lstatSync, readdirSync, readlinkSync, statSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, sep } from 'node:path'
 
 /** A value as Python's `json.loads` gives it. `loads` gives a `PyDict` for each JSON object. */
@@ -75,6 +76,147 @@ export function pySum(values: number[]): number {
 /** Python's `str(value)`, which an f-string prints: a string as it is, anything else as `pyRepr`. */
 export function pyStr(value: unknown): string {
   return typeof value === 'string' ? value : pyRepr(value)
+}
+
+/** Python's `value or fallback`: `value` when it is true as `truthy` reads it, else `fallback`. */
+export function pyOr<T>(value: unknown, fallback: T): unknown {
+  return truthy(value as PyValue) ? value : fallback
+}
+
+/**
+ * Python's `dict.get(key, fallback)`: the value of `key` when `dict` holds it as its own key, even `null`, else
+ * `fallback`. A key such as `"constructor"` does not read `Object.prototype`.
+ */
+export function pyGet<T, F = undefined>(dict: Readonly<Record<string, T>>, key: unknown, fallback?: F): T | F {
+  return typeof key === 'string' && Object.hasOwn(dict, key) ? dict[key]! : (fallback as F)
+}
+
+/**
+ * The items of a `for` loop over `value` in Python: a list's items, a string's characters, a dict's keys. Throws a
+ * `TypeError` with Python's message for a value that Python cannot iterate.
+ */
+export function pyList(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value
+  if (typeof value === 'string') return [...value]
+  if (value !== null && typeof value === 'object') return Object.keys(value)
+  throw new TypeError(`'${pyTypeName(value)}' object is not iterable`)
+}
+
+/** Throw Python's `TypeError` for a list or dict used as a dict key, as `key in dict` and `dict.get(key)` do. */
+export function checkHashable(key: unknown): void {
+  if (key !== null && typeof key === 'object') throw new TypeError(`unhashable type: '${pyTypeName(key)}'`)
+}
+
+/** Python's `type(value).__name__` for a JSON value. */
+export function pyTypeName(value: unknown): string {
+  if (value === null || value === undefined) return 'NoneType'
+  if (typeof value === 'boolean') return 'bool'
+  if (typeof value === 'number') return Number.isInteger(value) ? 'int' : 'float'
+  if (typeof value === 'string') return 'str'
+  return Array.isArray(value) ? 'list' : 'dict'
+}
+
+/** Python's `text.splitlines()`: it splits at each line boundary that Python knows, and keeps no final empty line. */
+export function pySplitlines(text: string): string[] {
+  const lines: string[] = []
+  let start = 0
+  for (let i = 0; i < text.length; i++) {
+    if (!LINE_BREAKS.has(text[i]!)) continue
+    lines.push(text.slice(start, i))
+    if (text[i] === '\r' && text[i + 1] === '\n') i++
+    start = i + 1
+  }
+  if (start < text.length) lines.push(text.slice(start))
+  return lines
+}
+
+const LINE_BREAKS = new Set(['\n', '\r', '\v', '\f', '\x1c', '\x1d', '\x1e', '\x85', '\u2028', '\u2029'])
+
+const ERRNO: Record<string, [number, string]> = {
+  ENOENT: [2, 'No such file or directory'],
+  EACCES: [13, 'Permission denied'],
+  EEXIST: [17, 'File exists'],
+  ENOTDIR: [20, 'Not a directory'],
+  EISDIR: [21, 'Is a directory'],
+}
+
+/**
+ * A file error of Node as Python's `OSError` prints it, for example `[Errno 2] No such file or directory: '/a.md'`.
+ * `path` is the file that Python names. An error with no known code keeps Node's message.
+ */
+export function pyOSErrorText(error: unknown, path: string): string {
+  const known = ERRNO[(error as NodeJS.ErrnoException).code ?? '']
+  if (known === undefined) return error instanceof Error ? error.message : pyStr(error)
+  return `[Errno ${known[0]}] ${known[1]}: ${pyRepr(path)}`
+}
+
+// Python's str.isspace() is true for the categories Zs, Zl and Zp, the characters with bidirectional class WS, B or
+// S, and the ASCII whitespace. It is false for the BOM (Cf), which ECMAScript's trim() strips.
+const PY_SPACE = new Set([
+  0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x85, 0xa0, 0x1680,
+  0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a,
+  0x2028, 0x2029, 0x202f, 0x205f, 0x3000,
+].map((code) => String.fromCodePoint(code)))
+
+/** Python's `text.strip()`: it drops the characters where `str.isspace()` is true, from both ends. */
+export function pyStrip(text: string): string {
+  const chars = [...text]
+  let start = 0
+  let end = chars.length
+  while (start < end && PY_SPACE.has(chars[start]!)) start++
+  while (end > start && PY_SPACE.has(chars[end - 1]!)) end--
+  return chars.slice(start, end).join('')
+}
+
+/** Python's `int(text)` of a string: the whole number in Unicode decimal digits, or null where `int` raises `ValueError`. */
+export function pyInt(text: string): number | null {
+  const digits = pyIntText(text)
+  return digits === null ? null : Number(digits) + 0
+}
+
+// int() strips the characters of PY_SPACE apart from the separators \x1c to \x1f.
+const INT_SPACE = `[${[...PY_SPACE].filter((c) => c < '\x1c' || c > '\x1f').join('')}]*`
+const INT_TEXT = new RegExp(`^${INT_SPACE}([+-]?\\p{Nd}+(?:_\\p{Nd}+)*)${INT_SPACE}$`, 'u')
+
+/** The text of `int(text)` in ASCII digits with its sign, for example `-12` for ` -1_٢ `, or null where `int` raises. */
+export function pyIntText(text: string): string | null {
+  const match = INT_TEXT.exec(text)
+  if (match === null) return null
+  return [...match[1]!.replaceAll('_', '')].map((c) => (/\p{Nd}/u.test(c) ? String(digitValue(c)) : c)).join('')
+}
+
+/** The value of the decimal digit `digit`. Unicode puts each set of decimal digits in a run of ten, from 0 to 9. */
+function digitValue(digit: string): number {
+  let code = digit.codePointAt(0)!
+  let value = 0
+  while (/\p{Nd}/u.test(String.fromCodePoint(code - 1))) {
+    code--
+    value++
+  }
+  return value % 10
+}
+
+/**
+ * Python's `path.read_text()` with UTF-8: each `\r\n` and each `\r` reads as `\n`. A byte that is not UTF-8 reads as
+ * U+FFFD, as `errors="replace"` gives it.
+ */
+export function pyReadText(path: string): string {
+  return readFileSync(path, 'utf8').replace(/\r\n?/g, '\n')
+}
+
+/** Python's `len(text)`: the number of Unicode code points, not UTF-16 code units. */
+export function pyLen(text: string): number {
+  return [...text].length
+}
+
+/**
+ * Python's `text.replace(old, replacement, count)`: `count` is 1 for the first occurrence or -1 for every one, and the
+ * replacement is literal, so `$` is not a pattern as JavaScript reads it.
+ */
+export function pyReplace(text: string, old: string, replacement: string, count: 1 | -1): string {
+  if (count === -1) return text.split(old).join(replacement)
+  const at = text.indexOf(old)
+  return at < 0 ? text : text.slice(0, at) + replacement + text.slice(at + old.length)
 }
 
 /** Python's `repr(value)`, which `{value!r}` prints. `undefined` prints as `None`, as a missing key read with `get`. */
@@ -208,14 +350,6 @@ export function pyDict<T = PyValue>(entries: Iterable<readonly [string, T]> = []
 }
 
 /**
- * Python's `dict.get(key)`: the value of `key` when `dict` holds it as its own key, else undefined. A key such as
- * `"constructor"` does not read `Object.prototype`.
- */
-export function pyGet<T>(dict: Readonly<Record<string, T>>, key: unknown): T | undefined {
-  return typeof key === 'string' && Object.hasOwn(dict, key) ? dict[key] : undefined
-}
-
-/**
  * Python's `copy.deepcopy(value)` of a JSON value: each object becomes a `PyDict` with its keys in the same order.
  * Throws `TypeError` for an object that JSON cannot hold, such as a `Map`.
  */
@@ -232,24 +366,6 @@ export function pyTupleRepr(values: readonly PyValue[]): string {
   return `(${values.length === 1 ? `${items},` : items})`
 }
 
-// Python's str.isspace() is true for the categories Zs, Zl and Zp, the characters with bidirectional class WS, B or
-// S, and the ASCII whitespace. It is false for the BOM (Cf), which ECMAScript's trim() strips.
-const PY_SPACE = new Set([
-  0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x85, 0xa0, 0x1680,
-  0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a,
-  0x2028, 0x2029, 0x202f, 0x205f, 0x3000,
-].map((code) => String.fromCodePoint(code)))
-
-/** Python's `text.strip()`: it drops the characters where `str.isspace()` is true, from both ends. */
-export function pyStrip(text: string): string {
-  const chars = [...text]
-  let start = 0
-  let end = chars.length
-  while (start < end && PY_SPACE.has(chars[start]!)) start++
-  while (end > start && PY_SPACE.has(chars[end - 1]!)) end--
-  return chars.slice(start, end).join('')
-}
-
 /** Python's `a == b` of two JSON values: dicts by their keys in any order, and a boolean equal to 1 or 0. */
 export function pyEquals(a: PyValue, b: PyValue): boolean {
   const scalar = (v: PyValue) => (typeof v === 'boolean' ? Number(v) : v)
@@ -261,30 +377,6 @@ export function pyEquals(a: PyValue, b: PyValue): boolean {
     return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && pyEquals(a[k], b[k]))
   }
   return scalar(a) === scalar(b)
-}
-
-/** Python's `int(text)` of a string: the whole number in Unicode decimal digits, or null where `int` raises `ValueError`. */
-export function pyInt(text: string): number | null {
-  const digits = pyIntText(text)
-  return digits === null ? null : Number(digits)
-}
-
-/** The text of `int(text)` in ASCII digits with its sign, for example `-12` for ` -1_٢ `, or null where `int` raises. */
-export function pyIntText(text: string): string | null {
-  const stripped = pyStrip(text)
-  if (!/^[+-]?\p{Nd}+(?:_\p{Nd}+)*$/u.test(stripped)) return null
-  return [...stripped.replaceAll('_', '')].map((c) => (/\p{Nd}/u.test(c) ? String(digitValue(c)) : c)).join('')
-}
-
-/** The value of the decimal digit `digit`. Unicode puts each set of decimal digits in a run of ten, from 0 to 9. */
-function digitValue(digit: string): number {
-  let code = digit.codePointAt(0)!
-  let value = 0
-  while (/\p{Nd}/u.test(String.fromCodePoint(code - 1))) {
-    code--
-    value++
-  }
-  return value % 10
 }
 
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y

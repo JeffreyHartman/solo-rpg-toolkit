@@ -212,6 +212,16 @@ test('a move reveals the areas it sees in the order of the saved state, also for
   assert.deepEqual(Object.keys(loadJson<State>(engine.paths.state).maps['level-1']!.areas), ['gate', 'hall', 'crypt', '10', '9'])
 })
 
+test('a chat message is stripped of the characters that Python strip() removes, in the history and the raw log', (t) => {
+  const engine = bareEngine(t)
+
+  engine.logChat('Player', '\x1c fs text \x85')
+  engine.logChat('Player', '﻿ bom text ﻿')
+
+  assert.deepEqual(readHistory(engine.paths).map((e) => ('text' in e ? e.text : null)), ['fs text', '﻿ bom text ﻿'])
+  assert.ok(readFileSync(engine.paths.rawLog(1), 'utf8').endsWith('- Player: fs text\n- Player: ﻿ bom text ﻿\n'))
+})
+
 test('the settings rows keep a stored confirm level or judgment owner that is not a string', (t) => {
   const root = lairEngine(t).paths.root
   writeJson(new CampaignPaths(root).campaignSettings, { confirm: { roar: 5, hide: null }, judgment: { lair: 3 } })

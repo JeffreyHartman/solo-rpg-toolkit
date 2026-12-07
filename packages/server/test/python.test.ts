@@ -1,10 +1,12 @@
 /** Tests for the helpers of `src/python.ts` against the values that `test/data/python_values.py` computed. */
 import assert from 'node:assert/strict'
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyIndex, pyInt, pyMin, pyRepr, pyResolve, pyRound, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, pyStr, truthy, type PyValue,
+  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyLen, pyMin, pyOr, pyOSErrorText,
+  pyReadText, pyReplace, pyRepr, pyResolve, pyRound, pySplitlines, pyStr, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, truthy,
+  type PyValue,
 } from '../src/python.ts'
 import { PYTHON_VALUES, tempFolder } from './fixtures.ts'
 
@@ -171,6 +173,57 @@ test('pyMin picks the first item with the least key, as min with a key does', ()
     assert.equal(pyMin(indexes, (i) => keys[i]!), want, JSON.stringify(keys))
   }
   assert.throws(() => pyMin([], () => 0), RangeError)
+})
+
+const REFEREE_VALUES = JSON.parse(readFileSync(new URL('./data/referee-values.json', import.meta.url), 'utf8')) as {
+  len: [string, number][]
+  replace: [string, string, string, 1 | -1, string][]
+  strip: [string, string][]
+  read_text: [string, string][]
+}
+
+test('pyLen counts code points, as Python len()', () => {
+  for (const [text, want] of REFEREE_VALUES.len) assert.equal(pyLen(text), want, text)
+})
+
+test('pyReplace replaces as Python str.replace(old, new, count), with no $ patterns', () => {
+  for (const [text, old, replacement, count, want] of REFEREE_VALUES.replace) {
+    assert.equal(pyReplace(text, old, replacement, count), want, `${text} ${old} ${count}`)
+  }
+})
+
+test('pyStrip removes the characters that Python str.strip() removes', () => {
+  for (const [text, want] of REFEREE_VALUES.strip) assert.equal(pyStrip(text), want, JSON.stringify(text))
+})
+
+test('pyReadText reads a file as Python Path.read_text(), with each \\r\\n and \\r read as \\n', (t) => {
+  const folder = tempFolder(t)
+  for (const [text, want] of REFEREE_VALUES.read_text) {
+    const path = join(folder, 'note.md')
+    writeFileSync(path, text)
+    assert.equal(pyReadText(path), want, JSON.stringify(text))
+  }
+})
+
+test('pyOr is Python `value or fallback`', () => {
+  assert.deepEqual([pyOr(0, 'x'), pyOr('', 'x'), pyOr([], 'x'), pyOr(null, 'x'), pyOr('a', 'x'), pyOr(false, 'x')], ['x', 'x', 'x', 'x', 'a', 'x'])
+})
+
+test('pyGet is Python dict.get: a key set to null gives null, a missing or inherited key the fallback', () => {
+  const dict = loads('{"a": null, "b": 1}') as Record<string, unknown>
+  assert.deepEqual([pyGet(dict, 'a', 'x'), pyGet(dict, 'b', 'x'), pyGet(dict, 'c', 'x'), pyGet(dict, 'toString', 'x')], [null, 1, 'x', 'x'])
+})
+
+test('pySplitlines splits as Python str.splitlines()', () => {
+  assert.deepEqual(pySplitlines('a\rb\vc\x1cd e\r\nf\x85g'), ['a', 'b', 'c', 'd', 'e', 'f', 'g'])
+  assert.deepEqual([pySplitlines(''), pySplitlines('a\n'), pySplitlines('a\n\nb')], [[], ['a'], ['a', '', 'b']])
+})
+
+test('pyOSErrorText prints a file error as Python OSError does', () => {
+  const missing = Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' })
+  const folder = Object.assign(new Error('EISDIR: illegal operation'), { code: 'EISDIR' })
+  assert.equal(pyOSErrorText(missing, '/nonexist/x.md'), "[Errno 2] No such file or directory: '/nonexist/x.md'")
+  assert.equal(pyOSErrorText(folder, '/tmp'), "[Errno 21] Is a directory: '/tmp'")
 })
 
 test('pyStrip drops the characters that Python str.isspace names, and no others', () => {

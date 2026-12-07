@@ -12,7 +12,7 @@ const REPO = '/repo'
 
 test('serve reads the campaign, the port, the seed and the web build of the flags, and keeps the paths as given', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'none', '--port', '9000', '--web-dist', 'dist', '--seed', '7'], REPO), {
-    campaign: 'camp', port: 9000, webDist: 'dist', seed: '7',
+    campaign: 'camp', port: 9000, webDist: 'dist', referee: 'none', seed: '7',
   })
 })
 
@@ -25,7 +25,7 @@ test('serve reads a port and a seed in any Unicode decimal digits, as int does',
 
 test('serve takes the default port and the web build of the checkout', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'none'], REPO), {
-    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist',
+    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'none',
   })
 })
 
@@ -34,10 +34,14 @@ test('serve refuses a flag of a part that is not ported, with its ticket', () =>
   assert.throws(() => serveOptions(['camp', '--referee', 'none', '--test-importers'], REPO), HarnessError)
 })
 
-test('serve refuses the default sdk Referee and accepts scripted dice with a script', () => {
+test('serve refuses the sdk Referee, also as the default', () => {
   assert.throws(() => serveOptions(['camp'], REPO), /--referee sdk is not ported yet/)
-  assert.deepEqual(serveOptions(['camp', '--referee', 'scripted', '--script', 'fixed.json'], REPO), {
-    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'scripted', script: 'fixed.json',
+  assert.throws(() => serveOptions(['camp', '--referee', 'sdk'], REPO), HarnessError)
+})
+
+test('serve reads the scripted Referee and its script file', () => {
+  assert.deepEqual(serveOptions(['camp', '--referee', 'scripted', '--script', 's.json'], REPO), {
+    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'scripted', script: 's.json',
   })
 })
 
@@ -58,4 +62,11 @@ test('the last duplicate dice key sets the script dice', (t) => {
 test('serve refuses no campaign folder and a port that is not a number', () => {
   assert.throws(() => serveOptions(['--referee', 'none'], REPO), HarnessError)
   assert.throws(() => serveOptions(['camp', '--referee', 'none', '--port', 'x'], REPO), UsageError)
+})
+
+test('serve reads --port and --seed as Python int() reads them', () => {
+  const options = serveOptions(['camp', '--referee', 'none', '--port', '８１２３', '--seed', ' 7_0 '], REPO)
+  assert.equal(options.port, 8123)
+  assert.equal(options.seed, '70')
+  assert.throws(() => serveOptions(['camp', '--referee', 'none', '--port', '\x1f8123'], REPO), UsageError)
 })

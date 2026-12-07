@@ -7,8 +7,10 @@ import { join } from 'node:path'
 import { openCampaign } from './engine.ts'
 import { HarnessError } from './errors.ts'
 import { builtinPlugins } from './plugins/index.ts'
+import { ScriptedReferee } from './referee/scripted.ts'
+import type { PluginFactory } from './registry.ts'
 import { RandomDice, SeededRandom } from './rng.ts'
-import { diceFromScript, loadScript } from './script.ts'
+import { diceFromScript, loadScript, refereeTurns } from './script.ts'
 import { createApp, type App } from './server.ts'
 import { BIND_HOST, serveOptions, UsageError } from './serve.ts'
 
@@ -21,6 +23,8 @@ export interface MainDeps {
   lanIp: () => Promise<string>
   stdout: (line: string) => void
   stderr: (line: string) => void
+  /** Plugin factories that a campaign may name besides the built-in plugins, for tests. */
+  plugins?: Record<string, PluginFactory>
 }
 
 /** Run `solo-harness` with `argv`, and return the exit code. With no subcommand, `argv` are the arguments of `serve`. */
@@ -29,13 +33,15 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
   try {
     if (argv[0] === 'demo') throw new HarnessError('demo runs on the Python harness until #163 ports it')
     const options = serveOptions(args, deps.repo)
-    const scriptedDice = options.referee === 'scripted' ? diceFromScript(loadScript(options.script!)) : undefined
+    const script = options.referee === 'scripted' ? loadScript(options.script!) : null
+    const scriptedDice = script === null ? undefined : diceFromScript(script)
     const seeds = new SeededRandom(options.seed)
     const dice = () => scriptedDice ?? new RandomDice(seeds.getrandbits64())
-    const engine = openCampaign(options.campaign, dice(), builtinPlugins())
+    const engine = openCampaign(options.campaign, dice(), { ...builtinPlugins(), ...deps.plugins })
+    const referee = script === null ? null : new ScriptedReferee(engine, engine.paths, refereeTurns(script))
     const webDist = existsSync(join(options.webDist, 'index.html')) ? options.webDist : null
     deps.stdout(`Harness for ${options.campaign}: http://${await deps.lanIp()}:${options.port}/`)
-    await deps.run(createApp(engine, webDist), BIND_HOST, options.port)
+    await deps.run(createApp(engine, webDist, referee), BIND_HOST, options.port)
     return 0
   } catch (error) {
     if (error instanceof UsageError) {

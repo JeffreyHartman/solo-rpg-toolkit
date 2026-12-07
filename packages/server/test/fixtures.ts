@@ -5,14 +5,15 @@ import { basename, dirname, join } from 'node:path'
 import type { TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { WebSocket } from 'ws'
-import { CampaignPaths, STATE_VERSION, writeJson } from '../src/campaign.ts'
-import { openCampaign, type Engine } from '../src/engine.ts'
+import { CampaignPaths, loadState, STATE_VERSION, writeJson } from '../src/campaign.ts'
+import { Engine, openCampaign } from '../src/engine.ts'
 import { builtinPlugins } from '../src/plugins/index.ts'
-import { CONFIRM, PLAYER, REFEREE, type Actor, type CommandHandler, type Plugin, type PluginFactory, type Registry } from '../src/registry.ts'
+import { CONFIRM, PLAYER, REFEREE, type Actor, type CommandHandler, type Plugin, type PluginFactory, Registry } from '../src/registry.ts'
 import { ScriptedDice, type DiceSource } from '../src/rng.ts'
 import type { RuleSpecData } from '../src/rules.ts'
+import { judgmentRequest } from '../src/judgment.ts'
 import { addMap, placeParty, type MapData } from '../src/mapstate.ts'
-import { createApp } from '../src/server.ts'
+import { createApp, type ServedReferee } from '../src/server.ts'
 import type { GameMap, Member, State } from '../src/state.ts'
 import { loads, pyCopy, pyDict, type PyDict } from '../src/python.ts'
 
@@ -92,6 +93,15 @@ export function makeCampaign(root: string, options: CampaignOptions = {}): strin
 }
 
 /**
+ * An engine on the campaign folder `root` with `registry` in place of the plugins that its `campaign.json` names, and
+ * scripted dice with no rolls.
+ */
+export function openTestCampaign(root: string, registry: Registry = new Registry()): Engine {
+  const paths = new CampaignPaths(root)
+  return new Engine(paths, loadState(paths), registry, new ScriptedDice([]))
+}
+
+/**
  * An engine for `makeCampaign` in a temp folder of the test `t`. With `register`, the campaign's one plugin is the
  * ruleset `bare`, whose registration runs `register`; without it, the campaign has no plugin.
  */
@@ -106,10 +116,15 @@ function done(name: string): CommandHandler {
   return () => [{ type: name, text: `${name[0]!.toUpperCase()}${name.slice(1)}.` }]
 }
 
-/**
- * The ruleset `lair` of `tests/test_harness_control.py`, with one procedure for each set of starters. Its `peek`
- * raises no judgment call, since judgment calls come with #153.
- */
+/** `_peek` of `tests/test_harness_control.py`: it raises a judgment call, and goes on from the answer. */
+const peek: CommandHandler = (_state, command) => {
+  if (!('judgment' in command)) {
+    return [judgmentRequest('lair', 'Is the lair empty?', { suggestion: 'yes', reason: 'r', options: ['yes', 'no'] })]
+  }
+  return [{ type: 'peeked', text: `Peeked: ${(command.judgment as { answer: string }).answer}.` }]
+}
+
+/** The ruleset `lair` of `tests/test_harness_control.py`, with one procedure for each set of starters. */
 export function lairPlugin(): Plugin {
   return testPlugin('lair', 'ruleset', (registry) => {
     const starters: [string, readonly Actor[]][] = [['roar', [REFEREE]], ['hide', [PLAYER]], ['wait', [PLAYER, REFEREE]]]
@@ -119,7 +134,7 @@ export function lairPlugin(): Plugin {
     registry.addCommand('collapse', done('collapse'), [REFEREE])
     registry.addProcedure('sneak', done('sneak'), CONFIRM, { label: 'Sneak' })
     registry.addJudgmentCategory('lair', 'Lair questions')
-    registry.addProcedure('peek', done('peek'), 'auto', { label: 'Peek', judgmentCategories: ['lair'] })
+    registry.addProcedure('peek', peek, 'auto', { label: 'Peek', judgmentCategories: ['lair'] })
   })
 }
 
@@ -142,11 +157,11 @@ export interface Client {
 const RECEIVE_TIMEOUT = 2000
 
 /**
- * Serve `engine` (null for no campaign) on a free port of 127.0.0.1 until the test `t` ends. `connect` opens a
+ * Serve `engine` (null for no campaign), with `referee` if given, on a free port of 127.0.0.1 until the test `t` ends. `connect` opens a
  * WebSocket client to it, which the server's `stop` closes.
  */
-export async function serveApp(t: TestContext, engine: Engine | null, webDist: string | null = null) {
-  const app = createApp(engine, webDist)
+export async function serveApp(t: TestContext, engine: Engine | null, webDist: string | null = null, referee: ServedReferee | null = null) {
+  const app = createApp(engine, webDist, referee)
   const port = await app.listen(0, '127.0.0.1')
   t.after(app.stop)
   const url = `http://127.0.0.1:${port}/`

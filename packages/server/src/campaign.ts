@@ -14,9 +14,9 @@
  *   conversations, one JSONL file each (ADR 0007).
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import { CampaignFileError, CampaignVersionError } from './errors.ts'
-import { loads, pad3, pyDumps, pyStr, type PyValue } from './python.ts'
+import { loads, pad3, pyDumps, pyResolve, pyStr, type PyValue } from './python.ts'
 import type { State } from './state.ts'
 
 /** The version of the `state.json` format, the many-maps format of ADR 0006. */
@@ -72,6 +72,13 @@ export class CampaignPaths {
 
   rawLog(session: number): string {
     return join(this.vault, 'Sessions', 'Raw', `Session ${pad3(session)}.md`)
+  }
+
+  /** True for a vault file that only the engine writes. `resolved` must be a resolved path. */
+  isEngineWritten(resolved: string): boolean {
+    const vault = pyResolve(this.vault)
+    const raw = join(vault, 'Sessions', 'Raw')
+    return resolved === join(vault, 'State.md') || resolved === raw || resolved.startsWith(raw + sep)
   }
 }
 

@@ -1,7 +1,11 @@
-/** The fixed dice and Referee turns of a `--script` JSON file. */
+/**
+ * The script file of `serve --script FILE`, ported from `_load_script` of `cli.py`: `{"dice": [int...], "referee":
+ * [[step...], ...]}`. The browser tests give it to a server with `--referee scripted`.
+ */
 import { readFileSync } from 'node:fs'
 import { HarnessError } from './errors.ts'
-import { isJsonInteger, loads } from './python.ts'
+import { isJsonInteger, loads, pyOSErrorText } from './python.ts'
+import { turnsFromJson, type Step } from './referee/scripted.ts'
 import { ScriptedDice } from './rng.ts'
 
 export interface Script {
@@ -14,8 +18,7 @@ export function loadScript(path: string): Script {
   try {
     source = readFileSync(path, 'utf8')
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
-    throw new HarnessError(`cannot read script file ${path}: ${detail}`, { cause: error })
+    throw new HarnessError(`cannot read script file ${path}: ${pyOSErrorText(error, path)}`, { cause: error })
   }
   const integerDice = new Map<number, boolean>()
   let payload
@@ -51,4 +54,9 @@ function isInteger(value: unknown): value is number {
 /** The one scripted source shared by every campaign this server opens, or undefined when the script has no dice. */
 export function diceFromScript(script: Script): ScriptedDice | undefined {
   return script.dice === undefined || script.dice === null ? undefined : new ScriptedDice(script.dice)
+}
+
+/** The scripted Referee turns of `script`: each item is the steps of one turn. */
+export function refereeTurns(script: Script): Step[][] {
+  return turnsFromJson((script.referee ?? []) as Record<string, unknown>[][])
 }

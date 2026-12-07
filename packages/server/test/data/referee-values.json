@@ -1,0 +1,313 @@
+{
+ "len": [
+  [
+   "",
+   0
+  ],
+  [
+   "abc",
+   3
+  ],
+  [
+   "caf\u00e9",
+   4
+  ],
+  [
+   "\ud83d\ude00",
+   1
+  ],
+  [
+   "a\ud83d\ude00b\u2014",
+   4
+  ]
+ ],
+ "replace": [
+  [
+   "a-b-a",
+   "a",
+   "x",
+   1,
+   "x-b-a"
+  ],
+  [
+   "a-b-a",
+   "a",
+   "x",
+   -1,
+   "x-b-x"
+  ],
+  [
+   "cost $5",
+   "$5",
+   "$&$1",
+   1,
+   "cost $&$1"
+  ],
+  [
+   "aaa",
+   "aa",
+   "b",
+   -1,
+   "ba"
+  ],
+  [
+   "none",
+   "z",
+   "y",
+   1,
+   "none"
+  ]
+ ],
+ "as_int": [
+  [
+   12,
+   {
+    "value": 12
+   }
+  ],
+  [
+   12.9,
+   {
+    "value": 12
+   }
+  ],
+  [
+   -3.5,
+   {
+    "value": -3
+   }
+  ],
+  [
+   "12",
+   {
+    "value": 12
+   }
+  ],
+  [
+   " 12 ",
+   {
+    "value": 12
+   }
+  ],
+  [
+   "+7",
+   {
+    "value": 7
+   }
+  ],
+  [
+   "-0",
+   {
+    "value": 0
+   }
+  ],
+  [
+   "12.0",
+   {
+    "error": "target must be a whole number, got '12.0'"
+   }
+  ],
+  [
+   "x",
+   {
+    "error": "target must be a whole number, got 'x'"
+   }
+  ],
+  [
+   "",
+   {
+    "error": "target must be a whole number, got ''"
+   }
+  ],
+  [
+   null,
+   {
+    "error": "target must be a whole number, got None"
+   }
+  ],
+  [
+   true,
+   {
+    "error": "target must be a whole number"
+   }
+  ],
+  [
+   [
+    1
+   ],
+   {
+    "error": "target must be a whole number, got [1]"
+   }
+  ],
+  [
+   {
+    "a": 1
+   },
+   {
+    "error": "target must be a whole number, got {'a': 1}"
+   }
+  ],
+  [
+   "1_000",
+   {
+    "value": 1000
+   }
+  ],
+  [
+   "\uff11\uff12",
+   {
+    "value": 12
+   }
+  ],
+  [
+   "\ufeff12",
+   {
+    "error": "target must be a whole number, got '\\ufeff12'"
+   }
+  ],
+  [
+   "\u001f12\u0085",
+   {
+    "error": "target must be a whole number, got '\\x1f12\\x85'"
+   }
+  ],
+  [
+   "\u008512\u00a0",
+   {
+    "value": 12
+   }
+  ],
+  [
+   "\u0661_\u0662",
+   {
+    "value": 12
+   }
+  ],
+  [
+   "\ud835\udfd0\ud835\udfff",
+   {
+    "value": 29
+   }
+  ],
+  [
+   "1__0",
+   {
+    "error": "target must be a whole number, got '1__0'"
+   }
+  ]
+ ],
+ "strip": [
+  [
+   "",
+   ""
+  ],
+  [
+   " a ",
+   "a"
+  ],
+  [
+   "\u001c fs text \u0085",
+   "fs text"
+  ],
+  [
+   "\ufeff bom text \ufeff",
+   "\ufeff bom text \ufeff"
+  ],
+  [
+   "\u001f x \u001d\u001e",
+   "x"
+  ],
+  [
+   "\u3000a\u2028\u00a0\u200b",
+   "a\u2028\u00a0\u200b"
+  ]
+ ],
+ "read_text": [
+  [
+   "a\r\nb\rc\nd",
+   "a\nb\nc\nd"
+  ],
+  [
+   "intro\r\n%% engine:begin %%\r\n",
+   "intro\n%% engine:begin %%\n"
+  ],
+  [
+   "\r\r\n\n",
+   "\n\n\n"
+  ],
+  [
+   "no break",
+   "no break"
+  ],
+  [
+   "caf\u00e9\u2028x\u0085",
+   "caf\u00e9\u2028x\u0085"
+  ]
+ ],
+ "tools": [
+  [
+   "state",
+   "Return the engine state snapshot, the available actions, the procedures you can propose, the creation procedure and its inputs, the map facts that the plugins read, with the default of each on a map that does not set it, and the make procedures of the generators, with their parameters, for make_map with source generator, and the stockers, for the stocker of make_map and set_map."
+  ],
+  [
+   "propose",
+   "Propose a procedure for the player's action, by procedure name, with its inputs and a short reason. Use only the inputs that `procedures` in the state tool lists for that procedure, and pass {} for a procedure with no inputs. An Auto procedure runs at once and returns its events. A Confirm procedure becomes a proposal card that waits for the player to confirm, change, or reject it."
+  ],
+  [
+   "judgment_call",
+   "Raise a judgment call for a decision the rules leave open, with your suggested answer and the reason. When the player owns the category, a card waits for the player's answer. When the Referee owns it, your suggestion is the decision and the log records your reason. `options` lists the answers the player may pick from; pass [] to leave the answer free."
+  ],
+  [
+   "move",
+   "Move the party one step: to a connected area by area id (`to`), or through a link out of the party area by link id (`link`). A link moves the party to its target map, which becomes the active map. A link with no target moves nothing and wakes you to make the map. Refused during combat."
+  ],
+  [
+   "make_map",
+   "Make a new map: by hand (source referee) for a dungeon, a cave, a town, a ship, a wilderness, or with a make procedure of a generator plugin (source generator), which rolls a whole map. The map starts hidden and the active map does not change; use place_party to put the party on it. The engine checks only ids, connections and bounds, and lays out each area with no shape next to its connections. The result gives the shapes it laid out, and for a generator map its entrance area and its links. The player sees no card."
+  ],
+  [
+   "place_party",
+   "Put the party in an area of a map with no link: the map becomes the active map and known, and the area becomes explored. The player sees a card with the reason. Refused during combat."
+  ],
+  [
+   "token",
+   "Place, move, or remove a monster or NPC token that you add to the world yourself; an encounter procedure places its own monster tokens. A monster token stands for one group and needs a label. The player sees a card only when the token is in the party's area or leaves it, and sees the token only while the party stands in its area."
+  ],
+  [
+   "set_map",
+   "Change one map or one of its areas as the world changes: fog, a map fact, the vault record of the map, a new area, a new link, the target of a link, a removed link, a door, or the stocker. The engine checks the structure as make_map does, and refuses hidden fog for an explored area or for the map the party is on. The player sees a card only for fog that becomes known and for a door change in the party's area; the raw log keeps the rest."
+  ],
+  [
+   "create_character",
+   "Make the player's character with the ruleset's creation procedure, once the player has agreed on its choices. `inputs` holds the inputs that the state tool lists under `creation`. The engine rolls any dice, and the result lists the events and the party."
+  ],
+  [
+   "edit",
+   "Change a party member, a monster, or the party gear when no procedure fits, with a one-line reason the player sees. `who` is a member's name, a monster id, or `party` for the party gear and coins. `change` is add_item, remove_item, light (a member lights a torch or lantern that joins the party's light), hp, condition, clear_condition, or coins (the party only). `value` is the item, the condition, for coins a signed amount and coin such as +30 gp, or for hp a signed change such as -3 or -1d6: the engine rolls any dice. Never pass a die result."
+  ],
+  [
+   "monster_action",
+   "Take the turn of a monster that waits for you, where the ruleset guide says, when no plugin runs the monsters. `kind` is attack (name the party member in `target`), flee, or other (pass target \"\"). `action` says what it does, and `reason` why. The engine rolls any attack and damage with the campaign's rules."
+  ],
+  [
+   "start_fight",
+   "Start a fight against monster tokens in the party's area, where the ruleset guide says: the monsters join the combat frame and the engine rolls their hit points and initiative. During a fight, the tokens join it. Place each token first with the token tool."
+  ],
+  [
+   "out_of_character_note",
+   "Tell the player something about the harness, not the story: a tool you lack or a rule the engine cannot run. The chat shows it collapsed and the raw log keeps it. Never put it in narration."
+  ],
+  [
+   "read_rule",
+   "Read one rule of the rule index by key: the section of the player's local copy of the book, the same text that the player's rules panel shows, or the toolkit's own text for a procedure with no page. With no local text, `text` is null and `message` says so; rule from the book, section and pages then."
+  ],
+  [
+   "end_session",
+   "End the session when the player asks to stop. After this turn the harness runs End session: you write the clean session note and update the records, then the next session starts."
+  ]
+ ],
+ "snapshot": [
+  "{\"name\": \"\\u00c9owyn \\ud83d\\ude00\", \"hp\": 10, \"notes\": [\"a\\tb\", \"\\u2014\"], \"nothing\": null}",
+  "{\n  \"name\": \"\\u00c9owyn \\ud83d\\ude00\",\n  \"hp\": 10,\n  \"notes\": [\n    \"a\\tb\",\n    \"\\u2014\"\n  ],\n  \"nothing\": null\n}"
+ ]
+}

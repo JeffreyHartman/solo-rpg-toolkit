@@ -36,8 +36,9 @@ export interface ServeOptions {
   campaign: string
   port: number
   webDist: string
+  referee: 'none' | 'scripted'
   seed?: string
-  referee?: 'scripted'
+  /** The script file of `--script`, which `--referee scripted` needs. */
   script?: string
 }
 
@@ -91,16 +92,14 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
   if (campaign === undefined) {
     throw new HarnessError('no campaigns folder chosen: give a campaign folder, since serve --campaigns DIR is not ported yet (#158)')
   }
-  if (values.referee === 'scripted' && values.script === undefined) throw new HarnessError('--referee scripted needs --script FILE')
-  if (values.referee !== 'none' && values.referee !== 'scripted') {
-    throw new HarnessError(`--referee ${values.referee} is not ported yet: use --referee none (#153)`)
-  }
+  if (values.referee === 'sdk') throw new HarnessError('--referee sdk is not ported yet: use --referee none or scripted (#162)')
+  if (values.referee === 'scripted' && !values.script) throw new HarnessError('--referee scripted needs --script FILE')
   return {
     campaign,
     port: values.port === undefined ? DEFAULT_PORT : pyInt(values.port)!,
     webDist: values['web-dist'] ?? join(repo, 'web', 'dist'),
+    referee: values.referee as 'none' | 'scripted',
     ...(values.seed === undefined ? {} : { seed: pyIntText(values.seed)! }),
-    ...(values.referee === 'scripted' ? { referee: values.referee } : {}),
     ...(values.script === undefined ? {} : { script: values.script }),
   }
 }

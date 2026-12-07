@@ -5,8 +5,9 @@ Node runs the `.ts` files with type stripping, so the package has no build step.
 The Python harness stays the reference until ticket #164 removes it.
 
 `bin/solo-harness` runs `serve` on this package and sends `demo`, `-h` and `--help` to the Python harness (`PYTHON_HARNESS_BIN`, default `.venv/bin/solo-harness`).
-`serve` refuses `--campaigns`, `--model`, `--effort`, `--test-importers` and the SDK Referee, and names the ticket that ports each one.
-`serve --referee scripted --script FILE` reads the fixed `dice` of the script; #153 adds its Referee turns. `serve` reads `--rules` and does not use it, because no rules library is ported yet.
+`serve` runs `--referee none` and `--referee scripted --script FILE`, with the fixed `dice` and the Referee turns of the script.
+`serve` refuses `--campaigns`, `--model`, `--effort`, `--test-importers` and `--referee sdk`, and names the ticket that ports each one.
+`serve` reads `--rules` and does not use it, because no rules library is ported yet.
 
 ## Run the checks
 
