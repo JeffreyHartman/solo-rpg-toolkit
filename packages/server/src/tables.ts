@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DiceError, parseDice, rollDice } from './dice.ts'
-import { isJsonInteger, loads, pyRepr } from './python.ts'
+import { isJsonInteger, loads, pyIndex, pyRepr } from './python.ts'
 import type { DiceSource } from './rng.ts'
 
 export const DICE_FACES: Record<string, number> = {
@@ -178,7 +178,7 @@ export function rollTable(name: string, dataDir: string, dice: DiceSource, modif
   let result: string
   if (Object.hasOwn(table, 'entries')) {
     const index = Math.min(Math.max(total, spec.minimum), spec.maximum)
-    result = table.entries![index - 1]!
+    result = pyIndex(table.entries!, index - 1)
   } else {
     result = lookupRange(table.ranges!, total)
   }
