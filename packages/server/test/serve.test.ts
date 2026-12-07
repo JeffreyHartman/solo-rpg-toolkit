@@ -99,6 +99,10 @@ test('serve reads an option by a prefix that names only that option, as argparse
 
   assert.deepEqual([options.referee, options.seed, options.testImporters], ['none', '3', true])
   assert.throws(() => serveOptions(['--he'], REPO), HelpRequest)
+  assert.throws(() => serveOptions(['-hx'], REPO), HelpRequest)
+  assert.throws(() => serveOptions(['-h=1'], REPO), (error: UsageError) =>
+    error.text.endsWith("solo-harness serve: error: argument -h/--help: ignored explicit argument '1'"))
+  assert.throws(() => serveOptions(['-x'], REPO), (error: UsageError) => error.text.endsWith('solo-harness: error: unrecognized arguments: -x'))
   assert.throws(() => serveOptions(['--he=1'], REPO), (error: UsageError) =>
     error.text.endsWith("solo-harness serve: error: argument -h/--help: ignored explicit argument '1'"))
   assert.throws(() => serveOptions(['--r=x'], REPO), (error: UsageError) =>

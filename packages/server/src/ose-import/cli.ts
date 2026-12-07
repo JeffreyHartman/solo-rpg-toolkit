@@ -178,7 +178,8 @@ class UsageError extends Error {}
 
 const OPTIONS = ['-h', '--help', '--out'] as const
 type Option = (typeof OPTIONS)[number]
-type Optional = { option: Option | null; explicit: string | null }
+/** `sep` is true when `=` gave the explicit value, as in `-h=x`. */
+type Optional = { option: Option | null; explicit: string | null; sep?: boolean }
 
 const NEGATIVE_NUMBER = /^-\p{Nd}+$|^-\p{Nd}*\.\p{Nd}+$/u
 
@@ -190,7 +191,7 @@ function parseOptional(arg: string): Optional | null {
   if (arg.includes('=')) {
     const at = arg.indexOf('=')
     const name = arg.slice(0, at)
-    if ((OPTIONS as readonly string[]).includes(name)) return { option: name as Option, explicit: arg.slice(at + 1) }
+    if ((OPTIONS as readonly string[]).includes(name)) return { option: name as Option, explicit: arg.slice(at + 1), sep: true }
   }
   const matches: Optional[] = []
   if (arg.startsWith('--')) {
@@ -245,7 +246,7 @@ function parseArgs(argv: readonly string[]): { paths: string[]; out: string | nu
     return start + match[0].length
   }
   const consumeOptional = (start: number): number | 'help' => {
-    const { option, explicit } = optionals.get(start)!
+    const { option, explicit, sep } = optionals.get(start)!
     if (option === null) {
       extras.push(argv[start]!)
       return start + 1
@@ -259,7 +260,7 @@ function parseArgs(argv: readonly string[]): { paths: string[]; out: string | nu
       out = argv[start + 1]!
       return start + 2
     }
-    if (explicit !== null && (option === '--help' || explicit === '')) {
+    if (explicit !== null && (option === '--help' || explicit === '' || sep)) {
       throw new UsageError(`argument -h/--help: ignored explicit argument '${explicit}'`)
     }
     return 'help'

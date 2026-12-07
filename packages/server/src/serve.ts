@@ -244,7 +244,9 @@ function argparseArgv(argv: string[], options: ParseArgsOptionsConfig, command: 
       continue
     }
     if (!arg.startsWith('--')) {
-      flags.push(arg)
+      // argparse reads `-hx` as `-h`, and refuses a value after `-h=`.
+      if (arg.startsWith('-h=')) throw new UsageError(`argument -h/--help: ignored explicit argument '${arg.slice(3)}'`, command)
+      flags.push(arg.startsWith('-h') ? '-h' : arg)
       continue
     }
     const at = arg.indexOf('=')
@@ -284,7 +286,7 @@ function usageError(error: unknown, argv: string[], command: 'serve' | 'demo', h
   if (!(error instanceof TypeError) || !('code' in error)) return error
   if (error.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') {
     if (argv.includes('-h') || argv.includes('--help')) return new HelpRequest(help)
-    const unknown = argv.find((arg) => arg.startsWith('-') && error.message.includes(`'${arg.split('=')[0]}'`))
+    const unknown = argv.find((arg) => arg.startsWith('-') && arg !== '--' && error.message.includes(`'${arg.split('=')[0]}'`))
     return new UsageError(`unrecognized arguments: ${unknown ?? error.message}`, null)
   }
   const flag = /'(?:-[a-z], )?(--[a-z-]+)/.exec(error.message)?.[1]
