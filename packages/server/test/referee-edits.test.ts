@@ -3,10 +3,8 @@
  * `tests/test_harness_referee_edits.py`. The dice are scripted; a test that must not roll gets no dice, so any roll
  * fails it.
  *
- * OSE is #155, so the tests use test rulesets: a ruleset that answers `light_requested` for the light, a ruleset with
- * coins for the party coins, and a combat frame written into the state for the monster. Not ported:
+ * OSE combat is #156, so the tests write a combat frame into the state for the monster. Not ported:
  *
- * - `the referee lights a torch for a character and the light burns` needs the light (#155).
  * - The `monster_action` tests and the monster part of `the referee has no tool that rolls or takes a die result` are
  *   #156.
  * - `the base prompt and the engine tools name no plugin state` needs the base prompt of the SDK Referee (#162).
@@ -16,14 +14,13 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
-import { pyDict } from '../src/python.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import { RefereeTools } from '../src/referee/tools.ts'
-import type { PluginFactory } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Member } from '../src/state.ts'
-import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin, type CampaignOptions } from './fixtures.ts'
+import type { LightSource } from '../src/light.ts'
+import { bareEngine, makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, type CampaignOptions } from './fixtures.ts'
 
 const EDIT = 'mcp__engine__edit'
 const BRANNOC: Member = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, abilities: { STR: 14 }, saves: {} }
@@ -35,17 +32,30 @@ async function runTurn(engine: Engine, ...steps: Step[]): Promise<ToolResultEven
   return events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
 }
 
-/** A ruleset with the OSE coins that answers `light_requested`, as OSE does. */
-const STAND_IN: Record<string, PluginFactory> = {
-  ose: () => testPlugin('ose', 'ruleset', (registry, self) => {
-    registry.setCoins(self, pyDict([['cp', 'Copper'], ['sp', 'Silver'], ['ep', 'Electrum'], ['gp', 'Gold'], ['pp', 'Platinum']]))
-    registry.addTrigger('light_requested', () => [])
-  }),
+function oseEngine(t: TestContext, options: CampaignOptions = {}): Engine {
+  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'], ...options }), options.dice, NO_WANDERING_PLUGINS)
 }
 
-function oseEngine(t: TestContext, options: CampaignOptions = {}): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'], ...options }), options.dice, STAND_IN)
+function burnOutTheTorch(engine: Engine): void {
+  for (let i = 0; i < 6; i++) engine.act({ type: 'procedure', name: 'rest' })
+  assert.deepEqual(engine.state().light, [])
 }
+
+test('the referee lights a torch for a character and the light burns', async (t) => {
+  const engine = oseEngine(t)
+  burnOutTheTorch(engine)
+
+  const [result] = await runTurn(engine, Call(EDIT, {
+    who: 'Brannoc', change: 'light', value: 'torch', reason: 'Brannoc found a torch in the sconce.',
+  }))
+
+  assert.ok(result!.ok, result!.error)
+  assert.deepEqual(engine.state().light, [{ id: 'l1', source: 'torch', bearer: 'Brannoc', remaining: { value: 6, max: 6 } }])
+  const events = engine.act({ type: 'procedure', name: 'rest' })
+  assert.ok(!events.some((e) => e.type === 'darkness'))
+  assert.equal((engine.state().light as LightSource[])[0]!.remaining.value, 5)
+  assert.deepEqual(result!.events.map((e) => e.type), ['mechanics', 'light_requested', 'light_lit'])
+})
 
 /** The fight of `goblin_fight` in `tests/harness_fixtures.py`, against one goblin `m1`. */
 function goblinFight(map: string) {

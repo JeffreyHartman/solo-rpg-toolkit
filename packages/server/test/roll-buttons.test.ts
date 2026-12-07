@@ -1,15 +1,14 @@
 /**
  * Tests for roll buttons and the procedure menu: a field spec names a procedure, and the player starts it (ADR 0009).
- * Ported from `tests/test_harness_roll_buttons.py`. The tests on the OSE ruleset come with #155. The check from a roll
- * button runs the ability check of the OSE stand-in.
+ * Ported from `tests/test_harness_roll_buttons.py`.
  */
 import assert from 'node:assert/strict'
-import { test, type TestContext } from 'node:test'
+import { test } from 'node:test'
 import { PluginError } from '../src/errors.ts'
 import type { FieldSpecData } from '../src/fields.ts'
 import { pyDict, type PyDict, type PyValue } from '../src/python.ts'
 import { buildRegistry, PLAYER, REFEREE, Registry, type Actor, type Plugin, type PluginFactory } from '../src/registry.ts'
-import { bareEngine, lairEngine, testPlugin, oseEngine, BUILTIN_PLUGINS } from './fixtures.ts'
+import { lairEngine, testPlugin, oseEngine, BUILTIN_PLUGINS } from './fixtures.ts'
 
 const RULESET = testPlugin('rules', 'ruleset')
 
@@ -106,24 +105,8 @@ test('the menu lists each procedure the player can start and none only the refer
   assert.deepEqual(menu.map((p) => p.name), ['hide', 'wait', 'sneak', 'peek'])
 })
 
-/** The OSE ability check of the Python test, on a ruleset of the test with the same inputs. */
-function checkEngine(t: TestContext) {
-  return bareEngine(t, {}, (registry) => {
-    registry.addProcedure('ability_check', () => [], 'auto', {
-      label: 'Ability check',
-      target: true,
-      inputs: pyDict([
-        ['member', { type: 'string', label: 'Character' }],
-        ['ability', { type: 'string', label: 'Ability', choices: ['STR', 'INT', 'WIS', 'DEX', 'CON', 'CHA'] }],
-        ['modifier', { type: 'integer', label: 'Modifier added to the d20', default: 0 }],
-      ]),
-    })
-    registry.addProcedure('initiative', () => [], 'auto', { label: 'Initiative', starters: [REFEREE] })
-  })
-}
-
 test('the menu gives each input with its label choices and default', (t) => {
-  const menu = Object.fromEntries(checkEngine(t).procedureMenu().map((p) => [p.name, p]))
+  const menu = Object.fromEntries(oseEngine(t).procedureMenu().map((p) => [p.name, p]))
 
   const check = menu.ability_check!
   assert.deepEqual([check.label, check.target], ['Ability check', true])
@@ -133,6 +116,13 @@ test('the menu gives each input with its label choices and default', (t) => {
     { name: 'modifier', type: 'integer', label: 'Modifier added to the d20', default: 0, required: false },
   ])
   assert.ok(!('initiative' in menu))
+})
+
+test('ose names the ability check and the saving throw in its field specs', () => {
+  const fields = Object.fromEntries(buildRegistry(['ose'], BUILTIN_PLUGINS).memberFields.map((f) => [f.key, f.asJson()]))
+
+  assert.deepEqual(fields.abilities!.roll, { procedure: 'ability_check', member: 'member', part: 'ability' })
+  assert.deepEqual(fields.saves!.roll, { procedure: 'saving_throw', member: 'member', part: 'save' })
 })
 
 test('the fake test ruleset names its roll on its track', () => {

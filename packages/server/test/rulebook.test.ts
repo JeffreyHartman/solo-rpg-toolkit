@@ -3,8 +3,7 @@
  * holds (ADR 0008). Ported from `tests/test_harness_rulebook.py`, with `section` also checked against the values that
  * `test/data/rulebook_values.py` computed.
  *
- * Every rule file here is synthetic text that the test writes. `a toolkit procedure shows its about text and the book
- * rules that it uses` reads a test plugin's toolkit procedure in place of `ose.wandering_check`, since OSE is #155.
+ * Every rule file here is synthetic text that the test writes.
  */
 import assert from 'node:assert/strict'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -12,7 +11,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { PageNotFoundError } from '../src/errors.ts'
-import { pyDict, type PyValue } from '../src/python.ts'
+import { pyDict } from '../src/python.ts'
 import type { PluginFactory } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { section } from '../src/rulebook.ts'
@@ -166,30 +165,15 @@ test('a rule file that links out of the library is never read', (t) => {
   assert.equal(page.text, null)
 })
 
-/** A generator with a toolkit procedure that uses one book rule, as `ose.wandering_check` uses `ose.wandering_monsters`. */
-function wanderingPlugin(): PluginFactory {
-  return () => testPlugin('wandering', 'generator', (registry) => {
-    registry.addRules(pyDict([
-      ['test.wandering_monsters', pyDict<PyValue>(Object.entries({
-        book: 'Test Book', section: 'Wandering Monsters', pages: '13', file: 'test.md', heading: 'Wandering Monsters',
-      }))],
-      ['test.wandering_check', pyDict<PyValue>(Object.entries({
-        book: 'Solo RPG Toolkit', section: 'Wandering check', pages: null,
-        about: 'Every few dungeon turns, the Referee rolls for wandering monsters.', uses: ['test.wandering_monsters'],
-      }))],
-    ]))
-  })
-}
-
 test('a toolkit procedure shows its about text and the book rules that it uses', (t) => {
-  const engine = engineWith(tempFolder(t), null, ['fake', 'wandering'], { wandering: wanderingPlugin() })
+  const engine = engineWith(tempFolder(t), null, ['ose'])
 
-  const page = engine.rulePage('test.wandering_check')
+  const page = engine.rulePage('ose.wandering_check')
 
   assert.equal(page.pages, null)
   assert.ok(page.text!.startsWith('Every few dungeon turns'))
   assert.deepEqual(page.uses, [{
-    rule: 'test.wandering_monsters', book: engine.rulePage('test.wandering_monsters').book, section: 'Wandering Monsters', pages: '13',
+    rule: 'ose.wandering_monsters', book: engine.rulePage('ose.wandering_monsters').book, section: 'Wandering Monsters', pages: '13',
   }])
   assert.ok(!('message' in page))
 })

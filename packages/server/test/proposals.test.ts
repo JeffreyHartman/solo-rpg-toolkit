@@ -1,6 +1,6 @@
 /**
  * Tests for proposals, target numbers and confirm levels through `Engine.act`. Ported from
- * `tests/test_harness_proposals.py`, with the OSE procedures of `ose-stand-in.ts`. The checks of `_as_int` run against
+ * `tests/test_harness_proposals.py`, with the OSE ruleset. The checks of `_as_int` run against
  * the values that `test/data/referee_values.py` computed.
  */
 import assert from 'node:assert/strict'
