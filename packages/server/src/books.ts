@@ -7,7 +7,7 @@
  * are saved in the user config (`userconfig.ts`), so they survive a restart.
  */
 import { readdirSync, statSync, type Stats } from 'node:fs'
-import { basename, dirname } from 'node:path'
+import { basename } from 'node:path'
 import { BookError } from './errors.ts'
 import { byCodePoint, pyCopy, pyDict, pyPath, pyRepr, pyTypeName, truthy, type PyDict, type PyValue } from './python.ts'
 import { saveValue, savedValue } from './userconfig.ts'
@@ -93,7 +93,9 @@ export function isFile(path: string): boolean {
 /** Python's `str(Path(path).parent)`. */
 export function parentOf(path: string): string {
   const normal = pyPath(path)
-  return normal === '.' || !normal.includes('/') ? '.' : dirname(normal)
+  const anchor = /^\/*/.exec(normal)![0]
+  const parts = normal.slice(anchor.length).split('/').filter((part) => part !== '' && part !== '.')
+  return anchor + parts.slice(0, -1).join('/') || '.'
 }
 
 /**

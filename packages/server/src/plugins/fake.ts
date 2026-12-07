@@ -2,11 +2,15 @@
  * The fake test ruleset, ported from `plugins/fake.py`: the smallest ruleset that proves the web app draws a
  * character sheet and a card from plugin data alone.
  *
- * It is left out of the plugin lists of the Main menu, and a campaign uses it by its name, `fake`. Its book importer
- * for the Books screen is #160.
+ * It is left out of the plugin lists of the Main menu, and a campaign uses it by its name, `fake`. `FakeImporter` is
+ * its book importer for the Books screen, shown only when `solo-harness serve --test-importers` asks for hidden
+ * importers.
  */
+import { closeSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs'
+import { basename } from 'node:path'
+import { statusOfFiles, isFile, type BookImporter, type BookStatus, type Detection, type Found, type ImportReport, type Progress } from '../books.ts'
 import { IllegalActionError } from '../errors.ts'
-import { pyDict, pyStrip, type PyDict, type PyValue } from '../python.ts'
+import { pyDict, pyItem, pyPath, pyStrip, type PyDict, type PyValue } from '../python.ts'
 import { member } from '../party.ts'
 import { AUTO, type CommandContext, type Plugin, type Registry } from '../registry.ts'
 import { type FieldSpecData } from '../fields.ts'
@@ -91,4 +95,81 @@ function push(state: State, command: Record<string, unknown>, ctx: CommandContex
     ranges: PUSH_RANGES.map((r) => pyDict(Object.entries(r))), detail: 'd6, no modifier',
     text: `${who.name} pushes on: rolled ${roll}. ${LABELS[outcome]}.`,
   }]
+}
+
+/** The books of the fake importer by the file each writes: the name and the synthetic text. */
+export const FAKE_BOOKS: PyDict<readonly [string, string]> = pyDict([
+  ['fake.md', ['Fake Rules', '# Fake Rules\n\n## Pushing On\n\nWhen a character presses forward, roll a d6.\n']],
+  ['fake-extra.md', ['Fake Extras', '# Fake Extras\n\n## Resting\n\nA synthetic section.\n']],
+])
+
+export const FAKE_MARK = '%FAKE '
+
+/**
+ * Imports "PDFs" that are small files starting `%FAKE <file>`, where `<file>` is a key of `FAKE_BOOKS`. A
+ * `%FAKE refused` file is refused, and any other file is not recognised.
+ */
+export class FakeImporter implements BookImporter {
+  readonly title = 'Fake Rules'
+  readonly hidden = true
+  readonly folder: string
+
+  constructor(rulesDir: string) {
+    this.folder = pyPath(rulesDir, 'fake')
+  }
+
+  async detect(pdfs: readonly string[], progress: Progress): Promise<Detection> {
+    const found: Found[] = []
+    const unrecognised: string[] = []
+    const refused: string[] = []
+    for (const [i, pdf] of pdfs.entries()) {
+      const mark = fakeMark(pdf)
+      if (Object.hasOwn(FAKE_BOOKS, mark)) found.push({ book: FAKE_BOOKS[mark]![0], pdf })
+      else if (mark === 'refused') refused.push(`${basename(pdf)}: a fake book that this importer refuses`)
+      else unrecognised.push(pdf)
+      progress(i + 1, pdfs.length)
+    }
+    return { found, unrecognised, refused }
+  }
+
+  async run(found: readonly Found[], progress: Progress): Promise<ImportReport> {
+    mkdirSync(this.folder, { recursive: true })
+    const lines: string[] = []
+    for (const [i, book] of found.entries()) {
+      const file = fakeMark(book.pdf)
+      const [name, text] = pyItem(FAKE_BOOKS, file)
+      const path = pyPath(this.folder, file)
+      writeFileSync(path, text)
+      lines.push(`${name}: written to ${path}`)
+      progress(i + 1, found.length)
+    }
+    return { lines, ok: true }
+  }
+
+  status(): BookStatus {
+    const files = Object.keys(FAKE_BOOKS).map((f) => pyPath(this.folder, f)).filter(isFile)
+    return statusOfFiles(files, Object.keys(FAKE_BOOKS).length)
+  }
+}
+
+/** The text after `%FAKE ` on the first line of `pdf`, read as `readline(80)` does, or `''` for any other file. */
+function fakeMark(pdf: string): string {
+  const head = Buffer.alloc(80)
+  let length: number
+  try {
+    const fd = openSync(pdf, 'r')
+    try {
+      length = readSync(fd, head, 0, 80, 0)
+    } finally {
+      closeSync(fd)
+    }
+  } catch {
+    return ''
+  }
+  let line = head.subarray(0, length)
+  const end = line.indexOf(0x0a)
+  if (end >= 0) line = line.subarray(0, end + 1)
+  const mark = Buffer.from(FAKE_MARK)
+  if (!line.subarray(0, mark.length).equals(mark)) return ''
+  return pyStrip(line.subarray(mark.length).toString('utf8'))
 }

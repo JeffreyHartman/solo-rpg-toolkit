@@ -10,7 +10,8 @@ import { HarnessError, UserConfigError } from './errors.ts'
 import { Library } from './library.ts'
 import { pyOSErrorText, pyPath, pyStrip } from './python.ts'
 import { defaultDataDir } from './plugins/flextale/index.ts'
-import { builtinPlugins } from './plugins/index.ts'
+import { BookShelf } from './books.ts'
+import { builtinImporters, builtinPlugins } from './plugins/index.ts'
 import { ScriptedReferee } from './referee/scripted.ts'
 import { defaultRulesDir } from './rulebook.ts'
 import type { PluginFactory } from './registry.ts'
@@ -62,7 +63,9 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     const seeds = new SeededRandom(options.seed)
     const dice = () => scriptedDice ?? new RandomDice(seeds.getrandbits64())
     const rulesDir = options.rules ?? defaultRulesDir(deps.env, deps.home)
-    const plugins = { ...builtinPlugins(defaultDataDir(deps.env, deps.home), join(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }
+    const flextaleData = defaultDataDir(deps.env, deps.home)
+    const plugins = { ...builtinPlugins(flextaleData, join(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }
+    const books = new BookShelf(builtinImporters(rulesDir, flextaleData), config, options.testImporters)
     const makeReferee = (engine: Engine, paths: CampaignPaths) => (script === null ? null : new ScriptedReferee(engine, paths, refereeTurns(script)))
     let engine: Engine | null = null
     let referee = null
@@ -79,7 +82,7 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     }
     const webDist = existsSync(join(options.webDist, 'index.html')) ? options.webDist : null
     deps.stdout(`Harness for ${options.campaign || options.campaigns!}: http://${await deps.lanIp()}:${options.port}/`)
-    await deps.run(createApp(engine, webDist, referee, library), BIND_HOST, options.port)
+    await deps.run(createApp(engine, webDist, referee, library, books, deps.home), BIND_HOST, options.port)
     return 0
   } catch (error) {
     if (error instanceof UsageError) {

@@ -13,7 +13,7 @@ const REPO = '/repo'
 
 test('serve reads the campaign, the port, the seed and the web build of the flags, and keeps the paths as given', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'none', '--port', '9000', '--web-dist', 'dist', '--seed', '7'], REPO), {
-    campaign: 'camp', port: 9000, webDist: 'dist', referee: 'none', seed: '7',
+    campaign: 'camp', port: 9000, webDist: 'dist', referee: 'none', seed: '7', testImporters: false,
   })
 })
 
@@ -26,13 +26,18 @@ test('serve reads a port and a seed in any Unicode decimal digits, as int does',
 
 test('serve takes the default port and the web build of the checkout', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'none'], REPO), {
-    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'none',
+    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'none', testImporters: false,
   })
 })
 
 test('serve refuses a flag of a part that is not ported, with its ticket', () => {
   assert.throws(() => serveOptions(['camp', '--referee', 'none', '--model', 'm'], REPO), { message: '--model is not ported yet (#162)' })
-  assert.throws(() => serveOptions(['camp', '--referee', 'none', '--test-importers'], REPO), HarnessError)
+})
+
+test('serve reads test importers as a flag with no value', () => {
+  assert.equal(serveOptions(['camp', '--referee', 'none', '--test-importers'], REPO).testImporters, true)
+  assert.throws(() => serveOptions(['camp', '--test-importers=yes'], REPO), (error: UsageError) =>
+    error.text.endsWith("solo-harness serve: error: argument --test-importers: ignored explicit argument 'yes'"))
 })
 
 test('serve refuses the sdk Referee, also as the default', () => {
@@ -42,7 +47,7 @@ test('serve refuses the sdk Referee, also as the default', () => {
 
 test('serve reads the scripted Referee and its script file', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'scripted', '--script', 's.json'], REPO), {
-    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'scripted', script: 's.json',
+    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'scripted', script: 's.json', testImporters: false,
   })
 })
 
@@ -61,7 +66,7 @@ test('the last duplicate dice key sets the script dice', (t) => {
 })
 
 test('serve takes no campaign folder, and refuses a port that is not a number', () => {
-  assert.deepEqual(serveOptions(['--referee', 'none'], REPO), { port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'none' })
+  assert.deepEqual(serveOptions(['--referee', 'none'], REPO), { port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'none', testImporters: false })
   assert.throws(() => serveOptions(['camp', '--referee', 'none', '--port', 'x'], REPO), UsageError)
 })
 

@@ -44,12 +44,13 @@ export interface ServeOptions {
   script?: string
   /** The rules library of `--rules`. With none, `main` takes the default library. */
   rules?: string
+  /** `--test-importers`: the Books screen shows the hidden importers, such as the fake one of the browser tests. */
+  testImporters: boolean
 }
 
 const NOT_PORTED: Record<string, string> = {
   model: '#162',
   effort: '#162',
-  'test-importers': '#160',
 }
 
 /**
@@ -101,6 +102,7 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
     ...(values.seed === undefined ? {} : { seed: pyIntText(values.seed)! }),
     ...(values.script === undefined ? {} : { script: values.script }),
     ...(values.rules ? { rules: values.rules } : {}),
+    testImporters: values['test-importers'] === true,
   }
 }
 
@@ -121,5 +123,9 @@ function usageError(error: unknown, argv: string[]): unknown {
     return new UsageError(`unrecognized arguments: ${unknown ?? error.message}`, false)
   }
   const flag = /'(--[a-z-]+)/.exec(error.message)?.[1]
+  const valued = argv.find((arg) => flag !== undefined && arg.startsWith(`${flag}=`))
+  if (valued !== undefined && /does not take an argument/.test(error.message)) {
+    return new UsageError(`argument ${flag}: ignored explicit argument '${valued.slice(flag!.length + 1)}'`, true)
+  }
   return new UsageError(flag ? `argument ${flag}: expected one argument` : error.message, true)
 }

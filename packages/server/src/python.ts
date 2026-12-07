@@ -239,6 +239,16 @@ const ERRNO: Record<string, [number, string]> = {
   EEXIST: [17, 'File exists'],
   ENOTDIR: [20, 'Not a directory'],
   EISDIR: [21, 'Is a directory'],
+  EIO: [5, 'Input/output error'],
+  ELOOP: [40, 'Too many levels of symbolic links'],
+  ENAMETOOLONG: [36, 'File name too long'],
+}
+
+/** The `strerror` of the `OSError` that Python raises for a file error of Node, such as `Permission denied`. */
+export function pyStrerror(error: unknown): string {
+  const known = ERRNO[(error as NodeJS.ErrnoException).code ?? '']
+  if (known !== undefined) return known[1]
+  return error instanceof Error ? error.message : pyStr(error)
 }
 
 /**
@@ -734,6 +744,22 @@ export function pyPath(first: string, ...rest: string[]): string {
     parts.push(...path.split('/').filter((part) => part !== '' && part !== '.'))
   }
   return anchor + parts.join('/') || '.'
+}
+
+/**
+ * Python's `os.path.normpath` on POSIX: it drops empty and `.` parts and reads each `..` as text, so `a/../b` is `b`.
+ * Unlike `normalize` of Node, it keeps a leading `//` and drops a trailing slash.
+ */
+export function pyNormpath(path: string): string {
+  if (path === '') return '.'
+  const slashes = path.startsWith('//') && !path.startsWith('///') ? 2 : path.startsWith('/') ? 1 : 0
+  const parts: string[] = []
+  for (const part of path.split('/')) {
+    if (part === '' || part === '.') continue
+    if (part !== '..' || (!slashes && !parts.length) || parts.at(-1) === '..') parts.push(part)
+    else if (parts.length) parts.pop()
+  }
+  return '/'.repeat(slashes) + parts.join('/') || '.'
 }
 
 /** Python's `RuntimeError` from `Path.resolve()` for a path that goes through a symlink loop. */
