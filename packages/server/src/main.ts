@@ -41,8 +41,11 @@ export interface MainDeps {
   env: Readonly<Record<string, string | undefined>>
   /** The home folder, which holds the rules library and the FlexTale tables when the environment names no data folder. */
   home: string
-  /** The folder that a relative campaigns folder starts from. The default is the folder of the process. */
-  cwd?: string
+  /**
+   * The folder of the process, where a relative campaigns folder starts. A campaign path of `serve` or `demo` stays as
+   * typed, so that messages print it as typed, and Node reads it from the folder of the process.
+   */
+  cwd: string
   /**
    * Ask the user `question` in the terminal and resolve to the answer, or to null at the end of the input. Absent
    * when the input is no terminal.
@@ -63,7 +66,7 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     const plugins = { ...builtinPlugins(flextaleData, join(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }
     if (argv[0] === 'demo') return demo(demoOptions(argv.slice(1)), plugins, deps)
     const options = serveOptions(argv[0] === 'serve' ? argv.slice(1) : argv, deps.repo)
-    const cwd = deps.cwd ?? process.cwd()
+    const { cwd } = deps
     const config = configFile(deps.env, deps.home)
     const saveTo = options.campaigns ? config : null
     if (!options.campaigns && !options.campaign) options.campaigns = await campaignsFolder(config, deps, cwd)

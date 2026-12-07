@@ -122,6 +122,7 @@ async function serveAndOpen(t: TestContext, temp: string, flags: string[], env: 
   const apps: App[] = []
   const code = await main(['serve', fakeCampaign(temp), '--referee', 'none', ...flags], {
     repo: '/repo',
+    cwd: temp,
     run: (app) => {
       apps.push(app)
       return Promise.resolve()

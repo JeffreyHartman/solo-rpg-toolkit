@@ -18,7 +18,10 @@ import { connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen
 import { CampaignPaths, loadState, STATE_VERSION } from '../src/campaign.ts'
 import { activeMap, activeMapId, partyArea } from '../src/mapstate.ts'
 
-/** `main` with `argv`, a `run` that only records its host and port, and a fixed LAN address. */
+/**
+ * `main` with `argv`, a `run` that only records its host and port, and a fixed LAN address. The working folder does not
+ * exist, so a relative campaigns folder that a test leaves in `argv` fails and writes nothing.
+ */
 async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<string, PluginFactory>, extra: Partial<MainDeps> = {}) {
   const calls: [string, number][] = []
   const apps: App[] = []
@@ -36,6 +39,7 @@ async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<
     stderr: (line) => err.push(line),
     env: {},
     home: '/home/nobody',
+    cwd: '/nonexistent-cwd',
     ...(plugins === undefined ? {} : { plugins }),
     ...extra,
   }
