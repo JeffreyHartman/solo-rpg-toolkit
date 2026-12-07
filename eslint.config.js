@@ -24,6 +24,20 @@ const RESTRICTED_PROPERTIES = [
   { object: 'process', property: 'kill', message: 'only an entry point ends the process.' },
 ]
 
+// A helper takes the working folder as a parameter. A test can change and read it, to test a relative path.
+const WORKING_FOLDER = { object: 'process', property: 'cwd', message: 'take the working folder as a parameter, and let an entry point pass it in.' }
+
+/** The imports that only an entry point uses: `homedir`, and the named exports `processNames` of `node:process`. */
+function restrictedImports(processNames) {
+  const processMessage = 'only an entry point reads the environment or the working folder, or ends the process.'
+  return [
+    { name: 'node:os', importNames: ['homedir'], message: 'take the home folder as a parameter.' },
+    { name: 'os', importNames: ['homedir'], message: 'take the home folder as a parameter.' },
+    { name: 'node:process', importNames: processNames, message: processMessage },
+    { name: 'process', importNames: processNames, message: processMessage },
+  ]
+}
+
 // No Python check: JSON.parse and Object.fromEntries make a plain object, which puts integer-like keys first, and
 // structuredClone throws on a PyDict. The rule for dicts is in packages/server/README.md.
 const PARSE = { object: 'JSON', property: 'parse', message: 'read JSON with loads of src/python.ts, which keeps the key order.' }
@@ -92,14 +106,7 @@ export default tseslint.config(
       'no-restricted-syntax': ['error', ...PATH_LOOKUPS],
       // test_path_lookups_stay_in_allowed_files and test_only_entry_points_end_the_process.
       'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES],
-      'no-restricted-imports': ['error', {
-        paths: [
-          { name: 'node:os', importNames: ['homedir'], message: 'take the home folder as a parameter.' },
-          { name: 'os', importNames: ['homedir'], message: 'take the home folder as a parameter.' },
-          { name: 'node:process', importNames: ['env', 'exit', 'abort'], message: 'only an entry point reads the environment or ends the process.' },
-          { name: 'process', importNames: ['env', 'exit', 'abort'], message: 'only an entry point reads the environment or ends the process.' },
-        ],
-      }],
+      'no-restricted-imports': ['error', { paths: restrictedImports(['env', 'exit', 'abort']) }],
     },
   },
   {
@@ -112,12 +119,15 @@ export default tseslint.config(
   },
   {
     files: ['packages/server/src/**/*.ts'],
-    rules: { 'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES, PARSE, ...COPIES] },
+    rules: {
+      'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES, WORKING_FOLDER, PARSE, ...COPIES],
+      'no-restricted-imports': ['error', { paths: restrictedImports(['env', 'cwd', 'exit', 'abort']) }],
+    },
   },
   {
     // The one JSON.parse of the server: loads reads each JSON string with it.
     files: ['packages/server/src/python.ts'],
-    rules: { 'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES, ...COPIES] },
+    rules: { 'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES, WORKING_FOLDER, ...COPIES] },
   },
   {
     // Every entry point is in packages/server, so the dict rules stay on.

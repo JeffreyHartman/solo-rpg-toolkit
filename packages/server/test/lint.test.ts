@@ -71,3 +71,16 @@ test('eslint refuses the forms that make a plain object in python.ts, except JSO
   assert.equal(await order('export const a = Object.fromEntries([])'), 1)
   assert.equal(await order('export const a: unknown = JSON.parse(text)'), 0)
 })
+
+test('eslint refuses process.cwd outside the entry points, also in python.ts, where only pyResolve disables the rule', async () => {
+  const restricted = async (source: string, file = CASE_FILE, header = HEADER) =>
+    (await errors(source, file, header)).filter((e) => /^no-restricted-(properties|imports|syntax):/.test(e)).length
+  const python = join(REPO, 'packages', 'server', 'src', 'python.ts')
+  const cli = join(REPO, 'packages', 'server', 'src', 'cli.ts')
+
+  assert.equal(await restricted('export const a = process.cwd()'), 1)
+  assert.equal(await restricted("export const a = process['cwd']()"), 1)
+  assert.equal(await restricted("import { cwd } from 'node:process'\nexport const a = cwd()", CASE_FILE, ''), 1)
+  assert.equal(await restricted('export const a = process.cwd()', python, ''), 1)
+  assert.equal(await restricted('export const a = process.cwd()', cli, ''), 0)
+})
