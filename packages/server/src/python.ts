@@ -482,22 +482,23 @@ function escapeCode(code: number): string {
 /**
  * Python's `json.dumps(value)` or `json.dumps(value, indent=indent)`: `", "` and `": "` between items with no
  * indent, `","` with one, and U+007F and each character past it as `\uXXXX`. A key whose value is `undefined` is left
- * out, as `JSON.stringify` does.
+ * out, as `JSON.stringify` does. With `ensureAscii` false, as `ensure_ascii=False`, those characters stay as they are;
+ * a lone surrogate is still escaped, where Python would write it as it is.
  */
-export function pyDumps(value: PyValue, indent?: number): string {
-  return dump(value, indent, '')
+export function pyDumps(value: PyValue, indent?: number, ensureAscii = true): string {
+  return dump(value, indent, '', ensureAscii ? stringJson : (text) => JSON.stringify(text))
 }
 
-function dump(value: PyValue, indent: number | undefined, outer: string): string {
+function dump(value: PyValue, indent: number | undefined, outer: string, string: (text: string) => string): string {
   if (value === null || value === undefined) return 'null'
   if (typeof value === 'boolean') return value ? 'true' : 'false'
   if (typeof value === 'number') return numberJson(value)
-  if (typeof value === 'string') return stringJson(value)
+  if (typeof value === 'string') return string(value)
   const items: [string | null, PyValue][] = Array.isArray(value) ? value.map((v) => [null, v]) : entries(value)
   const [open, close] = Array.isArray(value) ? ['[', ']'] : ['{', '}']
   if (items.length === 0) return `${open}${close}`
   const inner = indent === undefined ? '' : outer + ' '.repeat(indent)
-  const parts = items.map(([k, v]) => `${k === null ? '' : `${stringJson(k)}: `}${dump(v, indent, inner)}`)
+  const parts = items.map(([k, v]) => `${k === null ? '' : `${string(k)}: `}${dump(v, indent, inner, string)}`)
   if (indent === undefined) return `${open}${parts.join(', ')}${close}`
   return `${open}\n${inner}${parts.join(`,\n${inner}`)}\n${outer}${close}`
 }
@@ -521,6 +522,126 @@ export function loads(text: string, onNumber?: (path: readonly (string | number)
   const value = reader.value()
   reader.end()
   return value
+}
+
+/**
+ * The message of the `JSONDecodeError` that Python 3.12's `json.loads(text)` raises, for example
+ * `Expecting value: line 1 column 1 (char 0)`, or null where it raises none. Python also reads `NaN` and `Infinity`,
+ * which `loads` refuses.
+ */
+export function pyJsonDecodeError(text: string): string | null {
+  const s = [...text]
+  const fail = (message: string, pos: number): never => {
+    throw new PyJsonError(`${message}: ${pyJsonPosition(s, pos)}`)
+  }
+  const ws = (i: number) => {
+    while (i < s.length && ' \t\n\r'.includes(s[i]!)) i++
+    return i
+  }
+  const word = (i: number, w: string) => s.slice(i, i + w.length).join('') === w
+  const string = (end: number): number => {
+    const begin = end - 1
+    for (;;) {
+      let next = end
+      while (next < s.length && s[next] !== '"' && s[next] !== '\\') {
+        if (s[next]!.codePointAt(0)! <= 0x1f) fail('Invalid control character at', next)
+        next++
+      }
+      if (next >= s.length) fail('Unterminated string starting at', begin)
+      if (s[next] === '"') return next + 1
+      next++
+      if (next === s.length) fail('Unterminated string starting at', begin)
+      if (s[next] !== 'u') {
+        end = next + 1
+        if (!'"\\/bfnrt'.includes(s[next]!)) fail('Invalid \\escape', end - 2)
+        continue
+      }
+      next++
+      end = next + 4
+      if (end >= s.length) fail('Invalid \\uXXXX escape', next - 1)
+      const hex = (from: number) => /^[0-9a-fA-F]{4}$/.test(s.slice(from, from + 4).join(''))
+      if (!hex(next)) fail('Invalid \\uXXXX escape', end - 5)
+      const code = parseInt(s.slice(next, end).join(''), 16)
+      if (code >= 0xd800 && code <= 0xdbff && end + 6 < s.length && s[end] === '\\' && s[end + 1] === 'u') {
+        end += 6
+        if (!hex(end - 4)) fail('Invalid \\uXXXX escape', end - 5)
+      }
+    }
+  }
+  const number = (i: number): number => {
+    const start = i
+    const digit = (k: number) => k < s.length && s[k]! >= '0' && s[k]! <= '9'
+    if (s[i] === '-') i++
+    if (i < s.length && s[i]! >= '1' && s[i]! <= '9') {
+      while (digit(i)) i++
+    } else if (s[i] === '0') {
+      i++
+    } else {
+      fail('Expecting value', start)
+    }
+    if (s[i] === '.' && digit(i + 1)) {
+      i += 2
+      while (digit(i)) i++
+    }
+    if (s[i] === 'e' || s[i] === 'E') {
+      const e = i
+      i++
+      if (s[i] === '-' || s[i] === '+') i++
+      while (digit(i)) i++
+      if (!digit(i - 1)) i = e
+    }
+    return i
+  }
+  const value = (i: number): number => {
+    if (i >= s.length) fail('Expecting value', i)
+    const c = s[i]
+    if (c === '"') return string(i + 1)
+    if (c === '{') return object(i + 1)
+    if (c === '[') return array(i + 1)
+    for (const w of ['null', 'true', 'false', 'NaN', 'Infinity', '-Infinity']) if (word(i, w)) return i + w.length
+    return number(i)
+  }
+  const object = (i: number): number => {
+    i = ws(i)
+    if (s[i] === '}') return i + 1
+    for (;;) {
+      if (s[i] !== '"') fail('Expecting property name enclosed in double quotes', i)
+      i = ws(string(i + 1))
+      if (s[i] !== ':') fail("Expecting ':' delimiter", i)
+      i = ws(value(ws(i + 1)))
+      if (s[i] === '}') return i + 1
+      if (s[i] !== ',') fail("Expecting ',' delimiter", i)
+      i = ws(i + 1)
+    }
+  }
+  const array = (i: number): number => {
+    i = ws(i)
+    if (s[i] === ']') return i + 1
+    for (;;) {
+      i = ws(value(i))
+      if (s[i] === ']') return i + 1
+      if (s[i] !== ',') fail("Expecting ',' delimiter", i)
+      i = ws(i + 1)
+    }
+  }
+  try {
+    if (s[0] === '\ufeff') fail('Unexpected UTF-8 BOM (decode using utf-8-sig)', 0)
+    const end = ws(value(ws(0)))
+    if (end !== s.length) fail('Extra data', end)
+    return null
+  } catch (error) {
+    if (error instanceof PyJsonError) return error.message
+    throw error
+  }
+}
+
+class PyJsonError extends Error {}
+
+/** `line L column C (char N)` of code point `pos` of `s`, as a `JSONDecodeError` prints it. */
+function pyJsonPosition(s: readonly string[], pos: number): string {
+  const before = s.slice(0, pos)
+  const line = before.filter((c) => c === '\n').length + 1
+  return `line ${line} column ${pos - before.lastIndexOf('\n')} (char ${pos})`
 }
 
 /**
