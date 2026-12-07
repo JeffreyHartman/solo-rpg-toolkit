@@ -74,6 +74,62 @@ export function pySum(values: number[]): number {
   return compensation !== 0 && Number.isFinite(compensation) ? total + compensation : total
 }
 
+/** The exact product `x * y` as a high part and a low part: Dekker's product with Veltkamp's split. */
+function exactProduct(x: number, y: number): [number, number] {
+  const z = x * y
+  const split = (a: number): [number, number] => {
+    const c = 134217729 * a
+    const hi = c - (c - a)
+    return [hi, a - hi]
+  }
+  const [xh, xl] = split(x)
+  const [yh, yl] = split(y)
+  return [z, xh * yh - z + xh * yl + xl * yh + xl * yl]
+}
+
+/** The exact sum `a + b`, for `|a| >= |b|`, as a high part and a low part. */
+function fastTwoSum(a: number, b: number): [number, number] {
+  const x = a + b
+  return [x, b - (x - a)]
+}
+
+/**
+ * Python's `math.hypot(*values)` and `math.dist`: `vector_norm` of CPython 3.12, which scales, squares and adds with
+ * no loss, then corrects the square root. `Math.hypot` can differ from it in the last bit.
+ */
+export function pyHypot(...values: number[]): number {
+  const vec = values.map(Math.abs)
+  if (vec.some((v) => v === Infinity)) return Infinity
+  if (vec.some(Number.isNaN)) return NaN
+  const max = Math.max(0, ...vec)
+  if (max === 0 || vec.length <= 1) return max
+  let maxE = Math.floor(Math.log2(max)) + 1
+  while (max * 2 ** -maxE >= 1) maxE += 1
+  while (max * 2 ** -maxE < 0.5) maxE -= 1
+  if (maxE < -1023) return Math.hypot(...values)
+  const scale = 2 ** -maxE
+  let csum = 1
+  let frac1 = 0
+  let frac2 = 0
+  for (const v of vec) {
+    const x = v * scale
+    const [hi, lo] = exactProduct(x, x)
+    const [sum, rest] = fastTwoSum(csum, hi)
+    csum = sum
+    frac1 += lo
+    frac2 += rest
+  }
+  let h = Math.sqrt(csum - 1 + (frac1 + frac2))
+  const [hi, lo] = exactProduct(-h, h)
+  const [sum, rest] = fastTwoSum(csum, hi)
+  csum = sum
+  frac1 += lo
+  frac2 += rest
+  const x = csum - 1 + (frac1 + frac2)
+  h += x / (2 * h)
+  return h / scale
+}
+
 /** Python's `str(value)`, which an f-string prints: a string as it is, anything else as `pyRepr`. */
 export function pyStr(value: unknown): string {
   return typeof value === 'string' ? value : pyRepr(value)

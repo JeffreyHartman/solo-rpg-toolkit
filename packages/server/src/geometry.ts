@@ -1,8 +1,9 @@
 /**
- * Plane geometry of map shapes in map units, ported from `mapgeometry.py` without `lay_out`, which comes with map
- * making. A shape is a list of `{rect: [x, y, w, h]}` and `{poly: [[x, y], ...]}` parts (ADR 0006).
+ * Plane geometry of map shapes in map units, ported from `mapgeometry.py`: boxes, whether two areas touch, gaps, and
+ * the layout of areas with no shape. A shape is a list of `{rect: [x, y, w, h]}` and `{poly: [[x, y], ...]}` parts (ADR 0006).
  */
-import { pyMin, pyRound, pySum } from './python.ts'
+import { pyCos, pySin } from './libm.ts'
+import { pyDict, pyHypot, pyMin, pyRepr, pyRound, pyStr, pySum, type PyDict } from './python.ts'
 import type { Point, ShapePart } from './state.ts'
 
 export type Box = [number, number, number, number]
@@ -15,6 +16,12 @@ export interface Gap {
 }
 
 const GAP_SAMPLES_PER_UNIT = 4
+
+export const LAYOUT_ROUNDS = 500
+export const SEPARATION_ROUNDS = 400
+
+/** The areas with no shape do not fit in the map bounds. The message names them. */
+export class LayoutError extends Error {}
 
 function polygons(shape: ShapePart[]): Point[][] {
   return shape.map((part) => {
@@ -36,7 +43,7 @@ function edges(shape: ShapePart[]): [Point, Point][] {
 }
 
 function dist(p: Point, q: Point): number {
-  return Math.hypot(p[0] - q[0], p[1] - q[1])
+  return pyHypot(p[0] - q[0], p[1] - q[1])
 }
 
 /** The box around every point of a shape that has at least one part. */
@@ -167,4 +174,137 @@ export function toward(start: Point, end: Point, limit: number): Point {
 
 function rounded(p: Point): Point {
   return [pyRound(p[0], 2), pyRound(p[1], 2)]
+}
+
+/**
+ * Give each id in `free` a square shape, with a spring layout along `connections`. A square is a sixteenth of the
+ * short side of the map, smaller when many squares must share the room.
+ *
+ * `fixed` holds the areas that already have a shape. Connections pull their two areas to a set distance, every pair of
+ * areas pushes apart, and a last pass moves the squares until no square overlaps another box or leaves the bounds. A
+ * weak pull to the centre keeps them off the edges. Throws `LayoutError` when that pass cannot finish.
+ */
+export function layOut(
+  size: [number, number], fixed: Record<string, ShapePart[]>, free: string[], connections: [string, string][],
+): PyDict<ShapePart[]> {
+  const [width, height] = size
+  const boxes = new Map<string, Box>(Object.entries(fixed).map(([id, shape]) => [id, box(shape)]))
+  const room = Math.max(width * height - pySum([...boxes.values()].map((b) => (b[2] - b[0]) * (b[3] - b[1]))), 0)
+  const half = Math.min(Math.min(width, height) / 16, Math.sqrt(room / Math.max(free.length, 1)) / 4)
+  const ideal = half * 4
+  const spacing = half / 2
+  const pos = new Map<string, [number, number]>()
+  for (const [id, b] of boxes) pos.set(id, [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])
+  free.forEach((id, i) => {
+    const angle = (2 * Math.PI * i) / free.length
+    pos.set(id, [width / 2 + pyCos(angle) * width * 0.35, height / 2 + pySin(angle) * height * 0.35])
+  })
+  const links = connections.filter(([a, b]) => pos.has(a) && pos.has(b) && a !== b)
+  const clamp = (p: [number, number]) => {
+    p[0] = Math.min(width - half, Math.max(half, p[0]))
+    p[1] = Math.min(height - half, Math.max(half, p[1]))
+  }
+  const reach = new Map<string, number>([...boxes].map(([id, b]) => [id, Math.max(b[2] - b[0], b[3] - b[1]) / 2]))
+  const centre = [width / 2, height / 2] as const
+  for (let round = 0; round < LAYOUT_ROUNDS; round++) {
+    const heat = (Math.min(width, height) / 10) * (1 - round / LAYOUT_ROUNDS) + 0.01
+    const force = new Map<string, [number, number]>(free.map((id) => [id, [0, 0]]))
+    free.forEach((id, n) => {
+      const here = pos.get(id)!
+      const f = force.get(id)!
+      for (const [other, there] of pos) {
+        if (other === id) continue
+        const [dx, dy, d0] = direction(here, there, n)
+        const d = Math.max(d0 - (reach.get(other) ?? 0), 0.01)
+        if (d < 3 * ideal) {
+          f[0] += (dx * ideal * ideal) / d
+          f[1] += (dy * ideal * ideal) / d
+        }
+      }
+      f[0] += (centre[0] - here[0]) * 0.05
+      f[1] += (centre[1] - here[1]) * 0.05
+    })
+    for (const [a, b] of links) {
+      const [dx, dy, d] = direction(pos.get(b)!, pos.get(a)!, 0)
+      const pull = (d * d) / ideal
+      const fa = force.get(a)
+      if (fa) {
+        fa[0] += dx * pull
+        fa[1] += dy * pull
+      }
+      const fb = force.get(b)
+      if (fb) {
+        fb[0] -= dx * pull
+        fb[1] -= dy * pull
+      }
+    }
+    for (const id of free) {
+      const [fx, fy] = force.get(id)!
+      const scale = Math.min(1, heat / Math.max(pyHypot(fx, fy), 1e-9))
+      const p = pos.get(id)!
+      p[0] += fx * scale
+      p[1] += fy * scale
+      clamp(p)
+    }
+  }
+  const square = (id: string): Box => {
+    const [x, y] = pos.get(id)!
+    return [x - half, y - half, x + half, y + half]
+  }
+  for (let round = 0; round < SEPARATION_ROUNDS; round++) {
+    let clashes = 0
+    free.forEach((id, i) => {
+      for (const other of [...boxes.keys(), ...free.slice(0, i)]) {
+        const mine = square(id)
+        const theirs = boxes.get(other) ?? square(other)
+        const shift = separation(mine, theirs, spacing)
+        if (shift === null) continue
+        clashes += 1
+        const share = pos.has(other) && !boxes.has(other) ? 0.5 : 1
+        const p = pos.get(id)!
+        p[0] += shift[0] * share
+        p[1] += shift[1] * share
+        clamp(p)
+        if (share < 1) {
+          const q = pos.get(other)!
+          q[0] -= shift[0] * share
+          q[1] -= shift[1] * share
+          clamp(q)
+        }
+      }
+    })
+    if (!clashes) {
+      return pyDict(free.map((id) => {
+        const [x, y] = pos.get(id)!
+        return [id, [{ rect: [pyRound(x - half, 2), pyRound(y - half, 2), pyRound(2 * half, 2), pyRound(2 * half, 2)] }]]
+      }))
+    }
+  }
+  const crowded = free.map((id) => pyRepr(id)).join(', ')
+  throw new LayoutError(`no room to lay out ${crowded} in the map bounds ${pyStr(width)} x ${pyStr(height)}`)
+}
+
+/** The unit vector from `there` to `here`, and their distance. Two equal points get a fixed direction from `salt`. */
+function direction(here: [number, number], there: [number, number], salt: number): [number, number, number] {
+  const dx = here[0] - there[0]
+  const dy = here[1] - there[1]
+  const d = pyHypot(dx, dy)
+  if (d < 1e-6) {
+    const angle = salt + 1
+    return [pyCos(angle), pySin(angle), 0.01]
+  }
+  return [dx / d, dy / d, Math.max(d, 0.01)]
+}
+
+/** The smallest shift of `mine` that leaves `spacing` between the boxes, or null when they are already apart. */
+function separation(mine: Box, theirs: Box, spacing: number): [number, number] | null {
+  const left = theirs[0] - spacing - mine[2]
+  const right = theirs[2] + spacing - mine[0]
+  const up = theirs[1] - spacing - mine[3]
+  const down = theirs[3] + spacing - mine[1]
+  const slack = spacing * 0.01
+  if (left >= -slack || right <= slack || up >= -slack || down <= slack) return null
+  const x = -left < right ? left - slack : right + slack
+  const y = -up < down ? up - slack : down + slack
+  return Math.abs(x) < Math.abs(y) ? [x, 0] : [0, y]
 }
