@@ -148,7 +148,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
   {
     name: 'propose',
     description:
-      'Propose a procedure for the player\u2019s action, by procedure name, with its inputs and a short reason. ' +
+      "Propose a procedure for the player's action, by procedure name, with its inputs and a short reason. " +
       'Use only the inputs that `procedures` in the state tool lists for that procedure, and pass {} for a ' +
       'procedure with no inputs. An Auto procedure runs at once and returns its events. A Confirm procedure becomes ' +
       'a proposal card that waits for the player to confirm, change, or reject it.',
@@ -160,7 +160,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
     name: 'judgment_call',
     description:
       'Raise a judgment call for a decision the rules leave open, with your suggested answer and the reason. ' +
-      'When the player owns the category, a card waits for the player\u2019s answer. When the Referee owns it, your ' +
+      "When the player owns the category, a card waits for the player's answer. When the Referee owns it, your " +
       'suggestion is the decision and the log records your reason. `options` lists the answers the player may pick ' +
       'from; pass [] to leave the answer free.',
     inputSchema: { category: 'str', question: 'str', suggestion: 'str', reason: 'str', options: 'list[str]' },

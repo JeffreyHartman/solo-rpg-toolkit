@@ -9,6 +9,7 @@ from pathlib import Path
 
 from solo_roll.harness.errors import IllegalActionError
 from solo_roll.harness.proposals import _as_int
+from solo_roll.harness.referee.tools import ENGINE_TOOLS
 
 LEN = ["", "abc", "café", "\U0001f600", "a\U0001f600b—"]
 
@@ -47,5 +48,6 @@ print(json.dumps({
     "as_int": [[value, _as_int_result(value)] for value in AS_INT],
     "strip": [[text, text.strip()] for text in STRIP],
     "read_text": [[text, _read_text(text)] for text in READ_TEXT],
+    "tools": [[tool.name, tool.description] for tool in ENGINE_TOOLS],
     "snapshot": [json.dumps(SNAPSHOT), json.dumps(SNAPSHOT, indent=2)],
 }, indent=1))
