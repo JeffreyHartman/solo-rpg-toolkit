@@ -40,6 +40,8 @@ export interface ServeOptions {
   seed?: string
   /** The script file of `--script`, which `--referee scripted` needs. */
   script?: string
+  /** The rules library of `--rules`. With none, `main` takes the default library. */
+  rules?: string
 }
 
 const NOT_PORTED: Record<string, string> = {
@@ -51,7 +53,7 @@ const NOT_PORTED: Record<string, string> = {
 
 /**
  * The options of `serve` from `argv`, the arguments after `serve`. `repo` is the checkout whose `web/dist` is the
- * default web build. `--rules` is read and not used, since no rules library is ported.
+ * default web build.
  * Throws `UsageError` where argparse exits with code 2, and `HarnessError` for a part that is not ported.
  */
 export function serveOptions(argv: string[], repo: string): ServeOptions {
@@ -101,6 +103,7 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
     referee: values.referee as 'none' | 'scripted',
     ...(values.seed === undefined ? {} : { seed: pyIntText(values.seed)! }),
     ...(values.script === undefined ? {} : { script: values.script }),
+    ...(values.rules ? { rules: values.rules } : {}),
   }
 }
 

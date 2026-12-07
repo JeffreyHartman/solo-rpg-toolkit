@@ -6,5 +6,6 @@
   "maplist.spec.ts",
   "menu.spec.ts",
   "preferences.spec.ts",
+  "records.spec.ts",
   "theme.spec.ts"
 ]
