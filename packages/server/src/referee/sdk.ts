@@ -24,6 +24,9 @@ import { RefereeTools, type EngineTool, type ToolOutcome } from './tools.ts'
 /** The Agent SDK Referee session loaded something the Referee must not have. */
 export class RefereeConfigError extends HarnessError {}
 
+/** `close` ran while the Referee connected a conversation, so the turn does not send its prompt. */
+export class RefereeClosedError extends HarnessError {}
+
 /** A saved Referee conversation has no file to resume from. */
 export class ConversationMissingError extends HarnessError {}
 
@@ -95,6 +98,7 @@ export class AgentSdkReferee implements Referee {
   private readonly clientFactory: ClientFactory
   private readonly env: Readonly<Record<string, string | undefined>>
   private client: RefereeClient | null = null
+  private closes = 0
   private readonly denied = new Map<string, string>()
   private readonly outcomes = new Map<string, (ToolOutcome | HarnessError)[]>()
   private readonly started = new Map<string, string>()
@@ -204,6 +208,7 @@ export class AgentSdkReferee implements Referee {
   }
 
   async close(): Promise<void> {
+    this.closes += 1
     if (this.client !== null) {
       await this.client.disconnect()
       this.client = null
@@ -260,7 +265,7 @@ export class AgentSdkReferee implements Referee {
         try {
           this.client = await this.open(session, resume)
         } catch (caught) {
-          if (caught instanceof RefereeConfigError) throw caught
+          if (caught instanceof RefereeConfigError || caught instanceof RefereeClosedError) throw caught
           // Any failed resume falls back to a new conversation.
           this.pendingNotice =
             `The Referee could not resume its conversation of session ${session} (${errorText(caught)}). ` +
@@ -277,8 +282,11 @@ export class AgentSdkReferee implements Referee {
     const options = this.options(resume)
     this.systemPromptText = options.systemPrompt as string
     const client = this.clientFactory(options)
+    const closes = this.closes
     await client.connect()
+    await this.disconnectIfClosed(client, closes)
     const usage = await client.getContextUsage()
+    await this.disconnectIfClosed(client, closes)
     const loaded = usage.memoryFiles ?? []
     if (loaded.length > 0) {
       await client.disconnect()
@@ -289,6 +297,13 @@ export class AgentSdkReferee implements Referee {
     this.fresh = resume === null
     this.conversation = resume ?? options.sessionId!
     return client
+  }
+
+  /** Disconnect `client` and throw if `close` ran after the count of closes was `closes`. */
+  private async disconnectIfClosed(client: RefereeClient, closes: number): Promise<void> {
+    if (this.closes === closes) return
+    await client.disconnect()
+    throw new RefereeClosedError('the Referee closed while it connected')
   }
 
   private translate(message: SDKMessage): RefereeEvent[] {
