@@ -1,13 +1,14 @@
 /**
  * Sends the same browser messages to the Python server and to the TypeScript server, and prints each reply that
- * differs. Each server serves its own copy of one demo campaign on a free port of 127.0.0.1, with no Referee.
+ * differs. Each server serves its own copy of one demo campaign on a free port of 127.0.0.1.
  *
  * Usage: `node scripts/compare-servers.ts scripts/compare/move-slice.json`. The file holds `steps`, a list of browser
  * messages, and `plugins`, the plugin list of the campaign. With `"plugins": []` both servers run with no ruleset, so
- * a difference is a defect of the port.
+ * a difference is a defect of the port. With `referee`, the turns of a script file, both servers run the scripted
+ * Referee on them; with none, they run no Referee.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -34,9 +35,9 @@ function freePort(): Promise<number> {
   })
 }
 
-async function start(bin: string, campaign: string): Promise<{ child: ChildProcess; port: number }> {
+async function start(bin: string, campaign: string, referee: string[]): Promise<{ child: ChildProcess; port: number }> {
   const port = await freePort()
-  const child = spawn(bin, ['serve', campaign, '--referee', 'none', '--seed', '7', '--port', String(port)], { stdio: 'ignore' })
+  const child = spawn(bin, ['serve', campaign, ...referee, '--seed', '7', '--port', String(port)], { stdio: 'ignore' })
   for (let i = 0; i < 300; i++) {
     try {
       if ((await fetch(`http://127.0.0.1:${port}/`)).ok) return { child, port }
@@ -96,16 +97,19 @@ function editCampaign(root: string, plugins: string[] | undefined): void {
 }
 
 async function main(file: string): Promise<number> {
-  const { steps, plugins } = loadJson<{ steps: unknown[]; plugins?: string[] }>(file)
+  const { steps, plugins, referee } = loadJson<{ steps: unknown[]; plugins?: string[]; referee?: unknown[] }>(file)
   const dir = mkdtempSync(join(tmpdir(), 'compare-servers-'))
+  const script = join(dir, 'script.json')
+  if (referee !== undefined) writeFileSync(script, JSON.stringify({ referee }))
+  const refereeArgs = referee === undefined ? ['--referee', 'none'] : ['--referee', 'scripted', '--script', script]
   const servers: ChildProcess[] = []
   try {
     const demo = spawnSync(PYTHON_BIN, ['demo', join(dir, 'python')], { encoding: 'utf8' })
     if (demo.status !== 0) throw new Error(demo.stderr)
     editCampaign(join(dir, 'python'), plugins)
     cpSync(join(dir, 'python'), join(dir, 'typescript'), { recursive: true })
-    const python = await start(PYTHON_BIN, join(dir, 'python'))
-    const typescript = await start(TS_BIN, join(dir, 'typescript'))
+    const python = await start(PYTHON_BIN, join(dir, 'python'), refereeArgs)
+    const typescript = await start(TS_BIN, join(dir, 'typescript'), refereeArgs)
     servers.push(python.child, typescript.child)
     const [a, b] = await Promise.all([record(python.port, steps), record(typescript.port, steps)])
     let differ = 0
