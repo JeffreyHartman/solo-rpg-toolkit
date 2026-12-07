@@ -6,6 +6,8 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { openCampaign } from './engine.ts'
 import { HarnessError } from './errors.ts'
+import { ScriptedReferee } from './referee/scripted.ts'
+import { loadScript, refereeTurns } from './script.ts'
 import { createApp, type App } from './server.ts'
 import { BIND_HOST, serveOptions, UsageError } from './serve.ts'
 
@@ -26,10 +28,12 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
   try {
     if (argv[0] === 'demo') throw new HarnessError('demo runs on the Python harness until #163 ports it')
     const options = serveOptions(args, deps.repo)
+    const script = options.referee === 'scripted' ? loadScript(options.script) : null
     const engine = openCampaign(options.campaign)
+    const referee = script === null ? null : new ScriptedReferee(engine, engine.paths, refereeTurns(script))
     const webDist = existsSync(join(options.webDist, 'index.html')) ? options.webDist : null
     deps.stdout(`Harness for ${options.campaign}: http://${await deps.lanIp()}:${options.port}/`)
-    await deps.run(createApp(engine, webDist), BIND_HOST, options.port)
+    await deps.run(createApp(engine, webDist, referee), BIND_HOST, options.port)
     return 0
   } catch (error) {
     if (error instanceof UsageError) {

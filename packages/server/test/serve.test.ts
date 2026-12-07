@@ -8,13 +8,13 @@ const REPO = '/repo'
 
 test('serve reads the campaign, the port and the web build of the flags, and keeps the paths as given', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'none', '--port', '9000', '--web-dist', 'dist', '--seed', '7'], REPO), {
-    campaign: 'camp', port: 9000, webDist: 'dist',
+    campaign: 'camp', port: 9000, webDist: 'dist', referee: 'none', script: undefined,
   })
 })
 
 test('serve takes the default port and the web build of the checkout', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'none'], REPO), {
-    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist',
+    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'none', script: undefined,
   })
 })
 
@@ -23,9 +23,15 @@ test('serve refuses a flag of a part that is not ported, with its ticket', () =>
   assert.throws(() => serveOptions(['camp', '--referee', 'none', '--test-importers'], REPO), HarnessError)
 })
 
-test('serve refuses a Referee other than none, also the default sdk', () => {
+test('serve refuses the sdk Referee, also as the default', () => {
   assert.throws(() => serveOptions(['camp'], REPO), /--referee sdk is not ported yet/)
-  assert.throws(() => serveOptions(['camp', '--referee', 'scripted'], REPO), HarnessError)
+  assert.throws(() => serveOptions(['camp', '--referee', 'sdk'], REPO), HarnessError)
+})
+
+test('serve reads the scripted Referee and its script file', () => {
+  assert.deepEqual(serveOptions(['camp', '--referee', 'scripted', '--script', 's.json'], REPO), {
+    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'scripted', script: 's.json',
+  })
 })
 
 test('serve refuses no campaign folder and a port that is not a number', () => {

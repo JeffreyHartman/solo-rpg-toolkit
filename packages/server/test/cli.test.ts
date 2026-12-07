@@ -2,23 +2,29 @@
  * Tests for `main`, the `solo-harness` command line of the TypeScript server. Ported from `tests/test_harness_cli.py`.
  * The serve tests pass `--referee none`. The tests of `demo` come with #163, of the Referee model, effort and the
  * Agent SDK Referee with #162, of the campaigns folder, the saved folder and the library with #158, of the FlexTale
- * data folder with #157, of each campaign's dice with #151, of the script file and the scripted Referee with #153,
- * and of the Books screen with #160.
+ * data folder with #157, of each campaign's dice with #151, and of the Books screen with #160. The script file tests
+ * serve one campaign folder, since `--campaigns` comes with #158, and leave the dice of the script to #151.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { writeFileSync } from 'node:fs'
+import { WebSocket } from 'ws'
 import { main, type MainDeps } from '../src/main.ts'
+import { loads } from '../src/python.ts'
+import type { App } from '../src/server.ts'
 import { makeCampaign, tempFolder } from './fixtures.ts'
 
 /** `main` with `argv`, a `run` that only records its host and port, and a fixed LAN address. */
 async function runMain(argv: string[], lanIp = '192.168.1.40') {
   const calls: [string, number][] = []
+  const apps: App[] = []
   const out: string[] = []
   const err: string[] = []
   const deps: MainDeps = {
     repo: '/repo',
-    run: (_app, host, port) => {
+    run: (app, host, port) => {
+      apps.push(app)
       calls.push([host, port])
       return Promise.resolve()
     },
@@ -27,7 +33,7 @@ async function runMain(argv: string[], lanIp = '192.168.1.40') {
     stderr: (line) => err.push(line),
   }
   const code = await main(argv, deps)
-  return { code, calls, out: out.join('\n'), err: err.join('\n') }
+  return { code, calls, apps, out: out.join('\n'), err: err.join('\n') }
 }
 
 function campaign(t: TestContext): string {
@@ -54,6 +60,72 @@ test('serve needs a campaign or a campaign folder', async () => {
 
   assert.equal(code, 1)
   assert.ok(err.includes('--campaigns'), err)
+})
+
+test('a script file sets the scripted referee turns', async (t) => {
+  const script = join(tempFolder(t), 'script.json')
+  writeFileSync(script, JSON.stringify({
+    dice: [...Array<number>(18).fill(3), 4],
+    referee: [[{ say: 'Welcome.' }, { call: { tool: 'mcp__engine__state', input: {} } }]],
+  }))
+  const { code, apps } = await runMain(['serve', campaign(t), '--referee', 'scripted', '--script', script])
+  assert.equal(code, 0)
+  const app = apps[0]!
+  const port = await app.listen(0, '127.0.0.1')
+  t.after(app.stop)
+
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`)
+  const seen: { type: string; event?: { type: string; text?: string } }[] = []
+  const done = new Promise<void>((resolve) => {
+    ws.on('message', (data: Buffer) => {
+      const message = loads(data.toString()) as unknown as (typeof seen)[number] & { running?: boolean }
+      if (message.type === 'snapshot') ws.send(JSON.stringify({ type: 'ask' }))
+      else seen.push(message)
+      if (message.type === 'turn' && message.running === false) resolve()
+    })
+  })
+  await done
+  ws.close()
+
+  const texts = seen.filter((m) => m.type === 'referee' && m.event!.type === 'text').map((m) => m.event!.text)
+  assert.deepEqual(texts, ['Welcome.'])
+  assert.ok(seen.some((m) => m.type === 'referee' && m.event!.type === 'tool_result'))
+})
+
+test('scripted referee needs a script', async (t) => {
+  const { code, err } = await runMain(['serve', campaign(t), '--referee', 'scripted'])
+
+  assert.equal(code, 1)
+  assert.ok(err.includes('--script'), err)
+})
+
+const BAD_SCRIPTS: [string | null, string][] = [
+  [null, 'cannot read'],
+  ['{not json', 'not valid JSON'],
+  ['[]', 'JSON object'],
+  ['{"dice": "abc"}', 'dice'],
+  ['{"dice": [1, "x"]}', 'dice'],
+  ['{"referee": {}}', 'referee'],
+]
+
+for (const [content, expected] of BAD_SCRIPTS) {
+  test(`a bad script file exits one with a message [${String(content)}-${expected}]`, async (t) => {
+    const script = join(tempFolder(t), 'script.json')
+    if (content !== null) writeFileSync(script, content)
+
+    const { code, err } = await runMain(['serve', campaign(t), '--referee', 'scripted', '--script', script])
+
+    assert.equal(code, 1)
+    assert.ok(err.includes(expected), err)
+  })
+}
+
+test('a missing script file names it as python does', async (t) => {
+  const script = join(tempFolder(t), 'nothing.json')
+
+  const { err } = await runMain(['serve', campaign(t), '--referee', 'scripted', '--script', script])
+
+  assert.equal(err, `solo-harness: cannot read script file ${script}: [Errno 2] No such file or directory: '${script}'`)
 })
 
 test('serve prints the campaign folder as it was given', async (t) => {

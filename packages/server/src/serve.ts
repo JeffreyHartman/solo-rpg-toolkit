@@ -35,11 +35,13 @@ export interface ServeOptions {
   campaign: string
   port: number
   webDist: string
+  referee: 'none' | 'scripted'
+  /** The script file of `--script`, which `--referee scripted` needs. */
+  script: string | undefined
 }
 
 const NOT_PORTED: Record<string, string> = {
   campaigns: '#158',
-  script: '#153',
   model: '#162',
   effort: '#162',
   'test-importers': '#160',
@@ -88,11 +90,13 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
   if (campaign === undefined) {
     throw new HarnessError('no campaigns folder chosen: give a campaign folder, since serve --campaigns DIR is not ported yet (#158)')
   }
-  if (values.referee !== 'none') throw new HarnessError(`--referee ${values.referee} is not ported yet: use --referee none (#153)`)
+  if (values.referee === 'sdk') throw new HarnessError('--referee sdk is not ported yet: use --referee none or scripted (#162)')
   return {
     campaign,
     port: values.port === undefined ? DEFAULT_PORT : Number(values.port),
     webDist: values['web-dist'] ?? join(repo, 'web', 'dist'),
+    referee: values.referee as 'none' | 'scripted',
+    script: values.script,
   }
 }
 
