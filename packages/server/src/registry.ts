@@ -221,6 +221,11 @@ export interface MakeProcedureOptions {
 }
 
 /** What each plugin of a campaign adds to the engine. */
+/** The key of a `make` procedure in `Registry.makeProcedures`: one for each pair, as Python's tuple key is. */
+function makeProcedureKey(plugin: string, name: string): string {
+  return JSON.stringify([plugin, name])
+}
+
 export class Registry {
   plugins: string[] = []
   commands: PyDict<CommandHandler> = pyDict()
@@ -247,7 +252,7 @@ export class Registry {
   lightSources: string[] = []
   mapFacts: PyDict<MapFact> = pyDict()
   doorProcedures: Partial<Record<'closed' | 'locked', PyDict<DoorProcedure>>> = {}
-  /** The `make` procedures of the generators, keyed `plugin/procedure`. */
+  /** The `make` procedures of the generators, keyed by `makeProcedureKey` of the plugin and the procedure. */
   makeProcedures = new Map<string, MakeProcedure>()
   /** The stocking triggers of each stocker, by plugin name and then by event type. */
   stockers: PyDict<PyDict<Trigger>> = pyDict()
@@ -509,7 +514,8 @@ export class Registry {
     if (plugin.kind !== 'generator') {
       throw new PluginError(`only a generator registers a make procedure, not the ${plugin.kind} '${plugin.name}'`)
     }
-    if (this.makeProcedures.has(`${plugin.name}/${name}`)) {
+    const key = makeProcedureKey(plugin.name, name)
+    if (this.makeProcedures.has(key)) {
       throw new PluginError(`make procedure '${plugin.name}/${name}' is already registered`)
     }
     const specs = pyDict<PyDict<PyValue>>(Object.entries(params ?? pyDict()).map(([key, spec]) => [key, pyDict(Object.entries(spec as Record<string, PyValue>))]))
@@ -518,7 +524,7 @@ export class Registry {
         throw new PluginError(`make procedure '${plugin.name}/${name}': parameter '${key}' needs a type of ${pyTupleRepr(MAKE_PARAM_TYPES)}`)
       }
     }
-    this.makeProcedures.set(`${plugin.name}/${name}`, { plugin: plugin.name, name, handler, label: label || name, params: specs })
+    this.makeProcedures.set(key, { plugin: plugin.name, name, handler, label: label || name, params: specs })
   }
 
   /**

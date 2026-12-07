@@ -175,3 +175,13 @@ test('only a generator registers a make procedure', () => {
 
   assert.throws(() => new Registry().addMakeProcedure(ruleset, 'warren', warren), (e) => e instanceof PluginError && e.message.includes('generator'))
 })
+
+test('make procedures whose plugin and name join to the same text are two procedures, as Python keys them by a tuple', () => {
+  const registry = new Registry()
+  registry.addMakeProcedure(testPlugin('a/b', 'generator'), 'c', warren)
+  registry.addMakeProcedure(testPlugin('a', 'generator'), 'b/c', warren)
+
+  assert.deepEqual([...registry.makeProcedures.values()].map((maker) => [maker.plugin, maker.name]), [['a/b', 'c'], ['a', 'b/c']])
+  assert.throws(() => registry.addMakeProcedure(testPlugin('a', 'generator'), 'b/c', warren), (e) =>
+    e instanceof PluginError && e.message === "make procedure 'a/b/c' is already registered")
+})
