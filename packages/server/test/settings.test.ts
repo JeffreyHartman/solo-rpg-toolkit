@@ -36,6 +36,7 @@ const BAD_PLUGIN_SETTINGS: [string, string, unknown, string][] = [
   ['__proto__', 'difficulty', 'easy', "no campaign setting section '__proto__'"],
   ['confirm', '__proto__', 'auto', "no procedure '__proto__'"],
   ['referee', '__proto__', 'x', "no Referee setting '__proto__'"],
+  ['referee', 'budget', 1e21, 'budget must be a positive whole number of tokens, got 1e+21'],
   ['judgment', 'constructor', 'ask', "no judgment call category 'constructor'"],
 ]
 

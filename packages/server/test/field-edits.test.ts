@@ -234,3 +234,13 @@ test('the next digest has one line for each edit', (t) => {
     '- Player edit. Wren: Grit 3/5 → 1/5',
   ])
 })
+
+test('a whole number of 1e21 or more is refused as Python reads it as a float', (t) => {
+  const engine = sheetEngine(t)
+
+  assert.throws(
+    () => engine.act({ type: 'set_field', who: 'Wren', field: 'level', value: 1e21 }),
+    refused(IllegalActionError, 'Level is a whole number, got 1e+21'),
+  )
+  assert.equal(wren(engine).level, 1)
+})
