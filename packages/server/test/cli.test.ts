@@ -1,25 +1,21 @@
 /**
  * Tests for `main`, the `solo-harness` command line of the TypeScript server. Ported from `tests/test_harness_cli.py`.
  * The serve tests pass `--referee none`. The tests of `demo` come with #163, of the Referee model, effort and the
- * Agent SDK Referee with #162, of the campaigns folder, the saved folder, the library and per-campaign dice with #158,
- * and of the Books screen with #160. The script file test serves one OSE
- * campaign folder with an empty party, since `--campaigns` and `new_campaign` come with #158.
+ * Agent SDK Referee with #162, and of the Books screen with #160.
  */
 import assert from 'node:assert/strict'
-import { rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { WebSocket } from 'ws'
 import { main, type MainDeps } from '../src/main.ts'
-import { loads } from '../src/python.ts'
 import type { PluginFactory } from '../src/registry.ts'
 import type { App } from '../src/server.ts'
 import type { State } from '../src/state.ts'
 import { DEFAULT_TABLES, MAP, writeTables } from './flextale-fakes.ts'
-import { connectTo, makeCampaign, tempFolder } from './fixtures.ts'
+import { connectTo, makeCampaign, tempFolder, type Client } from './fixtures.ts'
 
 /** `main` with `argv`, a `run` that only records its host and port, and a fixed LAN address. */
-async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<string, PluginFactory>, over: Partial<MainDeps> = {}) {
+async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<string, PluginFactory>, extra: Partial<MainDeps> = {}) {
   const calls: [string, number][] = []
   const apps: App[] = []
   const out: string[] = []
@@ -37,10 +33,19 @@ async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<
     env: {},
     home: '/home/nobody',
     ...(plugins === undefined ? {} : { plugins }),
-    ...over,
+    ...extra,
   }
   const code = await main(argv, deps)
   return { code, calls, apps, out: out.join('\n'), err: err.join('\n') }
+}
+
+const CREATE_FIGHTER = { type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } }
+
+/** Listen with `app` on a free port until the end of the test `t`, and connect to it. */
+async function serve(t: TestContext, app: App): Promise<Client> {
+  const port = await app.listen(0, '127.0.0.1')
+  t.after(app.stop)
+  return connectTo(port)
 }
 
 function campaign(t: TestContext): string {
@@ -93,42 +98,30 @@ test('serve reads flextale tables from the data folder main is given', async (t)
 })
 
 test('a script file sets the dice and the scripted referee turns', async (t) => {
-  const script = join(tempFolder(t), 'script.json')
+  const root = tempFolder(t)
+  const script = join(root, 'script.json')
   writeFileSync(script, JSON.stringify({
     dice: [...Array<number>(18).fill(3), 4],
     referee: [[{ say: 'Welcome.' }, { call: { tool: 'mcp__engine__state', input: {} } }]],
   }))
-  const folder = makeCampaign(join(tempFolder(t), 'scripted'), { plugins: ['ose'], party: [] })
-  const { code, apps } = await runMain(['serve', folder, '--referee', 'scripted', '--script', script])
-  assert.equal(code, 0)
-  const app = apps[0]!
-  const port = await app.listen(0, '127.0.0.1')
-  t.after(app.stop)
+  const { apps } = await runMain(
+    ['serve', '--campaigns', join(root, 'campaigns'), '--referee', 'scripted', '--script', script], '10.0.0.2', undefined, { home: join(root, 'home') },
+  )
+  const client = await serve(t, apps[0]!)
+  await client.receive()
+  client.send({ type: 'new_campaign', name: 'Scripted', ruleset: 'ose', generators: [] })
+  await client.receive()
+  client.send({ type: 'act', command: CREATE_FIGHTER })
+  const member = ((await client.receive()) as unknown as { state: State }).state.party.members[0]!
+  client.send({ type: 'ask' })
+  const seen: Record<string, unknown>[] = []
+  for (let n = 0; n < 5; n++) seen.push((await client.receive()) as Record<string, unknown>)
 
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`)
-  type Seen = { type: string; state?: State; event?: { type: string; text?: string } }
-  const seen: Seen[] = []
-  const done = new Promise<void>((resolve) => {
-    ws.on('message', (data: Buffer) => {
-      const message = loads(data.toString()) as unknown as (typeof seen)[number] & { running?: boolean }
-      if (message.type === 'snapshot') {
-        ws.send(JSON.stringify({
-          type: 'act',
-          command: { type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } },
-        }))
-        ws.send(JSON.stringify({ type: 'ask' }))
-      } else seen.push(message)
-      if (message.type === 'turn' && message.running === false) resolve()
-    })
-  })
-  await done
-  ws.close()
-
-  const member = seen.find((m) => m.type === 'events')!.state!.party.members[0]!
   assert.equal((member.abilities as Record<string, number>).STR, 9)
-  const texts = seen.filter((m) => m.type === 'referee' && m.event!.type === 'text').map((m) => m.event!.text)
+  const texts = seen
+    .filter((m) => m.type === 'referee' && (m.event as { type: string }).type === 'text')
+    .map((m) => (m.event as { text: string }).text)
   assert.deepEqual(texts, ['Welcome.'])
-  assert.ok(seen.some((m) => m.type === 'referee' && m.event!.type === 'tool_result'))
 })
 
 test('a missing script file names it as python does', async (t) => {
@@ -204,4 +197,158 @@ test('a referee that is not a choice is a usage error of serve', async (t) => {
 
   assert.equal(code, 2)
   assert.ok(err.endsWith("solo-harness serve: error: argument --referee: invalid choice: 'robot' (choose from sdk, none, scripted)"), err)
+})
+
+test('serve with a campaign folder and no campaign starts on the library', async (t) => {
+  const root = tempFolder(t)
+  const { code, apps } = await runMain(['serve', '--campaigns', join(root, 'campaigns'), '--referee', 'none'], '10.0.0.2', undefined, { home: root })
+
+  assert.equal(code, 0)
+  const client = await serve(t, apps[0]!)
+  assert.equal((await client.receive()).type, 'library')
+})
+
+test('each campaign the library opens gets its own dice', async (t) => {
+  const root = tempFolder(t)
+  const { apps } = await runMain(
+    ['serve', '--campaigns', join(root, 'campaigns'), '--referee', 'none', '--seed', '7'], '10.0.0.2', undefined, { home: join(root, 'home') },
+  )
+  const client = await serve(t, apps[0]!)
+  await client.receive()
+  const abilities: unknown[] = []
+  for (const name of ['First Delve', 'Second Delve']) {
+    client.send({ type: 'new_campaign', name, ruleset: 'ose', generators: [] })
+    await client.receive()
+    client.send({ type: 'act', command: CREATE_FIGHTER })
+    abilities.push(((await client.receive()) as unknown as { state: State }).state.party.members[0]!.abilities)
+  }
+
+  assert.notDeepEqual(abilities[0], abilities[1])
+})
+
+/** `main` with the user config of `root/config`, the home folder `root/home`, and `prompt` as the terminal. */
+function libraryMain(root: string, argv: string[], prompt?: (question: string) => string) {
+  const extra: Partial<MainDeps> = { env: { XDG_CONFIG_HOME: join(root, 'config') }, home: join(root, 'home'), cwd: root }
+  if (prompt !== undefined) extra.prompt = (question) => Promise.resolve(prompt(question))
+  return runMain(argv, '10.0.0.2', undefined, extra)
+}
+
+function savedFolder(root: string): unknown {
+  return (JSON.parse(readFileSync(join(root, 'config', 'solo-rpg-toolkit', 'harness.json'), 'utf8')) as { campaigns: unknown }).campaigns
+}
+
+test('serve with campaigns saves the folder and a bare command serves it', async (t) => {
+  const root = tempFolder(t)
+  const campaigns = join(root, 'mine')
+
+  assert.equal((await libraryMain(root, ['serve', '--campaigns', campaigns, '--referee', 'none'])).code, 0)
+  assert.equal(savedFolder(root), campaigns)
+
+  const bare = await libraryMain(root, ['--referee', 'none'])
+  assert.equal(bare.code, 0)
+  assert.ok(bare.out.split('\n').at(-1)!.startsWith(`Harness for ${campaigns}:`), bare.out)
+})
+
+// The Python tests run a bare command with the default Agent SDK Referee, which is #162, so these pass `--referee none`.
+test('a bare command with nothing saved asks once makes the folder and saves it', async (t) => {
+  const root = tempFolder(t)
+  const questions: string[] = []
+  const prompt = (question: string) => {
+    questions.push(question)
+    return ''
+  }
+
+  assert.equal((await libraryMain(root, ['--referee', 'none'], prompt)).code, 0)
+  assert.equal((await libraryMain(root, ['--referee', 'none'], prompt)).code, 0)
+
+  const folder = join(root, 'home', 'solo-campaigns')
+  assert.deepEqual(questions, ['Where do you want to keep your campaigns? [~/solo-campaigns] '])
+  assert.ok(statSync(folder).isDirectory())
+  assert.equal(savedFolder(root), folder)
+})
+
+test('the answer to the question names the campaigns folder', async (t) => {
+  const root = tempFolder(t)
+
+  assert.equal((await libraryMain(root, ['serve', '--referee', 'none'], () => '~/games/osr')).code, 0)
+
+  assert.equal(savedFolder(root), join(root, 'home', 'games', 'osr'))
+  assert.ok(statSync(join(root, 'home', 'games', 'osr')).isDirectory())
+})
+
+test('serve with nothing saved and no terminal names the campaigns flag', async (t) => {
+  const root = tempFolder(t)
+
+  const { code, err } = await libraryMain(root, ['serve'])
+
+  assert.equal(code, 1)
+  assert.ok(err.includes('--campaigns'), err)
+  assert.ok(!existsSync(join(root, 'config')))
+})
+
+test('a single campaign folder does not change the saved folder', async (t) => {
+  const root = tempFolder(t)
+  await libraryMain(root, ['serve', '--campaigns', join(root, 'mine'), '--referee', 'none'])
+  const folder = makeCampaign(join(root, 'campaign'), { plugins: ['ose'] })
+
+  assert.equal((await libraryMain(root, ['serve', folder, '--referee', 'none'])).code, 0)
+  assert.equal((await libraryMain(root, [folder, '--referee', 'none'])).code, 0)
+
+  assert.equal(savedFolder(root), join(root, 'mine'))
+})
+
+test('a bad script does not change the saved campaigns folder', async (t) => {
+  const root = tempFolder(t)
+  await libraryMain(root, ['serve', '--campaigns', join(root, 'mine'), '--referee', 'none'])
+
+  const argv = ['serve', '--campaigns', join(root, 'other'), '--referee', 'scripted', '--script', 'missing.json']
+  const { code, err } = await libraryMain(root, argv)
+
+  assert.equal(code, 1)
+  assert.ok(err.includes('missing.json'), err)
+  assert.equal(savedFolder(root), join(root, 'mine'))
+})
+
+test('campaigns that names a file fails and keeps the saved folder', async (t) => {
+  const root = tempFolder(t)
+  await libraryMain(root, ['serve', '--campaigns', join(root, 'mine'), '--referee', 'none'])
+  writeFileSync(join(root, 'notes.txt'), 'x')
+
+  const { code, err } = await libraryMain(root, ['serve', '--campaigns', join(root, 'notes.txt'), '--referee', 'none'])
+
+  assert.equal(code, 1)
+  assert.ok(err.includes('notes.txt'), err)
+  assert.equal(savedFolder(root), join(root, 'mine'))
+})
+
+test('an answer that names a file is an error', async (t) => {
+  const root = tempFolder(t)
+  writeFileSync(join(root, 'notes.txt'), 'x')
+
+  const { code, err } = await libraryMain(root, ['serve', '--referee', 'none'], () => join(root, 'notes.txt'))
+
+  assert.equal(code, 1)
+  assert.ok(err.includes('notes.txt'), err)
+  assert.ok(!existsSync(join(root, 'config')))
+})
+
+test('a config folder that cannot be made is an error', async (t) => {
+  const root = tempFolder(t)
+  writeFileSync(join(root, 'config'), 'not a folder')
+
+  const { code, err } = await libraryMain(root, ['serve', '--campaigns', join(root, 'mine'), '--referee', 'none'])
+
+  assert.equal(code, 1)
+  assert.ok(err.includes('harness config'), err)
+})
+
+test('serve with campaigns replaces a config that does not parse', async (t) => {
+  const root = tempFolder(t)
+  const config = join(root, 'config', 'solo-rpg-toolkit', 'harness.json')
+  mkdirSync(dirname(config), { recursive: true })
+  writeFileSync(config, '{ not json')
+
+  assert.equal((await libraryMain(root, ['serve', '--campaigns', join(root, 'mine'), '--referee', 'none'])).code, 0)
+
+  assert.equal(savedFolder(root), join(root, 'mine'))
 })

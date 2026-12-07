@@ -1,11 +1,11 @@
 /**
  * Tests for the OSE `create_character` procedure through `Engine.act`. Ported from `tests/test_harness_character.py`.
- *
- * `the new character has a note with a mechanical block` needs the vault notes (#158).
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { CampaignPaths } from '../src/campaign.ts'
 import { CLASS_HIT_DICE, CLASS_SAVES, classSaves, SAVES } from '../src/character.ts'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
@@ -48,6 +48,16 @@ test('creating a character rolls 3d6 in order and adds a party member', (t) => {
   assert.deepEqual(member!.hp, { value: 7, max: 7 }) // d8 roll 5 + CON modifier 2
   assert.deepEqual(events.map((e) => e.type), ['mechanics', 'character_created'])
   assert.equal(events[0]!.text, 'Rolled Brannoc the Fighter: STR 9, INT 12, WIS 7, DEX 14, CON 16, CHA 10; d8 hit die gave 7 HP.')
+})
+
+test('the new character has a note with a mechanical block', (t) => {
+  const root = emptyPartyCampaign(t)
+  const engine = openEngine(root, FIGHTER_ROLLS)
+
+  engine.act(create())
+
+  const note = readFileSync(join(new CampaignPaths(root).vault, 'Characters', 'Brannoc.md'), 'utf8')
+  assert.ok(note.includes('Class: Fighter'), note)
 })
 
 for (const [id, bad] of [['bad0', { character_name: '  ' }], ['bad1', { class: 'Wizard' }]] as const) {

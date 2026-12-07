@@ -2,7 +2,7 @@
  * Tests for the OSE dungeon turn through `Engine.act`: Search, Listen, Rest, light, and the wandering trigger. Ported
  * from `tests/test_harness_dungeon_turn.py`.
  *
- * The state note tests need the vault notes (#158). The two tests that start a fight from a wandering encounter need
+ * The two tests that start a fight from a wandering encounter need
  * OSE combat (#156): `a wandering encounter starts combat with the rolled monsters` and
  * `a wandering encounter places one group token in the party area`.
  */
@@ -158,6 +158,25 @@ test('the torch goes out after six turns', (t) => {
 
   assert.deepEqual(types(events), ['turn', 'light_out', 'darkness'])
   assert.deepEqual(light(engine), [])
+})
+
+test('the state note shows the turn and the light', (t) => {
+  const engine = engineWith(t, [], NO_WANDERING)
+  run(engine, 'rest')
+
+  const note = readFileSync(engine.paths.stateNote, 'utf8')
+
+  assert.ok(note.includes('Turn: 1'), note)
+  assert.ok(note.includes('Light: torch 5/6 (Brannoc)'), note)
+})
+
+test('the state note reports darkness', (t) => {
+  const engine = engineWith(t, [], NO_WANDERING)
+  for (let i = 0; i < 6; i++) run(engine, 'rest')
+
+  const note = readFileSync(engine.paths.stateNote, 'utf8')
+
+  assert.ok(note.includes('Light: darkness'), note)
 })
 
 test('the raw log records the mechanics card text', (t) => {

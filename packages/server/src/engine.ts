@@ -10,15 +10,16 @@ import type {
   RefereeSettings, Route, RulePage,
   SessionCard as SessionCardFields, StatusLine,
 } from '@solo-rpg/shared/protocol'
+import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import type { CommandFamily } from './commands/command.ts'
 import { DoorRules, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
 import { doorCommands } from './commands/doors.ts'
 import { EDIT_OUTCOMES, editCommands } from './commands/edits.ts'
-import { fieldEditCommands, SET_FIELD_OUTCOMES } from './commands/fieldedits.ts'
+import { fieldEditCommands, renames, SET_FIELD_OUTCOMES } from './commands/fieldedits.ts'
 import { moveActions, moveCommands, routeCard, step } from './commands/moves.ts'
 import { digests, type Digest } from './digest.ts'
-import { ActorError, DropError, IllegalActionError, MoveBlockedError, NoConnectionError, PluginError, RefereeTurnError, SettingError, UnknownCommandError } from './errors.ts'
+import { ActorError, DropError, IllegalActionError, MoveBlockedError, NoConnectionError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
 import type { FieldSpec } from './fields.ts'
 import { applyGearFound, GEAR_FOUND, partyFieldSpecs, startPartyGear } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
@@ -27,7 +28,7 @@ import { ENGINE_TRIGGERS, lightCommands } from './light.ts'
 import { activeMap, area, hasMap, partyArea, setPartyPoint, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
 import { ANSWER_VERBS, ANSWERS, emptyProposals, prepare, proposalText } from './proposals.ts'
-import { checkHashable, pyCopy, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import { checkHashable, pyCopy, pyDict, pyGet, pyEquals, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
@@ -36,18 +37,20 @@ import {
 import type { DiceSource } from './rng.ts'
 import { dropArea, dropPoint, gapExit, route, routes } from './routes.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
-import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
+import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, WAKE, wake, type Actor, type Event, type Point, type State } from './state.ts'
 import { tokenCommands } from './tokens.ts'
 import { makeProcedureRows } from './generators.ts'
 import { mapEditCommands } from './mapedits.ts'
 import { mapMakeCommands, PLACE_OUTCOMES } from './mapmake.ts'
-import { appendRawLog, appendRawText } from './vault.ts'
+import { appendRawLog, appendRawText, renameCharacterNote, writeCharacterNotes, writeStateNote } from './vault.ts'
 
 export const SESSION_STARTED = 'session_started'
 
 /** The state key of the Referee cursor: the number of chat history entries that the Referee has seen. */
 export const REFEREE_CURSOR = 'referee_cursor'
+
+export const OWED_WRITEUPS = 'owed_writeups'
 
 /** The engine commands that only one actor can send. */
 export const ACTOR_COMMANDS: Record<string, Actor> = {
@@ -160,8 +163,8 @@ export class Engine {
 
   /**
    * Run one command for `actor`, `"player"` or `"referee"`, and return its events in order. The caller sets the
-   * actor; the engine never reads it from the command. The state, the raw log and the chat history change only if
-   * the command succeeds.
+   * actor; the engine never reads it from the command. The state, the raw log, the chat history, `State.md` and the
+   * mechanical blocks of the character notes change only if the command succeeds.
    */
   act(command: Record<string, unknown>, actor: string = PLAYER): Event[] {
     if (!(ACTORS as readonly string[]).includes(actor)) {
@@ -177,6 +180,9 @@ export class Engine {
     writeJson(this.paths.state, this.current)
     appendRawLog(this.paths, this.current.session, events)
     if (events.length) recordHistory(this.paths, this.current.session, [{ type: 'events', events }])
+    writeStateNote(this.paths, this.current)
+    for (const [old, new_] of renames(events)) renameCharacterNote(this.paths, old, new_)
+    writeCharacterNotes(this.paths, this.current, this.registry.memberFields)
     return events
   }
 
@@ -557,13 +563,23 @@ export class Engine {
     return Object.keys(this.registry.stockers)
   }
 
-  /**
-   * Check and save one campaign setting of the `confirm` or `judgment` section. Raises `SettingError` and saves nothing
-   * for a bad one. TODO(#161): the `referee` section and the plugin settings.
-   */
+  /** Check and save one campaign setting. Raises `SettingError` and saves nothing for a bad one. */
   changeSetting(section: string, key: string, value: unknown): void {
+    const spec = this.registry.findSetting(section, key)
+    if (spec !== undefined) {
+      if (!spec.choices.some((choice) => pyEquals(choice, value as PyValue))) {
+        throw new SettingError(`${section}.${key} must be one of ${spec.choices.join(', ')}, got ${pyRepr(value)}`)
+      }
+      this.settingsStore.set(section, key, value as PyValue)
+      return
+    }
     if (section === 'judgment') {
       this.changeJudgmentOwner(key, value)
+      return
+    }
+    if (section === 'referee') {
+      checkRefereeSetting(key, value)
+      this.settingsStore.set(section, key, value as PyValue)
       return
     }
     if (section !== 'confirm') throw new SettingError(`no campaign setting section '${section}'`)
@@ -674,6 +690,41 @@ export class Engine {
   }
 
   /**
+   * End the current session and start the next one, if the current session has a raw log. A session with no raw log
+   * has had no play, so it keeps its number and this returns no events.
+   */
+  newSession(): Event[] {
+    const session = this.current.session
+    if (!existsSync(this.paths.rawLog(session))) return []
+    const events: Event[] = [{ type: 'session_ended', session, text: `Session ${session} ends.` }]
+    appendRawLog(this.paths, session, events)
+    recordHistory(this.paths, session, [{ type: 'events', events }])
+    this.current.session = session + 1
+    writeJson(this.paths.state, this.current)
+    writeStateNote(this.paths, this.current)
+    return events
+  }
+
+  /** End the current session as `newSession` does, and record that it owes a write-up. Throws `SessionError` if it has no play. */
+  closeWithoutWriteup(): Event[] {
+    const session = this.current.session
+    if (!existsSync(this.paths.rawLog(session))) throw new SessionError(`Session ${session} has no play to close.`)
+    this.current[OWED_WRITEUPS] = [...new Set([...this.owedWriteups(), session])].sort((a, b) => a - b)
+    return this.newSession()
+  }
+
+  /** The sessions that owe a write-up, oldest first. */
+  owedWriteups(): number[] {
+    return [...((Object.hasOwn(this.current, OWED_WRITEUPS) ? this.current[OWED_WRITEUPS] : []) as number[])]
+  }
+
+  /** Record that `session` has its session note, so it owes no write-up. */
+  settleWriteup(session: number): void {
+    this.current[OWED_WRITEUPS] = this.owedWriteups().filter((s) => s !== session)
+    writeJson(this.paths.state, this.current)
+  }
+
+  /**
    * The "Session N starts" card: the map, the party's area, and each member's HP and conditions. The card goes into
    * the chat history but not into the raw log, so it leaves the session closed. A session records one card, so a
    * second start of the same session records none.
@@ -746,6 +797,20 @@ function inputRows(procedure: Procedure): PyDict<PyValue>[] {
     row.required = !Object.hasOwn(spec, 'default')
     return row
   })
+}
+
+/** `_check_referee_setting` of `engine.py`. A float with no fraction is a whole number here, as `loads` reads it. */
+function checkRefereeSetting(key: string, value: unknown): void {
+  if (key === 'model' && !(REFEREE_MODELS as readonly unknown[]).includes(value)) {
+    throw new SettingError(`model must be one of ${REFEREE_MODELS.join(', ')}, got ${pyRepr(value)}`)
+  }
+  if (key === 'effort' && !(REFEREE_EFFORTS as readonly unknown[]).includes(value)) {
+    throw new SettingError(`effort must be one of ${REFEREE_EFFORTS.join(', ')}, got ${pyRepr(value)}`)
+  }
+  if (key === 'budget' && !(Number.isInteger(value) && (value as number) > 0)) {
+    throw new SettingError(`budget must be a positive whole number of tokens, got ${pyRepr(value)}`)
+  }
+  if (!Object.hasOwn(REFEREE_DEFAULTS, key)) throw new SettingError(`no Referee setting '${key}'`)
 }
 
 /**

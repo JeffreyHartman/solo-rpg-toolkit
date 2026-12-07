@@ -6,6 +6,7 @@
   "docks.spec.ts",
   "light.spec.ts",
   "links.spec.ts",
+  "mainmenu.spec.ts",
   "map.spec.ts",
   "maplist.spec.ts",
   "menu.spec.ts",
@@ -15,5 +16,6 @@
   "rolls.spec.ts",
   "routes.spec.ts",
   "sheet.spec.ts",
-  "theme.spec.ts"
+  "theme.spec.ts",
+  "writeup.spec.ts"
 ]

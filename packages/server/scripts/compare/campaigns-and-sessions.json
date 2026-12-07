@@ -1,0 +1,296 @@
+{
+  "library": true,
+  "dice": [
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    6
+  ],
+  "referee": [
+    [
+      {
+        "call": {
+          "tool": "mcp__engine__end_session",
+          "input": {}
+        }
+      },
+      {
+        "say": "Welcome."
+      }
+    ],
+    [
+      {
+        "say": "Again."
+      }
+    ],
+    [
+      {
+        "call": {
+          "tool": "Write",
+          "input": {
+            "file_path": "Sessions/Session 001 - Bell.md",
+            "content": "---\ntype: session\nsession: 1\n---\n# Bell\n"
+          }
+        }
+      },
+      {
+        "say": "Wrote it."
+      }
+    ],
+    [
+      {
+        "say": "Last time, the bell."
+      }
+    ]
+  ],
+  "steps": [
+    {
+      "type": "list_campaigns"
+    },
+    {
+      "type": "act",
+      "command": {
+        "type": "move",
+        "to": "hall"
+      }
+    },
+    {
+      "type": "start_session"
+    },
+    {
+      "type": "open_page",
+      "source": "record",
+      "key": "Home"
+    },
+    {
+      "type": "dance"
+    },
+    {
+      "type": "open_campaign"
+    },
+    {
+      "type": "open_campaign",
+      "id": null
+    },
+    {
+      "type": "open_campaign",
+      "id": 5
+    },
+    {
+      "type": "open_campaign",
+      "id": "../escape"
+    },
+    {
+      "type": "open_campaign",
+      "id": ".hidden"
+    },
+    {
+      "type": "open_campaign",
+      "id": "__proto__"
+    },
+    {
+      "type": "open_campaign",
+      "id": "constructor"
+    },
+    {
+      "type": "open_campaign",
+      "id": ""
+    },
+    {
+      "type": "open_campaign",
+      "id": [
+        1
+      ]
+    },
+    {
+      "type": "new_campaign"
+    },
+    {
+      "type": "new_campaign",
+      "name": "   "
+    },
+    {
+      "type": "new_campaign",
+      "name": "Zoë!",
+      "ruleset": null
+    },
+    {
+      "type": "new_campaign",
+      "name": "Bad",
+      "ruleset": "nope",
+      "generators": []
+    },
+    {
+      "type": "new_campaign",
+      "name": "Bad",
+      "ruleset": "flextale",
+      "generators": []
+    },
+    {
+      "type": "new_campaign",
+      "name": "Bad",
+      "ruleset": "ose",
+      "generators": "abc"
+    },
+    {
+      "type": "new_campaign",
+      "name": "Bad",
+      "ruleset": "ose",
+      "generators": [
+        5
+      ]
+    },
+    {
+      "type": "new_campaign",
+      "name": "Bad",
+      "ruleset": "ose",
+      "generators": [
+        "constructor"
+      ]
+    },
+    {
+      "type": "new_campaign",
+      "name": "Bad",
+      "ruleset": "ose",
+      "generators": [],
+      "module": "ose"
+    },
+    {
+      "type": "new_campaign",
+      "name": "__proto__",
+      "ruleset": "ose",
+      "generators": [],
+      "module": {}
+    },
+    {
+      "type": "list_campaigns"
+    },
+    {
+      "type": "new_campaign",
+      "name": "Delve: the Bell",
+      "ruleset": "ose",
+      "generators": [
+        "flextale"
+      ],
+      "premise": "  Find the lost bell.  "
+    },
+    {
+      "type": "new_campaign",
+      "name": "delve the bell",
+      "ruleset": "ose",
+      "generators": []
+    },
+    {
+      "type": "resume_session"
+    },
+    {
+      "type": "start_session"
+    },
+    {
+      "type": "opening_turn"
+    },
+    {
+      "type": "end_session"
+    },
+    {
+      "type": "close_without_writeup"
+    },
+    {
+      "type": "act",
+      "command": {
+        "type": "procedure",
+        "name": "create_character",
+        "inputs": {
+          "class": "Fighter",
+          "character_name": "Tess"
+        }
+      }
+    },
+    {
+      "type": "start_session"
+    },
+    {
+      "type": "opening_turn"
+    },
+    {
+      "type": "resume_session"
+    },
+    {
+      "type": "start_session"
+    },
+    {
+      "type": "end_session"
+    },
+    {
+      "type": "new_session"
+    },
+    {
+      "type": "close_without_writeup"
+    },
+    {
+      "type": "resume_session"
+    },
+    {
+      "type": "start_session"
+    },
+    {
+      "type": "open_page",
+      "source": "record",
+      "key": "Bell"
+    },
+    {
+      "type": "list_campaigns"
+    },
+    {
+      "type": "open_campaign",
+      "id": "demo"
+    },
+    {
+      "type": "resume_session"
+    },
+    {
+      "type": "opening_turn"
+    },
+    {
+      "type": "start_without_recap"
+    },
+    {
+      "type": "say",
+      "text": "Let us stop here."
+    },
+    {
+      "type": "close_without_writeup"
+    },
+    {
+      "type": "start_session"
+    },
+    {
+      "type": "list_campaigns"
+    },
+    {
+      "type": "new_campaign",
+      "name": "Last",
+      "ruleset": "ose",
+      "generators": [
+        [
+          1
+        ]
+      ]
+    }
+  ]
+}

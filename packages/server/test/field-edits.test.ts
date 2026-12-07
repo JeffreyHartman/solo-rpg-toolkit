@@ -1,17 +1,17 @@
 /**
  * Tests for the `set_field` command of `Engine.act`: the player edits a field of the character sheet (ADR 0005, ADR
  * 0009). Ported from `tests/test_harness_field_edits.py`.
- *
- * The vault notes are #158, so the free edit test does not read the mechanical block, and `a new name moves the
- * character note and its index link` is not ported.
  */
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { ActorError, DerivedFieldError, IllegalActionError } from '../src/errors.ts'
 import type { Engine } from '../src/engine.ts'
 import { pyDict } from '../src/python.ts'
 import { REFEREE } from '../src/registry.ts'
 import type { Member } from '../src/state.ts'
+import { characterNote } from '../src/vault.ts'
 import { bareEngine } from './fixtures.ts'
 
 const WREN: Member = {
@@ -50,6 +50,7 @@ test('a free edit changes the state and the mechanical block with no card', (t) 
   assert.equal(wren(engine).notes, 'Owes the miller.')
   assert.deepEqual(events.map((e) => e.type), ['field_edited'])
   assert.deepEqual([events[0]!.old, events[0]!.new], ['', 'Owes the miller.'])
+  assert.ok(readFileSync(characterNote(engine.paths, 'Wren'), 'utf8').includes('Notes: Owes the miller.'))
 })
 
 test('a correction shows a player edit card with the old and the new value and no reason', (t) => {
@@ -194,6 +195,21 @@ test('a free boolean and a choice correction save', (t) => {
 
   assert.deepEqual([wren(engine).brave, wren(engine).calling], [true, 'Sage'])
   assert.equal(card!.text, 'Player edit. Wren: Calling Scout → Sage')
+})
+
+test('a new name moves the character note and its index link', (t) => {
+  const engine = sheetEngine(t)
+  const oldNote = characterNote(engine.paths, 'Wren')
+  writeFileSync(oldNote, readFileSync(oldNote, 'utf8') + '\nWren fears deep water.\n')
+
+  const [event] = engine.act({ type: 'set_field', who: 'Wren', field: 'name', value: ' Wren Ashby ' })
+
+  assert.deepEqual([event!.type, event!.new], ['field_edited', 'Wren Ashby'])
+  assert.equal(wren(engine).name, 'Wren Ashby')
+  assert.ok(!existsSync(oldNote))
+  assert.ok(readFileSync(characterNote(engine.paths, 'Wren Ashby'), 'utf8').includes('Wren fears deep water.'))
+  const index = readFileSync(join(engine.paths.vault, 'Characters', '_index.md'), 'utf8')
+  assert.ok(index.includes('[[Wren Ashby]]') && !index.includes('[[Wren]]'), index)
 })
 
 const BAD_NAMES: [string, string][] = [['  ', 'needs a name'], ['Odo', 'already has a member named Odo']]

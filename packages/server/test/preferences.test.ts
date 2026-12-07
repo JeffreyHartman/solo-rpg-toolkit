@@ -1,6 +1,6 @@
 /**
  * Tests for the table preferences over the WebSocket of `createApp`: save, load, and what a save leaves alone. Ported
- * from `tests/test_harness_preferences.py`. The test of two campaigns in one library comes with ticket #158.
+ * from `tests/test_harness_preferences.py`.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -8,7 +8,10 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Preferences, ServerMessage } from '@solo-rpg/shared/protocol'
 import { CampaignPaths } from '../src/campaign.ts'
-import { makeCampaign, serveApp, tempFolder, reopen } from './fixtures.ts'
+import { Library } from '../src/library.ts'
+import { loads, pyCopy, pyDumps, type PyDict } from '../src/python.ts'
+import { ScriptedDice } from '../src/rng.ts'
+import { BUILTIN_PLUGINS, makeCampaign, serveApp, tempFolder, reopen } from './fixtures.ts'
 
 const LAYOUT = {
   docks: {
@@ -111,6 +114,31 @@ for (const message of MALFORMED) {
   })
 }
 
+test('two campaigns keep their own preferences', async (t) => {
+  const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]))
+  const one = library.create('One', { ruleset: 'ose', generators: [] })
+  const two = library.create('Two', { ruleset: 'ose', generators: [] })
+  const client = await (await serveApp(t, null, null, null, library)).connect()
+  await client.receive()
+  const snapshot = async () => (await client.receive()) as Extract<ServerMessage, { type: 'snapshot' }>
+
+  client.send({ type: 'open_campaign', id: one })
+  await client.receive()
+  client.send({ type: 'set_preferences', theme: 'cyanotype', layout: LAYOUT })
+  client.send({ type: 'open_campaign', id: two })
+  const second = await snapshot()
+  client.send({ type: 'set_preferences', theme: 'survey' })
+  client.send({ type: 'open_campaign', id: one })
+  const firstAgain = await snapshot()
+  client.send({ type: 'open_campaign', id: two })
+  const secondAgain = await snapshot()
+
+  assert.deepEqual(second.preferences, EMPTY)
+  assert.equal(firstAgain.preferences.theme, 'cyanotype')
+  assert.deepEqual(firstAgain.preferences.layout, LAYOUT)
+  assert.deepEqual(secondAgain.preferences, { ...EMPTY, theme: 'survey' })
+})
+
 test('a preference change with no campaign open is refused', async (t) => {
   const client = await (await serveApp(t, null)).connect()
   await client.receive()
@@ -139,3 +167,26 @@ test('a preference change keeps the order of integer-like map ids, as json.loads
   const saved = readFileSync(new CampaignPaths(root).preferences, 'utf8')
   assert.ok(saved.indexOf('"10"') < saved.indexOf('"9"'), saved)
 })
+
+interface PythonPreferences { saved: string; read: Preferences; change: PyDict; changed: string }
+
+const PYTHON_PREFERENCES = loads(readFileSync(new URL('./data/preferences-values.json', import.meta.url), 'utf8')) as unknown as Record<string, PythonPreferences>
+
+for (const [name, values] of Object.entries(PYTHON_PREFERENCES)) {
+  test(`preferences that the python harness saved load and change as python changes them [${name}]`, async (t) => {
+    const root = campaign(t)
+    const path = new CampaignPaths(root).preferences
+    writeFileSync(path, values.saved)
+
+    const change = pyCopy(values.change)
+    change.type = 'set_preferences'
+    const client = await (await serveApp(t, reopen(root))).connect()
+    const hello = (await client.receive()) as Extract<ServerMessage, { type: 'snapshot' }>
+    client.sendText(pyDumps(change))
+    client.send({ type: 'list_campaigns' })
+    await client.receive()
+
+    assert.deepEqual(hello.preferences, values.read)
+    assert.equal(readFileSync(path, 'utf8'), values.changed)
+  })
+}

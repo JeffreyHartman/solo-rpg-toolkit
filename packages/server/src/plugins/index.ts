@@ -10,7 +10,7 @@ import { OsePlugin } from './ose/index.ts'
 /**
  * The shipped plugin factories. `flextaleData` is the folder the FlexTale importer wrote, and `oseData` the folder
  * that holds `tables/ose/`, `templates/ose/data` of the checkout. A plugin with `hidden`, such as the fake test
- * ruleset, is left out of the plugin lists of the Main menu (#158).
+ * ruleset, is left out of the plugin lists of the Main menu.
  */
 export function builtinPlugins(flextaleData: string, oseData: string): Record<string, PluginFactory> {
   return {

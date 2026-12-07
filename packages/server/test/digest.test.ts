@@ -1,8 +1,6 @@
 /**
  * Tests for the Referee cursor and `Engine.unseenDigest`: what changed after the Referee's last turn. Ported from
  * `tests/test_harness_digest.py` on a campaign with no ruleset, so a move has no `Turn N.` line.
- *
- * Not ported: the session end tests need `Engine.new_session` (#158).
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -51,6 +49,17 @@ test('the cursor survives a restart', (t) => {
   assert.deepEqual(lines(reopened.unseenDigest().referee), ['- The party moves from Long Hall to Gatehouse.'])
 })
 
+test('events unseen at the end of a session reach the next session without the session end', (t) => {
+  const engine = bareEngine(t)
+  quietMoves(engine)
+  engine.newSession()
+
+  const digest = engine.unseenDigest().referee!
+
+  assert.equal(digest.split('\n').length, 3)
+  assert.ok(!digest.includes('ends'), digest)
+})
+
 test('skip latest leaves out the latest entry', (t) => {
   const engine = bareEngine(t)
   quietMoves(engine)
@@ -63,6 +72,16 @@ test('an edit gets one line with its reason', (t) => {
   engine.act({ type: 'edit', who: 'Brannoc', change: 'add_item', value: 'rope', reason: 'bought it' })
 
   assert.deepEqual(lines(engine.unseenDigest().referee), ['- Brannoc gains rope. Reason: bought it'])
+})
+
+test('the session card and the session end add no digest line', (t) => {
+  const engine = bareEngine(t)
+  engine.act({ type: 'move', to: 'hall' })
+  engine.moveCursor()
+  engine.newSession()
+  engine.sessionCard()
+
+  assert.equal(engine.unseenDigest().referee, null)
 })
 
 test('the player copy of the digest leaves out hidden events', (t) => {

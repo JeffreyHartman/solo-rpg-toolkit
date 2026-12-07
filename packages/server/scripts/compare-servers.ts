@@ -12,6 +12,10 @@
  *
  * With `rules`, a map of file paths to text, both servers read that rules library through `--rules`. `records` maps
  * vault paths to text that both vaults get, and `links` maps campaign paths to the relative symlink target to make.
+ *
+ * With `"library": true`, each server serves a campaigns folder through `--campaigns`, with the demo campaign as its
+ * campaign `demo`, and opens no campaign at start. Each server reads its own empty user config. In the replies, the
+ * folder of each server's copy reads as `<root>`, so a path in an error text compares equal.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -41,9 +45,10 @@ function freePort(): Promise<number> {
   })
 }
 
-async function start(bin: string, campaign: string, referee: string[]): Promise<{ child: ChildProcess; port: number }> {
+async function start(bin: string, serve: string[], referee: string[], config: string): Promise<{ child: ChildProcess; port: number }> {
   const port = await freePort()
-  const child = spawn(bin, ['serve', campaign, ...referee, '--seed', '7', '--port', String(port)], { stdio: 'ignore' })
+  const env = { ...process.env, XDG_CONFIG_HOME: config }
+  const child = spawn(bin, ['serve', ...serve, ...referee, '--seed', '7', '--port', String(port)], { stdio: 'ignore', env })
   for (let i = 0; i < 300; i++) {
     try {
       if ((await fetch(`http://127.0.0.1:${port}/`)).ok) return { child, port }
@@ -55,10 +60,10 @@ async function start(bin: string, campaign: string, referee: string[]): Promise<
 }
 
 /** The messages that `port` sends on connect and after each step, each list ended when the socket is quiet. */
-async function record(port: number, steps: unknown[]): Promise<unknown[][]> {
+async function record(port: number, steps: unknown[], root: string): Promise<unknown[][]> {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`)
   let got: unknown[] = []
-  ws.on('message', (data: Buffer) => got.push(loads(data.toString())))
+  ws.on('message', (data: Buffer) => got.push(loads(data.toString().replaceAll(root, '<root>'))))
   ws.on('close', (code) => got.push({ closed: code }))
   await new Promise((resolve) => ws.once('open', resolve))
   const quiet = async () => {
@@ -119,10 +124,11 @@ interface Steps {
   rules?: Record<string, string>
   records?: Record<string, string>
   links?: Record<string, string>
+  library?: boolean
 }
 
 async function main(file: string): Promise<number> {
-  const { steps, plugins, referee, dice, party, rules, records, links } = loadJson<Steps>(file)
+  const { steps, plugins, referee, dice, party, rules, records, links, library } = loadJson<Steps>(file)
   const dir = mkdtempSync(join(tmpdir(), 'compare-servers-'))
   const script = join(dir, 'script.json')
   const scripted = referee !== undefined || dice !== undefined
@@ -134,16 +140,19 @@ async function main(file: string): Promise<number> {
   }
   const servers: ChildProcess[] = []
   try {
-    const demo = spawnSync(PYTHON_BIN, ['demo', join(dir, 'python')], { encoding: 'utf8' })
+    const root = (side: string) => join(dir, side)
+    const campaign = (side: string) => (library ? join(root(side), 'demo') : root(side))
+    const demo = spawnSync(PYTHON_BIN, ['demo', campaign('python')], { encoding: 'utf8' })
     if (demo.status !== 0) throw new Error(demo.stderr)
-    editCampaign(join(dir, 'python'), plugins, party)
-    writeFiles(join(dir, 'python', 'vault'), records ?? {})
-    for (const [path, target] of Object.entries(links ?? {})) symlinkSync(target, join(dir, 'python', path))
-    cpSync(join(dir, 'python'), join(dir, 'typescript'), { recursive: true, verbatimSymlinks: true })
-    const python = await start(PYTHON_BIN, join(dir, 'python'), refereeArgs)
-    const typescript = await start(TS_BIN, join(dir, 'typescript'), refereeArgs)
+    editCampaign(campaign('python'), plugins, party)
+    writeFiles(join(campaign('python'), 'vault'), records ?? {})
+    for (const [path, target] of Object.entries(links ?? {})) symlinkSync(target, join(campaign('python'), path))
+    cpSync(root('python'), root('typescript'), { recursive: true, verbatimSymlinks: true })
+    const serve = (side: string) => (library ? ['--campaigns', root(side)] : [root(side)])
+    const python = await start(PYTHON_BIN, serve('python'), refereeArgs, join(dir, 'python-config'))
+    const typescript = await start(TS_BIN, serve('typescript'), refereeArgs, join(dir, 'typescript-config'))
     servers.push(python.child, typescript.child)
-    const [a, b] = await Promise.all([record(python.port, steps), record(typescript.port, steps)])
+    const [a, b] = await Promise.all([record(python.port, steps, root('python')), record(typescript.port, steps, root('typescript'))])
     let differ = 0
     for (const [i, step] of [null, ...steps].entries()) {
       const found = differences(a[i], b[i])
