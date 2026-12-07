@@ -6,22 +6,26 @@
  * door procedures, move blocks or a clock, and `act` writes no vault notes.
  */
 import type {
-  Action, CampaignSettings as SettingsRows, Citation, CreationForm, FieldSpecs, MenuProcedure, RefereeSettings, Route,
+  Action, CampaignSettings as SettingsRows, Citation, ConfirmLevel, CreationForm, JudgmentOwner, FieldSpecs, MenuProcedure, RefereeSettings, Route,
   SessionCard as SessionCardFields, StatusLine,
 } from '@solo-rpg/shared/protocol'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import type { CommandFamily, CommandRules } from './commands/command.ts'
 import { DoorRules, doorCommands } from './commands/doors.ts'
 import { moveActions, moveCommands } from './commands/moves.ts'
-import { ActorError, RefereeTurnError, UnknownCommandError } from './errors.ts'
+import { digests, type Digest } from './digest.ts'
+import { ActorError, IllegalActionError, RefereeTurnError, SettingError, UnknownCommandError } from './errors.ts'
 import { readHistory, recordHistory } from './history.ts'
+import { ASK, JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments, judgmentText } from './judgment.ts'
 import { activeMap, area, hasMap, partyArea } from './mapstate.ts'
-import { pyCopy, pyDict, pyRepr, pyStr } from './python.ts'
+import { ANSWER_VERBS, ANSWERS, emptyProposals, prepare, proposalText } from './proposals.ts'
+import { checkHashable, pyCopy, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr } from './python.ts'
 import { recordPaths } from './records.ts'
+import { AUTO, CONFIRM_LEVELS, Registry, type CommandContext, type Procedure, type Target } from './registry.ts'
 import { routes } from './routes.ts'
 import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
-import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
-import { appendRawLog } from './vault.ts'
+import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
+import { appendRawLog, appendRawText } from './vault.ts'
 
 export const SESSION_STARTED = 'session_started'
 
@@ -48,26 +52,68 @@ const ENGINE_COMMANDS: CommandFamily = { ...moveCommands, ...doorCommands }
 /** The "Session N starts" card, as `Engine.sessionCard` returns it. */
 export type SessionCard = SessionCardFields & { type: typeof SESSION_STARTED; text: string }
 
+/** A pending proposal card in `state.proposals.pending`. `target` is null for a procedure with no target number. */
+interface ProposalCard {
+  id: string
+  procedure: string
+  label: string
+  inputs: Record<string, unknown>
+  target: Target | null
+  reason: string
+}
+
+/**
+ * A pending judgment call card in `state.judgments.pending`. `resume` is null for a call the Referee raised on its
+ * own, and `raised_by` is the actor that started the procedure.
+ */
+interface JudgmentCard {
+  id: string
+  category: string
+  question: string
+  suggestion: string
+  reason: string
+  options: string[]
+  resume: Resume | null
+  raised_by: string
+}
+
+/** What a judgment call keeps so that its procedure goes on from the answer. */
+interface Resume {
+  procedure: string
+  inputs: Record<string, unknown>
+  target: Target | null
+  data: unknown
+}
+
+/** Python's `str(dict.get(key) or "")`. */
+function field(dict: Record<string, unknown>, key: string): string {
+  return pyStr(pyOr(dict[key], ''))
+}
+
 export class Engine {
   readonly paths: CampaignPaths
   private current: State
   private readonly settingsStore: CampaignSettings
   private readonly rules: CommandRules
+  private readonly registry: Registry
+  private readonly context: CommandContext
   /** The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands. */
   refereeTurnRunning = false
 
   /** `rules` stands in for the plugin registry, which builds the door procedures and the move blocks. */
-  constructor(paths: CampaignPaths, state: State, rules: Partial<CommandRules> = {}) {
+  constructor(paths: CampaignPaths, state: State, rules: Partial<CommandRules> = {}, registry: Registry = new Registry()) {
     this.paths = paths
     state.party.gear ??= []
     state.party.coins ??= {}
     state.light ??= []
-    state.proposals ??= { pending: [], next_id: 1 }
-    state.judgments ??= { pending: [], next_id: 1 }
+    state.proposals ??= emptyProposals()
+    state.judgments ??= emptyJudgments()
     state[REFEREE_CURSOR] ??= 0
     this.current = state
     this.settingsStore = new CampaignSettings(paths.campaignSettings)
     this.rules = { doors: rules.doors ?? new DoorRules(), moveBlocks: rules.moveBlocks ?? [] }
+    this.registry = registry
+    this.context = { settings: this.settingsStore }
   }
 
   /**
@@ -91,12 +137,292 @@ export class Engine {
 
   private run(working: State, command: Record<string, unknown>, actor: Actor): Event[] {
     const kind = command.type
+    checkHashable(kind)
     if (typeof kind === 'string' && Object.hasOwn(ACTOR_COMMANDS, kind) && ACTOR_COMMANDS[kind] !== actor) {
       throw new ActorError(`only the ${ACTOR_COMMANDS[kind]} can send '${kind}'`)
     }
+    // TODO(#152): the registry port also brings plugin commands and triggers here.
+    if (kind === 'procedure') {
+      const procedure = this.procedure(command.name, actor)
+      const raw = pyOr(command.inputs, pyDict()) as Record<string, unknown>
+      const [inputs, target] = prepare(this.registry, procedure, working, raw, PLAYER, this.context)
+      return this.runProcedure(working, procedure, inputs, target, actor)
+    }
+    if (kind === 'propose') return this.propose(working, command)
+    if (kind === 'answer_proposal') return this.answer(working, command)
+    if (kind === 'judgment') return this.raiseJudgment(working, command, null, REFEREE)
+    if (kind === 'answer_judgment') return this.answerJudgment(working, command)
     const handler = typeof kind === 'string' && Object.hasOwn(ENGINE_COMMANDS, kind) ? ENGINE_COMMANDS[kind] : undefined
     if (handler === undefined) throw new UnknownCommandError(`no plugin handles command '${pyStr(kind)}'`)
     return handler({ state: working, command, actor, rules: this.rules })
+  }
+
+  /** The registered procedure `name`. With `actor`, refuse it unless the actor is one of its starters. */
+  private procedure(name: unknown, actor: Actor | null = null): Procedure {
+    const key = pyOr(name, '')
+    checkHashable(key)
+    const procedure = typeof key === 'string' && Object.hasOwn(this.registry.procedures, key) ? this.registry.procedures[key] : undefined
+    if (procedure === undefined) throw new UnknownCommandError(`no plugin registers procedure '${pyStr(name)}'`)
+    if (actor !== null && !procedure.starters.includes(actor)) {
+      throw new ActorError(`only the ${procedure.starters.join(' or ')} can start '${procedure.label}'`)
+    }
+    return procedure
+  }
+
+  /**
+   * Run a procedure. Only a mechanics card whose `procedure` is the name of this procedure gets the target, and a card
+   * that sets its own target keeps the keys it sets. A handler that ends with a `judgment_request` event raises a
+   * judgment call. `judgment` is the answer when the handler goes on from one, and `starter` is the actor that started
+   * the procedure.
+   */
+  private runProcedure(
+    working: State,
+    procedure: Procedure,
+    inputs: Record<string, unknown>,
+    target: Target | null,
+    starter: string,
+    judgment: Record<string, unknown> | null = null,
+  ): Event[] {
+    const command: Record<string, unknown> = { type: 'procedure', name: procedure.name, inputs }
+    const shown = target === null ? null : { value: target.value, source: target.source }
+    if (shown !== null) command.target = shown
+    if (judgment !== null) command.judgment = judgment
+    const events = procedure.handler(working, command, this.context)
+    if (shown !== null) {
+      for (const event of events) {
+        if (event.type === 'mechanics' && event.procedure === procedure.name) {
+          const own = pyGet(event, 'target', pyDict()) as Record<string, unknown>
+          event.target = pyDict([...Object.entries(shown), ...Object.entries(own)])
+        }
+      }
+    }
+    if (events.length && events[events.length - 1]!.type === 'judgment_request') {
+      const request = events.pop()!
+      const resume: Resume = { procedure: procedure.name, inputs, target, data: request.data }
+      events.push(...this.raiseJudgment(working, request, resume, starter))
+    }
+    return events
+  }
+
+  /**
+   * Keep a pending card when the player owns the category, or log the Referee's decision and go on. `raisedBy` is
+   * the actor that started the procedure, or the Referee for its own judgment call.
+   */
+  private raiseJudgment(working: State, request: Record<string, unknown>, resume: Resume | null, raisedBy: string): Event[] {
+    const category = field(request, 'category')
+    if (!Object.hasOwn(this.registry.judgmentCategories, category)) {
+      const known = Object.keys(this.registry.judgmentCategories).join(', ') || 'none registered'
+      throw new IllegalActionError(`no judgment call category '${category}' (known: ${known})`)
+    }
+    const options = pyList(pyOr(request.options, [])).map((o) => pyStr(o))
+    const suggestion = field(request, 'suggestion')
+    if (!suggestion) throw new IllegalActionError('a judgment call needs a suggestion')
+    if (options.length && !options.includes(suggestion)) {
+      throw new IllegalActionError(`the suggestion must be one of ${options.join(', ')}, got ${pyRepr(suggestion)}`)
+    }
+    const question = field(request, 'question')
+    const reason = field(request, 'reason')
+    if (this.judgmentOwner(category) === REFEREE) {
+      const decided: Event = {
+        type: 'judgment_decided',
+        category,
+        question,
+        answer: suggestion,
+        reason,
+        text: `The Referee decided (${category}): ${question} Answer: ${suggestion}. Reason: ${reason}`,
+      }
+      return [decided, ...this.resume(working, resume, category, suggestion, raisedBy)]
+    }
+    const judgments = working.judgments!
+    const card: JudgmentCard = {
+      id: `j${judgments.next_id}`, category, question, suggestion, reason, options, resume, raised_by: raisedBy,
+    }
+    judgments.next_id += 1
+    judgments.pending.push(card)
+    return [{ type: 'judgment_call', judgment: card, text: judgmentText(card) }]
+  }
+
+  private resume(working: State, resume: Resume | null, category: string, answer: string, starter: string): Event[] {
+    if (resume === null) return []
+    return this.runProcedure(working, this.procedure(resume.procedure), resume.inputs, resume.target, starter, {
+      category,
+      answer,
+      data: resume.data,
+    })
+  }
+
+  private answerJudgment(working: State, command: Record<string, unknown>): Event[] {
+    const pending = working.judgments!.pending as JudgmentCard[]
+    const card = pending.find((c) => c.id === command.id)
+    if (card === undefined) throw new IllegalActionError(`no pending judgment call '${pyStr(command.id)}'`)
+    const answer = field(command, 'answer').trim()
+    if (!answer) throw new IllegalActionError('a judgment call needs an answer')
+    if (card.options.length && !card.options.includes(answer)) {
+      throw new IllegalActionError(`the answer must be one of ${card.options.join(', ')}, got ${pyRepr(answer)}`)
+    }
+    pending.splice(pending.indexOf(card), 1)
+    const answered: Event = {
+      type: 'judgment_answered',
+      id: card.id,
+      category: card.category,
+      answer,
+      text: `The player answered (${card.category}): ${card.question} Answer: ${answer}.`,
+    }
+    const events = [answered, ...this.resume(working, card.resume, card.category, answer, card.raised_by)]
+    if (card.raised_by === REFEREE) events.push(wake(`the player answered the judgment call: ${card.question}`))
+    return events
+  }
+
+  /** Who decides a category, from the campaign settings: "ask" (the player, the default) or "referee". */
+  judgmentOwner(category: string): string {
+    return this.settingsStore.get('judgment', category, ASK) as string
+  }
+
+  /** Run an Auto procedure at once, or keep a Confirm one as a pending proposal. */
+  private propose(working: State, command: Record<string, unknown>): Event[] {
+    const procedure = this.procedure(command.procedure, REFEREE)
+    const raw = pyOr(command.inputs, pyDict()) as Record<string, unknown>
+    const [inputs, target] = prepare(this.registry, procedure, working, raw, REFEREE, this.context)
+    if (this.confirmLevel(procedure.name) === AUTO) return this.runProcedure(working, procedure, inputs, target, REFEREE)
+    const proposals = working.proposals!
+    const proposal: ProposalCard = {
+      id: `p${proposals.next_id}`,
+      procedure: procedure.name,
+      label: procedure.label,
+      inputs,
+      target,
+      reason: field(command, 'reason'),
+    }
+    proposals.next_id += 1
+    proposals.pending.push(proposal)
+    return [{ type: 'proposal', proposal, text: proposalText(proposal) }]
+  }
+
+  private answer(working: State, command: Record<string, unknown>): Event[] {
+    const pending = working.proposals!.pending as ProposalCard[]
+    const proposal = pending.find((p) => p.id === command.id)
+    if (proposal === undefined) throw new IllegalActionError(`no pending proposal '${pyStr(command.id)}'`)
+    const reply = command.answer
+    if (typeof reply !== 'string' || !(ANSWERS as readonly string[]).includes(reply)) {
+      throw new IllegalActionError(`answer must be one of ${ANSWERS.join(', ')}, got ${pyRepr(reply)}`)
+    }
+    pending.splice(pending.indexOf(proposal), 1)
+    const procedure = this.procedure(proposal.procedure)
+    const verb = ANSWER_VERBS[reply]!
+    const answered: Event = {
+      type: 'proposal_answered',
+      id: proposal.id,
+      answer: reply,
+      text: `The player ${verb} the proposal: ${proposal.label}.`,
+    }
+    const woken = wake(`the player ${verb} the proposal: ${proposal.label}`)
+    if (reply === 'reject') return [answered, woken]
+    let { inputs, target } = proposal
+    if (reply === 'change') {
+      const changes = pyDict(Object.entries(pyOr(command.inputs, pyDict()) as Record<string, unknown>))
+      const fallback = target !== null && target.editable ? target : null
+      // The card sends every field back, so an unchanged target keeps its source.
+      if (fallback !== null && pyStr(changes.target) === pyStr(fallback.value)) delete changes.target
+      const merged = pyDict([...Object.entries(inputs), ...Object.entries(changes)])
+      ;[inputs, target] = prepare(this.registry, procedure, working, merged, PLAYER, this.context, fallback)
+    }
+    const events = [answered, ...this.runProcedure(working, procedure, inputs, target, REFEREE)]
+    // A judgment call that now waits for the player wakes the Referee when it is answered.
+    if (!events.some((e) => e.type === 'judgment_call')) events.push(woken)
+    return events
+  }
+
+  /** The confirm level from the campaign settings, or the procedure's default. */
+  confirmLevel(procedure: string): string {
+    return this.settingsStore.get('confirm', procedure, this.procedure(procedure).confirm) as string
+  }
+
+  /** Each procedure with its label, inputs, whether it needs a target, its confirm level, and its starters. */
+  procedures(): Record<string, unknown>[] {
+    return Object.values(this.registry.procedures).map((p) => ({
+      name: p.name,
+      label: p.label,
+      inputs: p.inputs,
+      target: p.target,
+      judgment_categories: [...p.judgmentCategories],
+      confirm: this.confirmLevel(p.name),
+      starters: [...p.starters],
+    }))
+  }
+
+  // TODO(#152): the registry port fills these three from the plugins.
+  /** Each declared map fact: its key, its default, the plugin that declared it, and its description. */
+  mapFacts(): Record<string, unknown>[] {
+    return []
+  }
+
+  /** Each `make` procedure of the generators, for `make_map` with source `generator`. */
+  makeProcedures(): Record<string, unknown>[] {
+    return []
+  }
+
+  /** The plugin name of each registered stocker. */
+  stockers(): string[] {
+    return []
+  }
+
+  /**
+   * Check and save one campaign setting of the `confirm` or `judgment` section. Raises `SettingError` and saves nothing
+   * for a bad one. TODO(#161): the `referee` section and the plugin settings.
+   */
+  changeSetting(section: string, key: string, value: unknown): void {
+    if (section === 'judgment') {
+      this.changeJudgmentOwner(key, value)
+      return
+    }
+    if (section !== 'confirm') throw new SettingError(`no campaign setting section '${section}'`)
+    if (!Object.hasOwn(this.registry.procedures, key)) throw new SettingError(`no procedure '${key}'`)
+    if (!(CONFIRM_LEVELS as readonly unknown[]).includes(value)) {
+      throw new SettingError(`confirm level must be one of ${CONFIRM_LEVELS.join(', ')}, got ${pyRepr(value)}`)
+    }
+    this.settingsStore.set(section, key, value as string)
+  }
+
+  private changeJudgmentOwner(category: string, owner: unknown): void {
+    if (!Object.hasOwn(this.registry.judgmentCategories, category)) {
+      throw new SettingError(`no judgment call category '${category}'`)
+    }
+    if (!(JUDGMENT_OWNERS as readonly unknown[]).includes(owner)) {
+      const options = JUDGMENT_OWNERS.map((o) => `${o} (${OWNER_LABELS[o]})`).join(', ')
+      throw new SettingError(`a judgment call owner must be one of ${options}, got ${pyRepr(owner)}`)
+    }
+    this.settingsStore.set('judgment', category, owner as string)
+  }
+
+  /**
+   * The digest of the chat history after the Referee cursor, and its player copy. The cursor stays. With
+   * `skipLatest`, the latest entry is left out, for the command whose events the turn input already lists.
+   */
+  unseenDigest(skipLatest = false): Digest {
+    const unseen = readHistory(this.paths).slice(this.current[REFEREE_CURSOR])
+    return digests(skipLatest ? unseen.slice(0, -1) : unseen)
+  }
+
+  /** Mark every event so far as seen by the Referee, for example its own tool calls after its turn. */
+  moveCursor(): void {
+    this.current[REFEREE_CURSOR] = readHistory(this.paths).length
+    writeJson(this.paths.state, this.current)
+  }
+
+  /** Add a chat message, the player's text or the Referee's narration, to the raw log and to the chat history. */
+  logChat(speaker: string, text: string): void {
+    appendRawText(this.paths, this.current.session, speaker, text)
+    if (text.trim()) {
+      recordHistory(this.paths, this.current.session, [{ type: speaker === 'Player' ? 'player' : 'narration', text: text.trim() }])
+    }
+  }
+
+  /** Log an out-of-character Referee note to the raw log and return its `ooc_note` event. */
+  logNote(text: string): Event {
+    appendRawText(this.paths, this.current.session, 'Referee (out of character)', text)
+    const event: Event = { type: 'ooc_note', text }
+    recordHistory(this.paths, this.current.session, [{ type: 'events', events: [event] }])
+    return event
   }
 
   /** A copy of the state, which the caller may change. */
@@ -146,7 +472,21 @@ export class Engine {
     const referee = pyDict(
       Object.entries(REFEREE_DEFAULTS).map(([key, fallback]) => [key, this.settingsStore.get('referee', key, fallback)]),
     )
-    return { confirm: [], options: [], judgment: [], referee: referee as unknown as RefereeSettings }
+    return {
+      confirm: Object.values(this.registry.procedures).map((p) => ({
+        procedure: p.name,
+        label: p.label,
+        default: p.confirm as ConfirmLevel,
+        level: this.confirmLevel(p.name) as ConfirmLevel,
+      })),
+      options: [],
+      judgment: Object.entries(this.registry.judgmentCategories).map(([category, label]) => ({
+        category,
+        label,
+        owner: this.judgmentOwner(category) as JudgmentOwner,
+      })),
+      referee: referee as unknown as RefereeSettings,
+    }
   }
 
   /** The vault path of each record the markdown panel may show (`records.recordPaths`). */
@@ -193,9 +533,9 @@ function sessionCardText(card: Omit<SessionCard, 'text'>): string {
  * Load the campaign folder `root`. Throws `CampaignVersionError` for a state with no `version` or another version.
  * The plugins that its `campaign.json` names are not registered yet.
  */
-export function openCampaign(root: string, rules: Partial<CommandRules> = {}): Engine {
+export function openCampaign(root: string, rules: Partial<CommandRules> = {}, registry: Registry = new Registry()): Engine {
   const paths = new CampaignPaths(root)
   // cli.py names campaign.json when a folder holds no campaign, so it is read first.
   loadJson(paths.settings)
-  return new Engine(paths, loadState(paths), rules)
+  return new Engine(paths, loadState(paths), rules, registry)
 }

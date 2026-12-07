@@ -77,6 +77,90 @@ export function pyStr(value: unknown): string {
   return typeof value === 'string' ? value : pyRepr(value)
 }
 
+/** Python's `value or fallback`: `value` when it is true as `truthy` reads it, else `fallback`. */
+export function pyOr<T>(value: unknown, fallback: T): unknown {
+  return truthy(value as PyValue) ? value : fallback
+}
+
+/** Python's `dict.get(key, fallback)`: the value of an own key, even `null`, else `fallback`. */
+export function pyGet(dict: Record<string, unknown>, key: string, fallback: unknown = undefined): unknown {
+  return Object.hasOwn(dict, key) ? dict[key] : fallback
+}
+
+/**
+ * The items of a `for` loop over `value` in Python: a list's items, a string's characters, a dict's keys. Throws a
+ * `TypeError` with Python's message for a value that Python cannot iterate.
+ */
+export function pyList(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value
+  if (typeof value === 'string') return [...value]
+  if (value !== null && typeof value === 'object') return Object.keys(value)
+  throw new TypeError(`'${pyTypeName(value)}' object is not iterable`)
+}
+
+/** Throw Python's `TypeError` for a list or dict used as a dict key, as `key in dict` and `dict.get(key)` do. */
+export function checkHashable(key: unknown): void {
+  if (key !== null && typeof key === 'object') throw new TypeError(`unhashable type: '${pyTypeName(key)}'`)
+}
+
+/** Python's `type(value).__name__` for a JSON value. */
+export function pyTypeName(value: unknown): string {
+  if (value === null || value === undefined) return 'NoneType'
+  if (typeof value === 'boolean') return 'bool'
+  if (typeof value === 'number') return Number.isInteger(value) ? 'int' : 'float'
+  if (typeof value === 'string') return 'str'
+  return Array.isArray(value) ? 'list' : 'dict'
+}
+
+/** Python's `text.splitlines()`: it splits at each line boundary that Python knows, and keeps no final empty line. */
+export function pySplitlines(text: string): string[] {
+  const lines: string[] = []
+  let start = 0
+  for (let i = 0; i < text.length; i++) {
+    if (!LINE_BREAKS.has(text[i]!)) continue
+    lines.push(text.slice(start, i))
+    if (text[i] === '\r' && text[i + 1] === '\n') i++
+    start = i + 1
+  }
+  if (start < text.length) lines.push(text.slice(start))
+  return lines
+}
+
+const LINE_BREAKS = new Set(['\n', '\r', '\v', '\f', '\x1c', '\x1d', '\x1e', '\x85', '\u2028', '\u2029'])
+
+const ERRNO: Record<string, [number, string]> = {
+  ENOENT: [2, 'No such file or directory'],
+  EACCES: [13, 'Permission denied'],
+  EEXIST: [17, 'File exists'],
+  ENOTDIR: [20, 'Not a directory'],
+  EISDIR: [21, 'Is a directory'],
+}
+
+/**
+ * A file error of Node as Python's `OSError` prints it, for example `[Errno 2] No such file or directory: '/a.md'`.
+ * `path` is the file that Python names. An error with no known code keeps Node's message.
+ */
+export function pyOSErrorText(error: unknown, path: string): string {
+  const known = ERRNO[(error as NodeJS.ErrnoException).code ?? '']
+  if (known === undefined) return error instanceof Error ? error.message : pyStr(error)
+  return `[Errno ${known[0]}] ${known[1]}: ${pyRepr(path)}`
+}
+
+/** Python's `len(text)`: the number of Unicode code points, not UTF-16 code units. */
+export function pyLen(text: string): number {
+  return [...text].length
+}
+
+/**
+ * Python's `text.replace(old, replacement, count)`: `count` is 1 for the first occurrence or -1 for every one, and the
+ * replacement is literal, so `$` is not a pattern as JavaScript reads it.
+ */
+export function pyReplace(text: string, old: string, replacement: string, count: 1 | -1): string {
+  if (count === -1) return text.split(old).join(replacement)
+  const at = text.indexOf(old)
+  return at < 0 ? text : text.slice(0, at) + replacement + text.slice(at + old.length)
+}
+
 /** Python's `repr(value)`, which `{value!r}` prints. `undefined` prints as `None`, as a missing key read with `get`. */
 export function pyRepr(value: unknown): string {
   if (value === null || value === undefined) return 'None'
