@@ -135,10 +135,13 @@ export function oseRegistry(): Registry {
   return registry
 }
 
-/** An engine on an OSE `makeCampaign` campaign in a temp folder of `t`, with `oseRegistry` and the scripted dice `rolls`. */
+/**
+ * An engine on an OSE `makeCampaign` campaign in a temp folder of `t`, opened with `NO_WANDERING_PLUGINS` and the scripted dice
+ * `rolls`, as `open_engine` of `harness_fixtures.py`. The registry is built by `buildRegistry`, so `checkRolls` and `checkCitations` run.
+ */
 export function oseEngine(t: TestContext, rolls: number[] = [], options: CampaignOptions = {}, name = 'ose'): Engine {
   const root = makeCampaign(join(tempFolder(t), name), { plugins: ['ose'], ...options })
-  return openTestCampaign(root, oseRegistry(), options.dice ?? new ScriptedDice(rolls))
+  return openCampaign(root, options.dice ?? new ScriptedDice(rolls), NO_WANDERING_PLUGINS)
 }
 
 /**
