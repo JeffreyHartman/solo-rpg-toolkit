@@ -299,11 +299,13 @@ export function pyInt(text: string): number | null {
 const INT_SPACE = `[${[...PY_SPACE].filter((c) => c < '\x1c' || c > '\x1f').join('')}]*`
 const INT_TEXT = new RegExp(`^${INT_SPACE}([+-]?\\p{Nd}+(?:_\\p{Nd}+)*)${INT_SPACE}$`, 'u')
 
-/** The text of `int(text)` in ASCII digits with its sign, for example `-12` for ` -1_٢ `, or null where `int` raises. */
+/** The text of `str(int(text))` in ASCII digits, for example `-12` for ` -1_٢ `, or null where `int` raises. */
 export function pyIntText(text: string): string | null {
   const match = INT_TEXT.exec(text)
   if (match === null) return null
-  return [...match[1]!.replaceAll('_', '')].map((c) => (/\p{Nd}/u.test(c) ? String(digitValue(c)) : c)).join('')
+  const digits = [...match[1]!.replaceAll('_', '')].map((c) => (/\p{Nd}/u.test(c) ? String(digitValue(c)) : c)).join('')
+  const unsigned = digits.replace(/^[+-]/, '').replace(/^0+(?=\d)/, '')
+  return digits.startsWith('-') && unsigned !== '0' ? `-${unsigned}` : unsigned
 }
 
 /**

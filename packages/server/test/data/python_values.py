@@ -9,8 +9,10 @@ JavaScript has no float with no fraction, so no case holds one. The `walk` and `
 of `TREE`, which the test makes again in a temp folder.
 """
 import copy
+import errno
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -165,6 +167,47 @@ def _loop_error(path: Path, root: Path) -> str:
         return str(error).replace(f"{root}/", "")
     raise AssertionError(f"no loop in {path}")
 
+OR_FALLBACK = "x"
+GET_DICT = {"a": None, "b": 1, "toString": 2}
+GET_KEYS = ["a", "b", "c", "toString", "constructor", "__proto__", "1", 3, None]
+SPLITLINES = [
+    "", "a", "a\n", "a\n\nb", "a\r\nb", "a\rb\vc\x1cd\x1de\x1ef\x85g\u2028h\u2029i\fj", "\n", "\r\n\r\n", "a\n\r", "é\nü",
+]
+OS_PATHS = ["/nonexist/x.md", "/tmp", "it's", "a b\\c"]
+OS_ERRNOS = ["ENOENT", "EACCES", "EEXIST", "ENOTDIR", "EISDIR", "EIO", "ELOOP", "ENAMETOOLONG"]
+INDEX_ITEMS = ["a", "b", "c"]
+INDEX_AT = [0, 1, 2, -1, -2, -3, 3, -4, 10]
+INT_OF = [True, False, 2.9, -2.9, 0.5, -0.5, " 3 ", "\u0663", "1_0", 7, -7, "x", "2.5", "", "1__0", "_1", None, [], {}, [1], {"a": 1}]
+LIST_OF = ["abc", "", "é\U0001f600", [1, "a"], [], {"a": 1, "b": 2}, {}, 3, None, True, 2.5]
+HASHABLE = [None, True, 1, 2.5, "a", [], [1], {}, {"a": 1}]
+TYPE_NAMES = [None, True, 0, 3, -1, 0.5, "", "a", [], [0], {}, {"a": None}]
+ITEM_DICT = {"a": 1, "b": None, "toString": 3}
+ITEM_KEYS = ["a", "b", "c", "toString", "constructor", "it's", ""]
+INT_TEXT = INT + ["+5", "-0", "  -1_\u0662  ", "1_000_000", "٣٣", "²", "\x1c1\x1c", "0x10"]
+DIGIT_STRINGS = ["", "12", "\u00b2", "\u0663", "a", "1.5", " 1", "\u2460", "\u2469", "\U00010a40", "1a"]
+JSON_NUMBERS = ["0", "-0", "7", "-12", "1.0", "1e0", "1E5", "2.50", "-0.0", "123456789012345678901234567890", "1e-2", "10"]
+CODE_POINT_STRINGS = ["a", "B", "", "ab", "abc", "\uffff", "\U00010000", "\ud7ff", "\ue000", "\U0001f600", "z", "Z", "é"]
+
+
+def _int_text(text: str) -> str | None:
+    """`str(int(text))`, or None where `int` raises."""
+    try:
+        return str(int(text))
+    except ValueError:
+        return None
+
+
+def _outcome(call):
+    """The result of `call`, or `["raises", type name, message]`."""
+    try:
+        return call()
+    except Exception as error:
+        return ["raises", type(error).__name__, str(error)]
+
+
+def _all_code_points(test) -> list[int]:
+    return [code for code in range(0x110000) if not 0xD800 <= code <= 0xDFFF and test(chr(code))]
+
 
 def main() -> None:
     values = {
@@ -187,6 +230,26 @@ def main() -> None:
         "int": [[text, _int(text)] for text in INT],
         "equal": [[a, b, a == b] for a, b in EQUAL],
         "tuple_repr": [[values, repr(tuple(values))] for values in TUPLE_REPR],
+        "or": [[v, v or OR_FALLBACK] for v in TRUTHY],
+        "get": [[GET_DICT, k, GET_DICT.get(k, "x") if isinstance(k, str) else "x"] for k in GET_KEYS],
+        "splitlines": [[text, text.splitlines()] for text in SPLITLINES],
+        "os_error": [
+            [name, getattr(errno, name), os.strerror(getattr(errno, name)), path,
+             str(OSError(getattr(errno, name), os.strerror(getattr(errno, name)), path))]
+            for name in OS_ERRNOS for path in OS_PATHS
+        ],
+        "index": [[INDEX_ITEMS, i, _outcome(lambda i=i: INDEX_ITEMS[i])] for i in INDEX_AT],
+        "int_of": [[v, _outcome(lambda v=v: int(v))] for v in INT_OF],
+        "list_of": [[v, _outcome(lambda v=v: list(v))] for v in LIST_OF],
+        "hashable": [[v, _outcome(lambda v=v: hash(v) and None)] for v in HASHABLE],
+        "type_name": [[v, type(v).__name__] for v in TYPE_NAMES],
+        "item": [[ITEM_DICT, k, _outcome(lambda k=k: ITEM_DICT[k])] for k in ITEM_KEYS],
+        "int_text": [[text, _int_text(text)] for text in INT_TEXT],
+        "is_digit": [[text, text.isdigit()] for text in DIGIT_STRINGS],
+        "digit_code_points": _all_code_points(str.isdigit),
+        "space_code_points": _all_code_points(lambda c: re.match(r"\s", c) is not None),
+        "json_integer": [[text, isinstance(json.loads(text), int)] for text in JSON_NUMBERS],
+        "by_code_point": sorted(CODE_POINT_STRINGS),
         **_tree_values(),
     }
     print(json.dumps(values, indent=2))
