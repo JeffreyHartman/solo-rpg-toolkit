@@ -34,6 +34,14 @@ export function truthy(value: PyValue): boolean {
   return Object.keys(value).length > 0
 }
 
+/**
+ * True for a number that Python's `loads` reads as an int. JavaScript has one number type, so a value of 1e21 or more
+ * stands for a float such as `1e+21`, which Python's `type(value) is int` refuses.
+ */
+export function isWholeNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && Math.abs(value) < 1e21
+}
+
 const MAX_DIGITS = 20
 
 /**
@@ -525,12 +533,13 @@ function entries(value: { [key: string]: PyValue }): [string, PyValue][] {
 
 /**
  * Python's `repr` of an int, or of a float: the shortest digits, with an exponent below 1e-4 and from 1e16. A number
- * with no fraction is an int unless `float` is true.
+ * with no fraction is an int unless `float` is true. A whole number of 1e21 or more prints as a float, as
+ * `isWholeNumber` reads it.
  */
 function numberRepr(value: number, float = false): string {
   if (Number.isNaN(value)) return 'nan'
   if (!Number.isFinite(value)) return value > 0 ? 'inf' : '-inf'
-  if (Number.isInteger(value) && !float) return BigInt(value).toString()
+  if (Number.isInteger(value) && !float && Math.abs(value) < 1e21) return BigInt(value).toString()
   if (Object.is(value, -0)) return '-0.0'
   const [mantissa = '', exponentText = '0'] = value.toExponential().split('e')
   const sign = mantissa.startsWith('-') ? '-' : ''

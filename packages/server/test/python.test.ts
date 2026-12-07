@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  pyIntOf, pyDictOf, isFileSystemError, OSError, StopIteration,
+  pyIntOf, isWholeNumber, pyDictOf, isFileSystemError, OSError, StopIteration,
   filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyJsonErrorText, pyLen, pyMin, pyOr, pyOSErrorText,
   pyCasefold, pyPath, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pySumFloats, pyTupleRepr, SymlinkLoopError, truthy,
   type PyValue,
@@ -346,4 +346,9 @@ test('pySum adds whole numbers without compensation as Python 3.12 does, and pyS
   assert.equal(pySum([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]), 1)
   assert.equal(pySum([]), 0)
   assert.equal(pySumFloats([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]), 1)
+})
+
+test('isWholeNumber refuses a float that Python reads as a float, from 1e21 up', () => {
+  for (const value of [0, -3, 2 ** 53, 9.99e20, -9.99e20]) assert.equal(isWholeNumber(value), true, `${value}`)
+  for (const value of [1e21, -1e21, 1e300, 2.5, NaN, Infinity, '3', true, null]) assert.equal(isWholeNumber(value), false, `${value}`)
 })

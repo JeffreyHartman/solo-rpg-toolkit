@@ -227,6 +227,7 @@ test('a light edit of the player answers each bad value as Python does', (t: Tes
     [{ op: 'set', id: 'l1', cell: 'remaining', part: 'min', value: 2 }, "a correction of the remaining time sets its value or its max, not 'min'"],
     [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: true }, 'the remaining time is a whole number of turns, got True'],
     [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: '2.5' }, "the remaining time is a whole number of turns, got '2.5'"],
+    [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: 1e21 }, 'the remaining time is a whole number of turns, got 1e+21'],
     [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: null }, 'the remaining time is a whole number of turns, got None'],
     [{ op: 'set', id: 'l1', cell: 'remaining', part: 'max', value: -1 }, 'the remaining time must be from 0 to 6, got -1'],
   ]
