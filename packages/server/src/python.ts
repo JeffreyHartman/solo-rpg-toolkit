@@ -524,6 +524,119 @@ export function loads(text: string, onNumber?: (path: readonly (string | number)
 }
 
 /**
+ * The message of the `JSONDecodeError` that Python's `json.loads(text)` raises, such as
+ * `Expecting ',' delimiter: line 2 column 3 (char 9)`, or null where Python loads `text`.
+ */
+export function pyJsonErrorText(text: string): string | null {
+  const chars = [...text]
+  const fail = (message: string, at: number) => new PyJsonError(message, chars, at)
+  const space = (at: number) => {
+    while (at < chars.length && ' \t\n\r'.includes(chars[at]!)) at++
+    return at
+  }
+  const value = (at: number): number => {
+    const char = chars[at]
+    if (char === '"') return string(at)
+    if (char === '{') return object(at)
+    if (char === '[') return array(at)
+    for (const word of ['null', 'true', 'false', 'NaN', 'Infinity', '-Infinity']) {
+      if (chars.slice(at, at + word.length).join('') === word) return at + word.length
+    }
+    const end = numberEnd(at)
+    if (end === null) throw fail('Expecting value', at)
+    return end
+  }
+  const digit = (at: number) => {
+    const char = chars[at]
+    return char !== undefined && char >= '0' && char <= '9'
+  }
+  const digitsEnd = (at: number) => {
+    while (digit(at)) at++
+    return at
+  }
+  const numberEnd = (start: number): number | null => {
+    let at = chars[start] === '-' ? start + 1 : start
+    if (chars[at] === '0') at++
+    else if (digit(at)) at = digitsEnd(at)
+    else return null
+    if (chars[at] === '.' && digit(at + 1)) at = digitsEnd(at + 1)
+    if (chars[at] === 'e' || chars[at] === 'E') {
+      const sign = chars[at + 1] === '+' || chars[at + 1] === '-' ? at + 2 : at + 1
+      if (digit(sign)) at = digitsEnd(sign)
+    }
+    return at
+  }
+  const string = (start: number): number => {
+    let at = start + 1
+    for (;;) {
+      while (at < chars.length && chars[at] !== '"' && chars[at] !== '\\') {
+        if (chars[at]!.codePointAt(0)! < 0x20) throw fail('Invalid control character at', at)
+        at++
+      }
+      if (at >= chars.length) throw fail('Unterminated string starting at', start)
+      if (chars[at] === '"') return at + 1
+      at++
+      if (at >= chars.length) throw fail('Unterminated string starting at', start)
+      if (chars[at] !== 'u') {
+        if (!'"\\/bfnrt'.includes(chars[at]!)) throw fail('Invalid \\escape', at - 1)
+        at++
+        continue
+      }
+      const end = at + 5
+      if (end >= chars.length || !isHex(at + 1)) throw fail('Invalid \\uXXXX escape', at)
+      const code = Number.parseInt(chars.slice(at + 1, end).join(''), 16)
+      at = end
+      if (code >= 0xd800 && code <= 0xdbff && end + 6 < chars.length && chars[end] === '\\' && chars[end + 1] === 'u') {
+        if (!isHex(end + 2)) throw fail('Invalid \\uXXXX escape', end + 1)
+        at = end + 6
+      }
+    }
+  }
+  const isHex = (at: number) => chars.slice(at, at + 4).every((c) => /^[0-9a-fA-F]$/.test(c))
+  const object = (start: number): number => {
+    let at = space(start + 1)
+    if (chars[at] === '}') return at + 1
+    for (;;) {
+      if (chars[at] !== '"') throw fail('Expecting property name enclosed in double quotes', at)
+      at = space(string(at))
+      if (chars[at] !== ':') throw fail("Expecting ':' delimiter", at)
+      at = space(value(space(at + 1)))
+      if (chars[at] === '}') return at + 1
+      if (chars[at] !== ',') throw fail("Expecting ',' delimiter", at)
+      at = space(at + 1)
+    }
+  }
+  const array = (start: number): number => {
+    let at = space(start + 1)
+    if (chars[at] === ']') return at + 1
+    for (;;) {
+      at = space(value(at))
+      if (chars[at] === ']') return at + 1
+      if (chars[at] !== ',') throw fail("Expecting ',' delimiter", at)
+      at = space(at + 1)
+    }
+  }
+  try {
+    if (chars[0] === '﻿') throw fail('Unexpected UTF-8 BOM (decode using utf-8-sig)', 0)
+    const end = space(value(space(0)))
+    if (end !== chars.length) throw fail('Extra data', end)
+    return null
+  } catch (error) {
+    if (error instanceof PyJsonError) return error.message
+    throw error
+  }
+}
+
+class PyJsonError extends Error {
+  constructor(message: string, chars: readonly string[], at: number) {
+    const before = chars.slice(0, at)
+    const line = before.filter((c) => c === '\n').length + 1
+    const column = at - before.lastIndexOf('\n')
+    super(`${message}: line ${line} column ${column} (char ${at})`)
+  }
+}
+
+/**
  * A new `PyDict` with `entries` in order. A set of a new key puts it last, also `"__proto__"`, which stays a key and
  * never becomes the prototype. A delete drops the key, and a later set puts it last again.
  */
@@ -611,6 +724,13 @@ class JsonReader {
       if (this.text.startsWith(word, this.at)) {
         this.at += word.length
         return value
+      }
+    }
+    for (const word of ['NaN', 'Infinity', '-Infinity']) {
+      if (this.text.startsWith(word, this.at)) {
+        this.at += word.length
+        this.onNumber?.(path, word)
+        return Number(word)
       }
     }
     const source = this.match(NUMBER, 'a value')

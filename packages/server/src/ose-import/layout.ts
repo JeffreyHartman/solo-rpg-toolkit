@@ -168,7 +168,9 @@ const NOT_XML_CHAR = /[^\t\n\r -퟿-�\u{10000}-\u{10ffff}]/u
 const CHAR_REF = /&#(?:x([0-9a-fA-F]+)|([0-9]+));/g
 
 /** `ElementTree.fromstring` of `xml`. Throws `XmlError` where ElementTree raises `ParseError`. */
-function parseXml(xml: string): Element {
+function parseXml(source: string): Element {
+  // Expat reads a leading U+FEFF as the byte order mark of the UTF-8 that Python encodes.
+  const xml = source.startsWith('\ufeff') ? source.slice(1) : source
   checkChars(xml)
   let doc
   try {

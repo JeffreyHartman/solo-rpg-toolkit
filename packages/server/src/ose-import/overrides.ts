@@ -7,7 +7,7 @@
  * `column`, `text`), `row` (`row`, `cells`), `header` (`cells`) and `replace` (`header`, `rows`). Rows and columns
  * count from 1; row 1 is the first row under the header.
  */
-import { isJsonInteger, loads, pyDict, pyOSErrorText, pyReadTextStrict, pyRepr, pyStr, pyTypeName, type PyDict, type PyValue } from '../python.ts'
+import { isJsonInteger, loads, pyDict, pyJsonErrorText, pyOSErrorText, pyReadTextStrict, pyRepr, pyStr, pyTypeName, type PyDict, type PyValue } from '../python.ts'
 import { stat } from '../books.ts'
 import type { Table } from './tables.ts'
 
@@ -72,15 +72,21 @@ function floatStr(value: number): string {
 export function loadOverrides(path: string): Overrides {
   if (stat(path) === null) return new Overrides()
   const floats = new Set<string>()
+  let text: string
   let data: PyValue
   try {
-    data = loads(pyReadTextStrict(path), (at, source) => {
+    text = pyReadTextStrict(path)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error) throw new OverridesError(`cannot read ${path}: ${pyOSErrorText(error, path)}`, { cause: error })
+    throw error
+  }
+  try {
+    data = loads(text, (at, source) => {
       if (!isJsonInteger(source)) floats.add(JSON.stringify(at))
     })
   } catch (error) {
-    if (error instanceof SyntaxError) throw new OverridesError(`cannot read ${path}: ${error.message}`, { cause: error })
-    if (error instanceof Error && 'code' in error) throw new OverridesError(`cannot read ${path}: ${pyOSErrorText(error, path)}`, { cause: error })
-    throw error
+    if (!(error instanceof SyntaxError)) throw error
+    throw new OverridesError(`cannot read ${path}: ${pyJsonErrorText(text) ?? error.message}`, { cause: error })
   }
   if (!isDict(data) || !Object.values(data).every(Array.isArray)) {
     throw new OverridesError(`${path} must be a JSON object of booklet file to a list of overrides`)
