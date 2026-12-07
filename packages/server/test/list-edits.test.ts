@@ -10,7 +10,7 @@ import { IllegalActionError } from '../src/errors.ts'
 import { REFEREE } from '../src/registry.ts'
 import type { Member } from '../src/state.ts'
 import { characterNote } from '../src/vault.ts'
-import { bareEngine, oseEngine } from './fixtures.ts'
+import { bareEngine, oseEngine, one } from './fixtures.ts'
 
 const ROPE = { name: 'Rope', count: 1, wear: { value: 0, max: 3 } }
 const WREN: Member = { name: 'Wren', grit: { value: 3, max: 3 }, pack: [{ ...ROPE }] }
@@ -39,30 +39,30 @@ test('the player adds a row and gets a player edit card', (t) => {
 test('the player removes a row and gets a player edit card', (t) => {
   const engine = fakeEngine(t)
 
-  const [card] = engine.act({ type: 'set_field', who: 'Wren', field: 'pack', op: 'remove', row: 'Rope' })
+  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'pack', op: 'remove', row: 'Rope' }))
 
   assert.deepEqual(pack(engine), [])
-  assert.deepEqual([card!.old, card!.new], [ROPE, null])
-  assert.equal(card!.text, 'Player edit. Wren: Pack − Rope (Count 1, Wear 0/3)')
+  assert.deepEqual([card.old, card.new], [ROPE, null])
+  assert.equal(card.text, 'Player edit. Wren: Pack − Rope (Count 1, Wear 0/3)')
 })
 
 test('the player changes a cell and gets a player edit card', (t) => {
   const engine = fakeEngine(t)
 
-  const [card] = engine.act({ type: 'set_field', who: 'Wren', field: 'pack', row: 'Rope', cell: 'count', value: 4 })
+  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'pack', row: 'Rope', cell: 'count', value: 4 }))
 
   assert.equal((pack(engine)[0] as typeof ROPE).count, 4)
-  assert.deepEqual([card!.row, card!.cell, card!.old, card!.new], ['Rope', 'count', 1, 4])
-  assert.equal(card!.text, 'Player edit. Wren: Pack Rope Count 1 → 4')
+  assert.deepEqual([card.row, card.cell, card.old, card.new], ['Rope', 'count', 1, 4])
+  assert.equal(card.text, 'Player edit. Wren: Pack Rope Count 1 → 4')
 })
 
 test('the player changes the value of a track cell', (t) => {
   const engine = fakeEngine(t)
 
-  const [card] = engine.act({ type: 'set_field', who: 'Wren', field: 'pack', row: 'Rope', cell: 'wear', part: 'value', value: 2 })
+  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'pack', row: 'Rope', cell: 'wear', part: 'value', value: 2 }))
 
   assert.deepEqual((pack(engine)[0] as typeof ROPE).wear, { value: 2, max: 3 })
-  assert.equal(card!.text, 'Player edit. Wren: Pack Rope Wear 0/3 → 2/3')
+  assert.equal(card.text, 'Player edit. Wren: Pack Rope Wear 0/3 → 2/3')
 })
 
 const BAD_ROW_EDITS: [string, Record<string, unknown>, string][] = [

@@ -18,7 +18,7 @@ import type { Event, Member } from '../src/state.ts'
 import type { LightSource } from '../src/light.ts'
 import { basePrompt, systemPrompt } from '../src/referee/sdk.ts'
 import { ENGINE_TOOLS } from '../src/referee/tools.ts'
-import { bareEngine, goblinFight, makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, type CampaignOptions } from './fixtures.ts'
+import { bareEngine, goblinFight, makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, type CampaignOptions, one } from './fixtures.ts'
 
 const EDIT = 'mcp__engine__edit'
 const BRANNOC: Member = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, abilities: { STR: 14 }, saves: {} }
@@ -43,26 +43,26 @@ test('the referee lights a torch for a character and the light burns', async (t)
   const engine = oseEngine(t)
   burnOutTheTorch(engine)
 
-  const [result] = await runTurn(engine, Call(EDIT, {
+  const result = one(await runTurn(engine, Call(EDIT, {
     who: 'Brannoc', change: 'light', value: 'torch', reason: 'Brannoc found a torch in the sconce.',
-  }))
+  })))
 
-  assert.ok(result!.ok, result!.error)
+  assert.ok(result.ok, result.error)
   assert.deepEqual(engine.state().light, [{ id: 'l1', source: 'torch', bearer: 'Brannoc', remaining: { value: 6, max: 6 } }])
   const events = engine.act({ type: 'procedure', name: 'rest' })
   assert.ok(!events.some((e) => e.type === 'darkness'))
   assert.equal((engine.state().light as LightSource[])[0]!.remaining.value, 5)
-  assert.deepEqual(result!.events.map((e) => e.type), ['mechanics', 'light_requested', 'light_lit'])
+  assert.deepEqual(result.events.map((e) => e.type), ['mechanics', 'light_requested', 'light_lit'])
 })
 
 test('the referee cannot light a torch for a monster', async (t) => {
   const engine = oseEngine(t, { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
   const light = engine.state().light
 
-  const [result] = await runTurn(engine, Call(EDIT, { who: 'm1', change: 'light', value: 'torch', reason: 'The goblin grabs a torch.' }))
+  const result = one(await runTurn(engine, Call(EDIT, { who: 'm1', change: 'light', value: 'torch', reason: 'The goblin grabs a torch.' })))
 
-  assert.equal(result!.ok, false)
-  assert.ok(result!.error!.includes('party member'))
+  assert.equal(result.ok, false)
+  assert.ok(result.error!.includes('party member'))
   assert.deepEqual(engine.state().light, light)
 })
 
@@ -121,9 +121,9 @@ test('the referee edits the party gear and coins with who party', async (t) => {
 test('an edit with no reason is refused and changes nothing', async (t) => {
   const engine = oseEngine(t)
 
-  const [result] = await runTurn(engine, Call(EDIT, { who: 'Brannoc', change: 'add_item', value: 'rope', reason: ' ' }))
+  const result = one(await runTurn(engine, Call(EDIT, { who: 'Brannoc', change: 'add_item', value: 'rope', reason: ' ' })))
 
-  assert.equal(result!.ok, false)
+  assert.equal(result.ok, false)
   assert.ok(!('items' in engine.state().party.members[0]!))
 })
 
@@ -132,12 +132,12 @@ test('an hp change in dice is rolled with the engine dice and heals no higher th
   engine.act({ type: 'edit', who: 'Brannoc', change: 'hp', value: '+10', reason: 'Healed at the shrine.' })
   assert.deepEqual(engine.state().party.members[0]!.hp, { value: 6, max: 6 })
 
-  const [result] = await runTurn(engine, Call(EDIT, { who: 'Brannoc', change: 'hp', value: '-1d6', reason: 'The ceiling falls on him.' }))
+  const result = one(await runTurn(engine, Call(EDIT, { who: 'Brannoc', change: 'hp', value: '-1d6', reason: 'The ceiling falls on him.' })))
 
-  const card = result!.events[0]!
+  const card = result.events[0]!
   assert.deepEqual([card.dice, card.rolls, card.total], ['1d6', [4], 4])
   assert.deepEqual(engine.state().party.members[0]!.hp, { value: 2, max: 6 })
-  assert.equal(result!.events[1]!.hp, 2)
+  assert.equal(result.events[1]!.hp, 2)
 })
 
 test('an hp change for a member with no hit points is refused', (t) => {
@@ -176,12 +176,12 @@ test('the referee attacks for the monster and the engine rolls the attack', asyn
   // d20 15 against THAC0 19 vs AC 5 (needs 14) hits; 1d6 damage 3. The party acts second.
   const [engine] = oseFight(t, [...MONSTERS_FIRST, 15, 3])
 
-  const [result] = await runTurn(engine, Call(MONSTER_ACTION, {
+  const result = one(await runTurn(engine, Call(MONSTER_ACTION, {
     monster: 'm1', kind: 'attack', action: 'stabs', target: 'Brannoc', reason: 'Cornered, the goblin fights.',
-  }))
+  })))
 
-  assert.ok(result!.ok, result!.error)
-  const cards = result!.events.filter((e) => e.type === 'mechanics')
+  assert.ok(result.ok, result.error)
+  const cards = result.events.filter((e) => e.type === 'mechanics')
   assert.ok(cards[0]!.reason === 'Cornered, the goblin fights.' && (cards[0]!.cite as { rule: string }).rule === 'toolkit.edit')
   const attack = cards.find((c) => c.procedure === 'monster_attack')!
   assert.deepEqual([attack.rolls, attack.outcome, attack.tone], [[15], 'hit', 'bad'])
@@ -194,35 +194,35 @@ test('the referee attacks for the monster and the engine rolls the attack', asyn
 test('a referee driven attack uses ascending ac', async (t) => {
   const [engine] = oseFight(t, [...MONSTERS_FIRST, 1], ['ascending_ac'])
 
-  const [result] = await runTurn(engine, Call(MONSTER_ACTION, {
+  const result = one(await runTurn(engine, Call(MONSTER_ACTION, {
     monster: 'm1', kind: 'attack', action: 'stabs', target: 'Brannoc', reason: 'It attacks.',
-  }))
+  })))
 
-  const attack = result!.events.find((e) => e.procedure === 'monster_attack')!
+  const attack = result.events.find((e) => e.procedure === 'monster_attack')!
   assert.ok((attack.target as { source: string }).source.includes('ascending AC'))
 })
 
 test('a monster takes an obvious action with no procedure and no roll', async (t) => {
   const [engine] = oseFight(t, MONSTERS_FIRST)
 
-  const [result] = await runTurn(engine, Call(MONSTER_ACTION, {
+  const result = one(await runTurn(engine, Call(MONSTER_ACTION, {
     monster: 'm1', kind: 'flee', action: 'runs for the door', target: '', reason: 'Its friends are dead and it is terrified.',
-  }))
+  })))
 
-  assert.ok(result!.ok, result!.error)
-  const card = result!.events[0]!
+  assert.ok(result.ok, result.error)
+  const card = result.events[0]!
   assert.deepEqual([card.type, card.dice, card.rolls], ['mechanics', '', []])
   assert.equal(card.reason, 'Its friends are dead and it is terrified.')
-  assert.ok(result!.events.some((e) => e.type === 'monster_fled'))
+  assert.ok(result.events.some((e) => e.type === 'monster_fled'))
   assert.equal(engine.state().combat, null)
 })
 
 test('the referee cannot act for a monster that is not waiting', async (t) => {
   const [engine] = oseFight(t, PARTY_FIRST)
 
-  const [result] = await runTurn(engine, Call(MONSTER_ACTION, { monster: 'm1', kind: 'flee', action: 'runs', target: '', reason: 'Scared.' }))
+  const result = one(await runTurn(engine, Call(MONSTER_ACTION, { monster: 'm1', kind: 'flee', action: 'runs', target: '', reason: 'Scared.' })))
 
-  assert.equal(result!.ok, false)
+  assert.equal(result.ok, false)
   assert.equal(fight(engine).rows[0]!.status, 'alive')
 })
 
@@ -231,19 +231,19 @@ test('the referee has no tool that rolls or takes a die result', async (t) => {
   const tools = new RefereeTools(engine, engine.paths)
 
   assert.deepEqual(tools.engineToolNames.filter((name) => name.includes('roll') || name.includes('dice')), [])
-  const [result] = await runTurn(engine, Call(MONSTER_ACTION, {
+  const result = one(await runTurn(engine, Call(MONSTER_ACTION, {
     monster: 'm1', kind: 'attack', action: 'stabs', target: 'Brannoc', reason: 'It attacks.', roll: 20, rolls: [20],
-  }))
-  const attack = result!.events.find((e) => e.procedure === 'monster_attack')!
+  })))
+  const attack = result.events.find((e) => e.procedure === 'monster_attack')!
   assert.deepEqual([attack.rolls, attack.outcome, attack.tone], [[2], 'miss', 'good'])
 })
 
 test('an hp edit that takes a waiting monster to zero kills it and ends the fight', async (t) => {
   const [engine] = oseFight(t, MONSTERS_FIRST)
 
-  const [result] = await runTurn(engine, Call(EDIT, { who: 'm1', change: 'hp', value: '-4', reason: 'The rotten floor gives way under it.' }))
+  const result = one(await runTurn(engine, Call(EDIT, { who: 'm1', change: 'hp', value: '-4', reason: 'The rotten floor gives way under it.' })))
 
-  assert.deepEqual(result!.events.map((e) => e.type).slice(-4), ['hp_changed', 'monster_down', 'combat_ended', 'wake'])
+  assert.deepEqual(result.events.map((e) => e.type).slice(-4), ['hp_changed', 'monster_down', 'combat_ended', 'wake'])
   assert.equal(engine.state().combat, null)
 })
 

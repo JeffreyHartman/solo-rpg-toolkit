@@ -15,7 +15,7 @@ import { openingRequest, type TurnInput } from '../src/referee/base.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { Plugin, Registry } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { NO_WANDERING_PLUGINS, serveApp, tempFolder, type Client } from './fixtures.ts'
+import { NO_WANDERING_PLUGINS, serveApp, tempFolder, type Client, one } from './fixtures.ts'
 
 /** A fake level: two rooms, and with `down` a link with no target in the far one. */
 function pit(request: { params: Record<string, unknown> }) {
@@ -119,7 +119,7 @@ test('start the campaign runs the opening turn that puts the party on the approa
   assert.deepEqual(Object.fromEntries(state.maps['level-1']!.links.map((link) => [link.id, link.target])), {
     'stairs-down': null, up: { map: 'approach', area: 'mouth' },
   })
-  const [opening] = referee.turnsSeen as [TurnInput]
+  const opening = one(referee.turnsSeen)
   assert.ok(opening.playerInput.includes('_Campaign.md'))
   assert.ok(opening.playerInput.includes('digger/pit') && opening.playerInput.includes('`down`'))
   const shown = (messages.filter((m) => m.type === 'events').at(-1) as Extract<ServerMessage, { type: 'events' }>).state
@@ -139,7 +139,7 @@ for (const [name, failed] of FAILED_OPENINGS) {
     const { app, referee, engine } = await unplaced(t, [failed, OPENING.slice(1)])
     const client = await app.connect()
     const { messages } = await start(client)
-    const [error] = messages.filter((m) => m.type === 'error') as [ErrorMessage]
+    const error = one(messages.filter((m) => m.type === 'error'))
     client.send({ type: error.offer!.message })
     await receiveTurn(client)
 

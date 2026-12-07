@@ -16,7 +16,7 @@ import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Say, ScriptedReferee, turnsFromJson, type Step } from '../src/referee/scripted.ts'
 import { systemPrompt } from '../src/referee/sdk.ts'
 import { ENGINE_TOOLS } from '../src/referee/tools.ts'
-import { HAND_MADE_MAP, makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry } from './fixtures.ts'
+import { HAND_MADE_MAP, makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry, one } from './fixtures.ts'
 
 async function runTurn(referee: ScriptedReferee, text = 'I look around.'): Promise<RefereeEvent[]> {
   const events: RefereeEvent[] = []
@@ -313,9 +313,9 @@ INSIDE_CALLS.forEach(([tool, makeInput], i) => {
     write(join(engine.paths.vault, 'Home.md'), '# Home\n')
     write(join(engine.paths.referee, 'Secrets.md'), 'trap')
 
-    const [result] = toolResults(await runTurn(referee))
+    const result = one(toolResults(await runTurn(referee)))
 
-    assert.equal(result!.ok, true, result!.error)
+    assert.equal(result.ok, true, result.error)
   })
 })
 

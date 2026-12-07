@@ -11,7 +11,7 @@ import { ActorError, RefereeTurnError } from '../src/errors.ts'
 import { Registry, type CommandHandler } from '../src/registry.ts'
 import { WAKE, type Event } from '../src/state.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { goblinFight, lairEngine, makeCampaign, oseEngine, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder } from './fixtures.ts'
+import { goblinFight, lairEngine, makeCampaign, oseEngine, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder, one } from './fixtures.ts'
 
 const wakes = (events: Event[]) => events.filter((e) => e.type === WAKE)
 
@@ -115,9 +115,9 @@ test('the shipped monster procedures and commands are for the referee only', (t)
 for (const reply of ['confirm', 'change', 'reject']) {
   test(`an answer to a referee proposal wakes the referee [${reply}]`, (t) => {
     const engine = lairEngine(t)
-    const [proposed] = engine.act({ type: 'propose', procedure: 'sneak', reason: 'quietly' }, 'referee')
+    const proposed = one(engine.act({ type: 'propose', procedure: 'sneak', reason: 'quietly' }, 'referee'))
 
-    const events = engine.act({ type: 'answer_proposal', id: (proposed!.proposal as { id: string }).id, answer: reply, inputs: {} }, 'player')
+    const events = engine.act({ type: 'answer_proposal', id: (proposed.proposal as { id: string }).id, answer: reply, inputs: {} }, 'player')
 
     assert.equal(wakes(events).length, 1)
   })
@@ -125,27 +125,27 @@ for (const reply of ['confirm', 'change', 'reject']) {
 
 test('an answer to a judgment call the referee raised wakes the referee', (t) => {
   const engine = lairEngine(t)
-  const [raised] = engine.act({ type: 'judgment', category: 'lair', question: 'Asleep?', suggestion: 'yes', reason: 'r' }, 'referee')
+  const raised = one(engine.act({ type: 'judgment', category: 'lair', question: 'Asleep?', suggestion: 'yes', reason: 'r' }, 'referee'))
 
-  const events = engine.act({ type: 'answer_judgment', id: (raised!.judgment as { id: string }).id, answer: 'no' }, 'player')
+  const events = engine.act({ type: 'answer_judgment', id: (raised.judgment as { id: string }).id, answer: 'no' }, 'player')
 
   assert.equal(wakes(events).length, 1)
 })
 
 test('a judgment call raised inside a referee procedure wakes the referee when answered', (t) => {
   const engine = lairEngine(t)
-  const [raised] = engine.act({ type: 'propose', procedure: 'peek', reason: 'r' }, 'referee')
+  const raised = one(engine.act({ type: 'propose', procedure: 'peek', reason: 'r' }, 'referee'))
 
-  const events = engine.act({ type: 'answer_judgment', id: (raised!.judgment as { id: string }).id, answer: 'no' }, 'player')
+  const events = engine.act({ type: 'answer_judgment', id: (raised.judgment as { id: string }).id, answer: 'no' }, 'player')
 
   assert.deepEqual(events.map((e) => e.type), ['judgment_answered', 'peeked', 'wake'])
 })
 
 test('an answer to a judgment call from a procedure the player started raises no wake', (t) => {
   const engine = lairEngine(t)
-  const [raised] = engine.act({ type: 'procedure', name: 'peek' }, 'player')
+  const raised = one(engine.act({ type: 'procedure', name: 'peek' }, 'player'))
 
-  const events = engine.act({ type: 'answer_judgment', id: (raised!.judgment as { id: string }).id, answer: 'no' }, 'player')
+  const events = engine.act({ type: 'answer_judgment', id: (raised.judgment as { id: string }).id, answer: 'no' }, 'player')
 
   assert.deepEqual(wakes(events), [])
 })
@@ -153,9 +153,9 @@ test('an answer to a judgment call from a procedure the player started raises no
 test('a confirmed proposal that raises a judgment call wakes the referee only when that call is answered', (t) => {
   const engine = lairEngine(t)
   engine.changeSetting('confirm', 'peek', 'confirm')
-  const [proposed] = engine.act({ type: 'propose', procedure: 'peek', reason: 'r' }, 'referee')
+  const proposed = one(engine.act({ type: 'propose', procedure: 'peek', reason: 'r' }, 'referee'))
 
-  const confirmed = engine.act({ type: 'answer_proposal', id: (proposed!.proposal as { id: string }).id, answer: 'confirm' })
+  const confirmed = engine.act({ type: 'answer_proposal', id: (proposed.proposal as { id: string }).id, answer: 'confirm' })
   const card = confirmed.find((e) => e.type === 'judgment_call')!.judgment as { id: string }
   const answered = engine.act({ type: 'answer_judgment', id: card.id, answer: 'yes' })
 

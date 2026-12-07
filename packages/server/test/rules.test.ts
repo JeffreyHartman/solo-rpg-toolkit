@@ -13,7 +13,7 @@ import { ScriptedDice } from '../src/rng.ts'
 import type { RuleSpecData } from '../src/rules.ts'
 import type { Event } from '../src/state.ts'
 import type { Citation } from '@solo-rpg/shared/protocol'
-import { bareEngine, BUILTIN_PLUGINS, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, TEST_RULES, testPlugin } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, TEST_RULES, testPlugin, one } from './fixtures.ts'
 
 const TOSS: RuleSpecData = { book: 'Test Book', section: 'Tossing', pages: '7-8', file: 'test.md', heading: 'Tossing' }
 
@@ -24,10 +24,10 @@ const WREN = { name: 'Wren', grit: { value: 3, max: 5 } }
 test('the fake ruleset card cites its rule with book section and pages', (t) => {
   const engine = bareEngine(t, { plugins: ['fake'], party: [WREN], dice: new ScriptedDice([4]) })
 
-  const [card] = engine.act({ type: 'procedure', name: 'push', inputs: { member: 'Wren' } })
+  const card = one(engine.act({ type: 'procedure', name: 'push', inputs: { member: 'Wren' } }))
 
-  assert.deepEqual(card!.cite, { rule: 'fake.push', book: 'Fake Rules', section: 'Pushing On', pages: '3' })
-  assert.ok(!('source' in card!))
+  assert.deepEqual(card.cite, { rule: 'fake.push', book: 'Fake Rules', section: 'Pushing On', pages: '3' })
+  assert.ok(!('source' in card))
 })
 
 const OPTIONAL = { type: 'string', label: 'Test input', default: '' }
@@ -70,24 +70,24 @@ function toss(t: TestContext, inputs: Record<string, string> = {}): Event[] {
 }
 
 test('a card cites the rule that its procedure registered and keeps its detail', (t) => {
-  const [card] = toss(t)
+  const card = one(toss(t))
 
-  assert.deepEqual(card!.cite, { rule: 'test.toss', book: 'Test Book', section: 'Tossing', pages: '7-8' })
-  assert.equal(card!.detail, 'd2, no modifier')
-  assert.ok(!('rule' in card!))
+  assert.deepEqual(card.cite, { rule: 'test.toss', book: 'Test Book', section: 'Tossing', pages: '7-8' })
+  assert.equal(card.detail, 'd2, no modifier')
+  assert.ok(!('rule' in card))
 })
 
 test('a card that names its own rule cites that rule', (t) => {
-  const [card] = toss(t, { rule: 'test.splash' })
+  const card = one(toss(t, { rule: 'test.splash' }))
 
-  assert.equal((card!.cite as Citation).rule, 'test.splash')
-  assert.equal((card!.cite as Citation).pages, '9')
+  assert.equal((card.cite as Citation).rule, 'test.splash')
+  assert.equal((card.cite as Citation).pages, '9')
 })
 
 test('a card of a procedure that the toolkit builds says it has no page', (t) => {
-  const [card] = toss(t, { rule: 'test.built' })
+  const card = one(toss(t, { rule: 'test.built' }))
 
-  assert.deepEqual(card!.cite, { rule: 'test.built', book: 'Solo RPG Toolkit', section: 'Built check', pages: null })
+  assert.deepEqual(card.cite, { rule: 'test.built', book: 'Solo RPG Toolkit', section: 'Built check', pages: null })
 })
 
 const UNCITED: [Record<string, string>, string][] = [

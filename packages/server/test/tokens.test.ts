@@ -6,9 +6,9 @@ import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { areaBounds } from '../src/mapstate.ts'
 import { playerEvents, playerState } from '../src/playerview.ts'
-import type { Event, Token } from '../src/state.ts'
+import type { Token } from '../src/state.ts'
 import { join } from 'node:path'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder } from './fixtures.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, one } from './fixtures.ts'
 import type { TestContext } from 'node:test'
 
 const GOBLINS = {
@@ -33,8 +33,8 @@ function rawLog(engine: Engine): string {
 }
 
 function place(engine: Engine, change: Record<string, unknown> = {}): string {
-  const [event] = engine.act({ ...GOBLINS, ...change }, 'referee')
-  return (event!.token as Token).id
+  const event = one(engine.act({ ...GOBLINS, ...change }, 'referee'))
+  return (event.token as Token).id
 }
 
 test('the referee places a monster token in an area of the active map', (t) => {
@@ -42,9 +42,9 @@ test('the referee places a monster token in an area of the active map', (t) => {
 
   engine.act(GOBLINS, 'referee')
 
-  const [token] = tokens(engine)
-  assert.deepEqual([token!.kind, token!.ref, token!.label, token!.area], ['monster', 'goblin', '3 goblins', 'hall'])
-  assert.ok(token!.id && token!.x !== null && token!.y !== null)
+  const token = one(tokens(engine))
+  assert.deepEqual([token.kind, token.ref, token.label, token.area], ['monster', 'goblin', '3 goblins', 'hall'])
+  assert.ok(token.id && token.x !== null && token.y !== null)
 })
 
 test('a placed token stands inside its area and off the centre where the party stands', (t) => {
@@ -69,8 +69,8 @@ test("the referee places an npc token whose ref names its record", (t) => {
 
   engine.act({ type: 'token', change: 'place', kind: 'npc', ref: 'Old Maud', area: 'gate', reason: 'Maud waits at the gate.' }, 'referee')
 
-  const [token] = tokens(engine)
-  assert.deepEqual([token!.kind, token!.ref, token!.area], ['npc', 'Old Maud', 'gate'])
+  const token = one(tokens(engine))
+  assert.deepEqual([token.kind, token.ref, token.area], ['npc', 'Old Maud', 'gate'])
 })
 
 const BAD_PLACES: [Record<string, unknown>, string][] = [
@@ -105,10 +105,10 @@ test('the referee moves a token to another area', (t) => {
 
   engine.act({ type: 'token', change: 'move', id: goblins, area: 'crypt', reason: 'They flee.' }, 'referee')
 
-  const [token] = tokens(engine)
+  const token = one(tokens(engine))
   const crypt = areaBounds(engine.state().maps['level-1']!.areas.crypt!)!
-  assert.equal(token!.area, 'crypt')
-  assert.ok(crypt[0] <= token!.x! && token!.x! <= crypt[0] + crypt[2] && crypt[1] <= token!.y! && token!.y! <= crypt[1] + crypt[3])
+  assert.equal(token.area, 'crypt')
+  assert.ok(crypt[0] <= token.x! && token.x! <= crypt[0] + crypt[2] && crypt[1] <= token.y! && token.y! <= crypt[1] + crypt[3])
 })
 
 test('the referee removes a token', (t) => {
@@ -151,10 +151,10 @@ for (const change of ['move', 'remove']) {
 test('a token placed in the area of the party shows a card', (t) => {
   const engine = engineAtGate(t)
 
-  const [event] = playerEvents(engine.act({ ...GOBLINS, area: 'gate' }, 'referee'))
+  const event = one(playerEvents(engine.act({ ...GOBLINS, area: 'gate' }, 'referee')))
 
-  assert.ok(event!.type === 'token' && event!.change === 'placed')
-  assert.ok((event!.text as string).startsWith('3 goblins appear in Gatehouse.'))
+  assert.ok(event.type === 'token' && event.change === 'placed')
+  assert.ok((event.text as string).startsWith('3 goblins appear in Gatehouse.'))
 })
 
 test('a token placed in another area shows no card and the raw log keeps it', (t) => {
@@ -181,7 +181,7 @@ test('the card of a token that leaves the area of the party names and places not
 
   const events = engine.act({ type: 'token', change: 'move', id: goblins, area: 'hall', reason: 'r' }, 'referee')
 
-  const [card] = playerEvents(events) as [Event]
+  const card = one(playerEvents(events))
   assert.equal(card.text, '3 goblins leave Gatehouse. Reason: r')
   assert.equal((card.token as Token).area, 'gate')
   assert.ok(!('to' in card))
@@ -194,7 +194,7 @@ test('the card of a token that enters the area of the party does not say where i
 
   const events = engine.act({ type: 'token', change: 'move', id: goblins, area: 'gate', reason: 'r' }, 'referee')
 
-  const [card] = playerEvents(events) as [Event]
+  const card = one(playerEvents(events))
   assert.equal(card.text, '3 goblins arrive in Gatehouse. Reason: r')
   assert.ok(!('from' in card))
 })
@@ -246,8 +246,8 @@ test('a step into an area with a monster token emits a wake', (t) => {
 
   const events = engine.act({ type: 'move', to: 'hall' })
 
-  const [woken] = events.filter((e) => e.type === 'wake')
-  assert.ok((woken!.reason as string).includes('3 goblins'))
+  const woken = one(events.filter((e) => e.type === 'wake'))
+  assert.ok((woken.reason as string).includes('3 goblins'))
 })
 
 test('a step into an unexplored area with a token emits one wake that names both', (t) => {

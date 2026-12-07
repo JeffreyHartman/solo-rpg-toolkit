@@ -13,7 +13,7 @@ import type { App } from '../src/server.ts'
 import type { State } from '../src/state.ts'
 import { ScriptedReferee } from '../src/referee/scripted.ts'
 import { DEFAULT_TABLES, MAP, writeTables } from './flextale-fakes.ts'
-import { connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder, type Client } from './fixtures.ts'
+import { connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder, type Client, one } from './fixtures.ts'
 import { CampaignPaths, loadState, STATE_VERSION } from '../src/campaign.ts'
 import { activeMap, activeMapId, partyArea } from '../src/mapstate.ts'
 
@@ -135,10 +135,10 @@ test('the demo campaign has a staircase down to a second map and back', async (t
   await runMain(['demo', folder])
   const engine = reopen(folder, undefined, NO_WANDERING_PLUGINS)
   for (const step of ['hall', 'crypt']) engine.act({ type: 'move', to: step })
-  const [down] = engine.availableActions().filter((a) => 'link' in a.command)
-  engine.act(down!.command)
-  const [up] = engine.availableActions().filter((a) => 'link' in a.command)
-  engine.act(up!.command)
+  const down = one(engine.availableActions().filter((a) => 'link' in a.command))
+  engine.act(down.command)
+  const up = one(engine.availableActions().filter((a) => 'link' in a.command))
+  engine.act(up.command)
 
   assert.equal(activeMapId(engine.state()), 'level-1')
   assert.equal(partyArea(engine.state()), 'crypt')

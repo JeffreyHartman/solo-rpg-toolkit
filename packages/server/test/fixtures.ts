@@ -1,4 +1,5 @@
 /** Shared test helpers: temp folders and the test data that Python computed. */
+import assert from 'node:assert/strict'
 import type { BookShelf } from '../src/books.ts'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -30,6 +31,12 @@ export const PYTHON_VALUES = data('python-values.json') as Record<string, unknow
 
 /** The values that the Python harness computed, in `test/data/rulebook-values.json`. */
 export const RULEBOOK_VALUES = data('rulebook-values.json') as Record<string, unknown>
+
+/** The only item of `items`. Python's `[card] = events` fails on zero or two items, and this does too. */
+export function one<T>(items: readonly T[]): T {
+  assert.equal(items.length, 1, `expected exactly one item, got ${JSON.stringify(items)}`)
+  return items[0] as T
+}
 
 /** A new temp folder that is removed when the test `t` ends. */
 export function tempFolder(t: TestContext): string {

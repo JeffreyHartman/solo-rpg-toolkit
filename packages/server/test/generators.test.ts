@@ -14,7 +14,7 @@ import { Registry, type MakeRequest } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { CampaignSettings } from '../src/settings.ts'
 import type { Event } from '../src/state.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, one } from './fixtures.ts'
 
 function warren(request: MakeRequest): Record<string, unknown> {
   const rooms = request.params.rooms as number
@@ -90,7 +90,7 @@ test('make map stores the map of a make procedure with source generator', (t) =>
   assert.deepEqual(Object.keys(made.areas), ['den-1', 'den-2', 'den-3'])
   assert.deepEqual(new Set(Object.values(made.areas).map((a) => a.fog)), new Set(['hidden']))
   assert.equal((made.plugins.burrow as { depth: number }).depth, 4)
-  const [madeEvent] = events as [Event]
+  const madeEvent = one(events)
   assert.deepEqual([madeEvent.type, madeEvent.map, madeEvent.entrance, madeEvent.source], ['map_made', 'warren', 'den-1', 'generator'])
   assert.equal(madeEvent.hidden, true)
 })
@@ -149,9 +149,9 @@ test('the engine refuses a generator map whose entrance is not an area', (t) => 
 
 test('the engine lays out an area of a generator map with no shape', (t) => {
   const engine = engineFor(t)
-  const [made] = dig(engine, { params: { loose: true } })
+  const made = one(dig(engine, { params: { loose: true } }))
 
-  assert.deepEqual(made!.laid_out, ['den-1'])
+  assert.deepEqual(made.laid_out, ['den-1'])
   assert.ok(engine.state().maps.warren!.areas['den-1']!.shape)
 })
 
@@ -164,7 +164,7 @@ test('the party can be placed at the entrance of a generator map', (t) => {
 })
 
 test('the engine lists each make procedure with its parameters', (t) => {
-  const [maker] = engineFor(t).makeProcedures() as [Record<string, unknown>]
+  const maker = one(engineFor(t).makeProcedures())
 
   assert.deepEqual([maker.plugin, maker.procedure, maker.label], ['burrow', 'warren', 'Dig a warren'])
   assert.deepEqual((maker.params as unknown[])[0], { name: 'rooms', type: 'integer', label: 'Rooms', default: 2, required: false })

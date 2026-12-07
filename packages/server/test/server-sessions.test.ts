@@ -12,7 +12,7 @@ import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../src/engine.ts'
 import type { ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, one } from './fixtures.ts'
 
 const NOTE = 'Sessions/Session 001 - The Gate.md'
 const NOTE_2 = 'Sessions/Session 002 - The Well.md'
@@ -429,10 +429,10 @@ test('start without recap shows the session card and starts no referee turn', as
   const entries = history.entries as { events: { type: string }[] }[]
   assert.equal(entries.at(-1)!.events[0]!.type, 'session_started')
   assert.equal(referee.turnsSeen.length, 1)
-  const [first] = referee.turnsSeen
-  assert.equal(first!.playerInput, 'I listen at the door.')
-  assert.ok(first!.prompt.includes('<session>'))
-  assert.deepEqual(first!.digest!.split('\n').slice(1), QUIET_MOVES)
+  const first = one(referee.turnsSeen)
+  assert.equal(first.playerInput, 'I listen at the door.')
+  assert.ok(first.prompt.includes('<session>'))
+  assert.deepEqual(first.digest!.split('\n').slice(1), QUIET_MOVES)
 })
 
 const FAILED_WRITE_UPS: [string, Step[]][] = [['write_up0', [Fail('You have hit your plan limit.')]], ['write_up1', [Say('I forgot.')]]]

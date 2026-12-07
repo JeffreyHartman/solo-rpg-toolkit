@@ -16,7 +16,7 @@ import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { LightSource } from '../src/light.ts'
-import { bareEngine, HAND_MADE_MAP, makeCampaign, reopen, tempFolder, writeTable } from './fixtures.ts'
+import { bareEngine, HAND_MADE_MAP, makeCampaign, reopen, tempFolder, writeTable, one } from './fixtures.ts'
 
 const LEVEL_1: MapData = {
   ...HAND_MADE_MAP,
@@ -217,9 +217,9 @@ test('a scripted referee takes the staircase down and back', async (t) => {
 test('the state tool lists the declared map facts with their defaults', async (t) => {
   const engine = oseTwoLevelEngine(t, [], {})
 
-  const [result] = await toolResults(engine, [Call('mcp__engine__state', {})], 'Look.')
+  const result = one(await toolResults(engine, [Call('mcp__engine__state', {})], 'Look.'))
 
-  const facts = (result!.output as { map_facts: { key: string; default: unknown }[] }).map_facts
+  const facts = (result.output as { map_facts: { key: string; default: unknown }[] }).map_facts
   const byKey = new Map(facts.map((f) => [f.key, f]))
   assert.equal(byKey.get('dungeon_level')!.default, 1)
   assert.deepEqual(byKey.get('wandering_table'), {

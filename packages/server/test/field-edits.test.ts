@@ -12,7 +12,7 @@ import { pyDict } from '../src/python.ts'
 import { REFEREE } from '../src/registry.ts'
 import type { Member } from '../src/state.ts'
 import { characterNote } from '../src/vault.ts'
-import { bareEngine } from './fixtures.ts'
+import { bareEngine, one } from './fixtures.ts'
 
 const WREN: Member = {
   name: 'Wren', notes: '', level: 1, calling: 'Scout', scores: { STR: 9 },
@@ -71,10 +71,10 @@ test('a correction shows a player edit card with the old and the new value and n
 test('a correction of a group part shows the part and keeps the other parts', (t) => {
   const engine = sheetEngine(t, [{ ...WREN, scores: { STR: 9, WIT: 12 } }])
 
-  const [card] = engine.act({ type: 'set_field', who: 'Wren', field: 'scores', part: 'STR', value: 11 })
+  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'scores', part: 'STR', value: 11 }))
 
   assert.deepEqual(wren(engine).scores, { STR: 11, WIT: 12 })
-  assert.equal(card!.text, 'Player edit. Wren: Scores Strength 9 → 11')
+  assert.equal(card.text, 'Player edit. Wren: Scores Strength 9 → 11')
 })
 
 test('the engine refuses an edit of a derived field and changes nothing', (t) => {
@@ -97,10 +97,10 @@ test('the engine refuses an edit of a derived track maximum', (t) => {
 test('a track value edit keeps the maximum', (t) => {
   const engine = sheetEngine(t)
 
-  const [card] = engine.act({ type: 'set_field', who: 'Wren', field: 'grit', part: 'value', value: -1 })
+  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'grit', part: 'value', value: -1 }))
 
   assert.deepEqual(wren(engine).grit, { value: -1, max: 5 })
-  assert.equal(card!.text, 'Player edit. Wren: Grit 3/5 → -1/5')
+  assert.equal(card.text, 'Player edit. Wren: Grit 3/5 → -1/5')
 })
 
 test('the engine refuses a track value below the spec minimum', (t) => {
@@ -117,10 +117,10 @@ test('the engine refuses a track value below the spec minimum', (t) => {
 test('a player track value above the maximum raises the maximum', (t) => {
   const engine = sheetEngine(t)
 
-  const [card] = engine.act({ type: 'set_field', who: 'Wren', field: 'grit', part: 'value', value: 26 })
+  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'grit', part: 'value', value: 26 }))
 
   assert.deepEqual(wren(engine).grit, { value: 26, max: 26 })
-  assert.equal(card!.text, 'Player edit. Wren: Grit 3/5 → 26/26')
+  assert.equal(card.text, 'Player edit. Wren: Grit 3/5 → 26/26')
 })
 
 test('the engine refuses a referee track value above the maximum', (t) => {
@@ -146,10 +146,10 @@ test('the engine refuses a player value above a derived track maximum', (t) => {
 test('a lower track maximum brings the value down with it', (t) => {
   const engine = sheetEngine(t)
 
-  const [card] = engine.act({ type: 'set_field', who: 'Wren', field: 'grit', part: 'max', value: 2 })
+  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'grit', part: 'max', value: 2 }))
 
   assert.deepEqual(wren(engine).grit, { value: 2, max: 2 })
-  assert.equal(card!.text, 'Player edit. Wren: Grit 3/5 → 2/2')
+  assert.equal(card.text, 'Player edit. Wren: Grit 3/5 → 2/2')
 })
 
 test('the engine refuses a track maximum below the minimum', (t) => {
@@ -191,10 +191,10 @@ test('a free boolean and a choice correction save', (t) => {
   const engine = sheetEngine(t)
 
   engine.act({ type: 'set_field', who: 'Wren', field: 'brave', value: true })
-  const [card] = engine.act({ type: 'set_field', who: 'Wren', field: 'calling', value: 'Sage' })
+  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'calling', value: 'Sage' }))
 
   assert.deepEqual([wren(engine).brave, wren(engine).calling], [true, 'Sage'])
-  assert.equal(card!.text, 'Player edit. Wren: Calling Scout → Sage')
+  assert.equal(card.text, 'Player edit. Wren: Calling Scout → Sage')
 })
 
 test('a new name moves the character note and its index link', (t) => {
@@ -202,8 +202,10 @@ test('a new name moves the character note and its index link', (t) => {
   const oldNote = characterNote(engine.paths, 'Wren')
   writeFileSync(oldNote, readFileSync(oldNote, 'utf8') + '\nWren fears deep water.\n')
 
-  const [event] = engine.act({ type: 'set_field', who: 'Wren', field: 'name', value: ' Wren Ashby ' })
+  const events = engine.act({ type: 'set_field', who: 'Wren', field: 'name', value: ' Wren Ashby ' })
 
+  assert.equal(events.length, 2)
+  const [event] = events
   assert.deepEqual([event!.type, event!.new], ['field_edited', 'Wren Ashby'])
   assert.equal(wren(engine).name, 'Wren Ashby')
   assert.ok(!existsSync(oldNote))
