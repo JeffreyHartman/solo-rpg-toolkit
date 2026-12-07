@@ -1033,6 +1033,7 @@ export class SymlinkLoopError extends Error {}
  * @throws SymlinkLoopError when the path goes through a symlink loop, as Python 3.12 raises `RuntimeError`.
  */
 export function pyResolve(path: string): string {
+  // eslint-disable-next-line no-restricted-properties -- Path.resolve() starts a relative path at the working folder.
   const [resolved] = joinRealPath(isAbsolute(path) ? '' : process.cwd(), path, new Map())
   try {
     statSync(resolved)

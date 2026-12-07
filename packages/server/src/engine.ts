@@ -1,7 +1,7 @@
 /**
  * The engine, ported from `engine.py`: the only owner of the state (ADR 0001), with `act` as the one entry point for
- * every change. The command handlers live in one module for each command family under `commands/`, and the plugins
- * of the campaign add theirs through the registry.
+ * every change. Each built-in command is in a command family module under `commands/`, and the plugins of the
+ * campaign add their commands through the registry.
  */
 import type {
   Action, CampaignSettings as SettingsRows, Citation, CreationForm, FieldSpecs, MenuProcedure, RecordList, RecordPage,
@@ -12,36 +12,40 @@ import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import * as combatFrame from './combat.ts'
 import type { CommandFamily } from './commands/command.ts'
-import { DoorRules, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
-import { doorCommands } from './commands/doors.ts'
+import { DoorRules, doorCommands, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
+import { dropCommands } from './commands/drop.ts'
 import { EDIT_OUTCOMES, editCommands } from './commands/edits.ts'
 import { fieldEditCommands, renames, SET_FIELD_OUTCOMES } from './commands/fieldedits.ts'
-import { moveActions, moveCommands, routeCard, step } from './commands/moves.ts'
+import { judgmentCommands } from './commands/judgments.ts'
+import { lightCommands } from './commands/light.ts'
+import { mapEditCommands } from './commands/mapedits.ts'
+import { mapMakeCommands, PLACE_OUTCOMES } from './commands/mapmake.ts'
+import { moveActions, moveCommands } from './commands/moves.ts'
+import { confirmLevel, judgmentOwner, procedureCommands } from './commands/procedures.ts'
+import { proposalCommands } from './commands/proposals.ts'
+import { tokenCommands } from './commands/tokens.ts'
 import { digests, type Digest } from './digest.ts'
-import { ActorError, DropError, IllegalActionError, MoveBlockedError, NoConnectionError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
+import { ActorError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
 import type { FieldSpec } from './fields.ts'
+import { makeProcedureRows } from './generators.ts'
 import { applyGearFound, GEAR_FOUND, partyFieldSpecs, startPartyGear } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
-import { ASK, JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments, judgmentText } from './judgment.ts'
-import { ENGINE_TRIGGERS, lightCommands } from './light.ts'
-import { activeMap, area, hasMap, partyArea, setPartyPoint, stocker } from './mapstate.ts'
+import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
+import { ENGINE_TRIGGERS } from './light.ts'
+import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
-import { ANSWER_VERBS, ANSWERS, emptyProposals, prepare, proposalText } from './proposals.ts'
-import { isWholeNumber, checkHashable, pyCopy, pyDict, pyGet, pyEquals, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import { emptyProposals } from './proposals.ts'
+import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
-  AUTO, buildRegistry, CommandContext, CONFIRM_LEVELS, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Target, type Trigger,
+  buildRegistry, CommandContext, CONFIRM_LEVELS, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Trigger,
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
-import { dropArea, dropPoint, gapExit, route, routes } from './routes.ts'
+import { routes } from './routes.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
-import { ACTORS, PLAYER, REFEREE, WAKE, wake, type Actor, type Event, type Point, type State } from './state.ts'
-import { tokenCommands } from './tokens.ts'
-import { makeProcedureRows } from './generators.ts'
-import { mapEditCommands } from './mapedits.ts'
-import { mapMakeCommands, PLACE_OUTCOMES } from './mapmake.ts'
+import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
 import { appendRawLog, appendRawText, renameCharacterNote, writeCharacterNotes, writeStateNote } from './vault.ts'
 
 export const SESSION_STARTED = 'session_started'
@@ -67,8 +71,12 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
 
 /** The built-in commands by type. A new command family adds its module's `CommandFamily` here. */
 const ENGINE_COMMANDS: CommandFamily = {
+  ...procedureCommands, ...proposalCommands, ...judgmentCommands, ...dropCommands,
   ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...tokenCommands, ...mapMakeCommands, ...mapEditCommands,
 }
+
+/** The commands whose handler runs the triggers of its events itself. A drop runs them after each step of its route. */
+const OWN_TRIGGERS: readonly unknown[] = ['drop']
 
 /** The most triggers that can fire one another in a chain before the engine refuses the command. */
 const MAX_TRIGGER_DEPTH = 8
@@ -81,44 +89,6 @@ const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
 
 /** The "Session N starts" card, as `Engine.sessionCard` returns it. */
 export type SessionCard = SessionCardFields & { type: typeof SESSION_STARTED; text: string }
-
-/** A pending proposal card in `state.proposals.pending`. `target` is null for a procedure with no target number. */
-interface ProposalCard {
-  id: string
-  procedure: string
-  label: string
-  inputs: PyDict<PyValue>
-  target: Target | null
-  reason: string
-}
-
-/**
- * A pending judgment call card in `state.judgments.pending`. `resume` is null for a call the Referee raised on its
- * own, and `raised_by` is the actor that started the procedure.
- */
-interface JudgmentCard {
-  id: string
-  category: string
-  question: string
-  suggestion: string
-  reason: string
-  options: string[]
-  resume: Resume | null
-  raised_by: string
-}
-
-/** What a judgment call keeps so that its procedure goes on from the answer. */
-interface Resume {
-  procedure: string
-  inputs: PyDict<PyValue>
-  target: Target | null
-  data: unknown
-}
-
-/** Python's `str(dict.get(key) or "")`. */
-function field(dict: Record<string, unknown>, key: string): string {
-  return pyStr(pyOr(dict[key], ''))
-}
 
 export class Engine {
   readonly paths: CampaignPaths
@@ -192,26 +162,17 @@ export class Engine {
     if (typeof kind === 'string' && Object.hasOwn(ACTOR_COMMANDS, kind) && ACTOR_COMMANDS[kind] !== actor) {
       throw new ActorError(`only the ${ACTOR_COMMANDS[kind]} can send '${kind}'`)
     }
-    if (kind === 'drop') return this.drop(working, command)
-    return this.withTriggers(this.command(working, command, actor), working)
+    const events = this.command(working, command, actor)
+    return OWN_TRIGGERS.includes(kind) ? events : this.withTriggers(events, working)
   }
 
   private command(working: State, command: Record<string, unknown>, actor: Actor): Event[] {
     const kind = command.type
-    if (kind === 'procedure') {
-      const procedure = this.procedure(command.name, actor)
-      const raw = pyOr(command.inputs, pyDict()) as Record<string, PyValue>
-      const [inputs, target] = prepare(this.registry, procedure, working, raw, PLAYER, this.context)
-      return this.runProcedure(working, procedure, inputs, target, actor)
-    }
-    if (kind === 'propose') return this.propose(working, command)
-    if (kind === 'answer_proposal') return this.answer(working, command)
-    if (kind === 'judgment') return this.raiseJudgment(working, command, null, REFEREE)
-    if (kind === 'answer_judgment') return this.answerJudgment(working, command)
     const builtin = typeof kind === 'string' && Object.hasOwn(ENGINE_COMMANDS, kind) ? ENGINE_COMMANDS[kind] : undefined
     if (builtin !== undefined) {
       return builtin({
         state: working, command, actor, registry: this.registry, doors: this.doors, context: this.context, partyFields: this.partyFields,
+        settings: this.settingsStore, withTriggers: (events) => this.withTriggers(events, working),
       })
     }
     const type = Object.hasOwn(command, 'type') ? command.type : ''
@@ -248,178 +209,9 @@ export class Engine {
     return trigger ? [trigger] : []
   }
 
-  /** The registered procedure `name`. With `actor`, refuse it unless the actor is one of its starters. */
-  private procedure(name: unknown, actor: Actor | null = null): Procedure {
-    const key = pyOr(name, '')
-    checkHashable(key)
-    const procedure = typeof key === 'string' && Object.hasOwn(this.registry.procedures, key) ? this.registry.procedures[key] : undefined
-    if (procedure === undefined) throw new UnknownCommandError(`no plugin registers procedure '${pyStr(name)}'`)
-    if (actor !== null && !procedure.starters.includes(actor)) {
-      throw new ActorError(`only the ${procedure.starters.join(' or ')} can start '${procedure.label}'`)
-    }
-    return procedure
-  }
-
-  /**
-   * Run a procedure. Only a mechanics card whose `procedure` is the name of this procedure gets the target, and a card
-   * that sets its own target keeps the keys it sets. A handler that ends with a `judgment_request` event raises a
-   * judgment call. `judgment` is the answer when the handler goes on from one, and `starter` is the actor that started
-   * the procedure.
-   */
-  private runProcedure(
-    working: State,
-    procedure: Procedure,
-    inputs: PyDict<PyValue>,
-    target: Target | null,
-    starter: string,
-    judgment: Record<string, unknown> | null = null,
-  ): Event[] {
-    const command: Record<string, unknown> = { type: 'procedure', name: procedure.name, inputs }
-    const given = target === null ? null : pyDict<PyValue>([['value', target.value], ['source', target.source]])
-    if (given !== null) command.target = given
-    if (judgment !== null) command.judgment = judgment
-    const events = procedure.handler(working, command, this.context)
-    if (given !== null) {
-      for (const event of events) {
-        if (event.type !== 'mechanics' || event.procedure !== procedure.name) continue
-        const own = pyGet(event, 'target', pyDict()) as PyDict<PyValue>
-        event.target = pyDict([...Object.entries(given), ...Object.entries(own)])
-      }
-    }
-    if (events.length && events[events.length - 1]!.type === 'judgment_request') {
-      const request = events.pop()!
-      const resume: Resume = { procedure: procedure.name, inputs, target, data: request.data }
-      events.push(...this.raiseJudgment(working, request, resume, starter))
-    }
-    return events
-  }
-
-  /**
-   * Keep a pending card when the player owns the category, or log the Referee's decision and go on. `raisedBy` is
-   * the actor that started the procedure, or the Referee for its own judgment call.
-   */
-  private raiseJudgment(working: State, request: Record<string, unknown>, resume: Resume | null, raisedBy: string): Event[] {
-    const category = field(request, 'category')
-    if (!Object.hasOwn(this.registry.judgmentCategories, category)) {
-      const known = Object.keys(this.registry.judgmentCategories).join(', ') || 'none registered'
-      throw new IllegalActionError(`no judgment call category '${category}' (known: ${known})`)
-    }
-    const options = pyList(pyOr(request.options, [])).map((o) => pyStr(o))
-    const suggestion = field(request, 'suggestion')
-    if (!suggestion) throw new IllegalActionError('a judgment call needs a suggestion')
-    if (options.length && !options.includes(suggestion)) {
-      throw new IllegalActionError(`the suggestion must be one of ${options.join(', ')}, got ${pyRepr(suggestion)}`)
-    }
-    const question = field(request, 'question')
-    const reason = field(request, 'reason')
-    if (this.judgmentOwner(category) === REFEREE) {
-      const decided: Event = {
-        type: 'judgment_decided',
-        category,
-        question,
-        answer: suggestion,
-        reason,
-        text: `The Referee decided (${category}): ${question} Answer: ${suggestion}. Reason: ${reason}`,
-      }
-      return [decided, ...this.resume(working, resume, category, suggestion, raisedBy)]
-    }
-    const judgments = working.judgments!
-    const card: JudgmentCard = {
-      id: `j${judgments.next_id}`, category, question, suggestion, reason, options, resume, raised_by: raisedBy,
-    }
-    judgments.next_id += 1
-    judgments.pending.push(card)
-    return [{ type: 'judgment_call', judgment: card, text: judgmentText(card) }]
-  }
-
-  private resume(working: State, resume: Resume | null, category: string, answer: string, starter: string): Event[] {
-    if (resume === null) return []
-    return this.runProcedure(working, this.procedure(resume.procedure), resume.inputs, resume.target, starter, {
-      category,
-      answer,
-      data: resume.data,
-    })
-  }
-
-  private answerJudgment(working: State, command: Record<string, unknown>): Event[] {
-    const pending = working.judgments!.pending as JudgmentCard[]
-    const card = pending.find((c) => c.id === command.id)
-    if (card === undefined) throw new IllegalActionError(`no pending judgment call '${pyStr(command.id)}'`)
-    const answer = pyStrip(field(command, 'answer'))
-    if (!answer) throw new IllegalActionError('a judgment call needs an answer')
-    if (card.options.length && !card.options.includes(answer)) {
-      throw new IllegalActionError(`the answer must be one of ${card.options.join(', ')}, got ${pyRepr(answer)}`)
-    }
-    pending.splice(pending.indexOf(card), 1)
-    const answered: Event = {
-      type: 'judgment_answered',
-      id: card.id,
-      category: card.category,
-      answer,
-      text: `The player answered (${card.category}): ${card.question} Answer: ${answer}.`,
-    }
-    const events = [answered, ...this.resume(working, card.resume, card.category, answer, card.raised_by)]
-    if (card.raised_by === REFEREE) events.push(wake(`the player answered the judgment call: ${card.question}`))
-    return events
-  }
-
-  /** Run an Auto procedure at once, or keep a Confirm one as a pending proposal. */
-  private propose(working: State, command: Record<string, unknown>): Event[] {
-    const procedure = this.procedure(command.procedure, REFEREE)
-    const raw = pyOr(command.inputs, pyDict()) as Record<string, PyValue>
-    const [inputs, target] = prepare(this.registry, procedure, working, raw, REFEREE, this.context)
-    if (this.confirmLevel(procedure.name) === AUTO) return this.runProcedure(working, procedure, inputs, target, REFEREE)
-    const proposals = working.proposals!
-    const proposal: ProposalCard = {
-      id: `p${proposals.next_id}`,
-      procedure: procedure.name,
-      label: procedure.label,
-      inputs,
-      target,
-      reason: field(command, 'reason'),
-    }
-    proposals.next_id += 1
-    proposals.pending.push(proposal)
-    return [{ type: 'proposal', proposal, text: proposalText(proposal) }]
-  }
-
-  private answer(working: State, command: Record<string, unknown>): Event[] {
-    const pending = working.proposals!.pending as ProposalCard[]
-    const proposal = pending.find((p) => p.id === command.id)
-    if (proposal === undefined) throw new IllegalActionError(`no pending proposal '${pyStr(command.id)}'`)
-    const reply = command.answer
-    if (typeof reply !== 'string' || !(ANSWERS as readonly string[]).includes(reply)) {
-      throw new IllegalActionError(`answer must be one of ${ANSWERS.join(', ')}, got ${pyRepr(reply)}`)
-    }
-    pending.splice(pending.indexOf(proposal), 1)
-    const procedure = this.procedure(proposal.procedure)
-    const verb = ANSWER_VERBS[reply]!
-    const answered: Event = {
-      type: 'proposal_answered',
-      id: proposal.id,
-      answer: reply,
-      text: `The player ${verb} the proposal: ${proposal.label}.`,
-    }
-    const woken = wake(`the player ${verb} the proposal: ${proposal.label}`)
-    if (reply === 'reject') return [answered, woken]
-    let { inputs, target } = proposal
-    if (reply === 'change') {
-      const changes = pyDict(Object.entries(pyOr(command.inputs, pyDict()) as Record<string, PyValue>))
-      const fallback = target !== null && target.editable ? target : null
-      // The card sends every field back, so an unchanged target keeps its source.
-      if (fallback !== null && pyStr(changes.target) === pyStr(fallback.value)) delete changes.target
-      const merged = pyDict([...Object.entries(inputs), ...Object.entries(changes)])
-      ;[inputs, target] = prepare(this.registry, procedure, working, merged, PLAYER, this.context, fallback)
-    }
-    const events = [answered, ...this.runProcedure(working, procedure, inputs, target, REFEREE)]
-    // A judgment call that now waits for the player wakes the Referee when it is answered.
-    if (!events.some((e) => e.type === 'judgment_call')) events.push(woken)
-    return events
-  }
-
   /** The confirm level from the campaign settings, or the procedure's default. A hand-edited file can hold any value. */
   confirmLevel(procedure: string): PyValue {
-    return this.settingsStore.get('confirm', procedure, this.procedure(procedure).confirm)
+    return confirmLevel(this.registry, this.settingsStore, procedure)
   }
 
   /** A copy of the state, which the caller may change. */
@@ -437,64 +229,6 @@ export class Engine {
   }
 
   /** What a drop of the party token on each known or explored area of the active map would run (`routes.routes`). */
-  /**
-   * Drop the party token at `command.at`: a move of the token inside its area, one step, or a route.
-   *
-   * An optional `command.snap` says whether the token snaps to the grid, in place of `snap` of the map grid.
-   *
-   * A drop on no known area, within one grid space of the gap of a known exit out of the party area, is one step
-   * through that exit (`gapExit`), so the party can enter an area it has not seen.
-   *
-   * A route runs its steps in order, each with its triggers. It stops after a step that wakes the Referee, starts
-   * combat, or leaves a proposal or a judgment call waiting, or when the ruleset blocks the next step. A refusal of the
-   * first step refuses the whole drop. Each `moved` event of a route carries `route: true`, so the web app and the
-   * digest show only the route card.
-   */
-  private drop(working: State, command: Record<string, unknown>): Event[] {
-    if (!hasMap(working)) throw new NoConnectionError('the party is on no map')
-    const point = dropAt(command)
-    const blocks = this.registry.moveBlocks
-    let to: string
-    try {
-      to = dropArea(working, point)
-    } catch (error) {
-      const way = error instanceof DropError ? gapExit(working, point) : null
-      if (way === null) throw error
-      const [connection, far] = way
-      return this.withTriggers(step(working, far, blocks, this.doors, connection.id), working)
-    }
-    const at = dropPoint(working, to, point, pyGet(command, 'snap', null))
-    const here = partyArea(working)
-    if (to === here) {
-      setPartyPoint(working, at)
-      return []
-    }
-    const legs = route(working, to)
-    const walked = [here]
-    const events: Event[] = []
-    let stop: string | null = null
-    for (const [n, [connection, far]] of legs.entries()) {
-      let stepped: Event[]
-      try {
-        stepped = step(working, far, blocks, this.doors, connection.id)
-      } catch (error) {
-        if (!(error instanceof MoveBlockedError) || n === 0) throw error
-        stop = error.message
-        break
-      }
-      if (legs.length > 1) for (const event of stepped) if (event.type === 'moved') event.route = true
-      stepped = this.withTriggers(stepped, working)
-      events.push(...stepped)
-      if (partyArea(working) !== far) break
-      walked.push(far)
-      stop = n < legs.length - 1 ? stopReason(working, stepped) : null
-      if (stop) break
-    }
-    if (partyArea(working) === to) setPartyPoint(working, at)
-    if (legs.length === 1) return events
-    return [routeCard(working, walked, to, stop), ...events]
-  }
-
   routes(): Record<string, Route> {
     if (!hasMap(this.current) || this.current.combat) return {}
     return routes(this.current)
@@ -659,7 +393,7 @@ export class Engine {
 
   /** Who decides a judgment call category, from the campaign settings: "ask" (the player, the default) or "referee". */
   judgmentOwner(category: string): PyValue {
-    return this.settingsStore.get('judgment', category, ASK)
+    return judgmentOwner(this.settingsStore, category)
   }
 
   /** The campaign settings the engine owns, one list of rows per section, for the settings menu. */
@@ -748,22 +482,6 @@ export class Engine {
 }
 
 
-/** The point `[x, y]` of a drop command. Throws `IllegalActionError` unless `at` is a list of two numbers. */
-function dropAt(command: Record<string, unknown>): Point {
-  const at = pyGet(command, 'at', null)
-  if (!(Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === 'number'))) {
-    throw new IllegalActionError(`a drop needs a point [x, y] in map units, got ${pyRepr(at)}`)
-  }
-  return [at[0] as number, at[1] as number]
-}
-
-/** Why a route stops after a step with `events`, or null when it goes on. */
-function stopReason(working: State, events: Event[]): string | null {
-  if (truthy(working.combat as PyValue)) return 'combat started'
-  if (events.some((e) => e.type === 'judgment_call')) return 'a judgment call waits for the player'
-  if (events.some((e) => e.type === 'proposal')) return 'a proposal waits for the player'
-  return (events.find((e) => e.type === WAKE)?.reason as string | undefined) ?? null
-}
 function sessionCardText(card: Omit<SessionCard, 'text'>): string {
   const parts = [`Session ${card.session} starts.`]
   if (card.map !== null) parts.push(`${card.map}, ${pyStr(card.area)}.`)

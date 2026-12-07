@@ -3,7 +3,7 @@
  * lists them.
  */
 import type { Engine } from '../engine.ts'
-import { CHANGES as SET_MAP_CHANGES } from '../mapedits.ts'
+import { CHANGES as SET_MAP_CHANGES } from '../commands/mapedits.ts'
 import { findMap, maps } from '../mapstate.ts'
 import { playerState } from '../playerview.ts'
 import { checkHashable, pyDict, pyGet, pyStr, truthy, type PyValue } from '../python.ts'

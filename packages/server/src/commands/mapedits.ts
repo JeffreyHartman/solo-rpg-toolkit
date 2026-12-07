@@ -21,14 +21,14 @@
  * on a known map, and a door change in the visible area that changes the door the player sees. Every other change
  * returns a hidden event, so the player gets no card and the raw log keeps it.
  */
-import type { CommandFamily } from './commands/command.ts'
-import { carrierKey, doorProblems, playerDoor, secretUnfound, type Carrier } from './commands/doors.ts'
-import { IllegalActionError } from './errors.ts'
-import { layOut, LayoutError } from './geometry.ts'
+import type { CommandFamily } from './command.ts'
+import { carrierKey, doorProblems, playerDoor, secretUnfound, type Carrier } from './doors.ts'
+import { IllegalActionError } from '../errors.ts'
+import { layOut, LayoutError } from '../geometry.ts'
 import { AREA_KEYS, areaProblems, checkStocker, connectionProblems, linkProblems } from './mapmake.ts'
-import { activeMapId, findMap, maps, setFog, visibleArea } from './mapstate.ts'
-import { checkHashable, pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyValue } from './python.ts'
-import type { Area, Connection, Door, Event, GameMap, Link, ShapePart, State } from './state.ts'
+import { activeMapId, findMap, maps, setFog, visibleArea } from '../mapstate.ts'
+import { checkHashable, pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
+import type { Area, Connection, Door, Event, GameMap, Link, ShapePart, State } from '../state.ts'
 
 const MAP_FOGS = ['hidden', 'known'] as const
 const AREA_FOGS = ['hidden', 'known', 'explored'] as const

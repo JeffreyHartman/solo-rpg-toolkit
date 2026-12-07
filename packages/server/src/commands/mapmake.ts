@@ -10,15 +10,15 @@
  * `make` procedure; `generators.ts` describes its command. The engine checks only the structure (ADR 0006) and lays out
  * each area that has no shape.
  */
-import type { CommandFamily } from './commands/command.ts'
-import { doorProblems } from './commands/doors.ts'
-import { IllegalActionError, StockerError } from './errors.ts'
-import { generatorMap } from './generators.ts'
-import { box, layOut, LayoutError } from './geometry.ts'
-import { addMap, DEFAULT_GRID, findMap, maps, placeParty as putParty, reachedAreas, type MapData } from './mapstate.ts'
-import { checkHashable, pyDict, pyDictOf, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
-import type { CommandContext, MakeProcedure } from './registry.ts'
-import type { Event, ShapePart, State } from './state.ts'
+import type { CommandFamily } from './command.ts'
+import { doorProblems } from './doors.ts'
+import { IllegalActionError, StockerError } from '../errors.ts'
+import { generatorMap } from '../generators.ts'
+import { box, layOut, LayoutError } from '../geometry.ts'
+import { addMap, DEFAULT_GRID, findMap, maps, placeParty as putParty, reachedAreas, type MapData } from '../mapstate.ts'
+import { checkHashable, pyDict, pyDictOf, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../python.ts'
+import type { CommandContext, MakeProcedure } from '../registry.ts'
+import type { Event, ShapePart, State } from '../state.ts'
 
 export const FOGS = ['hidden', 'known', 'explored'] as const
 export const GRID_TYPES = ['square', 'none'] as const
