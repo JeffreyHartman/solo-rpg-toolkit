@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint'
 
 // The entry points: only these read HOME, the environment or the location of a module, and only these end the
 // process. A new binary goes here.
-const ENTRY_POINTS = ['packages/server/src/cli.ts', 'packages/server/scripts/*.ts']
+const ENTRY_POINTS = ['packages/server/src/cli.ts', 'packages/server/src/ose-import-cli.ts', 'packages/server/scripts/*.ts']
 
 const PATH_LOOKUPS = [
   { selector: "MetaProperty[meta.name='import'][property.name='meta']", message: 'import.meta locates a file. Take the path as a parameter, and let an entry point pass it in.' },
