@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { test, type TestContext } from 'node:test'
+import { test } from 'node:test'
 import { OseImportError } from '../src/ose-import/cli.ts'
 import { OseImporter, pdfinfoPages } from '../src/ose-import/importer.ts'
 import { ADVANCED_MAGIC, ADVENTURES, CLASSIC_CHARACTERS, SPECS, type BookSpec } from '../src/ose-import/spec.ts'
@@ -140,41 +140,32 @@ test('run reports an overrides key that names no booklet', async (t) => {
   assert.equal(report.ok, false)
 })
 
-/** Puts a fake `pdfinfo` that prints `output` alone on the PATH until the test ends. */
-function fakePdfinfo(t: TestContext, tmp: string, output: string): void {
+/** Writes a fake `pdfinfo` that prints `output` alone, and returns its path. */
+function fakePdfinfo(tmp: string, output: string): string {
   const binDir = join(tmp, 'bin')
   mkdirSync(binDir)
   const tool = join(binDir, 'pdfinfo')
   writeFileSync(tool, `#!/bin/sh\nprintf '%s' '${output}'\n`)
   chmodSync(tool, 0o755)
-  setPath(t, binDir)
-}
-
-function setPath(t: TestContext, path: string): void {
-  const saved = process.env.PATH
-  process.env.PATH = path
-  t.after(() => {
-    process.env.PATH = saved
-  })
+  return tool
 }
 
 test('pdfinfo pages reads the page count', async (t) => {
   const tmp = tempFolder(t)
-  fakePdfinfo(t, tmp, 'Title: x\nPages:          36\n')
+  const tool = fakePdfinfo(tmp, 'Title: x\nPages:          36\n')
 
-  assert.equal(await pdfinfoPages(join(tmp, 'a.pdf')), 36)
+  assert.equal(await pdfinfoPages(join(tmp, 'a.pdf'), tool), 36)
 })
 
 test('pdfinfo pages with no page count is an import error', async (t) => {
   const tmp = tempFolder(t)
-  fakePdfinfo(t, tmp, 'Title: x\nPages:\n')
+  const tool = fakePdfinfo(tmp, 'Title: x\nPages:\n')
 
-  await assert.rejects(pdfinfoPages(join(tmp, 'a.pdf')), (error) => error instanceof OseImportError && /no page count/.test(error.message))
+  await assert.rejects(pdfinfoPages(join(tmp, 'a.pdf'), tool), (error) => error instanceof OseImportError && /no page count/.test(error.message))
 })
 
 test('pdfinfo pages without pdfinfo says to install poppler', async (t) => {
   const tmp = tempFolder(t)
-  setPath(t, tmp)
 
-  await assert.rejects(pdfinfoPages(join(tmp, 'a.pdf')), (error) => error instanceof OseImportError && /install poppler/.test(error.message))
+  await assert.rejects(pdfinfoPages(join(tmp, 'a.pdf'), join(tmp, 'no-such-pdfinfo')), (error) => error instanceof OseImportError && /install poppler/.test(error.message))
 })

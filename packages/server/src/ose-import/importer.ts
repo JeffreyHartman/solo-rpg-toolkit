@@ -20,9 +20,9 @@ export type FrontReader = (pdf: string, last: number) => string | Promise<string
 /** Reads the page count of a PDF. */
 export type PageCounter = (pdf: string) => number | Promise<number>
 
-/** The page count that `pdfinfo` reads from the PDF. */
-export async function pdfinfoPages(pdf: string): Promise<number> {
-  const done = await runTool('pdfinfo', [pdf])
+/** The page count that `pdfinfo` reads from the PDF. `tool` is the program to run in place of the `pdfinfo` that the PATH names. */
+export async function pdfinfoPages(pdf: string, tool = 'pdfinfo'): Promise<number> {
+  const done = await runTool(tool, [pdf])
   for (const line of pySplitlines(newlines(done.stdout))) {
     const fields = pySplit(line)
     if (fields[0] === 'Pages:' && fields.length > 1 && pyIsDigit(fields[1]!)) return pyIntOf(fields[1]!)

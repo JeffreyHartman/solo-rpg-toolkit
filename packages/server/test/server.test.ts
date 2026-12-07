@@ -387,7 +387,7 @@ for (const [name, frame] of [
   })
 }
 
-test('a file that cannot be read cuts that response and the server continues', async (t) => {
+test('a file that cannot be read cuts that response and the server continues', { skip: process.geteuid?.() === 0 ? 'root reads every file' : false }, async (t) => {
   const dist = siteWithSecret(tempFolder(t))
   writeFileSync(join(dist, 'locked.txt'), 'locked')
   chmodSync(join(dist, 'locked.txt'), 0o000)
@@ -405,12 +405,18 @@ test('an error in the http handler gives 500 and the server continues', async (t
     throw new Error('the disk went away')
   })
   syncBuiltinESMExports()
+  t.after(() => {
+    stat.mock.restore()
+    syncBuiltinESMExports()
+  })
+  const logged = t.mock.method(console, 'error', () => {})
 
   const response = await fetch(`${url}a.txt`)
   stat.mock.restore()
   syncBuiltinESMExports()
 
   assert.equal(response.status, 500)
+  assert.match(String(logged.mock.calls[0]?.arguments[0]), /the disk went away/)
   await stillServes(url, connect)
 })
 
@@ -432,9 +438,11 @@ test('an error in a message handler drops that connection and the server continu
 
 test('an error of the http server is logged and the server continues', async (t) => {
   const app = await serveApp(t, bareEngine(t))
+  const logged = t.mock.method(console, 'error', () => {})
 
   app.server.emit('error', new Error('accept failed'))
 
+  assert.match(String(logged.mock.calls[0]?.arguments[0]), /accept failed/)
   await stillServes(app.url, app.connect)
 })
 

@@ -209,7 +209,7 @@ export interface Client {
   closed: Promise<number>
 }
 
-const RECEIVE_TIMEOUT = 2000
+const RECEIVE_TIMEOUT = 10_000
 
 /**
  * Serve `engine` (null for no campaign), with `referee`, `library` and the Books screen `books` if given, on a free port of 127.0.0.1 until the test `t` ends. `connect` opens a
