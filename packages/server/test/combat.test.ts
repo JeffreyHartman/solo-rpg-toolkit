@@ -20,7 +20,7 @@ import type { CommandHandler, Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Member, Token } from '../src/state.ts'
 import { DEFAULT_TABLES, enter, MAP, writeTables } from './flextale-fakes.ts'
-import { reopen, tempFolder } from './fixtures.ts'
+import { reopen, tempFolder, one } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -558,10 +558,10 @@ test('the engine removes the token of a group that a plugin sets out directly', 
 })
 
 function place(engine: Engine, label = '2 goblins', ref = 'goblin', area = 'start'): string {
-  const [event] = engine.act(
+  const event = one(engine.act(
     { type: 'token', change: 'place', kind: 'monster', ref, label, area, reason: 'They guard the room.' }, 'referee',
-  )
-  return (event!.token as Token).id
+  ))
+  return (event.token as Token).id
 }
 
 function startFight(engine: Engine, tokens: string[], reason = 'The goblins attack.', actor = 'referee'): Event[] {

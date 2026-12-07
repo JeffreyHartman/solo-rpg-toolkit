@@ -13,7 +13,7 @@ import type { App } from '../src/server.ts'
 import type { State } from '../src/state.ts'
 import { ScriptedReferee } from '../src/referee/scripted.ts'
 import { DEFAULT_TABLES, MAP, writeTables } from './flextale-fakes.ts'
-import { connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder, type Client } from './fixtures.ts'
+import { connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder, type Client, one } from './fixtures.ts'
 import { CampaignPaths, loadState, STATE_VERSION } from '../src/campaign.ts'
 import { activeMap, activeMapId, partyArea } from '../src/mapstate.ts'
 
@@ -135,10 +135,10 @@ test('the demo campaign has a staircase down to a second map and back', async (t
   await runMain(['demo', folder])
   const engine = reopen(folder, undefined, NO_WANDERING_PLUGINS)
   for (const step of ['hall', 'crypt']) engine.act({ type: 'move', to: step })
-  const [down] = engine.availableActions().filter((a) => 'link' in a.command)
-  engine.act(down!.command)
-  const [up] = engine.availableActions().filter((a) => 'link' in a.command)
-  engine.act(up!.command)
+  const down = one(engine.availableActions().filter((a) => 'link' in a.command))
+  engine.act(down.command)
+  const up = one(engine.availableActions().filter((a) => 'link' in a.command))
+  engine.act(up.command)
 
   assert.equal(activeMapId(engine.state()), 'level-1')
   assert.equal(partyArea(engine.state()), 'crypt')
@@ -413,10 +413,11 @@ test('serve with a campaign folder and no campaign starts on the library', async
   assert.equal((await client.receive()).type, 'library')
 })
 
-test('each campaign the library opens gets its own dice', async (t) => {
+/** The abilities of the fighters of two campaigns that a library started by `main` with `--seed seed` opens one after the other. */
+async function fighterAbilities(t: TestContext, seed: string): Promise<unknown[]> {
   const root = tempFolder(t)
   const { apps } = await runMain(
-    ['serve', '--campaigns', join(root, 'campaigns'), '--referee', 'none', '--seed', '7'], '10.0.0.2', undefined, { home: join(root, 'home') },
+    ['serve', '--campaigns', join(root, 'campaigns'), '--referee', 'none', '--seed', seed], '10.0.0.2', undefined, { home: join(root, 'home') },
   )
   const client = await serve(t, apps[0]!)
   await client.receive()
@@ -427,8 +428,20 @@ test('each campaign the library opens gets its own dice', async (t) => {
     client.send({ type: 'act', command: CREATE_FIGHTER })
     abilities.push(((await client.receive()) as unknown as { state: State }).state.party.members[0]!.abilities)
   }
+  return abilities
+}
+
+test('each campaign the library opens gets its own dice', async (t) => {
+  const abilities = await fighterAbilities(t, '7')
 
   assert.notDeepEqual(abilities[0], abilities[1])
+})
+
+test('the same seed gives the same characters and another seed gives other ones', async (t) => {
+  const first = await fighterAbilities(t, '7')
+
+  assert.deepEqual(await fighterAbilities(t, '7'), first)
+  assert.notDeepEqual(await fighterAbilities(t, '8'), first)
 })
 
 /** `main` with the user config of `root/config`, the home folder `root/home`, and `prompt` as the terminal. */

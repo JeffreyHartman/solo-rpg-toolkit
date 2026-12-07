@@ -124,8 +124,18 @@ const PATH_LOOKUPS = [
   "import os from 'node:os'\nexport const home = os.homedir()",
   'export const home = process.env.HOME',
   'export const here = import.meta.url',
+  "export const home = process['env'].HOME",
+  'export const { env } = process',
+  'export const home = globalThis.process.env.HOME',
 ]
-const EXITS = ['process.exit(1)', 'process.abort()', "import { exit } from 'node:process'\nexit(1)"]
+const EXITS = [
+  'process.exit(1)',
+  'process.abort()',
+  "import { exit } from 'node:process'\nexit(1)",
+  'process.exitCode = 1',
+  'process.kill(process.pid)',
+  "process['exit'](1)",
+]
 const LOOKUP_OR_EXIT = /homedir|process\.env|import\.meta|process\.exit/
 
 test('path lookups stay in allowed files', async () => {
@@ -145,10 +155,17 @@ test('only entry points end the process', async () => {
   }
 })
 
+const RANDOM_DICE = [
+  "import { RandomDice } from '../src/rng.ts'\nexport const dice = new RandomDice(7n)",
+  "import * as rng from '../src/rng.ts'\nexport const dice = new rng.RandomDice(7n)",
+  "import { RandomDice as R } from '../src/rng.ts'\nexport const dice = new R(7n)",
+]
+
 test('only the rng tests build random dice', async () => {
-  const source = "import { RandomDice } from '../src/rng.ts'\nexport const dice = new RandomDice(7n)"
-  assert.ok((await lintErrors(source, 'packages/server/test/dice.test.ts')).includes('no-restricted-syntax'))
-  assert.deepEqual(await lintErrors(source, 'packages/server/test/rng.test.ts'), [])
+  for (const source of RANDOM_DICE) {
+    assert.ok((await lintErrors(source, 'packages/server/test/dice.test.ts')).some((id) => id.startsWith('no-restricted')), source)
+    assert.deepEqual(await lintErrors(source, 'packages/server/test/rng.test.ts'), [], source)
+  }
   assert.match(read('packages/server/test/rng.test.ts'), /new RandomDice\(/, 'rng.test.ts no longer builds a RandomDice: delete its override in eslint.config.js.')
 })
 

@@ -1,12 +1,12 @@
 /**
  * Tests for the Referee cursor and `Engine.unseenDigest`: what changed after the Referee's last turn. Ported from
- * `tests/test_harness_digest.py` on a campaign with no ruleset, so a move has no `Turn N.` line.
+ * `tests/test_harness_digest.py` on an OSE campaign, so a move ends in `Turn N.`.
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { groupLine } from '../src/digest.ts'
 import type { Engine } from '../src/engine.ts'
-import { bareEngine, openTestCampaign } from './fixtures.ts'
+import { oseEngine, openOse } from './fixtures.ts'
 
 /** Two quiet direct actions: into the hall wakes, back to the gate and into the hall again do not. */
 function quietMoves(engine: Engine): void {
@@ -19,17 +19,17 @@ function quietMoves(engine: Engine): void {
 const lines = (digest: string | null) => digest!.split('\n').slice(1)
 
 test('the digest has one line for each direct action after the cursor', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
   quietMoves(engine)
 
   assert.deepEqual(lines(engine.unseenDigest().referee), [
-    '- The party moves from Long Hall to Gatehouse.',
-    '- The party moves from Gatehouse to Long Hall.',
+    '- The party moves from Long Hall to Gatehouse. Turn 2.',
+    '- The party moves from Gatehouse to Long Hall. Turn 3.',
   ])
 })
 
 test('the digest keeps the cursor and after move cursor it is none', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
   quietMoves(engine)
   const first = engine.unseenDigest()
 
@@ -39,18 +39,18 @@ test('the digest keeps the cursor and after move cursor it is none', (t) => {
 })
 
 test('the cursor survives a restart', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
   quietMoves(engine)
   engine.moveCursor()
   engine.act({ type: 'move', to: 'gate' })
 
-  const reopened = openTestCampaign(engine.paths.root)
+  const reopened = openOse(engine.paths.root)
 
-  assert.deepEqual(lines(reopened.unseenDigest().referee), ['- The party moves from Long Hall to Gatehouse.'])
+  assert.deepEqual(lines(reopened.unseenDigest().referee), ['- The party moves from Long Hall to Gatehouse. Turn 4.'])
 })
 
 test('events unseen at the end of a session reach the next session without the session end', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
   quietMoves(engine)
   engine.newSession()
 
@@ -61,21 +61,21 @@ test('events unseen at the end of a session reach the next session without the s
 })
 
 test('skip latest leaves out the latest entry', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
   quietMoves(engine)
 
-  assert.deepEqual(lines(engine.unseenDigest(true).referee), ['- The party moves from Long Hall to Gatehouse.'])
+  assert.deepEqual(lines(engine.unseenDigest(true).referee), ['- The party moves from Long Hall to Gatehouse. Turn 2.'])
 })
 
 test('an edit gets one line with its reason', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
   engine.act({ type: 'edit', who: 'Brannoc', change: 'add_item', value: 'rope', reason: 'bought it' })
 
   assert.deepEqual(lines(engine.unseenDigest().referee), ['- Brannoc gains rope. Reason: bought it'])
 })
 
 test('the session card and the session end add no digest line', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
   engine.act({ type: 'move', to: 'hall' })
   engine.moveCursor()
   engine.newSession()
@@ -85,7 +85,7 @@ test('the session card and the session end add no digest line', (t) => {
 })
 
 test('the player copy of the digest leaves out hidden events', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
   engine.act({ type: 'token', change: 'place', kind: 'npc', ref: 'Old Tam', area: 'crypt', reason: 'lurks' }, 'referee')
   engine.act({ type: 'move', to: 'hall' })
 

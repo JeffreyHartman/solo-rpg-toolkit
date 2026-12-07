@@ -12,7 +12,7 @@ import type { LightSource } from '../src/light.ts'
 import { pyDict } from '../src/python.ts'
 import { Registry } from '../src/registry.ts'
 import type { State } from '../src/state.ts'
-import { bareEngine, NO_WANDERING_PLUGINS, oseEngine, reopen } from './fixtures.ts'
+import { bareEngine, NO_WANDERING_PLUGINS, oseEngine, reopen, one } from './fixtures.ts'
 
 function rest(engine: Engine, times = 1) {
   let events = engine.act({ type: 'procedure', name: 'rest' })
@@ -234,6 +234,6 @@ test('a light edit of the player answers each bad value as Python does', (t: Tes
   for (const [command, message] of refusals) {
     assert.throws(() => engine.act({ type: 'light', ...command }), new IllegalActionError(message), JSON.stringify(command))
   }
-  const [card] = engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'remaining', part: 'max', value: ' ٣ ' })
-  assert.equal(card!.text, 'Player edit. Light: torch 6/6 (Brannoc) → torch 3/3 (Brannoc)')
+  const card = one(engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'remaining', part: 'max', value: ' ٣ ' }))
+  assert.equal(card.text, 'Player edit. Light: torch 6/6 (Brannoc) → torch 3/3 (Brannoc)')
 })

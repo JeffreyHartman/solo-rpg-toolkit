@@ -12,7 +12,7 @@ import { pyResolve, UnicodeDecodeError, type PyValue } from '../src/python.ts'
 import type { ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import { characterNote, createVault, renameCharacterNote, writeCharacterNotes } from '../src/vault.ts'
-import { HAND_MADE_MAP, NO_WANDERING_PLUGINS, reopen as reopenWith, tempFolder } from './fixtures.ts'
+import { HAND_MADE_MAP, NO_WANDERING_PLUGINS, reopen as reopenWith, tempFolder, one } from './fixtures.ts'
 
 /** `open_engine` of `harness_fixtures.py`: the shipped plugins, OSE with no wandering checks, and no dice. */
 const reopen = (root: string) => reopenWith(root, undefined, NO_WANDERING_PLUGINS)
@@ -208,10 +208,10 @@ test('the referee can edit the story around the mechanical block', async (t) => 
   const note = join(new CampaignPaths(campaign).vault, 'Characters', 'Brannoc.md')
   const block = mechanicalBlock(note)
 
-  const [edited] = await resultsOf(campaign, edit('## Backstory\n', "## Backstory\n\nA miller's son from the hills.\n"))
-  const [written] = await resultsOf(campaign, write(readFileSync(note, 'utf8').replace('## Goals\n', '## Goals\n\nFind his brother.\n')))
+  const edited = one(await resultsOf(campaign, edit('## Backstory\n', "## Backstory\n\nA miller's son from the hills.\n")))
+  const written = one(await resultsOf(campaign, write(readFileSync(note, 'utf8').replace('## Goals\n', '## Goals\n\nFind his brother.\n'))))
 
-  assert.ok(edited!.ok === true && written!.ok === true)
+  assert.ok(edited.ok === true && written.ok === true)
   assert.ok(readFileSync(note, 'utf8').includes("A miller's son from the hills."))
   assert.ok(readFileSync(note, 'utf8').includes('Find his brother.'))
   assert.equal(mechanicalBlock(note), block)

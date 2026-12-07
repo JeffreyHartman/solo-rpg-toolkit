@@ -12,7 +12,7 @@ import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { pyHypot } from '../src/python.ts'
 import { ValueError } from '../src/rng.ts'
 import type { Event, ShapePart } from '../src/state.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder } from './fixtures.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, one } from './fixtures.ts'
 
 const GROTTO = {
   type: 'make_map',
@@ -274,9 +274,9 @@ test('the layout puts connected areas nearer than the ends of a long chain', (t)
 })
 
 test('the make map event names the areas that the engine laid out', (t) => {
-  const [event] = engineFor(t).act(FEN)
+  const event = one(engineFor(t).act(FEN))
 
-  assert.deepEqual([...(event!.laid_out as string[])].sort(), ['abbey', 'ferry', 'inn', 'stones', 'tower', 'tree'])
+  assert.deepEqual([...(event.laid_out as string[])].sort(), ['abbey', 'ferry', 'inn', 'stones', 'tower', 'tree'])
 })
 
 function place(changes: Record<string, unknown> = {}): Record<string, unknown> {

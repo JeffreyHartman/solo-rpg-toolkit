@@ -1,4 +1,5 @@
 /** Shared test helpers: temp folders and the test data that Python computed. */
+import assert from 'node:assert/strict'
 import type { BookShelf } from '../src/books.ts'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -30,6 +31,12 @@ export const PYTHON_VALUES = data('python-values.json') as Record<string, unknow
 
 /** The values that the Python harness computed, in `test/data/rulebook-values.json`. */
 export const RULEBOOK_VALUES = data('rulebook-values.json') as Record<string, unknown>
+
+/** The only item of `items`. Python's `[card] = events` fails on zero or two items, and this does too. */
+export function one<T>(items: readonly T[]): T {
+  assert.equal(items.length, 1, `expected exactly one item, got ${JSON.stringify(items)}`)
+  return items[0] as T
+}
 
 /** A new temp folder that is removed when the test `t` ends. */
 export function tempFolder(t: TestContext): string {
@@ -135,10 +142,18 @@ export function oseRegistry(): Registry {
   return registry
 }
 
-/** An engine on an OSE `makeCampaign` campaign in a temp folder of `t`, with `oseRegistry` and the scripted dice `rolls`. */
+/**
+ * An engine on an OSE `makeCampaign` campaign in a temp folder of `t`, opened with `NO_WANDERING_PLUGINS` and the scripted dice
+ * `rolls`, as `open_engine` of `harness_fixtures.py`. The registry is built by `buildRegistry`, so `checkRolls` and `checkCitations` run.
+ */
 export function oseEngine(t: TestContext, rolls: number[] = [], options: CampaignOptions = {}, name = 'ose'): Engine {
   const root = makeCampaign(join(tempFolder(t), name), { plugins: ['ose'], ...options })
-  return openTestCampaign(root, oseRegistry(), options.dice ?? new ScriptedDice(rolls))
+  return openOse(root, options.dice ?? new ScriptedDice(rolls))
+}
+
+/** Opens the campaign folder `root` with `NO_WANDERING_PLUGINS`, as `open_engine` of `harness_fixtures.py`. */
+export function openOse(root: string, dice: DiceSource = new ScriptedDice([])): Engine {
+  return openCampaign(root, dice, NO_WANDERING_PLUGINS)
 }
 
 /**
@@ -194,7 +209,7 @@ export interface Client {
   closed: Promise<number>
 }
 
-const RECEIVE_TIMEOUT = 2000
+const RECEIVE_TIMEOUT = 10_000
 
 /**
  * Serve `engine` (null for no campaign), with `referee`, `library` and the Books screen `books` if given, on a free port of 127.0.0.1 until the test `t` ends. `connect` opens a

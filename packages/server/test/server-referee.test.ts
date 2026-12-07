@@ -15,7 +15,7 @@ import { ScriptedDice } from '../src/rng.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { ServedReferee } from '../src/server.ts'
-import { BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry } from './fixtures.ts'
+import { BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry, one } from './fixtures.ts'
 
 type Message = ServerMessage & Record<string, unknown>
 type RefereeMessage = { type: 'referee'; event: Record<string, unknown> & { type: string } }
@@ -456,8 +456,8 @@ test('a referee proposal reaches the player and the answer is narrated', async (
 
   client.send({ type: 'say', text: 'I force the door.' })
   const proposed = (await receiveUntilDone(client)).find((m) => m.type === 'events')!
-  const [pending] = (proposed.state as { proposals: { pending: { id: string }[] } }).proposals.pending
-  client.send({ type: 'answer', id: pending!.id, answer: 'confirm' })
+  const pending = one((proposed.state as { proposals: { pending: { id: string }[] } }).proposals.pending)
+  client.send({ type: 'answer', id: pending.id, answer: 'confirm' })
   const answered = (await receiveUntilDone(client)).filter((m) => m.type !== 'context')
 
   assert.deepEqual(events(proposed), ['proposal'])
@@ -560,9 +560,9 @@ test('the context drawer gets the player view of the state and the digest and no
   client.send({ type: 'say', text: 'Go on.' })
   const messages = await receiveTurn(client)
 
-  const [context] = messages.filter((m) => m.type === 'context')
+  const context = one(messages.filter((m) => m.type === 'context'))
   assert.deepEqual(leaked(context), [])
-  const parts = Object.fromEntries((context!.parts as { label: string; text: string; chars: number }[]).map((p) => [p.label, p]))
+  const parts = Object.fromEntries((context.parts as { label: string; text: string; chars: number }[]).map((p) => [p.label, p]))
   assert.ok(parts.Digest!.text.includes('Long Hall'))
   assert.ok(parts['State snapshot']!.text.includes('Gatehouse'))
   assert.ok(parts['Checking the state']!.chars > parts['Checking the state']!.text.length)
@@ -575,9 +575,9 @@ test('a refused engine tool reaches the browser with a fixed line and the refere
   client.send({ type: 'say', text: 'Go on.' })
   const messages = await receiveTurn(client)
 
-  const [result] = refereeEvents(messages).filter((e) => e.type === 'tool_result')
-  assert.ok(result!.ok === false && result!.error === 'The engine refused this call.')
-  assert.ok(!('output' in result!))
+  const result = one(refereeEvents(messages).filter((e) => e.type === 'tool_result'))
+  assert.ok(result.ok === false && result.error === 'The engine refused this call.')
+  assert.ok(!('output' in result))
   assert.deepEqual(leaked(messages), [])
   assert.ok(referee.turnContext().at(-1)!.text.includes('undercroft'))
 })
@@ -598,9 +598,9 @@ test('a tool start reaches the browser with no input', async (t) => {
   const { client } = await refereeClient(t, [[Call('mcp__engine__move', { to: 'hall' })]])
 
   client.send({ type: 'say', text: 'Go on.' })
-  const [start] = refereeEvents(await receiveTurn(client)).filter((e) => e.type === 'tool_start')
+  const start = one(refereeEvents(await receiveTurn(client)).filter((e) => e.type === 'tool_start'))
 
-  assert.deepEqual(Object.keys(start!), ['type', 'id', 'tool', 'label'])
+  assert.deepEqual(Object.keys(start), ['type', 'id', 'tool', 'label'])
 })
 
 // test_harness_referee_judgment.py

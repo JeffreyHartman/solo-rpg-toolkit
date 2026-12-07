@@ -6,7 +6,7 @@ import type { Engine } from '../src/engine.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import { makeEngine as flextaleEngine } from './flextale-fakes.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder } from './fixtures.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, one } from './fixtures.ts'
 
 const MAKE_MAP = 'mcp__engine__make_map'
 const PLACE_PARTY = 'mcp__engine__place_party'
@@ -51,18 +51,18 @@ type Output = Record<string, unknown>
 test('a scripted referee makes a hidden map and learns where the engine laid out areas', async (t) => {
   const engine = engineAtGate(t)
 
-  const [result] = await runTurn(engine, Call(MAKE_MAP, SHIP))
+  const result = one(await runTurn(engine, Call(MAKE_MAP, SHIP)))
 
-  assert.ok(result!.ok, result!.error)
+  assert.ok(result.ok, result.error)
   const state = engine.state()
   const ship = state.maps.ship!
   assert.equal(ship.fog, 'hidden')
   assert.equal(ship.areas.deck!.features![0]!.kind, 'mast')
   assert.equal(state.active_map, 'level-1')
-  const output = result!.output as Output
+  const output = result.output as Output
   assert.equal(output.map, 'ship')
   assert.deepEqual(output.laid_out, { hold: ship.areas.hold!.shape })
-  assert.deepEqual(result!.events.map((e) => e.type), ['map_made'])
+  assert.deepEqual(result.events.map((e) => e.type), ['map_made'])
 })
 
 test('the referee reads every structure problem in a refused map', async (t) => {
@@ -71,11 +71,11 @@ test('the referee reads every structure problem in a refused map', async (t) => 
   bad.areas.push({ id: 'deck', name: 'Second deck' } as (typeof SHIP.areas)[number])
   bad.connections.push({ id: 'plank', a: 'deck', b: 'dock' })
 
-  const [result] = await runTurn(engine, Call(MAKE_MAP, bad))
+  const result = one(await runTurn(engine, Call(MAKE_MAP, bad)))
 
-  assert.equal(result!.ok, false)
-  assert.ok(result!.error!.includes("area id 'deck'"))
-  assert.ok(result!.error!.includes("'dock'"))
+  assert.equal(result.ok, false)
+  assert.ok(result.error!.includes("area id 'deck'"))
+  assert.ok(result.error!.includes("'dock'"))
   assert.ok(!('ship' in engine.state().maps))
 })
 
@@ -91,9 +91,9 @@ test('a scripted referee places the party on the new map with a card', async (t)
   assert.ok(placed!.ok, placed!.error)
   assert.deepEqual(placed!.output, { map: 'ship', area: 'deck', events: placed!.events })
   assert.equal(placed!.events.length, 1)
-  const [card] = placed!.events
-  assert.equal(card!.type, 'mechanics')
-  assert.equal(card!.reason, 'The party boards at dawn.')
+  const card = one(placed!.events)
+  assert.equal(card.type, 'mechanics')
+  assert.equal(card.reason, 'The party boards at dawn.')
   assert.equal(engine.state().active_map, 'ship')
 })
 

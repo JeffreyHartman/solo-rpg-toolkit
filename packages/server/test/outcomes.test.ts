@@ -13,7 +13,7 @@ import { pyDict, type PyDict, type PyValue } from '../src/python.ts'
 import { Registry, type CommandHandler } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { bareEngine, makeCampaign, reopen, tempFolder, TEST_RULES, testPlugin, oseEngine } from './fixtures.ts'
+import { bareEngine, makeCampaign, reopen, tempFolder, TEST_RULES, testPlugin, oseEngine, one } from './fixtures.ts'
 
 const WREN = { name: 'Wren', grit: { value: 3, max: 5 } }
 
@@ -43,9 +43,9 @@ for (const [roll, outcome, label, tone] of ROLLS) {
 test('the fake ruleset card names the range of each outcome', (t) => {
   const engine = fakeEngine(t, [4])
 
-  const [card] = engine.act(push)
+  const card = one(engine.act(push))
 
-  assert.deepEqual(card!.ranges, [
+  assert.deepEqual(card.ranges, [
     { outcome: 'strong', label: 'Strong hit', min: 5, max: 6 },
     { outcome: 'weak', label: 'Weak hit', min: 3, max: 4 },
     { outcome: 'miss', label: 'Miss', min: 1, max: 2 },
@@ -85,21 +85,21 @@ function toss(t: TestContext, inputs: Record<string, string>): Event[] {
 }
 
 test('a card with no tone gets the default tone of its outcome', (t) => {
-  const [card] = toss(t, { outcome: 'tails' })
+  const card = one(toss(t, { outcome: 'tails' }))
 
-  assert.deepEqual([card!.outcome, card!.outcome_label, card!.tone], ['tails', 'Tails', 'bad'])
+  assert.deepEqual([card.outcome, card.outcome_label, card.tone], ['tails', 'Tails', 'bad'])
 })
 
 test('a card can give its own tone for this roll', (t) => {
-  const [card] = toss(t, { outcome: 'heads', tone: 'bad' })
+  const card = one(toss(t, { outcome: 'heads', tone: 'bad' }))
 
-  assert.equal(card!.tone, 'bad')
+  assert.equal(card.tone, 'bad')
 })
 
 test('a card can name outcomes registered for a step that is not a procedure', (t) => {
-  const [card] = toss(t, { as: 'splash', outcome: 'wet' })
+  const card = one(toss(t, { as: 'splash', outcome: 'wet' }))
 
-  assert.deepEqual([card!.procedure, card!.outcome_label, card!.tone], ['splash', 'Wet', 'bad'])
+  assert.deepEqual([card.procedure, card.outcome_label, card.tone], ['splash', 'Wet', 'bad'])
 })
 
 const BAD_CARDS: [string, Record<string, string>, string][] = [

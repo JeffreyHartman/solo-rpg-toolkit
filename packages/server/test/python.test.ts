@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
+  byCodePoint, checkHashable, isJsonInteger, pyIntText, pyIsDigit, pyItem, pyList, pyStrerror, pyTypeName, PY_SPACE_CLASS,
   pyIntOf, isWholeNumber, pyDictOf, isFileSystemError, OSError, StopIteration,
   filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyJsonErrorText, pyLen, pyMin, pyOr, pyOSErrorText,
   pyCasefold, pyPath, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pySumFloats, pyTupleRepr, SymlinkLoopError, truthy,
@@ -30,6 +31,34 @@ interface PythonValues {
   tuple_repr: [PyValue[], string][]
   int: [string, number | null][]
   equal: [PyValue, PyValue, boolean][]
+  or: [PyValue, PyValue][]
+  get: [Record<string, PyValue>, unknown, PyValue][]
+  splitlines: [string, string[]][]
+  os_error: [string, number, string, string, string][]
+  index: [string[], number, Outcome][]
+  int_of: [unknown, Outcome][]
+  list_of: [unknown, Outcome][]
+  hashable: [unknown, Outcome][]
+  type_name: [PyValue, string][]
+  item: [Record<string, PyValue>, string, Outcome][]
+  int_text: [string, string | null][]
+  is_digit: [string, boolean][]
+  digit_code_points: number[]
+  space_code_points: number[]
+  json_integer: [string, boolean][]
+  by_code_point: string[]
+}
+
+/** A value, or `['raises', error name, message]` where Python raised. */
+type Outcome = PyValue | ['raises', string, string]
+
+/** What `call` returns, or the error it throws in the shape of `Outcome`. */
+function outcome(call: () => unknown): unknown {
+  try {
+    return call()
+  } catch (error) {
+    return ['raises', (error as Error).name, (error as Error).message]
+  }
 }
 
 const VALUES = PYTHON_VALUES as unknown as PythonValues
@@ -218,27 +247,6 @@ test('pyReadText reads a file as Python Path.read_text(), with each \\r\\n and \
   }
 })
 
-test('pyOr is Python `value or fallback`', () => {
-  assert.deepEqual([pyOr(0, 'x'), pyOr('', 'x'), pyOr([], 'x'), pyOr(null, 'x'), pyOr('a', 'x'), pyOr(false, 'x')], ['x', 'x', 'x', 'x', 'a', 'x'])
-})
-
-test('pyGet is Python dict.get: a key set to null gives null, a missing or inherited key the fallback', () => {
-  const dict = loads('{"a": null, "b": 1}') as Record<string, unknown>
-  assert.deepEqual([pyGet(dict, 'a', 'x'), pyGet(dict, 'b', 'x'), pyGet(dict, 'c', 'x'), pyGet(dict, 'toString', 'x')], [null, 1, 'x', 'x'])
-})
-
-test('pySplitlines splits as Python str.splitlines()', () => {
-  assert.deepEqual(pySplitlines('a\rb\vc\x1cd e\r\nf\x85g'), ['a', 'b', 'c', 'd', 'e', 'f', 'g'])
-  assert.deepEqual([pySplitlines(''), pySplitlines('a\n'), pySplitlines('a\n\nb')], [[], ['a'], ['a', '', 'b']])
-})
-
-test('pyOSErrorText prints a file error as Python OSError does', () => {
-  const missing = Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' })
-  const folder = Object.assign(new Error('EISDIR: illegal operation'), { code: 'EISDIR' })
-  assert.equal(pyOSErrorText(missing, '/nonexist/x.md'), "[Errno 2] No such file or directory: '/nonexist/x.md'")
-  assert.equal(pyOSErrorText(folder, '/tmp'), "[Errno 21] Is a directory: '/tmp'")
-})
-
 test('pyStrip drops the characters that Python str.isspace names, and no others', () => {
   for (const [text, want] of VALUES.strip) assert.equal(pyStrip(text), want, JSON.stringify(text))
 })
@@ -253,12 +261,6 @@ test('pyInt reads a string as int does, or gives null where int raises ValueErro
 
 test('pyEquals compares JSON values as == does, with a boolean equal to 1 or 0', () => {
   for (const [a, b, want] of VALUES.equal) assert.equal(pyEquals(a, b), want, JSON.stringify([a, b]))
-})
-
-test('pyIndex reads a negative index from the end and throws IndexError past either end, as a list index does', () => {
-  const items = ['a', 'b', 'c']
-  assert.deepEqual([0, 2, -1, -3].map((i) => pyIndex(items, i)), ['a', 'c', 'c', 'a'])
-  for (const i of [3, -4]) assert.throws(() => pyIndex(items, i), { name: 'IndexError', message: 'list index out of range' })
 })
 
 test('pyCasefold folds every code point as str.casefold does', () => {
@@ -292,22 +294,93 @@ test('pyPath joins and prints paths as str of a pathlib Path does', () => {
   }
 })
 
-test('pyIntOf reads a value as Python int() does, with the error that Python raises', () => {
-  // Expected values from Python 3.12: int(v) for each v.
-  const cases: [unknown, number][] = [[true, 1], [2.9, 2], [-2.9, -2], [' 3 ', 3], ['٣', 3], ['1_0', 10], [7, 7]]
-  for (const [value, expected] of cases) assert.equal(pyIntOf(value), expected)
-  assert.throws(() => pyIntOf('x'), new ValueError("invalid literal for int() with base 10: 'x'"))
-  assert.throws(() => pyIntOf('2.5'), new ValueError("invalid literal for int() with base 10: '2.5'"))
-  for (const [value, name] of [[null, 'NoneType'], [[], 'list'], [{}, 'dict']] as const) {
-    assert.throws(
-      () => pyIntOf(value),
-      new TypeError(`int() argument must be a string, a bytes-like object or a real number, not '${name}'`),
-    )
+test("pyFormatG prints a number as Python's format g does", () => {
+  for (const [x, want] of VALUES.format_g) assert.equal(pyFormatG(x), want, `${x}`)
+})
+
+test('pyOr is Python `value or fallback`', () => {
+  for (const [value, want] of VALUES.or) assert.deepEqual(pyOr(value, 'x'), want, JSON.stringify(value))
+})
+
+test('pyGet is Python dict.get: a key set to null gives null, a missing or inherited key the fallback', () => {
+  for (const [dict, key, want] of VALUES.get) assert.deepEqual(pyGet(loads(JSON.stringify(dict)) as Record<string, PyValue>, key, 'x'), want, JSON.stringify(key))
+})
+
+test('pySplitlines splits as Python str.splitlines()', () => {
+  for (const [text, want] of VALUES.splitlines) assert.deepEqual(pySplitlines(text), want, JSON.stringify(text))
+})
+
+test('pyStrerror and pyOSErrorText print a file error as Python OSError does', () => {
+  for (const [code, errno, strerror, path, text] of VALUES.os_error) {
+    const error = Object.assign(new Error(`${code}: node text`), { code })
+    assert.equal(pyStrerror(error), strerror, `${code} (${errno})`)
+    assert.equal(pyOSErrorText(error, path), text, `${code} ${path}`)
   }
 })
 
-test("pyFormatG prints a number as Python's format g does", () => {
-  for (const [x, want] of VALUES.format_g) assert.equal(pyFormatG(x), want, `${x}`)
+test('pyIndex reads a negative index from the end and throws IndexError past either end, as a list index does', () => {
+  for (const [items, at, want] of VALUES.index) assert.deepEqual(outcome(() => pyIndex(items, at)), want, `${at}`)
+})
+
+test('pyIntOf reads a value as Python int() does, with the error that Python raises', () => {
+  for (const [value, want] of VALUES.int_of) assert.deepEqual(outcome(() => pyIntOf(value)), want, JSON.stringify(value))
+})
+
+test('pyList lists a value as Python list() does, and throws its TypeError for a value that Python cannot iterate', () => {
+  for (const [value, want] of VALUES.list_of) assert.deepEqual(outcome(() => pyList(value)), want, JSON.stringify(value))
+})
+
+test('checkHashable throws the TypeError of Python hash() for a list or dict', () => {
+  for (const [value, want] of VALUES.hashable) {
+    assert.deepEqual(outcome(() => (checkHashable(value), null)), want, JSON.stringify(value))
+  }
+})
+
+test('pyTypeName is the type name that Python gives', () => {
+  for (const [value, want] of VALUES.type_name) assert.equal(pyTypeName(value), want, JSON.stringify(value))
+})
+
+test('pyItem is Python dict[key], with the KeyError that Python raises', () => {
+  for (const [dict, key, want] of VALUES.item) assert.deepEqual(outcome(() => pyItem(dict, key)), want, key)
+})
+
+test('pyIntText gives the text of Python str(int(text)), or null where int raises', () => {
+  for (const [text, want] of VALUES.int_text) assert.equal(pyIntText(text), want, JSON.stringify(text))
+})
+
+test('pyIsDigit is Python str.isdigit() on strings', () => {
+  for (const [text, want] of VALUES.is_digit) assert.equal(pyIsDigit(text), want, JSON.stringify(text))
+})
+
+test('pyIsDigit is true for every code point where Python str.isdigit() is true', () => {
+  for (const code of VALUES.digit_code_points) assert.ok(pyIsDigit(String.fromCodePoint(code)), `U+${code.toString(16)}`)
+})
+
+// Node 24 knows the digits of Unicode 16, and Python 3.12 knows those of Unicode 15 (finding P17 of the final review).
+test('pyIsDigit is false for every code point where Python str.isdigit() is false', { todo: 'Unicode 16 digits' }, () => {
+  const digits = new Set(VALUES.digit_code_points)
+  for (let code = 0; code <= 0x10ffff; code++) {
+    if (code >= 0xd800 && code <= 0xdfff) continue
+    assert.equal(pyIsDigit(String.fromCodePoint(code)), digits.has(code), `U+${code.toString(16)}`)
+  }
+})
+
+test('PY_SPACE_CLASS matches the code points where the Python pattern \\s matches', () => {
+  const space = new RegExp(PY_SPACE_CLASS, 'u')
+  const spaces = new Set(VALUES.space_code_points)
+  for (let code = 0; code <= 0x10ffff; code++) {
+    if (code >= 0xd800 && code <= 0xdfff) continue
+    assert.equal(space.test(String.fromCodePoint(code)), spaces.has(code), `U+${code.toString(16)}`)
+  }
+})
+
+test('isJsonInteger tells the token of an integer from the token of a float as json.loads does', () => {
+  for (const [token, want] of VALUES.json_integer) assert.equal(isJsonInteger(token), want, token)
+})
+
+test('byCodePoint sorts strings as Python sorted() does', () => {
+  const shuffled = [...VALUES.by_code_point].reverse()
+  assert.deepEqual(shuffled.sort(byCodePoint), VALUES.by_code_point)
 })
 
 test('OSError and StopIteration are typed errors that carry the Python class name', () => {

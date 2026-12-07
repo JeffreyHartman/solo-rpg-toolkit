@@ -1,7 +1,6 @@
 /**
  * Tests for judgment calls through `Engine.act`: a procedure step raises one, the player answers, and the setting gives
- * the category to the Referee. Ported from `tests/test_harness_judgment.py`. The campaign state starts with
- * `progress: 0`, which the Python plugin sets with `add_state_default` (#152).
+ * the category to the Referee. Ported from `tests/test_harness_judgment.py`, with the `progress` plugin of that file.
  */
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -11,11 +10,13 @@ import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, SettingError } from '../src/errors.ts'
 import { judgmentRequest } from '../src/judgment.ts'
 import type { CommandHandler } from '../src/registry.ts'
-import { makeCampaign, tempFolder, openTestCampaign, oseRegistry } from './fixtures.ts'
+import { ScriptedDice } from '../src/rng.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, TEST_RULES, testPlugin } from './fixtures.ts'
 
-const scout: CommandHandler = (state, command) => {
+/** One procedure, `scout`: roll, ask whether the roll marks progress, then mark it or not. `ProgressPlugin` of the Python test. */
+const scout: CommandHandler = (state, command, ctx) => {
   if (!('judgment' in command)) {
-    const roll = 4
+    const roll = ctx.dice.roll(1, 6)
     return [
       { type: 'mechanics', procedure: 'scout', outcome: 'scouted', rolls: [roll], text: `Scout rolls ${roll}.` },
       judgmentRequest('progress', 'Does the scouting mark progress?', {
@@ -30,16 +31,20 @@ const scout: CommandHandler = (state, command) => {
   return [{ type: 'scouted', progress: state.progress, text: `Progress is ${state.progress as number}.` }]
 }
 
-function campaign(t: TestContext) {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { changes: { progress: 0 } })
-  return (): Engine => {
-    const registry = oseRegistry()
+const progressPlugin = () =>
+  testPlugin('progress', 'generator', (registry) => {
     registry.addJudgmentCategory('progress', 'Does an action mark progress?')
+    registry.addStateDefault('progress', () => 0)
+    registry.addRules(TEST_RULES)
     registry.addProcedure('scout', scout, undefined, {
       label: 'Scout', judgmentCategories: ['progress'], outcomes: [{ id: 'scouted', label: 'Scouted', tone: 'good' }], rule: 'test.rule',
     })
-    return openTestCampaign(root, registry)
-  }
+  })
+
+/** A function that opens the campaign of `t` with the plugins `ose` and `progress` and the scripted dice `rolls`. */
+function campaign(t: TestContext) {
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'progress'] })
+  return (rolls: number[] = []): Engine => reopen(root, new ScriptedDice(rolls), { ose: NO_WANDERING_PLUGINS.ose!, progress: progressPlugin })
 }
 
 const runScout = (engine: Engine) => engine.act({ type: 'procedure', name: 'scout' })
@@ -47,7 +52,7 @@ const runScout = (engine: Engine) => engine.act({ type: 'procedure', name: 'scou
 type Card = { id: string; [key: string]: unknown }
 
 test('a judgment call blocks its procedure until the player answers', (t) => {
-  const engine = campaign(t)()
+  const engine = campaign(t)([4])
 
   const events = runScout(engine)
 
@@ -87,7 +92,7 @@ test('a bad owner or category is refused and saves nothing', (t) => {
 })
 
 test('when the referee decides the log records the decision and its reason', (t) => {
-  const engine = campaign(t)()
+  const engine = campaign(t)([4])
   engine.changeSetting('judgment', 'progress', 'referee')
 
   const events = runScout(engine)
@@ -102,7 +107,7 @@ test('when the referee decides the log records the decision and its reason', (t)
 })
 
 test('an answer outside the options or to an unknown card is refused', (t) => {
-  const engine = campaign(t)()
+  const engine = campaign(t)([4])
   const card = runScout(engine)[1]!.judgment as Card
 
   assert.throws(() => engine.act({ type: 'answer_judgment', id: card.id, answer: 'maybe' }), IllegalActionError)
@@ -111,7 +116,7 @@ test('an answer outside the options or to an unknown card is refused', (t) => {
 })
 
 test('the player can answer no and the procedure continues from that answer', (t) => {
-  const engine = campaign(t)()
+  const engine = campaign(t)([4])
   const card = runScout(engine)[1]!.judgment as Card
 
   engine.act({ type: 'answer_judgment', id: card.id, answer: 'no' })
@@ -154,7 +159,7 @@ test('a procedure lists the judgment categories it can raise', (t) => {
 })
 
 test('a pending card keeps raised_by as the python state does', (t) => {
-  const engine = campaign(t)()
+  const engine = campaign(t)([4])
 
   const card = runScout(engine)[1]!.judgment as Card
 
@@ -166,7 +171,7 @@ test('a pending card keeps raised_by as the python state does', (t) => {
 })
 
 test('an answer is stripped as Python strip() strips it before it is checked against the options', (t) => {
-  const engine = campaign(t)()
+  const engine = campaign(t)([4])
   const card = runScout(engine)[1]!.judgment as Card
 
   assert.throws(() => engine.act({ type: 'answer_judgment', id: card.id, answer: '﻿yes' }), { message: "the answer must be one of yes, no, got '\\ufeffyes'" })
