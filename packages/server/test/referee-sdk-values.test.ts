@@ -68,6 +68,18 @@ test('bad tool arguments get the message of jsonschema', () => {
   for (const [schema, value, expected] of VALUES.validate) assert.equal(validationError(schema, value), expected, JSON.stringify(value))
 })
 
+/**
+ * Each case of `best-match-values.json` sets two properties of a valid argument object to values of other types. The
+ * messages come from `jsonschema.validate` of jsonschema 4.26.0.
+ */
+test('among errors at one depth bad tool arguments get the error that jsonschema best_match picks', () => {
+  const schemas = new Map(VALUES.wire_schemas)
+  const cases = JSON.parse(readFileSync(new URL('./data/best-match-values.json', import.meta.url), 'utf8')) as [string, unknown, string | null][]
+  const differ = cases.filter(([tool, value, expected]) => validationError(schemas.get(tool)!, value) !== expected)
+
+  assert.deepEqual(differ.slice(0, 3), [])
+})
+
 test('the text of a tool result content is read as _content_text reads it', () => {
   for (const [content, expected] of VALUES.content_text) assert.equal(contentText(content), expected)
 })

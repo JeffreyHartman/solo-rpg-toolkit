@@ -7,7 +7,7 @@
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { pyRepr } from '../python.ts'
+import { byCodePoint, pyRepr } from '../python.ts'
 
 type Schema = Record<string, unknown>
 
@@ -93,52 +93,78 @@ function errorResult(message: string): CallToolResult {
   return { content: [{ type: 'text', text: message }], isError: true }
 }
 
+type SchemaPath = (string | number)[]
+
 interface SchemaError {
-  depth: number
+  path: SchemaPath
   message: string
+  /** Whether the value matches the `type` of the schema that gave the error, which `relevance` ranks lower. */
+  matchesType: boolean
 }
 
 /**
  * The message of `jsonschema.validate(value, schema)` for a value that fails, or null. Of the errors, `best_match`
- * picks the first one with the shortest path. This checks the keywords that the engine tools use: `type`,
- * `properties`, `required`, `items`, `enum` and `additionalProperties`.
+ * picks the one that `relevance` ranks highest, the first one of equal rank. This checks the keywords that the engine
+ * tools use: `type`, `properties`, `required`, `items`, `enum` and `additionalProperties`.
  */
 export function validationError(schema: Schema, value: unknown): string | null {
   const errors: SchemaError[] = []
-  collect(schema, value, 0, errors)
-  if (errors.length === 0) return null
-  const shortest = Math.min(...errors.map((e) => e.depth))
-  return errors.find((e) => e.depth === shortest)!.message
+  collect(schema, value, [], errors)
+  let best: SchemaError | null = null
+  for (const error of errors) {
+    if (best === null || rank(error, best) > 0) best = error
+  }
+  return best?.message ?? null
 }
 
-function collect(schema: Schema, value: unknown, depth: number, errors: SchemaError[]): void {
+/**
+ * The order of `jsonschema`'s `relevance` key: a shorter path, then the greater path, then an error whose value does
+ * not match the type of its schema. The engine tools use neither of its weak keywords, `anyOf` and `oneOf`.
+ */
+function rank(a: SchemaError, b: SchemaError): number {
+  if (a.path.length !== b.path.length) return b.path.length - a.path.length
+  for (const [i, part] of a.path.entries()) {
+    const other = b.path[i]!
+    const order = typeof part === 'string' ? byCodePoint(part, other as string) : part - (other as number)
+    if (order !== 0) return order
+  }
+  return Number(!a.matchesType) - Number(!b.matchesType)
+}
+
+function collect(schema: Schema, value: unknown, path: SchemaPath, errors: SchemaError[]): void {
+  const push = (message: string) => errors.push({ path, message, matchesType: matchesType(schema, value) })
   for (const [keyword, rule] of Object.entries(schema)) {
     if (keyword === 'type') {
       const types = Array.isArray(rule) ? (rule as string[]) : [rule as string]
-      if (!types.some((type) => isType(value, type))) {
-        errors.push({ depth, message: `${pyRepr(value)} is not of type ${types.map((type) => pyRepr(type)).join(', ')}` })
-      }
+      if (!types.some((type) => isType(value, type))) push(`${pyRepr(value)} is not of type ${types.map((type) => pyRepr(type)).join(', ')}`)
     } else if (keyword === 'properties' && isObject(value)) {
       for (const [name, sub] of Object.entries(rule as Record<string, Schema>)) {
-        if (Object.hasOwn(value, name)) collect(sub, value[name], depth + 1, errors)
+        if (Object.hasOwn(value, name)) collect(sub, value[name], [...path, name], errors)
       }
     } else if (keyword === 'required' && isObject(value)) {
       for (const name of rule as string[]) {
-        if (!Object.hasOwn(value, name)) errors.push({ depth, message: `${pyRepr(name)} is a required property` })
+        if (!Object.hasOwn(value, name)) push(`${pyRepr(name)} is a required property`)
       }
     } else if (keyword === 'items' && Array.isArray(value)) {
-      for (const item of value) collect(rule as Schema, item, depth + 1, errors)
+      for (const [i, item] of value.entries()) collect(rule as Schema, item, [...path, i], errors)
     } else if (keyword === 'enum' && !(rule as unknown[]).some((choice) => jsonEqual(choice, value))) {
-      errors.push({ depth, message: `${pyRepr(value)} is not one of ${pyRepr(rule)}` })
+      push(`${pyRepr(value)} is not one of ${pyRepr(rule)}`)
     } else if (keyword === 'additionalProperties' && rule === false && isObject(value)) {
       const known = Object.keys(schema.properties ?? {})
       const extra = Object.keys(value).filter((name) => !known.includes(name))
       if (extra.length > 0) {
         const names = extra.map((name) => pyRepr(name)).join(', ')
-        errors.push({ depth, message: `Additional properties are not allowed (${names} ${extra.length === 1 ? 'was' : 'were'} unexpected)` })
+        push(`Additional properties are not allowed (${names} ${extra.length === 1 ? 'was' : 'were'} unexpected)`)
       }
     }
   }
+}
+
+/** `ValidationError._matches_type`: false when the schema has no `type`. */
+function matchesType(schema: Schema, value: unknown): boolean {
+  const type = schema.type
+  if (type === undefined) return false
+  return (Array.isArray(type) ? (type as string[]) : [type as string]).some((one) => isType(value, one))
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
