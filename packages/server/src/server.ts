@@ -6,11 +6,10 @@
  * Books screen.
  */
 import type { BookRow as ProtocolBookRow, BookStep, ContextReading, ErrorOffer, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
-import { createReadStream, existsSync, statSync } from 'node:fs'
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { existsSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { pipeline } from 'node:stream'
+import { join, resolve } from 'node:path'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import { z } from 'zod'
 import type { BookRow, BookShelf } from './books.ts'
@@ -32,17 +31,8 @@ import {
   CLOSE_WITHOUT_WRITEUP, OPENING_TURN, RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP, campaignScreen, isOpen, unstarted,
 } from './sessions.ts'
 import { PLAYER, hasWake, type Event, type State } from './state.ts'
+import { serveStatic } from './static-files.ts'
 import { sessionNote } from './vault.ts'
-
-const NO_BUILD_PAGE = `<!doctype html><meta charset="utf-8"><title>Harness</title>
-<p>The web app is not built. Run <code>npm install && npm run build</code> in
-<code>web/</code>, or run <code>npm run dev</code> there and open the Vite URL.</p>`
-
-const CONTENT_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff', '.woff2': 'font/woff2',
-  '.json': 'application/json', '.ico': 'image/x-icon',
-}
 
 const BOOK_MESSAGES = ['books', 'browse', 'choose_books', 'check_books', 'import_books']
 /** Milliseconds that a folder listing may take, for example on a drive that stopped answering. */
@@ -802,33 +792,6 @@ function parse(data: RawData): Message | null {
   return Incoming.safeParse(value).success ? (value as Message) : null
 }
 
-const ABSOLUTE_TARGET = /^[a-z][a-z\d+.-]*:\/\/[^/]*/i
-
-/**
- * The decoded path of the request target `url`, which is a path or an absolute URL, or null for a bad percent escape.
- */
-function urlPath(url: string): string | null {
-  try {
-    return decodeURIComponent(url.replace(ABSOLUTE_TARGET, '').split(/[?#]/, 1)[0] || '/')
-  } catch {
-    return null
-  }
-}
-
-/**
- * The file of `webDist`, an absolute folder, that `url` names, with `index.html` for a folder. Null for a path that
- * leaves `webDist` through a `..` part, for no file, and for a path with a bad percent escape.
- */
-function staticFile(webDist: string, url: string): string | null {
-  const path = urlPath(url)
-  if (path === null) return null
-  let file = join(webDist, path)
-  const inside = relative(webDist, file)
-  if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return null
-  if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html')
-  return existsSync(file) && statSync(file).isFile() ? file : null
-}
-
 /**
  * Run `work`, a handler of `ws`. An error that the handler does not turn into an error message drops the connection
  * with no close frame, as the Python server does, and the server goes on. `Cancelled` ends the handler only.
@@ -851,31 +814,6 @@ function dropOnError(ws: WebSocket, work: () => void | Promise<void>): Promise<v
 /** Log an error that ends one request or connection, so that the server goes on. */
 function logError(error: Error): void {
   console.error(error)
-}
-
-function notFound(res: ServerResponse): void {
-  res.writeHead(404, { 'content-type': 'application/json' }).end('{"detail":"Not Found"}')
-}
-
-function serveStatic(webDist: string | null, req: IncomingMessage, res: ServerResponse): void {
-  if (webDist === null) {
-    if (urlPath(req.url ?? '/') === '/') {
-      res.writeHead(200, { 'content-type': CONTENT_TYPES['.html']! }).end(NO_BUILD_PAGE)
-    } else {
-      notFound(res)
-    }
-    return
-  }
-  const file = staticFile(webDist, req.url ?? '/')
-  if (file === null) {
-    notFound(res)
-    return
-  }
-  res.writeHead(200, { 'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream' })
-  // A read error after the status line cuts the connection, as Starlette does.
-  pipeline(createReadStream(file), res, (error) => {
-    if (error) res.destroy()
-  })
 }
 
 // uvicorn's defaults: `ws_ping_interval` and `ws_ping_timeout` of 20 s, and `ws_max_size` of 16 MiB.

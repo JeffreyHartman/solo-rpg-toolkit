@@ -4,7 +4,7 @@
  * in `server-referee.test.ts`.
  */
 import assert from 'node:assert/strict'
-import fs, { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+import fs, { chmodSync, mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { connect as connectTcp, type Socket } from 'node:net'
 import { get as httpGet, request as httpRequest } from 'node:http'
@@ -505,4 +505,77 @@ test('a port in use rejects the listen and logs nothing', async (t) => {
 
   await assert.rejects(second.listen(port, '127.0.0.1'), { code: 'EADDRINUSE' })
   assert.equal(errors.mock.callCount(), 0)
+})
+
+/** The status, the headers and the body of a request with `method` and `headers` for the absolute `url`. */
+function request(url: string, method = 'GET', headers: Record<string, string> = {}): Promise<[number, Record<string, unknown>, string]> {
+  return new Promise((resolve, reject) => {
+    httpRequest(url, { method, headers }, (res) => {
+      let text = ''
+      res.on('data', (chunk: Buffer) => (text += chunk.toString()))
+      res.on('end', () => resolve([res.statusCode ?? 0, res.headers, text]))
+    }).on('error', reject).end()
+  })
+}
+
+test('a static file has the length, date and etag headers of Starlette, and a matching request gets 304', async (t) => {
+  const dist = siteWithSecret(tempFolder(t))
+  utimesSync(join(dist, 'a.txt'), 1700000000.25, 1700000000.25)
+  const { url } = await serveApp(t, bareEngine(t), dist)
+  const etag = '"b6dee345fa3f40a79b63b63b095ead84"'
+
+  const [status, headers, body] = await request(`${url}a.txt`)
+
+  assert.deepEqual([status, body], [200, 'a'])
+  assert.equal(headers['content-type'], 'text/plain; charset=utf-8')
+  assert.equal(headers['content-length'], '1')
+  assert.equal(headers['last-modified'], 'Tue, 14 Nov 2023 22:13:20 GMT')
+  assert.equal(headers.etag, etag)
+  const matches: Record<string, string>[] = [{ 'if-none-match': `W/"x", ${etag}` }, { 'if-none-match': '*' }, { 'if-modified-since': 'Tue, 14 Nov 2023 22:13:20 GMT' }]
+  for (const match of matches) {
+    const [notModified, sent, empty] = await request(`${url}a.txt`, 'GET', match)
+    assert.deepEqual([notModified, sent.etag, sent['content-length'], empty], [304, etag, undefined, ''])
+  }
+  assert.equal((await request(`${url}a.txt`, 'GET', { 'if-none-match': '"x"', 'if-modified-since': 'Tue, 14 Nov 2023 22:13:20 GMT' }))[0], 200)
+  assert.equal((await request(`${url}a.txt`, 'GET', { 'if-modified-since': 'Tue, 14 Nov 2023 22:13:19 GMT' }))[0], 200)
+})
+
+test('a method other than GET or HEAD gets 405, as Starlette and FastAPI answer it', async (t) => {
+  const built = await serveApp(t, bareEngine(t), siteWithSecret(tempFolder(t)))
+  const bare = await serveApp(t, bareEngine(t))
+
+  assert.equal((await request(`${built.url}a.txt`, 'HEAD'))[0], 200)
+  for (const [url, allow] of [[`${built.url}a.txt`, 'GET, HEAD'], [`${built.url}missing`, 'GET, HEAD'], [bare.url, 'GET']]) {
+    const [status, headers, body] = await request(url!, 'POST')
+    assert.deepEqual([status, headers.allow, body], [405, allow, '{"detail":"Method Not Allowed"}'])
+  }
+  assert.equal((await request(bare.url, 'HEAD'))[0], 405)
+  assert.equal((await request(`${bare.url}x`, 'POST'))[0], 404)
+})
+
+test('an absolute request target with no path gets 400, as uvicorn answers it', async (t) => {
+  const { url } = await serveApp(t, bareEngine(t), siteWithSecret(tempFolder(t)))
+  const { port } = new URL(url)
+
+  for (const target of [`http://127.0.0.1:${port}`, `http://127.0.0.1:${port}?x`]) {
+    const [status, , body] = await new Promise<[number, unknown, string]>((resolve, reject) => {
+      httpRequest({ host: '127.0.0.1', port, path: target }, (res) => {
+        let text = ''
+        res.on('data', (chunk: Buffer) => (text += chunk.toString()))
+        res.on('end', () => resolve([res.statusCode ?? 0, null, text]))
+      }).on('error', reject).end()
+    })
+    assert.deepEqual([status, body], [400, 'Invalid HTTP request received.'], target)
+  }
+})
+
+test('a symlink in the web build to a file outside it gets not found, as in Starlette', async (t) => {
+  const folder = tempFolder(t)
+  const dist = siteWithSecret(folder)
+  symlinkSync(join(folder, 'secret.txt'), join(dist, 'link.txt'))
+  symlinkSync(join(dist, 'a.txt'), join(dist, 'inside.txt'))
+  const { url } = await serveApp(t, bareEngine(t), dist)
+
+  assert.equal((await fetch(`${url}link.txt`)).status, 404)
+  assert.equal(await (await fetch(`${url}inside.txt`)).text(), 'a')
 })
