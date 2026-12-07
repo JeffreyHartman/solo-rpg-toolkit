@@ -4,7 +4,7 @@ import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyMin, pyRepr, pyResolve, pyRound, SymlinkLoopError, pyStr, pySum, truthy, type PyValue,
+  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyMin, pyRepr, pyResolve, pyRound, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, pyStr, truthy, type PyValue,
 } from '../src/python.ts'
 import { PYTHON_VALUES, tempFolder } from './fixtures.ts'
 
@@ -19,6 +19,8 @@ interface PythonValues {
   compact: [string, string][]
   deepcopy: [string, string][]
   dict_ops: [[string, PyValue][], ['set' | 'del', string, PyValue?][], string[], string][]
+  strip: [string, string][]
+  tuple_repr: [PyValue[], string][]
 }
 
 const VALUES = PYTHON_VALUES as unknown as PythonValues
@@ -167,4 +169,12 @@ test('pyMin picks the first item with the least key, as min with a key does', ()
     assert.equal(pyMin(indexes, (i) => keys[i]!), want, JSON.stringify(keys))
   }
   assert.throws(() => pyMin([], () => 0), RangeError)
+})
+
+test('pyStrip drops the characters that Python str.isspace names, and no others', () => {
+  for (const [text, want] of VALUES.strip) assert.equal(pyStrip(text), want, JSON.stringify(text))
+})
+
+test('pyTupleRepr prints a list as repr of a tuple does', () => {
+  for (const [values, want] of VALUES.tuple_repr) assert.equal(pyTupleRepr(values), want, JSON.stringify(values))
 })

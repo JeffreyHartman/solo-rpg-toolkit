@@ -1059,6 +1059,115 @@
       1
     ]
   ],
+  "strip": [
+    [
+      "  Wren  ",
+      "Wren"
+    ],
+    [
+      "\tWren\n",
+      "Wren"
+    ],
+    [
+      "Wren",
+      "Wren"
+    ],
+    [
+      "",
+      ""
+    ],
+    [
+      "  ",
+      ""
+    ],
+    [
+      "\u001cWren\u001d",
+      "Wren"
+    ],
+    [
+      "\u001eWren\u001f",
+      "Wren"
+    ],
+    [
+      "\u0085Wren\u0085",
+      "Wren"
+    ],
+    [
+      "\u00a0Wren\u00a0",
+      "Wren"
+    ],
+    [
+      "\u1680Wren\u1680",
+      "Wren"
+    ],
+    [
+      "\u2000Wren\u2000",
+      "Wren"
+    ],
+    [
+      "\u2028Wren\u2028",
+      "Wren"
+    ],
+    [
+      "\u2009Wren\u2009",
+      "Wren"
+    ],
+    [
+      "\u2029Wren\u2029",
+      "Wren"
+    ],
+    [
+      "\u202fWren\u202f",
+      "Wren"
+    ],
+    [
+      "\u205fWren\u205f",
+      "Wren"
+    ],
+    [
+      "\u3000Wren\u3000",
+      "Wren"
+    ],
+    [
+      "\ufeffWren\ufeff",
+      "\ufeffWren\ufeff"
+    ]
+  ],
+  "tuple_repr": [
+    [
+      [],
+      "()"
+    ],
+    [
+      [
+        "player"
+      ],
+      "('player',)"
+    ],
+    [
+      [
+        "player",
+        "referee"
+      ],
+      "('player', 'referee')"
+    ],
+    [
+      [
+        "closed",
+        "locked"
+      ],
+      "('closed', 'locked')"
+    ],
+    [
+      [
+        "x",
+        1,
+        null,
+        true
+      ],
+      "('x', 1, None, True)"
+    ]
+  ],
   "tree": {
     "folders": [
       "b/c",

@@ -71,6 +71,17 @@ FORMAT_03 = [0, 7, 42, 999, 1000, 12345, -5, -42, -100]
 
 MIN = [[3, 1, 1], [2], [5, 5], [0.5, -0.0, 0.0], [-1, -3, -3, 2]]
 
+# str.strip() cases. The strings hold the characters where Python and JavaScript's trim() differ: the file
+# separators, NEL, the BOM, and the space categories Zs, Zl and Zp.
+STRIP = [
+    "  Wren  ", "\tWren\n", "Wren", "", "  ", "\x1cWren\x1d", "\x1eWren\x1f", "\x85Wren\x85",
+    "\u00a0Wren\u00a0", "\u1680Wren\u1680", "\u2000Wren\u2000", "\u2028Wren\u2028",
+    "\u2009Wren\u2009", "\u2029Wren\u2029", "\u202fWren\u202f", "\u205fWren\u205f",
+    "\u3000Wren\u3000", "\ufeffWren\ufeff",
+]
+
+TUPLE_REPR = [[], ["player"], ["player", "referee"], ["closed", "locked"], ["x", 1, None, True]]
+
 TREE = {
     "folders": ["b/c", "real", "empty", ".hidden"],
     "files": ["z.md", "B.md", "\u00e9.md", "b/c/a.md", "real/a.md", ".hidden/h.md", "real/notes.txt"],
@@ -126,6 +137,8 @@ def main() -> None:
         "dict_ops": [_dict_ops(entries, steps) for entries, steps in DICT_OPS],
         "format03": [[n, f"{n:03d}"] for n in FORMAT_03],
         "min": [[keys, min(range(len(keys)), key=keys.__getitem__)] for keys in MIN],
+        "strip": [[text, text.strip()] for text in STRIP],
+        "tuple_repr": [[values, repr(tuple(values))] for values in TUPLE_REPR],
         **_tree_values(),
     }
     print(json.dumps(values, indent=2))
