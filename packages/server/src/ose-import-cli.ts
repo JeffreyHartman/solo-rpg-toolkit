@@ -5,6 +5,7 @@ import { main } from './ose-import/cli.ts'
 process.exitCode = await main(process.argv.slice(2), {
   env: process.env,
   home: homedir(),
+  ...(process.stdout.isTTY ? { columns: process.stdout.columns } : {}),
   stdout: (line) => console.log(line),
   stderr: (line) => console.error(line),
 })

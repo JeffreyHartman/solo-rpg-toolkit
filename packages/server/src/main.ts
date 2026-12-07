@@ -4,6 +4,7 @@
  */
 import { existsSync, mkdirSync } from 'node:fs'
 
+import { helpWidth } from './argparse-help.ts'
 import { CampaignPaths, createCampaign } from './campaign.ts'
 import { DEMO_MAP, DEMO_MAPS, DEMO_PARTY, DEMO_START } from './demo.ts'
 import { openCampaign, type Engine } from './engine.ts'
@@ -21,7 +22,7 @@ import type { PluginFactory } from './registry.ts'
 import { RandomDice, SeededRandom } from './rng.ts'
 import { diceFromScript, loadScript, refereeTurns } from './script.ts'
 import { createApp, type App } from './server.ts'
-import { BIND_HOST, checkReferee, demoOptions, HelpRequest, serveOptions, TOP_HELP, UsageError, type DemoOptions } from './serve.ts'
+import { BIND_HOST, checkReferee, demoOptions, HelpRequest, serveOptions, topHelpRequest, UsageError, type DemoOptions } from './serve.ts'
 import { configFile, saveCampaigns, savedCampaigns } from './userconfig.ts'
 
 const DEFAULT_CAMPAIGNS = '~/solo-campaigns'
@@ -35,6 +36,8 @@ export interface MainDeps {
   lanIp: () => Promise<string>
   stdout: (line: string) => void
   stderr: (line: string) => void
+  /** The width of the terminal on standard output, if any. argparse wraps its usage and help to it when `COLUMNS` is not set. */
+  columns?: number
   /** Plugin factories that a campaign may name besides the built-in plugins, for tests. */
   plugins?: Record<string, PluginFactory>
   /** The environment, which can name the data folder of the rules library and the FlexTale tables (`XDG_DATA_HOME`). */
@@ -63,7 +66,7 @@ export interface MainDeps {
  */
 export async function main(argv: string[], deps: MainDeps): Promise<number> {
   try {
-    if (argv[0] === '-h' || argv[0] === '--help') throw new HelpRequest(TOP_HELP)
+    if (argv[0] === '-h' || argv[0] === '--help') throw topHelpRequest()
     const flextaleData = defaultDataDir(deps.env, deps.home)
     const plugins = { ...builtinPlugins(flextaleData, pyPath(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }
     if (argv[0] === 'demo') return demo(demoOptions(argv.slice(1)), plugins, deps)
@@ -115,11 +118,11 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     return 0
   } catch (error) {
     if (error instanceof HelpRequest) {
-      deps.stdout(error.text)
+      deps.stdout(error.text(helpWidth(deps.env, deps.columns)))
       return 0
     }
     if (error instanceof UsageError) {
-      deps.stderr(error.text)
+      deps.stderr(error.text(helpWidth(deps.env, deps.columns)))
       return 2
     }
     if (!(error instanceof HarnessError)) throw error

@@ -32,7 +32,7 @@ test('serve takes the default port and the web build of the checkout', () => {
 test('serve reads test importers as a flag with no value', () => {
   assert.equal(serveOptions(['camp', '--referee', 'none', '--test-importers'], REPO).testImporters, true)
   assert.throws(() => serveOptions(['camp', '--test-importers=yes'], REPO), (error: UsageError) =>
-    error.text.endsWith("solo-harness serve: error: argument --test-importers: ignored explicit argument 'yes'"))
+    error.text(78).endsWith("solo-harness serve: error: argument --test-importers: ignored explicit argument 'yes'"))
 })
 
 test('serve reads the sdk Referee, also as the default, with its model and effort', () => {
@@ -91,7 +91,7 @@ test('serve reads a negative number after --seed or --port as its value, as argp
   assert.deepEqual([options.seed, options.port, options.campaign], ['-5', -6, 'camp'])
   assert.equal(serveOptions(['-5'], REPO).campaign, '-5')
   assert.throws(() => serveOptions(['--model', '-x'], REPO), (error: UsageError) =>
-    error.text.endsWith('solo-harness serve: error: argument --model: expected one argument'))
+    error.text(78).endsWith('solo-harness serve: error: argument --model: expected one argument'))
 })
 
 test('serve reads an option by a prefix that names only that option, as argparse does', () => {
@@ -101,14 +101,14 @@ test('serve reads an option by a prefix that names only that option, as argparse
   assert.throws(() => serveOptions(['--he'], REPO), HelpRequest)
   assert.throws(() => serveOptions(['-hx'], REPO), HelpRequest)
   assert.throws(() => serveOptions(['-h=1'], REPO), (error: UsageError) =>
-    error.text.endsWith("solo-harness serve: error: argument -h/--help: ignored explicit argument '1'"))
-  assert.throws(() => serveOptions(['-x'], REPO), (error: UsageError) => error.text.endsWith('solo-harness: error: unrecognized arguments: -x'))
+    error.text(78).endsWith("solo-harness serve: error: argument -h/--help: ignored explicit argument '1'"))
+  assert.throws(() => serveOptions(['-x'], REPO), (error: UsageError) => error.text(78).endsWith('solo-harness: error: unrecognized arguments: -x'))
   assert.throws(() => serveOptions(['--he=1'], REPO), (error: UsageError) =>
-    error.text.endsWith("solo-harness serve: error: argument -h/--help: ignored explicit argument '1'"))
+    error.text(78).endsWith("solo-harness serve: error: argument -h/--help: ignored explicit argument '1'"))
   assert.throws(() => serveOptions(['--r=x'], REPO), (error: UsageError) =>
-    error.text.endsWith('solo-harness serve: error: ambiguous option: --r=x could match --referee, --rules'))
+    error.text(78).endsWith('solo-harness serve: error: ambiguous option: --r=x could match --referee, --rules'))
   assert.throws(() => serveOptions(['--', '-5', '--he'], REPO), (error: UsageError) =>
-    error.text.endsWith('solo-harness: error: unrecognized arguments: --he'))
+    error.text(78).endsWith('solo-harness: error: unrecognized arguments: --he'))
 })
 
 test('demo reads an option by its prefix, and a negative number as the campaign', () => {

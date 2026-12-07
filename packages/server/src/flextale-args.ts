@@ -2,7 +2,8 @@
  * The command line of `solo-flextale-import`, read as Python 3.12's argparse reads the parser of `flextale_import.main`,
  * with its usage, help and error text.
  */
-import { pyInt, pyRepr } from './python.ts'
+import { formatHelp, formatUsage, helpWidth, type ParserHelp } from './argparse-help.ts'
+import { pyRepr } from './python.ts'
 
 const PROG = 'solo-flextale-import'
 const DESCRIPTION = 'Write the FlexTale QuickStart tables from your PDF as table JSON.'
@@ -52,6 +53,16 @@ const OUT: Action = {
   dest: 'out', optionStrings: [], pattern: /^(-*A?-*)/, invocation: 'out',
   help: 'output data folder (default: $XDG_DATA_HOME/solo-rpg-toolkit/flextale)',
 }
+const PARSER: ParserHelp = {
+  prog: PROG,
+  optionals: ['[-h]', '[--overrides OVERRIDES]'],
+  positionals: ['pdf', '[out]'],
+  description: DESCRIPTION,
+  sections: [
+    { title: 'positional arguments', items: [PDF, OUT] },
+    { title: 'options', items: [HELP, OVERRIDES] },
+  ],
+}
 const OPTION_STRINGS = new Map<string, Action>([['-h', HELP], ['--help', HELP], ['--overrides', OVERRIDES]])
 const NEGATIVE_NUMBER = /^-\p{Nd}+$|^-\p{Nd}*\.\p{Nd}+$/u
 
@@ -82,15 +93,8 @@ export function flextaleArgs(argv: readonly string[], env: Readonly<Record<strin
     }
   } catch (error) {
     if (!(error instanceof ArgumentError)) throw error
-    throw new ArgsExit(2, `${formatUsage(width)}\n${PROG}: error: ${error.message}`)
+    throw new ArgsExit(2, `${formatUsage(PARSER, width)}\n${PROG}: error: ${error.message}`)
   }
-}
-
-/** `shutil.get_terminal_size().columns - 2`, the width of argparse's `HelpFormatter`. */
-function helpWidth(env: Readonly<Record<string, string | undefined>>, columns?: number): number {
-  const fromEnv = env.COLUMNS === undefined ? null : pyInt(env.COLUMNS)
-  if (fromEnv !== null && fromEnv > 0) return fromEnv - 2
-  return (columns || 80) - 2
 }
 
 function parseOptional(arg: string): OptionTuple[] | null {
@@ -169,7 +173,7 @@ function parseKnownArgs(args: string[], values: Partial<Record<Action['dest'], s
   const seen = new Set<Action>()
   const takeAction = (action: Action, strings: string[]) => {
     seen.add(action)
-    if (action === HELP) throw new ArgsExit(0, formatHelp(width))
+    if (action === HELP) throw new ArgsExit(0, formatHelp(PARSER, width))
     if (strings.length) values[action.dest] = strings[0]!
   }
 
@@ -265,100 +269,4 @@ function parseKnownArgs(args: string[], values: Partial<Record<Action['dest'], s
   extras.push(...args.slice(stopIndex))
   if (!seen.has(PDF)) throw argumentError(null, 'the following arguments are required: pdf')
   return extras
-}
-
-/** The usage line of `format_usage`, wrapped to `width` as argparse wraps it. */
-function formatUsage(width: number): string {
-  const prefix = 'usage: '
-  const optParts = ['[-h]', '[--overrides OVERRIDES]']
-  const posParts = ['pdf', '[out]']
-  const usage = [PROG, ...optParts, ...posParts].join(' ')
-  if (prefix.length + usage.length <= width) return `${prefix}${usage}`
-  const lines = (parts: string[], indent: string, first?: string): string[] => {
-    const out: string[] = []
-    let line: string[] = []
-    let lineLength = (first ?? indent).length - 1
-    for (const part of parts) {
-      if (lineLength + 1 + part.length > width && line.length) {
-        out.push(indent + line.join(' '))
-        line = []
-        lineLength = indent.length - 1
-      }
-      line.push(part)
-      lineLength += part.length + 1
-    }
-    if (line.length) out.push(indent + line.join(' '))
-    if (first !== undefined) out[0] = out[0]!.slice(indent.length)
-    return out
-  }
-  let wrapped: string[]
-  if (prefix.length + PROG.length <= 0.75 * width) {
-    const indent = ' '.repeat(prefix.length + PROG.length + 1)
-    wrapped = [...lines([PROG, ...optParts], indent, prefix), ...lines(posParts, indent)]
-  } else {
-    const indent = ' '.repeat(prefix.length)
-    wrapped = lines([...optParts, ...posParts], indent)
-    if (wrapped.length > 1) wrapped = [...lines(optParts, indent), ...lines(posParts, indent)]
-    wrapped = [PROG, ...wrapped]
-  }
-  return `${prefix}${wrapped.join('\n')}`
-}
-
-/** The text of `--help`, wrapped to `width` as argparse's `HelpFormatter` wraps it. */
-function formatHelp(width: number): string {
-  const maxHelpPosition = Math.min(24, Math.max(width - 20, 4))
-  const longest = Math.max(...[PDF, OUT, HELP, OVERRIDES].map((a) => a.invocation.length)) + 2
-  const helpPosition = Math.min(longest + 2, maxHelpPosition)
-  const helpWidth = Math.max(width - helpPosition, 11)
-  const actionWidth = helpPosition - 2 - 2
-  const item = (action: Action) => {
-    const helpLines = wrap(action.help, helpWidth)
-    const header = action.invocation.length <= actionWidth
-      ? `  ${action.invocation.padEnd(actionWidth)}  ${helpLines[0]!}`
-      : `  ${action.invocation}\n${' '.repeat(helpPosition)}${helpLines[0]!}`
-    return [header, ...helpLines.slice(1).map((line) => ' '.repeat(helpPosition) + line)].join('\n')
-  }
-  return [
-    formatUsage(width),
-    wrap(DESCRIPTION, Math.max(width, 11)).join('\n'),
-    ['positional arguments:', item(PDF), item(OUT)].join('\n'),
-    ['options:', item(HELP), item(OVERRIDES)].join('\n'),
-  ].join('\n\n')
-}
-
-const WS = '[\\t\\n\\x0b\\x0c\\r ]'
-const NWS = '[^\\t\\n\\x0b\\x0c\\r ]'
-const WP = `[\\w!"'&.,?]`
-const LT = '[A-Za-z_]'
-const WORDSEP = new RegExp(
-  `(${WS}+|(?<=${WP})-{2,}(?=\\w)|${NWS}+?(?:-(?:(?<=${LT}{2}-)|(?<=${LT}-${LT}-))(?=${LT}-?${LT})|(?=${WS}|$)|(?<=${WP})(?=-{2,}\\w)))`,
-)
-
-/** `textwrap.wrap(text, width)` of Python 3.12 for ASCII text with single spaces, which breaks after hyphens. */
-function wrap(text: string, width: number): string[] {
-  const chunks = text.split(WORDSEP).filter((chunk) => chunk).reverse()
-  const lines: string[] = []
-  while (chunks.length) {
-    const line: string[] = []
-    let length = 0
-    if (lines.length && chunks.at(-1)!.trim() === '') chunks.pop()
-    while (chunks.length && length + chunks.at(-1)!.length <= width) {
-      length += chunks.at(-1)!.length
-      line.push(chunks.pop()!)
-    }
-    if (chunks.length && chunks.at(-1)!.length > width) {
-      const spaceLeft = width < 1 ? 1 : width - length
-      const chunk = chunks.at(-1)!
-      let end = spaceLeft
-      if (chunk.length > spaceLeft) {
-        const hyphen = chunk.lastIndexOf('-', spaceLeft - 1)
-        if (hyphen > 0 && [...chunk.slice(0, hyphen)].some((c) => c !== '-')) end = hyphen + 1
-      }
-      line.push(chunk.slice(0, end))
-      chunks[chunks.length - 1] = chunk.slice(end)
-    }
-    if (line.length && line.at(-1)!.trim() === '') line.pop()
-    if (line.length) lines.push(line.join(''))
-  }
-  return lines
 }

@@ -42,6 +42,7 @@ process.exitCode = await main(process.argv.slice(2), {
   lanIp,
   stdout: (line) => console.log(line),
   stderr: (line) => console.error(line),
+  ...(process.stdout.isTTY ? { columns: process.stdout.columns } : {}),
   env: process.env,
   home: homedir(),
   cwd: process.cwd(),

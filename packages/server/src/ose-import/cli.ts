@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { promisify } from 'node:util'
+import { formatHelp, formatUsage, helpWidth, type ParserHelp } from '../argparse-help.ts'
 import { isDir, isFile, pickPdfs } from '../books.ts'
 import { RULES } from '../plugins/ose/rule-index.ts'
 import { byCodePoint, pyPath, pyStrip, type PyDict, type PyValue } from '../python.ts'
@@ -156,22 +157,25 @@ function summary(reports: readonly Report[], rules: PyDict<RuleSpecData>): strin
   return [`Found ${found.length} of ${total} rule index sections in ${files.size} files; missing: ${missing.join(', ')}`]
 }
 
-const USAGE = 'usage: solo-ose-import [-h] [--out OUT] path [path ...]'
-
-// argparse wraps the help at the width of the terminal; this is its text at 80 columns, its width with no terminal.
-const HELP = `${USAGE}
-
-Write the rules library text of your Old-School Essentials booklets from your
-PDFs.
-
-positional arguments:
-  path        a booklet PDF, or a folder that is searched with its subfolders
-              for booklet PDFs
-
-options:
-  -h, --help  show this help message and exit
-  --out OUT   rules library folder (default: $XDG_DATA_HOME/solo-rpg-
-              toolkit/rules); the text goes to <out>/ose/`
+const PARSER: ParserHelp = {
+  prog: 'solo-ose-import',
+  optionals: ['[-h]', '[--out OUT]'],
+  positionals: ['path', '[path ...]'],
+  description: 'Write the rules library text of your Old-School Essentials booklets from your PDFs.',
+  sections: [
+    {
+      title: 'positional arguments',
+      items: [{ invocation: 'path', help: 'a booklet PDF, or a folder that is searched with its subfolders for booklet PDFs' }],
+    },
+    {
+      title: 'options',
+      items: [
+        { invocation: '-h, --help', help: 'show this help message and exit' },
+        { invocation: '--out OUT', help: 'rules library folder (default: $XDG_DATA_HOME/solo-rpg-toolkit/rules); the text goes to <out>/ose/' },
+      ],
+    },
+  ],
+}
 
 /** A command line that argparse refuses, with its message. The exit code is 2. */
 class UsageError extends Error {}
@@ -300,6 +304,8 @@ export interface MainDeps {
   home: string
   stdout: (line: string) => void
   stderr: (line: string) => void
+  /** The width of the terminal on standard output, if any. argparse wraps its usage and help to it when `COLUMNS` is not set. */
+  columns?: number
   /** The booklets that the command recognises. The default is every shipped booklet. */
   specs?: readonly BookSpec[]
   /** The rule index whose sections the report counts. The default is the OSE rule index. */
@@ -308,17 +314,18 @@ export interface MainDeps {
 
 /** Run `solo-ose-import` with `argv`, and return the exit code. */
 export async function main(argv: readonly string[], deps: MainDeps): Promise<number> {
+  const width = helpWidth(deps.env, deps.columns)
   let args
   try {
     args = parseArgs(argv)
   } catch (error) {
     if (!(error instanceof UsageError)) throw error
-    deps.stderr(USAGE)
+    deps.stderr(formatUsage(PARSER, width))
     deps.stderr(`solo-ose-import: error: ${error.message}`)
     return 2
   }
   if (args === 'help') {
-    deps.stdout(HELP)
+    deps.stdout(formatHelp(PARSER, width))
     return 0
   }
   const extract = deps.extract ?? ((pdf: string) => pdftohtmlExtract(pdf))

@@ -3,6 +3,7 @@
  */
 import { join } from 'node:path'
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util'
+import { formatHelp, formatUsage, type HelpItem, type ParserHelp } from './argparse-help.ts'
 import { HarnessError } from './errors.ts'
 import { pyInt, pyIntText } from './python.ts'
 
@@ -11,79 +12,90 @@ export const BIND_HOST = '0.0.0.0'
 
 const REFEREES = ['sdk', 'none', 'scripted']
 
-const SERVE_USAGE = `usage: solo-harness serve [-h] [--campaigns CAMPAIGNS] [--port PORT]
-                          [--seed SEED] [--web-dist WEB_DIST]
-                          [--referee {sdk,none,scripted}] [--script SCRIPT]
-                          [--rules RULES] [--model MODEL] [--effort EFFORT]
-                          [campaign]`
+const HELP_ITEM: HelpItem = { invocation: '-h, --help', help: 'show this help message and exit' }
 
-const DEMO_USAGE = 'usage: solo-harness demo [-h] [--ruleset RULESET] campaign'
+const TOP_PARSER: ParserHelp = {
+  prog: 'solo-harness',
+  optionals: ['[-h]'],
+  positionals: ['{serve,demo}', '...'],
+  description: 'With no subcommand, runs serve.',
+  sections: [
+    {
+      title: 'positional arguments',
+      items: [{
+        invocation: '{serve,demo}',
+        subitems: [
+          { invocation: 'serve', help: 'serve a campaign on the LAN (the default subcommand)' },
+          { invocation: 'demo', help: 'create a campaign with a small hand-made map' },
+        ],
+      }],
+    },
+    { title: 'options', items: [HELP_ITEM] },
+  ],
+}
 
-const TOP_USAGE = 'usage: solo-harness [-h] {serve,demo} ...'
+const SERVE_PARSER: ParserHelp = {
+  prog: 'solo-harness serve',
+  optionals: [
+    '[-h]', '[--campaigns CAMPAIGNS]', '[--port PORT]', '[--seed SEED]', '[--web-dist WEB_DIST]',
+    '[--referee {sdk,none,scripted}]', '[--script SCRIPT]', '[--rules RULES]', '[--model MODEL]', '[--effort EFFORT]',
+  ],
+  positionals: ['[campaign]'],
+  description: 'Serve one campaign folder, or a folder of campaigns. With neither, serve the saved campaigns folder; ' +
+    'with none saved, ask for one in a terminal and save it.',
+  sections: [
+    {
+      title: 'positional arguments',
+      items: [{ invocation: 'campaign', help: 'a campaign folder to open at start; it does not change the saved campaigns folder' }],
+    },
+    {
+      title: 'options',
+      items: [
+        HELP_ITEM,
+        {
+          invocation: '--campaigns CAMPAIGNS',
+          help: 'a folder of campaigns: the browser can create and open campaigns in it. It is saved as the default ' +
+            'for the next serve, in $XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json (default: ' +
+            '~/.config/solo-rpg-toolkit/harness.json)',
+        },
+        { invocation: '--port PORT' },
+        { invocation: '--seed SEED', help: 'seed for the dice; each opened campaign draws its own dice seed from it' },
+        { invocation: '--web-dist WEB_DIST', help: 'built web app folder (default: web/dist in this checkout)' },
+        {
+          invocation: '--referee {sdk,none,scripted}',
+          help: 'sdk: Claude through the Agent SDK on your plan; none: no Referee; scripted: the turns of --script, for tests',
+        },
+        {
+          invocation: '--script SCRIPT',
+          help: 'JSON {"dice": [...], "referee": [[{"say": text} | {"call": {tool, input}} | {"pause": seconds} | ' +
+            '{"fail": error}, ...], ...]}: fixed dice for every campaign, and one list of steps per Referee turn',
+        },
+        {
+          invocation: '--rules RULES',
+          help: 'the rules library: one folder of markdown for each plugin (default: ' +
+            '$XDG_DATA_HOME/solo-rpg-toolkit/rules, or ~/.local/share/solo-rpg-toolkit/rules)',
+        },
+        { invocation: '--model MODEL', help: "set the campaign's Referee model (default: keep it)" },
+        { invocation: '--effort EFFORT', help: "set the campaign's Referee effort (default: keep it)" },
+      ],
+    },
+  ],
+}
 
-/** The help of argparse at a width of 80 columns, for `solo-harness -h`. */
-export const TOP_HELP = `${TOP_USAGE}
+const DEMO_PARSER: ParserHelp = {
+  prog: 'solo-harness demo',
+  optionals: ['[-h]', '[--ruleset RULESET]'],
+  positionals: ['campaign'],
+  sections: [
+    { title: 'positional arguments', items: [{ invocation: 'campaign' }] },
+    {
+      title: 'options',
+      items: [HELP_ITEM, { invocation: '--ruleset RULESET', help: 'the ruleset by name (default: ose, with the FlexTale generator)' }],
+    },
+  ],
+}
 
-With no subcommand, runs serve.
-
-positional arguments:
-  {serve,demo}
-    serve       serve a campaign on the LAN (the default subcommand)
-    demo        create a campaign with a small hand-made map
-
-options:
-  -h, --help    show this help message and exit`
-
-/** The help of argparse at a width of 80 columns, for `solo-harness serve -h`. */
-export const SERVE_HELP = `${SERVE_USAGE}
-
-Serve one campaign folder, or a folder of campaigns. With neither, serve the
-saved campaigns folder; with none saved, ask for one in a terminal and save
-it.
-
-positional arguments:
-  campaign              a campaign folder to open at start; it does not change
-                        the saved campaigns folder
-
-options:
-  -h, --help            show this help message and exit
-  --campaigns CAMPAIGNS
-                        a folder of campaigns: the browser can create and open
-                        campaigns in it. It is saved as the default for the
-                        next serve, in $XDG_CONFIG_HOME/solo-rpg-
-                        toolkit/harness.json (default: ~/.config/solo-rpg-
-                        toolkit/harness.json)
-  --port PORT
-  --seed SEED           seed for the dice; each opened campaign draws its own
-                        dice seed from it
-  --web-dist WEB_DIST   built web app folder (default: web/dist in this
-                        checkout)
-  --referee {sdk,none,scripted}
-                        sdk: Claude through the Agent SDK on your plan; none:
-                        no Referee; scripted: the turns of --script, for tests
-  --script SCRIPT       JSON {"dice": [...], "referee": [[{"say": text} |
-                        {"call": {tool, input}} | {"pause": seconds} |
-                        {"fail": error}, ...], ...]}: fixed dice for every
-                        campaign, and one list of steps per Referee turn
-  --rules RULES         the rules library: one folder of markdown for each
-                        plugin (default: $XDG_DATA_HOME/solo-rpg-
-                        toolkit/rules, or ~/.local/share/solo-rpg-
-                        toolkit/rules)
-  --model MODEL         set the campaign's Referee model (default: keep it)
-  --effort EFFORT       set the campaign's Referee effort (default: keep it)`
-
-/** The help of argparse at a width of 80 columns, for `solo-harness demo -h`. */
-export const DEMO_HELP = `${DEMO_USAGE}
-
-positional arguments:
-  campaign
-
-options:
-  -h, --help         show this help message and exit
-  --ruleset RULESET  the ruleset by name (default: ose, with the FlexTale
-                     generator)`
-
-const USAGES = { serve: SERVE_USAGE, demo: DEMO_USAGE }
+const PARSERS = { serve: SERVE_PARSER, demo: DEMO_PARSER }
 
 const SERVE_OPTIONS = {
   port: { type: 'string' },
@@ -107,30 +119,44 @@ const DEMO_OPTIONS = {
 const NEGATIVE_NUMBER = /^-\p{Nd}+$|^-\p{Nd}*\.\p{Nd}+$/u
 
 /**
- * A command line that argparse refuses: `text` is what it prints, and the exit code is 2. `command` is the
- * subcommand whose usage it prints, or null for the usage of `solo-harness`.
+ * A command line that argparse refuses, with the exit code 2. `command` is the subcommand whose usage argparse prints,
+ * or null for the usage of `solo-harness`.
  */
 export class UsageError extends Error {
-  readonly text: string
+  readonly command: 'serve' | 'demo' | null
 
   constructor(message: string, command: 'serve' | 'demo' | null) {
     super(message)
     this.name = 'UsageError'
-    this.text = command === null
-      ? `${TOP_USAGE}\nsolo-harness: error: ${message}`
-      : `${USAGES[command]}\nsolo-harness ${command}: error: ${message}`
+    this.command = command
+  }
+
+  /** What argparse prints, with its usage wrapped to `width`. */
+  text(width: number): string {
+    const parser = this.command === null ? TOP_PARSER : PARSERS[this.command]
+    return `${formatUsage(parser, width)}\n${parser.prog}: error: ${this.message}`
   }
 }
 
-/** A command line that asks for help: `text` is what argparse prints, and the exit code is 0. */
+/** A command line that asks for the help of `parser`, with the exit code 0. */
 export class HelpRequest extends Error {
-  readonly text: string
+  readonly parser: ParserHelp
 
-  constructor(text: string) {
+  constructor(parser: ParserHelp) {
     super('help')
     this.name = 'HelpRequest'
-    this.text = text
+    this.parser = parser
   }
+
+  /** What argparse prints, wrapped to `width`. */
+  text(width: number): string {
+    return formatHelp(this.parser, width)
+  }
+}
+
+/** The help of `solo-harness -h`. */
+export function topHelpRequest(): HelpRequest {
+  return new HelpRequest(TOP_PARSER)
 }
 
 export interface ServeOptions {
@@ -165,10 +191,10 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
   try {
     parsed = parseArgs({ args, allowPositionals: true, options: SERVE_OPTIONS })
   } catch (error) {
-    throw usageError(error, args, 'serve', SERVE_HELP)
+    throw usageError(error, args, 'serve', SERVE_PARSER)
   }
   const { values, positionals } = parsed
-  if (values.help) throw new HelpRequest(SERVE_HELP)
+  if (values.help) throw new HelpRequest(SERVE_PARSER)
   for (const flag of ['port', 'seed'] as const) {
     const text = values[flag]
     if (text !== undefined && pyInt(text) === null) throw new UsageError(`argument --${flag}: invalid int value: '${text}'`, 'serve')
@@ -214,10 +240,10 @@ export function demoOptions(argv: string[]): DemoOptions {
   try {
     parsed = parseArgs({ args, allowPositionals: true, options: DEMO_OPTIONS })
   } catch (error) {
-    throw usageError(error, args, 'demo', DEMO_HELP)
+    throw usageError(error, args, 'demo', DEMO_PARSER)
   }
   const { values, positionals } = parsed
-  if (values.help) throw new HelpRequest(DEMO_HELP)
+  if (values.help) throw new HelpRequest(DEMO_PARSER)
   const [campaign, ...extra] = positionals
   if (campaign === undefined) throw new UsageError('the following arguments are required: campaign', 'demo')
   if (extra.length > 0) throw new UsageError(`unrecognized arguments: ${extra.join(' ')}`, null)
@@ -282,7 +308,7 @@ function longOption(prefix: string, arg: string, options: ParseArgsOptionsConfig
  * The error to throw for an error of `parseArgs`: an unknown option, or an option with no value. argparse reports an
  * unknown option only at the end, so a `-h` beside one still asks for the help `help`.
  */
-function usageError(error: unknown, argv: string[], command: 'serve' | 'demo', help: string): unknown {
+function usageError(error: unknown, argv: string[], command: 'serve' | 'demo', help: ParserHelp): unknown {
   if (!(error instanceof TypeError) || !('code' in error)) return error
   if (error.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') {
     if (argv.includes('-h') || argv.includes('--help')) return new HelpRequest(help)
