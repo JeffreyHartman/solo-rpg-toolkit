@@ -11,8 +11,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "lint": "eslint",
-    "e2e:ported": "npm run e2e:ported --workspace @solo-rpg/server"
+    "lint": "eslint"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

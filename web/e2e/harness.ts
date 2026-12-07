@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -43,11 +43,8 @@ export interface HarnessOptions {
   testImporters?: boolean
 }
 
-/** The `solo-harness` of this checkout's venv, else the one on the PATH. */
-function harnessBin(): string {
-  const venv = join(repo, '.venv', 'bin', 'solo-harness')
-  return process.env.SOLO_HARNESS_BIN ?? (existsSync(venv) ? venv : 'solo-harness')
-}
+/** The `solo-harness` of this checkout. */
+const HARNESS_BIN = join(repo, 'packages', 'server', 'bin', 'solo-harness')
 
 function freePort(): Promise<number> {
   return new Promise((done, fail) => {
@@ -80,7 +77,7 @@ async function waitFor(url: string, child: ChildProcess, log: () => string): Pro
  * and the Books screen never read the real ones. Needs `web/dist` built (`npm run build`).
  */
 export async function startHarness(options: HarnessOptions = {}): Promise<Harness> {
-  const bin = harnessBin()
+  const bin = HARNESS_BIN
   const dir = mkdtempSync(join(tmpdir(), 'harness-e2e-'))
   const campaign = join(dir, 'demo')
   const ruleset = options.ruleset ? ['--ruleset', options.ruleset] : []
@@ -171,7 +168,7 @@ export async function startScriptedHarness(script: Record<string, unknown>): Pro
   const scriptFile = join(dir, 'script.json')
   writeFileSync(scriptFile, JSON.stringify(script))
   const { url, child } = await serve(
-    harnessBin(), dir, ['serve', '--campaigns', campaigns, '--referee', 'scripted', '--script', scriptFile],
+    HARNESS_BIN, dir, ['serve', '--campaigns', campaigns, '--referee', 'scripted', '--script', scriptFile],
     { XDG_DATA_HOME: data, XDG_CONFIG_HOME: join(dir, 'config') },
   )
   return { url, campaigns, stop: () => stopServer(child, dir) }

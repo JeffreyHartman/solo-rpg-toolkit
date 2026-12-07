@@ -1,11 +1,11 @@
-// The lint rules of the TypeScript packages under packages/. Each block names the Python check in `ruff` or `tests/test_conventions.py`
+// The lint rules of the TypeScript packages under packages/. Each block names the Python check of `ruff` or the convention test
 // that it stands in for; the table in #136 lists them all.
 import js from '@eslint/js'
 import tseslint from 'typescript-eslint'
 
 // The entry points: only these read HOME, the environment or the location of a module, and only these end the
 // process. A new binary goes here.
-const ENTRY_POINTS = ['packages/server/src/cli.ts', 'packages/server/src/ose-import-cli.ts', 'packages/server/src/flextale-import-cli.ts', 'packages/server/scripts/*.ts']
+export const ENTRY_POINTS = ['packages/server/src/cli.ts', 'packages/server/src/ose-import-cli.ts', 'packages/server/src/flextale-import-cli.ts']
 
 const PATH_LOOKUPS = [
   { selector: "MetaProperty[meta.name='import'][property.name='meta']", message: 'import.meta locates a file. Take the path as a parameter, and let an entry point pass it in.' },
@@ -53,7 +53,7 @@ const keepOrder = {
 }
 
 export default tseslint.config(
-  { ignores: ['**/node_modules/', 'web/', 'src/', 'tests/', '.venv/', '.worktrees/'] },
+  { ignores: ['**/node_modules/', 'web/', '.worktrees/'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
@@ -94,7 +94,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/server/src/**/*.ts', 'packages/server/scripts/**/*.ts'],
+    files: ['packages/server/src/**/*.ts'],
     rules: { 'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES, PARSE, ...COPIES] },
   },
   {
