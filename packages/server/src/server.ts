@@ -2,11 +2,10 @@
  * The harness server, ported from `server.py`: one WebSocket at `/ws` for the open campaign, plus the built web app.
  * The doc comment of `packages/shared/src/protocol.ts` lists every message in both directions.
  *
- * The Referee turns of `say`, `ask` and a waking `act` run here. No campaign library or Books screen is ported yet, so
- * the server answers as `server.py` does with none of them. The session flow with a Referee (`compact`, `new_session`,
- * `end_session`, the recap and the opening turn) is refused until #158 and #162.
+ * The Referee turns of `say`, `ask` and a waking `act` run here, with the campaign library and the session flow. No
+ * Books screen is ported yet, so the server answers as `server.py` does with none. `compact` is refused until #162.
  */
-import type { ContextReading, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
+import type { ContextReading, ErrorOffer, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -18,17 +17,20 @@ import type { Digest } from './digest.ts'
 import type { Engine } from './engine.ts'
 import { HarnessError, PageNotFoundError } from './errors.ts'
 import { playerHistory } from './history.ts'
-import { hasMap } from './mapstate.ts'
+import type { Library } from './library.ts'
+import { hasMap, maps } from './mapstate.ts'
 import { playerEvents, playerState } from './playerview.ts'
 import { TablePreferences } from './preferences.ts'
-import { loads, pyGet, pyOr, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
-import { playerParts, type Referee } from './referee/base.ts'
+import { loads, pyGet, pyList, pyOr, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
+import { endSessionRequest, openingRequest, playerParts, recapRequest, type Referee } from './referee/base.ts'
 import type { RefereeEvent } from './referee/events.ts'
 import { ENGINE_TOOL_PREFIX } from './referee/guard.ts'
+import { END_SESSION_TOOL } from './referee/tools.ts'
 import {
   CLOSE_WITHOUT_WRITEUP, OPENING_TURN, RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP, campaignScreen, isOpen, unstarted,
 } from './sessions.ts'
-import { PLAYER, hasWake, type Event } from './state.ts'
+import { PLAYER, hasWake, type Event, type State } from './state.ts'
+import { sessionNote } from './vault.ts'
 
 const NO_BUILD_PAGE = `<!doctype html><meta charset="utf-8"><title>Harness</title>
 <p>The web app is not built. Run <code>npm install && npm run build</code> in
@@ -46,8 +48,6 @@ const ENGINE_MESSAGES = [
   'act', 'say', 'ask', 'answer', 'answer_judgment', 'set_setting', 'set_preferences', 'compact', 'new_session',
   'end_session', CLOSE_WITHOUT_WRITEUP, RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP, OPENING_TURN, 'open_page',
 ]
-
-const SESSION_MESSAGES: Record<string, string> = { compact: '#162', new_session: '#158', end_session: '#158', [CLOSE_WITHOUT_WRITEUP]: '#158' }
 
 /**
  * What the read-only markdown panel can show, by `open_page` source. A source takes a name or a key, never a path, and
@@ -69,18 +69,94 @@ const ASK_INPUT =
 const ENGINE_REFUSED = 'The engine refused this call.'
 const TOOL_FAILED = 'The call failed.'
 
+const CLOSE_OFFER: ErrorOffer = { label: 'Close without write-up', message: CLOSE_WITHOUT_WRITEUP }
+const TRY_AGAIN_OFFER: ErrorOffer = { label: 'Try again', message: OPENING_TURN }
+
 /** A browser message: any JSON object, read with Python's `dict.get` semantics, as `server.py` reads it. */
 const Incoming = z.looseObject({})
 type Message = Record<string, unknown>
 
 type Snapshot = Extract<ServerMessage, { type: 'snapshot' }>
+type Reply = (payload: ServerMessage) => void
 
-/** The Referee methods that the server calls. The session flow of #158 adds `newSession`. */
-export type ServedReferee = Pick<Referee, 'turn' | 'close' | 'contextUsage' | 'turnContext'>
+/** The Referee methods that the server calls. */
+export type ServedReferee = Pick<Referee, 'turn' | 'close' | 'contextUsage' | 'turnContext' | 'newSession'>
 
+/** Thrown into the work of a campaign that another campaign replaced, as asyncio cancels a task. */
+class Cancelled extends Error {}
+
+/** The connections of the server, and the campaign open on it, if any. */
 class Hub {
   readonly sockets = new Set<WebSocket>()
-  private readonly engine: Engine | null
+  private table: Table | null
+  private readonly library: Library | null
+
+  constructor(engine: Engine | null, referee: ServedReferee | null, library: Library | null) {
+    this.table = engine === null ? null : new Table(this, engine, referee)
+    this.library = library
+  }
+
+  firstMessage(): ServerMessage {
+    return this.table === null ? this.libraryMessage() : this.table.snapshotMessage()
+  }
+
+  /** The Main menu: the saved campaigns and the installed plugins. A server with no campaign folder sends `plugins: {}`. */
+  libraryMessage(): ServerMessage {
+    if (this.library === null) return { type: 'library', campaigns: [], plugins: {} as PluginsByKind }
+    return { type: 'library', campaigns: this.library.campaigns(), plugins: this.library.installed() }
+  }
+
+  async handle(ws: WebSocket, message: Message): Promise<void> {
+    const kind = message.type
+    const reply: Reply = (payload) => send(ws, payload)
+    if (kind === 'list_campaigns') return reply(this.libraryMessage())
+    if (kind === 'new_campaign') return this.switch(ws, message, null)
+    if (kind === 'open_campaign') return this.switch(ws, null, message.id ?? null)
+    if (BOOK_MESSAGES.includes(kind as string)) return reply(error('This server has no Books screen.'))
+    if (this.table === null) {
+      if (ENGINE_MESSAGES.includes(kind as string)) return reply(error(NO_CAMPAIGN))
+      return reply(error(`unknown message type ${pyRepr(kind)}`))
+    }
+    return this.table.handle(ws, message)
+  }
+
+  /** Create a campaign from `create`, or open the campaign `id`, and show it on every connection. */
+  private async switch(ws: WebSocket, create: Message | null, id: unknown): Promise<void> {
+    if (this.library === null) return send(ws, error('This server has no campaign folder.'))
+    let opened: [Engine, ServedReferee | null]
+    try {
+      if (create !== null) {
+        id = this.library.create(pyStr(pyOr(create.name, '')), {
+          ruleset: pyStr(pyOr(create.ruleset, '')),
+          generators: pyList(pyOr(create.generators, [])),
+          module: pyOr(create.module, null),
+          premise: pyStr(pyOr(create.premise, '')),
+        })
+      }
+      opened = this.library.open(pyStr(id))
+    } catch (caught) {
+      if (!(caught instanceof HarnessError)) throw caught
+      return send(ws, error(caught.message))
+    }
+    await this.close()
+    this.table = new Table(this, ...opened)
+    this.broadcast(this.table.snapshotMessage())
+  }
+
+  /** End the open campaign's Referee turns and its Referee. */
+  async close(): Promise<void> {
+    await this.table?.close()
+  }
+
+  broadcast(payload: ServerMessage): void {
+    for (const socket of this.sockets) send(socket, payload)
+  }
+}
+
+/** One open campaign: its engine, its Referee, and the Referee turns that run or wait. */
+class Table {
+  private readonly hub: Hub
+  private readonly engine: Engine
   private readonly referee: ServedReferee | null
   private context: ContextReading | null = null
   /** The Referee turns that run or wait to run. From the first one on, the engine refuses player commands. */
@@ -88,14 +164,23 @@ class Hub {
   /** The end of the latest work that holds the turn lock. Work that takes the lock waits for it. */
   private turnLock: Promise<void> = Promise.resolve()
   private readonly running = new Set<Promise<void>>()
+  /** Set when the latest turn called the Referee's end_session tool. */
+  private endRequested = false
+  private closed = false
+  /** Settles when `close` starts, so every wait of this table's work ends with `Cancelled`. */
+  private readonly cancelled: Promise<never>
+  private cancel: () => void = () => {}
 
-  constructor(engine: Engine | null, referee: ServedReferee | null = null) {
+  constructor(hub: Hub, engine: Engine, referee: ServedReferee | null) {
+    this.hub = hub
     this.engine = engine
     this.referee = referee
+    this.cancelled = new Promise<never>((_resolve, reject) => (this.cancel = () => reject(new Cancelled())))
+    this.cancelled.catch(() => {})
   }
 
   snapshot() {
-    const engine = this.engine!
+    const engine = this.engine
     return {
       state: playerState(engine.state()),
       actions: engine.availableActions(),
@@ -105,7 +190,7 @@ class Hub {
   }
 
   snapshotMessage(): Snapshot {
-    const engine = this.engine!
+    const engine = this.engine
     return {
       type: 'snapshot',
       ...this.snapshot(),
@@ -123,24 +208,15 @@ class Hub {
   }
 
   campaignScreen() {
-    const engine = this.engine!
-    const state = engine.state()
-    return campaignScreen(engine.paths, state.session, hasMap(state))
+    const state = this.engine.state()
+    return campaignScreen(this.engine.paths, state.session, hasMap(state))
   }
 
-  firstMessage(): ServerMessage {
-    return this.engine === null ? libraryMessage() : this.snapshotMessage()
-  }
-
-  handle(ws: WebSocket, message: Message): void {
+  async handle(ws: WebSocket, message: Message): Promise<void> {
     const kind = message.type
-    const reply = (payload: ServerMessage) => send(ws, payload)
-    if (kind === 'list_campaigns') return reply(libraryMessage())
-    if (kind === 'new_campaign' || kind === 'open_campaign') return reply(error('This server has no campaign folder.'))
-    if (BOOK_MESSAGES.includes(kind as string)) return reply(error('This server has no Books screen.'))
-    if (this.engine === null && ENGINE_MESSAGES.includes(kind as string)) return reply(error(NO_CAMPAIGN))
+    const reply: Reply = (payload) => send(ws, payload)
     if (kind === RESUME_SESSION) return this.openTable(ws, true)
-    if (kind === START_SESSION || kind === START_WITHOUT_RECAP) return this.openTable(ws, false)
+    if (kind === START_SESSION || kind === START_WITHOUT_RECAP) return this.openTable(ws, false, kind === START_SESSION)
     if (kind === OPENING_TURN) return this.retryOpening(ws)
     if (kind === 'act') return this.act(ws, truthy(message.command as PyValue) ? (message.command as Message) : {})
     if (kind === 'say') return this.say(ws, pyStr(pyOr(message.text, '')))
@@ -156,18 +232,28 @@ class Hub {
     if (kind === 'set_setting') return this.setSetting(ws, message)
     if (kind === 'open_page') return this.openPage(ws, message)
     if (kind === 'set_preferences') {
-      this.guard(ws, () => new TablePreferences(this.engine!.paths.preferences).change(message))
+      this.guard(ws, () => new TablePreferences(this.engine.paths.preferences).change(message))
       return
     }
-    if (typeof kind === 'string' && Object.hasOwn(SESSION_MESSAGES, kind)) {
-      return reply(error(this.referee === null ? NO_REFEREE : `The TypeScript server does not run ${kind} yet (${SESSION_MESSAGES[kind]!}).`))
+    if (kind === 'compact' || kind === 'new_session' || kind === 'end_session' || kind === CLOSE_WITHOUT_WRITEUP) {
+      if (this.referee === null) return reply(error(NO_REFEREE))
+      if (kind === 'compact') return reply(error('The TypeScript server does not run compact yet (#162).'))
+      if (kind === 'end_session') return this.startTurn(() => this.endSession(reply))
+      this.start(kind === 'new_session' ? this.newSession() : this.closeWithoutWriteup(reply))
+      return
     }
     reply(error(`unknown message type ${pyRepr(kind)}`))
   }
 
-  /** Answer a campaign screen button with the chat history, if the button fits the current session. */
-  private openTable(ws: WebSocket, resume: boolean): void {
-    const engine = this.engine!
+  /**
+   * Answer a campaign screen button with the chat history, if the button fits the current session. A resume keeps the
+   * Referee's conversation. A start runs the owed write-ups, ends any conversation that a closed session or a write-up
+   * left, so play starts a new one, and adds the session card to the history. With `recap`, a recap turn follows from
+   * session 2 on. A start of a campaign with the party on no map runs the opening turn; when session 1 is open already,
+   * it keeps the conversation.
+   */
+  private async openTable(ws: WebSocket, resume: boolean, recap = false): Promise<void> {
+    const engine = this.engine
     const state = engine.state()
     const session = state.session
     const opening = !resume && unstarted(session, hasMap(state))
@@ -180,16 +266,82 @@ class Hub {
     if (opening && state.party.members.length === 0 && engine.creationForm() !== null) {
       return send(ws, error('Make a character before you start the campaign.'))
     }
+    const referee = this.referee
+    // TODO(#162): a resume reconnects the saved Referee conversation of `referee/conversations.py` (ADR 0007).
+    if (!resume && referee !== null && !(opening && isOpen(engine.paths, session))) {
+      await this.locked(async () => {
+        if (engine.owedWriteups().length) {
+          this.beginTurn()
+          await this.finishTurn(() => this.owedWriteups(session))
+        }
+        await this.until(referee.newSession())
+      })
+    }
     if (!resume) engine.sessionCard()
     send(ws, { type: 'history', entries: playerHistory(engine.paths) })
+    for (const owed of resume ? [] : engine.owedWriteups()) {
+      let text = `The write-up of session ${owed} did not run or failed, so it stays owed.`
+      if (recap) text += ' The recap reads its raw log.'
+      send(ws, { type: 'referee', event: { type: 'notice', text } })
+    }
+    if (recap && session > 1 && referee !== null) this.startTurn(() => this.recapTurn(session))
+    if (opening && referee !== null) this.startTurn(() => this.openingTurn())
   }
 
+  /** "Try again" after an opening turn that left the party on no map: run the opening turn again. */
   private retryOpening(ws: WebSocket): void {
-    const state = this.engine!.state()
+    const state = this.engine.state()
     if (!unstarted(state.session, hasMap(state))) {
       return send(ws, error('The campaign has started: the party stands on a map.'))
     }
-    send(ws, error(this.referee === null ? NO_REFEREE : 'The TypeScript server does not run the opening turn yet (#158).'))
+    if (this.referee === null) return send(ws, error(NO_REFEREE))
+    this.startTurn(() => this.openingTurn())
+  }
+
+  /**
+   * Run the opening turn, which is play: it gets the digest and goes into the raw log. If the party stands on no map
+   * after it, every connection gets an error with "Try again", and the cursor stays before the turn's digest, so the
+   * next digest shows it again with the maps that this turn made.
+   */
+  private openingTurn(): Promise<void> {
+    const engine = this.engine
+    return this.locked(async () => {
+      const digest = engine.unseenDigest()
+      const state = engine.state()
+      const request = openingRequest(engine.makeProcedures(), maps(state))
+      const shown = openingRequest(engine.makeProcedures(), maps(playerState(state) as unknown as State))
+      await this.streamTurn(request, true, digest, shown)
+      if (hasMap(engine.state())) {
+        engine.moveCursor()
+        return
+      }
+      this.broadcast({ type: 'error', message: 'The opening turn ended before the Referee put the party on a map.', offer: TRY_AGAIN_OFFER })
+    })
+  }
+
+  /**
+   * Run each owed write-up, oldest first, before `session` starts. Call with the turn lock held. The first one that
+   * fails stays owed with every newer one, so the records never take an older session's facts after a newer session's.
+   */
+  private async owedWriteups(session: number): Promise<void> {
+    const engine = this.engine
+    for (const owed of engine.owedWriteups()) {
+      await this.until(this.referee!.newSession())
+      const ok = await this.streamTurn(endSessionRequest(engine.paths, owed, session))
+      this.endRequested = false
+      if (!ok || sessionNote(engine.paths, owed) === null) return
+      engine.settleWriteup(owed)
+    }
+  }
+
+  /**
+   * Run the recap. It stays out of the raw log and the chat history, and it takes no digest, so the first turn of play
+   * gets the events that the Referee did not see.
+   */
+  private recapTurn(session: number): Promise<void> {
+    return this.locked(async () => {
+      await this.streamTurn(recapRequest(this.engine.paths, session, this.engine.owedWriteups()))
+    })
   }
 
   /**
@@ -197,7 +349,7 @@ class Hub {
    * starts a Referee turn, whose input lists the events after `lead`.
    */
   private act(ws: WebSocket, command: Message, lead = 'The player clicked an action.'): void {
-    const engine = this.engine!
+    const engine = this.engine
     let events: Event[] = []
     if (!this.guard(ws, () => (events = engine.act(command, PLAYER)))) return
     if (this.referee === null || !hasWake(events)) return this.broadcastEvents(events)
@@ -211,7 +363,7 @@ class Hub {
 
   private say(ws: WebSocket, text: string): void {
     if (this.referee === null) return send(ws, error(NO_REFEREE))
-    this.engine!.logChat('Player', text)
+    this.engine.logChat('Player', text)
     this.queueTurn()
     this.broadcast({ type: 'player', text })
     this.startTurn(() => this.runTurn(text), true)
@@ -225,17 +377,21 @@ class Hub {
   /** Count one more queued Referee turn. From the first one on, the engine refuses player commands. */
   private queueTurn(): void {
     this.queuedTurns += 1
-    this.engine!.refereeTurnRunning = true
+    this.engine.refereeTurnRunning = true
   }
 
   /**
-   * Run `work`, a Referee turn, in the background, and tell every connection when it is the first turn queued.
-   * `queued` says the caller already called `queueTurn`.
+   * Run `work`, a Referee turn, in the background. `queued` says the caller already called `queueTurn`.
    */
   private startTurn(work: () => Promise<void>, queued = false): void {
+    this.beginTurn(queued)
+    this.start(this.finishTurn(work))
+  }
+
+  /** Count a Referee turn that `finishTurn` ends, and tell every connection when it is the first. */
+  private beginTurn(queued = false): void {
     if (!queued) this.queueTurn()
     if (this.queuedTurns === 1) this.broadcast({ type: 'turn', running: true })
-    this.start(this.finishTurn(work))
   }
 
   private async finishTurn(work: () => Promise<void>): Promise<void> {
@@ -243,7 +399,7 @@ class Hub {
       await work()
     } finally {
       this.queuedTurns -= 1
-      if (this.queuedTurns === 0 && this.engine !== null) {
+      if (this.queuedTurns === 0) {
         this.engine.refereeTurnRunning = false
         this.broadcast({ type: 'turn', running: false, records: this.engine.recordPaths() })
       }
@@ -252,13 +408,25 @@ class Hub {
 
   /** Run `work` in the background. An error that it does not handle is logged, as asyncio logs a failed task. */
   private start(work: Promise<void>): void {
-    const task = work.catch((caught: unknown) => console.error(caught)).finally(() => this.running.delete(task))
+    const task = work
+      .catch((caught: unknown) => {
+        if (!(caught instanceof Cancelled)) console.error(caught)
+      })
+      .finally(() => this.running.delete(task))
     this.running.add(task)
+  }
+
+  /** Wait for `promise`, or throw `Cancelled` when `close` starts first. */
+  private until<T>(promise: Promise<T>): Promise<T> {
+    return Promise.race([promise, this.cancelled])
   }
 
   /** Run `work` once the work before it that holds the turn lock has ended. */
   private locked<T>(work: () => Promise<T>): Promise<T> {
-    const run = this.turnLock.then(work)
+    const run = this.until(this.turnLock).then(() => {
+      if (this.closed) throw new Cancelled()
+      return work()
+    })
     this.turnLock = run.then(() => undefined, () => undefined)
     return run
   }
@@ -266,39 +434,47 @@ class Hub {
   /**
    * Run one Referee turn with the digest, then mark the digest and the events of its own tool calls as seen. With
    * `takeDigest`, the digest is taken when the turn starts, after any turn queued before it. After a turn that ends
-   * with an error the cursor stays, so the next turn gets the digest again.
+   * with an error the cursor stays, so the next turn gets the digest again. A turn that called `end_session` runs End
+   * session after it, and its errors go to every connection.
    */
   private runTurn(playerInput: string, digest: Digest | null = null, takeDigest = true, shownInput: string | null = null): Promise<void> {
-    const engine = this.engine!
+    const engine = this.engine
     return this.locked(async () => {
       const taken = takeDigest ? engine.unseenDigest() : digest
       if (await this.streamTurn(playerInput, true, taken, shownInput)) engine.moveCursor()
-      // TODO(#158): run End session here when the turn called the end_session tool.
+      if (this.endRequested) await this.endSessionLocked((payload) => this.broadcast(payload))
     })
   }
 
   /**
-   * Run one Referee turn and send the context reading after it. Call with the turn lock held. With `log`, the
-   * narration goes into the raw log: the text after the turn's last tool call, since text before a tool call is a
-   * status line. The context drawer shows `shownInput`, the player copy of `playerInput`. Returns false if the turn
-   * ended with an error.
+   * Run one Referee turn and send the context reading after it. Call with the turn lock held. The End session write-up
+   * gets no `digest`, so unseen events wait for the next session's first turn. With `log`, the narration goes into the
+   * raw log: the text after the turn's last tool call, since text before a tool call is a status line. The context
+   * drawer shows `shownInput`, the player copy of `playerInput`. Returns false if the turn ended with an error.
    */
   private async streamTurn(playerInput: string, log = false, digest: Digest | null = null, shownInput: string | null = null): Promise<boolean> {
     const referee = this.referee!
     let ok = true
+    this.endRequested = false
     const narration: string[] = []
     try {
-      for await (const event of referee.turn(playerInput, digest?.referee ?? null)) {
+      const events = referee.turn(playerInput, digest?.referee ?? null)[Symbol.asyncIterator]()
+      for (;;) {
+        const next = await this.until(events.next())
+        if (next.done) break
+        const event = next.value
         this.broadcast({ type: 'referee', event: playerRefereeEvent(event) })
         if (event.type === 'text') narration.push(event.text)
         else if (event.type === 'tool_start') narration.length = 0
         if (event.type === 'tool_result' && event.events.length) this.broadcastEvents(event.events)
+        if (event.type === 'tool_result' && event.tool === END_SESSION_TOOL && event.ok) this.endRequested = true
         if (event.type === 'done' && event.error) ok = false
       }
-      if (log) this.engine!.logChat('Referee', narration.join(''))
+      if (log) this.engine.logChat('Referee', narration.join(''))
       const shown = playerParts(referee.turnContext(), shownInput ?? playerInput, digest?.player ?? null)
       await this.sendContext(shown)
     } catch (caught) {
+      if (caught instanceof Cancelled) throw caught
       // Any adapter failure (a lost CLI, an auth error) must end the turn for the UI.
       this.broadcast({ type: 'referee', event: { type: 'done', error: caught instanceof Error ? caught.message : pyStr(caught) } })
       return false
@@ -308,7 +484,7 @@ class Hub {
 
   /** Change one campaign setting and send the settings to every connection, or an error to `ws` only. */
   private setSetting(ws: WebSocket, message: Message): void {
-    const engine = this.engine!
+    const engine = this.engine
     const changed = this.guard(ws, () => {
       engine.changeSetting(pyStr(message.section ?? null), pyStr(message.key ?? null), message.value ?? null)
     })
@@ -319,14 +495,76 @@ class Hub {
 
   /** Send the context reading of the latest turn to every connection. */
   private async sendContext(parts: ContextReading['parts']): Promise<void> {
-    const tokens = await this.referee!.contextUsage()
-    const budget = this.engine!.settings().referee.budget
+    const tokens = await this.until(this.referee!.contextUsage())
+    const budget = this.engine.settings().referee.budget
     this.context = { type: 'context', tokens, budget, over: tokens !== null && tokens > budget, parts }
     this.broadcast(this.context)
   }
 
-  /** End the Referee's turns: a scripted pause still ends, but its turn sends nothing to a closed server. */
+  private newSession(): Promise<void> {
+    return this.locked(() => this.nextSession(null))
+  }
+
+  private closeWithoutWriteup(reply: Reply): Promise<void> {
+    return this.locked(async () => {
+      let events: Event[]
+      try {
+        events = this.engine.closeWithoutWriteup()
+      } catch (caught) {
+        if (!(caught instanceof HarnessError)) throw caught
+        return reply(error(caught.message))
+      }
+      await this.nextSession(null, events)
+    })
+  }
+
+  private endSession(reply: Reply): Promise<void> {
+    return this.locked(() => this.endSessionLocked(reply))
+  }
+
+  /**
+   * Run End session: the Referee writes the note, then the next session starts. Call with the turn lock held. `reply`
+   * gets the errors. An end_session tool call inside the write-up turn does not start another one.
+   */
+  private async endSessionLocked(reply: Reply): Promise<void> {
+    const paths = this.engine.paths
+    const session = this.engine.state().session
+    if (!existsSync(paths.rawLog(session))) return reply(error(`Session ${session} has no play to write up yet.`))
+    const ok = await this.streamTurn(endSessionRequest(paths, session))
+    this.endRequested = false
+    if (!ok) return reply({ type: 'error', message: 'End session failed; the session stays open.', offer: CLOSE_OFFER })
+    const note = sessionNote(paths, session)
+    if (note === null) {
+      return reply({
+        type: 'error',
+        message: 'The Referee did not write the session note, so the session stays open. Try End session again.',
+        offer: CLOSE_OFFER,
+      })
+    }
+    await this.nextSession(note)
+  }
+
+  /**
+   * Start the next session and a new Referee conversation. Call with the turn lock held. `events` are those of a
+   * session the caller already ended; with null, this ends the current one.
+   */
+  private async nextSession(note: string | null, events: Event[] | null = null): Promise<void> {
+    events ??= this.engine.newSession()
+    if (events.length) this.broadcastEvents(events)
+    await this.until(this.referee!.newSession())
+    this.broadcast({
+      type: 'session', session: this.engine.state().session, note, campaign: this.campaignScreen(), records: this.engine.recordPaths(),
+    })
+  }
+
+  /**
+   * End the Referee's turns, as asyncio cancels them, then the Referee. Each cancelled turn ends its count on this
+   * campaign's engine before another campaign opens.
+   */
   async close(): Promise<void> {
+    this.closed = true
+    this.cancel()
+    await Promise.allSettled([...this.running])
     await this.referee?.close()
   }
 
@@ -336,7 +574,7 @@ class Hub {
     try {
       const source = pyGet(PAGE_SOURCES, pyStr(message.source))
       if (source === undefined) throw new PageNotFoundError(`no page source ${pyRepr(message.source)}`)
-      page = source(this.engine!, message)
+      page = source(this.engine, message)
     } catch (caught) {
       if (!(caught instanceof HarnessError)) throw caught
       send(ws, error(caught.message))
@@ -366,7 +604,7 @@ class Hub {
   }
 
   private broadcast(payload: ServerMessage): void {
-    for (const socket of this.sockets) send(socket, payload)
+    this.hub.broadcast(payload)
   }
 }
 
@@ -394,11 +632,6 @@ function narrationRequest(lead: string, events: Event[]): string {
 
 function error(message: string): ServerMessage {
   return { type: 'error', message }
-}
-
-/** The library message of a server with no campaign folder. `server.py` sends `plugins: {}` then, not a `PluginsByKind`. */
-function libraryMessage(): ServerMessage {
-  return { type: 'library', campaigns: [], plugins: {} as PluginsByKind }
 }
 
 function send(ws: WebSocket, payload: ServerMessage): void {
@@ -455,14 +688,20 @@ function staticFile(webDist: string, url: string): string | null {
 
 /**
  * Run `work`, a handler of `ws`. An error that the handler does not turn into an error message drops the connection
- * with no close frame, as the Python server does, and the server goes on.
+ * with no close frame, as the Python server does, and the server goes on. `Cancelled` ends the handler only.
  */
-function dropOnError(ws: WebSocket, work: () => void): void {
-  try {
-    work()
-  } catch (error) {
+function dropOnError(ws: WebSocket, work: () => void | Promise<void>): Promise<void> {
+  const drop = (error: unknown) => {
+    // A handler that waited on a campaign that another campaign replaced ends there, and its connection stays.
+    if (error instanceof Cancelled) return
     console.error(error)
     ws.terminate()
+  }
+  try {
+    return Promise.resolve(work()).catch(drop)
+  } catch (error) {
+    drop(error)
+    return Promise.resolve()
   }
 }
 
@@ -505,11 +744,13 @@ export interface App {
 }
 
 /**
- * The harness server for `engine`, or for no campaign when it is null. It serves the web app in `webDist` when that
- * folder holds `index.html`, else a page that says to build it.
+ * The harness server for `engine`, or for no campaign when it is null. `library` lets the browser create and open
+ * campaigns. It serves the web app in `webDist` when that folder holds `index.html`, else a page that says to build it.
  */
-export function createApp(engine: Engine | null, webDist: string | null = null, referee: ServedReferee | null = null): App {
-  const hub = new Hub(engine, referee)
+export function createApp(
+  engine: Engine | null, webDist: string | null = null, referee: ServedReferee | null = null, library: Library | null = null,
+): App {
+  const hub = new Hub(engine, referee, library)
   const built = webDist !== null && existsSync(join(webDist, 'index.html')) ? resolve(webDist) : null
   const server = createServer((req, res) => {
     try {
@@ -529,12 +770,13 @@ export function createApp(engine: Engine | null, webDist: string | null = null, 
     // A protocol error such as a frame with no mask: ws has sent the close frame already.
     ws.on('error', logError)
     ws.on('close', () => hub.sockets.delete(ws))
+    // Each message waits for the one before it from the same connection, as the receive loop of `server.py` awaits it.
+    let handled = dropOnError(ws, () => send(ws, hub.firstMessage()))
     ws.on('message', (data) => {
       const message = parse(data)
       if (message === null) ws.terminate()
-      else dropOnError(ws, () => hub.handle(ws, message))
+      else handled = handled.then(() => dropOnError(ws, () => hub.handle(ws, message)))
     })
-    dropOnError(ws, () => send(ws, hub.firstMessage()))
   })
   const listen = (port: number, host: string) =>
     new Promise<number>((resolve, reject) => {

@@ -1,7 +1,7 @@
 /**
  * Tests for the WebSocket messages of `createApp`, through a real socket. Ported from `tests/test_harness_server.py`.
  * The ruleset tests run on the fake ruleset or a ruleset of the test in place of OSE. The tests of the Referee come
- * with #153, and of the campaign library with #158.
+ * with #153.
  */
 import assert from 'node:assert/strict'
 import fs, { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -11,11 +11,13 @@ import { get as httpGet, request as httpRequest } from 'node:http'
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
-import { loadJson, writeJson } from '../src/campaign.ts'
+import { CampaignPaths, loadJson, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
+import { Library } from '../src/library.ts'
+import { ScriptedDice } from '../src/rng.ts'
 import { addMap, areas, partyArea } from '../src/mapstate.ts'
 import type { State } from '../src/state.ts'
-import { bareEngine, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
+import { BUILTIN_PLUGINS, bareEngine, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
 
 type Of<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>
 
@@ -144,8 +146,78 @@ test('free text with no referee returns an error', async (t) => {
   assert.ok(error.message.includes('Referee'))
 })
 
+const CREATION_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5]
+
+/** A server with no campaign open and a library in a temp folder of `t`, as the `library_client` fixture. */
+async function libraryClient(t: TestContext) {
+  const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([...CREATION_ROLLS]))
+  return { app: await serveApp(t, null, null, null, library), library }
+}
+
+test('with no campaign open a connection gets the library', async (t) => {
+  const { app, library } = await libraryClient(t)
+  library.create('Old Delve', { ruleset: 'ose', generators: [] })
+
+  const hello = await expectMessage(await app.connect(), 'library')
+
+  assert.deepEqual(hello.plugins.ruleset, ['ose'])
+  assert.deepEqual(hello.campaigns.map((c) => c.name), ['Old Delve'])
+})
+
+test('a new campaign opens with an empty party and a character is made by procedure', async (t) => {
+  const client = await (await libraryClient(t)).app.connect()
+  await client.receive()
+  client.send({ type: 'new_campaign', name: 'Delve', ruleset: 'ose', generators: ['flextale'] })
+  const opened = await expectMessage(client, 'snapshot')
+  client.send({ type: 'act', command: {
+    type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' },
+  } })
+  const created = await expectMessage(client, 'events')
+
+  assert.deepEqual(opened.state.party.members, [])
+  assert.deepEqual(created.state.party.members.map((m) => m.name), ['Brannoc'])
+})
+
+test('a refused new campaign returns an error and keeps the library open', async (t) => {
+  const client = await (await libraryClient(t)).app.connect()
+  await client.receive()
+  client.send({ type: 'new_campaign', name: 'Bad', ruleset: 'flextale', generators: [] })
+
+  await expectMessage(client, 'error')
+})
+
+test('open campaign switches every connection and list returns to the library', async (t) => {
+  const { app, library } = await libraryClient(t)
+  const id = library.create('Delve', { ruleset: 'ose', generators: [] })
+  const client = await app.connect()
+  await client.receive()
+  client.send({ type: 'open_campaign', id })
+  await expectMessage(client, 'snapshot')
+  client.send({ type: 'list_campaigns' })
+
+  await expectMessage(client, 'library')
+})
+
+test('opening a campaign in the old one map format returns an error that says to start a new one', async (t) => {
+  const { app, library } = await libraryClient(t)
+  const id = library.create('Old Delve', { ruleset: 'ose', generators: [] })
+  const paths = new CampaignPaths(join(library.root, id))
+  const state = loadJson(paths.state)
+  delete state.version
+  writeJson(paths.state, state)
+  const client = await app.connect()
+  await client.receive()
+  client.send({ type: 'open_campaign', id })
+  const error = await expectMessage(client, 'error')
+  client.send({ type: 'list_campaigns' })
+  const listing = await expectMessage(client, 'library')
+
+  assert.ok(error.message.includes('Start a new campaign.'), error.message)
+  assert.deepEqual(listing.campaigns.map((c) => c.name), ['Old Delve'])
+})
+
 test('act with no campaign open returns an error', async (t) => {
-  const client = await (await serveApp(t, null)).connect()
+  const client = await (await libraryClient(t)).app.connect()
   await expectMessage(client, 'library')
 
   client.send({ type: 'act', command: { type: 'move', to: 'x' } })

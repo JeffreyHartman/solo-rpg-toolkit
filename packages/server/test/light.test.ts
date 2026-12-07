@@ -2,15 +2,15 @@
  * Tests for the engine light list through `Engine.act`: the burn on each turn event, the `light` command, and renames.
  * Ported from `tests/test_harness_light.py`.
  *
- * The state note assertions (`Light: torch 5/6 (Brannoc)` in `State.md`) need the vault notes (#158).
  * `the light continues when the party changes maps` needs `make_map` (#157).
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError, PluginError } from '../src/errors.ts'
-import { status, type LightSource } from '../src/light.ts'
+import type { LightSource } from '../src/light.ts'
 import { pyDict } from '../src/python.ts'
 import { Registry } from '../src/registry.ts'
 import type { State } from '../src/state.ts'
@@ -45,14 +45,14 @@ test('a source at zero leaves the list and the party is in darkness', (t) => {
   assert.deepEqual(events.map((e) => e.type), ['turn', 'light_out', 'darkness'])
   assert.equal(events[1]!.text, "Brannoc's torch burns out.")
   assert.deepEqual(light(engine), [])
-  assert.equal(status(light(engine)), 'darkness')
+  assert.ok(readFileSync(engine.paths.stateNote, 'utf8').includes('Light: darkness'))
 })
 
 test('the state note shows each source', (t) => {
   const engine = oseEngine(t)
   rest(engine)
 
-  assert.equal(status(light(engine)), 'torch 5/6 (Brannoc)')
+  assert.ok(readFileSync(engine.paths.stateNote, 'utf8').includes('Light: torch 5/6 (Brannoc)'))
 })
 
 test('the player lights a source with no card', (t) => {

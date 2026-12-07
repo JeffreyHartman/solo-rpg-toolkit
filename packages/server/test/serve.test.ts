@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { HarnessError } from '../src/errors.ts'
 import { defaultRulesDir } from '../src/rulebook.ts'
-import { DEFAULT_PORT, serveOptions, UsageError } from '../src/serve.ts'
+import { checkReferee, DEFAULT_PORT, serveOptions, UsageError } from '../src/serve.ts'
 import { diceFromScript, loadScript } from '../src/script.ts'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
@@ -31,13 +31,13 @@ test('serve takes the default port and the web build of the checkout', () => {
 })
 
 test('serve refuses a flag of a part that is not ported, with its ticket', () => {
-  assert.throws(() => serveOptions(['camp', '--referee', 'none', '--campaigns', 'c'], REPO), { message: '--campaigns is not ported yet (#158)' })
+  assert.throws(() => serveOptions(['camp', '--referee', 'none', '--model', 'm'], REPO), { message: '--model is not ported yet (#162)' })
   assert.throws(() => serveOptions(['camp', '--referee', 'none', '--test-importers'], REPO), HarnessError)
 })
 
 test('serve refuses the sdk Referee, also as the default', () => {
-  assert.throws(() => serveOptions(['camp'], REPO), /--referee sdk is not ported yet/)
-  assert.throws(() => serveOptions(['camp', '--referee', 'sdk'], REPO), HarnessError)
+  assert.throws(() => checkReferee(serveOptions(['camp'], REPO)), /--referee sdk is not ported yet/)
+  assert.throws(() => checkReferee(serveOptions(['camp', '--referee', 'sdk'], REPO)), HarnessError)
 })
 
 test('serve reads the scripted Referee and its script file', () => {
@@ -60,8 +60,8 @@ test('the last duplicate dice key sets the script dice', (t) => {
   assert.equal(diceFromScript(loadScript(path))!.roll(1, 6), 3)
 })
 
-test('serve refuses no campaign folder and a port that is not a number', () => {
-  assert.throws(() => serveOptions(['--referee', 'none'], REPO), HarnessError)
+test('serve takes no campaign folder, and refuses a port that is not a number', () => {
+  assert.deepEqual(serveOptions(['--referee', 'none'], REPO), { port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'none' })
   assert.throws(() => serveOptions(['camp', '--referee', 'none', '--port', 'x'], REPO), UsageError)
 })
 

@@ -1,16 +1,15 @@
 /**
  * Tests for `set_field` on a `list` field: the player adds a row, removes a row, or changes a cell (ADR 0009). Ported
  * from `tests/test_harness_list_edits.py`.
- *
- * Not ported: `the mechanical block prints a list on one line` needs the vault notes (#158). In
- * `the referee edit and the player change the same ose item list`, the character note assertion needs them too.
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
 import { REFEREE } from '../src/registry.ts'
 import type { Member } from '../src/state.ts'
+import { characterNote } from '../src/vault.ts'
 import { bareEngine, oseEngine } from './fixtures.ts'
 
 const ROPE = { name: 'Rope', count: 1, wear: { value: 0, max: 3 } }
@@ -118,6 +117,15 @@ test('the engine refuses a new key that another row holds', (t) => {
 
 const BRANNOC: Member = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 } }
 
+test('the mechanical block prints a list on one line', (t) => {
+  const engine = fakeEngine(t)
+
+  engine.act({ type: 'set_field', who: 'Wren', field: 'pack', op: 'add', value: { name: 'Lantern' } })
+
+  const note = readFileSync(characterNote(engine.paths, 'Wren'), 'utf8')
+  assert.ok(note.includes('> - Pack: Rope (Count 1, Wear 0/3); Lantern (Count 0, Wear 0/0)\n'), note)
+})
+
 test('the referee edit and the player change the same ose item list', (t) => {
   const engine = oseEngine(t, [], { party: [{ ...BRANNOC }] })
 
@@ -128,6 +136,8 @@ test('the referee edit and the player change the same ose item list', (t) => {
   assert.deepEqual(others, [])
   assert.equal((card!.cite as { rule: string }).rule, 'toolkit.set_field')
   assert.deepEqual(engine.state().party.members[0]!.items, [{ name: 'rope', quantity: 2 }])
+  const note = readFileSync(characterNote(engine.paths, 'Brannoc'), 'utf8')
+  assert.ok(note.includes('> - Items: rope (Quantity 2)\n'), note)
 })
 
 test('a new ose item row without a quantity gets quantity one', (t) => {

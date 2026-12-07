@@ -2,10 +2,13 @@
  * `solo-harness` on the TypeScript server, ported from `main` and `_serve` of `cli.py`. `cli.ts` passes in what reads
  * the machine, so a test can drive `main` with no socket.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { openCampaign } from './engine.ts'
-import { HarnessError } from './errors.ts'
+import { CampaignPaths } from './campaign.ts'
+import { openCampaign, type Engine } from './engine.ts'
+import { HarnessError, UserConfigError } from './errors.ts'
+import { Library } from './library.ts'
+import { pyOSErrorText, pyPath, pyStrip } from './python.ts'
 import { builtinPlugins } from './plugins/index.ts'
 import { ScriptedReferee } from './referee/scripted.ts'
 import { defaultRulesDir } from './rulebook.ts'
@@ -13,7 +16,10 @@ import type { PluginFactory } from './registry.ts'
 import { RandomDice, SeededRandom } from './rng.ts'
 import { diceFromScript, loadScript, refereeTurns } from './script.ts'
 import { createApp, type App } from './server.ts'
-import { BIND_HOST, serveOptions, UsageError } from './serve.ts'
+import { BIND_HOST, checkReferee, serveOptions, UsageError } from './serve.ts'
+import { configFile, saveCampaigns, savedCampaigns } from './userconfig.ts'
+
+const DEFAULT_CAMPAIGNS = '~/solo-campaigns'
 
 export interface MainDeps {
   /** The checkout whose `web/dist` is the default web build, and whose `templates/ose/data` holds the OSE tables. */
@@ -30,6 +36,13 @@ export interface MainDeps {
   env: Readonly<Record<string, string | undefined>>
   /** The home folder, which holds the default rules library when the environment names no data folder. */
   home: string
+  /** The folder that a relative campaigns folder starts from. The default is the folder of the process. */
+  cwd?: string
+  /**
+   * Ask the user `question` in the terminal and resolve to the answer, or to null at the end of the input. Absent
+   * when the input is no terminal.
+   */
+  prompt?: (question: string) => Promise<string | null>
 }
 
 /** Run `solo-harness` with `argv`, and return the exit code. With no subcommand, `argv` are the arguments of `serve`. */
@@ -38,16 +51,34 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
   try {
     if (argv[0] === 'demo') throw new HarnessError('demo runs on the Python harness until #163 ports it')
     const options = serveOptions(args, deps.repo)
+    const cwd = deps.cwd ?? process.cwd()
+    const config = configFile(deps.env, deps.home)
+    const saveTo = options.campaigns ? config : null
+    if (!options.campaigns && !options.campaign) options.campaigns = await campaignsFolder(config, deps, cwd)
+    checkReferee(options)
     const script = options.referee === 'scripted' ? loadScript(options.script!) : null
     const scriptedDice = script === null ? undefined : diceFromScript(script)
     const seeds = new SeededRandom(options.seed)
     const dice = () => scriptedDice ?? new RandomDice(seeds.getrandbits64())
     const rulesDir = options.rules ?? defaultRulesDir(deps.env, deps.home)
-    const engine = openCampaign(options.campaign, dice(), { ...builtinPlugins(join(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }, rulesDir)
-    const referee = script === null ? null : new ScriptedReferee(engine, engine.paths, refereeTurns(script))
+    const plugins = { ...builtinPlugins(join(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }
+    const makeReferee = (engine: Engine, paths: CampaignPaths) => (script === null ? null : new ScriptedReferee(engine, paths, refereeTurns(script)))
+    let engine: Engine | null = null
+    let referee = null
+    if (options.campaign) {
+      engine = openCampaign(options.campaign, dice(), plugins, rulesDir)
+      referee = makeReferee(engine, engine.paths)
+    }
+    let library: Library | null = null
+    if (options.campaigns) {
+      const campaigns = pyPath(cwd, options.campaigns)
+      makeFolder(campaigns)
+      library = new Library(campaigns, plugins, dice, makeReferee, rulesDir)
+      if (saveTo !== null) saveCampaigns(saveTo, campaigns)
+    }
     const webDist = existsSync(join(options.webDist, 'index.html')) ? options.webDist : null
-    deps.stdout(`Harness for ${options.campaign}: http://${await deps.lanIp()}:${options.port}/`)
-    await deps.run(createApp(engine, webDist, referee), BIND_HOST, options.port)
+    deps.stdout(`Harness for ${options.campaign || options.campaigns!}: http://${await deps.lanIp()}:${options.port}/`)
+    await deps.run(createApp(engine, webDist, referee, library), BIND_HOST, options.port)
     return 0
   } catch (error) {
     if (error instanceof UsageError) {
@@ -58,4 +89,34 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     deps.stderr(`solo-harness: ${error.message}`)
     return 1
   }
+}
+
+/** The saved campaigns folder. With none saved, ask with `deps.prompt`, make the folder, and save it in `config`. */
+async function campaignsFolder(config: string, deps: MainDeps, cwd: string): Promise<string> {
+  const saved = savedCampaigns(config)
+  if (saved !== null) return saved
+  if (deps.prompt === undefined) {
+    throw new HarnessError('no campaigns folder is saved yet: run solo-harness serve --campaigns DIR once to choose one')
+  }
+  const answer = await deps.prompt(`Where do you want to keep your campaigns? [${DEFAULT_CAMPAIGNS}] `)
+  if (answer === null) throw new HarnessError('no campaigns folder chosen: run solo-harness serve --campaigns DIR')
+  const folder = userPath(pyStrip(answer) || DEFAULT_CAMPAIGNS, deps.home, cwd)
+  makeFolder(folder)
+  saveCampaigns(config, folder)
+  deps.stdout(`Saved ${folder} as your campaigns folder in ${config}.`)
+  return folder
+}
+
+function makeFolder(folder: string): void {
+  try {
+    mkdirSync(folder, { recursive: true })
+  } catch (error) {
+    throw new UserConfigError(`cannot use ${folder} as the campaigns folder: ${pyOSErrorText(error, folder)}`, { cause: error })
+  }
+}
+
+/** The folder that the answer `text` names: `~` is the home folder, and a relative path starts from `cwd`. */
+function userPath(text: string, home: string, cwd: string): string {
+  if (text === '~' || text.startsWith('~/')) return pyPath(home, text.slice(2))
+  return pyPath(cwd, text)
 }

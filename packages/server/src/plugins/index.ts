@@ -22,7 +22,7 @@ class UnportedPlugin implements Plugin {
 
 /**
  * The shipped plugin factories. `oseData` is the folder that holds `tables/ose/`, `templates/ose/data` of the checkout. A plugin with `hidden`, such as the
- * fake test ruleset, is left out of the plugin lists of the Main menu (#158).
+ * fake test ruleset, is left out of the plugin lists of the Main menu.
  */
 export function builtinPlugins(oseData: string): Record<string, PluginFactory> {
   return {

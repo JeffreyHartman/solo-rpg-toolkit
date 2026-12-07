@@ -1,9 +1,10 @@
 /**
  * The engine tools the Referee can call, and the labels the UI shows for every tool, ported from `referee/tools.py`.
  * The framework and the labels here serve the tools that later tickets add: #156 (`start_fight`, `monster_action`),
- * #157 (`make_map`, `place_party`, `token`, `set_map`) and #158 (`end_session`). `create_character` and `edit` are in
- * `edit-tools.ts`, and `read_rule` is in `rule-tools.ts`.
+ * #157 (`make_map`, `place_party`, `token`, `set_map`). `create_character` and `edit` are in `edit-tools.ts`, and
+ * `read_rule` is in `rule-tools.ts`.
  */
+import { existsSync } from 'node:fs'
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
 import type { Engine } from '../engine.ts'
@@ -17,6 +18,9 @@ import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
 import { READ_RULE } from './rule-tools.ts'
 
 export const SECRET_NOTES = "the Referee's secret notes"
+
+/** The full name of the `end_session` tool, after which the server runs End session. */
+export const END_SESSION_TOOL = `${ENGINE_TOOL_PREFIX}end_session`
 
 export interface ToolOutcome {
   output: unknown
@@ -191,7 +195,27 @@ export const ENGINE_TOOLS: EngineTool[] = [
     run: outOfCharacterNote,
   },
   READ_RULE,
+  {
+    name: 'end_session',
+    description:
+      'End the session when the player asks to stop. After this turn the harness runs End session: ' +
+      'you write the clean session note and update the records, then the next session starts.',
+    inputSchema: {},
+    label: () => 'Ending the session',
+    run: endSession,
+  },
 ]
+
+function endSession(engine: Engine): ToolOutcome {
+  const session = engine.state().session
+  if (!existsSync(engine.paths.rawLog(session))) throw new HarnessError(`Session ${session} has no play to write up yet.`)
+  return {
+    output: {
+      status: 'The session ends after this turn. Say goodbye and end your turn; the harness then asks you to write the session note.',
+    },
+    events: [],
+  }
+}
 
 export class RefereeTools {
   readonly engine: Engine

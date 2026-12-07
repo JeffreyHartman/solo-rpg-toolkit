@@ -6,6 +6,7 @@ import { createSocket } from 'node:dgram'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { main } from './main.ts'
+import { terminalPrompt } from './prompt.ts'
 import type { App } from './server.ts'
 
 /** The address of the interface that routes off this machine. A UDP connect sends no packet. */
@@ -39,4 +40,6 @@ process.exitCode = await main(process.argv.slice(2), {
   stderr: (line) => console.error(line),
   env: process.env,
   home: homedir(),
+  cwd: process.cwd(),
+  ...(process.stdin.isTTY ? { prompt: terminalPrompt(process.stdin, process.stdout) } : {}),
 })

@@ -1,6 +1,6 @@
 /**
  * Tests for the table preferences over the WebSocket of `createApp`: save, load, and what a save leaves alone. Ported
- * from `tests/test_harness_preferences.py`. The test of two campaigns in one library comes with ticket #158.
+ * from `tests/test_harness_preferences.py`.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -8,8 +8,10 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Preferences, ServerMessage } from '@solo-rpg/shared/protocol'
 import { CampaignPaths } from '../src/campaign.ts'
+import { Library } from '../src/library.ts'
 import { loads, pyCopy, pyDumps, type PyDict } from '../src/python.ts'
-import { makeCampaign, serveApp, tempFolder, reopen } from './fixtures.ts'
+import { ScriptedDice } from '../src/rng.ts'
+import { BUILTIN_PLUGINS, makeCampaign, serveApp, tempFolder, reopen } from './fixtures.ts'
 
 const LAYOUT = {
   docks: {
@@ -111,6 +113,31 @@ for (const message of MALFORMED) {
     assert.ok(!existsSync(new CampaignPaths(root).preferences))
   })
 }
+
+test('two campaigns keep their own preferences', async (t) => {
+  const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]))
+  const one = library.create('One', { ruleset: 'ose', generators: [] })
+  const two = library.create('Two', { ruleset: 'ose', generators: [] })
+  const client = await (await serveApp(t, null, null, null, library)).connect()
+  await client.receive()
+  const snapshot = async () => (await client.receive()) as Extract<ServerMessage, { type: 'snapshot' }>
+
+  client.send({ type: 'open_campaign', id: one })
+  await client.receive()
+  client.send({ type: 'set_preferences', theme: 'cyanotype', layout: LAYOUT })
+  client.send({ type: 'open_campaign', id: two })
+  const second = await snapshot()
+  client.send({ type: 'set_preferences', theme: 'survey' })
+  client.send({ type: 'open_campaign', id: one })
+  const firstAgain = await snapshot()
+  client.send({ type: 'open_campaign', id: two })
+  const secondAgain = await snapshot()
+
+  assert.deepEqual(second.preferences, EMPTY)
+  assert.equal(firstAgain.preferences.theme, 'cyanotype')
+  assert.deepEqual(firstAgain.preferences.layout, LAYOUT)
+  assert.deepEqual(secondAgain.preferences, { ...EMPTY, theme: 'survey' })
+})
 
 test('a preference change with no campaign open is refused', async (t) => {
   const client = await (await serveApp(t, null)).connect()

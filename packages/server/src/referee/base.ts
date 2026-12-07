@@ -1,11 +1,12 @@
 /**
- * The Referee adapter interface and the parts every adapter shares, ported from `referee/base.py`. The session-flow
- * request texts (`end_session_request`, `recap_request`, `opening_request`) come with #158.
+ * The Referee adapter interface and the parts every adapter shares, ported from `referee/base.py`, with the turn
+ * inputs of the session flow: End session, the recap and the opening turn.
  */
 import type { CampaignPaths } from '../campaign.ts'
 import { playerState } from '../playerview.ts'
-import { loads, pyDumps, pyLen, type PyValue } from '../python.ts'
-import type { State } from '../state.ts'
+import { relative, sep } from 'node:path'
+import { loads, pad3, pyDumps, pyLen, pyStr, type PyValue } from '../python.ts'
+import type { GameMap, State } from '../state.ts'
 import { sessionNote } from '../vault.ts'
 import type { RefereeEvent } from './events.ts'
 
@@ -105,4 +106,108 @@ export function sessionOpening(paths: CampaignPaths, session: number): string {
     `Session ${session} starts. This is a new conversation: you remember nothing from earlier sessions. ` +
     `Before you narrate, learn the story from the vault: read ${reads.join(', ')}, and follow their links to the records you need.`
   )
+}
+
+/**
+ * The turn input at End session: write the clean session note from the raw log, then update the records. `current` is
+ * the session about to start when `session` owes its write-up. If sessions were played between them, the request says
+ * to keep what those later sessions wrote in the records.
+ */
+export function endSessionRequest(paths: CampaignPaths, session: number, current: number | null = null): string {
+  const later = current !== null && current > session + 1
+    ? 'Sessions after it already updated the records: where a record says what a later session established, keep that.\n'
+    : ''
+  return (
+    `The player ended session ${session}. Do not narrate. Do this, then reply with one line that names the note:\n` +
+    `1. Read the raw log \`${raw(paths, session)}\`.\n` +
+    `2. Write the clean session note \`Sessions/Session ${pad3(session)} - <Title>.md\`, with a short title of your choice, ` +
+    `frontmatter \`type: session\` and \`session: ${session}\`, a summary of what happened in play order, ` +
+    'and [[wikilinks]] to the records it mentions. Add its line to `Sessions/_index.md`.\n' +
+    '3. Update the records in `NPCs/` and `Locations/` that the session touched (status, location, what changed), ' +
+    'and write records that are missing, with a line in each folder index.\n' +
+    later +
+    'Follow `Conventions.md`.'
+  )
+}
+
+/**
+ * The turn input of the recap at the start of `session`: retell the previous session from its note, or from its raw
+ * log. The recap also reads the raw log of each earlier session in `owed`, whose write-up has not run.
+ */
+export function recapRequest(paths: CampaignPaths, session: number, owed: readonly number[] = []): string {
+  const previous = session - 1
+  const note = sessionNote(paths, previous)
+  let source = note !== null
+    ? `the session note \`${note}\` and the records that it links`
+    : `the raw log \`${raw(paths, previous)}\`, since session ${previous} has no session note`
+  const older = owed.filter((s) => s < previous)
+  if (older.length) {
+    const logs = older.map((s) => `\`${raw(paths, s)}\``).join(', ')
+    const names = older.join(', ')
+    source += older.length === 1
+      ? `. Session ${names} has no session note yet, so read its raw log too: ${logs}`
+      : `. Sessions ${names} have no session note yet, so read their raw logs too: ${logs}`
+  }
+  return (
+    `The player starts session ${session}. Before play, give a recap of the story so far in 3 to 6 sentences. ` +
+    `Read ${source}. The recap is not play: do not call engine tools, do not move the story on, and end with ` +
+    'where the party stands now.'
+  )
+}
+
+/** A row of `Engine.makeProcedures`: a generator's make procedure and its parameters. */
+interface MakeProcedureRow {
+  plugin: string
+  procedure: string
+  params: { name: string; label: string }[]
+}
+
+/**
+ * The turn input of the opening turn of a campaign, which makes the first maps and places the party. `makeProcedures`
+ * are the rows of `Engine.makeProcedures`. `maps` are the maps that exist already, by id, which a failed opening turn
+ * left, so the Referee goes on from them and does not make them again.
+ */
+export function openingRequest(makeProcedures: readonly Record<string, unknown>[], maps: Readonly<Record<string, GameMap>>): string {
+  const rows = makeProcedures as unknown as MakeProcedureRow[]
+  let first: string
+  if (rows.length) {
+    const named = rows.map((row) => `\`${row.plugin}/${row.procedure}\``).join(', ')
+    const which = rows.length > 1 ? 'one of the make procedures' : 'the make procedure'
+    first = `Make the first dungeon map with \`make_map\`, source \`generator\`, with ${which} ${named}`
+    const params = rows
+      .filter((row) => row.params.length)
+      .map((row) => `\`${row.plugin}/${row.procedure}\` takes ` + row.params.map((p) => `\`${p.name}\` (${p.label})`).join(', '))
+      .join('; ')
+    if (params) first += `. ${params}. When a parameter gives the map a way further down, turn it on`
+    first += '. Use the map id `level-1`.'
+  } else {
+    first =
+      'This campaign has no generator, so make the first dungeon map by hand with `make_map`, source `referee`, ' +
+      'with the map id `level-1`.'
+  }
+  let existing = ''
+  const entries = Object.entries(maps)
+  if (entries.length) {
+    const list = entries.map(([id, data]) => `- \`${id}\`: ${pyStr(data.name)}`).join('\n')
+    existing = `\nThese maps exist already, from an earlier try at this turn. Go on from them, and do not make them again:\n${list}\n`
+  }
+  return (
+    'The player starts the campaign. This is the opening turn, and it is play. Do these steps in order:\n' +
+    '1. Read the premise in `_Campaign.md`. If it has none, write one line there under `## Premise`, ' +
+    'in place of the line that says none yet.\n' +
+    `2. ${first}\n` +
+    '3. Make a small approach map by hand with `make_map`, source `referee`, with the map id `approach`: ' +
+    'for example a road, a ruined courtyard, and the dungeon mouth. The area at the dungeon mouth holds a link ' +
+    'to the entrance area of the dungeon map, with a label the player can read. Give that area the fog `known`, ' +
+    'so the player sees it and the label of its link.\n' +
+    '4. Add the return link, from the entrance area of the dungeon map to the dungeon mouth, with `set_map`.\n' +
+    '5. Put the party on the approach map with `place_party`, then narrate the arrival.\n' +
+    'The dungeon map stays hidden until the party takes the link.' +
+    existing
+  )
+}
+
+/** The vault path of the raw log of `session`. */
+function raw(paths: CampaignPaths, session: number): string {
+  return relative(paths.vault, paths.rawLog(session)).split(sep).join('/')
 }

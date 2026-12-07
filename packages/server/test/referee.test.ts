@@ -4,8 +4,7 @@
  * `tests/test_harness_referee.py`, `test_harness_referee_propose.py`, `test_harness_referee_judgment.py` and
  * `test_harness_referee_ooc_note.py`.
  *
- * The campaign has no ruleset, so a move has no `turn` event. The engine writes no `State.md` until #158, so the tests
- * of engine-written files write one in its place. The test of the GM voice in the system prompt comes with #162.
+ * The campaign has no ruleset, so a move has no `turn` event. The test of the GM voice in the system prompt comes with #162.
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -271,11 +270,10 @@ test('a symlinked folder out of the vault is denied', async (t) => {
   assert.ok(!existsSync(join(elsewhere, 'new.md')))
 })
 
-/** A campaign after a move into the hall, with a `State.md` in place of the one that #158 writes. */
+/** A campaign after a move into the hall, whose `State.md` says so. */
 function movedEngine(t: TestContext): Engine {
   const engine = oseEngine(t)
   engine.act({ type: 'move', to: 'hall' })
-  write(engine.paths.stateNote, '# State\n\nThe party is in Long Hall.\n')
   return engine
 }
 
