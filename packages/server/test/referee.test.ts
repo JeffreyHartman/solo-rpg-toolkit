@@ -545,6 +545,12 @@ test('a note goes to the raw log marked out of character', async (t) => {
   assert.ok(readFileSync(engine.paths.rawLog(engine.state().session), 'utf8').includes(`- Referee (out of character): ${NOTE}`))
 })
 
+test('a note is stripped as Python strip() strips it', async (t) => {
+  const result = await onlyResult(oseEngine(t), Call('mcp__engine__out_of_character_note', { text: '\x1f x \x85' }))
+
+  assert.deepEqual(result.events, [{ type: 'ooc_note', text: 'x' }])
+})
+
 test('an empty note is refused', async (t) => {
   for (const text of ['  ', 0, [], null]) {
     const result = await onlyResult(oseEngine(t, [], {}, `empty-${JSON.stringify(text)}`), Call('mcp__engine__out_of_character_note', { text }))

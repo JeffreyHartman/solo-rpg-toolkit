@@ -85,3 +85,14 @@ test('a group line drops a text that an earlier one holds, and reads a text as s
     'Brannoc gains rope. Reason: bought it 5',
   )
 })
+
+test('a group line strips each text as Python strip() strips it', () => {
+  assert.equal(
+    groupLine([
+      { type: 'a', text: '\x1c\x85' },
+      { type: 'b', text: '\x1dDoor opens.\x1e' },
+      { type: 'c', text: '﻿Bom stays.' },
+    ]),
+    'Door opens. ﻿Bom stays.',
+  )
+})

@@ -4,7 +4,7 @@
  */
 import type { StoredEntry } from './history.ts'
 import { playerEvents } from './playerview.ts'
-import { pyCopy, pyOr, pyStr, truthy, type PyValue } from './python.ts'
+import { pyCopy, pyOr, pyStr, pyStrip, truthy, type PyValue } from './python.ts'
 import type { Event } from './state.ts'
 
 export const DIGEST_HEAD = 'What changed after your last turn, without you:'
@@ -43,7 +43,7 @@ export function digests(entries: StoredEntry[]): Digest {
 export function groupLine(events: Event[]): string {
   const texts: string[] = []
   for (const event of events) {
-    const text = pyStr(pyOr(event.text, '')).trim()
+    const text = pyStrip(pyStr(pyOr(event.text, '')))
     if (SKIPPED.has(event.type) || truthy(event.route as PyValue) || !text || texts.some((kept) => kept.includes(text.replace(/\.+$/, '')))) {
       continue
     }

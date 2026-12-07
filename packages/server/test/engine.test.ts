@@ -167,3 +167,13 @@ test('a move reveals the areas it sees in the order of the saved state, also for
   assert.deepEqual(events.filter((e) => e.type === 'area_known').map((e) => e.area), ['10', '9'])
   assert.deepEqual(Object.keys(loadJson<State>(engine.paths.state).maps['level-1']!.areas), ['gate', 'hall', 'crypt', '10', '9'])
 })
+
+test('a chat message is stripped of the characters that Python strip() removes, in the history and the raw log', (t) => {
+  const engine = bareEngine(t)
+
+  engine.logChat('Player', '\x1c fs text \x85')
+  engine.logChat('Player', '﻿ bom text ﻿')
+
+  assert.deepEqual(readHistory(engine.paths).map((e) => ('text' in e ? e.text : null)), ['fs text', '﻿ bom text ﻿'])
+  assert.ok(readFileSync(engine.paths.rawLog(1), 'utf8').endsWith('- Player: fs text\n- Player: ﻿ bom text ﻿\n'))
+})

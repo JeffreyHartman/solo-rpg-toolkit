@@ -163,3 +163,11 @@ test('a pending card keeps raised_by as the python state does', (t) => {
     procedure: 'scout', inputs: {}, target: null, data: { roll: 4 },
   })
 })
+
+test('an answer is stripped as Python strip() strips it before it is checked against the options', (t) => {
+  const engine = campaign(t)()
+  const card = runScout(engine)[1]!.judgment as Card
+
+  assert.throws(() => engine.act({ type: 'answer_judgment', id: card.id, answer: '﻿yes' }), { message: "the answer must be one of yes, no, got '\\ufeffyes'" })
+  assert.equal(engine.act({ type: 'answer_judgment', id: card.id, answer: '\x1fyes\x85' })[0]!.answer, 'yes')
+})

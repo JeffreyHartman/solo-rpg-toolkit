@@ -10,7 +10,7 @@ import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
 import { activeMap, activeMapId, findMap, hasMap, partyArea } from '../mapstate.ts'
 import { playerState } from '../playerview.ts'
-import { checkHashable, pyDict, pyGet, pyOr, pyResolve, pyStr, truthy, type PyValue } from '../python.ts'
+import { checkHashable, pyDict, pyGet, pyOr, pyResolve, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
 import { REFEREE, type Event, type State } from '../state.ts'
 import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
 
@@ -116,7 +116,7 @@ function procedureLabel(engine: Engine, name: unknown): string {
 }
 
 function outOfCharacterNote(engine: Engine, args: Record<string, unknown>): ToolOutcome {
-  const text = pyStr(pyOr(args.text, '')).trim()
+  const text = pyStrip(pyStr(pyOr(args.text, '')))
   if (!text) throw new HarnessError('The note is empty.')
   return { output: { status: 'noted' }, events: [engine.logNote(text)] }
 }

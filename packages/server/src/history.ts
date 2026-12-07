@@ -6,11 +6,11 @@
  * turn, the text after its last tool call; `events` {events}, the engine events of one command, with hidden events kept.
  */
 import type { HistoryEntry } from '@solo-rpg/shared/protocol'
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { CampaignPaths } from './campaign.ts'
 import { playerEvents } from './playerview.ts'
-import { loads, pyDumps, type PyValue } from './python.ts'
+import { loads, pyDumps, pyReadText, pySplitlines, pyStrip, type PyValue } from './python.ts'
 import type { Event } from './state.ts'
 
 export type Entry = { type: 'player' | 'narration'; text: string } | { type: 'events'; events: Event[] }
@@ -23,9 +23,8 @@ export function recordHistory(paths: CampaignPaths, session: number, entries: En
 
 export function readHistory(paths: CampaignPaths): StoredEntry[] {
   if (!existsSync(paths.chatHistory)) return []
-  return readFileSync(paths.chatHistory, 'utf8')
-    .split('\n')
-    .filter((line) => line.trim())
+  return pySplitlines(pyReadText(paths.chatHistory))
+    .filter((line) => pyStrip(line))
     .map((line) => loads(line) as unknown as StoredEntry)
 }
 

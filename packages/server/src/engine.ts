@@ -19,7 +19,7 @@ import { readHistory, recordHistory } from './history.ts'
 import { ASK, JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments, judgmentText } from './judgment.ts'
 import { activeMap, area, hasMap, partyArea } from './mapstate.ts'
 import { ANSWER_VERBS, ANSWERS, emptyProposals, prepare, proposalText } from './proposals.ts'
-import { checkHashable, pyCopy, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr } from './python.ts'
+import { checkHashable, pyCopy, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip } from './python.ts'
 import { recordPaths } from './records.ts'
 import { AUTO, CONFIRM_LEVELS, Registry, type CommandContext, type Procedure, type Target } from './registry.ts'
 import { routes } from './routes.ts'
@@ -255,7 +255,7 @@ export class Engine {
     const pending = working.judgments!.pending as JudgmentCard[]
     const card = pending.find((c) => c.id === command.id)
     if (card === undefined) throw new IllegalActionError(`no pending judgment call '${pyStr(command.id)}'`)
-    const answer = field(command, 'answer').trim()
+    const answer = pyStrip(field(command, 'answer'))
     if (!answer) throw new IllegalActionError('a judgment call needs an answer')
     if (card.options.length && !card.options.includes(answer)) {
       throw new IllegalActionError(`the answer must be one of ${card.options.join(', ')}, got ${pyRepr(answer)}`)
@@ -412,8 +412,9 @@ export class Engine {
   /** Add a chat message, the player's text or the Referee's narration, to the raw log and to the chat history. */
   logChat(speaker: string, text: string): void {
     appendRawText(this.paths, this.current.session, speaker, text)
-    if (text.trim()) {
-      recordHistory(this.paths, this.current.session, [{ type: speaker === 'Player' ? 'player' : 'narration', text: text.trim() }])
+    const stripped = pyStrip(text)
+    if (stripped) {
+      recordHistory(this.paths, this.current.session, [{ type: speaker === 'Player' ? 'player' : 'narration', text: stripped }])
     }
   }
 

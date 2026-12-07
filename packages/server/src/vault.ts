@@ -5,7 +5,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { CampaignPaths } from './campaign.ts'
-import { byCodePoint, pad3, pySplitlines } from './python.ts'
+import { byCodePoint, pad3, pySplitlines, pyStrip } from './python.ts'
 import type { Event } from './state.ts'
 
 export const BLOCK_BEGIN = '%% engine:begin %%'
@@ -31,7 +31,7 @@ function openRawLog(paths: CampaignPaths, session: number): string {
 
 /** Add one chat message to the raw log of `session`, its later lines indented under the first. */
 export function appendRawText(paths: CampaignPaths, session: number, speaker: string, text: string): void {
-  const [first, ...rest] = pySplitlines(text.trim())
+  const [first, ...rest] = pySplitlines(pyStrip(text))
   if (first === undefined) return
   const body = rest.map((line) => (line ? `  ${line}` : '')).join('\n')
   appendFileSync(openRawLog(paths, session), `- ${speaker}: ${first}\n${body ? `${body}\n` : ''}`)
