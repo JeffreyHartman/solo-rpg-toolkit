@@ -112,8 +112,8 @@ export function openTestCampaign(root: string, registry: Registry = new Registry
 /** The OSE data folder of the checkout, `OSE_DATA_DIR` of `solo_roll/__init__.py`. */
 export const OSE_DATA_DIR = fileURLToPath(new URL('../../../templates/ose/data', import.meta.url))
 
-/** The shipped plugins, `BUILTIN_PLUGINS` of `harness_fixtures.py`. */
-export const BUILTIN_PLUGINS = builtinPlugins(OSE_DATA_DIR)
+/** The shipped plugins, with a FlexTale data folder that does not exist, as `BUILTIN_PLUGINS` of `harness_fixtures.py`. */
+export const BUILTIN_PLUGINS = builtinPlugins('/nonexistent/flextale-data', OSE_DATA_DIR)
 
 export const NO_WANDERING_PLUGINS: Record<string, PluginFactory> = { ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, null) }
 
