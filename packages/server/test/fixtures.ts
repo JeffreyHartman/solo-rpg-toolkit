@@ -8,7 +8,7 @@ import { WebSocket } from 'ws'
 import { CampaignPaths, STATE_VERSION, writeJson } from '../src/campaign.ts'
 import { openCampaign, type Engine } from '../src/engine.ts'
 import { builtinPlugins } from '../src/plugins/index.ts'
-import type { Plugin, PluginFactory, Registry } from '../src/registry.ts'
+import { CONFIRM, PLAYER, REFEREE, type Actor, type CommandHandler, type Plugin, type PluginFactory, type Registry } from '../src/registry.ts'
 import { ScriptedDice, type DiceSource } from '../src/rng.ts'
 import type { RuleSpecData } from '../src/rules.ts'
 import { addMap, placeParty, type MapData } from '../src/mapstate.ts'
@@ -92,6 +92,33 @@ export function bareEngine(t: TestContext, options: CampaignOptions = {}, regist
   const factories: Record<string, PluginFactory> = register === undefined ? {} : { bare: () => testPlugin('bare', 'ruleset', register) }
   const plugins = options.plugins ?? (register === undefined ? [] : ['bare'])
   return reopen(makeCampaign(join(tempFolder(t), 'bare'), { ...options, plugins }), options.dice, factories)
+}
+
+/** A handler that returns one event of type `name`, as `_done` of `tests/test_harness_control.py`. */
+function done(name: string): CommandHandler {
+  return () => [{ type: name, text: `${name[0]!.toUpperCase()}${name.slice(1)}.` }]
+}
+
+/**
+ * The ruleset `lair` of `tests/test_harness_control.py`, with one procedure for each set of starters. Its `peek`
+ * raises no judgment call, since judgment calls come with #153.
+ */
+export function lairPlugin(): Plugin {
+  return testPlugin('lair', 'ruleset', (registry) => {
+    const starters: [string, readonly Actor[]][] = [['roar', [REFEREE]], ['hide', [PLAYER]], ['wait', [PLAYER, REFEREE]]]
+    for (const [name, who] of starters) {
+      registry.addProcedure(name, done(name), 'auto', { label: `${name[0]!.toUpperCase()}${name.slice(1)}`, starters: who })
+    }
+    registry.addCommand('collapse', done('collapse'), [REFEREE])
+    registry.addProcedure('sneak', done('sneak'), CONFIRM, { label: 'Sneak' })
+    registry.addJudgmentCategory('lair', 'Lair questions')
+    registry.addProcedure('peek', done('peek'), 'auto', { label: 'Peek', judgmentCategories: ['lair'] })
+  })
+}
+
+/** An engine on the `lair` ruleset in a temp folder of the test `t`. */
+export function lairEngine(t: TestContext): Engine {
+  return reopen(makeCampaign(join(tempFolder(t), 'lair'), { plugins: ['lair'] }), new ScriptedDice([]), { lair: lairPlugin })
 }
 
 /** A WebSocket connection to a test server. `receive` waits for the next message, up to `RECEIVE_TIMEOUT` ms. */

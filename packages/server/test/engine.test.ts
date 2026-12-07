@@ -1,18 +1,19 @@
 /**
  * Tests for `Engine` through `act`, `state` and `availableActions`. Ported from `tests/test_harness_engine.py`, on a
- * campaign with no ruleset. The tests of the plugin registry and the Referee guides come with #152, of the injected
- * dice with #151, and of `create_campaign` and `State.md` with #158. The last tests come from the spike of #136.
+ * campaign with no ruleset, or with plugins of the test in place of OSE. The tests of `create_campaign` and `State.md`
+ * come with #158. The last tests come from the spike of #136.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { CampaignPaths, loadJson, STATE_VERSION, writeJson } from '../src/campaign.ts'
-import { CampaignVersionError, IllegalActionError, UnknownCommandError } from '../src/errors.ts'
+import { CampaignVersionError, IllegalActionError, PluginError, UnknownCommandError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
+import { ScriptedDice } from '../src/rng.ts'
 import type { State } from '../src/state.ts'
-import { bareEngine, makeCampaign, tempFolder, reopen } from './fixtures.ts'
+import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
 test('move to a connected area changes the party position', (t) => {
   const engine = bareEngine(t)
@@ -106,6 +107,19 @@ test('an unknown command type raises', (t) => {
   assert.throws(() => bareEngine(t).act({ type: 'dance' }), UnknownCommandError)
 })
 
+test('a campaign naming an unknown plugin fails to open', (t) => {
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['x'] })
+
+  assert.throws(() => reopen(root), { name: 'PluginError', message: "unknown plugin 'x' (known: fake, flextale, ose)" })
+})
+
+test('two plugins cannot claim the same command', (t) => {
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['one', 'two'] })
+  const claim = (name: string) => () => testPlugin(name, 'module', (registry) => registry.addCommand('roll', () => []))
+
+  assert.throws(() => reopen(root, new ScriptedDice([]), { one: claim('one'), two: claim('two') }), PluginError)
+})
+
 test('a move appends its event text to the session raw log', (t) => {
   const engine = bareEngine(t)
 
@@ -127,6 +141,28 @@ test('a refused command writes nothing to the vault', (t) => {
   assert.throws(() => engine.act({ type: 'move', to: 'crypt' }), IllegalActionError)
 
   assert.ok(!existsSync(engine.paths.rawLog(1)))
+})
+
+/** A plugin whose `roll` command reports one d6 from the engine's dice. */
+const dicePlugin = () => testPlugin('dice-test', 'generator', (registry) => {
+  registry.addCommand('roll', (_state, _command, ctx) => {
+    const value = ctx.dice.roll(1, 6)
+    return [{ type: 'rolled', value, text: `Rolled ${value}.` }]
+  })
+})
+
+test('command handlers roll with the injected dice', (t) => {
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['fake', 'dice-test'] })
+  const engine = reopen(root, new ScriptedDice([4]), { 'dice-test': dicePlugin })
+
+  assert.equal(engine.act({ type: 'roll' })[0]!.value, 4)
+})
+
+test('the engine collects the referee guides of its plugins', (t) => {
+  const guide = (name: string) => () => testPlugin(name, 'module', (registry) => registry.addRefereeGuide(`${name} guide`))
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['one', 'two'] })
+
+  assert.deepEqual(reopen(root, new ScriptedDice([]), { one: guide('one'), two: guide('two') }).refereeGuides(), ['one guide', 'two guide'])
 })
 
 test('a command writes the state, a raw log line for each event, and one chat history entry', (t) => {

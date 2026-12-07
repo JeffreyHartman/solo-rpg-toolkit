@@ -1,6 +1,7 @@
 /**
  * Tests for the WebSocket messages of `createApp`, through a real socket. Ported from `tests/test_harness_server.py`.
- * The tests of the ruleset parts come with ticket #152, of the Referee with #153, and of the campaign library with #158.
+ * The ruleset tests run on the fake ruleset or a ruleset of the test in place of OSE. The tests of the Referee come
+ * with #153, and of the campaign library with #158.
  */
 import assert from 'node:assert/strict'
 import fs, { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -14,7 +15,7 @@ import { loadJson, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { addMap, areas, partyArea } from '../src/mapstate.ts'
 import type { State } from '../src/state.ts'
-import { bareEngine, serveApp, tempFolder, type Client, reopen } from './fixtures.ts'
+import { bareEngine, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
 
 type Of<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>
 
@@ -38,6 +39,26 @@ test('a new connection gets the state and available actions', async (t) => {
 
   assert.equal(partyArea(hello.state as unknown as State), 'gate')
   assert.deepEqual(moveIds(hello.actions), ['move:hall'])
+})
+
+test('the snapshot holds the creation form', async (t) => {
+  const { hello } = await connected(t, bareEngine(t, { plugins: ['fake'] }))
+
+  assert.equal(hello.creation!.procedure, 'make_character')
+  assert.deepEqual(hello.creation!.inputs.map((i) => i.name), ['character_name'])
+})
+
+test('each snapshot and events message holds the status line of the ruleset', async (t) => {
+  const engine = bareEngine(t, {}, (registry, plugin) => {
+    registry.setClock(plugin, (state) => `in ${partyArea(state)}`)
+    registry.setLightSources(plugin, ['torch', 'lantern'])
+  })
+  const { client, hello } = await connected(t, engine)
+  client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
+  const moved = await expectMessage(client, 'events')
+
+  assert.deepEqual(hello.status, { clock: 'in gate', light_sources: ['torch', 'lantern'] })
+  assert.equal(moved.status.clock, 'in hall')
 })
 
 test('the snapshot holds the player view of the maps', async (t) => {
