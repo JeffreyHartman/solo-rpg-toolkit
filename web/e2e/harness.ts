@@ -126,25 +126,34 @@ async function stopServer(child: ChildProcess, dir: string): Promise<void> {
   rmSync(dir, { recursive: true, force: true })
 }
 
-/** Starts `solo-harness` with `args` plus a free port and the built web app; removes `dir` if it fails. */
+/** The exit code of `solo-harness serve` when its port is in use. */
+const PORT_IN_USE = 3
+
+/**
+ * Starts `solo-harness` with `args` plus a free port and the built web app; removes `dir` if it fails. Another process
+ * can take the free port before `solo-harness` binds it, so a port in use gets a new port, up to five times.
+ */
 async function serve(bin: string, dir: string, args: string[], env: Record<string, string> = {}) {
-  const port = await freePort()
-  const child = spawn(bin, [...args, '--port', String(port), '--web-dist', join(repo, 'web', 'dist')], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, ...env },
-  })
-  let output = ''
-  child.stdout?.on('data', (chunk) => (output += chunk))
-  child.stderr?.on('data', (chunk) => (output += chunk))
-  const url = `http://127.0.0.1:${port}/`
-  try {
-    await waitFor(url, child, () => output)
-  } catch (error) {
-    child.kill()
-    rmSync(dir, { recursive: true, force: true })
-    throw error
+  for (let tries = 1; ; tries++) {
+    const port = await freePort()
+    const child = spawn(bin, [...args, '--port', String(port), '--web-dist', join(repo, 'web', 'dist')], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, ...env },
+    })
+    let output = ''
+    child.stdout?.on('data', (chunk) => (output += chunk))
+    child.stderr?.on('data', (chunk) => (output += chunk))
+    const url = `http://127.0.0.1:${port}/`
+    try {
+      await waitFor(url, child, () => output)
+      return { url, child, output }
+    } catch (error) {
+      child.kill()
+      if (child.exitCode === PORT_IN_USE && tries < 5) continue
+      rmSync(dir, { recursive: true, force: true })
+      throw error
+    }
   }
-  return { url, child, output }
 }
 
 export interface ScriptedHarness {
