@@ -6,7 +6,7 @@
  * its body rows are the fragments below it at a steady pitch. pdftohtml merges neighbouring cells into one fragment
  * when they sit close, so a fragment can hold several cells.
  */
-import { PY_SPACE_CLASS, pyLen, pyMin, pyStrip } from '../python.ts'
+import { PY_SPACE_CLASS, pyLen, pyMin, pyStrip, StopIteration } from '../python.ts'
 import { segment, type Frag } from './layout.ts'
 
 export const LINE_TOLERANCE = 4
@@ -213,7 +213,7 @@ function refine(columns: Column[], header: Frag[], rows: Frag[][]): Column[] {
       continue
     }
     const source = header.find((f) => f.left <= column.center && column.center <= f.right)
-    if (source === undefined) throw new Error('StopIteration')
+    if (source === undefined) throw new StopIteration('')
     const tokens = squash(source.text).split(' ')
     const parts = under!.map((f) => new Column('', f.left, f.right))
     groups(source, tokens, parts).forEach((label, k) => {
