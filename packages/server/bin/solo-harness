@@ -1,10 +1,4 @@
 #!/bin/sh
-# Runs `serve` on the TypeScript server, and `demo` and the help on the Python harness. With no subcommand, the
-# arguments are those of `serve`, as in cli.py.
+# Runs `solo-harness` on the TypeScript server.
 here=$(cd "$(dirname "$0")" && pwd)
-python="${PYTHON_HARNESS_BIN:-$here/../../../.venv/bin/solo-harness}"
-[ "$1" = demo ] && exec "$python" "$@"
-for arg in "$@"; do
-  case "$arg" in -h|--help) exec "$python" "$@" ;; esac
-done
 exec node "$here/../src/cli.ts" "$@"
