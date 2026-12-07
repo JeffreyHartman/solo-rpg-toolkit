@@ -2,7 +2,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
-import { CampaignPaths, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import type { MapData } from '../src/mapstate.ts'
 import { FlextalePlugin } from '../src/plugins/flextale/index.ts'
@@ -89,11 +88,6 @@ export interface FlextaleOptions {
   links?: Record<string, PyValue>[]
   extraMaps?: Record<string, MapData>
   stocker?: string | null
-  /**
-   * The campaign settings, `section -> key -> value`, as the `settings` argument of `create_campaign`. The tests that
-   * call `change_setting` for the difficulty context set it here, since `changeSetting` takes plugin settings with #161.
-   */
-  settings?: Record<string, Record<string, PyValue>>
 }
 
 /** An engine on `MAP` with `links` added to it and `stocker` as its stocker, and `extraMaps` by id beside it. */
@@ -110,7 +104,6 @@ export function makeEngine(t: TestContext, rolls: number[], options: FlextaleOpt
     party: options.party ?? [{ name: 'Brannoc', abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 } }],
     extraMaps: options.extraMaps ?? {},
   })
-  if (options.settings !== undefined) writeJson(new CampaignPaths(campaign).campaignSettings, options.settings)
   const factories = { ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, null), flextale: () => new FlextalePlugin(data) }
   return { engine: reopen(campaign, new ScriptedDice(rolls), factories), root }
 }

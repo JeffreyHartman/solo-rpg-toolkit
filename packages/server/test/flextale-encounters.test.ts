@@ -4,18 +4,14 @@
  *
  * Not ported: the tests whose combat outcome becomes `started` need OSE combat (#156): `a combat result leaves a
  * pending combat and a combat event for ticket 12`, `combat and treasure keeps the treasure pending` and `pending
- * treasure is taken once and not offered while combat is pending`. `state note lists the party gear and the current
- * encounter` needs the vault notes (#158), and the two tests of a hidden trap check the player view here and the state
- * note with #158. `a bad difficulty context is refused` and `the settings list the difficulty context as an option`
- * need `changeSetting` of a plugin setting (#161). The other tests that call `change_setting` write the setting into
- * the campaign settings before the engine opens.
+ * treasure is taken once and not offered while combat is pending`.
  */
 import assert from 'node:assert/strict'
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Engine } from '../src/engine.ts'
-import { FlextaleDataError, IllegalActionError } from '../src/errors.ts'
+import { FlextaleDataError, IllegalActionError, SettingError } from '../src/errors.ts'
 import { partyArea } from '../src/mapstate.ts'
 import { playerState } from '../src/playerview.ts'
 import type { Encounter } from '../src/plugins/flextale/encounters.ts'
@@ -76,18 +72,26 @@ test('a missing encounter table raises the typed error and changes nothing', (t)
 
 test('the difficulty context picks the table letter', (t) => {
   const tables = renamed('-a', '-c', (n) => n.includes('hallway'))
-  const { engine } = makeEngine(t, [1], { tables, settings: { difficulty: { context: 'C' } } })
+  const { engine } = makeEngine(t, [1], { tables })
+  engine.changeSetting('difficulty', 'context', 'C')
   enter(engine)
   assert.equal(encounter(engine).table, 'quickstart/hallway-encounter-c')
 })
 
 test('the difficulty context fact of the active map wins over the setting', (t) => {
   const tables = renamed('-a', '-c', (n) => n.includes('hallway'))
-  const { engine } = makeEngine(t, [1], { tables, facts: { difficulty_context: 'C' }, settings: { difficulty: { context: 'B' } } })
+  const { engine } = makeEngine(t, [1], { tables, facts: { difficulty_context: 'C' } })
+  engine.changeSetting('difficulty', 'context', 'B')
 
   enter(engine)
 
   assert.equal(encounter(engine).table, 'quickstart/hallway-encounter-c')
+})
+
+test('a bad difficulty context is refused', (t) => {
+  const { engine } = makeEngine(t, [])
+  assert.throws(() => engine.changeSetting('difficulty', 'context', 'E'), SettingError)
+  assert.equal(engine.settings().options!.find((r) => r.section === 'difficulty')!.value, 'A')
 })
 
 function trapEngine(t: Parameters<typeof makeEngine>[0], rolls: number[], options = {}): Engine {
@@ -257,7 +261,8 @@ test('the referee owning treasure picks its suggestion', (t) => {
 
 test('the difficulty context picks the coin column and tables', (t) => {
   const tables = renamed('-a', '-b', (n) => n.startsWith('treasure'))
-  const { engine } = makeEngine(t, [3, 1, 2, 4], { tables, settings: { difficulty: { context: 'B' } } }) // 2d4 = 2 + 4
+  const { engine } = makeEngine(t, [3, 1, 2, 4], { tables }) // 2d4 = 2 + 4
+  engine.changeSetting('difficulty', 'context', 'B')
   treasure(engine)
   assert.equal(gold(engine), 6)
 })
@@ -320,6 +325,26 @@ function visible(engine: Engine) {
   return (playerState(engine.state()) as unknown as { encounter: Encounter }).encounter
 }
 
+function stateNote(engine: Engine): string {
+  return readFileSync(engine.paths.stateNote, 'utf8')
+}
+
+test('state note lists the party gear and the current encounter', (t) => {
+  const { engine } = makeEngine(t, [11, 1, 3, 3, 1, 3]) // obstacle with DC +2; then low coin 3
+  enter(engine)
+  treasure(engine)
+  const note = stateNote(engine)
+  assert.ok(note.includes('Coins: 0 cp, 0 sp, 0 ep, 3 gp, 0 pp'))
+  assert.ok(note.includes('obstacle (open): Rubble: Strength check'))
+})
+
+test('the settings list the difficulty context as an option', (t) => {
+  const { engine } = makeEngine(t, [])
+  engine.changeSetting('difficulty', 'context', 'D')
+  const row = engine.settings().options!.find((r) => r.section === 'difficulty')!
+  assert.deepEqual([row.section, row.choices, row.value, row.default], ['difficulty', ['A', 'B', 'C', 'D'], 'D', 'A'])
+})
+
 test('an unfound trap and a secret stay out of state note and player view', (t) => {
   let { engine } = makeEngine(t, [9, 1, 3]) // trap with a DC
   const events = enter(engine)
@@ -330,8 +355,12 @@ test('an unfound trap and a secret stay out of state note and player view', (t) 
   const text = events.find((e) => e.type === 'encounter')!.text as string
   assert.ok(!text.toLowerCase().includes('trap'))
 
+  const note = stateNote(engine).toLowerCase()
+  assert.ok(!note.includes('trap') && !note.includes('dart') && !note.includes('pit'))
+
   ;({ engine } = makeEngine(t, [13, 1]))
   enter(engine)
+  assert.ok(!stateNote(engine).includes('hidden latch'))
   assert.deepEqual(visible(engine).current!.outcomes, [])
 })
 
@@ -340,6 +369,7 @@ test('a trap shows after its check is made', (t) => {
   enter(engine)
   check(engine, 'breath')
   assert.deepEqual(visible(engine).current!.outcomes.map((o) => o.kind), ['trap'])
+  assert.ok(stateNote(engine).includes('trap ('))
 })
 
 test('resting rolls the current areas encounter table after the turn', (t) => {
