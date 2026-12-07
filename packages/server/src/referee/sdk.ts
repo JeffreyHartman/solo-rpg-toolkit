@@ -461,7 +461,7 @@ export class SdkClient implements RefereeClient {
   }
 
   async connect(): Promise<void> {
-    this.running = query({ prompt: this.input, options: this.options })
+    this.running = withoutShadowWarning(() => query({ prompt: this.input, options: this.options }))
     this.messages = this.running[Symbol.asyncIterator]()
     await this.running.initializationResult()
   }
@@ -493,6 +493,27 @@ export class SdkClient implements RefereeClient {
 
   getContextUsage(): Promise<ContextUsage> {
     return this.running!.getContextUsage()
+  }
+}
+
+const SHADOWED = 'CLAUDE_SDK_CAN_USE_TOOL_SHADOWED'
+
+/**
+ * Run `start` with the SDK's warning that `canUseTool` is not called for the allowed engine tools dropped, as the
+ * Python Referee ignores `CanUseToolShadowedWarning`. The engine tools skip `canUseTool` on purpose: the PreToolUse
+ * hook gates every call. `query` emits the warning while it reads its options.
+ */
+export function withoutShadowWarning<T>(start: () => T): T {
+  const emit = process.emitWarning.bind(process)
+  const original: unknown = Reflect.get(process, 'emitWarning')
+  process.emitWarning = ((warning: string | Error, options?: unknown, ...rest: unknown[]) => {
+    if (typeof options === 'object' && options !== null && (options as { code?: unknown }).code === SHADOWED) return
+    ;(emit as (...args: unknown[]) => void)(warning, options, ...rest)
+  })
+  try {
+    return start()
+  } finally {
+    Reflect.set(process, 'emitWarning', original)
   }
 }
 

@@ -14,7 +14,7 @@ import type { Citation } from '@solo-rpg/shared/protocol'
 import { CampaignPaths } from '../src/campaign.ts'
 import { pyDict } from '../src/python.ts'
 import { validationError, wireSchema } from '../src/referee/mcp.ts'
-import { AgentSdkReferee, contentText, LOGIN_EXPIRED, LOGIN_EXPIRED_MID_TURN, ruleIndexPrompt, systemPrompt } from '../src/referee/sdk.ts'
+import { AgentSdkReferee, contentText, LOGIN_EXPIRED, LOGIN_EXPIRED_MID_TURN, ruleIndexPrompt, systemPrompt, withoutShadowWarning } from '../src/referee/sdk.ts'
 import { ENGINE_TOOLS } from '../src/referee/tools.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder } from './fixtures.ts'
 
@@ -120,4 +120,22 @@ test('the engine server answers an unknown tool, bad arguments and a refused too
   assert.deepEqual(textOf(bad), [true, "Input validation error: 3 is not of type 'string'"])
   assert.equal(refused.isError, true)
   assert.ok((refused.content as { text: string }[])[0]!.text.includes('crypt'))
+})
+
+test('the warning that canUseTool is shadowed is dropped and other warnings still go out', async () => {
+  const seen: string[] = []
+  const listen = (warning: Error & { code?: string }) => seen.push(`${warning.code}: ${warning.message}`)
+  process.on('warning', listen)
+
+  const got = withoutShadowWarning(() => {
+    process.emitWarning('engine tools skip canUseTool', { code: 'CLAUDE_SDK_CAN_USE_TOOL_SHADOWED' })
+    process.emitWarning('something else', { code: 'OTHER' })
+    return 7
+  })
+  process.emitWarning('after', { code: 'CLAUDE_SDK_CAN_USE_TOOL_SHADOWED' })
+  await new Promise((resolve) => setImmediate(resolve))
+  process.off('warning', listen)
+
+  assert.equal(got, 7)
+  assert.deepEqual(seen, ['OTHER: something else', 'CLAUDE_SDK_CAN_USE_TOOL_SHADOWED: after'])
 })
