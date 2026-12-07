@@ -8,7 +8,8 @@
     "node": ">=24"
   },
   "bin": {
-    "solo-harness": "bin/solo-harness"
+    "solo-harness": "bin/solo-harness",
+    "solo-ose-import": "bin/solo-ose-import"
   },
   "scripts": {
     "check": "tsc -p tsconfig.json && node --test",
@@ -18,6 +19,7 @@
   },
   "dependencies": {
     "@solo-rpg/shared": "*",
+    "@xmldom/xmldom": "0.9.12",
     "ws": "8.23.1",
     "zod": "4.6.7"
   },

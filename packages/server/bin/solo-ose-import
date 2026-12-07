@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs `solo-ose-import` on the TypeScript port.
+here=$(cd "$(dirname "$0")" && pwd)
+exec node "$here/../src/ose-import-cli.ts" "$@"
