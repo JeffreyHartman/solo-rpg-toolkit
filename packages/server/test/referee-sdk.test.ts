@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { HookCallback, Options, SDKMessage, SessionStore } from '@anthropic-ai/claude-agent-sdk'
@@ -701,4 +701,32 @@ test('a close during a resume does not start a new conversation', async (t) => {
   assert.equal(clients.length, 1)
   assert.equal(clients[0]!.options.resume, before.clients[0]!.options.sessionId)
   assert.ok(clients[0]!.disconnected)
+})
+
+test('a message with no parent tool use id is the referee own text and tool call', async (t) => {
+  const engine = openEngine(campaign(t))
+  const streamed = delta('You see a door.') as { parent_tool_use_id?: unknown }
+  const called = toolUse('t1', 'Read', { file_path: 'NPCs/Mag.md' }) as { parent_tool_use_id?: unknown }
+  delete streamed.parent_tool_use_id
+  delete called.parent_tool_use_id
+  const { referee } = makeReferee(engine, [[streamed as SDKMessage, called as SDKMessage, result()]])
+
+  const events = await runTurn(referee)
+
+  assert.deepEqual(events.map((e) => e.type), ['text', 'tool_start', 'done'])
+})
+
+test('the pre tool use hook denies a call that the guard cannot check', async (t) => {
+  const engine = openEngine(campaign(t))
+  symlinkSync('loop', join(engine.paths.vault, 'loop'))
+  const { referee, clients } = makeReferee(engine, [[result()]])
+  await runTurn(referee)
+  const hook = hookOf(clients[0]!.options)
+
+  const reply = (await hook({ tool_name: 'Read', tool_input: { file_path: 'loop/x.md' } } as never, 't1', { signal: new AbortController().signal })) as {
+    hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string }
+  }
+
+  assert.equal(reply.hookSpecificOutput.permissionDecision, 'deny')
+  assert.ok(reply.hookSpecificOutput.permissionDecisionReason.startsWith('The harness could not check this call: Symlink loop'))
 })

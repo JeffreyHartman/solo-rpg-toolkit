@@ -139,3 +139,10 @@ test('the warning that canUseTool is shadowed is dropped and other warnings stil
   assert.equal(got, 7)
   assert.deepEqual(seen, ['OTHER: something else', 'CLAUDE_SDK_CAN_USE_TOOL_SHADOWED: after'])
 })
+
+test('the SDK process does not inherit the Claude Code markers of a parent session', (t) => {
+  const engine = campaignEngine(t)
+  const referee = new AgentSdkReferee(engine, engine.paths, { env: { PATH: '/usr/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli' } })
+
+  assert.deepEqual(referee.options().env, { PATH: '/usr/bin', DISABLE_AUTO_COMPACT: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' })
+})

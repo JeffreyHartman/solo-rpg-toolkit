@@ -27,8 +27,17 @@ export class RefereeConfigError extends HarnessError {}
 /** `close` ran while the Referee connected a conversation, so the turn does not send its prompt. */
 export class RefereeClosedError extends HarnessError {}
 
+/** The CLI process of the Referee ended in the middle of a response. */
+export class RefereeProcessError extends HarnessError {}
+
 /** A saved Referee conversation has no file to resume from. */
 export class ConversationMissingError extends HarnessError {}
+
+/**
+ * The variables that a parent Claude Code session sets. The Python SDK removed `CLAUDECODE` and set its own entry
+ * point, and the TypeScript SDK sets `sdk-ts` only when no entry point is inherited.
+ */
+const INHERITED_MARKERS = new Set(['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT'])
 
 export const LOGIN_EXPIRED =
   "The Referee's Claude login expired. Run `claude` once in a terminal to renew it, then send your message again."
@@ -110,9 +119,9 @@ export class AgentSdkReferee implements Referee {
   private systemPromptText = ''
 
   /**
-   * `env` is the environment of the SDK's CLI process, with the memory and compact variables added. The SDK replaces
-   * the process environment with the `env` option, so the entry point passes in its own environment, which the Python
-   * SDK merges.
+   * `env` is the environment of the SDK's CLI process, with the memory and compact variables added and the markers of
+   * a parent Claude Code session removed. The SDK replaces the process environment with the `env` option, so the entry
+   * point passes in its own environment, which the Python SDK merges.
    */
   constructor(
     engine: Engine,
@@ -134,7 +143,9 @@ export class AgentSdkReferee implements Referee {
     const server = engineServer('engine', this.tools.engineToolList.map((tool) => this.mcpTool(tool)))
     const paths = this.tools.paths
     const env: Record<string, string | undefined> = {}
-    for (const [name, value] of Object.entries(this.env)) env[name] = value
+    for (const [name, value] of Object.entries(this.env)) {
+      if (!INHERITED_MARKERS.has(name)) env[name] = value
+    }
     env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1'
     env.DISABLE_AUTO_COMPACT = '1'
     return {
@@ -309,11 +320,11 @@ export class AgentSdkReferee implements Referee {
   private translate(message: SDKMessage): RefereeEvent[] {
     if (message.type === 'stream_event') {
       const event = message.event
-      if (message.parent_tool_use_id === null && event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+      if (isTopLevel(message) && event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
         return [text(event.delta.text)]
       }
     } else if (message.type === 'assistant') {
-      if (message.parent_tool_use_id !== null) return []
+      if (!isTopLevel(message)) return []
       const started: RefereeEvent[] = []
       for (const block of message.message.content) {
         if (block.type !== 'tool_use') continue
@@ -382,7 +393,12 @@ export class AgentSdkReferee implements Referee {
 
   private preToolUse(input: HookInput, toolUseId: string | undefined): HookReply {
     const toolInput = input.tool_input
-    const reason = this.tools.guard.check(input.tool_name, truthyInput(toolInput) ? (toolInput as Record<string, unknown>) : {})
+    let reason: string | null
+    try {
+      reason = this.tools.guard.check(input.tool_name, truthyInput(toolInput) ? (toolInput as Record<string, unknown>) : {})
+    } catch (caught) {
+      reason = `The harness could not check this call: ${errorText(caught)}`
+    }
     if (reason === null) return {}
     if (toolUseId) this.denied.set(toolUseId, reason)
     return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }
@@ -407,6 +423,11 @@ type HookReply = {
 /** `tool_input or {}`: an input that Python reads as false gives the guard an empty dict. */
 function truthyInput(value: unknown): boolean {
   return typeof value === 'object' && value !== null && Object.keys(value).length > 0
+}
+
+/** Whether the Referee itself, not a subagent, sent `message`. The Python SDK reads a missing id as None. */
+function isTopLevel(message: { parent_tool_use_id?: string | null }): boolean {
+  return (message.parent_tool_use_id ?? null) === null
 }
 
 function isDict(value: unknown): value is Record<string, unknown> {
@@ -467,16 +488,19 @@ export function contentText(content: unknown): string {
  */
 export class SdkClient implements RefereeClient {
   private readonly options: Options
+  private readonly start: typeof query
   private readonly input = new PromptQueue()
   private running: Query | null = null
   private messages: AsyncIterator<SDKMessage> | null = null
 
-  constructor(options: Options) {
+  /** `start` is the SDK's `query`. Tests pass a fake. */
+  constructor(options: Options, start: typeof query = query) {
     this.options = options
+    this.start = start
   }
 
   async connect(): Promise<void> {
-    this.running = withoutShadowWarning(() => query({ prompt: this.input, options: this.options }))
+    this.running = withoutShadowWarning(() => this.start({ prompt: this.input, options: this.options }))
     this.messages = this.running[Symbol.asyncIterator]()
     await this.running.initializationResult()
   }
@@ -489,17 +513,18 @@ export class SdkClient implements RefereeClient {
   async *receiveResponse(): AsyncGenerator<SDKMessage> {
     for (;;) {
       const next = await this.messages!.next()
-      if (next.done) return
+      if (next.done) throw new RefereeProcessError('the Referee process ended before the turn finished')
       yield next.value
       if (next.value.type === 'result') return
     }
   }
 
-  disconnect(): Promise<void> {
+  /** End the input and wait for the SDK's cleanup, which flushes the saved conversation and waits for the process. */
+  async disconnect(): Promise<void> {
     this.input.end()
-    this.running?.close()
+    const running = this.running
     this.running = null
-    return Promise.resolve()
+    await running?.return(undefined)
   }
 
   setModel(model: string): Promise<void> {
