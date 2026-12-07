@@ -16,6 +16,10 @@
  * With `"library": true`, each server serves a campaigns folder through `--campaigns`, with the demo campaign as its
  * campaign `demo`, and opens no campaign at start. Each server reads its own empty user config. In the replies, the
  * folder of each server's copy reads as `<root>`, so a path in an error text compares equal.
+ *
+ * With `shelf`, a map of paths to text, both servers run with `--test-importers`, and the files are the PDFs of the
+ * Books screen in one folder that both read. A step names that folder as `<shelf>`. Each server gets its own home
+ * folder, rules library and data folder, which read as `<home>`, `<rules>` and `<data>` in the replies.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -45,9 +49,11 @@ function freePort(): Promise<number> {
   })
 }
 
-async function start(bin: string, serve: string[], referee: string[], config: string): Promise<{ child: ChildProcess; port: number }> {
+async function start(
+  bin: string, serve: string[], referee: string[], config: string, extraEnv: Record<string, string> = {},
+): Promise<{ child: ChildProcess; port: number }> {
   const port = await freePort()
-  const env = { ...process.env, XDG_CONFIG_HOME: config }
+  const env = { ...process.env, XDG_CONFIG_HOME: config, ...extraEnv }
   const child = spawn(bin, ['serve', ...serve, ...referee, '--seed', '7', '--port', String(port)], { stdio: 'ignore', env })
   for (let i = 0; i < 300; i++) {
     try {
@@ -60,10 +66,11 @@ async function start(bin: string, serve: string[], referee: string[], config: st
 }
 
 /** The messages that `port` sends on connect and after each step, each list ended when the socket is quiet. */
-async function record(port: number, steps: unknown[], root: string): Promise<unknown[][]> {
+async function record(port: number, steps: unknown[], names: [string, string][]): Promise<unknown[][]> {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`)
   let got: unknown[] = []
-  ws.on('message', (data: Buffer) => got.push(loads(data.toString().replaceAll(root, '<root>'))))
+  const named = (text: string) => names.reduce((done, [path, name]) => done.replaceAll(path, name), text)
+  ws.on('message', (data: Buffer) => got.push(loads(named(data.toString()))))
   ws.on('close', (code) => got.push({ closed: code }))
   await new Promise((resolve) => ws.once('open', resolve))
   const quiet = async () => {
@@ -78,7 +85,7 @@ async function record(port: number, steps: unknown[], root: string): Promise<unk
   }
   const replies = [await quiet()]
   for (const step of steps) {
-    ws.send(JSON.stringify(step))
+    ws.send(JSON.stringify(step).replaceAll('<shelf>', names.find(([, name]) => name === '<shelf>')?.[0] ?? '<shelf>'))
     replies.push(await quiet())
   }
   ws.close()
@@ -125,10 +132,11 @@ interface Steps {
   records?: Record<string, string>
   links?: Record<string, string>
   library?: boolean
+  shelf?: Record<string, string>
 }
 
 async function main(file: string): Promise<number> {
-  const { steps, plugins, referee, dice, party, rules, records, links, library } = loadJson<Steps>(file)
+  const { steps, plugins, referee, dice, party, rules, records, links, library, shelf } = loadJson<Steps>(file)
   const dir = mkdtempSync(join(tmpdir(), 'compare-servers-'))
   const script = join(dir, 'script.json')
   const scripted = referee !== undefined || dice !== undefined
@@ -149,10 +157,29 @@ async function main(file: string): Promise<number> {
     for (const [path, target] of Object.entries(links ?? {})) symlinkSync(target, join(campaign('python'), path))
     cpSync(root('python'), root('typescript'), { recursive: true, verbatimSymlinks: true })
     const serve = (side: string) => (library ? ['--campaigns', root(side)] : [root(side)])
-    const python = await start(PYTHON_BIN, serve('python'), refereeArgs, join(dir, 'python-config'))
-    const typescript = await start(TS_BIN, serve('typescript'), refereeArgs, join(dir, 'typescript-config'))
+    if (shelf !== undefined) writeFiles(join(dir, 'shelf'), shelf)
+    const side = (name: string) => `${name}-side`
+    const names = (name: string): [string, string][] => [
+      ...(shelf === undefined ? [] : [
+        [join(dir, side(name), 'rules'), '<rules>'], [join(dir, side(name), 'data'), '<data>'],
+        [join(dir, side(name), 'home'), '<home>'], [join(dir, 'shelf'), '<shelf>'],
+      ] as [string, string][]),
+      [root(name), '<root>'],
+    ]
+    const books = (name: string): [string[], Record<string, string>] => {
+      if (shelf === undefined) return [[], {}]
+      for (const folder of ['rules', 'data', 'home']) mkdirSync(join(dir, side(name), folder), { recursive: true })
+      return [
+        ['--test-importers', '--rules', join(dir, side(name), 'rules')],
+        { HOME: join(dir, side(name), 'home'), XDG_DATA_HOME: join(dir, side(name), 'data') },
+      ]
+    }
+    const [pythonBooks, pythonEnv] = books('python')
+    const [typescriptBooks, typescriptEnv] = books('typescript')
+    const python = await start(PYTHON_BIN, serve('python'), [...refereeArgs, ...pythonBooks], join(dir, 'python-config'), pythonEnv)
+    const typescript = await start(TS_BIN, serve('typescript'), [...refereeArgs, ...typescriptBooks], join(dir, 'typescript-config'), typescriptEnv)
     servers.push(python.child, typescript.child)
-    const [a, b] = await Promise.all([record(python.port, steps, root('python')), record(typescript.port, steps, root('typescript'))])
+    const [a, b] = await Promise.all([record(python.port, steps, names('python')), record(typescript.port, steps, names('typescript'))])
     let differ = 0
     for (const [i, step] of [null, ...steps].entries()) {
       const found = differences(a[i], b[i])
