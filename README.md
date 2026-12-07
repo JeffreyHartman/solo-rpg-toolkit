@@ -6,14 +6,13 @@ The `solo-roll` dice CLI, the `solo-campaign` bootstrap and the Claude Code skil
 
 ## Quickstart
 
-You need [`uv`](https://docs.astral.sh/uv/), Node.js and a Claude plan for the Referee.
+You need Node.js 24 or later and a Claude plan for the Referee.
 
 ```bash
 git clone https://github.com/JeffreyHartman/solo-rpg-toolkit.git
 cd solo-rpg-toolkit
-uv sync --extra dev --extra harness
 npm install && npm run build --workspace web
-uv run solo-harness
+npx solo-harness
 ```
 
 The first run asks for a campaigns folder (default `~/solo-campaigns`). The server binds `0.0.0.0:8765`. Open `http://<host>:8765` in a browser.
@@ -21,22 +20,22 @@ The first run asks for a campaigns folder (default `~/solo-campaigns`). The serv
 To try a hand-made demo map without a Referee:
 
 ```bash
-uv run solo-harness demo /tmp/demo
-uv run solo-harness serve /tmp/demo --referee none
+npx solo-harness demo /tmp/demo
+npx solo-harness serve /tmp/demo --referee none
 ```
 
 ## Your own books
 
 Rule text is copyrighted, so the toolkit ships none. Import your own PDFs from the Books screen, or from a shell:
 
-- `solo-ose-import PATH...` reads the Old-School Essentials booklets into the rules library.
-- `solo-flextale-import PDF` reads the FlexTale QuickStart tables from the FlexTale Solo Adventuring Toolkit.
+- `npx solo-ose-import PATH...` reads the Old-School Essentials booklets into the rules library.
+- `npx solo-flextale-import PDF` reads the FlexTale QuickStart tables from the FlexTale Solo Adventuring Toolkit.
 
 The rules library is `$XDG_DATA_HOME/solo-rpg-toolkit/rules/` (default `~/.local/share/solo-rpg-toolkit/rules/`).
 
 ## Development
 
-Run `scripts/check` before you commit: it runs the linter, the Python tests and the type check of the web app. See [CLAUDE.md](CLAUDE.md) for the rules and the doc for each task, [CODING_STANDARDS.md](CODING_STANDARDS.md) for the conventions, and [docs/ROADMAP.md](docs/ROADMAP.md) for the phase plan.
+Run `scripts/check` before you commit: it runs ESLint, the type checks, the unit tests and the type check of the web app. See [CLAUDE.md](CLAUDE.md) for the rules and the doc for each task, [CODING_STANDARDS.md](CODING_STANDARDS.md) for the conventions, and [docs/ROADMAP.md](docs/ROADMAP.md) for the phase plan.
 
 ## License
 
