@@ -4,7 +4,7 @@
  * TODO(#153): replace this stand-in with the port of the whole module.
  */
 import { IllegalActionError } from './errors.ts'
-import { byCodePoint, pyDict, pyRepr, pyStrip, pyStr, type PyDict, type PyValue } from './python.ts'
+import { byCodePoint, pyDict, pyEquals, pyGet, pyRepr, pyInt, pyStr, type PyDict, type PyValue } from './python.ts'
 import type { CommandContext, Procedure, Registry, Target } from './registry.ts'
 import type { State } from './state.ts'
 
@@ -34,7 +34,7 @@ export function prepare(
     if (target !== null) throw new IllegalActionError(`${procedure.name} rolls against no target number`)
     return [inputs, null]
   }
-  for (const source of registry.targetSources[procedure.name] ?? []) {
+  for (const source of pyGet(registry.targetSources, procedure.name) ?? []) {
     const found = source(state, inputs, ctx)
     if (found !== null) {
       if (target !== null) {
@@ -68,7 +68,7 @@ function checkInputs(procedure: Procedure, raw: PyDict<PyValue>): PyDict<PyValue
     else throw new IllegalActionError(`${procedure.name} needs the input '${name}'`)
     if (spec.type === 'integer') value = asInt(name, value)
     else value = pyStr(value)
-    if (Object.hasOwn(spec, 'choices') && !(spec.choices as PyValue[]).includes(value)) {
+    if (Object.hasOwn(spec, 'choices') && !(spec.choices as PyValue[]).some((c) => pyEquals(c, value))) {
       throw new IllegalActionError(
         `${procedure.name}: ${name} must be one of ${(spec.choices as PyValue[]).map((c) => pyStr(c)).join(', ')}`,
       )
@@ -82,11 +82,9 @@ function asInt(name: string, value: PyValue): number {
   if (typeof value === 'boolean') throw new IllegalActionError(`${name} must be a whole number`)
   if (typeof value === 'number') return Math.trunc(value)
   if (typeof value === 'string') {
-    const text = pyStrip(value)
-    if (!/^[+-]?\d+(?:_\d+)*$/.test(text)) {
-      throw new IllegalActionError(`${name} must be a whole number, got ${pyRepr(value)}`)
-    }
-    return Math.trunc(Number(text.replaceAll('_', '')))
+    const parsed = pyInt(value)
+    if (parsed !== null) return parsed
   }
   throw new IllegalActionError(`${name} must be a whole number, got ${pyRepr(value)}`)
 }
+

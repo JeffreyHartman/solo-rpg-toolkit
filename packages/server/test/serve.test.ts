@@ -12,6 +12,13 @@ test('serve reads the campaign, the port, the seed and the web build of the flag
   })
 })
 
+test('serve reads a port and a seed in any Unicode decimal digits, as int does', () => {
+  const options = serveOptions(['camp', '--referee', 'none', '--port', '\u0668\u0660\u0660\u0660', '--seed', ' 1_2 '], REPO)
+
+  assert.deepEqual([options.port, options.seed], [8000, 12])
+  assert.throws(() => serveOptions(['camp', '--referee', 'none', '--port', '1.0'], REPO), UsageError)
+})
+
 test('serve takes the default port and the web build of the checkout', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'none'], REPO), {
     campaign: 'camp', port: DEFAULT_PORT, seed: null, webDist: '/repo/web/dist',

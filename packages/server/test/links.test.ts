@@ -98,6 +98,17 @@ test('a link with no target changes no map and emits a wake', (t) => {
   assert.deepEqual(after.maps, before.maps)
 })
 
+test('a link whose target map is named constructor leads to a map that does not exist', (t) => {
+  const engine = reopened(twoMapEngine(t), (state) => {
+    state.maps['level-1']!.links[0]!.target = { map: 'constructor', area: 'landing' }
+  })
+
+  assert.throws(
+    () => engine.act({ type: 'move', link: 'stairs-down' }),
+    new NoConnectionError("link 'stairs-down' leads to constructor/landing, which does not exist"),
+  )
+})
+
 test('the engine refuses a link during combat and changes nothing', (t) => {
   const engine = twoMapEngine(t, { combat: { round: 1 } })
   const before = engine.state()

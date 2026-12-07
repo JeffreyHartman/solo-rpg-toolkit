@@ -15,7 +15,7 @@
  * The engine adds `outcome_label`, and a `label` to each range, so a card reads alone in the chat history.
  */
 import { PluginError } from './errors.ts'
-import { pyDict, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
+import { pyDict, pyGet, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
 
 /** An outcome spec as a plugin writes it: `{id, label, tone}`. */
 export type OutcomeSpec = Record<string, PyValue>
@@ -63,7 +63,7 @@ function check(outcomes: PyDict<Outcome[]>, card: Record<string, PyValue>): void
   if (Object.hasOwn(card, 'result')) {
     throw new PluginError(`the card of '${pyStr(name)}' carries a free result string; give it an outcome`)
   }
-  const registered = outcomes[typeof name === 'string' && name !== '' ? name : ''] ?? undefined
+  const registered = pyGet(outcomes, typeof name === 'string' && name !== '' ? name : '')
   if (registered === undefined) {
     throw new PluginError(`'${pyStr(name)}' registers no outcomes, so its card cannot name one`)
   }
@@ -71,7 +71,7 @@ function check(outcomes: PyDict<Outcome[]>, card: Record<string, PyValue>): void
   if (!Object.hasOwn(card, 'outcome')) {
     throw new PluginError(`the card of '${pyStr(name)}' has no outcome`)
   }
-  const outcome = typeof card.outcome === 'string' ? byId[card.outcome] : undefined
+  const outcome = pyGet(byId, card.outcome)
   if (outcome === undefined) {
     throw new PluginError(`'${pyStr(name)}' did not register outcome '${pyStr(card.outcome)}' (known: ${Object.keys(byId).join(', ')})`)
   }

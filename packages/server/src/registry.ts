@@ -2,12 +2,11 @@
  * The plugin registry, ported from `registry.py`: what each plugin of a campaign adds to the engine (ADR 0009).
  * `buildRegistry` registers the named plugins in order; discovery is explicit, and an unknown name fails.
  */
-import { isDeepStrictEqual } from 'node:util'
 import type { Action } from '@solo-rpg/shared/protocol'
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { PluginError } from './errors.ts'
 import { parseOutcomes, type Outcome, type OutcomeSpec } from './outcomes.ts'
-import { byCodePoint, pyCopy, pyDict, pyRepr, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
+import { byCodePoint, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
 import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
@@ -53,10 +52,10 @@ export class CommandContext {
    * a fact set to null keeps null. Throws `PluginError` for a key that no plugin declared.
    */
   fact(state: State, key: string): PyValue {
-    const declared = this.mapFacts[key]
+    const declared = pyGet(this.mapFacts, key)
     if (declared === undefined) throw new PluginError(`no plugin declares the map fact '${key}'`)
     const active = state.active_map
-    const facts = active === null || active === undefined ? {} : ((state.maps[active] ?? {}) as { facts?: Record<string, PyValue> }).facts ?? {}
+    const facts = active === null || active === undefined ? {} : ((pyGet(state.maps, active) ?? {}) as { facts?: Record<string, PyValue> }).facts ?? {}
     return pyCopy(Object.hasOwn(facts, key) ? facts[key]! : declared.default)
   }
 }
@@ -227,10 +226,10 @@ export class Registry {
   actionProviders: ActionProvider[] = []
   refereeGuides: string[] = []
   procedures: PyDict<Procedure> = pyDict()
-  triggers: Record<string, Trigger[]> = {}
-  stateDefaults: Record<string, StateDefault> = {}
+  triggers: PyDict<Trigger[]> = pyDict()
+  stateDefaults: PyDict<StateDefault> = pyDict()
   moveBlocks: MoveBlock[] = []
-  targetSources: Record<string, TargetSource[]> = {}
+  targetSources: PyDict<TargetSource[]> = pyDict()
   settings: SettingSpec[] = []
   judgmentCategories: PyDict<string> = pyDict()
   memberFields: FieldSpec[] = []
@@ -249,7 +248,7 @@ export class Registry {
   /** The `make` procedures of the generators, keyed `plugin/procedure`. */
   makeProcedures = new Map<string, MakeProcedure>()
   /** The stocking triggers of each stocker, by plugin name and then by event type. */
-  stockers: Record<string, Record<string, Trigger>> = {}
+  stockers: PyDict<PyDict<Trigger>> = pyDict()
   /** Card `procedure` name to its outcomes in order, for procedures and for steps added with `addOutcomes`. */
   outcomes: PyDict<Outcome[]> = pyDict()
   /** The rule index of every plugin, by key. */
@@ -376,7 +375,8 @@ export class Registry {
    * order and takes the first target. When none gives one, the target number is a proposal input.
    */
   addTargetSource(procedure: string, source: TargetSource): void {
-    ;(this.targetSources[procedure] ??= []).push(source)
+    if (!Object.hasOwn(this.targetSources, procedure)) this.targetSources[procedure] = []
+    this.targetSources[procedure]!.push(source)
   }
 
   /** Register a campaign setting with a fixed list of choices. The player changes it in the settings menu. */
@@ -434,8 +434,8 @@ export class Registry {
    * set it. Two plugins can declare one key only with the same default.
    */
   addMapFact(plugin: Plugin, key: string, default_: PyValue, description = ''): void {
-    const known = this.mapFacts[key]
-    if (known !== undefined && !isDeepStrictEqual(known.default, default_)) {
+    const known = pyGet(this.mapFacts, key)
+    if (known !== undefined && !pyEquals(known.default, default_)) {
       throw new PluginError(
         `map fact '${key}' is declared by '${known.plugin}' with default ${pyRepr(known.default)}, ` +
         `and by '${plugin.name}' with default ${pyRepr(default_)}`,
@@ -463,7 +463,8 @@ export class Registry {
   }
 
   addTrigger(eventType: string, trigger: Trigger): void {
-    ;(this.triggers[eventType] ??= []).push(trigger)
+    if (!Object.hasOwn(this.triggers, eventType)) this.triggers[eventType] = []
+    this.triggers[eventType]!.push(trigger)
   }
 
   /** Let a ruleset refuse a step of the party token. The engine asks each block in registration order. */
@@ -526,7 +527,7 @@ export class Registry {
    */
   addStocker(plugin: Plugin, triggers: Record<string, Trigger>): void {
     if (Object.hasOwn(this.stockers, plugin.name)) throw new PluginError(`'${plugin.name}' is already a stocker`)
-    this.stockers[plugin.name] = { ...triggers }
+    this.stockers[plugin.name] = pyDict(Object.entries(triggers))
   }
 
   addStateDefault(key: string, factory: StateDefault): void {
@@ -577,7 +578,7 @@ function checkRolls(registry: Registry): void {
   for (const spec of [...registry.memberFields, ...registry.partyFields, ...registry.campaignFields]) {
     if (spec.roll.length === 0) continue
     const roll = pyDict(spec.roll)
-    const procedure = registry.procedures[roll.procedure as string]
+    const procedure = pyGet(registry.procedures, roll.procedure)
     if (procedure === undefined) {
       throw new PluginError(`field '${spec.key}': its roll names no procedure '${pyStr(roll.procedure)}'`)
     }
@@ -590,7 +591,7 @@ function checkRolls(registry: Registry): void {
       }
     }
     const part = Object.hasOwn(roll, 'part') ? (roll.part as string) : ''
-    const choices = procedure.inputs[part]?.choices
+    const choices = pyGet(procedure.inputs, part)?.choices
     const missing = spec.parts.map(([key]) => key).filter((key) => choices !== undefined && !(choices as PyValue[]).includes(key))
     if (missing.length) {
       throw new PluginError(`field '${spec.key}': part ${missing.join(', ')} is not a choice of the input '${pyStr(roll.part)}'`)

@@ -147,3 +147,18 @@ for (const [id, outcomes, message] of BAD_LISTS) {
     assert.throws(() => new Registry().addOutcomes('roll', outcomes), (e) => e instanceof PluginError && e.message.includes(message))
   })
 }
+
+test('a card names a procedure or an outcome such as constructor only when it registered one', (t) => {
+  const cards: Event[] = [
+    { type: 'mechanics', procedure: 'constructor', outcome: 'a', text: 'x' },
+    { type: 'mechanics', procedure: 'push', outcome: 'constructor', text: 'x' },
+  ]
+  const engine = bareEngine(t, {}, (registry) => {
+    registry.addRules(TEST_RULES)
+    registry.addOutcomes('push', [{ id: 'a', label: 'A', tone: 'good' }, { id: 'b', label: 'B', tone: 'bad' }], 'test.rule')
+    registry.addCommand('card', (_state, command) => [cards[command.n as number]!])
+  })
+
+  assert.throws(() => engine.act({ type: 'card', n: 0 }), new PluginError("'constructor' registers no outcomes, so its card cannot name one"))
+  assert.throws(() => engine.act({ type: 'card', n: 1 }), new PluginError("'push' did not register outcome 'constructor' (known: a, b)"))
+})

@@ -191,9 +191,9 @@ export class Engine {
     return events
   }
 
-  /** The confirm level from the campaign settings, or the procedure's default. */
-  confirmLevel(procedure: string): string {
-    return pyStr(this.settingsStore.get('confirm', procedure, this.procedure(procedure).confirm))
+  /** The confirm level from the campaign settings, or the procedure's default. A hand-edited file can hold any value. */
+  confirmLevel(procedure: string): PyValue {
+    return this.settingsStore.get('confirm', procedure, this.procedure(procedure).confirm)
   }
 
   /** A copy of the state, which the caller may change. */
@@ -279,8 +279,8 @@ export class Engine {
   }
 
   /** Who decides a judgment call category, from the campaign settings: "ask" (the player, the default) or "referee". */
-  judgmentOwner(category: string): string {
-    return pyStr(this.settingsStore.get('judgment', category, 'ask'))
+  judgmentOwner(category: string): PyValue {
+    return this.settingsStore.get('judgment', category, 'ask')
   }
 
   /** The campaign settings the engine owns, one list of rows per section, for the settings menu. */

@@ -7,7 +7,7 @@ import { CombatMoveError, MoveBlockedError, NoConnectionError } from '../errors.
 import {
   activeMapId, area, exploreArea, fog, hasMap, knownExits, knownLinks, maps, moveParty, partyArea, placeParty, tokensIn,
 } from '../mapstate.ts'
-import { pyStr } from '../python.ts'
+import { pyGet, pyStr } from '../python.ts'
 import { wake, type Event, type Link, type State } from '../state.ts'
 import type { MoveBlock } from '../registry.ts'
 import type { CommandFamily } from './command.ts'
@@ -95,7 +95,7 @@ export function takeLink(state: State, linkId: unknown, blocks: readonly MoveBlo
       `make the map and set the target of link '${link.id}' on map '${pyStr(activeMapId(state))}'`,
     )]
   }
-  const targetMap = maps(state)[target.map]
+  const targetMap = pyGet(maps(state), target.map)
   if (targetMap === undefined || !Object.hasOwn(targetMap.areas, target.area)) {
     throw new NoConnectionError(`link '${link.id}' leads to ${target.map}/${target.area}, which does not exist`)
   }
@@ -108,8 +108,8 @@ export function takeLink(state: State, linkId: unknown, blocks: readonly MoveBlo
  */
 export function linkMovedEvent(state: State, here: string, link: Link): Event {
   const target = link.target ?? { map: null, area: null }
-  const toMap = target.map !== null ? maps(state)[target.map] : undefined
-  const toName = (target.area !== null ? toMap?.areas[target.area]?.name : undefined) ?? target.area
+  const toMap = pyGet(maps(state), target.map)
+  const toName = (toMap === undefined ? undefined : pyGet(toMap.areas, target.area)?.name) ?? target.area
   return {
     type: 'moved',
     map: target.map,

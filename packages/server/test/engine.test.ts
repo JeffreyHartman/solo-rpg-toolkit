@@ -13,7 +13,7 @@ import { readHistory } from '../src/history.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { State } from '../src/state.ts'
-import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { bareEngine, lairEngine, lairPlugin, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
 test('move to a connected area changes the party position', (t) => {
   const engine = bareEngine(t)
@@ -201,4 +201,16 @@ test('a move reveals the areas it sees in the order of the saved state, also for
 
   assert.deepEqual(events.filter((e) => e.type === 'area_known').map((e) => e.area), ['10', '9'])
   assert.deepEqual(Object.keys(loadJson<State>(engine.paths.state).maps['level-1']!.areas), ['gate', 'hall', 'crypt', '10', '9'])
+})
+
+test('the settings rows keep a stored confirm level or judgment owner that is not a string', (t) => {
+  const root = lairEngine(t).paths.root
+  writeJson(new CampaignPaths(root).campaignSettings, { confirm: { roar: 5, hide: null }, judgment: { lair: 3 } })
+  const engine = reopen(root, new ScriptedDice([]), { lair: lairPlugin })
+
+  const levels = Object.fromEntries(engine.settings().confirm.map((row) => [row.procedure, row.level as unknown]))
+  assert.equal(levels.roar, 5)
+  assert.equal(levels.hide, null)
+  assert.equal(engine.settings().judgment[0]!.owner, 3)
+  assert.equal(engine.procedures().find((p) => p.name === 'roar')!.confirm, 5)
 })

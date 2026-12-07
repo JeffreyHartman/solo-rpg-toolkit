@@ -205,6 +205,14 @@ export function pyDict<T = PyValue>(entries: Iterable<readonly [string, T]> = []
 }
 
 /**
+ * Python's `dict.get(key)`: the value of `key` when `dict` holds it as its own key, else undefined. A key such as
+ * `"constructor"` does not read `Object.prototype`.
+ */
+export function pyGet<T>(dict: Readonly<Record<string, T>>, key: unknown): T | undefined {
+  return typeof key === 'string' && Object.hasOwn(dict, key) ? dict[key] : undefined
+}
+
+/**
  * Python's `copy.deepcopy(value)` of a JSON value: each object becomes a `PyDict` with its keys in the same order.
  * Throws `TypeError` for an object that JSON cannot hold, such as a `Map`.
  */
@@ -237,6 +245,38 @@ export function pyStrip(text: string): string {
   while (start < end && PY_SPACE.has(chars[start]!)) start++
   while (end > start && PY_SPACE.has(chars[end - 1]!)) end--
   return chars.slice(start, end).join('')
+}
+
+/** Python's `a == b` of two JSON values: dicts by their keys in any order, and a boolean equal to 1 or 0. */
+export function pyEquals(a: PyValue, b: PyValue): boolean {
+  const scalar = (v: PyValue) => (typeof v === 'boolean' ? Number(v) : v)
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => pyEquals(v, b[i]))
+  }
+  if (a !== null && b !== null && typeof a === 'object' && typeof b === 'object') {
+    const keys = Object.keys(a)
+    return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && pyEquals(a[k], b[k]))
+  }
+  return scalar(a) === scalar(b)
+}
+
+/** Python's `int(text)` of a string: the whole number in Unicode decimal digits, or null where `int` raises `ValueError`. */
+export function pyInt(text: string): number | null {
+  const stripped = pyStrip(text)
+  if (!/^[+-]?\p{Nd}+(?:_\p{Nd}+)*$/u.test(stripped)) return null
+  const digits = [...stripped.replaceAll('_', '')].map((c) => (/\p{Nd}/u.test(c) ? String(digitValue(c)) : c))
+  return Number(digits.join(''))
+}
+
+/** The value of the decimal digit `digit`. Unicode puts each set of decimal digits in a run of ten, from 0 to 9. */
+function digitValue(digit: string): number {
+  let code = digit.codePointAt(0)!
+  let value = 0
+  while (/\p{Nd}/u.test(String.fromCodePoint(code - 1))) {
+    code--
+    value++
+  }
+  return value % 10
 }
 
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y

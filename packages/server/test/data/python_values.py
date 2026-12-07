@@ -80,6 +80,27 @@ STRIP = [
     "\u3000Wren\u3000", "\ufeffWren\ufeff",
 ]
 
+# int() of a string: Unicode decimal digits, underscores between digits, and the whitespace of str.strip().
+INT = [
+    "3", " -42 ", "+7", "1_000", "\u0663\u0662", " 1_\u0662 ", "\U0001D7D7", "-\U0001D7D8\U0001D7D9", "\u0e53",
+    "\u00a08000\u2028", "1__2", "_1", "1_", "x", "", " ", "1.0", "\u00b2", "\u2163", "\ufeff1",
+]
+
+
+def _int(text: str) -> int | None:
+    try:
+        return int(text)
+    except ValueError:
+        return None
+
+
+# Pairs of JSON values for ==, where True == 1 and False == 0 at each depth.
+EQUAL = [
+    [1, True], [0, False], [1, 1.0], [True, 1.0], [2, True], [[1], [True]], [{"a": 0}, {"a": False}],
+    [{"a": 1, "b": 2}, {"b": 2, "a": 1}], [[1, 2], [2, 1]], [None, False], ["1", 1], [[], {}], [[1], [1, 1]],
+    [{"a": 1}, {"a": 1, "b": 1}], [None, None], ["x", "x"],
+]
+
 TUPLE_REPR = [[], ["player"], ["player", "referee"], ["closed", "locked"], ["x", 1, None, True]]
 
 TREE = {
@@ -138,6 +159,8 @@ def main() -> None:
         "format03": [[n, f"{n:03d}"] for n in FORMAT_03],
         "min": [[keys, min(range(len(keys)), key=keys.__getitem__)] for keys in MIN],
         "strip": [[text, text.strip()] for text in STRIP],
+        "int": [[text, _int(text)] for text in INT],
+        "equal": [[a, b, a == b] for a, b in EQUAL],
         "tuple_repr": [[values, repr(tuple(values))] for values in TUPLE_REPR],
         **_tree_values(),
     }

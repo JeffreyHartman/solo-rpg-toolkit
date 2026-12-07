@@ -13,7 +13,7 @@
  * the key with `cite: {rule, book, section, pages}`. The rules library that `file` names is #159.
  */
 import { PluginError } from './errors.ts'
-import { byCodePoint, pyDict, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import { byCodePoint, pyDict, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 
 /** A rule spec as a plugin writes it. */
 export type RuleSpecData = Record<string, PyValue>
@@ -121,11 +121,11 @@ export function citeCards(rules: PyDict<Rule>, cardRules: PyDict<string>, events
       given = card.rule!
       delete card.rule
     }
-    const key = truthy(given) ? given : cardRules[typeof name === 'string' && name !== '' ? name : '']
+    const key = truthy(given) ? given : pyGet(cardRules, typeof name === 'string' && name !== '' ? name : '')
     if (key === null || key === undefined) {
       throw new PluginError(`the card of '${pyStr(name)}' cites no rule, and '${pyStr(name)}' registers none`)
     }
-    const rule = typeof key === 'string' ? rules[key] : undefined
+    const rule = pyGet(rules, key)
     if (rule === undefined) {
       throw new PluginError(`the card of '${pyStr(name)}' cites rule '${pyStr(key)}', which no rule index holds`)
     }

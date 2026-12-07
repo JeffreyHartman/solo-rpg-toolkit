@@ -37,8 +37,8 @@ export function partyFieldSpecs(coins: readonly [string, string][], rulesetField
 export function startPartyGear(state: State, coins: readonly [string, string][]): void {
   const party = state.party
   party.gear ??= []
-  const held = (party.coins ??= {})
+  const held = (party.coins ??= pyDict())
   for (const [key] of coins) {
-    held[key] ??= 0
+    if (!Object.hasOwn(held, key)) held[key] = 0
   }
 }
