@@ -11,13 +11,13 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
-import { z } from 'zod'
 import type { BookRow, BookShelf } from './books.ts'
 import { listFolder } from './browse.ts'
 import type { Digest } from './digest.ts'
 import type { Engine } from './engine.ts'
 import { BookError, HarnessError, PageNotFoundError } from './errors.ts'
 import { playerHistory } from './history.ts'
+import { incoming, type Incoming, type MessageType } from './incoming.ts'
 import type { Library } from './library.ts'
 import { hasMap, maps } from './mapstate.ts'
 import { playerEvents, playerState } from './playerview.ts'
@@ -34,23 +34,18 @@ import { PLAYER, hasWake, type Event, type State } from './state.ts'
 import { serveStatic } from './static-files.ts'
 import { sessionNote } from './vault.ts'
 
-const BOOK_MESSAGES = ['books', 'browse', 'choose_books', 'check_books', 'import_books']
 /** Milliseconds that a folder listing may take, for example on a drive that stopped answering. */
 const BROWSE_TIMEOUT = 10_000
 /** The fewest milliseconds between two `book_progress` messages of one step, apart from its first and last. */
 const PROGRESS_INTERVAL = 250
 
-const ENGINE_MESSAGES = [
-  'act', 'say', 'ask', 'answer', 'answer_judgment', 'set_setting', 'set_preferences', 'compact', 'new_session',
-  'end_session', CLOSE_WITHOUT_WRITEUP, RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP, OPENING_TURN, 'open_page',
-]
 
 /**
  * What the read-only markdown panel can show, by `open_page` source. A source takes a name or a key, never a path, and
  * throws `PageNotFoundError` for one it does not know. No source reads the Referee folder or the raw log. A `record`
  * key is a wiki link target, `Folder/Name` or a bare name, and `records.recordPage` checks it.
  */
-const PAGE_SOURCES: Record<string, (engine: Engine, message: Message) => Page> = {
+const PAGE_SOURCES: Record<string, (engine: Engine, message: Incoming<'open_page'>) => Page> = {
   rule: (engine, message) => engine.rulePage(pyStr(pyOr(message.key, ''))),
   record: (engine, message) => engine.recordPage(pyStr(pyOr(message.key, ''))),
   search: (engine, message) => engine.recordSearch(pyStr(pyOr(message.key, ''))),
@@ -68,9 +63,15 @@ const TOOL_FAILED = 'The call failed.'
 const CLOSE_OFFER: ErrorOffer = { label: 'Close without write-up', message: CLOSE_WITHOUT_WRITEUP }
 const TRY_AGAIN_OFFER: ErrorOffer = { label: 'Try again', message: OPENING_TURN }
 
-/** A browser message: any JSON object, read with Python's `dict.get` semantics, as `server.py` reads it. */
-const Incoming = z.looseObject({})
-type Message = Record<string, unknown>
+/** The messages of the Books screen. */
+type BookType = 'books' | 'browse' | 'choose_books' | 'check_books' | 'import_books'
+/** The messages that `Table` answers: those that need an open campaign. */
+type TableType = Exclude<MessageType, BookType | 'list_campaigns' | 'new_campaign' | 'open_campaign'>
+const BOOK_TYPES: readonly string[] = ['books', 'browse', 'choose_books', 'check_books', 'import_books'] satisfies BookType[]
+/** A browser message before its check: one JSON object. */
+type JsonObject = { [key: string]: PyValue }
+/** A player command of `act` or the answer of a proposal or judgment call, read with Python's `dict.get` semantics. */
+type Command = Record<string, unknown>
 
 type Snapshot = Extract<ServerMessage, { type: 'snapshot' }>
 type Reply = (payload: ServerMessage) => void
@@ -109,22 +110,21 @@ class Hub {
     return { type: 'library', campaigns: this.library.campaigns(), plugins: this.library.installed() }
   }
 
-  async handle(ws: WebSocket, message: Message): Promise<void> {
-    const kind = message.type
+  /** Answer `value`, a JSON object from `ws`. */
+  async handle(ws: WebSocket, value: JsonObject): Promise<void> {
     const reply: Reply = (payload) => send(ws, payload)
-    if (kind === 'list_campaigns') return reply(this.libraryMessage())
-    if (kind === 'new_campaign') return this.switch(ws, message, null)
-    if (kind === 'open_campaign') return this.switch(ws, null, message.id ?? null)
-    if (BOOK_MESSAGES.includes(kind as string)) return this.bookMessage(ws, kind as string, message)
-    if (this.table === null) {
-      if (ENGINE_MESSAGES.includes(kind as string)) return reply(error(NO_CAMPAIGN))
-      return reply(error(`unknown message type ${pyRepr(kind)}`))
-    }
+    const message = incoming(value)
+    if (message === null) return reply(error(`unknown message type ${pyRepr(value.type)}`))
+    if (message.type === 'list_campaigns') return reply(this.libraryMessage())
+    if (message.type === 'new_campaign') return this.switch(ws, message, null)
+    if (message.type === 'open_campaign') return this.switch(ws, null, message.id ?? null)
+    if (isBookMessage(message)) return this.bookMessage(ws, message)
+    if (this.table === null) return reply(error(NO_CAMPAIGN))
     return this.table.handle(ws, message)
   }
 
   /** Create a campaign from `create`, or open the campaign `id`, and show it on every connection. */
-  private async switch(ws: WebSocket, create: Message | null, id: unknown): Promise<void> {
+  private async switch(ws: WebSocket, create: Incoming<'new_campaign'> | null, id: unknown): Promise<void> {
     if (this.library === null) return send(ws, error('This server has no campaign folder.'))
     let opened: [Engine, ServedReferee | null]
     try {
@@ -147,16 +147,16 @@ class Hub {
   }
 
   /** Answer a message of the Books screen. A check and an import run in the background, so no turn waits for them. */
-  private async bookMessage(ws: WebSocket, kind: string, message: Message): Promise<void> {
+  private async bookMessage(ws: WebSocket, message: Incoming<BookType>): Promise<void> {
     const books = this.books
     if (books === null) return send(ws, error('This server has no Books screen.'))
-    const importer = pyStr(pyOr(message.importer, ''))
     try {
-      if (kind === 'books') return send(ws, await this.booksMessage(books))
-      if (kind === 'browse') return send(ws, await this.folder(books, pyStr(pyOr(message.path, ''))))
+      if (message.type === 'books') return send(ws, await this.booksMessage(books))
+      if (message.type === 'browse') return send(ws, await this.folder(books, pyStr(pyOr(message.path, ''))))
+      const importer = pyStr(pyOr(message.importer, ''))
       this.refuseBusy(importer)
-      if (kind === 'choose_books') await books.choose(importer, Array.isArray(message.paths) ? (message.paths as PyValue[]) : [])
-      await this.startBookStep(books, importer, kind === 'import_books' ? 'import' : 'check')
+      if (message.type === 'choose_books') await books.choose(importer, Array.isArray(message.paths) ? (message.paths as PyValue[]) : [])
+      await this.startBookStep(books, importer, message.type === 'import_books' ? 'import' : 'check')
     } catch (caught) {
       if (!(caught instanceof BookError)) throw caught
       send(ws, error(caught.message))
@@ -291,17 +291,17 @@ class Table {
     return campaignScreen(this.engine.paths, state.session, hasMap(state))
   }
 
-  async handle(ws: WebSocket, message: Message): Promise<void> {
+  async handle(ws: WebSocket, message: Incoming<TableType>): Promise<void> {
     const kind = message.type
     const reply: Reply = (payload) => send(ws, payload)
     if (kind === RESUME_SESSION) return this.openTable(ws, true)
     if (kind === START_SESSION || kind === START_WITHOUT_RECAP) return this.openTable(ws, false, kind === START_SESSION)
     if (kind === OPENING_TURN) return this.retryOpening(ws)
-    if (kind === 'act') return this.act(ws, truthy(message.command as PyValue) ? (message.command as Message) : {})
+    if (kind === 'act') return this.act(ws, truthy(message.command as PyValue) ? (message.command as Command) : {})
     if (kind === 'say') return this.say(ws, pyStr(pyOr(message.text, '')))
     if (kind === 'ask') return this.ask(ws)
     if (kind === 'answer') {
-      const command: Message = { type: 'answer_proposal', id: message.id ?? null, answer: message.answer ?? null }
+      const command: Command = { type: 'answer_proposal', id: message.id ?? null, answer: message.answer ?? null }
       if (message.inputs !== undefined && message.inputs !== null) command.inputs = message.inputs
       return this.act(ws, command, 'The player answered a proposal.')
     }
@@ -321,7 +321,8 @@ class Table {
       this.start(kind === 'new_session' ? this.newSession() : this.closeWithoutWriteup(reply))
       return
     }
-    reply(error(`unknown message type ${pyRepr(kind)}`))
+    const unhandled: never = kind
+    reply(error(`unknown message type ${pyRepr(unhandled)}`))
   }
 
   /**
@@ -426,7 +427,7 @@ class Table {
    * Run `command` as the player and send its events to every connection. A command whose events hold a wake also
    * starts a Referee turn, whose input lists the events after `lead`.
    */
-  private act(ws: WebSocket, command: Message, lead = 'The player clicked an action.'): void {
+  private act(ws: WebSocket, command: Command, lead = 'The player clicked an action.'): void {
     const engine = this.engine
     let events: Event[] = []
     if (!this.guard(ws, () => (events = engine.act(command, PLAYER)))) return
@@ -561,7 +562,7 @@ class Table {
   }
 
   /** Change one campaign setting and send the settings to every connection, or an error to `ws` only. */
-  private setSetting(ws: WebSocket, message: Message): void {
+  private setSetting(ws: WebSocket, message: Incoming<'set_setting'>): void {
     const engine = this.engine
     const changed = this.guard(ws, () => {
       engine.changeSetting(pyStr(message.section ?? null), pyStr(message.key ?? null), message.value ?? null)
@@ -683,7 +684,7 @@ class Table {
   }
 
   /** Send the asker the page of the markdown panel that `message` names, from one of `PAGE_SOURCES`. */
-  private openPage(ws: WebSocket, message: Message): void {
+  private openPage(ws: WebSocket, message: Incoming<'open_page'>): void {
     let page: Page
     try {
       const source = pyGet(PAGE_SOURCES, pyStr(message.source))
@@ -777,19 +778,22 @@ function text(data: RawData): string {
   return data instanceof ArrayBuffer ? Buffer.from(data).toString() : data.toString()
 }
 
+function isBookMessage(message: Incoming): message is Incoming<BookType> {
+  return BOOK_TYPES.includes(message.type)
+}
+
 /**
- * The browser message in `data`, or null for text that is not one JSON object. The Python server drops the
- * connection with no close frame then, so the caller does too, and the browser gets close code 1006.
+ * The JSON object in `data`, or null for text that is not one JSON object. The Python server drops the connection
+ * with no close frame then, so the caller does too, and the browser gets close code 1006.
  */
-function parse(data: RawData): Message | null {
-  let value: unknown
+function parse(data: RawData): JsonObject | null {
+  let value: PyValue
   try {
     value = loads(text(data))
   } catch {
     return null
   }
-  // Zod's output is a plain object, which puts integer-like keys first, so the checked input goes on.
-  return Incoming.safeParse(value).success ? (value as Message) : null
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : null
 }
 
 /**

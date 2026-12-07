@@ -43,7 +43,7 @@ for (const [id, map] of Object.entries(state.maps)) shown[id] = pyCopy(map)   //
 
 Two limits stay:
 
-- Zod gives a plain object as its output. Check a value with `safeParse(value).success`, and keep `value` (see `parse` in `src/server.ts`).
+- Zod gives a plain object as its output. Check a value with `safeParse(value).success`, and keep `value` (see `incoming` in `src/incoming.ts`).
 - The Agent SDK gives tool input as plain objects. A Referee tool call cannot keep the order of integer-like ids (#153, #157).
 
 ## The Agent SDK Referee

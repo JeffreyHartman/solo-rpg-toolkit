@@ -116,6 +116,29 @@ test('an unknown message type returns an error', async (t) => {
   assert.deepEqual(await client.receive(), { type: 'error', message: "unknown message type 'dance'" })
 })
 
+const WRONG_FIELD_TYPES: [Record<string, unknown>, string][] = [
+  [{ type: 5 }, 'unknown message type 5'],
+  [{ type: 'act', command: 'move' }, "no plugin handles command 'None'"],
+  [{ type: 'act', command: { type: 'move', to: ['hall'] } }, "no connection from 'gate' to '['hall']'"],
+  [{ type: 'answer', id: 7, answer: { yes: true } }, "no pending proposal '7'"],
+  [{ type: 'answer_judgment', id: null, answer: 3 }, "no pending judgment call 'None'"],
+  [{ type: 'set_setting', section: ['referee'], key: 3, value: 1 }, "no campaign setting section '['referee']'"],
+  [{ type: 'set_preferences', layout: 'wide' }, 'The layout must be an object.'],
+  [{ type: 'open_page', source: 5, key: 'x' }, 'no page source 5'],
+  [{ type: 'open_page', source: 'rule', key: ['a'] }, "no rule '['a']' in the rule index"],
+  [{ type: 'say', text: 5 }, 'No Referee is running for this campaign.'],
+]
+
+for (const [i, [message, expected]] of WRONG_FIELD_TYPES.entries()) {
+  test(`a message with a wrong field type gets the error that the handler gives it [message${i}]`, async (t) => {
+    const { client } = await connected(t)
+
+    client.send(message)
+
+    assert.deepEqual(await client.receive(), { type: 'error', message: expected })
+  })
+}
+
 test('events reach every open connection', async (t) => {
   const server = await serveApp(t, bareEngine(t))
   const mover = await server.connect()
