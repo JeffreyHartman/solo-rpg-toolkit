@@ -17,28 +17,32 @@ import { DoorRules, type DoorProcedure as BoundDoorProcedure } from './commands/
 import { doorCommands } from './commands/doors.ts'
 import { EDIT_OUTCOMES, editCommands } from './commands/edits.ts'
 import { fieldEditCommands, renames, SET_FIELD_OUTCOMES } from './commands/fieldedits.ts'
-import { moveActions, moveCommands } from './commands/moves.ts'
+import { moveActions, moveCommands, routeCard, step } from './commands/moves.ts'
 import { digests, type Digest } from './digest.ts'
-import { ActorError, IllegalActionError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
+import { ActorError, DropError, IllegalActionError, MoveBlockedError, NoConnectionError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
 import type { FieldSpec } from './fields.ts'
 import { applyGearFound, GEAR_FOUND, partyFieldSpecs, startPartyGear } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { ASK, JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments, judgmentText } from './judgment.ts'
 import { ENGINE_TRIGGERS, lightCommands } from './light.ts'
-import { activeMap, area, hasMap, partyArea } from './mapstate.ts'
+import { activeMap, area, hasMap, partyArea, setPartyPoint, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
 import { ANSWER_VERBS, ANSWERS, emptyProposals, prepare, proposalText } from './proposals.ts'
 import { checkHashable, pyCopy, pyDict, pyGet, pyEquals, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
-  AUTO, buildRegistry, CommandContext, CONFIRM_LEVELS, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Target,
+  AUTO, buildRegistry, CommandContext, CONFIRM_LEVELS, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Target, type Trigger,
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
-import { routes } from './routes.ts'
+import { dropArea, dropPoint, gapExit, route, routes } from './routes.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
-import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
+import { ACTORS, PLAYER, REFEREE, WAKE, wake, type Actor, type Event, type Point, type State } from './state.ts'
+import { tokenCommands } from './tokens.ts'
+import { makeProcedureRows } from './generators.ts'
+import { mapEditCommands } from './mapedits.ts'
+import { mapMakeCommands, PLACE_OUTCOMES } from './mapmake.ts'
 import { appendRawLog, appendRawText, renameCharacterNote, writeCharacterNotes, writeStateNote } from './vault.ts'
 
 export const SESSION_STARTED = 'session_started'
@@ -64,17 +68,16 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
 
 /** The built-in commands by type. A new command family adds its module's `CommandFamily` here. */
 const ENGINE_COMMANDS: CommandFamily = {
-  ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands,
+  ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...tokenCommands, ...mapMakeCommands, ...mapEditCommands,
 }
 
 /** The most triggers that can fire one another in a chain before the engine refuses the command. */
 const MAX_TRIGGER_DEPTH = 8
 
-// TODO(#157): take the `place_party` outcomes from the port of `mapmake.py`.
 const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
   ['edit', EDIT_OUTCOMES],
   ['set_field', SET_FIELD_OUTCOMES],
-  ['place_party', [{ id: 'placed', label: 'Party placed', tone: 'mixed' }]],
+  ['place_party', PLACE_OUTCOMES],
 ]
 
 /** The "Session N starts" card, as `Engine.sessionCard` returns it. */
@@ -169,7 +172,7 @@ export class Engine {
     }
     if (actor === PLAYER && this.refereeTurnRunning) throw new RefereeTurnError('the Referee is taking its turn; wait for it to finish')
     const working = pyCopy(this.current)
-    const events = this.withTriggers(this.command(working, command, actor as Actor), working)
+    const events = this.run(working, command, actor as Actor)
     // TODO(#156): add the events of the combat frame sweep here.
     checkCards(this.registry.outcomes, events as Record<string, PyValue>[])
     citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
@@ -183,12 +186,19 @@ export class Engine {
     return events
   }
 
-  private command(working: State, command: Record<string, unknown>, actor: Actor): Event[] {
+  /** The events of `command` with the events of their triggers. A drop runs the triggers of each step itself. */
+  private run(working: State, command: Record<string, unknown>, actor: Actor): Event[] {
     const kind = command.type
     checkHashable(kind)
     if (typeof kind === 'string' && Object.hasOwn(ACTOR_COMMANDS, kind) && ACTOR_COMMANDS[kind] !== actor) {
       throw new ActorError(`only the ${ACTOR_COMMANDS[kind]} can send '${kind}'`)
     }
+    if (kind === 'drop') return this.drop(working, command)
+    return this.withTriggers(this.command(working, command, actor), working)
+  }
+
+  private command(working: State, command: Record<string, unknown>, actor: Actor): Event[] {
+    const kind = command.type
     if (kind === 'procedure') {
       const procedure = this.procedure(command.name, actor)
       const raw = pyOr(command.inputs, pyDict()) as Record<string, PyValue>
@@ -220,13 +230,23 @@ export class Engine {
     for (const event of events) {
       out.push(event)
       if (event.type === GEAR_FOUND) applyGearFound(working, event)
-      // TODO(#156, #157): apply the token label events and run the stockers here.
+      // TODO(#156): apply the token label events of the combat frame here.
       const answer = Object.hasOwn(ENGINE_TRIGGERS, event.type) ? ENGINE_TRIGGERS[event.type]! : undefined
       if (answer !== undefined) out.push(...this.withTriggers(answer(working, event), working, depth + 1))
       const triggers = Object.hasOwn(this.registry.triggers, event.type) ? this.registry.triggers[event.type]! : []
-      for (const trigger of triggers) out.push(...this.withTriggers(trigger(working, event, this.context), working, depth + 1))
+      for (const trigger of [...triggers, ...this.stocking(working, event)]) out.push(...this.withTriggers(trigger(working, event, this.context), working, depth + 1))
     }
     return out
+  }
+
+  /** The stocking trigger for `event` of the stocker of the event's map, or of the active map (ADR 0006). */
+  private stocking(working: State, event: Event): Trigger[] {
+    const mapId = event.map
+    const named = stocker(working, typeof mapId === 'string' ? mapId : null)
+    if (!named || !Object.hasOwn(this.registry.stockers, named)) return []
+    const triggers = this.registry.stockers[named]!
+    const trigger = Object.hasOwn(triggers, event.type) ? triggers[event.type] : undefined
+    return trigger ? [trigger] : []
   }
 
   /** The registered procedure `name`. With `actor`, refuse it unless the actor is one of its starters. */
@@ -418,6 +438,64 @@ export class Engine {
   }
 
   /** What a drop of the party token on each known or explored area of the active map would run (`routes.routes`). */
+  /**
+   * Drop the party token at `command.at`: a move of the token inside its area, one step, or a route.
+   *
+   * An optional `command.snap` says whether the token snaps to the grid, in place of `snap` of the map grid.
+   *
+   * A drop on no known area, within one grid space of the gap of a known exit out of the party area, is one step
+   * through that exit (`gapExit`), so the party can enter an area it has not seen.
+   *
+   * A route runs its steps in order, each with its triggers. It stops after a step that wakes the Referee, starts
+   * combat, or leaves a proposal or a judgment call waiting, or when the ruleset blocks the next step. A refusal of the
+   * first step refuses the whole drop. Each `moved` event of a route carries `route: true`, so the web app and the
+   * digest show only the route card.
+   */
+  private drop(working: State, command: Record<string, unknown>): Event[] {
+    if (!hasMap(working)) throw new NoConnectionError('the party is on no map')
+    const point = dropAt(command)
+    const blocks = this.registry.moveBlocks
+    let to: string
+    try {
+      to = dropArea(working, point)
+    } catch (error) {
+      const way = error instanceof DropError ? gapExit(working, point) : null
+      if (way === null) throw error
+      const [connection, far] = way
+      return this.withTriggers(step(working, far, blocks, this.doors, connection.id), working)
+    }
+    const at = dropPoint(working, to, point, pyGet(command, 'snap', null))
+    const here = partyArea(working)
+    if (to === here) {
+      setPartyPoint(working, at)
+      return []
+    }
+    const legs = route(working, to)
+    const walked = [here]
+    const events: Event[] = []
+    let stop: string | null = null
+    for (const [n, [connection, far]] of legs.entries()) {
+      let stepped: Event[]
+      try {
+        stepped = step(working, far, blocks, this.doors, connection.id)
+      } catch (error) {
+        if (!(error instanceof MoveBlockedError) || n === 0) throw error
+        stop = error.message
+        break
+      }
+      if (legs.length > 1) for (const event of stepped) if (event.type === 'moved') event.route = true
+      stepped = this.withTriggers(stepped, working)
+      events.push(...stepped)
+      if (partyArea(working) !== far) break
+      walked.push(far)
+      stop = n < legs.length - 1 ? stopReason(working, stepped) : null
+      if (stop) break
+    }
+    if (partyArea(working) === to) setPartyPoint(working, at)
+    if (legs.length === 1) return events
+    return [routeCard(working, walked, to, stop), ...events]
+  }
+
   routes(): Record<string, Route> {
     if (!hasMap(this.current) || this.current.combat) return {}
     return routes(this.current)
@@ -475,9 +553,9 @@ export class Engine {
     }))
   }
 
-  /** Each `make` procedure of the generators, for `make_map` with source `generator`. TODO(#157): `make_procedure_rows`. */
+  /** Each `make` procedure of the generators, for `make_map` with source `generator` (`generators.makeProcedureRows`). */
   makeProcedures(): Record<string, unknown>[] {
-    return []
+    return makeProcedureRows(this.registry.makeProcedures)
   }
 
   /** The plugin name of each registered stocker, which `make_map` and `set_map` accept as a map's stocker. */
@@ -670,6 +748,23 @@ export class Engine {
   }
 }
 
+
+/** The point `[x, y]` of a drop command. Throws `IllegalActionError` unless `at` is a list of two numbers. */
+function dropAt(command: Record<string, unknown>): Point {
+  const at = pyGet(command, 'at', null)
+  if (!(Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === 'number'))) {
+    throw new IllegalActionError(`a drop needs a point [x, y] in map units, got ${pyRepr(at)}`)
+  }
+  return [at[0] as number, at[1] as number]
+}
+
+/** Why a route stops after a step with `events`, or null when it goes on. */
+function stopReason(working: State, events: Event[]): string | null {
+  if (truthy(working.combat as PyValue)) return 'combat started'
+  if (events.some((e) => e.type === 'judgment_call')) return 'a judgment call waits for the player'
+  if (events.some((e) => e.type === 'proposal')) return 'a proposal waits for the player'
+  return (events.find((e) => e.type === WAKE)?.reason as string | undefined) ?? null
+}
 function sessionCardText(card: Omit<SessionCard, 'text'>): string {
   const parts = [`Session ${card.session} starts.`]
   if (card.map !== null) parts.push(`${card.map}, ${pyStr(card.area)}.`)

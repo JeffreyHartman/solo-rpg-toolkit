@@ -3,8 +3,7 @@
  * parts of `tests/test_harness_server.py`, `test_harness_server_control.py`, `test_harness_server_digest.py`,
  * `test_harness_server_proposals.py`, `test_harness_server_secrets.py` and `test_harness_referee_judgment.py`.
  *
- * Not ported: the tests with `make_map` need #157, so the secrets tests use a hidden map in the campaign and a refused
- * move. The model and effort change of a running Referee needs #162.
+ * Not ported: the model and effort change of a running Referee needs #162.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -532,27 +531,37 @@ test('a bad referee setting returns an error and changes nothing', async (t) => 
 
 const SECRETS = ['undercroft', 'Drowned', 'Weeping', 'Bone Vault']
 
-const UNDERCROFT = {
+const CRYPT_MAP = {
+  source: 'referee',
+  map: 'undercroft',
   name: 'The Drowned Undercroft',
-  fog: 'hidden',
+  reason: 'Below the crypt.',
   size: [40, 20],
-  areas: {
-    stair: { name: 'Weeping Stair', fog: 'hidden', shape: [{ rect: [0, 0, 20, 20] }] },
-    vault: { name: 'Bone Vault', fog: 'hidden', shape: [{ rect: [20, 0, 20, 20] }] },
-  },
+  areas: [
+    { id: 'stair', name: 'Weeping Stair', shape: [{ rect: [0, 0, 20, 20] }] },
+    { id: 'vault', name: 'Bone Vault', shape: [{ rect: [20, 0, 20, 20] }] },
+  ],
   connections: [{ id: 'slab', a: 'stair', b: 'vault', door: { state: 'closed', secret: 'hidden' } }],
 }
 
 const leaked = (value: unknown) => SECRETS.filter((secret) => JSON.stringify(value).includes(secret))
 
-/** A campaign with the hidden map `undercroft`, which `make_map` of the Python test makes (#157). */
-function hiddenMapEngine(t: TestContext): Engine {
-  const root = makeCampaign(join(tempFolder(t), 'secrets'), { extraMaps: { undercroft: UNDERCROFT as never } })
-  return openTestCampaign(root, oseRegistry())
-}
+test('the referee stream names no part of a hidden map made in a turn', async (t) => {
+  const { client } = await refereeClient(t, [[Call('mcp__engine__make_map', CRYPT_MAP), Say('Silence.')]])
+
+  client.send({ type: 'say', text: 'Go on.' })
+  const messages = await receiveTurn(client)
+
+  const stream = messages.filter((m) => m.type === 'referee' || m.type === 'events')
+  assert.deepEqual(leaked(stream), [])
+  const starts = refereeEvents(stream).filter((e) => e.type === 'tool_start')
+  assert.equal(starts.length, 1)
+  assert.ok(!('input' in starts[0]!))
+})
 
 test('the context drawer gets the player view of the state and the digest and no tool output', async (t) => {
-  const engine = hiddenMapEngine(t)
+  const engine = oseEngine(t)
+  engine.act({ type: 'make_map', ...CRYPT_MAP }, 'referee')
   engine.act({ type: 'move', to: 'hall' })
   const { client } = await refereeClient(t, [[Call('mcp__engine__state', {}), Say('Silence.')]], [], engine)
 
@@ -568,8 +577,8 @@ test('the context drawer gets the player view of the state and the digest and no
 })
 
 test('a refused engine tool reaches the browser with a fixed line and the referee gets the error', async (t) => {
-  const engine = hiddenMapEngine(t)
-  const { client, referee } = await refereeClient(t, [[Call('mcp__engine__move', { link: 'undercroft-stair' })]], [], engine)
+  const { size: _size, ...noSize } = CRYPT_MAP
+  const { client, referee } = await refereeClient(t, [[Call('mcp__engine__make_map', noSize)]])
 
   client.send({ type: 'say', text: 'Go on.' })
   const messages = await receiveTurn(client)
@@ -577,7 +586,8 @@ test('a refused engine tool reaches the browser with a fixed line and the refere
   const [result] = refereeEvents(messages).filter((e) => e.type === 'tool_result')
   assert.ok(result!.ok === false && result!.error === 'The engine refused this call.')
   assert.ok(!('output' in result!))
-  assert.ok(referee.turnContext().at(-1)!.text.includes('undercroft-stair'))
+  assert.deepEqual(leaked(messages), [])
+  assert.ok(referee.turnContext().at(-1)!.text.includes('undercroft'))
 })
 
 test('a denied file tool keeps the reason of the guard for the browser', async (t) => {

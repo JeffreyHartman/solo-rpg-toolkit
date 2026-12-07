@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test'
 import {
   pyIntOf,
   filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyLen, pyMin, pyOr, pyOSErrorText,
-  pyCasefold, pyPath, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, truthy,
+  pyCasefold, pyPath, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, truthy,
   type PyValue,
 } from '../src/python.ts'
 import { ValueError } from '../src/rng.ts'
@@ -18,6 +18,7 @@ interface PythonValues {
   str: [PyValue, string][]
   repr: [PyValue, string][]
   sum: [number[], number][]
+  format_g: [number, string][]
   dumps: [PyValue, string, string][]
   ordered: [string, string, string[][]][]
   compact: [string, string][]
@@ -293,4 +294,8 @@ test('pyIntOf reads a value as Python int() does, with the error that Python rai
       new TypeError(`int() argument must be a string, a bytes-like object or a real number, not '${name}'`),
     )
   }
+})
+
+test("pyFormatG prints a number as Python's format g does", () => {
+  for (const [x, want] of VALUES.format_g) assert.equal(pyFormatG(x), want, `${x}`)
 })
