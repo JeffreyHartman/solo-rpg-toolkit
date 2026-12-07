@@ -170,9 +170,12 @@ function stringJson(text: string): string {
   return JSON.stringify(text).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
 }
 
-/** Python's `json.loads(text)`, with each JSON object as a `PyDict`. Throws `SyntaxError`. */
-export function loads(text: string): PyValue {
-  const reader = new JsonReader(text)
+/**
+ * Python's `json.loads(text)`, with each JSON object as a `PyDict`. Throws `SyntaxError`. `onNumber` receives the
+ * path and source text of each number, for callers that distinguish a JSON integer from a float.
+ */
+export function loads(text: string, onNumber?: (path: readonly (string | number)[], source: string) => void): PyValue {
+  const reader = new JsonReader(text, onNumber)
   const value = reader.value()
   reader.end()
   return value
@@ -223,16 +226,18 @@ const STRING = /"(?:[^"\\]|\\.)*"/y
 class JsonReader {
   private at = 0
   private readonly text: string
+  private readonly onNumber?: (path: readonly (string | number)[], source: string) => void
 
-  constructor(text: string) {
+  constructor(text: string, onNumber?: (path: readonly (string | number)[], source: string) => void) {
     this.text = text
+    this.onNumber = onNumber
   }
 
-  value(): PyValue {
+  value(path: (string | number)[] = []): PyValue {
     this.skip()
     const char = this.text[this.at]
-    if (char === '{') return this.object()
-    if (char === '[') return this.array()
+    if (char === '{') return this.object(path)
+    if (char === '[') return this.array(path)
     if (char === '"') return this.string()
     for (const [word, value] of [['true', true], ['false', false], ['null', null]] as const) {
       if (this.text.startsWith(word, this.at)) {
@@ -240,7 +245,9 @@ class JsonReader {
         return value
       }
     }
-    return Number(this.match(NUMBER, 'a value'))
+    const source = this.match(NUMBER, 'a value')
+    this.onNumber?.(path, source)
+    return Number(source)
   }
 
   end(): void {
@@ -248,7 +255,7 @@ class JsonReader {
     if (this.at < this.text.length) this.fail('the end of the text')
   }
 
-  private object(): PyDict {
+  private object(path: (string | number)[]): PyDict {
     const dict = pyDict()
     this.at++
     this.skip()
@@ -258,20 +265,20 @@ class JsonReader {
       const key = this.string()
       this.skip()
       this.expect(':')
-      dict[key] = this.value()
+      dict[key] = this.value([...path, key])
       this.skip()
     } while (this.take(','))
     this.expect('}')
     return dict
   }
 
-  private array(): PyValue[] {
+  private array(path: (string | number)[]): PyValue[] {
     const list: PyValue[] = []
     this.at++
     this.skip()
     if (this.take(']')) return list
     do {
-      list.push(this.value())
+      list.push(this.value([...path, list.length]))
       this.skip()
     } while (this.take(','))
     this.expect(']')

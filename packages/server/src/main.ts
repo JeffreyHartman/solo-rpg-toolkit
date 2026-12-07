@@ -6,6 +6,8 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { openCampaign } from './engine.ts'
 import { HarnessError } from './errors.ts'
+import { RandomDice, SeededRandom } from './rng.ts'
+import { diceFromScript, loadScript } from './script.ts'
 import { createApp, type App } from './server.ts'
 import { BIND_HOST, serveOptions, UsageError } from './serve.ts'
 
@@ -26,7 +28,10 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
   try {
     if (argv[0] === 'demo') throw new HarnessError('demo runs on the Python harness until #163 ports it')
     const options = serveOptions(args, deps.repo)
-    const engine = openCampaign(options.campaign)
+    const scriptedDice = options.referee === 'scripted' ? diceFromScript(loadScript(options.script!)) : undefined
+    const seeds = new SeededRandom(options.seed)
+    const dice = () => scriptedDice ?? new RandomDice(seeds.getrandbits64())
+    const engine = openCampaign(options.campaign, {}, dice())
     const webDist = existsSync(join(options.webDist, 'index.html')) ? options.webDist : null
     deps.stdout(`Harness for ${options.campaign}: http://${await deps.lanIp()}:${options.port}/`)
     await deps.run(createApp(engine, webDist), BIND_HOST, options.port)

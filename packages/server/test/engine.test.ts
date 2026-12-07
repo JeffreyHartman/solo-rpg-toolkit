@@ -1,7 +1,7 @@
 /**
  * Tests for `Engine` through `act`, `state` and `availableActions`. Ported from `tests/test_harness_engine.py`, on a
- * campaign with no ruleset. The tests of the plugin registry and the Referee guides come with #152, of the injected
- * dice with #151, and of `create_campaign` and `State.md` with #158. The last tests come from the spike of #136.
+ * campaign with no ruleset. The tests of the plugin registry and the Referee guides come with #152, and of
+ * `create_campaign` and `State.md` with #158. The last tests come from the spike of #136.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
@@ -12,8 +12,17 @@ import { openCampaign } from '../src/engine.ts'
 import { CampaignVersionError, IllegalActionError, UnknownCommandError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
+import { ScriptedDice } from '../src/rng.ts'
 import type { State } from '../src/state.ts'
 import { bareEngine, makeCampaign, tempFolder } from './fixtures.ts'
+
+test('open campaign keeps the dice it is given', (t) => {
+  const root = makeCampaign(join(tempFolder(t), 'campaign'))
+  const dice = new ScriptedDice([4])
+  const engine = openCampaign(root, {}, dice)
+  assert.equal(engine.dice, dice)
+  assert.equal(engine.dice.roll(1, 6), 4)
+})
 
 test('move to a connected area changes the party position', (t) => {
   const engine = bareEngine(t)
