@@ -38,7 +38,7 @@ test('roll table names the rule key that the table cites', (t) => {
 test('load table non string rule raises', (t) => {
   const data = dataDir(t)
   writeTable(data, 'badrule', { name: 'badrule', dice: 'd2', rule: 7, entries: ['a', 'b'] })
-  assert.throws(() => loadTable('badrule', data), /'rule' must be a string/)
+  assert.throws(() => loadTable('badrule', data), { name: 'TableDataError', message: /'rule' must be a string/ })
 })
 
 test('load table with description', (t) => {
@@ -89,7 +89,7 @@ test('ranged table gap raises', (t) => {
   writeTable(data, 'gap', {
     name: 'gap', dice: 'd10', ranges: [{ min: 1, max: 3, result: 'low' }, { min: 5, max: 10, result: 'high' }],
   })
-  assert.throws(() => loadTable('gap', data), /ranges do not cover \[4\]/)
+  assert.throws(() => loadTable('gap', data), { name: 'TableDataError', message: /ranges do not cover \[4\]/ })
 })
 
 test('ranged table overlap raises', (t) => {
@@ -166,11 +166,11 @@ test('JSON floats are not Python ints', (t) => {
   writeFileSync(join(data, 'tables', 'float.json'), '{"name":"float","dice":"d2","ranges":[{"min":1.0,"max":2,"result":"x"}]}')
   assert.throws(() => loadTable('float', data), TableDataError)
   writeFileSync(join(data, 'tables', 'number.json'), '1.0')
-  assert.throws(() => loadTable('number', data), /expected a JSON object, got float/)
+  assert.throws(() => loadTable('number', data), { name: 'TableDataError', message: /expected a JSON object, got float/ })
   writeFileSync(join(data, 'tables', 'floatDice.json'), '{"name":"floatDice","dice":1.0,"entries":[]}')
-  assert.throws(() => loadTable('floatDice', data), /'dice' must be a string, got float/)
+  assert.throws(() => loadTable('floatDice', data), { name: 'TableDataError', message: /'dice' must be a string, got float/ })
   writeFileSync(join(data, 'tables', 'floatEntries.json'), '{"name":"floatEntries","dice":"d2","entries":1.0}')
-  assert.throws(() => loadTable('floatEntries', data), /expected 2 entries for d2, got float/)
+  assert.throws(() => loadTable('floatEntries', data), { name: 'TableDataError', message: /expected 2 entries for d2, got float/ })
 })
 
 test('table missing name raises', (t) => {
