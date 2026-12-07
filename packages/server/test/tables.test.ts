@@ -4,6 +4,7 @@ import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { UnicodeDecodeError } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { DICE_FACES, TableDataError, TableNotFoundError, loadTable, rollTable } from '../src/tables.ts'
 import { tempFolder, writeTable } from './fixtures.ts'
@@ -25,6 +26,15 @@ test('load flat table', (t) => {
   assert.equal(table.name, 'sample')
   assert.deepEqual(table.entries, ['a', 'b', 'c', 'd'])
   assert.equal(table.dice, 'd4')
+})
+
+test('a table name that is a list is a missing table named by its Python text', (t) => {
+  const data = dataDir(t)
+  writeTable(data, 'sample', { name: 'sample', dice: 'd4', source: 'test', entries: ['a', 'b', 'c', 'd'] })
+  assert.throws(
+    () => loadTable(['sample'] as unknown as string, data),
+    (e) => e instanceof TableNotFoundError && e.message.startsWith("Table not found: ['sample'] (looked in "),
+  )
 })
 
 test('roll table names the rule key that the table cites', (t) => {
@@ -218,4 +228,18 @@ test('all shipped tables have description', () => {
     return typeof description !== 'string' || !description.trim()
   })
   assert.deepEqual(missing, [], `tables missing description: ${JSON.stringify(missing)}`)
+})
+
+test('a table file that is not UTF-8 raises UnicodeDecodeError', (t) => {
+  const data = dataDir(t)
+  writeFileSync(join(data, 'tables', 'latin.json'), Buffer.from('{"name": "caf\xe9"}', 'latin1'))
+
+  assert.throws(() => loadTable('latin', data), UnicodeDecodeError)
+})
+
+test('a table file with a BOM raises TableDataError as json.loads does', (t) => {
+  const data = dataDir(t)
+  writeFileSync(join(data, 'tables', 'bom.json'), '\ufeff{"name": "bom", "dice": "d2", "entries": ["a", "b"]}')
+
+  assert.throws(() => loadTable('bom', data), TableDataError)
 })

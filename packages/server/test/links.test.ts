@@ -175,6 +175,12 @@ test('the wandering check on a map with no facts uses the declared defaults', (t
   assert.ok((card!.target as { source: string }).source.includes('level 1'))
 })
 
+test('a wandering chance that is text fails as a TypeError, as Python adds 1 to it', (t) => {
+  const engine = oseTwoLevelEngine(t, [4], { wandering_interval: 1, wandering_chance: '2' })
+
+  assert.throws(() => engine.act({ type: 'move', link: 'stairs-down' }), TypeError)
+})
+
 test('the turn clock and the light continue across the change of map', (t) => {
   const engine = oseTwoLevelEngine(t, [4], { wandering_table: null })
   engine.act({ type: 'move', to: 'hall' })

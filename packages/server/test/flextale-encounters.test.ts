@@ -192,6 +192,13 @@ test('roll twice resolves two more results and skips further roll twice', (t) =>
   assert.deepEqual(encounter(engine).outcomes.map((o) => o.kind), ['none', 'secret'])
 })
 
+test('roll twice rolls the detail dice of the first result before the table for the second', (t) => {
+  // twice; trap, its detail (Dart) and its DC (Normal); obstacle, its detail (Rubble) and its DC (Normal)
+  const { engine } = makeEngine(t, [18, 9, 1, 11, 11, 1, 11])
+  enter(engine)
+  assert.deepEqual(encounter(engine).outcomes.map((o) => o.kind), ['trap', 'obstacle'])
+})
+
 function treasure(engine: Engine): Event[] {
   return engine.act({ type: 'procedure', name: 'treasure' })
 }

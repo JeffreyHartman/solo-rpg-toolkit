@@ -1,11 +1,12 @@
 /** Tests for `Library`: list, create and open campaigns in one folder. Ported from `tests/test_harness_library.py`. */
 import assert from 'node:assert/strict'
-import { readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { CampaignPaths, loadJson, STATE_VERSION } from '../src/campaign.ts'
+import { CampaignPaths, createCampaign, loadJson, STATE_VERSION } from '../src/campaign.ts'
 import { CampaignFileError, PluginError } from '../src/errors.ts'
 import { Library, type NewCampaignForm } from '../src/library.ts'
+import { UnicodeDecodeError } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { State } from '../src/state.ts'
 import { BUILTIN_PLUGINS, tempFolder, testPlugin } from './fixtures.ts'
@@ -123,4 +124,47 @@ test('the fake test ruleset is not listed but a campaign can use it by name', (t
 
   const [engine] = lib.open(id)
   assert.deepEqual(engine.fieldSpecs().member.map((f) => f.key), ['name', 'grit', 'pack'])
+})
+
+test('campaign.json that is not UTF-8 raises UnicodeDecodeError, not a campaign file error', (t) => {
+  const file = join(tempFolder(t), 'campaign.json')
+  writeFileSync(file, Buffer.from('{"name": "caf\xe9"}', 'latin1'))
+
+  assert.throws(() => loadJson(file), UnicodeDecodeError)
+})
+
+test('a campaign id with a NUL byte names no campaign, as Path.exists reads it', (t) => {
+  const lib = library(t)
+
+  assert.throws(() => lib.open('a\0b'), new CampaignFileError("no campaign 'a\0b'"))
+})
+
+test('a .. after a symlink in a campaign path names the folder that the link leads to, as Path does', (t) => {
+  const temp = realpathSync(tempFolder(t))
+  mkdirSync(join(temp, 'real', 'sub'), { recursive: true })
+  symlinkSync(join(temp, 'real', 'sub'), join(temp, 'lnk'))
+
+  const root = createCampaign(`${temp}/lnk/../camp`, ['ose'], {})
+
+  assert.equal(root, `${temp}/lnk/../camp`)
+  assert.ok(existsSync(join(temp, 'real', 'camp', 'campaign.json')))
+  assert.ok(existsSync(join(temp, 'real', 'camp', 'vault', 'Home.md')))
+  assert.ok(!existsSync(join(temp, 'camp')))
+})
+
+test('a library root with a .. after a symlink creates and lists in the same folder', (t) => {
+  const temp = realpathSync(tempFolder(t))
+  mkdirSync(join(temp, 'real', 'sub'), { recursive: true })
+  symlinkSync(join(temp, 'real', 'sub'), join(temp, 'lnk'))
+  const lib = new Library(`${temp}/lnk/../camps`, { ...BUILTIN_PLUGINS }, () => new ScriptedDice([]))
+  mkdirSync(join(temp, 'real', 'camps'))
+
+  const id = lib.create('Tomb', { ruleset: 'ose', generators: [] })
+
+  assert.ok(existsSync(join(temp, 'real', 'camps', id, 'campaign.json')))
+  assert.deepEqual(lib.campaigns().map((c) => c.id), [id])
+})
+
+test('the folder name of a campaign at . is empty, as Path(".").name is', () => {
+  assert.deepEqual([new CampaignPaths('.').name, new CampaignPaths('a/b').name], ['', 'b'])
 })

@@ -6,12 +6,12 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { CampaignPaths, createCampaign } from '../src/campaign.ts'
+import { CampaignPaths, createCampaign, loadState } from '../src/campaign.ts'
 import { isRelativeTo } from '../src/rulebook.ts'
-import { pyResolve, type PyValue } from '../src/python.ts'
+import { pyResolve, UnicodeDecodeError, type PyValue } from '../src/python.ts'
 import type { ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
-import { createVault } from '../src/vault.ts'
+import { characterNote, createVault, renameCharacterNote, writeCharacterNotes } from '../src/vault.ts'
 import { HAND_MADE_MAP, NO_WANDERING_PLUGINS, reopen as reopenWith, tempFolder, one } from './fixtures.ts'
 
 /** `open_engine` of `harness_fixtures.py`: the shipped plugins, OSE with no wandering checks, and no dice. */
@@ -257,4 +257,38 @@ test('a name with path or yaml characters still gets a linked character note', (
   const note = join(vault, 'Characters', 'Mag- of-Rope.md')
   assert.equal(frontmatter(note).name, '"Mag: of/Rope"')
   assert.deepEqual(unresolvedLinks(vault), [])
+})
+
+for (const name of ['Cash $$ Money', 'A $& B', 'A $` B', "A $' B", 'A $1 B']) {
+  test(`a rename keeps the dollar patterns of the new name as text [${name}]`, (t) => {
+    const paths = new CampaignPaths(makeCampaign(t))
+
+    renameCharacterNote(paths, 'Brannoc', name)
+
+    const index = readFileSync(join(paths.vault, 'Characters', '_index.md'), 'utf8')
+    assert.ok(index.includes(`- [[${name}]]\n`), index)
+    assert.ok(!index.includes('[[Brannoc]]'), index)
+  })
+}
+
+test('a character note that is not UTF-8 is refused and keeps its bytes', (t) => {
+  const paths = new CampaignPaths(makeCampaign(t))
+  const note = characterNote(paths, 'Brannoc')
+  const latin1 = Buffer.from('Brannoc fears caf\xe9s.\n', 'latin1')
+  writeFileSync(note, latin1)
+
+  assert.throws(() => writeCharacterNotes(paths, loadState(paths)), UnicodeDecodeError)
+
+  assert.deepEqual(readFileSync(note), latin1)
+})
+
+test('an index that is not UTF-8 is refused by a rename and keeps its bytes', (t) => {
+  const paths = new CampaignPaths(makeCampaign(t))
+  const index = join(paths.vault, 'Characters', '_index.md')
+  const latin1 = Buffer.from('- [[Brannoc]]\n- caf\xe9\n', 'latin1')
+  writeFileSync(index, latin1)
+
+  assert.throws(() => renameCharacterNote(paths, 'Brannoc', 'Brann'), UnicodeDecodeError)
+
+  assert.deepEqual(readFileSync(index), latin1)
 })

@@ -142,3 +142,15 @@ test('a map keeps its vault record and the player sees it', () => {
 
   assert.equal(shown.maps.keep!.record, 'Locations/Old Keep')
 })
+
+test('a link to a map named constructor shows with no target', () => {
+  const state = emptyState()
+  const links = [{ id: 'down', area: 'gate', label: 'down', target: { map: 'constructor', area: 'hall' } }]
+  mapstate.addMap(state, 'keep', { ...HAND_MADE_MAP, links })
+  mapstate.placeParty(state, 'keep', 'gate')
+  const shown = pyCopy(state)
+
+  mapstate.playerMaps(shown)
+
+  assert.deepEqual(shown.maps.keep!.links, [{ id: 'down', area: 'gate', label: 'down' }])
+})

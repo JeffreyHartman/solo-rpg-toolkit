@@ -594,7 +594,7 @@ function checkRolls(registry: Registry): void {
     }
     const part = Object.hasOwn(roll, 'part') ? (roll.part as string) : ''
     const choices = pyGet(procedure.inputs, part)?.choices
-    const missing = spec.parts.map(([key]) => key).filter((key) => choices !== undefined && !(choices as PyValue[]).includes(key))
+    const missing = spec.parts.map(([key]) => key).filter((key) => choices != null && !(choices as PyValue[]).includes(key))
     if (missing.length) {
       throw new PluginError(`field '${spec.key}': part ${missing.join(', ')} is not a choice of the input '${pyStr(roll.part)}'`)
     }

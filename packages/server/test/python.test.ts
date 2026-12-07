@@ -5,11 +5,12 @@ import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
   byCodePoint, checkHashable, isJsonInteger, pyIntText, pyIsDigit, pyItem, pyList, pyStrerror, pyTypeName, PY_SPACE_CLASS,
-  pyIntOf,
+  pyIntOf, pyDictOf, isFileSystemError, OSError, StopIteration,
   filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyJsonErrorText, pyLen, pyMin, pyOr, pyOSErrorText,
-  pyCasefold, pyPath, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, truthy,
+  pyCasefold, pyPath, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pySumFloats, pyTupleRepr, SymlinkLoopError, truthy,
   type PyValue,
 } from '../src/python.ts'
+import { ValueError } from '../src/rng.ts'
 import { PYTHON_VALUES, RULEBOOK_VALUES, tempFolder } from './fixtures.ts'
 
 interface PythonValues {
@@ -71,7 +72,7 @@ test('pyRound rounds half to even on the binary value, as Python round(x, n)', (
 })
 
 test('pySum adds floats with compensation, as Python 3.12 sum() does', () => {
-  for (const [values, want] of VALUES.sum) assert.equal(pySum(values), want, JSON.stringify(values))
+  for (const [values, want] of VALUES.sum) assert.equal(pySumFloats(values), want, JSON.stringify(values))
 })
 
 test('pyStr prints a value as an f-string does', () => {
@@ -380,4 +381,42 @@ test('isJsonInteger tells the token of an integer from the token of a float as j
 test('byCodePoint sorts strings as Python sorted() does', () => {
   const shuffled = [...VALUES.by_code_point].reverse()
   assert.deepEqual(shuffled.sort(byCodePoint), VALUES.by_code_point)
+})
+
+test('OSError and StopIteration are typed errors that carry the Python class name', () => {
+  for (const [error, name] of [[new OSError('x'), 'OSError'], [new StopIteration(''), 'StopIteration']] as const) {
+    assert.ok(error instanceof Error)
+    assert.equal(error.name, name)
+  }
+})
+
+test('isFileSystemError is true for a Node file error and false for a bug', () => {
+  let missing: unknown
+  try {
+    readFileSync('/nonexist/x.md')
+  } catch (error) {
+    missing = error
+  }
+
+  assert.deepEqual([isFileSystemError(missing), isFileSystemError(new TypeError('x')), isFileSystemError('ENOENT')], [true, false, false])
+})
+
+test('pyDictOf gives what Python dict() gives for a dict, a list of pairs and a bad value', () => {
+  assert.deepEqual(pyDictOf({ a: 1 }), { a: 1 })
+  assert.deepEqual(pyDictOf([['a', 1], ['b', null]]), { a: 1, b: null })
+  assert.deepEqual(pyDictOf([]), {})
+  assert.throws(() => pyDictOf('x'), (e) => e instanceof ValueError && e.message === 'dictionary update sequence element #0 has length 1; 2 is required')
+  assert.throws(() => pyDictOf([['a', 1, 2]]), (e) => e instanceof ValueError && e.message.endsWith('has length 3; 2 is required'))
+  assert.throws(() => pyDictOf([3]), new TypeError('cannot convert dictionary update sequence element #0 to a sequence'))
+  assert.throws(() => pyDictOf(5), new TypeError("'int' object is not iterable"))
+  assert.throws(() => pyDictOf([[['k'], 1]]), new TypeError("unhashable type: 'list'"))
+})
+
+test('pySum adds whole numbers without compensation as Python 3.12 does, and pySumFloats compensates every item', () => {
+  // Values of Python 3.12.13's `sum`. The whole numbers 3, 9 and 5 stay exact, and the first float adds with no compensation.
+  assert.equal(pySum([3, 9, 5, 0.1, 0.1]), 17.200000000000003)
+  assert.equal(pySum([1e16, 1, 1, 0.5]), 1e16)
+  assert.equal(pySum([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]), 1)
+  assert.equal(pySum([]), 0)
+  assert.equal(pySumFloats([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]), 1)
 })

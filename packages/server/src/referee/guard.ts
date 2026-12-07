@@ -3,9 +3,9 @@
  * adapters call `PathGuard.check` before every tool call.
  */
 import { existsSync, statSync } from 'node:fs'
-import { isAbsolute, join, sep } from 'node:path'
+import { isAbsolute, sep } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
-import { pyReadText, pyReplace, pyResolve, truthy, type PyValue } from '../python.ts'
+import { pyReadText, pyReplace, pyResolve, truthy, type PyValue, pyPath } from '../python.ts'
 import { BLOCK_BEGIN, BLOCK_END, findBlock } from '../vault.ts'
 
 export const FILE_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep'] as const
@@ -76,7 +76,7 @@ export class PathGuard {
   private resolve(raw: string): string | null {
     const parts = pathParts(raw)
     if (raw.startsWith('~') || parts.includes('..')) return null
-    const resolved = pyResolve(isAbsolute(raw) ? raw : join(this.paths.vault, raw))
+    const resolved = pyResolve(isAbsolute(raw) ? raw : pyPath(this.paths.vault, raw))
     return this.roots.some((root) => within(root, resolved)) ? resolved : null
   }
 }
