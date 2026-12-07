@@ -37,8 +37,12 @@ export async function mapOption(page: Page, name: string): Promise<Locator> {
   return box
 }
 
-/** Types `path` into the browse dialog of the Books screen, and waits for that folder's listing or its error. */
+/**
+ * Types `path` into the browse dialog of the Books screen, and waits for that folder's listing or its error.
+ * It first waits for the opening listing: the dialog writes that listing's path into the field, and a `fill` that runs before it ends as `<home><path>`.
+ */
 export async function goTo(dialog: Locator, path: string): Promise<void> {
+  await dialog.getByRole('list').waitFor()
   await dialog.getByLabel('Folder path').fill(path)
   await dialog.getByRole('button', { name: 'Go', exact: true }).click()
   await dialog.getByRole('list', { name: `Folder ${path}`, exact: true }).or(dialog.getByRole('alert')).waitFor()
