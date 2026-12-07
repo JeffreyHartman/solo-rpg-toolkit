@@ -2,8 +2,6 @@
  * Tests for the Referee turns of `createApp` through a real socket, with `ScriptedReferee`. Ported from the Referee
  * parts of `tests/test_harness_server.py`, `test_harness_server_control.py`, `test_harness_server_digest.py`,
  * `test_harness_server_proposals.py`, `test_harness_server_secrets.py` and `test_harness_referee_judgment.py`.
- *
- * Not ported: the model and effort change of a running Referee needs #162.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -12,7 +10,7 @@ import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../src/engine.ts'
 import { partyArea } from '../src/mapstate.ts'
 import { Library } from '../src/library.ts'
-import type { ContextPart, Referee } from '../src/referee/base.ts'
+import type { ContextPart } from '../src/referee/base.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
@@ -125,6 +123,9 @@ function heldReferee(first: RefereeEvent[] = [{ type: 'text', text: 'Hm.' }], fa
     },
     close: () => Promise.resolve(),
     newSession: () => Promise.resolve(),
+    setModel: () => Promise.resolve(),
+    setEffort: () => Promise.resolve(),
+    compact: () => Promise.resolve(),
     contextUsage: () => Promise.resolve(null),
     turnContext: (): ContextPart[] => [],
   }
@@ -174,10 +175,9 @@ test('a quiet move shows its events and starts no referee turn', async (t) => {
   assert.equal(referee.turnsSeen.length, 1)
 })
 
-// `initiative` of the Python test is an OSE procedure for the Referee only (#156), so `roar` stands in for it.
-for (const command of [{ type: 'procedure', name: 'roar', actor: 'referee' }, { type: 'propose', procedure: 'search', reason: 'x', actor: 'referee' }]) {
+for (const command of [{ type: 'procedure', name: 'initiative', actor: 'referee' }, { type: 'propose', procedure: 'search', reason: 'x', actor: 'referee' }]) {
   test(`a client cannot set the actor [${command.type}]`, async (t) => {
-    const { client, referee } = await refereeClient(t, [], [], roarEngine(t))
+    const { client, referee } = await refereeClient(t, [], [], openTestCampaign(makeCampaign(join(tempFolder(t), 'ose')), oseRegistry()))
 
     client.send({ type: 'act', command, actor: 'referee' })
     const error = (await client.receive()) as Message
@@ -186,13 +186,6 @@ for (const command of [{ type: 'procedure', name: 'roar', actor: 'referee' }, { 
     assert.ok((error.message).includes('only the referee'), error.message)
     assert.deepEqual(referee.turnsSeen, [])
   })
-}
-
-/** A campaign with the stand-in registry and a `roar` procedure that only the Referee starts. */
-function roarEngine(t: TestContext): Engine {
-  const registry = oseRegistry()
-  registry.addProcedure('roar', () => [], undefined, { label: 'Roar', starters: ['referee'] })
-  return openTestCampaign(makeCampaign(join(tempFolder(t), 'roar')), registry)
 }
 
 test('ask the referee starts a turn with no text', async (t) => {
@@ -249,7 +242,7 @@ test('a new connection during a referee turn gets a snapshot that says the turn 
 })
 
 test('opening another campaign during a referee turn leaves the new one free', async (t) => {
-  const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]), () => heldReferee().referee as Referee)
+  const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]), () => heldReferee().referee)
   const first = library.create('First', { ruleset: 'ose', generators: [] })
   const second = library.create('Second', { ruleset: 'ose', generators: [] })
   const client = await (await serveApp(t, null, null, null, library)).connect()
@@ -303,12 +296,11 @@ test('a character sheet edit starts no referee turn', async (t) => {
   assert.deepEqual(referee.turnsSeen, [])
 })
 
-// `roar` stands in for `initiative`, as above.
 test('the snapshot holds the procedure menu of the player', async (t) => {
-  const { hello } = await refereeClient(t, [], [], roarEngine(t))
+  const { hello } = await refereeClient(t, [])
 
   const names = (hello.procedures as { name: string }[]).map((p) => p.name)
-  assert.ok(names.includes('ability_check') && !names.includes('roar'))
+  assert.ok(names.includes('ability_check') && !names.includes('initiative'))
 })
 
 test('a check the player starts shows its card and starts no referee turn', async (t) => {

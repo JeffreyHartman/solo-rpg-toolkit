@@ -1,8 +1,7 @@
 /**
  * The engine tools the Referee can call, and the labels the UI shows for every tool, ported from `referee/tools.py`.
- * The framework and the labels here serve the tools that a later ticket adds: #156 (`start_fight`, `monster_action`).
- * `create_character` and `edit` are in `edit-tools.ts`, the map tools in `map-tools.ts`, and
- * `read_rule` is in `rule-tools.ts`.
+ * `create_character` and `edit` are in `edit-tools.ts`, `monster_action` and `start_fight` in `combat-tools.ts`, the
+ * map tools in `map-tools.ts`, and `read_rule` is in `rule-tools.ts`.
  */
 import { existsSync } from 'node:fs'
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
@@ -13,6 +12,7 @@ import { activeMap, activeMapId, hasMap, partyArea } from '../mapstate.ts'
 import { playerState } from '../playerview.ts'
 import { pyDict, pyGet, pyOr, pyResolve, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
 import { REFEREE, type Event, type State } from '../state.ts'
+import { MONSTER_ACTION_TOOL, START_FIGHT_TOOL } from './combat-tools.ts'
 import { CREATE_CHARACTER_TOOL, EDIT_TOOL } from './edit-tools.ts'
 import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
 import { MAP_TOOLS, mapAreaNameIn } from './map-tools.ts'
@@ -180,6 +180,8 @@ export const ENGINE_TOOLS: EngineTool[] = [
   ...MAP_TOOLS,
   CREATE_CHARACTER_TOOL,
   EDIT_TOOL,
+  MONSTER_ACTION_TOOL,
+  START_FIGHT_TOOL,
   {
     name: 'out_of_character_note',
     description:
@@ -225,6 +227,11 @@ export class RefereeTools {
     const engineTools: Record<string, EngineTool> = {}
     for (const tool of tools) engineTools[tool.name] = tool
     this.engineTools = engineTools
+  }
+
+  /** The engine tools, in the order of registration. */
+  get engineToolList(): EngineTool[] {
+    return Object.values(this.engineTools)
   }
 
   get engineToolNames(): string[] {

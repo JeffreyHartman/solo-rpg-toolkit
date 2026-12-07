@@ -1,7 +1,6 @@
 /**
- * Tests for the Referee tool `token`, run through the scripted Referee. Ported from `tests/test_harness_referee_tokens.py`.
- *
- * `the referee starts a fight against a token it placed` needs `start_fight` of OSE combat (#156).
+ * Tests for the Referee tools `token` and `start_fight`, run through the scripted Referee. Ported from
+ * `tests/test_harness_referee_tokens.py`.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -9,6 +8,7 @@ import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
+import { ScriptedDice } from '../src/rng.ts'
 import type { Token } from '../src/state.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder } from './fixtures.ts'
 
@@ -16,8 +16,8 @@ const TOKEN = 'mcp__engine__token'
 const PLACE = { change: 'place', kind: 'monster', ref: 'goblin', label: '3 goblins', area: 'hall', reason: 'Goblins guard the hall.' }
 
 /** `open_engine(make_campaign(...))` of `harness_fixtures.py`: OSE with no wandering checks, the party at the gate. */
-function engineAtGate(t: TestContext): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] }), undefined, NO_WANDERING_PLUGINS)
+function engineAtGate(t: TestContext, rolls: number[] = []): Engine {
+  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] }), new ScriptedDice(rolls), NO_WANDERING_PLUGINS)
 }
 
 async function runTurn(engine: Engine, ...steps: Step[]): Promise<ToolResultEvent[]> {
@@ -74,4 +74,15 @@ test('a token that leaves the area of the party is shown with its new area', asy
 
   assert.equal((moved!.output as { shown: unknown }).shown, true)
   assert.equal(tokenOf(moved!).area, 'hall')
+})
+
+test('the referee starts a fight against a token it placed', async (t) => {
+  const engine = engineAtGate(t, [4, 3, 2, 5, 2])
+  engine.act({ type: 'move', to: 'hall' })
+  const [placed] = await runTurn(engine, Call(TOKEN, PLACE))
+
+  const [fight] = await runTurn(engine, Call('mcp__engine__start_fight', { tokens: [tokenOf(placed!).id], reason: 'The goblins charge.' }))
+
+  assert.ok(fight!.ok, fight!.error)
+  assert.deepEqual((fight!.output as { combat: { rows: { name: string }[] } }).combat.rows.map((r) => r.name), ['goblin', 'goblin', 'goblin'])
 })

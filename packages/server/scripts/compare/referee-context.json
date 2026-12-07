@@ -1,0 +1,36 @@
+{
+  "plugins": [],
+  "referee": [
+    [{ "say": "Dust drifts. é😀" }],
+    [{ "call": { "tool": "mcp__engine__state", "input": {} } }, { "say": "All quiet." }]
+  ],
+  "steps": [
+    { "type": "compact" },
+    { "type": "set_setting", "section": "referee", "key": "budget", "value": 1000 },
+    { "type": "say", "text": "I look around." },
+    { "type": "set_setting", "section": "referee", "key": "budget", "value": 70000 },
+    { "type": "set_setting", "section": "referee", "key": "model", "value": "opus" },
+    { "type": "set_setting", "section": "referee", "key": "effort", "value": "high" },
+    { "type": "compact" },
+    { "type": "compact", "extra": [1, 2] },
+    { "type": "say", "text": "Anything? 😀" },
+    { "type": "set_setting", "section": "referee", "key": "model", "value": "gpt" },
+    { "type": "set_setting", "section": "referee", "key": "model", "value": null },
+    { "type": "set_setting", "section": "referee", "key": "model" },
+    { "type": "set_setting", "section": "referee", "key": "effort", "value": 3 },
+    { "type": "set_setting", "section": "referee", "key": "effort", "value": ["high"] },
+    { "type": "set_setting", "section": "referee", "key": "budget", "value": "5000" },
+    { "type": "set_setting", "section": "referee", "key": "budget", "value": 0 },
+    { "type": "set_setting", "section": "referee", "key": "budget", "value": -5 },
+    { "type": "set_setting", "section": "referee", "key": "budget", "value": true },
+    { "type": "set_setting", "section": "referee", "key": "budget", "value": { "__proto__": 1 } },
+    { "type": "set_setting", "section": "referee", "key": "__proto__", "value": "opus" },
+    { "type": "set_setting", "section": "referee", "key": "constructor", "value": "opus" },
+    { "type": "set_setting", "section": "referee", "value": "opus" },
+    { "type": "set_setting", "section": "__proto__", "key": "model", "value": "opus" },
+    { "type": "set_setting", "section": null, "key": "model", "value": "opus" },
+    { "type": "set_setting", "section": "referee", "key": "model", "value": "haiku" },
+    { "type": "set_setting", "section": "referee", "key": "budget", "value": 2 },
+    { "type": "compact" }
+  ]
+}

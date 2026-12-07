@@ -19,7 +19,7 @@ import type { MapData } from '../src/mapstate.ts'
 import type { Library } from '../src/library.ts'
 import { createApp, type ServedReferee } from '../src/server.ts'
 import type { GameMap, Member, State } from '../src/state.ts'
-import { loads, pyCopy, pyDict, type PyDict } from '../src/python.ts'
+import { loads, pyCopy, pyDict, type PyDict, type PyValue } from '../src/python.ts'
 
 function data(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`./data/${name}`, import.meta.url), 'utf8'))
@@ -63,6 +63,8 @@ export interface CampaignOptions {
   changes?: Partial<State>
   /** The dice of the engine. The default has no rolls. */
   dice?: DiceSource
+  /** The campaign settings, `section -> key -> value`, as `settings` of `create_campaign`. */
+  settings?: PyDict<PyDict<PyValue>>
 }
 
 /** A synthetic rule index entry for the cards of a plugin that a test defines, as `TEST_RULES` of `harness_fixtures.py`. */
@@ -90,9 +92,9 @@ export function reopen(
  * and `changes` saved into its state, as `make_campaign` of `harness_fixtures.py` and `write_json` in the Python tests.
  */
 export function makeCampaign(root: string, options: CampaignOptions = {}): string {
-  const { plugins = [], mapData = HAND_MADE_MAP, start = 'gate', party = [{ name: 'Brannoc' }], extraMaps = {}, changes = {} } = options
+  const { plugins = [], mapData = HAND_MADE_MAP, start = 'gate', party = [{ name: 'Brannoc' }], extraMaps = {}, changes = {}, settings = null } = options
   createCampaign(root, plugins, {
-    mapData: mapData as GameMap, start, party: pyCopy(party) as never, extraMaps: pyDict(Object.entries(extraMaps)) as PyDict<GameMap>,
+    mapData, start, party: pyCopy(party) as never, extraMaps: pyDict(Object.entries(extraMaps)), settings,
   })
   if (Object.keys(changes).length) {
     const paths = new CampaignPaths(root)
@@ -235,4 +237,18 @@ export async function connectTo(port: number): Promise<Client> {
     })
   }
   return { receive, send: (message) => ws.send(JSON.stringify(message)), sendText: (text) => ws.send(text), closed }
+}
+
+/** An OSE fight in the engine's combat frame against one goblin `m1`, before its first initiative roll, as `goblin_fight` of `harness_fixtures.py`. */
+export function goblinFight(map: string | null) {
+  return {
+    map, round: 0, phase_label: 'party acts',
+    rows: [{ id: 'm1', name: 'goblin', token: null, out: false, hp: { value: 4, max: 4 }, status: 'alive' }],
+    plugins: {
+      ose: {
+        phase: 'party', first: 'party', acted: [], waiting: [], outcomes: [],
+        stats: { m1: { ac: 6, thac0: 19, damage: '1d6', generic: false } },
+      },
+    },
+  }
 }

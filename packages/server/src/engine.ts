@@ -2,8 +2,6 @@
  * The engine, ported from `engine.py`: the only owner of the state (ADR 0001), with `act` as the one entry point for
  * every change. The command handlers live in one module for each command family under `commands/`, and the plugins
  * of the campaign add theirs through the registry.
- *
- * The engine triggers, the stockers, the combat frame and the vault notes are not ported yet.
  */
 import type {
   Action, CampaignSettings as SettingsRows, Citation, CreationForm, FieldSpecs, MenuProcedure, RecordList, RecordPage,
@@ -12,6 +10,7 @@ import type {
 } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
+import * as combatFrame from './combat.ts'
 import type { CommandFamily } from './commands/command.ts'
 import { DoorRules, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
 import { doorCommands } from './commands/doors.ts'
@@ -173,7 +172,7 @@ export class Engine {
     if (actor === PLAYER && this.refereeTurnRunning) throw new RefereeTurnError('the Referee is taking its turn; wait for it to finish')
     const working = pyCopy(this.current)
     const events = this.run(working, command, actor as Actor)
-    // TODO(#156): add the events of the combat frame sweep here.
+    events.push(...combatFrame.sweep(working))
     checkCards(this.registry.outcomes, events as Record<string, PyValue>[])
     citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
     this.current = working
@@ -230,7 +229,7 @@ export class Engine {
     for (const event of events) {
       out.push(event)
       if (event.type === GEAR_FOUND) applyGearFound(working, event)
-      // TODO(#156): apply the token label events of the combat frame here.
+      if (event.type === combatFrame.TOKEN_LABEL) combatFrame.applyTokenLabel(working, event)
       const answer = Object.hasOwn(ENGINE_TRIGGERS, event.type) ? ENGINE_TRIGGERS[event.type]! : undefined
       if (answer !== undefined) out.push(...this.withTriggers(answer(working, event), working, depth + 1))
       const triggers = Object.hasOwn(this.registry.triggers, event.type) ? this.registry.triggers[event.type]! : []

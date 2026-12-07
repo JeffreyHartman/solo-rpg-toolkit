@@ -4,13 +4,14 @@ The TypeScript port of the harness server (spec #149 https://github.com/JeffreyH
 Node runs the `.ts` files with type stripping, so the package has no build step.
 The Python harness stays the reference until ticket #164 removes it.
 
-`bin/solo-harness` runs `serve` on this package and sends `demo`, `-h` and `--help` to the Python harness (`PYTHON_HARNESS_BIN`, default `.venv/bin/solo-harness`).
-`bin/solo-flextale-import` runs the FlexTale importer of `src/flextale-import.ts`, with the same arguments and output as the Python `solo-flextale-import`.
-`serve` runs `--referee none` and `--referee scripted --script FILE`, with the fixed `dice` and the Referee turns of the script.
+`bin/solo-harness` runs every command on this package: `serve`, `demo`, and the help of `-h` and `--help`.
+`demo` makes the demo campaign with the maps of `src/demo.ts`. Its `settings.json` comes from the `campaignSettings` of the ruleset.
+`serve` runs `--referee sdk` (the default), `--referee none`, and `--referee scripted --script FILE`, with the fixed `dice` and the Referee turns of the script.
+With `--referee sdk`, `--model` and `--effort` change the campaign's Referee settings before the Referee starts.
 `serve` opens a campaign folder, a folder of campaigns (`--campaigns`), or the campaigns folder saved in `$XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json`.
 With no folder saved, it asks for one in a terminal.
-`serve` refuses `--model`, `--effort` and `--referee sdk`, and names the ticket that ports each one.
 `serve --test-importers` shows the hidden fake importer on the Books screen, for the browser tests.
+`bin/solo-ose-import` and `bin/solo-flextale-import` run the book importers of `src/ose-import/` and `src/flextale-import.ts`, with the same arguments and output as the Python commands.
 `serve` reads the rules library from `--rules`, else from `$XDG_DATA_HOME/solo-rpg-toolkit/rules`, else from `~/.local/share/solo-rpg-toolkit/rules`.
 
 ## Run the checks
@@ -46,6 +47,15 @@ Two limits stay:
 
 - Zod gives a plain object as its output. Check a value with `safeParse(value).success`, and keep `value` (see `parse` in `src/server.ts`).
 - The Agent SDK gives tool input as plain objects. A Referee tool call cannot keep the order of integer-like ids (#153, #157).
+
+## The Agent SDK Referee
+
+`src/referee/sdk.ts` runs the Referee on `@anthropic-ai/claude-agent-sdk`, and `src/referee/conversations.ts` saves its conversations in the campaign folder (ADR 0007).
+`src/referee/mcp.ts` serves the engine tools to the SDK with the JSON Schema that the Python SDK sends, because the TypeScript SDK's `tool()` takes only Zod shapes.
+
+- The tests use a fake client through the `clientFactory` seam of `AgentSdkReferee`. No test calls a model.
+- The SDK option `env` replaces the environment of the CLI process. `AgentSdkReferee` takes the environment as a parameter, and `main` passes its own.
+- After an upgrade of the SDK, run one live turn and check that `memoryFiles` in the context usage is still empty.
 
 ## Where things go
 

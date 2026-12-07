@@ -7,9 +7,10 @@
  * target text with "weak" or "lowest" picks the member with the fewest HP, "strong" or "highest" the most, and
  * anything else the first member still standing.
  */
+import { combatOf, findRow } from '../../combat.ts'
 import { IllegalActionError } from '../../errors.ts'
 import { hitPoints, monsterLabel, standing } from '../../party.ts'
-import { pyDict, pyGet, pyMin, truthy, type PyValue } from '../../python.ts'
+import { pyDict, pyMin, truthy } from '../../python.ts'
 import { AUTO, REFEREE, type CommandContext, type InputSpec, type Registry } from '../../registry.ts'
 import type { Event, Member, State } from '../../state.ts'
 import { card, roll } from './tabledata.ts'
@@ -25,16 +26,9 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addTrigger('monster_turn', (state, event, ctx) => run(state, event.monster as string, ctx))
 }
 
-type Row = { id: PyValue; out: PyValue; [key: string]: PyValue }
-
-/** The combat row `rowId`, as `combat.find_row`. TODO(#156): use the port of `combat.py`. */
-function findRow(combat: { rows: Row[] }, rowId: string): Row | null {
-  return combat.rows.find((r) => r.id === rowId) ?? null
-}
-
 export function decide(state: State, monsterId: string, dataDir: string, ctx: CommandContext): Event[] {
-  const combat = pyGet(state, 'combat', null) as { rows: Row[] } | null
-  const monster = truthy(combat) ? findRow(combat!, monsterId) : null
+  const combat = combatOf(state)
+  const monster = combat === null ? null : findRow(combat, monsterId)
   if (monster === null || truthy(monster.out)) return []
   const who = monsterLabel(monster)
   const action = roll(dataDir, ACTION_TABLE, ctx.dice)

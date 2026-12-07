@@ -1,7 +1,7 @@
 /**
  * Tests for `main`, the `solo-harness` command line of the TypeScript server. Ported from `tests/test_harness_cli.py`.
- * The serve tests pass `--referee none`. The tests of `demo` come with #163, of the Referee model, effort and the
- * Agent SDK Referee with #162.
+ * The serve tests pass `--referee none`, except the tests of the Referee model and effort, which record the Agent SDK
+ * Referee that `main` makes.
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -11,8 +11,11 @@ import { main, type MainDeps } from '../src/main.ts'
 import type { PluginFactory } from '../src/registry.ts'
 import type { App } from '../src/server.ts'
 import type { State } from '../src/state.ts'
+import { ScriptedReferee } from '../src/referee/scripted.ts'
 import { DEFAULT_TABLES, MAP, writeTables } from './flextale-fakes.ts'
-import { connectTo, makeCampaign, tempFolder, type Client } from './fixtures.ts'
+import { connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder, type Client } from './fixtures.ts'
+import { CampaignPaths, loadState, STATE_VERSION } from '../src/campaign.ts'
+import { activeMap, activeMapId, partyArea } from '../src/mapstate.ts'
 
 /** `main` with `argv`, a `run` that only records its host and port, and a fixed LAN address. */
 async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<string, PluginFactory>, extra: Partial<MainDeps> = {}) {
@@ -59,6 +62,157 @@ test('serve binds all interfaces and prints the lan url', async (t) => {
   assert.deepEqual(calls, [['0.0.0.0', 8123]])
   assert.ok(out.includes('http://192.168.1.40:8123/'), out)
 })
+
+test('demo creates a campaign the engine can walk', async (t) => {
+  const folder = join(tempFolder(t), 'demo')
+
+  assert.equal((await runMain(['demo', folder])).code, 0)
+
+  const engine = reopen(folder, undefined, NO_WANDERING_PLUGINS)
+  const first = engine.availableActions()[0]!
+  engine.act(first.command)
+  assert.equal(partyArea(engine.state()), first.command.to)
+})
+
+test('the demo campaign saves its fixed map in the new format', async (t) => {
+  const folder = join(tempFolder(t), 'demo')
+
+  await runMain(['demo', folder])
+
+  const state = loadState(new CampaignPaths(folder))
+  assert.equal(state.version, STATE_VERSION)
+  assert.deepEqual(new Set(Object.keys(activeMap(state).areas)), new Set(['gate', 'hall', 'well', 'crypt', 'cells', 'vault']))
+  assert.equal(partyArea(state), 'gate')
+})
+
+test('the demo map has a polygon terrain tags a ground and features', async (t) => {
+  const folder = join(tempFolder(t), 'demo')
+
+  await runMain(['demo', folder])
+
+  const demo = activeMap(loadState(new CampaignPaths(folder)))
+  const areas = Object.values(demo.areas)
+  assert.ok(demo.ground)
+  assert.ok(areas.some((a) => (a.shape ?? []).some((part) => 'poly' in part)))
+  assert.ok(new Set(areas.filter((a) => 'terrain' in a).map((a) => a.terrain)).size >= 2)
+  assert.ok(new Set(areas.flatMap((a) => a.features ?? []).filter((f) => 'kind' in f).map((f) => f.kind)).size >= 2)
+})
+
+test('the demo map has a door of each state a secret door a trap and an open gap', async (t) => {
+  const folder = join(tempFolder(t), 'demo')
+
+  await runMain(['demo', folder])
+
+  const { connections } = activeMap(loadState(new CampaignPaths(folder)))
+  const doors = connections.filter((c) => 'door' in c).map((c) => c.door!)
+  assert.deepEqual(new Set(doors.map((d) => d.state)), new Set(['closed', 'locked', 'open']))
+  assert.ok(doors.some((d) => d.secret === 'hidden'))
+  assert.ok(doors.some((d) => d.trap?.state === 'hidden'))
+  assert.ok(connections.some((c) => !('door' in c)))
+})
+
+test('the demo campaign turns on both ose optional rules', async (t) => {
+  const folder = join(tempFolder(t), 'demo')
+  await runMain(['demo', folder])
+
+  const options = reopen(folder, undefined, NO_WANDERING_PLUGINS).settings().options ?? []
+  const rules = new Map(options.filter((r) => r.section === 'ose').map((r) => [r.key, r.value]))
+  assert.deepEqual(rules, new Map([['ascending_ac', 'on'], ['variable_weapon_damage', 'on']]))
+})
+
+test('the demo takes another ruleset by name', async (t) => {
+  const folder = join(tempFolder(t), 'demo')
+
+  assert.equal((await runMain(['demo', folder, '--ruleset', 'fake'])).code, 0)
+
+  const engine = reopen(folder, undefined, NO_WANDERING_PLUGINS)
+  assert.deepEqual(engine.fieldSpecs().member.map((f) => f.key), ['name', 'grit', 'pack'])
+})
+
+test('the demo campaign has a staircase down to a second map and back', async (t) => {
+  const folder = join(tempFolder(t), 'demo')
+
+  await runMain(['demo', folder])
+  const engine = reopen(folder, undefined, NO_WANDERING_PLUGINS)
+  for (const step of ['hall', 'crypt']) engine.act({ type: 'move', to: step })
+  const [down] = engine.availableActions().filter((a) => 'link' in a.command)
+  engine.act(down!.command)
+  const [up] = engine.availableActions().filter((a) => 'link' in a.command)
+  engine.act(up!.command)
+
+  assert.equal(activeMapId(engine.state()), 'level-1')
+  assert.equal(partyArea(engine.state()), 'crypt')
+  assert.equal(engine.state().maps['level-2']!.facts.dungeon_level, 2)
+})
+
+test('the demo prints the campaign folder as python prints the path', async (t) => {
+  const folder = join(tempFolder(t), 'demo')
+
+  const { out } = await runMain(['demo', `${folder}/./`])
+
+  assert.equal(out, `Demo campaign created at ${folder}. Run: solo-harness serve ${folder}`)
+})
+
+for (const ruleset of ['nope', 'flextale', '__proto__', 'toString']) {
+  test(`the demo refuses a name that is not a ruleset [${ruleset}]`, async (t) => {
+    const folder = join(tempFolder(t), 'demo')
+
+    const { code, err } = await runMain(['demo', folder, '--ruleset', ruleset])
+
+    assert.equal(code, 1)
+    assert.equal(err, `solo-harness: no ruleset '${ruleset}'`)
+    assert.equal(existsSync(folder), false)
+  })
+}
+
+test('the demo refuses a folder that holds a campaign', async (t) => {
+  const folder = join(tempFolder(t), 'demo')
+  await runMain(['demo', folder])
+
+  const { code, err } = await runMain(['demo', folder])
+
+  assert.equal(code, 1)
+  assert.equal(err, `solo-harness: a campaign already exists at ${folder}`)
+})
+
+const DEMO_USAGE = 'usage: solo-harness demo [-h] [--ruleset RULESET] campaign'
+const TOP_USAGE = 'usage: solo-harness [-h] {serve,demo} ...'
+
+for (const [argv, expected] of [
+  [['demo'], `${DEMO_USAGE}\nsolo-harness demo: error: the following arguments are required: campaign`],
+  [['demo', '--ruleset'], `${DEMO_USAGE}\nsolo-harness demo: error: argument --ruleset: expected one argument`],
+  [['demo', 'a', 'b'], `${TOP_USAGE}\nsolo-harness: error: unrecognized arguments: b`],
+  [['demo', 'a', '--nope'], `${TOP_USAGE}\nsolo-harness: error: unrecognized arguments: --nope`],
+] as const) {
+  test(`a bad demo command line is a usage error with exit code 2 [${argv.join(' ')}]`, async () => {
+    const { code, err } = await runMain([...argv])
+
+    assert.equal(code, 2)
+    assert.equal(err, expected)
+  })
+}
+
+const SERVE_USAGE = 'usage: solo-harness serve [-h] [--campaigns CAMPAIGNS] [--port PORT]'
+
+for (const [argv, usage] of [
+  [['-h'], TOP_USAGE],
+  [['--help'], TOP_USAGE],
+  [['-h', 'extra'], TOP_USAGE],
+  [['serve', '-h'], SERVE_USAGE],
+  [['--port', '1', '--help'], SERVE_USAGE],
+  [['serve', '--nope', '-h'], SERVE_USAGE],
+  [['demo', '-h'], DEMO_USAGE],
+] as const) {
+  test(`help prints the argparse help and exits 0 [${argv.join(' ')}]`, async () => {
+    const { code, out, err, calls } = await runMain([...argv])
+
+    assert.equal(code, 0)
+    assert.equal(err, '')
+    assert.deepEqual(calls, [])
+    assert.equal(out.split('\n')[0], usage)
+    assert.match(out, /-h, --help +show this help message and exit/)
+  })
+}
 
 test('serve on a folder with no campaign exits with an error', async (t) => {
   const { code, err } = await runMain(['serve', tempFolder(t), '--referee', 'none'], '10.0.0.2')
@@ -199,6 +353,57 @@ test('a referee that is not a choice is a usage error of serve', async (t) => {
   assert.ok(err.endsWith("solo-harness serve: error: argument --referee: invalid choice: 'robot' (choose from sdk, none, scripted)"), err)
 })
 
+/** `main` serving `root` with the Agent SDK Referee, and the model and effort of each Referee that it makes. */
+async function serveRecorded(root: string, ...flags: string[]) {
+  const seen: [string, string][] = []
+  const sdkReferee: MainDeps['sdkReferee'] = (_engine, _paths, model, effort) => {
+    seen.push([model, effort])
+    return new ScriptedReferee(_engine, _paths)
+  }
+  const ran = await runMain(['serve', root, ...flags], undefined, undefined, { sdkReferee })
+  return { ...ran, seen }
+}
+
+test('serve starts the referee with the campaign model and effort', async (t) => {
+  const root = campaign(t)
+  const engine = openTestCampaign(root)
+  engine.changeSetting('referee', 'model', 'opus')
+  engine.changeSetting('referee', 'effort', 'high')
+
+  const { code, seen } = await serveRecorded(root)
+
+  assert.equal(code, 0)
+  assert.deepEqual(seen, [['opus', 'high']])
+})
+
+test('serve flags change the campaign model and effort', async (t) => {
+  const root = campaign(t)
+
+  const { seen } = await serveRecorded(root, '--model', 'haiku', '--effort', 'medium')
+
+  assert.deepEqual(seen, [['haiku', 'medium']])
+  assert.equal(openTestCampaign(root).settings().referee.model, 'haiku')
+})
+
+test('a model flag the settings refuse exits with the setting error', async (t) => {
+  const root = campaign(t)
+
+  const { code, err, seen } = await serveRecorded(root, '--model', 'gpt')
+
+  assert.equal(code, 1)
+  assert.ok(err.startsWith('solo-harness: '), err)
+  assert.deepEqual(seen, [])
+})
+
+test('the model and effort flags change nothing with no sdk referee', async (t) => {
+  const root = campaign(t)
+
+  const { code } = await runMain(['serve', root, '--referee', 'none', '--model', 'haiku'])
+
+  assert.equal(code, 0)
+  assert.equal(openTestCampaign(root).settings().referee.model, 'sonnet')
+})
+
 test('serve with a campaign folder and no campaign starts on the library', async (t) => {
   const root = tempFolder(t)
   const { code, apps } = await runMain(['serve', '--campaigns', join(root, 'campaigns'), '--referee', 'none'], '10.0.0.2', undefined, { home: root })
@@ -249,7 +454,7 @@ test('serve with campaigns saves the folder and a bare command serves it', async
   assert.ok(bare.out.split('\n').at(-1)!.startsWith(`Harness for ${campaigns}:`), bare.out)
 })
 
-// The Python tests run a bare command with the default Agent SDK Referee, which is #162, so these pass `--referee none`.
+// The Python tests run a bare command with the default Agent SDK Referee. These pass `--referee none`, so no test makes a real one.
 test('a bare command with nothing saved asks once makes the folder and saves it', async (t) => {
   const root = tempFolder(t)
   const questions: string[] = []

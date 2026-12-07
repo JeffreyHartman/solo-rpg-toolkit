@@ -3,6 +3,7 @@
   "cards.spec.ts",
   "chat.spec.ts",
   "chatcards.spec.ts",
+  "combat.spec.ts",
   "creation.spec.ts",
   "docks.spec.ts",
   "light.spec.ts",
@@ -18,6 +19,7 @@
   "routes.spec.ts",
   "rules.spec.ts",
   "sheet.spec.ts",
+  "smoke.spec.ts",
   "start.spec.ts",
   "theme.spec.ts",
   "writeup.spec.ts"

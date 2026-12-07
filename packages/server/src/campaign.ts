@@ -16,9 +16,9 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
 import { CampaignFileError, CampaignVersionError } from './errors.ts'
-import { addMap, placeParty } from './mapstate.ts'
+import { addMap, placeParty, type MapData } from './mapstate.ts'
 import { loads, pad3, pyCopy, pyDict, pyDumps, pyResolve, pyStr, type PyDict, type PyValue } from './python.ts'
-import type { GameMap, State } from './state.ts'
+import type { State } from './state.ts'
 import { createVault, writeCharacterNotes, writeStateNote } from './vault.ts'
 
 /** The version of the `state.json` format, the many-maps format of ADR 0006. */
@@ -120,7 +120,7 @@ export function writeJson(path: string, payload: unknown): void {
 
 export interface NewCampaign {
   /** One map in the save format of `mapstate`, the active map `mapId`. With null the campaign holds no map. */
-  mapData?: GameMap | null
+  mapData?: MapData | null
   /** The area of `mapData` where the party token starts. It becomes explored. */
   start?: string | null
   party?: Record<string, PyValue>[]
@@ -130,7 +130,7 @@ export interface NewCampaign {
   settings?: PyDict<PyDict> | null
   mapId?: string
   /** More maps by id, stored as they are, hidden unless they set their own `fog`. */
-  extraMaps?: PyDict<GameMap> | null
+  extraMaps?: PyDict<MapData> | null
   /** The premise for the campaign note. An empty one leaves it for the Referee to write. */
   premise?: string
 }
@@ -144,7 +144,7 @@ export function createCampaign(root: string, plugins: readonly string[], options
   const { mapData = null, start = null, party = [], name = null, settings = null, mapId = 'level-1', extraMaps = null, premise = '' } = options
   const paths = new CampaignPaths(root)
   if (existsSync(paths.settings)) throw new CampaignFileError(`a campaign already exists at ${paths.root}`)
-  if (mapData !== null && (start === null || !Object.hasOwn(mapData.areas, start))) {
+  if (mapData !== null && (start === null || !Object.hasOwn(mapData.areas ?? {}, start))) {
     throw new CampaignFileError(`start area '${pyStr(start)}' is not on the map`)
   }
   writeJson(paths.settings, pyDict<PyValue>([['plugins', [...plugins]], ['name', name || paths.name]]))
