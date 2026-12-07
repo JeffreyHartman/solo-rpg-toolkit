@@ -8,12 +8,11 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { CampaignPaths, loadJson, STATE_VERSION, writeJson } from '../src/campaign.ts'
-import { openCampaign } from '../src/engine.ts'
 import { CampaignVersionError, IllegalActionError, UnknownCommandError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
 import type { State } from '../src/state.ts'
-import { bareEngine, makeCampaign, tempFolder } from './fixtures.ts'
+import { bareEngine, makeCampaign, tempFolder, reopen } from './fixtures.ts'
 
 test('move to a connected area changes the party position', (t) => {
   const engine = bareEngine(t)
@@ -50,7 +49,7 @@ test('entering a known area explores it', (t) => {
   const state = loadJson<State>(paths.state)
   state.maps['level-1']!.areas.hall!.fog = 'known'
   writeJson(paths.state, state)
-  const engine = openCampaign(root)
+  const engine = reopen(root)
 
   const events = engine.act({ type: 'move', to: 'hall' })
 
@@ -68,7 +67,7 @@ for (const version of [null, STATE_VERSION + 1]) {
     writeJson(paths.state, state)
 
     assert.throws(
-      () => openCampaign(root),
+      () => reopen(root),
       (e) => e instanceof CampaignVersionError && e.message.includes('Start a new campaign.') === (version === null),
     )
   })
@@ -98,9 +97,9 @@ test('running an available action command moves the party', (t) => {
 
 test('state survives reopening the campaign', (t) => {
   const root = makeCampaign(join(tempFolder(t), 'campaign'))
-  openCampaign(root).act({ type: 'move', to: 'hall' })
+  reopen(root).act({ type: 'move', to: 'hall' })
 
-  assert.equal(partyArea(openCampaign(root).state()), 'hall')
+  assert.equal(partyArea(reopen(root).state()), 'hall')
 })
 
 test('an unknown command type raises', (t) => {
@@ -162,7 +161,7 @@ test('a move reveals the areas it sees in the order of the saved state, also for
   state.maps['level-1']!.areas['9'] = { name: 'Nine', fog: 'hidden', shape: [{ rect: [100, 70, 20, 20] }] }
   writeJson(engine.paths.state, state)
 
-  const events = openCampaign(engine.paths.root).act({ type: 'move', to: 'hall' })
+  const events = reopen(engine.paths.root).act({ type: 'move', to: 'hall' })
 
   assert.deepEqual(events.filter((e) => e.type === 'area_known').map((e) => e.area), ['10', '9'])
   assert.deepEqual(Object.keys(loadJson<State>(engine.paths.state).maps['level-1']!.areas), ['gate', 'hall', 'crypt', '10', '9'])

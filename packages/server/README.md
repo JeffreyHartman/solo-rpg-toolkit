@@ -6,7 +6,7 @@ The Python harness stays the reference until ticket #164 removes it.
 
 `bin/solo-harness` runs `serve` on this package and sends `demo`, `-h` and `--help` to the Python harness (`PYTHON_HARNESS_BIN`, default `.venv/bin/solo-harness`).
 `serve` refuses `--campaigns`, `--script`, `--model`, `--effort`, `--test-importers` and a Referee other than `none`, and names the ticket that ports each one.
-`serve` reads `--seed` and `--rules` and does not use them, because no dice and no rules library are ported yet. The browser specs give both flags.
+`serve` reads `--rules` and does not use it, because no rules library is ported yet. The browser specs give the flag.
 
 ## Run the checks
 

@@ -6,15 +6,15 @@ import { DEFAULT_PORT, serveOptions, UsageError } from '../src/serve.ts'
 
 const REPO = '/repo'
 
-test('serve reads the campaign, the port and the web build of the flags, and keeps the paths as given', () => {
+test('serve reads the campaign, the port, the seed and the web build of the flags, and keeps the paths as given', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'none', '--port', '9000', '--web-dist', 'dist', '--seed', '7'], REPO), {
-    campaign: 'camp', port: 9000, webDist: 'dist',
+    campaign: 'camp', port: 9000, seed: 7, webDist: 'dist',
   })
 })
 
 test('serve takes the default port and the web build of the checkout', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'none'], REPO), {
-    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist',
+    campaign: 'camp', port: DEFAULT_PORT, seed: null, webDist: '/repo/web/dist',
   })
 })
 

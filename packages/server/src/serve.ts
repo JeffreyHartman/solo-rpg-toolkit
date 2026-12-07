@@ -34,6 +34,8 @@ export interface ServeOptions {
   /** The campaign folder as the command line gives it, as `cli.py` prints it. */
   campaign: string
   port: number
+  /** The seed of the dice, or null for a random seed. */
+  seed: number | null
   webDist: string
 }
 
@@ -47,7 +49,7 @@ const NOT_PORTED: Record<string, string> = {
 
 /**
  * The options of `serve` from `argv`, the arguments after `serve`. `repo` is the checkout whose `web/dist` is the
- * default web build. `--seed` and `--rules` are read and not used, since no dice and no rules library are ported.
+ * default web build. `--rules` is read and not used, since no rules library is ported.
  * Throws `UsageError` where argparse exits with code 2, and `HarnessError` for a part that is not ported.
  */
 export function serveOptions(argv: string[], repo: string): ServeOptions {
@@ -92,6 +94,7 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
   return {
     campaign,
     port: values.port === undefined ? DEFAULT_PORT : Number(values.port),
+    seed: values.seed === undefined ? null : Number(values.seed),
     webDist: values['web-dist'] ?? join(repo, 'web', 'dist'),
   }
 }
