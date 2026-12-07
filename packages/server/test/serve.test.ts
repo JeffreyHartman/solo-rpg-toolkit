@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { defaultRulesDir } from '../src/rulebook.ts'
-import { checkReferee, DEFAULT_PORT, serveOptions, UsageError } from '../src/serve.ts'
+import { checkReferee, DEFAULT_PORT, demoOptions, HelpRequest, serveOptions, UsageError } from '../src/serve.ts'
 import { diceFromScript, loadScript } from '../src/script.ts'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
@@ -83,4 +83,31 @@ test('the default rules library is under the data folder of the environment, els
   assert.equal(defaultRulesDir({ XDG_DATA_HOME: '/xdg/' }, '/home/wren'), '/xdg/solo-rpg-toolkit/rules')
   assert.equal(defaultRulesDir({ XDG_DATA_HOME: '' }, '/home/wren'), '/home/wren/.local/share/solo-rpg-toolkit/rules')
   assert.equal(defaultRulesDir({}, '/home/wren'), '/home/wren/.local/share/solo-rpg-toolkit/rules')
+})
+
+test('serve reads a negative number after --seed or --port as its value, as argparse does', () => {
+  const options = serveOptions(['--seed', '-5', '--port', '-6', 'camp'], REPO)
+
+  assert.deepEqual([options.seed, options.port, options.campaign], ['-5', -6, 'camp'])
+  assert.equal(serveOptions(['-5'], REPO).campaign, '-5')
+  assert.throws(() => serveOptions(['--model', '-x'], REPO), (error: UsageError) =>
+    error.text.endsWith('solo-harness serve: error: argument --model: expected one argument'))
+})
+
+test('serve reads an option by a prefix that names only that option, as argparse does', () => {
+  const options = serveOptions(['--ref', 'none', '--see=3', '--test', 'camp'], REPO)
+
+  assert.deepEqual([options.referee, options.seed, options.testImporters], ['none', '3', true])
+  assert.throws(() => serveOptions(['--he'], REPO), HelpRequest)
+  assert.throws(() => serveOptions(['--he=1'], REPO), (error: UsageError) =>
+    error.text.endsWith("solo-harness serve: error: argument -h/--help: ignored explicit argument '1'"))
+  assert.throws(() => serveOptions(['--r=x'], REPO), (error: UsageError) =>
+    error.text.endsWith('solo-harness serve: error: ambiguous option: --r=x could match --referee, --rules'))
+  assert.throws(() => serveOptions(['--', '-5', '--he'], REPO), (error: UsageError) =>
+    error.text.endsWith('solo-harness: error: unrecognized arguments: --he'))
+})
+
+test('demo reads an option by its prefix, and a negative number as the campaign', () => {
+  assert.deepEqual(demoOptions(['--rule', 'fake', 'camp']), { campaign: 'camp', ruleset: 'fake' })
+  assert.deepEqual(demoOptions(['-5']), { campaign: '-5', ruleset: 'ose' })
 })
