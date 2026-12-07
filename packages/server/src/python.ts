@@ -212,6 +212,20 @@ export function pyIsDigit(text: string): boolean {
   return DIGITS.test(text)
 }
 
+/** Python's `KeyError`: `dict[key]` of a key that the dict does not hold. Its message is the repr of the key. */
+export class KeyError extends Error {
+  constructor(key: unknown) {
+    super(pyRepr(key))
+    this.name = 'KeyError'
+  }
+}
+
+/** Python's `dict[key]`: the value of an own key, or `KeyError`. */
+export function pyItem<T>(dict: Readonly<Record<string, T>>, key: string): T {
+  if (!Object.hasOwn(dict, key)) throw new KeyError(key)
+  return dict[key]!
+}
+
 /** Python's `int(value)` of a JSON value: it truncates a float, reads a string as `pyInt` does, and raises as Python does. */
 export function pyIntOf(value: unknown): number {
   if (typeof value === 'boolean') return Number(value)

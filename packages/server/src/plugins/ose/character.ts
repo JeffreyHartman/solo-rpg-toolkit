@@ -9,7 +9,7 @@ import {
 import { IllegalActionError } from '../../errors.ts'
 import type { FieldSpecData } from '../../fields.ts'
 import { LIGHT, type LightSource } from '../../light.ts'
-import { pyCopy, pyDict, pyOr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../python.ts'
+import { pyCopy, pyDict, pyItem, pyOr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../python.ts'
 import type { CommandHandler, InputSpec, Trigger } from '../../registry.ts'
 import type { Member } from '../../state.ts'
 
@@ -55,8 +55,9 @@ export const deriveMember: Trigger = (state, event) => {
   if (event.procedure !== 'set_field' || (event.field !== 'class' && event.field !== 'level')) return []
   const found = state.party.members.find((m) => m.name === event.who)
   if (found === undefined) return []
-  found.saves = classSaves(found.class as string, found.level as number)
-  found.hit_die = CLASS_HIT_DICE[found.class as string]!
+  const characterClass = pyItem(found, 'class') as string
+  found.saves = classSaves(characterClass, pyItem(found, 'level') as number)
+  found.hit_die = CLASS_HIT_DICE[characterClass]!
   return []
 }
 

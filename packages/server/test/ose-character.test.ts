@@ -200,3 +200,10 @@ test('a level past the class table keeps the saves of its last row', () => {
   assert.deepEqual(classSaves('Halfling', 8), { death: 4, wands: 5, paralysis: 6, breath: 7, spells: 8 })
   assert.deepEqual(classSaves('Halfling', 12), classSaves('Halfling', 8))
 })
+
+test('a level correction of a member with no class raises the KeyError of Python', (t) => {
+  const engine = openEngine(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'], party: [{ name: 'Wren' }] }))
+
+  assert.throws(() => engine.act({ type: 'set_field', who: 'Wren', field: 'level', value: 2 }), { name: 'KeyError', message: "'class'" })
+  assert.equal(engine.state().party.members[0]!.level, undefined)
+})
