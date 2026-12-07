@@ -8,7 +8,8 @@
     "node": ">=24"
   },
   "bin": {
-    "solo-harness": "bin/solo-harness"
+    "solo-harness": "bin/solo-harness",
+    "solo-flextale-import": "bin/solo-flextale-import"
   },
   "scripts": {
     "check": "tsc -p tsconfig.json && node --test",
