@@ -2,12 +2,12 @@
  * `ScriptedReferee`, ported from `referee/scripted.py`: a Referee fake that plays scripted turns for tests. It runs
  * each scripted tool call through the same path guard and engine tools as the Agent SDK adapter.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
-import { pyDict, pyDumps, pyGet, pyOSErrorText, pyReplace, pyStr, truthy, type PyValue } from '../python.ts'
+import { pyDict, pyDumps, pyGet, pyOSErrorText, pyReadText, pyReplace, pyStr, truthy, type PyValue } from '../python.ts'
 import { REFEREE_DEFAULTS } from '../settings.ts'
 import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee, type TurnInput } from './base.ts'
 import { done, text, toolResult, toolStart, type RefereeEvent, type ToolResultEvent } from './events.ts'
@@ -171,14 +171,14 @@ export class ScriptedReferee implements Referee {
     // Glob and Grep do nothing. The guard checked that Read, Write and Edit have a string path and Edit its strings.
     const target = this.path(pyGet(call.input, 'file_path', '') as string)
     try {
-      if (call.tool === 'Read') return toolResult(callId, call.tool, { ok: true, output: readFileSync(target, 'utf8') })
+      if (call.tool === 'Read') return toolResult(callId, call.tool, { ok: true, output: pyReadText(target) })
       if (call.tool === 'Write') {
         mkdirSync(dirname(target), { recursive: true })
         writeFileSync(target, call.input.content as string)
       }
       if (call.tool === 'Edit') {
         const count = truthy(pyGet(call.input, 'replace_all') as PyValue) ? -1 : 1
-        writeFileSync(target, pyReplace(readFileSync(target, 'utf8'), call.input.old_string as string, call.input.new_string as string, count))
+        writeFileSync(target, pyReplace(pyReadText(target), call.input.old_string as string, call.input.new_string as string, count))
       }
     } catch (error) {
       throw new Error(pyOSErrorText(error, target), { cause: error })

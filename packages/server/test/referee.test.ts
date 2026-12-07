@@ -358,6 +358,20 @@ for (const tool of ['Bash', 'WebFetch', 'Agent', 'Skill', 'NotebookEdit', 'mcp__
   })
 }
 
+test('a scripted read and edit read a file with \\r\\n or \\r line ends as Python read_text() does', async (t) => {
+  const engine = oseEngine(t)
+  const note = join(engine.paths.vault, 'NPCs', 'C.md')
+  write(note, 'a\r\nb\rc\nd X X')
+
+  const [read, edit] = toolResults(
+    await runTurn(scripted(engine, [Call('Read', { file_path: 'NPCs/C.md' }), Call('Edit', { file_path: 'NPCs/C.md', old_string: 'a\nb', new_string: 'ab' })])),
+  )
+
+  assert.equal(read!.output, 'a\nb\nc\nd X X')
+  assert.equal(edit!.ok, true)
+  assert.equal(readFileSync(note, 'utf8'), 'ab\nc\nd X X')
+})
+
 test('a file tool with no path is denied', async (t) => {
   assert.equal((await onlyResult(oseEngine(t), Call('Write', { content: 'x' }))).denied, true)
 })

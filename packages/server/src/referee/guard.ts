@@ -2,10 +2,10 @@
  * The Referee's path guard, ported from `referee/guard.py`: which tool calls may run, and on which paths. Both
  * adapters call `PathGuard.check` before every tool call.
  */
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { isAbsolute, join, sep } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
-import { pyReplace, pyResolve } from '../python.ts'
+import { pyReadText, pyReplace, pyResolve, truthy, type PyValue } from '../python.ts'
 import { BLOCK_BEGIN, BLOCK_END, findBlock } from '../vault.ts'
 
 export const FILE_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep'] as const
@@ -82,7 +82,7 @@ export class PathGuard {
 }
 
 function changesBlock(tool: string, resolved: string, toolInput: ToolInput): boolean {
-  const current = existsSync(resolved) && statSync(resolved).isFile() ? readFileSync(resolved, 'utf8') : ''
+  const current = existsSync(resolved) && statSync(resolved).isFile() ? pyReadText(resolved) : ''
   const span = findBlock(current)
   let result: string
   if (tool === 'Write') {
@@ -94,7 +94,7 @@ function changesBlock(tool: string, resolved: string, toolInput: ToolInput): boo
     const replacement = toolInput.new_string
     if (typeof old !== 'string' || typeof replacement !== 'string' || !old) return true
     if (span !== null && overlaps(current, old, span)) return true
-    result = pyReplace(current, old, replacement, toolInput.replace_all ? -1 : 1)
+    result = pyReplace(current, old, replacement, truthy(toolInput.replace_all as PyValue) ? -1 : 1)
   }
   if (span === null) return result.includes(BLOCK_BEGIN) || result.includes(BLOCK_END)
   const begins = result.split(BLOCK_BEGIN).length - 1
@@ -129,7 +129,7 @@ function pathParts(raw: string): string[] {
   const parts: string[] = []
   raw.split('/').forEach((part, i) => {
     if (part === '' && i === 0) {
-      parts.push('/')
+      if (raw.startsWith('/')) parts.push('/')
     } else if (part !== '' && part !== '.') {
       parts.push(part)
     }
