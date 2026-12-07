@@ -268,6 +268,7 @@ class Table {
       return send(ws, error('Make a character before you start the campaign.'))
     }
     const referee = this.referee
+    // TODO(#162): a resume reconnects the saved Referee conversation of `referee/conversations.py` (ADR 0007).
     if (!resume && referee !== null && !(opening && isOpen(engine.paths, session))) {
       await this.locked(async () => {
         if (engine.owedWriteups().length) {
