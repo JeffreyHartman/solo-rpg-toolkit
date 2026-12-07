@@ -1,15 +1,13 @@
 /** The fixed dice and Referee turns of a `--script` JSON file. */
 import { readFileSync } from 'node:fs'
 import { HarnessError } from './errors.ts'
-import { loads } from './python.ts'
+import { isJsonInteger, loads } from './python.ts'
 import { ScriptedDice } from './rng.ts'
 
 export interface Script {
   dice?: number[] | null
   referee?: unknown[]
 }
-
-const JSON_INTEGER = /^-?(?:0|[1-9]\d*)$/
 
 export function loadScript(path: string): Script {
   let source: string
@@ -19,11 +17,13 @@ export function loadScript(path: string): Script {
     const detail = error instanceof Error ? error.message : String(error)
     throw new HarnessError(`cannot read script file ${path}: ${detail}`, { cause: error })
   }
-  let integerDice = true
+  const integerDice = new Map<number, boolean>()
   let payload
   try {
     payload = loads(source, (numberPath, numberSource) => {
-      if (numberPath.length === 2 && numberPath[0] === 'dice' && !JSON_INTEGER.test(numberSource)) integerDice = false
+      if (numberPath.length === 2 && numberPath[0] === 'dice' && typeof numberPath[1] === 'number') {
+        integerDice.set(numberPath[1], isJsonInteger(numberSource))
+      }
     })
   } catch (error) {
     if (error instanceof SyntaxError) {
@@ -36,7 +36,7 @@ export function loadScript(path: string): Script {
   }
   const script = payload as Script
   const dice: unknown = script.dice
-  if (dice !== undefined && dice !== null && (!Array.isArray(dice) || !integerDice || !dice.every(isInteger))) {
+  if (dice !== undefined && dice !== null && (!Array.isArray(dice) || !dice.every((value, index) => isInteger(value) && integerDice.get(index)))) {
     throw new HarnessError(`script file ${path}: 'dice' must be a list of integers`)
   }
   const referee: unknown = script.referee === undefined ? [] : script.referee

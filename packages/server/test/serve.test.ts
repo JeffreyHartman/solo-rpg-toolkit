@@ -42,6 +42,12 @@ test('a script file sets fixed dice in order', (t) => {
   assert.equal(dice.roll(1, 6), 4)
 })
 
+test('the last duplicate dice key sets the script dice', (t) => {
+  const path = join(tempFolder(t), 'script.json')
+  writeFileSync(path, '{"dice":[1.0],"dice":[3]}')
+  assert.equal(diceFromScript(loadScript(path))!.roll(1, 6), 3)
+})
+
 test('serve refuses no campaign folder and a port that is not a number', () => {
   assert.throws(() => serveOptions(['--referee', 'none'], REPO), HarnessError)
   assert.throws(() => serveOptions(['camp', '--referee', 'none', '--port', 'x'], REPO), UsageError)

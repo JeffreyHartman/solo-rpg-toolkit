@@ -219,6 +219,13 @@ export function pyCopy<T>(value: T): T {
 }
 
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y
+const JSON_INTEGER = /^-?(?:0|[1-9]\d*)$/
+
+/** Whether `source` is the JSON token of an integer rather than a float, including `1.0` and `1e0`. */
+export function isJsonInteger(source: string): boolean {
+  return JSON_INTEGER.test(source)
+}
+
 const WHITESPACE = /[ \t\n\r]*/y
 // `JSON.parse` of the match refuses a control character and a wrong escape.
 const STRING = /"(?:[^"\\]|\\.)*"/y

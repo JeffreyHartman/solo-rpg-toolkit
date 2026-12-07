@@ -8,8 +8,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Preferences, ServerMessage } from '@solo-rpg/shared/protocol'
 import { CampaignPaths } from '../src/campaign.ts'
-import { openCampaign } from '../src/engine.ts'
-import { makeCampaign, serveApp, tempFolder } from './fixtures.ts'
+import { makeCampaign, openTestCampaign, serveApp, tempFolder } from './fixtures.ts'
 
 const LAYOUT = {
   docks: {
@@ -27,7 +26,7 @@ function campaign(t: TestContext): string {
 
 /** Opens a new server over `root`, sends `messages`, and returns the preferences of the snapshot it sent first. */
 async function session(t: TestContext, root: string, ...messages: object[]): Promise<Preferences> {
-  const client = await (await serveApp(t, openCampaign(root))).connect()
+  const client = await (await serveApp(t, openTestCampaign(root))).connect()
   const hello = await client.receive()
   for (const message of messages) client.send(message)
   client.send({ type: 'list_campaigns' })
@@ -63,7 +62,7 @@ test('the snap of each map loads after a server restart', async (t) => {
 })
 
 test('a new connection to the same server gets the saved preferences', async (t) => {
-  const server = await serveApp(t, openCampaign(campaign(t)))
+  const server = await serveApp(t, openTestCampaign(campaign(t)))
   const ws = await server.connect()
   await ws.receive()
   ws.send({ type: 'set_preferences', theme: 'survey' })
@@ -78,7 +77,7 @@ test('a new connection to the same server gets the saved preferences', async (t)
 
 test('a change writes neither the state file nor the raw log nor the chat history', async (t) => {
   const root = campaign(t)
-  openCampaign(root).act({ type: 'move', to: 'hall' })
+  openTestCampaign(root).act({ type: 'move', to: 'hall' })
   const paths = new CampaignPaths(root)
   const watched = [paths.state, paths.chatHistory, paths.rawLog(1)]
   const before = watched.map((p) => readFileSync(p))
@@ -102,7 +101,7 @@ const MALFORMED = [
 for (const message of MALFORMED) {
   test(`a malformed preference is refused and nothing is saved [${JSON.stringify(message)}]`, async (t) => {
     const root = campaign(t)
-    const client = await (await serveApp(t, openCampaign(root))).connect()
+    const client = await (await serveApp(t, openTestCampaign(root))).connect()
     await client.receive()
 
     client.send({ type: 'set_preferences', ...message })
@@ -130,7 +129,7 @@ test('a preferences file that is not json does not stop the campaign from openin
 
 test('a preference change keeps the order of integer-like map ids, as json.loads does', async (t) => {
   const root = campaign(t)
-  const client = await (await serveApp(t, openCampaign(root))).connect()
+  const client = await (await serveApp(t, openTestCampaign(root))).connect()
   await client.receive()
 
   client.sendText('{"type": "set_preferences", "map_snap": {"10": true, "9": false}}')

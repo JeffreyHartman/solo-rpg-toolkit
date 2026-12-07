@@ -8,8 +8,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { CampaignPaths } from '../src/campaign.ts'
-import { openCampaign } from '../src/engine.ts'
-import { makeCampaign, serveApp, tempFolder } from './fixtures.ts'
+import { makeCampaign, openTestCampaign, serveApp, tempFolder } from './fixtures.ts'
 
 const OLD_MAG = '---\nname: Old Mag\ntype: npc\n---\n# Old Mag\n\nA ferry keeper. She knows [[Long Hall]].\n'
 
@@ -41,7 +40,7 @@ function secrets(paths: CampaignPaths, temp: string): void {
 test('the search and the records index leave out every secret', async (t) => {
   const [paths, temp] = campaign(t)
   secrets(paths, temp)
-  const client = await (await serveApp(t, openCampaign(paths.root))).connect()
+  const client = await (await serveApp(t, openTestCampaign(paths.root))).connect()
 
   const snapshot = await client.receive()
 

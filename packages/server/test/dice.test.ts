@@ -26,6 +26,7 @@ test('whitespace and case', () => {
 
 test('Unicode decimal digits parse as Python int parses them', () => {
   assert.deepEqual(parseDice('٢d٦+١'), new DiceSpec(2, 6, 1))
+  assert.deepEqual(parseDice('d𑛜'), new DiceSpec(1, 2, 0))
 })
 
 for (const bad of ['', 'd', '6', '0d6', '2d1', 'd0', '2d6+', 'xd6', '2d6+x']) {

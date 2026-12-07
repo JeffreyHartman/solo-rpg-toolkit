@@ -19,7 +19,7 @@ import { activeMap, area, hasMap, partyArea } from './mapstate.ts'
 import { pyCopy, pyDict, pyRepr, pyStr } from './python.ts'
 import { recordPaths } from './records.ts'
 import { routes } from './routes.ts'
-import { RandomDice, type DiceSource } from './rng.ts'
+import type { DiceSource } from './rng.ts'
 import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
 import { appendRawLog } from './vault.ts'
@@ -196,7 +196,7 @@ function sessionCardText(card: Omit<SessionCard, 'text'>): string {
  * Load the campaign folder `root`. Throws `CampaignVersionError` for a state with no `version` or another version.
  * The plugins that its `campaign.json` names are not registered yet.
  */
-export function openCampaign(root: string, rules: Partial<CommandRules> = {}, dice: DiceSource = new RandomDice()): Engine {
+export function openCampaign(root: string, rules: Partial<CommandRules>, dice: DiceSource): Engine {
   const paths = new CampaignPaths(root)
   // cli.py names campaign.json when a folder holds no campaign, so it is read first.
   loadJson(paths.settings)

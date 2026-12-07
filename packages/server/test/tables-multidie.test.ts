@@ -1,11 +1,9 @@
 /** Tests for multi-die tables and modifiers. Ported from `tests/test_tables_multidie.py`. */
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { ScriptedDice } from '../src/rng.ts'
 import { TableDataError, rollTable } from '../src/tables.ts'
-import { tempFolder } from './fixtures.ts'
+import { tempFolder, writeTable as saveTable } from './fixtures.ts'
 
 const REACTION = {
   name: 'ose/reaction',
@@ -23,9 +21,7 @@ const REACTION = {
 
 function writeTable(t: TestContext, name: string, payload: unknown): string {
   const root = tempFolder(t)
-  const path = join(root, 'tables', `${name}.json`)
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, JSON.stringify(payload))
+  saveTable(root, name, payload)
   return root
 }
 

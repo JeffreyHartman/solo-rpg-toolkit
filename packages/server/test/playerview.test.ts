@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
-import { openCampaign, type Engine } from '../src/engine.ts'
+import type { Engine } from '../src/engine.ts'
 import { addMap } from '../src/mapstate.ts'
 import { pyDict } from '../src/python.ts'
 import { playerState } from '../src/playerview.ts'
 import type { Door, GameMap, State } from '../src/state.ts'
-import { bareEngine } from './fixtures.ts'
+import { bareEngine, openTestCampaign } from './fixtures.ts'
 
 /** An engine on the hand-made map, with `change(state)` applied to the saved state first. */
 function engineWith(t: TestContext, change?: (state: State) => void): Engine {
@@ -16,7 +16,7 @@ function engineWith(t: TestContext, change?: (state: State) => void): Engine {
   const state = engine.state()
   change(state)
   writeJson(engine.paths.state, state)
-  return openCampaign(engine.paths.root)
+  return openTestCampaign(engine.paths.root)
 }
 
 function level1(state: State): GameMap {

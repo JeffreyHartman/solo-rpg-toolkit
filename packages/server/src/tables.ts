@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DiceError, parseDice, rollDice } from './dice.ts'
-import { loads, pyRepr } from './python.ts'
+import { isJsonInteger, loads, pyRepr } from './python.ts'
 import type { DiceSource } from './rng.ts'
 
 export const DICE_FACES: Record<string, number> = {
@@ -58,34 +58,56 @@ export interface TableRoll {
   rule?: string
 }
 
+type NumberTypes = Map<string, boolean>
+
 export function loadTable(name: string, dataDir: string): Table {
   const path = join(dataDir, 'tables', `${name}.json`)
   if (!existsSync(path)) throw new TableNotFoundError(`Table not found: ${name} (looked in ${path})`)
+  const numberTypes: NumberTypes = new Map()
   let payload
   try {
-    payload = loads(readFileSync(path, 'utf8'))
+    payload = loads(readFileSync(path, 'utf8'), (numberPath, source) => {
+      numberTypes.set(pathKey(numberPath), isJsonInteger(source))
+    })
   } catch (error) {
     if (error instanceof SyntaxError) throw new TableDataError(`Invalid JSON in ${path}: ${error.message}`, { cause: error })
     throw error
   }
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
-    throw new TableDataError(`${path}: expected a JSON object, got ${typeName(payload)}`)
+    throw new TableDataError(`${path}: expected a JSON object, got ${typeName(payload, numberTypes.get(pathKey([])))}`)
   }
   const table = payload as unknown as Table
-  validate(table, path)
+  validate(table, path, numberTypes)
   return table
 }
 
-function typeName(value: unknown): string {
+function pathKey(path: readonly (string | number)[]): string {
+  return JSON.stringify(path)
+}
+
+function typeName(value: unknown, jsonInteger = false): string {
   if (value === null || value === undefined) return 'NoneType'
   if (Array.isArray(value)) return 'list'
   if (typeof value === 'string') return 'str'
   if (typeof value === 'boolean') return 'bool'
-  if (typeof value === 'number') return Number.isInteger(value) ? 'int' : 'float'
+  if (typeof value === 'number') return Number.isInteger(value) && jsonInteger ? 'int' : 'float'
   return 'dict'
 }
 
-function validate(table: Table, path: string): void {
+function validate(table: Table, path: string, numberTypes: NumberTypes): void {
+  const spec = tableSpec(table, path, numberTypes)
+  const hasEntries = Object.hasOwn(table, 'entries')
+  const hasRanges = Object.hasOwn(table, 'ranges')
+  if (hasEntries && hasRanges) throw new TableDataError(`${path}: both 'entries' and 'ranges' present`)
+  if (!hasEntries && !hasRanges) throw new TableDataError(`${path}: neither 'entries' nor 'ranges' present`)
+  if (hasEntries) {
+    validateEntries(table, path, spec, numberTypes)
+    return
+  }
+  validateRanges(table, path, spec, numberTypes)
+}
+
+function tableSpec(table: Table, path: string, numberTypes: NumberTypes) {
   if (typeof table.name !== 'string') throw new TableDataError(`${path}: 'name' must be a non-empty string`)
   if (Object.hasOwn(table, 'description') && typeof table.description !== 'string') {
     throw new TableDataError(`${path}: 'description' must be a string when present`)
@@ -94,41 +116,45 @@ function validate(table: Table, path: string): void {
     throw new TableDataError(`${path}: 'rule' must be a string when present`)
   }
   const dice: unknown = table.dice
-  if (typeof dice !== 'string') throw new TableDataError(`${path}: 'dice' must be a string, got ${typeName(dice)}`)
-  let spec
+  if (typeof dice !== 'string') {
+    throw new TableDataError(`${path}: 'dice' must be a string, got ${typeName(dice, numberTypes.get(pathKey(['dice'])))}`)
+  }
   try {
-    spec = parseDice(dice)
+    return parseDice(dice)
   } catch (error) {
     if (error instanceof DiceError) throw new TableDataError(`${path}: ${error.message}`, { cause: error })
     throw error
   }
-  const faces = spec.maximum
-  const hasEntries = Object.hasOwn(table, 'entries')
-  const hasRanges = Object.hasOwn(table, 'ranges')
-  if (hasEntries && hasRanges) throw new TableDataError(`${path}: both 'entries' and 'ranges' present`)
-  if (!hasEntries && !hasRanges) throw new TableDataError(`${path}: neither 'entries' nor 'ranges' present`)
-  if (hasEntries) {
-    if (spec.count !== 1) {
-      throw new TableDataError(`${path}: flat 'entries' need a single die; ${dice} is not uniform, use 'ranges'`)
-    }
-    const entries: unknown = table.entries
-    if (!Array.isArray(entries) || entries.length !== faces) {
-      const got = Array.isArray(entries) ? entries.length : typeName(entries)
-      throw new TableDataError(`${path}: expected ${faces} entries for ${dice}, got ${got}`)
-    }
-    return
+}
+
+function validateEntries(table: Table, path: string, spec: ReturnType<typeof parseDice>, numberTypes: NumberTypes): void {
+  if (spec.count !== 1) {
+    throw new TableDataError(`${path}: flat 'entries' need a single die; ${table.dice} is not uniform, use 'ranges'`)
   }
+  const entries: unknown = table.entries
+  const entryCount = spec.maximum
+  if (!Array.isArray(entries) || entries.length !== entryCount) {
+    const got = Array.isArray(entries) ? entries.length : typeName(entries, numberTypes.get(pathKey(['entries'])))
+    throw new TableDataError(`${path}: expected ${entryCount} entries for ${table.dice}, got ${got}`)
+  }
+}
+
+function validateRanges(table: Table, path: string, spec: ReturnType<typeof parseDice>, numberTypes: NumberTypes): void {
   const ranges: unknown = table.ranges
   if (!Array.isArray(ranges) || ranges.length === 0) throw new TableDataError(`${path}: ranges must be a non-empty list`)
   const covered = new Set<number>()
-  for (const band of ranges as RangeBand[]) {
+  for (const [index, band] of (ranges as RangeBand[]).entries()) {
     const low: unknown = band.min
     const high: unknown = band.max
-    if (!isPythonInt(low) || !isPythonInt(high)) throw new TableDataError(`${path}: range min/max must be ints`)
+    const lowInteger = numberTypes.get(pathKey(['ranges', index, 'min']))
+    const highInteger = numberTypes.get(pathKey(['ranges', index, 'max']))
+    if (!isPythonInt(low, lowInteger) || !isPythonInt(high, highInteger)) {
+      throw new TableDataError(`${path}: range min/max must be ints`)
+    }
     if (!Object.hasOwn(band, 'result') || typeof band.result !== 'string') {
       throw new TableDataError(`${path}: range band missing or non-string 'result'`)
     }
-    if (low > high) throw new TableDataError(`${path}: range ${pyRepr(low)}-${pyRepr(high)} invalid for ${dice}`)
+    if (low > high) throw new TableDataError(`${path}: range ${pyRepr(low)}-${pyRepr(high)} invalid for ${table.dice}`)
     for (let value = Math.max(Number(low), spec.minimum); value <= Math.min(Number(high), spec.maximum); value++) {
       if (covered.has(value)) throw new TableDataError(`${path}: range value ${value} overlaps`)
       covered.add(value)
@@ -139,8 +165,8 @@ function validate(table: Table, path: string): void {
   if (missing.length) throw new TableDataError(`${path}: ranges do not cover ${pyRepr(missing)}`)
 }
 
-function isPythonInt(value: unknown): value is number | boolean {
-  return typeof value === 'boolean' || (typeof value === 'number' && Number.isInteger(value))
+function isPythonInt(value: unknown, jsonInteger = false): value is number | boolean {
+  return typeof value === 'boolean' || (typeof value === 'number' && Number.isInteger(value) && jsonInteger)
 }
 
 export function rollTable(name: string, dataDir: string, dice: DiceSource, modifier = 0): TableRoll {

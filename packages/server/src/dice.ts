@@ -15,14 +15,14 @@ const DECIMAL_ZEROS = [
   0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6,
   0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0,
   0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10, 0x104a0, 0x10d30,
-  0x10d40, 0x11066, 0x110f0, 0x11136, 0x111d0, 0x112f0, 0x11450, 0x114d0, 0x11650, 0x116c0, 0x116d0,
+  0x10d40, 0x11066, 0x110f0, 0x11136, 0x111d0, 0x112f0, 0x11450, 0x114d0, 0x11650, 0x116c0, 0x116d0, 0x116da,
   0x11730, 0x118e0, 0x11950, 0x11bf0, 0x11c50, 0x11d50, 0x11da0, 0x11f50, 0x16130, 0x16a60, 0x16ac0,
   0x16b50, 0x16d70, 0x1ccf0, 0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec, 0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0,
   0x1e5f1, 0x1e950, 0x1fbf0,
 ]
 
-/** The ASCII digits of a Unicode decimal digit string, as Python's `int` reads it. */
-function integer(text: string): number {
+/** The number of a Unicode decimal digit string, as Python's `int` reads it. */
+function parseDecimalDigits(text: string): number {
   let ascii = ''
   for (const char of text) {
     const point = char.codePointAt(0)!
@@ -65,12 +65,12 @@ export function parseDice(text: unknown): DiceSpec {
   const match = NOTATION.exec(compact)
   if (match === null) throw new DiceError(`invalid dice '${pyStr(text)}' — expected NdN, NdN+M, or dN`)
   const [, countText = '', facesText = '', sign, amount] = match
-  const count = countText ? integer(countText) : 1
-  const faces = integer(facesText)
+  const count = countText ? parseDecimalDigits(countText) : 1
+  const faces = parseDecimalDigits(facesText)
   if (count < 1) throw new DiceError(`invalid dice '${pyStr(text)}' — need at least one die`)
   if (count > MAX_COUNT) throw new DiceError(`invalid dice '${pyStr(text)}' — at most ${MAX_COUNT} dice`)
   if (faces < 2) throw new DiceError(`invalid dice '${pyStr(text)}' — dice must have at least 2 sides`)
-  const modifier = sign ? integer(amount!) * (sign === '+' ? 1 : -1) : 0
+  const modifier = sign ? parseDecimalDigits(amount!) * (sign === '+' ? 1 : -1) : 0
   return new DiceSpec(count, faces, modifier)
 }
 

@@ -6,23 +6,14 @@ import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { ScriptedDice } from '../src/rng.ts'
 import { DICE_FACES, TableDataError, TableNotFoundError, loadTable, rollTable } from '../src/tables.ts'
-import { tempFolder } from './fixtures.ts'
+import { tempFolder, writeTable } from './fixtures.ts'
 
 const DEFAULT_DATA_DIR = fileURLToPath(new URL('../../../data', import.meta.url))
-
-function writeJson(path: string, payload: unknown): void {
-  mkdirSync(join(path, '..'), { recursive: true })
-  writeFileSync(path, JSON.stringify(payload))
-}
 
 function dataDir(t: TestContext): string {
   const root = join(tempFolder(t), 'data')
   mkdirSync(join(root, 'tables'), { recursive: true })
   return root
-}
-
-function writeTable(root: string, name: string, payload: unknown): void {
-  writeJson(join(root, 'tables', `${name}.json`), payload)
 }
 
 test('load flat table', (t) => {
@@ -154,6 +145,18 @@ test('non dict json raises', (t) => {
   const data = dataDir(t)
   writeFileSync(join(data, 'tables', 'array.json'), '[1, 2, 3]')
   assert.throws(() => loadTable('array', data), TableDataError)
+})
+
+test('JSON floats are not Python ints', (t) => {
+  const data = dataDir(t)
+  writeFileSync(join(data, 'tables', 'float.json'), '{"name":"float","dice":"d2","ranges":[{"min":1.0,"max":2,"result":"x"}]}')
+  assert.throws(() => loadTable('float', data), TableDataError)
+  writeFileSync(join(data, 'tables', 'number.json'), '1.0')
+  assert.throws(() => loadTable('number', data), /expected a JSON object, got float/)
+  writeFileSync(join(data, 'tables', 'floatDice.json'), '{"name":"floatDice","dice":1.0,"entries":[]}')
+  assert.throws(() => loadTable('floatDice', data), /'dice' must be a string, got float/)
+  writeFileSync(join(data, 'tables', 'floatEntries.json'), '{"name":"floatEntries","dice":"d2","entries":1.0}')
+  assert.throws(() => loadTable('floatEntries', data), /expected 2 entries for d2, got float/)
 })
 
 test('table missing name raises', (t) => {
