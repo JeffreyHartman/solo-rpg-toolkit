@@ -337,7 +337,7 @@ export async function main(argv: readonly string[], deps: MainDeps): Promise<num
   const unrecognised: string[] = []
   for (const path of args.paths.map((p) => pyPath(p))) {
     const searched = isDir(path)
-    const pdfs = searched ? pickPdfs([path]) : [path]
+    const pdfs = searched ? await pickPdfs([path]) : [path]
     if (searched && !pdfs.length) {
       deps.stderr(`error: no PDF found in ${path}`)
       failed = true

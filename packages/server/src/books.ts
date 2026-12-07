@@ -6,7 +6,8 @@
  * a pick and hands them to the importer, so an importer never walks a folder. Picks and the report of the last import
  * are saved in the user config (`userconfig.ts`), so they survive a restart.
  */
-import { readdirSync, statSync, type Stats } from 'node:fs'
+import { statSync, type Stats } from 'node:fs'
+import { readdir, stat as statAsync } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { BookError } from './errors.ts'
 import { byCodePoint, pyCopy, pyDict, pyPath, pyRepr, pyTypeName, truthy, type PyDict, type PyValue } from './python.ts'
@@ -90,6 +91,23 @@ export function isFile(path: string): boolean {
   return stat(path)?.isFile() ?? false
 }
 
+/** `stat`, read off the event loop, so a drive that does not answer stops no other work. */
+async function statOff(path: string): Promise<Stats | null> {
+  try {
+    return await statAsync(path)
+  } catch {
+    return null
+  }
+}
+
+async function isDirOff(path: string): Promise<boolean> {
+  return (await statOff(path))?.isDirectory() ?? false
+}
+
+async function isFileOff(path: string): Promise<boolean> {
+  return (await statOff(path))?.isFile() ?? false
+}
+
 /** Python's `str(Path(path).parent)`. */
 export function parentOf(path: string): string {
   const normal = pyPath(path)
@@ -102,23 +120,24 @@ export function parentOf(path: string): string {
  * The PDFs of a pick: each PDF it names, and every PDF in each folder it names and their subfolders, in the order of
  * Python's `os.walk` with sorted names.
  *
- * Symlinked folders are not followed, so a link loop cannot hang the walk. Hidden files and folders are left out.
+ * Symlinked folders are not followed, so a link loop cannot hang the walk. Hidden files and folders are left out. The
+ * walk reads the disk off the event loop, as Python ran it in a thread.
  */
-export function pickPdfs(pick: readonly PyValue[]): string[] {
+export async function pickPdfs(pick: readonly PyValue[]): Promise<string[]> {
   const pdfs: string[] = []
   for (const entry of pick) {
     const path = pathOf(entry)
-    if (isDir(path)) walk(path, pdfs)
-    else if (isFile(path) && isPdfName(basename(path))) pdfs.push(path)
+    if (await isDirOff(path)) await walk(path, pdfs)
+    else if ((await isFileOff(path)) && isPdfName(basename(path))) pdfs.push(path)
   }
   return pdfs
 }
 
 /** One step of `os.walk` with `followlinks=False`: the PDFs of `folder`, then those of each subfolder, by name. */
-function walk(folder: string, pdfs: string[]): void {
+async function walk(folder: string, pdfs: string[]): Promise<void> {
   let entries
   try {
-    entries = readdirSync(folder, { withFileTypes: true })
+    entries = await readdir(folder, { withFileTypes: true })
   } catch {
     return
   }
@@ -127,14 +146,14 @@ function walk(folder: string, pdfs: string[]): void {
   for (const entry of entries) {
     const path = pyPath(folder, entry.name)
     const isLink = entry.isSymbolicLink()
-    if (entry.isDirectory() || (isLink && isDir(path))) {
+    if (entry.isDirectory() || (isLink && (await isDirOff(path)))) {
       if (!isLink) folders.push(entry.name)
     } else {
       files.push(entry.name)
     }
   }
   for (const name of files.sort(byCodePoint)) if (isPdfName(name)) pdfs.push(pyPath(folder, name))
-  for (const name of folders.filter((f) => !f.startsWith('.')).sort(byCodePoint)) walk(pyPath(folder, name), pdfs)
+  for (const name of folders.filter((f) => !f.startsWith('.')).sort(byCodePoint)) await walk(pyPath(folder, name), pdfs)
 }
 
 /** Whether a file name is a PDF that a pick holds: a `.pdf` name that is not hidden. */
@@ -183,34 +202,34 @@ export class BookShelf {
    * `missing` lists the paths of the pick that are not there, for example on a drive that is not mounted. `check` is
    * the latest check of this server, or null; `report` is the saved report of the last import.
    */
-  rows(): BookRow[] {
-    return this.ids().map((id) => {
+  async rows(): Promise<BookRow[]> {
+    const rows: BookRow[] = []
+    for (const id of this.ids()) {
       const importer = this.importers.get(id)!
       const saved = this.saved(id)
       const pick = saved.pick ?? null
       const check = this.checks.get(id)
-      return {
+      rows.push({
         id,
         title: importer.title,
         status: importer.status(),
         pick,
-        missing: (truthy(pick) ? items(pick) : []).filter((p) => stat(pathOf(p)) === null),
+        missing: await missingOf(truthy(pick) ? items(pick) : []),
         check: check === undefined ? null : checkPayload(check),
         report: saved.report ?? null,
-      }
-    })
+      })
+    }
+    return rows
   }
 
   /** Save `paths`, absolute paths of folders or PDFs, as the pick of the importer, and forget its last check. */
-  choose(importerId: string, paths: readonly PyValue[]): void {
+  async choose(importerId: string, paths: readonly PyValue[]): Promise<void> {
     this.importer(importerId)
-    if (!paths.length || !paths.every((p) => typeof p === 'string' && pickable(p))) {
-      throw new BookError('a pick is one or more full paths of folders or PDFs')
-    }
+    if (!paths.length || !(await allPickable(paths))) throw new BookError('a pick is one or more full paths of folders or PDFs')
     this.save(importerId, 'pick', [...paths])
     this.checks.delete(importerId)
     const first = pyPath(paths[0] as string)
-    saveValue(this.config, BROWSE_KEY, isDir(first) ? first : parentOf(first))
+    saveValue(this.config, BROWSE_KEY, (await isDirOff(first)) ? first : parentOf(first))
   }
 
   /** Recognise the books of the saved pick, and keep the result for `runImport`. Nothing is imported. */
@@ -218,9 +237,9 @@ export class BookShelf {
     const importer = this.importer(importerId)
     const pick = this.saved(importerId).pick ?? null
     if (!truthy(pick)) throw new BookError('Choose a folder or PDFs first.')
-    const missing = items(pick).filter((p) => stat(pathOf(p)) === null)
+    const missing = await missingOf(items(pick))
     if (missing.length) throw new BookError(`${missing[0] as string} is not there. Is the drive mounted?`)
-    const pdfs = pickPdfs(items(pick))
+    const pdfs = await pickPdfs(items(pick))
     progress(0, pdfs.length)
     const detection = await importer.detect(pdfs, progress)
     this.checks.set(importerId, detection)
@@ -239,9 +258,9 @@ export class BookShelf {
   }
 
   /** The folder the browse dialog opens first: the folder of the last pick while it exists, else `home`. */
-  browseStart(home: string): string {
+  async browseStart(home: string): Promise<string> {
     const last = savedValue(this.config, BROWSE_KEY)
-    return typeof last === 'string' && last && isDir(last) ? last : pyPath(home)
+    return typeof last === 'string' && last && (await isDirOff(last)) ? last : pyPath(home)
   }
 
   private importer(importerId: string): BookImporter {
@@ -281,10 +300,22 @@ function isDict(value: PyValue): value is PyDict {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-function pickable(path: string): boolean {
+/** The paths of a pick that are not there, for example on a drive that is not mounted. */
+async function missingOf(pick: readonly PyValue[]): Promise<PyValue[]> {
+  const missing: PyValue[] = []
+  for (const path of pick) if ((await statOff(pathOf(path))) === null) missing.push(path)
+  return missing
+}
+
+async function allPickable(paths: readonly PyValue[]): Promise<boolean> {
+  for (const path of paths) if (typeof path !== 'string' || !(await pickable(path))) return false
+  return true
+}
+
+async function pickable(path: string): Promise<boolean> {
   const normal = pyPath(path)
   if (!normal.startsWith('/')) return false
-  return isDir(normal) || (isFile(normal) && isPdfName(basename(normal)))
+  return (await isDirOff(normal)) || ((await isFileOff(normal)) && isPdfName(basename(normal)))
 }
 
 function checkPayload(detection: Detection): NonNullable<BookRow['check']> {
