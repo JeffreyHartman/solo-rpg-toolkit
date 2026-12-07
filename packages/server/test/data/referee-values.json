@@ -152,6 +152,96 @@
    {
     "value": 1000
    }
+  ],
+  [
+   "\uff11\uff12",
+   {
+    "value": 12
+   }
+  ],
+  [
+   "\ufeff12",
+   {
+    "error": "target must be a whole number, got '\\ufeff12'"
+   }
+  ],
+  [
+   "\u001f12\u0085",
+   {
+    "error": "target must be a whole number, got '\\x1f12\\x85'"
+   }
+  ],
+  [
+   "\u008512\u00a0",
+   {
+    "value": 12
+   }
+  ],
+  [
+   "\u0661_\u0662",
+   {
+    "value": 12
+   }
+  ],
+  [
+   "\ud835\udfd0\ud835\udfff",
+   {
+    "value": 29
+   }
+  ],
+  [
+   "1__0",
+   {
+    "error": "target must be a whole number, got '1__0'"
+   }
+  ]
+ ],
+ "strip": [
+  [
+   "",
+   ""
+  ],
+  [
+   " a ",
+   "a"
+  ],
+  [
+   "\u001c fs text \u0085",
+   "fs text"
+  ],
+  [
+   "\ufeff bom text \ufeff",
+   "\ufeff bom text \ufeff"
+  ],
+  [
+   "\u001f x \u001d\u001e",
+   "x"
+  ],
+  [
+   "\u3000a\u2028\u00a0\u200b",
+   "a\u2028\u00a0\u200b"
+  ]
+ ],
+ "read_text": [
+  [
+   "a\r\nb\rc\nd",
+   "a\nb\nc\nd"
+  ],
+  [
+   "intro\r\n%% engine:begin %%\r\n",
+   "intro\n%% engine:begin %%\n"
+  ],
+  [
+   "\r\r\n\n",
+   "\n\n\n"
+  ],
+  [
+   "no break",
+   "no break"
+  ],
+  [
+   "caf\u00e9\u2028x\u0085",
+   "caf\u00e9\u2028x\u0085"
   ]
  ],
  "snapshot": [

@@ -5,6 +5,7 @@ import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
   filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyGet, pyLen, pyMin, pyOr, pyOSErrorText, pyReplace, pySplitlines, pyRepr, pyResolve, pyRound, SymlinkLoopError, pyStr,
+  pyReadText, pyStrip,
   pySum, truthy, type PyValue,
 } from '../src/python.ts'
 import { PYTHON_VALUES, tempFolder } from './fixtures.ts'
@@ -173,6 +174,8 @@ test('pyMin picks the first item with the least key, as min with a key does', ()
 const REFEREE_VALUES = JSON.parse(readFileSync(new URL('./data/referee-values.json', import.meta.url), 'utf8')) as {
   len: [string, number][]
   replace: [string, string, string, 1 | -1, string][]
+  strip: [string, string][]
+  read_text: [string, string][]
 }
 
 test('pyLen counts code points, as Python len()', () => {
@@ -182,6 +185,19 @@ test('pyLen counts code points, as Python len()', () => {
 test('pyReplace replaces as Python str.replace(old, new, count), with no $ patterns', () => {
   for (const [text, old, replacement, count, want] of REFEREE_VALUES.replace) {
     assert.equal(pyReplace(text, old, replacement, count), want, `${text} ${old} ${count}`)
+  }
+})
+
+test('pyStrip removes the characters that Python str.strip() removes', () => {
+  for (const [text, want] of REFEREE_VALUES.strip) assert.equal(pyStrip(text), want, JSON.stringify(text))
+})
+
+test('pyReadText reads a file as Python Path.read_text(), with each \\r\\n and \\r read as \\n', (t) => {
+  const folder = tempFolder(t)
+  for (const [text, want] of REFEREE_VALUES.read_text) {
+    const path = join(folder, 'note.md')
+    writeFileSync(path, text)
+    assert.equal(pyReadText(path), want, JSON.stringify(text))
   }
 })
 

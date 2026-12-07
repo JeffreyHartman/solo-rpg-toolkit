@@ -1,6 +1,7 @@
 /**
  * Python behaviors that the port keeps and that JavaScript does not copy (spec #149). Use these helpers where the
- * Python code relied on one: `truthy` for `if value`, `pyRound` for `round`, `pyStr` and `pyRepr` for an f-string,
+ * Python code relied on one: `truthy` for `if value`, `pyRound` for `round`, `pyStrip` for `strip`, `pyParseInt` for
+ * `int` of a string, `pyReadText` for `Path.read_text`, `pyStr` and `pyRepr` for an f-string,
  * `pyDumps` for `json.dumps`, `loads` for `json.loads`, `pyDict` for a dict, `pyCopy` for `copy.deepcopy`, `filesUnder`
  * for `os.walk`, `pyResolve` for `Path.resolve`, `pad3` for `f"{n:03d}"` and `pyMin` for `min` with a key. The rule
  * for dicts is in `packages/server/README.md`.
@@ -8,7 +9,7 @@
  * JavaScript has no float with no fraction, so a number that is an integer always prints as a Python int: `1.0`
  * prints as `1`.
  */
-import { lstatSync, readdirSync, readlinkSync, statSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, sep } from 'node:path'
 
 /** A value as Python's `json.loads` gives it. `loads` gives a `PyDict` for each JSON object. */
@@ -144,6 +145,50 @@ export function pyOSErrorText(error: unknown, path: string): string {
   const known = ERRNO[(error as NodeJS.ErrnoException).code ?? '']
   if (known === undefined) return error instanceof Error ? error.message : pyStr(error)
   return `[Errno ${known[0]}] ${known[1]}: ${pyRepr(path)}`
+}
+
+/** The characters that Python's `str.isspace()` takes, which `str.strip()` removes. */
+const PY_SPACE = '\t\n\v\f\r\x1c\x1d\x1e\x1f \x85\xa0                　'
+
+/** Python's `text.strip()`. JavaScript's `trim()` differs: it keeps `\x1c` to `\x1f` and `\x85`, and removes U+FEFF. */
+export function pyStrip(text: string): string {
+  let start = 0
+  let end = text.length
+  while (start < end && PY_SPACE.includes(text[start]!)) start++
+  while (end > start && PY_SPACE.includes(text[end - 1]!)) end--
+  return text.slice(start, end)
+}
+
+/** The space that Python's `int(text)` takes around the digits: `PY_SPACE` without `\x1c` to `\x1f`. */
+const INT_SPACE = `[${PY_SPACE.replace(/[\x1c-\x1f]/g, '')}]*`
+const INT_TEXT = new RegExp(`^${INT_SPACE}([+-]?)(\\p{Nd}+(?:_\\p{Nd}+)*)${INT_SPACE}$`, 'u')
+
+/**
+ * Python's `int(text)` for a string, or null where Python raises `ValueError`. Python takes any Unicode decimal digit,
+ * such as `１２`, and one underscore between two digits.
+ */
+export function pyParseInt(text: string): number | null {
+  const match = INT_TEXT.exec(text)
+  if (match === null) return null
+  let value = 0
+  for (const digit of match[2]!.replaceAll('_', '')) value = value * 10 + digitValue(digit)
+  return match[1] === '-' ? -value || 0 : value
+}
+
+/** The value of a Unicode decimal digit. Each run of `\p{Nd}` starts at a zero, and the run of math digits holds five sets. */
+function digitValue(digit: string): number {
+  const code = digit.codePointAt(0)!
+  let zero = code
+  while (/\p{Nd}/u.test(String.fromCodePoint(zero - 1))) zero--
+  return (code - zero) % 10
+}
+
+/**
+ * Python's `path.read_text()` with UTF-8: each `\r\n` and each `\r` reads as `\n`. A byte that is not UTF-8 reads as
+ * U+FFFD, as `errors="replace"` gives it.
+ */
+export function pyReadText(path: string): string {
+  return readFileSync(path, 'utf8').replace(/\r\n?/g, '\n')
 }
 
 /** Python's `len(text)`: the number of Unicode code points, not UTF-16 code units. */
