@@ -24,6 +24,7 @@
  * A change of a member's name adds a `member_renamed` event, `{type, old, new, text}`, after the edit event, with the
  * same text. A plugin that keeps member names answers it with a trigger.
  */
+import * as combatFrame from '../combat.ts'
 import { ActorError, DerivedFieldError, IllegalActionError } from '../errors.ts'
 import { rowText, type FieldSpec } from '../fields.ts'
 import { PARTY } from '../gear.ts'
@@ -322,10 +323,10 @@ export function checkPlayerEdits(run: CommandRun): void {
   }
 }
 
-/** A row of the fight whose id is `who`. TODO(#156): use `findRow` of the combat frame port. */
+/** True when a row of the fight has the id `who`. */
 function inFight(state: State, who: string): boolean {
-  const combat = pyOr(state.combat, null) as { rows: { id: unknown }[] } | null
-  return (combat?.rows ?? []).some((row) => row.id === who)
+  const combat = combatFrame.combatOf(state)
+  return combat !== null && combatFrame.findRow(combat, who) !== null
 }
 
 export const fieldEditCommands: CommandFamily = {

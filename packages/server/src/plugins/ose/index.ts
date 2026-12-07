@@ -1,12 +1,13 @@
 /**
  * The OSE ruleset plugin, ported from `plugins/ose/__init__.py`: the dungeon turn, the turn cost of a step, ability
- * checks, saving throws, stuck doors and character creation.
+ * checks, saving throws, stuck doors, character creation and combat.
  */
 import { LIGHT, LIGHT_REQUESTED } from '../../light.ts'
 import { pyDict, type PyValue } from '../../python.ts'
 import type { Plugin, Registry } from '../../registry.ts'
 import { CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, createCharacter, deriveMember, MEMBER_FIELDS } from './character.ts'
 import * as checks from './checks.ts'
+import * as combat from './combat.ts'
 import * as doors from './doors.ts'
 import * as dungeonTurn from './dungeon-turn.ts'
 import { RULES } from './rule-index.ts'
@@ -29,7 +30,8 @@ export const REFEREE_GUIDE = `## Ruleset: Old-School Essentials (OSE)
 export class OsePlugin implements Plugin {
   readonly name = 'ose'
   readonly kind = 'ruleset' as const
-  // TODO(#156): `campaignSettings`, `{ose: {rule: "on"}}` for each rule of `combat.OPTIONAL_RULES`.
+  /** The settings a new campaign starts with: both optional combat rules on. */
+  readonly campaignSettings = { ose: pyDict(combat.OPTIONAL_RULES.map((rule) => [rule, 'on'] as const)) }
   private readonly dataDir: string
   private readonly wandering: Record<string, PyValue> | null
 
@@ -45,7 +47,7 @@ export class OsePlugin implements Plugin {
     registry.addJudgmentCategory('rules', 'Rules the OSE book leaves open')
     registry.addMemberFields(this, MEMBER_FIELDS)
     registry.setCoins(this, COINS)
-    // TODO(#156): registry.addCombatFields(this, combat.COMBAT_FIELDS)
+    registry.addCombatFields(this, combat.COMBAT_FIELDS)
     registry.addStateDefault('dungeon', dungeonTurn.initialDungeon)
     registry.addStateDefault(LIGHT, dungeonTurn.initialLight)
     registry.setClock(this, dungeonTurn.clock)
@@ -72,10 +74,7 @@ export class OsePlugin implements Plugin {
     registry.addTrigger(LIGHT_REQUESTED, dungeonTurn.lightTrigger)
     checks.register(registry)
     doors.register(registry, this)
-    this.registerCombat(registry)
+    combat.register(registry, this.dataDir)
     registry.addActionProvider(dungeonTurn.dungeonActions)
   }
-
-  /** The OSE combat procedures and triggers. TODO(#156): `combat.register(registry, this.dataDir)`. */
-  private registerCombat(_registry: Registry): void {}
 }
