@@ -165,7 +165,7 @@ export interface Token {
   label?: string
 }
 
-// One map of the save format (src/solo_roll/harness/mapstate.py), as the player view leaves it.
+// One map of the save format (packages/server/src/mapstate.ts), as the player view leaves it.
 export interface GameMap {
   name: string
   source: { kind: 'generator' | 'module' | 'referee'; plugin?: string }
@@ -206,7 +206,7 @@ export interface Party {
 export type FieldType = 'string' | 'text' | 'integer' | 'boolean' | 'choice' | 'group' | 'track' | 'list'
 export type EditKind = 'free' | 'correction' | 'derived'
 
-/** Mirrors src/solo_roll/harness/fields.py `FieldSpec.as_json`. */
+/** Mirrors `FieldSpec.asJson` in packages/server/src/fields.ts. */
 export interface FieldSpec {
   key: string
   type: FieldType
@@ -250,7 +250,7 @@ export interface FieldSpecs {
   combat: FieldSpec[]
 }
 
-/** One input of a procedure form. Mirrors `_input_rows` in engine.py. */
+/** One input of a procedure form. Mirrors `inputRows` in packages/server/src/engine.ts. */
 export interface CreationInput {
   name: string
   type: 'string' | 'text' | 'integer'
@@ -286,7 +286,7 @@ export interface CampaignSummary {
 
 export type OpenTableMessage = 'resume_session' | 'start_session' | 'start_without_recap'
 
-// Mirrors `Engine.session_card` in src/solo_roll/harness/engine.py.
+// Mirrors `Engine.sessionCard` in packages/server/src/engine.ts.
 export interface SessionCard {
   session: number
   map: string | null
@@ -294,7 +294,7 @@ export interface SessionCard {
   members: { name: string; hp: { value: number; max: number } | null; conditions: string[] }[]
 }
 
-// Mirrors src/solo_roll/harness/sessions.py `campaign_screen`.
+// Mirrors `campaignScreen` in packages/server/src/sessions.ts.
 export interface CampaignScreen {
   name: string
   session: number
@@ -303,7 +303,7 @@ export interface CampaignScreen {
   sessions: { number: number; note: string | null; open: boolean }[]
 }
 
-// Mirrors src/solo_roll/harness/history.py.
+// Mirrors packages/server/src/history.ts.
 export type HistoryEntry = { session: number } & (
   | { type: 'player' | 'narration'; text: string }
   | { type: 'events'; events: EngineEvent[] }
@@ -311,7 +311,7 @@ export type HistoryEntry = { session: number } & (
 
 export type PluginsByKind = Record<'ruleset' | 'generator' | 'module', string[]>
 
-// One entry of the engine light list; mirrors src/solo_roll/harness/light.py.
+// One entry of the engine light list; mirrors packages/server/src/light.ts.
 export interface LightSource {
   id: string
   source: string
@@ -342,7 +342,7 @@ export interface OutcomeRange {
   max?: number
 }
 
-// The rule a card cites (src/solo_roll/harness/rules.py). `pages` is null for a procedure that the toolkit builds.
+// The rule a card cites (packages/server/src/rules.ts). `pages` is null for a procedure that the toolkit builds.
 export interface Citation {
   rule: string
   book: string
@@ -387,12 +387,12 @@ export interface RecordList {
   matches: RecordMatch[]
 }
 
-/** What the markdown panel can show, by `source`. Mirrors `PAGE_SOURCES` in server.py. */
+/** What the markdown panel can show, by `source`. Mirrors `PAGE_SOURCES` in packages/server/src/server.ts. */
 export type Page = RulePage | RecordPage | RecordList
 
 export type PageRequest = { source: 'rule' | 'record' | 'search'; key: string }
 
-// A mechanics event as src/solo_roll/harness/outcomes.py and rules.py describe it, after the engine's checks.
+// A mechanics event as packages/server/src/outcomes.ts and rules.ts describe it, after the engine's checks.
 export interface MechanicsCard {
   procedure: string
   outcome: string
@@ -448,7 +448,7 @@ export interface CombatRow {
   [column: string]: unknown
 }
 
-/** Mirrors the combat frame in src/solo_roll/harness/combat.py. */
+/** Mirrors the combat frame in packages/server/src/combat.ts. */
 export interface Combat {
   map: string
   round: number
@@ -549,7 +549,7 @@ export interface EngineEvent {
   [field: string]: unknown
 }
 
-// Mirrors src/solo_roll/harness/referee/events.py. Text before a tool_start in a
+// Mirrors packages/server/src/referee/events.ts. Text before a tool_start in a
 // turn is a status line, not narration.
 export type RefereeEvent =
   | { type: 'text'; text: string }

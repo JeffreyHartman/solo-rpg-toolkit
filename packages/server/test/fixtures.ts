@@ -115,7 +115,7 @@ export function openTestCampaign(root: string, registry: Registry = new Registry
 }
 
 /** The shipped plugins with an OSE ruleset that runs no wandering checks, so a move takes no dice (`NO_WANDERING_PLUGINS`). */
-/** The OSE data folder of the checkout, `OSE_DATA_DIR` of `solo_roll/__init__.py`. */
+/** The OSE data folder of the checkout, `OSE_DATA_DIR` of the Python harness. */
 export const OSE_DATA_DIR = fileURLToPath(new URL('../../../templates/ose/data', import.meta.url))
 
 /** The shipped plugins, with a FlexTale data folder that does not exist, as `BUILTIN_PLUGINS` of `harness_fixtures.py`. */
