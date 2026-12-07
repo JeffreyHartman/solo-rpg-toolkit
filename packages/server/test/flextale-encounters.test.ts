@@ -1,10 +1,6 @@
 /**
  * Tests for FlexTale encounters in new areas, DC targets, treasure and backtracking, through the engine. Ported from
  * `tests/test_harness_flextale_encounters.py`.
- *
- * Not ported: the tests whose combat outcome becomes `started` need OSE combat (#156): `a combat result leaves a
- * pending combat and a combat event for ticket 12`, `combat and treasure keeps the treasure pending` and `pending
- * treasure is taken once and not offered while combat is pending`.
  */
 import assert from 'node:assert/strict'
 import { readFileSync, rmSync } from 'node:fs'
@@ -14,7 +10,7 @@ import type { Engine } from '../src/engine.ts'
 import { FlextaleDataError, IllegalActionError, SettingError } from '../src/errors.ts'
 import { partyArea } from '../src/mapstate.ts'
 import { playerState } from '../src/playerview.ts'
-import type { Encounter } from '../src/plugins/flextale/encounters.ts'
+import { pendingCombat, type Encounter } from '../src/plugins/flextale/encounters.ts'
 import type { Event } from '../src/state.ts'
 import { DEFAULT_TABLES, enter, makeEngine } from './flextale-fakes.ts'
 
@@ -167,11 +163,27 @@ test('a check with disadvantage rolls two dice and keeps the worse', (t) => {
 
 const MONSTER_TRAP = { ...DEFAULT_TABLES, 'trap-a-osr': [[1, 20, 'Monster: Change the threat to combat']] as [number, number, string][] }
 
+test('a combat result leaves a pending combat and a combat event for ticket 12', (t) => {
+  const { engine } = makeEngine(t, [16, 1, 4, 3, 5, 2]) // combat, monsters roll 1, then goblin hit points and initiative
+  const events = enter(engine)
+  assert.equal(pendingCombat(engine.state()), null) // the fight has started
+  const outcome = encounter(engine).outcomes[0]!
+  assert.deepEqual([outcome.kind, outcome.status, outcome.detail!.result], ['combat', 'started', 'Two fake goblins'])
+  const hook = events.find((e) => e.type === 'combat_encounter')!
+  assert.deepEqual([hook.area, hook.outcome, hook.monsters], ['area-2', 0, 'Two fake goblins'])
+})
+
 test('a trap that is a monster becomes combat', (t) => {
   const { engine } = makeEngine(t, [9, 1, 12, 4, 4, 4, 4, 5, 2], { tables: MONSTER_TRAP })
   enter(engine)
   const outcome = encounter(engine).outcomes[0]!
   assert.deepEqual([outcome.kind, outcome.via!.result.split(':')[0]], ['combat', 'Monster'])
+})
+
+test('combat and treasure keeps the treasure pending', (t) => {
+  const { engine } = makeEngine(t, [19, 11, 3, 3, 3, 3, 5, 2]) // monsters roll 11: an ogre
+  enter(engine)
+  assert.deepEqual(encounter(engine).outcomes.map((o) => [o.kind, o.status]), [['combat', 'started'], ['treasure', 'pending']])
 })
 
 test('roll twice resolves two more results and skips further roll twice', (t) => {
@@ -278,6 +290,15 @@ function shuttle(engine: Engine, times: number): Event[] {
   for (let i = 0; i < times; i++) events.push(...engine.act({ type: 'move', to: i % 2 === 0 ? 'start' : 'area-2' }))
   return events
 }
+
+test('pending treasure is taken once and not offered while combat is pending', (t) => {
+  const { engine } = makeEngine(t, [19, 11, 3, 3, 3, 3, 5, 2, 3, 1, 4])
+  enter(engine)
+  assert.ok(!engine.availableActions().some((a) => (a.command as { name?: string }).name === 'treasure'))
+  treasure(engine)
+  assert.equal(gold(engine), 4)
+  assert.equal(encounter(engine).outcomes[1]!.status, 'resolved')
+})
 
 test('backtracking rolls a random encounter on every fourth known area', (t) => {
   const { engine } = makeEngine(t, [1, 15, 1, 4, 3, 5, 2]) // no encounter; fourth move: combat, goblins

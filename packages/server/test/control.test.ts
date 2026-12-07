@@ -3,8 +3,7 @@
  * `Engine.act`. Ported from `tests/test_harness_control.py`. The move tests run on a campaign with no ruleset, so no
  * `turn` event follows a move, and a move stands in for the `wait` procedure in the Referee turn test.
  *
- * `the player cannot edit a monster` writes the goblin fight into the state, and the test of the shipped monster
- * procedures comes with #156.
+ * `the player cannot edit a monster` writes the goblin fight into the state.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -12,7 +11,8 @@ import { test } from 'node:test'
 import { ActorError, RefereeTurnError } from '../src/errors.ts'
 import { Registry, type CommandHandler } from '../src/registry.ts'
 import { WAKE, type Event } from '../src/state.ts'
-import { bareEngine, lairEngine, makeCampaign, openTestCampaign, tempFolder } from './fixtures.ts'
+import { ScriptedDice } from '../src/rng.ts'
+import { bareEngine, lairEngine, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder } from './fixtures.ts'
 
 const wakes = (events: Event[]) => events.filter((e) => e.type === WAKE)
 
@@ -101,6 +101,17 @@ test('the player cannot edit a monster', (t) => {
 
   assert.throws(() => engine.act({ type: 'edit', who: 'm1', change: 'hp', value: '-1', reason: 'x' }, 'player'), ActorError)
   engine.act({ type: 'edit', who: 'Brannoc', change: 'condition', value: 'tired', reason: 'x' }, 'player')
+})
+
+test('the shipped monster procedures and commands are for the referee only', (t) => {
+  const campaign = makeCampaign(join(tempFolder(t), 'c'), { plugins: ['ose', 'flextale'], start: 'gate', party: [{ name: 'B' }] })
+  const engine = reopen(campaign, new ScriptedDice([]), NO_WANDERING_PLUGINS)
+
+  const starters = new Map(engine.procedures().map((p) => [p.name, p.starters]))
+  assert.deepEqual(starters.get('simple_ai'), ['referee'])
+  assert.deepEqual(starters.get('initiative'), ['referee'])
+  assert.throws(() => engine.act({ type: 'procedure', name: 'simple_ai', inputs: { monster: 'm1' } }, 'player'), ActorError)
+  assert.throws(() => engine.act({ type: 'monster_action', monster: 'm1', kind: 'flee', reason: 'x' }, 'player'), ActorError)
 })
 
 for (const reply of ['confirm', 'change', 'reject']) {

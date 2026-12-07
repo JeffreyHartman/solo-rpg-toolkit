@@ -1,0 +1,689 @@
+{
+ "plugins": [
+  "ose"
+ ],
+ "party": [
+  {
+   "name": "Brannoc",
+   "class": "Fighter",
+   "level": 1,
+   "hp": {
+    "value": 6,
+    "max": 6
+   },
+   "ac": 5,
+   "abilities": {
+    "STR": 14,
+    "DEX": 12
+   },
+   "saves": {},
+   "weapon": {
+    "name": "sword",
+    "damage": "1d8"
+   }
+  },
+  {
+   "name": "Wren",
+   "hp": {
+    "value": 4,
+    "max": 4
+   },
+   "level": 4
+  }
+ ],
+ "dice": [
+  4,
+  3,
+  2,
+  5,
+  15,
+  2,
+  12,
+  3,
+  5,
+  2,
+  17,
+  6,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3,
+  3
+ ],
+ "referee": [
+  [
+   {
+    "call": {
+     "tool": "mcp__engine__token",
+     "input": {
+      "change": "place",
+      "kind": "monster",
+      "ref": "goblin",
+      "label": "2 goblins",
+      "area": "gate",
+      "reason": "They wait."
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__token",
+     "input": {
+      "change": "place",
+      "kind": "monster",
+      "ref": "ogre",
+      "label": "ogre",
+      "area": "hall",
+      "reason": "It sleeps."
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__token",
+     "input": {
+      "change": "place",
+      "kind": "npc",
+      "ref": "hermit",
+      "label": "hermit",
+      "area": "gate",
+      "reason": "He watches."
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": "monster-1",
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": null,
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": [
+       null
+      ],
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": [
+       {
+        "__proto__": 1
+       }
+      ],
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": [
+       "__proto__"
+      ],
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": [
+       "party"
+      ],
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": [
+       "npc-1"
+      ],
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": [
+       "monster-2"
+      ],
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": [
+       "monster-1"
+      ]
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": [
+       "monster-1"
+      ],
+      "reason": null
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": [
+       "monster-1"
+      ],
+      "reason": 5
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": [
+       "monster-1"
+      ],
+      "reason": "  "
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": {
+       "monster-1": 1
+      },
+      "reason": "Dict keys."
+     }
+    }
+   },
+   {
+    "say": "They charge."
+   }
+  ],
+  [
+   {
+    "call": {
+     "tool": "mcp__engine__monster_action",
+     "input": {
+      "monster": "m9",
+      "kind": "flee",
+      "action": "x",
+      "target": "",
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__monster_action",
+     "input": {
+      "kind": "flee",
+      "action": "x",
+      "target": "",
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__monster_action",
+     "input": {
+      "monster": {
+       "__proto__": 1
+      },
+      "kind": "flee",
+      "action": "x",
+      "target": "",
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__monster_action",
+     "input": {
+      "monster": "m1",
+      "kind": "dance",
+      "action": "x",
+      "target": "",
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__monster_action",
+     "input": {
+      "monster": "m1",
+      "kind": null,
+      "action": "x",
+      "target": "",
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__monster_action",
+     "input": {
+      "monster": "m1",
+      "kind": [
+       "attack"
+      ],
+      "action": "x",
+      "target": "",
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__monster_action",
+     "input": {
+      "monster": "m1",
+      "kind": "flee",
+      "action": "x",
+      "target": "",
+      "reason": " "
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__monster_action",
+     "input": {
+      "monster": "m1",
+      "kind": "attack",
+      "action": "x",
+      "target": "Nobody",
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__monster_action",
+     "input": {
+      "monster": "m1",
+      "kind": "attack",
+      "action": "x",
+      "target": null,
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__monster_action",
+     "input": {
+      "monster": "m1",
+      "kind": "attack",
+      "action": "",
+      "target": "Brannoc",
+      "reason": "It lunges.",
+      "roll": 20
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__monster_action",
+     "input": {
+      "monster": "m1",
+      "kind": "attack",
+      "action": "again",
+      "target": "Brannoc",
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__monster_action",
+     "input": {
+      "monster": "m2",
+      "kind": "other",
+      "action": null,
+      "target": "Wren",
+      "reason": "It hesitates."
+     }
+    }
+   },
+   {
+    "say": "The goblins strike."
+   }
+  ],
+  [
+   {
+    "call": {
+     "tool": "mcp__engine__edit",
+     "input": {
+      "who": "m2",
+      "change": "hp",
+      "value": "-1",
+      "reason": "A spark."
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__edit",
+     "input": {
+      "who": "m1",
+      "change": "hp",
+      "value": "-1",
+      "reason": "Dead already."
+     }
+    }
+   },
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": [
+       "monster-1"
+      ],
+      "reason": "Again."
+     }
+    }
+   },
+   {
+    "say": "Round two."
+   }
+  ],
+  [
+   {
+    "call": {
+     "tool": "mcp__engine__edit",
+     "input": {
+      "who": "m1",
+      "change": "hp",
+      "value": "-20",
+      "reason": "The floor gives way."
+     }
+    }
+   },
+   {
+    "say": "It falls."
+   }
+  ],
+  [
+   {
+    "call": {
+     "tool": "mcp__engine__start_fight",
+     "input": {
+      "tokens": 5,
+      "reason": "x"
+     }
+    }
+   },
+   {
+    "say": "Unused."
+   }
+  ]
+ ],
+ "steps": [
+  {
+   "type": "say",
+   "text": "We fight."
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "procedure",
+    "name": "initiative"
+   }
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "monster_action",
+    "monster": "m1",
+    "kind": "flee",
+    "reason": "x"
+   }
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "start_fight",
+    "tokens": [
+     "monster-1"
+    ],
+    "reason": "x"
+   }
+  },
+  {
+   "type": "say",
+   "text": "Act for them."
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "procedure",
+    "name": "attack",
+    "inputs": {
+     "member": "Brannoc",
+     "monster": "m9"
+    }
+   }
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "procedure",
+    "name": "attack",
+    "inputs": {
+     "member": "Nobody",
+     "monster": "m1"
+    }
+   }
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "procedure",
+    "name": "attack",
+    "inputs": {
+     "member": "Brannoc"
+    }
+   }
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "procedure",
+    "name": "attack",
+    "inputs": null
+   }
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "procedure",
+    "name": "attack",
+    "inputs": {
+     "member": "Brannoc",
+     "monster": [
+      "m1"
+     ]
+    }
+   }
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "procedure",
+    "name": "attack",
+    "inputs": {
+     "member": "Brannoc",
+     "monster": "__proto__"
+    }
+   }
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "set_field",
+    "who": "m1",
+    "field": "hp",
+    "part": "value",
+    "value": 1
+   }
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "move",
+    "to": "hall"
+   }
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "procedure",
+    "name": "attack",
+    "inputs": {
+     "member": "Brannoc",
+     "monster": "m1"
+    }
+   }
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "procedure",
+    "name": "attack",
+    "inputs": {
+     "member": "Brannoc",
+     "monster": "m2"
+    }
+   }
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "procedure",
+    "name": "special_action",
+    "inputs": {
+     "member": "Nobody",
+     "description": "x"
+    }
+   }
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "procedure",
+    "name": "special_action",
+    "inputs": {
+     "member": "Wren",
+     "description": "Throws sand"
+    }
+   }
+  },
+  {
+   "type": "say",
+   "text": "Go on."
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "procedure",
+    "name": "attack",
+    "inputs": {
+     "member": "Wren",
+     "monster": "m2"
+    }
+   }
+  },
+  {
+   "type": "say",
+   "text": "Finish it."
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "procedure",
+    "name": "attack",
+    "inputs": {
+     "member": "Brannoc",
+     "monster": "m1"
+    }
+   }
+  },
+  {
+   "type": "act",
+   "command": {
+    "type": "procedure",
+    "name": "special_action",
+    "inputs": {
+     "member": "Wren",
+     "description": "x"
+    }
+   }
+  },
+  {
+   "type": "say",
+   "text": "One more."
+  }
+ ]
+}

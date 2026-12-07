@@ -14,7 +14,7 @@ import type { DiceSource } from './rng.ts'
 export { ACTORS, PLAYER, REFEREE }
 export type { Actor }
 
-/** The keys the engine owns on every combat row (`combat.ts`, #156). */
+/** The keys the engine owns on every combat row (`combat.ts`). */
 export const COMBAT_FRAME_COLUMNS = ['id', 'name', 'token', 'out'] as const
 
 /** A map fact that a plugin reads, with the value it has on a map that does not set it. */

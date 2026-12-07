@@ -5,7 +5,7 @@ Node runs the `.ts` files with type stripping, so the package has no build step.
 The Python harness stays the reference until ticket #164 removes it.
 
 `bin/solo-harness` runs every command on this package: `serve`, `demo`, and the help of `-h` and `--help`.
-`demo` makes the demo campaign with the maps of `src/demo.ts`. Its `settings.json` comes from the `campaignSettings` of the ruleset, which the OSE plugin gets with #156.
+`demo` makes the demo campaign with the maps of `src/demo.ts`. Its `settings.json` comes from the `campaignSettings` of the ruleset.
 `serve` runs `--referee sdk` (the default), `--referee none`, and `--referee scripted --script FILE`, with the fixed `dice` and the Referee turns of the script.
 With `--referee sdk`, `--model` and `--effort` change the campaign's Referee settings before the Referee starts.
 `serve` opens a campaign folder, a folder of campaigns (`--campaigns`), or the campaigns folder saved in `$XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json`.

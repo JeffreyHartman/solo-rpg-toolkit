@@ -1,15 +1,12 @@
 /**
  * Tests for the OSE dungeon turn through `Engine.act`: Search, Listen, Rest, light, and the wandering trigger. Ported
  * from `tests/test_harness_dungeon_turn.py`.
- *
- * The two tests that start a fight from a wandering encounter need
- * OSE combat (#156): `a wandering encounter starts combat with the rolled monsters` and
- * `a wandering encounter places one group token in the party area`.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import type { Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import { PluginError, UnknownCommandError } from '../src/errors.ts'
 import type { LightSource } from '../src/light.ts'
@@ -252,6 +249,22 @@ test('moving runs the wandering check on the second turn', (t) => {
   assert.deepEqual(events.filter((e) => e.type === 'mechanics').map((e) => e.procedure), ['wandering_check'])
 })
 
+test('a wandering encounter starts combat with the rolled monsters', (t) => {
+  // search, search, check 1 (hit), monster 3, distance 3+4, surprise 6 and 2, reaction 3+3, hp d8 4, initiative 5 vs 2
+  const engine = engineWith(t, HIT_ROLLS, { wandering: { table: 'ose/w', interval: 2 } })
+  run(engine, 'search')
+
+  const events = run(engine, 'search')
+
+  const combat = engine.state().combat as Combat
+  assert.ok(types(events).includes('combat_started'))
+  const tokens = engine.state().maps[combat.map!]!.tokens.filter((token) => token.kind === 'monster')
+  assert.equal(tokens.length, 1)
+  assert.equal(tokens[0]!.area, 'gate')
+  assert.deepEqual(combat.rows.map((m) => [m.name, (m.hp as { value: number }).value, m.token]), [['goblins', 4, tokens[0]!.id]])
+  assert.deepEqual(combat.plugins.ose!.outcomes, [])
+})
+
 const wakes = (events: { type: string; reason?: unknown }[]) => events.filter((e) => e.type === 'wake')
 
 test('a wandering check that finds no monster raises no wake', (t) => {
@@ -279,3 +292,15 @@ for (const name of ['search', 'listen']) {
     assert.deepEqual(wakes(run(engine, name)), [])
   })
 }
+
+test('a wandering encounter places one group token in the party area', (t) => {
+  const engine = engineWith(t, HIT_ROLLS, { wandering: { table: 'ose/w', interval: 2 } })
+  run(engine, 'search')
+
+  run(engine, 'search')
+
+  const state = engine.state()
+  const tokens = state.maps[state.active_map!]!.tokens.filter((token) => token.kind === 'monster')
+  assert.equal(tokens.length, 1)
+  assert.deepEqual([tokens[0]!.ref, tokens[0]!.label, tokens[0]!.area], ['goblins', 'goblins', 'gate'])
+})

@@ -1,8 +1,7 @@
 /**
  * Tests for `main`, the `solo-harness` command line of the TypeScript server. Ported from `tests/test_harness_cli.py`.
  * The serve tests pass `--referee none`, except the tests of the Referee model and effort, which record the Agent SDK
- * Referee that `main` makes. The test of the OSE optional rules in the demo campaign comes with #156, and the tests of
- * the Books screen with #160.
+ * Referee that `main` makes. The tests of the Books screen come with #160.
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -110,6 +109,15 @@ test('the demo map has a door of each state a secret door a trap and an open gap
   assert.ok(doors.some((d) => d.secret === 'hidden'))
   assert.ok(doors.some((d) => d.trap?.state === 'hidden'))
   assert.ok(connections.some((c) => !('door' in c)))
+})
+
+test('the demo campaign turns on both ose optional rules', async (t) => {
+  const folder = join(tempFolder(t), 'demo')
+  await runMain(['demo', folder])
+
+  const options = reopen(folder, undefined, NO_WANDERING_PLUGINS).settings().options ?? []
+  const rules = new Map(options.filter((r) => r.section === 'ose').map((r) => [r.key, r.value]))
+  assert.deepEqual(rules, new Map([['ascending_ac', 'on'], ['variable_weapon_damage', 'on']]))
 })
 
 test('the demo takes another ruleset by name', async (t) => {
