@@ -746,3 +746,18 @@ test('the pre tool use hook denies a call that the guard cannot check', async (t
   assert.equal(reply.hookSpecificOutput.permissionDecision, 'deny')
   assert.ok(reply.hookSpecificOutput.permissionDecisionReason.startsWith('The harness could not check this call: Symlink loop'))
 })
+
+test('the pre tool use hook denies a path with a nul character', async (t) => {
+  const engine = openEngine(campaign(t))
+  const { referee, clients } = makeReferee(engine, [[result()]])
+  await runTurn(referee)
+  const hook = hookOf(clients[0]!.options)
+
+  const reply = await hook({ tool_name: 'Read', tool_input: { file_path: 'a\0b.md' } } as never, 't1', { signal: new AbortController().signal })
+
+  assert.deepEqual(reply, {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'The harness could not check this call: embedded null character in path',
+    },
+  })
+})

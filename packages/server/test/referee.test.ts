@@ -14,6 +14,7 @@ import { CampaignPaths, loadJson, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { partyArea } from '../src/mapstate.ts'
 import { UnicodeDecodeError } from '../src/python.ts'
+import { NulPathError } from '../src/referee/guard.ts'
 import type { State } from '../src/state.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Say, ScriptedReferee, turnsFromJson, type Step } from '../src/referee/scripted.ts'
@@ -439,10 +440,10 @@ test('a read of a file that is not UTF-8 fails the turn with UnicodeDecodeError,
   await assert.rejects(runTurn(scripted(engine, [Call('Read', { file_path: 'NPCs/Latin.md' })])), UnicodeDecodeError)
 })
 
-test('a read of a path with a NUL byte fails the turn with TypeError, not a file error', async (t) => {
+test('a read of a path with a NUL byte fails the turn in the guard, not with a file error', async (t) => {
   const engine = oseEngine(t)
 
-  await assert.rejects(runTurn(scripted(engine, [Call('Read', { file_path: 'NPCs/a\0b.md' })])), TypeError)
+  await assert.rejects(runTurn(scripted(engine, [Call('Read', { file_path: 'NPCs/a\0b.md' })])), NulPathError)
 })
 
 // The propose tool (test_harness_referee_propose.py)

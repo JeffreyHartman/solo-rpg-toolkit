@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { PathGuard } from '../src/referee/guard.ts'
+import { NulPathError, PathGuard } from '../src/referee/guard.ts'
 import { oseEngine } from './fixtures.ts'
 
 const ENGINE_BLOCK =
@@ -76,9 +76,9 @@ const NUL_CASES: [string, Record<string, unknown>][] = [
 ]
 
 NUL_CASES.forEach(([tool, toolInput]) => {
-  test(`the guard denies a path with a nul character, where Python raised [${tool}]`, (t) => {
+  test(`the guard throws on a path with a nul character as Python did [${tool}]`, (t) => {
     const guard = guardWith(t, {})
 
-    assert.equal(guard.check(tool, toolInput), 'A path cannot hold a NUL character.')
+    assert.throws(() => guard.check(tool, toolInput), NulPathError)
   })
 })
