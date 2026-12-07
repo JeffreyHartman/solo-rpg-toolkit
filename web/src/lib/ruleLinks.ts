@@ -37,7 +37,7 @@ export function linkSegments(text: string, rules: Record<string, Citation>, reco
 }
 
 /**
- * The records that the link `target` names, as `records.record_page` on the server finds them: a target with a
+ * The records that the link `target` names, as `recordPage` of the server's `records.ts` finds them: a target with a
  * folder names that path, and a bare name matches each record with that name, in any case. A `#heading` does not count.
  */
 export function recordMatches(target: string, records: string[]): string[] {

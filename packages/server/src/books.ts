@@ -59,7 +59,7 @@ export interface BookImporter {
   status(): BookStatus
 }
 
-/** `BookStatus.of_files`: the status of an importer whose output is `files`, those of its `total` books that exist. */
+/** The status of an importer whose output is `files`, those of its `total` books that exist. */
 export function statusOfFiles(files: readonly string[], total: number): BookStatus {
   const newest = files.length ? Math.max(...files.map((file) => statSync(file).mtimeMs)) : 0
   return { have: files.length, total, date: newest ? localDate(new Date(newest)) : null }
