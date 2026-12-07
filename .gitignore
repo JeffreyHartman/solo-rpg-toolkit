@@ -6,18 +6,18 @@
 /pdfs/
 /data/mythic2e.md
 
-# Python
+# The Python harness, deleted in #164, which old checkouts still hold
 __pycache__/
-*.py[cod]
-*.egg-info/
 .pytest_cache/
 .venv/
-venv/
+
+# Build output
 dist/
-build/
 
 # OSE book text from the deleted play mode, which old checkouts still hold
 /templates/ose/rules/
 
 # Playwright output (screenshots and traces)
 /web/e2e-output/
+# Node
+node_modules/

@@ -1,6 +1,6 @@
 <!-- The form of a procedure that the player starts: its inputs, filled from the roll button, for the player to confirm before the engine rolls. -->
 <script lang="ts">
-  import type { MenuProcedure } from './protocol'
+  import type { MenuProcedure } from '@solo-rpg/shared/protocol'
   import { closeRoll } from './roll.svelte'
   import { act, game } from './socket.svelte'
 

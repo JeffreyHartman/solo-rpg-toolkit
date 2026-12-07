@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -43,11 +43,8 @@ export interface HarnessOptions {
   testImporters?: boolean
 }
 
-/** The `solo-harness` of this checkout's venv, else the one on the PATH. */
-function harnessBin(): string {
-  const venv = join(repo, '.venv', 'bin', 'solo-harness')
-  return process.env.SOLO_HARNESS_BIN ?? (existsSync(venv) ? venv : 'solo-harness')
-}
+/** The `solo-harness` of this checkout. */
+const HARNESS_BIN = join(repo, 'packages', 'server', 'bin', 'solo-harness')
 
 function freePort(): Promise<number> {
   return new Promise((done, fail) => {
@@ -80,7 +77,7 @@ async function waitFor(url: string, child: ChildProcess, log: () => string): Pro
  * and the Books screen never read the real ones. Needs `web/dist` built (`npm run build`).
  */
 export async function startHarness(options: HarnessOptions = {}): Promise<Harness> {
-  const bin = harnessBin()
+  const bin = HARNESS_BIN
   const dir = mkdtempSync(join(tmpdir(), 'harness-e2e-'))
   const campaign = join(dir, 'demo')
   const ruleset = options.ruleset ? ['--ruleset', options.ruleset] : []
@@ -129,25 +126,34 @@ async function stopServer(child: ChildProcess, dir: string): Promise<void> {
   rmSync(dir, { recursive: true, force: true })
 }
 
-/** Starts `solo-harness` with `args` plus a free port and the built web app; removes `dir` if it fails. */
+/** The exit code of `solo-harness serve` when its port is in use. */
+const PORT_IN_USE = 3
+
+/**
+ * Starts `solo-harness` with `args` plus a free port and the built web app; removes `dir` if it fails. Another process
+ * can take the free port before `solo-harness` binds it, so a port in use gets a new port, up to five times.
+ */
 async function serve(bin: string, dir: string, args: string[], env: Record<string, string> = {}) {
-  const port = await freePort()
-  const child = spawn(bin, [...args, '--port', String(port), '--web-dist', join(repo, 'web', 'dist')], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, ...env },
-  })
-  let output = ''
-  child.stdout?.on('data', (chunk) => (output += chunk))
-  child.stderr?.on('data', (chunk) => (output += chunk))
-  const url = `http://127.0.0.1:${port}/`
-  try {
-    await waitFor(url, child, () => output)
-  } catch (error) {
-    child.kill()
-    rmSync(dir, { recursive: true, force: true })
-    throw error
+  for (let tries = 1; ; tries++) {
+    const port = await freePort()
+    const child = spawn(bin, [...args, '--port', String(port), '--web-dist', join(repo, 'web', 'dist')], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, ...env },
+    })
+    let output = ''
+    child.stdout?.on('data', (chunk) => (output += chunk))
+    child.stderr?.on('data', (chunk) => (output += chunk))
+    const url = `http://127.0.0.1:${port}/`
+    try {
+      await waitFor(url, child, () => output)
+      return { url, child, output }
+    } catch (error) {
+      child.kill()
+      if (child.exitCode === PORT_IN_USE && tries < 5) continue
+      rmSync(dir, { recursive: true, force: true })
+      throw error
+    }
   }
-  return { url, child, output }
 }
 
 export interface ScriptedHarness {
@@ -171,7 +177,7 @@ export async function startScriptedHarness(script: Record<string, unknown>): Pro
   const scriptFile = join(dir, 'script.json')
   writeFileSync(scriptFile, JSON.stringify(script))
   const { url, child } = await serve(
-    harnessBin(), dir, ['serve', '--campaigns', campaigns, '--referee', 'scripted', '--script', scriptFile],
+    HARNESS_BIN, dir, ['serve', '--campaigns', campaigns, '--referee', 'scripted', '--script', scriptFile],
     { XDG_DATA_HOME: data, XDG_CONFIG_HOME: join(dir, 'config') },
   )
   return { url, campaigns, stop: () => stopServer(child, dir) }

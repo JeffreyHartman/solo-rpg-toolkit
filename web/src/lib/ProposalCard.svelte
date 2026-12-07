@@ -1,6 +1,6 @@
 <!-- One pending proposal: the procedure, its inputs, the target number with its source, and the reason. -->
 <script lang="ts">
-  import type { Proposal } from './protocol'
+  import type { Proposal } from '@solo-rpg/shared/protocol'
   import { answer } from './socket.svelte'
 
   let { proposal }: { proposal: Proposal } = $props()

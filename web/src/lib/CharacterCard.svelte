@@ -1,7 +1,7 @@
 <!-- The read-only character card of one party member: its name and the fields whose spec has `card: true`. A click opens its character sheet. -->
 <script lang="ts">
   import FieldValue from './FieldValue.svelte'
-  import type { FieldSpec, Member } from './protocol'
+  import type { FieldSpec, Member } from '@solo-rpg/shared/protocol'
   import { openSheet } from './sheet.svelte'
 
   let { member, fields }: { member: Member; fields: FieldSpec[] } = $props()

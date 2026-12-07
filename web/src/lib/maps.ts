@@ -1,5 +1,5 @@
 // Reads of the maps in the player view, and the geometry of area shapes in map units.
-import type { Area, EngineState, GameMap, Point, ShapePart, Token } from './protocol'
+import type { Area, EngineState, GameMap, Point, ShapePart, Token } from '@solo-rpg/shared/protocol'
 
 export function activeMap(state: EngineState): GameMap | null {
   return state.active_map ? (state.maps[state.active_map] ?? null) : null
@@ -87,7 +87,7 @@ export function segmentDistance(p: Point, a: Point, b: Point): number {
 }
 
 /**
- * A point inside the area, as `inner_point` in `mapgeometry.py` finds it: the middle of its box when that is inside,
+ * A point inside the area, as `innerPoint` in `packages/server/src/geometry.ts` finds it: the middle of its box when that is inside,
  * else the point inside nearest to that middle on a lattice of half `grid` steps.
  */
 export function labelPoint(area: Area, grid: number): Point | null {

@@ -1,7 +1,7 @@
 <!-- The Books screen: one row for each book importer, with its status, its pick, the check of the pick, Import, and the last report. -->
 <script lang="ts">
   import BrowseDialog from './BrowseDialog.svelte'
-  import type { BookRow } from './protocol'
+  import type { BookRow } from '@solo-rpg/shared/protocol'
   import { checkBooks, chooseBooks, closeBooks, game, importBooks } from './socket.svelte'
 
   let browsing = $state<BookRow | null>(null)

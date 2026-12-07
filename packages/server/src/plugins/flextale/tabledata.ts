@@ -1,0 +1,68 @@
+/**
+ * Rolls FlexTale tables from the imported data folder and turns a missing table into `FlextaleDataError`, ported from
+ * `plugins/flextale/tabledata.py`.
+ */
+import { FlextaleDataError } from '../../errors.ts'
+import { pyStr } from '../../python.ts'
+import type { CommandContext } from '../../registry.ts'
+import type { DiceSource } from '../../rng.ts'
+import type { CampaignSettings } from '../../settings.ts'
+import type { Event, State } from '../../state.ts'
+import { rollTable, TableNotFoundError, type TableRoll } from '../../tables.ts'
+import { tableRule } from './rule-index.ts'
+
+export const CONTEXTS = ['A', 'B', 'C', 'D']
+
+/** The map fact that sets the difficulty context of one map. With null the campaign setting applies. */
+export const CONTEXT_FACT = 'difficulty_context'
+
+/** Roll `quickstart/<name>`. A table the importer did not write throws `FlextaleDataError`. */
+export function roll(dataDir: string, name: string, dice: DiceSource): TableRoll {
+  try {
+    return rollTable(`quickstart/${name}`, dataDir, dice)
+  } catch (error) {
+    if (!(error instanceof TableNotFoundError)) throw error
+    throw new FlextaleDataError(
+      `FlexTale table quickstart/${name} not found in ${dataDir}; run \`solo-flextale-import <pdf>\`. ` +
+        'The importer skips a table whose book ranges are wrong; correct it in overrides.json and import again.',
+      { cause: error },
+    )
+  }
+}
+
+/** The difficulty context setting, "A" when the campaign has no settings store. */
+export function settingContext(settings: unknown): unknown {
+  return settings === null || settings === undefined ? 'A' : (settings as CampaignSettings).get('difficulty', 'context', 'A')
+}
+
+/** Python's `str(value).lower()` of a fact or setting value: `True` becomes `"true"` and `None` becomes `"none"`. */
+export function lowerText(value: unknown): string {
+  return pyStr(value).toLowerCase()
+}
+
+/** The difficulty context as a lowercase table suffix: the map fact of the active map, else the campaign setting. */
+export function contextLetter(state: State, ctx: CommandContext): string {
+  let value: unknown = ctx.fact(state, CONTEXT_FACT)
+  if (value === null || value === undefined) value = settingContext(ctx.settings)
+  return lowerText(value)
+}
+
+/**
+ * A mechanics card for one table roll. The table text goes into `text`, and `outcome` is what the plugin read from it.
+ * The card cites the rule that the table names, else the QuickStart section of the table, else the rule of `procedure`.
+ */
+export function card(procedure: string, rolled: TableRoll, label: string, outcome: string): Event {
+  const event: Event = {
+    type: 'mechanics',
+    text: `${label}: rolled ${rolled.roll} on ${rolled.dice}: ${rolled.result}`,
+    procedure,
+    outcome,
+    dice: rolled.dice,
+    rolls: rolled.rolls,
+    total: rolled.roll,
+    detail: `${rolled.dice} ${rolled.roll} on ${rolled.table.startsWith('quickstart/') ? rolled.table.slice('quickstart/'.length) : rolled.table}`,
+  }
+  const rule = rolled.rule || tableRule(rolled.table)
+  if (rule) event.rule = rule
+  return event
+}

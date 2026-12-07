@@ -4,7 +4,7 @@
  */
 import DOMPurify from 'dompurify'
 import { Marked, marked } from 'marked'
-import type { Citation } from './protocol'
+import type { Citation } from '@solo-rpg/shared/protocol'
 import { wikiLink } from './ruleLinks'
 
 const MEDIA_ATTRS = ['src', 'srcset', 'poster', 'background', 'xlink:href']

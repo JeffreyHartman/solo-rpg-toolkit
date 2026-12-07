@@ -3,40 +3,14 @@
  * `layout` is plain data, so `saveLayout` and `loadLayout` round-trip it through JSON.
  */
 
-export type Side = 'left' | 'right'
+import type { DockState, FloatState, Layout, Side } from '@solo-rpg/shared/layout'
+
 export const SIDES: Side[] = ['left', 'right']
 
 /** The width in pixels of the column of tabs at the screen edge. */
 export const TAB_COLUMN = 34
 export const MIN_WIDTH = 240
 export const MAX_WIDTH = 760
-
-export interface DockState {
-  /** Panel ids in tab order, top to bottom. */
-  tabs: string[]
-  /** The panel the dock shows, or null when every tab is closed. */
-  open: string | null
-  /** The panel that `reveal` replaced, which `conceal` shows again. */
-  before: string | null
-  /** The width of the panel area in pixels, without the tab column. */
-  width: number
-  /** A collapsed side hides its tabs and its panel. */
-  collapsed: boolean
-}
-
-export interface FloatState {
-  id: string
-  x: number
-  y: number
-  w: number
-  h: number
-}
-
-export interface Layout {
-  docks: Record<Side, DockState>
-  /** Floating panels, back to front. */
-  floating: FloatState[]
-}
 
 /** What the layout needs to know of each panel. panels.ts holds the full registry. */
 export interface PanelPlace {

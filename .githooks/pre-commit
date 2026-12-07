@@ -1,2 +1,17 @@
-#!/bin/sh
-exec uv run --extra dev ruff check
+#!/usr/bin/env node
+// Runs ESLint, then the type checks and unit tests of the shared and server packages, and stops at the first failure.
+import { spawnSync } from 'node:child_process'
+
+const STEPS = [
+  ['run', '--silent', 'lint'],
+  ['run', '--silent', 'check', '--workspace', '@solo-rpg/shared'],
+  ['run', '--silent', 'check', '--workspace', '@solo-rpg/server'],
+]
+
+for (const step of STEPS) {
+  const result = spawnSync('npm', step, { stdio: 'inherit' })
+  if (result.status !== 0) {
+    if (result.error) console.error(`pre-commit: npm ${step.join(' ')}: ${result.error.message}`)
+    process.exit(1)
+  }
+}

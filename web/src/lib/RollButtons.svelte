@@ -1,6 +1,6 @@
 <!-- The roll buttons of one field on the character sheet: one per part of a group, or one for the field. -->
 <script lang="ts">
-  import type { FieldRoll, FieldSpec } from './protocol'
+  import type { FieldRoll, FieldSpec } from '@solo-rpg/shared/protocol'
   import { openRoll } from './roll.svelte'
   import { game } from './socket.svelte'
 

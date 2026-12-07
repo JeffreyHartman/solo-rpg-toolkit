@@ -1,6 +1,6 @@
 <!-- The creation form: one field per input of the ruleset's creation procedure; the engine checks the values. -->
 <script lang="ts">
-  import type { CreationForm } from './protocol'
+  import type { CreationForm } from '@solo-rpg/shared/protocol'
   import { act, game, say } from './socket.svelte'
 
   // `inline` sits in the flow of the campaign screen; otherwise the form floats over the table.

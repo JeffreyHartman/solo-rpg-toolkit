@@ -8,7 +8,7 @@
   import { snapsOn } from './mapSnap.svelte'
   import { shownMapId, viewedMapId } from './mapView.svelte'
   import { areaBounds, inArea, keyedAreas, labelPoint, nearestOnLattice, partyToken, shapePath, tokenPoint } from './maps'
-  import type { Action, Area, DoorState, EngineState, Point, Token } from './protocol'
+  import type { Action, Area, DoorState, EngineState, Point, Token } from '@solo-rpg/shared/protocol'
   import { openRecord } from './reader'
   import { act, doorActions, game, linkActionFor, moveActionTo } from './socket.svelte'
 

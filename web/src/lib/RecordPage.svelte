@@ -1,7 +1,7 @@
 <!-- One vault record in the markdown panel. Its wiki links open the record or the rule that they name. -->
 <script lang="ts">
   import { renderRecord } from './markdown'
-  import type { RecordPage } from './protocol'
+  import type { RecordPage } from '@solo-rpg/shared/protocol'
   import { openRecord, openRule } from './reader'
   import { game } from './socket.svelte'
 

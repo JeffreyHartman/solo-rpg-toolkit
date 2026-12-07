@@ -1,0 +1,32 @@
+{
+  "name": "@solo-rpg/server",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The harness engine and server in TypeScript, run by Node with type stripping and no build step.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "solo-harness": "bin/solo-harness",
+    "solo-ose-import": "bin/solo-ose-import",
+    "solo-flextale-import": "bin/solo-flextale-import"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json && node --test",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.337",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@solo-rpg/shared": "*",
+    "@xmldom/xmldom": "0.9.12",
+    "ws": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/ws": "8.18.2",
+    "typescript": "6.0.3"
+  }
+}

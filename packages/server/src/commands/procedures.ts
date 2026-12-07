@@ -1,0 +1,153 @@
+/**
+ * The `procedure` command, and the run of a registered procedure that the proposal and judgment call families share.
+ * A procedure run can raise a judgment call, and the answer to that call runs the procedure again from the answer.
+ */
+import { ActorError, IllegalActionError, UnknownCommandError } from '../errors.ts'
+import { ASK, judgmentText } from '../judgment.ts'
+import { prepare } from '../proposals.ts'
+import { checkHashable, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, type PyDict, type PyValue } from '../python.ts'
+import type { Procedure, Registry, Target } from '../registry.ts'
+import type { CampaignSettings } from '../settings.ts'
+import { PLAYER, REFEREE, type Actor, type Event } from '../state.ts'
+import type { CommandFamily, CommandRun } from './command.ts'
+
+/**
+ * A pending judgment call card in `state.judgments.pending`. `resume` is null for a call the Referee raised on its
+ * own, and `raised_by` is the actor that started the procedure.
+ */
+export interface JudgmentCard {
+  id: string
+  category: string
+  question: string
+  suggestion: string
+  reason: string
+  options: string[]
+  resume: Resume | null
+  raised_by: string
+}
+
+/** What a judgment call keeps so that its procedure goes on from the answer. */
+export interface Resume {
+  procedure: string
+  inputs: PyDict<PyValue>
+  target: Target | null
+  data: unknown
+}
+
+/** Python's `str(dict.get(key) or "")`. */
+export function field(dict: Record<string, unknown>, key: string): string {
+  return pyStr(pyOr(dict[key], ''))
+}
+
+/** The registered procedure `name`. With `actor`, refuse it unless the actor is one of its starters. */
+export function findProcedure(registry: Registry, name: unknown, actor: Actor | null = null): Procedure {
+  const key = pyOr(name, '')
+  checkHashable(key)
+  const procedure = typeof key === 'string' && Object.hasOwn(registry.procedures, key) ? registry.procedures[key] : undefined
+  if (procedure === undefined) throw new UnknownCommandError(`no plugin registers procedure '${pyStr(name)}'`)
+  if (actor !== null && !procedure.starters.includes(actor)) {
+    throw new ActorError(`only the ${procedure.starters.join(' or ')} can start '${procedure.label}'`)
+  }
+  return procedure
+}
+
+/** The confirm level from the campaign settings, or the procedure's default. A hand-edited file can hold any value. */
+export function confirmLevel(registry: Registry, settings: CampaignSettings, procedure: string): PyValue {
+  return settings.get('confirm', procedure, findProcedure(registry, procedure).confirm)
+}
+
+/** Who decides a judgment call category, from the campaign settings: "ask" (the player, the default) or "referee". */
+export function judgmentOwner(settings: CampaignSettings, category: string): PyValue {
+  return settings.get('judgment', category, ASK)
+}
+
+/**
+ * Run a procedure. Only a mechanics card whose `procedure` is the name of this procedure gets the target, and a card
+ * that sets its own target keeps the keys it sets. A handler that ends with a `judgment_request` event raises a
+ * judgment call. `judgment` is the answer when the handler goes on from one, and `starter` is the actor that started
+ * the procedure.
+ */
+export function runProcedure(
+  run: CommandRun,
+  procedure: Procedure,
+  inputs: PyDict<PyValue>,
+  target: Target | null,
+  starter: string,
+  judgment: Record<string, unknown> | null = null,
+): Event[] {
+  const command: Record<string, unknown> = { type: 'procedure', name: procedure.name, inputs }
+  const given = target === null ? null : pyDict<PyValue>([['value', target.value], ['source', target.source]])
+  if (given !== null) command.target = given
+  if (judgment !== null) command.judgment = judgment
+  const events = procedure.handler(run.state, command, run.context)
+  if (given !== null) {
+    for (const event of events) {
+      if (event.type !== 'mechanics' || event.procedure !== procedure.name) continue
+      const own = pyGet(event, 'target', pyDict()) as PyDict<PyValue>
+      event.target = pyDict([...Object.entries(given), ...Object.entries(own)])
+    }
+  }
+  if (events.length && events[events.length - 1]!.type === 'judgment_request') {
+    const request = events.pop()!
+    const resume: Resume = { procedure: procedure.name, inputs, target, data: request.data }
+    events.push(...raiseJudgment(run, request, resume, starter))
+  }
+  return events
+}
+
+/**
+ * Keep a pending card when the player owns the category, or log the Referee's decision and go on. `raisedBy` is
+ * the actor that started the procedure, or the Referee for its own judgment call.
+ */
+export function raiseJudgment(run: CommandRun, request: Record<string, unknown>, resume: Resume | null, raisedBy: string): Event[] {
+  const category = field(request, 'category')
+  if (!Object.hasOwn(run.registry.judgmentCategories, category)) {
+    const known = Object.keys(run.registry.judgmentCategories).join(', ') || 'none registered'
+    throw new IllegalActionError(`no judgment call category '${category}' (known: ${known})`)
+  }
+  const options = pyList(pyOr(request.options, [])).map((o) => pyStr(o))
+  const suggestion = field(request, 'suggestion')
+  if (!suggestion) throw new IllegalActionError('a judgment call needs a suggestion')
+  if (options.length && !options.includes(suggestion)) {
+    throw new IllegalActionError(`the suggestion must be one of ${options.join(', ')}, got ${pyRepr(suggestion)}`)
+  }
+  const question = field(request, 'question')
+  const reason = field(request, 'reason')
+  if (judgmentOwner(run.settings, category) === REFEREE) {
+    const decided: Event = {
+      type: 'judgment_decided',
+      category,
+      question,
+      answer: suggestion,
+      reason,
+      text: `The Referee decided (${category}): ${question} Answer: ${suggestion}. Reason: ${reason}`,
+    }
+    return [decided, ...resumeProcedure(run, resume, category, suggestion, raisedBy)]
+  }
+  const judgments = run.state.judgments!
+  const card: JudgmentCard = {
+    id: `j${judgments.next_id}`, category, question, suggestion, reason, options, resume, raised_by: raisedBy,
+  }
+  judgments.next_id += 1
+  judgments.pending.push(card)
+  return [{ type: 'judgment_call', judgment: card, text: judgmentText(card) }]
+}
+
+/** Run the procedure of `resume` again with the answer to its judgment call, or nothing for a call with no procedure. */
+export function resumeProcedure(run: CommandRun, resume: Resume | null, category: string, answer: string, starter: string): Event[] {
+  if (resume === null) return []
+  return runProcedure(run, findProcedure(run.registry, resume.procedure), resume.inputs, resume.target, starter, {
+    category,
+    answer,
+    data: resume.data,
+  })
+}
+
+export const procedureCommands: CommandFamily = {
+  procedure: (run) => {
+    const procedure = findProcedure(run.registry, run.command.name, run.actor)
+    const raw = pyOr(run.command.inputs, pyDict()) as Record<string, PyValue>
+    const [inputs, target] = prepare(run.registry, procedure, run.state, raw, PLAYER, run.context)
+    return runProcedure(run, procedure, inputs, target, run.actor)
+  },
+}
