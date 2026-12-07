@@ -225,7 +225,7 @@ test('a character made before the start leaves start the campaign on the screen'
 })
 
 test('after a failed opening turn and a restart the screen offers start the campaign again', async (t) => {
-  const { app } = await unplaced(t, [[LEVEL_1], OPENING.slice(1)])
+  const { app, engine } = await unplaced(t, [[LEVEL_1], OPENING.slice(1)])
   const first = await app.connect()
   await start(first)
   const client = await app.connect()
@@ -237,4 +237,5 @@ test('after a failed opening turn and a restart the screen offers start the camp
   assert.deepEqual(screen.offers.map((o) => o.label), ['Start the campaign'])
   const cards = history.entries.flatMap((entry) => (entry as { events?: Record<string, unknown>[] }).events ?? []).filter((e) => e.type === 'session_started')
   assert.equal(cards.length, 1)
+  assert.equal(engine.state().active_map, 'approach')
 })

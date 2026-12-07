@@ -3,7 +3,7 @@
  * from `tests/test_harness_preferences.py`.
  */
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Preferences, ServerMessage } from '@solo-rpg/shared/protocol'
@@ -82,7 +82,11 @@ test('a change writes neither the state file nor the raw log nor the chat histor
   const root = campaign(t)
   reopen(root).act({ type: 'move', to: 'hall' })
   const paths = new CampaignPaths(root)
-  const watched = [paths.state, paths.chatHistory, paths.rawLog(1)]
+  const rawLogs = readdirSync(paths.vault, { recursive: true, encoding: 'utf8' })
+    .filter((name) => /(^|\/)Raw\/[^/]*\.md$/.test(name))
+    .map((name) => join(paths.vault, name))
+  assert.ok(rawLogs.length > 0)
+  const watched = [paths.state, paths.chatHistory, paths.stateNote, ...rawLogs]
   const before = watched.map((p) => readFileSync(p))
 
   await session(t, root, { type: 'set_preferences', theme: 'survey', layout: LAYOUT, map_options: { names: false } })

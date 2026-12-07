@@ -1,6 +1,6 @@
 /** Tests for `Library`: list, create and open campaigns in one folder. Ported from `tests/test_harness_library.py`. */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { CampaignPaths, loadJson, STATE_VERSION } from '../src/campaign.ts'
@@ -28,7 +28,7 @@ test('a new campaign has a vault a referee folder and an empty party', (t) => {
   const id = lib.create('Tomb Delve', { ruleset: 'ose', generators: ['flextale'], module: 'tomb' })
 
   const paths = new CampaignPaths(join(lib.root, id))
-  assert.ok(readFileSync(paths.state, 'utf8'))
+  assert.ok(statSync(paths.vault).isDirectory() && statSync(paths.referee).isDirectory() && statSync(paths.state).isFile())
   const [engine] = lib.open(id)
   assert.deepEqual(engine.state().party.members, [])
   assert.deepEqual(lib.campaigns(), [{ id, name: 'Tomb Delve', plugins: ['ose', 'flextale', 'tomb'], members: [], session: 1 }])
