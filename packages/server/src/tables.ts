@@ -1,8 +1,8 @@
 /** Random table files: flat entries or ranges, with one draw for each die. */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { DiceError, parseDice, rollDice } from './dice.ts'
-import { isJsonInteger, loads, pyIndex, pyRepr } from './python.ts'
+import { isJsonInteger, loads, pyIndex, pyReadTextStrict, pyRepr } from './python.ts'
 import type { DiceSource } from './rng.ts'
 
 export const DICE_FACES: Record<string, number> = {
@@ -64,9 +64,10 @@ export function loadTable(name: string, dataDir: string): Table {
   const path = join(dataDir, 'tables', `${name}.json`)
   if (!existsSync(path)) throw new TableNotFoundError(`Table not found: ${name} (looked in ${path})`)
   const numberTypes: NumberTypes = new Map()
+  const text = pyReadTextStrict(path)
   let payload
   try {
-    payload = loads(readFileSync(path, 'utf8'), (numberPath, source) => {
+    payload = loads(text, (numberPath, source) => {
       numberTypes.set(pathKey(numberPath), isJsonInteger(source))
     })
   } catch (error) {

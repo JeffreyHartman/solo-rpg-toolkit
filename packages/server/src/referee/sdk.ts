@@ -11,7 +11,7 @@ import type { CampaignPaths } from '../campaign.ts'
 import type { Citation } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
-import { pyDumps, pyReadText, pyStr, type PyValue } from '../python.ts'
+import { pyDumps, pyReadTextStrict, pyStr, type PyValue } from '../python.ts'
 import { isOpen } from '../sessions.ts'
 import { REFEREE_DEFAULTS } from '../settings.ts'
 import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee } from './base.ts'
@@ -425,7 +425,7 @@ export function ruleIndexPrompt(citations: Readonly<Record<string, Citation>>): 
  */
 export function systemPrompt(guides: readonly string[], paths: CampaignPaths, citations: Readonly<Record<string, Citation>> = {}): string {
   const conventions = join(paths.vault, 'Conventions.md')
-  const notes = isFile(conventions) ? [pyReadText(conventions)] : []
+  const notes = isFile(conventions) ? [pyReadTextStrict(conventions)] : []
   const index = ruleIndexPrompt(citations)
   return [basePrompt(paths.referee), ...(index ? [index] : []), ...guides, ...notes].join('\n\n')
 }

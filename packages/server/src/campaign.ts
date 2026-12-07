@@ -13,11 +13,11 @@
  * - `referee/`: the Referee's secret notes, outside the vault. `referee/conversations/` holds the saved Referee
  *   conversations, one JSONL file each (ADR 0007).
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
 import { CampaignFileError, CampaignVersionError } from './errors.ts'
 import { addMap, placeParty, type MapData } from './mapstate.ts'
-import { loads, pad3, pyCopy, pyDict, pyDumps, pyResolve, pyStr, type PyDict, type PyValue } from './python.ts'
+import { loads, pad3, pyCopy, pyDict, pyDumps, pyReadTextStrict, pyResolve, pyStr, type PyDict, type PyValue } from './python.ts'
 import type { State } from './state.ts'
 import { createVault, writeCharacterNotes, writeStateNote } from './vault.ts'
 
@@ -86,8 +86,9 @@ export class CampaignPaths {
 
 export function loadJson<T = Record<string, PyValue>>(path: string): T {
   if (!existsSync(path)) throw new CampaignFileError(`not found: ${path}`)
+  const text = pyReadTextStrict(path)
   try {
-    return loads(readFileSync(path, 'utf8')) as T
+    return loads(text) as T
   } catch (error) {
     throw new CampaignFileError(`invalid JSON in ${path}: ${(error as Error).message}`, { cause: error })
   }

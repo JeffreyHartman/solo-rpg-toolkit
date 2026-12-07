@@ -32,7 +32,7 @@ import { IllegalActionError } from '../../errors.ts'
 import type { FieldSpecData } from '../../fields.ts'
 import { findToken, partyArea } from '../../mapstate.ts'
 import { hitPoints, member as partyMember, monsterLabel, setHitPoints, standing } from '../../party.ts'
-import { loads, pyDict, pyGet, pyList, pyOr, pyReadText, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../python.ts'
+import { loads, pyDict, pyGet, pyList, pyOr, pyReadTextStrict, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../python.ts'
 import { AUTO, CONFIRM, REFEREE, type CommandContext, type CommandHandler, type Registry, type Target, type Trigger } from '../../registry.ts'
 import type { CampaignSettings } from '../../settings.ts'
 import { wake, type Event, type Member, type State } from '../../state.ts'
@@ -220,7 +220,7 @@ function ose(combat: Combat): OseData {
 /** The bestiary of `dataDir`. A missing file reads as empty. */
 function loadBestiary(dataDir: string): Bestiary {
   const path = join(dataDir, 'bestiary.json')
-  return existsSync(path) ? (loads(pyReadText(path)) as unknown as Bestiary) : pyDict()
+  return existsSync(path) ? (loads(pyReadTextStrict(path)) as unknown as Bestiary) : pyDict()
 }
 
 /** The bestiary key or null, the name, and the count of the monster group that `text` names. */

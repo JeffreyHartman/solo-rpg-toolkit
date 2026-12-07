@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  pyIntOf,
+  pyIntOf, isFileSystemError, OSError, StopIteration,
   filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyJsonErrorText, pyLen, pyMin, pyOr, pyOSErrorText,
   pyCasefold, pyPath, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, truthy,
   type PyValue,
@@ -308,4 +308,22 @@ test('pyIntOf reads a value as Python int() does, with the error that Python rai
 
 test("pyFormatG prints a number as Python's format g does", () => {
   for (const [x, want] of VALUES.format_g) assert.equal(pyFormatG(x), want, `${x}`)
+})
+
+test('OSError and StopIteration are typed errors that carry the Python class name', () => {
+  for (const [error, name] of [[new OSError('x'), 'OSError'], [new StopIteration(''), 'StopIteration']] as const) {
+    assert.ok(error instanceof Error)
+    assert.equal(error.name, name)
+  }
+})
+
+test('isFileSystemError is true for a Node file error and false for a bug', () => {
+  let missing: unknown
+  try {
+    readFileSync('/nonexist/x.md')
+  } catch (error) {
+    missing = error
+  }
+
+  assert.deepEqual([isFileSystemError(missing), isFileSystemError(new TypeError('x')), isFileSystemError('ENOENT')], [true, false, false])
 })

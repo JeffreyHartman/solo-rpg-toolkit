@@ -9,7 +9,7 @@ import { rowText, type FieldSpec } from './fields.ts'
 import { status, type LightSource } from './light.ts'
 import { area, hasMap, partyArea } from './mapstate.ts'
 import { visibleOutcomes } from './playerview.ts'
-import { byCodePoint, pad3, pyDumps, pyOr, pyReadText, pySplitlines, pyStr, pyStrip, truthy, type PyValue } from './python.ts'
+import { byCodePoint, pad3, pyDumps, pyOr, pyReadTextStrict, pyReplace, pySplitlines, pyStr, pyStrip, truthy, type PyValue } from './python.ts'
 import type { Event, State } from './state.ts'
 
 export const BLOCK_BEGIN = '%% engine:begin %%'
@@ -129,7 +129,7 @@ export function renameCharacterNote(paths: CampaignPaths, old: string, new_: str
   renameSync(source, target)
   const index = join(paths.vault, 'Characters', '_index.md')
   if (existsSync(index)) {
-    writeFileSync(index, pyReadText(index).replaceAll(`- [[${noteStem(old)}]]\n`, `- [[${noteStem(new_)}]]\n`))
+    writeFileSync(index, pyReplace(pyReadTextStrict(index), `- [[${noteStem(old)}]]\n`, `- [[${noteStem(new_)}]]\n`, -1))
   }
 }
 
@@ -157,7 +157,7 @@ export function writeCharacterNotes(paths: CampaignPaths, state: State, fields: 
       appendFileSync(join(paths.vault, 'Characters', '_index.md'), `- [[${noteStem(name)}]]\n`)
       continue
     }
-    let text = pyReadText(note)
+    let text = pyReadTextStrict(note)
     const span = findBlock(text)
     if (span === null) text = text.replace(/\n+$/, '') + '\n\n' + block + '\n'
     else text = text.slice(0, span[0]) + block + text.slice(span[1])
