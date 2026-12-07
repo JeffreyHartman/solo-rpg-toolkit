@@ -124,6 +124,7 @@ function heldReferee(first: RefereeEvent[] = [{ type: 'text', text: 'Hm.' }], fa
       yield { type: 'done' }
     },
     close: () => Promise.resolve(),
+    newSession: () => Promise.resolve(),
     contextUsage: () => Promise.resolve(null),
     turnContext: (): ContextPart[] => [],
   }

@@ -179,6 +179,8 @@ export interface Plugin {
   name: string
   kind: 'ruleset' | 'generator' | 'module'
   hidden?: boolean
+  /** The settings a new campaign starts with, `section -> key -> value`. */
+  campaignSettings?: Record<string, Record<string, unknown>>
   register(registry: Registry): void
 }
 

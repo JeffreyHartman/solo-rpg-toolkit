@@ -181,6 +181,7 @@ test('after a referee turn every connection gets the records index with the new 
       yield { type: 'done' }
     },
     close: () => Promise.resolve(),
+    newSession: () => Promise.resolve(),
     contextUsage: () => Promise.resolve(null),
     turnContext: (): ContextPart[] => [],
   }

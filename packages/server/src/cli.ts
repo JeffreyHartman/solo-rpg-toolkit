@@ -4,6 +4,7 @@
  */
 import { createSocket } from 'node:dgram'
 import { homedir } from 'node:os'
+import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { main } from './main.ts'
 import type { App } from './server.ts'
@@ -18,6 +19,22 @@ function lanIp(): Promise<string> {
     }
     probe.once('error', () => done('127.0.0.1'))
     probe.connect(1, '10.255.255.255', () => done(probe.address().address))
+  })
+}
+
+/** Ask `question` on the terminal, as Python's `input` does. Resolves to null at the end of the input. */
+function prompt(question: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const terminal = createInterface({ input: process.stdin, output: process.stdout })
+    let answered = false
+    terminal.on('close', () => {
+      if (!answered) resolve(null)
+    })
+    terminal.question(question, (answer) => {
+      answered = true
+      terminal.close()
+      resolve(answer)
+    })
   })
 }
 
@@ -39,4 +56,6 @@ process.exitCode = await main(process.argv.slice(2), {
   stderr: (line) => console.error(line),
   env: process.env,
   home: homedir(),
+  cwd: process.cwd(),
+  ...(process.stdin.isTTY ? { prompt } : {}),
 })
