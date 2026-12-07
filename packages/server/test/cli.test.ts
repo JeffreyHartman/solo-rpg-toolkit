@@ -413,10 +413,11 @@ test('serve with a campaign folder and no campaign starts on the library', async
   assert.equal((await client.receive()).type, 'library')
 })
 
-test('each campaign the library opens gets its own dice', async (t) => {
+/** The abilities of the fighters of two campaigns that a library started by `main` with `--seed seed` opens one after the other. */
+async function fighterAbilities(t: TestContext, seed: string): Promise<unknown[]> {
   const root = tempFolder(t)
   const { apps } = await runMain(
-    ['serve', '--campaigns', join(root, 'campaigns'), '--referee', 'none', '--seed', '7'], '10.0.0.2', undefined, { home: join(root, 'home') },
+    ['serve', '--campaigns', join(root, 'campaigns'), '--referee', 'none', '--seed', seed], '10.0.0.2', undefined, { home: join(root, 'home') },
   )
   const client = await serve(t, apps[0]!)
   await client.receive()
@@ -427,8 +428,20 @@ test('each campaign the library opens gets its own dice', async (t) => {
     client.send({ type: 'act', command: CREATE_FIGHTER })
     abilities.push(((await client.receive()) as unknown as { state: State }).state.party.members[0]!.abilities)
   }
+  return abilities
+}
+
+test('each campaign the library opens gets its own dice', async (t) => {
+  const abilities = await fighterAbilities(t, '7')
 
   assert.notDeepEqual(abilities[0], abilities[1])
+})
+
+test('the same seed gives the same characters and another seed gives other ones', async (t) => {
+  const first = await fighterAbilities(t, '7')
+
+  assert.deepEqual(await fighterAbilities(t, '7'), first)
+  assert.notDeepEqual(await fighterAbilities(t, '8'), first)
 })
 
 /** `main` with the user config of `root/config`, the home folder `root/home`, and `prompt` as the terminal. */
