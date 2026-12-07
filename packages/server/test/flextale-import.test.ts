@@ -9,10 +9,11 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  FlextaleImportError, importFlextale, loadOverrides, main, parseOverrides, type Extractor, type Overrides,
+  FlextaleImportError, importFlextale, loadOverrides, main, parseOverrides, pdftotextExtractor, type Extractor,
+  type Overrides,
 } from '../src/flextale-import.ts'
 import { defaultDataDir } from '../src/plugins/flextale/index.ts'
-import { pyDumps, type PyValue } from '../src/python.ts'
+import { pyDumps, UnicodeDecodeError, type PyValue } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { loadTable, rollTable } from '../src/tables.ts'
 import { tempFolder } from './fixtures.ts'
@@ -414,4 +415,30 @@ test('a float in a match or an op prints as Python prints it', async (t) => {
     importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), 23, 65, unknown),
     (error) => error instanceof FlextaleImportError && error.message.endsWith('unknown op 1.0'),
   )
+})
+
+/** A fake `pdftotext` in a temp folder that prints `bytes` to standard output or, with `code`, to standard error. */
+function fakeTool(t: TestContext, bytes: string, code = 0): string {
+  const tool = join(tempFolder(t), 'pdftotext')
+  const stream = code ? '>&2' : ''
+  writeFileSync(tool, `#!/bin/sh\nprintf '${bytes}' ${stream}\nexit ${code}\n`, { mode: 0o755 })
+  return tool
+}
+
+test('pdftotext output that is not UTF-8 rejects with a UnicodeDecodeError', async (t) => {
+  const extract = pdftotextExtractor(fakeTool(t, '\\377\\376'))
+
+  await assert.rejects(extract(PDF, 'layout', 1, 2), UnicodeDecodeError)
+})
+
+test('pdftotext errors that are not UTF-8 reject with a UnicodeDecodeError', async (t) => {
+  const extract = pdftotextExtractor(fakeTool(t, '\\377\\376', 1))
+
+  await assert.rejects(extract(PDF, 'layout', 1, 2), UnicodeDecodeError)
+})
+
+test('pdftotext output reads with universal newlines', async (t) => {
+  const extract = pdftotextExtractor(fakeTool(t, 'a\\r\\nb\\rc'))
+
+  assert.equal(await extract(PDF, 'layout', 1, 2), 'a\nb\nc')
 })

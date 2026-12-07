@@ -20,7 +20,7 @@ import { defaultDataDir } from './plugins/flextale/index.ts'
 import {
   JsonFloats, loadsWithFloats, PY_SPACE_CLASS, pyDict, pyDumps, pyEquals, pyInt, pyJsonErrorText, pyLen, pyMin,
   pyOSErrorText, pyPath, pyReadTextStrict, pyRepr, pyReprAt, pySplitlines, pyStr, pyStrAt, pyStrip, type PyDict,
-  type PyValue,
+  type PyValue, UnicodeDecodeError,
 } from './python.ts'
 import { loadTable, TableError } from './tables.ts'
 import { gitWorkTree } from './worktree.ts'
@@ -409,24 +409,43 @@ export async function importFlextale(
   return result
 }
 
-/** Runs poppler's `pdftotext` on pages `first` to `last` of `pdf`. */
-export const pdftotextExtract: Extractor = (pdf, mode, first, last) =>
+/** An extractor that runs `tool`, poppler's `pdftotext` or a stand-in, on pages `first` to `last` of `pdf`. */
+export const pdftotextExtractor = (tool: string): Extractor => (pdf, mode, first, last) =>
   new Promise((resolve, reject) => {
     const args = [`-${mode}`, '-f', String(first), '-l', String(last), pdf, '-']
-    execFile('pdftotext', args, { encoding: 'buffer', maxBuffer: 1 << 30 }, (error, stdout, stderr) => {
-      if (error && (error as NodeJS.ErrnoException).code === 'ENOENT') {
-        reject(new FlextaleImportError('pdftotext not found; install poppler-utils'))
-      } else if (error) {
-        reject(new FlextaleImportError(`pdftotext failed: ${pyStrip(text(stderr))}`))
-      } else {
-        resolve(text(stdout))
+    execFile(tool, args, { encoding: 'buffer', maxBuffer: 1 << 30 }, (error, stdout, stderr) => {
+      // A throw in this callback is an uncaught exception that ends the server, so a decode error rejects.
+      try {
+        if (error && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+          reject(new FlextaleImportError('pdftotext not found; install poppler-utils'))
+        } else if (error) {
+          reject(new FlextaleImportError(`pdftotext failed: ${pyStrip(text(stderr))}`))
+        } else {
+          resolve(text(stdout))
+        }
+      } catch (caught) {
+        if (!(caught instanceof UnicodeDecodeError)) throw caught
+        reject(caught)
       }
     })
   })
 
-/** Bytes as Python's text mode reads them: strict UTF-8 with universal newlines. */
+/** Runs poppler's `pdftotext` on pages `first` to `last` of `pdf`. */
+export const pdftotextExtract = pdftotextExtractor('pdftotext')
+
+/**
+ * Bytes as Python's text mode reads them: strict UTF-8 with universal newlines.
+ *
+ * @throws UnicodeDecodeError for bytes that are not valid UTF-8.
+ */
 function text(bytes: Buffer): string {
-  return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/\r\n?/g, '\n')
+  let decoded
+  try {
+    decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch (error) {
+    throw new UnicodeDecodeError("'utf-8' codec can't decode the output of pdftotext", { cause: error })
+  }
+  return decoded.replace(/\r\n?/g, '\n')
 }
 
 /** Throws `FlextaleImportError` when `outDir` is inside a git work tree. */
