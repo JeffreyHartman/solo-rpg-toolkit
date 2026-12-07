@@ -110,8 +110,6 @@ export class Library {
 
   /** The engine and the Referee of the campaign `id`. Throws `CampaignFileError` for an id that names no campaign. */
   open(id: string): [Engine, Referee | null] {
-    // Python's Path.exists() raises ValueError for a NUL, which drops the connection.
-    if (id.includes('\0')) throw new Error('ValueError: embedded null byte')
     const folder = pyPath(this.root, id)
     if (id.includes('/') || id.startsWith('.') || !existsSync(new CampaignPaths(folder).settings)) {
       throw new CampaignFileError(`no campaign '${id}'`)
