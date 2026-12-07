@@ -18,8 +18,7 @@ import type { State } from '../src/state.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Say, ScriptedReferee, turnsFromJson, type Step } from '../src/referee/scripted.ts'
 import { ENGINE_TOOLS } from '../src/referee/tools.ts'
-import { HAND_MADE_MAP, makeCampaign, tempFolder, openTestCampaign } from './fixtures.ts'
-import { oseEngine, oseRegistry } from './ose-stand-in.ts'
+import { HAND_MADE_MAP, makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry } from './fixtures.ts'
 
 async function runTurn(referee: ScriptedReferee, text = 'I look around.'): Promise<RefereeEvent[]> {
   const events: RefereeEvent[] = []
@@ -72,7 +71,7 @@ test('the move tool moves the party through the engine', async (t) => {
   assert.equal(start.type, 'tool_start')
   assert.equal(start.label, 'Moving to an area')
   assert.ok(result.type === 'tool_result' && result.ok === true)
-  assert.deepEqual(result.events.map((e) => e.type), ['area_revealed', 'wake', 'moved'])
+  assert.deepEqual(result.events.map((e) => e.type), ['area_revealed', 'wake', 'moved', 'turn'])
   assert.equal(partyArea(engine.state()), 'hall')
 })
 

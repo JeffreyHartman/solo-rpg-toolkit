@@ -1,6 +1,6 @@
 /**
  * Tests for doors on connections: the step through a door, the `door` command, door actions and the player view.
- * Ported from `tests/test_harness_doors.py`. The OSE door and search tests come with #155.
+ * Ported from `tests/test_harness_doors.py`.
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
@@ -12,7 +12,7 @@ import type { Door, Event } from '../src/state.ts'
 import { pyCopy } from '../src/python.ts'
 import { Registry, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { bareEngine, HAND_MADE_MAP, TEST_RULES, testPlugin } from './fixtures.ts'
+import { bareEngine, HAND_MADE_MAP, oseEngine, TEST_RULES, testPlugin } from './fixtures.ts'
 
 type Register = (registry: Registry, plugin: Plugin) => void
 
@@ -201,6 +201,69 @@ test('only a ruleset registers a door procedure', () => {
   )
 })
 
+/** An OSE engine with no wandering checks, `door` on `gate-hall`, and Brannoc's STR set to `strength`. */
+function oseDoorEngine(t: TestContext, door: Door, dice: number[], strength: number | null = null): Engine {
+  const mapData = pyCopy(HAND_MADE_MAP)
+  mapData.connections[0]!.door = door
+  const party = [strength === null ? { name: 'Brannoc' } : { name: 'Brannoc', abilities: { STR: strength } }]
+  return oseEngine(t, dice, { mapData, party })
+}
+
+const dungeonTurn = (engine: Engine) => (engine.state().dungeon as { turn: number }).turn
+
+test('an ose step through a closed door rolls to force it and on a success moves and takes a turn', (t) => {
+  const engine = oseDoorEngine(t, { state: 'closed' }, [3], 13)
+
+  const events = engine.act({ type: 'move', to: 'hall' })
+
+  assert.deepEqual(events.map((e) => e.type), ['mechanics', 'door_opened', 'area_revealed', 'wake', 'moved', 'turn'])
+  const card = events[0]!
+  assert.deepEqual([card.procedure, card.dice, card.rolls, card.outcome], ['force_door', 'd6', [3], 'success'])
+  assert.equal(card.text, 'Brannoc forces the east arch: rolled 3, needs 3 or less. Success.')
+  assert.equal(partyArea(engine.state()), 'hall')
+  assert.equal(dungeonTurn(engine), 1)
+})
+
+test('an ose door that holds keeps the party and the turn passes with no wake', (t) => {
+  const engine = oseDoorEngine(t, { state: 'closed' }, [4], 13)
+
+  const events = engine.act({ type: 'move', to: 'hall' })
+
+  assert.deepEqual(events.map((e) => e.type), ['mechanics', 'door_held', 'turn'])
+  assert.equal(events[0]!.outcome, 'failure')
+  assert.equal(partyArea(engine.state()), 'gate')
+  assert.equal(dungeonTurn(engine), 1)
+  assert.equal(gateDoor(engine).state, 'closed')
+})
+
+for (const [strength, needs] of [[3, 1], [8, 1], [9, 2], [12, 2], [13, 3], [16, 4], [18, 5], [null, 2]] as const) {
+  test(`the ose chance to force a door follows the strongest member str[${strength}-${needs}]`, (t) => {
+    const engine = oseDoorEngine(t, { state: 'closed' }, [6], strength)
+
+    const [card] = engine.act({ type: 'move', to: 'hall' })
+
+    assert.ok((card!.text as string).includes(`needs ${needs} or less`))
+  })
+}
+
+test('on a tie of str the ose door roll goes to the name that sorts last, as max of tuples does', (t) => {
+  const mapData = pyCopy(HAND_MADE_MAP)
+  mapData.connections[0]!.door = { state: 'closed' }
+  const party = [{ name: 'Aldo', abilities: { STR: 13 } }, { name: 'Brannoc', abilities: { STR: 13 } }, { name: 'Cy', abilities: {} }]
+  const engine = oseEngine(t, [6], { mapData, party })
+
+  const [card] = engine.act({ type: 'move', to: 'hall' })
+
+  assert.equal(card!.text, 'Brannoc forces the east arch: rolled 6, needs 3 or less. Failure.')
+  assert.equal(card!.detail, 'd6 6 vs 3-in-6 for STR 13')
+})
+
+test('an ose door that the party finds locked takes no roll', (t) => {
+  const engine = oseDoorEngine(t, { state: 'locked' }, [])
+
+  assert.deepEqual(engine.act({ type: 'move', to: 'hall' }).map((e) => e.type), ['door_locked'])
+})
+
 test('a step through a hidden secret door is refused as if there were no connection', (t) => {
   const engine = doorEngine(t, { state: 'open', secret: 'hidden' })
   const before = engine.state()
@@ -286,6 +349,41 @@ const CARRIERS: [Carrier, ReturnType<typeof carrierKey>][] = [
   [{ id: 'down', area: 'gate', label: 'trapdoor', target: null }, { link: 'down' }],
   [{ id: 'gate-hall', a: 'gate', b: 'hall' }, { connection: 'gate-hall' }],
 ]
+
+test('a successful ose search finds the secret door and the trap of the party area each with a card', (t) => {
+  const door: Door = { state: 'closed', secret: 'hidden', trap: { state: 'hidden', text: NEEDLE } }
+  const engine = oseDoorEngine(t, door, [1])
+
+  const events = engine.act({ type: 'procedure', name: 'search' })
+
+  assert.deepEqual(events.filter((e) => e.type === 'secret_door_found' || e.type === 'trap_found'), [
+    { type: 'secret_door_found', map: 'level-1', connection: 'gate-hall', text: 'The search finds a secret door: the east arch.' },
+    { type: 'trap_found', map: 'level-1', connection: 'gate-hall', text: `The search finds a trap on the east arch: ${NEEDLE}` },
+  ])
+  assert.deepEqual(gateDoor(engine), { state: 'closed', secret: 'found', trap: { state: 'found', text: NEEDLE } })
+  assert.ok(engine.availableActions().some((a) => a.id === 'move:hall'))
+})
+
+test('a failed ose search finds nothing', (t) => {
+  const door: Door = { state: 'closed', secret: 'hidden', trap: { state: 'hidden', text: NEEDLE } }
+  const engine = oseDoorEngine(t, door, [4])
+
+  const events = engine.act({ type: 'procedure', name: 'search' })
+
+  assert.deepEqual(events.filter((e) => e.type === 'secret_door_found' || e.type === 'trap_found'), [])
+  assert.equal(gateDoor(engine).secret, 'hidden')
+})
+
+test('a search finds nothing on a door out of another area', (t) => {
+  const mapData = pyCopy(HAND_MADE_MAP)
+  mapData.connections[0]!.door = { state: 'closed' }
+  mapData.connections[1]!.door = { state: 'closed', secret: 'hidden' }
+  const engine = oseEngine(t, [1], { mapData })
+
+  const events = engine.act({ type: 'procedure', name: 'search' })
+
+  assert.deepEqual(events.filter((e) => e.type === 'secret_door_found'), [])
+})
 
 test('carrier key tells a link from a connection by its shape', () => {
   for (const [carrier, key] of CARRIERS) assert.deepEqual(carrierKey(carrier), key)

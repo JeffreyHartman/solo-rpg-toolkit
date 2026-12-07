@@ -1,7 +1,6 @@
 /**
- * Tests for `Engine` through `act`, `state` and `availableActions`. Ported from `tests/test_harness_engine.py`, on a
- * campaign with no ruleset, or with plugins of the test in place of OSE. The tests of `create_campaign` and `State.md`
- * come with #158. The last tests come from the spike of #136.
+ * Tests for `Engine` through `act`, `state` and `availableActions`. Ported from `tests/test_harness_engine.py`. The
+ * tests of `create_campaign` and `State.md` come with #158. The last tests come from the spike of #136.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
@@ -14,7 +13,7 @@ import { readHistory } from '../src/history.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { State } from '../src/state.ts'
-import { bareEngine, lairEngine, lairPlugin, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, lairEngine, lairPlugin, makeCampaign, oseEngine, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
 test('open campaign keeps the dice it is given', (t) => {
   const root = makeCampaign(join(tempFolder(t), 'campaign'))
@@ -25,7 +24,7 @@ test('open campaign keeps the dice it is given', (t) => {
 })
 
 test('move to a connected area changes the party position', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
 
   const events = engine.act({ type: 'move', to: 'hall' })
 
@@ -35,7 +34,7 @@ test('move to a connected area changes the party position', (t) => {
 })
 
 test('a move without a connection is refused and changes nothing', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
   const before = engine.state()
 
   assert.throws(() => engine.act({ type: 'move', to: 'crypt' }), IllegalActionError)
@@ -44,7 +43,7 @@ test('a move without a connection is refused and changes nothing', (t) => {
 })
 
 test('entering an unexplored area explores it', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
   assert.equal(fog(engine.state(), 'hall'), 'hidden')
 
   const events = engine.act({ type: 'move', to: 'hall' })
@@ -84,7 +83,7 @@ for (const version of [null, STATE_VERSION + 1]) {
 }
 
 test('available actions offer one move per exit of the current area', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
   engine.act({ type: 'move', to: 'hall' })
 
   const actions = Object.fromEntries(engine.availableActions().filter((a) => a.command.type === 'move').map((a) => [a.id, a]))
@@ -96,7 +95,7 @@ test('available actions offer one move per exit of the current area', (t) => {
 })
 
 test('running an available action command moves the party', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
   const [action, ...others] = engine.availableActions().filter((a) => a.command.type === 'move')
   assert.equal(others.length, 0)
 
@@ -127,10 +126,12 @@ test('two plugins cannot claim the same command', (t) => {
   const claim = (name: string) => () => testPlugin(name, 'module', (registry) => registry.addCommand('roll', () => []))
 
   assert.throws(() => reopen(root, new ScriptedDice([]), { one: claim('one'), two: claim('two') }), PluginError)
+  const twice = makeCampaign(join(tempFolder(t), 'twice'), { plugins: ['ose', 'ose-again'] })
+  assert.throws(() => reopen(twice, new ScriptedDice([]), { 'ose-again': BUILTIN_PLUGINS.ose! }), PluginError)
 })
 
 test('a move appends its event text to the session raw log', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
 
   engine.act({ type: 'move', to: 'hall' })
   engine.act({ type: 'move', to: 'gate' })
@@ -140,12 +141,14 @@ test('a move appends its event text to the session raw log', (t) => {
     '- New area: Long Hall.',
     '- The Referee must answer: the party enters Long Hall, an area it has not explored',
     '- The party moves from Gatehouse to Long Hall.',
+    '- Turn 1.',
     '- The party moves from Long Hall to Gatehouse.',
+    '- Turn 2.',
   ])
 })
 
 test('a refused command writes nothing to the vault', (t) => {
-  const engine = bareEngine(t)
+  const engine = oseEngine(t)
 
   assert.throws(() => engine.act({ type: 'move', to: 'crypt' }), IllegalActionError)
 
@@ -161,13 +164,17 @@ const dicePlugin = () => testPlugin('dice-test', 'generator', (registry) => {
 })
 
 test('command handlers roll with the injected dice', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['fake', 'dice-test'] })
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'dice-test'] })
   const engine = reopen(root, new ScriptedDice([4]), { 'dice-test': dicePlugin })
 
   assert.equal(engine.act({ type: 'roll' })[0]!.value, 4)
 })
 
 test('the engine collects the referee guides of its plugins', (t) => {
+  const [ose, ...others] = oseEngine(t).refereeGuides()
+  assert.deepEqual(others, [])
+  assert.ok(ose!.includes('OSE'))
+
   const guide = (name: string) => () => testPlugin(name, 'module', (registry) => registry.addRefereeGuide(`${name} guide`))
   const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['one', 'two'] })
 

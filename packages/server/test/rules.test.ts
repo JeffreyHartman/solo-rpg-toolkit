@@ -2,9 +2,11 @@
  * Tests for `citeCards` through `Engine.act`, `parseRules` through `Registry.addRules`, and `Registry.checkCitations`
  * through `buildRegistry`, ported from `tests/test_harness_rules.py`.
  *
- * The tests of the shipped plugins' citations come with #155 and #157.
+ * The tests of the shipped plugins' citations run on `[ose]` in place of `[ose, flextale]`, since FlexTale registers
+ * nothing until #157.
  */
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { PluginError } from '../src/errors.ts'
@@ -14,7 +16,7 @@ import { ScriptedDice } from '../src/rng.ts'
 import type { RuleSpecData } from '../src/rules.ts'
 import type { Event } from '../src/state.ts'
 import type { Citation } from '@solo-rpg/shared/protocol'
-import { bareEngine, makeCampaign, reopen, tempFolder, TEST_RULES, testPlugin } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, TEST_RULES, testPlugin } from './fixtures.ts'
 
 const TOSS: RuleSpecData = { book: 'Test Book', section: 'Tossing', pages: '7-8', file: 'test.md', heading: 'Tossing' }
 
@@ -105,6 +107,37 @@ for (const [inputs, message] of UNCITED) {
     assert.throws(() => engine.act({ type: 'procedure', name: 'toss', inputs }), refused(message))
 
     assert.deepEqual(engine.state(), before)
+  })
+}
+
+/** Every shipped plugin, in campaigns that the registry accepts: one ruleset each. */
+const SHIPPED_CAMPAIGNS = [['ose'], ['fake']]
+
+for (const plugins of SHIPPED_CAMPAIGNS) {
+  test(`every key that the shipped plugins and tables cite is in a rule index[${plugins.join('-')}]`, () => {
+    const registry = buildRegistry(plugins, BUILTIN_PLUGINS)
+    const cited = new Map<string, unknown>(Object.entries(registry.cardRules).map(([name, key]) => [`card '${name}'`, key]))
+    for (const rule of Object.values(registry.rules)) for (const key of rule.uses) cited.set(`rule '${rule.key}'`, key)
+    if (plugins.includes('ose')) {
+      const tables = readdirSync(OSE_DATA_DIR, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.json'))
+      assert.ok(tables.length)
+      for (const name of tables) {
+        cited.set(`table ${name}`, (JSON.parse(readFileSync(join(OSE_DATA_DIR, name), 'utf8')) as { rule?: string }).rule ?? null)
+      }
+    }
+
+    const missing = [...cited].filter(([, key]) => key !== null && !Object.hasOwn(registry.rules, key as string))
+
+    assert.deepEqual(missing, [])
+    assert.deepEqual([...new Set(Object.keys(registry.rules).map((key) => key.split('.')[0]))].sort(), [...plugins].sort())
+  })
+}
+
+for (const plugins of SHIPPED_CAMPAIGNS) {
+  test(`every card that the shipped plugins register outcomes for cites a rule[${plugins.join('-')}]`, () => {
+    const registry = buildRegistry(plugins, BUILTIN_PLUGINS)
+
+    assert.deepEqual(Object.keys(registry.outcomes).filter((name) => !Object.hasOwn(registry.cardRules, name)), [])
   })
 }
 

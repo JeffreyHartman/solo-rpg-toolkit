@@ -2,9 +2,8 @@
  * Tests for `main`, the `solo-harness` command line of the TypeScript server. Ported from `tests/test_harness_cli.py`.
  * The serve tests pass `--referee none`. The tests of `demo` come with #163, of the Referee model, effort and the
  * Agent SDK Referee with #162, of the campaigns folder, the saved folder, the library and per-campaign dice with #158,
- * of the FlexTale data folder with #157, and of the Books screen with #160. The script file test serves one campaign
- * folder, since `--campaigns` comes with #158, and rolls the dice with a stand-in procedure, since `create_character`
- * comes with #155.
+ * of the FlexTale data folder with #157, and of the Books screen with #160. The script file test serves one OSE
+ * campaign folder with an empty party, since `--campaigns` and `new_campaign` come with #158.
  */
 import assert from 'node:assert/strict'
 import { rmSync, writeFileSync } from 'node:fs'
@@ -15,7 +14,8 @@ import { main, type MainDeps } from '../src/main.ts'
 import { loads } from '../src/python.ts'
 import type { PluginFactory } from '../src/registry.ts'
 import type { App } from '../src/server.ts'
-import { makeCampaign, tempFolder, testPlugin } from './fixtures.ts'
+import type { State } from '../src/state.ts'
+import { makeCampaign, tempFolder } from './fixtures.ts'
 
 /** `main` with `argv`, a `run` that only records its host and port, and a fixed LAN address. */
 async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<string, PluginFactory>) {
@@ -73,26 +73,24 @@ test('a script file sets the dice and the scripted referee turns', async (t) => 
     dice: [...Array<number>(18).fill(3), 4],
     referee: [[{ say: 'Welcome.' }, { call: { tool: 'mcp__engine__state', input: {} } }]],
   }))
-  const roller = () => testPlugin('roller', 'ruleset', (registry) => {
-    registry.addProcedure('roll_str', (_state, _command, ctx) => {
-      const total = [1, 2, 3].reduce((sum) => sum + ctx.dice.roll(1, 6), 0)
-      return [{ type: 'rolled', text: `STR ${total}.` }]
-    })
-  })
-  const folder = makeCampaign(join(tempFolder(t), 'scripted'), { plugins: ['roller'] })
-  const { code, apps } = await runMain(['serve', folder, '--referee', 'scripted', '--script', script], undefined, { roller })
+  const folder = makeCampaign(join(tempFolder(t), 'scripted'), { plugins: ['ose'], party: [] })
+  const { code, apps } = await runMain(['serve', folder, '--referee', 'scripted', '--script', script])
   assert.equal(code, 0)
   const app = apps[0]!
   const port = await app.listen(0, '127.0.0.1')
   t.after(app.stop)
 
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`)
-  const seen: { type: string; events?: { type: string; text?: string }[]; event?: { type: string; text?: string } }[] = []
+  type Seen = { type: string; state?: State; event?: { type: string; text?: string } }
+  const seen: Seen[] = []
   const done = new Promise<void>((resolve) => {
     ws.on('message', (data: Buffer) => {
       const message = loads(data.toString()) as unknown as (typeof seen)[number] & { running?: boolean }
       if (message.type === 'snapshot') {
-        ws.send(JSON.stringify({ type: 'act', command: { type: 'procedure', name: 'roll_str' } }))
+        ws.send(JSON.stringify({
+          type: 'act',
+          command: { type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } },
+        }))
         ws.send(JSON.stringify({ type: 'ask' }))
       } else seen.push(message)
       if (message.type === 'turn' && message.running === false) resolve()
@@ -101,8 +99,8 @@ test('a script file sets the dice and the scripted referee turns', async (t) => 
   await done
   ws.close()
 
-  const rolled = seen.flatMap((m) => m.events ?? []).find((e) => e.type === 'rolled')
-  assert.equal(rolled?.text, 'STR 9.')
+  const member = seen.find((m) => m.type === 'events')!.state!.party.members[0]!
+  assert.equal((member.abilities as Record<string, number>).STR, 9)
   const texts = seen.filter((m) => m.type === 'referee' && m.event!.type === 'text').map((m) => m.event!.text)
   assert.deepEqual(texts, ['Welcome.'])
   assert.ok(seen.some((m) => m.type === 'referee' && m.event!.type === 'tool_result'))

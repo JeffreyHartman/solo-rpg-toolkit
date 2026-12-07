@@ -1,18 +1,14 @@
 /**
  * Tests for `parseFields` through the `Registry` field methods, `FieldSpec.asJson` and `Engine.fieldSpecs`, ported
  * from `tests/test_harness_fields.py`.
- *
- * The OSE tests come with #155: `the ose ruleset describes the character sheet with hit points as a track` and the
- * `[ose]` case of `a member name is a free field`.
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PluginError } from '../src/errors.ts'
 import type { FieldSpecData } from '../src/fields.ts'
-import { builtinPlugins } from '../src/plugins/index.ts'
 import { pyDict, type PyDict, type PyValue } from '../src/python.ts'
 import { buildRegistry, Registry } from '../src/registry.ts'
-import { bareEngine, testPlugin } from './fixtures.ts'
+import { bareEngine, testPlugin, BUILTIN_PLUGINS } from './fixtures.ts'
 
 const ruleset = testPlugin('rules', 'ruleset')
 const generator = testPlugin('oracle', 'generator')
@@ -124,8 +120,18 @@ test('a field spec reads as json with only the keys of its type', () => {
   ])
 })
 
+test('the ose ruleset describes the character sheet with hit points as a track', () => {
+  const fields = new Map(buildRegistry(['ose'], BUILTIN_PLUGINS).memberFields.map((f) => [f.key, f]))
+
+  for (const key of ['name', 'class', 'level', 'abilities', 'saves', 'ac', 'hp']) assert.ok(fields.has(key), key)
+  assert.ok(!fields.has('max_hp'))
+  assert.deepEqual([fields.get('hp')!.type, fields.get('hp')!.min], ['track', 0])
+  assert.deepEqual(fields.get('abilities')!.parts.map(([k]) => k), ['STR', 'INT', 'WIS', 'DEX', 'CON', 'CHA'])
+  assert.deepEqual([...fields.values()].filter((f) => f.card).map((f) => f.key).sort(), ['abilities', 'ac', 'class', 'hp', 'level'])
+})
+
 test('the fake test ruleset has one track on its character card and one list', () => {
-  const fields = buildRegistry(['fake'], builtinPlugins()).memberFields
+  const fields = buildRegistry(['fake'], BUILTIN_PLUGINS).memberFields
 
   assert.deepEqual(fields.map((f) => f.asJson()), [
     { key: 'name', type: 'string', label: 'Name', edit: 'free', card: false },
@@ -182,8 +188,10 @@ test('only the ruleset adds combat columns', () => {
   assert.throws(() => new Registry().addCombatFields(generator, specs({ hp: { type: 'integer', label: 'HP' } })), refused('ruleset'))
 })
 
-test('a member name is a free field [fake]', () => {
-  const fields = buildRegistry(['fake'], builtinPlugins()).memberFields
+for (const ruleset of ['ose', 'fake']) {
+  test(`a member name is a free field [${ruleset}]`, () => {
+    const fields = buildRegistry([ruleset], BUILTIN_PLUGINS).memberFields
 
-  assert.equal(fields.find((f) => f.key === 'name')!.edit, 'free')
-})
+    assert.equal(fields.find((f) => f.key === 'name')!.edit, 'free')
+  })
+}

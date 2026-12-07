@@ -7,6 +7,9 @@
  * a difference is a defect of the port. With `referee`, the turns of a script file, both servers run the scripted
  * Referee on them; with none, they run no Referee.
  *
+ * With `dice`, both servers roll those values in order, as the `dice` of a script file. With `party`, the campaign
+ * starts with those party members in place of Brannoc.
+ *
  * With `rules`, a map of file paths to text, both servers read that rules library through `--rules`. `records` maps
  * vault paths to text that both vaults get, and `links` maps campaign paths to the relative symlink target to make.
  */
@@ -20,7 +23,7 @@ import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
 import { loadJson, writeJson } from '../src/campaign.ts'
 import { loads } from '../src/python.ts'
-import type { State } from '../src/state.ts'
+import type { Member, State } from '../src/state.ts'
 
 const server = fileURLToPath(new URL('..', import.meta.url))
 const repo = fileURLToPath(new URL('../../..', import.meta.url))
@@ -87,10 +90,10 @@ function differences(a: unknown, b: unknown, path = '$'): string[] {
   return keys.flatMap((k) => differences((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], Array.isArray(a) ? `${path}[${k}]` : `${path}.${k}`))
 }
 
-/** Set `plugins` in the campaign at `root`, give it a party member, and explore its crypt. */
-function editCampaign(root: string, plugins: string[] | undefined): void {
+/** Set `plugins` in the campaign at `root`, give it `party`, and explore its crypt. */
+function editCampaign(root: string, plugins: string[] | undefined, party: Member[] = [{ name: 'Brannoc', hp: { value: 6, max: 6 } }]): void {
   const state = loadJson<State>(join(root, 'engine', 'state.json'))
-  state.party.members = [{ name: 'Brannoc', hp: { value: 6, max: 6 } }]
+  state.party.members = party
   state.maps['level-1']!.areas.crypt!.fog = 'explored'
   writeJson(join(root, 'engine', 'state.json'), state)
   if (plugins === undefined) return
@@ -111,17 +114,20 @@ interface Steps {
   steps: unknown[]
   plugins?: string[]
   referee?: unknown[]
+  dice?: number[]
+  party?: Member[]
   rules?: Record<string, string>
   records?: Record<string, string>
   links?: Record<string, string>
 }
 
 async function main(file: string): Promise<number> {
-  const { steps, plugins, referee, rules, records, links } = loadJson<Steps>(file)
+  const { steps, plugins, referee, dice, party, rules, records, links } = loadJson<Steps>(file)
   const dir = mkdtempSync(join(tmpdir(), 'compare-servers-'))
   const script = join(dir, 'script.json')
-  if (referee !== undefined) writeFileSync(script, JSON.stringify({ referee }))
-  const refereeArgs = referee === undefined ? ['--referee', 'none'] : ['--referee', 'scripted', '--script', script]
+  const scripted = referee !== undefined || dice !== undefined
+  if (scripted) writeFileSync(script, JSON.stringify({ referee: referee ?? [], ...(dice === undefined ? {} : { dice }) }))
+  const refereeArgs = scripted ? ['--referee', 'scripted', '--script', script] : ['--referee', 'none']
   if (rules !== undefined) {
     writeFiles(join(dir, 'rules'), rules)
     refereeArgs.push('--rules', join(dir, 'rules'))
@@ -130,7 +136,7 @@ async function main(file: string): Promise<number> {
   try {
     const demo = spawnSync(PYTHON_BIN, ['demo', join(dir, 'python')], { encoding: 'utf8' })
     if (demo.status !== 0) throw new Error(demo.stderr)
-    editCampaign(join(dir, 'python'), plugins)
+    editCampaign(join(dir, 'python'), plugins, party)
     writeFiles(join(dir, 'python', 'vault'), records ?? {})
     for (const [path, target] of Object.entries(links ?? {})) symlinkSync(target, join(dir, 'python', path))
     cpSync(join(dir, 'python'), join(dir, 'typescript'), { recursive: true, verbatimSymlinks: true })

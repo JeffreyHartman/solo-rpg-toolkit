@@ -1,6 +1,6 @@
 /**
  * Tests for `parseOutcomes` and `checkCards` through `Registry.addOutcomes` and `Engine.act`, ported from
- * `tests/test_harness_outcomes.py`. The hit point edit test runs on a campaign with no ruleset in place of OSE (#155).
+ * `tests/test_harness_outcomes.py`.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -13,7 +13,7 @@ import { pyDict, type PyDict, type PyValue } from '../src/python.ts'
 import { Registry, type CommandHandler } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { bareEngine, makeCampaign, reopen, tempFolder, TEST_RULES, testPlugin } from './fixtures.ts'
+import { bareEngine, makeCampaign, reopen, tempFolder, TEST_RULES, testPlugin, oseEngine } from './fixtures.ts'
 
 const WREN = { name: 'Wren', grit: { value: 3, max: 5 } }
 
@@ -135,7 +135,7 @@ test('the raw log line of a card names its outcome', (t) => {
 
 for (const [change, tone] of [['-1', 'bad'], ['+1', 'good']]) {
   test(`a hit point edit of a member is bad as a loss and good as a gain [${change}-${tone}]`, (t) => {
-    const engine = bareEngine(t, { party: [{ name: 'Brannoc', hp: { value: 3, max: 6 } }] })
+    const engine = oseEngine(t, [], { party: [{ name: 'Brannoc', hp: { value: 3, max: 6 } }] })
 
     const [card] = engine.act({ type: 'edit', who: 'Brannoc', change: 'hp', value: change, reason: 'A fall.' })
 

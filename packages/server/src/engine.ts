@@ -23,6 +23,7 @@ import type { FieldSpec } from './fields.ts'
 import { applyGearFound, GEAR_FOUND, partyFieldSpecs, startPartyGear } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { ASK, JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments, judgmentText } from './judgment.ts'
+import { ENGINE_TRIGGERS, lightCommands } from './light.ts'
 import { activeMap, area, hasMap, partyArea } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
 import { ANSWER_VERBS, ANSWERS, emptyProposals, prepare, proposalText } from './proposals.ts'
@@ -59,7 +60,9 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
 }
 
 /** The built-in commands by type. A new command family adds its module's `CommandFamily` here. */
-const ENGINE_COMMANDS: CommandFamily = { ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands }
+const ENGINE_COMMANDS: CommandFamily = {
+  ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands,
+}
 
 /** The most triggers that can fire one another in a chain before the engine refuses the command. */
 const MAX_TRIGGER_DEPTH = 8
@@ -204,14 +207,16 @@ export class Engine {
     return handler(working, command, this.context)
   }
 
-  /** Insert the events of each plugin trigger right after the event that fired it. */
+  /** Insert the events of each engine trigger and plugin trigger right after the event that fired it. */
   private withTriggers(events: Event[], working: State, depth = 0): Event[] {
     if (depth > MAX_TRIGGER_DEPTH) throw new PluginError('triggers keep firing each other')
     const out: Event[] = []
     for (const event of events) {
       out.push(event)
       if (event.type === GEAR_FOUND) applyGearFound(working, event)
-      // TODO(#155, #156, #157): run the engine triggers (`burn`, `lit`, `renamed`), the token label events and the stockers here.
+      // TODO(#156, #157): apply the token label events and run the stockers here.
+      const answer = Object.hasOwn(ENGINE_TRIGGERS, event.type) ? ENGINE_TRIGGERS[event.type]! : undefined
+      if (answer !== undefined) out.push(...this.withTriggers(answer(working, event), working, depth + 1))
       const triggers = Object.hasOwn(this.registry.triggers, event.type) ? this.registry.triggers[event.type]! : []
       for (const trigger of triggers) out.push(...this.withTriggers(trigger(working, event, this.context), working, depth + 1))
     }

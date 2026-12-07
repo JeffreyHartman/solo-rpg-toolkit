@@ -2,9 +2,7 @@
  * Tests for the party gear and the party coins: the `gear_found` event, party edits on the party sheet and by the
  * Referee (ADR 0009). Ported from `tests/test_harness_party_gear.py`.
  *
- * Not ported: `the state note shows the party gear and coins` needs the state note (#158). In `the party takes no hp,
- * condition or light edit`, the campaign that keeps the light is a test ruleset with a `light_requested` trigger in
- * place of OSE (#155).
+ * Not ported: `the state note shows the party gear and coins` needs the state note (#158).
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -14,7 +12,7 @@ import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { gearFound } from '../src/gear.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
 import { REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
-import { makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { makeCampaign, oseEngine, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
 function coinRuleset(): Plugin {
   return testPlugin('coins', 'ruleset', (registry, self) => {
@@ -139,19 +137,12 @@ test('the referee edit changes the party coins', (t) => {
   assert.throws(() => refereeEdit(engine, 'coins', '+1 zz'), refused(IllegalActionError, "no coin 'zz'"))
 })
 
-/** A ruleset that answers `light_requested`, as OSE does, so a light edit reaches `edit`. */
-function lightRuleset(): Plugin {
-  return testPlugin('lit', 'ruleset', (registry) => {
-    registry.addTrigger('light_requested', () => [])
-  })
-}
-
 test('the party takes no hp condition or light edit', (t) => {
   const engine = gearEngine(t)
   for (const [change, value] of [['hp', '-1'], ['condition', 'tired']] as const) {
     assert.throws(() => refereeEdit(engine, change, value), refused(IllegalActionError, new RegExp(`the party takes only .*, not ${change}`)))
   }
-  const lit = gearEngine(t, ['lit'], { lit: lightRuleset })
+  const lit = oseEngine(t, [], {}, 'lit')
   assert.throws(() => refereeEdit(lit, 'light', 'torch'), refused(IllegalActionError, /the party takes only .*, not light/))
 })
 

@@ -1,7 +1,6 @@
 /**
  * Tests for links, `{type: "move", link: id}`, through `Engine.act` (ADR 0006). Ported from
- * `tests/test_harness_links.py`. The OSE tests (wandering check, turn clock and light) come with #155, and the
- * Referee tests (scripted staircase, state tool) with #153.
+ * `tests/test_harness_links.py`.
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
@@ -11,7 +10,13 @@ import { CombatMoveError, DoorLockedError, NoConnectionError } from '../src/erro
 import { activeMapId, fog, partyArea, searchDoors, type MapData } from '../src/mapstate.ts'
 import { playerState } from '../src/playerview.ts'
 import type { Door, State } from '../src/state.ts'
-import { bareEngine, HAND_MADE_MAP, reopen } from './fixtures.ts'
+import { OsePlugin } from '../src/plugins/ose/index.ts'
+import type { PyValue } from '../src/python.ts'
+import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
+import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
+import { ScriptedDice } from '../src/rng.ts'
+import type { LightSource } from '../src/light.ts'
+import { bareEngine, HAND_MADE_MAP, makeCampaign, reopen, tempFolder, writeTable } from './fixtures.ts'
 
 const LEVEL_1: MapData = {
   ...HAND_MADE_MAP,
@@ -136,6 +141,91 @@ test('the engine offers one available action for each link in the party area', (
 function doorEngine(t: TestContext, door: Door): Engine {
   return reopened(twoMapEngine(t), (state) => (state.maps['level-1']!.links[0]!.door = door))
 }
+
+/** An OSE engine on `LEVEL_1`, with no facts, and `LEVEL_2` with `level2Facts`. The wandering table is `ose/w`. */
+function oseTwoLevelEngine(t: TestContext, rolls: number[], level2Facts: Record<string, PyValue>): Engine {
+  const root = tempFolder(t)
+  writeTable(`${root}/data`, 'ose/w', { name: 'ose/w', description: 'd', dice: 'd6', source: 'test', entries: Array<string>(6).fill('bats') })
+  const campaign = makeCampaign(`${root}/ose`, {
+    plugins: ['ose'], mapData: LEVEL_1, start: 'crypt', extraMaps: { 'level-2': { ...LEVEL_2, facts: level2Facts } },
+  })
+  return reopen(campaign, new ScriptedDice(rolls), { ose: () => new OsePlugin(`${root}/data`, { table: 'ose/w', interval: 2 }) })
+}
+
+const wanderingCards = (events: readonly Record<string, unknown>[]) => events.filter((e) => e.procedure === 'wandering_check')
+
+test('the next wandering check uses the facts of the new map', (t) => {
+  const engine = oseTwoLevelEngine(t, [7], { dungeon_level: 2, wandering_interval: 1, wandering_die: 8 })
+
+  const [card, ...others] = wanderingCards(engine.act({ type: 'move', link: 'stairs-down' }))
+
+  assert.deepEqual(others, [])
+  assert.deepEqual([card!.dice, card!.rolls, card!.outcome], ['d8', [7], 'none'])
+  assert.ok((card!.target as { source: string }).source.includes('level 2'))
+})
+
+test('the wandering check on a map with no facts uses the declared defaults', (t) => {
+  const engine = oseTwoLevelEngine(t, [4], {})
+  engine.act({ type: 'move', to: 'hall' })
+
+  const [card, ...others] = wanderingCards(engine.act({ type: 'move', to: 'crypt' }))
+
+  assert.deepEqual(others, [])
+  assert.deepEqual([card!.dice, card!.rolls], ['d6', [4]])
+  assert.ok((card!.target as { source: string }).source.includes('level 1'))
+})
+
+test('the turn clock and the light continue across the change of map', (t) => {
+  const engine = oseTwoLevelEngine(t, [4], { wandering_table: null })
+  engine.act({ type: 'move', to: 'hall' })
+  engine.act({ type: 'move', to: 'crypt' })
+
+  engine.act({ type: 'move', link: 'stairs-down' })
+  engine.act({ type: 'move', to: 'vault' })
+
+  assert.equal((engine.state().dungeon as { turn: number }).turn, 4)
+  assert.deepEqual((engine.state().light as LightSource[])[0]!.remaining, { value: 2, max: 6 })
+})
+
+async function toolResults(engine: Engine, calls: ReturnType<typeof Call>[], text: string): Promise<ToolResultEvent[]> {
+  const referee = new ScriptedReferee(engine, engine.paths, [calls])
+  const events: RefereeEvent[] = []
+  for await (const event of referee.turn(text)) events.push(event)
+  return events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
+}
+
+test('a scripted referee takes the staircase down and back', async (t) => {
+  const engine = oseTwoLevelEngine(t, [7, 4], { dungeon_level: 2, wandering_interval: 1, wandering_die: 8 })
+  const level1 = engine.state().maps['level-1']!
+
+  const [down, up] = await toolResults(engine, [
+    Call('mcp__engine__move', { link: 'stairs-down' }), Call('mcp__engine__move', { link: 'stairs-up' }),
+  ], 'Take the stairs.')
+
+  assert.ok(down!.ok, JSON.stringify(down))
+  const output = (result: ToolResultEvent) => result.output as { map: string; area: string }
+  assert.deepEqual([output(down!).map, output(down!).area], ['level-2', 'landing'])
+  assert.deepEqual(wanderingCards(down!.events).map((c) => [c.dice, c.rolls]), [['d8', [7]]])
+  assert.deepEqual([output(up!).map, output(up!).area], ['level-1', 'crypt'])
+  assert.deepEqual(wanderingCards(up!.events).map((c) => [c.dice, c.rolls]), [['d6', [4]]])
+  const after = engine.state().maps['level-1']!
+  const fogs = (map: typeof after) => Object.entries(map.areas).map(([id, a]) => [id, a.fog])
+  assert.deepEqual(fogs(after), fogs(level1))
+  assert.deepEqual(after.tokens, level1.tokens)
+})
+
+test('the state tool lists the declared map facts with their defaults', async (t) => {
+  const engine = oseTwoLevelEngine(t, [], {})
+
+  const [result] = await toolResults(engine, [Call('mcp__engine__state', {})], 'Look.')
+
+  const facts = (result!.output as { map_facts: { key: string; default: unknown }[] }).map_facts
+  const byKey = new Map(facts.map((f) => [f.key, f]))
+  assert.equal(byKey.get('dungeon_level')!.default, 1)
+  assert.deepEqual(byKey.get('wandering_table'), {
+    key: 'wandering_table', default: 'ose/w', plugin: 'ose', description: 'The wandering monster table, or null for no wandering checks.',
+  })
+})
 
 test('a closed door on a link opens before the party takes it', (t) => {
   const engine = doorEngine(t, { state: 'closed' })

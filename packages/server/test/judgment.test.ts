@@ -11,8 +11,7 @@ import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, SettingError } from '../src/errors.ts'
 import { judgmentRequest } from '../src/judgment.ts'
 import type { CommandHandler } from '../src/registry.ts'
-import { makeCampaign, tempFolder, openTestCampaign } from './fixtures.ts'
-import { oseRegistry } from './ose-stand-in.ts'
+import { makeCampaign, tempFolder, openTestCampaign, oseRegistry } from './fixtures.ts'
 
 const scout: CommandHandler = (state, command) => {
   if (!('judgment' in command)) {

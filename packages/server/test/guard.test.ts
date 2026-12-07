@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { PathGuard } from '../src/referee/guard.ts'
-import { oseEngine } from './ose-stand-in.ts'
+import { oseEngine } from './fixtures.ts'
 
 const ENGINE_BLOCK =
   'The engine writes the mechanical block between the engine markers. Leave it as it is, and change mechanical state through the engine tools.'

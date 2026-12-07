@@ -1,0 +1,224 @@
+/**
+ * Tests for the engine light list through `Engine.act`: the burn on each turn event, the `light` command, and renames.
+ * Ported from `tests/test_harness_light.py`.
+ *
+ * The state note assertions (`Light: torch 5/6 (Brannoc)` in `State.md`) need the vault notes (#158).
+ * `the light continues when the party changes maps` needs `make_map` (#157).
+ */
+import assert from 'node:assert/strict'
+import { test, type TestContext } from 'node:test'
+import { writeJson } from '../src/campaign.ts'
+import type { Engine } from '../src/engine.ts'
+import { ActorError, IllegalActionError, PluginError } from '../src/errors.ts'
+import { status, type LightSource } from '../src/light.ts'
+import { pyDict } from '../src/python.ts'
+import { Registry } from '../src/registry.ts'
+import type { State } from '../src/state.ts'
+import { bareEngine, NO_WANDERING_PLUGINS, oseEngine, reopen } from './fixtures.ts'
+
+function rest(engine: Engine, times = 1) {
+  let events = engine.act({ type: 'procedure', name: 'rest' })
+  for (let i = 1; i < times; i++) events = engine.act({ type: 'procedure', name: 'rest' })
+  return events
+}
+
+const light = (engine: Engine) => engine.state().light as LightSource[]
+
+function throwsMatching(run: () => unknown, kind: new (...args: never[]) => Error, pattern: RegExp): void {
+  assert.throws(run, (error) => error instanceof kind && pattern.test(error.message))
+}
+
+test('the ose starting torch burns one turn on the engine list', (t) => {
+  const engine = oseEngine(t)
+  rest(engine)
+
+  assert.deepEqual(light(engine), [{ id: 'l1', source: 'torch', bearer: 'Brannoc', remaining: { value: 5, max: 6 } }])
+  assert.ok(!('light' in (engine.state().dungeon as object)))
+})
+
+test('a source at zero leaves the list and the party is in darkness', (t) => {
+  const engine = oseEngine(t)
+  rest(engine, 5)
+
+  const events = rest(engine)
+
+  assert.deepEqual(events.map((e) => e.type), ['turn', 'light_out', 'darkness'])
+  assert.equal(events[1]!.text, "Brannoc's torch burns out.")
+  assert.deepEqual(light(engine), [])
+  assert.equal(status(light(engine)), 'darkness')
+})
+
+test('the state note shows each source', (t) => {
+  const engine = oseEngine(t)
+  rest(engine)
+
+  assert.equal(status(light(engine)), 'torch 5/6 (Brannoc)')
+})
+
+test('the player lights a source with no card', (t) => {
+  const engine = oseEngine(t)
+  const events = engine.act({ type: 'light', op: 'light', who: 'Brannoc', source: 'lantern' })
+
+  assert.deepEqual(events.map((e) => e.type), ['light_requested', 'light_lit'])
+  assert.deepEqual(light(engine)[1], { id: 'l2', source: 'lantern', bearer: 'Brannoc', remaining: { value: 24, max: 24 } })
+  rest(engine)
+  assert.deepEqual(light(engine)[1]!.remaining, { value: 23, max: 24 })
+})
+
+test('the ruleset refuses a source it has no burn time for', (t) => {
+  const engine = oseEngine(t)
+  throwsMatching(() => engine.act({ type: 'light', op: 'light', who: 'Brannoc', source: 'glowworm' }), IllegalActionError, /burn time/)
+  assert.equal(light(engine).length, 1)
+})
+
+test('only a party member lights a source', (t) => {
+  const engine = oseEngine(t)
+  throwsMatching(() => engine.act({ type: 'light', op: 'light', who: 'Nobody', source: 'torch' }), IllegalActionError, /party member/)
+})
+
+function reopenWith(engine: Engine, state: State): Engine {
+  writeJson(engine.paths.state, state)
+  return reopen(engine.paths.root, undefined, NO_WANDERING_PLUGINS)
+}
+
+test('the player changes the bearer with a free edit', (t) => {
+  const first = oseEngine(t)
+  const state = first.state()
+  state.party.members.push({ name: 'Aldo' })
+  const engine = reopenWith(first, state)
+
+  const [event, ...rest_] = engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'bearer', value: 'Aldo' })
+
+  assert.deepEqual(rest_, [])
+  assert.equal(event!.type, 'field_edited')
+  assert.equal(event!.text, 'Light torch 6/6 (Brannoc) bearer Brannoc → Aldo')
+  assert.equal(light(engine)[0]!.bearer, 'Aldo')
+})
+
+test('the bearer is a party member', (t) => {
+  const engine = oseEngine(t)
+  throwsMatching(
+    () => engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'bearer', value: 'Ghost' }), IllegalActionError, /party member/,
+  )
+})
+
+test('a correction of the remaining time shows a player edit card', (t) => {
+  const engine = oseEngine(t)
+  const [card, ...others] = engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: 2 })
+
+  assert.deepEqual(others, [])
+  assert.deepEqual([card!.type, card!.outcome_label], ['mechanics', 'Player edit'])
+  assert.equal(card!.text, 'Player edit. Light: torch 6/6 (Brannoc) → torch 2/6 (Brannoc)')
+  assert.deepEqual(light(engine)[0]!.remaining, { value: 2, max: 6 })
+})
+
+test('a correction to zero puts the source out', (t) => {
+  const engine = oseEngine(t)
+  const events = engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: 0 })
+
+  assert.deepEqual(events.map((e) => e.type), ['mechanics', 'light_out'])
+  assert.deepEqual(light(engine), [])
+})
+
+test('a correction past the maximum is refused', (t) => {
+  const engine = oseEngine(t)
+  throwsMatching(
+    () => engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: 9 }), IllegalActionError, /from 0 to 6/,
+  )
+})
+
+test('the player removes a source with a free edit', (t) => {
+  const engine = oseEngine(t)
+  const [event, ...others] = engine.act({ type: 'light', op: 'remove', id: 'l1' })
+
+  assert.deepEqual(others, [])
+  assert.equal(event!.type, 'field_edited')
+  assert.equal(event!.text, 'Light − torch 6/6 (Brannoc)')
+  assert.deepEqual(light(engine), [])
+})
+
+test('only the player sends a light command', (t) => {
+  const engine = oseEngine(t)
+  assert.throws(() => engine.act({ type: 'light', op: 'remove', id: 'l1' }, 'referee'), ActorError)
+})
+
+test('renaming a member renames the bearer', (t) => {
+  const engine = oseEngine(t)
+  engine.act({ type: 'set_field', who: 'Brannoc', field: 'name', value: 'Bran' })
+
+  assert.equal(light(engine)[0]!.bearer, 'Bran')
+})
+
+test('a rename waits until no proposal waits for the player', (t) => {
+  const engine = oseEngine(t)
+  engine.act({
+    type: 'propose', procedure: 'saving_throw', reason: 'The gas spreads.',
+    inputs: { member: 'Brannoc', save: 'death', target: 12 },
+  }, 'referee')
+
+  throwsMatching(
+    () => engine.act({ type: 'set_field', who: 'Brannoc', field: 'name', value: 'Bran' }), IllegalActionError, /proposal or judgment call/,
+  )
+  assert.equal(engine.state().party.members[0]!.name, 'Brannoc')
+})
+
+test('a rename waits until no judgment call waits for the player', (t) => {
+  const engine = oseEngine(t)
+  engine.act({ type: 'judgment', category: 'rules', question: 'Does the rope hold?', suggestion: 'yes', reason: 'Old rope.' }, 'referee')
+
+  throwsMatching(
+    () => engine.act({ type: 'set_field', who: 'Brannoc', field: 'name', value: 'Bran' }), IllegalActionError, /proposal or judgment call/,
+  )
+})
+
+test('a rename emits one member renamed event after the edit', (t) => {
+  const engine = oseEngine(t)
+  const events = engine.act({ type: 'set_field', who: 'Brannoc', field: 'name', value: 'Bran' })
+
+  assert.deepEqual(events.map((e) => [e.type, e.old ?? null, e.new ?? null]), [
+    ['field_edited', 'Brannoc', 'Bran'], ['member_renamed', 'Brannoc', 'Bran'],
+  ])
+})
+
+test('the ose status line gives the turn clock and the light source names', (t) => {
+  const engine = oseEngine(t)
+  rest(engine, 2)
+
+  assert.deepEqual(engine.statusLine(), { clock: 'turn 2', light_sources: ['torch', 'lantern'] })
+})
+
+test('a ruleset with no clock and no light sources gives none and an empty list', (t) => {
+  const engine = bareEngine(t, { party: [{ name: 'Wren' }] }, (registry, plugin) => {
+    registry.addMemberFields(plugin, pyDict([['name', { type: 'string', label: 'Name', edit: 'free' }]]))
+  })
+
+  assert.deepEqual(engine.statusLine(), { clock: null, light_sources: [] })
+})
+
+test('only the ruleset sets the clock and the light sources', () => {
+  const generator = { name: 'gen', kind: 'generator' as const, register: () => {} }
+  throwsMatching(() => new Registry().setClock(generator, () => 'turn 1'), PluginError, /only the ruleset/)
+  throwsMatching(() => new Registry().setLightSources(generator, ['torch']), PluginError, /only the ruleset/)
+})
+
+test('a light edit of the player answers each bad value as Python does', (t: TestContext) => {
+  const engine = oseEngine(t)
+  const refusals: [Record<string, unknown>, string][] = [
+    [{ op: 'light', who: 'Brannoc', source: '  ' }, 'name the light source to light, for example a torch'],
+    [{ op: 'light', source: 'torch' }, 'a light source is held by a party member, and there is none named None'],
+    [{ op: 'set', id: 'l9' }, "no light source 'l9'"],
+    [{ op: 'set', id: ['l1'] }, "no light source ['l1']"],
+    [{ op: 'burn', id: 'l1' }, "a light edit lights, removes, or changes a source, not 'burn'"],
+    [{ op: 'set', id: 'l1', cell: 'colour' }, "a light source has a bearer and a remaining time, not 'colour'"],
+    [{ op: 'set', id: 'l1', cell: 'remaining', part: 'min', value: 2 }, "a correction of the remaining time sets its value or its max, not 'min'"],
+    [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: true }, 'the remaining time is a whole number of turns, got True'],
+    [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: '2.5' }, "the remaining time is a whole number of turns, got '2.5'"],
+    [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: null }, 'the remaining time is a whole number of turns, got None'],
+    [{ op: 'set', id: 'l1', cell: 'remaining', part: 'max', value: -1 }, 'the remaining time must be from 0 to 6, got -1'],
+  ]
+  for (const [command, message] of refusals) {
+    assert.throws(() => engine.act({ type: 'light', ...command }), new IllegalActionError(message), JSON.stringify(command))
+  }
+  const [card] = engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'remaining', part: 'max', value: ' ٣ ' })
+  assert.equal(card!.text, 'Player edit. Light: torch 6/6 (Brannoc) → torch 3/3 (Brannoc)')
+})

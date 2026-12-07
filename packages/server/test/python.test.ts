@@ -4,10 +4,12 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
+  pyIntOf,
   filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyLen, pyMin, pyOr, pyOSErrorText,
   pyCasefold, pyPath, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, truthy,
   type PyValue,
 } from '../src/python.ts'
+import { ValueError } from '../src/rng.ts'
 import { PYTHON_VALUES, RULEBOOK_VALUES, tempFolder } from './fixtures.ts'
 
 interface PythonValues {
@@ -276,5 +278,19 @@ test('pySplit and pyCasefold give the text of " ".join(text.split()).casefold()'
 test('pyPath joins and prints paths as str of a pathlib Path does', () => {
   for (const [base, name, want] of RULEBOOK_VALUES.paths as [string, string, string][]) {
     assert.equal(pyPath(base, name), want, JSON.stringify([base, name]))
+  }
+})
+
+test('pyIntOf reads a value as Python int() does, with the error that Python raises', () => {
+  // Expected values from Python 3.12: int(v) for each v.
+  const cases: [unknown, number][] = [[true, 1], [2.9, 2], [-2.9, -2], [' 3 ', 3], ['٣', 3], ['1_0', 10], [7, 7]]
+  for (const [value, expected] of cases) assert.equal(pyIntOf(value), expected)
+  assert.throws(() => pyIntOf('x'), new ValueError("invalid literal for int() with base 10: 'x'"))
+  assert.throws(() => pyIntOf('2.5'), new ValueError("invalid literal for int() with base 10: '2.5'"))
+  for (const [value, name] of [[null, 'NoneType'], [[], 'list'], [{}, 'dict']] as const) {
+    assert.throws(
+      () => pyIntOf(value),
+      new TypeError(`int() argument must be a string, a bytes-like object or a real number, not '${name}'`),
+    )
   }
 })

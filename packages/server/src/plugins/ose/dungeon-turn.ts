@@ -1,0 +1,213 @@
+/**
+ * The OSE dungeon turn for the harness, ported from `plugins/ose/dungeon_turn.py`: Search, Listen, Rest, the burn
+ * time of a light source, and the wandering check.
+ *
+ * The clock comes from `dungeon.ts` and is campaign state in `state.dungeon`. The engine burns its light list on the
+ * `turn` event, and the darkness and wandering checks are triggers on that event, so any procedure that takes time
+ * gets them. The dungeon level and the wandering settings are map facts of the active map (`mapFacts`).
+ */
+import { IllegalActionError, PluginError } from '../../errors.ts'
+import { LIGHT, LIGHT_LIT, newSource, type LightSource } from '../../light.ts'
+import { searchDoors } from '../../mapstate.ts'
+import { member } from '../../party.ts'
+import { pyDict, pyStr, truthy, type PyDict, type PyValue } from '../../python.ts'
+import type { ActionProvider, CommandContext, CommandHandler, Trigger } from '../../registry.ts'
+import { rollTable, TableError } from '../../tables.ts'
+import { wake, type Event, type State } from '../../state.ts'
+import { advanceClock, checkWandering, DungeonError, type DungeonState, type WanderingReport } from './dungeon.ts'
+
+export const DEFAULT_WANDERING: Readonly<Record<string, PyValue>> = { table: 'ose/wandering-generic', interval: 2, die: 6, chance: 1 }
+const TORCH_TURNS = 6 // OSE: a torch burns for 1 hour, which is 6 turns
+/** OSE: a lantern flask of oil burns for 4 hours. */
+export const LIGHT_TURNS: Readonly<Record<string, number>> = { torch: TORCH_TURNS, lantern: 24 }
+
+export const PROCEDURE_LABELS: Readonly<Record<string, string>> = { search: 'Search', listen: 'Listen at the door', rest: 'Rest' }
+
+/** Outcomes of the 1-in-6 rolls. A roll of 1 finds or hears something. */
+export const OUTCOMES: Readonly<Record<string, { id: string; label: string; tone: string }[]>> = {
+  search: [{ id: 'found', label: 'Found', tone: 'good' }, { id: 'nothing', label: 'Nothing found', tone: 'mixed' }],
+  listen: [{ id: 'heard', label: 'A sound', tone: 'good' }, { id: 'nothing', label: 'Nothing heard', tone: 'mixed' }],
+  wandering_check: [
+    { id: 'none', label: 'No encounter', tone: 'good' },
+    { id: 'encounter', label: 'Wandering monster', tone: 'bad' },
+  ],
+}
+
+/** The rule that a search or listen card cites when its table names none. */
+export const RULES: Readonly<Record<string, string>> = { search: 'ose.searching', listen: 'ose.doors' }
+
+/** The wake reason when a search or listen roll succeeds. OSE gives both a 1-in-6 chance, so only a 1 succeeds. */
+const FOUND_REASONS: Readonly<Record<string, string>> = {
+  search: 'the search finds something', listen: 'the party hears a sound beyond the door',
+}
+
+/** The map fact of each key of a wandering config. */
+const WANDERING_FACTS: Readonly<Record<string, string>> = {
+  table: 'wandering_table', interval: 'wandering_interval', die: 'wandering_die', chance: 'wandering_chance',
+}
+
+/**
+ * The map facts that OSE reads, `key -> [default, description]`, with defaults from the wandering config. With
+ * `wandering` null, the default `wandering_table` is null, which means no wandering checks.
+ */
+export function mapFacts(wandering: Record<string, PyValue> | null): [string, PyValue, string][] {
+  const given = truthy(wandering)
+  const config = pyDict<PyValue>([...Object.entries(DEFAULT_WANDERING), ...Object.entries(given ? wandering! : {})])
+  if (!given) config.table = null
+  return [
+    ['dungeon_level', 1, 'The dungeon level of the map.'],
+    ['wandering_table', config.table, 'The wandering monster table, or null for no wandering checks.'],
+    ['wandering_interval', config.interval, 'Turns between two wandering checks.'],
+    ['wandering_die', config.die, 'The die of the wandering check.'],
+    ['wandering_chance', config.chance, 'A wandering monster comes on this roll or lower.'],
+  ]
+}
+
+export function initialDungeon(_state: State): PyDict<PyValue> {
+  return pyDict<PyValue>([['turn', 0], ['room', null], ['turns_since_rest', 0]])
+}
+
+interface Clock {
+  turn: number
+  turns_since_rest: number
+  room: unknown
+}
+
+export function clock(state: State): string {
+  return `turn ${pyStr((state.dungeon as Clock).turn)}`
+}
+
+/** One lit torch, held by the first party member, or by the first character created when the party is empty. */
+export function initialLight(state: State): LightSource[] {
+  const members = state.party.members
+  return [newSource([], 'torch', members.length ? members[0]!.name : null, TORCH_TURNS)]
+}
+
+export const dungeonActions: ActionProvider = () =>
+  Object.entries(PROCEDURE_LABELS).map(([name, label]) => ({ id: name, label, command: { type: 'procedure', name } }))
+
+export function search(dataDir: string): CommandHandler {
+  return (state, _command, ctx) => rollThenTurn('search', 'ose/searching', dataDir, state, ctx)
+}
+
+export function listen(dataDir: string): CommandHandler {
+  return (state, _command, ctx) => rollThenTurn('listen', 'ose/listen-at-door', dataDir, state, ctx)
+}
+
+export const ROLLS: Readonly<Record<string, (dataDir: string) => CommandHandler>> = { search, listen }
+
+export const rest: CommandHandler = (state) => takeTurn(state, true)
+
+/** A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn. */
+export const moveTrigger: Trigger = (state) => takeTurn(state, false)
+
+/** The message of a Python exception in an f-string. */
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+export function wanderingTrigger(dataDir: string): Trigger {
+  return (state, _event, ctx) => {
+    const config = pyDict<PyValue>(Object.entries(WANDERING_FACTS).map(([key, fact]) => [key, ctx.fact(state, fact)]))
+    const wandering = { turn: (state.dungeon as Clock).turn, wandering: truthy(config.table) ? config : null }
+    let report: WanderingReport
+    try {
+      report = checkWandering(wandering, dataDir, ctx.dice)
+    } catch (error) {
+      if (error instanceof DungeonError || error instanceof TableError) {
+        throw new PluginError(`wandering check failed: ${messageOf(error)}`, { cause: error })
+      }
+      throw error
+    }
+    if (!report.checked) return []
+    const { roll, needs } = report.check!
+    const interval = config.interval
+    const level = ctx.fact(state, 'dungeon_level')
+    const result = report.encounter ? 'Wandering monster' : 'No encounter'
+    const chance = config.chance
+    const events: Event[] = [{
+      type: 'mechanics',
+      procedure: 'wandering_check',
+      outcome: report.encounter ? 'encounter' : 'none',
+      dice: `d${pyStr(config.die)}`,
+      rolls: [roll],
+      total: roll,
+      target: { value: chance, compare: '<=', source: `${needs}, every ${pyStr(interval)} turns, dungeon level ${pyStr(level)}` },
+      ranges: [{ outcome: 'encounter', max: chance }, { outcome: 'none', min: (chance as number) + 1 }],
+      detail: `d${pyStr(config.die)} ${roll}, ${needs}, every ${pyStr(interval)} turns`,
+      text: `Wandering monster check: rolled ${roll}, needs ${needs}. ${result}.`,
+    }]
+    if (report.encounter) {
+      const monster = report.monster!.result
+      const reaction = report.reaction!.result
+      events.push({
+        type: 'wandering_encounter',
+        monster,
+        distance_feet: report.distance_feet,
+        surprise: report.surprise,
+        reaction,
+        text: `A wandering encounter: ${monster}, ${report.distance_feet} feet away. Reaction: ${reaction}.`,
+      })
+      events.push(wake(`a wandering monster appears: ${monster}`))
+    }
+    return events
+  }
+}
+
+/** Answer `light_requested` with the burn time of a torch or a lantern, which the engine adds to its light. */
+export const lightTrigger: Trigger = (state, event) => {
+  const kind = event.source
+  if (typeof kind !== 'string' || !Object.hasOwn(LIGHT_TURNS, kind)) {
+    throw new IllegalActionError(`OSE has no burn time for '${pyStr(kind)}' (known: ${Object.keys(LIGHT_TURNS).join(', ')})`)
+  }
+  const name = member(state, event.who).name
+  const turns = LIGHT_TURNS[kind]!
+  return [{ type: LIGHT_LIT, source: kind, bearer: name, turns, text: `${name}'s ${kind} burns for ${turns} turns.` }]
+}
+
+/** After the engine burns the light on a turn, say so when no source burns. */
+export const darknessTrigger: Trigger = (state) =>
+  truthy((Object.hasOwn(state, LIGHT) ? state.light : null) as PyValue) ? [] : [{ type: 'darkness', text: 'The party is in darkness.' }]
+
+function rollThenTurn(name: string, table: string, dataDir: string, state: State, ctx: CommandContext): Event[] {
+  let rolled
+  try {
+    rolled = rollTable(table, dataDir, ctx.dice)
+  } catch (error) {
+    if (error instanceof TableError) throw new PluginError(`${name}: ${error.message}`, { cause: error })
+    throw error
+  }
+  const hit = rolled.roll <= 1
+  const [found, nothing] = OUTCOMES[name]!
+  const card: Event = {
+    type: 'mechanics',
+    procedure: name,
+    outcome: (hit ? found : nothing)!.id,
+    dice: rolled.dice,
+    rolls: rolled.rolls,
+    total: rolled.roll,
+    target: { value: 1, compare: '<=', source: '1-in-6' },
+    ranges: [{ outcome: found!.id, max: 1 }, { outcome: nothing!.id, min: 2 }],
+    detail: `${rolled.dice} ${rolled.roll}, a 1 succeeds`,
+    text: `${PROCEDURE_LABELS[name]!}: rolled ${rolled.roll} on ${rolled.dice}. ${rolled.result}`,
+  }
+  if (Object.hasOwn(rolled, 'rule')) card.rule = rolled.rule
+  let woken: Event[] = hit ? [wake(FOUND_REASONS[name]!)] : []
+  if (hit && name === 'search') woken = [...searchDoors(state), ...woken]
+  return [card, ...woken, ...takeTurn(state, false)]
+}
+
+function takeTurn(state: State, resting: boolean): Event[] {
+  let payload
+  try {
+    payload = advanceClock(state.dungeon as DungeonState, resting)
+  } catch (error) {
+    if (error instanceof DungeonError) throw new PluginError(error.message, { cause: error })
+    throw error
+  }
+  state.dungeon = payload.state
+  let text = `Turn ${payload.turn}.`
+  if (resting) text += ' The party rests.'
+  else if (payload.rest_due) text += ' The party must rest.'
+  return [{ type: 'turn', turn: payload.turn, rested: resting, rest_due: payload.rest_due, text }]
+}

@@ -1,15 +1,15 @@
 /**
  * Tests for the step of the party token, `{type: "move", to: area}`, through `Engine.act`. Ported from
- * `tests/test_harness_move.py`. The two OSE tests come with #155.
+ * `tests/test_harness_move.py`.
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import type { MoveBlock } from '../src/registry.ts'
+import { buildRegistry, type MoveBlock } from '../src/registry.ts'
 import type { Engine } from '../src/engine.ts'
 import { CombatMoveError, MoveBlockedError, NoConnectionError } from '../src/errors.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
 import type { Event } from '../src/state.ts'
-import { bareEngine, HAND_MADE_MAP } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, HAND_MADE_MAP, oseEngine } from './fixtures.ts'
 
 test('a ruleset with no move command still moves the party along a connection', (t) => {
   const engine = bareEngine(t)
@@ -86,6 +86,19 @@ test('a ruleset block gets the step and lets other steps pass', (t) => {
 function moveActions(engine: Engine) {
   return Object.fromEntries(engine.availableActions().filter((a) => a.command.type === 'move').map((a) => [a.id, [a.label, a.command]]))
 }
+
+test('the ose ruleset registers no move command', () => {
+  assert.ok(!Object.hasOwn(buildRegistry(['ose'], BUILTIN_PLUGINS).commands, 'move'))
+})
+
+test('an ose step takes a turn through the moved trigger', (t) => {
+  const engine = oseEngine(t)
+
+  const events = engine.act({ type: 'move', to: 'hall' })
+
+  assert.deepEqual(events.map((e) => e.type), ['area_revealed', 'wake', 'moved', 'turn'])
+  assert.equal((engine.state().dungeon as { turn: number }).turn, 1)
+})
 
 test('the available actions list each way out of the party area also into a hidden area', (t) => {
   const engine = bareEngine(t)
