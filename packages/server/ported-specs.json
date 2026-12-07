@@ -1,11 +1,18 @@
 [
+  "cards.spec.ts",
   "chat.spec.ts",
   "chatcards.spec.ts",
+  "creation.spec.ts",
   "docks.spec.ts",
+  "light.spec.ts",
   "links.spec.ts",
+  "map.spec.ts",
   "maplist.spec.ts",
   "menu.spec.ts",
+  "party.spec.ts",
   "preferences.spec.ts",
   "records.spec.ts",
+  "rolls.spec.ts",
+  "sheet.spec.ts",
   "theme.spec.ts"
 ]
