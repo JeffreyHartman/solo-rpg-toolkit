@@ -118,7 +118,7 @@ export class FakeImporter implements BookImporter {
     this.folder = pyPath(rulesDir, 'fake')
   }
 
-  async detect(pdfs: readonly string[], progress: Progress): Promise<Detection> {
+  detect(pdfs: readonly string[], progress: Progress): Promise<Detection> {
     const found: Found[] = []
     const unrecognised: string[] = []
     const refused: string[] = []
@@ -129,10 +129,10 @@ export class FakeImporter implements BookImporter {
       else unrecognised.push(pdf)
       progress(i + 1, pdfs.length)
     }
-    return { found, unrecognised, refused }
+    return Promise.resolve({ found, unrecognised, refused })
   }
 
-  async run(found: readonly Found[], progress: Progress): Promise<ImportReport> {
+  run(found: readonly Found[], progress: Progress): Promise<ImportReport> {
     mkdirSync(this.folder, { recursive: true })
     const lines: string[] = []
     for (const [i, book] of found.entries()) {
@@ -143,7 +143,7 @@ export class FakeImporter implements BookImporter {
       lines.push(`${name}: written to ${path}`)
       progress(i + 1, found.length)
     }
-    return { lines, ok: true }
+    return Promise.resolve({ lines, ok: true })
   }
 
   status(): BookStatus {

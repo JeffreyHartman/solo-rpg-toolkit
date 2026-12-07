@@ -173,8 +173,8 @@ class FailingImporter extends FakeImporter {
     this.error = error
   }
 
-  override async run(): Promise<never> {
-    throw this.error
+  override run(): Promise<never> {
+    return Promise.reject(this.error)
   }
 }
 
