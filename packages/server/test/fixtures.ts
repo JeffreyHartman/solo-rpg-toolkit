@@ -141,7 +141,12 @@ export function oseRegistry(): Registry {
  */
 export function oseEngine(t: TestContext, rolls: number[] = [], options: CampaignOptions = {}, name = 'ose'): Engine {
   const root = makeCampaign(join(tempFolder(t), name), { plugins: ['ose'], ...options })
-  return openCampaign(root, options.dice ?? new ScriptedDice(rolls), NO_WANDERING_PLUGINS)
+  return openOse(root, options.dice ?? new ScriptedDice(rolls))
+}
+
+/** Opens the campaign folder `root` with `NO_WANDERING_PLUGINS`, as `open_engine` of `harness_fixtures.py`. */
+export function openOse(root: string, dice: DiceSource = new ScriptedDice([])): Engine {
+  return openCampaign(root, dice, NO_WANDERING_PLUGINS)
 }
 
 /**

@@ -1,7 +1,7 @@
 /**
  * Tests for the WebSocket messages of `createApp`, through a real socket. Ported from `tests/test_harness_server.py`.
- * The ruleset tests run on the fake ruleset or a ruleset of the test in place of OSE. The tests of the Referee are
- * in `server-referee.test.ts`.
+ * The campaign of these tests has the OSE ruleset with no wandering checks. The tests of the Referee are in
+ * `server-referee.test.ts`.
  */
 import assert from 'node:assert/strict'
 import fs, { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -17,7 +17,7 @@ import { Library } from '../src/library.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { addMap, areas, partyArea } from '../src/mapstate.ts'
 import type { State } from '../src/state.ts'
-import { BUILTIN_PLUGINS, bareEngine, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
+import { BUILTIN_PLUGINS, bareEngine, oseEngine, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
 
 type Of<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>
 
@@ -29,7 +29,7 @@ async function expectMessage<T extends ServerMessage['type']>(client: Client, ty
 }
 
 /** A client of a server on a bare campaign, with the snapshot it got first. */
-async function connected(t: TestContext, engine: Engine = bareEngine(t)) {
+async function connected(t: TestContext, engine: Engine = oseEngine(t)) {
   const client = await (await serveApp(t, engine)).connect()
   return { client, hello: await expectMessage(client, 'snapshot') }
 }
@@ -41,26 +41,24 @@ test('a new connection gets the state and available actions', async (t) => {
 
   assert.equal(partyArea(hello.state as unknown as State), 'gate')
   assert.deepEqual(moveIds(hello.actions), ['move:hall'])
+  const hp = hello.fields.member.find((f) => f.key === 'hp')!
+  assert.deepEqual([hp.type, hp.min], ['track', 0])
 })
 
 test('the snapshot holds the creation form', async (t) => {
-  const { hello } = await connected(t, bareEngine(t, { plugins: ['fake'] }))
+  const { hello } = await connected(t)
 
-  assert.equal(hello.creation!.procedure, 'make_character')
-  assert.deepEqual(hello.creation!.inputs.map((i) => i.name), ['character_name'])
+  assert.equal(hello.creation!.procedure, 'create_character')
+  assert.deepEqual(hello.creation!.inputs.map((i) => i.name), ['class', 'character_name', 'description'])
 })
 
 test('each snapshot and events message holds the status line of the ruleset', async (t) => {
-  const engine = bareEngine(t, {}, (registry, plugin) => {
-    registry.setClock(plugin, (state) => `in ${partyArea(state)}`)
-    registry.setLightSources(plugin, ['torch', 'lantern'])
-  })
-  const { client, hello } = await connected(t, engine)
+  const { client, hello } = await connected(t)
   client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
   const moved = await expectMessage(client, 'events')
 
-  assert.deepEqual(hello.status, { clock: 'in gate', light_sources: ['torch', 'lantern'] })
-  assert.equal(moved.status.clock, 'in hall')
+  assert.deepEqual(hello.status, { clock: 'turn 0', light_sources: ['torch', 'lantern'] })
+  assert.equal(moved.status.clock, 'turn 1')
 })
 
 test('the snapshot holds the player view of the maps', async (t) => {
@@ -77,7 +75,7 @@ test('a move command returns its events with the new state', async (t) => {
   client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
   const reply = await expectMessage(client, 'events')
 
-  assert.deepEqual(reply.events.map((e) => e.type), ['area_revealed', 'moved'])
+  assert.deepEqual(reply.events.map((e) => e.type), ['area_revealed', 'moved', 'turn'])
   assert.equal(partyArea(reply.state as unknown as State), 'hall')
   assert.deepEqual(new Set(moveIds(reply.actions)), new Set(['move:gate', 'move:crypt']))
 })
@@ -92,7 +90,7 @@ test('each snapshot holds the routes that the map shows during a drag', async (t
 
   assert.deepEqual(hello.routes, {})
   assert.deepEqual(moved.routes, { gate: { areas: ['hall', 'gate'], connections: ['gate-hall'] } })
-  assert.deepEqual(dropped.events.map((e) => e.type), ['moved'])
+  assert.deepEqual(dropped.events.map((e) => e.type), ['moved', 'turn'])
   const token = dropped.state.maps['level-1']!.tokens.find((t) => t.kind === 'party')!
   assert.deepEqual([token.area, token.x, token.y], ['gate', 15, 45])
 })

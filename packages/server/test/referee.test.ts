@@ -3,8 +3,6 @@
  * as the Agent SDK adapter runs them, so these tests cover the vault boundary without the SDK. Ported from
  * `tests/test_harness_referee.py`, `test_harness_referee_propose.py`, `test_harness_referee_judgment.py` and
  * `test_harness_referee_ooc_note.py`.
- *
- * The campaign has no ruleset, so a move has no `turn` event.
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
