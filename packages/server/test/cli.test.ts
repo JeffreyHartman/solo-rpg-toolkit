@@ -1,12 +1,12 @@
 /**
  * Tests for `main`, the `solo-harness` command line of the TypeScript server. Ported from `tests/test_harness_cli.py`.
  * The serve tests pass `--referee none`. The tests of `demo` come with #163, of the Referee model, effort and the
- * Agent SDK Referee with #162, of the campaigns folder, the saved folder and the library with #158, of the FlexTale
- * data folder with #157, of each campaign's dice with #151, of the script file and the scripted Referee with #153,
- * and of the Books screen with #160.
+ * Agent SDK Referee with #162, of the campaigns folder, the saved folder, the library and per-campaign dice with #158,
+ * of the FlexTale data folder with #157, of the scripted Referee turns with #153, and of the Books screen with #160.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
+import { rmSync, writeFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import { main, type MainDeps } from '../src/main.ts'
 import { makeCampaign, tempFolder } from './fixtures.ts'
@@ -86,6 +86,35 @@ test('an unknown argument is a usage error with exit code 2', async (t) => {
     assert.equal(err, `usage: solo-harness [-h] {serve,demo} ...\nsolo-harness: error: unrecognized arguments: ${extra}`)
   }
 })
+
+test('scripted referee needs a script', async (t) => {
+  const { code, err } = await runMain(['serve', campaign(t), '--referee', 'scripted'])
+  assert.equal(code, 1)
+  assert.ok(err.includes('--script'), err)
+})
+
+for (const [content, expected] of [
+  [null, 'cannot read'],
+  ['{not json', 'not valid JSON'],
+  ['[]', 'JSON object'],
+  ['{"dice": "abc"}', 'dice'],
+  ['{"dice": [1, "x"]}', 'dice'],
+  ['{"dice": [true]}', 'dice'],
+  ['{"dice": [1.0]}', 'dice'],
+  ['{"referee": {}}', 'referee'],
+] as const) {
+  test(`a bad script file exits one with a message [${content}]`, async (t) => {
+    const root = tempFolder(t)
+    const script = join(root, 'script.json')
+    if (content !== null) writeFileSync(script, content)
+    t.after(() => rmSync(script, { force: true }))
+    const { code, err } = await runMain([
+      'serve', makeCampaign(join(root, 'campaign')), '--referee', 'scripted', '--script', script,
+    ])
+    assert.equal(code, 1)
+    assert.ok(err.includes(expected), err)
+  })
+}
 
 test('a referee that is not a choice is a usage error of serve', async (t) => {
   const { code, err } = await runMain(['serve', campaign(t), '--referee', 'robot'])

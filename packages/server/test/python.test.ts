@@ -4,7 +4,7 @@ import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyMin, pyRepr, pyResolve, pyRound, SymlinkLoopError, pyStr, pySum, truthy, type PyValue,
+  filesUnder, loads, pad3, pyIndex, pyCopy, pyDict, pyDumps, pyMin, pyRepr, pyResolve, pyRound, SymlinkLoopError, pyStr, pySum, truthy, type PyValue,
 } from '../src/python.ts'
 import { PYTHON_VALUES, tempFolder } from './fixtures.ts'
 
@@ -167,4 +167,10 @@ test('pyMin picks the first item with the least key, as min with a key does', ()
     assert.equal(pyMin(indexes, (i) => keys[i]!), want, JSON.stringify(keys))
   }
   assert.throws(() => pyMin([], () => 0), RangeError)
+})
+
+test('pyIndex reads a negative index from the end and throws IndexError past either end, as a list index does', () => {
+  const items = ['a', 'b', 'c']
+  assert.deepEqual([0, 2, -1, -3].map((i) => pyIndex(items, i)), ['a', 'c', 'c', 'a'])
+  for (const i of [3, -4]) assert.throws(() => pyIndex(items, i), { name: 'IndexError', message: 'list index out of range' })
 })

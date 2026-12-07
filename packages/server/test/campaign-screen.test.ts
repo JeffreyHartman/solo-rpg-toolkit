@@ -7,22 +7,21 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { CampaignScreen, ServerMessage } from '@solo-rpg/shared/protocol'
-import { openCampaign } from '../src/engine.ts'
-import { makeCampaign, serveApp, tempFolder } from './fixtures.ts'
+import { makeCampaign, openTestCampaign, serveApp, tempFolder } from './fixtures.ts'
 
 function campaign(t: TestContext): string {
   return makeCampaign(join(tempFolder(t), 'bare'))
 }
 
 async function offers(t: TestContext, root: string): Promise<[CampaignScreen, string[]]> {
-  const client = await (await serveApp(t, openCampaign(root))).connect()
+  const client = await (await serveApp(t, openTestCampaign(root))).connect()
   const screen = ((await client.receive()) as Extract<ServerMessage, { type: 'snapshot' }>).campaign
   return [screen, screen.offers.map((o) => o.label)]
 }
 
 /** The first reply to `message` of a new server over `root`. */
 async function chatAfterRestart(t: TestContext, root: string, message: string): Promise<ServerMessage> {
-  const client = await (await serveApp(t, openCampaign(root))).connect()
+  const client = await (await serveApp(t, openTestCampaign(root))).connect()
   await client.receive()
   client.send({ type: message })
   return client.receive()
@@ -37,7 +36,7 @@ test('session 1 with no raw log offers only start the campaign', async (t) => {
 
 test('a session with a raw log offers only resume', async (t) => {
   const root = campaign(t)
-  openCampaign(root).act({ type: 'move', to: 'hall' })
+  openTestCampaign(root).act({ type: 'move', to: 'hall' })
 
   const [screen, labels] = await offers(t, root)
 
@@ -54,7 +53,7 @@ test('resume with no open session returns an error', async (t) => {
 
 test('start with an open session returns an error', async (t) => {
   const root = campaign(t)
-  openCampaign(root).act({ type: 'move', to: 'hall' })
+  openTestCampaign(root).act({ type: 'move', to: 'hall' })
 
   const reply = await chatAfterRestart(t, root, 'start_session')
 
@@ -64,7 +63,7 @@ test('start with an open session returns an error', async (t) => {
 test('a start sends the history with the session card, and a resume after play sends the same play', async (t) => {
   const root = campaign(t)
   const start = await chatAfterRestart(t, root, 'start_session')
-  openCampaign(root).act({ type: 'move', to: 'hall' })
+  openTestCampaign(root).act({ type: 'move', to: 'hall' })
 
   const resume = await chatAfterRestart(t, root, 'resume_session')
 
