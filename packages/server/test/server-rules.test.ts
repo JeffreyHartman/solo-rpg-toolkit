@@ -6,7 +6,7 @@
  * library it was given` needs the campaign library, which is #158.
  */
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { App } from '../src/server.ts'
@@ -156,4 +156,20 @@ test('the serve rules option changes the rules library path', async (t) => {
   const second = join(temp, 'second')
   mkdirSync(second)
   assert.equal((await serveAndOpen(t, second, ['--rules', writeLibrary(join(temp, 'mine'))], {})).text, PUSHING_ON)
+})
+
+test('a rule file in a symlink loop drops the connection as Python does, and the server goes on', async (t) => {
+  const temp = tempFolder(t)
+  mkdirSync(join(temp, 'rules', 'fake'), { recursive: true })
+  symlinkSync('fake.md', join(temp, 'rules', 'fake', 'fake.md'))
+  const engine = reopen(fakeCampaign(temp), new ScriptedDice([]), {}, join(temp, 'rules'))
+  const served = await serveApp(t, engine)
+  const client = await served.connect()
+  await client.receive()
+  t.mock.method(console, 'error', () => {})
+
+  client.send({ type: 'open_page', source: 'rule', key: 'fake.push' })
+
+  assert.equal(await client.closed, 1006)
+  assert.equal((await (await served.connect()).receive()).type, 'snapshot')
 })

@@ -1,0 +1,311 @@
+{
+ "plugins": [
+  "fake"
+ ],
+ "rules": {
+  "fake/fake.md": "# Fake Rules\r\n\r\n## Pushing On ##\r\n\r\nA synthetic rule.\r\n\r\n```\r\n## Not here\r\n```\r\n\r\n\r\n\r\n| a | b |\r\n\r\n## Resting\r\n\r\nRest.\r\n"
+ },
+ "records": {
+  "NPCs/Old Mag.md": "---\nname: Old Mag\n---\n# Old Mag\n\nA ferry keeper. %%secret%%\n",
+  "Lore & World/Old Mag.md": "# Old Mag\n\nA song.\r\n",
+  "Threads/The Drowned Bell.md": "# The Drowned Bell\n",
+  "Locations/Straße.md": "# Straße\n",
+  "Sessions/Raw/Session 001.md": "# raw\n",
+  ".obsidian/Config.md": "# Config\n",
+  "Dot.": "# Dot\n",
+  "10.md": "# Ten\n",
+  "9.md": "# Nine\n",
+  "../referee/Plot.md": "# Plot\n\nThe ferry keeper lies.\n"
+ },
+ "links": {
+  "vault/NPCs/Linked Plot.md": "../../referee/Plot.md",
+  "vault/Linked Referee": "../referee",
+  "vault/Dot.md": "Dot."
+ },
+ "steps": [
+  {
+   "type": "open_page",
+   "source": "rule",
+   "key": "fake.push"
+  },
+  {
+   "type": "open_page",
+   "source": "rule",
+   "key": "toolkit.edit"
+  },
+  {
+   "type": "open_page",
+   "source": "rule",
+   "key": "fake.nothing"
+  },
+  {
+   "type": "open_page",
+   "source": "rule",
+   "key": "../../state.json"
+  },
+  {
+   "type": "open_page",
+   "source": "rule",
+   "key": null
+  },
+  {
+   "type": "open_page",
+   "source": "rule",
+   "key": 0
+  },
+  {
+   "type": "open_page",
+   "source": "rule",
+   "key": []
+  },
+  {
+   "type": "open_page",
+   "source": "rule",
+   "key": {}
+  },
+  {
+   "type": "open_page",
+   "source": "rule",
+   "key": false
+  },
+  {
+   "type": "open_page",
+   "source": "rule",
+   "key": 1.5
+  },
+  {
+   "type": "open_page",
+   "source": "rule"
+  },
+  {
+   "type": "open_page",
+   "source": "rule",
+   "key": "__proto__"
+  },
+  {
+   "type": "open_page",
+   "source": "rule",
+   "key": "constructor"
+  },
+  {
+   "type": "open_page",
+   "source": "rule",
+   "key": [
+    "fake.push"
+   ]
+  },
+  {
+   "type": "open_page",
+   "source": "file",
+   "path": "engine/state.json"
+  },
+  {
+   "type": "open_page",
+   "source": null,
+   "key": "x"
+  },
+  {
+   "type": "open_page",
+   "key": "x"
+  },
+  {
+   "type": "open_page",
+   "source": 3,
+   "key": "x"
+  },
+  {
+   "type": "open_page",
+   "source": [
+    "rule"
+   ],
+   "key": "x"
+  },
+  {
+   "type": "open_page",
+   "source": {
+    "a": 1
+   },
+   "key": "x"
+  },
+  {
+   "type": "open_page",
+   "source": "__proto__",
+   "key": "x"
+  },
+  {
+   "type": "open_page",
+   "source": "constructor",
+   "key": "x"
+  },
+  {
+   "type": "open_page",
+   "source": "toString",
+   "key": "x"
+  },
+  {
+   "type": "open_page",
+   "source": true,
+   "key": "x"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "Old Mag"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "old mag"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "NPCs/Old Mag#Verses"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "Lore & World/Old Mag.md"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": " NPCs/Old Mag "
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "STRASSE"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "Plot"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "../referee/Plot"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "Linked Referee/Plot"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "NPCs/Linked Plot"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "Linked Plot"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "Sessions/Raw/Session 001"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": ".obsidian/Config"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "/etc/passwd"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "NPCs/Old Mag\u0000"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": ""
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": null
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": 10
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "__proto__"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "Dot"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "Dot."
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "#heading"
+  },
+  {
+   "type": "open_page",
+   "source": "record",
+   "key": "constructor"
+  },
+  {
+   "type": "open_page",
+   "source": "search",
+   "key": "o"
+  },
+  {
+   "type": "open_page",
+   "source": "search",
+   "key": ""
+  },
+  {
+   "type": "open_page",
+   "source": "search",
+   "key": "  drowned "
+  },
+  {
+   "type": "open_page",
+   "source": "search",
+   "key": "ss"
+  },
+  {
+   "type": "open_page",
+   "source": "search",
+   "key": null
+  },
+  {
+   "type": "open_page",
+   "source": "search",
+   "key": 9
+  },
+  {
+   "type": "open_page",
+   "source": "search",
+   "key": "　bell "
+  },
+  {
+   "type": "open_page",
+   "source": "search",
+   "key": "__proto__"
+  },
+  {
+   "type": "open_page",
+   "source": "search",
+   "key": "raw"
+  }
+ ]
+}

@@ -6,12 +6,15 @@
  * messages, and `plugins`, the plugin list of the campaign. With `"plugins": []` both servers run with no ruleset, so
  * a difference is a defect of the port. With `referee`, the turns of a script file, both servers run the scripted
  * Referee on them; with none, they run no Referee.
+ *
+ * With `rules`, a map of file paths to text, both servers read that rules library through `--rules`. `records` maps
+ * vault paths to text that both vaults get, and `links` maps campaign paths to the relative symlink target to make.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
@@ -96,18 +99,41 @@ function editCampaign(root: string, plugins: string[] | undefined): void {
   writeJson(join(root, 'campaign.json'), settings)
 }
 
+/** Write each file of `files`, a map of paths under `root` to text. */
+function writeFiles(root: string, files: Record<string, string>): void {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), text)
+  }
+}
+
+interface Steps {
+  steps: unknown[]
+  plugins?: string[]
+  referee?: unknown[]
+  rules?: Record<string, string>
+  records?: Record<string, string>
+  links?: Record<string, string>
+}
+
 async function main(file: string): Promise<number> {
-  const { steps, plugins, referee } = loadJson<{ steps: unknown[]; plugins?: string[]; referee?: unknown[] }>(file)
+  const { steps, plugins, referee, rules, records, links } = loadJson<Steps>(file)
   const dir = mkdtempSync(join(tmpdir(), 'compare-servers-'))
   const script = join(dir, 'script.json')
   if (referee !== undefined) writeFileSync(script, JSON.stringify({ referee }))
   const refereeArgs = referee === undefined ? ['--referee', 'none'] : ['--referee', 'scripted', '--script', script]
+  if (rules !== undefined) {
+    writeFiles(join(dir, 'rules'), rules)
+    refereeArgs.push('--rules', join(dir, 'rules'))
+  }
   const servers: ChildProcess[] = []
   try {
     const demo = spawnSync(PYTHON_BIN, ['demo', join(dir, 'python')], { encoding: 'utf8' })
     if (demo.status !== 0) throw new Error(demo.stderr)
     editCampaign(join(dir, 'python'), plugins)
-    cpSync(join(dir, 'python'), join(dir, 'typescript'), { recursive: true })
+    writeFiles(join(dir, 'python', 'vault'), records ?? {})
+    for (const [path, target] of Object.entries(links ?? {})) symlinkSync(target, join(dir, 'python', path))
+    cpSync(join(dir, 'python'), join(dir, 'typescript'), { recursive: true, verbatimSymlinks: true })
     const python = await start(PYTHON_BIN, join(dir, 'python'), refereeArgs)
     const typescript = await start(TS_BIN, join(dir, 'typescript'), refereeArgs)
     servers.push(python.child, typescript.child)
