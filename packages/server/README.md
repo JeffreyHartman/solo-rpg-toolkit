@@ -4,7 +4,8 @@ The TypeScript port of the harness server (spec #149 https://github.com/JeffreyH
 Node runs the `.ts` files with type stripping, so the package has no build step.
 The Python harness stays the reference until ticket #164 removes it.
 
-`bin/solo-harness` runs `serve` on this package and sends `demo`, `-h` and `--help` to the Python harness (`PYTHON_HARNESS_BIN`, default `.venv/bin/solo-harness`).
+`bin/solo-harness` runs every command on this package: `serve`, `demo`, and the help of `-h` and `--help`.
+`demo` makes the demo campaign with the maps of `src/demo.ts`. Its `settings.json` comes from the `campaignSettings` of the ruleset, which the OSE plugin gets with #156.
 `serve` runs `--referee none` and `--referee scripted --script FILE`, with the fixed `dice` and the Referee turns of the script.
 `serve` opens a campaign folder, a folder of campaigns (`--campaigns`), or the campaigns folder saved in `$XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json`.
 With no folder saved, it asks for one in a terminal.

@@ -1,14 +1,15 @@
 /**
- * `solo-harness` on the TypeScript server, ported from `main` and `_serve` of `cli.py`. `cli.ts` passes in what reads
+ * `solo-harness` on the TypeScript server, ported from `main`, `_serve` and `_demo` of `cli.py`. `cli.ts` passes in what reads
  * the machine, so a test can drive `main` with no socket.
  */
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { CampaignPaths } from './campaign.ts'
+import { CampaignPaths, createCampaign } from './campaign.ts'
+import { DEMO_MAP, DEMO_MAPS, DEMO_PARTY, DEMO_START } from './demo.ts'
 import { openCampaign, type Engine } from './engine.ts'
 import { HarnessError, UserConfigError } from './errors.ts'
 import { Library } from './library.ts'
-import { pyOSErrorText, pyPath, pyStrip } from './python.ts'
+import { pyCopy, pyDict, pyOSErrorText, pyPath, pyStrip, type PyDict } from './python.ts'
 import { defaultDataDir } from './plugins/flextale/index.ts'
 import { builtinPlugins } from './plugins/index.ts'
 import { ScriptedReferee } from './referee/scripted.ts'
@@ -17,7 +18,7 @@ import type { PluginFactory } from './registry.ts'
 import { RandomDice, SeededRandom } from './rng.ts'
 import { diceFromScript, loadScript, refereeTurns } from './script.ts'
 import { createApp, type App } from './server.ts'
-import { BIND_HOST, checkReferee, serveOptions, UsageError } from './serve.ts'
+import { BIND_HOST, checkReferee, demoOptions, HelpRequest, serveOptions, TOP_HELP, UsageError, type DemoOptions } from './serve.ts'
 import { configFile, saveCampaigns, savedCampaigns } from './userconfig.ts'
 
 const DEFAULT_CAMPAIGNS = '~/solo-campaigns'
@@ -46,12 +47,16 @@ export interface MainDeps {
   prompt?: (question: string) => Promise<string | null>
 }
 
-/** Run `solo-harness` with `argv`, and return the exit code. With no subcommand, `argv` are the arguments of `serve`. */
+/**
+ * Run `solo-harness` with `argv`, and return the exit code. With no subcommand, `argv` are the arguments of `serve`.
+ * `demo` makes the demo campaign, and `serve` serves a campaign or a folder of campaigns.
+ */
 export async function main(argv: string[], deps: MainDeps): Promise<number> {
-  const args = argv[0] === 'serve' ? argv.slice(1) : argv
   try {
-    if (argv[0] === 'demo') throw new HarnessError('demo runs on the Python harness until #163 ports it')
-    const options = serveOptions(args, deps.repo)
+    if (argv[0] === '-h' || argv[0] === '--help') throw new HelpRequest(TOP_HELP)
+    const plugins = { ...builtinPlugins(defaultDataDir(deps.env, deps.home), join(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }
+    if (argv[0] === 'demo') return demo(demoOptions(argv.slice(1)), plugins, deps)
+    const options = serveOptions(argv[0] === 'serve' ? argv.slice(1) : argv, deps.repo)
     const cwd = deps.cwd ?? process.cwd()
     const config = configFile(deps.env, deps.home)
     const saveTo = options.campaigns ? config : null
@@ -62,7 +67,6 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     const seeds = new SeededRandom(options.seed)
     const dice = () => scriptedDice ?? new RandomDice(seeds.getrandbits64())
     const rulesDir = options.rules ?? defaultRulesDir(deps.env, deps.home)
-    const plugins = { ...builtinPlugins(defaultDataDir(deps.env, deps.home), join(deps.repo, 'templates', 'ose', 'data')), ...deps.plugins }
     const makeReferee = (engine: Engine, paths: CampaignPaths) => (script === null ? null : new ScriptedReferee(engine, paths, refereeTurns(script)))
     let engine: Engine | null = null
     let referee = null
@@ -82,6 +86,10 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     await deps.run(createApp(engine, webDist, referee, library), BIND_HOST, options.port)
     return 0
   } catch (error) {
+    if (error instanceof HelpRequest) {
+      deps.stdout(error.text)
+      return 0
+    }
     if (error instanceof UsageError) {
       deps.stderr(error.text)
       return 2
@@ -90,6 +98,20 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     deps.stderr(`solo-harness: ${error.message}`)
     return 1
   }
+}
+
+/** Create the demo campaign: OSE with FlexTale, or the ruleset `options.ruleset` alone. */
+function demo(options: DemoOptions, plugins: Record<string, PluginFactory>, deps: MainDeps): number {
+  const { ruleset } = options
+  const factory = Object.hasOwn(plugins, ruleset) ? plugins[ruleset]! : null
+  const plugin = factory === null ? null : factory()
+  if (plugin === null || plugin.kind !== 'ruleset') throw new HarnessError(`no ruleset '${ruleset}'`)
+  const root = createCampaign(pyPath(options.campaign), ruleset === 'ose' ? ['ose', 'flextale'] : [ruleset], {
+    mapData: DEMO_MAP, start: DEMO_START, party: pyCopy(DEMO_PARTY), settings: pyCopy(plugin.campaignSettings ?? {}) as PyDict<PyDict>,
+    extraMaps: pyDict(Object.entries(DEMO_MAPS)),
+  })
+  deps.stdout(`Demo campaign created at ${root}. Run: solo-harness serve ${root}`)
+  return 0
 }
 
 /** The saved campaigns folder. With none saved, ask with `deps.prompt`, make the folder, and save it in `config`. */
