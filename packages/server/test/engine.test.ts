@@ -1,7 +1,7 @@
 /**
  * Tests for `Engine` through `act`, `state` and `availableActions`. Ported from `tests/test_harness_engine.py`, on a
- * campaign with no ruleset. The tests of the plugin registry and the Referee guides come with #152, and of
- * `create_campaign` and `State.md` with #158. The last tests come from the spike of #136.
+ * campaign with no ruleset, or with plugins of the test in place of OSE. The tests of `create_campaign` and `State.md`
+ * come with #158. The last tests come from the spike of #136.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
@@ -9,17 +9,17 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { CampaignPaths, loadJson, STATE_VERSION, writeJson } from '../src/campaign.ts'
 import { openCampaign } from '../src/engine.ts'
-import { CampaignVersionError, IllegalActionError, UnknownCommandError } from '../src/errors.ts'
+import { CampaignVersionError, IllegalActionError, PluginError, UnknownCommandError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { State } from '../src/state.ts'
-import { bareEngine, makeCampaign, openTestCampaign, tempFolder } from './fixtures.ts'
+import { bareEngine, lairEngine, lairPlugin, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
 test('open campaign keeps the dice it is given', (t) => {
   const root = makeCampaign(join(tempFolder(t), 'campaign'))
   const dice = new ScriptedDice([4])
-  const engine = openCampaign(root, {}, dice)
+  const engine = openCampaign(root, dice, {})
   assert.equal(engine.dice, dice)
   assert.equal(engine.dice.roll(1, 6), 4)
 })
@@ -59,7 +59,7 @@ test('entering a known area explores it', (t) => {
   const state = loadJson<State>(paths.state)
   state.maps['level-1']!.areas.hall!.fog = 'known'
   writeJson(paths.state, state)
-  const engine = openTestCampaign(root)
+  const engine = reopen(root)
 
   const events = engine.act({ type: 'move', to: 'hall' })
 
@@ -77,7 +77,7 @@ for (const version of [null, STATE_VERSION + 1]) {
     writeJson(paths.state, state)
 
     assert.throws(
-      () => openTestCampaign(root),
+      () => reopen(root),
       (e) => e instanceof CampaignVersionError && e.message.includes('Start a new campaign.') === (version === null),
     )
   })
@@ -107,13 +107,26 @@ test('running an available action command moves the party', (t) => {
 
 test('state survives reopening the campaign', (t) => {
   const root = makeCampaign(join(tempFolder(t), 'campaign'))
-  openTestCampaign(root).act({ type: 'move', to: 'hall' })
+  reopen(root).act({ type: 'move', to: 'hall' })
 
-  assert.equal(partyArea(openTestCampaign(root).state()), 'hall')
+  assert.equal(partyArea(reopen(root).state()), 'hall')
 })
 
 test('an unknown command type raises', (t) => {
   assert.throws(() => bareEngine(t).act({ type: 'dance' }), UnknownCommandError)
+})
+
+test('a campaign naming an unknown plugin fails to open', (t) => {
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['x'] })
+
+  assert.throws(() => reopen(root), { name: 'PluginError', message: "unknown plugin 'x' (known: fake, flextale, ose)" })
+})
+
+test('two plugins cannot claim the same command', (t) => {
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['one', 'two'] })
+  const claim = (name: string) => () => testPlugin(name, 'module', (registry) => registry.addCommand('roll', () => []))
+
+  assert.throws(() => reopen(root, new ScriptedDice([]), { one: claim('one'), two: claim('two') }), PluginError)
 })
 
 test('a move appends its event text to the session raw log', (t) => {
@@ -137,6 +150,28 @@ test('a refused command writes nothing to the vault', (t) => {
   assert.throws(() => engine.act({ type: 'move', to: 'crypt' }), IllegalActionError)
 
   assert.ok(!existsSync(engine.paths.rawLog(1)))
+})
+
+/** A plugin whose `roll` command reports one d6 from the engine's dice. */
+const dicePlugin = () => testPlugin('dice-test', 'generator', (registry) => {
+  registry.addCommand('roll', (_state, _command, ctx) => {
+    const value = ctx.dice.roll(1, 6)
+    return [{ type: 'rolled', value, text: `Rolled ${value}.` }]
+  })
+})
+
+test('command handlers roll with the injected dice', (t) => {
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['fake', 'dice-test'] })
+  const engine = reopen(root, new ScriptedDice([4]), { 'dice-test': dicePlugin })
+
+  assert.equal(engine.act({ type: 'roll' })[0]!.value, 4)
+})
+
+test('the engine collects the referee guides of its plugins', (t) => {
+  const guide = (name: string) => () => testPlugin(name, 'module', (registry) => registry.addRefereeGuide(`${name} guide`))
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['one', 'two'] })
+
+  assert.deepEqual(reopen(root, new ScriptedDice([]), { one: guide('one'), two: guide('two') }).refereeGuides(), ['one guide', 'two guide'])
 })
 
 test('a command writes the state, a raw log line for each event, and one chat history entry', (t) => {
@@ -171,8 +206,20 @@ test('a move reveals the areas it sees in the order of the saved state, also for
   state.maps['level-1']!.areas['9'] = { name: 'Nine', fog: 'hidden', shape: [{ rect: [100, 70, 20, 20] }] }
   writeJson(engine.paths.state, state)
 
-  const events = openTestCampaign(engine.paths.root).act({ type: 'move', to: 'hall' })
+  const events = reopen(engine.paths.root).act({ type: 'move', to: 'hall' })
 
   assert.deepEqual(events.filter((e) => e.type === 'area_known').map((e) => e.area), ['10', '9'])
   assert.deepEqual(Object.keys(loadJson<State>(engine.paths.state).maps['level-1']!.areas), ['gate', 'hall', 'crypt', '10', '9'])
+})
+
+test('the settings rows keep a stored confirm level or judgment owner that is not a string', (t) => {
+  const root = lairEngine(t).paths.root
+  writeJson(new CampaignPaths(root).campaignSettings, { confirm: { roar: 5, hide: null }, judgment: { lair: 3 } })
+  const engine = reopen(root, new ScriptedDice([]), { lair: lairPlugin })
+
+  const levels = Object.fromEntries(engine.settings().confirm.map((row) => [row.procedure, row.level as unknown]))
+  assert.equal(levels.roar, 5)
+  assert.equal(levels.hide, null)
+  assert.equal(engine.settings().judgment[0]!.owner, 3)
+  assert.equal(engine.procedures().find((p) => p.name === 'roar')!.confirm, 5)
 })

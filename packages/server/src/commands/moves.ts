@@ -7,9 +7,10 @@ import { CombatMoveError, MoveBlockedError, NoConnectionError } from '../errors.
 import {
   activeMapId, area, exploreArea, fog, hasMap, knownExits, knownLinks, maps, moveParty, partyArea, placeParty, tokensIn,
 } from '../mapstate.ts'
-import { pyStr } from '../python.ts'
+import { pyGet, pyStr } from '../python.ts'
 import { wake, type Event, type Link, type State } from '../state.ts'
-import type { CommandFamily, MoveBlock } from './command.ts'
+import type { MoveBlock } from '../registry.ts'
+import type { CommandFamily } from './command.ts'
 import { DoorRules, shownState } from './doors.ts'
 
 /** The door rules of a ruleset with no door procedure. */
@@ -24,7 +25,7 @@ const NO_DOOR_RULES = new DoorRules()
  * into an area that is not explored explores it and emits `area_revealed`. A step into an area that is not explored
  * or that holds a monster or NPC token emits one wake before `moved`.
  */
-export function step(state: State, to: unknown, blocks: MoveBlock[] = [], doors = NO_DOOR_RULES, connectionId: unknown = null): Event[] {
+export function step(state: State, to: unknown, blocks: readonly MoveBlock[] = [], doors = NO_DOOR_RULES, connectionId: unknown = null): Event[] {
   if (state.combat) throw new CombatMoveError('the party cannot move during combat')
   if (!hasMap(state)) throw new NoConnectionError('the party is on no map')
   const here = partyArea(state)
@@ -74,7 +75,7 @@ function arrival(state: State, to: string, firstEntry: boolean, scenery: Event[]
  * map becomes the active map and known, and the party token stands in the target area. The arrival emits
  * `area_revealed` and a wake as a step does, before `moved`.
  */
-export function takeLink(state: State, linkId: unknown, blocks: MoveBlock[] = [], doors = NO_DOOR_RULES): Event[] {
+export function takeLink(state: State, linkId: unknown, blocks: readonly MoveBlock[] = [], doors = NO_DOOR_RULES): Event[] {
   if (state.combat) throw new CombatMoveError('the party cannot take a link during combat')
   if (!hasMap(state)) throw new NoConnectionError('the party is on no map')
   const here = partyArea(state)
@@ -94,7 +95,7 @@ export function takeLink(state: State, linkId: unknown, blocks: MoveBlock[] = []
       `make the map and set the target of link '${link.id}' on map '${pyStr(activeMapId(state))}'`,
     )]
   }
-  const targetMap = maps(state)[target.map]
+  const targetMap = pyGet(maps(state), target.map)
   if (targetMap === undefined || !Object.hasOwn(targetMap.areas, target.area)) {
     throw new NoConnectionError(`link '${link.id}' leads to ${target.map}/${target.area}, which does not exist`)
   }
@@ -107,8 +108,8 @@ export function takeLink(state: State, linkId: unknown, blocks: MoveBlock[] = []
  */
 export function linkMovedEvent(state: State, here: string, link: Link): Event {
   const target = link.target ?? { map: null, area: null }
-  const toMap = target.map !== null ? maps(state)[target.map] : undefined
-  const toName = (target.area !== null ? toMap?.areas[target.area]?.name : undefined) ?? target.area
+  const toMap = pyGet(maps(state), target.map)
+  const toName = (toMap === undefined ? undefined : pyGet(toMap.areas, target.area)?.name) ?? target.area
   return {
     type: 'moved',
     map: target.map,
@@ -187,8 +188,8 @@ export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
 }
 
 export const moveCommands: CommandFamily = {
-  move: ({ state, command, rules }) => {
-    if ('link' in command) return takeLink(state, command.link, rules.moveBlocks, rules.doors)
-    return step(state, command.to, rules.moveBlocks, rules.doors, command.connection ?? null)
+  move: ({ state, command, registry, doors }) => {
+    if ('link' in command) return takeLink(state, command.link, registry.moveBlocks, doors)
+    return step(state, command.to, registry.moveBlocks, doors, command.connection ?? null)
   },
 }

@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
 import { readHistory } from '../src/history.ts'
-import { bareEngine, openTestCampaign } from './fixtures.ts'
+import { bareEngine, reopen } from './fixtures.ts'
 
 test('a new campaign runs the referee on sonnet at low effort with a budget', (t) => {
   const referee = bareEngine(t).settings().referee
@@ -38,7 +38,7 @@ test('the session card before the party is placed shows only the party', (t) => 
   const engine = bareEngine(t)
   writeJson(engine.paths.state, { ...engine.state(), maps: {}, active_map: null })
 
-  const card = openTestCampaign(engine.paths.root).sessionCard()
+  const card = reopen(engine.paths.root).sessionCard()
 
   assert.deepEqual([card.map, card.area], [null, null])
   assert.equal(card.text, 'Session 1 starts. Brannoc.')

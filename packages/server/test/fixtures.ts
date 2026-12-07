@@ -6,13 +6,15 @@ import type { TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { WebSocket } from 'ws'
 import { CampaignPaths, STATE_VERSION, writeJson } from '../src/campaign.ts'
-import type { CommandRules } from '../src/commands/command.ts'
 import { openCampaign, type Engine } from '../src/engine.ts'
+import { builtinPlugins } from '../src/plugins/index.ts'
+import { CONFIRM, PLAYER, REFEREE, type Actor, type CommandHandler, type Plugin, type PluginFactory, type Registry } from '../src/registry.ts'
+import { ScriptedDice, type DiceSource } from '../src/rng.ts'
+import type { RuleSpecData } from '../src/rules.ts'
 import { addMap, placeParty, type MapData } from '../src/mapstate.ts'
 import { createApp } from '../src/server.ts'
 import type { GameMap, Member, State } from '../src/state.ts'
-import { loads, pyCopy, pyDict } from '../src/python.ts'
-import { ScriptedDice } from '../src/rng.ts'
+import { loads, pyCopy, pyDict, type PyDict } from '../src/python.ts'
 
 function data(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`./data/${name}`, import.meta.url), 'utf8'))
@@ -51,6 +53,26 @@ export interface CampaignOptions {
   extraMaps?: Record<string, MapData>
   /** Keys saved over the state after it is made, as the Python tests do with `write_json`. */
   changes?: Partial<State>
+  /** The dice of the engine. The default has no rolls. */
+  dice?: DiceSource
+}
+
+/** A synthetic rule index entry for the cards of a plugin that a test defines, as `TEST_RULES` of `harness_fixtures.py`. */
+export const TEST_RULES: PyDict<RuleSpecData> = pyDict([
+  ['test.rule', pyDict([['book', 'Test Book'], ['section', 'Test rule'], ['pages', '1'], ['file', 'test.md'], ['heading', 'Test rule']])],
+])
+
+/** A plugin `name` of `kind` whose `register` runs `register` with the plugin itself. */
+export function testPlugin(
+  name: string, kind: Plugin['kind'], register: (registry: Registry, plugin: Plugin) => void = () => {},
+): Plugin {
+  const plugin: Plugin = { name, kind, register: (registry) => register(registry, plugin) }
+  return plugin
+}
+
+/** Open the campaign folder `root` with the shipped plugins and `factories` over them. */
+export function reopen(root: string, dice: DiceSource = new ScriptedDice([]), factories: Record<string, PluginFactory> = {}): Engine {
+  return openCampaign(root, dice, { ...builtinPlugins(), ...factories })
 }
 
 /**
@@ -58,7 +80,7 @@ export interface CampaignOptions {
  * state. It stands in for `create_campaign` of `campaign.py` and writes no vault.
  */
 export function makeCampaign(root: string, options: CampaignOptions = {}): string {
-  const { plugins = ['bare'], mapData = HAND_MADE_MAP, start = 'gate', party = [{ name: 'Brannoc' }], extraMaps = {}, changes = {} } = options
+  const { plugins = [], mapData = HAND_MADE_MAP, start = 'gate', party = [{ name: 'Brannoc' }], extraMaps = {}, changes = {} } = options
   const paths = new CampaignPaths(root)
   writeJson(paths.settings, { plugins, name: basename(root) })
   const state: State = { version: STATE_VERSION, session: 1, party: { members: pyCopy(party) }, maps: pyDict(), active_map: null }
@@ -69,14 +91,41 @@ export function makeCampaign(root: string, options: CampaignOptions = {}): strin
   return root
 }
 
-/** Open a test campaign with no implicit random values. Tests that roll give their own explicit `ScriptedDice`. */
-export function openTestCampaign(root: string, rules: Partial<CommandRules> = {}): Engine {
-  return openCampaign(root, rules, new ScriptedDice([]))
+/**
+ * An engine for `makeCampaign` in a temp folder of the test `t`. With `register`, the campaign's one plugin is the
+ * ruleset `bare`, whose registration runs `register`; without it, the campaign has no plugin.
+ */
+export function bareEngine(t: TestContext, options: CampaignOptions = {}, register?: (registry: Registry, plugin: Plugin) => void): Engine {
+  const factories: Record<string, PluginFactory> = register === undefined ? {} : { bare: () => testPlugin('bare', 'ruleset', register) }
+  const plugins = options.plugins ?? (register === undefined ? [] : ['bare'])
+  return reopen(makeCampaign(join(tempFolder(t), 'bare'), { ...options, plugins }), options.dice, factories)
 }
 
-/** An engine for `makeCampaign` in a temp folder of the test `t`, with `rules` in place of a ruleset. */
-export function bareEngine(t: TestContext, options: CampaignOptions = {}, rules: Partial<CommandRules> = {}): Engine {
-  return openTestCampaign(makeCampaign(join(tempFolder(t), 'bare'), options), rules)
+/** A handler that returns one event of type `name`, as `_done` of `tests/test_harness_control.py`. */
+function done(name: string): CommandHandler {
+  return () => [{ type: name, text: `${name[0]!.toUpperCase()}${name.slice(1)}.` }]
+}
+
+/**
+ * The ruleset `lair` of `tests/test_harness_control.py`, with one procedure for each set of starters. Its `peek`
+ * raises no judgment call, since judgment calls come with #153.
+ */
+export function lairPlugin(): Plugin {
+  return testPlugin('lair', 'ruleset', (registry) => {
+    const starters: [string, readonly Actor[]][] = [['roar', [REFEREE]], ['hide', [PLAYER]], ['wait', [PLAYER, REFEREE]]]
+    for (const [name, who] of starters) {
+      registry.addProcedure(name, done(name), 'auto', { label: `${name[0]!.toUpperCase()}${name.slice(1)}`, starters: who })
+    }
+    registry.addCommand('collapse', done('collapse'), [REFEREE])
+    registry.addProcedure('sneak', done('sneak'), CONFIRM, { label: 'Sneak' })
+    registry.addJudgmentCategory('lair', 'Lair questions')
+    registry.addProcedure('peek', done('peek'), 'auto', { label: 'Peek', judgmentCategories: ['lair'] })
+  })
+}
+
+/** An engine on the `lair` ruleset in a temp folder of the test `t`. */
+export function lairEngine(t: TestContext): Engine {
+  return reopen(makeCampaign(join(tempFolder(t), 'lair'), { plugins: ['lair'] }), new ScriptedDice([]), { lair: lairPlugin })
 }
 
 /** A WebSocket connection to a test server. `receive` waits for the next message, up to `RECEIVE_TIMEOUT` ms. */

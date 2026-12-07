@@ -223,5 +223,5 @@ function door(state: State, command: Record<string, unknown>, doors: DoorRules):
 }
 
 export const doorCommands: CommandFamily = {
-  door: ({ state, command, rules }) => door(state, command, rules.doors),
+  door: ({ state, command, doors }) => door(state, command, doors),
 }

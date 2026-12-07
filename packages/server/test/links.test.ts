@@ -11,7 +11,7 @@ import { CombatMoveError, DoorLockedError, NoConnectionError } from '../src/erro
 import { activeMapId, fog, partyArea, searchDoors, type MapData } from '../src/mapstate.ts'
 import { playerState } from '../src/playerview.ts'
 import type { Door, State } from '../src/state.ts'
-import { bareEngine, HAND_MADE_MAP, openTestCampaign } from './fixtures.ts'
+import { bareEngine, HAND_MADE_MAP, reopen } from './fixtures.ts'
 
 const LEVEL_1: MapData = {
   ...HAND_MADE_MAP,
@@ -38,7 +38,7 @@ function reopened(engine: Engine, change: (state: State) => void): Engine {
   const state = engine.state()
   change(state)
   writeJson(engine.paths.state, state)
-  return openTestCampaign(engine.paths.root)
+  return reopen(engine.paths.root)
 }
 
 test('the party takes a link down to the target area of another map', (t) => {
@@ -96,6 +96,17 @@ test('a link with no target changes no map and emits a wake', (t) => {
   assert.equal(activeMapId(after), 'level-1')
   assert.equal(partyArea(after), 'crypt')
   assert.deepEqual(after.maps, before.maps)
+})
+
+test('a link whose target map is named constructor leads to a map that does not exist', (t) => {
+  const engine = reopened(twoMapEngine(t), (state) => {
+    state.maps['level-1']!.links[0]!.target = { map: 'constructor', area: 'landing' }
+  })
+
+  assert.throws(
+    () => engine.act({ type: 'move', link: 'stairs-down' }),
+    new NoConnectionError("link 'stairs-down' leads to constructor/landing, which does not exist"),
+  )
 })
 
 test('the engine refuses a link during combat and changes nothing', (t) => {

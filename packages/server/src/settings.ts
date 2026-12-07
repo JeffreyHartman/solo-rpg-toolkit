@@ -4,7 +4,7 @@
  */
 import { existsSync } from 'node:fs'
 import { loadJson, writeJson } from './campaign.ts'
-import { pyCopy, type PyValue } from './python.ts'
+import { pyCopy, pyDict, pyGet, type PyValue } from './python.ts'
 
 export const REFEREE_MODELS = ['sonnet', 'opus', 'haiku'] as const
 export const REFEREE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
@@ -18,20 +18,21 @@ export class CampaignSettings {
 
   constructor(path: string) {
     this.path = path
-    this.data = existsSync(path) ? loadJson<Sections>(path) : {}
+    this.data = existsSync(path) ? loadJson<Sections>(path) : pyDict()
   }
 
   get(section: string, key: string, fallback: PyValue = null): PyValue {
-    const values = this.data[section] ?? {}
+    const values = pyGet(this.data, section) ?? {}
     return Object.hasOwn(values, key) ? values[key] : fallback
   }
 
   section(section: string): Record<string, PyValue> {
-    return pyCopy(this.data[section] ?? {})
+    return pyCopy(pyGet(this.data, section) ?? pyDict())
   }
 
   set(section: string, key: string, value: PyValue): void {
-    ;(this.data[section] ??= {})[key] = value
+    if (!Object.hasOwn(this.data, section)) this.data[section] = pyDict()
+    this.data[section]![key] = value
     writeJson(this.path, this.data)
   }
 }
