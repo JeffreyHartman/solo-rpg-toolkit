@@ -3,9 +3,8 @@
  * parts of `tests/test_harness_server.py`, `test_harness_server_control.py`, `test_harness_server_digest.py`,
  * `test_harness_server_proposals.py`, `test_harness_server_secrets.py` and `test_harness_referee_judgment.py`.
  *
- * Not ported: the session end tests need End session (#158), and the tests with `make_map` need #157, so the secrets
- * tests use a hidden map in the campaign and a refused move. The settings tests need `set_setting` (#161), and the
- * campaign library test needs #158.
+ * Not ported: the tests with `make_map` need #157, so the secrets tests use a hidden map in the campaign and a refused
+ * move. The settings tests need `set_setting` (#161).
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -13,11 +12,13 @@ import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../src/engine.ts'
 import { partyArea } from '../src/mapstate.ts'
-import type { ContextPart } from '../src/referee/base.ts'
+import { Library } from '../src/library.ts'
+import type { ContextPart, Referee } from '../src/referee/base.ts'
+import { ScriptedDice } from '../src/rng.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { ServedReferee } from '../src/server.ts'
-import { makeCampaign, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry } from './fixtures.ts'
+import { BUILTIN_PLUGINS, makeCampaign, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry } from './fixtures.ts'
 
 type Message = ServerMessage & Record<string, unknown>
 type RefereeMessage = { type: 'referee'; event: Record<string, unknown> & { type: string } }
@@ -248,6 +249,25 @@ test('a new connection during a referee turn gets a snapshot that says the turn 
   assert.equal(hello.referee_turn, true)
 })
 
+test('opening another campaign during a referee turn leaves the new one free', async (t) => {
+  const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]), () => heldReferee().referee as Referee)
+  const first = library.create('First', { ruleset: 'ose', generators: [] })
+  const second = library.create('Second', { ruleset: 'ose', generators: [] })
+  const client = await (await serveApp(t, null, null, null, library)).connect()
+  await client.receive()
+  client.send({ type: 'open_campaign', id: first })
+  await client.receive()
+  client.send({ type: 'ask' })
+  assert.deepEqual(await client.receive(), { type: 'turn', running: true })
+  client.send({ type: 'open_campaign', id: second })
+  const opened = (await receiveUntil(client, (m) => m.type === 'snapshot')).at(-1)!
+  client.send({ type: 'act', command: { type: 'procedure', name: 'rest' } })
+  const rested = (await receiveUntil(client, (m) => m.type === 'events' || m.type === 'error')).at(-1)!
+
+  assert.equal(opened.referee_turn, false)
+  assert.equal(rested.type, 'events', JSON.stringify(rested))
+})
+
 test('a character sheet edit starts no referee turn', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('Noted.')]])
   client.send({ type: 'act', command: { type: 'set_field', who: 'Brannoc', field: 'description', value: 'Tall.' } })
@@ -285,6 +305,8 @@ test('a check the player starts shows its card and starts no referee turn', asyn
 })
 
 // test_harness_server_digest.py
+
+const NOTE = 'Sessions/Session 001 - The Gate.md'
 
 const QUIET_LINES = ['- The party moves from Long Hall to Gatehouse. Turn 2.', '- The party moves from Gatehouse to Long Hall. Turn 3.']
 
@@ -361,6 +383,22 @@ test('the context drawer gets the digest as its own part before the player input
   const labels = parts.map((p) => p.label)
   assert.equal(labels.indexOf('Digest'), labels.indexOf('Player input') - 1)
   assert.ok(parts[labels.indexOf('Digest')]!.text.includes(QUIET_LINES[1]!))
+})
+
+test('events unseen at end session reach the first turn of the next session', async (t) => {
+  const writeNote = Call('Write', { file_path: NOTE, content: '---\ntype: session\nsession: 1\n---\nThe gate.' })
+  const { client, referee } = await refereeClient(t, [[Say('A hall.')], [writeNote, Say('Written.')]])
+  await playTwoQuietMoves(client)
+  client.send({ type: 'end_session' })
+  await receiveUntil(client, (m) => m.type === 'session')
+  // The End session turn ends after the session message.
+  await receiveTurn(client)
+  client.send({ type: 'say', text: 'We set out again.' })
+  await receiveTurn(client)
+
+  const [, writeUp, first] = referee.turnsSeen
+  assert.equal(writeUp!.digest, null)
+  assert.deepEqual(digestLines(first!.digest), QUIET_LINES)
 })
 
 test('events unseen before a restart reach the first turn after it', async (t) => {

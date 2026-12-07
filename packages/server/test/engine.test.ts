@@ -1,6 +1,6 @@
 /**
  * Tests for `Engine` through `act`, `state` and `availableActions`. Ported from `tests/test_harness_engine.py`. The
- * tests of `create_campaign` and `State.md` come with #158. The last tests come from the spike of #136.
+ * last tests come from the spike of #136.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
@@ -64,6 +64,14 @@ test('entering a known area explores it', (t) => {
 
   assert.equal(events[0]!.type, 'area_revealed')
   assert.equal(fog(engine.state(), 'hall'), 'explored')
+})
+
+test('a new campaign saves its state with the version', (t) => {
+  const state = loadJson<State>(new CampaignPaths(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] })).state)
+
+  assert.equal(state.version, STATE_VERSION)
+  assert.equal(state.active_map, 'level-1')
+  assert.ok(!Object.hasOwn(state.party, 'area'))
 })
 
 for (const version of [null, STATE_VERSION + 1]) {
@@ -145,6 +153,17 @@ test('a move appends its event text to the session raw log', (t) => {
     '- The party moves from Long Hall to Gatehouse.',
     '- Turn 2.',
   ])
+})
+
+test('state note shows the party position after a move', (t) => {
+  const engine = oseEngine(t)
+
+  engine.act({ type: 'move', to: 'hall' })
+
+  const note = readFileSync(engine.paths.stateNote, 'utf8')
+  assert.ok(note.includes('Written by the engine'))
+  assert.ok(note.includes('Position: Long Hall'))
+  assert.ok(note.includes('Brannoc'))
 })
 
 test('a refused command writes nothing to the vault', (t) => {

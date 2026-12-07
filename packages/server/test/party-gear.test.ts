@@ -1,10 +1,9 @@
 /**
  * Tests for the party gear and the party coins: the `gear_found` event, party edits on the party sheet and by the
  * Referee (ADR 0009). Ported from `tests/test_harness_party_gear.py`.
- *
- * Not ported: `the state note shows the party gear and coins` needs the state note (#158).
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
@@ -152,6 +151,14 @@ test('coins is an edit only for the party', (t) => {
     () => engine.act({ type: 'edit', who: 'Wren', change: 'coins', value: '+1 gp', reason: 'x' }, REFEREE),
     refused(IllegalActionError, 'party'),
   )
+})
+
+test('the state note shows the party gear and coins', (t) => {
+  const engine = gearEngine(t)
+  engine.act({ type: 'find', coins: { gp: 12 }, items: [{ name: 'Agate', quantity: 2 }, { name: 'Rope', quantity: 1 }] })
+
+  const note = readFileSync(engine.paths.stateNote, 'utf8')
+  assert.ok(note.includes('## Party gear\n\nCoins: 12 gp, 0 sp\n- Agate x2\n- Rope x1\n'), note)
 })
 
 test('only the ruleset names the coins', () => {

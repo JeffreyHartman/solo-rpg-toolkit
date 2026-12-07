@@ -2,17 +2,17 @@
  * WebSocket tests for the rule pages of the markdown panel and the rule index in the snapshot (ADR 0008). Ported from
  * `tests/test_harness_server_rules.py`.
  *
- * Every rule file here is synthetic text that the test writes. `a campaign that the library opens reads the rules
- * library it was given` needs the campaign library, which is #158.
+ * Every rule file here is synthetic text that the test writes.
  */
 import assert from 'node:assert/strict'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { App } from '../src/server.ts'
+import { Library } from '../src/library.ts'
 import { main } from '../src/main.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { connectTo, makeCampaign, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
+import { BUILTIN_PLUGINS, connectTo, makeCampaign, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
 
 const FAKE_BOOK = '# Fake Rules\n\n## Pushing On\n\nA synthetic rule: roll a d6.\n\n## Resting\n\nAnother rule.\n'
 const PUSHING_ON = '## Pushing On\n\nA synthetic rule: roll a d6.'
@@ -101,6 +101,20 @@ test('open page with no campaign open returns an error', async (t) => {
   const reply = await openRule(client, 'fake.push')
 
   assert.deepEqual(reply, { type: 'error', message: 'No campaign is open.' })
+})
+
+test('a campaign that the library opens reads the rules library it was given', async (t) => {
+  const temp = tempFolder(t)
+  fakeCampaign(join(temp, 'campaigns'))
+  const library = new Library(join(temp, 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]), null, writeLibrary(join(temp, 'rules')))
+  const client = await (await serveApp(t, null, null, null, library)).connect()
+  await client.receive()
+  client.send({ type: 'open_campaign', id: 'c' })
+  await client.receive()
+
+  const reply = await openRule(client, 'fake.push')
+
+  assert.equal((reply as { page: { text: string } }).page.text, PUSHING_ON)
 })
 
 /** Run `serve` on a fake campaign in `temp` with `flags`, `env` and the home `<temp>/home`, and open `fake.push`. */

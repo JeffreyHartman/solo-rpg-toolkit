@@ -15,6 +15,7 @@ import { ScriptedDice, type DiceSource } from '../src/rng.ts'
 import type { RuleSpecData } from '../src/rules.ts'
 import { judgmentRequest } from '../src/judgment.ts'
 import type { MapData } from '../src/mapstate.ts'
+import type { Library } from '../src/library.ts'
 import { createApp, type ServedReferee } from '../src/server.ts'
 import type { GameMap, Member, State } from '../src/state.ts'
 import { loads, pyCopy, pyDict, type PyDict } from '../src/python.ts'
@@ -193,11 +194,13 @@ export interface Client {
 const RECEIVE_TIMEOUT = 2000
 
 /**
- * Serve `engine` (null for no campaign), with `referee` if given, on a free port of 127.0.0.1 until the test `t` ends. `connect` opens a
+ * Serve `engine` (null for no campaign), with `referee` and `library` if given, on a free port of 127.0.0.1 until the test `t` ends. `connect` opens a
  * WebSocket client to it, which the server's `stop` closes.
  */
-export async function serveApp(t: TestContext, engine: Engine | null, webDist: string | null = null, referee: ServedReferee | null = null) {
-  const app = createApp(engine, webDist, referee)
+export async function serveApp(
+  t: TestContext, engine: Engine | null, webDist: string | null = null, referee: ServedReferee | null = null, library: Library | null = null,
+) {
+  const app = createApp(engine, webDist, referee, library)
   const port = await app.listen(0, '127.0.0.1')
   t.after(app.stop)
   const url = `http://127.0.0.1:${port}/`
