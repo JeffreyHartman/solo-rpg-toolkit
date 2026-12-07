@@ -60,10 +60,31 @@ function towardZero(fixed: string, ndigits: number): string {
 }
 
 /**
- * Python's `sum(values)` of floats since 3.12: Neumaier's compensated sum, so `sum([0.1] * 10)` is `1.0` where a plain
- * loop gives `0.9999999999999999`.
+ * Python 3.12's `sum(values)`. Leading whole numbers add exactly, the first float adds with no compensation, then each
+ * float adds with Neumaier's compensation and each whole number adds plainly. A JavaScript number cannot tell `2` from
+ * `2.0`, so a whole value counts as an int. Use `pySumFloats` for a list that Python holds as floats only.
  */
 export function pySum(values: number[]): number {
+  let total = 0
+  let at = 0
+  while (at < values.length && Number.isInteger(values[at]!)) total += values[at++]!
+  if (at === values.length) return total
+  total += values[at++]!
+  let compensation = 0
+  for (const x of values.slice(at)) {
+    if (Number.isInteger(x)) {
+      total += x
+      continue
+    }
+    const t = total + x
+    compensation += Math.abs(total) >= Math.abs(x) ? total - t + x : x - t + total
+    total = t
+  }
+  return compensation !== 0 && Number.isFinite(compensation) ? total + compensation : total
+}
+
+/** Python 3.12's `sum(values)` of floats: Neumaier's compensated sum, so `sum([0.1] * 10)` is `1.0` where a plain loop gives `0.9999999999999999`. */
+export function pySumFloats(values: number[]): number {
   let total = 0
   let compensation = 0
   for (const x of values) {

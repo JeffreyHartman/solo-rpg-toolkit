@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test'
 import {
   pyIntOf, pyDictOf,
   filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyJsonErrorText, pyLen, pyMin, pyOr, pyOSErrorText,
-  pyCasefold, pyPath, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, truthy,
+  pyCasefold, pyPath, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pySumFloats, pyTupleRepr, SymlinkLoopError, truthy,
   type PyValue,
 } from '../src/python.ts'
 import { ValueError } from '../src/rng.ts'
@@ -43,7 +43,7 @@ test('pyRound rounds half to even on the binary value, as Python round(x, n)', (
 })
 
 test('pySum adds floats with compensation, as Python 3.12 sum() does', () => {
-  for (const [values, want] of VALUES.sum) assert.equal(pySum(values), want, JSON.stringify(values))
+  for (const [values, want] of VALUES.sum) assert.equal(pySumFloats(values), want, JSON.stringify(values))
 })
 
 test('pyStr prints a value as an f-string does', () => {
@@ -319,4 +319,13 @@ test('pyDictOf gives what Python dict() gives for a dict, a list of pairs and a 
   assert.throws(() => pyDictOf([3]), new TypeError('cannot convert dictionary update sequence element #0 to a sequence'))
   assert.throws(() => pyDictOf(5), new TypeError("'int' object is not iterable"))
   assert.throws(() => pyDictOf([[['k'], 1]]), new TypeError("unhashable type: 'list'"))
+})
+
+test('pySum adds whole numbers without compensation as Python 3.12 does, and pySumFloats compensates every item', () => {
+  // Values of Python 3.12.13's `sum`. The whole numbers 3, 9 and 5 stay exact, and the first float adds with no compensation.
+  assert.equal(pySum([3, 9, 5, 0.1, 0.1]), 17.200000000000003)
+  assert.equal(pySum([1e16, 1, 1, 0.5]), 1e16)
+  assert.equal(pySum([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]), 1)
+  assert.equal(pySum([]), 0)
+  assert.equal(pySumFloats([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]), 1)
 })
