@@ -59,7 +59,7 @@ Two limits stay:
 
 | What | Where |
 | --- | --- |
-| A command family | A module under `src/commands/` that exports a `CommandFamily`. Add it to `ENGINE_COMMANDS` in `src/engine.ts`. `ACTOR_COMMANDS` there says who may send each command. |
+| A built-in command | A handler in a command family: a module under `src/commands/` that exports a `CommandFamily`. Every built-in command is in one. Add a new family to `ENGINE_COMMANDS` in `src/engine.ts`. `ACTOR_COMMANDS` there says who may send each command. A handler that runs the triggers of its events itself, as `drop` does, goes in `OWN_TRIGGERS` there. A command that runs a registered procedure calls `runProcedure` of `src/commands/procedures.ts`. |
 | What a plugin adds to the engine | A method of `Registry` in `src/registry.ts`. A command handler reads it from `CommandRun.registry`. |
 | A shipped plugin | A factory in `builtinPlugins` of `src/plugins/index.ts`. |
 | A WebSocket message | Its type in `packages/shared/src/protocol.ts`, with a line in the doc comment there. Handle it in `Hub.handle` of `src/server.ts`. |

@@ -36,7 +36,7 @@ import { loads, pyDict, pyGet, pyList, pyOr, pyReadTextStrict, pyRepr, pyStr, py
 import { AUTO, CONFIRM, REFEREE, type CommandContext, type CommandHandler, type Registry, type Target, type Trigger } from '../../registry.ts'
 import type { CampaignSettings } from '../../settings.ts'
 import { wake, type Event, type Member, type State } from '../../state.ts'
-import { placeGroup } from '../../tokens.ts'
+import { placeGroup } from '../../commands/tokens.ts'
 
 interface StatBlock {
   hd: number

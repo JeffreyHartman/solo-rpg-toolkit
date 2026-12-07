@@ -9,11 +9,11 @@
  * is hidden, so the player gets no card and the raw log keeps it. A move into or out of the visible area gives a hidden
  * event with both areas and a card that names only the visible one.
  */
-import type { CommandFamily } from './commands/command.ts'
-import { IllegalActionError } from './errors.ts'
-import { activeMapId, addToken, findMap, findToken, maps, moveToken, removeToken, visibleArea } from './mapstate.ts'
-import { pyOr, pyRepr, pyStr, pyStrip } from './python.ts'
-import type { Event, State, Token } from './state.ts'
+import type { CommandFamily } from './command.ts'
+import { IllegalActionError } from '../errors.ts'
+import { activeMapId, addToken, findMap, findToken, maps, moveToken, removeToken, visibleArea } from '../mapstate.ts'
+import { pyOr, pyRepr, pyStr, pyStrip } from '../python.ts'
+import type { Event, State, Token } from '../state.ts'
 
 export const CHANGES = ['place', 'move', 'remove'] as const
 const PLACED_KINDS = ['monster', 'npc'] as const

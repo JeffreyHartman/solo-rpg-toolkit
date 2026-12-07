@@ -18,7 +18,7 @@ import { IllegalActionError } from './errors.ts'
 import { activeMapId, findToken } from './mapstate.ts'
 import { pyDict, pyOr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
 import type { Event, State } from './state.ts'
-import { removeGroup } from './tokens.ts'
+import { removeGroup } from './commands/tokens.ts'
 
 export const TOKEN_LABEL = 'token_label'
 
