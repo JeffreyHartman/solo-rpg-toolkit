@@ -1,7 +1,6 @@
 /** Tests for `serveOptions`, the flags of `solo-harness serve`. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { HarnessError } from '../src/errors.ts'
 import { defaultRulesDir } from '../src/rulebook.ts'
 import { checkReferee, DEFAULT_PORT, serveOptions, UsageError } from '../src/serve.ts'
 import { diceFromScript, loadScript } from '../src/script.ts'
@@ -31,13 +30,14 @@ test('serve takes the default port and the web build of the checkout', () => {
 })
 
 test('serve refuses a flag of a part that is not ported, with its ticket', () => {
-  assert.throws(() => serveOptions(['camp', '--referee', 'none', '--model', 'm'], REPO), { message: '--model is not ported yet (#162)' })
-  assert.throws(() => serveOptions(['camp', '--referee', 'none', '--test-importers'], REPO), HarnessError)
+  assert.throws(() => serveOptions(['camp', '--referee', 'none', '--test-importers'], REPO), { message: '--test-importers is not ported yet (#160)' })
 })
 
-test('serve refuses the sdk Referee, also as the default', () => {
-  assert.throws(() => checkReferee(serveOptions(['camp'], REPO)), /--referee sdk is not ported yet/)
-  assert.throws(() => checkReferee(serveOptions(['camp', '--referee', 'sdk'], REPO)), HarnessError)
+test('serve reads the sdk Referee, also as the default, with its model and effort', () => {
+  assert.equal(serveOptions(['camp'], REPO).referee, 'sdk')
+  const options = serveOptions(['camp', '--referee', 'sdk', '--model', 'opus', '--effort', 'high'], REPO)
+  assert.deepEqual([options.referee, options.model, options.effort], ['sdk', 'opus', 'high'])
+  checkReferee(options)
 })
 
 test('serve reads the scripted Referee and its script file', () => {

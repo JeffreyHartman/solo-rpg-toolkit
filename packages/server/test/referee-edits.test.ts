@@ -5,9 +5,8 @@
  *
  * OSE combat is #156, so the tests write a combat frame into the state for the monster. Not ported:
  *
- * - The `monster_action` tests and the monster part of `the referee has no tool that rolls or takes a die result` are
- *   #156.
- * - `the base prompt and the engine tools name no plugin state` needs the base prompt of the SDK Referee (#162).
+ * The `monster_action` tests and the monster part of `the referee has no tool that rolls or takes a die result` are
+ * #156.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -20,6 +19,8 @@ import { RefereeTools } from '../src/referee/tools.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Member } from '../src/state.ts'
 import type { LightSource } from '../src/light.ts'
+import { basePrompt } from '../src/referee/sdk.ts'
+import { ENGINE_TOOLS } from '../src/referee/tools.ts'
 import { bareEngine, makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, type CampaignOptions } from './fixtures.ts'
 
 const EDIT = 'mcp__engine__edit'
@@ -165,4 +166,10 @@ test('the referee has no tool that rolls or takes a die result', (t) => {
   const tools = new RefereeTools(engine, engine.paths)
 
   assert.deepEqual(tools.engineToolNames.filter((name) => name.includes('roll') || name.includes('dice')), [])
+})
+
+test('the base prompt and the engine tools name no plugin state', () => {
+  const texts = [basePrompt('{referee}'), ...ENGINE_TOOLS.map((tool) => tool.description)]
+
+  assert.deepEqual(texts.filter((text) => text.includes('plugins.ose') || text.includes('plugins.flextale')), [])
 })

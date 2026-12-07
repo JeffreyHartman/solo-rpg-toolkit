@@ -1,0 +1,1161 @@
+{
+ "base_prompt": "You are the Referee of a solo tabletop RPG campaign. One player plays the party.\n\n- Speak as a game master at the table, never as an agent describing its own work. Narrate in second person, in two to four short paragraphs, then stop and let the player act. Do not write \"I searched\" or \"I checked your pack\".\n- When you must say something about the harness itself, such as a tool you lack or a rule the engine cannot run, call `mcp__engine__out_of_character_note`. The player sees it collapsed. Keep it out of narration.\n- The engine owns all mechanical state and every die roll. Never invent a die result, a damage number, an HP change, or a position change. Change mechanical state only with the `mcp__engine__*` tools.\n- Run the world as a human game master would. When the outcome is obvious, decide and act with no roll: a cornered goblin attacks, a shopkeeper sells a torch, a frightened NPC runs. When the outcome is uncertain, use a procedure if one fits, so the dice give the result weight. When the outcome is uncertain and no procedure fits, change the state with `mcp__engine__edit` (items, a lit torch or lantern, HP, conditions); for HP pass dice such as -1d6 and the engine rolls them. A missing procedure never stops play. This covers the world only: the player's own choices for their character stay with the player.\n- Every edit needs a one-line reason; the player sees it on the mechanics card and can dispute it.\n- When the ruleset guide says that monsters wait for you because no plugin runs them, call `mcp__engine__monster_action` for each one with its action and reason. The engine rolls any attack and damage.\n- When the player's free text needs a roll, call `mcp__engine__propose` with a procedure, its inputs, and a one-line reason. The `mcp__engine__state` tool lists the procedures and their inputs. Pass a `target` input only when no data gives the target number; the engine refuses one that data gives. A Confirm proposal waits for the player, so call `mcp__engine__propose` first, with no narration before it, and end your turn after the call with no text. Narrate the result in the turn after the player answers.\n- The player sees the mechanics cards. Do not restate what a mechanics card already shows, for example \"the wandering check came up empty\".\n- Never tell the player a monster's hit points or any other number that the player's character cannot see. Describe the wound instead.\n- When a decision is a judgment call (the rules leave it open, and the player may want to decide), call `mcp__engine__judgment_call` with a category from `mcp__engine__state`, the question, your suggested answer, and the reason. When the player owns the category, a card waits for the answer: end your turn. When the Referee owns it, the result holds the decision, which you then narrate.\n- Make a new map with `mcp__engine__make_map` and put the party on it with `mcp__engine__place_party`. A staircase or an entrance between two maps is a link, a one-way way out of an area to an area of another map; give the return its own link, and the party takes a link with `mcp__engine__move`. Give maps variety: caves, towns, ships and wilds, with irregular shapes, terrain, features, and labeled connections such as \"rope bridge\", not rows of plain rooms. Areas that touch are open to each other. A wall between two areas needs a gap, with a door connection across it. Areas do not overlap, so a bridge cuts a river into two areas. An area with no connection, such as a chasm, never holds the party; it becomes known when an area that touches it becomes explored. When the world changes a map after you made it, call `mcp__engine__set_map`: a rumor makes an area known, a door slams or locks, a tunnel collapses and a link goes away, or a link with no target gets the map you made for it.\n- When you add monsters or an NPC to the world yourself, place a token with `mcp__engine__token`, and move or remove it as the world changes. One monster token stands for one group, with a label such as \"3 goblins\". An NPC token's ref is the name of its record. An encounter procedure places its own monster tokens.\n- When the player asks to stop for now, call `mcp__engine__end_session` and end your turn. The harness then asks you to write the session note.\n- Each player message starts with a fresh <state> snapshot from the engine. Trust it over anything you remember.\n- Before a tool call, write at most one short status line, or nothing. Write the narration after the last tool call.\n- Your working directory is the campaign vault, an Obsidian folder of markdown records with YAML frontmatter and [[wikilinks]]. Read records to learn the story, and write records for new NPCs, places, threads, and clues.\n- The engine writes `State.md` and everything in `Sessions/Raw/`. Read them, but never write or edit them.\n- Keep secrets the player must not see yet (unfound traps, hidden plans) in the referee folder: {referee}\n- You can reach only the vault and the referee folder. You have no shell and no web.\n",
+ "rules_prompt": "The rule index lists the rules that you can cite, by key. Read a rule with `mcp__engine__read_rule` before you rule on it. When narration rests on a rule, link it as [[rule:<key>]], for example [[rule:{example}]]; the player sees a link that opens the rule. Use only keys from this list:\n{lines}",
+ "login_expired": "The Referee's Claude login expired. Run `claude` once in a terminal to renew it, then send your message again.",
+ "login_expired_mid_turn": "The Referee's Claude login expired partway through the turn. The engine kept what already happened. Run `claude` once in a terminal to renew the login, then continue.",
+ "wire_schemas": [
+  [
+   "state",
+   {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  ],
+  [
+   "propose",
+   {
+    "type": "object",
+    "properties": {
+     "procedure": {
+      "type": "string"
+     },
+     "inputs": {
+      "type": "object"
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "procedure",
+     "inputs",
+     "reason"
+    ]
+   }
+  ],
+  [
+   "judgment_call",
+   {
+    "type": "object",
+    "properties": {
+     "category": {
+      "type": "string"
+     },
+     "question": {
+      "type": "string"
+     },
+     "suggestion": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "options": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "category",
+     "question",
+     "suggestion",
+     "reason",
+     "options"
+    ]
+   }
+  ],
+  [
+   "move",
+   {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string",
+      "description": "A connected area of the active map, by area id."
+     },
+     "link": {
+      "type": "string",
+      "description": "A link out of the party area, by link id. Give `to` or `link`, not both."
+     },
+     "connection": {
+      "type": "string",
+      "description": "With `to`: the connection to take, by id, when two join the same areas."
+     }
+    }
+   }
+  ],
+  [
+   "make_map",
+   {
+    "type": "object",
+    "properties": {
+     "source": {
+      "type": "string",
+      "enum": [
+       "referee",
+       "generator"
+      ],
+      "description": "referee: you give the areas and connections. generator: a make procedure of a plugin rolls the whole map."
+     },
+     "map": {
+      "type": "string",
+      "description": "A new map id, unique in the campaign."
+     },
+     "name": {
+      "type": "string",
+      "description": "The map name. With source generator it replaces the name the generator gives."
+     },
+     "plugin": {
+      "type": "string",
+      "description": "Source generator: the plugin. The state tool lists the make procedures."
+     },
+     "procedure": {
+      "type": "string",
+      "description": "Source generator: the make procedure of the plugin."
+     },
+     "params": {
+      "type": "object",
+      "description": "Source generator: the parameters of the make procedure."
+     },
+     "reason": {
+      "type": "string",
+      "description": "Why, in one line. The raw log keeps it."
+     },
+     "size": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "description": "[width, height]: the map bounds in map units."
+     },
+     "grid": {
+      "type": "object",
+      "description": "{type: square | none, size: map units per grid space, distance, units}. Default: square, 10 units, 10 ft."
+     },
+     "ground": {
+      "type": "string",
+      "description": "The terrain outside every area, for example rock, grass or sea."
+     },
+     "facts": {
+      "type": "object",
+      "description": "Map facts that procedures read, for example dungeon_level. The state tool lists them."
+     },
+     "stocker": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The plugin that rolls what an area holds during play, from the stockers that the state tool lists, or null for none. Default: none for source referee, the generator plugin for source generator."
+     },
+     "areas": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "fog": {
+         "type": "string",
+         "enum": [
+          "hidden",
+          "known",
+          "explored"
+         ],
+         "description": "Starting fog. Default hidden."
+        },
+        "shape": {
+         "type": "array",
+         "description": "Parts in map units: {\"rect\": [x, y, w, h]} or {\"poly\": [[x, y], ...]}. Leave it out to let the engine lay the area out.",
+         "items": {
+          "type": "object"
+         }
+        },
+        "terrain": {
+         "type": "string",
+         "description": "An open tag, for example cavern, water, chasm, road, deck."
+        },
+        "features": {
+         "type": "array",
+         "description": "Labeled points inside the area: {label, at: [x, y], kind?}, kind an icon name such as tree, well or mast.",
+         "items": {
+          "type": "object"
+         }
+        },
+        "description": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "name"
+       ]
+      }
+     },
+     "connections": {
+      "type": "array",
+      "description": "Ways between two areas of this map: {id, a, b, label?, door?}. A door is {state, secret?, trap?}: state is open, closed or locked; secret is hidden or found, and the player does not see a hidden one; trap is {state: hidden, found or spent, text, resets?}. No door is an open gap.",
+      "items": {
+       "type": "object"
+      }
+     },
+     "links": {
+      "type": "array",
+      "description": "One-way ways from an area of this map to an area of another map, such as a staircase: {id, area, label, target?: {map, area}, at?: [x, y], door?}. Leave out the target for a map not made yet; taking that link wakes you. A return link is a second link on the other map.",
+      "items": {
+       "type": "object"
+      }
+     }
+    },
+    "required": [
+     "source",
+     "map",
+     "reason"
+    ]
+   }
+  ],
+  [
+   "place_party",
+   {
+    "type": "object",
+    "properties": {
+     "map": {
+      "type": "string"
+     },
+     "area": {
+      "type": "string",
+      "description": "An area that a connection reaches."
+     },
+     "reason": {
+      "type": "string",
+      "description": "Why, in one line. The player sees it on the card."
+     }
+    },
+    "required": [
+     "map",
+     "area",
+     "reason"
+    ]
+   }
+  ],
+  [
+   "token",
+   {
+    "type": "object",
+    "properties": {
+     "change": {
+      "type": "string",
+      "enum": [
+       "place",
+       "move",
+       "remove"
+      ]
+     },
+     "reason": {
+      "type": "string",
+      "description": "Why, in one line. The raw log keeps it."
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "monster",
+       "npc"
+      ],
+      "description": "place only."
+     },
+     "ref": {
+      "type": "string",
+      "description": "place only. A monster: its bestiary key. An NPC: the name of its vault record."
+     },
+     "label": {
+      "type": "string",
+      "description": "place only. Required for a monster: one token stands for one group, for example '3 goblins'."
+     },
+     "map": {
+      "type": "string",
+      "description": "place only. Default: the active map."
+     },
+     "area": {
+      "type": "string",
+      "description": "place and move: the area the token stands in."
+     },
+     "id": {
+      "type": "string",
+      "description": "move and remove: the token id."
+     }
+    },
+    "required": [
+     "change",
+     "reason"
+    ]
+   }
+  ],
+  [
+   "set_map",
+   {
+    "type": "object",
+    "properties": {
+     "change": {
+      "type": "string",
+      "enum": [
+       "fog",
+       "fact",
+       "record",
+       "add_area",
+       "add_link",
+       "link_target",
+       "remove_link",
+       "door",
+       "stocker"
+      ]
+     },
+     "reason": {
+      "type": "string",
+      "description": "Why, in one line. The player sees it when the change shows a card."
+     },
+     "map": {
+      "type": "string",
+      "description": "The map to change. Default: the active map."
+     },
+     "area": {
+      "description": "fog: the area id; leave it out to set the fog of the map. add_area: the new area {id, name, fog?, shape?, terrain?, features?, description?}, as in make_map."
+     },
+     "fog": {
+      "type": "string",
+      "enum": [
+       "hidden",
+       "known",
+       "explored"
+      ],
+      "description": "fog only. A map is hidden or known. An explored area cannot become hidden."
+     },
+     "key": {
+      "type": "string",
+      "description": "fact only: the map fact key. The state tool lists the facts plugins read."
+     },
+     "value": {
+      "description": "fact only: the new value."
+     },
+     "record": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "record only: the name of the vault record of the map, or null."
+     },
+     "connections": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      },
+      "description": "add_area only: connections {id, a, b, label?, door?} that join the new area to areas of the map."
+     },
+     "link": {
+      "description": "add_link: the new link {id, area, label, target?: {map, area}, at?, door?}. link_target, remove_link and door: the link id."
+     },
+     "target": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "link_target only: {map, area}, or null for a link that leads to no map yet."
+     },
+     "connection": {
+      "type": "string",
+      "description": "door only: the connection id. Give connection or link."
+     },
+     "door": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "door only: the fields to set, {state?, secret?, trap?, lock_known?}, each null to clear it, or null for no door. A door needs a state."
+     },
+     "stocker": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "stocker only: a registered stocker plugin, or null for none."
+     }
+    },
+    "required": [
+     "change",
+     "reason"
+    ]
+   }
+  ],
+  [
+   "create_character",
+   {
+    "type": "object",
+    "properties": {
+     "inputs": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "inputs"
+    ]
+   }
+  ],
+  [
+   "edit",
+   {
+    "type": "object",
+    "properties": {
+     "who": {
+      "type": "string"
+     },
+     "change": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "who",
+     "change",
+     "value",
+     "reason"
+    ]
+   }
+  ],
+  [
+   "monster_action",
+   {
+    "type": "object",
+    "properties": {
+     "monster": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "action": {
+      "type": "string"
+     },
+     "target": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "monster",
+     "kind",
+     "action",
+     "target",
+     "reason"
+    ]
+   }
+  ],
+  [
+   "start_fight",
+   {
+    "type": "object",
+    "properties": {
+     "tokens": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Ids of monster tokens in the party's area, from the token tool or the state."
+     },
+     "reason": {
+      "type": "string",
+      "description": "Why the fight starts."
+     }
+    },
+    "required": [
+     "tokens",
+     "reason"
+    ]
+   }
+  ],
+  [
+   "out_of_character_note",
+   {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ]
+   }
+  ],
+  [
+   "read_rule",
+   {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "key"
+    ]
+   }
+  ],
+  [
+   "end_session",
+   {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  ]
+ ],
+ "rule_index": [
+  [
+   [],
+   ""
+  ],
+  [
+   [
+    [
+     "ose.doors",
+     {
+      "section": "Doors",
+      "book": "Adventures",
+      "pages": "12"
+     }
+    ]
+   ],
+   "The rule index lists the rules that you can cite, by key. Read a rule with `mcp__engine__read_rule` before you rule on it. When narration rests on a rule, link it as [[rule:<key>]], for example [[rule:ose.doors]]; the player sees a link that opens the rule. Use only keys from this list:\n- ose.doors: Doors (Adventures, p. 12)"
+  ],
+  [
+   [
+    [
+     "b.two",
+     {
+      "section": "Two",
+      "book": "B",
+      "pages": "3-4"
+     }
+    ],
+    [
+     "10",
+     {
+      "section": "Ten",
+      "book": "C",
+      "pages": null
+     }
+    ],
+    [
+     "a.one",
+     {
+      "section": "Ein \u00e9",
+      "book": "A",
+      "pages": "p5"
+     }
+    ]
+   ],
+   "The rule index lists the rules that you can cite, by key. Read a rule with `mcp__engine__read_rule` before you rule on it. When narration rests on a rule, link it as [[rule:<key>]], for example [[rule:b.two]]; the player sees a link that opens the rule. Use only keys from this list:\n- b.two: Two (B, pp. 3-4)\n- 10: Ten (C, no page)\n- a.one: Ein \u00e9 (A, p. p5)"
+  ]
+ ],
+ "validate": [
+  [
+   {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string"
+     },
+     "n": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "kind": {
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "either": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "to",
+     "n"
+    ]
+   },
+   {
+    "to": "hall",
+    "n": 1
+   },
+   null
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string"
+     },
+     "n": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "kind": {
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "either": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "to",
+     "n"
+    ]
+   },
+   {
+    "n": 1
+   },
+   "'to' is a required property"
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string"
+     },
+     "n": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "kind": {
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "either": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "to",
+     "n"
+    ]
+   },
+   {},
+   "'to' is a required property"
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string"
+     },
+     "n": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "kind": {
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "either": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "to",
+     "n"
+    ]
+   },
+   {
+    "to": 3,
+    "n": 1
+   },
+   "3 is not of type 'string'"
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string"
+     },
+     "n": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "kind": {
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "either": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "to",
+     "n"
+    ]
+   },
+   {
+    "to": "x",
+    "n": 1.5
+   },
+   "1.5 is not of type 'integer'"
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string"
+     },
+     "n": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "kind": {
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "either": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "to",
+     "n"
+    ]
+   },
+   {
+    "to": "x",
+    "n": true
+   },
+   "True is not of type 'integer'"
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string"
+     },
+     "n": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "kind": {
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "either": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "to",
+     "n"
+    ]
+   },
+   {
+    "to": null,
+    "n": "2"
+   },
+   "None is not of type 'string'"
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string"
+     },
+     "n": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "kind": {
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "either": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "to",
+     "n"
+    ]
+   },
+   {
+    "to": "x",
+    "n": 1,
+    "tags": [
+     "a",
+     2
+    ]
+   },
+   "2 is not of type 'string'"
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string"
+     },
+     "n": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "kind": {
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "either": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "to",
+     "n"
+    ]
+   },
+   {
+    "to": "x",
+    "n": 1,
+    "kind": "c"
+   },
+   "'c' is not one of ['a', 'b']"
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string"
+     },
+     "n": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "kind": {
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "either": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "to",
+     "n"
+    ]
+   },
+   {
+    "to": "x",
+    "n": 1,
+    "either": 4
+   },
+   "4 is not of type 'string', 'null'"
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string"
+     },
+     "n": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "kind": {
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "either": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "to",
+     "n"
+    ]
+   },
+   {
+    "to": "x",
+    "n": 1,
+    "either": null
+   },
+   null
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string"
+     },
+     "n": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "kind": {
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "either": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "to",
+     "n"
+    ]
+   },
+   [],
+   "[] is not of type 'object'"
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   {
+    "a": "x",
+    "b": 1
+   },
+   "Additional properties are not allowed ('b' was unexpected)"
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   {
+    "b": 1,
+    "c": 2
+   },
+   "Additional properties are not allowed ('b', 'c' were unexpected)"
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "text",
+     "items"
+    ]
+   },
+   {
+    "text": [
+     "x"
+    ],
+    "items": "y"
+   },
+   "['x'] is not of type 'string'"
+  ],
+  [
+   {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ]
+   },
+   {
+    "text": {
+     "\u00e9": "it's"
+    }
+   },
+   "{'\u00e9': \"it's\"} is not of type 'string'"
+  ]
+ ],
+ "content_text": [
+  [
+   "plain",
+   "plain"
+  ],
+  [
+   [
+    {
+     "text": "a"
+    },
+    {
+     "type": "image"
+    },
+    "x",
+    {
+     "text": 2
+    }
+   ],
+   "a  2"
+  ],
+  [
+   null,
+   ""
+  ],
+  [
+   7,
+   ""
+  ]
+ ]
+}

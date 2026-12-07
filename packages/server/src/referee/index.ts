@@ -1,4 +1,4 @@
-/** The Referee adapters. `AgentSdkReferee` lives in `referee/sdk.ts` (#162), which needs the SDK. */
+/** The Referee adapters, except `AgentSdkReferee` of `referee/sdk.ts`, which loads the Agent SDK. */
 export { type Referee, type ContextPart, type TurnInput, turnPrompt } from './base.ts'
 export { PathGuard } from './guard.ts'
 export { Call, Fail, Pause, Say, ScriptedReferee, turnsFromJson, type Step } from './scripted.ts'

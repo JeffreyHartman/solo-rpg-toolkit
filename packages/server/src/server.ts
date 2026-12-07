@@ -3,7 +3,7 @@
  * The doc comment of `packages/shared/src/protocol.ts` lists every message in both directions.
  *
  * The Referee turns of `say`, `ask` and a waking `act` run here, with the campaign library and the session flow. No
- * Books screen is ported yet, so the server answers as `server.py` does with none. `compact` is refused until #162.
+ * Books screen is ported yet, so the server answers as `server.py` does with none.
  */
 import type { ContextReading, ErrorOffer, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
 import { createReadStream, existsSync, statSync } from 'node:fs'
@@ -80,7 +80,7 @@ type Snapshot = Extract<ServerMessage, { type: 'snapshot' }>
 type Reply = (payload: ServerMessage) => void
 
 /** The Referee methods that the server calls. */
-export type ServedReferee = Pick<Referee, 'turn' | 'close' | 'contextUsage' | 'turnContext' | 'newSession'>
+export type ServedReferee = Referee
 
 /** Thrown into the work of a campaign that another campaign replaced, as asyncio cancels a task. */
 class Cancelled extends Error {}
@@ -237,7 +237,7 @@ class Table {
     }
     if (kind === 'compact' || kind === 'new_session' || kind === 'end_session' || kind === CLOSE_WITHOUT_WRITEUP) {
       if (this.referee === null) return reply(error(NO_REFEREE))
-      if (kind === 'compact') return reply(error('The TypeScript server does not run compact yet (#162).'))
+      if (kind === 'compact') return this.start(this.compact(ws))
       if (kind === 'end_session') return this.startTurn(() => this.endSession(reply))
       this.start(kind === 'new_session' ? this.newSession() : this.closeWithoutWriteup(reply))
       return
@@ -267,7 +267,6 @@ class Table {
       return send(ws, error('Make a character before you start the campaign.'))
     }
     const referee = this.referee
-    // TODO(#162): a resume reconnects the saved Referee conversation of `referee/conversations.py` (ADR 0007).
     if (!resume && referee !== null && !(opening && isOpen(engine.paths, session))) {
       await this.locked(async () => {
         if (engine.owedWriteups().length) {
@@ -476,7 +475,7 @@ class Table {
     } catch (caught) {
       if (caught instanceof Cancelled) throw caught
       // Any adapter failure (a lost CLI, an auth error) must end the turn for the UI.
-      this.broadcast({ type: 'referee', event: { type: 'done', error: caught instanceof Error ? caught.message : pyStr(caught) } })
+      this.broadcast({ type: 'referee', event: { type: 'done', error: errorText(caught) } })
       return false
     }
     return ok
@@ -490,15 +489,51 @@ class Table {
     })
     if (!changed) return
     this.broadcast({ type: 'settings', settings: engine.settings() })
-    // TODO(#162): a `referee` model or effort restarts the Referee, and a budget sends a new context reading.
+    if (this.referee === null || message.section !== 'referee') return
+    if (message.key === 'model' || message.key === 'effort') this.start(this.applyRefereeSetting(message.key, pyStr(message.value ?? null)))
+    else if (message.key === 'budget' && this.context !== null) {
+      this.context = this.reading(this.context.tokens, this.context.parts)
+      this.broadcast(this.context)
+    }
   }
 
-  /** Send the context reading of the latest turn to every connection. */
-  private async sendContext(parts: ContextReading['parts']): Promise<void> {
+  /** Send the context reading to every connection. With no `parts` (after a compact), the last turn's parts stay. */
+  private async sendContext(parts: ContextReading['parts'] | null = null): Promise<void> {
     const tokens = await this.until(this.referee!.contextUsage())
-    const budget = this.engine.settings().referee.budget
-    this.context = { type: 'context', tokens, budget, over: tokens !== null && tokens > budget, parts }
+    this.context = this.reading(tokens, parts ?? this.context?.parts ?? [])
     this.broadcast(this.context)
+  }
+
+  private reading(tokens: number | null, parts: ContextReading['parts']): ContextReading {
+    const budget = this.engine.settings().referee.budget
+    return { type: 'context', tokens, budget, over: tokens !== null && tokens > budget, parts }
+  }
+
+  /** Give the running Referee the new model or effort, after the turn that holds the lock. A failure goes to everyone. */
+  private applyRefereeSetting(key: 'model' | 'effort', value: string): Promise<void> {
+    const referee = this.referee!
+    return this.locked(async () => {
+      try {
+        await this.until(key === 'model' ? referee.setModel(value) : referee.setEffort(value))
+      } catch (caught) {
+        if (caught instanceof Cancelled) throw caught
+        this.broadcast(error(`The Referee could not change ${key}: ${errorText(caught)}`))
+      }
+    })
+  }
+
+  /** Run a manual compact after the turn that holds the lock, then send the new reading. A failure goes to `ws`. */
+  private compact(ws: WebSocket): Promise<void> {
+    const referee = this.referee!
+    return this.locked(async () => {
+      try {
+        await this.until(referee.compact())
+        await this.sendContext()
+      } catch (caught) {
+        if (caught instanceof Cancelled) throw caught
+        send(ws, error(`Compact failed: ${errorText(caught)}`))
+      }
+    })
   }
 
   private newSession(): Promise<void> {
@@ -628,6 +663,11 @@ function playerRefereeEvent(event: RefereeEvent): PlayerRefereeEvent {
 function narrationRequest(lead: string, events: Event[]): string {
   const lines = events.map((e) => `- ${pyStr(pyOr(e.text, e.type))}`).join('\n')
   return `${lead} The engine reports:\n${lines}\nNarrate the result.`
+}
+
+/** `str(exc)` of an error that a Referee adapter raised. */
+function errorText(caught: unknown): string {
+  return caught instanceof Error ? caught.message : pyStr(caught)
 }
 
 function error(message: string): ServerMessage {

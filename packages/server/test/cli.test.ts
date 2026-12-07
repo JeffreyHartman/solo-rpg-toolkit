@@ -1,7 +1,8 @@
 /**
  * Tests for `main`, the `solo-harness` command line of the TypeScript server. Ported from `tests/test_harness_cli.py`.
- * The serve tests pass `--referee none`. The tests of `demo` come with #163, of the Referee model, effort and the
- * Agent SDK Referee with #162, of the FlexTale data folder with #157, and of the Books screen with #160.
+ * The serve tests pass `--referee none`, except the tests of the Referee model and effort, which record the Agent SDK
+ * Referee that `main` makes. The tests of `demo` come with #163, of the FlexTale data folder with #157, and of the
+ * Books screen with #160.
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -11,7 +12,8 @@ import { main, type MainDeps } from '../src/main.ts'
 import type { PluginFactory } from '../src/registry.ts'
 import type { App } from '../src/server.ts'
 import type { State } from '../src/state.ts'
-import { connectTo, makeCampaign, tempFolder, type Client } from './fixtures.ts'
+import { ScriptedReferee } from '../src/referee/scripted.ts'
+import { connectTo, makeCampaign, openTestCampaign, tempFolder, type Client } from './fixtures.ts'
 
 /** `main` with `argv`, a `run` that only records its host and port, and a fixed LAN address. */
 async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<string, PluginFactory>, extra: Partial<MainDeps> = {}) {
@@ -175,6 +177,57 @@ test('a referee that is not a choice is a usage error of serve', async (t) => {
   assert.ok(err.endsWith("solo-harness serve: error: argument --referee: invalid choice: 'robot' (choose from sdk, none, scripted)"), err)
 })
 
+/** `main` serving `root` with the Agent SDK Referee, and the model and effort of each Referee that it makes. */
+async function serveRecorded(root: string, ...flags: string[]) {
+  const seen: [string, string][] = []
+  const sdkReferee: MainDeps['sdkReferee'] = (_engine, _paths, model, effort) => {
+    seen.push([model, effort])
+    return new ScriptedReferee(_engine, _paths)
+  }
+  const ran = await runMain(['serve', root, ...flags], undefined, undefined, { sdkReferee })
+  return { ...ran, seen }
+}
+
+test('serve starts the referee with the campaign model and effort', async (t) => {
+  const root = campaign(t)
+  const engine = openTestCampaign(root)
+  engine.changeSetting('referee', 'model', 'opus')
+  engine.changeSetting('referee', 'effort', 'high')
+
+  const { code, seen } = await serveRecorded(root)
+
+  assert.equal(code, 0)
+  assert.deepEqual(seen, [['opus', 'high']])
+})
+
+test('serve flags change the campaign model and effort', async (t) => {
+  const root = campaign(t)
+
+  const { seen } = await serveRecorded(root, '--model', 'haiku', '--effort', 'medium')
+
+  assert.deepEqual(seen, [['haiku', 'medium']])
+  assert.equal(openTestCampaign(root).settings().referee.model, 'haiku')
+})
+
+test('a model flag the settings refuse exits with the setting error', async (t) => {
+  const root = campaign(t)
+
+  const { code, err, seen } = await serveRecorded(root, '--model', 'gpt')
+
+  assert.equal(code, 1)
+  assert.ok(err.startsWith('solo-harness: '), err)
+  assert.deepEqual(seen, [])
+})
+
+test('the model and effort flags change nothing with no sdk referee', async (t) => {
+  const root = campaign(t)
+
+  const { code } = await runMain(['serve', root, '--referee', 'none', '--model', 'haiku'])
+
+  assert.equal(code, 0)
+  assert.equal(openTestCampaign(root).settings().referee.model, 'sonnet')
+})
+
 test('serve with a campaign folder and no campaign starts on the library', async (t) => {
   const root = tempFolder(t)
   const { code, apps } = await runMain(['serve', '--campaigns', join(root, 'campaigns'), '--referee', 'none'], '10.0.0.2', undefined, { home: root })
@@ -225,7 +278,7 @@ test('serve with campaigns saves the folder and a bare command serves it', async
   assert.ok(bare.out.split('\n').at(-1)!.startsWith(`Harness for ${campaigns}:`), bare.out)
 })
 
-// The Python tests run a bare command with the default Agent SDK Referee, which is #162, so these pass `--referee none`.
+// The Python tests run a bare command with the default Agent SDK Referee. These pass `--referee none`, so no test makes a real one.
 test('a bare command with nothing saved asks once makes the folder and saves it', async (t) => {
   const root = tempFolder(t)
   const questions: string[] = []

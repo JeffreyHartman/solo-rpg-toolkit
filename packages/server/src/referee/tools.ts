@@ -232,6 +232,11 @@ export class RefereeTools {
     this.engineTools = engineTools
   }
 
+  /** The engine tools, in the order of registration. */
+  get engineToolList(): EngineTool[] {
+    return Object.values(this.engineTools)
+  }
+
   get engineToolNames(): string[] {
     return Object.keys(this.engineTools).map((name) => ENGINE_TOOL_PREFIX + name)
   }
