@@ -1,5 +1,6 @@
 /** Random table files: flat entries or ranges, with one draw for each die. */
 import { existsSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
 
 import { DiceError, parseDice, rollDice } from './dice.ts'
 import { isJsonInteger, loads, pyIndex, pyPath, pyReadTextStrict, pyRepr, pyStr } from './python.ts'
@@ -63,7 +64,9 @@ type NumberTypes = Map<string, boolean>
 export function loadTable(name: string, dataDir: string): Table {
   const tableName = pyStr(name)
   const path = pyPath(dataDir, 'tables', `${tableName}.json`)
-  if (!existsSync(path)) throw new TableNotFoundError(`Table not found: ${tableName} (looked in ${path})`)
+  // A name can come from a Referee fact, such as `wandering_table`, so it must not leave `<dataDir>/tables/`.
+  const leaves = isAbsolute(tableName) || tableName.split('/').includes('..')
+  if (leaves || !existsSync(path)) throw new TableNotFoundError(`Table not found: ${tableName} (looked in ${path})`)
   const numberTypes: NumberTypes = new Map()
   const text = pyReadTextStrict(path)
   let payload

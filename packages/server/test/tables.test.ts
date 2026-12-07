@@ -118,6 +118,20 @@ test('table with both entries and ranges raises', (t) => {
   assert.throws(() => loadTable('both', data), TableDataError)
 })
 
+test('loadTable refuses a name that is absolute or has a .. segment, though the file exists', (t) => {
+  const data = dataDir(t)
+  const table = { name: 'outside', dice: 'd2', entries: ['a', 'b'] }
+  writeFileSync(join(data, 'outside.json'), JSON.stringify(table))
+  mkdirSync(join(data, 'tables', 'sub'))
+  for (const name of ['../outside', 'sub/../../outside', join(data, 'outside')]) {
+    assert.throws(
+      () => loadTable(name, data),
+      (e) => e instanceof TableNotFoundError && e.message.startsWith(`Table not found: ${name} (looked in `),
+      name,
+    )
+  }
+})
+
 test('unknown table raises', (t) => {
   assert.throws(() => loadTable('missing', dataDir(t)), TableNotFoundError)
 })
