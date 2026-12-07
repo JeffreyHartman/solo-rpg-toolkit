@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { HarnessError } from './errors.ts'
-import { isJsonInteger, loads, pyOSErrorText } from './python.ts'
+import { isWholeNumber, isJsonInteger, loads, pyOSErrorText } from './python.ts'
 import { turnsFromJson, type Step } from './referee/scripted.ts'
 import { ScriptedDice } from './rng.ts'
 
@@ -48,7 +48,7 @@ export function loadScript(path: string): Script {
 }
 
 function isInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value)
+  return isWholeNumber(value)
 }
 
 /** The one scripted source shared by every campaign this server opens, or undefined when the script has no dice. */

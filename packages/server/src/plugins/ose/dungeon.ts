@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { parseDice, rollDice } from '../../dice.ts'
-import { loads, pyCopy, pyDumps, pyIntOf, pyRepr, truthy, type PyValue } from '../../python.ts'
+import { isWholeNumber, loads, pyCopy, pyDumps, pyIntOf, pyRepr, truthy, type PyValue } from '../../python.ts'
 import type { DiceSource } from '../../rng.ts'
 import { rollTable, type TableRoll } from '../../tables.ts'
 
@@ -89,7 +89,7 @@ export function advanceClock(given: DungeonState, rest = false): ClockPayload {
   for (const entry of (truthy(state.light as PyValue) ? state.light! : []) as Record<string, unknown>[]) {
     const source = pyCopy(entry)
     const turnsLeft = source.turns_left
-    if (typeof turnsLeft !== 'number' || !Number.isInteger(turnsLeft)) {
+    if (!isWholeNumber(turnsLeft)) {
       throw new DungeonError(
         `light source ${pyRepr(source)} needs an integer turns_left ` +
           '(for example {"kind": "torch", "bearer": "Hana", "turns_left": 6})',

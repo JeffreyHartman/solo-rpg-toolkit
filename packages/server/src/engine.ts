@@ -27,7 +27,7 @@ import { ENGINE_TRIGGERS, lightCommands } from './light.ts'
 import { activeMap, area, hasMap, partyArea, setPartyPoint, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
 import { ANSWER_VERBS, ANSWERS, emptyProposals, prepare, proposalText } from './proposals.ts'
-import { checkHashable, pyCopy, pyDict, pyGet, pyEquals, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import { isWholeNumber, checkHashable, pyCopy, pyDict, pyGet, pyEquals, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
@@ -806,7 +806,7 @@ function checkRefereeSetting(key: string, value: unknown): void {
   if (key === 'effort' && !(REFEREE_EFFORTS as readonly unknown[]).includes(value)) {
     throw new SettingError(`effort must be one of ${REFEREE_EFFORTS.join(', ')}, got ${pyRepr(value)}`)
   }
-  if (key === 'budget' && !(Number.isInteger(value) && (value as number) > 0)) {
+  if (key === 'budget' && !(isWholeNumber(value) && value > 0)) {
     throw new SettingError(`budget must be a positive whole number of tokens, got ${pyRepr(value)}`)
   }
   if (!Object.hasOwn(REFEREE_DEFAULTS, key)) throw new SettingError(`no Referee setting '${key}'`)

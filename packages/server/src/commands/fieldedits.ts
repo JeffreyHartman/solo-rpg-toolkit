@@ -28,7 +28,7 @@ import * as combatFrame from '../combat.ts'
 import { ActorError, DerivedFieldError, IllegalActionError } from '../errors.ts'
 import { rowText, type FieldSpec } from '../fields.ts'
 import { PARTY } from '../gear.ts'
-import { checkHashable, pyDict, pyGet, pyInt, pyOr, pyRepr, pyStr, pyStrip, type PyDict, type PyValue } from '../python.ts'
+import { isWholeNumber, checkHashable, pyDict, pyGet, pyInt, pyOr, pyRepr, pyStr, pyStrip, type PyDict, type PyValue } from '../python.ts'
 import { PLAYER } from '../registry.ts'
 import type { Event, State } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'
@@ -282,7 +282,7 @@ function checked(spec: FieldSpec, label: string, value: unknown): unknown {
 
 /** Python's `type(value) is int`, or `int(value.strip())` of a string. A boolean is not a whole number. */
 function integer(label: string, value: unknown): number {
-  if (typeof value === 'number' && Number.isInteger(value)) return value
+  if (isWholeNumber(value)) return value
   if (typeof value === 'string') {
     const number = pyInt(pyStrip(value))
     if (number !== null) return number

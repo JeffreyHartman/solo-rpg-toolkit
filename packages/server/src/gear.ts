@@ -8,7 +8,7 @@
  */
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { IllegalActionError, PluginError } from './errors.ts'
-import { pyDict, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import { isWholeNumber, pyDict, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import type { Event, State } from './state.ts'
 
 export const GEAR_FOUND = 'gear_found'
@@ -90,7 +90,7 @@ export function gearFound(
 }
 
 function isInt(value: PyValue): value is number {
-  return typeof value === 'number' && Number.isInteger(value)
+  return isWholeNumber(value)
 }
 
 /**

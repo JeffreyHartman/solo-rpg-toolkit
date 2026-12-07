@@ -10,7 +10,7 @@
  */
 import { IllegalActionError } from './errors.ts'
 import { DEFAULT_GRID } from './mapstate.ts'
-import { byCodePoint, checkHashable, pyCopy, pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
+import { isWholeNumber, byCodePoint, checkHashable, pyCopy, pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
 import type { CommandContext, MakeProcedure } from './registry.ts'
 
 /**
@@ -103,7 +103,7 @@ function typed(name: string, kind: string, value: PyValue): PyValue {
     return value
   }
   if (kind === 'integer') {
-    if (typeof value !== 'number' || !Number.isInteger(value)) throw new IllegalActionError(`${name} must be a whole number, got ${pyRepr(value)}`)
+    if (!isWholeNumber(value)) throw new IllegalActionError(`${name} must be a whole number, got ${pyRepr(value)}`)
     return value
   }
   return pyStr(value)

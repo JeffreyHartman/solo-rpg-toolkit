@@ -125,6 +125,7 @@ test('the parameters of a make procedure are checked against its schema', (t) =>
 
   assert.ok(refusal(engine, { params: { depth: 2 } }).includes("no parameter 'depth'"))
   assert.ok(refusal(engine, { params: { rooms: 'many' } }).includes('rooms must be a whole number'))
+  assert.ok(refusal(engine, { params: { rooms: 1e21 } }).includes('rooms must be a whole number, got 1e+21'))
   assert.ok(refusal(engine, { params: { loose: 'yes' } }).includes('loose must be true or false'))
 })
 

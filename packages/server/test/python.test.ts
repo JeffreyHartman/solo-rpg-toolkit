@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  pyIntOf,
+  pyIntOf, isWholeNumber,
   filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyJsonErrorText, pyLen, pyMin, pyOr, pyOSErrorText,
   pyCasefold, pyPath, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, truthy,
   type PyValue,
@@ -308,4 +308,9 @@ test('pyIntOf reads a value as Python int() does, with the error that Python rai
 
 test("pyFormatG prints a number as Python's format g does", () => {
   for (const [x, want] of VALUES.format_g) assert.equal(pyFormatG(x), want, `${x}`)
+})
+
+test('isWholeNumber refuses a float that Python reads as a float, from 1e21 up', () => {
+  for (const value of [0, -3, 2 ** 53, 9.99e20, -9.99e20]) assert.equal(isWholeNumber(value), true, `${value}`)
+  for (const value of [1e21, -1e21, 1e300, 2.5, NaN, Infinity, '3', true, null]) assert.equal(isWholeNumber(value), false, `${value}`)
 })

@@ -20,7 +20,7 @@
 import type { CommandFamily } from './commands/command.ts'
 import { FIELD_EDITED, MEMBER_RENAMED, PLAYER_EDIT } from './commands/fieldedits.ts'
 import { IllegalActionError } from './errors.ts'
-import { pyCopy, pyGet, pyInt, pyIntOf, pyIsDigit, pyOr, pyRepr, pyStr, pyStrip } from './python.ts'
+import { isWholeNumber, pyCopy, pyGet, pyInt, pyIntOf, pyIsDigit, pyOr, pyRepr, pyStr, pyStrip } from './python.ts'
 import type { Registry } from './registry.ts'
 import type { Event, State } from './state.ts'
 
@@ -69,7 +69,7 @@ export function burn(state: State, _event: Event): Event[] {
 /** Add the source of a ruleset's `light_lit` event to the list, and write its new id into the event. */
 export function lit(state: State, event: Event): Event[] {
   const turns = event.turns
-  if (typeof turns !== 'number' || !Number.isInteger(turns) || turns <= 0) {
+  if (!isWholeNumber(turns) || turns <= 0) {
     throw new IllegalActionError(`a light source burns for a positive whole number of turns, got ${pyRepr(turns ?? null)}`)
   }
   member(state, event.bearer ?? null)
@@ -134,7 +134,7 @@ function correct(sources: LightSource[], source: LightSource, part: unknown, giv
     throw new IllegalActionError(`a correction of the remaining time sets its value or its max, not ${pyRepr(part)}`)
   }
   let value: number
-  if (typeof given === 'number' && Number.isInteger(given)) {
+  if (isWholeNumber(given)) {
     value = given
   } else {
     const parsed = pyInt(pyStrip(pyStr(given)))
