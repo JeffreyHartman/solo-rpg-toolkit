@@ -33,6 +33,8 @@ async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<
     lanIp: () => Promise.resolve(lanIp),
     stdout: (line) => out.push(line),
     stderr: (line) => err.push(line),
+    env: {},
+    home: '/home/nobody',
     ...(plugins === undefined ? {} : { plugins }),
   }
   const code = await main(argv, deps)

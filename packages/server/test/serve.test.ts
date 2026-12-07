@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { HarnessError } from '../src/errors.ts'
+import { defaultRulesDir } from '../src/rulebook.ts'
 import { DEFAULT_PORT, serveOptions, UsageError } from '../src/serve.ts'
 import { diceFromScript, loadScript } from '../src/script.ts'
 import { join } from 'node:path'
@@ -69,4 +70,15 @@ test('serve reads --port and --seed as Python int() reads them', () => {
   assert.equal(options.port, 8123)
   assert.equal(options.seed, '70')
   assert.throws(() => serveOptions(['camp', '--referee', 'none', '--port', '\x1f8123'], REPO), UsageError)
+})
+
+test('serve reads the rules library of --rules, and an empty value as none', () => {
+  assert.equal(serveOptions(['camp', '--referee', 'none', '--rules', 'lib'], REPO).rules, 'lib')
+  assert.ok(!('rules' in serveOptions(['camp', '--referee', 'none', '--rules', ''], REPO)))
+})
+
+test('the default rules library is under the data folder of the environment, else under local share', () => {
+  assert.equal(defaultRulesDir({ XDG_DATA_HOME: '/xdg/' }, '/home/wren'), '/xdg/solo-rpg-toolkit/rules')
+  assert.equal(defaultRulesDir({ XDG_DATA_HOME: '' }, '/home/wren'), '/home/wren/.local/share/solo-rpg-toolkit/rules')
+  assert.equal(defaultRulesDir({}, '/home/wren'), '/home/wren/.local/share/solo-rpg-toolkit/rules')
 })

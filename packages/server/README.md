@@ -7,7 +7,7 @@ The Python harness stays the reference until ticket #164 removes it.
 `bin/solo-harness` runs `serve` on this package and sends `demo`, `-h` and `--help` to the Python harness (`PYTHON_HARNESS_BIN`, default `.venv/bin/solo-harness`).
 `serve` runs `--referee none` and `--referee scripted --script FILE`, with the fixed `dice` and the Referee turns of the script.
 `serve` refuses `--campaigns`, `--model`, `--effort`, `--test-importers` and `--referee sdk`, and names the ticket that ports each one.
-`serve` reads `--rules` and does not use it, because no rules library is ported yet.
+`serve` reads the rules library from `--rules`, else from `$XDG_DATA_HOME/solo-rpg-toolkit/rules`, else from `~/.local/share/solo-rpg-toolkit/rules`.
 
 ## Run the checks
 

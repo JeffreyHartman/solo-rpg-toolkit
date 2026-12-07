@@ -5,10 +5,10 @@ import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
   filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyLen, pyMin, pyOr, pyOSErrorText,
-  pyReadText, pyReplace, pyRepr, pyResolve, pyRound, pySplitlines, pyStr, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, truthy,
+  pyCasefold, pyPath, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pyTupleRepr, SymlinkLoopError, truthy,
   type PyValue,
 } from '../src/python.ts'
-import { PYTHON_VALUES, tempFolder } from './fixtures.ts'
+import { PYTHON_VALUES, RULEBOOK_VALUES, tempFolder } from './fixtures.ts'
 
 interface PythonValues {
   truthy: [PyValue, boolean][]
@@ -246,4 +246,35 @@ test('pyIndex reads a negative index from the end and throws IndexError past eit
   const items = ['a', 'b', 'c']
   assert.deepEqual([0, 2, -1, -3].map((i) => pyIndex(items, i)), ['a', 'c', 'c', 'a'])
   for (const i of [3, -4]) assert.throws(() => pyIndex(items, i), { name: 'IndexError', message: 'list index out of range' })
+})
+
+test('pyCasefold folds every code point as str.casefold does', () => {
+  const folded = RULEBOOK_VALUES.casefold as Record<string, string>
+  for (let code = 0; code <= 0x10ffff; code++) {
+    if (code >= 0xd800 && code <= 0xdfff) continue
+    const char = String.fromCodePoint(code)
+    assert.equal(pyCasefold(char), folded[code] ?? char, `U+${code.toString(16)}`)
+  }
+  assert.equal(pyCasefold('ΣΑΣ Straße'), 'σασ strasse')
+})
+
+test('pyReadTextStrict reads a file as read_text with utf-8 does, and throws where Python raises UnicodeDecodeError', (t) => {
+  const path = join(tempFolder(t), 'f.md')
+  for (const [hex, want] of RULEBOOK_VALUES.read as [string, string | null][]) {
+    writeFileSync(path, Buffer.from(hex, 'hex'))
+    if (want === null) assert.throws(() => pyReadTextStrict(path), { name: 'UnicodeDecodeError' }, hex)
+    else assert.equal(pyReadTextStrict(path), want, hex)
+  }
+})
+
+test('pySplit and pyCasefold give the text of " ".join(text.split()).casefold()', () => {
+  for (const [text, want] of RULEBOOK_VALUES.normal as [string, string][]) {
+    assert.equal(pyCasefold(pySplit(text).join(' ')), want, JSON.stringify(text))
+  }
+})
+
+test('pyPath joins and prints paths as str of a pathlib Path does', () => {
+  for (const [base, name, want] of RULEBOOK_VALUES.paths as [string, string, string][]) {
+    assert.equal(pyPath(base, name), want, JSON.stringify([base, name]))
+  }
 })

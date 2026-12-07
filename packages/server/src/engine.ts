@@ -6,7 +6,8 @@
  * The engine triggers, the stockers, the combat frame and the vault notes are not ported yet.
  */
 import type {
-  Action, CampaignSettings as SettingsRows, Citation, CreationForm, FieldSpecs, MenuProcedure, RefereeSettings, Route,
+  Action, CampaignSettings as SettingsRows, Citation, CreationForm, FieldSpecs, MenuProcedure, RecordList, RecordPage,
+  RefereeSettings, Route, RulePage,
   SessionCard as SessionCardFields, StatusLine,
 } from '@solo-rpg/shared/protocol'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
@@ -23,7 +24,8 @@ import { activeMap, area, hasMap, partyArea } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
 import { ANSWER_VERBS, ANSWERS, emptyProposals, prepare, proposalText } from './proposals.ts'
 import { checkHashable, pyCopy, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
-import { recordPaths } from './records.ts'
+import { recordPage, recordPaths, recordSearch } from './records.ts'
+import { rulePage } from './rulebook.ts'
 import {
   AUTO, buildRegistry, CommandContext, CONFIRM_LEVELS, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Target,
 } from './registry.ts'
@@ -116,12 +118,14 @@ export class Engine {
   private readonly context: CommandContext
   private readonly doors: DoorRules
   private readonly partyFields
+  private readonly rulesDir: string | null
   /** The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands. */
   refereeTurnRunning = false
 
-  constructor(paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource) {
+  constructor(paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource, rulesDir: string | null = null) {
     this.paths = paths
     this.dice = dice
+    this.rulesDir = rulesDir
     if (!Object.keys(TOOLKIT_RULES).some((key) => Object.hasOwn(registry.rules, key))) registry.addRules(TOOLKIT_RULES)
     for (const [name, outcomes] of TOOLKIT_OUTCOMES) {
       if (!Object.hasOwn(registry.outcomes, name)) registry.addOutcomes(name, outcomes, `toolkit.${name}`)
@@ -532,6 +536,21 @@ export class Engine {
     return pyDict(Object.entries(this.registry.rules).map(([key, rule]) => [key, rule.cite()])) as unknown as Record<string, Citation>
   }
 
+  /** The page of rule `key` that the markdown panel shows and `read_rule` returns (`rulebook.rulePage`). */
+  rulePage(key: string): RulePage {
+    return rulePage(this.registry.rules, key, this.rulesDir)
+  }
+
+  /** The page of the record that the wiki link `target` names (`records.recordPage`). */
+  recordPage(target: string): RecordPage | RecordList {
+    return recordPage(this.paths.vault, this.paths.referee, target)
+  }
+
+  /** The records whose title holds `query` (`records.recordSearch`). */
+  recordSearch(query: string): RecordList {
+    return recordSearch(this.paths.vault, this.paths.referee, query)
+  }
+
   /** Who decides a judgment call category, from the campaign settings: "ask" (the player, the default) or "referee". */
   judgmentOwner(category: string): PyValue {
     return this.settingsStore.get('judgment', category, ASK)
@@ -622,12 +641,15 @@ function inputRows(procedure: Procedure): PyDict<PyValue>[] {
 }
 
 /**
- * Load the campaign folder `root` and register the plugins its `campaign.json` names. Throws `CampaignVersionError`
- * for a state with no `version` or another version, and `PluginError` for an unknown plugin.
+ * Load the campaign folder `root` and register the plugins its `campaign.json` names. `rulesDir` is the rules library;
+ * with null, no book rule has local text. Throws `CampaignVersionError` for a state with no `version` or another
+ * version, and `PluginError` for an unknown plugin.
  */
-export function openCampaign(root: string, dice: DiceSource, factories: Record<string, PluginFactory>): Engine {
+export function openCampaign(
+  root: string, dice: DiceSource, factories: Record<string, PluginFactory>, rulesDir: string | null = null,
+): Engine {
   const paths = new CampaignPaths(root)
   const settings = loadJson<{ plugins?: string[] }>(paths.settings)
   const registry = buildRegistry([...(settings.plugins ?? [])], factories)
-  return new Engine(paths, loadState(paths), registry, dice)
+  return new Engine(paths, loadState(paths), registry, dice, rulesDir)
 }
