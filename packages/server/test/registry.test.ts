@@ -100,3 +100,11 @@ test('an integer input is one of its choices when Python holds it equal to one',
   assert.equal(engine.act({ type: 'procedure', name: 'pick', inputs: { n: 1 } })[0]!.text, '1')
   assert.throws(() => engine.act({ type: 'procedure', name: 'pick', inputs: { n: 3 } }), new IllegalActionError('pick: n must be one of True, 2'))
 })
+
+test('a roll whose input has choices of null is not checked against the choices', () => {
+  const rolling = (): Plugin => testPlugin('r', 'ruleset', (registry, plugin) => {
+    registry.addProcedure('strike', () => [], 'auto', { inputs: { part: { type: 'string', label: 'Part', choices: null } } } as never)
+    registry.addMemberFields(plugin, pyDict([['x', { type: 'group', label: 'X', edit: 'free', parts: pyDict([['a', 'A']]), roll: { procedure: 'strike', part: 'part' } }]]))
+  })
+  buildRegistry(['r'], { r: rolling })
+})
