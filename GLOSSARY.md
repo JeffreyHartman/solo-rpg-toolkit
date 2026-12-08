@@ -32,6 +32,14 @@ _Avoid_: sheet, character panel, stat block
 The small read-only summary of one party member in the dock, for example name, class, HP, and AC. A click opens the character sheet.
 _Avoid_: mini sheet, portrait, member card
 
+**Item**:
+One thing, or one stack of the same thing, that a carrier holds, for example a sword, 20 arrows, or an Ironsworn asset. It has a name and a quantity. The ruleset gives it all other details, for example weight, cost, or a damage die.
+_Avoid_: gear (when it means one item), object, equipment
+
+**Carrier**:
+The party member who holds an item, or the party when no one member holds it.
+_Avoid_: owner, holder, bearer (a bearer holds a light source)
+
 **Party gear**:
 The coins and items that the party holds and no one member carries, for example treasure that the party found.
 _Avoid_: stash, loot, party inventory

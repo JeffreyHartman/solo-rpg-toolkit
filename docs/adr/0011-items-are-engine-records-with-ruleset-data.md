@@ -1,0 +1,26 @@
+# Items are engine records with ruleset data
+
+The engine keeps every item as one record in one list, with an id, a name, a quantity, a kind, ruleset data and a carrier, which is a party member or the party. The ruleset declares the item kinds and their fields, as a Foundry VTT system declares its item sub-types. We depart from Foundry in two places. Foundry core has no quantity, but here the engine owns it, because a generator that does not know the ruleset reports "Agate x2", and a give moves part of a stack. Foundry embeds the items in each actor and moves an item with a copy and a delete, but here one list with a carrier field makes a give one change, so an item cannot exist twice or vanish.
+
+## Considered options
+
+- **Phase 2 party gear (ADR 0009).** The engine owned `party.gear`, a list of `{name, quantity}` rows that no member carried, and OSE declared its own `items` field on each member. We replaced it because no member could carry an item that the engine knew about.
+- **A list on each holder, the Foundry model.** `party.items` and `member.items`. A give then takes from one list and adds to the other.
+- **Quantity in ruleset data.** Then `gear_found` and a give need a count that only the ruleset can read.
+- **Coins as items, as OSE and pf2e do in Foundry.** Then every sum and every give handles one special kind of item.
+- **Coins only as a ruleset field.** Then a generator cannot report found coins, because it does not know the ruleset.
+
+## Consequences
+
+- **The record.** An item is `{id, name, quantity, carrier, kind, data}` in `state.items`. The engine gives each item an id such as `i1` and never reuses it. `carrier` is a member id (ADR 0012) or `party`.
+- **Kinds.** The ruleset declares its item kinds, each with field specs in the format of ADR 0009, and names one default kind. An item from `gear_found` or from `add_item` gets the default kind with default data. The player or the Referee changes the kind or the data later.
+- **No join.** The engine never joins two items. Each add makes a new record, and a quantity of 0 removes the record.
+- **Coins.** The engine keeps a `coins` map on the party and on each member, with the denominations that the ruleset names with `setCoins`. A coin that the ruleset does not name becomes an item. A ruleset that names no coins shows no coins group.
+- **Found treasure.** The `gear_found` event keeps its name and its shape: `coins` as a map, and `items` as `{name, quantity}`. Its items go to the party.
+- **Give.** One `give` command moves an item, `{item, quantity, to}`, or coins, `{coin, amount, to}`. `to` is a member id or `party`. With no quantity, the whole item moves. A part moves as a new record at the receiver, with the same kind and data. A give is a direct action, and it emits `item_given` or `coins_given`.
+- **Edits.** The `edit` command `add_item` makes a new record, and `remove_item` takes an item id and a quantity. The `coins` change works on a member too. The engine refuses `add_item` and `remove_item` on a monster.
+- **Sheets.** The engine owns the items section and the coins group of each character sheet and of the party sheet. The engine refuses a ruleset field named `items` or `coins`. An item row shows its name and quantity and opens to the fields of its kind. No screen shows an item id.
+- **Not in phase 3.** Containers wait for phase 4. Then a carrier can name a container item, with no new record shape. Monsters carry no item records. The light list stays separate from the items, and the use of torches, oil and rations waits for phase 4.
+- **OSE.** An OSE `weapon` item has `damage` and `equipped` in its data. An attack reads the damage die from the equipped weapon of the attacker, or uses the default die when no weapon is equipped. `member.weapon` and the OSE `items` field go away.
+- **Ironsworn.** Assets are items of an `asset` kind, with quantity 1 and data for abilities and a condition meter. Ironsworn names no coins, so no sheet shows a coins group. Supply is a ruleset track on the party sheet, not an item.
+- **ADR 0009.** This ADR replaces its "Party gear" consequence.
