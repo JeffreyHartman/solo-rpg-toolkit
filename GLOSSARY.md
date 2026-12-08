@@ -9,8 +9,16 @@ A virtual tabletop (VTT) for solo play, with an AI Referee: map, chat, and state
 _Avoid_: app, client
 
 **Engine**:
-The part of the harness that owns all mechanical state and all dice: HP, position, the map, clocks, and inventory counts. Every player action and Referee action that changes mechanical state goes through it.
+The part of the harness that owns all mechanical state and all dice: HP, position, the map, engine time, and inventory counts. Every player action and Referee action that changes mechanical state goes through it.
 _Avoid_: backend, game server
+
+**Engine time**:
+The one count of seconds since a campaign started. The engine keeps it, and every plugin reads the same value.
+_Avoid_: world time, game time, clock (alone)
+
+**Time unit**:
+A named length of engine time that the ruleset declares, for example an OSE dungeon turn of 10 minutes. A ruleset that declares none, such as Ironsworn, never passes engine time.
+_Avoid_: turn (alone; a Referee turn is not time), tick
 
 **Campaign**:
 One continuous game with its state, journal, and the plugins it uses.
@@ -219,7 +227,7 @@ A package that adds rules or content to the harness. Each plugin is a ruleset, a
 _Avoid_: extension, add-on, system
 
 **Trigger**:
-Plugin code that the engine runs on an engine event, for example a wandering-monster check every two turns.
+Plugin code that the engine runs on an engine event, for example the OSE wandering-monster check every two dungeon turns.
 _Avoid_: hook, listener
 
 **Ruleset**:
