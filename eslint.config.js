@@ -84,7 +84,7 @@ const keepOrder = {
 }
 
 export default tseslint.config(
-  { ignores: ['**/node_modules/', 'web/', '.worktrees/'] },
+  { ignores: ['**/node_modules/', 'web/', '.worktrees/', '.claude/'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
