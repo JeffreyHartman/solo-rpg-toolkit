@@ -242,6 +242,10 @@ _Avoid_: notification, callAll
 An engine event that asks for an answer, for example a monster's turn in a fight. Exactly one trigger answers it, or the Referee answers it.
 _Avoid_: request, question (a question goes to a generator or the Referee)
 
+**Provider setting**:
+The campaign setting that picks which plugin, or the Referee, answers a one-responder event that two or more plugins can answer.
+_Avoid_: handler, priority
+
 **Ruleset**:
 A plugin that holds the mechanics for the player character: stats, checks, combat, rest. A campaign has exactly one.
 _Avoid_: system, game system
@@ -251,7 +255,7 @@ A plugin that holds procedures which make content or answer questions from table
 _Avoid_: oracle (when it means the whole plugin), table pack
 
 **Stocker**:
-The plugin that decides what an area of a map holds during play, for example the encounter in a room that the party enters. A map has zero or one stocker, and the Referee can change it.
+The plugin that makes every encounter roll on a map during play: what a room holds when the party enters it, a rest encounter, and the wandering monster check. A map has zero or one stocker, and the Referee can change it.
 _Avoid_: populator, filler, encounter generator
 
 **Module**:
