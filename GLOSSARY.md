@@ -230,6 +230,18 @@ _Avoid_: extension, add-on, system
 Plugin code that the engine runs on an engine event, for example the OSE wandering-monster check every two dungeon turns.
 _Avoid_: hook, listener
 
+**Engine event**:
+A record of one thing in play that the engine writes to the raw log, for example a step of the party token or a pass of time. Triggers run on it. It is a broadcast event or a one-responder event.
+_Avoid_: hook (a hook is an adventure lead), message (a message goes between the server and the web app)
+
+**Broadcast event**:
+An engine event that tells what happened. Every trigger on it runs, and an event with no trigger is correct.
+_Avoid_: notification, callAll
+
+**One-responder event**:
+An engine event that asks for an answer, for example a monster's turn in a fight. Exactly one trigger answers it, or the Referee answers it.
+_Avoid_: request, question (a question goes to a generator or the Referee)
+
 **Ruleset**:
 A plugin that holds the mechanics for the player character: stats, checks, combat, rest. A campaign has exactly one.
 _Avoid_: system, game system
