@@ -226,6 +226,14 @@ _Avoid_: permissions, owner (an owner decides a judgment call)
 A package that adds rules or content to the harness. Each plugin is a ruleset, a generator, or a module.
 _Avoid_: extension, add-on, system
 
+**Plugin prefix**:
+The plugin name and a dot at the start of each name that a plugin adds, for example `mythic.fate_check` or the setting `flextale.difficulty_context`. A name with no prefix belongs to the engine.
+_Avoid_: namespace, scope
+
+**Plugin data**:
+The state that one plugin keeps for a campaign, in one place under the plugin name. Any plugin can read it, and only its own plugin changes it.
+_Avoid_: flags, plugin state (alone)
+
 **Trigger**:
 Plugin code that the engine runs on an engine event, for example the OSE wandering-monster check every two dungeon turns.
 _Avoid_: hook, listener
