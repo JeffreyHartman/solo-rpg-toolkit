@@ -4,9 +4,9 @@ WebSocket server, in TypeScript (`packages/server/README.md`). `packages/shared/
 holds the message types, and `web/` holds the Svelte app.
 ```bash
 npm install && npm run build --workspace web    # the server serves web/dist
-npx solo-harness demo /tmp/demo && npx solo-harness serve /tmp/demo   # binds 0.0.0.0:8765
+npx solo-harness demo /tmp/demo && npx solo-harness serve /tmp/demo   # binds 0.0.0.0, on the first free port from 8765 up
 npx solo-harness                                # serve the saved campaigns folder
-npm run dev --workspace web                     # or Vite on 0.0.0.0:5199, proxies /ws to :8765
+npm run dev --workspace web                     # or Vite on 0.0.0.0:5199, proxies /ws to HARNESS_URL (default http://127.0.0.1:8765)
 ```
 
 `solo-harness demo DIR [--ruleset ose|fake]` makes a campaign with the hand-made demo maps (`fake` is the hidden test ruleset of `packages/server/src/plugins/fake.ts`). `solo-harness serve [DIR] [--campaigns DIR] [--referee sdk|none|scripted] [--script FILE] [--seed N] [--rules DIR] [--model M] [--effort E] [--port N] [--web-dist DIR]` serves one campaign, or a folder of campaigns that the browser lists and creates.

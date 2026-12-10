@@ -31,9 +31,10 @@ async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<
   const err: string[] = []
   const deps: MainDeps = {
     repo: '/repo',
-    run: (app, host, port) => {
+    run: (app, host, port, listening) => {
       apps.push(app)
       calls.push([host, port])
+      listening(port)
       return Promise.resolve()
     },
     lanIp: () => Promise.resolve(lanIp),
@@ -634,15 +635,60 @@ for (const [flags, rows] of BOOK_ROWS) {
   })
 }
 
+/** A `run` that fails as `listen` does on each port of `taken`, and records the ports it tried. */
+function busyPorts(taken: (port: number) => boolean) {
+  const tried: number[] = []
+  const run: MainDeps['run'] = (_app, _host, port, listening) => {
+    tried.push(port)
+    if (taken(port)) return Promise.reject(Object.assign(new Error('in use'), { syscall: 'listen', code: 'EADDRINUSE', errno: -98 }))
+    listening(port)
+    return Promise.resolve()
+  }
+  return { tried, run }
+}
+
+test('serve with no port takes the first free port from 8765 up and prints it', async (t) => {
+  const { tried, run } = busyPorts((port) => port < 8767)
+
+  const { code, out, err } = await runMain(['serve', campaign(t), '--referee', 'none'], undefined, undefined, { run })
+
+  assert.equal(code, 0)
+  assert.deepEqual(tried, [8765, 8766, 8767])
+  assert.match(out, /http:\/\/192\.168\.1\.40:8767\/$/)
+  assert.equal(err, '')
+})
+
+test('serve with no port and 20 ports in use prints the error for the last one', async (t) => {
+  const { tried, run } = busyPorts(() => true)
+
+  const { code, out, err } = await runMain(['serve', campaign(t), '--referee', 'none'], undefined, undefined, { run })
+
+  assert.equal(code, 3)
+  assert.equal(tried.length, 20)
+  assert.equal(out, '')
+  assert.match(err, /\('0\.0\.0\.0', 8784\): address already in use$/)
+})
+
+test('serve with --port tries only that port', async (t) => {
+  const { tried, run } = busyPorts(() => true)
+
+  const { code, out } = await runMain(['serve', campaign(t), '--port', '9000', '--referee', 'none'], undefined, undefined, { run })
+
+  assert.equal(code, 3)
+  assert.deepEqual(tried, [9000])
+  assert.equal(out, '')
+})
+
 test('serve on a port in use prints the error of uvicorn and exits 3', async (t) => {
   const taken = createServer()
   await new Promise<void>((resolve) => taken.listen(0, '0.0.0.0', resolve))
   t.after(() => taken.close())
   const { port } = taken.address() as AddressInfo
-  const run: MainDeps['run'] = (app, host, at) => app.listen(at, host).then(app.stop)
+  const run: MainDeps['run'] = (app, host, at, listening) => app.listen(at, host).then(listening).then(app.stop)
 
-  const { code, err } = await runMain(['serve', campaign(t), '--port', String(port), '--referee', 'none'], undefined, undefined, { run })
+  const { code, out, err } = await runMain(['serve', campaign(t), '--port', String(port), '--referee', 'none'], undefined, undefined, { run })
 
   assert.equal(code, 3)
+  assert.equal(out, '')
   assert.equal(err, `ERROR:    [Errno 98] error while attempting to bind on address ('0.0.0.0', ${port}): address already in use`)
 })

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { defaultRulesDir } from '../src/rulebook.ts'
-import { checkReferee, DEFAULT_PORT, demoOptions, HelpRequest, serveOptions, UsageError } from '../src/serve.ts'
+import { checkReferee, demoOptions, HelpRequest, serveOptions, UsageError } from '../src/serve.ts'
 import { diceFromScript, loadScript } from '../src/script.ts'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
@@ -25,7 +25,7 @@ test('serve reads a port and a seed in any Unicode decimal digits, as int does',
 
 test('serve takes the default port and the web build of the checkout', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'none'], REPO), {
-    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'none', testImporters: false,
+    campaign: 'camp', webDist: '/repo/web/dist', referee: 'none', testImporters: false,
   })
 })
 
@@ -44,7 +44,7 @@ test('serve reads the sdk Referee, also as the default, with its model and effor
 
 test('serve reads the scripted Referee and its script file', () => {
   assert.deepEqual(serveOptions(['camp', '--referee', 'scripted', '--script', 's.json'], REPO), {
-    campaign: 'camp', port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'scripted', script: 's.json', testImporters: false,
+    campaign: 'camp', webDist: '/repo/web/dist', referee: 'scripted', script: 's.json', testImporters: false,
   })
 })
 
@@ -63,7 +63,7 @@ test('the last duplicate dice key sets the script dice', (t) => {
 })
 
 test('serve takes no campaign folder, and refuses a port that is not a number', () => {
-  assert.deepEqual(serveOptions(['--referee', 'none'], REPO), { port: DEFAULT_PORT, webDist: '/repo/web/dist', referee: 'none', testImporters: false })
+  assert.deepEqual(serveOptions(['--referee', 'none'], REPO), { webDist: '/repo/web/dist', referee: 'none', testImporters: false })
   assert.throws(() => serveOptions(['camp', '--referee', 'none', '--port', 'x'], REPO), UsageError)
 })
 

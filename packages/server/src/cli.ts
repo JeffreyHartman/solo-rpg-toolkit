@@ -26,8 +26,8 @@ function lanIp(): Promise<string> {
  * Listen until SIGTERM or SIGINT, drop every connection, then end the process by the same signal, as uvicorn does. A
  * pending timer, such as a scripted pause, does not keep the process alive.
  */
-async function run(app: App, host: string, port: number): Promise<void> {
-  await app.listen(port, host)
+async function run(app: App, host: string, port: number, listening: (port: number) => void): Promise<void> {
+  listening(await app.listen(port, host))
   const signal = await new Promise<NodeJS.Signals>((resolve) => {
     process.once('SIGTERM', () => resolve('SIGTERM'))
     process.once('SIGINT', () => resolve('SIGINT'))

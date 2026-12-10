@@ -53,7 +53,8 @@ options:
                         toolkit/harness.json (default:
                         ~/.config/solo-rpg-
                         toolkit/harness.json)
-  --port PORT
+  --port PORT           port to serve on (default: the
+                        first free port from 8765 up)
   --seed SEED           seed for the dice; each opened
                         campaign draws its own dice seed
                         from it

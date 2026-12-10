@@ -58,7 +58,7 @@ const SERVE_PARSER: ParserHelp = {
             'for the next serve, in $XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json (default: ' +
             '~/.config/solo-rpg-toolkit/harness.json)',
         },
-        { invocation: '--port PORT' },
+        { invocation: '--port PORT', help: `port to serve on (default: the first free port from ${DEFAULT_PORT} up)` },
         { invocation: '--seed SEED', help: 'seed for the dice; each opened campaign draws its own dice seed from it' },
         { invocation: '--web-dist WEB_DIST', help: 'built web app folder (default: web/dist in this checkout)' },
         {
@@ -164,7 +164,8 @@ export interface ServeOptions {
   campaign?: string
   /** The folder of campaigns of `--campaigns`, as the command line gives it. */
   campaigns?: string
-  port: number
+  /** The port of `--port`. With none, `main` takes the first free port from `DEFAULT_PORT` up. */
+  port?: number
   webDist: string
   referee: 'sdk' | 'none' | 'scripted'
   seed?: string
@@ -207,7 +208,7 @@ export function serveOptions(argv: string[], repo: string): ServeOptions {
   return {
     ...(campaign ? { campaign } : {}),
     ...(values.campaigns ? { campaigns: values.campaigns } : {}),
-    port: values.port === undefined ? DEFAULT_PORT : pyInt(values.port)!,
+    ...(values.port === undefined ? {} : { port: pyInt(values.port)! }),
     webDist: values['web-dist'] ?? join(repo, 'web', 'dist'),
     referee: values.referee as ServeOptions['referee'],
     ...(values.seed === undefined ? {} : { seed: pyIntText(values.seed)! }),

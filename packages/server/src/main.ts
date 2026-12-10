@@ -22,16 +22,22 @@ import type { PluginFactory } from './registry.ts'
 import { RandomDice, SeededRandom } from './rng.ts'
 import { diceFromScript, loadScript, refereeTurns } from './script.ts'
 import { createApp, type App } from './server.ts'
-import { BIND_HOST, checkReferee, demoOptions, HelpRequest, serveOptions, topHelpRequest, UsageError, type DemoOptions } from './serve.ts'
+import { BIND_HOST, checkReferee, DEFAULT_PORT, demoOptions, HelpRequest, serveOptions, topHelpRequest, UsageError, type DemoOptions } from './serve.ts'
 import { configFile, saveCampaigns, savedCampaigns } from './userconfig.ts'
 
 const DEFAULT_CAMPAIGNS = '~/solo-campaigns'
 
+/** With no `--port`, `serve` tries this many ports from `DEFAULT_PORT` up, and takes the first one that is free. */
+const PORT_TRIES = 20
+
 export interface MainDeps {
   /** The checkout whose `web/dist` is the default web build, and whose `templates/ose/data` holds the OSE tables. */
   repo: string
-  /** Serve `app` on `host` and `port`. */
-  run: (app: App, host: string, port: number) => Promise<void>
+  /**
+   * Serve `app` on `host` and `port`, and call `listening` with the port once the server listens. Rejects with the
+   * error of `listen` when the server cannot listen.
+   */
+  run: (app: App, host: string, port: number, listening: (port: number) => void) => Promise<void>
   /** The address of the interface that routes off this machine. */
   lanIp: () => Promise<string>
   stdout: (line: string) => void
@@ -107,13 +113,21 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
       if (saveTo !== null) saveCampaigns(saveTo, campaigns)
     }
     const webDist = existsSync(pyPath(options.webDist, 'index.html')) ? options.webDist : null
-    deps.stdout(`Harness for ${options.campaign || options.campaigns!}: http://${await deps.lanIp()}:${options.port}/`)
-    try {
-      await deps.run(createApp(engine, webDist, referee, library, books, deps.home), BIND_HOST, options.port)
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).syscall !== 'listen') throw error
-      deps.stderr(`ERROR:    ${bindErrorText(error, BIND_HOST, options.port)}`)
-      return 3
+    const app = createApp(engine, webDist, referee, library, books, deps.home)
+    const lanIp = await deps.lanIp()
+    const announce = (port: number) => deps.stdout(`Harness for ${options.campaign || options.campaigns!}: http://${lanIp}:${port}/`)
+    const ports = options.port === undefined ? Array.from({ length: PORT_TRIES }, (_, i) => DEFAULT_PORT + i) : [options.port]
+    for (const [i, port] of ports.entries()) {
+      try {
+        await deps.run(app, BIND_HOST, port, announce)
+        break
+      } catch (error) {
+        const failed = error as NodeJS.ErrnoException
+        if (failed.syscall !== 'listen') throw error
+        if (failed.code === 'EADDRINUSE' && i < ports.length - 1) continue
+        deps.stderr(`ERROR:    ${bindErrorText(error, BIND_HOST, port)}`)
+        return 3
+      }
     }
     return 0
   } catch (error) {
