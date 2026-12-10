@@ -14,7 +14,7 @@
  * A link is a one-way way out of its `area` to the area `target.area` of the map `target.map`. Its `id` is unique
  * inside its map. A link with a null `target` leads to no map yet. `commands/doors.ts` describes a `door`.
  */
-import { find, playerDoor, secretUnfound } from './commands/doors.ts'
+import { find, playerDoor, secretUnfound } from './doors.ts'
 import { gap, inShape, innerPoint, touches, toward, type Gap } from './geometry.ts'
 import { pyCopy, pyDict, pyGet, type PyDict } from './python.ts'
 import type { Area, Connection, Event, GameMap, Grid, Link, Point, State, Token } from './state.ts'

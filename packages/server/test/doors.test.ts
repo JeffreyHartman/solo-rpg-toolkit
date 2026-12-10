@@ -4,7 +4,8 @@
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { carrierKey, doorProblems, type Carrier } from '../src/commands/doors.ts'
+import { doorProblems } from '../src/commands/doors.ts'
+import { carrierKey, type Carrier } from '../src/doors.ts'
 import type { Engine } from '../src/engine.ts'
 import { DoorLockedError, IllegalActionError, NoConnectionError, PluginError } from '../src/errors.ts'
 import { partyArea, searchDoors } from '../src/mapstate.ts'

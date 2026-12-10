@@ -5,7 +5,7 @@
  * route takes one.
  */
 import type { Route } from '@solo-rpg/shared/protocol'
-import { openWay, secretUnfound, shownState } from './commands/doors.ts'
+import { openWay, secretUnfound, shownState } from './doors.ts'
 import { DropError, NoRouteError } from './errors.ts'
 import { inShape, pointSegmentDistance } from './geometry.ts'
 import { activeMap, area, areas, exits, fog, knownExits, partyArea, playerGap } from './mapstate.ts'
