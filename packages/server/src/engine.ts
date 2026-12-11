@@ -12,6 +12,7 @@ import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import * as combatFrame from './combat.ts'
 import type { CommandFamily } from './commands/command.ts'
+import { applyDeath, CHARACTER_CREATED, checkPartyActs, fallen, MEMBER_DIED, PARTY_COMMANDS, replaceDead } from './death.ts'
 import { DoorRules, doorCommands, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
 import { dropCommands } from './commands/drop.ts'
 import { EDIT_OUTCOMES, editCommands } from './commands/edits.ts'
@@ -162,6 +163,7 @@ export class Engine {
     if (typeof kind === 'string' && Object.hasOwn(ACTOR_COMMANDS, kind) && ACTOR_COMMANDS[kind] !== actor) {
       throw new ActorError(`only the ${ACTOR_COMMANDS[kind]} can send '${kind}'`)
     }
+    if (PARTY_COMMANDS.includes(kind)) checkPartyActs(working)
     const events = this.command(working, command, actor)
     return OWN_TRIGGERS.includes(kind) ? events : this.withTriggers(events, working)
   }
@@ -191,6 +193,8 @@ export class Engine {
       out.push(event)
       if (event.type === GEAR_FOUND) applyGearFound(working, event)
       if (event.type === combatFrame.TOKEN_LABEL) combatFrame.applyTokenLabel(working, event)
+      if (event.type === MEMBER_DIED) out.push(...this.withTriggers(applyDeath(working, event), working, depth + 1))
+      if (event.type === CHARACTER_CREATED) out.push(...this.withTriggers(replaceDead(working, event), working, depth + 1))
       const answer = Object.hasOwn(ENGINE_TRIGGERS, event.type) ? ENGINE_TRIGGERS[event.type]! : undefined
       if (answer !== undefined) out.push(...this.withTriggers(answer(working, event), working, depth + 1))
       const triggers = Object.hasOwn(this.registry.triggers, event.type) ? this.registry.triggers[event.type]! : []
@@ -222,7 +226,7 @@ export class Engine {
   /** The action buttons of the table. Before the party is placed on a map, there are none. In a fight, the plugins' actions come before the moves. */
   availableActions(): Action[] {
     const snapshot = this.state()
-    if (!hasMap(snapshot)) return []
+    if (!hasMap(snapshot) || fallen(snapshot)) return []
     const provided = this.registry.actionProviders.flatMap((provider) => provider(snapshot))
     const moves = moveActions(snapshot, this.doors)
     return truthy(snapshot.combat as PyValue) ? [...provided, ...moves] : [...moves, ...provided]
@@ -230,7 +234,7 @@ export class Engine {
 
   /** What a drop of the party token on each known or explored area of the active map would run (`routes.routes`). */
   routes(): Record<string, Route> {
-    if (!hasMap(this.current) || this.current.combat) return {}
+    if (!hasMap(this.current) || this.current.combat || fallen(this.current)) return {}
     return routes(this.current)
   }
 

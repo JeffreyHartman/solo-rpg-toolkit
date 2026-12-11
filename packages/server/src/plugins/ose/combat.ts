@@ -27,6 +27,7 @@ import * as frame from '../../combat.ts'
 import type { Combat, Row } from '../../combat.ts'
 import { editCard } from '../../commands/edits.ts'
 import { MEMBER_RENAMED } from '../../commands/fieldedits.ts'
+import { isDead, MEMBER_DIED } from '../../death.ts'
 import { parseDice, rollDice } from '../../dice.ts'
 import { IllegalActionError } from '../../errors.ts'
 import type { FieldSpecData } from '../../fields.ts'
@@ -78,6 +79,7 @@ const INITIATIVE_OUTCOMES = [
 ]
 /** Damage has one outcome. The card's tone says which side took it. */
 const DAMAGE_OUTCOMES = [{ id: 'damage', label: 'Damage', tone: 'mixed' }]
+const DEATH_OUTCOMES = [{ id: 'dead', label: 'Dead', tone: 'bad' }]
 /** Attack value by level for every class, a simplification of the per-class OSE tables. */
 const MEMBER_THAC0 = [[3, 19], [6, 17], [9, 14], [12, 12], [99, 10]] as const
 const PLUGIN = 'ose'
@@ -105,6 +107,7 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addTargetSource('attack', attackTargetSource)
   registry.addOutcomes('monster_attack', ATTACK_OUTCOMES, 'ose.attack_rolls')
   registry.addOutcomes('damage', DAMAGE_OUTCOMES, 'ose.damage')
+  registry.addOutcomes('death', DEATH_OUTCOMES, 'ose.damage')
   registry.addProcedure('special_action', specialAction, CONFIRM, {
     label: 'Special action',
     inputs: pyDict([['member', { type: 'string', label: 'Character' }], ['description', { type: 'string', label: 'What the character does' }]]),
@@ -370,20 +373,26 @@ const renameTrigger: Trigger = (state, event) => {
 
 /** An edit that takes a member or a monster to 0 HP drops it, as damage does. */
 const hpTrigger: Trigger = (state, event) => {
-  const combat = frame.combatOf(state)
-  if ((event.hp as number) > 0 || combat === null) return []
-  let events: Event[]
-  if (event.side === 'monster') {
-    const monster = liveMonster(combat, event.who as string)
-    const label = monsterLabel(monster)
-    events = [{ type: 'monster_down', monster: monster.id, text: `${label} is dead.` }, ...drop(state, monster, 'dead')]
-  } else {
-    events = [{ type: 'member_down', member: event.who, text: `${pyStr(event.who)} falls.` }]
+  if ((event.hp as number) > 0) return []
+  if (event.side === 'member') {
+    if (isDead(partyMember(state, event.who))) return []
+    const died = deathEvents(event.who as string, 'a Referee edit')
+    return frame.combatOf(state) === null ? died : [...died, ...afterDrop(state, frame.combatOf(state)!)]
   }
+  const combat = frame.combatOf(state)
+  if (combat === null) return []
+  const monster = liveMonster(combat, event.who as string)
+  const label = monsterLabel(monster)
+  const events: Event[] = [{ type: 'monster_down', monster: monster.id, text: `${label} is dead.` }, ...drop(state, monster, 'dead')]
+  return [...events, ...afterDrop(state, combat)]
+}
+
+/** The end of the fight, or the end of the monsters' side once no monster waits, after a member or monster drops. */
+function afterDrop(state: State, combat: Combat): Event[] {
   const waited = waitingOf(ose(combat)).length > 0
   const ended = endIfOver(state)
-  if (ended.length || !waited) return [...events, ...ended]
-  return [...events, ...waitingDone(combat)]
+  if (ended.length || !waited) return ended
+  return waitingDone(combat)
 }
 
 const monstersDoneTrigger: Trigger = (state) => {
@@ -649,10 +658,24 @@ function damage(
       const monster = victim as Row
       events.push({ type: 'monster_down', monster: monster.id, text: `${label} is dead.` }, ...drop(state, monster, 'dead'))
     } else {
-      events.push({ type: 'member_down', member: name, text: `${pyStr(name)} falls.` })
+      events.push(...deathEvents(name as string, `${pyStr(name)} took ${amount} damage`))
     }
   }
   return events
+}
+
+/**
+ * OSE has no dying rule in play, so a character at 0 HP is dead: the death card, then the engine's `member_died`.
+ * `cause` says what took the character to 0 HP.
+ */
+function deathEvents(name: string, cause: string): Event[] {
+  return [
+    {
+      ...mechanicsCard('death', '', [], 0, 'dead', 'ose.damage', `${cause}; 0 HP is death`, `${name} drops to 0 HP and dies.`),
+      total: null, member: name, flags: ['0 HP'],
+    },
+    { type: MEMBER_DIED, member: name, text: `${name} is dead.` },
+  ]
 }
 
 /**

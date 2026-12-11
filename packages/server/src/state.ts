@@ -68,7 +68,7 @@ export interface Link {
 
 export interface Token {
   id: string
-  kind: 'party' | 'monster' | 'npc'
+  kind: 'party' | 'monster' | 'npc' | 'body'
   ref: string
   area: string
   x: number | null

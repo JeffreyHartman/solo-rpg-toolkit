@@ -22,7 +22,7 @@ import type { Area, Connection, Event, GameMap, Grid, Link, Point, State, Token 
 export const DEFAULT_GRID: Grid = { type: 'square', size: 10, distance: 10, units: 'ft', snap: true }
 /** The id and the `ref` of the one token of the whole party. */
 export const PARTY_TOKEN = 'party'
-export const TOKEN_KINDS = ['party', 'monster', 'npc'] as const
+export const TOKEN_KINDS = ['party', 'monster', 'npc', 'body'] as const
 
 /** A map as a plugin or the Referee gives it: any field of the save format may be missing. */
 export type MapData = Partial<Omit<GameMap, 'areas'>> & { areas?: Record<string, Partial<Area> & { name: string }> }
