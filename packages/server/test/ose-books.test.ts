@@ -12,7 +12,7 @@ import { OseImportError } from '../src/ose-import/cli.ts'
 import { OseImporter, pdfinfoPages } from '../src/ose-import/importer.ts'
 import { ADVANCED_MAGIC, ADVENTURES, CLASSIC_CHARACTERS, SPECS, type BookSpec } from '../src/ose-import/spec.ts'
 import { tempFolder } from './fixtures.ts'
-import { bookletOf, document, frontPages, H1, page, text } from './ose-fakes.ts'
+import { bookletOf, document, H1, page, text } from './ose-fakes.ts'
 
 const BY_NAME = new Map(SPECS.map((s) => [s.file, s]))
 
@@ -21,9 +21,7 @@ function stem(pdf: string): string {
 }
 
 function fakeExtract(pdf: string): string {
-  if (stem(pdf) === 'tome') {
-    return document(...frontPages(ADVENTURES, 'Rules Tome'), ...Array.from({ length: 297 }, (_, i) => page(i + 3)))
-  }
+  if (stem(pdf) === 'reprint') return bookletOf(ADVENTURES, [], { count: 58 })
   const spec = BY_NAME.get(`${stem(pdf)}.md`)
   return spec ? bookletOf(spec, [text(30, 36, '<b>Doors</b>', H1)]) : document(page(1, text(10, 40, 'A module')))
 }
@@ -65,13 +63,13 @@ const ignore = () => {}
 test('detect finds the set s booklets and reads no whole pdf', async (t) => {
   const tmp = tempFolder(t)
   const calls = new Calls()
-  const found = pdfs(tmp, 'adventures.pdf', 'advanced-magic.pdf', 'module.pdf', 'tome.pdf')
+  const found = pdfs(tmp, 'adventures.pdf', 'advanced-magic.pdf', 'module.pdf', 'reprint.pdf')
 
   const detection = await importer(tmp, calls).detect(found, ignore)
 
   assert.deepEqual(detection.found.map((f) => [f.book, basename(f.pdf)]), [[ADVENTURES.name, 'adventures.pdf']])
   assert.deepEqual(detection.unrecognised.map((p) => basename(p)), ['advanced-magic.pdf', 'module.pdf'])
-  assert.ok(detection.refused.length === 1 && detection.refused[0]!.startsWith('tome.pdf: Classic Fantasy Rules Tome'))
+  assert.deepEqual(detection.refused, [`reprint.pdf: ${ADVENTURES.name}: 58 pages, expected 57: another printing?`])
   assert.deepEqual(calls.full, [])
   assert.ok(!calls.counts.includes('module.pdf'))
 })

@@ -120,6 +120,10 @@ _Avoid_: rules folder, reference
 The conversion of a book that the player owns into local data that the toolkit reads, for example rule text for the rules library, or FlexTale tables. It needs the player's own copy of the book.
 _Avoid_: ingest, extraction (when it means the whole step)
 
+**Tome**:
+A one-volume OSE book that holds the text of several booklets, with its own page numbers. The toolkit imports the Advanced Player's Tome and the Classic Fantasy Rules Tome, and the panel reads a rule from a tome only when its booklet is not imported.
+_Avoid_: omnibus, compendium
+
 **Books screen**:
 The screen where the player picks the PDFs of a book they own on the machine that runs the harness, checks the pick, and starts a book import. It has one row for each importer.
 _Avoid_: import page, library screen

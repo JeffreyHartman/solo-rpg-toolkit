@@ -1,6 +1,6 @@
 /**
  * The OSE rows of the Books screen, ported from `ose_import/importer.py`: a `BookImporter` for each set of booklets,
- * Classic and Advanced Fantasy.
+ * Classic and Advanced Fantasy, and one for the one-volume tomes.
  */
 import { basename } from 'node:path'
 import { isFile, statusOfFiles, type BookImporter, type BookStatus, type Detection, type Found, type ImportReport, type Progress } from '../books.ts'
@@ -9,11 +9,13 @@ import { checkOutsideGit, importBook, newlines, OseImportError, pdftohtmlExtract
 import { LayoutError, parsePdftohtml } from './layout.ts'
 import {
   ADVANCED_CHARACTERS, ADVANCED_MAGIC, ADVANCED_MONSTERS, ADVANCED_TREASURES, ADVENTURES, CLASSIC_CHARACTERS, CLASSIC_MAGIC,
-  CLASSIC_MONSTERS, CLASSIC_TREASURES, FRONT_PAGES, RefusedBookError, recogniseFront, SPECS, UnrecognisedBookError, type BookSpec,
+  CLASSIC_MONSTERS, CLASSIC_TREASURES, FRONT_PAGES, RefusedBookError, recogniseFront, SPECS, UnrecognisedBookError,
+  UnsupportedBookError, type BookSpec,
 } from './spec.ts'
 
 export const CLASSIC: readonly BookSpec[] = [ADVENTURES, CLASSIC_CHARACTERS, CLASSIC_MAGIC, CLASSIC_MONSTERS, CLASSIC_TREASURES]
 export const ADVANCED: readonly BookSpec[] = [ADVANCED_CHARACTERS, ADVANCED_MAGIC, ADVANCED_MONSTERS, ADVANCED_TREASURES]
+export const TOMES_ROW = 'OSE Tomes'
 
 /** Reads the pdftohtml XML of pages 1 to `last` of a PDF. */
 export type FrontReader = (pdf: string, last: number) => string | Promise<string>
@@ -64,6 +66,7 @@ export class OseImporter implements BookImporter {
     const found: Found[] = []
     const unrecognised: string[] = []
     const refused: string[] = []
+    const skipped: string[] = []
     for (const [i, pdf] of pdfs.entries()) {
       try {
         const front = parsePdftohtml(await this.readFront(pdf, FRONT_PAGES))
@@ -71,13 +74,14 @@ export class OseImporter implements BookImporter {
         if (this.specs.includes(spec)) found.push({ book: spec.name, pdf })
         else unrecognised.push(pdf)
       } catch (error) {
-        if (error instanceof RefusedBookError) refused.push(`${basename(pdf)}: ${error.message}`)
+        if (error instanceof UnsupportedBookError) skipped.push(`${basename(pdf)}: ${error.message}`)
+        else if (error instanceof RefusedBookError) refused.push(`${basename(pdf)}: ${error.message}`)
         else if (error instanceof UnrecognisedBookError || error instanceof LayoutError || error instanceof OseImportError) unrecognised.push(pdf)
         else throw error
       }
       progress(i + 1, pdfs.length)
     }
-    return { found, unrecognised, refused }
+    return { found, unrecognised, refused, skipped }
   }
 
   async run(found: readonly Found[], progress: Progress): Promise<ImportReport> {
@@ -118,7 +122,8 @@ export class OseImporter implements BookImporter {
 
   status(): BookStatus {
     const folder = pyPath(this.rulesDir, PLUGIN)
-    const files = this.specs.map((s) => pyPath(folder, s.file)).filter(isFile)
-    return statusOfFiles(files, this.specs.length)
+    const held = this.specs.filter((spec) => isFile(pyPath(folder, spec.file)))
+    const status = statusOfFiles(held.map((spec) => pyPath(folder, spec.file)), this.specs.length)
+    return { ...status, books: held.map((spec) => spec.name) }
   }
 }

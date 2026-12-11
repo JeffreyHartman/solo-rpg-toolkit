@@ -624,18 +624,23 @@ export type ServerMessage =
   // The reply to browse, sent only to the connection that asked: names only, never file content.
   | ({ type: 'folder' } & FolderListing)
 
-/** What is imported of one importer's books, and the date of the newest import. */
+/** What is imported of one importer's books, and the date of the newest import. `books` names the imported books. */
 export interface BookStatus {
   have: number
   total: number
   date: string | null
+  books?: string[]
 }
 
-/** A check of a pick: the books it found, the PDFs that are none of them, and the books the importer refuses. */
+/**
+ * A check of a pick: the books it found, the PDFs that are none of them, the books the importer refuses, and the books
+ * it skips because no release supports them yet.
+ */
 export interface BookCheck {
   found: { book: string; pdf: string }[]
   unrecognised: string[]
   refused: string[]
+  skipped: string[]
 }
 
 export interface BookReport {

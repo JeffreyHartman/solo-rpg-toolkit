@@ -55,22 +55,36 @@ export function isFile(path: string): boolean {
 interface Heading {
   line: number
   depth: number
-  wanted: boolean
+  name: string
+  /** The `name` of the nearest heading above it of a higher level, or null. */
+  parent: string | null
   page: number | null
+}
+
+/** A section of a rules file, and the book pages its text is on: "16", "16-17", or null for a file with no page markers. */
+export interface Located {
+  text: string
+  pages: string | null
 }
 
 /**
  * The markdown section under an ATX heading whose text is `heading`, up to the next heading of the same or a higher
  * level, or null. Headings inside code fences do not count.
  *
- * A booklet repeats some headings. When `pages` (for example "13" or "12-13") is given and the text holds
- * `<!-- page N -->` markers, the first matching heading on one of those pages wins; otherwise the first match does.
- * Marker lines are left out of the result.
+ * A book repeats some headings. With `parent`, only a heading inside the section of that heading counts. When
+ * `pages` (for example "13" or "12-13") is given and the text holds `<!-- page N -->` markers, the first matching
+ * heading on one of those pages wins; otherwise the first match does. Marker lines are left out of the result.
  */
-export function section(text: string, heading: string, pages: string | null = null): string | null {
+export function section(text: string, heading: string, pages: string | null = null, parent: string | null = null): string | null {
+  return locate(text, heading, pages, parent)?.text ?? null
+}
+
+/** `section`, with the pages of the book that its lines are on. */
+export function locate(text: string, heading: string, pages: string | null = null, parent: string | null = null): Located | null {
   const wanted = normal(heading)
   const lines = pySplitlines(text)
   const headings: Heading[] = []
+  const above: Heading[] = []
   let page: number | null = null
   let fenced = false
   for (const [i, line] of lines.entries()) {
@@ -85,15 +99,37 @@ export function section(text: string, heading: string, pages: string | null = nu
       continue
     }
     const found = HEADING.exec(line)
-    if (found) headings.push({ line: i, depth: found[1]!.length, wanted: normal(found[2]!) === wanted, page })
+    if (!found) continue
+    const depth = found[1]!.length
+    while (above.length && above.at(-1)!.depth >= depth) above.pop()
+    const next = { line: i, depth, name: normal(found[2]!), parent: above.at(-1)?.name ?? null, page }
+    headings.push(next)
+    above.push(next)
   }
-  const matches = headings.filter((h) => h.wanted)
+  const inside = parent === null ? null : normal(parent)
+  const matches = headings.filter((h) => h.name === wanted && (inside === null || h.parent === inside))
   if (!matches.length) return null
   const [low, high] = pageRange(pages)
   const start = matches.find((h) => h.page !== null && h.page >= low && h.page < high) ?? matches[0]!
   const end = headings.find((h) => h.line > start.line && h.depth <= start.depth)?.line ?? lines.length
-  const body = lines.slice(start.line, end).filter((line) => !PAGE_MARKER.test(line))
-  return pyStrip(body.join('\n').replace(/\n{3,}/g, '\n\n'))
+  const body: string[] = []
+  let first: number | null = null
+  let last: number | null = null
+  page = start.page
+  for (const line of lines.slice(start.line, end)) {
+    const marker = PAGE_MARKER.exec(line)
+    if (marker) {
+      page = pyInt(marker[1]!)
+      continue
+    }
+    body.push(line)
+    if (page !== null && pyStrip(line)) {
+      first ??= page
+      last = page
+    }
+  }
+  const cited = first === null ? null : first === last ? String(first) : `${first}-${last}`
+  return { text: pyStrip(body.join('\n').replace(/\n{3,}/g, '\n\n')), pages: cited }
 }
 
 /** The pages from the first to the last number in `pages`, as `[start, stop)`. */
@@ -115,9 +151,14 @@ function pageRange(pages: string | null): [number, number] {
 export function rulePage(rules: PyDict<Rule>, key: string, root: string | null): RulePage {
   const rule = pyGet(rules, key)
   if (rule === undefined) throw new PageNotFoundError(`no rule '${key}' in the rule index`)
-  const text = rule.pages === null ? rule.about : bookText(rule, root)
+  const found = rule.pages === null ? null : bookText(rule, root)
+  const text = rule.pages === null ? rule.about : found?.text ?? null
   const page = pyDict<PyValue>([['source', 'rule']])
   for (const [name, value] of Object.entries(rule.cite())) if (name !== 'rule') page[name] = value
+  if (found !== null) {
+    page.book = found.book
+    page.pages = found.pages
+  }
   page.key = key
   page.text = text
   page.uses = rule.uses.filter((used) => Object.hasOwn(rules, used)).map((used) => rules[used]!.cite())
@@ -128,18 +169,34 @@ export function rulePage(rules: PyDict<Rule>, key: string, root: string | null):
   return page as unknown as RulePage
 }
 
-function bookText(rule: Rule, root: string | null): string | null {
+/**
+ * The text of a book rule and the book and pages to cite: from the rule's own file, else from the first of its other
+ * books that holds the heading, with the pages from the page markers of that file.
+ */
+function bookText(rule: Rule, root: string | null): { text: string; book: string; pages: string | null } | null {
   if (root === null || rule.plugin === null || rule.file === null || rule.heading === null) return null
-  const path = inside(pyPath(root, rule.plugin), rule.file)
+  const folder = pyPath(root, rule.plugin)
+  const own = readRules(folder, rule.file)
+  const found = own === null ? null : section(own, rule.heading, rule.pages, rule.parent)
+  if (found !== null) return { text: found, book: rule.book, pages: rule.pages }
+  for (const other of rule.alsoIn) {
+    const text = readRules(folder, other.file)
+    const located = text === null ? null : locate(text, other.heading, null, rule.parent)
+    if (located !== null) return { text: located.text, book: other.book, pages: located.pages }
+  }
+  return null
+}
+
+/** The text of the rules file `file` in `folder`, or null when it is missing, outside the folder or not UTF-8. */
+function readRules(folder: string, file: string): string | null {
+  const path = inside(folder, file)
   if (path === null) return null
-  let text
   try {
-    text = pyReadTextStrict(path)
+    return pyReadTextStrict(path)
   } catch (error) {
     if (error instanceof UnicodeDecodeError || (error as NodeJS.ErrnoException).code !== undefined) return null
     throw error
   }
-  return section(text, rule.heading, rule.pages)
 }
 
 function normal(text: string): string {

@@ -15,7 +15,7 @@ import type { RuleSpecData } from '../src/rules.ts'
 import { importBook, main, OseImportError, RefusedPdfError, type Extractor, type MainDeps } from '../src/ose-import/cli.ts'
 import { LayoutError, parsePdftohtml } from '../src/ose-import/layout.ts'
 import { convert } from '../src/ose-import/markdown.ts'
-import { RefusedBookError, recognise, SPECS, UnrecognisedBookError } from '../src/ose-import/spec.ts'
+import { BOOKLETS, RefusedBookError, recognise, SPECS, UnrecognisedBookError } from '../src/ose-import/spec.ts'
 import { BANNER, booklet, bookletOf, document, FOLIO, H1, H2, H3, page, SPEC, text } from './ose-fakes.ts'
 import { tempFolder } from './fixtures.ts'
 
@@ -522,7 +522,7 @@ for (const spec of SPECS) {
 }
 
 test('the shipped booklets are the nine that the owner has', () => {
-  assert.deepEqual(SPECS.map((s) => s.file).sort(), [
+  assert.deepEqual(BOOKLETS.map((s) => s.file).sort(), [
     'advanced-characters.md', 'advanced-magic.md', 'advanced-monsters.md', 'advanced-treasures.md',
     'adventures.md', 'characters.md', 'magic.md', 'monsters.md', 'treasures.md',
   ])
@@ -542,13 +542,6 @@ for (const spec of SPECS) {
     const count = spec.pageCount + 1
     throwsLike(() => recognise(parsePdftohtml(bookletOf(spec, [], { count }))), RefusedBookError,
       new RegExp(`${count} pages, expected ${spec.pageCount}: another printing`))
-  })
-}
-
-for (const cover of ['Rules Tome', 'Player’s Tome A D V A N C E D']) {
-  test(`a one volume tome is refused even with a booklet marker in the front text [${cover}]`, () => {
-    const xml = bookletOf(SPECS[0]!, [], { count: 257, cover })
-    throwsLike(() => recognise(parsePdftohtml(xml)), RefusedBookError, /257 pages: its page numbers differ/)
   })
 }
 
@@ -581,13 +574,16 @@ test('a folder is searched with its subfolders and each booklet is written', asy
   assert.deepEqual(readdirSync(join(tmp, 'lib', 'ose')).sort(), ['adventures.md', 'magic.md'])
 })
 
-test('a folder lists the refused and the unrecognised pdfs and still succeeds', async (t) => {
+test('a folder lists the skipped, the refused and the unrecognised pdfs and still succeeds', async (t) => {
   const tmp = tempFolder(t)
-  const folder = folderOf(tmp, ['adventures.md.pdf', 'tome.pdf', 'Dark Sun.pdf', 'other/Crawler.PDF'])
-  const tome = bookletOf(SPECS[0]!, [], { count: 257, cover: 'Player’s Tome' })
-  const result = await run([folder, '--out', join(tmp, 'lib')], byName(['adventures.md'], { 'tome.pdf': tome }), { rules: pyDict() })
+  const folder = folderOf(tmp, ['adventures.md.pdf', 'tome.pdf', 'reprint.pdf', 'Dark Sun.pdf', 'other/Crawler.PDF'])
+  const tome = bookletOf(SPECS[0]!, [], { count: 300, cover: 'Referee’s Tome' })
+  const reprint = bookletOf(SPECS[0]!, [], { count: 58 })
+  const extract = byName(['adventures.md'], { 'tome.pdf': tome, 'reprint.pdf': reprint })
+  const result = await run([folder, '--out', join(tmp, 'lib')], extract, { rules: pyDict() })
   assert.equal(result.code, 0)
-  assert.ok(result.out.includes('refused: tome.pdf: '))
+  assert.ok(result.out.includes("skipped: tome.pdf: Advanced Referee's Tome: not supported yet: no test copy\n"))
+  assert.ok(result.out.includes('refused: reprint.pdf: '))
   assert.ok(result.out.includes('not recognised:'))
   assert.ok(result.out.includes(join(folder, 'Dark Sun.pdf')) && result.out.includes(join(folder, 'other', 'Crawler.PDF')))
   assert.ok(!result.out.split('not recognised:')[1]!.includes('adventures.md.pdf'))

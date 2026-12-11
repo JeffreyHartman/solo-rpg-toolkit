@@ -578,7 +578,7 @@ export function buildRegistry(names: string[], factories: Record<string, PluginF
 }
 
 function withPlugin(rule: Rule, plugin: string): Rule {
-  return new Rule(rule.key, rule.book, rule.section, rule.pages, rule.file, rule.heading, rule.about, rule.uses, plugin)
+  return new Rule(rule.key, rule.book, rule.section, rule.pages, rule.file, rule.heading, rule.about, rule.uses, plugin, rule.parent, rule.alsoIn)
 }
 
 /** Check each field's roll button against the procedure it names, once every plugin has registered. */

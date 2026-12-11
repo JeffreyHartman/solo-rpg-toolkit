@@ -25,18 +25,26 @@ export interface Found {
   readonly pdf: string
 }
 
-/** What a check of a pick found: the books, the PDFs that are no book of the importer, and the refusals. */
+/**
+ * What a check of a pick found: the books, the PDFs that are no book of the importer, the refusals, and the books that
+ * the importer knows but does not support yet, which the screen lists as skipped rather than as a problem.
+ */
 export interface Detection {
   readonly found: readonly Found[]
   readonly unrecognised: readonly string[]
   readonly refused: readonly string[]
+  readonly skipped: readonly string[]
 }
 
-/** How many of the importer's books are imported, and the local date `YYYY-MM-DD` of the newest import, or null. */
+/**
+ * How many of the importer's books are imported, and the local date `YYYY-MM-DD` of the newest import, or null.
+ * `books` names the imported books, for an importer that can tell them apart.
+ */
 export interface BookStatus {
   have: number
   total: number
   date: string | null
+  books?: string[]
 }
 
 export interface ImportReport {
@@ -291,7 +299,7 @@ export interface BookRow {
   status: BookStatus
   pick: PyValue
   missing: PyValue[]
-  check: { found: { book: string; pdf: string }[]; unrecognised: string[]; refused: string[] } | null
+  check: { found: { book: string; pdf: string }[]; unrecognised: string[]; refused: string[]; skipped: string[] } | null
   report: PyValue
   error?: string
 }
@@ -323,5 +331,6 @@ function checkPayload(detection: Detection): NonNullable<BookRow['check']> {
     found: detection.found.map((f) => ({ book: f.book, pdf: f.pdf })),
     unrecognised: [...detection.unrecognised],
     refused: [...detection.refused],
+    skipped: [...detection.skipped],
   }
 }

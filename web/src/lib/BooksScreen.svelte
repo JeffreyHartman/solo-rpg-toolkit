@@ -49,6 +49,9 @@
             <h2>{row.title}</h2>
             <span class="status" class:done={row.status.have === row.status.total}>{statusText(row)}</span>
           </div>
+          {#if row.status.books?.length && row.status.have < row.status.total}
+            <p class="have" aria-label="Imported books of {row.title}">You have: {row.status.books.join(', ')}</p>
+          {/if}
           {#if row.pick}
             <p class="pick">
               <span class="dim">From</span>
@@ -70,7 +73,8 @@
               {:else}
                 <p>Found none of these books in the pick.</p>
               {/if}
-              {#each row.check.refused as line (line)}<p class="warn">Refused: {line}</p>{/each}
+              {#each row.check.refused as line, i (i)}<p class="warn">Refused: {line}</p>{/each}
+              {#each row.check.skipped as line, i (i)}<p class="dim">Skipped: {line}</p>{/each}
               {#if row.check.unrecognised.length}
                 <details>
                   <summary>{row.check.unrecognised.length} other PDF{row.check.unrecognised.length === 1 ? '' : 's'} not recognised</summary>
@@ -92,7 +96,7 @@
           {#if row.report}
             <div class="report" class:failed={!row.report.ok} aria-label="Last import of {row.title}">
               <p class="dim">Last import, {row.report.date}{row.report.ok ? '' : ', with problems'}:</p>
-              <ul>{#each row.report.lines as line (line)}<li>{line}</li>{/each}</ul>
+              <ul>{#each row.report.lines as line, i (i)}<li>{line}</li>{/each}</ul>
             </div>
           {/if}
         </article>
@@ -135,6 +139,7 @@
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
   .buttons button:disabled { opacity: 0.5; cursor: default; }
   .linkish { background: none; border: 0; padding: 0; color: var(--dim); text-decoration: underline; }
+  .have { font-size: 0.95em; }
   .warn { color: var(--mixed); }
   .err { color: var(--bad); }
 </style>

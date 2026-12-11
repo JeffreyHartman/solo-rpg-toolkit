@@ -52,12 +52,13 @@ test('a hidden importer has no row unless the shelf shows hidden ones', async (t
   assert.equal((await row(shelf(tmp))).title, 'Fake Rules')
 })
 
-test('a check lists found refused and unrecognised pdfs and imports nothing', async (t) => {
+test('a check lists found refused skipped and unrecognised pdfs and imports nothing', async (t) => {
   const tmp = temp(t)
   const folder = join(tmp, 'pdfs')
   const one = fakePdf(join(folder, 'book one.pdf'), 'fake.md')
   const other = fakePdf(join(folder, 'deeper', 'notes.pdf'))
   fakePdf(join(folder, 'tome.pdf'), 'refused')
+  fakePdf(join(folder, 'sequel.pdf'), 'skipped')
   writeFileSync(join(folder, 'readme.txt'), 'not a pdf')
   const books = shelf(tmp)
   await books.choose('fake', [folder])
@@ -68,7 +69,8 @@ test('a check lists found refused and unrecognised pdfs and imports nothing', as
   assert.deepEqual(check.found, [{ book: 'Fake Rules', pdf: one }])
   assert.deepEqual(check.unrecognised, [other])
   assert.deepEqual(check.refused, ['tome.pdf: a fake book that this importer refuses'])
-  assert.deepEqual((await row(books)).status, { have: 0, total: 2, date: null })
+  assert.deepEqual(check.skipped, ['sequel.pdf: Fake Sequel: not supported yet: no test copy'])
+  assert.deepEqual((await row(books)).status, { have: 0, total: 2, date: null, books: [] })
 })
 
 test('a check reports progress over every pdf of the pick', async (t) => {
