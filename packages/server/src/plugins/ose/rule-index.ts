@@ -2,31 +2,48 @@
  * The OSE rule index (ADR 0008), ported from `plugins/ose/rule_index.py`: the book, section and pages of each rule
  * that an OSE card cites.
  *
- * It holds names and page numbers only. The text lives in the player's rules library, under `ose/`.
+ * It holds names and page numbers only. The text lives in the player's rules library, under `ose/`. Each rule names
+ * its booklet page, and the two tomes that also hold it, which the panel reads when the booklet is not imported (#117).
  */
 import { pyDict, type PyDict, type PyValue } from '../../python.ts'
 import { TOOLKIT_BOOK, type RuleSpecData } from '../../rules.ts'
 
 const ADVENTURES = 'Old-School Essentials Classic Fantasy: Adventures'
 const CHARACTERS = 'Old-School Essentials Classic Fantasy: Characters'
+export const RULES_TOME = 'Old-School Essentials Classic Fantasy: Rules Tome'
+export const PLAYERS_TOME = "Old-School Essentials Advanced Fantasy: Player's Tome"
 
-function book(name: string, file: string, section: string, pages: string): RuleSpecData {
-  return pyDict([['book', name], ['section', section], ['pages', pages], ['file', file], ['heading', section]])
+/**
+ * A rule of `file` under `section`, which is also in both tomes. `parent` names the section that holds a heading the
+ * books repeat, and `playersHeading` the heading of the Player's Tome where it differs.
+ */
+function book(
+  name: string, file: string, section: string, pages: string, parent: string | null = null, playersHeading = section,
+): RuleSpecData {
+  const tomes = [
+    pyDict([['book', RULES_TOME], ['file', 'rules-tome.md']]),
+    pyDict([['book', PLAYERS_TOME], ['file', 'players-tome.md'], ['heading', playersHeading]]),
+  ]
+  const spec = pyDict<PyValue>([['book', name], ['section', section], ['pages', pages], ['file', file], ['heading', section]])
+  if (parent !== null) spec.parent = parent
+  spec.also_in = tomes
+  return spec
 }
 
-function adventures(section: string, pages: string): RuleSpecData {
-  return book(ADVENTURES, 'adventures.md', section, pages)
+function adventures(section: string, pages: string, parent: string | null = null): RuleSpecData {
+  return book(ADVENTURES, 'adventures.md', section, pages, parent)
 }
 
 export const RULES: PyDict<RuleSpecData> = pyDict([
-  ['ose.creating_a_character', book(CHARACTERS, 'characters.md', 'Creating a Character', '10-11')],
+  ['ose.creating_a_character', book(
+    CHARACTERS, 'characters.md', 'Creating a Character', '10-11', null, 'Creating a Character: Basic Method')],
   ['ose.ability_checks', adventures('Ability Checks', '8')],
   ['ose.damage', adventures('Damage, Healing, and Death', '8')],
   ['ose.saving_throws', adventures('Saving Throws', '9')],
   ['ose.doors', adventures('Doors', '12')],
   ['ose.searching', adventures('Searching', '13')],
-  ['ose.wandering_monsters', adventures('Wandering Monsters', '13')],
-  ['ose.initiative', adventures('Initiative', '26')],
+  ['ose.wandering_monsters', adventures('Wandering Monsters', '13', 'Dungeon Adventuring')],
+  ['ose.initiative', adventures('Initiative', '26', 'Combat')],
   ['ose.attack_rolls', adventures('Attack Rolls', '27')],
   ['ose.ascending_ac', adventures('Ascending Armour Class (Optional Rule)', '27')],
   ['ose.wandering_check', pyDict<PyValue>([

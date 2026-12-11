@@ -8,6 +8,9 @@
  * - `file`, `heading`: where its text lives in the local rules library; required when `pages` is set.
  * - `about`: the toolkit's own text for a rule with no pages, which it requires.
  * - `uses`: optional keys of the book rules that a toolkit procedure uses.
+ * - `parent`: optional heading of the section that holds `heading`, which picks one of the headings that a book repeats.
+ * - `also_in`: optional other books that hold the rule, each `{book, file, heading?}`, read in order when `file` lacks
+ *   it. `heading` defaults to the rule's own.
  *
  * A card cites a rule by key: its own `rule`, else the rule that its `procedure` registered. The engine replaces
  * the key with `cite: {rule, book, section, pages}`. The rules library that `file` names is #159.
@@ -36,7 +39,14 @@ export const TOOLKIT_RULES: PyDict<RuleSpecData> = pyDict([
   ])],
 ])
 
-const KEYS = ['book', 'section', 'pages', 'file', 'heading', 'about', 'uses']
+const KEYS = ['book', 'section', 'pages', 'file', 'heading', 'about', 'uses', 'parent', 'also_in']
+
+/** Another book that holds a rule, with the file and the heading of its text there. */
+export interface OtherBook {
+  readonly book: string
+  readonly file: string
+  readonly heading: string
+}
 
 /** One rule of the index. */
 export class Rule {
@@ -50,6 +60,8 @@ export class Rule {
   readonly uses: string[]
   /** The plugin that registered it, whose folder in the rules library holds `file`. Null for a toolkit rule. */
   readonly plugin: string | null
+  readonly parent: string | null
+  readonly alsoIn: readonly OtherBook[]
 
   constructor(
     key: string,
@@ -61,6 +73,8 @@ export class Rule {
     about: string | null = null,
     uses: string[] = [],
     plugin: string | null = null,
+    parent: string | null = null,
+    alsoIn: readonly OtherBook[] = [],
   ) {
     this.key = key
     this.book = book
@@ -71,6 +85,8 @@ export class Rule {
     this.about = about
     this.uses = uses
     this.plugin = plugin
+    this.parent = parent
+    this.alsoIn = alsoIn
   }
 
   /** The citation a card carries. */
@@ -98,11 +114,15 @@ export function parseRules(specs: PyDict<RuleSpecData>): PyDict<Rule> {
     } else if (!(text(spec.file) && text(spec.heading))) {
       throw new PluginError(`rule '${key}' has pages, so it needs the file and the heading of its text`)
     }
+    const parent = spec.parent ?? null
+    if (parent !== null && !text(parent)) throw new PluginError(`rule '${key}': parent must be a heading, got ${pyRepr(parent)}`)
     const pages_ = spec.pages
+    const heading = (spec.heading ?? null) as string | null
     rules[key] = new Rule(
       key, spec.book as string, spec.section as string, text(pages_) ? pages_ : null,
-      (spec.file ?? null) as string | null, (spec.heading ?? null) as string | null, (spec.about ?? null) as string | null,
+      (spec.file ?? null) as string | null, heading, (spec.about ?? null) as string | null,
       truthy(spec.uses) ? (spec.uses as PyValue[]).map((u) => pyStr(u)) : [],
+      null, parent, otherBooks(key, spec.also_in ?? null, heading),
     )
   }
   return rules
@@ -131,6 +151,21 @@ export function citeCards(rules: PyDict<Rule>, cardRules: PyDict<string>, events
     }
     card.cite = rule.cite()
   }
+}
+
+function otherBooks(key: string, value: PyValue, heading: string | null): OtherBook[] {
+  if (value === null) return []
+  if (!Array.isArray(value) || heading === null) {
+    throw new PluginError(`rule '${key}': also_in must be a list of {book, file, heading?} for a rule with a heading`)
+  }
+  return value.map((entry) => {
+    const other: Record<string, PyValue> = entry !== null && typeof entry === 'object' && !Array.isArray(entry) ? entry : {}
+    const name = other.heading ?? heading
+    if (!text(other.book) || !text(other.file) || !text(name)) {
+      throw new PluginError(`rule '${key}': each also_in entry needs a book and a file, got ${pyRepr(entry)}`)
+    }
+    return { book: other.book, file: other.file, heading: name }
+  })
 }
 
 function text(value: PyValue): value is string {

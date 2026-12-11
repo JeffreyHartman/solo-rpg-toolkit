@@ -16,7 +16,7 @@ import { gitWorkTree } from '../worktree.ts'
 import { LayoutError, parsePdftohtml } from './layout.ts'
 import { render } from './markdown.ts'
 import { FILE as OVERRIDES_FILE, loadOverrides, OverridesError, type Overrides } from './overrides.ts'
-import { RefusedBookError, recognise, SPECS, UnrecognisedBookError, type BookSpec } from './spec.ts'
+import { RefusedBookError, recognise, SPECS, UnrecognisedBookError, UnsupportedBookError, type BookSpec } from './spec.ts'
 
 export const PLUGIN = 'ose'
 
@@ -33,9 +33,14 @@ export class UnrecognisedPdfError extends OseImportError {
   override name = 'UnrecognisedPdfError'
 }
 
-/** Raised when a PDF is an OSE book that is not imported: a one-volume tome, or another printing of a booklet. */
+/** Raised when a PDF is an OSE book that is not imported: an unsupported tome, or another printing of a book. */
 export class RefusedPdfError extends UnrecognisedPdfError {
   override name = 'RefusedPdfError'
+}
+
+/** Raised when a PDF is an OSE book that no release supports yet. A folder lists it as skipped. */
+export class SkippedPdfError extends RefusedPdfError {
+  override name = 'SkippedPdfError'
 }
 
 export interface Report {
@@ -93,6 +98,7 @@ export async function importBook(
     spec = recognise(pages, specs)
   } catch (error) {
     const name = basename(pdf)
+    if (error instanceof UnsupportedBookError) throw new SkippedPdfError(`${name}: ${error.message}`, { cause: error })
     if (error instanceof RefusedBookError) throw new RefusedPdfError(`${name}: ${error.message}`, { cause: error })
     if (error instanceof UnrecognisedBookError) throw new UnrecognisedPdfError(`${name}: ${error.message}`, { cause: error })
     if (error instanceof LayoutError) throw new OseImportError(`${name}: ${error.message}`, { cause: error })
@@ -112,12 +118,33 @@ export async function importBook(
   writeFileSync(path, text, 'utf8')
   const report: Report = { spec, path, found: [], missing: [], unmatched }
   for (const [key, rule] of Object.entries(rules)) {
-    if (get(rule, 'file') !== spec.file) continue
-    const pages = get(rule, 'pages')
-    const held = section(text, rule.heading as string, typeof pages === 'string' ? pages : null) !== null
+    const place = placeIn(rule, spec.file)
+    if (place === null) continue
+    const held = section(text, place.heading, place.pages, place.parent) !== null
     ;(held ? report.found : report.missing).push(key)
   }
   return report
+}
+
+/**
+ * Where the rule spec `rule` puts its text in `file`: its own file with its booklet pages, or one of its `also_in`
+ * books with no pages. Null when it names no section of `file`.
+ */
+function placeIn(rule: RuleSpecData, file: string): { heading: string; pages: string | null; parent: string | null } | null {
+  const heading = get(rule, 'heading')
+  const parentValue = get(rule, 'parent')
+  const parent = typeof parentValue === 'string' ? parentValue : null
+  if (typeof heading !== 'string') return null
+  if (get(rule, 'file') === file) {
+    const pages = get(rule, 'pages')
+    return { heading, pages: typeof pages === 'string' ? pages : null, parent }
+  }
+  const others = get(rule, 'also_in')
+  for (const other of Array.isArray(others) ? others : []) {
+    if (other === null || typeof other !== 'object' || Array.isArray(other) || other.file !== file) continue
+    return { heading: typeof other.heading === 'string' ? other.heading : heading, pages: null, parent }
+  }
+  return null
 }
 
 function get(rule: RuleSpecData, key: string): PyValue {
@@ -143,18 +170,17 @@ export function checkOutsideGit(folder: string): void {
   if (tree !== null) throw new OseImportError(`refusing to write inside a git work tree: ${tree}`)
 }
 
-/** The lines that count every rule index section that has a file. A section whose file was not written counts as missing. */
+/**
+ * The lines that count every rule index section that has a file, each once: it resolves when any written file holds
+ * it, so a booklet and a tome that both hold it count one section.
+ */
 function summary(reports: readonly Report[], rules: PyDict<RuleSpecData>): string[] {
   const files = new Set(reports.map((report) => report.spec.file))
-  const found = reports.flatMap((report) => report.found)
-  const missing = reports.flatMap((report) => report.missing)
-  for (const [key, rule] of Object.entries(rules)) {
-    const file = get(rule, 'file')
-    if (typeof file === 'string' && file && !files.has(file)) missing.push(key)
-  }
-  const total = found.length + missing.length
-  if (!missing.length) return [`All ${total} rule index sections resolve, in ${files.size} files.`]
-  return [`Found ${found.length} of ${total} rule index sections in ${files.size} files; missing: ${missing.join(', ')}`]
+  const resolved = new Set(reports.flatMap((report) => report.found))
+  const keys = Object.entries(rules).filter(([, rule]) => typeof get(rule, 'file') === 'string' && get(rule, 'file')).map(([key]) => key)
+  const missing = keys.filter((key) => !resolved.has(key))
+  if (!missing.length) return [`All ${keys.length} rule index sections resolve, in ${files.size} files.`]
+  return [`Found ${keys.length - missing.length} of ${keys.length} rule index sections in ${files.size} files; missing: ${missing.join(', ')}`]
 }
 
 const PARSER: ParserHelp = {
@@ -341,6 +367,7 @@ export async function main(argv: readonly string[], deps: MainDeps): Promise<num
   }
   let failed = false
   const reports: Report[] = []
+  const skipped: string[] = []
   const refused: string[] = []
   const unrecognised: string[] = []
   for (const path of args.paths.map((p) => pyPath(p))) {
@@ -360,6 +387,8 @@ export async function main(argv: readonly string[], deps: MainDeps): Promise<num
           if (!searched) {
             deps.stderr(`error: ${error.message}`)
             failed = true
+          } else if (error instanceof SkippedPdfError) {
+            skipped.push(error.message)
           } else if (error instanceof RefusedPdfError) {
             refused.push(error.message)
           } else {
@@ -380,6 +409,7 @@ export async function main(argv: readonly string[], deps: MainDeps): Promise<num
     }
   }
   if (reports.length) for (const line of strayOverrides(library, specs)) deps.stderr(line)
+  for (const line of skipped) deps.stdout(`skipped: ${line}`)
   for (const line of refused) deps.stdout(`refused: ${line}`)
   if (unrecognised.length) {
     deps.stdout('not recognised:')

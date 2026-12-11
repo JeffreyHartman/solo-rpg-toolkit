@@ -62,3 +62,8 @@ export function bookletOf(spec: BookSpec, body: string[] = [], options: { count?
   const n = options.count ?? spec.pageCount
   return document(...frontPages(spec, options.cover), ...range(3, n + 1).map((i) => page(i, ...(i === 6 ? body : []))))
 }
+
+/** A document of the spec's page count whose page 14, the first page a tome keeps, holds `body`. */
+export function tomeOf(spec: BookSpec, body: string[] = []): string {
+  return document(...frontPages(spec), ...range(3, spec.pageCount + 1).map((i) => page(i, ...(i === 14 ? body : []))))
+}

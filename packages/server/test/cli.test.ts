@@ -616,9 +616,13 @@ async function bookRows(t: TestContext, app: App): Promise<[string, string][]> {
 }
 
 const BOOK_ROWS: [string[], [string, string][]][] = [
-  [[], [['ose-classic', 'OSE Classic Fantasy'], ['ose-advanced', 'OSE Advanced Fantasy'], ['flextale', 'FlexTale QuickStart']]],
+  [[], [
+    ['ose-classic', 'OSE Classic Fantasy'], ['ose-advanced', 'OSE Advanced Fantasy'], ['ose-tomes', 'OSE Tomes'],
+    ['flextale', 'FlexTale QuickStart'],
+  ]],
   [['--test-importers'], [
-    ['ose-classic', 'OSE Classic Fantasy'], ['ose-advanced', 'OSE Advanced Fantasy'], ['flextale', 'FlexTale QuickStart'],
+    ['ose-classic', 'OSE Classic Fantasy'], ['ose-advanced', 'OSE Advanced Fantasy'], ['ose-tomes', 'OSE Tomes'],
+    ['flextale', 'FlexTale QuickStart'],
     ['fake', 'Fake Rules'],
   ]],
 ]
