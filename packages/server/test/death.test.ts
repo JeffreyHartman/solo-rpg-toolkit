@@ -144,3 +144,36 @@ test('the Referee cannot propose a procedure for a dead member', (t) => {
   assert.throws(() => engine.act(propose, 'referee'), refusedDead(/no living character/))
   assert.deepEqual(engine.state().proposals!.pending, [])
 })
+
+test('a body in an area does not stop the party there as a monster does', (t) => {
+  const engine = fallenEngine(t)
+  const replaced = openOse(engine.paths.root, new ScriptedDice(WREN_ROLLS))
+  replaced.act({ type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Wren' } })
+
+  replaced.act({ type: 'move', to: 'hall' })
+  const back = replaced.act({ type: 'move', to: 'gate' })
+
+  assert.ok(!types(back).includes('wake'))
+})
+
+test('a judgment call that waits when its character dies lapses on the answer', (t) => {
+  const card = {
+    id: 'j1', category: 'rules', question: 'Does the poison count?', suggestion: 'yes', reason: 'It is old.', options: [],
+    raised_by: 'player',
+    resume: { procedure: 'saving_throw', inputs: { member: 'Brannoc', save: 'death', modifier: 0 }, target: { value: 12, source: 'save' }, data: null },
+  }
+  const engine = oseEngine(t, [], { party: [BRANNOC], changes: { judgments: { pending: [card], next_id: 2 } } })
+  engine.act({ type: 'edit', who: 'Brannoc', change: 'hp', value: '-5', reason: 'The poison.' }, 'referee')
+
+  const events = engine.act({ type: 'answer_judgment', id: 'j1', answer: 'yes' })
+
+  assert.deepEqual(types(events), ['judgment_answered', 'judgment_lapsed'])
+  assert.deepEqual(engine.state().judgments!.pending, [])
+})
+
+test('a monster cannot attack a dead member, even one with hit points', (t) => {
+  const ghost = { ...BRANNOC, hp: { value: 3, max: 6 }, conditions: ['dead', 'ghost'] }
+  const engine = fightEngine(t, [20, 6], [ghost, { ...BRANNOC, name: 'Aldo' }])
+
+  assert.throws(() => goblinAttacks(engine), refusedDead(/Brannoc is dead/))
+})

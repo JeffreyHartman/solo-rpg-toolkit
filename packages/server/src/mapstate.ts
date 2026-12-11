@@ -212,7 +212,7 @@ export function findToken(state: State, tokenId: string): [string, Token] | null
 
 /** Each monster and NPC token in `areaId` on the active map. */
 export function tokensIn(state: State, areaId: string): Token[] {
-  return activeMap(state).tokens.filter((t) => t.area === areaId && t.kind !== 'party')
+  return activeMap(state).tokens.filter((t) => t.area === areaId && t.kind !== 'party' && t.kind !== 'body')
 }
 
 /**

@@ -332,6 +332,7 @@ export const monsterAction: CommandHandler = (state, command) => {
   let did: string
   if (target !== null) {
     const member = partyMember(state, target)
+    if (isDead(member)) throw new IllegalActionError(`${target} is dead`)
     if (hitPoints(member, 1) <= 0) throw new IllegalActionError(`${target} is down`)
     did = `${who} attacks ${target}: ${action}`
   } else {
@@ -657,7 +658,7 @@ function damage(
     if (side === 'monster') {
       const monster = victim as Row
       events.push({ type: 'monster_down', monster: monster.id, text: `${label} is dead.` }, ...drop(state, monster, 'dead'))
-    } else {
+    } else if (!isDead(victim as Member)) {
       events.push(...deathEvents(name as string, `${pyStr(name)} took ${amount} damage`))
     }
   }

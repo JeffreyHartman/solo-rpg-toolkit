@@ -62,10 +62,16 @@ export function checkPartyActs(state: State): void {
  * procedure whose `member` input names a dead member.
  */
 export function checkProcedure(state: State, procedure: string, inputs: Record<string, unknown>, creation: string | null): void {
-  if (procedure === creation) return
-  checkPartyActs(state)
+  const refusal = procedureRefusal(state, procedure, inputs, creation)
+  if (refusal !== null) throw new IllegalActionError(refusal)
+}
+
+/** Why `checkProcedure` refuses the procedure, or null when it runs. */
+export function procedureRefusal(state: State, procedure: string, inputs: Record<string, unknown>, creation: string | null): string | null {
+  if (procedure === creation) return null
+  if (fallen(state)) return NO_LIVING
   const named = state.party.members.find((m) => m.name === inputs.member)
-  if (named !== undefined && isDead(named)) throw new IllegalActionError(`${named.name} is dead`)
+  return named !== undefined && isDead(named) ? `${named.name} is dead` : null
 }
 
 /** Answer `character_created`: each dead member leaves the party, and the new character takes up their light. */
