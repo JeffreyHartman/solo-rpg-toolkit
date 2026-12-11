@@ -128,6 +128,20 @@ test('a new character replaces the dead one, whose body and gear stay in the are
   assert.ok(replaced.availableActions().some((a) => a.id === 'search'))
 })
 
+test('the body stays where the character died when the Referee moves the party before the new character joins', (t) => {
+  const engine = fallenEngine(t)
+  const died = engine.state().maps['level-1']!.tokens.find((tk) => tk.kind === 'party')!.area
+  engine.act({ type: 'place_party', map: 'level-1', area: 'hall', reason: 'Wren waits in the hall.' }, 'referee')
+  const replaced = openOse(engine.paths.root, new ScriptedDice(WREN_ROLLS))
+
+  const events = replaced.act({ type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Wren' } })
+
+  const tokens = replaced.state().maps['level-1']!.tokens
+  assert.equal(tokens.find((tk) => tk.kind === 'body')!.area, died)
+  assert.equal(tokens.find((tk) => tk.kind === 'party')!.area, 'hall')
+  assert.match(events.at(-1)!.text as string, /^Brannoc's body and gear stay in Gate/)
+})
+
 test('a dead member that the Referee gave hit points gets no attack action', (t) => {
   const dead = { ...BRANNOC, conditions: ['dead'] }
   const engine = oseEngine(t, [], { party: [dead, { ...BRANNOC, name: 'Aldo' }], changes: { combat: goblinFight('level-1') } })

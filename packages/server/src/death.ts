@@ -7,8 +7,8 @@
  * and the player can make a new character, end the session, or play on.
  *
  * When a creation procedure sends `character_created`, each dead member leaves the party as a `body` token in the
- * party's area. The token's `member` holds the member as it died, with its items. A light source that a dead member
- * bore passes to the new character.
+ * area where the member died, which the member's `died_in` `{map, area}` records. The token's `member` holds the member
+ * as it died, with its items. A light source that a dead member bore passes to the new character.
  */
 import { IllegalActionError } from './errors.ts'
 import type { LightSource } from './light.ts'
@@ -45,6 +45,7 @@ export function applyDeath(state: State, event: Event): Event[] {
   const member = state.party.members.find((m) => m.name === event.member)
   if (member === undefined || isDead(member)) return []
   member.conditions = [...(member.conditions ?? []), DEAD]
+  if (hasMap(state)) member.died_in = { map: activeMapId(state), area: partyArea(state) }
   if (!fallen(state)) return []
   return [
     { type: PARTY_FALLEN, text: 'No living character is left in the party.' },
@@ -86,12 +87,24 @@ export function replaceDead(state: State, event: Event): Event[] {
   return dead.map((member) => leaveBehind(state, member))
 }
 
-/** Put the body of `member` in the party's area as a `body` token, and return its `member_left` event. */
+/**
+ * Put the body of `member` as a `body` token where it died, and return its `member_left` event. A member that died
+ * with no map, or on a map or area that is gone, leaves its body in the party's area.
+ */
 function leaveBehind(state: State, member: Member): Event {
-  if (!hasMap(state)) return { type: MEMBER_LEFT, member: member.name, token: null, text: `${member.name} is left behind.` }
-  const area = partyArea(state)
-  const body = addToken(state, activeMapId(state)!, { kind: 'body', ref: member.name, area, label: `${member.name}'s body` })
+  const place = deathPlace(state, member)
+  if (place === null) return { type: MEMBER_LEFT, member: member.name, token: null, text: `${member.name} is left behind.` }
+  const [mapId, area] = place
+  const body = addToken(state, mapId, { kind: 'body', ref: member.name, area, label: `${member.name}'s body` })
   body.member = pyCopy(member as unknown as PyValue)
-  const where = state.maps[activeMapId(state)!]!.areas[area]!.name
+  const where = state.maps[mapId]!.areas[area]!.name
   return { type: MEMBER_LEFT, member: member.name, token: { ...body }, text: `${member.name}'s body and gear stay in ${where}.` }
+}
+
+function deathPlace(state: State, member: Member): [string, string] | null {
+  const died = member.died_in as { map: string; area: string } | undefined
+  if (died !== undefined && Object.hasOwn(state.maps, died.map) && Object.hasOwn(state.maps[died.map]!.areas, died.area)) {
+    return [died.map, died.area]
+  }
+  return hasMap(state) ? [activeMapId(state)!, partyArea(state)] : null
 }

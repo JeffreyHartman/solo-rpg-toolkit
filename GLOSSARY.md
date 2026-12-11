@@ -49,7 +49,7 @@ A party that has members, all of them dead. The harness offers the player a new 
 _Avoid_: wiped party, game over (play goes on)
 
 **Body**:
-The token that a dead character leaves on the map when a new character takes its place. It holds the character as it died, with its items.
+The token that a dead character leaves in the area where it died, when a new character takes its place. It holds the character as it died, with its items.
 _Avoid_: corpse token, grave
 
 **Item**:
