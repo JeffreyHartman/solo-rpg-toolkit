@@ -37,6 +37,8 @@ export interface HarnessOptions {
   editCampaign?: (campaign: Record<string, any>) => void
   /** Fixed dice in the order the engine asks for them, in place of the seed. The Referee is then the scripted one with no turns. */
   dice?: number[]
+  /** The turns of the scripted Referee, each a list of steps as `launchScripted` takes them. Needs `dice`. */
+  referee?: Record<string, unknown>[][]
   /** The rules library (`solo-harness serve --rules`); the default is an empty folder, so no rule has local text. */
   rules?: string
   /** Shows the hidden test importer on the Books screen (`serve --test-importers`). */
@@ -101,7 +103,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
   let referee = ['--referee', 'none', '--seed', String(options.seed ?? 7)]
   if (options.dice) {
     const script = join(dir, 'script.json')
-    writeFileSync(script, JSON.stringify({ dice: options.dice, referee: [] }))
+    writeFileSync(script, JSON.stringify({ dice: options.dice, referee: options.referee ?? [] }))
     referee = ['--referee', 'scripted', '--script', script]
   }
   const rules = options.rules ?? join(dir, 'rules')

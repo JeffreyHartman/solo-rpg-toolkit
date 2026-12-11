@@ -52,7 +52,7 @@
       </div>
     {/if}
     <div class="words">
-      <p class="outcome">{title}</p>
+      <p class="outcome">{#if card.procedure === 'death'}<span class="mark" aria-hidden="true">☠</span>{/if}{title}</p>
       <p class="line">{card.text}</p>
     </div>
     {#each card.flags ?? [] as flag (flag)}<span class="flag">{flag}</span>{/each}
@@ -99,6 +99,7 @@
   .words { flex: 1; min-width: 0; }
   .outcome { margin: 0; font-size: 16px; font-weight: 700; color: var(--tone); line-height: 1.2; }
   .line { margin: 1px 0 0; color: var(--dim); font-size: 12.5px; }
+  .mark { margin-right: 0.3em; }
   .flag { font-size: 12px; border: 1px solid var(--tone); color: var(--tone); border-radius: 999px; padding: 0 8px; white-space: nowrap; }
   .detail { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--edge); }
   .detail p { margin: 4px 0 0; }

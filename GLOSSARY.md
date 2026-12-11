@@ -40,6 +40,18 @@ _Avoid_: sheet, character panel, stat block
 The small read-only summary of one party member in the dock, for example name, class, HP, and AC. A click opens the character sheet.
 _Avoid_: mini sheet, portrait, member card
 
+**Dead character**:
+A party member with the `dead` condition. The ruleset's rule for 0 HP decides when a character dies, and the engine then marks it dead. The engine runs no procedure for a dead character, but the Referee can still narrate it and edit it, for example as a ghost.
+_Avoid_: down (a character at 0 HP under a rule that allows dying), KO
+
+**Fallen party**:
+A party that has members, all of them dead. The harness offers the player a new character or the end of the session, and forces neither. An empty party before character creation is not a fallen party.
+_Avoid_: wiped party, game over (play goes on)
+
+**Body**:
+The token that a dead character leaves in the area where it died, when a new character takes its place. It holds the character as it died, with its items.
+_Avoid_: corpse token, grave
+
 **Item**:
 One thing, or one stack of the same thing, that a carrier holds, for example a sword, 20 arrows, or an Ironsworn asset. It has a name and a quantity. The ruleset gives it all other details, for example weight, cost, or a damage die.
 _Avoid_: gear (when it means one item), object, equipment
@@ -173,7 +185,7 @@ A value that a map carries and that procedures read, for example the dungeon lev
 _Avoid_: map setting, map property, tag
 
 **Token**:
-The mark of the party, a group of monsters, or an NPC on a map. A token stands in one area. The player moves only the party token.
+The mark of the party, a group of monsters, an NPC, or a body on a map. A token stands in one area. The player moves only the party token.
 _Avoid_: piece, mini, avatar
 
 **Step**:

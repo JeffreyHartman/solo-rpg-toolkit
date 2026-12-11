@@ -1,4 +1,5 @@
 /** Lookups on `state.party.members` and the fight's monsters, shared by every plugin, ported from `party.py`. */
+import { isDead } from './death.ts'
 import { IllegalActionError } from './errors.ts'
 import { pyStr } from './python.ts'
 import type { Member, State } from './state.ts'
@@ -11,9 +12,9 @@ export function member(state: State, name: unknown): Member {
   throw new IllegalActionError(`no party member named '${pyStr(name)}'`)
 }
 
-/** The party members with hit points left. */
+/** The party members with hit points left who are not dead. */
 export function standing(state: State): Member[] {
-  return state.party.members.filter((m) => hitPoints(m, 1) > 0)
+  return state.party.members.filter((m) => hitPoints(m, 1) > 0 && !isDead(m))
 }
 
 /** How the log names a monster: its name and id, such as "goblin m1". */

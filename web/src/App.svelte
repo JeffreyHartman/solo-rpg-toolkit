@@ -16,6 +16,8 @@
   import RollMenu from './lib/RollMenu.svelte'
   import SettingsMenu from './lib/SettingsMenu.svelte'
   import TopBar from './lib/TopBar.svelte'
+  import FallenOffer from './lib/FallenOffer.svelte'
+  import { fallen, nextSteps } from './lib/death.svelte'
   import { backToParty, viewedMapId } from './lib/mapView.svelte'
   import { SIDES, TAB_COLUMN, closePanel, conceal, drag, layout, loadLayout, reveal } from './lib/layout.svelte'
   import type { Side } from '@solo-rpg/shared/layout'
@@ -40,6 +42,14 @@
   let sheetMember = $derived(game.state?.party.members.find((m) => m.name === sheet.member))
   let viewed = $derived(game.state ? viewedMapId(game.state) : null)
   let floating = $derived(layout.floating.filter((f) => isAvailable(f.id)))
+  let members = $derived(game.state?.party.members ?? [])
+  let fell = $derived(fallen(members))
+  let creating = $derived(members.length === 0 || (fell && nextSteps.choice === 'create'))
+
+  // A new character ends the fall, so the next fall asks again.
+  $effect(() => {
+    if (!fell) untrack(() => (nextSteps.choice = null))
+  })
 
   /** How far a dock reaches into the screen, so the bars over the map stay clear of it. */
   function inset(side: Side): number {
@@ -94,7 +104,10 @@
       {/if}
       <nav class="bar actions">
         <button onclick={askReferee}>Ask the Referee</button>
-        <RollMenu />
+        {#if !fell}<RollMenu />{/if}
+        {#if fell && nextSteps.choice !== null}
+          <button class="next-steps" onclick={() => (nextSteps.choice = null)}>Next steps</button>
+        {/if}
         {#each game.actions as a (a.id)}
           <button disabled={game.refereeBusy} onclick={() => act(a.command)}>{a.label}</button>
         {/each}
@@ -114,7 +127,10 @@
   {#if sheetMember}<CharacterSheet member={sheetMember} fields={game.fields.member} />{/if}
   {#if sheet.party}<CharacterSheet member={game.state.party} fields={game.fields.party} who="party" title="Party" />{/if}
   {#if rolling}<RollForm procedure={rolling} filled={roll.filled} />{/if}
-  {#if game.state.party.members.length === 0}<CharacterCreation form={game.creation} />{/if}
+  {#if fell && nextSteps.choice === null}<FallenOffer dead={members} />{/if}
+  {#if creating}
+    <CharacterCreation form={game.creation} oncancel={members.length ? () => (nextSteps.choice = null) : undefined} />
+  {/if}
 {:else if !game.library && !game.campaign}
   <p class="waiting dim">Connecting to the harness…</p>
 {/if}
@@ -142,5 +158,6 @@
   }
   .ghost.flip { transform: translateX(calc(-100% - 24px)); }
   .waiting { padding: 24px; }
+  .next-steps { border-color: var(--bad); }
   .bottom :global(button:disabled) { opacity: 0.5; cursor: default; }
 </style>

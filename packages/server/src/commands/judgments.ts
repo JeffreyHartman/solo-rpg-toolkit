@@ -1,4 +1,5 @@
 /** The judgment call commands: `judgment`, which the Referee raises on its own, and `answer_judgment` of the player. */
+import { procedureRefusal } from '../death.ts'
 import { IllegalActionError } from '../errors.ts'
 import { pyRepr, pyStr, pyStrip } from '../python.ts'
 import { REFEREE, wake, type Event } from '../state.ts'
@@ -23,9 +24,17 @@ function answerJudgment(run: CommandRun): Event[] {
     answer,
     text: `The player answered (${card.category}): ${card.question} Answer: ${answer}.`,
   }
-  const events = [answered, ...resumeProcedure(run, card.resume, card.category, answer, card.raised_by)]
+  const events = [answered, ...resumeOrLapse(run, card, answer)]
   if (card.raised_by === REFEREE) events.push(wake(`the player answered the judgment call: ${card.question}`))
   return events
+}
+
+/** Resume the procedure of `card` with `answer`, or let it lapse when a death since the call refuses it. */
+function resumeOrLapse(run: CommandRun, card: JudgmentCard, answer: string): Event[] {
+  const resume = card.resume
+  const refusal = resume && procedureRefusal(run.state, resume.procedure, resume.inputs, run.registry.creationProcedure)
+  if (!refusal) return resumeProcedure(run, resume, card.category, answer, card.raised_by)
+  return [{ type: 'judgment_lapsed', id: card.id, reason: refusal, text: `The call lapses: ${refusal}.` }]
 }
 
 export const judgmentCommands: CommandFamily = {

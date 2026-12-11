@@ -2,6 +2,7 @@
  * The `procedure` command, and the run of a registered procedure that the proposal and judgment call families share.
  * A procedure run can raise a judgment call, and the answer to that call runs the procedure again from the answer.
  */
+import { checkProcedure } from '../death.ts'
 import { ActorError, IllegalActionError, UnknownCommandError } from '../errors.ts'
 import { ASK, judgmentText } from '../judgment.ts'
 import { prepare } from '../proposals.ts'
@@ -79,6 +80,7 @@ export function runProcedure(
   const given = target === null ? null : pyDict<PyValue>([['value', target.value], ['source', target.source]])
   if (given !== null) command.target = given
   if (judgment !== null) command.judgment = judgment
+  checkProcedure(run.state, procedure.name, inputs, run.registry.creationProcedure)
   const events = procedure.handler(run.state, command, run.context)
   if (given !== null) {
     for (const event of events) {
