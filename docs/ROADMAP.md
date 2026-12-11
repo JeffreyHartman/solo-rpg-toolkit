@@ -5,7 +5,7 @@ The browser harness, a VTT for solo play. The `solo-roll` CLI, `solo-campaign` a
 ---
 
 ## Sub-project 4: Browser Harness
-A browser harness for solo play: an engine that owns mechanical state and dice, an AI Referee through the Agent SDK, and ruleset, generator, and module plugins. Vocabulary in `GLOSSARY.md`, decisions in `docs/adr/`.
+A browser harness for solo play: an engine that owns mechanical state and dice, an AI Referee through the Agent SDK, and plugins: one ruleset and any number of modules. Vocabulary in `GLOSSARY.md`, decisions in `docs/adr/`.
 
 - [x] Design grilling, ADR 0001 and 0002, AI GM harness survey (`docs/research/`)
 - [x] UI layout prototype (branch `prototype/ui-shell`)
@@ -25,8 +25,8 @@ The phase plan from here to a fully playable harness. It was locked on the [road
 - [x] **Phase 2.5, The port.** The engine, the server and the Referee move from Python to TypeScript with the same behavior ([ADR 0010](adr/0010-the-engine-and-server-are-typescript.md)).
   - Exit test: every Playwright spec passes against the TypeScript server, and the Python server is deleted.
   - Tag: `v0.10.0` (PR #165)
-- [ ] **Phase 3, Plugin system.** Plugin manifests, and a plugin with a server half and a client half. Item records that the engine owns, with a carrier and a ruleset currency. Engine time with plugin units and clock events. An event vocabulary, the one-responder rule, a provider setting, and a name rule for plugins.
-  - Exit test: OSE, FlexTale, and a Mythic GME generator plugin open in one campaign and play one delve with no engine change.
+- [ ] **Phase 3, Plugin system.** Two plugin kinds, ruleset and module. Plugin manifests, and a plugin with a server half and a client half. Item records that the engine owns, with a carrier and a ruleset currency. Engine time with plugin units and clock events. An event vocabulary, the one-responder rule, a provider setting, and a name rule for plugins.
+  - Exit test: OSE, FlexTale, and a Mythic GME generator open in one campaign and play one delve with no engine change.
   - Tag: `v0.11.0`
 - [ ] **Phase 4, The town.** Character import, starting gold and starting gear, the shop, the settlement and the hook, quests, the leave-site action, delve upgrades, character death, and selling, healing, XP, and levels. The party goes to the dungeon through a link to the dungeon map.
   - Issues: [#36 discard a roll](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/36), [#20 inventory and shopping](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/20), [#39 character death](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/39), [#63 campaign setup with a world-building chat](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/63), [#64 an installed app with a campaigns folder setting](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/64)
@@ -35,9 +35,9 @@ The phase plan from here to a fully playable harness. It was locked on the [road
 - [ ] **Phase 5, The road.** Small travel: one procedure, the day clock, wilderness rules, rations, travel encounters and weather, and the travel UI.
   - Exit test: the full "fully playable" bar above, over at least two sessions.
   - Tag: `v1.0.0`
-- [ ] **Phase 6, Modules.** Plugin discovery first. Then Claude Code converts an adventure PDF into a campaign against `docs/dungeon-schema.md`, and the harness plays it as a module plugin.
+- [ ] **Phase 6, Adventures.** Plugin discovery first. Then Claude Code converts an adventure PDF into a campaign against `docs/dungeon-schema.md`, and the harness plays it as an adventure.
   - Exit test: convert one adventure PDF that the owner owns, then play one session of it with no hand edits. The phase 5 arc still works.
-- [ ] **Phase 7, Later, unordered.** Hexcrawl with a generated hex map, tactical grid, other Referee providers, the Ironsworn ruleset, [#37 a party of several characters](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/37), and map art from a local image model, with a map agent if it needs one ([research #55](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/55), [prototype #56](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/56)). Phase 2 draws maps from shapes, so the art is an option, not a need. The table look: a canvas or WebGL map with lighting, fog and animation, after research on open-source VTTs such as Atlas VTT. Each one gets its exit test when its map is charted. If the module that phase 6 picks needs a grid, the phase 6 map can pull the tactical grid forward.
+- [ ] **Phase 7, Later, unordered.** Hexcrawl with a generated hex map, tactical grid, other Referee providers, the Ironsworn ruleset, [#37 a party of several characters](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/37), and map art from a local image model, with a map agent if it needs one ([research #55](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/55), [prototype #56](https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/56)). Phase 2 draws maps from shapes, so the art is an option, not a need. The table look: a canvas or WebGL map with lighting, fog and animation, after research on open-source VTTs such as Atlas VTT. Each one gets its exit test when its map is charted. If the adventure that phase 6 picks needs a grid, the phase 6 map can pull the tactical grid forward.
 
 Standing rules:
 - Each phase brings the source data that its procedures read. No phase is only data.

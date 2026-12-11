@@ -25,8 +25,8 @@ One continuous game with its state, journal, and the plugins it uses.
 _Avoid_: game, save, world
 
 **Premise**:
-One line that says what the first adventure of a campaign is about, for example "Find the lost bell in the drowned abbey". The player can write it when the campaign is created. If the player leaves it empty, the Referee writes it.
-_Avoid_: hook (a hook is an adventure lead found in play), pitch, prompt
+One line that says what the first story of a campaign is about, for example "Find the lost bell in the drowned abbey". The player can write it when the campaign is created. If the player leaves it empty, the Referee writes it.
+_Avoid_: hook (a hook is a story lead found in play), pitch, prompt
 
 **Party**:
 The player characters of a campaign. It can hold one character or several.
@@ -59,6 +59,10 @@ _Avoid_: party actor, group sheet
 **Track**:
 A value between a minimum and a maximum that play moves up and down, for example hit points, Ironsworn momentum, or the Mythic chaos factor.
 _Avoid_: bar, meter, resource
+
+**List**:
+A named list of short entries that the player and the Referee add to and remove from during play, for example the Mythic threads or the Mythic characters.
+_Avoid_: tracker, roster, table (a table is rolled on)
 
 **Session**:
 The span of play between two End session actions. It is usually one sitting, but only the player ends it. The harness resumes one Referee conversation for it until End session.
@@ -223,7 +227,7 @@ _Avoid_: permissions, owner (an owner decides a judgment call)
 ## Plugins
 
 **Plugin**:
-A package that adds rules or content to the harness. Each plugin is a ruleset, a generator, or a module.
+A package that adds rules, content, or tools to the harness. Each plugin is a ruleset or a module.
 _Avoid_: extension, add-on, system
 
 **Plugin prefix**:
@@ -240,7 +244,7 @@ _Avoid_: hook, listener
 
 **Engine event**:
 A record of one thing in play that the engine writes to the raw log, for example a step of the party token or a pass of time. Triggers run on it. It is a broadcast event or a one-responder event.
-_Avoid_: hook (a hook is an adventure lead), message (a message goes between the server and the web app)
+_Avoid_: hook (a hook is a story lead), message (a message goes between the server and the web app)
 
 **Broadcast event**:
 An engine event that tells what happened. Every trigger on it runs, and an event with no trigger is correct.
@@ -259,7 +263,7 @@ A plugin that holds the mechanics for the player character: stats, checks, comba
 _Avoid_: system, game system
 
 **Generator**:
-A plugin that holds procedures which make content or answer questions from tables. A campaign has zero or more. Mythic GME, FlexTale, and the Ironsworn oracles are generators.
+A module that holds procedures which make content or answer questions from tables. Mythic GME, FlexTale, and the Ironsworn oracles are generators.
 _Avoid_: oracle (when it means the whole plugin), table pack
 
 **Stocker**:
@@ -267,8 +271,12 @@ The plugin that makes every encounter roll on a map during play: what a room hol
 _Avoid_: populator, filler, encounter generator
 
 **Module**:
-A plugin that holds fixed, authored content, for example a published dungeon with its map and key. A campaign has zero or one.
-_Avoid_: adventure, scenario
+A plugin that is not the ruleset. It can make content from tables, hold an adventure, or add tools such as a quest log, and it can do more than one of these. A campaign has zero or more.
+_Avoid_: extension, add-on, generator (when it means any module)
+
+**Adventure**:
+A module that holds fixed, authored content, for example a published dungeon with its map and key.
+_Avoid_: scenario, module (when it means authored content)
 
 **Mythic scene**:
 The Mythic GME unit of story, from Start scene to End scene. A scene check at its start can alter or interrupt it, and the chaos factor can change at its end.
