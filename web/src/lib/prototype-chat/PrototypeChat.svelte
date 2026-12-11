@@ -19,6 +19,8 @@
   let content: HTMLElement | undefined = $state()
   let input: HTMLTextAreaElement | undefined = $state()
   let lastTop = 0
+  let lastHeight = 0
+  let lastView = 0
 
   let turns = $derived(fold(game.chat, game.state, cardsOnly))
   let judgments = $derived(game.state?.judgments?.pending ?? [])
@@ -36,10 +38,19 @@
     if (stuck) tick().then(() => toBottom())
   })
 
+  function measure(): void {
+    lastHeight = scroller?.scrollHeight ?? 0
+    lastView = scroller?.clientHeight ?? 0
+  }
+
   $effect(() => {
-    if (!content) return
-    const observer = new ResizeObserver(() => stuck && toBottom())
+    if (!content || !scroller) return
+    const observer = new ResizeObserver(() => {
+      if (stuck) toBottom()
+      measure()
+    })
     observer.observe(content)
+    observer.observe(scroller)
     return () => observer.disconnect()
   })
 
@@ -50,9 +61,13 @@
     input.style.height = `${input.scrollHeight}px`
   })
 
+  // A change of the layout (a theme, a font that loads, a row that opens) also moves scrollTop, so only a scroll with no change of size counts as the player's.
   function onscroll(): void {
     const el = scroller!
+    const resized = el.scrollHeight !== lastHeight || el.clientHeight !== lastView
+    measure()
     if (el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM) stuck = true
+    else if (resized && stuck) toBottom()
     else if (el.scrollTop < lastTop - 2) stuck = false
     lastTop = el.scrollTop
   }

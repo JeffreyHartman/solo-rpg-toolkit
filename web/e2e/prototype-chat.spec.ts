@@ -101,6 +101,7 @@ for (const design of DESIGNS) {
       test.skip(!asked(design, theme), 'not asked for')
       await open(page, design, theme)
       await page.waitForTimeout(300)
+      await expect(page.getByRole('button', { name: 'Jump to latest' })).toHaveCount(0)
       await page.screenshot({ path: `${shots}/${design}-${theme}-table.png` })
 
       // A tall window shows the whole chat with no scroll, so each part is one clip.
@@ -197,6 +198,9 @@ test('a live answer and a live attack show in a design', async ({ page }) => {
   await expect(chat.locator('[data-strike]')).toHaveCount(strikes + 1)
   await page.waitForTimeout(300)
   await page.screenshot({ path: `${shots}/ledger-lantern-live.png` })
+  await chat.locator('.lines').hover()
+  await page.mouse.wheel(0, -600)
+  await expect(chat.getByRole('button', { name: 'Jump to latest' })).toHaveCount(1)
   for (const design of ['heraldry', 'marginalia']) {
     await page.goto(`${url}?design=${design}`)
     await enterTable(page)
