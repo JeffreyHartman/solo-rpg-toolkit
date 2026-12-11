@@ -73,8 +73,8 @@
               {:else}
                 <p>Found none of these books in the pick.</p>
               {/if}
-              {#each row.check.refused as line (line)}<p class="warn">Refused: {line}</p>{/each}
-              {#each row.check.skipped as line (line)}<p class="dim">Skipped: {line}</p>{/each}
+              {#each row.check.refused as line, i (i)}<p class="warn">Refused: {line}</p>{/each}
+              {#each row.check.skipped as line, i (i)}<p class="dim">Skipped: {line}</p>{/each}
               {#if row.check.unrecognised.length}
                 <details>
                   <summary>{row.check.unrecognised.length} other PDF{row.check.unrecognised.length === 1 ? '' : 's'} not recognised</summary>
@@ -96,7 +96,7 @@
           {#if row.report}
             <div class="report" class:failed={!row.report.ok} aria-label="Last import of {row.title}">
               <p class="dim">Last import, {row.report.date}{row.report.ok ? '' : ', with problems'}:</p>
-              <ul>{#each row.report.lines as line (line)}<li>{line}</li>{/each}</ul>
+              <ul>{#each row.report.lines as line, i (i)}<li>{line}</li>{/each}</ul>
             </div>
           {/if}
         </article>
