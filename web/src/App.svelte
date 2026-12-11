@@ -24,8 +24,7 @@
   import { roll } from './lib/roll.svelte'
   import { sheet } from './lib/sheet.svelte'
   import { act, askReferee, game } from './lib/socket.svelte'
-  // PROTOTYPE (#108): the switch of the chat designs. A prototype design shows the pending judgment calls in the chat.
-  import DesignSwitcher from './lib/prototype-chat/DesignSwitcher.svelte'
+  // PROTOTYPE (ticket 108): a prototype chat design shows the pending judgment calls in the chat.
   import { design } from './lib/prototype-chat/design.svelte'
 
   loadLayout(null, PANELS)
@@ -118,7 +117,6 @@
   {#if sheet.party}<CharacterSheet member={game.state.party} fields={game.fields.party} who="party" title="Party" />{/if}
   {#if rolling}<RollForm procedure={rolling} filled={roll.filled} />{/if}
   {#if game.state.party.members.length === 0}<CharacterCreation form={game.creation} />{/if}
-  <DesignSwitcher />
 {:else if !game.library && !game.campaign}
   <p class="waiting dim">Connecting to the harness…</p>
 {/if}

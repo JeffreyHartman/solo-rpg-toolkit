@@ -9,7 +9,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { chooseTheme, enterTable } from './fixtures.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -32,7 +32,7 @@ const PARTS = [
 function asked(design: string, theme: string): boolean {
   const designs = only.filter((name) => !THEMES.includes(name))
   const themes = only.filter((name) => THEMES.includes(name))
-  if (design === 'wide') return !designs.length || designs.includes('wide')
+  if (design === 'wide' || design === 'live') return !designs.length || designs.includes(design)
   return (!designs.length || designs.includes(design)) && (!themes.length || themes.includes(theme))
 }
 
@@ -61,7 +61,7 @@ test.beforeAll(async () => {
   const port = await freePort()
   server = spawn(
     join(repo, 'packages/server/bin/solo-harness'),
-    ['serve', join(dir, 'campaigns', 'chat-cards'), '--referee', 'none', '--port', String(port), '--web-dist', join(repo, 'web/dist')],
+    ['serve', join(dir, 'campaigns', 'chat-cards'), '--referee', 'none', '--seed', '7', '--port', String(port), '--web-dist', join(repo, 'web/dist')],
     { stdio: 'ignore', env: { ...process.env, HOME: join(dir, 'home'), XDG_CONFIG_HOME: join(dir, 'config'), XDG_DATA_HOME: join(dir, 'data') } },
   )
   url = `http://127.0.0.1:${port}/`
@@ -112,7 +112,7 @@ for (const design of DESIGNS) {
         const first = (await page.locator(`.panel.chat [data-turn="${part.from}"]`).boundingBox())!
         const end = part.ask ? page.locator('.panel.chat [data-judgment]').last() : page.locator(`.panel.chat [data-turn="${part.to}"]`)
         const last = (await end.boundingBox())!
-        const top = Math.max(0, first.y - 10)
+        const top = Math.max(0, first.y - 6)
         await page.screenshot({
           path: `${shots}/${design}-${theme}-${part.name}.png`,
           clip: { x: panel.x, y: top, width: panel.width, height: last.y + last.height + 10 - top },
@@ -182,4 +182,26 @@ test('the current chat, for comparison', async ({ page }) => {
   const first = (await rounds.first().boundingBox())!
   const last = (await rounds.nth(2).boundingBox())!
   await page.screenshot({ path: `${shots}/current-lantern-round.png`, clip: { x: panel.x, y: first.y - 10, width: panel.width, height: last.y - first.y + 10 } })
+})
+
+// This test changes the campaign, so it runs last: the answer and the attack arrive as live events, not as history.
+test('a live answer and a live attack show in a design', async ({ page }) => {
+  test.skip(!asked('live', 'lantern'), 'not asked for')
+  await open(page, 'ledger', 'lantern')
+  const chat = page.locator('.panel.chat')
+  const strikes = await chat.locator('[data-strike]').count()
+  await chat.getByRole('button', { name: 'It flees' }).click()
+  await expect(chat.locator('[data-ruling]')).toHaveCount(2)
+  await expect(chat.locator('[data-judgment]')).toHaveCount(0)
+  await page.getByRole('button', { name: /^Wren attacks goblin m3/ }).click()
+  await expect(chat.locator('[data-strike]')).toHaveCount(strikes + 1)
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `${shots}/ledger-lantern-live.png` })
+  for (const design of ['heraldry', 'marginalia']) {
+    await page.goto(`${url}?design=${design}`)
+    await enterTable(page)
+    await expect(chat.locator('[data-ruling]')).toHaveCount(2)
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: `${shots}/${design}-lantern-live.png` })
+  }
 })

@@ -1,4 +1,4 @@
-<!-- PROTOTYPE (#108), never merge. The bar that changes the chat design: its arrows cycle the designs, and so do the left and right arrow keys while no control has the focus. -->
+<!-- PROTOTYPE (#108), never merge. The bar at the top of the chat panel that changes the chat design: its arrows cycle the designs, and so do the left and right arrow keys while no control has the focus. -->
 <script lang="ts">
   import { DESIGNS, cycleDesign, design } from './design.svelte'
 
@@ -27,14 +27,14 @@
 </div>
 
 <style>
+  /* The bar keeps its own colors in every theme, so it never reads as part of the design on show. */
   .switcher {
-    position: fixed; left: 50%; top: 66px; transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 10px;
-    padding: 6px 8px; border-radius: 999px; background: #111; color: #fff; border: 2px solid #ffd400;
-    font: 14px/1.25 system-ui, sans-serif; box-shadow: 0 6px 24px rgb(0 0 0 / 0.5); max-width: min(520px, 92vw);
+    display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 999px; background: #111; color: #fff;
+    border: 2px solid #ffd400; font: 13px/1.25 system-ui, sans-serif; flex: none;
   }
-  .label { text-align: center; min-width: 0; }
-  .count { opacity: 0.7; font-size: 12px; margin-left: 4px; }
-  .idea { font-size: 12px; opacity: 0.85; }
-  button { background: #ffd400; color: #111; border: none; border-radius: 999px; width: 30px; height: 30px; padding: 0; font: 13px system-ui; flex: none; }
+  .label { flex: 1; text-align: center; min-width: 0; }
+  .count { opacity: 0.7; font-size: 11.5px; margin-left: 4px; }
+  .idea { font-size: 11.5px; opacity: 0.85; }
+  button { background: #ffd400; color: #111; border: none; border-radius: 999px; width: 26px; height: 26px; padding: 0; font: 12px system-ui; flex: none; }
   button:hover { background: #fff; }
 </style>
