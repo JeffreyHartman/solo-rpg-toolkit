@@ -1,5 +1,5 @@
 /**
- * `solo-ose-import`: converts the player's OSE booklet PDFs into the rules library (ADR 0008), ported from
+ * `solo-ose-import`: converts the player's OSE booklet and tome PDFs into the rules library (ADR 0008), ported from
  * `ose_import/__init__.py`.
  *
  * `spec` says what each booklet looks like, `layout` reads `pdftohtml -xml`, `markdown` writes the text, and `cli`

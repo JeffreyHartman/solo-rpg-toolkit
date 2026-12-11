@@ -49,6 +49,9 @@
             <h2>{row.title}</h2>
             <span class="status" class:done={row.status.have === row.status.total}>{statusText(row)}</span>
           </div>
+          {#if row.status.books?.length && row.status.have < row.status.total}
+            <p class="have" aria-label="Imported books of {row.title}">You have: {row.status.books.join(', ')}</p>
+          {/if}
           {#if row.pick}
             <p class="pick">
               <span class="dim">From</span>
@@ -71,6 +74,7 @@
                 <p>Found none of these books in the pick.</p>
               {/if}
               {#each row.check.refused as line (line)}<p class="warn">Refused: {line}</p>{/each}
+              {#each row.check.skipped as line (line)}<p class="dim">Skipped: {line}</p>{/each}
               {#if row.check.unrecognised.length}
                 <details>
                   <summary>{row.check.unrecognised.length} other PDF{row.check.unrecognised.length === 1 ? '' : 's'} not recognised</summary>
@@ -135,6 +139,7 @@
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
   .buttons button:disabled { opacity: 0.5; cursor: default; }
   .linkish { background: none; border: 0; padding: 0; color: var(--dim); text-decoration: underline; }
+  .have { font-size: 0.95em; }
   .warn { color: var(--mixed); }
   .err { color: var(--bad); }
 </style>

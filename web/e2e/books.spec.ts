@@ -31,6 +31,9 @@ test('the player chooses a folder, sees its check, imports it and reads the repo
   await expect(check).toContainText('Found 2 books')
   await expect(check).toContainText('Fake Extras (fake two.pdf)')
   await expect(check).toContainText('1 other PDF not recognised')
+  const skipped = check.getByText('Skipped: fake sequel.pdf: Fake Sequel: not supported yet: no test copy')
+  await expect(skipped).toBeVisible()
+  await expect(check.getByText(/Refused/)).toHaveCount(0)
   await expect(row).toContainText(shelf)
   await expect(row).toContainText('not imported')
 
@@ -57,6 +60,7 @@ test('the player picks single PDFs, and a pick that is gone says so', async ({ p
   await expect(row.getByLabel('Check of Fake Rules')).toContainText('Found 1 book:')
   await row.getByRole('button', { name: 'Import' }).click()
   await expect(row).toContainText('1 of 2 books')
+  await expect(row.getByLabel('Imported books of Fake Rules')).toHaveText('You have: Fake Rules')
 
   await row.getByRole('button', { name: 'Choose…' }).click()
   await goTo(dialog, join(shelf, 'unplugged'))

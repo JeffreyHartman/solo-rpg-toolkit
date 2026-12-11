@@ -1,6 +1,6 @@
 /**
- * The `solo-ose-import` command, ported from `ose_import/cli.py`: writes the rules library copy of an OSE booklet
- * from the player's PDF. `ose-import-cli.ts` passes in what reads the machine, so a test can drive `main`.
+ * The `solo-ose-import` command, ported from `ose_import/cli.py`: writes the rules library copy of an OSE booklet or
+ * tome from the player's PDF. `ose-import-cli.ts` passes in what reads the machine, so a test can drive `main`.
  */
 import { execFile } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -187,11 +187,11 @@ const PARSER: ParserHelp = {
   prog: 'solo-ose-import',
   optionals: ['[-h]', '[--out OUT]'],
   positionals: ['path', '[path ...]'],
-  description: 'Write the rules library text of your Old-School Essentials booklets from your PDFs.',
+  description: 'Write the rules library text of your Old-School Essentials booklets and tomes from your PDFs.',
   sections: [
     {
       title: 'positional arguments',
-      items: [{ invocation: 'path', help: 'a booklet PDF, or a folder that is searched with its subfolders for booklet PDFs' }],
+      items: [{ invocation: 'path', help: 'a booklet or tome PDF, or a folder that is searched with its subfolders for them' }],
     },
     {
       title: 'options',
