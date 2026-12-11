@@ -40,7 +40,8 @@ import { look } from './preferences.svelte'
 export type ChatEntry =
   | { kind: 'player' | 'narration' | 'status' | 'event' | 'ooc'; text: string }
   | { kind: 'error'; text: string; offer?: ErrorOffer }
-  | { kind: 'mechanics'; card: MechanicsCard; damage?: MechanicsCard }
+  /** `held` is true until the 3D dice of a live card have rolled. */
+  | { kind: 'mechanics'; card: MechanicsCard; damage?: MechanicsCard; held?: boolean }
   | { kind: 'session'; text: string; card: SessionCard }
   | { kind: 'round'; round: number }
   | { kind: 'tool'; id: string; label: string; outcome: 'running' | 'ok' | 'failed' | 'denied'; error?: string }
@@ -55,8 +56,6 @@ export const game = $state({
   routes: {} as Record<string, Route>,
   status: { clock: null, light_sources: [] } as StatusLine,
   chat: [] as ChatEntry[],
-  /** The chat shows the entries before this index only, while the 3D dice of the card at it roll. */
-  holdFrom: null as number | null,
   // True from the server's `turn` message while a Referee turn runs or waits; direct actions are off.
   refereeBusy: false,
   settings: null as CampaignSettings | null,
@@ -135,9 +134,9 @@ export function savePreferences(preferences: Preferences): void {
 export function flushPreferences(): void {
   clearTimeout(saveTimer)
   if (!unsaved || socket?.readyState !== WebSocket.OPEN) return
-  const { layout, map_options, map_snap, theme } = unsaved
+  const { layout, map_options, map_snap, theme, dice } = unsaved
   unsaved = null
-  send({ type: 'set_preferences', layout: layout ?? undefined, map_options, map_snap, theme: theme ?? undefined })
+  send({ type: 'set_preferences', layout: layout ?? undefined, map_options, map_snap, theme: theme ?? undefined, dice: dice ?? undefined })
 }
 
 function receive(message: ServerMessage): void {
@@ -146,6 +145,7 @@ function receive(message: ServerMessage): void {
       game.library = { campaigns: message.campaigns, plugins: message.plugins }
       return
     case 'snapshot':
+      holds.length = 0
       game.chat = []
       openText = -1
       game.atTable = false
@@ -166,7 +166,6 @@ function receive(message: ServerMessage): void {
       break
     case 'history':
       holds.length = 0
-      game.holdFrom = null
       game.chat = []
       for (const entry of message.entries) {
         if (entry.type === 'events') pushEvents(entry.events)
@@ -244,24 +243,23 @@ function receive(message: ServerMessage): void {
 // The procedures whose damage card joins the attack card before it.
 const ATTACKS = new Set(['attack', 'monster_attack'])
 
-// The chat indexes of the live mechanics cards whose 3D dice have not rolled yet, oldest first.
-const holds: number[] = []
+// The held chat entries whose 3D dice have not rolled yet, oldest first.
+const holds: Extract<ChatEntry, { kind: 'mechanics' }>[] = []
 let rolling = false
 
 async function rollHeld(): Promise<void> {
   if (rolling) return
   rolling = true
   while (holds.length) {
-    const index = holds[0]!
-    const entry = game.chat[index]
-    if (look.dice !== 'off' && entry?.kind === 'mechanics') {
-      game.holdFrom = index
+    const entry = holds[0]!
+    // A hidden tab draws no frames, so its dice would never land.
+    if (look.dice !== 'off' && !document.hidden && game.chat.includes(entry)) {
       await roll3d(entry.damage ? [entry.card, entry.damage] : [entry.card], look.dice)
     }
-    // A new history while the dice rolled has emptied the list.
-    if (holds[0] === index) holds.shift()
+    entry.held = false
+    // A snapshot or a history while the dice rolled has emptied the list.
+    if (holds[0] === entry) holds.shift()
   }
-  game.holdFrom = null
   rolling = false
 }
 
@@ -293,8 +291,8 @@ function pushEvents(events: EngineEvent[], live = false): void {
         last.damage = card
         continue
       }
-      game.chat.push({ kind: 'mechanics', card })
-      if (live) holds.push(game.chat.length - 1)
+      game.chat.push({ kind: 'mechanics', card, held: live })
+      if (live) holds.push(game.chat.at(-1) as Extract<ChatEntry, { kind: 'mechanics' }>)
     } else if (event.type === 'session_started') {
       const { session, map, area, members } = event as unknown as SessionCard
       game.chat.push({ kind: 'session', text: event.text ?? event.type, card: { session, map, area, members } })

@@ -24,21 +24,24 @@ export const DICE_SETS = [
 const FACES = new Set([4, 6, 8, 10, 12, 20])
 /** How long the dice stay on the table after they stop. */
 const SHOW_AFTER_MS = 700
+/** The longest a throw may hold the chat, in case the library never resolves. */
+const ROLL_LIMIT_MS = 10_000
 
 let box: Box | null = null
 let layer: HTMLDivElement | null = null
 let colorset = ''
 
 /**
- * The forced-result notation of the library for the dice of `cards`, for example `1d20+1d8@17,5`, or null when a
- * card has no die the library can throw. A card whose rolls are sums, such as "3d6 x6", has values over its faces.
+ * The forced-result notation of the library for the dice of `cards`, for example `1d20+1d8@17,5`, or null when no
+ * card has dice the library can throw. A card it cannot throw, such as a d3, or "3d6 x6" whose rolls are sums over
+ * the faces, is left out.
  */
 export function notation(cards: MechanicsCard[]): string | null {
   const groups: string[] = []
   const results: number[] = []
   for (const card of cards) {
     const faces = Number(/d(\d+)/.exec(card.dice ?? '')?.[1] ?? 0)
-    if (!FACES.has(faces) || !card.rolls.length || card.rolls.some((r) => !Number.isInteger(r) || r < 1 || r > faces)) return null
+    if (!FACES.has(faces) || !card.rolls.length || card.rolls.some((r) => !Number.isInteger(r) || r < 1 || r > faces)) continue
     groups.push(`${card.rolls.length}d${faces}`)
     results.push(...card.rolls)
   }
@@ -53,10 +56,16 @@ async function ready(wanted: string): Promise<Box> {
     }
     return box
   }
-  layer = document.createElement('div')
-  layer.id = 'dice-3d'
-  Object.assign(layer.style, { position: 'fixed', inset: '0', zIndex: '50', pointerEvents: 'none' })
-  document.body.append(layer)
+  if (!layer) {
+    layer = document.createElement('div')
+    layer.id = 'dice-3d'
+    Object.assign(layer.style, { position: 'fixed', inset: '0', zIndex: '50', pointerEvents: 'none' })
+    document.body.append(layer)
+  }
+  // The library sizes its canvas from the layer, so the layer shows before the library starts.
+  layer.style.display = 'block'
+  // A setup that failed before may have left its canvas here.
+  layer.replaceChildren()
   const { default: DiceBox } = await import('@3d-dice/dice-box-threejs')
   colorset = wanted
   const made = new DiceBox('#dice-3d', {
@@ -75,7 +84,7 @@ export async function roll3d(cards: MechanicsCard[], wanted: string): Promise<vo
   try {
     const made = await ready(wanted)
     layer!.style.display = 'block'
-    await made.roll(dice)
+    await Promise.race([made.roll(dice), new Promise((resolve) => setTimeout(resolve, ROLL_LIMIT_MS))])
     await new Promise((resolve) => setTimeout(resolve, SHOW_AFTER_MS))
     made.clearDice()
   } catch (error) {

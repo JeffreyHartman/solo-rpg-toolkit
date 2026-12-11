@@ -38,11 +38,16 @@
   const isProblem = (tool: ChatEntry): boolean =>
     tool.kind === 'tool' && (tool.outcome === 'denied' || (tool.outcome === 'failed' && !retried.has(tool)))
 
+  const HELD_KINDS = new Set(['mechanics', 'event', 'round'])
+
   // Consecutive tool lines fold into one block of harness notes.
   let blocks = $derived.by(() => {
     const out: Block[] = []
-    const shown = game.holdFrom === null ? game.chat : game.chat.slice(0, game.holdFrom)
-    for (const entry of shown) {
+    // From the first card whose 3D dice still roll, the engine's cards and lines wait, so they do not tell the result early.
+    let holding = false
+    for (const entry of game.chat) {
+      if (entry.kind === 'mechanics' && entry.held) holding = true
+      if (holding && HELD_KINDS.has(entry.kind)) continue
       if (cardsOnly && !CARD_KINDS.has(entry.kind)) continue
       const tail = out.at(-1)
       if (entry.kind === 'tool' && tail && 'tools' in tail) tail.tools.push(entry)
