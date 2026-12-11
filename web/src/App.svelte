@@ -24,6 +24,9 @@
   import { roll } from './lib/roll.svelte'
   import { sheet } from './lib/sheet.svelte'
   import { act, askReferee, game } from './lib/socket.svelte'
+  // PROTOTYPE (#108): the switch of the chat designs. A prototype design shows the pending judgment calls in the chat.
+  import DesignSwitcher from './lib/prototype-chat/DesignSwitcher.svelte'
+  import { design } from './lib/prototype-chat/design.svelte'
 
   loadLayout(null, PANELS)
   watchPreferences()
@@ -34,7 +37,7 @@
 
   let settingsOpen = $state(false)
   let pending = $derived(game.state?.proposals?.pending ?? [])
-  let judgments = $derived(game.state?.judgments?.pending ?? [])
+  let judgments = $derived(design.id === 'current' ? game.state?.judgments?.pending ?? [] : [])
 
   let rolling = $derived(game.procedures.find((p) => p.name === roll.procedure))
   let sheetMember = $derived(game.state?.party.members.find((m) => m.name === sheet.member))
@@ -115,6 +118,7 @@
   {#if sheet.party}<CharacterSheet member={game.state.party} fields={game.fields.party} who="party" title="Party" />{/if}
   {#if rolling}<RollForm procedure={rolling} filled={roll.filled} />{/if}
   {#if game.state.party.members.length === 0}<CharacterCreation form={game.creation} />{/if}
+  <DesignSwitcher />
 {:else if !game.library && !game.campaign}
   <p class="waiting dim">Connecting to the harness…</p>
 {/if}

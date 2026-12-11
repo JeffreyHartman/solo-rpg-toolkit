@@ -3,7 +3,8 @@
  * lacks it puts it at the end of its default side.
  */
 import type { Component } from 'svelte'
-import ChatPanel from './ChatPanel.svelte'
+// PROTOTYPE (#108): the chat panel shows the chat of main or one of the prototype designs.
+import ChatHost from './prototype-chat/ChatHost.svelte'
 import CombatPanel from './CombatPanel.svelte'
 import PartyPanel from './PartyPanel.svelte'
 import ContextDrawer from './ContextDrawer.svelte'
@@ -25,7 +26,7 @@ export interface PanelSpec extends PanelPlace {
 }
 
 export const PANELS: PanelSpec[] = [
-  { id: 'chat', title: 'Chat', side: 'left', open: true, component: ChatPanel },
+  { id: 'chat', title: 'Chat', side: 'left', open: true, component: ChatHost },
   {
     id: 'party', title: 'Party', side: 'right', open: true, component: PartyPanel,
     props: () => ({

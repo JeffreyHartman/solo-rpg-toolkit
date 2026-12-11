@@ -36,7 +36,9 @@ import type {
 } from '@solo-rpg/shared/protocol'
 
 export type ChatEntry =
-  | { kind: 'player' | 'narration' | 'status' | 'event' | 'ooc'; text: string }
+  | { kind: 'player' | 'narration' | 'status' | 'ooc'; text: string }
+  // PROTOTYPE (#108): `event` is the engine event, which the prototype chat designs read.
+  | { kind: 'event'; text: string; event?: EngineEvent }
   | { kind: 'error'; text: string; offer?: ErrorOffer }
   | { kind: 'mechanics'; card: MechanicsCard }
   | { kind: 'session'; text: string; card: SessionCard }
@@ -263,7 +265,7 @@ function pushEvents(events: EngineEvent[]): void {
     } else if (event.type === 'ooc_note') {
       game.chat.push({ kind: 'ooc', text: event.text ?? '' })
     } else {
-      game.chat.push({ kind: 'event', text: event.text ?? event.type })
+      game.chat.push({ kind: 'event', text: event.text ?? event.type, event })
     }
   }
 }

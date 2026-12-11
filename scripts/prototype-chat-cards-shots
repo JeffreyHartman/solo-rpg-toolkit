@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# PROTOTYPE (#108), never merge. Builds the web app and saves the screenshots of the three chat designs in each theme
+# to the folder $1 (default web/e2e-output/prototype-chat). PROTOTYPE_ONLY=ledger,survey limits the run to those
+# designs or themes.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=$(realpath -m "${1:-web/e2e-output/prototype-chat}")
+npm run build --workspace web >/dev/null
+cd web
+PROTOTYPE_SHOTS="$out" npx playwright test e2e/prototype-chat.spec.ts
+echo "Screenshots are in $out"

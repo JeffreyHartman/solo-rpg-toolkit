@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# PROTOTYPE (#108), never merge. Builds the web app, makes the campaign "Chat cards" in a fresh folder with a delve
+# and a fight already in the chat, and serves it on the first free port from 8765. Extra arguments go to
+# `solo-harness serve`, for example `--referee none`. The folder gets its own config folder, so the saved campaigns
+# folder of the owner stays as it is.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dir=${PROTOTYPE_DIR:-/tmp/chat-cards}
+rm -rf "$dir"
+mkdir -p "$dir/campaigns" "$dir/config"
+npm run build --workspace web >/dev/null
+node packages/server/src/prototype-chat-demo.ts "$dir/campaigns" templates/ose/data
+echo "Open the campaign, then change the design with the yellow bar or with ?design=ledger|heraldry|marginalia|current"
+XDG_CONFIG_HOME="$dir/config" XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}" \
+  exec node packages/server/bin/solo-harness serve --campaigns "$dir/campaigns" "$@"
