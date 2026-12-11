@@ -3,6 +3,7 @@
   import LightLine from './LightLine.svelte'
   import MapOptions from './MapOptions.svelte'
   import ThemeMenu from './ThemeMenu.svelte'
+  import DiceMenu from './DiceMenu.svelte'
   import { activeMap, partyArea } from './maps'
   import { control, game, listCampaigns } from './socket.svelte'
 
@@ -119,6 +120,7 @@
       </button>
       <button role="menuitem" onclick={() => run(onsettings)}>Settings</button>
       <div class="theme"><ThemeMenu /></div>
+      <div class="theme"><DiceMenu /></div>
     </div>
   {/if}
 </header>

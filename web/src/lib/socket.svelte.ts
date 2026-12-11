@@ -34,11 +34,13 @@ import type {
   StatusLine,
   Citation,
 } from '@solo-rpg/shared/protocol'
+import { roll3d } from './dice3d'
+import { look } from './preferences.svelte'
 
 export type ChatEntry =
   | { kind: 'player' | 'narration' | 'status' | 'event' | 'ooc'; text: string }
   | { kind: 'error'; text: string; offer?: ErrorOffer }
-  | { kind: 'mechanics'; card: MechanicsCard }
+  | { kind: 'mechanics'; card: MechanicsCard; damage?: MechanicsCard }
   | { kind: 'session'; text: string; card: SessionCard }
   | { kind: 'round'; round: number }
   | { kind: 'tool'; id: string; label: string; outcome: 'running' | 'ok' | 'failed' | 'denied'; error?: string }
@@ -53,6 +55,8 @@ export const game = $state({
   routes: {} as Record<string, Route>,
   status: { clock: null, light_sources: [] } as StatusLine,
   chat: [] as ChatEntry[],
+  /** The chat shows the entries before this index only, while the 3D dice of the card at it roll. */
+  holdFrom: null as number | null,
   // True from the server's `turn` message while a Referee turn runs or waits; direct actions are off.
   refereeBusy: false,
   settings: null as CampaignSettings | null,
@@ -161,6 +165,8 @@ function receive(message: ServerMessage): void {
       if (!unsaved) game.preferences = message.preferences
       break
     case 'history':
+      holds.length = 0
+      game.holdFrom = null
       game.chat = []
       for (const entry of message.entries) {
         if (entry.type === 'events') pushEvents(entry.events)
@@ -225,7 +231,7 @@ function receive(message: ServerMessage): void {
       game.settings = message.settings
       return
     case 'events':
-      pushEvents(message.events)
+      pushEvents(message.events, true)
       openText = -1
       break
   }
@@ -235,7 +241,32 @@ function receive(message: ServerMessage): void {
   game.status = message.status
 }
 
-function pushEvents(events: EngineEvent[]): void {
+// The procedures whose damage card joins the attack card before it.
+const ATTACKS = new Set(['attack', 'monster_attack'])
+
+// The chat indexes of the live mechanics cards whose 3D dice have not rolled yet, oldest first.
+const holds: number[] = []
+let rolling = false
+
+async function rollHeld(): Promise<void> {
+  if (rolling) return
+  rolling = true
+  while (holds.length) {
+    const index = holds[0]!
+    const entry = game.chat[index]
+    if (look.dice !== 'off' && entry?.kind === 'mechanics') {
+      game.holdFrom = index
+      await roll3d(entry.damage ? [entry.card, entry.damage] : [entry.card], look.dice)
+    }
+    // A new history while the dice rolled has emptied the list.
+    if (holds[0] === index) holds.shift()
+  }
+  game.holdFrom = null
+  rolling = false
+}
+
+/** Adds the cards of `events` to the chat. The 3D dice roll only for `live` events, not for a history. */
+function pushEvents(events: EngineEvent[], live = false): void {
   for (const event of events) {
     // A free edit of the character sheet is logged with no card.
     if (event.type === 'field_edited') continue
@@ -256,7 +287,14 @@ function pushEvents(events: EngineEvent[]): void {
       continue
     }
     if (event.type === 'mechanics') {
-      game.chat.push({ kind: 'mechanics', card: event as unknown as MechanicsCard })
+      const card = event as unknown as MechanicsCard
+      const last = game.chat.at(-1)
+      if (card.procedure === 'damage' && last?.kind === 'mechanics' && ATTACKS.has(last.card.procedure) && !last.damage) {
+        last.damage = card
+        continue
+      }
+      game.chat.push({ kind: 'mechanics', card })
+      if (live) holds.push(game.chat.length - 1)
     } else if (event.type === 'session_started') {
       const { session, map, area, members } = event as unknown as SessionCard
       game.chat.push({ kind: 'session', text: event.text ?? event.type, card: { session, map, area, members } })
@@ -266,6 +304,7 @@ function pushEvents(events: EngineEvent[]): void {
       game.chat.push({ kind: 'event', text: event.text ?? event.type })
     }
   }
+  if (live) void rollHeld()
 }
 
 function onReferee(event: RefereeEvent): void {

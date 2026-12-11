@@ -67,7 +67,7 @@
  *   it.
  * - `set_setting` {section, key, value}: change one campaign setting. A `referee` model or effort reaches the
  *   Referee before its next turn.
- * - `set_preferences` {layout?, map_options?, map_snap?, theme?}: save the table preferences of the open campaign
+ * - `set_preferences` {layout?, map_options?, map_snap?, theme?, dice?}: save the table preferences of the open campaign
  *   in `preferences.json`. A key left out keeps its value. The server sends no reply, and the change is not engine
  *   state.
  * - `open_page` {source, key}: ask for a page of the markdown panel. `source` is "rule" (a rule key), "record" (a
@@ -574,6 +574,8 @@ export interface Preferences {
   map_options: Record<string, boolean>
   map_snap: Record<string, boolean>
   theme: string | null
+  /** The color set of the 3D dice, or "off". */
+  dice: string | null
 }
 
 export type ServerMessage =
@@ -684,7 +686,7 @@ export type ClientMessage =
   | { type: 'answer'; id: string; answer: ProposalAnswer; inputs?: Record<string, string | number> }
   | { type: 'answer_judgment'; id: string; answer: string }
   | { type: 'set_setting'; section: string; key: string; value: unknown }
-  | { type: 'set_preferences'; layout?: Layout; map_options?: Record<string, boolean>; map_snap?: Record<string, boolean>; theme?: string }
+  | { type: 'set_preferences'; layout?: Layout; map_options?: Record<string, boolean>; map_snap?: Record<string, boolean>; theme?: string; dice?: string }
   | { type: 'resume_session' }
   | { type: 'start_session' }
   | { type: 'start_without_recap' }

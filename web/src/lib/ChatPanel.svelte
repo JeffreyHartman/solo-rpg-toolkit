@@ -41,7 +41,8 @@
   // Consecutive tool lines fold into one block of harness notes.
   let blocks = $derived.by(() => {
     const out: Block[] = []
-    for (const entry of game.chat) {
+    const shown = game.holdFrom === null ? game.chat : game.chat.slice(0, game.holdFrom)
+    for (const entry of shown) {
       if (cardsOnly && !CARD_KINDS.has(entry.kind)) continue
       const tail = out.at(-1)
       if (entry.kind === 'tool' && tail && 'tools' in tail) tail.tools.push(entry)
@@ -146,7 +147,7 @@
             </details>
           {/if}
         {:else if block.entry.kind === 'mechanics'}
-          <div class="row cardrow"><MechanicsCard card={block.entry.card} /></div>
+          <div class="row cardrow"><MechanicsCard card={block.entry.card} damage={block.entry.damage} /></div>
         {:else if block.entry.kind === 'round'}
           <div class="row round" role="separator" aria-label="Round {block.entry.round}"><span>Round {block.entry.round}</span></div>
         {:else if block.entry.kind === 'session'}
