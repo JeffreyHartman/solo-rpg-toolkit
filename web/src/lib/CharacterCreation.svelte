@@ -3,8 +3,9 @@
   import type { CreationForm } from '@solo-rpg/shared/protocol'
   import { act, game, say } from './socket.svelte'
 
-  // `inline` sits in the flow of the campaign screen; otherwise the form floats over the table.
-  let { form, inline = false }: { form: CreationForm | null; inline?: boolean } = $props()
+  // `inline` sits in the flow of the campaign screen; otherwise the form floats over the table. With `oncancel`, a
+  // Back button closes the form, for a party whose characters died.
+  let { form, inline = false, oncancel }: { form: CreationForm | null; inline?: boolean; oncancel?: () => void } = $props()
 
   let values = $state<Record<string, string>>({})
   // The server's error count when the form was sent; a later error is the engine's answer to it.
@@ -58,6 +59,7 @@
     {/each}
     {#if refusal}<p class="refusal" role="alert">{refusal}</p>{/if}
     <div class="row">
+      {#if oncancel}<button type="button" onclick={oncancel}>Back</button>{/if}
       <button type="button" disabled={game.refereeBusy} onclick={askForIdeas}>Ask the Referee for ideas</button>
       <button class="primary" disabled={!ready || game.refereeBusy}>{form.label}</button>
     </div>
