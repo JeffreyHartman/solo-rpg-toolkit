@@ -25,8 +25,8 @@ type Fields<T extends MessageType> = [FieldName<T>] extends [never] ? Record<str
 /** The fields of each message type. A field that `protocol.ts` renames, adds or removes is a compile error here. */
 const FIELDS: { [T in MessageType]: Fields<T> } = {
   act: { command: true },
-  say: { text: true },
-  ask: {},
+  say: { text: true, ooc: true },
+  ask: { card: true },
   answer: { id: true, answer: true, inputs: true },
   answer_judgment: { id: true, answer: true },
   set_setting: { section: true, key: true, value: true },

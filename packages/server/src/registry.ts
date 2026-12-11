@@ -149,6 +149,8 @@ export class Procedure {
   readonly starters: readonly Actor[]
   /** The outcomes its own mechanics card can name, in order. */
   readonly outcomes: readonly Outcome[]
+  /** PROTOTYPE (#131): what the module panel shows of the procedure. */
+  readonly panel: PanelHints
 
   constructor(
     name: string,
@@ -160,7 +162,9 @@ export class Procedure {
     judgmentCategories: readonly string[] = [],
     starters: readonly Actor[] = ACTORS,
     outcomes: readonly Outcome[] = [],
+    panel: PanelHints = { kind: 'other', about: '', quick: [] },
   ) {
+    this.panel = panel
     this.name = name
     this.handler = handler
     this.confirm = confirm
@@ -173,11 +177,32 @@ export class Procedure {
   }
 }
 
+/** PROTOTYPE (#131). One one-click button of a procedure in the module panel: a label and the inputs it fills. */
+export interface QuickRoll {
+  label: string
+  inputs: Record<string, string | number>
+}
+
+/**
+ * PROTOTYPE (#131). What the module panel shows of a procedure: its kind (one of `PROCEDURE_KINDS`), one line that
+ * says what it does, and its one-click buttons.
+ */
+export interface PanelHints {
+  kind: string
+  about: string
+  quick: QuickRoll[]
+}
+
+/** PROTOTYPE (#131). The procedure kinds of the module panel, in display order. Two modules share a kind. */
+export const PROCEDURE_KINDS = ['ask', 'inspire', 'event', 'scene', 'draw', 'other'] as const
+
 /** A plugin of a campaign. A plugin may also have `campaignSettings`, `section -> key -> value`, which a new
  *  campaign starts with, and `hidden: true`, which leaves it out of the plugin lists of the Main menu. */
 export interface Plugin {
   name: string
   kind: 'ruleset' | 'generator' | 'module'
+  /** PROTOTYPE (#131): the name that the module panel shows. */
+  label?: string
   hidden?: boolean
   /** The settings a new campaign starts with, `section -> key -> value`. */
   campaignSettings?: Record<string, Record<string, unknown>>
@@ -207,6 +232,10 @@ export interface ProcedureOptions {
   starters?: readonly Actor[]
   outcomes?: OutcomeSpec[]
   rule?: string
+  /** PROTOTYPE (#131): the kind, the one-line description and the one-click buttons of the module panel. */
+  kind?: string
+  about?: string
+  quick?: QuickRoll[]
 }
 
 export interface DoorProcedureOptions {
@@ -228,6 +257,8 @@ function makeProcedureKey(plugin: string, name: string): string {
 
 export class Registry {
   plugins: string[] = []
+  /** PROTOTYPE (#131): the name, kind and label of each plugin, in plugin order. */
+  pluginInfo: { name: string; kind: string; label: string }[] = []
   commands: PyDict<CommandHandler> = pyDict()
   commandStarters: PyDict<readonly Actor[]> = pyDict()
   actionProviders: ActionProvider[] = []
@@ -294,6 +325,7 @@ export class Registry {
     confirm: string = AUTO,
     {
       label = '', inputs, target = false, judgmentCategories = [], starters = ACTORS, outcomes = [], rule,
+      kind = 'other', about = '', quick = [],
     }: ProcedureOptions = {},
   ): void {
     if (Object.hasOwn(this.procedures, name)) throw new PluginError(`procedure '${name}' is already registered`)
@@ -303,7 +335,7 @@ export class Registry {
     const parsed = truthy(outcomes) ? parseOutcomes(name, outcomes) : []
     this.procedures[name] = new Procedure(
       name, handler, confirm, label || name, pyDict(Object.entries(inputs ?? pyDict())), target, judgmentCategories,
-      checkStarters(`procedure '${name}'`, starters), parsed,
+      checkStarters(`procedure '${name}'`, starters), parsed, { kind, about, quick },
     )
     if (parsed.length) this.keepOutcomes(name, parsed)
     if (rule !== undefined) this.cardRules[name] = rule
@@ -566,8 +598,10 @@ export function buildRegistry(names: string[], factories: Record<string, PluginF
       throw new PluginError(`unknown plugin '${name}' (known: ${Object.keys(factories).sort(byCodePoint).join(', ')})`)
     }
     const before = new Set(Object.keys(registry.rules))
-    factory().register(registry)
+    const plugin = factory()
+    plugin.register(registry)
     registry.plugins.push(name)
+    registry.pluginInfo.push({ name, kind: plugin.kind, label: plugin.label ?? name })
     for (const key of Object.keys(registry.rules)) {
       if (!before.has(key)) registry.rules[key] = withPlugin(registry.rules[key]!, name)
     }

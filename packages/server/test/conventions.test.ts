@@ -84,7 +84,11 @@ test('only the harness imports third party packages', () => {
   )
 })
 
-const GAME_NAME_ALLOWED: Record<string, string> = {}
+// PROTOTYPE (#131): the client half of a plugin is the one place in the web app that names its game (#148).
+const GAME_NAME_ALLOWED: Record<string, string> = {
+  'web/src/plugins/mythic/client.ts': 'the client half of the Mythic module adds its own dock panel',
+  'web/src/plugins/mythic/MythicPanel.svelte': 'the panel that the Mythic module draws with its own code',
+}
 const GAME_NAMES = new Set(['ose', 'flextale', 'ironsworn', 'mythic'])
 const WORD_PART = /[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+/g
 

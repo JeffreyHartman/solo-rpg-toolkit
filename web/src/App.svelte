@@ -24,6 +24,7 @@
   import { roll } from './lib/roll.svelte'
   import { sheet } from './lib/sheet.svelte'
   import { act, askReferee, game } from './lib/socket.svelte'
+  import PrototypeSwitcher from './prototype/PrototypeSwitcher.svelte'
 
   loadLayout(null, PANELS)
   watchPreferences()
@@ -71,6 +72,8 @@
 <CampaignScreen />
 {#if game.state && !game.library && game.atTable}
   <div class="map"><MapView snapshot={game.state} /></div>
+  <!-- PROTOTYPE (ticket 131): the bar comes before the stage, so each menu of the stage opens above it. -->
+  {#if game.modules.length}<PrototypeSwitcher />{/if}
   <div class="stage" style="--left-inset:{inset('left')}px;--right-inset:{inset('right')}px">
     <div class="top">
       <div class="bar"><TopBar ondrawer={toggleContext} onsettings={() => (settingsOpen = !settingsOpen)} /></div>

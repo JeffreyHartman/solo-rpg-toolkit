@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# PROTOTYPE (#131), never merge. Builds the web app, serves the "Module panel" campaign with a scripted Referee, and
+# saves the screenshots of the prototype as PNG files.
+# Usage: scripts/prototype-module-panel-shots <folder for the campaign> <folder for the PNG files> [port] [step]
+# With a step name of web/prototype-shots.mjs, only that step runs.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dir="$1"
+out="$2"
+port="${3:-8795}"
+rm -rf "$dir"
+mkdir -p "$dir/campaigns" "$dir/config" "$dir/data" "$out"
+npm run build --workspace web >/dev/null
+node packages/server/src/prototype-module-panel-demo.ts "$dir/campaigns" "$PWD"
+cat > "$dir/script.json" <<'JSON'
+{
+  "referee": [
+    [{ "say": "Yes, the warden knows. A lamp moves behind the grate above the crypt stair. Then a key turns twice in the door that you left open." }],
+    [{ "call": { "tool": "mcp__engine__out_of_character_note", "input": { "text": "The chaos factor is 7 because the last two scenes went out of control. Each end of a scene moves it by one. At 7, a d10 of 7 or less changes the scene that you expect, so plan for surprises." } } }]
+  ]
+}
+JSON
+XDG_CONFIG_HOME="$dir/config" XDG_DATA_HOME="$dir/data" node packages/server/bin/solo-harness serve \
+  --campaigns "$dir/campaigns" --referee scripted --script "$dir/script.json" --seed 131 --port "$port" > "$dir/serve.log" 2>&1 &
+server=$!
+trap 'kill "$server" 2>/dev/null || true' EXIT
+for _ in $(seq 1 50); do
+  grep -q 'http://' "$dir/serve.log" && break
+  sleep 0.2
+done
+node web/prototype-shots.mjs "http://127.0.0.1:$port/" "$out" ${4:+"$4"}

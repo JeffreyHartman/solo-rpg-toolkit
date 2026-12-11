@@ -9,6 +9,32 @@
 
   let draft = $state('')
   let lastSent = ''
+  // PROTOTYPE (ticket 131): the out-of-character mode. The toggle keeps it on; the `//` prefix turns it on for one message.
+  let ooc = $state(false)
+  let oneMessage = false
+  let voice = $derived(game.state?.party.members.length === 1 ? `As ${game.state.party.members[0].name}` : 'In character')
+
+  $effect(() => {
+    if (!draft.startsWith('//')) return
+    draft = draft.slice(2).trimStart()
+    if (!ooc) oneMessage = true
+    ooc = true
+  })
+
+  /** True when the last player message before block `i` is out of character: the note is then the answer, so it shows open. */
+  function answersOoc(i: number): boolean {
+    for (let at = i - 1; at >= 0; at--) {
+      const block = blocks[at]
+      if ('entry' in block && block.entry.kind === 'player') return block.entry.ooc === true
+    }
+    return false
+  }
+
+  function toggleOoc(): void {
+    ooc = !ooc
+    oneMessage = false
+    input?.focus()
+  }
   let cardsOnly = $state(false)
   let stuck = $state(true)
   let scroller: HTMLElement | undefined = $state()
@@ -92,16 +118,21 @@
   function send(): void {
     const text = draft.trim()
     if (!text) return
-    say(text)
+    say(text, ooc)
     lastSent = text
     draft = ''
     stuck = true
+    if (oneMessage) ooc = false
+    oneMessage = false
   }
 
   function onkeydown(event: KeyboardEvent): void {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault()
       send()
+    } else if (event.key === 'Backspace' && !draft && ooc && oneMessage) {
+      ooc = false
+      oneMessage = false
     } else if (event.key === 'ArrowUp' && !draft && lastSent) {
       event.preventDefault()
       draft = lastSent
@@ -132,7 +163,10 @@
             {/each}
           </details>
         {:else if block.entry.kind === 'player'}
-          <div class="row turn player"><span class="speaker">You</span><div class="said">{block.entry.text}</div></div>
+          <div class="row turn player" class:aside={block.entry.ooc} class:asked={block.entry.ask}>
+            <span class="speaker">You</span>
+            <div class="said">{#if block.entry.ooc}<span class="tag-ooc">out of character</span>{/if}{block.entry.text}</div>
+          </div>
         {:else if block.entry.kind === 'narration' || block.entry.kind === 'status'}
           {@const segments = linkSegments(block.entry.text, game.rules, game.records)}
           {@const unknown = unknownKeys(segments)}
@@ -163,7 +197,7 @@
             {/each}
           </div></div>
         {:else if block.entry.kind === 'ooc'}
-          <details class="row ooc">
+          <details class="row ooc" open={answersOoc(i)}>
             <summary>Out-of-character note</summary>
             {block.entry.text}
           </details>
@@ -187,14 +221,21 @@
   {#if !stuck}
     <button class="jump" onclick={jump}>Jump to latest</button>
   {/if}
-  <form onsubmit={(event) => { event.preventDefault(); send() }}>
+  <form class:stepped={ooc} onsubmit={(event) => { event.preventDefault(); send() }}>
+    <div class="voices">
+      <button type="button" class="voice" aria-pressed={ooc} onclick={toggleOoc}
+        title="Out of character: talk to the Referee about the game, not as your character. You can also start a message with //">
+        {ooc ? 'Out of character' : voice}
+      </button>
+      {#if ooc}<span class="dim">This stays out of the story.</span>{/if}
+    </div>
     <textarea
       bind:this={input}
       bind:value={draft}
       {onkeydown}
       rows="1"
-      placeholder="What do you do?"
-      aria-label="Free text for the Referee"
+      placeholder={ooc ? 'Talk about the game, not in it' : 'What do you do?'}
+      aria-label={ooc ? 'Out-of-character message for the Referee' : 'Free text for the Referee'}
     ></textarea>
     <button class="primary" type="submit">Send</button>
   </form>
@@ -225,6 +266,13 @@
   .tag { margin-left: 6px; font-variant: small-caps; }
   .offer { margin-top: 4px; border-color: var(--bad); }
   .jump { position: absolute; right: 12px; bottom: 56px; border-color: var(--accent); }
-  form { display: flex; gap: 6px; align-items: flex-end; }
+  form { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
   textarea { flex: 1; min-width: 0; resize: none; max-height: 9em; overflow-y: auto; line-height: 1.4; }
+  .voices { flex: 1 0 100%; display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; }
+  .voice { padding: 0 9px; border-radius: 999px; color: var(--dim); white-space: nowrap; }
+  .voice[aria-pressed='true'] { color: var(--ink); border-style: dashed; border-color: var(--ink); }
+  form.stepped textarea { border-style: dashed; border-color: var(--ink); background: transparent; font-style: normal; }
+  .player.aside .said { color: var(--ink); font-style: normal; border-left: 2px dashed var(--dim); }
+  .tag-ooc { display: block; font-size: 11.5px; font-variant: small-caps; letter-spacing: 0.06em; color: var(--dim); }
+  .player.asked .said { color: var(--dim); border-left-color: var(--mixed); }
 </style>

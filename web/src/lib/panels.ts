@@ -9,6 +9,7 @@ import PartyPanel from './PartyPanel.svelte'
 import ContextDrawer from './ContextDrawer.svelte'
 import MapsPanel from './MapsPanel.svelte'
 import ReaderPanel from './ReaderPanel.svelte'
+import ModulePanel from '../prototype/ModulePanel.svelte'
 import { openRecord, READER } from './reader'
 import type { PanelPlace } from './layout.svelte'
 import { game } from './socket.svelte'
@@ -32,6 +33,8 @@ export const PANELS: PanelSpec[] = [
       party: game.state?.party ?? { members: [] }, fields: game.fields.member, partyFields: game.fields.party,
     }),
   },
+  // PROTOTYPE (#131): the module panel, drawn from the data of every module of the campaign.
+  { id: 'modules', title: 'Modules', side: 'right', component: ModulePanel, available: () => game.modules.length > 0 },
   {
     id: 'maps', title: 'Maps', side: 'right', component: MapsPanel,
     props: () => ({ state: game.state, onrecord: openRecord }),
@@ -45,6 +48,18 @@ export const PANELS: PanelSpec[] = [
   { id: READER, title: 'Rules & notes', side: 'right', component: ReaderPanel, props: () => ({ page: game.page }) },
   { id: 'context', title: 'Context', side: 'right', component: ContextDrawer },
 ]
+
+/**
+ * PROTOTYPE (#131). The `dock.panel` client slot of the provisional answers on #148: the client half of a plugin adds
+ * its own panel. Call it before the app mounts.
+ */
+export function addDockPanel(spec: PanelSpec): void {
+  PANELS.push(spec)
+  PLUGIN_PANELS.push(spec.id)
+}
+
+/** PROTOTYPE (#131). The ids of the panels that plugins added, in the order of the calls. */
+export const PLUGIN_PANELS: string[] = []
 
 export const panelById = (id: string): PanelSpec | undefined => PANELS.find((p) => p.id === id)
 

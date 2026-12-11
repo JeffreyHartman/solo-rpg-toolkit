@@ -12,7 +12,7 @@
  *   screen (`campaignScreen` of `sessions.ts`), which the browser shows before the table. `referee_turn` is true while a
  *   Referee turn runs or waits to run. `preferences` is `TablePreferences.read()`, `rules` maps each key of the rule
  *   index to its citation, and `records` is the vault path of each record that the markdown panel may show
- *   (`Engine.recordPaths`).
+ *   (`Engine.recordPaths`). PROTOTYPE (#131): `modules` is what the module panel draws (`Engine.modulePanels`).
  * - `history` {entries}: sent only to the connection that sent `resume_session` or `start_session`: the chat
  *   history of every session (`playerHistory` of `history.ts`).
  * - `library` {campaigns, plugins}: sent on connect when no campaign is open, and in reply to `list_campaigns`.
@@ -20,7 +20,8 @@
  * - `events` {events, state, actions, routes, status}: sent to every connection after a command, also one that a
  *   Referee tool ran. `routes` is what a drop of the party token on each area would run (`Engine.routes`), for the
  *   map to show during a drag. `status` is the ruleset's part of the status line (`Engine.statusLine`).
- * - `player` {text}: sent to every connection: the player's free text.
+ * - `player` {text, ooc?, ask?}: sent to every connection: the player's free text. PROTOTYPE (#131): `ooc` marks an
+ *   out-of-character message, and `ask` the line of "Ask the Referee" on a mechanics card.
  * - `turn` {running, records?}: sent to every connection when the first Referee turn is queued (true) and when the
  *   last queued one ends (false). While it runs, the engine refuses every direct action. The end carries `records`,
  *   as in the snapshot, since the Referee may have written records.
@@ -59,8 +60,11 @@
  *
  * - `act` {command}: run one engine command as the player. A Referee turn starts only when its events include a
  *   wake (ADR 0005).
- * - `say` {text}: free text for the Referee. The text and the Referee's narration go into the session's raw log.
- * - `ask` {}: "Ask the Referee": start a Referee turn with no text.
+ * - `say` {text, ooc?}: free text for the Referee. The text and the Referee's narration go into the session's raw log.
+ *   PROTOTYPE (#131): with `ooc` true the text is an out-of-character message. The raw log marks it "Player (out of
+ *   character)", and the Referee reads it as talk about the game.
+ * - `ask` {card?}: "Ask the Referee": start a Referee turn with no text. PROTOTYPE (#131): with `card`, the title and
+ *   text of a mechanics card, that card is the player input of the turn.
  * - `answer` {id, answer, inputs?}: answer a proposal: confirm, change (with the changed inputs) or reject. The
  *   answer wakes the Referee.
  * - `answer_judgment` {id, answer}: answer a judgment call card. An answer to a call that the Referee raised wakes
@@ -205,7 +209,8 @@ export interface Party {
   [key: string]: unknown
 }
 
-export type FieldType = 'string' | 'text' | 'integer' | 'boolean' | 'choice' | 'group' | 'track' | 'list'
+// PROTOTYPE (#131): `record` is a list cell that holds the vault path of a record, or '' for none.
+export type FieldType = 'string' | 'text' | 'integer' | 'boolean' | 'choice' | 'group' | 'track' | 'list' | 'record'
 export type EditKind = 'free' | 'correction' | 'derived'
 
 /** Mirrors `FieldSpec.asJson` in packages/server/src/fields.ts. */
@@ -260,6 +265,40 @@ export interface CreationInput {
   required: boolean
   choices?: (string | number)[]
   default?: string | number
+  /** PROTOTYPE (#131): `scale` draws the choices as one ordered row, for example the odds of a fate check. */
+  display?: 'scale'
+  /** PROTOTYPE (#131): the choices in named groups, for a long list such as the meaning tables. */
+  groups?: { label: string; choices: string[] }[]
+  placeholder?: string
+}
+
+/** PROTOTYPE (#131). The procedure kinds of the module panel, in display order. */
+export const PROCEDURE_KINDS = ['ask', 'inspire', 'event', 'scene', 'draw', 'other'] as const
+export type ProcedureKind = (typeof PROCEDURE_KINDS)[number]
+
+/** PROTOTYPE (#131). One one-click button of a procedure: a label and the inputs it fills. */
+export interface QuickRoll {
+  label: string
+  inputs: Record<string, string | number>
+}
+
+/** PROTOTYPE (#131). A procedure in the module panel. */
+export interface ModuleProcedure extends MenuProcedure {
+  plugin: string
+  kind: ProcedureKind
+  /** One line that says what the procedure does. */
+  about: string
+  quick: QuickRoll[]
+}
+
+/**
+ * PROTOTYPE (#131). One module as the module panel draws it. Its tracks and lists are the campaign field specs with
+ * its `plugin`, and their values are in `state[plugin]`. Mirrors `Engine.modulePanels`.
+ */
+export interface ModulePanel {
+  plugin: string
+  label: string
+  procedures: ModuleProcedure[]
 }
 
 /** A procedure that the player can start, with its inputs in order. Mirrors `Engine.procedureMenu`. */
@@ -307,7 +346,7 @@ export interface CampaignScreen {
 
 // Mirrors packages/server/src/history.ts.
 export type HistoryEntry = { session: number } & (
-  | { type: 'player' | 'narration'; text: string }
+  | { type: 'player' | 'narration'; text: string; ooc?: boolean }
   | { type: 'events'; events: EngineEvent[] }
 )
 
@@ -406,6 +445,8 @@ export interface MechanicsCard {
   cite: Citation
   detail?: string
   text: string
+  /** PROTOTYPE (#131): the big line of a generator card, for example the two words of a meaning roll. */
+  headline?: string
   target?: { value?: number; compare?: string; source?: string }
   flags?: string[]
   ranges?: OutcomeRange[]
@@ -468,6 +509,8 @@ export interface EngineState {
   combat?: Combat | null
   proposals?: { pending: Proposal[] }
   judgments?: { pending: JudgmentCall[] }
+  /** The plugin data of each plugin, under the plugin name. */
+  [plugin: string]: unknown
 }
 
 export type ConfirmLevel = 'auto' | 'confirm'
@@ -595,6 +638,7 @@ export type ServerMessage =
       rules: Record<string, Citation>
       /** The vault path, without `.md`, of each record the markdown panel may show. */
       records: string[]
+      modules: ModulePanel[]
     }
   | { type: 'history'; entries: HistoryEntry[] }
   // The reply to open_page, sent only to the connection that asked.
@@ -608,7 +652,7 @@ export type ServerMessage =
       status: StatusLine
     }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
-  | { type: 'player'; text: string }
+  | { type: 'player'; text: string; ooc?: boolean; ask?: boolean }
   // While a Referee turn runs or waits to run, the server refuses every direct action.
   // The end of the last turn carries `records`, since the Referee may have written some.
   | { type: 'turn'; running: boolean; records?: string[] }
@@ -679,8 +723,8 @@ export type ProposalAnswer = 'confirm' | 'change' | 'reject'
 
 export type ClientMessage =
   | { type: 'act'; command: Command }
-  | { type: 'say'; text: string }
-  | { type: 'ask' }
+  | { type: 'say'; text: string; ooc?: boolean }
+  | { type: 'ask'; card?: { title: string; text: string } }
   | { type: 'answer'; id: string; answer: ProposalAnswer; inputs?: Record<string, string | number> }
   | { type: 'answer_judgment'; id: string; answer: string }
   | { type: 'set_setting'; section: string; key: string; value: unknown }

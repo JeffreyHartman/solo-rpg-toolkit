@@ -126,7 +126,7 @@ test('an unknown command type raises', (t) => {
 test('a campaign naming an unknown plugin fails to open', (t) => {
   const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['x'] })
 
-  assert.throws(() => reopen(root), { name: 'PluginError', message: "unknown plugin 'x' (known: fake, flextale, ose)" })
+  assert.throws(() => reopen(root), { name: 'PluginError', message: "unknown plugin 'x' (known: fake, flextale, ironsworn_oracles, mythic, ose)" })
 })
 
 test('two plugins cannot claim the same command', (t) => {

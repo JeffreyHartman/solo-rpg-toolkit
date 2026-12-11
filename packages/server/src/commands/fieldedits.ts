@@ -64,6 +64,21 @@ export function setField(
     subject = state.party.members.find((m) => m.name === who)
   }
   if (subject === undefined) throw new IllegalActionError(`no party member named '${who}'`)
+  return editSubject(state, who, subject, specs, command, raiseMax)
+}
+
+/**
+ * Apply one edit to `subject`, which holds the values of `specs`. `who` names the subject in the events. PROTOTYPE
+ * (#131): `set_module_field` calls it with the plugin data of a module as the subject.
+ */
+export function editSubject(
+  state: State,
+  who: string,
+  subject: Record<string, unknown>,
+  specs: readonly FieldSpec[],
+  command: Record<string, unknown>,
+  raiseMax = false,
+): Event[] {
   const key = command.field
   const spec = specs.find((s) => s.key === key)
   if (spec === undefined) throw new IllegalActionError(`${who} has no field '${pyStr(key)}'`)

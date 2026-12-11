@@ -28,7 +28,8 @@ import { isWholeNumber, byCodePoint, pyDict, pyRepr, pyStr, truthy, type PyDict,
 export type FieldSpecData = Record<string, PyValue>
 
 export const FIELD_TYPES = ['string', 'text', 'integer', 'boolean', 'choice', 'group', 'track', 'list'] as const
-export const ROW_TYPES = ['string', 'integer', 'boolean', 'choice', 'track'] as const
+// PROTOTYPE (#131): `record` is a string cell that holds the vault path of a record, or '' for none.
+export const ROW_TYPES = ['string', 'integer', 'boolean', 'choice', 'track', 'record'] as const
 export const EDIT_KINDS = ['free', 'correction', 'derived'] as const
 const KEYS = ['type', 'label', 'edit', 'card', 'choices', 'parts', 'min', 'max_derived', 'fields', 'row_key', 'roll']
 const ROLL_KEYS = ['procedure', 'member', 'part']

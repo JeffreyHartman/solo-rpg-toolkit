@@ -21,7 +21,7 @@ function library(t: TestContext): Library {
 const CREATE_FIGHTER = { type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } }
 
 test('only installed plugins are offered by kind', (t) => {
-  assert.deepEqual(library(t).installed(), { ruleset: ['ose'], generator: ['flextale'], module: ['tomb'] })
+  assert.deepEqual(library(t).installed(), { ruleset: ['ose'], generator: ['flextale', 'ironsworn_oracles', 'mythic'], module: ['tomb'] })
 })
 
 test('a new campaign has a vault a referee folder and an empty party', (t) => {

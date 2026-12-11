@@ -13,7 +13,7 @@ import { playerEvents } from './playerview.ts'
 import { loads, pyDumps, pyReadTextStrict, pySplitlines, pyStrip, type PyValue } from './python.ts'
 import type { Event } from './state.ts'
 
-export type Entry = { type: 'player' | 'narration'; text: string } | { type: 'events'; events: Event[] }
+export type Entry = { type: 'player' | 'narration'; text: string; ooc?: boolean } | { type: 'events'; events: Event[] }
 export type StoredEntry = Entry & { session: number }
 
 export function recordHistory(paths: CampaignPaths, session: number, entries: Entry[]): void {

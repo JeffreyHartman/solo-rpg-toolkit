@@ -54,6 +54,14 @@ const PAGE_SOURCES: Record<string, (engine: Engine, message: Incoming<'open_page
 const NO_CAMPAIGN = 'No campaign is open.'
 const NO_REFEREE = 'No Referee is running for this campaign.'
 
+/** PROTOTYPE (#131). What the Referee gets before an out-of-character message of the player. */
+const OOC_LEAD =
+  'The player speaks out of character, about the game and not as the character. Answer out of character and move no '
+  + 'story on. If the message states an interpretation of a roll, take it as a fact of the fiction and do not roll again.'
+/** PROTOTYPE (#131). What the Referee gets before the card of "Ask the Referee" on a mechanics card. */
+const ASK_CARD_LEAD =
+  'The player rolled this mechanics card alone and asks you to interpret it. Say what it means in the fiction now, '
+  + 'and do not roll it again.'
 const ASK_INPUT =
   'The player clicked Ask the Referee, with no message. Narrate what the party perceives now, or answer what waits for you.'
 
@@ -283,6 +291,7 @@ class Table {
       preferences: new TablePreferences(engine.paths.preferences).read(),
       rules: engine.ruleCitations(),
       records: engine.recordPaths(),
+      modules: engine.modulePanels(),
     }
   }
 
@@ -298,8 +307,8 @@ class Table {
     if (kind === START_SESSION || kind === START_WITHOUT_RECAP) return this.openTable(ws, false, kind === START_SESSION)
     if (kind === OPENING_TURN) return this.retryOpening(ws)
     if (kind === 'act') return this.act(ws, truthy(message.command as PyValue) ? (message.command as Command) : {})
-    if (kind === 'say') return this.say(ws, pyStr(pyOr(message.text, '')))
-    if (kind === 'ask') return this.ask(ws)
+    if (kind === 'say') return this.say(ws, pyStr(pyOr(message.text, '')), message.ooc === true)
+    if (kind === 'ask') return this.ask(ws, message.card)
     if (kind === 'answer') {
       const command: Command = { type: 'answer_proposal', id: message.id ?? null, answer: message.answer ?? null }
       if (message.inputs !== undefined && message.inputs !== null) command.inputs = message.inputs
@@ -440,17 +449,25 @@ class Table {
     this.startTurn(() => this.runTurn(narrationRequest(lead, events), digest, false, shown), true)
   }
 
-  private say(ws: WebSocket, text: string): void {
+  private say(ws: WebSocket, text: string, ooc = false): void {
     if (this.referee === null) return send(ws, error(NO_REFEREE))
-    this.engine.logChat('Player', text)
+    if (ooc) this.engine.logPlayerOoc(text)
+    else this.engine.logChat('Player', text)
     this.queueTurn()
-    this.broadcast({ type: 'player', text })
-    this.startTurn(() => this.runTurn(text), true)
+    this.broadcast(ooc ? { type: 'player', text, ooc: true } : { type: 'player', text })
+    this.startTurn(() => this.runTurn(ooc ? `${OOC_LEAD}\n\n${text}` : text, null, true, text), true)
   }
 
-  private ask(ws: WebSocket): void {
+  /** PROTOTYPE (#131): with `card`, the title and text of a mechanics card, the card is the player input. */
+  private ask(ws: WebSocket, card: unknown = undefined): void {
     if (this.referee === null) return send(ws, error(NO_REFEREE))
-    this.startTurn(() => this.runTurn(ASK_INPUT))
+    if (card === undefined || card === null || typeof card !== 'object') return this.startTurn(() => this.runTurn(ASK_INPUT))
+    const { title, text } = card as { title?: unknown; text?: unknown }
+    const line = `Ask the Referee: ${pyStr(pyOr(title, ''))}. ${pyStr(pyOr(text, ''))}`
+    this.engine.logChat('Player', line)
+    this.queueTurn()
+    this.broadcast({ type: 'player', text: line, ask: true })
+    this.startTurn(() => this.runTurn(`${ASK_CARD_LEAD}\n\n${line}`, null, true, line), true)
   }
 
   /** Count one more queued Referee turn. From the first one on, the engine refuses player commands. */

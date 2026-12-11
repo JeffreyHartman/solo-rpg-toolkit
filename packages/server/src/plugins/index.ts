@@ -2,10 +2,13 @@
 import type { BookImporter } from '../books.ts'
 import { FlextaleImporter } from '../flextale-books.ts'
 import { ADVANCED, CLASSIC, OseImporter } from '../ose-import/importer.ts'
+import { pyPath } from '../python.ts'
 import type { PluginFactory } from '../registry.ts'
 import { FakeImporter, FakeRuleset } from './fake.ts'
 import { FlextalePlugin } from './flextale/index.ts'
 import { OsePlugin } from './ose/index.ts'
+import { MythicPrototype } from './prototype/mythic.ts'
+import { OraclesPrototype } from './prototype/oracles.ts'
 
 /**
  * The shipped plugin factories. `flextaleData` is the folder the FlexTale importer wrote, and `oseData` the folder
@@ -17,6 +20,9 @@ export function builtinPlugins(flextaleData: string, oseData: string): Record<st
     ose: () => new OsePlugin(oseData),
     flextale: () => new FlextalePlugin(flextaleData),
     fake: () => new FakeRuleset(),
+    // PROTOTYPE (#131), never merge: the two modules of the module panel prototype.
+    mythic: () => new MythicPrototype(pyPath(oseData, '..', '..', '..', 'data')),
+    ironsworn_oracles: () => new OraclesPrototype(),
   }
 }
 

@@ -18,6 +18,7 @@ import type {
   FieldSpecs,
   HistoryEntry,
   MenuProcedure,
+  ModulePanel,
   OpenTableMessage,
   PluginsByKind,
   Page,
@@ -36,7 +37,9 @@ import type {
 } from '@solo-rpg/shared/protocol'
 
 export type ChatEntry =
-  | { kind: 'player' | 'narration' | 'status' | 'event' | 'ooc'; text: string }
+  | { kind: 'narration' | 'status' | 'event' | 'ooc'; text: string }
+  // PROTOTYPE (#131): `ooc` marks an out-of-character message, and `ask` the line of "Ask the Referee" on a card.
+  | { kind: 'player'; text: string; ooc?: boolean; ask?: boolean }
   | { kind: 'error'; text: string; offer?: ErrorOffer }
   | { kind: 'mechanics'; card: MechanicsCard }
   | { kind: 'session'; text: string; card: SessionCard }
@@ -61,6 +64,8 @@ export const game = $state({
   litToken: null as string | null,
   creation: null as CreationForm | null,
   procedures: [] as MenuProcedure[],
+  /** PROTOTYPE (#131): what the module panel draws, from the latest snapshot. */
+  modules: [] as ModulePanel[],
   // The latest error message from the server, and how many have come, so a form can tell a new one from an old one.
   lastError: '',
   errorCount: 0,
@@ -151,6 +156,7 @@ function receive(message: ServerMessage): void {
       game.fields = message.fields
       game.creation = message.creation
       game.procedures = message.procedures
+      game.modules = message.modules ?? []
       game.context = message.context
       game.refereeBusy = message.referee_turn
       game.rules = message.rules
@@ -164,6 +170,7 @@ function receive(message: ServerMessage): void {
       game.chat = []
       for (const entry of message.entries) {
         if (entry.type === 'events') pushEvents(entry.events)
+        else if (entry.type === 'player') game.chat.push({ kind: 'player', text: entry.text, ooc: entry.ooc, ask: entry.text.startsWith(ASK_CARD) })
         else game.chat.push({ kind: entry.type, text: entry.text })
       }
       openText = -1
@@ -206,7 +213,7 @@ function receive(message: ServerMessage): void {
       game.folder = message
       return
     case 'player':
-      game.chat.push({ kind: 'player', text: message.text })
+      game.chat.push({ kind: 'player', text: message.text, ooc: message.ooc, ask: message.ask })
       return
     case 'page':
       if (pageAsked && game.page) game.pageBack.push(game.page)
@@ -364,12 +371,21 @@ export function pageBack(): void {
   if (previous) game.page = previous
 }
 
-export function say(text: string): void {
-  if (text.trim()) send({ type: 'say', text: text.trim() })
+/** PROTOTYPE (#131): with `ooc`, the text is an out-of-character message. */
+export function say(text: string, ooc = false): void {
+  if (text.trim()) send(ooc ? { type: 'say', text: text.trim(), ooc: true } : { type: 'say', text: text.trim() })
 }
 
 export function askReferee(): void {
   send({ type: 'ask' })
+}
+
+/** PROTOTYPE (#131). The start of the chat line that "Ask the Referee" on a mechanics card leaves. */
+export const ASK_CARD = 'Ask the Referee: '
+
+/** PROTOTYPE (#131). Starts a Referee turn with a mechanics card as the player input. */
+export function askAboutCard(title: string, text: string): void {
+  send({ type: 'ask', card: { title, text } })
 }
 
 export function answer(id: string, reply: ProposalAnswer, inputs?: Record<string, string | number>): void {

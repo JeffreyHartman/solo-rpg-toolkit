@@ -4,7 +4,7 @@
  * campaign add their commands through the registry.
  */
 import type {
-  Action, CampaignSettings as SettingsRows, Citation, CreationForm, FieldSpecs, MenuProcedure, RecordList, RecordPage,
+  Action, CampaignSettings as SettingsRows, Citation, CreationForm, FieldSpecs, MenuProcedure, ModulePanel, RecordList, RecordPage,
   RefereeSettings, Route, RulePage,
   SessionCard as SessionCardFields, StatusLine,
 } from '@solo-rpg/shared/protocol'
@@ -21,6 +21,7 @@ import { lightCommands } from './commands/light.ts'
 import { mapEditCommands } from './commands/mapedits.ts'
 import { mapMakeCommands, PLACE_OUTCOMES } from './commands/mapmake.ts'
 import { moveActions, moveCommands } from './commands/moves.ts'
+import { moduleFieldCommands } from './commands/prototype-modulefields.ts'
 import { confirmLevel, judgmentOwner, procedureCommands } from './commands/procedures.ts'
 import { proposalCommands } from './commands/proposals.ts'
 import { tokenCommands } from './commands/tokens.ts'
@@ -73,6 +74,7 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
 const ENGINE_COMMANDS: CommandFamily = {
   ...procedureCommands, ...proposalCommands, ...judgmentCommands, ...dropCommands,
   ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...tokenCommands, ...mapMakeCommands, ...mapEditCommands,
+  ...moduleFieldCommands,
 }
 
 /** The commands whose handler runs the triggers of its events itself. A drop runs them after each step of its route. */
@@ -266,6 +268,26 @@ export class Engine {
       .map((p) => ({ name: p.name, label: p.label, target: p.target, inputs: inputRows(p) }) as unknown as MenuProcedure)
   }
 
+  /**
+   * PROTOTYPE (#131). What the module panel draws: each plugin that is not the ruleset, with its label and the
+   * procedures that the player can start. A procedure belongs to the plugin whose prefix its name carries (ADR 0016).
+   */
+  modulePanels(): ModulePanel[] {
+    const menu = Object.values(this.registry.procedures).filter((p) => p.starters.includes(PLAYER))
+    return this.registry.pluginInfo
+      .filter((plugin) => plugin.kind !== 'ruleset')
+      .map((plugin) => ({
+        plugin: plugin.name,
+        label: plugin.label,
+        procedures: menu
+          .filter((p) => p.name.startsWith(`${plugin.name}.`))
+          .map((p) => ({
+            name: p.name, label: p.label, target: p.target, inputs: inputRows(p),
+            plugin: plugin.name, kind: p.panel.kind, about: p.panel.about, quick: p.panel.quick,
+          })),
+      })) as unknown as ModulePanel[]
+  }
+
   /** Each procedure with its label, inputs, whether it needs a target, its current confirm level, and its starters. */
   procedures(): Record<string, unknown>[] {
     return Object.values(this.registry.procedures).map((p) => ({
@@ -356,6 +378,13 @@ export class Engine {
     if (stripped) {
       recordHistory(this.paths, this.current.session, [{ type: speaker === 'Player' ? 'player' : 'narration', text: stripped }])
     }
+  }
+
+  /** PROTOTYPE (#131). Add an out-of-character message of the player to the raw log and to the chat history. */
+  logPlayerOoc(text: string): void {
+    appendRawText(this.paths, this.current.session, 'Player (out of character)', text)
+    const stripped = pyStrip(text)
+    if (stripped) recordHistory(this.paths, this.current.session, [{ type: 'player', text: stripped, ooc: true }])
   }
 
   /** Log an out-of-character Referee note to the raw log and return its `ooc_note` event. */
@@ -512,6 +541,8 @@ function inputRows(procedure: Procedure): PyDict<PyValue>[] {
     if (Object.hasOwn(spec, 'choices')) row.choices = [...(spec.choices as PyValue[])]
     if (Object.hasOwn(spec, 'default')) row.default = spec.default!
     row.required = !Object.hasOwn(spec, 'default')
+    // PROTOTYPE (#131): display hints of an input, which only the module panel reads.
+    for (const hint of ['display', 'groups', 'placeholder']) if (Object.hasOwn(spec, hint)) row[hint] = spec[hint]!
     return row
   })
 }
