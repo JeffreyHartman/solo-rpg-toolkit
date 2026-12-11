@@ -136,3 +136,11 @@ test('a dead member that the Referee gave hit points gets no attack action', (t)
 
   assert.deepEqual(attackers, ['attack:Aldo:m1'])
 })
+
+test('the Referee cannot propose a procedure for a dead member', (t) => {
+  const engine = fallenEngine(t)
+  const propose = { type: 'propose', procedure: 'saving_throw', reason: 'Poison.', inputs: { member: 'Brannoc', save: 'death' } }
+
+  assert.throws(() => engine.act(propose, 'referee'), refusedDead(/no living character/))
+  assert.deepEqual(engine.state().proposals!.pending, [])
+})
