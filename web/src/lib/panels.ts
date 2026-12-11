@@ -12,6 +12,8 @@ import ReaderPanel from './ReaderPanel.svelte'
 import { openRecord, READER } from './reader'
 import type { PanelPlace } from './layout.svelte'
 import { game } from './socket.svelte'
+import Overridable from '../plugin-api/Overridable.svelte'
+import ApiPanel from '../plugin-api/ApiPanel.svelte'
 
 export interface PanelSpec extends PanelPlace {
   title: string
@@ -38,12 +40,14 @@ export const PANELS: PanelSpec[] = [
     available: () => !!game.state?.active_map || Object.keys(game.state?.maps ?? {}).length > 0,
   },
   {
-    id: 'combat', title: 'Combat', side: 'right', component: CombatPanel, follows: true,
-    props: () => ({ combat: game.state?.combat, columns: game.fields.combat }),
+    id: 'combat', title: 'Combat', side: 'right', component: Overridable, follows: true,
+    props: () => ({ widget: 'combat', base: CombatPanel, combat: game.state?.combat, columns: game.fields.combat }),
     available: () => !!game.state?.combat,
   },
   { id: READER, title: 'Rules & notes', side: 'right', component: ReaderPanel, props: () => ({ page: game.page }) },
   { id: 'context', title: 'Context', side: 'right', component: ContextDrawer },
+  // PROTOTYPE (#169): the plugin API log and the test guide.
+  { id: 'plugin_api', title: 'Plugin API', side: 'left', component: ApiPanel, available: () => (game.pluginApi?.plugins.length ?? 0) > 0 },
 ]
 
 export const panelById = (id: string): PanelSpec | undefined => PANELS.find((p) => p.id === id)

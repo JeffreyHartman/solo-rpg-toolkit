@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# PROTOTYPE (#169), never merge. Builds the web app, makes the two prototype campaigns in a fresh folder, and serves
+# them on the first free port from 8765. Extra arguments go to `solo-harness serve`, for example `--referee none`.
+# The folder gets its own config folder, so the saved campaigns folder of the owner stays as it is.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dir=/tmp/plugin-power
+rm -rf "$dir"
+mkdir -p "$dir/campaigns" "$dir/config"
+npm run build --workspace web >/dev/null
+node packages/server/src/prototype-demo.ts "$dir/campaigns"
+XDG_CONFIG_HOME="$dir/config" XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}" \
+  exec node packages/server/bin/solo-harness serve --campaigns "$dir/campaigns" "$@"

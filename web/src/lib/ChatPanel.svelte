@@ -4,6 +4,10 @@
   import RuleText from './RuleText.svelte'
   import { linkSegments, unknownKeys } from './ruleLinks'
   import { control, game, say, type ChatEntry } from './socket.svelte'
+  import { client } from '../plugin-api/api.svelte'
+
+  // PROTOTYPE (A3): a `card.body` component of a plugin draws the cards of its procedure.
+  const cardBody = (procedure: string) => client.cardBodies.find((c) => c.value.procedure === procedure)?.value.component
 
   const NEAR_BOTTOM = 24
 
@@ -41,7 +45,8 @@
   // Consecutive tool lines fold into one block of harness notes.
   let blocks = $derived.by(() => {
     const out: Block[] = []
-    for (const entry of game.chat) {
+    const shown = game.holdFrom === null ? game.chat : game.chat.slice(0, game.holdFrom)
+    for (const entry of shown) {
       if (cardsOnly && !CARD_KINDS.has(entry.kind)) continue
       const tail = out.at(-1)
       if (entry.kind === 'tool' && tail && 'tools' in tail) tail.tools.push(entry)
@@ -146,7 +151,13 @@
             </details>
           {/if}
         {:else if block.entry.kind === 'mechanics'}
-          <div class="row cardrow"><MechanicsCard card={block.entry.card} /></div>
+          {@const body = cardBody(block.entry.card.procedure)}
+          {#if body}
+            {@const Body = body}
+            <div class="row cardrow"><Body card={block.entry.card as never} /></div>
+          {:else}
+            <div class="row cardrow"><MechanicsCard card={block.entry.card} /></div>
+          {/if}
         {:else if block.entry.kind === 'round'}
           <div class="row round" role="separator" aria-label="Round {block.entry.round}"><span>Round {block.entry.round}</span></div>
         {:else if block.entry.kind === 'session'}
@@ -181,6 +192,7 @@
           {cardsOnly ? 'No cards yet.' : 'Click a door or an area to move, or tell the Referee what you do.'}
         </div>
       {/each}
+      {#if game.holdFrom !== null}<div class="busy dim">The dice are rolling…</div>{/if}
       {#if game.refereeBusy}<div class="busy dim">The Referee is working…</div>{/if}
     </div>
   </div>

@@ -6,6 +6,9 @@ import type { PluginFactory } from '../registry.ts'
 import { FakeImporter, FakeRuleset } from './fake.ts'
 import { FlextalePlugin } from './flextale/index.ts'
 import { OsePlugin } from './ose/index.ts'
+import { ItemPiles } from './prototype/item-piles.ts'
+import { CritFumble, MidiQol } from './prototype/midi-qol.ts'
+import { CombatNotes, DiceSoNice, MonksCombat, ProtoTools } from './prototype/others.ts'
 
 /**
  * The shipped plugin factories. `flextaleData` is the folder the FlexTale importer wrote, and `oseData` the folder
@@ -17,6 +20,13 @@ export function builtinPlugins(flextaleData: string, oseData: string): Record<st
     ose: () => new OsePlugin(oseData),
     flextale: () => new FlextalePlugin(flextaleData),
     fake: () => new FakeRuleset(),
+    item_piles: () => new ItemPiles(),
+    midi_qol: () => new MidiQol(),
+    crit_fumble: () => new CritFumble(),
+    dice_so_nice: () => new DiceSoNice(),
+    monks_combat: () => new MonksCombat(),
+    combat_notes: () => new CombatNotes(),
+    proto_tools: () => new ProtoTools(),
   }
 }
 

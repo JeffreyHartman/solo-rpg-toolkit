@@ -4,7 +4,7 @@
  * campaign add their commands through the registry.
  */
 import type {
-  Action, CampaignSettings as SettingsRows, Citation, CreationForm, FieldSpecs, MenuProcedure, RecordList, RecordPage,
+  Action, CampaignSettings as SettingsRows, PluginApiInfo, Citation, CreationForm, FieldSpecs, MenuProcedure, RecordList, RecordPage,
   RefereeSettings, Route, RulePage,
   SessionCard as SessionCardFields, StatusLine,
 } from '@solo-rpg/shared/protocol'
@@ -42,6 +42,7 @@ import {
   buildRegistry, CommandContext, CONFIRM_LEVELS, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Trigger,
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
+import { afterEngineCommand, beforeEngineCommand, runningPlugin } from './prototype-api.ts'
 import { routes } from './routes.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
@@ -102,6 +103,8 @@ export class Engine {
   private readonly rulesDir: string | null
   /** The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands. */
   refereeTurnRunning = false
+  /** PROTOTYPE (G1). Events that `ctx.run` returned, whose triggers already ran. */
+  private readonly triggered = new WeakSet<Event>()
 
   constructor(paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource, rulesDir: string | null = null) {
     this.paths = paths
@@ -141,8 +144,18 @@ export class Engine {
     }
     if (actor === PLAYER && this.refereeTurnRunning) throw new RefereeTurnError('the Referee is taking its turn; wait for it to finish')
     const working = pyCopy(this.current)
-    const events = this.run(working, command, actor as Actor)
+    this.context.run = (nested) => this.nested(working, nested, actor as Actor)
+    this.context.runAs = (as, nested) => this.nested(working, nested, as)
+    let events: Event[]
+    try {
+      events = this.run(working, command, actor as Actor)
+    } finally {
+      this.context.run = () => {
+        throw new PluginError('ctx.run works only inside a command')
+      }
+    }
     events.push(...combatFrame.sweep(working))
+    addDiceGroups(events)
     checkCards(this.registry.outcomes, events as Record<string, PyValue>[])
     citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
     this.current = working
@@ -183,12 +196,53 @@ export class Engine {
     return handler(working, command, this.context)
   }
 
+  /** PROTOTYPE (G1). Run an engine command for the plugin handler that runs now, inside the same atomic command. */
+  private nested(working: State, command: Record<string, unknown>, actor: Actor): Event[] {
+    const by = runningPlugin() ?? 'engine'
+    const what = `ctx.run({type: '${pyStr(command.type)}'${command.change ? `, change: '${pyStr(command.change)}'` : ''}})`
+    beforeEngineCommand(working)
+    let events: Event[]
+    try {
+      events = this.run(working, command, actor)
+    } catch (error) {
+      this.registry.log.add({ plugin: by, call: what, tier: 'gap', tests: 'G1', detail: `as the ${actor}: ${(error as Error).message}`, outcome: 'refused', phase: 'play' })
+      throw error
+    }
+    afterEngineCommand(working)
+    this.registry.log.add({ plugin: by, call: what, tier: 'gap', tests: 'G1', detail: `as the ${actor}: ${events.length} events`, outcome: 'ok', phase: 'play' })
+    for (const event of events) this.triggered.add(event)
+    return events
+  }
+
+  /** PROTOTYPE. What the browser shows of the plugin API: the plugins, the API log, the overrides and the asset URLs. */
+  pluginApi(): PluginApiInfo {
+    const r = this.registry
+    return {
+      version: 1,
+      plugins: r.plugins.map((name) => ({ name, kind: r.pluginKinds[name] ?? 'module', assets: Object.hasOwn(r.assets, name) ? `/plugins/${name}/assets/` : null })),
+      log: r.log.entries as PluginApiInfo['log'],
+      overrides: r.overrides,
+      entries: r.entries,
+    }
+  }
+
+  /** PROTOTYPE (G2). The paths under `state` that the player view removes. */
+  hiddenPaths(): string[] {
+    return [...this.registry.hiddenPaths]
+  }
+
+  /** PROTOTYPE (G6). The asset folder of plugin `name`, or null. */
+  assetFolder(name: string): string | null {
+    return Object.hasOwn(this.registry.assets, name) ? this.registry.assets[name]! : null
+  }
+
   /** Insert the events of each engine trigger and plugin trigger right after the event that fired it. */
   private withTriggers(events: Event[], working: State, depth = 0): Event[] {
     if (depth > MAX_TRIGGER_DEPTH) throw new PluginError('triggers keep firing each other')
     const out: Event[] = []
     for (const event of events) {
       out.push(event)
+      if (this.triggered.has(event)) continue
       if (event.type === GEAR_FOUND) applyGearFound(working, event)
       if (event.type === combatFrame.TOKEN_LABEL) combatFrame.applyTokenLabel(working, event)
       const answer = Object.hasOwn(ENGINE_TRIGGERS, event.type) ? ENGINE_TRIGGERS[event.type]! : undefined
@@ -481,6 +535,33 @@ export class Engine {
   }
 }
 
+
+/**
+ * PROTOTYPE (G3). Give each mechanics card a typed list of dice groups, `{faces, results, role}`, from its free-text
+ * `dice` and its flat `rolls`. The real change makes `rollDice` fill it.
+ */
+function addDiceGroups(events: Event[]): void {
+  for (const event of events) {
+    if (event.type !== 'mechanics' || Object.hasOwn(event, 'dice_groups')) continue
+    const rolls = (Array.isArray(event.rolls) ? event.rolls : []) as number[]
+    const text = typeof event.dice === 'string' ? event.dice : ''
+    const parts = [...text.matchAll(/(\d*)d(\d+)/g)].map((m) => ({ count: m[1] ? Number(m[1]) : 1, faces: Number(m[2]) }))
+    const times = /x(\d+)/.exec(text)
+    const repeat = times ? Number(times[1]) : 1
+    const want = parts.reduce((n, p) => n + p.count, 0) * repeat
+    if (!parts.length || want !== rolls.length) continue
+    const role = event.procedure === 'damage' ? 'damage' : String(event.procedure).includes('attack') ? 'attack' : null
+    const groups: Record<string, unknown>[] = []
+    let i = 0
+    for (let r = 0; r < repeat; r++) {
+      for (const p of parts) {
+        groups.push({ faces: p.faces, results: rolls.slice(i, i + p.count), role })
+        i += p.count
+      }
+    }
+    event.dice_groups = groups
+  }
+}
 
 function sessionCardText(card: Omit<SessionCard, 'text'>): string {
   const parts = [`Session ${card.session} starts.`]

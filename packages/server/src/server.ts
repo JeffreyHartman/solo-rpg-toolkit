@@ -84,6 +84,11 @@ class Cancelled extends Error {}
 
 /** The connections of the server, the campaign open on it, if any, and the Books screen. */
 class Hub {
+  /** PROTOTYPE (G6). The asset folder of plugin `name` in the open campaign, or null. */
+  assetFolder(name: string): string | null {
+    return this.table?.engine.assetFolder(name) ?? null
+  }
+
   readonly sockets = new Set<WebSocket>()
   private table: Table | null
   private readonly library: Library | null
@@ -235,7 +240,7 @@ class Hub {
 /** One open campaign: its engine, its Referee, and the Referee turns that run or wait. */
 class Table {
   private readonly hub: Hub
-  private readonly engine: Engine
+  readonly engine: Engine
   private readonly referee: ServedReferee | null
   private context: ContextReading | null = null
   /** The Referee turns that run or wait to run. From the first one on, the engine refuses player commands. */
@@ -261,8 +266,9 @@ class Table {
   snapshot() {
     const engine = this.engine
     return {
-      state: playerState(engine.state()),
+      state: playerState(engine.state(), engine.hiddenPaths()),
       actions: engine.availableActions(),
+      plugin_api: engine.pluginApi(),
       routes: engine.routes(),
       status: engine.statusLine(),
     }
@@ -846,6 +852,14 @@ export function createApp(
   const built = webDist !== null && existsSync(join(webDist, 'index.html')) ? resolve(webDist) : null
   const server = createServer((req, res) => {
     try {
+      // PROTOTYPE (G6): a plugin's asset folder at /plugins/<name>/assets/.
+      const asset = /^\/plugins\/([a-z_]+)\/assets(\/.*)$/.exec(req.url ?? '')
+      if (asset) {
+        const folder = hub.assetFolder(asset[1]!)
+        req.url = asset[2]!
+        serveStatic(folder, req, res)
+        return
+      }
       serveStatic(built, req, res)
     } catch (error) {
       console.error(error)

@@ -576,6 +576,28 @@ export interface Preferences {
   theme: string | null
 }
 
+/** PROTOTYPE (#169). One line of the plugin API log. */
+export interface PluginApiEntry {
+  plugin: string
+  call: string
+  tier: 'stable' | 'open' | 'gap'
+  tests: string
+  detail: string
+  outcome: 'ok' | 'refused' | 'warned'
+  phase: 'load' | 'play' | 'client'
+  /** Milliseconds since the epoch, for the order of server and web lines. */
+  at: number
+}
+
+/** PROTOTYPE (#169). The plugins of the open campaign and the plugin API log. */
+export interface PluginApiInfo {
+  version: number
+  plugins: { name: string; kind: string; assets: string | null }[]
+  log: PluginApiEntry[]
+  overrides: Record<string, string>
+  entries: Record<string, Record<string, unknown>[]>
+}
+
 export type ServerMessage =
   | {
       type: 'snapshot'
@@ -583,6 +605,7 @@ export type ServerMessage =
       actions: Action[]
       routes: Record<string, Route>
       status: StatusLine
+      plugin_api?: PluginApiInfo
       settings: CampaignSettings
       fields: FieldSpecs
       creation: CreationForm | null
@@ -606,6 +629,7 @@ export type ServerMessage =
       actions: Action[]
       routes: Record<string, Route>
       status: StatusLine
+      plugin_api?: PluginApiInfo
     }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
   | { type: 'player'; text: string }

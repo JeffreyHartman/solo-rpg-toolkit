@@ -10,6 +10,7 @@ import { byCodePoint, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyTupleRep
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
 import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
+import { ApiLog, guarded, type Owner, type Tier } from './prototype-api.ts'
 
 export { ACTORS, PLAYER, REFEREE }
 export type { Actor }
@@ -40,6 +41,19 @@ export class CommandContext {
   readonly settings: unknown
   /** The declared map facts by key. */
   readonly mapFacts: Record<string, MapFact>
+
+  /**
+   * PROTOTYPE (G1). Run one engine command inside the same atomic command, with the actor of the outer command. The
+   * engine sets it for each command, and the events come back with their triggers already run.
+   */
+  run: (command: Record<string, unknown>) => Event[] = () => {
+    throw new PluginError('ctx.run works only inside a command')
+  }
+
+  /** PROTOTYPE dev tool. `run` with a chosen actor, for the `proto_tools` test buttons only. No module may use it. */
+  runAs: (actor: Actor, command: Record<string, unknown>) => Event[] = () => {
+    throw new PluginError('ctx.runAs works only inside a command')
+  }
 
   constructor(dice: DiceSource, settings: unknown = null, mapFacts: Record<string, MapFact> = {}) {
     this.dice = dice
@@ -149,6 +163,8 @@ export class Procedure {
   readonly starters: readonly Actor[]
   /** The outcomes its own mechanics card can name, in order. */
   readonly outcomes: readonly Outcome[]
+  /** PROTOTYPE. The handler without the write rule check, which an override wraps. */
+  readonly unguarded: CommandHandler
 
   constructor(
     name: string,
@@ -160,9 +176,11 @@ export class Procedure {
     judgmentCategories: readonly string[] = [],
     starters: readonly Actor[] = ACTORS,
     outcomes: readonly Outcome[] = [],
+    unguarded: CommandHandler = handler,
   ) {
     this.name = name
     this.handler = handler
+    this.unguarded = unguarded
     this.confirm = confirm
     this.label = label
     this.inputs = inputs
@@ -181,7 +199,34 @@ export interface Plugin {
   hidden?: boolean
   /** The settings a new campaign starts with, `section -> key -> value`. */
   campaignSettings?: Record<string, Record<string, unknown>>
+  /** PROTOTYPE (G6). A folder of static files that the server serves at `/plugins/<name>/assets/`. */
+  assets?: string
+  /** PROTOTYPE (A12). The plugin API versions that the plugin works with, as `[lowest, highest]` major versions. */
+  api?: [number, number]
+  /** PROTOTYPE (ADR 0017). The rulesets that a module works with; none means any ruleset. */
+  rulesets?: string[]
   register(registry: Registry): void
+}
+
+/** PROTOTYPE. The one plugin API version of the harness (A12). */
+export const PLUGIN_API_VERSION = 1
+
+/** PROTOTYPE. A named rule function that `override` can wrap (G8). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type RuleFunction = (...args: any[]) => any
+
+/** PROTOTYPE. A list that a plugin opens to entries from other plugins (A10). `check` returns a problem or null. */
+export interface ExtensionList {
+  plugin: string
+  label: string
+  check: (entry: Record<string, unknown>) => string | null
+}
+
+interface PendingOverride {
+  plugin: string
+  name: string
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  wrap: (original: any) => any
 }
 
 /** Gives the ruleset's clock text for the status line, for example "turn 3", from the state. */
@@ -228,6 +273,157 @@ function makeProcedureKey(plugin: string, name: string): string {
 
 export class Registry {
   plugins: string[] = []
+  /** PROTOTYPE. Every registration and runtime call of the plugin API, for the Plugin API panel. */
+  log = new ApiLog()
+  /** PROTOTYPE. The plugin whose `register` runs now. */
+  current: Plugin | null = null
+  pluginKinds: Record<string, Plugin['kind']> = {}
+  /** PROTOTYPE. The plugin that registered each command and procedure, by name. */
+  owners: Record<string, string> = {}
+  /** PROTOTYPE (G2). Paths under `state` that the player view removes, for example `item_piles.hidden`. */
+  hiddenPaths: string[] = []
+  /** PROTOTYPE (G6). The asset folder of each plugin. */
+  assets: Record<string, string> = {}
+  /** PROTOTYPE (G8). Named rule functions, after overrides. */
+  ruleFunctions: Record<string, RuleFunction> = {}
+  /** PROTOTYPE (A11). The plugin that overrides each name. */
+  overrides: Record<string, string> = {}
+  private pendingOverrides: PendingOverride[] = []
+  /** PROTOTYPE (A10). The extension lists by name, and their checked entries. */
+  extensionLists: Record<string, ExtensionList> = {}
+  entries: Record<string, Record<string, unknown>[]> = {}
+  private pendingEntries: { plugin: string; list: string; entries: Record<string, unknown>[] }[] = []
+  /** PROTOTYPE. Plugins from before the write rule: a forbidden write warns and does not fail. */
+  lenient = new Set(['flextale'])
+
+  /** PROTOTYPE. Add one line to the API log for the plugin that registers now. */
+  note(call: string, tier: Tier, tests: string, detail = ''): void {
+    this.log.add({ plugin: this.current?.name ?? 'engine', call, tier, tests, detail, outcome: 'ok', phase: 'load' })
+  }
+
+  /** PROTOTYPE. What `plugin` owns under the write rule (A9). */
+  ownerOf(plugin: string): Owner {
+    return { plugin, ruleset: this.pluginKinds[plugin] === 'ruleset', plugins: this.plugins, lenient: this.lenient.has(plugin) }
+  }
+
+  /** PROTOTYPE. Wrap a handler or trigger so that it runs under the write rule check of the plugin that registers it. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  guard<F extends (state: State, ...rest: any[]) => any>(label: string, fn: F, ownerName?: string, byName?: string): F {
+    const plugin = ownerName ?? this.current?.name
+    if (plugin === undefined) return fn
+    const by = byName ?? plugin
+    const wrapped = (state: State, ...rest: unknown[]) =>
+      guarded(this.ownerOf(plugin), label, by, this.log, state, () => fn(state, ...rest))
+    return wrapped as F
+  }
+
+  /** PROTOTYPE (G8). Name a rule function under the plugin prefix, so that `override` can wrap it. */
+  addRuleFunction(name: string, fn: RuleFunction): void {
+    if (Object.hasOwn(this.ruleFunctions, name)) throw new PluginError(`rule function '${name}' is already registered`)
+    this.ruleFunctions[name] = fn
+    this.note(`addRuleFunction('${name}')`, 'gap', 'G8')
+  }
+
+  /** PROTOTYPE (G8). The rule function `name`, with any override, looked up at each call. */
+  rule(name: string): RuleFunction {
+    return (...args: unknown[]) => {
+      const fn = this.ruleFunctions[name]
+      if (fn === undefined) throw new PluginError(`no rule function '${name}'`)
+      return fn(...args)
+    }
+  }
+
+  /**
+   * PROTOTYPE (A11). Override a command, a procedure or a rule function of a different plugin by its full name, for
+   * example `ose.attack`. `wrap` gets the original and returns the new one. The override runs with the write rights of
+   * the plugin that owns the name. Two overrides of one name stop the campaign.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  override(name: string, wrap: (original: any) => any): void {
+    const plugin = this.current?.name ?? 'engine'
+    this.pendingOverrides.push({ plugin, name, wrap })
+    this.note(`override('${name}')`, 'open', 'A11')
+  }
+
+  /** PROTOTYPE (A10). Open an extension list `name` that other plugins add entries to. */
+  addExtensionList(name: string, label: string, check: ExtensionList['check']): void {
+    const plugin = this.current?.name ?? 'engine'
+    if (!name.startsWith(`${plugin}.`)) throw new PluginError(`extension list '${name}' must carry the prefix '${plugin}.'`)
+    this.extensionLists[name] = { plugin, label, check }
+    this.entries[name] = []
+    this.note(`addExtensionList('${name}')`, 'stable', 'A10')
+  }
+
+  /** PROTOTYPE (A10). Add entries to an extension list. The registry checks them after every plugin registers. */
+  addEntries(list: string, entries: Record<string, unknown>[]): void {
+    const plugin = this.current?.name ?? 'engine'
+    this.pendingEntries.push({ plugin, list, entries })
+    this.note(`addEntries('${list}', ${entries.length})`, 'stable', 'A10')
+  }
+
+  /** PROTOTYPE (G2). Hide `state.<plugin>.<path>` from the player view. The Referee still reads it. */
+  addHiddenPath(path: string): void {
+    const plugin = this.current?.name ?? 'engine'
+    this.hiddenPaths.push(`${plugin}.${path}`)
+    this.note(`addHiddenPath('${path}')`, 'gap', 'G2')
+  }
+
+  /** PROTOTYPE. Apply the overrides and check the extension entries, once every plugin has registered. */
+  finish(): void {
+    const seen: Record<string, string> = {}
+    for (const o of this.pendingOverrides) {
+      if (Object.hasOwn(seen, o.name)) {
+        throw new PluginError(`two plugins override '${o.name}': '${seen[o.name]}' and '${o.plugin}'. The campaign cannot open with both.`)
+      }
+      seen[o.name] = o.plugin
+      this.applyOverride(o)
+    }
+    for (const { plugin, list, entries } of this.pendingEntries) {
+      const spec = this.extensionLists[list]
+      if (spec === undefined) {
+        this.log.add({ plugin, call: `addEntries('${list}')`, tier: 'stable', tests: 'A10', detail: `no plugin opens the list '${list}', so its entries are off`, outcome: 'warned', phase: 'load' })
+        continue
+      }
+      for (const entry of entries) {
+        const id = String(entry.id ?? '')
+        const problem = !id.startsWith(`${plugin}.`) ? `entry id '${id}' must carry the prefix '${plugin}.'` : spec.check(entry)
+        if (problem) {
+          this.log.add({ plugin, call: `addEntries('${list}')`, tier: 'stable', tests: 'A10', detail: problem, outcome: 'refused', phase: 'load' })
+          continue
+        }
+        this.entries[list]!.push({ ...entry, added_by: plugin })
+      }
+    }
+  }
+
+  private applyOverride(o: PendingOverride): void {
+    const dot = o.name.indexOf('.')
+    const prefix = o.name.slice(0, dot)
+    const bare = o.name.slice(dot + 1)
+    if (Object.hasOwn(this.ruleFunctions, o.name)) {
+      this.ruleFunctions[o.name] = o.wrap(this.ruleFunctions[o.name])
+      this.overrides[o.name] = o.plugin
+      return
+    }
+    const procedure = this.procedures[o.name] ?? (this.owners[`procedure:${bare}`] === prefix ? this.procedures[bare] : undefined)
+    if (procedure !== undefined) {
+      const owner = this.owners[`procedure:${procedure.name}`] ?? prefix
+      const tagged = this.guard(`${o.name} (override)`, o.wrap(procedure.unguarded) as CommandHandler, owner, o.plugin)
+      this.procedures[procedure.name] = new Procedure(
+        procedure.name, tagged, procedure.confirm, procedure.label, procedure.inputs, procedure.target,
+        procedure.judgmentCategories, procedure.starters, procedure.outcomes, procedure.unguarded,
+      )
+      this.overrides[o.name] = o.plugin
+      return
+    }
+    const commandName = Object.hasOwn(this.commands, o.name) ? o.name : this.owners[`command:${bare}`] === prefix ? bare : null
+    if (commandName !== null && Object.hasOwn(this.commands, commandName)) {
+      this.commands[commandName] = this.guard(`${o.name} (override)`, o.wrap(this.commands[commandName]), prefix, o.plugin)
+      this.overrides[o.name] = o.plugin
+      return
+    }
+    throw new PluginError(`'${o.plugin}' overrides '${o.name}', which no plugin registers`)
+  }
   commands: PyDict<CommandHandler> = pyDict()
   commandStarters: PyDict<readonly Actor[]> = pyDict()
   actionProviders: ActionProvider[] = []
@@ -268,8 +464,10 @@ export class Registry {
     if (Object.hasOwn(this.commands, commandType)) {
       throw new PluginError(`command '${commandType}' is already registered`)
     }
-    this.commands[commandType] = handler
+    this.commands[commandType] = this.guard(`command '${commandType}'`, handler)
     this.commandStarters[commandType] = checkStarters(`command '${commandType}'`, starters)
+    if (this.current) this.owners[`command:${commandType}`] = this.current.name
+    this.note(`addCommand('${commandType}')`, 'stable', 'A7')
   }
 
   addActionProvider(provider: ActionProvider): void {
@@ -301,9 +499,11 @@ export class Registry {
       throw new PluginError(`procedure '${name}': confirm level '${confirm}' is not one of ${pyTupleRepr(CONFIRM_LEVELS)}`)
     }
     const parsed = truthy(outcomes) ? parseOutcomes(name, outcomes) : []
+    if (this.current) this.owners[`procedure:${name}`] = this.current.name
+    this.note(`addProcedure('${name}')`, 'stable', 'A7')
     this.procedures[name] = new Procedure(
-      name, handler, confirm, label || name, pyDict(Object.entries(inputs ?? pyDict())), target, judgmentCategories,
-      checkStarters(`procedure '${name}'`, starters), parsed,
+      name, this.guard(`procedure '${name}'`, handler), confirm, label || name, pyDict(Object.entries(inputs ?? pyDict())), target, judgmentCategories,
+      checkStarters(`procedure '${name}'`, starters), parsed, handler,
     )
     if (parsed.length) this.keepOutcomes(name, parsed)
     if (rule !== undefined) this.cardRules[name] = rule
@@ -471,7 +671,8 @@ export class Registry {
 
   addTrigger(eventType: string, trigger: Trigger): void {
     if (!Object.hasOwn(this.triggers, eventType)) this.triggers[eventType] = []
-    this.triggers[eventType]!.push(trigger)
+    this.triggers[eventType]!.push(this.guard(`trigger on '${eventType}'`, trigger))
+    if (this.current && this.current.kind !== 'ruleset') this.note(`addTrigger('${eventType}')`, eventType.includes('.') || ['phase_changed', 'damage', 'monster_down'].includes(eventType) ? 'open' : 'stable', 'A4')
   }
 
   /** Let a ruleset refuse a step of the party token. The engine asks each block in registration order. */
@@ -535,7 +736,7 @@ export class Registry {
    */
   addStocker(plugin: Plugin, triggers: Record<string, Trigger>): void {
     if (Object.hasOwn(this.stockers, plugin.name)) throw new PluginError(`'${plugin.name}' is already a stocker`)
-    this.stockers[plugin.name] = pyDict(Object.entries(triggers))
+    this.stockers[plugin.name] = pyDict(Object.entries(triggers).map(([k, t]) => [k, this.guard(`stocker on '${k}'`, t)]))
   }
 
   addStateDefault(key: string, factory: StateDefault): void {
@@ -566,12 +767,27 @@ export function buildRegistry(names: string[], factories: Record<string, PluginF
       throw new PluginError(`unknown plugin '${name}' (known: ${Object.keys(factories).sort(byCodePoint).join(', ')})`)
     }
     const before = new Set(Object.keys(registry.rules))
-    factory().register(registry)
+    const plugin = factory()
+    const [low, high] = plugin.api ?? [1, 1]
+    if (PLUGIN_API_VERSION < low || PLUGIN_API_VERSION > high) {
+      registry.log.add({ plugin: name, call: 'load', tier: 'stable', tests: 'A12', detail: `works with plugin API ${low} to ${high}, and the harness has ${PLUGIN_API_VERSION}, so it does not load`, outcome: 'refused', phase: 'load' })
+      if (plugin.kind === 'ruleset') throw new PluginError(`the ruleset '${name}' needs plugin API ${low} to ${high}`)
+      continue
+    }
+    registry.current = plugin
+    registry.pluginKinds[name] = plugin.kind
     registry.plugins.push(name)
+    if (plugin.assets) {
+      registry.assets[name] = plugin.assets
+      registry.note('assets', 'gap', 'G6', `serves ${plugin.assets}`)
+    }
+    plugin.register(registry)
+    registry.current = null
     for (const key of Object.keys(registry.rules)) {
       if (!before.has(key)) registry.rules[key] = withPlugin(registry.rules[key]!, name)
     }
   }
+  registry.finish()
   checkRolls(registry)
   registry.checkCitations()
   return registry

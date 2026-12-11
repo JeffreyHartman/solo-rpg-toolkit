@@ -89,7 +89,24 @@ export const COMBAT_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
 ])
 const PHASE_LABELS: Readonly<Record<string, string>> = { party: 'party acts', monsters: 'monsters act' }
 
+/** PROTOTYPE (G8). The registry of the open campaign, so that each damage roll calls the named rule `ose.damage`. */
+let rules: Registry | null = null
+
+function damage(...args: Parameters<typeof rollDamage>): Event[] {
+  return rules === null ? rollDamage(...args) : (rules.rule('ose.damage')(...args) as Event[])
+}
+
+/** PROTOTYPE (G9). The engine event for the start of a side's turn, which OSE sends as it sends `round_started`. */
+const turnTrigger: Trigger = (state, event) => {
+  const combat = frame.combatOf(state)
+  if (combat === null) return []
+  return [{ type: 'turn_started', side: event.phase, round: combat.round, text: `The ${event.phase} take their turn.` }]
+}
+
 export function register(registry: Registry, dataDir: string): void {
+  rules = registry
+  registry.addRuleFunction('ose.damage', rollDamage)
+  registry.addTrigger('phase_changed', turnTrigger)
   registry.addStateDefault('combat', () => null)
   for (const rule of OPTIONAL_RULES) registry.addSetting('ose', rule, RULE_LABELS[rule]!, ['off', 'on'], 'off')
   registry.addProcedure('initiative', initiative, AUTO, {
@@ -620,7 +637,7 @@ const decisionTrigger: Trigger = (state, event, ctx) => {
 // Damage and the end of the fight
 
 /** Roll `notation` plus the modifier of `ability`, at least 1 damage, and drop the victim at 0 HP. */
-function damage(
+function rollDamage(
   state: State, victim: Record<string, unknown>, notation: string, ctx: CommandContext, side: 'monster' | 'member',
   usedDefaultDie = false, ability: [string, number] | null = null,
 ): Event[] {

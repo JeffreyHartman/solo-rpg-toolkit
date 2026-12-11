@@ -33,7 +33,9 @@ import type {
   SessionCard,
   StatusLine,
   Citation,
+  PluginApiInfo,
 } from '@solo-rpg/shared/protocol'
+import { dispatch, hasDiceRoll, loadClients, rollDice } from '../plugin-api/api.svelte'
 
 export type ChatEntry =
   | { kind: 'player' | 'narration' | 'status' | 'event' | 'ooc'; text: string }
@@ -90,7 +92,28 @@ export const game = $state({
   bookProgress: {} as Record<string, BookProgress>,
   /** The latest folder of the browse dialog. */
   folder: null as FolderListing | null,
+  /** PROTOTYPE (#169). The plugins of the open campaign and the plugin API log. */
+  pluginApi: null as PluginApiInfo | null,
+  /** PROTOTYPE (G3). The chat shows entries before this index only, while a dice roll plays. */
+  holdFrom: null as number | null,
 })
+
+// PROTOTYPE (G3). The chat indexes of the cards whose dice still have to roll, oldest first.
+const holds: number[] = []
+let pumping = false
+
+async function pump(): Promise<void> {
+  if (pumping) return
+  pumping = true
+  while (holds.length) {
+    game.holdFrom = holds[0]!
+    const entry = game.chat[holds[0]!]
+    if (entry?.kind === 'mechanics') await rollDice(entry.card as never)
+    holds.shift()
+  }
+  game.holdFrom = null
+  pumping = false
+}
 
 // Set when a page request goes out, so that its reply puts the page on show onto `game.pageBack`.
 let pageAsked = false
@@ -161,6 +184,8 @@ function receive(message: ServerMessage): void {
       if (!unsaved) game.preferences = message.preferences
       break
     case 'history':
+      holds.length = 0
+      game.holdFrom = null
       game.chat = []
       for (const entry of message.entries) {
         if (entry.type === 'events') pushEvents(entry.events)
@@ -225,18 +250,22 @@ function receive(message: ServerMessage): void {
       game.settings = message.settings
       return
     case 'events':
-      pushEvents(message.events)
+      pushEvents(message.events, true)
       openText = -1
       break
   }
+  game.pluginApi = message.plugin_api ?? null
+  loadClients(message.plugin_api?.plugins.map((p) => p.name) ?? [])
+  if (message.type === 'events') dispatch(message.events)
   game.state = message.state
   game.actions = message.actions
   game.routes = message.routes ?? {}
   game.status = message.status
 }
 
-function pushEvents(events: EngineEvent[]): void {
+function pushEvents(events: EngineEvent[], live = false): void {
   for (const event of events) {
+    if (event.type === 'turn_started' || (event.type.includes('.') && !event.text)) continue
     // A free edit of the character sheet is logged with no card.
     if (event.type === 'field_edited') continue
     // A rename shows in the card or the edit before it, which carries the same text.
@@ -257,6 +286,10 @@ function pushEvents(events: EngineEvent[]): void {
     }
     if (event.type === 'mechanics') {
       game.chat.push({ kind: 'mechanics', card: event as unknown as MechanicsCard })
+      if (live && hasDiceRoll() && Array.isArray(event.dice_groups)) {
+        holds.push(game.chat.length - 1)
+        void pump()
+      }
     } else if (event.type === 'session_started') {
       const { session, map, area, members } = event as unknown as SessionCard
       game.chat.push({ kind: 'session', text: event.text ?? event.type, card: { session, map, area, members } })

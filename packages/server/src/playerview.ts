@@ -17,9 +17,15 @@ export function visibleOutcomes(outcomes: Outcome[]): Outcome[] {
   return outcomes.filter((o) => !truthy(o.hidden))
 }
 
-/** A copy of `state` for the player. */
-export function playerState(state: State): EngineState {
+/** A copy of `state` for the player. PROTOTYPE (G2): `hidden` lists paths under `state` that the player does not see. */
+export function playerState(state: State, hidden: readonly string[] = []): EngineState {
   const shown = pyCopy(state)
+  for (const path of hidden) {
+    const keys = path.split('.')
+    let at = shown as Record<string, unknown> | undefined
+    for (const key of keys.slice(0, -1)) at = at?.[key] as Record<string, unknown> | undefined
+    if (at && typeof at === 'object') delete at[keys.at(-1)!]
+  }
   const current = (shown.encounter as { current?: { outcomes: Outcome[] } | null } | undefined)?.current
   if (truthy(current as PyValue)) current!.outcomes = visibleOutcomes(current!.outcomes)
   playerMaps(shown)
