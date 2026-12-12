@@ -63,6 +63,25 @@ test('an attack card names the attacker and the target in its title', async ({ p
   await expect(page.locator('article.card .outcome')).toHaveText(['Ralph attacks dog m1: Hit', 'dog m1 attacks Ralph: Miss'])
 })
 
+test('the damage card of an attack shows inside the attack card', async ({ page, launch }) => {
+  const DAMAGE_CITE = { rule: 'ose.damage', book: 'OSE', section: 'Damage', pages: '2' }
+  await replay(page, launch, [
+    events(
+      card({ procedure: 'attack', outcome: 'hit', outcome_label: 'Hit', attacker: 'Ralph', defender: 'dog m1', dice: 'd20', rolls: [17], total: 17, text: 'Ralph attacks dog m1: rolled 17. Hit.' }),
+      card({ procedure: 'damage', outcome_label: 'Damage', dice: '1d8', rolls: [5], total: 5, cite: DAMAGE_CITE, text: 'dog m1 takes 5 damage (1d8).' }),
+      { type: 'damage', target: 'm1', amount: 5, hp: 1, text: 'dog m1 has 1 HP left.' },
+      card({ procedure: 'damage', outcome_label: 'Damage', dice: '1d4', rolls: [2], total: 2, cite: DAMAGE_CITE, text: 'Ralph takes 2 damage (1d4).' }),
+    ),
+  ])
+
+  const cards = page.locator('article.card')
+  await expect(cards).toHaveCount(2)
+  await expect(cards.first().locator('.damage')).toContainText(/5\s*damage\s*1d8 \[5\]/)
+  await expect(cards.first()).toContainText('dog m1 takes 5 damage (1d8).')
+  await expect(cards.first().locator('cite').getByRole('button')).toHaveText(['OSE, Attack, p. 1', 'Damage, p. 2'])
+  await expect(cards.nth(1)).toContainText('Ralph takes 2 damage (1d4).')
+})
+
 test('a new combat round starts with a divider in the chat', async ({ page, launch }) => {
   await replay(page, launch, [
     events(

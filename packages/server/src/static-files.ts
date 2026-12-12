@@ -16,7 +16,7 @@ const NO_BUILD_PAGE = `<!doctype html><meta charset="utf-8"><title>Harness</titl
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff',
-  '.woff2': 'font/woff2', '.json': 'application/json', '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2', '.json': 'application/json', '.ico': 'image/x-icon', '.webp': 'image/webp', '.mp3': 'audio/mpeg',
 }
 
 const ABSOLUTE_TARGET = /^[a-z][a-z\d+.-]*:\/\/[^/?#]*/i

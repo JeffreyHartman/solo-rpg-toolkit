@@ -21,7 +21,7 @@ const LAYOUT = {
   floating: [{ id: 'maps', x: 40, y: 60, w: 380, h: 440 }],
 }
 
-const EMPTY = { layout: null, map_options: {}, map_snap: {}, theme: null }
+const EMPTY = { layout: null, map_options: {}, map_snap: {}, theme: null, dice: null }
 
 function campaign(t: TestContext): string {
   return makeCampaign(join(tempFolder(t), 'bare'))
@@ -46,7 +46,7 @@ test('the layout the display options and the theme load after a server restart',
   const options = { names: false, key: true, hover: true }
   await session(t, root, { type: 'set_preferences', layout: LAYOUT, map_options: options, theme: 'cyanotype' })
 
-  assert.deepEqual(await session(t, root), { layout: LAYOUT, map_options: options, map_snap: {}, theme: 'cyanotype' })
+  assert.deepEqual(await session(t, root), { ...EMPTY, layout: LAYOUT, map_options: options, theme: 'cyanotype' })
 })
 
 test('a change of one preference keeps the others', async (t) => {
@@ -54,7 +54,14 @@ test('a change of one preference keeps the others', async (t) => {
   await session(t, root, { type: 'set_preferences', theme: 'survey', layout: LAYOUT })
   await session(t, root, { type: 'set_preferences', map_options: { key: true } })
 
-  assert.deepEqual(await session(t, root), { layout: LAYOUT, map_options: { key: true }, map_snap: {}, theme: 'survey' })
+  assert.deepEqual(await session(t, root), { ...EMPTY, layout: LAYOUT, map_options: { key: true }, theme: 'survey' })
+})
+
+test('the 3D dice color set loads after a server restart', async (t) => {
+  const root = campaign(t)
+  await session(t, root, { type: 'set_preferences', dice: 'dragons' })
+
+  assert.deepEqual(await session(t, root), { ...EMPTY, dice: 'dragons' })
 })
 
 test('the snap of each map loads after a server restart', async (t) => {
@@ -98,6 +105,8 @@ test('a change writes neither the state file nor the raw log nor the chat histor
 const MALFORMED = [
   { theme: 'Not A Theme!' },
   { theme: 3 },
+  { dice: 'Bronze Dice' },
+  { dice: true },
   { layout: 'wide' },
   { map_options: { names: 'yes' } },
   { map_options: ['names'] },
@@ -190,7 +199,8 @@ for (const [name, values] of Object.entries(PYTHON_PREFERENCES)) {
     client.send({ type: 'list_campaigns' })
     await client.receive()
 
-    assert.deepEqual(hello.preferences, values.read)
-    assert.equal(readFileSync(path, 'utf8'), values.changed)
+    // The Python harness had no dice preference, so its values lack the `dice` key that the store now writes.
+    assert.deepEqual(hello.preferences, { ...values.read, dice: null })
+    assert.equal(readFileSync(path, 'utf8'), values.changed.replace(/\n}\n$/, ',\n  "dice": null\n}\n'))
   })
 }

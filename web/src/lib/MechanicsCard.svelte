@@ -1,10 +1,11 @@
-<!-- A mechanics card: the outcome first in its tone color, the dice beside it, and the numbers behind "Details". -->
+<!-- A mechanics card: the outcome first in its tone color, the dice beside it, and the numbers behind "Details".
+     An attack card that hit also shows its damage card, beside the throw. -->
 <script lang="ts">
   import { pagesLabel } from './ruleLinks'
   import type { MechanicsCard, OutcomeRange } from '@solo-rpg/shared/protocol'
   import { openRule } from './reader'
 
-  let { card }: { card: MechanicsCard } = $props()
+  let { card, damage }: { card: MechanicsCard; damage?: MechanicsCard } = $props()
   let open = $state(false)
 
   const PIPS: Record<number, [number, number][]> = {
@@ -25,6 +26,7 @@
   let hasDetails = $derived(Boolean(card.dice || target || card.ranges?.length || card.detail))
   let title = $derived(card.attacker && card.defender ? `${card.attacker} attacks ${card.defender}: ${card.outcome_label}` : card.outcome_label)
   let pages = $derived(pagesLabel(card.cite.pages))
+  let damagePages = $derived(damage ? pagesLabel(damage.cite.pages) : '')
 
   function span(range: OutcomeRange): string {
     if (range.min !== undefined && range.max !== undefined) return range.min === range.max ? `${range.min}` : `${range.min}–${range.max}`
@@ -34,7 +36,7 @@
   }
 </script>
 
-<article class="card tone-{card.tone}" data-outcome={card.outcome} data-tone={card.tone} aria-label="{title}: {card.text}">
+<article class="card tone-{card.tone}" data-outcome={card.outcome} data-tone={card.tone} aria-label="{title}: {card.text}{damage ? ` ${damage.text}` : ''}">
   <div class="main">
     {#if dice.length}
       <div class="dice" aria-hidden="true">
@@ -56,7 +58,15 @@
       <p class="line">{card.text}</p>
     </div>
     {#each card.flags ?? [] as flag (flag)}<span class="flag">{flag}</span>{/each}
+    {#if damage}
+      <div class="damage" data-procedure="damage">
+        <span class="amount">{damage.total}</span>
+        <span class="what">damage</span>
+        <span class="sub">{damage.dice} [{damage.rolls.join(', ')}]</span>
+      </div>
+    {/if}
   </div>
+  {#if damage}<p class="line damage-line">{damage.text}</p>{/if}
   {#if open && hasDetails}
     <div class="detail">
       {#if card.dice}
@@ -75,13 +85,21 @@
       {#if card.detail}
         <p class="dim">{card.detail}</p>
       {/if}
+      {#if damage?.detail}
+        <p class="dim">Damage: {damage.detail}</p>
+      {/if}
     </div>
   {/if}
   <div class="actions">
     {#if hasDetails}
       <button onclick={() => (open = !open)} aria-expanded={open}>{open ? 'Hide details' : 'Details'}</button>
     {/if}
-    <cite class="cite" data-rule={card.cite.rule}><button class="link" title="Read the rule" onclick={() => openRule(card.cite.rule)}>{card.cite.book}, {card.cite.section}, {pages}</button></cite>
+    <cite class="cite" data-rule={card.cite.rule}>
+      <button class="link" title="Read the rule" onclick={() => openRule(card.cite.rule)}>{card.cite.book}, {card.cite.section}, {pages}</button>
+      {#if damage && damage.cite.rule !== card.cite.rule}
+        <br /><button class="link" title="Read the rule" onclick={() => openRule(damage.cite.rule)}>{damage.cite.section}, {damagePages}</button>
+      {/if}
+    </cite>
   </div>
 </article>
 
@@ -100,6 +118,11 @@
   .outcome { margin: 0; font-size: 16px; font-weight: 700; color: var(--tone); line-height: 1.2; }
   .line { margin: 1px 0 0; color: var(--dim); font-size: 12.5px; }
   .flag { font-size: 12px; border: 1px solid var(--tone); color: var(--tone); border-radius: 999px; padding: 0 8px; white-space: nowrap; }
+  .damage { display: grid; grid-template-columns: auto auto; column-gap: 5px; align-items: baseline; padding-left: 10px; border-left: 1px dashed var(--edge); white-space: nowrap; }
+  .amount { font-size: 24px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .what { font-size: 12px; color: var(--dim); }
+  .damage .sub { grid-column: 1 / -1; font-size: 11.5px; color: var(--dim); }
+  .damage-line { margin-top: 4px; }
   .detail { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--edge); }
   .detail p { margin: 4px 0 0; }
   .ranges { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 1px; }

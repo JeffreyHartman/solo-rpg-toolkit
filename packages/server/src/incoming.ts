@@ -30,7 +30,7 @@ const FIELDS: { [T in MessageType]: Fields<T> } = {
   answer: { id: true, answer: true, inputs: true },
   answer_judgment: { id: true, answer: true },
   set_setting: { section: true, key: true, value: true },
-  set_preferences: { layout: true, map_options: true, map_snap: true, theme: true },
+  set_preferences: { layout: true, map_options: true, map_snap: true, theme: true, dice: true },
   resume_session: {},
   start_session: {},
   start_without_recap: {},
