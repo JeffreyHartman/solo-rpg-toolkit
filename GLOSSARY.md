@@ -227,7 +227,7 @@ _Avoid_: permissions, owner (an owner decides a judgment call)
 ## Plugins
 
 **Plugin**:
-A package that adds rules, content, or tools to the harness. Each plugin is a ruleset or a module.
+A part of the toolkit that adds rules, content, or tools to the harness. Each plugin is a ruleset or a module. Every plugin ships in the toolkit, and the owner writes it.
 _Avoid_: extension, add-on, system
 
 **Plugin prefix**:
