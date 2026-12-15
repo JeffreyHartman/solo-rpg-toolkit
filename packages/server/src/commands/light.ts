@@ -16,7 +16,7 @@ import { IllegalActionError } from '../errors.ts'
 import { checkLightAnswer, inUnit, label, LIGHT, LIGHT_REQUESTED, outEvent, sourcesOf, type LightSource } from '../light.ts'
 import { member } from '../party.ts'
 import { isWholeNumber, pyCopy, pyInt, pyOr, pyRepr, pyStr, pyStrip } from '../python.ts'
-import type { Event, State } from '../state.ts'
+import { noRoll, type Event, type State } from '../state.ts'
 import type { TimeUnit } from '../time.ts'
 
 const REMAINING_PARTS = ['value', 'max']
@@ -74,7 +74,7 @@ function correct(state: State, sources: LightSource[], source: LightSource, unit
   track[part as 'value' | 'max'] = value * (unit?.seconds ?? 1)
   track.value = Math.min(track.value, track.max)
   const card: Event = {
-    type: 'mechanics', procedure: 'set_field', outcome: 'edit', dice: '', rolls: [], total: null,
+    type: 'mechanics', procedure: 'set_field', outcome: 'edit', ...noRoll(),
     who: source.bearer, field: LIGHT, op: 'set', row: source.id,
     cell: 'remaining', part, old, new: pyCopy(track),
     text: `${PLAYER_EDIT}. Light: ${before} → ${label(state, source, unit)}`,

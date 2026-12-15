@@ -24,7 +24,7 @@ import { IllegalActionError } from './errors.ts'
 import type { ItemKinds } from './item-kinds.ts'
 import { member, PARTY } from './party.ts'
 import { isWholeNumber, pyDict, pyOr, pyRepr, pyStr, pyStrip, type PyValue } from './python.ts'
-import { nextId, type Event, type Item, type State } from './state.ts'
+import { nextId, noRoll, type Event, type Item, type State } from './state.ts'
 
 export type { Item }
 
@@ -163,7 +163,7 @@ export function itemEdit(state: State, command: Record<string, unknown>, kinds: 
   const cell = op === 'set' ? given(command, 'cell') : null
   const { old, new_, row, change } = itemChange(state, command, kinds, who, op, cell)
   return [{
-    type: 'mechanics', procedure: 'set_field', outcome: 'edit', dice: '', rolls: [], total: null,
+    type: 'mechanics', procedure: 'set_field', outcome: 'edit', ...noRoll(),
     who, field: ITEMS, op, row, cell, part: null, old, new: new_, text: `Player edit. ${shownName}: ${change}`,
   }]
 }

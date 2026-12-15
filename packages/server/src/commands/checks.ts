@@ -9,7 +9,7 @@ import { IllegalActionError } from '../errors.ts'
 import type { CheckRequest, EngineEvent } from '../events.ts'
 import { member } from '../party.ts'
 import { pyOr, pyRepr, pyStr, pyStrip } from '../python.ts'
-import { nextId, type Event, type State } from '../state.ts'
+import { nextId, noRoll, type Event, type State } from '../state.ts'
 
 export const CHECK_REQUESTED = 'check_requested'
 export const RESOLVE_CHECK = 'resolve_check'
@@ -61,7 +61,7 @@ function resolveCheck(run: CommandRun): Event[] {
   held.splice(held.indexOf(found), 1)
   const { id: _id, ...request } = found
   const card: Event = {
-    type: 'mechanics', procedure: RESOLVE_CHECK, outcome, dice: '', rolls: [], total: null, reason,
+    type: 'mechanics', procedure: RESOLVE_CHECK, outcome, ...noRoll(), reason,
     text: `The Referee rules on ${checkName(state, request)}: ${outcome}. Reason: ${reason}`,
   }
   return [card, { type: 'check_resolved', request, outcome }]

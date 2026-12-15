@@ -18,7 +18,7 @@ import { box, layOut, LayoutError } from '../geometry.ts'
 import { addMap, DEFAULT_GRID, findMap, maps, placeParty as putParty, reachedAreas, type MapData } from '../mapstate.ts'
 import { checkHashable, pyDict, pyDictOf, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../python.ts'
 import type { CommandContext, Registry } from '../registry.ts'
-import type { Event, ShapePart, State } from '../state.ts'
+import { noRoll, type Event, type ShapePart, type State } from '../state.ts'
 
 export const FOGS = ['hidden', 'known', 'explored'] as const
 export const GRID_TYPES = ['square', 'none'] as const
@@ -289,7 +289,7 @@ export function placeParty(state: State, command: Dict): Event[] {
   const [, scenery] = putParty(state, mapId as string, areaId as string)
   const did = `The party is at ${target.areas[areaId as string]!.name}, on ${target.name}`
   return [{
-    type: 'mechanics', procedure: 'place_party', outcome: 'placed', dice: '', rolls: [], total: null,
+    type: 'mechanics', procedure: 'place_party', outcome: 'placed', ...noRoll(),
     reason, map: mapId, area: areaId, text: `${did}. Reason: ${reason}`,
   }, ...scenery]
 }

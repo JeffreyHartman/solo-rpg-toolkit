@@ -152,6 +152,11 @@ export function nextId(state: State, prefix: string): string {
   return `${prefix}${given[prefix]}`
 }
 
+/** The roll fields of a mechanics card that rolls no dice, such as an edit or a ruling. */
+export function noRoll(): { dice: string; rolls: number[]; total: null } {
+  return { dice: '', rolls: [], total: null }
+}
+
 /** A wake event: `reason` says what the Referee must answer. */
 export function wake(reason: string): Event {
   return { type: WAKE, reason, text: `The Referee must answer: ${reason}` }
