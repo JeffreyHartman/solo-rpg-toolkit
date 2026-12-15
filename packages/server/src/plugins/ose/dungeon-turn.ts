@@ -80,7 +80,7 @@ export function clock(state: State): string {
 /** One lit torch, held by the first party member, or by the first character created when the party is empty. */
 export function initialLight(state: State): LightSource[] {
   const members = state.party.members
-  return [newSource([], 'torch', members.length ? members[0]!.name : null, TORCH_TURNS)]
+  return [newSource([], 'torch', members.length ? members[0]!.id : null, TORCH_TURNS)]
 }
 
 export const dungeonActions: ActionProvider = () =>
@@ -169,9 +169,9 @@ export const lightTrigger: Trigger = (state, event) => {
   if (typeof kind !== 'string' || !Object.hasOwn(LIGHT_TURNS, kind)) {
     throw new IllegalActionError(`OSE has no burn time for '${pyStr(kind)}' (known: ${Object.keys(LIGHT_TURNS).join(', ')})`)
   }
-  const name = member(state, event.who).name
+  const bearer = member(state, event.who)
   const turns = LIGHT_TURNS[kind]!
-  return [{ type: LIGHT_LIT, source: kind, bearer: name, turns, text: `${name}'s ${kind} burns for ${turns} turns.` }]
+  return [{ type: LIGHT_LIT, source: kind, bearer: bearer.id, turns, text: `${bearer.name}'s ${kind} burns for ${turns} turns.` }]
 }
 
 /** After the engine burns the light on a turn, say so when no source burns. */

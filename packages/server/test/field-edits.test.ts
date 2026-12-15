@@ -6,21 +6,21 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { ActorError, DerivedFieldError, IllegalActionError } from '../src/errors.ts'
+import { DerivedFieldError, IllegalActionError } from '../src/errors.ts'
 import type { Engine } from '../src/engine.ts'
 import { pyDict } from '../src/python.ts'
 import { REFEREE } from '../src/registry.ts'
 import type { Member } from '../src/state.ts'
 import { characterNote } from '../src/vault.ts'
-import { bareEngine, one } from './fixtures.ts'
+import { bareEngine, one, type NewMember } from './fixtures.ts'
 
-const WREN: Member = {
+const WREN: NewMember = {
   name: 'Wren', notes: '', level: 1, calling: 'Scout', scores: { STR: 9 },
   grit: { value: 3, max: 5 }, luck: { value: 2, max: 4 }, brave: false, speed: 30,
 }
 
 /** A ruleset with one member field of each edit kind and type that the sheet edits. */
-function sheetEngine(t: TestContext, party: Member[] = [{ ...WREN }]): Engine {
+function sheetEngine(t: TestContext, party: NewMember[] = [{ ...WREN }]): Engine {
   return bareEngine(t, { party }, (registry, plugin) => {
     registry.addMemberFields(plugin, pyDict([
       ['name', { type: 'string', label: 'Name', edit: 'free' }],
@@ -45,7 +45,7 @@ const refused = (kind: new (...args: never[]) => Error, text: string) => (e: unk
 test('a free edit changes the state and the mechanical block with no card', (t) => {
   const engine = sheetEngine(t)
 
-  const events = engine.act({ type: 'set_field', who: 'Wren', field: 'notes', value: 'Owes the miller.' })
+  const events = engine.act({ type: 'set_field', who: 'c1', field: 'notes', value: 'Owes the miller.' })
 
   assert.equal(wren(engine).notes, 'Owes the miller.')
   assert.deepEqual(events.map((e) => e.type), ['field_edited'])
@@ -56,7 +56,7 @@ test('a free edit changes the state and the mechanical block with no card', (t) 
 test('a correction shows a player edit card with the old and the new value and no reason', (t) => {
   const engine = sheetEngine(t)
 
-  const [card, ...rest] = engine.act({ type: 'set_field', who: 'Wren', field: 'level', value: 2 })
+  const [card, ...rest] = engine.act({ type: 'set_field', who: 'c1', field: 'level', value: 2 })
 
   assert.equal(rest.length, 0)
   assert.equal(wren(engine).level, 2)
@@ -71,7 +71,7 @@ test('a correction shows a player edit card with the old and the new value and n
 test('a correction of a group part shows the part and keeps the other parts', (t) => {
   const engine = sheetEngine(t, [{ ...WREN, scores: { STR: 9, WIT: 12 } }])
 
-  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'scores', part: 'STR', value: 11 }))
+  const card = one(engine.act({ type: 'set_field', who: 'c1', field: 'scores', part: 'STR', value: 11 }))
 
   assert.deepEqual(wren(engine).scores, { STR: 11, WIT: 12 })
   assert.equal(card.text, 'Player edit. Wren: Scores Strength 9 → 11')
@@ -80,7 +80,7 @@ test('a correction of a group part shows the part and keeps the other parts', (t
 test('the engine refuses an edit of a derived field and changes nothing', (t) => {
   const engine = sheetEngine(t)
 
-  assert.throws(() => engine.act({ type: 'set_field', who: 'Wren', field: 'speed', value: 40 }), refused(DerivedFieldError, 'Speed'))
+  assert.throws(() => engine.act({ type: 'set_field', who: 'c1', field: 'speed', value: 40 }), refused(DerivedFieldError, 'Speed'))
 
   assert.equal(wren(engine).speed, 30)
 })
@@ -89,7 +89,7 @@ test('the engine refuses an edit of a derived track maximum', (t) => {
   const engine = sheetEngine(t)
 
   assert.throws(
-    () => engine.act({ type: 'set_field', who: 'Wren', field: 'luck', part: 'max', value: 9 }),
+    () => engine.act({ type: 'set_field', who: 'c1', field: 'luck', part: 'max', value: 9 }),
     refused(DerivedFieldError, 'Luck'),
   )
 })
@@ -97,7 +97,7 @@ test('the engine refuses an edit of a derived track maximum', (t) => {
 test('a track value edit keeps the maximum', (t) => {
   const engine = sheetEngine(t)
 
-  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'grit', part: 'value', value: -1 }))
+  const card = one(engine.act({ type: 'set_field', who: 'c1', field: 'grit', part: 'value', value: -1 }))
 
   assert.deepEqual(wren(engine).grit, { value: -1, max: 5 })
   assert.equal(card.text, 'Player edit. Wren: Grit 3/5 → -1/5')
@@ -107,7 +107,7 @@ test('the engine refuses a track value below the spec minimum', (t) => {
   const engine = sheetEngine(t)
 
   assert.throws(
-    () => engine.act({ type: 'set_field', who: 'Wren', field: 'grit', part: 'value', value: -3 }),
+    () => engine.act({ type: 'set_field', who: 'c1', field: 'grit', part: 'value', value: -3 }),
     refused(IllegalActionError, 'at least -2'),
   )
 
@@ -117,7 +117,7 @@ test('the engine refuses a track value below the spec minimum', (t) => {
 test('a player track value above the maximum raises the maximum', (t) => {
   const engine = sheetEngine(t)
 
-  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'grit', part: 'value', value: 26 }))
+  const card = one(engine.act({ type: 'set_field', who: 'c1', field: 'grit', part: 'value', value: 26 }))
 
   assert.deepEqual(wren(engine).grit, { value: 26, max: 26 })
   assert.equal(card.text, 'Player edit. Wren: Grit 3/5 → 26/26')
@@ -127,7 +127,7 @@ test('the engine refuses a referee track value above the maximum', (t) => {
   const engine = sheetEngine(t)
 
   assert.throws(
-    () => engine.act({ type: 'set_field', who: 'Wren', field: 'grit', part: 'value', value: 6 }, REFEREE),
+    () => engine.act({ type: 'set_field', who: 'c1', field: 'grit', part: 'value', value: 6 }, REFEREE),
     refused(IllegalActionError, 'at most 5'),
   )
 
@@ -138,7 +138,7 @@ test('the engine refuses a player value above a derived track maximum', (t) => {
   const engine = sheetEngine(t)
 
   assert.throws(
-    () => engine.act({ type: 'set_field', who: 'Wren', field: 'luck', part: 'value', value: 9 }),
+    () => engine.act({ type: 'set_field', who: 'c1', field: 'luck', part: 'value', value: 9 }),
     refused(IllegalActionError, 'at most 4'),
   )
 })
@@ -146,7 +146,7 @@ test('the engine refuses a player value above a derived track maximum', (t) => {
 test('a lower track maximum brings the value down with it', (t) => {
   const engine = sheetEngine(t)
 
-  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'grit', part: 'max', value: 2 }))
+  const card = one(engine.act({ type: 'set_field', who: 'c1', field: 'grit', part: 'max', value: 2 }))
 
   assert.deepEqual(wren(engine).grit, { value: 2, max: 2 })
   assert.equal(card.text, 'Player edit. Wren: Grit 3/5 → 2/2')
@@ -156,18 +156,30 @@ test('the engine refuses a track maximum below the minimum', (t) => {
   const engine = sheetEngine(t)
 
   assert.throws(
-    () => engine.act({ type: 'set_field', who: 'Wren', field: 'grit', part: 'max', value: -3 }),
+    () => engine.act({ type: 'set_field', who: 'c1', field: 'grit', part: 'max', value: -3 }),
     refused(IllegalActionError, 'at least -2'),
   )
 })
 
-test('the engine refuses a player edit of anything outside the party', (t) => {
+test('the engine refuses a player edit of anything outside the party with each member and id', (t) => {
   const engine = sheetEngine(t)
 
   assert.throws(
     () => engine.act({ type: 'set_field', who: 'goblin m1', field: 'level', value: 3 }, 'player'),
-    refused(ActorError, 'only a party member'),
+    refused(IllegalActionError, "no party member has the id 'goblin m1'; name a member by id: c1 (Wren)"),
   )
+})
+
+test('the engine refuses a set_field that names a member by name', (t) => {
+  const engine = sheetEngine(t)
+
+  for (const actor of ['player', REFEREE] as const) {
+    assert.throws(
+      () => engine.act({ type: 'set_field', who: 'Wren', field: 'level', value: 3 }, actor),
+      refused(IllegalActionError, "'Wren' is a name, not an id; name a member by id: c1 (Wren)"),
+    )
+  }
+  assert.equal(wren(engine).level, 1)
 })
 
 const BAD_VALUES: [string, unknown, string][] = [
@@ -183,15 +195,15 @@ for (const [field, value, problem] of BAD_VALUES) {
   test(`the engine refuses a value that does not fit the field type [${field}-${String(value)}-${problem}]`, (t) => {
     const engine = sheetEngine(t)
 
-    assert.throws(() => engine.act({ type: 'set_field', who: 'Wren', field, value }), refused(IllegalActionError, problem))
+    assert.throws(() => engine.act({ type: 'set_field', who: 'c1', field, value }), refused(IllegalActionError, problem))
   })
 }
 
 test('a free boolean and a choice correction save', (t) => {
   const engine = sheetEngine(t)
 
-  engine.act({ type: 'set_field', who: 'Wren', field: 'brave', value: true })
-  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'calling', value: 'Sage' }))
+  engine.act({ type: 'set_field', who: 'c1', field: 'brave', value: true })
+  const card = one(engine.act({ type: 'set_field', who: 'c1', field: 'calling', value: 'Sage' }))
 
   assert.deepEqual([wren(engine).brave, wren(engine).calling], [true, 'Sage'])
   assert.equal(card.text, 'Player edit. Wren: Calling Scout → Sage')
@@ -202,7 +214,7 @@ test('a new name moves the character note and its index link', (t) => {
   const oldNote = characterNote(engine.paths, 'Wren')
   writeFileSync(oldNote, readFileSync(oldNote, 'utf8') + '\nWren fears deep water.\n')
 
-  const events = engine.act({ type: 'set_field', who: 'Wren', field: 'name', value: ' Wren Ashby ' })
+  const events = engine.act({ type: 'set_field', who: 'c1', field: 'name', value: ' Wren Ashby ' })
 
   assert.equal(events.length, 2)
   const [event] = events
@@ -220,7 +232,7 @@ for (const [value, problem] of BAD_NAMES) {
   test(`the engine refuses an empty name or the name of another member [${value}-${problem}]`, (t) => {
     const engine = sheetEngine(t, [{ ...WREN }, { ...WREN, name: 'Odo' }])
 
-    assert.throws(() => engine.act({ type: 'set_field', who: 'Wren', field: 'name', value }), refused(IllegalActionError, problem))
+    assert.throws(() => engine.act({ type: 'set_field', who: 'c1', field: 'name', value }), refused(IllegalActionError, problem))
   })
 }
 
@@ -228,8 +240,8 @@ test('the next digest has one line for each edit', (t) => {
   const engine = sheetEngine(t)
   engine.moveCursor()
 
-  engine.act({ type: 'set_field', who: 'Wren', field: 'notes', value: 'Owes the miller.' })
-  engine.act({ type: 'set_field', who: 'Wren', field: 'grit', part: 'value', value: 1 })
+  engine.act({ type: 'set_field', who: 'c1', field: 'notes', value: 'Owes the miller.' })
+  engine.act({ type: 'set_field', who: 'c1', field: 'grit', part: 'value', value: 1 })
 
   assert.deepEqual(engine.unseenDigest().referee!.split('\n').slice(1), [
     '- Wren: Notes is now Owes the miller.',
@@ -241,7 +253,7 @@ test('a whole number of 1e21 or more is refused as Python reads it as a float', 
   const engine = sheetEngine(t)
 
   assert.throws(
-    () => engine.act({ type: 'set_field', who: 'Wren', field: 'level', value: 1e21 }),
+    () => engine.act({ type: 'set_field', who: 'c1', field: 'level', value: 1e21 }),
     refused(IllegalActionError, 'Level is a whole number, got 1e+21'),
   )
   assert.equal(wren(engine).level, 1)

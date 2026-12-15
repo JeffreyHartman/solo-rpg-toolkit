@@ -8,8 +8,8 @@ import { FlextalePlugin } from '../src/plugins/flextale/index.ts'
 import { OsePlugin } from '../src/plugins/ose/index.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import type { Event, Member } from '../src/state.ts'
-import { BUILTIN_PLUGINS, makeCampaign, OSE_DATA_DIR, reopen, tempFolder } from './fixtures.ts'
+import type { Event } from '../src/state.ts'
+import { BUILTIN_PLUGINS, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, type NewMember } from './fixtures.ts'
 
 /** A FlexTale map as `make` leaves it: the party in `start`, and a hall, a chamber and a dead end around it. */
 export const MAP = {
@@ -83,7 +83,7 @@ export function writeTables(dataDir: string, tables: Record<string, Ranges> = DE
 export interface FlextaleOptions {
   drop?: string[]
   tables?: Record<string, Ranges>
-  party?: Member[]
+  party?: NewMember[]
   facts?: Record<string, PyValue>
   links?: Record<string, PyValue>[]
   extraMaps?: Record<string, MapData>

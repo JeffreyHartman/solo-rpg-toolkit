@@ -184,8 +184,9 @@ export interface GameMap {
   tokens: Token[]
 }
 
-/** A party member: its `name`, and the values of the ruleset's member fields under their keys. */
+/** A party member: its `id`, which no screen shows (ADR 0012), its `name`, and the values of the ruleset's member fields under their keys. */
 export interface Member {
+  id: string
   name: string
   [key: string]: unknown
 }
@@ -230,7 +231,7 @@ export interface FieldSpec {
   default?: number
 }
 
-/** A field's roll button: the procedure, the input that gets the member's name, and on a group the input that gets the part key. */
+/** A field's roll button: the procedure, the input that gets the member's id, and on a group the input that gets the part key. */
 export interface FieldRoll {
   procedure: string
   member?: string
@@ -255,7 +256,8 @@ export interface FieldSpecs {
 /** One input of a procedure form. Mirrors `inputRows` in packages/server/src/engine.ts. */
 export interface CreationInput {
   name: string
-  type: 'string' | 'text' | 'integer'
+  /** A `member` input takes a member id. */
+  type: 'string' | 'text' | 'integer' | 'member'
   label: string
   required: boolean
   choices?: (string | number)[]
@@ -317,6 +319,7 @@ export type PluginsByKind = Record<'ruleset' | 'generator' | 'module', string[]>
 export interface LightSource {
   id: string
   source: string
+  /** The member id of the bearer. */
   bearer: string | null
   remaining: Track
 }
@@ -416,7 +419,8 @@ export interface MechanicsCard {
 }
 
 export interface InputSpec {
-  type: 'string' | 'integer'
+  /** A `member` input takes a member id. */
+  type: 'string' | 'integer' | 'member'
   label: string
   choices?: string[]
   default?: string | number

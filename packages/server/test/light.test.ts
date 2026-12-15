@@ -30,7 +30,7 @@ test('the ose starting torch burns one turn on the engine list', (t) => {
   const engine = oseEngine(t)
   rest(engine)
 
-  assert.deepEqual(light(engine), [{ id: 'l1', source: 'torch', bearer: 'Brannoc', remaining: { value: 5, max: 6 } }])
+  assert.deepEqual(light(engine), [{ id: 'l1', source: 'torch', bearer: 'c1', remaining: { value: 5, max: 6 } }])
   assert.ok(!('light' in (engine.state().dungeon as object)))
 })
 
@@ -55,17 +55,17 @@ test('the state note shows each source', (t) => {
 
 test('the player lights a source with no card', (t) => {
   const engine = oseEngine(t)
-  const events = engine.act({ type: 'light', op: 'light', who: 'Brannoc', source: 'lantern' })
+  const events = engine.act({ type: 'light', op: 'light', who: 'c1', source: 'lantern' })
 
   assert.deepEqual(events.map((e) => e.type), ['light_requested', 'light_lit'])
-  assert.deepEqual(light(engine)[1], { id: 'l2', source: 'lantern', bearer: 'Brannoc', remaining: { value: 24, max: 24 } })
+  assert.deepEqual(light(engine)[1], { id: 'l2', source: 'lantern', bearer: 'c1', remaining: { value: 24, max: 24 } })
   rest(engine)
   assert.deepEqual(light(engine)[1]!.remaining, { value: 23, max: 24 })
 })
 
 test('the ruleset refuses a source it has no burn time for', (t) => {
   const engine = oseEngine(t)
-  throwsMatching(() => engine.act({ type: 'light', op: 'light', who: 'Brannoc', source: 'glowworm' }), IllegalActionError, /burn time/)
+  throwsMatching(() => engine.act({ type: 'light', op: 'light', who: 'c1', source: 'glowworm' }), IllegalActionError, /burn time/)
   assert.equal(light(engine).length, 1)
 })
 
@@ -82,15 +82,15 @@ function reopenWith(engine: Engine, state: State): Engine {
 test('the player changes the bearer with a free edit', (t) => {
   const first = oseEngine(t)
   const state = first.state()
-  state.party.members.push({ name: 'Aldo' })
+  state.party.members.push({ id: 'c2', name: 'Aldo' })
   const engine = reopenWith(first, state)
 
-  const [event, ...rest_] = engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'bearer', value: 'Aldo' })
+  const [event, ...rest_] = engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'bearer', value: 'c2' })
 
   assert.deepEqual(rest_, [])
   assert.equal(event!.type, 'field_edited')
   assert.equal(event!.text, 'Light torch 6/6 (Brannoc) bearer Brannoc → Aldo')
-  assert.equal(light(engine)[0]!.bearer, 'Aldo')
+  assert.equal(light(engine)[0]!.bearer, 'c2')
 })
 
 test('the bearer is a party member', (t) => {
@@ -140,22 +140,23 @@ test('only the player sends a light command', (t) => {
   assert.throws(() => engine.act({ type: 'light', op: 'remove', id: 'l1' }, 'referee'), ActorError)
 })
 
-test('renaming a member renames the bearer', (t) => {
+test('a renamed bearer keeps the source, and the status line shows the new name', (t) => {
   const engine = oseEngine(t)
-  engine.act({ type: 'set_field', who: 'Brannoc', field: 'name', value: 'Bran' })
+  engine.act({ type: 'set_field', who: 'c1', field: 'name', value: 'Bran' })
 
-  assert.equal(light(engine)[0]!.bearer, 'Bran')
+  assert.equal(light(engine)[0]!.bearer, 'c1')
+  assert.ok(readFileSync(engine.paths.stateNote, 'utf8').includes('Light: torch 6/6 (Bran)'))
 })
 
 test('a rename waits until no proposal waits for the player', (t) => {
   const engine = oseEngine(t)
   engine.act({
     type: 'propose', procedure: 'saving_throw', reason: 'The gas spreads.',
-    inputs: { member: 'Brannoc', save: 'death', target: 12 },
+    inputs: { member: 'c1', save: 'death', target: 12 },
   }, 'referee')
 
   throwsMatching(
-    () => engine.act({ type: 'set_field', who: 'Brannoc', field: 'name', value: 'Bran' }), IllegalActionError, /proposal or judgment call/,
+    () => engine.act({ type: 'set_field', who: 'c1', field: 'name', value: 'Bran' }), IllegalActionError, /proposal or judgment call/,
   )
   assert.equal(engine.state().party.members[0]!.name, 'Brannoc')
 })
@@ -165,13 +166,13 @@ test('a rename waits until no judgment call waits for the player', (t) => {
   engine.act({ type: 'judgment', category: 'rules', question: 'Does the rope hold?', suggestion: 'yes', reason: 'Old rope.' }, 'referee')
 
   throwsMatching(
-    () => engine.act({ type: 'set_field', who: 'Brannoc', field: 'name', value: 'Bran' }), IllegalActionError, /proposal or judgment call/,
+    () => engine.act({ type: 'set_field', who: 'c1', field: 'name', value: 'Bran' }), IllegalActionError, /proposal or judgment call/,
   )
 })
 
 test('a rename emits one member renamed event after the edit', (t) => {
   const engine = oseEngine(t)
-  const events = engine.act({ type: 'set_field', who: 'Brannoc', field: 'name', value: 'Bran' })
+  const events = engine.act({ type: 'set_field', who: 'c1', field: 'name', value: 'Bran' })
 
   assert.deepEqual(events.map((e) => [e.type, e.old ?? null, e.new ?? null]), [
     ['field_edited', 'Brannoc', 'Bran'], ['member_renamed', 'Brannoc', 'Bran'],
@@ -218,9 +219,10 @@ test('only the ruleset sets the clock and the light sources', () => {
 test('a light edit of the player answers each bad value as Python does', (t: TestContext) => {
   const engine = oseEngine(t)
   const refusals: [Record<string, unknown>, string][] = [
-    [{ op: 'light', who: 'Brannoc', source: '  ' }, 'name the light source to light, for example a torch'],
-    [{ op: 'light', source: 'torch' }, 'a light source is held by a party member, and there is none named None'],
+    [{ op: 'light', who: 'c1', source: '  ' }, 'name the light source to light, for example a torch'],
+    [{ op: 'light', source: 'torch' }, "no party member has the id 'None'; name a member by id: c1 (Brannoc)"],
     [{ op: 'set', id: 'l9' }, "no light source 'l9'"],
+    [{ op: 'set', id: 'l1', cell: 'bearer', value: 'Brannoc' }, "'Brannoc' is a name, not an id; name a member by id: c1 (Brannoc)"],
     [{ op: 'set', id: ['l1'] }, "no light source ['l1']"],
     [{ op: 'burn', id: 'l1' }, "a light edit lights, removes, or changes a source, not 'burn'"],
     [{ op: 'set', id: 'l1', cell: 'colour' }, "a light source has a bearer and a remaining time, not 'colour'"],

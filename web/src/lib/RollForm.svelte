@@ -8,12 +8,13 @@
 
   let values = $state<Record<string, string>>({})
   let target = $state('')
-  let members = $derived(game.state?.party.members.map((m) => m.name) ?? [])
+  let members = $derived(game.state?.party.members ?? [])
 
   $effect(() => {
     const fresh: Record<string, string> = {}
     for (const input of procedure.inputs) {
-      fresh[input.name] = String(filled[input.name] ?? input.default ?? input.choices?.[0] ?? '')
+      const first = input.type === 'member' ? members[0]?.id : input.choices?.[0]
+      fresh[input.name] = String(filled[input.name] ?? input.default ?? first ?? '')
     }
     values = fresh
     target = ''
@@ -52,12 +53,16 @@
         <select bind:value={values[input.name]}>
           {#each input.choices as choice (choice)}<option value={String(choice)}>{choice}</option>{/each}
         </select>
+      {:else if input.type === 'member'}
+        <select bind:value={values[input.name]}>
+          {#each members as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+        </select>
       {:else if input.type === 'text'}
         <textarea rows="2" bind:value={values[input.name]}></textarea>
       {:else if input.type === 'integer'}
         <input type="number" step="1" bind:value={values[input.name]} />
       {:else}
-        <input list="roll-members" bind:value={values[input.name]} />
+        <input bind:value={values[input.name]} />
       {/if}
     </label>
   {/each}
@@ -67,7 +72,6 @@
       <input type="number" step="1" placeholder="from the character sheet" bind:value={target} />
     </label>
   {/if}
-  <datalist id="roll-members">{#each members as name (name)}<option value={name}></option>{/each}</datalist>
   <div class="buttons">
     <button type="button" onclick={closeRoll}>Cancel</button>
     <button class="primary" type="submit" disabled={!ready || game.refereeBusy}>Roll</button>

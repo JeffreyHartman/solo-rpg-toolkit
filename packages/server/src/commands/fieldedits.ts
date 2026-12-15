@@ -1,7 +1,7 @@
 /**
  * Player edits on the character sheet: the `set_field` command (ADR 0005, ADR 0009), ported from `fieldedits.py`.
  *
- * A `set_field` command is `{type: "set_field", who, field, part, value}`. `who` is a party member's name, and `field`
+ * A `set_field` command is `{type: "set_field", who, field, part, value}`. `who` is a party member's id, and `field`
  * is the key of one of its member field specs; or `who` is `"party"`, and `field` is the key of a party field spec,
  * such as the party gear or the coins. `part` names the integer of a `group` field, or `value` or `max` of a `track`
  * field; other types take no part.
@@ -21,13 +21,15 @@
  * Both events carry `who`, `field`, `part`, `old` and `new`. A list edit also carries `op` (`add`, `remove` or `set`),
  * `row` and `cell`. An added row has `old` null and a removed row has `new` null.
  *
- * A change of a member's name adds a `member_renamed` event, `{type, old, new, text}`, after the edit event, with the
- * same text. A plugin that keeps member names answers it with a trigger.
+ * A change of a member's name adds a `member_renamed` event, `{type, member, old, new, text}`, after the edit event,
+ * with the same text. `member` is the member id, and `old` and `new` are the names. The text of each event names the
+ * member by name.
  */
 import * as combatFrame from '../combat.ts'
 import { ActorError, DerivedFieldError, IllegalActionError } from '../errors.ts'
 import { rowText, type FieldSpec } from '../fields.ts'
 import { PARTY } from '../gear.ts'
+import { isMember, member } from '../party.ts'
 import { isWholeNumber, checkHashable, pyDict, pyGet, pyInt, pyOr, pyRepr, pyStr, pyStrip, type PyDict, type PyValue } from '../python.ts'
 import { PLAYER } from '../registry.ts'
 import type { Event, State } from '../state.ts'
@@ -61,16 +63,16 @@ export function setField(
     subject = state.party
     specs = partySpecs
   } else {
-    subject = state.party.members.find((m) => m.name === who)
+    subject = member(state, who)
   }
-  if (subject === undefined) throw new IllegalActionError(`no party member named '${who}'`)
+  const shownName = who === PARTY ? 'Party' : (subject.name as string)
   const key = command.field
   const spec = specs.find((s) => s.key === key)
-  if (spec === undefined) throw new IllegalActionError(`${who} has no field '${pyStr(key)}'`)
+  if (spec === undefined) throw new IllegalActionError(`${who === PARTY ? PARTY : shownName} has no field '${pyStr(key)}'`)
   if (spec.edit === 'derived') throw new DerivedFieldError(`${spec.label} is calculated by the ruleset; nobody edits it`)
   const part = given(command, 'part')
   const value = given(command, 'value')
-  if (spec.type === 'list') return listEdit(who, subject, spec, command, raiseMax)
+  if (spec.type === 'list') return listEdit(who, shownName, subject, spec, command, raiseMax)
   let old: unknown
   let new_: unknown
   let label: string
@@ -87,9 +89,9 @@ export function setField(
     subject[spec.key] = new_
   }
   const data = { who, field: spec.key, part, old, new: new_ }
-  const events = editEvents(spec, data, `${label} ${shown(old)} → ${shown(new_)}`, `${label} is now ${shown(new_)}`)
+  const events = editEvents(spec, data, shownName, `${label} ${shown(old)} → ${shown(new_)}`, `${label} is now ${shown(new_)}`)
   if (spec.key === 'name' && who !== PARTY && old !== new_) {
-    events.push({ type: MEMBER_RENAMED, old, new: new_, text: events[0]!.text })
+    events.push({ type: MEMBER_RENAMED, member: who, old, new: new_, text: events[0]!.text })
   }
   return events
 }
@@ -99,8 +101,7 @@ function given(command: Record<string, unknown>, key: string): unknown {
   return Object.hasOwn(command, key) ? command[key] : null
 }
 
-function editEvents(spec: FieldSpec, data: Record<string, unknown>, change: string, freeText: string): Event[] {
-  const who = data.who === PARTY ? 'Party' : (data.who as string)
+function editEvents(spec: FieldSpec, data: Record<string, unknown>, who: string, change: string, freeText: string): Event[] {
   if (spec.edit === 'free') return [{ type: FIELD_EDITED, ...data, text: `${who}: ${freeText}` }]
   return [{
     type: 'mechanics', procedure: 'set_field', outcome: 'edit', dice: '', rolls: [], total: null,
@@ -113,7 +114,7 @@ export function renames(events: readonly Event[]): [string, string][] {
   return events.filter((e) => e.type === MEMBER_RENAMED).map((e) => [e.old as string, e.new as string])
 }
 
-function listEdit(who: string, subject: Subject, spec: FieldSpec, command: Record<string, unknown>, raiseMax: boolean): Event[] {
+function listEdit(who: string, shownName: string, subject: Subject, spec: FieldSpec, command: Record<string, unknown>, raiseMax: boolean): Event[] {
   if (!Object.hasOwn(subject, spec.key)) subject[spec.key] = []
   const rows = subject[spec.key] as Row[]
   const rowKey = spec.rowKey!
@@ -156,7 +157,7 @@ function listEdit(who: string, subject: Subject, spec: FieldSpec, command: Recor
   }
   const key = op === 'add' ? (new_ as Row)[rowKey] : given(command, 'row')
   const data = { who, field: spec.key, op, row: key, cell, part, old, new: new_ }
-  return editEvents(spec, data, change, change)
+  return editEvents(spec, data, shownName, change, change)
 }
 
 function findRow(spec: FieldSpec, rows: Row[], key: unknown): Row {
@@ -217,7 +218,7 @@ function newName(state: State, who: string, value: string): string {
   const name = pyStrip(value)
   if (!name) throw new IllegalActionError('a party member needs a name')
   if (name.toLowerCase() === PARTY) throw new IllegalActionError(`'${name}' names the whole party; a member needs another name`)
-  if (name !== who && state.party.members.some((m) => m.name === name)) {
+  if (state.party.members.some((m) => m.name === name && m.id !== who)) {
     throw new IllegalActionError(`the party already has a member named ${name}`)
   }
   return name
@@ -303,7 +304,7 @@ function isDict(value: unknown): value is Record<string, PyValue> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-/** Refuse a rename while a proposal or a judgment call waits, since either may name the member. */
+/** Refuse a rename while a proposal or a judgment call waits, since its text may name the member. */
 function checkNothingWaits(state: State): void {
   if (state.proposals!.pending.length || state.judgments!.pending.length) {
     throw new IllegalActionError('answer the waiting proposal or judgment call before renaming a member')
@@ -311,16 +312,17 @@ function checkNothingWaits(state: State): void {
 }
 
 /**
- * Refuse an `edit` or a `set_field` of the player whose `who` is neither the party nor a party member. A list or a
- * dict as `who` raises Python's `TypeError`, as the set lookup of `engine.py` does.
+ * Refuse an `edit` or a `set_field` of the player whose `who` is a foe of the fight with `ActorError`, and one whose
+ * `who` is neither the party nor a member id with the error of `member`. A list or a dict as `who` raises Python's
+ * `TypeError`, as the set lookup of `engine.py` does.
  */
 export function checkPlayerEdits(run: CommandRun): void {
   const who = given(run.command, 'who')
   if (run.actor !== PLAYER) return
   checkHashable(who)
-  if (who !== PARTY && !run.state.party.members.some((m) => m.name === who)) {
-    throw new ActorError(`the player can edit only a party member, not '${pyStr(who)}'`)
-  }
+  if (who === PARTY || isMember(run.state, who)) return
+  if (inFight(run.state, pyStr(who))) throw new ActorError(`the player can edit only a party member, not '${pyStr(who)}'`)
+  member(run.state, who)
 }
 
 /** True when a row of the fight has the id `who`. */

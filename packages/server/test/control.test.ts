@@ -98,7 +98,7 @@ test('the player cannot edit a monster', (t) => {
   const engine = oseEngine(t, [], { changes: { combat: goblinFight('level-1') } })
 
   assert.throws(() => engine.act({ type: 'edit', who: 'm1', change: 'hp', value: '-1', reason: 'x' }, 'player'), ActorError)
-  engine.act({ type: 'edit', who: 'Brannoc', change: 'condition', value: 'tired', reason: 'x' }, 'player')
+  engine.act({ type: 'edit', who: 'c1', change: 'condition', value: 'tired', reason: 'x' }, 'player')
 })
 
 test('the shipped monster procedures and commands are for the referee only', (t) => {

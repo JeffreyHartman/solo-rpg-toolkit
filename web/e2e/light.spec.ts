@@ -1,13 +1,13 @@
 import { enterTable, expect, test } from './fixtures.ts'
 
-const member = (name: string) => ({
-  name, class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
+const member = (id: string, name: string) => ({
+  id, name, class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
   abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
 })
 
 test('the player lights a source, changes its bearer and corrects its time, and none shows a card', async ({ page, launch }) => {
-  const harness = await launch({ editState: (state) => (state.party.members = [member('Brannoc'), member('Aldo')]) })
+  const harness = await launch({ editState: (state) => (state.party.members = [member('c1', 'Brannoc'), member('c2', 'Aldo')]) })
   await page.goto(harness.url)
   await enterTable(page)
   const line = page.getByRole('button', { name: /^light:/ })

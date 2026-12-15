@@ -10,7 +10,7 @@
 </script>
 
 <div class="cards">
-  {#each members as member (member.name)}
+  {#each members as member (member.id)}
     <CharacterCard {member} {fields} />
   {:else}
     <p class="dim">No character yet.</p>

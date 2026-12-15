@@ -1,6 +1,6 @@
 import { enterTable, expect, test } from './fixtures.ts'
 
-const BRANNOC = { name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 } }
+const BRANNOC = { id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 } }
 
 test('with 3D dice on, a roll throws the dice on the dice layer and its card shows after them', async ({ page, launch }) => {
   const harness = await launch({ dice: [9], editState: (state) => (state.party.members = [BRANNOC]) })

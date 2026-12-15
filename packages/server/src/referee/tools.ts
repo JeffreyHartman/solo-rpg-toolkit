@@ -125,7 +125,8 @@ export const ENGINE_TOOLS: EngineTool[] = [
   {
     name: 'state',
     description:
-      'Return the engine state snapshot, the available actions, the procedures you can propose, the creation ' +
+      'Return the engine state snapshot, with the id of each party member, which every command that names a member ' +
+      'takes, the available actions, the procedures you can propose, the creation ' +
       'procedure and its inputs, the map facts that the plugins read, with the default of each on a map that does not ' +
       'set it, and the make procedures of the generators, with their parameters, for make_map with source generator, ' +
       'and the stockers, for the stocker of make_map and set_map.',
@@ -150,8 +151,8 @@ export const ENGINE_TOOLS: EngineTool[] = [
     description:
       "Propose a procedure for the player's action, by procedure name, with its inputs and a short reason. " +
       'Use only the inputs that `procedures` in the state tool lists for that procedure, and pass {} for a ' +
-      'procedure with no inputs. An Auto procedure runs at once and returns its events. A Confirm procedure becomes ' +
-      'a proposal card that waits for the player to confirm, change, or reject it.',
+      'procedure with no inputs. An input of type member takes the id of a party member, from `state.party.members`. ' +
+      'An Auto procedure runs at once and returns its events. A Confirm procedure becomes a proposal card that waits for the player to confirm, change, or reject it.',
     inputSchema: { procedure: 'str', inputs: 'dict', reason: 'str' },
     label: (engine, args) => `Proposing ${procedureLabel(engine, args.procedure)}`,
     run: propose,

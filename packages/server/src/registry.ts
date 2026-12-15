@@ -129,8 +129,14 @@ export interface MakeProcedure {
 /** Builds the value of a state key that is missing, from the state loaded so far. */
 export type StateDefault = (state: State) => unknown
 
-/** The spec of one input of a procedure: `type`, `label`, and optional `choices` and `default`. */
+/**
+ * The spec of one input of a procedure: `type`, `label`, and optional `choices` and `default`. `type` is `string`,
+ * `text`, `integer` or `member`. A `member` input takes a member id, and the engine refuses any other value.
+ */
 export type InputSpec = Record<string, PyValue>
+
+/** The `type` of a procedure input that takes a member id. */
+export const MEMBER_INPUT = 'member'
 
 /** A named sequence of rule steps. Run it with `{type: "procedure", name}`. */
 export class Procedure {

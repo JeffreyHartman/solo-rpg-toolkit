@@ -49,7 +49,7 @@ test('the fake creation procedure adds a member with its track', (t) => {
 
   engine.act({ type: 'procedure', name: 'make_character', inputs: { character_name: 'Wren' } })
 
-  assert.deepEqual(engine.state().party.members, [{ name: 'Wren', grit: { value: 3, max: 3 }, pack: [] }])
+  assert.deepEqual(engine.state().party.members, [{ id: 'c1', name: 'Wren', grit: { value: 3, max: 3 }, pack: [] }])
 })
 
 async function runCreateTool(engine: Engine, args: Record<string, unknown>): Promise<ToolResultEvent> {

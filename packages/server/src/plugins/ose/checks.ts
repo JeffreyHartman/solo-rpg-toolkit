@@ -11,7 +11,7 @@ import { pyDict, pyGet, type PyDict, type PyValue } from '../../python.ts'
 import { CONFIRM, type CommandHandler, type InputSpec, type Registry, type TargetSource } from '../../registry.ts'
 import type { Event } from '../../state.ts'
 
-const MEMBER = { type: 'string', label: 'Character' }
+const MEMBER = { type: 'member', label: 'Character' }
 const MODIFIER = { type: 'integer', label: 'Modifier added to the d20', default: 0 }
 export const CHECK_OUTCOMES = [{ id: 'success', label: 'Success', tone: 'good' }, { id: 'failure', label: 'Failure', tone: 'bad' }]
 

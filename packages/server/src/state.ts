@@ -105,6 +105,8 @@ export interface GameMap {
 }
 
 export interface Member {
+  /** The id that `addMember` of `party.ts` gives, such as `c1` (ADR 0012). No screen shows it. */
+  id: string
   name: string
   hp?: { value: number; max: number }
   conditions?: string[]
@@ -122,7 +124,16 @@ export interface State {
   proposals?: { pending: unknown[]; next_id: number }
   judgments?: { pending: unknown[]; next_id: number }
   referee_cursor?: number
+  /** The number of the last id that `nextId` gave, by id prefix. */
+  next_ids?: Record<string, number>
   [key: string]: unknown
+}
+
+/** A new id of `prefix` and a number, such as `c3`, that `state` has never given before. */
+export function nextId(state: State, prefix: string): string {
+  const given = (state.next_ids ??= {})
+  given[prefix] = (given[prefix] ?? 0) + 1
+  return `${prefix}${given[prefix]}`
 }
 
 /** A wake event: `reason` says what the Referee must answer. */

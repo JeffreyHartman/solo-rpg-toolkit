@@ -35,7 +35,7 @@ function propose(run: CommandRun): Event[] {
   }
   proposals.next_id += 1
   proposals.pending.push(proposal)
-  return [{ type: 'proposal', proposal, text: proposalText(proposal) }]
+  return [{ type: 'proposal', proposal, text: proposalText(proposal, procedure, run.state) }]
 }
 
 function answer(run: CommandRun): Event[] {

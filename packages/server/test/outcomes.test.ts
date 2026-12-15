@@ -21,7 +21,7 @@ function fakeEngine(t: TestContext, dice: number[]): Engine {
   return bareEngine(t, { plugins: ['fake'], party: [WREN], dice: new ScriptedDice(dice) })
 }
 
-const push = { type: 'procedure', name: 'push', inputs: { member: 'Wren' } }
+const push = { type: 'procedure', name: 'push', inputs: { member: 'c1' } }
 
 const ROLLS: [number, string, string, string][] = [[6, 'strong', 'Strong hit', 'good'], [3, 'weak', 'Weak hit', 'mixed'], [1, 'miss', 'Miss', 'bad']]
 
@@ -137,7 +137,7 @@ for (const [change, tone] of [['-1', 'bad'], ['+1', 'good']]) {
   test(`a hit point edit of a member is bad as a loss and good as a gain [${change}-${tone}]`, (t) => {
     const engine = oseEngine(t, [], { party: [{ name: 'Brannoc', hp: { value: 3, max: 6 } }] })
 
-    const [card] = engine.act({ type: 'edit', who: 'Brannoc', change: 'hp', value: change, reason: 'A fall.' })
+    const [card] = engine.act({ type: 'edit', who: 'c1', change: 'hp', value: change, reason: 'A fall.' })
 
     assert.deepEqual([card!.outcome, card!.outcome_label, card!.tone], ['edit', 'Referee edit', tone])
   })

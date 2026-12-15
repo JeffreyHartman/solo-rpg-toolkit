@@ -9,7 +9,7 @@
   let shown = $derived(fields.filter((f) => f.card && member[f.key] !== undefined))
 </script>
 
-<button class="card" title="Open the character sheet of {member.name}" onclick={() => openSheet(member.name)}>
+<button class="card" title="Open the character sheet of {member.name}" onclick={() => openSheet(member.id)}>
   <span class="name">{member.name}</span>
   {#each shown as spec (spec.key)}
     <span class="field" class:wide={spec.type === 'group' || spec.type === 'track' || spec.type === 'text'}>

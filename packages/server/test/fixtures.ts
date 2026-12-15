@@ -60,11 +60,20 @@ export const PYTHON_GEOMETRY = data('python-geometry.json') as Record<string, un
 
 export const HAND_MADE_MAP = MAPS.hand_made
 
+/** A party member before `createCampaign` gives it an id. */
+export interface NewMember {
+  name: string
+  hp?: Member['hp']
+  conditions?: string[]
+  [key: string]: unknown
+}
+
 export interface CampaignOptions {
   plugins?: string[]
   mapData?: MapData
   start?: string
-  party?: Member[]
+  /** The party. `createCampaign` gives the members the ids `c1`, `c2`, ... in order. */
+  party?: NewMember[]
   extraMaps?: Record<string, MapData>
   /** Keys saved over the state after it is made, as the Python tests do with `write_json`. */
   changes?: Partial<State>

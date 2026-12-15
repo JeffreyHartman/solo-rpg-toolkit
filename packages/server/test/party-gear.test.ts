@@ -100,7 +100,7 @@ test('a member field is not a party field', (t) => {
 
 test('a member cannot take the name party', (t) => {
   const engine = gearEngine(t)
-  assert.throws(() => engine.act({ type: 'set_field', who: 'Wren', field: 'name', value: 'Party' }), refused(IllegalActionError, 'party'))
+  assert.throws(() => engine.act({ type: 'set_field', who: 'c1', field: 'name', value: 'Party' }), refused(IllegalActionError, 'party'))
 })
 
 function refereeEdit(engine: Engine, change: string, value: string) {
@@ -148,7 +148,7 @@ test('the party takes no hp condition or light edit', (t) => {
 test('coins is an edit only for the party', (t) => {
   const engine = gearEngine(t)
   assert.throws(
-    () => engine.act({ type: 'edit', who: 'Wren', change: 'coins', value: '+1 gp', reason: 'x' }, REFEREE),
+    () => engine.act({ type: 'edit', who: 'c1', change: 'coins', value: '+1 gp', reason: 'x' }, REFEREE),
     refused(IllegalActionError, 'party'),
   )
 })
