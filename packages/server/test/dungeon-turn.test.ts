@@ -90,7 +90,7 @@ test('search takes a turn and burns the torch', (t) => {
 
   assert.deepEqual(types(events), ['mechanics', 'time_passed'])
   assert.equal(dungeon(engine).turn, 1)
-  assert.equal(light(engine)[0]!.remaining.value, 5)
+  assert.equal(light(engine)[0]!.remaining.value, 3000)
 })
 
 test('listen rolls the listen table and takes a turn', (t) => {
@@ -309,7 +309,7 @@ test('moving takes a dungeon turn and burns the torch', (t) => {
 
   assert.deepEqual(types(events), ['area_revealed', 'wake', 'moved', 'time_passed'])
   assert.equal(dungeon(engine).turn, 1)
-  assert.equal(light(engine)[0]!.remaining.value, 5)
+  assert.equal(light(engine)[0]!.remaining.value, 3000)
 })
 
 test('moving runs the wandering check on the second turn', (t) => {

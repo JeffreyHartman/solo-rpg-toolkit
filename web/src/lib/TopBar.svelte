@@ -91,7 +91,8 @@
       <span>{partyArea(snapshot)?.name}</span>
       <span class="dim">session {snapshot.session}</span>
       {#if game.status.clock}<span class="dim">{game.status.clock}</span>{/if}
-      <LightLine sources={snapshot.light ?? []} members={snapshot.party.members} known={game.status.light_sources} />
+      <LightLine sources={snapshot.light ?? []} members={snapshot.party.members} known={game.status.light_sources}
+        unit={game.status.light_unit} />
       {#if !game.connected}<span class="offline">Disconnected, retrying…</span>{/if}
     </div>
     <button class="optionsbutton" aria-haspopup="true" aria-expanded={optionsOpen} onclick={() => { optionsOpen = !optionsOpen; open = false }}>Map options</button>

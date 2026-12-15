@@ -22,7 +22,7 @@ import { lightCommands } from './commands/light.ts'
 import { mapEditCommands } from './commands/mapedits.ts'
 import { mapMakeCommands, PLACE_OUTCOMES } from './commands/mapmake.ts'
 import { moveActions, moveCommands } from './commands/moves.ts'
-import { confirmLevel, judgmentOwner, procedureCommands } from './commands/procedures.ts'
+import { confirmLevel, judgmentOwner, procedureCommands, raiseAnswerJudgment } from './commands/procedures.ts'
 import { proposalCommands } from './commands/proposals.ts'
 import { tokenCommands } from './commands/tokens.ts'
 import { digests, type Digest } from './digest.ts'
@@ -45,7 +45,7 @@ import {
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
-import { timeOf } from './time.ts'
+import { timeOf, type TimeUnit } from './time.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
@@ -102,6 +102,7 @@ export class Engine {
   private readonly registry: Registry
   private readonly context: CommandContext
   private readonly engineTriggers: ReturnType<typeof engineTriggers>
+  private readonly lightUnit: TimeUnit | null
   private readonly doors: DoorRules
   private readonly memberFields: FieldSpec[]
   private readonly partyFields: FieldSpec[]
@@ -133,7 +134,8 @@ export class Engine {
     this.registry = registry
     this.settingsStore = new CampaignSettings(paths.campaignSettings)
     this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)), registry.timeUnits)
-    this.engineTriggers = engineTriggers(registry.lightUnit)
+    this.engineTriggers = engineTriggers(registry.timeUnits)
+    this.lightUnit = registry.lightUnit
     this.doors = new DoorRules({
       closed: bindDoors(registry.doorProcedures.closed, this.context),
       locked: bindDoors(registry.doorProcedures.locked, this.context),
@@ -161,7 +163,7 @@ export class Engine {
     writeJson(this.paths.state, this.current)
     appendRawLog(this.paths, this.current.session, events)
     if (events.length) recordHistory(this.paths, this.current.session, [{ type: 'events', events }])
-    writeStateNote(this.paths, this.current, this.statusLine().clock)
+    writeStateNote(this.paths, this.current, this.statusLine().clock, this.lightUnit)
     for (const [old, new_] of renames(events)) renameCharacterNote(this.paths, old, new_)
     writeCharacterNotes(this.paths, this.current, this.registry.memberFields)
     return events
@@ -175,7 +177,7 @@ export class Engine {
       throw new ActorError(`only the ${ACTOR_COMMANDS[kind]} can send '${kind}'`)
     }
     const events = this.command(working, command, actor)
-    return OWN_TRIGGERS.includes(kind) ? events : this.withTriggers(events, working)
+    return OWN_TRIGGERS.includes(kind) ? events : this.withTriggers(events, working, actor)
   }
 
   private command(working: State, command: Record<string, unknown>, actor: Actor): Event[] {
@@ -185,7 +187,7 @@ export class Engine {
       return builtin({
         state: working, command, actor, registry: this.registry, doors: this.doors, context: this.context,
         memberFields: this.memberFields, partyFields: this.partyFields,
-        settings: this.settingsStore, withTriggers: (events) => this.withTriggers(events, working),
+        settings: this.settingsStore, withTriggers: (events) => this.withTriggers(events, working, actor),
       })
     }
     const type = Object.hasOwn(command, 'type') ? command.type : ''
@@ -198,16 +200,20 @@ export class Engine {
 
   /**
    * Insert the events that answer each event right after it: for a one-responder event its responder's, or a wake when
-   * no plugin answers it; for a broadcast event the engine trigger's, then each plugin trigger's in run order.
+   * no plugin answers it; for a broadcast event the engine trigger's, then each plugin trigger's in run order. An answer
+   * that ends with a judgment request raises a judgment call for `actor`.
    */
-  private withTriggers(events: Event[], working: State, depth = 0): Event[] {
+  private withTriggers(events: Event[], working: State, actor: Actor, depth = 0): Event[] {
     if (depth > MAX_TRIGGER_DEPTH) throw new PluginError('triggers keep firing each other')
     const out: Event[] = []
+    const run = { state: working, registry: this.registry, settings: this.settingsStore, context: this.context }
     for (const event of events) {
       out.push(event)
       if (event.type === GEAR_FOUND) applyGearFound(working, event, this.registry.itemKinds)
       if (event.type === combatFrame.TOKEN_LABEL) combatFrame.applyTokenLabel(working, event)
-      for (const answer of this.answers(working, event)) out.push(...this.withTriggers(answer(working, event, this.context), working, depth + 1))
+      for (const answer of this.answers(working, event)) {
+        out.push(...this.withTriggers(raiseAnswerJudgment(run, answer(working, event, this.context), actor), working, actor, depth + 1))
+      }
     }
     return out
   }
@@ -251,7 +257,12 @@ export class Engine {
   /** The ruleset's part of the status line: its clock text or null, and the light sources it gives a burn time for. */
   statusLine(): StatusLine {
     const clock = this.registry.clock
-    return { clock: clock === null ? null : clock(timeOf(this.current)), light_sources: [...this.registry.lightSources] }
+    const unit = this.lightUnit
+    return {
+      clock: clock === null ? null : clock(timeOf(this.current)),
+      light_sources: [...this.registry.lightSources],
+      light_unit: unit === null ? null : { label: unit.label, plural: unit.plural, seconds: unit.seconds },
+    }
   }
 
   /** The field specs of the campaign's plugins as JSON, under `member`, `party`, `campaign` and `combat`, and the item kinds. */
@@ -461,7 +472,7 @@ export class Engine {
     recordHistory(this.paths, session, [{ type: 'events', events }])
     this.current.session = session + 1
     writeJson(this.paths.state, this.current)
-    writeStateNote(this.paths, this.current, this.statusLine().clock)
+    writeStateNote(this.paths, this.current, this.statusLine().clock, this.lightUnit)
     return events
   }
 

@@ -191,7 +191,7 @@ test('the turn clock and the light continue across the change of map', (t) => {
   engine.act({ type: 'move', to: 'vault' })
 
   assert.equal(Math.floor(engine.state().time! / 600), 4)
-  assert.deepEqual((engine.state().light as LightSource[])[0]!.remaining, { value: 2, max: 6 })
+  assert.deepEqual((engine.state().light as LightSource[])[0]!.remaining, { value: 1200, max: 3600 })
 })
 
 async function toolResults(engine: Engine, calls: ReturnType<typeof Call>[], text: string): Promise<ToolResultEvent[]> {
