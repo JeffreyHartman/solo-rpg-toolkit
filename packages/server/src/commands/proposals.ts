@@ -2,8 +2,8 @@
 import { IllegalActionError } from '../errors.ts'
 import { ANSWER_VERBS, ANSWERS, prepare, proposalText } from '../proposals.ts'
 import { pyDict, pyOr, pyRepr, pyStr, type PyDict, type PyValue } from '../python.ts'
-import { AUTO, type Target } from '../registry.ts'
-import { PLAYER, REFEREE, wake, type Event } from '../state.ts'
+import { AUTO, type Procedure, type Target } from '../registry.ts'
+import { PLAYER, REFEREE, wake, type Event, type State } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'
 import { confirmLevel, field, findProcedure, runProcedure } from './procedures.ts'
 
@@ -24,18 +24,23 @@ function propose(run: CommandRun): Event[] {
   const raw = pyOr(command.inputs, pyDict()) as Record<string, PyValue>
   const [inputs, target] = prepare(procedure, run.state, raw, REFEREE, run.context)
   if (confirmLevel(registry, run.settings, procedure.name) === AUTO) return runProcedure(run, procedure, inputs, target, REFEREE)
-  const proposals = run.state.proposals!
+  return keepProposal(run.state, procedure, inputs, target, field(command, 'reason'))
+}
+
+/** Keep `procedure` with its checked inputs and target as a pending proposal, for the player to answer. */
+export function keepProposal(state: State, procedure: Procedure, inputs: PyDict<PyValue>, target: Target | null, reason: string): Event[] {
+  const proposals = state.proposals!
   const proposal: ProposalCard = {
     id: `p${proposals.next_id}`,
     procedure: procedure.name,
     label: procedure.label,
     inputs,
     target,
-    reason: field(command, 'reason'),
+    reason,
   }
   proposals.next_id += 1
   proposals.pending.push(proposal)
-  return [{ type: 'proposal', proposal, text: proposalText(proposal, procedure, run.state) }]
+  return [{ type: 'proposal', proposal, text: proposalText(proposal, procedure, state) }]
 }
 
 function answer(run: CommandRun): Event[] {

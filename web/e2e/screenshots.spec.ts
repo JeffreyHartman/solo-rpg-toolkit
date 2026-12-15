@@ -277,6 +277,20 @@ test('docks', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/docks.png` })
 })
 
+test('mythic panel', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc, editCampaign: (campaign) => campaign.plugins.push('mythic'), dice: [37] })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('[data-tab="mythic"]').click()
+  const fate = page.getByRole('form', { name: 'Fate check' })
+  await fate.getByLabel('Question').fill('Is the gate guarded?')
+  await fate.getByLabel('Odds').selectOption({ label: 'Likely' })
+  await fate.getByRole('button', { name: 'Ask' }).click()
+  await page.locator('article.card').filter({ hasText: 'Is the gate guarded?' }).waitFor()
+  await fate.getByLabel('Question').fill('Does the bell still ring?')
+  await page.screenshot({ path: `${shots}/mythic.png` })
+})
+
 test('character sheet', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
   await page.goto(harness.url)

@@ -84,7 +84,8 @@ const keepOrder = {
 }
 
 export default tseslint.config(
-  { ignores: ['**/node_modules/', 'web/', '.worktrees/', '.claude/'] },
+  // The web part of a plugin is web app code: `npm run check --workspace web` checks it, as it checks web/.
+  { ignores: ['**/node_modules/', 'web/', 'plugins/*/web/', '.worktrees/', '.claude/'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
