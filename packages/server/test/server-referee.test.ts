@@ -199,6 +199,36 @@ test('ask the referee starts a turn with no text', async (t) => {
   assert.equal(referee.turnsSeen.length, 1)
 })
 
+test('ask the referee on a card starts a turn whose input names the card and its result', async (t) => {
+  const { client, referee } = await refereeClient(t, [[Say('The goblin reels.')]])
+  const card = {
+    procedure: 'attack', outcome: 'hit', outcome_label: 'Hit', tone: 'good', dice: '1d20', rolls: [17], total: 17,
+    cite: { rule: 'ose.combat', book: 'OSE', section: 'Combat', pages: [3] }, text: 'Bera hits the goblin.',
+    attacker: 'Bera', defender: 'Goblin',
+  }
+  const damage = { ...card, procedure: 'damage', outcome: 'damage', outcome_label: 'Damage', dice: '1d8', rolls: [5], total: 5, text: 'Goblin takes 5 damage.' }
+
+  client.send({ type: 'ask', cards: [card, damage] })
+  const messages = await receiveTurn(client)
+
+  const input = referee.turnsSeen[0]!.playerInput
+  assert.ok(input.includes('Bera attacks Goblin: Hit. Bera hits the goblin.'), input)
+  assert.ok(input.includes('1d20 [17] = 17'), input)
+  assert.ok(input.includes('Goblin takes 5 damage.'), input)
+  assert.equal(messages[0]!.type, 'player')
+  assert.ok(refereeEvents(messages).map((e) => e.text).includes('The goblin reels.'))
+})
+
+test('ask the referee with cards that are not mechanics cards gets an error and no turn', async (t) => {
+  const { client, referee } = await refereeClient(t, [[Say('Never said.')]])
+
+  client.send({ type: 'ask', cards: [{ text: 'no label' }] })
+  const reply = (await client.receive()) as Message
+
+  assert.equal(reply.type, 'error')
+  assert.deepEqual(referee.turnsSeen, [])
+})
+
 test('the server refuses a direct action while a referee turn runs', async (t) => {
   const engine = oseEngine(t)
   const { referee, release } = heldReferee()

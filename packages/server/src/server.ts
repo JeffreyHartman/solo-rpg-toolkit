@@ -5,7 +5,7 @@
  * The Referee turns of `say`, `ask` and a waking `act` run here, with the campaign library, the session flow and the
  * Books screen.
  */
-import type { BookRow as ProtocolBookRow, BookStep, ContextReading, ErrorOffer, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
+import type { BookRow as ProtocolBookRow, BookStep, ContextReading, ErrorOffer, MechanicsCard, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -299,7 +299,7 @@ class Table {
     if (kind === OPENING_TURN) return this.retryOpening(ws)
     if (kind === 'act') return this.act(ws, truthy(message.command as PyValue) ? (message.command as Command) : {})
     if (kind === 'say') return this.say(ws, pyStr(pyOr(message.text, '')))
-    if (kind === 'ask') return this.ask(ws)
+    if (kind === 'ask') return this.ask(ws, message.cards)
     if (kind === 'answer') {
       const command: Command = { type: 'answer_proposal', id: message.id ?? null, answer: message.answer ?? null }
       if (message.inputs !== undefined && message.inputs !== null) command.inputs = message.inputs
@@ -448,9 +448,16 @@ class Table {
     this.startTurn(() => this.runTurn(text), true)
   }
 
-  private ask(ws: WebSocket): void {
+  /** Start a Referee turn on "Ask the Referee", about the mechanics cards of one chat entry when `cards` holds any. */
+  private ask(ws: WebSocket, cards: unknown): void {
     if (this.referee === null) return send(ws, error(NO_REFEREE))
-    this.startTurn(() => this.runTurn(ASK_INPUT))
+    if (cards === undefined || cards === null) return this.startTurn(() => this.runTurn(ASK_INPUT))
+    if (!isCardList(cards)) return send(ws, error('Ask the Referee needs a list of mechanics cards.'))
+    const question = `Ask the Referee about this card: ${cardTitle(cards[0]!)}`
+    this.engine.logChat('Player', question)
+    this.queueTurn()
+    this.broadcast({ type: 'player', text: question })
+    this.startTurn(() => this.runTurn(cardRequest(cards)), true)
   }
 
   /** Count one more queued Referee turn. From the first one on, the engine refuses player commands. */
@@ -743,6 +750,37 @@ function playerRefereeEvent(event: RefereeEvent): PlayerRefereeEvent {
 function narrationRequest(lead: string, events: Event[]): string {
   const lines = events.map((e) => `- ${pyStr(pyOr(e.text, e.type))}`).join('\n')
   return `${lead} The engine reports:\n${lines}\nNarrate the result.`
+}
+
+type AskedCard = Pick<MechanicsCard, 'outcome_label' | 'text'> & Partial<MechanicsCard>
+
+/** True when `value` is a non-empty list of objects that each have the outcome label and text of a mechanics card. */
+function isCardList(value: unknown): value is AskedCard[] {
+  return Array.isArray(value) && value.length > 0 && value.every((card: unknown) => {
+    const fields = card as Record<string, unknown> | null
+    return fields !== null && typeof fields === 'object' && typeof fields.outcome_label === 'string' && typeof fields.text === 'string'
+  })
+}
+
+/** The title that the chat shows on `card`: the outcome label, after who attacks whom on an attack card. */
+function cardTitle(card: AskedCard): string {
+  return card.attacker && card.defender ? `${card.attacker} attacks ${card.defender}: ${card.outcome_label}` : card.outcome_label
+}
+
+/** One line of the turn input for `card`: its title, its text, the dice, and the rule it cites. */
+function cardLine(card: AskedCard): string {
+  const parts = [`- ${cardTitle(card)}. ${card.text}`]
+  if (card.dice) {
+    const total = card.total === null || card.total === undefined ? '' : ` = ${pyStr(card.total)}`
+    parts.push(`Rolled ${card.dice} [${(Array.isArray(card.rolls) ? card.rolls : []).map(pyStr).join(', ')}]${total}.`)
+  }
+  if (card.cite?.book) parts.push(`Rule: ${card.cite.book}, ${pyStr(card.cite.section)}.`)
+  return parts.join(' ')
+}
+
+/** The turn input of "Ask the Referee" on a chat entry: one line for each of its `cards`. */
+function cardRequest(cards: AskedCard[]): string {
+  return `The player clicked Ask the Referee on a mechanics card in the chat. The card reads:\n${cards.map(cardLine).join('\n')}\nAnswer the player about this card.`
 }
 
 const OS_ERRORS: Record<string, string> = {

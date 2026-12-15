@@ -60,7 +60,9 @@
  * - `act` {command}: run one engine command as the player. A Referee turn starts only when its events include a
  *   wake (ADR 0005).
  * - `say` {text}: free text for the Referee. The text and the Referee's narration go into the session's raw log.
- * - `ask` {}: "Ask the Referee": start a Referee turn with no text.
+ * - `ask` {cards?}: "Ask the Referee": start a Referee turn. With `cards`, the mechanics cards of one chat entry (an
+ *   attack card and its damage card), the turn input names each card and its result, the raw log records the
+ *   question as the player's, and every connection gets it as a `player` message. With no cards the turn has no text.
  * - `answer` {id, answer, inputs?}: answer a proposal: confirm, change (with the changed inputs) or reject. The
  *   answer wakes the Referee.
  * - `answer_judgment` {id, answer}: answer a judgment call card. An answer to a call that the Referee raised wakes
@@ -682,7 +684,7 @@ export type ProposalAnswer = 'confirm' | 'change' | 'reject'
 export type ClientMessage =
   | { type: 'act'; command: Command }
   | { type: 'say'; text: string }
-  | { type: 'ask' }
+  | { type: 'ask'; cards?: MechanicsCard[] }
   | { type: 'answer'; id: string; answer: ProposalAnswer; inputs?: Record<string, string | number> }
   | { type: 'answer_judgment'; id: string; answer: string }
   | { type: 'set_setting'; section: string; key: string; value: unknown }
