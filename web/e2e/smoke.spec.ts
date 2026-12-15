@@ -29,7 +29,7 @@ const REFEREE = [
       call: {
         tool: 'mcp__engine__make_map',
         input: {
-          source: 'generator', plugin: 'flextale', procedure: 'dungeon', map: 'level-1',
+          source: 'generator', plugin: 'flextale', procedure: 'flextale.dungeon', map: 'level-1',
           params: { count: 3, down: true }, reason: 'The level under the hill.',
         },
       },

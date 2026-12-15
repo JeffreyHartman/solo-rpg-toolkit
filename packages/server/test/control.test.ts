@@ -106,9 +106,9 @@ test('the shipped monster procedures and commands are for the referee only', (t)
   const engine = reopen(campaign, new ScriptedDice([]), NO_WANDERING_PLUGINS)
 
   const starters = new Map(engine.procedures().map((p) => [p.name, p.starters]))
-  assert.deepEqual(starters.get('simple_ai'), ['referee'])
+  assert.deepEqual(starters.get('flextale.simple_ai'), ['referee'])
   assert.deepEqual(starters.get('initiative'), ['referee'])
-  assert.throws(() => engine.act({ type: 'procedure', name: 'simple_ai', inputs: { monster: 'm1' } }, 'player'), ActorError)
+  assert.throws(() => engine.act({ type: 'procedure', name: 'flextale.simple_ai', inputs: { monster: 'm1' } }, 'player'), ActorError)
   assert.throws(() => engine.act({ type: 'monster_action', monster: 'm1', kind: 'flee', reason: 'x' }, 'player'), ActorError)
 })
 

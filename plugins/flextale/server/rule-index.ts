@@ -41,13 +41,13 @@ export const RULES: PyDict<RuleSpecData> = pyDict([
 
 /** The rule each card `procedure` cites when the table it rolled has no rule of its own. */
 export const CARD_RULES: Record<string, string> = {
-  encounter: 'flextale.quickstart',
-  'encounter-detail': 'flextale.quickstart',
-  'difficulty-class': 'flextale.difficulty_class',
-  encounter_check: 'flextale.quickstart',
-  'simple-ai-action': 'flextale.simple_ai_outcomes',
-  'simple-ai-target': 'flextale.simple_ai_targeting',
-  treasure: 'flextale.treasure',
+  'flextale.encounter': 'flextale.quickstart',
+  'flextale.encounter_detail': 'flextale.quickstart',
+  'flextale.difficulty_class': 'flextale.difficulty_class',
+  'flextale.encounter_check': 'flextale.quickstart',
+  'flextale.simple_ai_action': 'flextale.simple_ai_outcomes',
+  'flextale.simple_ai_target': 'flextale.simple_ai_targeting',
+  'flextale.treasure': 'flextale.treasure',
 }
 
 // Longest prefix first, so `treasure-low-coin` wins over `treasure`.

@@ -18,7 +18,7 @@ import type { Registry } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { wake, type Door, type Event, type State } from '../src/state.ts'
 import { bareEngine, BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, OSE_DATA_DIR, reopen, TEST_RULES, tempFolder } from './fixtures.ts'
-import { writeTables } from './flextale-fakes.ts'
+import { encounterState, writeTables } from './flextale-fakes.ts'
 
 /** Five 30 by 30 areas in a row, 10 apart, on a 10-unit grid. Every area but `end` starts explored. */
 const ROW_MAP: MapData = {
@@ -439,11 +439,11 @@ test('a route into visited areas counts each step for the flextale backtrack tri
     ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, null), flextale: () => new FlextalePlugin(data),
   })
   engine.act({ type: 'drop', at: centre(120) })
-  assert.equal((engine.state().encounter as { backtracks: number }).backtracks, 0)
+  assert.equal(encounterState(engine).backtracks, 0)
 
   engine.act({ type: 'drop', at: centre(0) })
 
-  assert.equal((engine.state().encounter as { backtracks: number }).backtracks, 3)
+  assert.equal(encounterState(engine).backtracks, 3)
 })
 
 test('a drop on another area during combat is refused', (t) => {
