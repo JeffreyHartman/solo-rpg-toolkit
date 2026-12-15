@@ -34,7 +34,7 @@ function kindRuleset(): Plugin {
 /** A module whose `find` command returns a `gear_found` event of the items it gets. */
 function finder(): Plugin {
   return testPlugin('finder', 'module', (registry) => {
-    registry.addCommand('find', (_state, command) => [gearFound(null, command.items as Record<string, PyValue>[])])
+    registry.addCommand('finder.find', (_state, command) => [gearFound(null, command.items as Record<string, PyValue>[])])
   })
 }
 
@@ -67,7 +67,7 @@ test('an item that the player or the Referee adds gets the default kind of the r
 test('an item of a ruleset that declares no kinds has the engine kind item', (t) => {
   const root = makeCampaign(join(tempFolder(t), 'none'), { plugins: ['finder'], party: [{ name: 'Wren' }] })
   const engine = reopen(root, undefined, FACTORIES)
-  engine.act({ type: 'find', items: [{ name: 'Rope', quantity: 1 }] })
+  engine.act({ type: 'finder.find', items: [{ name: 'Rope', quantity: 1 }] })
 
   assert.deepEqual(records(engine), [{ name: 'Rope', kind: 'item', data: {} }])
   assert.deepEqual(engine.fieldSpecs().item_kinds, [{ key: 'item', label: 'Item', fields: [] }])
@@ -75,7 +75,7 @@ test('an item of a ruleset that declares no kinds has the engine kind item', (t)
 
 test('a found item carries a kind and data, and the fields it leaves out get their empty value', (t) => {
   const engine = kindEngine(t)
-  engine.act({ type: 'find', items: [{ name: 'Sword', quantity: 1, kind: 'weapon', data: { damage: '1d8' } }, { name: 'Rope' }] })
+  engine.act({ type: 'finder.find', items: [{ name: 'Sword', quantity: 1, kind: 'weapon', data: { damage: '1d8' } }, { name: 'Rope' }] })
 
   assert.deepEqual(records(engine), [
     { name: 'Sword', kind: 'weapon', data: { damage: '1d8', equipped: false, hands: 1 } },
@@ -85,7 +85,7 @@ test('a found item carries a kind and data, and the fields it leaves out get the
 
 test('a found item whose data does not match its kind fails the command and changes nothing', (t) => {
   const engine = kindEngine(t)
-  const find = (item: Record<string, unknown>) => () => engine.act({ type: 'find', items: [{ name: 'Sword', ...item }] })
+  const find = (item: Record<string, unknown>) => () => engine.act({ type: 'finder.find', items: [{ name: 'Sword', ...item }] })
 
   assert.throws(find({ kind: 'weapon', data: { damage: 8 } }), refused(PluginError, 'gear_found: Damage is text, got 8'))
   assert.throws(find({ kind: 'weapon', data: { edge: 'keen' } }), refused(PluginError, "the item kind 'weapon' has no field 'edge'"))
