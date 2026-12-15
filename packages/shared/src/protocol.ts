@@ -346,6 +346,7 @@ export interface LightSource {
   source: string
   /** The member id of the bearer. */
   bearer: string | null
+  /** The time left and the burn time, in seconds. */
   remaining: Track
 }
 
@@ -354,6 +355,8 @@ export interface StatusLine {
   clock: string | null
   /** The light sources the ruleset gives a burn time for, in the order the light editor offers them. */
   light_sources: string[]
+  /** The time unit the light editor shows the time left in, or null with no light sources. */
+  light_unit: { label: string; plural: string; seconds: number } | null
 }
 
 export interface Target {

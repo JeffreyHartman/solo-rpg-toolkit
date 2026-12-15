@@ -21,13 +21,14 @@ test('the player lights a source, changes its bearer and corrects its time, and 
   await editor.getByLabel('New light bearer').selectOption('Aldo')
   await editor.getByRole('button', { name: 'Light', exact: true }).click()
   await expect(line).toHaveText('light: torch 6/6 (Brannoc), lantern 24/24 (Aldo)')
+  await expect(editor.getByLabel('Light source lantern l2')).toContainText('dungeon turns')
 
   await editor.getByLabel('torch bearer').selectOption('Aldo')
   await expect(line).toHaveText('light: torch 6/6 (Aldo), lantern 24/24 (Aldo)')
   await expect(page.locator('.card', { hasText: 'Player edit' })).toHaveCount(0)
 
-  await editor.getByLabel('lantern turns left').fill('20')
-  await editor.getByLabel('lantern turns left').press('Enter')
+  await editor.getByLabel('lantern dungeon turns left').fill('20')
+  await editor.getByLabel('lantern dungeon turns left').press('Enter')
   await expect(line).toHaveText('light: torch 6/6 (Aldo), lantern 20/24 (Aldo)')
   await expect(page.locator('.card', { hasText: 'Player edit' })).toHaveCount(0)
 

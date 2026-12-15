@@ -63,7 +63,7 @@ export interface EngineEventFields {
   light_requested: { who: string; source: string }
   check_requested: CheckRequest
   check_resolved: { request: CheckRequest; outcome: 'success' | 'failure' }
-  light_lit: { source: string; bearer: string; turns: number; id?: string }
+  light_lit: { source: string; bearer: string; amount: number; unit: string; id?: string }
   light_out: { id: string; source: string; bearer: string | null }
   time_passed: {
     from: number

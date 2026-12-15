@@ -7,20 +7,21 @@
  * - `{op: "light", who, source}`: the party member with the id `who` lights a source. A direct action, which emits `light_requested`.
  * - `{op: "remove", id}`: a `free` edit, one `field_edited` event.
  * - `{op: "set", id, cell: "bearer", value}`: a `free` edit to the member with the id `value`, one `field_edited` event.
- * - `{op: "set", id, cell: "remaining", part, value}`: a `correction` of `value` or `max`, one "Player edit" card. A
- *   source corrected to 0 leaves the list.
+ * - `{op: "set", id, cell: "remaining", part, value}`: a `correction` of `value` or `max` to `value` of the light unit
+ *   (`Registry.lightUnit`), one "Player edit" card. A source corrected to 0 leaves the list.
  */
 import type { CommandFamily } from './command.ts'
 import { FIELD_EDITED, PLAYER_EDIT } from './fieldedits.ts'
 import { IllegalActionError } from '../errors.ts'
-import { checkLightAnswer, label, LIGHT, LIGHT_REQUESTED, outEvent, sourcesOf, type LightSource } from '../light.ts'
+import { checkLightAnswer, inUnit, label, LIGHT, LIGHT_REQUESTED, outEvent, sourcesOf, type LightSource } from '../light.ts'
 import { member } from '../party.ts'
 import { isWholeNumber, pyCopy, pyInt, pyOr, pyRepr, pyStr, pyStrip } from '../python.ts'
 import type { Event, State } from '../state.ts'
+import type { TimeUnit } from '../time.ts'
 
 const REMAINING_PARTS = ['value', 'max']
 
-export function lightCommand(state: State, command: Record<string, unknown>): Event[] {
+export function lightCommand(state: State, command: Record<string, unknown>, unit: TimeUnit | null): Event[] {
   const op = command.op
   if (op === 'light') {
     const who = member(state, command.who ?? null)
@@ -31,7 +32,7 @@ export function lightCommand(state: State, command: Record<string, unknown>): Ev
   const sources = sourcesOf(state)
   const source = sources.find((s) => s.id === command.id)
   if (source === undefined) throw new IllegalActionError(`no light source ${pyRepr(command.id ?? null)}`)
-  const before = label(state, source)
+  const before = label(state, source, unit)
   if (op === 'remove') {
     sources.splice(sources.indexOf(source), 1)
     return [edited(source, 'remove', null, null, pyCopy(source), null, `Light − ${before}`)]
@@ -48,10 +49,10 @@ export function lightCommand(state: State, command: Record<string, unknown>): Ev
   if (cell !== 'remaining') {
     throw new IllegalActionError(`a light source has a bearer and a remaining time, not ${pyRepr(cell ?? null)}`)
   }
-  return correct(state, sources, source, command.part ?? null, command.value ?? null)
+  return correct(state, sources, source, unit, command.part ?? null, command.value ?? null)
 }
 
-function correct(state: State, sources: LightSource[], source: LightSource, part: unknown, given: unknown): Event[] {
+function correct(state: State, sources: LightSource[], source: LightSource, unit: TimeUnit | null, part: unknown, given: unknown): Event[] {
   if (typeof part !== 'string' || !REMAINING_PARTS.includes(part)) {
     throw new IllegalActionError(`a correction of the remaining time sets its value or its max, not ${pyRepr(part)}`)
   }
@@ -60,22 +61,23 @@ function correct(state: State, sources: LightSource[], source: LightSource, part
     value = given
   } else {
     const parsed = pyInt(pyStrip(pyStr(given)))
-    if (parsed === null) throw new IllegalActionError(`the remaining time is a whole number of turns, got ${pyRepr(given)}`)
+    if (parsed === null) throw new IllegalActionError(`the remaining time is a whole number of ${unit?.plural ?? 'seconds'}, got ${pyRepr(given)}`)
     value = parsed
   }
   const track = source.remaining
-  if (value < 0 || (part === 'value' && value > track.max)) {
-    throw new IllegalActionError(`the remaining time must be from 0 to ${track.max}, got ${value}`)
+  const max = inUnit(track.max, unit)
+  if (value < 0 || (part === 'value' && value > max)) {
+    throw new IllegalActionError(`the remaining time must be from 0 to ${max}, got ${value}`)
   }
-  const before = label(state, source)
+  const before = label(state, source, unit)
   const old = pyCopy(track)
-  track[part as 'value' | 'max'] = value
+  track[part as 'value' | 'max'] = value * (unit?.seconds ?? 1)
   track.value = Math.min(track.value, track.max)
   const card: Event = {
     type: 'mechanics', procedure: 'set_field', outcome: 'edit', dice: '', rolls: [], total: null,
     who: source.bearer, field: LIGHT, op: 'set', row: source.id,
     cell: 'remaining', part, old, new: pyCopy(track),
-    text: `${PLAYER_EDIT}. Light: ${before} → ${label(state, source)}`,
+    text: `${PLAYER_EDIT}. Light: ${before} → ${label(state, source, unit)}`,
   }
   if (track.value > 0) return [card]
   sources.splice(sources.indexOf(source), 1)
@@ -89,6 +91,6 @@ function edited(source: LightSource, op: string, cell: string | null, part: stri
 export const lightCommands: CommandFamily = {
   light: (run) => {
     if (run.command.op === 'light') checkLightAnswer(run.registry)
-    return lightCommand(run.state, run.command)
+    return lightCommand(run.state, run.command, run.registry.lightUnit)
   },
 }

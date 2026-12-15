@@ -1,5 +1,5 @@
 /**
- * Tests for the engine light list through `Engine.act`: the burn on each turn event, the `light` command, and renames.
+ * Tests for the engine light list through `Engine.act`: the burn on each `time_passed` event, the `light` command, and renames.
  * Ported from `tests/test_harness_light.py`.
  */
 import assert from 'node:assert/strict'
@@ -10,7 +10,7 @@ import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError, PluginError } from '../src/errors.ts'
 import type { LightSource } from '../src/light.ts'
 import { pyDict } from '../src/python.ts'
-import { Registry } from '../src/registry.ts'
+import { PLAYER, Registry } from '../src/registry.ts'
 import type { State } from '../src/state.ts'
 import { bareEngine, NO_WANDERING_PLUGINS, oseEngine, reopen, one } from './fixtures.ts'
 
@@ -30,7 +30,7 @@ test('the ose starting torch burns one turn on the engine list', (t) => {
   const engine = oseEngine(t)
   rest(engine)
 
-  assert.deepEqual(light(engine), [{ id: 'l1', source: 'torch', bearer: 'c1', remaining: { value: 5, max: 6 } }])
+  assert.deepEqual(light(engine), [{ id: 'l1', source: 'torch', bearer: 'c1', remaining: { value: 3000, max: 3600 } }])
 })
 
 test('a source at zero leaves the list and the party is in darkness', (t) => {
@@ -57,9 +57,9 @@ test('the player lights a source with no card', (t) => {
   const events = engine.act({ type: 'light', op: 'light', who: 'c1', source: 'lantern' })
 
   assert.deepEqual(events.map((e) => e.type), ['light_requested', 'light_lit'])
-  assert.deepEqual(light(engine)[1], { id: 'l2', source: 'lantern', bearer: 'c1', remaining: { value: 24, max: 24 } })
+  assert.deepEqual(light(engine)[1], { id: 'l2', source: 'lantern', bearer: 'c1', remaining: { value: 14400, max: 14400 } })
   rest(engine)
-  assert.deepEqual(light(engine)[1]!.remaining, { value: 23, max: 24 })
+  assert.deepEqual(light(engine)[1]!.remaining, { value: 13800, max: 14400 })
 })
 
 test('the ruleset refuses a source it has no burn time for', (t) => {
@@ -106,7 +106,7 @@ test('a correction of the remaining time shows a player edit card', (t) => {
   assert.deepEqual(others, [])
   assert.deepEqual([card!.type, card!.outcome_label], ['mechanics', 'Player edit'])
   assert.equal(card!.text, 'Player edit. Light: torch 6/6 (Brannoc) → torch 2/6 (Brannoc)')
-  assert.deepEqual(light(engine)[0]!.remaining, { value: 2, max: 6 })
+  assert.deepEqual(light(engine)[0]!.remaining, { value: 1200, max: 3600 })
 })
 
 test('a correction to zero puts the source out', (t) => {
@@ -191,14 +191,16 @@ test('the light continues when the party changes maps', (t) => {
   rest(engine)
 
   assert.equal(engine.state().active_map, 'cellar')
-  assert.deepEqual(light(engine)[0]!.remaining, { value: 5, max: 6 })
+  assert.deepEqual(light(engine)[0]!.remaining, { value: 3000, max: 3600 })
 })
 
 test('the ose status line gives the turn clock and the light source names', (t) => {
   const engine = oseEngine(t)
   rest(engine, 2)
 
-  assert.deepEqual(engine.statusLine(), { clock: 'turn 2', light_sources: ['torch', 'lantern'] })
+  assert.deepEqual(engine.statusLine(), {
+    clock: 'turn 2', light_sources: ['torch', 'lantern'], light_unit: { label: 'dungeon turn', plural: 'dungeon turns', seconds: 600 },
+  })
 })
 
 test('a ruleset with no clock and no light sources gives none and an empty list', (t) => {
@@ -206,7 +208,7 @@ test('a ruleset with no clock and no light sources gives none and an empty list'
     registry.addMemberFields(plugin, pyDict([['name', { type: 'string', label: 'Name', edit: 'free' }]]))
   })
 
-  assert.deepEqual(engine.statusLine(), { clock: null, light_sources: [] })
+  assert.deepEqual(engine.statusLine(), { clock: null, light_sources: [], light_unit: null })
 })
 
 test('only the ruleset sets the clock and the light sources', () => {
@@ -226,10 +228,10 @@ test('a light edit of the player answers each bad value as Python does', (t: Tes
     [{ op: 'burn', id: 'l1' }, "a light edit lights, removes, or changes a source, not 'burn'"],
     [{ op: 'set', id: 'l1', cell: 'colour' }, "a light source has a bearer and a remaining time, not 'colour'"],
     [{ op: 'set', id: 'l1', cell: 'remaining', part: 'min', value: 2 }, "a correction of the remaining time sets its value or its max, not 'min'"],
-    [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: true }, 'the remaining time is a whole number of turns, got True'],
-    [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: '2.5' }, "the remaining time is a whole number of turns, got '2.5'"],
-    [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: 1e21 }, 'the remaining time is a whole number of turns, got 1e+21'],
-    [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: null }, 'the remaining time is a whole number of turns, got None'],
+    [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: true }, 'the remaining time is a whole number of dungeon turns, got True'],
+    [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: '2.5' }, "the remaining time is a whole number of dungeon turns, got '2.5'"],
+    [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: 1e21 }, 'the remaining time is a whole number of dungeon turns, got 1e+21'],
+    [{ op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: null }, 'the remaining time is a whole number of dungeon turns, got None'],
     [{ op: 'set', id: 'l1', cell: 'remaining', part: 'max', value: -1 }, 'the remaining time must be from 0 to 6, got -1'],
   ]
   for (const [command, message] of refusals) {
@@ -237,4 +239,82 @@ test('a light edit of the player answers each bad value as Python does', (t: Tes
   }
   const card = one(engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'remaining', part: 'max', value: ' ٣ ' }))
   assert.equal(card.text, 'Player edit. Light: torch 6/6 (Brannoc) → torch 3/3 (Brannoc)')
+})
+
+/** The ruleset `bare` with the units round, turn and hour, whose torch burns for one hour, and commands that pass or set time. */
+function lampEngine(t: TestContext): Engine {
+  return bareEngine(t, { party: [{ name: 'Wren' }] }, (registry, plugin) => {
+    registry.addMemberFields(plugin, pyDict([['name', { type: 'string', label: 'Name', edit: 'free' }]]))
+    registry.setTimeUnits(plugin, pyDict([
+      ['round', { label: 'round', seconds: 10 }], ['turn', { label: 'turn', seconds: 600 }], ['hour', { label: 'hour', seconds: 3600 }],
+    ]))
+    registry.setLightSources(plugin, ['torch'], 'turn')
+    registry.addResponder('light_requested', (_state, event) => [
+      { type: 'light_lit', source: event.source, bearer: event.who, amount: 1, unit: 'hour', text: 'The torch burns for an hour.' },
+    ])
+    registry.addCommand('bare.wait', (state, command, ctx) => [ctx.passTime(state, command.seconds as number)], [PLAYER])
+    registry.addCommand('bare.reset', (state, command, ctx) => [ctx.setTime(state, command.time as number)], [PLAYER])
+  })
+}
+
+test('a torch lit for one hour goes out after six dungeon turns pass', (t) => {
+  const engine = lampEngine(t)
+  engine.act({ type: 'light', op: 'light', who: 'c1', source: 'torch' })
+
+  for (let turn = 1; turn < 6; turn++) assert.deepEqual(engine.act({ type: 'bare.wait', seconds: 600 }).map((e) => e.type), ['time_passed'])
+  const events = engine.act({ type: 'bare.wait', seconds: 600 })
+
+  assert.deepEqual(events.map((e) => e.type), ['time_passed', 'light_out'])
+  assert.deepEqual(light(engine), [])
+})
+
+test('setting the time back or forward neither burns nor restores light', (t) => {
+  const engine = lampEngine(t)
+  engine.act({ type: 'light', op: 'light', who: 'c1', source: 'torch' })
+  engine.act({ type: 'bare.wait', seconds: 1200 })
+
+  assert.deepEqual(engine.act({ type: 'bare.reset', time: 0 }).map((e) => e.type), ['time_set'])
+  assert.deepEqual(engine.act({ type: 'bare.reset', time: 86400 }).map((e) => e.type), ['time_set'])
+
+  assert.deepEqual(light(engine)[0]!.remaining, { value: 2400, max: 3600 })
+})
+
+test('the state note shows the time left in the light unit, rounded up', (t) => {
+  const engine = lampEngine(t)
+  engine.act({ type: 'light', op: 'light', who: 'c1', source: 'torch' })
+
+  engine.act({ type: 'bare.wait', seconds: 10 })
+
+  assert.ok(readFileSync(engine.paths.stateNote, 'utf8').includes('Light: torch 6/6 (Wren)'))
+  engine.act({ type: 'bare.wait', seconds: 590 })
+  assert.ok(readFileSync(engine.paths.stateNote, 'utf8').includes('Light: torch 5/6 (Wren)'))
+})
+
+test('a correction in the light unit sets the time left in seconds', (t) => {
+  const engine = lampEngine(t)
+  engine.act({ type: 'light', op: 'light', who: 'c1', source: 'torch' })
+
+  const card = one(engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: 4 }))
+
+  assert.equal(card.text, 'Player edit. Light: torch 6/6 (Wren) → torch 4/6 (Wren)')
+  assert.deepEqual(light(engine)[0]!.remaining, { value: 2400, max: 3600 })
+})
+
+test('a burn time in a unit the ruleset does not declare is refused', (t) => {
+  const engine = bareEngine(t, { party: [{ name: 'Wren' }] }, (registry, plugin) => {
+    registry.setTimeUnits(plugin, pyDict([['turn', { label: 'turn', seconds: 600 }]]))
+    registry.setLightSources(plugin, ['torch'], 'turn')
+    registry.addResponder('light_requested', (_state, event) => [
+      { type: 'light_lit', source: event.source, bearer: event.who, amount: 1, unit: 'hour', text: 'The torch burns.' },
+    ])
+  })
+
+  throwsMatching(() => engine.act({ type: 'light', op: 'light', who: 'c1', source: 'torch' }), IllegalActionError, /no time unit 'hour'/)
+})
+
+test('a light unit that is not a time unit of the ruleset stops the campaign from opening', (t) => {
+  throwsMatching(() => bareEngine(t, {}, (registry, plugin) => {
+    registry.setTimeUnits(plugin, pyDict([['turn', { label: 'turn', seconds: 600 }]]))
+    registry.setLightSources(plugin, ['torch'], 'hour')
+  }), PluginError, /'hour', which is not a time unit/)
 })
