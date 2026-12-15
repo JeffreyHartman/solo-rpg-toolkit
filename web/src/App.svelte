@@ -33,6 +33,9 @@
   })
 
   let settingsOpen = $state(false)
+  let barHeight = $state(0)
+  // The stage starts 12px from the top, and a sheet or roll form keeps the 8px gap of the bars below the top bar.
+  let sheetTop = $derived(12 + barHeight + 8)
   let pending = $derived(game.state?.proposals?.pending ?? [])
   let judgments = $derived(game.state?.judgments?.pending ?? [])
 
@@ -73,7 +76,7 @@
   <div class="map"><MapView snapshot={game.state} /></div>
   <div class="stage" style="--left-inset:{inset('left')}px;--right-inset:{inset('right')}px">
     <div class="top">
-      <div class="bar"><TopBar ondrawer={toggleContext} onsettings={() => (settingsOpen = !settingsOpen)} /></div>
+      <div class="bar" bind:offsetHeight={barHeight}><TopBar ondrawer={toggleContext} onsettings={() => (settingsOpen = !settingsOpen)} /></div>
       {#if viewed}
         <div class="bar viewing">
           <span>Viewing <b>{game.state.maps[viewed].name}</b>, not where the party is.</span>
@@ -111,9 +114,9 @@
       {panelById(drag.tab.id)?.title}: {drag.tab.to ? `dock ${drag.tab.to.side}` : 'float'}
     </div>
   {/if}
-  {#if sheetMember}<CharacterSheet member={sheetMember} fields={game.fields.member} />{/if}
-  {#if sheet.party}<CharacterSheet member={game.state.party} fields={game.fields.party} who="party" title="Party" />{/if}
-  {#if rolling}<RollForm procedure={rolling} filled={roll.filled} />{/if}
+  {#if sheetMember}<CharacterSheet member={sheetMember} fields={game.fields.member} --sheet-top="{sheetTop}px" />{/if}
+  {#if sheet.party}<CharacterSheet member={game.state.party} fields={game.fields.party} who="party" title="Party" --sheet-top="{sheetTop}px" />{/if}
+  {#if rolling}<RollForm procedure={rolling} filled={roll.filled} --sheet-top="{sheetTop}px" />{/if}
   {#if game.state.party.members.length === 0}<CharacterCreation form={game.creation} />{/if}
 {:else if !game.library && !game.campaign}
   <p class="waiting dim">Connecting to the harness…</p>

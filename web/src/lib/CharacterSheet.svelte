@@ -75,8 +75,8 @@
 
 <style>
   .sheet {
-    position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 30;
-    width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 96px); display: flex; flex-direction: column;
+    position: fixed; top: var(--sheet-top); left: 50%; transform: translateX(-50%); z-index: 30;
+    width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - var(--sheet-top) - 24px); display: flex; flex-direction: column;
     background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow);
   }
   header {

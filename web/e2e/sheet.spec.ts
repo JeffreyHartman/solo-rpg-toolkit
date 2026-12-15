@@ -57,6 +57,20 @@ test('the OSE card shows the card fields and the character sheet shows every fie
   await expect(sheet).toHaveCount(0)
 })
 
+test('the character sheet opens below the top bar when the bar wraps onto several lines', async ({ page, launch }) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  const harness = await launch({ editState: withBrannoc })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const bar = (await page.locator('header.bar').boundingBox())!
+  expect(bar.height).toBeGreaterThan(80)
+
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  const sheet = (await page.getByRole('dialog', { name: 'Brannoc' }).boundingBox())!
+  expect(sheet.y).toBeGreaterThanOrEqual(bar.y + bar.height)
+  expect(sheet.y + sheet.height).toBeLessThanOrEqual(800)
+})
+
 test('an item row opens to the fields of its kind, and the player makes the item an equipped weapon', async ({ page, launch }) => {
   const harness = await launch({ editState: (state) => {
     state.party.members = [BRANNOC]

@@ -80,7 +80,7 @@
 
 <style>
   .roll {
-    position: fixed; top: 96px; left: 50%; transform: translateX(-50%); z-index: 31;
+    position: fixed; top: calc(var(--sheet-top) + 24px); left: 50%; transform: translateX(-50%); z-index: 31;
     width: min(360px, calc(100vw - 24px)); padding: 0 12px 10px;
     background: var(--panel-solid); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow);
   }
