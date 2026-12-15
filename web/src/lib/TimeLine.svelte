@@ -34,13 +34,15 @@
   <span class="time">
     <button class="line" aria-expanded={open} onclick={toggle}>{clock ?? 'time'}</button>
     {#if open}
-      <form class="editor" role="dialog" aria-label="Time" onsubmit={submit}>
-        <input type="number" aria-label="Time count" min="0" step="1" bind:value={count} {disabled} />
-        <select aria-label="Time unit" bind:value={unit} {disabled}>
-          {#each units as u (u.key)}<option value={u.key}>{u.plural}</option>{/each}
-        </select>
-        <button type="submit" {disabled}>Set time</button>
-      </form>
+      <div class="editor" role="dialog" aria-label="Time">
+        <form onsubmit={submit}>
+          <input type="number" aria-label="Time count" min="0" step="1" bind:value={count} {disabled} />
+          <select aria-label="Time unit" bind:value={unit} {disabled}>
+            {#each units as u (u.key)}<option value={u.key}>{u.plural}</option>{/each}
+          </select>
+          <button type="submit" {disabled}>Set time</button>
+        </form>
+      </div>
     {/if}
   </span>
 {:else if clock}
@@ -52,8 +54,9 @@
   .line:hover { text-decoration: underline; }
   .editor {
     position: absolute; top: calc(100% + 8px); left: 0; z-index: 3; box-sizing: border-box;
-    display: flex; align-items: center; gap: 6px; padding: 8px 12px;
+    padding: 8px 12px;
     background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow);
   }
+  form { display: flex; align-items: center; gap: 6px; }
   input[type='number'] { width: 5em; }
 </style>
