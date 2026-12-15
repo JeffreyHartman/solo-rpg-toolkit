@@ -7,11 +7,10 @@ import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { pyDict } from '../src/python.ts'
-import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
-import { Call, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
+import { Call } from '../src/referee/scripted.ts'
 import { RefereeTools } from '../src/referee/tools.ts'
 import { REFEREE } from '../src/state.ts'
-import { bareEngine, one } from './fixtures.ts'
+import { bareEngine, one, refereeTurn } from './fixtures.ts'
 
 const PASS_TIME = 'mcp__engine__pass_time'
 const SET_TIME = 'mcp__engine__set_time'
@@ -26,17 +25,10 @@ function timedEngine(t: TestContext, time = 0): Engine {
   return bareEngine(t, { changes: { time } }, (r, p) => r.setTimeUnits(p, UNITS))
 }
 
-async function runTurn(engine: Engine, ...steps: Step[]): Promise<ToolResultEvent[]> {
-  const referee = new ScriptedReferee(engine, engine.paths, [steps])
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Go on.')) events.push(event)
-  return events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
-}
-
 test("the Referee's pass_time sends one time_passed", async (t) => {
   const engine = timedEngine(t, 590)
 
-  const result = one(await runTurn(engine, Call(PASS_TIME, { amount: 2, unit: 'turn' })))
+  const result = one(await refereeTurn(engine, Call(PASS_TIME, { amount: 2, unit: 'turn' })))
 
   assert.ok(result.ok, result.error)
   assert.deepEqual(result.events, [{
@@ -48,7 +40,7 @@ test("the Referee's pass_time sends one time_passed", async (t) => {
 test("the Referee's set_time sends one time_set and moves time back", async (t) => {
   const engine = timedEngine(t, 1800)
 
-  const result = one(await runTurn(engine, Call(SET_TIME, { amount: 1, unit: 'turn' })))
+  const result = one(await refereeTurn(engine, Call(SET_TIME, { amount: 1, unit: 'turn' })))
 
   assert.ok(result.ok, result.error)
   assert.deepEqual(result.events, [{ type: 'time_set', from: 1800, to: 600, text: 'The time is set to 1 dungeon turn.' }])
@@ -58,7 +50,7 @@ test("the Referee's set_time sends one time_set and moves time back", async (t) 
 test('an unknown unit is refused with the keys of the ruleset units', async (t) => {
   const engine = timedEngine(t)
 
-  const result = one(await runTurn(engine, Call(PASS_TIME, { amount: 8, unit: 'hour' })))
+  const result = one(await refereeTurn(engine, Call(PASS_TIME, { amount: 8, unit: 'hour' })))
 
   assert.equal(result.ok, false)
   assert.match(result.error!, /no time unit 'hour' \(units: round, turn \(dungeon turn\), day\)/)
