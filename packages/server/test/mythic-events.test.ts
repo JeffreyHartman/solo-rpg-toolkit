@@ -3,21 +3,13 @@
  * words and focuses come from the Mythic 2e Meaning Tables and Random Event Focus Table in `data/tables/`.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
-import { test, type TestContext } from 'node:test'
+import { test } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
-import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
-import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
-import { ScriptedDice } from '../src/rng.ts'
+import type { ToolResultEvent } from '../src/referee/events.ts'
+import { Call } from '../src/referee/scripted.ts'
 import type { Event } from '../src/state.ts'
-import { makeCampaign, one, reopen, tempFolder } from './fixtures.ts'
-
-function mythicEngine(t: TestContext, rolls: number[] = [], chaos?: number): Engine {
-  const changes = chaos === undefined ? {} : { mythic: { chaos_factor: chaos } }
-  const root = makeCampaign(join(tempFolder(t), 'mythic'), { plugins: ['fake', 'mythic'], changes })
-  return reopen(root, new ScriptedDice(rolls))
-}
+import { mythicEngine, one, refereeTurn } from './fixtures.ts'
 
 function cards(events: Event[]): Event[] {
   return events.filter((e) => e.type === 'mechanics')
@@ -114,7 +106,7 @@ function fateCheck(engine: Engine, odds = '50_50'): Event[] {
 }
 
 test('fate chart doubles within the chaos factor raise a random event after the answer', (t) => {
-  const engine = mythicEngine(t, [33, 21, 1, 100], 5)
+  const engine = mythicEngine(t, [33, 21, 1, 100], { chaos: 5 })
 
   const [fate, event, ...rest] = fateCheck(engine)
 
@@ -127,23 +119,23 @@ test('fate chart doubles within the chaos factor raise a random event after the 
 })
 
 test('fate chart doubles equal to the chaos factor raise a random event, and above it none', (t) => {
-  const at = mythicEngine(t, [44, 21, 1, 1], 4)
-  const above = mythicEngine(t, [55], 4)
+  const at = mythicEngine(t, [44, 21, 1, 1], { chaos: 4 })
+  const above = mythicEngine(t, [55], { chaos: 4 })
 
   assert.equal(fateCheck(at).length, 2)
   assert.deepEqual(fateCheck(above).map((c) => c.procedure), ['mythic.fate_check'])
 })
 
 test('a fate chart roll of 100 is not a double', (t) => {
-  const engine = mythicEngine(t, [100], 9)
+  const engine = mythicEngine(t, [100], { chaos: 9 })
 
   assert.equal(fateCheck(engine).length, 1)
 })
 
 test('2d10 fate check doubles within the chaos factor raise a random event, and above it none', (t) => {
-  const within = mythicEngine(t, [3, 3, 21, 1, 1], 5)
+  const within = mythicEngine(t, [3, 3, 21, 1, 1], { chaos: 5 })
   within.changeSetting('mythic', 'fate_method', 'check')
-  const above = mythicEngine(t, [6, 6], 5)
+  const above = mythicEngine(t, [6, 6], { chaos: 5 })
   above.changeSetting('mythic', 'fate_method', 'check')
 
   const raised = fateCheck(within)
@@ -153,10 +145,7 @@ test('2d10 fate check doubles within the chaos factor raise a random event, and 
 })
 
 async function refereeCalls(engine: Engine, tool: string, input: Record<string, unknown>): Promise<ToolResultEvent> {
-  const referee = new ScriptedReferee(engine, engine.paths, [[Call(`mcp__engine__${tool}`, input)]])
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Go on.')) events.push(event)
-  return one(events.filter((e): e is ToolResultEvent => e.type === 'tool_result'))
+  return one(await refereeTurn(engine, Call(`mcp__engine__${tool}`, input)))
 }
 
 test('the referee rolls a meaning table, the event focus and a random event with its tools', async (t) => {
@@ -174,7 +163,7 @@ test('the referee rolls a meaning table, the event focus and a random event with
 })
 
 test('a referee fate check with doubles within the chaos factor raises a random event', async (t) => {
-  const engine = mythicEngine(t, [22, 21, 1, 1], 5)
+  const engine = mythicEngine(t, [22, 21, 1, 1], { chaos: 5 })
 
   const result = await refereeCalls(engine, 'mythic-fate_check', { question: 'Is the inn full?', odds: '50_50' })
 

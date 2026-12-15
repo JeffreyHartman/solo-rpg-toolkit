@@ -3,12 +3,11 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import type { MapData } from '../src/mapstate.ts'
-import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
-import { Call, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
+import { Call } from '../src/referee/scripted.ts'
 import type { Registry, Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, GameMap } from '../src/state.ts'
-import { bareEngine, HAND_MADE_MAP, one } from './fixtures.ts'
+import { bareEngine, HAND_MADE_MAP, one, refereeTurn } from './fixtures.ts'
 
 const SET_MAP = 'mcp__engine__set_map'
 
@@ -35,13 +34,6 @@ function makeEngine(t: TestContext, register: Register = bare, dice: number[] = 
   return bareEngine(t, { mapData, start, extraMaps: { 'level-2': LEVEL_2 }, dice: new ScriptedDice(dice) }, register)
 }
 
-async function runTurn(engine: Engine, ...steps: Step[]): Promise<ToolResultEvent[]> {
-  const referee = new ScriptedReferee(engine, engine.paths, [steps])
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Go on.')) events.push(event)
-  return events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
-}
-
 function mapOf(engine: Engine, mapId = 'level-1'): GameMap {
   return engine.state().maps[mapId]!
 }
@@ -57,7 +49,7 @@ function actionIds(engine: Engine): Set<string> {
 test('a scripted referee sets the fog of an area to known with a card that names it', async (t) => {
   const engine = makeEngine(t)
 
-  const result = one(await runTurn(engine, Call(SET_MAP, { change: 'fog', area: 'crypt', fog: 'known', reason: 'A rumor names the crypt.' })))
+  const result = one(await refereeTurn(engine, Call(SET_MAP, { change: 'fog', area: 'crypt', fog: 'known', reason: 'A rumor names the crypt.' })))
 
   assert.ok(result.ok, result.error)
   assert.equal(mapOf(engine).areas.crypt!.fog, 'known')
@@ -69,7 +61,7 @@ test('a scripted referee sets the fog of an area to known with a card that names
 test('the engine refuses a set map call with no reason', async (t) => {
   const engine = makeEngine(t)
 
-  const result = one(await runTurn(engine, Call(SET_MAP, { change: 'fog', area: 'crypt', fog: 'known', reason: ' ' })))
+  const result = one(await refereeTurn(engine, Call(SET_MAP, { change: 'fog', area: 'crypt', fog: 'known', reason: ' ' })))
 
   assert.ok(!result.ok)
   assert.ok(result.error!.includes('reason'))
@@ -78,9 +70,9 @@ test('the engine refuses a set map call with no reason', async (t) => {
 
 test('the engine refuses to hide an explored area and allows it for a known one', async (t) => {
   const engine = makeEngine(t)
-  await runTurn(engine, Call(SET_MAP, { change: 'fog', area: 'crypt', fog: 'known', reason: 'rumor' }))
+  await refereeTurn(engine, Call(SET_MAP, { change: 'fog', area: 'crypt', fog: 'known', reason: 'rumor' }))
 
-  const [explored, known] = await runTurn(
+  const [explored, known] = await refereeTurn(
     engine,
     Call(SET_MAP, { change: 'fog', area: 'gate', fog: 'hidden', reason: 'forget it' }),
     Call(SET_MAP, { change: 'fog', area: 'crypt', fog: 'hidden', reason: 'the rumor was false' }),
@@ -96,7 +88,7 @@ test('the engine refuses to hide an explored area and allows it for a known one'
 test('a map that becomes known shows a card that names the map', async (t) => {
   const engine = makeEngine(t)
 
-  const result = one(await runTurn(engine, Call(SET_MAP, { map: 'level-2', change: 'fog', fog: 'known', reason: 'A map of the vaults turns up.' })))
+  const result = one(await refereeTurn(engine, Call(SET_MAP, { map: 'level-2', change: 'fog', fog: 'known', reason: 'A map of the vaults turns up.' })))
 
   assert.equal(mapOf(engine, 'level-2').fog, 'known')
   const card = one(shown(result.events))
@@ -106,7 +98,7 @@ test('a map that becomes known shows a card that names the map', async (t) => {
 test('an area of a hidden map that becomes known shows no card', async (t) => {
   const engine = makeEngine(t)
 
-  const result = one(await runTurn(engine, Call(SET_MAP, {
+  const result = one(await refereeTurn(engine, Call(SET_MAP, {
     map: 'level-2', change: 'fog', area: 'vault', fog: 'known', reason: 'The Referee notes the vault.',
   })))
 
@@ -117,7 +109,7 @@ test('an area of a hidden map that becomes known shows no card', async (t) => {
 test('an area set to explored shows no card', async (t) => {
   const engine = makeEngine(t)
 
-  const result = one(await runTurn(engine, Call(SET_MAP, { change: 'fog', area: 'crypt', fog: 'explored', reason: 'seen' })))
+  const result = one(await refereeTurn(engine, Call(SET_MAP, { change: 'fog', area: 'crypt', fog: 'explored', reason: 'seen' })))
 
   assert.equal(mapOf(engine).areas.crypt!.fog, 'explored')
   assert.deepEqual(shown(result.events), [])
@@ -126,7 +118,7 @@ test('an area set to explored shows no card', async (t) => {
 test('the engine refuses a fog the map or the area cannot have', async (t) => {
   const engine = makeEngine(t)
 
-  const [onMap, onArea] = await runTurn(
+  const [onMap, onArea] = await refereeTurn(
     engine,
     Call(SET_MAP, { change: 'fog', fog: 'explored', reason: 'x' }),
     Call(SET_MAP, { change: 'fog', area: 'crypt', fog: 'foggy', reason: 'x' }),
@@ -138,7 +130,7 @@ test('the engine refuses a fog the map or the area cannot have', async (t) => {
 test('the engine refuses to hide the map the party is on', async (t) => {
   const engine = makeEngine(t)
 
-  const result = one(await runTurn(engine, Call(SET_MAP, { change: 'fog', fog: 'hidden', reason: 'x' })))
+  const result = one(await refereeTurn(engine, Call(SET_MAP, { change: 'fog', fog: 'hidden', reason: 'x' })))
 
   assert.ok(!result.ok && result.error!.includes('the party is on it'))
   assert.equal(engine.state().maps[engine.state().active_map!]!.fog, 'known')
@@ -147,7 +139,7 @@ test('the engine refuses to hide the map the party is on', async (t) => {
 test('a scripted referee sets a map fact and the record of a map with no card', async (t) => {
   const engine = makeEngine(t)
 
-  const [fact, record, cleared] = await runTurn(
+  const [fact, record, cleared] = await refereeTurn(
     engine,
     Call(SET_MAP, { change: 'fact', key: 'ose.dungeon_level', value: 2, reason: 'deeper than thought' }),
     Call(SET_MAP, { map: 'level-2', change: 'record', record: 'Lower Vaults', reason: 'a place record' }),
@@ -164,7 +156,7 @@ test('a scripted referee sets a map fact and the record of a map with no card', 
 test('the record of a map can be cleared and a fact needs a key', async (t) => {
   const engine = makeEngine(t)
 
-  const [, cleared, noKey] = await runTurn(
+  const [, cleared, noKey] = await refereeTurn(
     engine,
     Call(SET_MAP, { change: 'record', record: 'Old Keep', reason: 'a place record' }),
     Call(SET_MAP, { change: 'record', record: null, reason: 'the record is gone' }),
@@ -182,7 +174,7 @@ const stockingRuleset: Register = (registry, plugin) => registry.addStocker(plug
 test('a scripted referee sets a registered stocker and then none', async (t) => {
   const engine = makeEngine(t, stockingRuleset)
 
-  const [named, cleared] = await runTurn(
+  const [named, cleared] = await refereeTurn(
     engine,
     Call(SET_MAP, { map: 'level-2', change: 'stocker', stocker: 'bare', reason: 'a themed dungeon' }),
     Call(SET_MAP, { change: 'stocker', stocker: null, reason: 'a quiet keep' }),
@@ -197,7 +189,7 @@ test('a scripted referee sets a registered stocker and then none', async (t) => 
 test('the engine refuses a stocker that is not registered', async (t) => {
   const engine = makeEngine(t)
 
-  const result = one(await runTurn(engine, Call(SET_MAP, { change: 'stocker', stocker: 'bare', reason: 'x' })))
+  const result = one(await refereeTurn(engine, Call(SET_MAP, { change: 'stocker', stocker: 'bare', reason: 'x' })))
 
   assert.ok(!result.ok)
   assert.ok(result.error!.includes('stocker'))
@@ -207,7 +199,7 @@ test('the engine refuses a stocker that is not registered', async (t) => {
 test('a scripted referee adds a hidden area with a connection and the party can walk there', async (t) => {
   const engine = makeEngine(t, bare, [], 'hall')
 
-  const result = one(await runTurn(engine, Call(SET_MAP, {
+  const result = one(await refereeTurn(engine, Call(SET_MAP, {
     change: 'add_area', reason: 'A tunnel opens behind the hall.',
     area: { id: 'tunnel', name: 'Tunnel', terrain: 'cavern', shape: [{ rect: [130, 40, 20, 20] }] },
     connections: [{ id: 'hall-tunnel', a: 'hall', b: 'tunnel', label: 'crack' }],
@@ -224,7 +216,7 @@ test('a scripted referee adds a hidden area with a connection and the party can 
 test('the engine lays out a new area with no shape on a map with a size', async (t) => {
   const engine = makeEngine(t)
 
-  const result = one(await runTurn(engine, Call(SET_MAP, {
+  const result = one(await refereeTurn(engine, Call(SET_MAP, {
     map: 'level-2', change: 'add_area', reason: 'a side room',
     area: { id: 'cell', name: 'Cell' },
     connections: [{ id: 'vault-cell', a: 'vault', b: 'cell' }],
@@ -237,7 +229,7 @@ test('the engine lays out a new area with no shape on a map with a size', async 
 test('the engine refuses a new area that breaks the structure and names each problem', async (t) => {
   const engine = makeEngine(t)
 
-  const result = one(await runTurn(engine, Call(SET_MAP, {
+  const result = one(await refereeTurn(engine, Call(SET_MAP, {
     change: 'add_area', reason: 'x',
     area: { id: 'hall', name: '', shape: [{ rect: [0, 0, 0, 5] }] },
     connections: [{ id: 'gate-hall', a: 'hall', b: 'moon' }],
@@ -253,7 +245,7 @@ test('the engine refuses a new area that breaks the structure and names each pro
 test('a new area that the player can see shows a card', async (t) => {
   const engine = makeEngine(t)
 
-  const result = one(await runTurn(engine, Call(SET_MAP, {
+  const result = one(await refereeTurn(engine, Call(SET_MAP, {
     change: 'add_area', reason: 'The quake opens a chasm.',
     area: { id: 'chasm', name: 'Chasm', fog: 'known', shape: [{ rect: [0, 0, 30, 30] }] },
   })))
@@ -266,7 +258,7 @@ test('a link with no target gets a target and the party then takes it to the new
   const engine = makeEngine(t, bare, [], 'crypt')
   const woke = engine.act({ type: 'move', link: 'stairs-down' })
 
-  const result = one(await runTurn(engine, Call(SET_MAP, {
+  const result = one(await refereeTurn(engine, Call(SET_MAP, {
     change: 'link_target', link: 'stairs-down', target: { map: 'level-2', area: 'landing' }, reason: 'The stairs lead to the vaults.',
   })))
   engine.act({ type: 'move', link: 'stairs-down' })
@@ -281,7 +273,7 @@ test('a link with no target gets a target and the party then takes it to the new
 test('the engine refuses a link target that names no area or no link', async (t) => {
   const engine = makeEngine(t)
 
-  const [noArea, noLink] = await runTurn(
+  const [noArea, noLink] = await refereeTurn(
     engine,
     Call(SET_MAP, { change: 'link_target', link: 'stairs-down', target: { map: 'level-2', area: 'moon' }, reason: 'x' }),
     Call(SET_MAP, { change: 'link_target', link: 'rope', target: null, reason: 'x' }),
@@ -295,7 +287,7 @@ test('the engine refuses a link target that names no area or no link', async (t)
 test('a scripted referee adds a link and a return link and the party takes both', async (t) => {
   const engine = makeEngine(t)
 
-  const [there, back] = await runTurn(
+  const [there, back] = await refereeTurn(
     engine,
     Call(SET_MAP, {
       change: 'add_link', reason: 'A trapdoor in the gatehouse.',
@@ -317,7 +309,7 @@ test('a scripted referee adds a link and a return link and the party takes both'
 test('the engine refuses a new link that breaks the structure', async (t) => {
   const engine = makeEngine(t)
 
-  const result = one(await runTurn(engine, Call(SET_MAP, {
+  const result = one(await refereeTurn(engine, Call(SET_MAP, {
     change: 'add_link', reason: 'x', link: { id: 'stairs-down', area: 'moon', label: '', target: { map: 'level-9', area: 'x' } },
   })))
 
@@ -330,7 +322,7 @@ test('a removed link is gone from the available actions and from the map', async
   const engine = makeEngine(t, bare, [], 'crypt')
   assert.ok(actionIds(engine).has('link:stairs-down'))
 
-  const result = one(await runTurn(engine, Call(SET_MAP, { change: 'remove_link', link: 'stairs-down', reason: 'The stairs collapse.' })))
+  const result = one(await refereeTurn(engine, Call(SET_MAP, { change: 'remove_link', link: 'stairs-down', reason: 'The stairs collapse.' })))
 
   assert.ok(result.ok, result.error)
   assert.ok(!actionIds(engine).has('link:stairs-down'))
@@ -341,7 +333,7 @@ test('a removed link is gone from the available actions and from the map', async
 test('a door change in the area of the party shows a card', async (t) => {
   const engine = makeEngine(t)
 
-  const result = one(await runTurn(engine, Call(SET_MAP, {
+  const result = one(await refereeTurn(engine, Call(SET_MAP, {
     change: 'door', connection: 'gate-hall', door: { state: 'closed' }, reason: 'The east door slams shut.',
   })))
 
@@ -355,7 +347,7 @@ test('a door change in the area of the party shows a card', async (t) => {
 test('a door change in another area shows no card', async (t) => {
   const engine = makeEngine(t)
 
-  const result = one(await runTurn(engine, Call(SET_MAP, {
+  const result = one(await refereeTurn(engine, Call(SET_MAP, {
     change: 'door', connection: 'hall-crypt', door: { state: 'locked' }, reason: 'The cult bars the crypt.',
   })))
 
@@ -366,9 +358,9 @@ test('a door change in another area shows no card', async (t) => {
 
 test('a door change that the player cannot see shows no card in the area of the party', async (t) => {
   const engine = makeEngine(t)
-  await runTurn(engine, Call(SET_MAP, { change: 'door', connection: 'gate-hall', door: { state: 'closed' }, reason: 'x' }))
+  await refereeTurn(engine, Call(SET_MAP, { change: 'door', connection: 'gate-hall', door: { state: 'closed' }, reason: 'x' }))
 
-  const [trap, secret] = await runTurn(
+  const [trap, secret] = await refereeTurn(
     engine,
     Call(SET_MAP, { change: 'door', connection: 'gate-hall', door: { trap: { state: 'hidden', text: 'darts' } }, reason: 'A dart trap.' }),
     Call(SET_MAP, {
@@ -376,8 +368,8 @@ test('a door change that the player cannot see shows no card in the area of the 
       link: { id: 'panel', area: 'gate', label: 'panel', target: null, door: { state: 'closed', secret: 'hidden' } },
     }),
   )
-  const locked = one(await runTurn(engine, Call(SET_MAP, { change: 'door', link: 'panel', door: { state: 'locked' }, reason: 'x' })))
-  const opened = one(await runTurn(engine, Call(SET_MAP, { change: 'door', connection: 'gate-hall', door: { state: 'open' }, reason: 'x' })))
+  const locked = one(await refereeTurn(engine, Call(SET_MAP, { change: 'door', link: 'panel', door: { state: 'locked' }, reason: 'x' })))
+  const opened = one(await refereeTurn(engine, Call(SET_MAP, { change: 'door', connection: 'gate-hall', door: { state: 'open' }, reason: 'x' })))
 
   assert.deepEqual(mapOf(engine).connections[0]!.door, { state: 'open', trap: { state: 'hidden', text: 'darts' } })
   assert.deepEqual(shown(trap!.events), [])
@@ -389,9 +381,9 @@ test('a door change that the player cannot see shows no card in the area of the 
 
 test('a door field set to null is cleared and a null door leaves an open way', async (t) => {
   const engine = makeEngine(t)
-  await runTurn(engine, Call(SET_MAP, { change: 'door', connection: 'hall-crypt', door: { state: 'closed', secret: 'hidden' }, reason: 'x' }))
+  await refereeTurn(engine, Call(SET_MAP, { change: 'door', connection: 'hall-crypt', door: { state: 'closed', secret: 'hidden' }, reason: 'x' }))
 
-  const [found, gone] = await runTurn(
+  const [found, gone] = await refereeTurn(
     engine,
     Call(SET_MAP, { change: 'door', connection: 'hall-crypt', door: { secret: null }, reason: 'x' }),
     Call(SET_MAP, { change: 'door', connection: 'hall-crypt', door: null, reason: 'The door rots away.' }),
@@ -405,7 +397,7 @@ test('a door field set to null is cleared and a null door leaves an open way', a
 test('the engine refuses a door with no state or a bad trap or no carrier', async (t) => {
   const engine = makeEngine(t)
 
-  const [noState, badTrap, noCarrier] = await runTurn(
+  const [noState, badTrap, noCarrier] = await refereeTurn(
     engine,
     Call(SET_MAP, { change: 'door', connection: 'gate-hall', door: { secret: 'hidden' }, reason: 'x' }),
     Call(SET_MAP, { change: 'door', connection: 'gate-hall', door: { state: 'open', trap: { state: 'armed' } }, reason: 'x' }),
@@ -429,7 +421,7 @@ const stuckDoorRuleset: Register = (registry, plugin) => {
 
 test('a link with a closed door runs the door procedure before the party takes it', async (t) => {
   const engine = makeEngine(t, stuckDoorRuleset, [5, 1], 'crypt')
-  await runTurn(
+  await refereeTurn(
     engine,
     Call(SET_MAP, { change: 'link_target', link: 'stairs-down', target: { map: 'level-2', area: 'landing' }, reason: 'x' }),
     Call(SET_MAP, { change: 'door', link: 'stairs-down', door: { state: 'closed' }, reason: 'An iron grate.' }),
@@ -465,7 +457,7 @@ test('a step that makes scenery known shows a card that names it', (t) => {
 test('an area that set map explores makes its scenery known with a card', async (t) => {
   const engine = sceneryEngine(t)
 
-  const result = one(await runTurn(engine, Call(SET_MAP, { change: 'fog', area: 'hall', fog: 'explored', reason: 'seen' })))
+  const result = one(await refereeTurn(engine, Call(SET_MAP, { change: 'fog', area: 'hall', fog: 'explored', reason: 'seen' })))
 
   assert.equal(mapOf(engine).areas.chasm!.fog, 'known')
   const card = one(shown(result.events))

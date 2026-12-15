@@ -194,8 +194,8 @@ test('a combat result leaves a pending combat and a combat event for ticket 12',
   assert.equal(pendingCombat(engine.state()), null) // the fight has started
   const outcome = encounter(engine).outcomes[0]!
   assert.deepEqual([outcome.kind, outcome.status, outcome.detail!.result], ['combat', 'started', 'Two fake goblins'])
-  const hook = events.find((e) => e.type === 'encounter')!
-  assert.deepEqual([hook.cause, hook.area, hook.outcome, hook.monsters], ['area', 'area-2', 0, 'Two fake goblins'])
+  const encounterEvent = events.find((e) => e.type === 'encounter')!
+  assert.deepEqual([encounterEvent.cause, encounterEvent.area, encounterEvent.outcome, encounterEvent.monsters], ['area', 'area-2', 0, 'Two fake goblins'])
 })
 
 test('a trap that is a monster becomes combat', (t) => {

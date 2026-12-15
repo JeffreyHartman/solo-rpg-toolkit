@@ -3,25 +3,17 @@
  * the 2d10 fate check, with scripted dice. Expected answers come from the Mythic 2e Fate Chart and Fate Check tables.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { buildRegistry, REFEREE } from '../src/registry.ts'
-import { ScriptedDice } from '../src/rng.ts'
 import { rulePage } from '../src/rulebook.ts'
-import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
-import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
+import type { ToolResultEvent } from '../src/referee/events.ts'
+import { Call } from '../src/referee/scripted.ts'
 import type { Event } from '../src/state.ts'
-import { BUILTIN_PLUGINS, makeCampaign, one, reopen, tempFolder } from './fixtures.ts'
+import { BUILTIN_PLUGINS, mythicEngine, one, refereeTurn } from './fixtures.ts'
 
 /** An engine on a campaign of the fake ruleset and Mythic, with the scripted dice `rolls` and `chaos` as its chaos factor. */
-function mythicEngine(t: TestContext, rolls: number[] = [], chaos?: number, plugins = ['fake', 'mythic']): Engine {
-  const changes = chaos === undefined ? {} : { mythic: { chaos_factor: chaos } }
-  const root = makeCampaign(join(tempFolder(t), 'mythic'), { plugins, changes })
-  return reopen(root, new ScriptedDice(rolls))
-}
-
 /** The fate card of a fate check. Doubles within the chaos factor also roll a random event, which takes `EVENT` dice. */
 function fateCheck(engine: Engine, odds: string, question = 'Is the door locked?'): Event {
   const events = engine.act({ type: 'procedure', name: 'mythic.fate_check', inputs: { question, odds } })
@@ -37,7 +29,7 @@ test('a new campaign with mythic starts with chaos factor 5', (t) => {
 })
 
 test('a campaign with ose and mythic opens', (t) => {
-  const engine = mythicEngine(t, [], undefined, ['ose', 'mythic'])
+  const engine = mythicEngine(t, [], { plugins: ['ose', 'mythic'] })
 
   assert.equal((engine.state().mythic as { chaos_factor: number }).chaos_factor, 5)
 })
@@ -51,7 +43,7 @@ test('the fate chart answers 50/50 at chaos 5 by the book: 1-10, 11-50, 51-90, 9
 })
 
 test('an X on the fate chart gives no exceptional yes: impossible at chaos 1 is X 1 81', (t) => {
-  const engine = mythicEngine(t, [1, 2, 80, 81], 1)
+  const engine = mythicEngine(t, [1, 2, 80, 81], { chaos: 1 })
 
   const answers = [1, 2, 80, 81].map(() => fateCheck(engine, 'impossible').outcome)
 
@@ -59,7 +51,7 @@ test('an X on the fate chart gives no exceptional yes: impossible at chaos 1 is 
 })
 
 test('an X on the fate chart gives no exceptional no: certain at chaos 9 is 20 99 X', (t) => {
-  const engine = mythicEngine(t, [20, 21, 99, ...EVENT, 100], 9)
+  const engine = mythicEngine(t, [20, 21, 99, ...EVENT, 100], { chaos: 9 })
 
   const answers = [20, 21, 99, 100].map(() => fateCheck(engine, 'certain').outcome)
 
@@ -67,7 +59,7 @@ test('an X on the fate chart gives no exceptional no: certain at chaos 9 is 20 9
 })
 
 test('a fate chart card shows the d100 roll against the yes chance of the odds and the chaos factor', (t) => {
-  const engine = mythicEngine(t, [37], 6)
+  const engine = mythicEngine(t, [37], { chaos: 6 })
 
   const card = fateCheck(engine, 'likely', 'Is the guard asleep?')
 
@@ -95,8 +87,16 @@ test('a fate check refuses odds that are not on the fate chart', (t) => {
 })
 
 /** An engine as `mythicEngine` gives, with the setting `mythic.fate_method` set to the 2d10 fate check. */
+test('the odds input names each fate chart row by its label, from Certain to Impossible', (t) => {
+  const input = mythicEngine(t).procedureMenu().find((p) => p.name === 'mythic.fate_check')!.inputs.find((i) => i.name === 'odds')!
+
+  assert.deepEqual(input.choices!.map((c) => input.labels![c as string]), [
+    'Certain', 'Nearly certain', 'Very likely', 'Likely', '50/50', 'Unlikely', 'Very unlikely', 'Nearly impossible', 'Impossible',
+  ])
+})
+
 function checkEngine(t: TestContext, rolls: number[], chaos?: number): Engine {
-  const engine = mythicEngine(t, rolls, chaos)
+  const engine = mythicEngine(t, rolls, { chaos })
   engine.changeSetting('mythic', 'fate_method', 'check')
   return engine
 }
@@ -167,10 +167,7 @@ test('the fate check reads the chaos factor that the player set', (t) => {
 })
 
 async function refereeCalls(engine: Engine, input: Record<string, unknown>): Promise<ToolResultEvent> {
-  const referee = new ScriptedReferee(engine, engine.paths, [[Call('mcp__engine__mythic-fate_check', input)]])
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Go on.')) events.push(event)
-  return one(events.filter((e): e is ToolResultEvent => e.type === 'tool_result'))
+  return one(await refereeTurn(engine, Call('mcp__engine__mythic-fate_check', input)))
 }
 
 test('the referee calls mythic-fate_check, and at the default confirm level Auto it rolls at once', async (t) => {
@@ -206,7 +203,7 @@ test('the referee fate check tool refuses odds that are not on the fate chart', 
 })
 
 test('mythic works with the fake ruleset and reads no ose facts', (t) => {
-  const engine = mythicEngine(t, [5], 3, ['fake', 'mythic'])
+  const engine = mythicEngine(t, [5], { chaos: 3 })
 
   assert.equal(fateCheck(engine, 'very_likely').outcome, 'exceptional_yes')
 })

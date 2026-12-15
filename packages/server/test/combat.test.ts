@@ -384,7 +384,7 @@ test('a monster attack uses the ascending ac of the target', (t) => {
   assert.equal(thrown.outcome, 'hit')
 })
 
-/** Give Brannoc an OSE weapon item through the sheet, as the player does. */
+/** Give Brannoc an OSE weapon item through the character sheet, as the player does. */
 function wield(engine: Engine, name: string, damage: string, equipped: boolean): void {
   engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name } })
   const row = engine.state().items!.at(-1)!.id

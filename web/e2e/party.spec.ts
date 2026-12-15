@@ -46,7 +46,7 @@ const BRANNOC = {
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
 }
 
-test('no screen shows a member id: the cards, the sheet, the roll form, the proposal and the light editor show names', async ({ page, launch }) => {
+test('no screen shows a member id: the cards, the character sheet, the roll form, the proposal and the light editor show names', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state) => {
       state.party.members = [{ id: 'c1', name: 'Brannoc', ...BRANNOC }, { id: 'c2', name: 'Aldo', ...BRANNOC }]
@@ -66,13 +66,11 @@ test('no screen shows a member id: the cards, the sheet, the roll form, the prop
   await proposal.getByRole('button', { name: 'Change' }).click()
   await expect(proposal.getByLabel('member').locator('option:checked')).toHaveText('Aldo')
 
-  // The sheet covers the lower lines of a wrapped status line, so the light editor opens first.
-  await page.getByRole('button', { name: /^light:/ }).click()
-  await expect(page.getByRole('dialog', { name: 'Light' }).getByLabel('torch bearer').locator('option:checked')).toHaveText('Brannoc')
-
   await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Aldo/ }).click()
   await page.getByRole('dialog', { name: 'Aldo' }).getByRole('button', { name: 'Ability check STR' }).click()
   await expect(page.getByRole('dialog', { name: 'Ability check' }).getByLabel('Character').locator('option:checked')).toHaveText('Aldo')
+  await page.getByRole('button', { name: /^light:/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Light' }).getByLabel('torch bearer').locator('option:checked')).toHaveText('Brannoc')
 
   await expect(page.locator('body')).not.toHaveText(/\bc[12]\b/)
 })

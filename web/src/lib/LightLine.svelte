@@ -82,7 +82,7 @@
 </span>
 
 <style>
-  .line { background: none; border: none; padding: 0; font: inherit; color: var(--dim); cursor: pointer; }
+  .line { background: none; border: none; padding: 0; font: inherit; color: var(--dim); cursor: pointer; text-align: left; }
   .line:hover { text-decoration: underline; }
   .line.dark { color: var(--bad); }
   .editor {

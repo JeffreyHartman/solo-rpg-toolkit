@@ -3,8 +3,7 @@
 <script lang="ts">
   import { act, game } from '../../../web/src/lib/socket.svelte'
   import MythicList from './MythicList.svelte'
-
-  type ListEntry = { id: string; text: string; lines: number; record: string | null }
+  import type { ListEntry } from '../server/list-entry'
 
   const FATE_CHECK = 'mythic.fate_check'
   const MEANING = 'mythic.meaning'
@@ -29,12 +28,6 @@
     if (!meaningTable) meaningTable = table
     if (!eventTable) eventTable = table
   })
-
-  function oddsLabel(key: string): string {
-    if (key === '50_50') return '50/50'
-    const words = key.replaceAll('_', ' ')
-    return words.charAt(0).toUpperCase() + words.slice(1)
-  }
 
   function ask(event: SubmitEvent): void {
     event.preventDefault()
@@ -96,7 +89,7 @@
     <label>
       <span class="dim">Odds</span>
       <select bind:value={odds}>
-        {#each oddsInput?.choices ?? [] as choice (choice)}<option value={String(choice)}>{oddsLabel(String(choice))}</option>{/each}
+        {#each oddsInput?.choices ?? [] as choice (choice)}<option value={String(choice)}>{oddsInput?.labels?.[String(choice)] ?? choice}</option>{/each}
       </select>
     </label>
     <div class="buttons">

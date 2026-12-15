@@ -7,7 +7,13 @@
   import type { FieldSpec, Item } from '@solo-rpg/shared/protocol'
   import { act, game } from './socket.svelte'
 
-  let { spec, value, who }: { spec: FieldSpec; value: unknown; who: string } = $props()
+  let { spec, value, who, items = false }: {
+    spec: FieldSpec
+    value: unknown
+    who: string
+    /** The list is the engine's `items` list: each row has a "Give to..." button and opens to its kind. */
+    items?: boolean
+  } = $props()
 
   let subs = $derived(spec.fields ?? [])
   let rowKey = $derived(spec.row_key ?? '')
@@ -16,7 +22,7 @@
   let editable = $derived(spec.edit !== 'derived')
   let draft = $state<Record<string, unknown>>({})
   // An item row opens only when the ruleset gives a choice of kind or a field to fill.
-  let opens = $derived(spec.key === 'items' && (game.fields.item_kinds.length > 1 || game.fields.item_kinds.some((k) => k.fields.length > 0)))
+  let opens = $derived(items && (game.fields.item_kinds.length > 1 || game.fields.item_kinds.some((k) => k.fields.length > 0)))
   /** The keys of the open item rows. */
   let open = $state<Record<string, boolean>>({})
 
@@ -126,7 +132,7 @@
                   <button type="button" title="{open[String(key)] ? 'Close' : 'Open'} {name}" aria-label="{open[String(key)] ? 'Close' : 'Open'} {name}"
                     aria-expanded={Boolean(open[String(key)])} onclick={() => (open[String(key)] = !open[String(key)])}>{open[String(key)] ? '▾' : '▸'}</button>
                 {/if}
-                {#if spec.key === 'items'}<GiveMenu label={name} max={Number(row.quantity)} {who}
+                {#if items}<GiveMenu label={name} max={Number(row.quantity)} {who}
                   ongive={(to, count) => act({ type: 'give', item: key, to, ...(count === null ? {} : { quantity: count }) })} />{/if}
                 <button type="button" title="Remove {name}" aria-label="Remove {name}" disabled={game.refereeBusy}
                   onclick={() => act({ type: 'set_field', who, field: spec.key, op: 'remove', row: key })}>✕</button>

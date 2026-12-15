@@ -3,10 +3,9 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
-import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
-import { Call, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
+import { Call } from '../src/referee/scripted.ts'
 import { makeEngine as flextaleEngine } from './flextale-fakes.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, one } from './fixtures.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, one, refereeTurn, reopen, tempFolder } from './fixtures.ts'
 
 const MAKE_MAP = 'mcp__engine__make_map'
 const PLACE_PARTY = 'mcp__engine__place_party'
@@ -39,19 +38,12 @@ function engineAtGate(t: TestContext): Engine {
   return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] }), undefined, NO_WANDERING_PLUGINS)
 }
 
-async function runTurn(engine: Engine, ...steps: Step[]): Promise<ToolResultEvent[]> {
-  const referee = new ScriptedReferee(engine, engine.paths, [steps])
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Go on.')) events.push(event)
-  return events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
-}
-
 type Output = Record<string, unknown>
 
 test('a scripted referee makes a hidden map and learns where the engine laid out areas', async (t) => {
   const engine = engineAtGate(t)
 
-  const result = one(await runTurn(engine, Call(MAKE_MAP, SHIP)))
+  const result = one(await refereeTurn(engine, Call(MAKE_MAP, SHIP)))
 
   assert.ok(result.ok, result.error)
   const state = engine.state()
@@ -71,7 +63,7 @@ test('the referee reads every structure problem in a refused map', async (t) => 
   bad.areas.push({ id: 'deck', name: 'Second deck' } as (typeof SHIP.areas)[number])
   bad.connections.push({ id: 'plank', a: 'deck', b: 'dock' })
 
-  const result = one(await runTurn(engine, Call(MAKE_MAP, bad)))
+  const result = one(await refereeTurn(engine, Call(MAKE_MAP, bad)))
 
   assert.equal(result.ok, false)
   assert.ok(result.error!.includes("area id 'deck'"))
@@ -82,7 +74,7 @@ test('the referee reads every structure problem in a refused map', async (t) => 
 test('a scripted referee places the party on the new map with a card', async (t) => {
   const engine = engineAtGate(t)
 
-  const [, placed] = await runTurn(
+  const [, placed] = await refereeTurn(
     engine,
     Call(MAKE_MAP, SHIP),
     Call(PLACE_PARTY, { map: 'ship', area: 'deck', reason: 'The party boards at dawn.' }),
@@ -100,7 +92,7 @@ test('a scripted referee places the party on the new map with a card', async (t)
 test('the referee cannot use either map tool with no reason', async (t) => {
   const engine = engineAtGate(t)
 
-  const [made, placed] = await runTurn(
+  const [made, placed] = await refereeTurn(
     engine,
     Call(MAKE_MAP, { ...SHIP, reason: '' }),
     Call(PLACE_PARTY, { map: 'level-1', area: 'hall', reason: '' }),
@@ -118,9 +110,9 @@ test('a scripted referee rolls a flextale level and places the party at its entr
     params: { count: 3, down: true }, facts: { 'ose.dungeon_level': 1 }, reason: 'The way down.',
   }
 
-  const [listed, made] = await runTurn(engine, Call('mcp__engine__state', {}), Call(MAKE_MAP, dungeon))
+  const [listed, made] = await refereeTurn(engine, Call('mcp__engine__state', {}), Call(MAKE_MAP, dungeon))
   const entrance = (made!.output as Output).entrance
-  const [, placed] = await runTurn(
+  const [, placed] = await refereeTurn(
     engine, Call('mcp__engine__state', {}), Call(PLACE_PARTY, { map: 'dungeon', area: entrance, reason: 'They climb down.' }),
   )
 
@@ -138,7 +130,7 @@ test('a scripted referee rolls a flextale level and places the party at its entr
 test('a scripted referee reads the stockers and makes a map that flextale stocks', async (t) => {
   const { engine } = flextaleEngine(t, [])
 
-  const [listed, made] = await runTurn(engine, Call('mcp__engine__state', {}), Call(MAKE_MAP, { ...SHIP, stocker: 'flextale' }))
+  const [listed, made] = await refereeTurn(engine, Call('mcp__engine__state', {}), Call(MAKE_MAP, { ...SHIP, stocker: 'flextale' }))
 
   assert.deepEqual((listed!.output as Output).stockers, ['ose', 'flextale'])
   assert.ok(made!.ok, made!.error)

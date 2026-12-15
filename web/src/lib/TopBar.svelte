@@ -128,10 +128,10 @@
 </header>
 
 <style>
-  .bar { position: relative; display: flex; align-items: center; gap: 10px; }
-  /* The parts wrap onto more lines in a narrow bar, so the clock and the light line stay in view. */
-  .status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; flex: 1; }
-  .status > :global(*) { flex-shrink: 0; white-space: nowrap; }
+  /* In a narrow bar the buttons wrap below the status line, and the status parts wrap onto more lines, so no part is covered. */
+  .bar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; flex: 1 1 8em; }
+  .status > :global(*) { flex-shrink: 0; max-width: 100%; }
   .bar > button { flex-shrink: 0; white-space: nowrap; }
   .offline { color: var(--mixed); }
   .reading.over { border-color: var(--mixed); color: var(--mixed); }

@@ -116,7 +116,7 @@ test('rest takes a turn without a roll and resets the rest clock', (t) => {
   assert.equal(dungeon(engine).turns_since_rest, 0)
 })
 
-test('state.dungeon is gone and the turn comes from engine time', (t) => {
+test('a dungeon turn passes engine time and the clock reads the turn from it, with no state.dungeon', (t) => {
   const engine = engineWith(t, [2], NO_WANDERING)
 
   const [, passed] = run(engine, 'ose.search')

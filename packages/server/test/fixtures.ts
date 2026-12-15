@@ -14,6 +14,8 @@ import { builtinPlugins } from '../src/plugins/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { CONFIRM, PLAYER, REFEREE, type Actor, type CommandHandler, type Plugin, type PluginFactory, Registry } from '../src/registry.ts'
 import { ScriptedDice, type DiceSource } from '../src/rng.ts'
+import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
+import { ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { RuleSpecData } from '../src/rules.ts'
 import { judgmentRequest } from '../src/judgment.ts'
 import type { MapData } from '../src/mapstate.ts'
@@ -149,6 +151,34 @@ export const MYTHIC_TEXT_DIR = fileURLToPath(new URL('../../../plugins/mythic/ru
 export const BUILTIN_PLUGINS = builtinPlugins('/nonexistent/flextale-data', OSE_DATA_DIR, MYTHIC_DATA_DIR, MYTHIC_TEXT_DIR)
 
 export const NO_WANDERING_PLUGINS: Record<string, PluginFactory> = { ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, null) }
+
+/** Runs one turn of a scripted Referee that takes `steps` on `engine`, and returns the tool results of the turn. */
+export async function refereeTurn(engine: Engine, ...steps: Step[]): Promise<ToolResultEvent[]> {
+  const referee = new ScriptedReferee(engine, engine.paths, [steps])
+  const events: RefereeEvent[] = []
+  for await (const event of referee.turn('Go on.')) events.push(event)
+  return events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
+}
+
+export interface MythicOptions {
+  /** The chaos factor saved into `state.mythic`. */
+  chaos?: number
+  /** More plugin data saved into `state.mythic`, over `chaos`. */
+  mythic?: Record<string, unknown>
+  plugins?: string[]
+  /** The setting `mythic.interpretation`. */
+  interpretation?: string
+}
+
+/** A campaign of the fake ruleset and Mythic, or `plugins`, with the dice `rolls`. */
+export function mythicEngine(t: TestContext, rolls: number[] = [], options: MythicOptions = {}): Engine {
+  const { chaos, mythic = {}, plugins = ['fake', 'mythic'], interpretation } = options
+  const data = { ...(chaos === undefined ? {} : { chaos_factor: chaos }), ...mythic }
+  const changes = Object.keys(data).length ? { mythic: data } : {}
+  const engine = reopen(makeCampaign(join(tempFolder(t), 'mythic'), { plugins, changes }), new ScriptedDice(rolls))
+  if (interpretation !== undefined) engine.changeSetting('mythic', 'interpretation', interpretation)
+  return engine
+}
 
 /**
  * A registry with the OSE ruleset with no wandering checks, and `TEST_RULES`, so a test can add procedures that cite

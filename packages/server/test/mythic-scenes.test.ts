@@ -4,31 +4,20 @@
  * (p. 67) and Scene Adjustment Table (p. 70).
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
-import { test, type TestContext } from 'node:test'
+import { test } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { ActorError } from '../src/errors.ts'
-import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
-import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
-import { ScriptedDice } from '../src/rng.ts'
+import type { ToolResultEvent } from '../src/referee/events.ts'
+import { Call } from '../src/referee/scripted.ts'
 import type { Event } from '../src/state.ts'
-import { makeCampaign, one, reopen, tempFolder } from './fixtures.ts'
-
-function mythicEngine(t: TestContext, rolls: number[] = [], mythic: Record<string, unknown> = {}): Engine {
-  const changes = Object.keys(mythic).length ? { mythic: { chaos_factor: 5, ...mythic } } : {}
-  const root = makeCampaign(join(tempFolder(t), 'mythic'), { plugins: ['fake', 'mythic'], changes })
-  return reopen(root, new ScriptedDice(rolls))
-}
+import { mythicEngine, one, refereeTurn } from './fixtures.ts'
 
 function cards(events: Event[]): Event[] {
   return events.filter((e) => e.type === 'mechanics')
 }
 
 async function refereeCalls(engine: Engine, tool: string, input: Record<string, unknown>): Promise<ToolResultEvent> {
-  const referee = new ScriptedReferee(engine, engine.paths, [[Call(`mcp__engine__${tool}`, input)]])
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Go on.')) events.push(event)
-  return one(events.filter((e): e is ToolResultEvent => e.type === 'tool_result'))
+  return one(await refereeTurn(engine, Call(`mcp__engine__${tool}`, input)))
 }
 
 function startScene(engine: Engine, expected = ''): Event[] {
@@ -36,7 +25,7 @@ function startScene(engine: Engine, expected = ''): Event[] {
 }
 
 test('start scene over the chaos factor gives the expected scene', (t) => {
-  const engine = mythicEngine(t, [6], { chaos_factor: 5 })
+  const engine = mythicEngine(t, [6], { chaos: 5 })
 
   const [card, ...rest] = startScene(engine, 'The party reaches the gate.')
 
@@ -51,7 +40,7 @@ test('start scene over the chaos factor gives the expected scene', (t) => {
 })
 
 test('an odd roll within the chaos factor alters the scene and rolls the Scene Adjustment Table', (t) => {
-  const engine = mythicEngine(t, [3, 2], { chaos_factor: 5 })
+  const engine = mythicEngine(t, [3, 2], { chaos: 5 })
 
   const [card, adjustment, ...rest] = startScene(engine)
 
@@ -67,7 +56,7 @@ test('an odd roll within the chaos factor alters the scene and rolls the Scene A
 })
 
 test('make 2 adjustments rolls two more results and rerolls another make 2 adjustments', (t) => {
-  const engine = mythicEngine(t, [1, 8, 10, 4, 5], { chaos_factor: 5 })
+  const engine = mythicEngine(t, [1, 8, 10, 4, 5], { chaos: 5 })
 
   const adjustment = startScene(engine)[1]!
 
@@ -78,7 +67,7 @@ test('make 2 adjustments rolls two more results and rerolls another make 2 adjus
 })
 
 test('an even roll within the chaos factor interrupts the scene with a random event', (t) => {
-  const engine = mythicEngine(t, [4, 21, 1, 100], { chaos_factor: 5 })
+  const engine = mythicEngine(t, [4, 21, 1, 100], { chaos: 5 })
 
   const [card, event, ...rest] = startScene(engine)
 
@@ -90,7 +79,7 @@ test('an even roll within the chaos factor interrupts the scene with a random ev
 })
 
 test('a roll equal to the chaos factor is within it', (t) => {
-  const engine = mythicEngine(t, [4, 21, 1, 100], { chaos_factor: 4 })
+  const engine = mythicEngine(t, [4, 21, 1, 100], { chaos: 4 })
 
   assert.equal(startScene(engine)[0]!.outcome, 'interrupted')
 })
@@ -102,7 +91,7 @@ test('a new campaign with mythic starts with scene count 0', (t) => {
 })
 
 test('the referee starts a scene with mythic-start_scene', async (t) => {
-  const engine = mythicEngine(t, [3, 6], { chaos_factor: 5 })
+  const engine = mythicEngine(t, [3, 6], { chaos: 5 })
 
   const result = await refereeCalls(engine, 'mythic-start_scene', { expected: 'The ferry waits.' })
 
@@ -124,7 +113,7 @@ function answer(engine: Engine, value: string): Event[] {
 }
 
 test('the player ends the scene, which asks the Referee for its chaos suggestion and changes nothing yet', (t) => {
-  const engine = mythicEngine(t, [], { chaos_factor: 5, scene_count: 2 })
+  const engine = mythicEngine(t, [], { chaos: 5, mythic: { scene_count: 2 } })
 
   const events = engine.act({ type: 'procedure', name: 'mythic.end_scene', inputs: {} })
 
@@ -148,7 +137,7 @@ test('the referee suggestion becomes a judgment call, and the chaos factor waits
 })
 
 test('end scene moves the chaos factor by the player answer, not the suggestion, and adds 1 to the scene count', async (t) => {
-  const engine = mythicEngine(t, [], { chaos_factor: 5, scene_count: 2 })
+  const engine = mythicEngine(t, [], { chaos: 5, mythic: { scene_count: 2 } })
   await refereeCalls(engine, 'mythic-end_scene', { suggestion: 'up', reason: 'r' })
 
   const card = one(cards(answer(engine, 'down')))
@@ -161,8 +150,8 @@ test('end scene moves the chaos factor by the player answer, not the suggestion,
 })
 
 test('end scene keeps the chaos factor from 1 to 9', async (t) => {
-  const high = mythicEngine(t, [], { chaos_factor: 9 })
-  const low = mythicEngine(t, [], { chaos_factor: 1 })
+  const high = mythicEngine(t, [], { chaos: 9 })
+  const low = mythicEngine(t, [], { chaos: 1 })
   await refereeCalls(high, 'mythic-end_scene', { suggestion: 'up', reason: 'r' })
   await refereeCalls(low, 'mythic-end_scene', { suggestion: 'down', reason: 'r' })
 
@@ -174,7 +163,7 @@ test('end scene keeps the chaos factor from 1 to 9', async (t) => {
 })
 
 test('the referee end scene tool refuses a suggestion that is not up or down', async (t) => {
-  const engine = mythicEngine(t, [], { chaos_factor: 5 })
+  const engine = mythicEngine(t, [], { chaos: 5 })
 
   const result = await refereeCalls(engine, 'mythic-end_scene', { suggestion: 'sideways', reason: 'r' })
 
@@ -184,7 +173,7 @@ test('the referee end scene tool refuses a suggestion that is not up or down', a
 
 test('the referee suggests list changes, and each waits for a yes or no before the chaos factor', async (t) => {
   const maud = { id: 'e1', text: 'Old Maud', lines: 1, record: null }
-  const engine = mythicEngine(t, [], { chaos_factor: 5, threads: [], characters: [maud], next_entry: 2 })
+  const engine = mythicEngine(t, [], { chaos: 5, mythic: { threads: [], characters: [maud], next_entry: 2 } })
   await refereeCalls(engine, 'mythic-end_scene', {
     suggestion: 'down', reason: 'r', add_threads: ['Find the heir'], add_characters: ['The ferryman'], remove: ['e1'],
   })
@@ -204,7 +193,7 @@ test('the referee suggests list changes, and each waits for a yes or no before t
 })
 
 test('the referee end scene tool refuses to remove an entry that is on no list', async (t) => {
-  const engine = mythicEngine(t, [], { chaos_factor: 5 })
+  const engine = mythicEngine(t, [], { chaos: 5 })
 
   const result = await refereeCalls(engine, 'mythic-end_scene', { suggestion: 'up', reason: 'r', remove: ['e9'] })
 
@@ -213,7 +202,7 @@ test('the referee end scene tool refuses to remove an entry that is on no list',
 })
 
 test('only the last answer of an end scene wakes the referee', async (t) => {
-  const engine = mythicEngine(t, [], { chaos_factor: 5 })
+  const engine = mythicEngine(t, [], { chaos: 5 })
   await refereeCalls(engine, 'mythic-end_scene', { suggestion: 'up', reason: 'r', add_threads: ['Find the heir'] })
 
   const first = answer(engine, 'yes')
@@ -225,7 +214,7 @@ test('only the last answer of an end scene wakes the referee', async (t) => {
 
 test('a campaign saved before the scene count existed counts its first ended scene as 1', async (t) => {
   // The `mythic` state of `mythicEngine` holds only the keys it is given, as a campaign saved before #192 does.
-  const engine = mythicEngine(t, [], { chaos_factor: 5 })
+  const engine = mythicEngine(t, [], { chaos: 5 })
   await refereeCalls(engine, 'mythic-end_scene', { suggestion: 'up', reason: 'r' })
 
   answer(engine, 'up')
@@ -234,7 +223,7 @@ test('a campaign saved before the scene count existed counts its first ended sce
 })
 
 test('only the referee sends the end scene command that carries a suggestion', (t) => {
-  const engine = mythicEngine(t, [], { chaos_factor: 5 })
+  const engine = mythicEngine(t, [], { chaos: 5 })
 
   assert.throws(() => engine.act({ type: 'mythic.end_scene', suggestion: 'up', reason: 'r' }), ActorError)
 })

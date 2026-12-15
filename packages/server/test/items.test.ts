@@ -26,7 +26,7 @@ function coinRuleset(): Plugin {
 }
 
 /** A module that knows nothing of the party gear: its `find` command only returns a `gear_found` event. */
-function finderGenerator(): Plugin {
+function finderModule(): Plugin {
   return testPlugin('finder', 'module', (registry) => {
     registry.addCommand('finder.find', (_state, command) => [
       gearFound(command.coins as Record<string, PyValue>, command.items as Record<string, PyValue>[]),
@@ -34,7 +34,7 @@ function finderGenerator(): Plugin {
   })
 }
 
-const FACTORIES: Record<string, PluginFactory> = { coins: coinRuleset, finder: finderGenerator }
+const FACTORIES: Record<string, PluginFactory> = { coins: coinRuleset, finder: finderModule }
 
 function gearEngine(t: TestContext, plugins = ['coins', 'finder'], factories = FACTORIES): Engine {
   const root = makeCampaign(join(tempFolder(t), 'gear'), { plugins, party: [{ name: 'Wren' }] })
@@ -321,7 +321,7 @@ test('the state note shows the party gear and coins, and each character note the
 })
 
 test('only the ruleset names the coins', () => {
-  assert.throws(() => new Registry().setCoins(finderGenerator(), pyDict([['gp', 'Gold']])), refused(PluginError, 'only the ruleset'))
+  assert.throws(() => new Registry().setCoins(finderModule(), pyDict([['gp', 'Gold']])), refused(PluginError, 'only the ruleset'))
 })
 
 test('a ruleset member field or party field cannot take the key of the engine items', (t) => {

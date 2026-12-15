@@ -44,11 +44,11 @@ export const FATE_OUTCOMES = Object.entries(ANSWER_LABELS).map(([id, label]) => 
 
 export const FATE_INPUTS = pyDict<InputSpec>([
   ['question', { type: 'text', label: 'Question' }],
-  ['odds', { type: 'string', label: 'Odds', choices: [...ODDS], default: '50_50' }],
+  ['odds', { type: 'string', label: 'Odds', choices: [...ODDS], labels: ODDS_LABELS, default: '50_50' }],
 ])
 
 export const FATE_CHECK_TOOL: CommandTool = {
-  description: 'Ask the Mythic oracle a yes/no fate question about the world. Give the question and its odds; the engine '
+  description: 'Ask Mythic GME a yes/no fate question about the world. Give the question and its odds; the engine '
     + 'reads them against the chaos factor, rolls, and returns a card with the answer: yes, no, exceptional yes or '
     + 'exceptional no. When the player has set fate checks to Confirm, it becomes a proposal that waits for the player.',
   inputs: {
@@ -60,7 +60,7 @@ export const FATE_CHECK_TOOL: CommandTool = {
     },
     required: ['question', 'odds'],
   },
-  label: 'Asking the Mythic oracle',
+  label: 'Asking a Mythic fate question',
 }
 
 /** The cell of the fate chart for the yes chance `chance`: the exceptional yes and exceptional no bounds. */

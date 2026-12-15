@@ -4,23 +4,16 @@
  * Lists of Mythic GME 2e, pp. 44-45.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
-import { test, type TestContext } from 'node:test'
+import { test } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { REFEREE } from '../src/registry.ts'
-import { ScriptedDice } from '../src/rng.ts'
-import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
-import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
-import type { Event, State } from '../src/state.ts'
-import { makeCampaign, one, reopen, tempFolder } from './fixtures.ts'
+import type { ToolResultEvent } from '../src/referee/events.ts'
+import { Call } from '../src/referee/scripted.ts'
+import type { Event } from '../src/state.ts'
+import { mythicEngine, one, refereeTurn } from './fixtures.ts'
 
 interface Entry { id: string; text: string; lines: number; record: string | null }
-
-function mythicEngine(t: TestContext, rolls: number[] = [], changes: Partial<State> = {}): Engine {
-  const root = makeCampaign(join(tempFolder(t), 'mythic'), { plugins: ['fake', 'mythic'], changes })
-  return reopen(root, new ScriptedDice(rolls))
-}
 
 function list(engine: Engine, name: 'threads' | 'characters'): Entry[] {
   return (engine.state().mythic as Record<string, Entry[]>)[name]!
@@ -130,7 +123,7 @@ test('only the player edits the lists', (t) => {
 })
 
 test('a campaign saved before the lists existed gets empty lists on its first edit', (t) => {
-  const engine = mythicEngine(t, [], { mythic: { chaos_factor: 4 } })
+  const engine = mythicEngine(t, [], { chaos: 4 })
 
   add(engine, 'threads', 'Get off the island')
 
@@ -225,10 +218,7 @@ test('a draw on an empty list is refused', (t) => {
 })
 
 async function refereeCalls(engine: Engine, tool: string, input: Record<string, unknown> = {}): Promise<ToolResultEvent> {
-  const referee = new ScriptedReferee(engine, engine.paths, [[Call(`mcp__engine__${tool}`, input)]])
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Go on.')) events.push(event)
-  return one(events.filter((e): e is ToolResultEvent => e.type === 'tool_result'))
+  return one(await refereeTurn(engine, Call(`mcp__engine__${tool}`, input)))
 }
 
 test('the referee draws from each list with mythic-draw_thread and mythic-draw_character', async (t) => {
