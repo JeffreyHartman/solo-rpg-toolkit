@@ -123,7 +123,7 @@ test('the fake test ruleset is not listed but a campaign can use it by name', (t
   const id = lib.create('Proof', { ruleset: 'fake', modules: [] })
 
   const [engine] = lib.open(id)
-  assert.deepEqual(engine.fieldSpecs().member.map((f) => f.key), ['name', 'grit', 'pack'])
+  assert.deepEqual(engine.fieldSpecs().member.map((f) => f.key), ['name', 'grit', 'pack', 'items'])
 })
 
 test('campaign.json that is not UTF-8 raises UnicodeDecodeError, not a campaign file error', (t) => {

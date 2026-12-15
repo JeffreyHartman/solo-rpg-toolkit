@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { chooseTheme, enterTable, goTo, mapOption, sendMessage, test } from './fixtures.ts'
+import { chooseTheme, enterTable, giveItems, goTo, mapOption, sendMessage, test } from './fixtures.ts'
 import { FAKE_RULES, fakeShelf } from './harness.ts'
 import { twoGroupFight } from './data/fights.ts'
 
@@ -12,11 +12,11 @@ const BRANNOC = {
   description: 'A scarred gate guard who left his post to find the lost bell.',
   abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
-  items: [{ name: 'Torch', quantity: 6 }, { name: 'Rope, 50 ft', quantity: 1 }, { name: 'Iron rations', quantity: 7 }],
 }
 
 const withBrannoc = (state: Record<string, any>) => {
   state.party.members = [structuredClone(BRANNOC)]
+  giveItems(state, 'c1', [['Torch', 6], ['Rope, 50 ft', 1], ['Iron rations', 7]])
 }
 
 test('campaign screen', async ({ page, launch }) => {
@@ -291,7 +291,7 @@ test('party sheet', async ({ page, launch }) => {
     editState: (state) => {
       withBrannoc(state)
       state.party.coins = { cp: 30, sp: 12, ep: 0, gp: 85, pp: 0 }
-      state.party.gear = [{ name: 'Agate', quantity: 3 }, { name: 'Silver chalice', quantity: 1 }, { name: 'Scroll', quantity: 1 }]
+      giveItems(state, 'party', [['Agate', 3], ['Silver chalice', 1], ['Scroll', 1]])
     },
   })
   await page.goto(harness.url)

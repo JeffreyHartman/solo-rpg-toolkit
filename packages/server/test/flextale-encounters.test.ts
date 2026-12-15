@@ -207,8 +207,9 @@ function gold(engine: Engine): number {
   return engine.state().party.coins!.gp!
 }
 
+/** The name and quantity of each item that the party carries. Each test finds no two items of one name. */
 function gear(engine: Engine): Record<string, number> {
-  return Object.fromEntries((engine.state().party.gear ?? []).map((row) => [row.name, row.quantity]))
+  return Object.fromEntries(engine.state().items!.filter((i) => i.carrier === 'party').map((i) => [i.name, i.quantity]))
 }
 
 test('flextale keeps no inventory of its own', (t) => {

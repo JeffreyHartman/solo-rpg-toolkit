@@ -6,7 +6,9 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync, writeFi
 import { basename, dirname } from 'node:path'
 import type { CampaignPaths } from './campaign.ts'
 import { rowText, type FieldSpec } from './fields.ts'
+import { itemsOf, itemText } from './items.ts'
 import { status, type LightSource } from './light.ts'
+import { PARTY } from './party.ts'
 import { area, hasMap, partyArea } from './mapstate.ts'
 import { visibleOutcomes } from './playerview.ts'
 import { byCodePoint, pad3, pyDumps, pyOr, pyReadTextStrict, pyReplace, pySplitlines, pyStr, pyStrip, truthy, type PyValue, pyPath } from './python.ts'
@@ -75,7 +77,7 @@ export function writeStateNote(paths: CampaignPaths, state: State): void {
       `Position: ${position(state)}\n` +
       `Light: ${status(state, light)}\n\n` +
       `## Party\n\n${members}\n` +
-      gearSection(state.party as unknown as Dict) +
+      gearSection(state) +
       dungeon +
       encounter,
   )
@@ -85,12 +87,11 @@ function position(state: State): string {
   return hasMap(state) ? pyStr(area(state, partyArea(state))!.name) : 'nowhere yet'
 }
 
-function gearSection(party: Dict): string {
-  const coins = Object.entries((Object.hasOwn(party, 'coins') ? party.coins : {}) as Dict)
+function gearSection(state: State): string {
+  const coins = Object.entries(state.party.coins ?? {})
     .map(([coin, amount]) => `${pyStr(amount)} ${coin}`)
     .join(', ')
-  const gear = (Object.hasOwn(party, 'gear') ? party.gear : []) as Dict[]
-  const rows = gear.map((row) => `- ${pyStr(row.name)} x${pyStr(row.quantity)}\n`).join('') || 'No items.\n'
+  const rows = itemsOf(state, PARTY).map((i) => `- ${itemText(i.name, i.quantity)}\n`).join('') || 'No items.\n'
   return `\n## Party gear\n\nCoins: ${coins || 'none'}\n${rows}`
 }
 
@@ -143,15 +144,15 @@ export function findBlock(text: string): [number, number] | null {
 
 /**
  * Rewrite the mechanical block in each party member's note and keep the rest of the note. The block prints the member
- * fields of `fields` with their labels, in order, then each other key of the member but its id under its raw key. A
- * missing note is created and linked from `Characters/_index.md`.
+ * fields of `fields` with their labels, in order, the items that the member carries, then each other key of the member
+ * but its id under its raw key. A missing note is created and linked from `Characters/_index.md`.
  */
 export function writeCharacterNotes(paths: CampaignPaths, state: State, fields: readonly FieldSpec[] = []): void {
   const areaName = position(state)
   for (const member of state.party.members as unknown as Dict[]) {
     const name = member.name as string
     const note = characterNote(paths, name)
-    const block = mechanicalBlock(member, areaName, fields)
+    const block = mechanicalBlock(member, areaName, fields, carriedText(state, member.id as string))
     if (!existsSync(note)) {
       mkdirSync(dirname(note), { recursive: true })
       writeFileSync(note, newCharacterNote(name, block))
@@ -166,11 +167,17 @@ export function writeCharacterNotes(paths: CampaignPaths, state: State, fields: 
   }
 }
 
-function mechanicalBlock(member: Dict, areaName: string, fields: readonly FieldSpec[]): string {
+/** The items that the member `id` carries on one line, for example "Torch x6, Rope", or "none". */
+function carriedText(state: State, id: string): string {
+  return itemsOf(state, id).map((i) => itemText(i.name, i.quantity)).join(', ') || 'none'
+}
+
+function mechanicalBlock(member: Dict, areaName: string, fields: readonly FieldSpec[], items: string): string {
   const lines = [`> - Position: ${areaName}`]
   for (const spec of fields) {
     if (Object.hasOwn(member, spec.key)) lines.push(`> - ${spec.label}: ${fieldText(spec, member[spec.key])}`)
   }
+  lines.push(`> - Items: ${items}`)
   const specced = new Set([...fields.map((spec) => spec.key), 'id'])
   for (const [key, value] of Object.entries(member)) {
     if (!specced.has(key)) lines.push(`> - ${key}: ${plain(value)}`)

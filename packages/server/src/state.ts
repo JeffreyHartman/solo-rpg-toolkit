@@ -113,10 +113,22 @@ export interface Member {
   [key: string]: unknown
 }
 
+/** One item record (ADR 0011); `items.ts` describes it. */
+export interface Item {
+  id: string
+  name: string
+  quantity: number
+  /** A member id or `party`. */
+  carrier: string
+  kind: string
+  data: Record<string, unknown>
+}
+
 export interface State {
   version: number
   session: number
-  party: { members: Member[]; gear?: { name: string; quantity: number }[]; coins?: Record<string, number>; [key: string]: unknown }
+  party: { members: Member[]; coins?: Record<string, number>; [key: string]: unknown }
+  items?: Item[]
   maps: PyDict<GameMap>
   active_map: string | null
   combat?: unknown

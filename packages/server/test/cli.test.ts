@@ -134,7 +134,7 @@ test('the demo takes another ruleset by name', async (t) => {
   assert.equal((await runMain(['demo', folder, '--ruleset', 'fake'])).code, 0)
 
   const engine = reopen(folder, undefined, NO_WANDERING_PLUGINS)
-  assert.deepEqual(engine.fieldSpecs().member.map((f) => f.key), ['name', 'grit', 'pack'])
+  assert.deepEqual(engine.fieldSpecs().member.map((f) => f.key), ['name', 'grit', 'pack', 'items'])
 })
 
 test('the demo campaign has a staircase down to a second map and back', async (t) => {

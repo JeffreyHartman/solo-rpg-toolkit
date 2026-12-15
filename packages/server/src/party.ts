@@ -3,6 +3,9 @@ import { IllegalActionError } from './errors.ts'
 import { pyStr } from './python.ts'
 import { nextId, type Member, type State } from './state.ts'
 
+/** The `who` of a command, or the carrier of an item, that is the party, not one member. */
+export const PARTY = 'party'
+
 /** The prefix of a member id. Monster rows of a fight take `m`. */
 const MEMBER_ID_PREFIX = 'c'
 
