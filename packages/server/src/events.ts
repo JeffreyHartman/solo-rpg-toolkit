@@ -84,7 +84,7 @@ export interface EngineEventFields {
   judgment_request: {
     category: string
     question: string
-    suggestion: string
+    suggestion: string | null
     reason: string
     options: string[]
     data: Record<string, unknown>

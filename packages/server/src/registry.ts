@@ -49,6 +49,11 @@ export class CommandContext {
   readonly mapFacts: Record<string, MapFact>
   /** The ruleset's time units, or none. */
   readonly timeUnits: readonly TimeUnit[]
+  /**
+   * False when the server runs no Referee for the campaign (`solo-harness serve --referee none`). A plugin then asks
+   * the player, with a judgment call that has no suggestion, what it would ask the Referee.
+   */
+  refereePresent = true
 
   constructor(dice: DiceSource, settings: unknown = null, mapFacts: Record<string, MapFact> = {}, timeUnits: readonly TimeUnit[] = []) {
     this.dice = dice

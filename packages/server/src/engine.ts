@@ -123,6 +123,11 @@ export class Engine {
   /** The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands. */
   refereeTurnRunning = false
 
+  /** The server calls this with false when it serves the campaign with no Referee (`CommandContext.refereePresent`). */
+  setRefereePresent(present: boolean): void {
+    this.context.refereePresent = present
+  }
+
   constructor(paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource, rulesDir: string | null = null) {
     this.paths = paths
     this.dice = dice

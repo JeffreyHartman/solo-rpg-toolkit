@@ -262,6 +262,7 @@ class Table {
     this.hub = hub
     this.engine = engine
     this.referee = referee
+    engine.setRefereePresent(referee !== null)
     this.cancelled = new Promise<never>((_resolve, reject) => (this.cancel = () => reject(new Cancelled())))
     this.cancelled.catch(() => {})
   }

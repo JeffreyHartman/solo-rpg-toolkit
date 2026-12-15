@@ -481,7 +481,8 @@ export interface JudgmentCall {
   id: string
   category: string
   question: string
-  suggestion: string
+  /** Null when no Referee runs to suggest an answer. */
+  suggestion: string | null
   reason: string
   options: string[]
 }

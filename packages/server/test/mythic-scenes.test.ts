@@ -111,7 +111,7 @@ test('the referee starts a scene with mythic-start_scene', async (t) => {
 })
 
 type Mythic = { chaos_factor: number; scene_count: number; threads: { id: string; text: string }[]; characters: { id: string; text: string }[] }
-type Judgment = { id: string; question: string; suggestion: string; reason: string; options: string[] }
+type Judgment = { id: string; question: string; suggestion: string | null; reason: string; options: string[] }
 
 const mythic = (engine: Engine) => engine.state().mythic as Mythic
 
@@ -133,6 +133,41 @@ test('the player ends the scene, which asks the Referee for its chaos suggestion
   assert.equal(card.text, 'End of scene 3: the Referee suggests whether the chaos factor goes up or down.')
   assert.ok(events.some((e) => e.type === 'wake' && String(e.reason).includes('mythic-end_scene')))
   assert.deepEqual([mythic(engine).chaos_factor, mythic(engine).scene_count], [5, 2])
+})
+
+test('with no Referee, ending the scene asks the player the chaos call with no suggestion and wakes nobody', (t) => {
+  const engine = mythicEngine(t, [], { chaos_factor: 5, scene_count: 2 })
+  engine.setRefereePresent(false)
+
+  const events = engine.act({ type: 'procedure', name: 'mythic.end_scene', inputs: {} })
+
+  assert.equal(one(cards(events)).text, 'End of scene 3: with no Referee, you say whether the chaos factor goes up or down.')
+  assert.ok(!events.some((e) => e.type === 'wake'))
+  const call = one(pending(engine))
+  assert.deepEqual([call.suggestion, call.reason, call.options], [null, '', ['up', 'down']])
+  assert.equal(events.at(-1)!.text, "Judgment call (End of scene: the chaos factor and list changes): End of scene 3: does the chaos factor go up (the scene was out of the PCs' control) or down (in their control)?")
+})
+
+test('with no Referee, the answer to the chaos call ends the scene and moves the scene count', (t) => {
+  const engine = mythicEngine(t, [], { chaos_factor: 5, scene_count: 2 })
+  engine.setRefereePresent(false)
+  engine.act({ type: 'procedure', name: 'mythic.end_scene', inputs: {} })
+
+  const card = one(cards(answer(engine, 'up')))
+
+  assert.equal(card.text, 'Scene 3 ends. Chaos factor 5 → 6.')
+  assert.deepEqual([mythic(engine).chaos_factor, mythic(engine).scene_count], [6, 3])
+})
+
+test('with no Referee, a call that the Referee owns still goes to the player, since nobody suggests an answer', (t) => {
+  const engine = mythicEngine(t, [], { chaos_factor: 5 })
+  engine.setRefereePresent(false)
+  engine.changeSetting('judgment', 'mythic.end_scene', 'referee')
+
+  const events = engine.act({ type: 'procedure', name: 'mythic.end_scene', inputs: {} })
+
+  assert.ok(!events.some((e) => e.type === 'judgment_decided'))
+  assert.equal(one(pending(engine)).suggestion, null)
 })
 
 test('the referee suggestion becomes a judgment call, and the chaos factor waits for the answer', async (t) => {
