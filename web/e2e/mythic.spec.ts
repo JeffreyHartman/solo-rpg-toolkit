@@ -134,3 +134,32 @@ test('a campaign without Mythic has no Mythic panel', async ({ page, launch }) =
   await expect(page.locator('[data-dock="right"]').getByRole('button', { name: 'Party', exact: true })).toBeVisible()
   await expect(page.locator('[data-dock="right"]').getByRole('button', { name: 'Mythic', exact: true })).toHaveCount(0)
 })
+
+test('the player starts a scene, which shows its Scene Adjustment, and ends it on the answer to the Referee suggestion', async ({ page, launch }) => {
+  const endScene = { tool: 'mcp__engine__mythic-end_scene', input: { suggestion: 'up', reason: 'The ferryman fled with the toll.' } }
+  const harness = await launch({
+    dice: [3, 2], referee: [[{ call: endScene }]], editCampaign: (campaign) => campaign.plugins.push('mythic'),
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('[data-dock="right"]').getByRole('button', { name: 'Mythic', exact: true }).click()
+  const scene = panel(page).getByRole('form', { name: 'Scene' })
+  await expect(scene.getByRole('status', { name: 'Scene count' })).toHaveText('0')
+
+  await scene.getByLabel('Expected').fill('The ferry waits at the dock.')
+  await scene.getByRole('button', { name: 'Start scene' }).click()
+  const start = page.locator('article.card').filter({ hasText: 'Scene 1: altered scene' })
+  await expect(start.locator('.outcome')).toHaveText('Altered scene')
+  await expect(start).toContainText('Expected: The ferry waits at the dock.')
+  await expect(page.locator('article.card').filter({ hasText: 'Scene adjustment: Add A Character.' }).locator('.outcome')).toHaveText('Add A Character')
+
+  await scene.getByRole('button', { name: 'End scene' }).click()
+  const judgment = page.locator('article.judgment')
+  await expect(judgment).toContainText('does the chaos factor go up')
+  await expect(judgment).toContainText('The ferryman fled with the toll.')
+  await judgment.getByRole('button', { name: 'down' }).click()
+
+  await expect(page.locator('article.card').filter({ hasText: 'Scene 1 ends. Chaos factor 5 → 4.' })).toHaveCount(1)
+  await expect(panel(page).getByRole('group', { name: 'Chaos factor' }).getByRole('button', { pressed: true })).toHaveText('4')
+  await expect(scene.getByRole('status', { name: 'Scene count' })).toHaveText('1')
+})

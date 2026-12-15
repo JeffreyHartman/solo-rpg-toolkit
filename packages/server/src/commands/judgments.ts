@@ -24,7 +24,9 @@ function answerJudgment(run: CommandRun): Event[] {
     text: `The player answered (${pyGet(run.registry.judgmentCategories, card.category) ?? card.category}): ${card.question} Answer: ${answer}.`,
   }
   const events = [answered, ...resumeProcedure(run, card.resume, card.category, answer, card.raised_by)]
-  if (card.raised_by === REFEREE) events.push(wake(`the player answered the judgment call: ${card.question}`))
+  // A resumed procedure that raises the next judgment call wakes the Referee when that one is answered.
+  const waiting = events.some((e) => e.type === 'judgment_call')
+  if (card.raised_by === REFEREE && !waiting) events.push(wake(`the player answered the judgment call: ${card.question}`))
   return events
 }
 
