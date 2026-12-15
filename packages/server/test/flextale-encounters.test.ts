@@ -172,6 +172,19 @@ test('a check that fails springs the trap and wakes the Referee', (t) => {
   assert.equal(events.at(-1)!.reason, 'Brannoc fails the check against the trap')
 })
 
+test('a trap check that the Referee proposed wakes it only once the die rolls, also on a success', (t) => {
+  const engine = trapEngine(t, [12, 18]) // DC normal, then the check die
+  engine.act({ type: 'propose', procedure: 'flextale.trap_check', inputs: { member: 'c1' }, reason: 'The dart flies.' }, 'referee')
+  const proposal = engine.state().proposals!.pending[0] as { id: string }
+
+  const confirmed = engine.act({ type: 'answer_proposal', id: proposal.id, answer: 'confirm' })
+  const picked = pick(engine, 'save vs breath') // 18 against breath 15
+
+  assert.ok(!confirmed.some((e) => e.type === 'wake'))
+  assert.equal(encounter(engine).outcomes[0]!.status, 'resolved')
+  assert.equal(picked.filter((e) => e.type === 'wake').length, 1)
+})
+
 test('a check of another source leaves the trap open', (t) => {
   const engine = trapEngine(t, [12, 19])
   engine.act({ type: 'procedure', name: 'ose.check', inputs: { member: 'c1', step: 'normal' } }, 'referee')

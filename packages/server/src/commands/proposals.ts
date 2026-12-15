@@ -62,7 +62,7 @@ function answer(run: CommandRun): Event[] {
     text: `The player ${verb} the proposal: ${proposal.label}.`,
   }
   const woken = wake(`the player ${verb} the proposal: ${proposal.label}`)
-  if (reply === 'reject') return [answered, woken]
+  if (reply === 'reject') return run.withTriggers([answered, woken])
   let { inputs, target } = proposal
   if (reply === 'change') {
     const changes = pyDict(Object.entries(pyOr(command.inputs, pyDict()) as Record<string, PyValue>))
@@ -72,8 +72,8 @@ function answer(run: CommandRun): Event[] {
     const merged = pyDict([...Object.entries(inputs), ...Object.entries(changes)])
     ;[inputs, target] = prepare(procedure, run.state, merged, PLAYER, run.context, fallback)
   }
-  const events = [answered, ...runProcedure(run, procedure, inputs, target, REFEREE)]
-  // A judgment call that now waits for the player wakes the Referee when it is answered.
+  // The Referee started the procedure, so a judgment call that a trigger of its events raises wakes it when answered.
+  const events = run.withTriggers([answered, ...runProcedure(run, procedure, inputs, target, REFEREE)], REFEREE)
   if (!events.some((e) => e.type === 'judgment_call')) events.push(woken)
   return events
 }

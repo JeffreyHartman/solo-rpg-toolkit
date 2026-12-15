@@ -7,19 +7,27 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
-import { PLAYER } from '../src/registry.ts'
+import { pyDict } from '../src/python.ts'
+import { CONFIRM, PLAYER, REFEREE } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, type NewMember } from './fixtures.ts'
 
 const BRANNOC: NewMember = { name: 'Brannoc', abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 } }
 
-/** A module `asker` whose command `asker.ask` requests a check of `c1` at `step`, and that records each resolution. */
+/**
+ * A module `asker` whose command `asker.ask` requests a check of `c1` at `step`, whose procedure `asker.cross` requests
+ * a normal check of its member, and that records each resolution.
+ */
 const asker = () => testPlugin('asker', 'module', (r) => {
   r.addEvent('asker.heard', 'broadcast', 'The asker heard a check resolve.')
   r.addCommand('asker.ask', (_state, command) => [{
     type: 'check_requested', member: 'c1', step: command.step, reason: 'A rope bridge sways.', source: 'asker.ask',
   }], [PLAYER])
+  r.addProcedure('asker.cross', (_state, command) => [{
+    type: 'check_requested', member: (command.inputs as { member: string }).member, step: 'normal', reason: 'A rope bridge sways.',
+    source: 'asker.cross',
+  }], CONFIRM, { label: 'Cross the bridge', inputs: pyDict([['member', { type: 'member', label: 'Character' }]]) })
   r.addTrigger('check_resolved', (_state, event) => [{ type: 'asker.heard', text: `Heard ${event.outcome}.` }])
 })
 
@@ -108,3 +116,30 @@ test('a check request for a member with no ability scores or saves is refused', 
 
   assert.throws(() => engine.act({ type: 'asker.ask', step: 'normal' }), IllegalActionError)
 })
+
+/** The Referee proposes `asker.cross` for `c1`, and the player confirms it. Returns the events of the confirm. */
+function crossBridge(engine: Engine): Event[] {
+  engine.act({ type: 'propose', procedure: 'asker.cross', inputs: { member: 'c1' }, reason: 'The bridge is the only way.' }, REFEREE)
+  const proposal = engine.state().proposals!.pending[0] as { id: string }
+  return engine.act({ type: 'answer_proposal', id: proposal.id, answer: 'confirm' })
+}
+
+test('a check that the Referee proposed holds its wake while the player picks the ability or save', (t) => {
+  const engine = engineOf(t, [])
+
+  const events = crossBridge(engine)
+
+  assert.deepEqual(events.map((e) => e.type), ['proposal_answered', 'check_requested', 'judgment_call'])
+})
+
+for (const [roll, outcome] of [[9, 'success'], [15, 'failure']] as const) {
+  test(`the Referee that proposed a check is woken with its outcome once it rolls [${outcome}]`, (t) => {
+    const engine = engineOf(t, [roll]) // against DEX 12
+    crossBridge(engine)
+
+    const events = engine.act({ type: 'answer_judgment', id: pending(engine).id, answer: 'DEX' })
+
+    assert.equal(events.find((e) => e.type === 'check_resolved')!.outcome, outcome)
+    assert.equal(events.filter((e) => e.type === 'wake').length, 1)
+  })
+}

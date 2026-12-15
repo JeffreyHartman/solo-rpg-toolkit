@@ -82,8 +82,11 @@ const ENGINE_COMMANDS: CommandFamily = {
   ...timeCommands,
 }
 
-/** The commands whose handler runs the triggers of its events itself. A drop runs them after each step of its route. */
-const OWN_TRIGGERS: readonly unknown[] = ['drop']
+/**
+ * The commands whose handler runs the triggers of its events itself. A drop runs them after each step of its route,
+ * and an answer to a proposal runs them before it decides whether to wake the Referee.
+ */
+const OWN_TRIGGERS: readonly unknown[] = ['drop', 'answer_proposal']
 
 /**
  * The most triggers that can fire one another in a chain before the engine refuses the command. The first answer on a
@@ -195,7 +198,7 @@ export class Engine {
       return builtin({
         state: working, command, actor, registry: this.registry, doors: this.doors, context: this.context,
         memberFields: this.memberFields, partyFields: this.partyFields,
-        settings: this.settingsStore, withTriggers: (events) => this.withTriggers(events, working, actor),
+        settings: this.settingsStore, withTriggers: (events, raisedBy = actor) => this.withTriggers(events, working, raisedBy),
       })
     }
     const type = Object.hasOwn(command, 'type') ? command.type : ''
