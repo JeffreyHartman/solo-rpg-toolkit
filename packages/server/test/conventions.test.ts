@@ -84,7 +84,9 @@ test('only the harness imports third party packages', () => {
   )
 })
 
-const GAME_NAME_ALLOWED: Record<string, string> = {}
+const GAME_NAME_ALLOWED: Record<string, string> = {
+  'web/src/lib/pluginPanels.ts': 'the static map of plugin panels names each plugin that has a web part (ADR 0019)',
+}
 const GAME_NAMES = new Set(['ose', 'flextale', 'ironsworn', 'mythic'])
 const WORD_PART = /[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+/g
 
@@ -203,7 +205,6 @@ test('no comment holds an em dash', () => {
 const DOC_PATH_ALLOWED: Record<string, string> = {
   'docs/bugs/ironsworn-skill-architecture.md': 'bug report on the Ironsworn skill, which moved to JeffreyHartman/solo-roll (#132); it proposes a script that was never written',
   'docs/superpowers/': 'plans and specs of the `solo-roll` CLI and the skills, which moved to JeffreyHartman/solo-roll (#132)',
-  'docs/adr/0019-plugins-are-folders-in-the-toolkit-with-no-stable-api.md': 'names plugins/mythic/, which the Mythic module of spec #173 adds',
 }
 
 // Paths that the docs name on purpose and that a clean clone does not hold (a repo-relative path or folder prefix).

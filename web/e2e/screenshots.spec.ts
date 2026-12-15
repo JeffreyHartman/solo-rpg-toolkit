@@ -277,6 +277,47 @@ test('docks', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/docks.png` })
 })
 
+test('mythic panel', async ({ page, launch }) => {
+  const entry = (id: string, text: string, lines = 1, record: string | null = null) => ({ id, text, lines, record })
+  const withLists = (state: Record<string, any>) => {
+    withBrannoc(state)
+    state.mythic = {
+      chaos_factor: 5, next_entry: 6,
+      threads: [entry('e1', 'Find the drowned bell', 2), entry('e2', 'Pay the ferry toll')],
+      characters: [entry('e3', 'Old Maud', 3, 'NPCs/Old Maud'), entry('e4', 'The ferryman'), entry('e5', 'Brother Ansel')],
+    }
+  }
+  const harness = await launch({ editState: withLists, editCampaign: (campaign) => campaign.plugins.push('mythic'), dice: [37] })
+  mkdirSync(join(harness.campaign, 'vault', 'NPCs'), { recursive: true })
+  writeFileSync(join(harness.campaign, 'vault', 'NPCs', 'Old Maud.md'), '# Old Maud\n\nShe keeps the ferry.\n')
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('[data-tab="mythic"]').click()
+  const fate = page.getByRole('form', { name: 'Fate check' })
+  await fate.getByLabel('Question').fill('Is the gate guarded?')
+  await fate.getByLabel('Odds').selectOption({ label: 'Likely' })
+  await fate.getByRole('button', { name: 'Ask' }).click()
+  await page.locator('article.card').filter({ hasText: 'Is the gate guarded?' }).waitFor()
+  await fate.getByLabel('Question').fill('Does the bell still ring?')
+  await page.screenshot({ path: `${shots}/mythic.png` })
+})
+
+test('mythic random event', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc, editCampaign: (campaign) => campaign.plugins.push('mythic'), dice: [44, 21, 1, 100, 1, 5] })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('[data-tab="mythic"]').click()
+  const fate = page.getByRole('form', { name: 'Fate check' })
+  await fate.getByLabel('Question').fill('Is the gate guarded?')
+  await fate.getByRole('button', { name: 'Ask' }).click()
+  await page.locator('article.card').filter({ hasText: 'fate check doubles 44' }).waitFor()
+  const meaning = page.getByRole('form', { name: 'Meaning' })
+  await meaning.getByLabel('Table').selectOption({ label: 'Dungeon Description' })
+  await meaning.getByRole('button', { name: 'Roll' }).click()
+  await page.locator('article.card').filter({ hasText: 'Dungeon Description' }).waitFor()
+  await page.screenshot({ path: `${shots}/mythic-events.png` })
+})
+
 test('character sheet', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
   await page.goto(harness.url)

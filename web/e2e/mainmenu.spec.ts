@@ -22,13 +22,14 @@ test('the main menu asks for one ruleset and any number of modules', async ({ pa
 
   await expect(page.getByRole('combobox', { name: 'Ruleset' })).toHaveValue('ose')
   const modules = page.getByRole('group', { name: 'Modules' })
-  await expect(modules.getByRole('checkbox')).toHaveCount(1)
+  await expect(modules.getByRole('checkbox')).toHaveCount(2)
   await modules.getByLabel('flextale').check()
+  await modules.getByLabel('mythic').check()
   await page.getByLabel('Name', { exact: true }).fill('Drowned Abbey')
   await page.getByRole('button', { name: 'Create' }).click()
   await page.getByRole('heading', { name: 'Drowned Abbey' }).waitFor()
   await page.getByRole('button', { name: 'Main menu' }).click()
 
-  await expect(page.getByRole('button', { name: /Drowned Abbey/ })).toContainText('ose, flextale')
+  await expect(page.getByRole('button', { name: /Drowned Abbey/ })).toContainText('ose, flextale, mythic')
   await expect(modules.getByLabel('flextale')).not.toBeChecked()
 })

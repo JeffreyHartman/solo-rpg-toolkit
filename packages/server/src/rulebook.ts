@@ -3,7 +3,8 @@
  * section at a time.
  *
  * The library holds one folder for each plugin, `<root>/<plugin>/`, and a rule's `file` is relative to that folder. A
- * rule page never reads a file outside it.
+ * rule with bundled rule text (ADR 0020) reads `file` from the plugin's own `textDir` instead. A rule page never reads a
+ * file outside the folder it reads from.
  */
 import type { RulePage } from '@solo-rpg/shared/protocol'
 import { statSync } from 'node:fs'
@@ -105,9 +106,10 @@ function pageRange(pages: string | null): [number, number] {
 /**
  * What the markdown panel shows for rule `key`, and what `read_rule` returns.
  *
- * `{source: "rule", book, section, pages, key, text, uses}`: `text` is the section from the rules library under `root`,
- * or the `about` text of a toolkit procedure. With no local text, `text` is null and `message` says to see the book; a
- * book rule also has `folder`, the plugin's folder in the rules library, when the toolkit knows the library. `uses`
+ * `{source: "rule", book, section, pages, key, text, uses}`: `text` is the section from the plugin's bundled rule text
+ * or from the rules library under `root`, or the `about` text of a toolkit procedure. With no local text, `text` is null
+ * and `message` says to see the book; a book rule in the rules library also has `folder`, the plugin's folder there,
+ * when the toolkit knows the library. `uses`
  * holds the citations of the rules a toolkit procedure uses.
  *
  * @throws PageNotFoundError for a key that no rule index holds.
@@ -123,14 +125,18 @@ export function rulePage(rules: PyDict<Rule>, key: string, root: string | null):
   page.uses = rule.uses.filter((used) => Object.hasOwn(rules, used)).map((used) => rules[used]!.cite())
   if (text === null) {
     page.message = NO_LOCAL_TEXT
-    if (rule.pages !== null && root !== null && rule.plugin !== null) page.folder = pyPath(root, rule.plugin)
+    if (rule.pages !== null && rule.textDir === null && root !== null && rule.plugin !== null) {
+      page.folder = pyPath(root, rule.plugin)
+    }
   }
   return page as unknown as RulePage
 }
 
 function bookText(rule: Rule, root: string | null): string | null {
-  if (root === null || rule.plugin === null || rule.file === null || rule.heading === null) return null
-  const path = inside(pyPath(root, rule.plugin), rule.file)
+  if (rule.file === null || rule.heading === null) return null
+  const folder = rule.textDir ?? (root !== null && rule.plugin !== null ? pyPath(root, rule.plugin) : null)
+  if (folder === null) return null
+  const path = inside(folder, rule.file)
   if (path === null) return null
   let text
   try {

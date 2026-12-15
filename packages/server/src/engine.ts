@@ -542,6 +542,7 @@ function inputRows(procedure: Procedure): PyDict<PyValue>[] {
       ['label', Object.hasOwn(spec, 'label') ? spec.label! : key],
     ])
     if (Object.hasOwn(spec, 'choices')) row.choices = [...(spec.choices as PyValue[])]
+    if (Object.hasOwn(spec, 'labels')) row.labels = pyCopy(spec.labels!)
     if (Object.hasOwn(spec, 'default')) row.default = spec.default!
     row.required = !Object.hasOwn(spec, 'default')
     return row

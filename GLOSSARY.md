@@ -120,6 +120,10 @@ _Avoid_: rules list, table of contents
 The player's own markdown copy of the rule books, one folder for each plugin, on the player's machine. The harness reads rule text from it. It is never in the toolkit or in a campaign.
 _Avoid_: rules folder, reference
 
+**Bundled rule text**:
+Rule text that a plugin ships in its own folder because the book's license allows it, for example the Mythic 2e pages under CC BY-NC 4.0. The harness reads that plugin's rules from it in place of the rules library.
+_Avoid_: built-in rules, shipped library
+
 **Book import**:
 The conversion of a book that the player owns into local data that the toolkit reads, for example rule text for the rules library, or FlexTale tables. It needs the player's own copy of the book.
 _Avoid_: ingest, extraction (when it means the whole step)
