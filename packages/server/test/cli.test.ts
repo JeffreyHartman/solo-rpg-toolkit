@@ -271,7 +271,7 @@ test('a script file sets the dice and the scripted referee turns', async (t) => 
   )
   const client = await serve(t, apps[0]!)
   await client.receive()
-  client.send({ type: 'new_campaign', name: 'Scripted', ruleset: 'ose', generators: [] })
+  client.send({ type: 'new_campaign', name: 'Scripted', ruleset: 'ose', modules: [] })
   await client.receive()
   client.send({ type: 'act', command: CREATE_FIGHTER })
   const member = ((await client.receive()) as unknown as { state: State }).state.party.members[0]!
@@ -457,7 +457,7 @@ async function fighterAbilities(t: TestContext, seed: string): Promise<unknown[]
   await client.receive()
   const abilities: unknown[] = []
   for (const name of ['First Delve', 'Second Delve']) {
-    client.send({ type: 'new_campaign', name, ruleset: 'ose', generators: [] })
+    client.send({ type: 'new_campaign', name, ruleset: 'ose', modules: [] })
     await client.receive()
     client.send({ type: 'act', command: CREATE_FIGHTER })
     abilities.push(((await client.receive()) as unknown as { state: State }).state.party.members[0]!.abilities)

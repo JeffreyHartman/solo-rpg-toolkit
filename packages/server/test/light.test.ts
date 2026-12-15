@@ -210,9 +210,9 @@ test('a ruleset with no clock and no light sources gives none and an empty list'
 })
 
 test('only the ruleset sets the clock and the light sources', () => {
-  const generator = { name: 'gen', kind: 'generator' as const, register: () => {} }
-  throwsMatching(() => new Registry().setClock(generator, () => 'turn 1'), PluginError, /only the ruleset/)
-  throwsMatching(() => new Registry().setLightSources(generator, ['torch']), PluginError, /only the ruleset/)
+  const extra = { name: 'gen', kind: 'module' as const, register: () => {} }
+  throwsMatching(() => new Registry().setClock(extra, () => 'turn 1'), PluginError, /only the ruleset/)
+  throwsMatching(() => new Registry().setLightSources(extra, ['torch']), PluginError, /only the ruleset/)
 })
 
 test('a light edit of the player answers each bad value as Python does', (t: TestContext) => {

@@ -32,7 +32,7 @@ const scout: CommandHandler = (state, command, ctx) => {
 }
 
 const progressPlugin = () =>
-  testPlugin('progress', 'generator', (registry) => {
+  testPlugin('progress', 'module', (registry) => {
     registry.addJudgmentCategory('progress', 'Does an action mark progress?')
     registry.addStateDefault('progress', () => 0)
     registry.addRules(TEST_RULES)

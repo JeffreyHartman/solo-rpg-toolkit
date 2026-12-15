@@ -39,7 +39,7 @@ function pit(request: { params: Record<string, unknown> }) {
 function digger(): Plugin {
   const plugin: Plugin = {
     name: 'digger',
-    kind: 'generator',
+    kind: 'module',
     register: (registry: Registry) => {
       registry.addMakeProcedure(plugin, 'pit', pit, {
         label: 'Dig a pit', params: { down: { type: 'boolean', label: 'Stairs down', default: false } },
@@ -180,7 +180,7 @@ test('new campaign writes the premise into the campaign note', async (t) => {
   const library = new Library(join(folder, 'campaigns'), NO_WANDERING_PLUGINS, () => new ScriptedDice([]))
   const client = await (await serveApp(t, null, null, null, library)).connect()
   await client.receive()
-  client.send({ type: 'new_campaign', name: 'Bell', ruleset: 'ose', generators: [], premise: 'Find the lost bell' })
+  client.send({ type: 'new_campaign', name: 'Bell', ruleset: 'ose', modules: [], premise: 'Find the lost bell' })
   const snapshot = (await receiveUntil(client, 'snapshot')).at(-1) as Extract<ServerMessage, { type: 'snapshot' }>
 
   const note = readFileSync(join(folder, 'campaigns', 'bell', 'vault', '_Campaign.md'), 'utf8')

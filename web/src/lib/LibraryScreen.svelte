@@ -5,8 +5,7 @@
 
   let name = $state('')
   let ruleset = $state('')
-  let generators = $state<string[]>([])
-  let module = $state('')
+  let modules = $state<string[]>([])
   let premise = $state('')
 
   let plugins = $derived(game.library?.plugins)
@@ -23,8 +22,7 @@
     if (!shown) return
     untrack(() => {
       name = ''
-      generators = []
-      module = ''
+      modules = []
       premise = ''
       ruleset = plugins?.ruleset[0] ?? ''
     })
@@ -32,7 +30,7 @@
 
   function submit(event: SubmitEvent): void {
     event.preventDefault()
-    newCampaign(name, ruleset, generators, module || undefined, premise.trim() || undefined)
+    newCampaign(name, ruleset, modules, premise.trim() || undefined)
   }
 </script>
 
@@ -61,17 +59,11 @@
         </select>
       </label>
       <fieldset>
-        <legend>Generators</legend>
-        {#each plugins.generator as p (p)}
-          <label class="check"><input type="checkbox" value={p} bind:group={generators} /> {p}</label>
+        <legend>Modules</legend>
+        {#each plugins.module as p (p)}
+          <label class="check"><input type="checkbox" value={p} bind:group={modules} /> {p}</label>
         {:else}<span class="dim">None installed.</span>{/each}
       </fieldset>
-      <label>Module
-        <select bind:value={module}>
-          <option value="">None</option>
-          {#each plugins.module as p (p)}<option>{p}</option>{/each}
-        </select>
-      </label>
       <label>Premise (optional)
         <input bind:value={premise} placeholder="Find the lost bell in the drowned abbey" />
         <span class="dim hint">One line about the first adventure. Leave it empty and the Referee writes one.</span>

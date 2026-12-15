@@ -26,7 +26,7 @@ export const REFEREE_GUIDE = `## Generator: FlexTale
 
 export class FlextalePlugin implements Plugin {
   readonly name = 'flextale'
-  readonly kind = 'generator' as const
+  readonly kind = 'module' as const
   private readonly dataDir: string
   private readonly ruleset: string
 

@@ -37,7 +37,7 @@ function attackCards(engine: Engine): Map<string, Card> {
 
 test('a new ose campaign uses ascending ac and variable weapon damage', (t) => {
   const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([...ROLLS]))
-  const campaignId = library.create('Delve', { ruleset: 'ose', generators: [] })
+  const campaignId = library.create('Delve', { ruleset: 'ose', modules: [] })
   intoAFight(join(library.root, campaignId))
   const [engine] = library.open(campaignId)
 

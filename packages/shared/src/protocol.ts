@@ -89,8 +89,8 @@
  * - `close_without_writeup` {}: end the open session with no session note. The engine records that it owes a
  *   write-up, and the next session starts.
  * - `list_campaigns` {}: ask for the Main menu: the saved campaigns and the plugins.
- * - `new_campaign` {name, ruleset, generators, module?, premise?}: create a campaign and open it. `premise` goes
- *   into its campaign note.
+ * - `new_campaign` {name, ruleset, modules, premise?}: create a campaign with one ruleset and any number of modules,
+ *   and open it. `premise` goes into its campaign note.
  * - `open_campaign` {id}: open a saved campaign.
  * - `books` {}: ask for the Books screen. The reply is `books`.
  * - `browse` {path?}: list one folder for the browse dialog. With no path, the folder of the last pick, else the
@@ -311,7 +311,7 @@ export type HistoryEntry = { session: number } & (
   | { type: 'events'; events: EngineEvent[] }
 )
 
-export type PluginsByKind = Record<'ruleset' | 'generator' | 'module', string[]>
+export type PluginsByKind = Record<'ruleset' | 'module', string[]>
 
 // One entry of the engine light list; mirrors packages/server/src/light.ts.
 export interface LightSource {
@@ -696,7 +696,7 @@ export type ClientMessage =
   | { type: 'close_without_writeup' }
   | { type: 'opening_turn' }
   | { type: 'list_campaigns' }
-  | { type: 'new_campaign'; name: string; ruleset: string; generators: string[]; module?: string; premise?: string }
+  | { type: 'new_campaign'; name: string; ruleset: string; modules: string[]; premise?: string }
   | { type: 'open_campaign'; id: string }
   | ({ type: 'open_page' } & PageRequest)
   | { type: 'books' }

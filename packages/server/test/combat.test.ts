@@ -49,10 +49,10 @@ const rout: CommandHandler = (state) => {
   return [{ type: 'routed', text: 'The foes scatter.' }]
 }
 
-/** A test generator whose `ambush` command sends a combat encounter of `monsters`, which OSE answers. */
+/** A test module whose `ambush` command sends a combat encounter of `monsters`, which OSE answers. */
 const AMBUSH: Plugin = {
   name: 'ambush',
-  kind: 'generator',
+  kind: 'module',
   register(registry) {
     registry.addCommand('ambush', (_state, command) => [
       { type: 'combat_encounter', area: 'start', outcome: null, monsters: command.monsters, text: 'An ambush.' },
