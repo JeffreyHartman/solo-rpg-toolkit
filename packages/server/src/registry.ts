@@ -328,8 +328,7 @@ export class Registry {
   timeUnits: TimeUnit[] = []
   /** The names of the light sources the ruleset gives a burn time for, in the order the light editor offers them. */
   lightSources: string[] = []
-  /** The key of the time unit that a burn time and the `remaining` of a light source count in, or null with no light sources. */
-  lightUnit: string | null = null
+  private lightUnitKey: string | null = null
   mapFacts: PyDict<MapFact> = pyDict()
   doorProcedures: Partial<Record<'closed' | 'locked', PyDict<DoorProcedure>>> = {}
   /** The `make` procedures of the modules, keyed by `makeProcedureKey` of the plugin and the procedure. */
@@ -504,14 +503,24 @@ export class Registry {
   }
 
   /**
-   * Name the light sources the ruleset answers `light_requested` for, and the key of the time unit that their burn time
-   * counts in. Only the ruleset calls it, once.
+   * Name the light sources the ruleset answers `light_requested` for, and the key of the time unit that the screens show
+   * their time left in. Only the ruleset calls it, once.
    */
   setLightSources(plugin: Plugin, names: readonly PyValue[], unit: string): void {
     requireRuleset(plugin, 'the light sources', 'names')
     if (this.lightSources.length) throw new PluginError('the light sources are already named')
     this.lightSources = names.map((n) => pyStr(n))
-    this.lightUnit = unit
+    this.lightUnitKey = unit
+  }
+
+  /** The time unit that the screens show the time left of a light source in, or null with no light sources. Throws `PluginError` when the ruleset declares no such unit. */
+  get lightUnit(): TimeUnit | null {
+    if (this.lightUnitKey === null) return null
+    const unit = this.timeUnits.find((u) => u.key === this.lightUnitKey)
+    if (unit === undefined) {
+      throw new PluginError(`the light sources show their time in '${this.lightUnitKey}', which is not a time unit of the ruleset`)
+    }
+    return unit
   }
 
   /** Register a campaign setting with a fixed list of choices. The player changes it in the settings menu. */

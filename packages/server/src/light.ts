@@ -3,12 +3,13 @@
  * ADR 0013).
  *
  * `state.light` is a list of `{id, source, bearer, remaining: {value, max}}`. `bearer` is the id of a party member,
- * or null for a source that no member holds yet. `remaining` counts in the ruleset's light unit
- * (`Registry.setLightSources`). On each `time_passed` event the engine burns the boundaries of that unit that the pass
- * crossed from each `remaining`, and a source at 0 leaves the list.
+ * or null for a source that no member holds yet. `remaining` counts seconds. On each `time_passed` event the engine
+ * burns the seconds of the pass from each `remaining`, and a source at 0 leaves the list. `time_set` burns nothing.
  *
  * A ruleset answers the `light_requested` event with a `light_lit` event,
- * `{type: "light_lit", source, bearer, turns, text}`, and the engine adds the source to the list.
+ * `{type: "light_lit", source, bearer, amount, unit, text}`: the burn time is `amount` of the ruleset time unit with the
+ * key `unit`, which the engine converts to seconds before it adds the source to the list. The status line, the state
+ * note and the light editor show the time left in the light unit of `Registry.setLightSources`, rounded up.
  *
  * The `light` command is in `commands/light.ts`.
  */
@@ -17,7 +18,7 @@ import { member } from './party.ts'
 import { isWholeNumber, pyGet, pyIntOf, pyIsDigit, pyRepr, pyStr } from './python.ts'
 import type { Registry } from './registry.ts'
 import type { Event, State } from './state.ts'
-import { TIME_PASSED } from './time.ts'
+import { TIME_PASSED, toSeconds, type TimeUnit } from './time.ts'
 
 export const LIGHT = 'light'
 export const LIGHT_REQUESTED = 'light_requested'
@@ -31,12 +32,12 @@ export interface LightSource {
   remaining: { value: number; max: number }
 }
 
-/** A source with a full track of `turns` and an id that no source in `sources` holds. */
-export function newSource(sources: readonly Record<string, unknown>[], source: string, bearer: string | null, turns: number): LightSource {
+/** A source with a full track of `seconds` and an id that no source in `sources` holds. */
+export function newSource(sources: readonly Record<string, unknown>[], source: string, bearer: string | null, seconds: number): LightSource {
   const taken = sources
     .filter((s) => pyStr(pyGet(s, 'id', '')).startsWith('l') && pyIsDigit((s.id as string).slice(1)))
     .map((s) => pyIntOf((s.id as string).slice(1)))
-  return { id: `l${Math.max(0, ...taken) + 1}`, source, bearer, remaining: { value: turns, max: turns } }
+  return { id: `l${Math.max(0, ...taken) + 1}`, source, bearer, remaining: { value: seconds, max: seconds } }
 }
 
 /** Python's `state.setdefault("light", [])`. */
@@ -45,17 +46,13 @@ export function sourcesOf(state: State): LightSource[] {
   return state.light as LightSource[]
 }
 
-/**
- * Burn the boundaries of the time unit `unit` that a `time_passed` event crossed from each source, and drop each source
- * that reaches 0 with a `light_out` event.
- */
-export function burn(state: State, event: Event, unit: string | null): Event[] {
-  const crossed = unit === null ? 0 : ((event.crossed as Record<string, number> | undefined)?.[unit] ?? 0)
-  if (crossed <= 0) return []
+/** Burn the seconds of a `time_passed` event from each source, and drop each source that reaches 0 with a `light_out` event. */
+export function burn(state: State, event: Event): Event[] {
+  const seconds = event.seconds as number
   const sources = sourcesOf(state)
   const out: Event[] = []
   for (const source of [...sources]) {
-    source.remaining.value = Math.max(0, source.remaining.value - crossed)
+    source.remaining.value = Math.max(0, source.remaining.value - seconds)
     if (source.remaining.value <= 0) {
       sources.splice(sources.indexOf(source), 1)
       out.push(outEvent(state, source))
@@ -64,23 +61,29 @@ export function burn(state: State, event: Event, unit: string | null): Event[] {
   return out
 }
 
-/** Add the source of a ruleset's `light_lit` event to the list, and write its new id into the event. */
-export function lit(state: State, event: Event): Event[] {
-  const turns = event.turns
-  if (!isWholeNumber(turns) || turns <= 0) {
-    throw new IllegalActionError(`a light source burns for a positive whole number of turns, got ${pyRepr(turns ?? null)}`)
+/** Add the source of a ruleset's `light_lit` event to the list with its burn time in seconds, and write its new id into the event. */
+export function lit(state: State, event: Event, units: readonly TimeUnit[]): Event[] {
+  const amount = event.amount
+  if (!isWholeNumber(amount) || amount <= 0) {
+    throw new IllegalActionError(`a light source burns for a positive whole number of a time unit, got ${pyRepr(amount ?? null)}`)
   }
+  const seconds = toSeconds(units, amount, pyStr(event.unit ?? null))
   member(state, event.bearer ?? null)
   const sources = sourcesOf(state)
-  const source = newSource(sources as unknown as Record<string, unknown>[], pyStr(event.source), event.bearer as string, turns)
+  const source = newSource(sources as unknown as Record<string, unknown>[], pyStr(event.source), event.bearer as string, seconds)
   sources.push(source)
   event.id = source.id
   return []
 }
 
-/** Each source as "torch 4/6 (Aldo)", joined with commas, or "darkness" when none burns. */
-export function status(state: State, sources: readonly LightSource[]): string {
-  return sources.map((s) => label(state, s)).join(', ') || 'darkness'
+/** `seconds` as a whole count of `unit`, rounded up, or the seconds themselves with no unit. */
+export function inUnit(seconds: number, unit: TimeUnit | null): number {
+  return unit === null ? seconds : Math.ceil(seconds / unit.seconds)
+}
+
+/** Each source as "torch 4/6 (Aldo)" in the light unit `unit`, joined with commas, or "darkness" when none burns. */
+export function status(state: State, sources: readonly LightSource[], unit: TimeUnit | null): string {
+  return sources.map((s) => label(state, s, unit)).join(', ') || 'darkness'
 }
 
 /** Refuse to light a source when no plugin answers `light_requested` with a burn time. */
@@ -102,17 +105,17 @@ function bearerName(state: State, source: LightSource): string | null {
   return state.party.members.find((m) => m.id === source.bearer)?.name ?? null
 }
 
-export function label(state: State, source: LightSource): string {
+export function label(state: State, source: LightSource, unit: TimeUnit | null): string {
   const track = source.remaining
   const name = bearerName(state, source)
   const held = name ? ` (${name})` : ''
-  return `${source.source} ${track.value}/${track.max}${held}`
+  return `${source.source} ${inUnit(track.value, unit)}/${inUnit(track.max, unit)}${held}`
 }
 
-/** The engine's answers to its own events, which run before the plugin triggers of the same event, with the light unit of the ruleset. */
-export function engineTriggers(lightUnit: string | null): Readonly<Record<string, (state: State, event: Event) => Event[]>> {
+/** The engine's answers to its own events, which run before the plugin triggers of the same event, with the ruleset's time units. */
+export function engineTriggers(units: readonly TimeUnit[]): Readonly<Record<string, (state: State, event: Event) => Event[]>> {
   return {
-    [TIME_PASSED]: (state, event) => burn(state, event, lightUnit),
-    [LIGHT_LIT]: lit,
+    [TIME_PASSED]: burn,
+    [LIGHT_LIT]: (state, event) => lit(state, event, units),
   }
 }

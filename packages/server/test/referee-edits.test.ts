@@ -48,10 +48,10 @@ test('the referee lights a torch for a character and the light burns', async (t)
   })))
 
   assert.ok(result.ok, result.error)
-  assert.deepEqual(engine.state().light, [{ id: 'l1', source: 'torch', bearer: 'c1', remaining: { value: 6, max: 6 } }])
+  assert.deepEqual(engine.state().light, [{ id: 'l1', source: 'torch', bearer: 'c1', remaining: { value: 3600, max: 3600 } }])
   const events = engine.act({ type: 'procedure', name: 'ose.rest' })
   assert.ok(!events.some((e) => e.type === 'ose.darkness'))
-  assert.equal((engine.state().light as LightSource[])[0]!.remaining.value, 5)
+  assert.equal((engine.state().light as LightSource[])[0]!.remaining.value, 3000)
   assert.deepEqual(result.events.map((e) => e.type), ['mechanics', 'light_requested', 'light_lit'])
 })
 

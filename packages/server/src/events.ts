@@ -54,7 +54,7 @@ export interface EngineEventFields {
   coins_given: { from: string; to: string; coin: string; amount: number }
   gear_found: { coins: Record<string, number>; items: Record<string, unknown>[] }
   light_requested: { who: string; source: string }
-  light_lit: { source: string; bearer: string; turns: number; id?: string }
+  light_lit: { source: string; bearer: string; amount: number; unit: string; id?: string }
   light_out: { id: string; source: string; bearer: string | null }
   time_passed: {
     from: number
