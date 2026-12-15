@@ -6,12 +6,17 @@
  * A plugin writes each kind as `{label, fields?}`, where `fields` is `key -> sub-field spec` in display order, in the
  * format of a `list` sub-field of `fields.ts`: `type` (`string`, `integer`, `boolean`, `choice` or `track`), `label`,
  * and the `choices`, `min`, `max_derived` and `default` of its type, with no `edit`. Every field takes the edit kind
- * of the items section, `correction`.
+ * of the items section, `correction`. Two keys belong to the fields of a kind only:
+ *
+ * - `dice: true` on a `string` field: its value is dice notation such as `1d8`, or empty.
+ * - `one_per_carrier: true` on a `boolean` field: of the items of the kind that one carrier carries, at most one has it
+ *   true. Setting it on one item clears it on the others, and an item that changes hands arrives with it false.
  */
 import { cellValue, emptyCell, isDict } from './cells.ts'
+import { DiceError, parseDice } from './dice.ts'
 import { IllegalActionError, PluginError } from './errors.ts'
 import { parseFields, type FieldSpec, type FieldSpecData } from './fields.ts'
-import { byCodePoint, pyDict, pyRepr, pyStr, type PyDict, type PyValue } from './python.ts'
+import { byCodePoint, pyDict, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
 
 /** A kind as a plugin writes it. */
 export interface ItemKindData {
@@ -25,17 +30,26 @@ const RESERVED = ['id', 'name', 'quantity', 'carrier', 'kind', 'data']
 /** The edit kind of every field of a kind: that of the engine's items section. */
 const EDIT = 'correction'
 
+/** The keys that only a field of a kind takes, and the field type each one is for. */
+const KIND_FIELD_KEYS = { dice: 'string', one_per_carrier: 'boolean' } as const
+
 /** One item kind, as `ItemKinds.parse` checked it. */
 export class ItemKind {
   readonly key: string
   readonly label: string
   /** The fields of the `data` of an item of this kind, in display order. */
   readonly fields: FieldSpec[]
+  /** The keys of the fields whose value is dice notation. */
+  readonly dice: readonly string[]
+  /** The keys of the boolean fields that at most one item of the kind on one carrier has true. */
+  readonly onePerCarrier: readonly string[]
 
-  constructor(key: string, label: string, fields: FieldSpec[] = []) {
+  constructor(key: string, label: string, fields: FieldSpec[] = [], dice: readonly string[] = [], onePerCarrier: readonly string[] = []) {
     this.key = key
     this.label = label
     this.fields = fields
+    this.dice = dice
+    this.onePerCarrier = onePerCarrier
   }
 
   /** The kind as the browser gets it: `{key, label, fields}`. */
@@ -86,9 +100,11 @@ export class ItemKinds {
     if (unknown.length) {
       throw new IllegalActionError(`the item kind '${kind.key}' has no field ${unknown.slice().sort(byCodePoint).map((k) => pyRepr(k)).join(', ')}`)
     }
-    return pyDict<PyValue>(kind.fields.map((f) => [
+    const checked = pyDict<PyValue>(kind.fields.map((f) => [
       f.key, (Object.hasOwn(data, f.key) ? cellValue(f, f.label, data[f.key]) : emptyCell(f)) as PyValue,
     ]))
+    for (const f of kind.fields.filter((field) => kind.dice.includes(field.key))) checkDice(f.label, checked[f.key])
+    return checked
   }
 
   asJson(): PyValue[] {
@@ -102,6 +118,25 @@ export const ENGINE_KIND = 'item'
 /** The item kinds of a campaign whose ruleset declares none. */
 export const ENGINE_ITEM_KINDS = new ItemKinds([new ItemKind(ENGINE_KIND, 'Item')], ENGINE_KIND)
 
+/** Refuse a value of a dice field that is neither empty nor dice notation. */
+function checkDice(label: string, value: PyValue): void {
+  if (value === '') return
+  try {
+    parseDice(value)
+  } catch (error) {
+    if (error instanceof DiceError) throw new IllegalActionError(`${label} is dice notation such as 1d8, got ${pyRepr(value)}`)
+    throw error
+  }
+}
+
+/** The keys of the fields of `given` that set the kind-only key `option`, which a field of another type cannot set. */
+function fieldsWith(kind: string, given: PyDict<FieldSpecData>, option: keyof typeof KIND_FIELD_KEYS): string[] {
+  const keys = Object.keys(given).filter((k) => truthy(given[k]![option] ?? false))
+  const wrong = keys.find((k) => given[k]!.type !== KIND_FIELD_KEYS[option])
+  if (wrong !== undefined) throw new PluginError(`item kind '${kind}', field '${wrong}': ${option} is for a ${KIND_FIELD_KEYS[option]} field`)
+  return keys
+}
+
 function parseKind(key: string, spec: ItemKindData): ItemKind {
   if (!isDict(spec) || typeof spec.label !== 'string' || !spec.label) {
     throw new PluginError(`item kind '${key}' needs a label`)
@@ -112,8 +147,15 @@ function parseKind(key: string, spec: ItemKindData): ItemKind {
   const taken = Object.keys(given).filter((k) => RESERVED.includes(k))
   if (taken.length) throw new PluginError(`item kind '${key}': '${taken[0]!}' is a key of the item record, not a field`)
   if (Object.keys(given).length === 0) return new ItemKind(key, pyStr(spec.label))
+  const dice = fieldsWith(key, given, 'dice')
+  const onePerCarrier = fieldsWith(key, given, 'one_per_carrier')
+  const subFields = Object.entries(given).map(([k, field]) => [k, withoutKindKeys(field)] as const)
   // A list spec checks the fields as sub-fields. Its row key `name` is no field of the kind, so it is cut off again.
-  const fields = pyDict<FieldSpecData>([['name', { type: 'string', label: 'Name' }], ...Object.entries(given)])
+  const fields = pyDict<FieldSpecData>([['name', { type: 'string', label: 'Name' }], ...subFields])
   const [list] = parseFields(pyDict([[key, { type: 'list', label: spec.label, edit: EDIT, row_key: 'name', fields }]]))
-  return new ItemKind(key, pyStr(spec.label), list!.fields.slice(1))
+  return new ItemKind(key, pyStr(spec.label), list!.fields.slice(1), dice, onePerCarrier)
+}
+
+function withoutKindKeys(field: FieldSpecData): FieldSpecData {
+  return pyDict(Object.entries(field).filter(([k]) => !Object.hasOwn(KIND_FIELD_KEYS, k)))
 }

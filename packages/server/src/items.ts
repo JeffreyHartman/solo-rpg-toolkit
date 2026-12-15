@@ -12,7 +12,8 @@
  * - `{row: id, cell: "name" | "quantity", value}` changes one cell. A quantity of 0 removes the record.
  * - `{row: id, cell: "kind", value}` changes the kind, and gives the item the empty data of the new kind.
  * - `{row: id, cell: <field of its kind>, part?, value}` changes one field of the data. `part` is `value` or `max` of
- *   a track field.
+ *   a track field. A `one_per_carrier` field set to true is set to false on the other items of the kind that `who`
+ *   carries.
  *
  * Each returns one "Player edit" mechanics card with `who`, `field`, `op`, `row` (the item id), `cell`, `old` and
  * `new`, as a list edit of `fieldedits.ts` does.
@@ -104,7 +105,26 @@ export function addCheckedItem(
   kind: unknown = kinds.defaultKind,
   data: unknown = {},
 ): Item {
-  return addItem(state, carrier, name, quantity, kinds.kind(kind).key, kinds.checkData(kind, data))
+  const added = addItem(state, carrier, name, quantity, kinds.kind(kind).key, kinds.checkData(kind, data))
+  for (const key of kinds.kind(kind).onePerCarrier) clearOthers(state, added, key)
+  return added
+}
+
+/**
+ * Set the `one_per_carrier` field `key` to false on each other item of the kind of `target` that its carrier carries,
+ * when `target` has it true, and return those items.
+ */
+function clearOthers(state: State, target: Item, key: string): Item[] {
+  if (target.data[key] !== true) return []
+  const others = itemsOf(state, target.carrier).filter((i) => i !== target && i.kind === target.kind && i.data[key] === true)
+  for (const other of others) other.data[key] = false
+  return others
+}
+
+/** Set each `one_per_carrier` field of `target` to false, as an item that changes hands arrives. */
+export function arriveCleared(kinds: ItemKinds, target: Item): void {
+  const kind = kinds.kinds.find((k) => k.key === target.kind)
+  for (const key of kind?.onePerCarrier ?? []) if (Object.hasOwn(target.data, key)) target.data[key] = false
 }
 
 /** The item with the id `id`. An unknown id throws `IllegalActionError` that lists each item and its id. */
@@ -180,7 +200,7 @@ export function itemEdit(state: State, command: Record<string, unknown>, kinds: 
       target.kind = kind.key
       change = `Items ${target.name} Kind ${old as string} → ${kind.label}`
     } else {
-      ;[old, new_, change] = dataEdit(kinds, target, cell, given(command, 'part'), given(command, 'value'))
+      ;[old, new_, change] = dataEdit(state, kinds, target, cell, given(command, 'part'), given(command, 'value'))
     }
   } else {
     throw new IllegalActionError(`an item edit adds an item, removes one, or changes a cell, not ${pyRepr(op)}`)
@@ -192,8 +212,9 @@ export function itemEdit(state: State, command: Record<string, unknown>, kinds: 
 }
 
 /** Change the data field `cell` of `target` and return the old value, the new value and the change text. */
-function dataEdit(kinds: ItemKinds, target: Item, cell: unknown, part: unknown, value: unknown): [unknown, unknown, string] {
-  const field = kinds.kinds.find((k) => k.key === target.kind)?.fields.find((f) => f.key === cell)
+function dataEdit(state: State, kinds: ItemKinds, target: Item, cell: unknown, part: unknown, value: unknown): [unknown, unknown, string] {
+  const kind = kinds.kinds.find((k) => k.key === target.kind)
+  const field = kind?.fields.find((f) => f.key === cell)
   if (field === undefined) throw new IllegalActionError(`Items has no sub-field ${pyRepr(cell)}`)
   let old: unknown
   let new_: unknown
@@ -205,7 +226,9 @@ function dataEdit(kinds: ItemKinds, target: Item, cell: unknown, part: unknown, 
     new_ = kinds.checkData(target.kind, { [field.key]: value })[field.key]
     target.data[field.key] = new_
   }
-  return [old, new_, `Items ${target.name} ${field.label} ${shownValue(old)} → ${shownValue(new_)}`]
+  const cleared = kind!.onePerCarrier.includes(field.key) ? clearOthers(state, target, field.key) : []
+  const also = cleared.map((other) => `. ${other.name} ${field.label} yes → no`).join('')
+  return [old, new_, `Items ${target.name} ${field.label} ${shownValue(old)} → ${shownValue(new_)}${also}`]
 }
 
 /** The label of the kind `key`, or the key of a kind that the ruleset does not declare. */

@@ -443,6 +443,20 @@ test('an attack rolls the damage of the equipped weapon with variable weapon dam
   assert.ok(!damage.text.includes('default'))
 })
 
+test('equipping a second weapon unequips the first, so the attack rolls the die of the second', (t) => {
+  const weapons: [string, string, boolean][] = [['Dagger', '1d4', true], ['Sword', '1d8', true]]
+  const engine = startArmed(t, [...PARTY_FIRST, 15, 8, 1, 1, 10, 5, 2], weapons, { rules: VARIABLE })
+
+  assert.equal(card(attack(engine), 'ose.damage').dice, '1d8')
+  assert.deepEqual(engine.state().items!.map((i) => [i.name, i.data.equipped]), [['Dagger', false], ['Sword', true]])
+})
+
+test('a weapon damage that is not dice notation is refused on the sheet', (t) => {
+  const engine = make(t, [], { rules: VARIABLE })
+
+  assert.throws(() => wield(engine, 'Sword', '1-8', true), refused(IllegalActionError, /Damage is dice notation such as 1d8, got '1-8'/))
+})
+
 test('an attack with no equipped weapon rolls the default die and the card says so', (t) => {
   const engine = startArmed(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2], [['Sword', '1d8', false]], { rules: VARIABLE })
   const damage = card(attack(engine), 'ose.damage')
