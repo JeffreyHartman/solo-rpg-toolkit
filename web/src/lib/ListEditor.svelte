@@ -1,7 +1,8 @@
-<!-- A `list` field on the character sheet as a table: one row per entry, one column per sub-field, and a form row that adds an entry. Each change sends one `set_field` command. A row key that is no column, such as an item id, is never shown: the first column names the row. A row of the engine's `items` section opens to the kind of its item and the fields of that kind. -->
+<!-- A `list` field on the character sheet as a table: one row per entry, one column per sub-field, and a form row that adds an entry. Each change sends one `set_field` command. A row key that is no column, such as an item id, is never shown: the first column names the row. Each row of the engine's `items` list has a "Give to..." button, and opens to the kind of its item and the fields of that kind. -->
 <script lang="ts">
   import FieldEditor from './FieldEditor.svelte'
   import FieldValue from './FieldValue.svelte'
+  import GiveMenu from './GiveMenu.svelte'
   import ItemDetails from './ItemDetails.svelte'
   import type { FieldSpec, Item } from '@solo-rpg/shared/protocol'
   import { act, game } from './socket.svelte'
@@ -125,6 +126,8 @@
                   <button type="button" title="{open[String(key)] ? 'Close' : 'Open'} {name}" aria-label="{open[String(key)] ? 'Close' : 'Open'} {name}"
                     aria-expanded={Boolean(open[String(key)])} onclick={() => (open[String(key)] = !open[String(key)])}>{open[String(key)] ? '▾' : '▸'}</button>
                 {/if}
+                {#if spec.key === 'items'}<GiveMenu label={name} max={Number(row.quantity)} {who}
+                  ongive={(to, count) => act({ type: 'give', item: key, to, ...(count === null ? {} : { quantity: count }) })} />{/if}
                 <button type="button" title="Remove {name}" aria-label="Remove {name}" disabled={game.refereeBusy}
                   onclick={() => act({ type: 'set_field', who, field: spec.key, op: 'remove', row: key })}>✕</button>
               </td>
