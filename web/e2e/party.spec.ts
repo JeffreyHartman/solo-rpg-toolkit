@@ -46,7 +46,7 @@ const BRANNOC = {
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
 }
 
-test('no screen shows a member id: the cards, the sheet, the roll form, the proposal and the light editor show names', async ({ page, launch }) => {
+test('no screen shows a member id: the cards, the character sheet, the roll form, the proposal and the light editor show names', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state) => {
       state.party.members = [{ id: 'c1', name: 'Brannoc', ...BRANNOC }, { id: 'c2', name: 'Aldo', ...BRANNOC }]
