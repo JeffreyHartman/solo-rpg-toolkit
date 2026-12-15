@@ -82,15 +82,27 @@ export function edit(state: State, command: Record<string, unknown>, ctx: Comman
   return [editCard(did, reason), { type: 'condition_cleared', ...base, condition: value, text: `${did}.` }]
 }
 
-function subject(state: State, who: string): [Creature, string, string] {
+function findSubject(state: State, who: string): [Creature, string, string] | null {
   if (who === PARTY) return [state.party, PARTY, 'The party']
   const combat = pyOr(state.combat, {}) as { rows?: Creature[] }
   for (const monster of combat.rows ?? []) {
     if (monster.id === who) return [monster, 'monster', monsterLabel(monster)]
   }
   const found = state.party.members.find((m) => m.id === who)
-  if (found === undefined) throw new IllegalActionError(`${notAMember(state, who).message}; a foe of the fight by row id; or '${PARTY}'`)
-  return [found, 'member', found.name]
+  return found === undefined ? null : [found, 'member', found.name]
+}
+
+function subject(state: State, who: string): [Creature, string, string] {
+  const found = findSubject(state, who)
+  if (found === null) throw new IllegalActionError(`${notAMember(state, who).message}; a foe of the fight by row id; or '${PARTY}'`)
+  return found
+}
+
+/** How the chat names the subject `who` of an edit: a member's name, a monster's name and id, or the party. */
+export function subjectName(state: State, who: string): string {
+  const found = findSubject(state, who)
+  if (found === null) return who
+  return found[1] === PARTY ? 'the party' : found[2]
 }
 
 function coins(heldBy: Creature, label: string, value: string, reason: string, base: Record<string, unknown>): Event[] {

@@ -120,6 +120,13 @@ test('each edit shows a mechanics card with what changed and the reason', async 
   assert.deepEqual(engine.state().items, [])
 })
 
+test('the edit tool label names the member, the monster or the party, never a member id', (t) => {
+  const engine = oseEngine(t, { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
+  const label = (who: string) => new RefereeTools(engine, engine.paths).label(EDIT, { who, change: 'hp', value: '-1', reason: 'r' })
+
+  assert.deepEqual(['c1', 'm1', 'party', 'c9'].map(label), ['Changing Brannoc', 'Changing goblin m1', 'Changing the party', 'Changing c9'])
+})
+
 test('the referee edits the party items and coins with who party', async (t) => {
   const engine = oseEngine(t)
 
