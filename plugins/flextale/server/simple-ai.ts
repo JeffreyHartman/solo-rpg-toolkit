@@ -23,7 +23,7 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addProcedure('flextale.simple_ai', (state, command, ctx) => run(state, (command.inputs as { monster: string }).monster, ctx), AUTO, {
     label: 'Monster action', inputs: pyDict<InputSpec>([['monster', { type: 'string', label: 'Monster id' }]]), starters: [REFEREE],
   })
-  registry.addTrigger('monster_turn', (state, event, ctx) => run(state, event.monster as string, ctx))
+  registry.addResponder('monster_turn', (state, event, ctx) => run(state, event.monster, ctx))
 }
 
 export function decide(state: State, monsterId: string, dataDir: string, ctx: CommandContext): Event[] {

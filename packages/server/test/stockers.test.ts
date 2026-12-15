@@ -110,11 +110,12 @@ test('a generator map has its generator as stocker unless the referee names anot
   assert.deepEqual([maps.own!.stocker, maps.none!.stocker], ['flextale', null])
 })
 
-/** A fake ruleset that is a stocker: each move on a map that names it emits a `stocked` event. */
+/** A fake ruleset that is a stocker: each move on a map that names it emits a `counter.stocked` event. */
 function countingStocker(): Plugin {
   return testPlugin('counter', 'ruleset', (registry, plugin) => {
+    registry.addEvent('counter.stocked', 'broadcast', 'The counting stocker stocked an area.')
     registry.addStocker(plugin, {
-      moved: (_state, event) => [{ type: 'stocked', map: event.map, area: event.to, text: 'Stocked.' }],
+      moved: (_state, event) => [{ type: 'counter.stocked', map: event.map, area: event.to, text: 'Stocked.' }],
     })
   })
 }
@@ -132,8 +133,8 @@ test('a fake stocker runs only on the map that names it', (t) => {
   const down = engine.act({ type: 'move', link: 'down' })
   const there = engine.act({ type: 'move', to: 'hall' })
 
-  assert.deepEqual(above.filter((e) => e.type === 'stocked').map((e) => e.area), ['hall'])
-  assert.deepEqual([...down, ...there].filter((e) => e.type === 'stocked'), [])
+  assert.deepEqual(above.filter((e) => e.type === 'counter.stocked').map((e) => e.area), ['hall'])
+  assert.deepEqual([...down, ...there].filter((e) => e.type === 'counter.stocked'), [])
 })
 
 test('a plugin registers as a stocker only once', () => {

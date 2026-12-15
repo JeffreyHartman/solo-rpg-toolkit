@@ -46,16 +46,17 @@ const MONSTERS_FIRST = [2, 5]
 /** Set every row of the fight out directly, as a ruleset may, with no engine helper. */
 const rout: CommandHandler = (state) => {
   for (const row of (state.combat as Combat).rows) row.out = true
-  return [{ type: 'routed', text: 'The foes scatter.' }]
+  return [{ type: 'ambush.routed', text: 'The foes scatter.' }]
 }
 
-/** A test module whose `ambush.ambush` command sends a combat encounter of `monsters`, which OSE answers. */
+/** A test module whose `ambush.ambush` command sends an encounter of `monsters`, which OSE answers. */
 const AMBUSH: Plugin = {
   name: 'ambush',
   kind: 'module',
   register(registry) {
+    registry.addEvent('ambush.routed', 'broadcast', 'Every foe of the fight is set out.')
     registry.addCommand('ambush.ambush', (_state, command) => [
-      { type: 'combat_encounter', area: 'start', outcome: null, monsters: command.monsters, text: 'An ambush.' },
+      { type: 'encounter', cause: 'area', area: 'start', monsters: command.monsters, text: 'An ambush.' },
     ])
     registry.addCommand('ambush.rout', rout)
   },
@@ -123,7 +124,7 @@ test('a combat encounter starts a fight in the engine frame', (t) => {
     ['m2', 'goblin', token!.id, false, { value: 3, max: 3 }, 'alive'],
   ])
   assert.deepEqual([ose(engine).phase, ose(engine).first, ose(engine).stats.m1!.ac], ['party', 'party', 6])
-  assert.ok(types(events).includes('combat_started') && types(events).includes('phase_changed'))
+  assert.ok(types(events).includes('combat_started') && types(events).includes('ose.phase_changed'))
   assert.deepEqual(card(events, 'ose.initiative').rolls, [5, 2])
   assert.equal(outcomes(engine)[0]!.status, 'started')
 })
@@ -201,7 +202,7 @@ test('a miss does no damage', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 11, 1, 1, 10, 1, 1, 10, 5, 2])
   const events = attack(engine)
   assert.equal((rows(engine)[0]!.hp as { value: number }).value, 4)
-  assert.ok(!events.some((e) => e.type === 'damage' && e.target === 'm1'))
+  assert.ok(!events.some((e) => e.type === 'ose.damage' && e.target === 'm1'))
 })
 
 test('monsters that win initiative act first and hurt through the engine', (t) => {
@@ -214,7 +215,7 @@ test('monsters that win initiative act first and hurt through the engine', (t) =
   const state = engine.state()
   assert.deepEqual(state.party.members[0]!.hp, { value: 2, max: 6 })
   assert.deepEqual([ose(engine).phase, combat(engine).phase_label], ['party', 'party acts'])
-  assert.ok(events.some((e) => e.type === 'damage' && e.target === 'c1' && e.hp === 2))
+  assert.ok(events.some((e) => e.type === 'ose.damage' && e.target === 'c1' && e.hp === 2))
 })
 
 test('the party loses when every member is down', (t) => {
@@ -235,7 +236,7 @@ test('a monster that flees leaves the fight and the last one ends it', (t) => {
 
 test('a non attack action changes nothing but is reported', (t) => {
   const [engine, events] = start(t, [...MONSTERS_FIRST, 12, 17, 5, 2])
-  assert.deepEqual(events.filter((e) => e.type === 'monster_acted').map((e) => e.action), ['Maneuver for position', 'Defend'])
+  assert.deepEqual(events.filter((e) => e.type === 'ose.monster_acted').map((e) => e.action), ['Maneuver for position', 'Defend'])
   assert.equal(members(engine)[0]!.hp!.value, 6)
 })
 
@@ -263,7 +264,7 @@ test('an attack outside the party phase or on a dead monster is refused', (t) =>
 test('a special action uses the members turn', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 1, 1, 10, 1, 1, 10, 5, 2])
   const result = engine.act({ type: 'procedure', name: 'ose.special_action', inputs: { member: 'c1', description: 'Kicks over the brazier' } })
-  assert.ok(result.some((e) => e.type === 'special_action'))
+  assert.ok(result.some((e) => e.type === 'ose.special_action'))
   assert.equal(combat(engine).round, 2)
 })
 
@@ -306,7 +307,7 @@ test('a defeat logs combat ended after the monsters act and nothing after it', (
   const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1, 1, 20, 6], { party })
   const events = enter(engine)
   const ended = events.findIndex((e) => e.type === 'combat_ended')
-  assert.ok(!events.slice(ended).some((e) => e.type === 'phase_changed'))
+  assert.ok(!events.slice(ended).some((e) => e.type === 'ose.phase_changed'))
 })
 
 test('a fight with no standing member is refused and changes nothing', (t) => {
@@ -589,7 +590,7 @@ test('the engine removes the token of a group that a plugin sets out directly', 
   const events = engine.act({ type: 'ambush.rout' })
 
   assert.deepEqual(groupTokens(engine), [])
-  assert.deepEqual(types(events), ['routed', 'token'])
+  assert.deepEqual(types(events), ['ambush.routed', 'token'])
 })
 
 function place(engine: Engine, label = '2 goblins', ref = 'goblin', area = 'start'): string {
@@ -614,7 +615,7 @@ test('start fight turns a placed monster token into a fight', (t) => {
     ['goblin', token, { value: 4, max: 4 }], ['goblin', token, { value: 3, max: 3 }],
   ])
   assert.deepEqual([fight.round, ose(engine).phase, ose(engine).outcomes], [1, 'party', []])
-  assert.ok(types(events).includes('combat_started') && types(events).includes('phase_changed'))
+  assert.ok(types(events).includes('combat_started') && types(events).includes('ose.phase_changed'))
   assert.ok((events[0]!.text as string).includes('The goblins attack.'))
 })
 

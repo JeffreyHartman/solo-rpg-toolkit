@@ -5,6 +5,7 @@
  * The kind of each area of a FlexTale map lives in the plugin-only data of the map, `plugins.flextale.kinds`. The
  * plugin data of a campaign lives in `state.flextale`.
  */
+import { BROADCAST } from '../../../packages/server/src/events.ts'
 import { pyPath } from '../../../packages/server/src/python.ts'
 import type { Plugin, Registry } from '../../../packages/server/src/registry.ts'
 import * as checks from './checks.ts'
@@ -47,6 +48,7 @@ export class FlextalePlugin implements Plugin {
     treasure.register(registry, dataDir)
     simpleAi.register(registry, dataDir)
     registry.addStateDefault('flextale', (state) => ({ encounter: encounters.initialEncounter(state) }))
+    registry.addEvent('flextale.encounter', BROADCAST, 'The encounter roll of an area found what it holds.')
     registry.addSetting(SETTINGS, 'difficulty_context', 'Difficulty context', CONTEXTS, 'A')
     registry.addSetting(SETTINGS, 'table_family', 'Table family', tableFamilies(dataDir), DEFAULT_FAMILY)
     registry.addMapFact(

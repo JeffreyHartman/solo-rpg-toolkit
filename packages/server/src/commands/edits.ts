@@ -16,7 +16,7 @@
  * - `clear_condition`: remove the condition `value`.
  *
  * Each edit returns a mechanics card with the change and the reason, then one event that names the change, for
- * plugin triggers: `item_added`, `item_removed`, `light_requested`, `hp_changed`, `condition_set`,
+ * plugin triggers and responders: `item_added`, `item_removed`, `light_requested`, `hp_changed`, `condition_set`,
  * `condition_cleared` or `coins_changed`.
  */
 import { DiceError, parseDice, rollDice, type DiceRoll } from '../dice.ts'

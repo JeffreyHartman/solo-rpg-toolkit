@@ -78,8 +78,7 @@ export function status(state: State, sources: readonly LightSource[]): string {
 
 /** Refuse to light a source when no plugin answers `light_requested` with a burn time. */
 export function checkLightAnswer(registry: Registry): void {
-  const answers = Object.hasOwn(registry.triggers, LIGHT_REQUESTED) ? registry.triggers[LIGHT_REQUESTED]! : []
-  if (!answers.length) throw new IllegalActionError('no plugin in this campaign gives the burn time of a light source')
+  if (registry.responder(LIGHT_REQUESTED) === null) throw new IllegalActionError('no plugin in this campaign gives the burn time of a light source')
 }
 
 export function outEvent(state: State, source: LightSource): Event {

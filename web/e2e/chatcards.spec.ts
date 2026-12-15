@@ -69,7 +69,7 @@ test('the damage card of an attack shows inside the attack card', async ({ page,
     events(
       card({ procedure: 'ose.attack', outcome: 'hit', outcome_label: 'Hit', attacker: 'Ralph', defender: 'dog m1', dice: 'd20', rolls: [17], total: 17, text: 'Ralph attacks dog m1: rolled 17. Hit.' }),
       card({ procedure: 'ose.damage', joins: true, outcome_label: 'Damage', dice: '1d8', rolls: [5], total: 5, cite: DAMAGE_CITE, text: 'dog m1 takes 5 damage (1d8).' }),
-      { type: 'damage', target: 'm1', amount: 5, hp: 1, text: 'dog m1 has 1 HP left.' },
+      { type: 'ose.damage', target: 'm1', amount: 5, hp: 1, text: 'dog m1 has 1 HP left.' },
       card({ procedure: 'ose.damage', joins: true, outcome_label: 'Damage', dice: '1d4', rolls: [2], total: 2, cite: DAMAGE_CITE, text: 'Ralph takes 2 damage (1d4).' }),
     ),
   ])

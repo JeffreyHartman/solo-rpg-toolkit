@@ -46,7 +46,7 @@ test('the referee can run a procedure only it starts', (t) => {
 
   const events = engine.act({ type: 'propose', procedure: 'lair.roar', reason: 'the lair wakes' }, 'referee')
 
-  assert.deepEqual(events.map((e) => e.type), ['roar'])
+  assert.deepEqual(events.map((e) => e.type), ['lair.roar'])
 })
 
 test('the referee cannot start a procedure only the player starts', (t) => {
@@ -59,8 +59,8 @@ test('the referee cannot start a procedure only the player starts', (t) => {
 test('a procedure starts for both actors by default', (t) => {
   const engine = lairEngine(t)
 
-  assert.equal(engine.act({ type: 'procedure', name: 'lair.wait' }, 'player')[0]!.type, 'wait')
-  assert.equal(engine.act({ type: 'procedure', name: 'lair.wait' }, 'referee')[0]!.type, 'wait')
+  assert.equal(engine.act({ type: 'procedure', name: 'lair.wait' }, 'player')[0]!.type, 'lair.wait')
+  assert.equal(engine.act({ type: 'procedure', name: 'lair.wait' }, 'referee')[0]!.type, 'lair.wait')
   const starters = Object.fromEntries(engine.procedures().map((p) => [p.name as string, p.starters as string[]]))
   assert.deepEqual([starters['lair.roar'], starters['lair.hide'], starters['lair.wait']], [['referee'], ['player'], ['player', 'referee']])
 })
@@ -69,7 +69,7 @@ test('a plugin command only the referee starts is refused for the player', (t) =
   const engine = lairEngine(t)
 
   assert.throws(() => engine.act({ type: 'lair.collapse' }, 'player'), ActorError)
-  assert.equal(engine.act({ type: 'lair.collapse' }, 'referee')[0]!.type, 'collapse')
+  assert.equal(engine.act({ type: 'lair.collapse' }, 'referee')[0]!.type, 'lair.collapse')
 })
 
 const REFEREE_ONLY = [
@@ -138,7 +138,7 @@ test('a judgment call raised inside a referee procedure wakes the referee when a
 
   const events = engine.act({ type: 'answer_judgment', id: (raised.judgment as { id: string }).id, answer: 'no' }, 'player')
 
-  assert.deepEqual(events.map((e) => e.type), ['judgment_answered', 'peeked', 'wake'])
+  assert.deepEqual(events.map((e) => e.type), ['judgment_answered', 'lair.peeked', 'wake'])
 })
 
 test('an answer to a judgment call from a procedure the player started raises no wake', (t) => {
@@ -178,13 +178,14 @@ for (const name of ['__proto__', 'constructor', 'toString', null, 7, 0, '']) {
 for (const name of ['valueOf', 'constructor', 'toString']) {
   test(`a procedure with a target and the name of an Object member runs with its target [${name}]`, (t) => {
     const registry = new Registry()
-    const aim: CommandHandler = (_state, command) => [{ type: 'aimed', text: `Aimed at ${String((command.target as { value: number }).value)}.` }]
+    const aim: CommandHandler = (_state, command) => [{ type: 'test.aimed', text: `Aimed at ${String((command.target as { value: number }).value)}.` }]
+    registry.addEvent('test.aimed', 'broadcast', 'The test procedure aimed.')
     registry.addProcedure(name, aim, undefined, { target: true, targetSource: () => null })
     const engine = openTestCampaign(makeCampaign(join(tempFolder(t), 'aim')), registry)
 
     const events = engine.act({ type: 'procedure', name, inputs: { target: 5 } }, 'referee')
 
-    assert.equal(events.find((e) => e.type === 'aimed')?.text, 'Aimed at 5.')
+    assert.equal(events.find((e) => e.type === 'test.aimed')?.text, 'Aimed at 5.')
   })
 }
 
@@ -204,10 +205,10 @@ test('the engine refuses a player command while a referee turn runs', (t) => {
   engine.refereeTurnRunning = true
 
   assert.throws(() => engine.act({ type: 'procedure', name: 'lair.wait' }, 'player'), RefereeTurnError)
-  assert.equal(engine.act({ type: 'procedure', name: 'lair.wait' }, 'referee')[0]?.type, 'wait')
+  assert.equal(engine.act({ type: 'procedure', name: 'lair.wait' }, 'referee')[0]?.type, 'lair.wait')
 
   engine.refereeTurnRunning = false
-  assert.equal(engine.act({ type: 'procedure', name: 'lair.wait' }, 'player')[0]?.type, 'wait')
+  assert.equal(engine.act({ type: 'procedure', name: 'lair.wait' }, 'player')[0]?.type, 'lair.wait')
 })
 
 test('the engine refuses an unknown actor', (t) => {

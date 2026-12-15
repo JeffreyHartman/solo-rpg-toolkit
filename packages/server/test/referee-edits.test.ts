@@ -50,7 +50,7 @@ test('the referee lights a torch for a character and the light burns', async (t)
   assert.ok(result.ok, result.error)
   assert.deepEqual(engine.state().light, [{ id: 'l1', source: 'torch', bearer: 'c1', remaining: { value: 6, max: 6 } }])
   const events = engine.act({ type: 'procedure', name: 'ose.rest' })
-  assert.ok(!events.some((e) => e.type === 'darkness'))
+  assert.ok(!events.some((e) => e.type === 'ose.darkness'))
   assert.equal((engine.state().light as LightSource[])[0]!.remaining.value, 5)
   assert.deepEqual(result.events.map((e) => e.type), ['mechanics', 'light_requested', 'light_lit'])
 })
@@ -196,13 +196,12 @@ function oseFight(t: TestContext, rolls: number[], rules: string[] = []): [Engin
 
 const fight = (engine: Engine) => engine.state().combat as Combat
 
-test('with no monster turn trigger the engine waits for the referee to act', (t) => {
+test('with no monster turn responder the engine wakes the referee, and the monster waits for it', (t) => {
   const [engine, events] = oseFight(t, MONSTERS_FIRST)
 
-  const turns = events.filter((e) => e.type === 'monster_turn')
-  assert.equal(turns.length, 1)
-  assert.ok(turns[0]!.referee === true && (turns[0]!.text as string).includes('Referee'))
-  assert.ok(!events.some((e) => e.type === 'monsters_done'))
+  const turn = events.findIndex((e) => e.type === 'monster_turn')
+  assert.deepEqual(events.slice(turn).map((e) => e.type), ['monster_turn', 'wake'])
+  assert.equal(events[turn + 1]!.reason, 'no plugin answers monster_turn: goblin m1 acts.')
   assert.deepEqual(fight(engine).plugins.ose!.waiting, ['m1'])
 })
 

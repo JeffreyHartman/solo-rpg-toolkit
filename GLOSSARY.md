@@ -243,19 +243,27 @@ The state that one plugin keeps for a campaign, in one place under the plugin na
 _Avoid_: flags, plugin state (alone)
 
 **Trigger**:
-Plugin code that the engine runs on an engine event, for example the OSE wandering-monster check every two dungeon turns.
+Plugin code that the engine runs on a broadcast event, for example the OSE wandering-monster check every two dungeon turns.
 _Avoid_: hook, listener
+
+**Responder**:
+Plugin code that answers a one-responder event, for example the FlexTale Simple AI that picks the action of a monster. A one-responder event has at most one responder.
+_Avoid_: handler, provider
 
 **Engine event**:
 A record of one thing in play that the engine writes to the raw log, for example a step of the party token or a pass of time. Triggers run on it. It is a broadcast event or a one-responder event.
 _Avoid_: hook (a hook is a story lead), message (a message goes between the server and the web app)
+
+**Plugin event**:
+An engine event that one plugin declares, with a name under the plugin prefix, for example `flextale.encounter`. The engine declares every other event.
+_Avoid_: custom event
 
 **Broadcast event**:
 An engine event that tells what happened. Every trigger on it runs, and an event with no trigger is correct.
 _Avoid_: notification, callAll
 
 **One-responder event**:
-An engine event that asks for an answer, for example a monster's turn in a fight. Exactly one trigger answers it, or the Referee answers it.
+An engine event that asks for an answer, for example a monster's turn in a fight. Exactly one responder answers it, or the Referee answers it.
 _Avoid_: request, question (a question goes to a generator or the Referee)
 
 **Provider setting**:

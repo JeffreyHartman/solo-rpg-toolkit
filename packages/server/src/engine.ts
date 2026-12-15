@@ -27,6 +27,7 @@ import { proposalCommands } from './commands/proposals.ts'
 import { tokenCommands } from './commands/tokens.ts'
 import { digests, type Digest } from './digest.ts'
 import { ActorError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
+import { ONE_RESPONDER } from './events.ts'
 import type { FieldSpec } from './fields.ts'
 import { makeProcedureRows } from './generators.ts'
 import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startPartyCoins } from './gear.ts'
@@ -36,7 +37,7 @@ import { ENGINE_TRIGGERS } from './light.ts'
 import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
 import { emptyProposals } from './proposals.ts'
-import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
@@ -46,7 +47,7 @@ import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
-import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
+import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
 import { appendRawLog, appendRawText, renameCharacterNote, writeCharacterNotes, writeStateNote } from './vault.ts'
 
 export const SESSION_STARTED = 'session_started'
@@ -148,6 +149,7 @@ export class Engine {
     const working = pyCopy(this.current)
     const events = this.run(working, command, actor as Actor)
     events.push(...combatFrame.sweep(working))
+    this.registry.checkEmitted(events)
     checkCards(this.registry.outcomes, events as Record<string, PyValue>[])
     citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
     this.current = working
@@ -188,7 +190,10 @@ export class Engine {
     return handler(working, command, this.context)
   }
 
-  /** Insert the events of each engine trigger and plugin trigger right after the event that fired it. */
+  /**
+   * Insert the events that answer each event right after it: for a one-responder event its responder's, or a wake when
+   * no plugin answers it; for a broadcast event the engine trigger's, then each plugin trigger's in run order.
+   */
   private withTriggers(events: Event[], working: State, depth = 0): Event[] {
     if (depth > MAX_TRIGGER_DEPTH) throw new PluginError('triggers keep firing each other')
     const out: Event[] = []
@@ -196,22 +201,20 @@ export class Engine {
       out.push(event)
       if (event.type === GEAR_FOUND) applyGearFound(working, event, this.registry.itemKinds)
       if (event.type === combatFrame.TOKEN_LABEL) combatFrame.applyTokenLabel(working, event)
-      const answer = Object.hasOwn(ENGINE_TRIGGERS, event.type) ? ENGINE_TRIGGERS[event.type]! : undefined
-      if (answer !== undefined) out.push(...this.withTriggers(answer(working, event), working, depth + 1))
-      const triggers = Object.hasOwn(this.registry.triggers, event.type) ? this.registry.triggers[event.type]! : []
-      for (const trigger of [...triggers, ...this.stocking(working, event)]) out.push(...this.withTriggers(trigger(working, event, this.context), working, depth + 1))
+      for (const answer of this.answers(working, event)) out.push(...this.withTriggers(answer(working, event, this.context), working, depth + 1))
     }
     return out
   }
 
-  /** The stocking trigger for `event` of the stocker of the event's map, or of the active map (ADR 0006). */
-  private stocking(working: State, event: Event): Trigger[] {
+  /** What runs after `event`, in order. The stocking trigger is that of the stocker of the event's map, or of the active map (ADR 0006). */
+  private answers(working: State, event: Event): Trigger[] {
+    if (pyGet(this.registry.events, event.type)?.kind === ONE_RESPONDER) {
+      return [this.registry.responder(event.type) ?? (() => [unanswered(event)])]
+    }
+    const engine = Object.hasOwn(ENGINE_TRIGGERS, event.type) ? [ENGINE_TRIGGERS[event.type]!] : []
     const mapId = event.map
-    const named = stocker(working, typeof mapId === 'string' ? mapId : null)
-    if (!named || !Object.hasOwn(this.registry.stockers, named)) return []
-    const triggers = this.registry.stockers[named]!
-    const trigger = Object.hasOwn(triggers, event.type) ? triggers[event.type] : undefined
-    return trigger ? [trigger] : []
+    const named = stocker(working, typeof mapId === 'string' ? mapId : null) || null
+    return [...engine, ...this.registry.triggersOf(event.type, named)]
   }
 
   /** The confirm level from the campaign settings, or the procedure's default. A hand-edited file can hold any value. */
@@ -494,6 +497,11 @@ export class Engine {
   }
 }
 
+
+/** The wake after a one-responder event that no plugin answers: its reason names the event, so the Referee answers it. */
+function unanswered(event: Event): Event {
+  return wake(event.text ? `no plugin answers ${event.type}: ${event.text}` : `no plugin answers ${event.type}`)
+}
 
 function sessionCardText(card: Omit<SessionCard, 'text'>): string {
   const parts = [`Session ${card.session} starts.`]

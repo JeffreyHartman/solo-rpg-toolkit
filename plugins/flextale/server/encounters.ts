@@ -12,12 +12,18 @@ import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
 import { area, partyArea, pluginData } from '../../../packages/server/src/mapstate.ts'
 import { visibleOutcomes } from '../../../packages/server/src/playerview.ts'
 import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import type { EngineEventFields } from '../../../packages/server/src/events.ts'
 import type { CommandContext, Trigger } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import type { TableRoll } from '../../../packages/server/src/tables.ts'
 import { REROLL } from './layout.ts'
 import { card, contextLetter, roll, tableFamily } from './tabledata.ts'
+
+/** The cause of the `encounter` event of a combat outcome, by the source of the encounter roll. */
+const CAUSES: Readonly<Record<string, EngineEventFields['encounter']['cause']>> = {
+  'new area': 'area', backtracking: 'backtrack', rest: 'rest',
+}
 
 /** FlexTale re-rolls a random encounter on every fourth move into an area the party already knows. */
 export const BACKTRACK_INTERVAL = 4
@@ -155,7 +161,7 @@ export function rollEncounter(state: State, areaId: string, dataDir: string, ctx
   outcomes.forEach((outcome, index) => {
     if (outcome.kind !== 'combat') return
     events.push({
-      type: 'combat_encounter', area: areaId, outcome: index, monsters: outcome.detail!.result,
+      type: 'encounter', cause: CAUSES[source], area: areaId, outcome: index, monsters: outcome.detail!.result,
       text: `Combat in ${name}: ${outcome.detail!.result}`,
     })
   })
