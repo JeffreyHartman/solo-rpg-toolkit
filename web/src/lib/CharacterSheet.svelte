@@ -6,6 +6,7 @@
   import type { FieldSpec } from '@solo-rpg/shared/protocol'
   import { roll } from './roll.svelte'
   import { closeSheet } from './sheet.svelte'
+  import { game } from './socket.svelte'
 
   let {
     member,
@@ -23,6 +24,12 @@
 
   let single = $derived(fields.filter((f) => f.type !== 'list'))
   let lists = $derived(fields.filter((f) => f.type === 'list'))
+  let carried = $derived((game.state?.items ?? []).filter((i) => i.carrier === who))
+
+  /** The value of a list field. The engine's `items` section shows the items that `who` carries. */
+  function listValue(spec: FieldSpec): unknown {
+    return spec.key === 'items' ? carried : member[spec.key]
+  }
 
   function key(e: KeyboardEvent): void {
     // Escape closes an open roll form first; the sheet's listener runs before the form's.
@@ -46,7 +53,7 @@
       </div>
     {/each}
     {#each lists as spec (spec.key)}
-      <ListEditor {spec} value={member[spec.key]} {who} />
+      <ListEditor {spec} value={listValue(spec)} {who} />
     {/each}
   </div>
 </div>

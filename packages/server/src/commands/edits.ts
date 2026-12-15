@@ -2,11 +2,12 @@
  * Referee edits, ported from `edits.py`: a direct change to a party member or a monster when no procedure fits
  * (ADR 0004).
  *
- * An edit command is `{type: "edit", who, change, value, reason}`. `who` is a party member's id, the id of a foe's
- * row in the current fight, or `"party"` for the party gear and coins. `change` is one of `CHANGES`:
+ * An edit command is `{type: "edit", who, change, value, quantity?, reason}`. `who` is a party member's id, the id of
+ * a foe's row in the current fight, or `"party"` for the party's items and coins. `change` is one of `CHANGES`:
  *
- * - `add_item`, `remove_item`: one of the item `value` in `items`, a list of `{name, quantity}`. For the party, in the
- *   party gear.
+ * - `add_item`: a new item record named `value` on `who`, with `quantity` (default 1). It never joins an item.
+ * - `remove_item`: take `quantity` of the item whose id is `value` from `who`, or all of it with no `quantity`.
+ *   Refused for a monster, as `add_item` is, since a monster carries no items.
  * - `coins`: the party only. A signed amount and a coin, such as "+30 gp" or "-5 sp".
  * - `light`: a party member lights the light source `value`. The ruleset answers the `light_requested` event with its
  *   burn time. Refused for a monster.
@@ -20,9 +21,9 @@
  */
 import { DiceError, parseDice, rollDice, type DiceRoll } from '../dice.ts'
 import { IllegalActionError } from '../errors.ts'
-import { addGear, PARTY, removeGear } from '../gear.ts'
+import { addItem, carried, itemText, takeItem } from '../items.ts'
 import { checkLightAnswer, LIGHT_REQUESTED } from '../light.ts'
-import { hitPoints, monsterLabel, notAMember, setHitPoints } from '../party.ts'
+import { hitPoints, monsterLabel, notAMember, PARTY, setHitPoints } from '../party.ts'
 import { pyInt, pyIsDigit, pyOr, pyRepr, pyStr, pyStrip, PY_SPACE_CLASS } from '../python.ts'
 import type { CommandContext } from '../registry.ts'
 import { ValueError } from '../rng.ts'
@@ -62,17 +63,9 @@ export function edit(state: State, command: Record<string, unknown>, ctx: Comman
     const did = `${label} lights a ${value}`
     return [editCard(did, reason), { type: LIGHT_REQUESTED, ...base, source: value, text: `${did}.` }]
   }
-  if (change === 'add_item') {
-    if (side === PARTY) addGear(who, value)
-    else addItem(who, value)
-    const did = `${label} gains ${value}`
-    return [editCard(did, reason), { type: 'item_added', ...base, item: value, text: `${did}.` }]
-  }
-  if (change === 'remove_item') {
-    if (side === PARTY) removeGear(who, value)
-    else removeItem(who, label, value)
-    const did = `${label} loses ${value}`
-    return [editCard(did, reason), { type: 'item_removed', ...base, item: value, text: `${did}.` }]
+  if (change === 'add_item' || change === 'remove_item') {
+    if (side === 'monster') throw new IllegalActionError(`a monster carries no items, so ${label} takes no ${change}`)
+    return itemChange(state, change, command, who, label, value, reason, base)
   }
   const conditions = (Object.hasOwn(who, 'conditions') ? who.conditions : (who.conditions = [])) as string[]
   if (change === 'condition') {
@@ -116,20 +109,21 @@ function coins(heldBy: Creature, value: string, reason: string, base: Record<str
   return [card, { type: 'coins_changed', ...base, coin, change: sign * amount, text: `${did}.` }]
 }
 
-function addItem(who: Creature, name: string): void {
-  const items = (Object.hasOwn(who, 'items') ? who.items : (who.items = [])) as { name: string; quantity: number }[]
-  const held = items.find((i) => i.name === name)
-  if (held !== undefined) held.quantity += 1
-  else items.push({ name, quantity: 1 })
-}
-
-/** Take one `name` from `who.items`, dropping the entry at 0. `label` names `who` in the error when none is held. */
-export function removeItem(who: Creature, label: string, name: string): void {
-  const items = (Object.hasOwn(who, 'items') ? who.items : []) as { name: string; quantity: number }[]
-  const held = items.find((i) => i.name === name)
-  if (held === undefined) throw new IllegalActionError(`${label} has no ${name}`)
-  held.quantity -= 1
-  if (held.quantity <= 0) items.splice(items.indexOf(held), 1)
+function itemChange(
+  state: State, change: string, command: Record<string, unknown>, who: Creature, label: string, value: string, reason: string,
+  base: Record<string, unknown>,
+): Event[] {
+  const carrier = base.side === PARTY ? PARTY : (who.id as string)
+  const quantity = Object.hasOwn(command, 'quantity') && command.quantity !== null ? (command.quantity as number) : null
+  if (change === 'add_item') {
+    const added = addItem(state, carrier, value, quantity ?? 1)
+    const did = `${label} gains ${itemText(added.name, added.quantity)}`
+    return [editCard(did, reason), { type: 'item_added', ...base, item: added.id, name: added.name, quantity: added.quantity, text: `${did}.` }]
+  }
+  const target = carried(state, carrier, value)
+  const taken = takeItem(state, target, quantity)
+  const did = `${label} loses ${itemText(target.name, taken)}`
+  return [editCard(did, reason), { type: 'item_removed', ...base, item: target.id, name: target.name, quantity: taken, text: `${did}.` }]
 }
 
 function hp(who: Creature, label: string, value: string, reason: string, base: Record<string, unknown>, ctx: CommandContext): Event[] {

@@ -126,7 +126,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
     name: 'state',
     description:
       'Return the engine state snapshot, with the id of each party member, which every command that names a member ' +
-      'takes, the available actions, the procedures you can propose, the creation ' +
+      'takes, the id and carrier of each item in `state.items`, the available actions, the procedures you can propose, the creation ' +
       'procedure and its inputs, the map facts that the plugins read, with the default of each on a map that does not ' +
       'set it, and the make procedures of the generators, with their parameters, for make_map with source generator, ' +
       'and the stockers, for the stocker of make_map and set_map.',

@@ -125,24 +125,16 @@ test('the mechanical block prints a list on one line', (t) => {
   assert.ok(note.includes('> - Pack: Rope (Count 1, Wear 0/3); Lantern (Count 0, Wear 0/0)\n'), note)
 })
 
-test('the referee edit and the player change the same ose item list', (t) => {
+test('the referee edit and the player change the same item of an ose character', (t) => {
   const engine = oseEngine(t, [], { party: [{ ...BRANNOC }] })
 
   engine.act({ type: 'edit', who: 'c1', change: 'add_item', value: 'rope', reason: 'found' }, REFEREE)
-  const [card, ...others] = engine.act({ type: 'set_field', who: 'c1', field: 'items', row: 'rope', cell: 'quantity', value: 3 })
-  engine.act({ type: 'edit', who: 'c1', change: 'remove_item', value: 'rope', reason: 'used' }, REFEREE)
+  const [card, ...others] = engine.act({ type: 'set_field', who: 'c1', field: 'items', row: 'i1', cell: 'quantity', value: 3 })
+  engine.act({ type: 'edit', who: 'c1', change: 'remove_item', value: 'i1', quantity: 1, reason: 'used' }, REFEREE)
 
   assert.deepEqual(others, [])
   assert.equal((card!.cite as { rule: string }).rule, 'toolkit.set_field')
-  assert.deepEqual(engine.state().party.members[0]!.items, [{ name: 'rope', quantity: 2 }])
+  assert.deepEqual(engine.state().items!.map((i) => [i.name, i.quantity, i.carrier]), [['rope', 2, 'c1']])
   const note = readFileSync(characterNote(engine.paths, 'Brannoc'), 'utf8')
-  assert.ok(note.includes('> - Items: rope (Quantity 2)\n'), note)
-})
-
-test('a new ose item row without a quantity gets quantity one', (t) => {
-  const engine = oseEngine(t, [], { party: [{ ...BRANNOC }] })
-
-  engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name: 'Rope' } })
-
-  assert.deepEqual(engine.state().party.members[0]!.items, [{ name: 'Rope', quantity: 1 }])
+  assert.ok(note.includes('> - Items: rope x2\n'), note)
 })

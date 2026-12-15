@@ -18,6 +18,19 @@ export async function sendMessage(harness: Harness, message: Record<string, unkn
   })
 }
 
+/**
+ * Adds an item record on `carrier`, a member id or `party`, to `state.items` for each `[name, quantity]`, with the ids
+ * that the engine would give, for an `editState`.
+ */
+export function giveItems(state: Record<string, any>, carrier: string, rows: [string, number][]): void {
+  state.items ??= []
+  state.next_ids ??= {}
+  for (const [name, quantity] of rows) {
+    state.next_ids.i = (state.next_ids.i ?? 0) + 1
+    state.items.push({ id: `i${state.next_ids.i}`, name, quantity, carrier, kind: 'item', data: {} })
+  }
+}
+
 /** Clicks the one offer on the campaign screen: Resume session N, Start a new session, or Start the campaign. */
 export async function enterTable(page: Page): Promise<void> {
   await page.getByRole('button', { name: /^(Resume session \d+|Start a new session|Start the campaign)$/ }).click()

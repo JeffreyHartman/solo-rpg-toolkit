@@ -3,7 +3,7 @@
  *
  * A `set_field` command is `{type: "set_field", who, field, part, value}`. `who` is a party member's id, and `field`
  * is the key of one of its member field specs; or `who` is `"party"`, and `field` is the key of a party field spec,
- * such as the party gear or the coins. `part` names the integer of a `group` field, or `value` or `max` of a `track`
+ * such as the coins. `field` `items` is the items section of either sheet, which `itemEdit` of `items.ts` runs. `part` names the integer of a `group` field, or `value` or `max` of a `track`
  * field; other types take no part.
  *
  * A `list` field takes one of three shapes:
@@ -28,8 +28,8 @@
 import * as combatFrame from '../combat.ts'
 import { ActorError, DerivedFieldError, IllegalActionError } from '../errors.ts'
 import { rowText, type FieldSpec } from '../fields.ts'
-import { PARTY } from '../gear.ts'
-import { isMember, member } from '../party.ts'
+import { itemEdit, ITEMS } from '../items.ts'
+import { isMember, member, PARTY } from '../party.ts'
 import { isWholeNumber, checkHashable, pyDict, pyGet, pyInt, pyOr, pyRepr, pyStr, pyStrip, type PyDict, type PyValue } from '../python.ts'
 import { PLAYER } from '../registry.ts'
 import type { Event, State } from '../state.ts'
@@ -339,6 +339,7 @@ export const fieldEditCommands: CommandFamily = {
     }
     checkPlayerEdits(run)
     if (command.field === 'name' && command.who !== PARTY) checkNothingWaits(state)
+    if (command.field === ITEMS) return itemEdit(state, command)
     return setField(state, command, run.registry.memberFields, run.partyFields, actor === PLAYER)
   },
 }

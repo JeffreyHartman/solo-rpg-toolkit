@@ -155,9 +155,9 @@ test('the engine lists the field specs as json by owner', (t) => {
 
   const fields = engine.fieldSpecs()
 
-  assert.deepEqual(fields.member.map((f) => f.key), ['name', 'grit', 'pack'])
-  // The engine's gear: the fake ruleset names no coins.
-  assert.deepEqual(fields.party.map((f) => f.key), ['gear'])
+  assert.deepEqual(fields.member.map((f) => f.key), ['name', 'grit', 'pack', 'items'])
+  // The engine's items: the fake ruleset names no coins.
+  assert.deepEqual(fields.party.map((f) => f.key), ['items'])
   assert.deepEqual(fields.campaign, [])
   assert.deepEqual(fields.combat, [])
 })

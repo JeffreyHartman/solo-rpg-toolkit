@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { enterTable, expect, test } from './fixtures.ts'
+import { enterTable, expect, giveItems, test } from './fixtures.ts'
 
 const WREN = { id: 'c1', name: 'Wren', grit: { value: 3, max: 5 }, pack: [{ name: 'Rope', count: 1, wear: { value: 0, max: 3 } }] }
 const BRANNOC = {
@@ -8,7 +8,11 @@ const BRANNOC = {
   abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
   description: 'A scarred gate guard.',
-  items: [{ name: 'Torch', quantity: 6 }],
+}
+
+const withBrannoc = (state: Record<string, any>) => {
+  state.party.members = [BRANNOC]
+  giveItems(state, 'c1', [['Torch', 6]])
 }
 
 test('the fake test ruleset shows its card and its character sheet with its track', async ({ page, launch }) => {
@@ -31,7 +35,7 @@ test('the fake test ruleset shows its card and its character sheet with its trac
 })
 
 test('the OSE card shows the card fields and the character sheet shows every field', async ({ page, launch }) => {
-  const harness = await launch({ editState: (state) => (state.party.members = [BRANNOC]) })
+  const harness = await launch({ editState: withBrannoc })
   await page.goto(harness.url)
   await enterTable(page)
 
@@ -159,8 +163,13 @@ test('Enter in a cell of an existing list row changes that row and adds none, an
 })
 
 test('typing items with the keyboard only gives quantity 1, walks cell to cell, and scrolls the new row into view', async ({ page, launch }) => {
-  const many = Array.from({ length: 30 }, (_, i) => ({ name: `Gear ${i + 1}`, quantity: 1 }))
-  const harness = await launch({ editState: (state) => (state.party.members = [{ ...BRANNOC, items: many }]) })
+  const many = Array.from({ length: 30 }, (_, i): [string, number] => [`Gear ${i + 1}`, 1])
+  const harness = await launch({
+    editState: (state) => {
+      state.party.members = [BRANNOC]
+      giveItems(state, 'c1', many)
+    },
+  })
   await page.goto(harness.url)
   await enterTable(page)
   await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()

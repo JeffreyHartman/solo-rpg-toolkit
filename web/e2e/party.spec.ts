@@ -1,9 +1,9 @@
-import { enterTable, expect, test } from './fixtures.ts'
+import { enterTable, expect, giveItems, test } from './fixtures.ts'
 
 const withGear = (state: Record<string, any>) => {
   state.party.members = [{ id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 } }]
   state.party.coins = { cp: 0, sp: 12, ep: 0, gp: 40, pp: 0 }
-  state.party.gear = [{ name: 'Agate', quantity: 2 }, { name: 'Silver chalice', quantity: 1 }]
+  giveItems(state, 'party', [['Agate', 2], ['Silver chalice', 1]])
 }
 
 test('the party card shows the coins and the item count, and opens the party sheet', async ({ page, launch }) => {
@@ -17,13 +17,13 @@ test('the party card shows the coins and the item count, and opens the party she
   await card.click()
 
   const sheet = page.getByRole('dialog', { name: 'Party' })
-  await expect(sheet.locator('section[data-field="gear"]').getByLabel('Agate Quantity')).toHaveValue('2')
+  await expect(sheet.locator('section[data-field="items"]').getByLabel('Agate Quantity')).toHaveValue('2')
   await expect(sheet.getByLabel('Coins Gold')).toHaveValue('40')
   await sheet.getByRole('button', { name: 'Close the party sheet' }).click()
   await expect(sheet).toHaveCount(0)
 })
 
-test('the player edits a coin and a gear row on the party sheet, and none shows a card in the chat', async ({ page, launch }) => {
+test('the player edits a coin and an item on the party sheet, and none shows a card in the chat', async ({ page, launch }) => {
   const harness = await launch({ editState: withGear })
   await page.goto(harness.url)
   await enterTable(page)
@@ -73,4 +73,41 @@ test('no screen shows a member id: the cards, the sheet, the roll form, the prop
   await expect(page.getByRole('dialog', { name: 'Light' }).getByLabel('torch bearer').locator('option:checked')).toHaveText('Brannoc')
 
   await expect(page.locator('body')).not.toHaveText(/\bc[12]\b/)
+})
+
+test('each character sheet shows the items its member carries, the party sheet the rest, and no screen shows an item id', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      state.party.members = [{ id: 'c1', name: 'Brannoc', ...BRANNOC }, { id: 'c2', name: 'Aldo', ...BRANNOC }]
+      giveItems(state, 'c1', [['Torch', 6]])
+      giveItems(state, 'c2', [['Rope', 1], ['Torch', 2]])
+      giveItems(state, 'party', [['Agate', 3]])
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const party = page.locator('section.panel[data-panel="party"]')
+  const rows = (sheet: string) => page.getByRole('dialog', { name: sheet }).locator('section[data-field="items"] tbody tr')
+
+  const idsShown = async () => {
+    const said = await page.locator('[aria-label], [title], input').evaluateAll((els) =>
+      els.flatMap((el: any) => [el.getAttribute('aria-label') ?? '', el.getAttribute('title') ?? '', el.value ?? '']))
+    return [await page.locator('body').innerText(), ...said].filter((text) => /\bi[1-4]\b/.test(text))
+  }
+
+  await party.getByRole('button', { name: /Aldo/ }).click()
+  await expect(rows('Aldo')).toHaveCount(2)
+  await expect(rows('Aldo').getByLabel('Rope Item')).toHaveValue('Rope')
+  await expect(rows('Aldo').getByLabel('Torch Quantity')).toHaveValue('2')
+  expect(await idsShown()).toEqual([])
+
+  await party.getByRole('button', { name: /Brannoc/ }).click()
+  await expect(rows('Brannoc')).toHaveCount(1)
+  await expect(rows('Brannoc').getByLabel('Torch Quantity')).toHaveValue('6')
+
+  await page.getByTestId('party-card').click()
+  await expect(rows('Party')).toHaveCount(1)
+  await expect(rows('Party').getByLabel('Agate Quantity')).toHaveValue('3')
+  await expect(page.getByTestId('party-items')).toHaveText('3')
+  expect(await idsShown()).toEqual([])
 })

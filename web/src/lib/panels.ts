@@ -29,7 +29,7 @@ export const PANELS: PanelSpec[] = [
   {
     id: 'party', title: 'Party', side: 'right', open: true, component: PartyPanel,
     props: () => ({
-      party: game.state?.party ?? { members: [] }, fields: game.fields.member, partyFields: game.fields.party,
+      party: game.state?.party ?? { members: [] }, items: game.state?.items ?? [], fields: game.fields.member, partyFields: game.fields.party,
     }),
   },
   {

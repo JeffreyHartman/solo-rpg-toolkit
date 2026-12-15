@@ -45,10 +45,6 @@ export const MEMBER_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
   }],
   ['hit_die', { type: 'string', label: 'Hit die', edit: 'derived' }],
   ['description', { type: 'text', label: 'Description', edit: 'free' }],
-  ['items', {
-    type: 'list', label: 'Items', edit: 'correction', row_key: 'name',
-    fields: pyDict<FieldSpecData>([['name', { type: 'string', label: 'Item' }], ['quantity', { type: 'integer', label: 'Quantity', default: 1 }]]),
-  }],
 ])
 
 /** Recalculate `saves` and `hit_die` of the member whose class or level a `set_field` card changed. */

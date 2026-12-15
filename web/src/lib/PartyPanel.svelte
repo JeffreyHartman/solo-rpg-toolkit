@@ -2,9 +2,9 @@
 <script lang="ts">
   import CharacterCard from './CharacterCard.svelte'
   import PartyCard from './PartyCard.svelte'
-  import type { FieldSpec, Party } from '@solo-rpg/shared/protocol'
+  import type { FieldSpec, Item, Party } from '@solo-rpg/shared/protocol'
 
-  let { party, fields, partyFields }: { party: Party; fields: FieldSpec[]; partyFields: FieldSpec[] } = $props()
+  let { party, items, fields, partyFields }: { party: Party; items: Item[]; fields: FieldSpec[]; partyFields: FieldSpec[] } = $props()
 
   let members = $derived(party.members)
 </script>
@@ -15,7 +15,7 @@
   {:else}
     <p class="dim">No character yet.</p>
   {/each}
-  <PartyCard {party} fields={partyFields} />
+  <PartyCard {party} items={items.filter((i) => i.carrier === 'party')} fields={partyFields} />
 </div>
 
 <style>
