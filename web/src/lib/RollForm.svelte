@@ -51,7 +51,7 @@
       <span class="dim">{input.label}</span>
       {#if input.choices}
         <select bind:value={values[input.name]}>
-          {#each input.choices as choice (choice)}<option value={String(choice)}>{choice}</option>{/each}
+          {#each input.choices as choice (choice)}<option value={String(choice)}>{input.labels?.[String(choice)] ?? choice}</option>{/each}
         </select>
       {:else if input.type === 'member'}
         <select bind:value={values[input.name]}>

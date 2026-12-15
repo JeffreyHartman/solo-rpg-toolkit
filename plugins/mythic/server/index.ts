@@ -1,20 +1,26 @@
 /**
- * The Mythic GME module: the fate check and the chaos factor. It reads no ruleset facts, so it works with any ruleset.
+ * The Mythic GME module: the fate check, the chaos factor, the meaning tables, the event focus and random events. It
+ * reads no ruleset facts, so it works with any ruleset.
  *
  * Its plugin data lives in `state.mythic` (`chaos.ts`). Its web part is the Mythic dock panel in `plugins/mythic/web/`.
  */
+import { pyDict } from '../../../packages/server/src/python.ts'
 import { AUTO, PLAYER, REFEREE, type Plugin, type Registry } from '../../../packages/server/src/registry.ts'
 import { CHAOS_CARD, CHAOS_OUTCOMES, MYTHIC, SET_CHAOS, setChaos, startData } from './chaos.ts'
 import { CHART, CHECK, FATE_CHECK, FATE_CHECK_TOOL, FATE_INPUTS, FATE_METHOD, FATE_OUTCOMES, fateCheck } from './fate.ts'
+import { MEANING, MEANING_OUTCOMES, meaningProcedure, meaningTables, meaningTool, tableInput } from './meaning.ts'
+import {
+  EVENT_FOCUS, EVENT_FOCUS_TOOL, eventFocus, FOCUS_OUTCOMES, RANDOM_EVENT, randomEvent, randomEventInputs, randomEventTool,
+} from './random-event.ts'
 import { procedureCommand } from './referee.ts'
-import { CHAOS_FACTOR_RULE, FATE_CHART_RULE, RULES } from './rule-index.ts'
+import { CHAOS_FACTOR_RULE, FATE_CHART_RULE, EVENT_FOCUS_RULE, MEANING_RULE, RANDOM_EVENTS_RULE, RULES } from './rule-index.ts'
 
 export class MythicPlugin implements Plugin {
   readonly name = MYTHIC
   readonly kind = 'module' as const
   private readonly dataDir: string
 
-  /** `dataDir` holds `charts/mythic-fate.json`. */
+  /** `dataDir` holds `charts/mythic-fate.json`, and the meaning and event focus tables under `tables/`. */
   constructor(dataDir: string) {
     this.dataDir = dataDir
   }
@@ -23,10 +29,23 @@ export class MythicPlugin implements Plugin {
     registry.addRules(RULES)
     registry.addStateDefault(MYTHIC, startData)
     registry.addSetting(MYTHIC, FATE_METHOD, 'Fate method: chart (d100) or check (2d10)', [CHART, CHECK], CHART)
-    registry.addProcedure(FATE_CHECK, fateCheck(this.dataDir), AUTO, {
+    const tables = meaningTables(this.dataDir)
+    registry.addProcedure(FATE_CHECK, fateCheck(this.dataDir, tables), AUTO, {
       label: 'Fate check', inputs: FATE_INPUTS, outcomes: FATE_OUTCOMES, rule: FATE_CHART_RULE,
     })
     registry.addCommand(FATE_CHECK, procedureCommand(registry, FATE_CHECK), [REFEREE], FATE_CHECK_TOOL)
+    registry.addProcedure(MEANING, meaningProcedure(this.dataDir, tables), AUTO, {
+      label: 'Meaning', inputs: pyDict([['table', tableInput(tables)]]), outcomes: MEANING_OUTCOMES, rule: MEANING_RULE,
+    })
+    registry.addCommand(MEANING, procedureCommand(registry, MEANING), [REFEREE], meaningTool(tables))
+    registry.addProcedure(EVENT_FOCUS, eventFocus(this.dataDir), AUTO, {
+      label: 'Event focus', outcomes: FOCUS_OUTCOMES, rule: EVENT_FOCUS_RULE,
+    })
+    registry.addCommand(EVENT_FOCUS, procedureCommand(registry, EVENT_FOCUS), [REFEREE], EVENT_FOCUS_TOOL)
+    registry.addProcedure(RANDOM_EVENT, randomEvent(this.dataDir, tables), AUTO, {
+      label: 'Random event', inputs: randomEventInputs(tables), outcomes: FOCUS_OUTCOMES, rule: RANDOM_EVENTS_RULE,
+    })
+    registry.addCommand(RANDOM_EVENT, procedureCommand(registry, RANDOM_EVENT), [REFEREE], randomEventTool(tables))
     registry.addCommand(SET_CHAOS, setChaos, [PLAYER])
     registry.addOutcomes(CHAOS_CARD, CHAOS_OUTCOMES, CHAOS_FACTOR_RULE)
   }

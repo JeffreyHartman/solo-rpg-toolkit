@@ -283,6 +283,8 @@ export interface CreationInput {
   label: string
   required: boolean
   choices?: (string | number)[]
+  /** The label of each choice, by choice, where it differs from the choice itself. */
+  labels?: Record<string, string>
   default?: string | number
 }
 

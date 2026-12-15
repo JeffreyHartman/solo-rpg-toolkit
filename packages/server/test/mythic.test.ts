@@ -21,10 +21,13 @@ function mythicEngine(t: TestContext, rolls: number[] = [], chaos?: number, plug
   return reopen(root, new ScriptedDice(rolls))
 }
 
+/** The fate card of a fate check. Doubles within the chaos factor also roll a random event, which takes `EVENT` dice. */
 function fateCheck(engine: Engine, odds: string, question = 'Is the door locked?'): Event {
   const events = engine.act({ type: 'procedure', name: 'mythic.fate_check', inputs: { question, odds } })
-  return one(events.filter((e) => e.type === 'mechanics'))
+  return one(events.filter((e) => e.procedure === 'mythic.fate_check'))
 }
+
+const EVENT = [21, 1, 1]
 
 test('a new campaign with mythic starts with chaos factor 5', (t) => {
   const engine = mythicEngine(t)
@@ -39,7 +42,7 @@ test('a campaign with ose and mythic opens', (t) => {
 })
 
 test('the fate chart answers 50/50 at chaos 5 by the book: 1-10, 11-50, 51-90, 91-100', (t) => {
-  const engine = mythicEngine(t, [10, 11, 50, 51, 90, 91, 100])
+  const engine = mythicEngine(t, [10, 11, ...EVENT, 50, 51, 90, 91, 100])
 
   const answers = [10, 11, 50, 51, 90, 91, 100].map(() => fateCheck(engine, '50_50').outcome)
 
@@ -55,7 +58,7 @@ test('an X on the fate chart gives no exceptional yes: impossible at chaos 1 is 
 })
 
 test('an X on the fate chart gives no exceptional no: certain at chaos 9 is 20 99 X', (t) => {
-  const engine = mythicEngine(t, [20, 21, 99, 100], 9)
+  const engine = mythicEngine(t, [20, 21, 99, ...EVENT, 100], 9)
 
   const answers = [20, 21, 99, 100].map(() => fateCheck(engine, 'certain').outcome)
 
@@ -77,7 +80,7 @@ test('a fate chart card shows the d100 roll against the yes chance of the odds a
 })
 
 test('each of the four fate answers carries the tone mixed', (t) => {
-  const engine = mythicEngine(t, [10, 11, 51, 91])
+  const engine = mythicEngine(t, [10, 11, ...EVENT, 51, 91])
 
   const tones = [10, 11, 51, 91].map(() => fateCheck(engine, '50_50').tone)
 
@@ -98,7 +101,7 @@ function checkEngine(t: TestContext, rolls: number[], chaos?: number): Engine {
 }
 
 test('the 2d10 fate check reads the book example: 3 and 3, nearly impossible at chaos 6, is 3, an exceptional no', (t) => {
-  const engine = checkEngine(t, [3, 3], 6)
+  const engine = checkEngine(t, [3, 3, ...EVENT], 6)
 
   const card = fateCheck(engine, 'nearly_impossible', 'Does the bridge look stable?')
 
@@ -112,7 +115,7 @@ test('the 2d10 fate check reads the book example: 3 and 3, nearly impossible at 
 
 test('the 2d10 fate check at 50/50 and chaos 5: 18-20 exceptional yes, 11 or more yes, 10 or less no, 2-4 exceptional no', (t) => {
   const pairs = [[9, 9], [10, 10], [5, 6], [5, 5], [2, 2], [1, 1]]
-  const engine = checkEngine(t, pairs.flat())
+  const engine = checkEngine(t, pairs.flatMap((pair) => (pair[0] === pair[1] && pair[0]! <= 5 ? [...pair, ...EVENT] : pair)))
 
   const answers = pairs.map(() => fateCheck(engine, '50_50').outcome)
 
@@ -120,7 +123,7 @@ test('the 2d10 fate check at 50/50 and chaos 5: 18-20 exceptional yes, 11 or mor
 })
 
 test('a modified 2d10 total past 20 is a plain yes, and one under 2 a plain no', (t) => {
-  const high = checkEngine(t, [6, 6], 9)
+  const high = checkEngine(t, [6, 6, ...EVENT], 9)
   const low = checkEngine(t, [2, 2], 1)
 
   assert.equal(fateCheck(high, 'certain').outcome, 'yes')
