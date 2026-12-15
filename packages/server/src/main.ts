@@ -74,7 +74,13 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
   try {
     if (argv[0] === '-h' || argv[0] === '--help') throw topHelpRequest()
     const flextaleData = defaultDataDir(deps.env, deps.home)
-    const plugins = { ...builtinPlugins(flextaleData, pyPath(deps.repo, 'templates', 'ose', 'data'), pyPath(deps.repo, 'data')), ...deps.plugins }
+    const plugins = {
+      ...builtinPlugins(
+        flextaleData, pyPath(deps.repo, 'templates', 'ose', 'data'), pyPath(deps.repo, 'data'),
+        pyPath(deps.repo, 'plugins', 'mythic', 'rules'),
+      ),
+      ...deps.plugins,
+    }
     if (argv[0] === 'demo') return demo(demoOptions(argv.slice(1)), plugins, deps)
     const options = serveOptions(argv[0] === 'serve' ? argv.slice(1) : argv, deps.repo)
     const { cwd } = deps

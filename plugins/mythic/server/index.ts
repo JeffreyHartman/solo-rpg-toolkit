@@ -13,14 +13,16 @@ export class MythicPlugin implements Plugin {
   readonly name = MYTHIC
   readonly kind = 'module' as const
   private readonly dataDir: string
+  private readonly textDir: string
 
-  /** `dataDir` holds `charts/mythic-fate.json`. */
-  constructor(dataDir: string) {
+  /** `dataDir` holds `charts/mythic-fate.json`, and `textDir` the bundled Mythic 2e rule text (ADR 0020). */
+  constructor(dataDir: string, textDir: string) {
     this.dataDir = dataDir
+    this.textDir = textDir
   }
 
   register(registry: Registry): void {
-    registry.addRules(RULES)
+    registry.addRules(RULES, this.textDir)
     registry.addStateDefault(MYTHIC, startData)
     registry.addSetting(MYTHIC, FATE_METHOD, 'Fate method: chart (d100) or check (2d10)', [CHART, CHECK], CHART)
     registry.addProcedure(FATE_CHECK, fateCheck(this.dataDir), AUTO, {

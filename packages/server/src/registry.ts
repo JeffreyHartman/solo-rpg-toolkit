@@ -427,10 +427,12 @@ export class Registry {
   /**
    * Add rules to the rule index, `key -> {book, section, pages, file, heading, about?, uses?}`.
    *
-   * `rules.ts` describes a spec. The index holds names and page numbers, never book text.
+   * `rules.ts` describes a spec. The index holds names and page numbers, never book text. A plugin whose book license
+   * lets it ship the text gives `textDir`, the folder of its bundled rule text, and each `file` is read from there in
+   * place of the rules library (ADR 0020).
    */
-  addRules(specs: PyDict<RuleSpecData>): void {
-    const parsed = parseRules(specs)
+  addRules(specs: PyDict<RuleSpecData>, textDir?: string): void {
+    const parsed = parseRules(specs, textDir ?? null)
     for (const key of Object.keys(parsed)) {
       this.checkPrefix('rule', key)
       if (Object.hasOwn(this.rules, key)) throw new PluginError(`rule '${key}' is already in the rule index`)
@@ -779,7 +781,9 @@ export function buildRegistry(names: string[], factories: Record<string, PluginF
 }
 
 function withPlugin(rule: Rule, plugin: string): Rule {
-  return new Rule(rule.key, rule.book, rule.section, rule.pages, rule.file, rule.heading, rule.about, rule.uses, plugin)
+  return new Rule(
+    rule.key, rule.book, rule.section, rule.pages, rule.file, rule.heading, rule.about, rule.uses, plugin, rule.textDir,
+  )
 }
 
 /** Check each field's roll button against the procedure it names, once every plugin has registered. */
