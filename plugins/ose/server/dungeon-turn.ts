@@ -35,7 +35,7 @@ const TURNS_BETWEEN_RESTS = 6 // one turn of rest every hour
 
 export const DEFAULT_WANDERING: Readonly<Record<string, PyValue>> = { table: 'ose/wandering-generic', interval: 2, die: 6, chance: 1 }
 const TORCH_TURNS = 6 // OSE: a torch burns for 1 hour, which is 6 turns
-/** OSE: a lantern flask of oil burns for 4 hours. */
+/** The burn time of each light source in dungeon turns. OSE: a lantern flask of oil burns for 4 hours. */
 export const LIGHT_TURNS: Readonly<Record<string, number>> = { torch: TORCH_TURNS, lantern: 24 }
 
 export const PROCEDURE_LABELS: Readonly<Record<string, string>> = { 'ose.search': 'Search', 'ose.listen': 'Listen at the door', 'ose.rest': 'Rest' }
@@ -93,7 +93,7 @@ export function clock(time: number): string {
 /** One lit torch, held by the first party member, or by the first character created when the party is empty. */
 export function initialLight(state: State): LightSource[] {
   const members = state.party.members
-  return [newSource([], 'torch', members.length ? members[0]!.id : null, TORCH_TURNS)]
+  return [newSource([], 'torch', members.length ? members[0]!.id : null, TORCH_TURNS * TURN_SECONDS)]
 }
 
 export const dungeonActions: ActionProvider = () =>
@@ -216,7 +216,7 @@ export const lightResponder: Responder = (state, event) => {
   }
   const bearer = member(state, event.who)
   const turns = LIGHT_TURNS[kind]!
-  return [{ type: LIGHT_LIT, source: kind, bearer: bearer.id, turns, text: `${bearer.name}'s ${kind} burns for ${turns} turns.` }]
+  return [{ type: LIGHT_LIT, source: kind, bearer: bearer.id, amount: turns, unit: 'turn', text: `${bearer.name}'s ${kind} burns for ${turns} turns.` }]
 }
 
 /** After the engine burns the light on a pass that crossed a dungeon turn, say so when no source burns. */

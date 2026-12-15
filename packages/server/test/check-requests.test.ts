@@ -1,0 +1,110 @@
+/**
+ * Tests for check requests (ADR 0018) through `Engine.act`: a module sends `check_requested`, OSE answers with a judgment
+ * call for the ability or save, and the answer rolls the check and broadcasts `check_resolved`.
+ */
+import assert from 'node:assert/strict'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import type { Engine } from '../src/engine.ts'
+import { IllegalActionError } from '../src/errors.ts'
+import { PLAYER } from '../src/registry.ts'
+import { ScriptedDice } from '../src/rng.ts'
+import type { Event } from '../src/state.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, type NewMember } from './fixtures.ts'
+
+const BRANNOC: NewMember = { name: 'Brannoc', abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 } }
+
+/** A module `asker` whose command `asker.ask` requests a check of `c1` at `step`, and that records each resolution. */
+const asker = () => testPlugin('asker', 'module', (r) => {
+  r.addEvent('asker.heard', 'broadcast', 'The asker heard a check resolve.')
+  r.addCommand('asker.ask', (_state, command) => [{
+    type: 'check_requested', member: 'c1', step: command.step, reason: 'A rope bridge sways.', source: 'asker.ask',
+  }], [PLAYER])
+  r.addTrigger('check_resolved', (_state, event) => [{ type: 'asker.heard', text: `Heard ${event.outcome}.` }])
+})
+
+function engineOf(t: TestContext, rolls: number[], party: NewMember[] = [BRANNOC]): Engine {
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'asker'], party })
+  return reopen(root, new ScriptedDice(rolls), { ...NO_WANDERING_PLUGINS, asker })
+}
+
+type Card = { id: string; category: string; question: string; options: string[]; suggestion: string }
+
+function pending(engine: Engine): Card {
+  return engine.state().judgments!.pending[0] as Card
+}
+
+/** Request a check at `step` and pick `answer` for it, and return the events of the answer. */
+function check(engine: Engine, step: string, answer: string): Event[] {
+  engine.act({ type: 'asker.ask', step })
+  return engine.act({ type: 'answer_judgment', id: pending(engine).id, answer })
+}
+
+test('OSE answers a check request with a judgment call for the ability or save, from those the member has', (t) => {
+  const engine = engineOf(t, [])
+
+  const events = engine.act({ type: 'asker.ask', step: 'hard' })
+
+  assert.deepEqual(events.map((e) => e.type), ['check_requested', 'judgment_call'])
+  const card = pending(engine)
+  assert.equal(card.category, 'ose.check_against')
+  assert.equal(card.question, 'A rope bridge sways. Which ability or save does Brannoc roll for this hard check?')
+  assert.deepEqual(card.options, ['STR', 'DEX', 'save vs death', 'save vs breath'])
+  assert.equal(card.suggestion, 'DEX')
+})
+
+test('an ability check rolls d20 plus the step modifier under the score, and check_resolved carries the request', (t) => {
+  const engine = engineOf(t, [9]) // hard is +2: 11 against DEX 12
+
+  const events = check(engine, 'hard', 'DEX')
+
+  const card = events.find((e) => e.type === 'mechanics')!
+  assert.equal(card.procedure, 'ose.check')
+  assert.equal(card.text, 'Brannoc checks DEX (hard): rolled 11, needs 12 or less. Success.')
+  const resolved = events.find((e) => e.type === 'check_resolved')!
+  assert.deepEqual(resolved.request, { member: 'c1', step: 'hard', reason: 'A rope bridge sways.', source: 'asker.ask' })
+  assert.equal(resolved.outcome, 'success')
+  assert.equal(events.at(-1)!.text, 'Heard success.')
+})
+
+test('a save rolls d20 minus the step modifier over the save', (t) => {
+  const engine = engineOf(t, [16]) // very hard is +4: 12 against breath 15
+
+  const events = check(engine, 'very_hard', 'save vs breath')
+
+  assert.equal(events.find((e) => e.type === 'mechanics')!.text, 'Brannoc saves vs breath (very hard): rolled 12, needs 15 or more. Failure.')
+  assert.equal(events.find((e) => e.type === 'check_resolved')!.outcome, 'failure')
+})
+
+for (const [step, total] of [['easy', 6], ['normal', 10], ['hard', 12], ['very_hard', 14], ['extreme', 16]] as const) {
+  test(`OSE adds the d20 modifier of the step to an ability check [${step}]`, (t) => {
+    const engine = engineOf(t, [10])
+
+    const card = check(engine, step, 'STR').find((e) => e.type === 'mechanics')!
+
+    assert.equal(card.total, total)
+  })
+}
+
+test('a natural 1 passes and a natural 20 fails an ability check at any step', (t) => {
+  const engine = engineOf(t, [1, 20], [{ name: 'Odd', abilities: { STR: 3, CON: 18 } }])
+
+  assert.equal(check(engine, 'extreme', 'STR').find((e) => e.type === 'check_resolved')!.outcome, 'success') // 7 is over STR 3
+  assert.equal(check(engine, 'easy', 'CON').find((e) => e.type === 'check_resolved')!.outcome, 'failure') // 16 is under CON 18
+})
+
+test('the Referee owning the pick checks the suggested ability at once', (t) => {
+  const engine = engineOf(t, [12])
+  engine.changeSetting('judgment', 'ose.check_against', 'referee')
+
+  const events = engine.act({ type: 'asker.ask', step: 'normal' })
+
+  assert.deepEqual(events.map((e) => e.type), ['check_requested', 'judgment_decided', 'mechanics', 'check_resolved', 'asker.heard'])
+  assert.equal(events[2]!.text, 'Brannoc checks DEX (normal): rolled 12, needs 12 or less. Success.')
+})
+
+test('a check request for a member with no ability scores or saves is refused', (t) => {
+  const engine = engineOf(t, [], [{ name: 'Mule' }])
+
+  assert.throws(() => engine.act({ type: 'asker.ask', step: 'normal' }), IllegalActionError)
+})

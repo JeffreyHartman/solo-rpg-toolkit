@@ -56,7 +56,7 @@ export const game = $state({
   actions: [] as Action[],
   // What a drop of the party token on each area would run, by area id, for the map to show during a drag.
   routes: {} as Record<string, Route>,
-  status: { clock: null, light_sources: [], time: 0, time_units: [] } as StatusLine,
+  status: { clock: null, light_sources: [], light_unit: null, time: 0, time_units: [] } as StatusLine,
   chat: [] as ChatEntry[],
   // True from the server's `turn` message while a Referee turn runs or waits; direct actions are off.
   refereeBusy: false,
@@ -272,6 +272,8 @@ function pushEvents(events: EngineEvent[], live = false): void {
     if (event.type === 'member_renamed') continue
     // "Close the door" is logged with no card.
     if (event.type === 'door_closed') continue
+    // The check card before it shows the outcome.
+    if (event.type === 'check_resolved') continue
     // The route card names every area, so the steps of a route show no card of their own.
     if (event.type === 'moved' && event.route) continue
     if (event.type === 'mechanics' && event.procedure === 'set_field') continue

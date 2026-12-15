@@ -44,7 +44,6 @@ export const CARD_RULES: Record<string, string> = {
   'flextale.encounter': 'flextale.quickstart',
   'flextale.encounter_detail': 'flextale.quickstart',
   'flextale.difficulty_class': 'flextale.difficulty_class',
-  'flextale.encounter_check': 'flextale.quickstart',
   'flextale.simple_ai_action': 'flextale.simple_ai_outcomes',
   'flextale.simple_ai_target': 'flextale.simple_ai_targeting',
   'flextale.treasure': 'flextale.treasure',
