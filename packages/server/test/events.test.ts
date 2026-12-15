@@ -9,6 +9,7 @@ import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { PluginError } from '../src/errors.ts'
 import { ENGINE_EVENTS, ONE_RESPONDER } from '../src/events.ts'
+import { judgmentRequest } from '../src/judgment.ts'
 import { buildRegistry, PLAYER, type Plugin, type PluginFactory, type Registry } from '../src/registry.ts'
 import type { Event } from '../src/state.ts'
 import { BUILTIN_PLUGINS, makeCampaign, reopen, tempFolder, testPlugin, type CampaignOptions } from './fixtures.ts'
@@ -126,10 +127,10 @@ test('broadcast triggers run engine, then ruleset, then modules in campaign plug
   assert.deepEqual(types(engine.act({ type: 'owl.wait' })), ['turn', 'light_out', 'owl.heard', 'bat.heard', 'mole.heard'])
 })
 
-test('the one-responder engine events are monster_turn, monster_decision, encounter and light_requested', () => {
+test('the one-responder engine events are monster_turn, monster_decision, encounter, light_requested and check_requested', () => {
   const oneResponder = Object.entries(ENGINE_EVENTS).filter(([, spec]) => spec.kind === ONE_RESPONDER).map(([name]) => name)
 
-  assert.deepEqual(oneResponder.sort(), ['encounter', 'light_requested', 'monster_decision', 'monster_turn'])
+  assert.deepEqual(oneResponder.sort(), ['check_requested', 'encounter', 'light_requested', 'monster_decision', 'monster_turn'])
 })
 
 test('a one-responder event with no responder makes the engine wake the Referee with a reason that names the event', (t) => {
@@ -185,4 +186,43 @@ test("FlexTale's Simple AI answers monster_turn, so a second monster AI stops th
     () => buildRegistry(['ose', 'flextale', 'brute'], { ...BUILTIN_PLUGINS, brute }),
     refused("'monster_turn' has two responders: 'flextale' and 'brute'"),
   )
+})
+
+/** A ruleset `owl` whose responder on `check_requested` asks a judgment call that resumes the procedure `owl.roll`. */
+function askingOwl(): PluginFactory {
+  return () => testPlugin('owl', 'ruleset', (r) => {
+    r.addJudgmentCategory('owl.pick', 'Pick a talon')
+    r.addEvent('owl.rolled', 'broadcast', 'The owl rolled.')
+    r.addProcedure('owl.roll', (_state, command) => {
+      const judgment = command.judgment as { answer: string; data: { why: string } }
+      return [{ type: 'owl.rolled', text: `Rolled ${(command.inputs as { who: string }).who} with ${judgment.answer} for ${judgment.data.why}.` }]
+    }, 'auto', { judgmentCategories: ['owl.pick'], starters: ['referee'] })
+    r.addCommand('owl.ask', () => [{ type: 'check_requested', member: 'c1', step: 'hard', reason: 'a trap', source: 'owl.ask' }], [PLAYER])
+    r.addResponder('check_requested', (_state, event) => [judgmentRequest('owl.pick', 'Which talon?', {
+      suggestion: 'left', reason: 'It is stronger.', options: ['left', 'right'], data: { why: event.reason },
+      resume: { procedure: 'owl.roll', inputs: { who: event.member } },
+    })])
+  })
+}
+
+test('a responder that ends with a judgment request raises a judgment call, and the answer runs the procedure it names', (t) => {
+  const engine = engineOf(t, { owl: askingOwl() })
+
+  assert.deepEqual(types(engine.act({ type: 'owl.ask' })), ['check_requested', 'judgment_call'])
+  const card = engine.state().judgments!.pending[0] as { id: string; options: string[] }
+  assert.deepEqual(card.options, ['left', 'right'])
+
+  const answered = engine.act({ type: 'answer_judgment', id: card.id, answer: 'right' })
+
+  assert.deepEqual(answered.map((e) => e.text).slice(1), ['Rolled c1 with right for a trap.'])
+})
+
+test('a judgment request of a responder that the Referee owns runs the procedure at once with the suggestion', (t) => {
+  const engine = engineOf(t, { owl: askingOwl() })
+  engine.changeSetting('judgment', 'owl.pick', 'referee')
+
+  const events = engine.act({ type: 'owl.ask' })
+
+  assert.deepEqual(types(events), ['check_requested', 'judgment_decided', 'owl.rolled'])
+  assert.equal(events[2]!.text, 'Rolled c1 with left for a trap.')
 })

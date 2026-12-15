@@ -23,6 +23,13 @@ type Edited = { who: string; side: 'member' | 'monster' | 'party' }
 
 type ItemChange = Edited & { item: string; name: string; quantity: number }
 
+/** The difficulty steps of a check request, easiest first (ADR 0018). A ruleset changes each step to its own terms. */
+export const CHECK_STEPS = ['easy', 'normal', 'hard', 'very_hard', 'extreme'] as const
+export type CheckStep = (typeof CHECK_STEPS)[number]
+
+/** A check that a module asks the ruleset for: the member who rolls, how hard it is, why, and the procedure that asks. */
+export type CheckRequest = { member: string; step: CheckStep; reason: string; source: string }
+
 /** The fields of each engine event, by event type. */
 export interface EngineEventFields {
   moved: { map: string | null; from: string; to: string; connection?: string; link?: string; from_map?: string | null; route?: true }
@@ -54,13 +61,24 @@ export interface EngineEventFields {
   coins_given: { from: string; to: string; coin: string; amount: number }
   gear_found: { coins: Record<string, number>; items: Record<string, unknown>[] }
   light_requested: { who: string; source: string }
+  check_requested: CheckRequest
+  check_resolved: { request: CheckRequest; outcome: 'success' | 'failure' }
   light_lit: { source: string; bearer: string; turns: number; id?: string }
   light_out: { id: string; source: string; bearer: string | null }
   turn: { turn: number; rested?: boolean; rest_due?: boolean }
   mechanics: { procedure: string; outcome: string; dice: string; rolls: number[]; total: number | null }
   proposal: { proposal: Proposal }
   proposal_answered: { id: string; answer: string }
-  judgment_request: { category: string; question: string; suggestion: string; reason: string; options: string[]; data: Record<string, unknown> }
+  judgment_request: {
+    category: string
+    question: string
+    suggestion: string
+    reason: string
+    options: string[]
+    data: Record<string, unknown>
+    /** The procedure that goes on from the answer, when a trigger or a responder asks. */
+    resume?: { procedure: string; inputs: Record<string, unknown> }
+  }
   judgment_call: { judgment: JudgmentCall }
   judgment_decided: { category: string; question: string; answer: string; reason: string }
   judgment_answered: { id: string; category: string; answer: string }
@@ -126,13 +144,17 @@ export const ENGINE_EVENTS = {
   coins_given: { kind: BROADCAST, doc: 'The player gave an amount of one coin to another carrier.' },
   gear_found: { kind: BROADCAST, doc: 'A procedure found coins and items, which the engine gives to the party.' },
   light_requested: { kind: ONE_RESPONDER, doc: 'A member lights a light source; the answer is a light_lit event with its burn time.' },
+  check_requested: { kind: ONE_RESPONDER, doc: 'A module asks the ruleset for a check; the answer rolls it and ends with check_resolved.' },
+  check_resolved: { kind: BROADCAST, doc: 'The ruleset rolled a requested check, with the request and the outcome.' },
   light_lit: { kind: BROADCAST, doc: 'A light source starts to burn, and the engine adds it to the light list.' },
   light_out: { kind: BROADCAST, doc: 'A light source burned out, or the player put it out.' },
   turn: { kind: BROADCAST, doc: "One turn of the ruleset's clock passed, and the engine burns one turn of each light source." },
   mechanics: { kind: BROADCAST, doc: 'The mechanics card of a roll or an edit.' },
   proposal: { kind: BROADCAST, doc: 'The Referee proposed a procedure, which waits for the player.' },
   proposal_answered: { kind: BROADCAST, doc: 'The player confirmed, changed or rejected a proposal.' },
-  judgment_request: { kind: BROADCAST, doc: 'A procedure asks for a judgment call, which the engine turns into judgment_call or judgment_decided.' },
+  judgment_request: {
+    kind: BROADCAST, doc: 'A procedure, trigger or responder asks for a judgment call, which the engine turns into judgment_call or judgment_decided.',
+  },
   judgment_call: { kind: BROADCAST, doc: 'A judgment call waits for the player.' },
   judgment_decided: { kind: BROADCAST, doc: 'The Referee decided a judgment call that the campaign settings give it.' },
   judgment_answered: { kind: BROADCAST, doc: 'The player answered a judgment call.' },

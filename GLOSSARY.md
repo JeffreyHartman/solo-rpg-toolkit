@@ -129,7 +129,7 @@ The screen where the player picks the PDFs of a book they own on the machine tha
 _Avoid_: import page, library screen
 
 **Judgment call**:
-A step in a procedure that needs a human decision, for example "does this action mark progress?". The Referee suggests an answer, and the player decides.
+A step in a procedure, or in the answer of a plugin to an event, that needs a human decision, for example "does this action mark progress?". The Referee suggests an answer, and the player decides.
 _Avoid_: gut call, ruling
 
 **Record**:
@@ -265,6 +265,14 @@ _Avoid_: notification, callAll
 **One-responder event**:
 An engine event that asks for an answer, for example a monster's turn in a fight. Exactly one responder answers it, or the Referee answers it.
 _Avoid_: request, question (a question goes to a generator or the Referee)
+
+**Check request**:
+A one-responder event, `check_requested`, in which a module asks the ruleset for a check of one member at a difficulty step, for example the FlexTale trap check. The ruleset rolls it in its own terms, and the player picks the ability or save when the check needs one. The outcome goes out in `check_resolved`.
+_Avoid_: check call, roll request
+
+**Difficulty step**:
+How hard a check request is, in words that every ruleset reads: easy, normal, hard, very hard or extreme. The ruleset changes the step to its own terms, for example a d20 modifier in OSE.
+_Avoid_: DC (a DC is a number of one ruleset), difficulty class
 
 **Provider setting**:
 The campaign setting that picks which plugin, or the Referee, answers a one-responder event that two or more plugins can answer.
