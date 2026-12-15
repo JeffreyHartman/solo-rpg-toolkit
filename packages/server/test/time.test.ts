@@ -69,9 +69,9 @@ test('an amount in a unit converts to seconds', () => {
   assert.equal(toSeconds(units, 1, 'day'), 86400)
 })
 
-test('an unknown unit is refused with the list of units', () => {
+test('an unknown unit is refused with the list of unit keys', () => {
   assert.throws(() => toSeconds(parseTimeUnits(UNITS), 2, 'hour'), (e) =>
-    e instanceof IllegalActionError && e.message === "no time unit 'hour' (units: round, dungeon turn, day)")
+    e instanceof IllegalActionError && e.message === "no time unit 'hour' (units: round, turn (dungeon turn), day)")
 })
 
 test('seconds read in the longest unit that divides them', () => {
@@ -151,4 +151,13 @@ test('the status line gives the clock text from engine time', (t) => {
   const engine = owlEngine(t, (r, p) => r.setClock(p, (time) => `turn ${Math.floor(time / 600)}`), 8400)
 
   assert.equal(engine.statusLine().clock, 'turn 14')
+})
+
+test('the status line gives the time and the units for the time editor', (t) => {
+  const status = owlEngine(t, () => {}, 8400).statusLine()
+
+  assert.equal(status.time, 8400)
+  assert.deepEqual(status.time_units.map((u) => [u.key, u.label, u.plural, u.seconds]), [
+    ['round', 'round', 'rounds', 10], ['turn', 'dungeon turn', 'dungeon turns', 600], ['day', 'day', 'days', 86400],
+  ])
 })

@@ -1,6 +1,7 @@
 <!-- The top bar: the menu button, the status line, the map options button and the context reading against the budget. The session controls are in the menu. -->
 <script lang="ts">
   import LightLine from './LightLine.svelte'
+  import TimeLine from './TimeLine.svelte'
   import MapOptions from './MapOptions.svelte'
   import ThemeMenu from './ThemeMenu.svelte'
   import DiceMenu from './DiceMenu.svelte'
@@ -90,7 +91,7 @@
       <b class="mapname">{activeMap(snapshot)?.name ?? 'No map yet'}</b>
       <span>{partyArea(snapshot)?.name}</span>
       <span class="dim">session {snapshot.session}</span>
-      {#if game.status.clock}<span class="dim">{game.status.clock}</span>{/if}
+      <TimeLine clock={game.status.clock} time={game.status.time} units={game.status.time_units} />
       <LightLine sources={snapshot.light ?? []} members={snapshot.party.members} known={game.status.light_sources}
         unit={game.status.light_unit} />
       {#if !game.connected}<span class="offline">Disconnected, retrying…</span>{/if}

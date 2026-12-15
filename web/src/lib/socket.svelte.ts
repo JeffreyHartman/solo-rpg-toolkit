@@ -56,7 +56,7 @@ export const game = $state({
   actions: [] as Action[],
   // What a drop of the party token on each area would run, by area id, for the map to show during a drag.
   routes: {} as Record<string, Route>,
-  status: { clock: null, light_sources: [], light_unit: null } as StatusLine,
+  status: { clock: null, light_sources: [], light_unit: null, time: 0, time_units: [] } as StatusLine,
   chat: [] as ChatEntry[],
   // True from the server's `turn` message while a Referee turn runs or waits; direct actions are off.
   refereeBusy: false,
