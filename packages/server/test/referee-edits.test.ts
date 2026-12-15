@@ -293,7 +293,7 @@ test('an hp edit that takes a waiting monster to zero kills it and ends the figh
 
   const result = one(await runTurn(engine, Call(EDIT, { who: 'm1', change: 'hp', value: '-4', reason: 'The rotten floor gives way under it.' })))
 
-  assert.deepEqual(result.events.map((e) => e.type).slice(-4), ['hp_changed', 'monster_down', 'combat_ended', 'wake'])
+  assert.deepEqual(result.events.map((e) => e.type).slice(-6), ['hp_changed', 'monster_down', 'round_ended', 'time_passed', 'combat_ended', 'wake'])
   assert.equal(engine.state().combat, null)
 })
 

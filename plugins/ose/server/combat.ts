@@ -425,10 +425,14 @@ function setPhase(combat: Combat, phase: string): void {
 
 /** The event after a side finishes: the other side's phase, or the end of the round. */
 function sideDone(combat: Combat, side: string): Event {
-  if (side !== ose(combat).first) return { type: 'round_ended', round: combat.round, text: `Round ${combat.round} ends.` }
+  if (side !== ose(combat).first) return roundEnded(combat)
   const other = side === 'monsters' ? 'party' : 'monsters'
   setPhase(combat, other)
   return { type: PHASE_CHANGED, phase: other, round: combat.round, text: `Round ${combat.round}: ${other} act.` }
+}
+
+function roundEnded(combat: Combat): Event {
+  return { type: 'round_ended', round: combat.round, text: `Round ${combat.round} ends.` }
 }
 
 // The party's actions
@@ -702,7 +706,10 @@ function drop(state: State, monster: Row, status: string): Event[] {
   return events
 }
 
-/** Close the fight when no monster is in it (victory) or no member is standing (defeat). */
+/**
+ * Close the fight when no monster is in it (victory) or no member is standing (defeat). Its round ends first, so the
+ * round trigger passes one round of engine time.
+ */
 function endIfOver(state: State): Event[] {
   const combat = state.combat as Combat
   let result: string
@@ -710,8 +717,9 @@ function endIfOver(state: State): Event[] {
   else if (!frame.inFight(combat).length) result = 'victory'
   else return []
   for (const outcome of ose(combat).outcomes) encounterOutcomes(state)[outcome]!.status = 'resolved'
+  const ended = roundEnded(combat)
   const removed = frame.end(state, `the fight ends in ${result}`)
-  return [...removed, { type: 'combat_ended', result, text: `Combat ends: ${result}.` }, wake(`the fight ends in ${result}`)]
+  return [ended, ...removed, { type: 'combat_ended', result, text: `Combat ends: ${result}.` }, wake(`the fight ends in ${result}`)]
 }
 
 // Lookups

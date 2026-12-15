@@ -166,6 +166,20 @@ test('the end of each combat round passes one round of engine time', (t) => {
   assert.equal(engine.state().time, before + 10)
 })
 
+test('the round that ends a fight passes one round of engine time before the fight ends', (t) => {
+  const tail = [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2, 18, 2] // the second attack kills the last goblin
+  const [engine] = start(t, tail)
+  attack(engine)
+  const before = engine.state().time!
+
+  const events = attack(engine, 'm2')
+
+  const ended = types(events).indexOf('round_ended')
+  assert.deepEqual([events[ended]!.round, events[ended + 1]!.type, events[ended + 1]!.seconds], [2, 'time_passed', 10])
+  assert.ok(ended < types(events).indexOf('combat_ended'))
+  assert.equal(engine.state().time, before + 10)
+})
+
 test('the party acts first and the monsters win the next initiative and act in the same command', (t) => {
   const tail = [
     ...PARTY_FIRST,
