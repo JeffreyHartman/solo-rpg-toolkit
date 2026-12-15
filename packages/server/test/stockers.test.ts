@@ -22,7 +22,7 @@ test('on a map with no stocker flextale rolls nothing on entry rest or backtrack
   const { engine } = makeEngine(t, [], { stocker: null }) // ScriptedDice runs out if anything rolls
 
   const events = enter(engine)
-  events.push(...engine.act({ type: 'procedure', name: 'rest' }))
+  events.push(...engine.act({ type: 'procedure', name: 'ose.rest' }))
   for (const to of ['start', 'area-2', 'start', 'area-2', 'start', 'area-2', 'start', 'area-2']) {
     events.push(...engine.act({ type: 'move', to }))
   }

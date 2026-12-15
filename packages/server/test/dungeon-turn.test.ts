@@ -56,14 +56,14 @@ const light = (engine: Engine) => engine.state().light as LightSource[]
 test('search is an available action', (t) => {
   const ids = engineWith(t, []).availableActions().map((a) => a.id)
 
-  for (const id of ['search', 'listen', 'rest']) assert.ok(ids.includes(id), id)
+  for (const id of ['ose.search', 'ose.listen', 'ose.rest']) assert.ok(ids.includes(id), id)
 })
 
 test('search shows a mechanics card for the roll', (t) => {
-  const [card] = run(engineWith(t, [1]), 'search')
+  const [card] = run(engineWith(t, [1]), 'ose.search')
 
   assert.equal(card!.type, 'mechanics')
-  assert.equal(card!.procedure, 'search')
+  assert.equal(card!.procedure, 'ose.search')
   assert.deepEqual([card!.dice, card!.rolls, card!.total], ['d6', [1], 1])
   assert.deepEqual([card!.outcome, card!.tone], ['found', 'good'])
   assert.ok((card!.text as string).endsWith('Found.'))
@@ -74,7 +74,7 @@ test('search shows a mechanics card for the roll', (t) => {
 test('search takes a turn and burns the torch', (t) => {
   const engine = engineWith(t, [2])
 
-  const events = run(engine, 'search')
+  const events = run(engine, 'ose.search')
 
   assert.deepEqual(types(events), ['mechanics', 'turn'])
   assert.equal(dungeon(engine).turn, 1)
@@ -84,9 +84,9 @@ test('search takes a turn and burns the torch', (t) => {
 test('listen rolls the listen table and takes a turn', (t) => {
   const engine = engineWith(t, [1])
 
-  const [card] = run(engine, 'listen')
+  const [card] = run(engine, 'ose.listen')
 
-  assert.equal(card!.procedure, 'listen')
+  assert.equal(card!.procedure, 'ose.listen')
   assert.equal(card!.outcome, 'heard')
   assert.ok((card!.text as string).endsWith('A sound is heard.'))
   assert.equal(dungeon(engine).turn, 1)
@@ -94,10 +94,10 @@ test('listen rolls the listen table and takes a turn', (t) => {
 
 test('rest takes a turn without a roll and resets the rest clock', (t) => {
   const engine = engineWith(t, [2], NO_WANDERING)
-  run(engine, 'search')
+  run(engine, 'ose.search')
   assert.equal(dungeon(engine).turns_since_rest, 1)
 
-  const events = run(engine, 'rest')
+  const events = run(engine, 'ose.rest')
 
   assert.deepEqual(types(events), ['turn'])
   assert.equal(events[0]!.rested, true)
@@ -107,13 +107,13 @@ test('rest takes a turn without a roll and resets the rest clock', (t) => {
 test('the wandering check runs on the second turn only', (t) => {
   const engine = engineWith(t, [2, 2, 4])
 
-  const first = run(engine, 'search')
-  const second = run(engine, 'search')
+  const first = run(engine, 'ose.search')
+  const second = run(engine, 'ose.search')
 
   assert.deepEqual(types(first), ['mechanics', 'turn'])
   assert.deepEqual(types(second), ['mechanics', 'turn', 'mechanics'])
   const check = second[2]!
-  assert.equal(check.procedure, 'wandering_check')
+  assert.equal(check.procedure, 'ose.wandering_check')
   assert.deepEqual([check.dice, check.rolls, check.outcome, check.tone], ['d6', [4], 'none', 'good'])
   assert.equal(check.text, 'Wandering monster check: rolled 4, needs 1-in-6. No encounter.')
   assert.equal(check.detail, 'd6 4, 1-in-6, every 2 turns')
@@ -125,9 +125,9 @@ const HIT_ROLLS = [2, 2, 1, 3, 3, 4, 6, 2, 3, 3, 4, 5, 2]
 
 test('a wandering hit rolls the monster distance surprise and reaction', (t) => {
   const engine = engineWith(t, HIT_ROLLS, { wandering: { table: 'ose/w', interval: 2 } })
-  run(engine, 'search')
+  run(engine, 'ose.search')
 
-  const events = run(engine, 'search')
+  const events = run(engine, 'ose.search')
 
   const encounter = events.find((e) => e.type === 'wandering_encounter')!
   assert.deepEqual([events[2]!.outcome, events[2]!.tone], ['encounter', 'bad'])
@@ -141,17 +141,17 @@ test('a wandering hit rolls the monster distance surprise and reaction', (t) => 
 test('no wandering config means no check', (t) => {
   const engine = engineWith(t, [2, 2], NO_WANDERING)
 
-  run(engine, 'search')
-  const events = run(engine, 'search')
+  run(engine, 'ose.search')
+  const events = run(engine, 'ose.search')
 
   assert.deepEqual(types(events), ['mechanics', 'turn'])
 })
 
 test('the torch goes out after six turns', (t) => {
   const engine = engineWith(t, [], NO_WANDERING)
-  for (let i = 0; i < 5; i++) run(engine, 'rest')
+  for (let i = 0; i < 5; i++) run(engine, 'ose.rest')
 
-  const events = run(engine, 'rest')
+  const events = run(engine, 'ose.rest')
 
   assert.deepEqual(types(events), ['turn', 'light_out', 'darkness'])
   assert.deepEqual(light(engine), [])
@@ -159,7 +159,7 @@ test('the torch goes out after six turns', (t) => {
 
 test('the state note shows the turn and the light', (t) => {
   const engine = engineWith(t, [], NO_WANDERING)
-  run(engine, 'rest')
+  run(engine, 'ose.rest')
 
   const note = readFileSync(engine.paths.stateNote, 'utf8')
 
@@ -169,7 +169,7 @@ test('the state note shows the turn and the light', (t) => {
 
 test('the state note reports darkness', (t) => {
   const engine = engineWith(t, [], NO_WANDERING)
-  for (let i = 0; i < 6; i++) run(engine, 'rest')
+  for (let i = 0; i < 6; i++) run(engine, 'ose.rest')
 
   const note = readFileSync(engine.paths.stateNote, 'utf8')
 
@@ -179,7 +179,7 @@ test('the state note reports darkness', (t) => {
 test('the raw log records the mechanics card text', (t) => {
   const engine = engineWith(t, [1], NO_WANDERING)
 
-  run(engine, 'search')
+  run(engine, 'ose.search')
 
   assert.ok(readFileSync(engine.paths.rawLog(1), 'utf8').includes('Search: rolled 1 on d6. Found.'))
 })
@@ -187,7 +187,7 @@ test('the raw log records the mechanics card text', (t) => {
 test('a failed procedure leaves the turn unchanged', (t) => {
   const engine = engineWith(t, [], NO_WANDERING) // no scripted roll for the search
 
-  assert.throws(() => run(engine, 'search'), RuntimeError)
+  assert.throws(() => run(engine, 'ose.search'), RuntimeError)
 
   assert.equal(dungeon(engine).turn, 0)
 })
@@ -242,19 +242,19 @@ test('moving takes a dungeon turn and burns the torch', (t) => {
 
 test('moving runs the wandering check on the second turn', (t) => {
   const engine = engineWith(t, [2, 4])
-  run(engine, 'search')
+  run(engine, 'ose.search')
 
   const events = engine.act({ type: 'move', to: 'hall' })
 
-  assert.deepEqual(events.filter((e) => e.type === 'mechanics').map((e) => e.procedure), ['wandering_check'])
+  assert.deepEqual(events.filter((e) => e.type === 'mechanics').map((e) => e.procedure), ['ose.wandering_check'])
 })
 
 test('a wandering encounter starts combat with the rolled monsters', (t) => {
   // search, search, check 1 (hit), monster 3, distance 3+4, surprise 6 and 2, reaction 3+3, hp d8 4, initiative 5 vs 2
   const engine = engineWith(t, HIT_ROLLS, { wandering: { table: 'ose/w', interval: 2 } })
-  run(engine, 'search')
+  run(engine, 'ose.search')
 
-  const events = run(engine, 'search')
+  const events = run(engine, 'ose.search')
 
   const combat = engine.state().combat as Combat
   assert.ok(types(events).includes('combat_started'))
@@ -269,22 +269,22 @@ const wakes = (events: { type: string; reason?: unknown }[]) => events.filter((e
 
 test('a wandering check that finds no monster raises no wake', (t) => {
   const engine = engineWith(t, [2, 2, 4])
-  run(engine, 'search')
+  run(engine, 'ose.search')
 
-  assert.deepEqual(wakes(run(engine, 'search')), [])
+  assert.deepEqual(wakes(run(engine, 'ose.search')), [])
 })
 
 test('a wandering check that finds a monster wakes the referee', (t) => {
   const engine = engineWith(t, HIT_ROLLS, { wandering: { table: 'ose/w', interval: 2 } })
-  run(engine, 'search')
+  run(engine, 'ose.search')
 
-  const [wake, ...others] = wakes(run(engine, 'search'))
+  const [wake, ...others] = wakes(run(engine, 'ose.search'))
 
   assert.deepEqual(others, [])
   assert.ok((wake!.reason as string).includes('goblins'))
 })
 
-for (const name of ['search', 'listen']) {
+for (const name of ['ose.search', 'ose.listen']) {
   test(`a search or listen that finds something wakes the referee and one that fails does not[${name}]`, (t) => {
     const engine = engineWith(t, [1, 2], NO_WANDERING)
 
@@ -295,9 +295,9 @@ for (const name of ['search', 'listen']) {
 
 test('a wandering encounter places one group token in the party area', (t) => {
   const engine = engineWith(t, HIT_ROLLS, { wandering: { table: 'ose/w', interval: 2 } })
-  run(engine, 'search')
+  run(engine, 'ose.search')
 
-  run(engine, 'search')
+  run(engine, 'ose.search')
 
   const state = engine.state()
   const tokens = state.maps[state.active_map!]!.tokens.filter((token) => token.kind === 'monster')

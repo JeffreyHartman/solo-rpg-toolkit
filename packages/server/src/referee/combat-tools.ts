@@ -19,13 +19,13 @@ const START_FIGHT_SCHEMA: Record<string, unknown> = {
 }
 
 function startFight(engine: Engine, args: Record<string, unknown>): ToolOutcome {
-  const command = { type: 'start_fight', tokens: pyGet(args, 'tokens', null), reason: pyGet(args, 'reason', null) }
+  const command = { type: 'ose.start_fight', tokens: pyGet(args, 'tokens', null), reason: pyGet(args, 'reason', null) }
   const events = engine.act(command, REFEREE)
   return { output: { events, combat: pyGet(engine.state(), 'combat', null) }, events }
 }
 
 function monsterAction(engine: Engine, args: Record<string, unknown>): ToolOutcome {
-  const command: Record<string, unknown> = { type: 'monster_action' }
+  const command: Record<string, unknown> = { type: 'ose.monster_action' }
   for (const key of Object.keys(MONSTER_ACTION_INPUT)) command[key] = pyGet(args, key, null)
   const events = engine.act(command, REFEREE)
   return { output: { events, combat: pyGet(engine.state(), 'combat', null) }, events }

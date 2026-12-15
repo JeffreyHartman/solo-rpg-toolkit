@@ -74,7 +74,7 @@ test('a plugin command only the referee starts is refused for the player', (t) =
 
 const REFEREE_ONLY = [
   { type: 'propose', procedure: 'wait', reason: 'x' },
-  { type: 'judgment', category: 'rules', question: 'q', suggestion: 'yes', reason: 'r' },
+  { type: 'judgment', category: 'ose.rules', question: 'q', suggestion: 'yes', reason: 'r' },
 ]
 
 for (const command of REFEREE_ONLY) {
@@ -107,9 +107,9 @@ test('the shipped monster procedures and commands are for the referee only', (t)
 
   const starters = new Map(engine.procedures().map((p) => [p.name, p.starters]))
   assert.deepEqual(starters.get('flextale.simple_ai'), ['referee'])
-  assert.deepEqual(starters.get('initiative'), ['referee'])
+  assert.deepEqual(starters.get('ose.initiative'), ['referee'])
   assert.throws(() => engine.act({ type: 'procedure', name: 'flextale.simple_ai', inputs: { monster: 'm1' } }, 'player'), ActorError)
-  assert.throws(() => engine.act({ type: 'monster_action', monster: 'm1', kind: 'flee', reason: 'x' }, 'player'), ActorError)
+  assert.throws(() => engine.act({ type: 'ose.monster_action', monster: 'm1', kind: 'flee', reason: 'x' }, 'player'), ActorError)
 })
 
 for (const reply of ['confirm', 'change', 'reject']) {

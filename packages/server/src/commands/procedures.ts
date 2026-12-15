@@ -120,7 +120,7 @@ export function raiseJudgment(run: CommandRun, request: Record<string, unknown>,
       question,
       answer: suggestion,
       reason,
-      text: `The Referee decided (${category}): ${question} Answer: ${suggestion}. Reason: ${reason}`,
+      text: `The Referee decided (${run.registry.judgmentCategories[category]!}): ${question} Answer: ${suggestion}. Reason: ${reason}`,
     }
     return [decided, ...resumeProcedure(run, resume, category, suggestion, raisedBy)]
   }
@@ -130,7 +130,7 @@ export function raiseJudgment(run: CommandRun, request: Record<string, unknown>,
   }
   judgments.next_id += 1
   judgments.pending.push(card)
-  return [{ type: 'judgment_call', judgment: card, text: judgmentText(card) }]
+  return [{ type: 'judgment_call', judgment: card, text: judgmentText(card, run.registry.judgmentCategories[category]!) }]
 }
 
 /** Run the procedure of `resume` again with the answer to its judgment call, or nothing for a call with no procedure. */

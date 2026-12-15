@@ -13,7 +13,7 @@ const FORCE_CHANCE = [[8, 1], [12, 2], [15, 3], [17, 4]] as const
 const DEFAULT_STR = 10
 
 export function register(registry: Registry, plugin: Plugin): void {
-  registry.addDoorProcedure(plugin, 'closed', 'force_door', forceDoor, {
+  registry.addDoorProcedure(plugin, 'closed', 'ose.force_door', forceDoor, {
     label: 'Force the door', outcomes: CHECK_OUTCOMES, rule: 'ose.doors',
   })
   registry.addTrigger('door_held', moveTrigger)
@@ -35,7 +35,7 @@ export const forceDoor: DoorHandler = (state, attempt, ctx) => {
   const opened = roll <= chance
   return [opened, [{
     type: 'mechanics',
-    procedure: 'force_door',
+    procedure: 'ose.force_door',
     outcome: opened ? 'success' : 'failure',
     dice: 'd6',
     rolls: [roll],

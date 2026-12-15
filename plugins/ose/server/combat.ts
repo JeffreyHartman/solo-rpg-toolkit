@@ -16,7 +16,7 @@
  *
  * This module fires `monster_turn` for each living monster and resolves the `monster_decision` event that answers it.
  * When a plugin triggers on `monster_turn` (the FlexTale Simple AI), it decides. When none does, the monsters' turns
- * wait in `combat.plugins.ose.waiting` until the Referee picks each one's action with the `monster_action` command
+ * wait in `combat.plugins.ose.waiting` until the Referee picks each one's action with the `ose.monster_action` command
  * (ADR 0004).
  */
 import { existsSync } from 'node:fs'
@@ -91,28 +91,28 @@ const PHASE_LABELS: Readonly<Record<string, string>> = { party: 'party acts', mo
 export function register(registry: Registry, dataDir: string): void {
   registry.addStateDefault('combat', () => null)
   for (const rule of OPTIONAL_RULES) registry.addSetting('ose', rule, RULE_LABELS[rule]!, ['off', 'on'], 'off')
-  registry.addProcedure('initiative', initiative, AUTO, {
+  registry.addProcedure('ose.initiative', initiative, AUTO, {
     label: 'Roll initiative', starters: [REFEREE], outcomes: INITIATIVE_OUTCOMES, rule: 'ose.initiative',
   })
-  registry.addProcedure('attack', attack, CONFIRM, {
+  registry.addProcedure('ose.attack', attack, CONFIRM, {
     label: 'Attack',
     target: true,
     inputs: pyDict([['member', { type: 'member', label: 'Attacker' }], ['monster', { type: 'string', label: 'Monster id' }]]),
     outcomes: ATTACK_OUTCOMES,
     rule: 'ose.attack_rolls',
   })
-  registry.addTargetSource('attack', attackTargetSource)
-  registry.addOutcomes('monster_attack', ATTACK_OUTCOMES, 'ose.attack_rolls')
-  registry.addOutcomes('damage', DAMAGE_OUTCOMES, 'ose.damage')
-  registry.addProcedure('special_action', specialAction, CONFIRM, {
+  registry.addTargetSource('ose.attack', attackTargetSource)
+  registry.addOutcomes('ose.monster_attack', ATTACK_OUTCOMES, 'ose.attack_rolls')
+  registry.addOutcomes('ose.damage', DAMAGE_OUTCOMES, 'ose.damage')
+  registry.addProcedure('ose.special_action', specialAction, CONFIRM, {
     label: 'Special action',
     inputs: pyDict([['member', { type: 'member', label: 'Character' }], ['description', { type: 'string', label: 'What the character does' }]]),
   })
   registry.addTrigger('combat_encounter', encounterTrigger(dataDir))
   registry.addTrigger('wandering_encounter', encounterTrigger(dataDir))
   registry.addTrigger('phase_changed', phaseTrigger(registry))
-  registry.addCommand('monster_action', monsterAction, [REFEREE])
-  registry.addCommand('start_fight', startFight(dataDir), [REFEREE])
+  registry.addCommand('ose.monster_action', monsterAction, [REFEREE])
+  registry.addCommand('ose.start_fight', startFight(dataDir), [REFEREE])
   registry.addTrigger('hp_changed', hpTrigger)
   registry.addTrigger(MONSTERS_DONE, monstersDoneTrigger)
   registry.addTrigger('round_ended', roundTrigger)
@@ -273,7 +273,7 @@ function rollInitiative(state: State, ctx: CommandContext): Event[] {
   return [
     started,
     {
-      type: 'mechanics', procedure: 'initiative', dice: 'd6', rolls: [party, monsters], total: party, outcome: first,
+      type: 'mechanics', procedure: 'ose.initiative', dice: 'd6', rolls: [party, monsters], total: party, outcome: first,
       detail: `d6 for each side: party ${party}, monsters ${monsters}`,
       text: `Round ${combat.round} initiative: party ${party}, monsters ${monsters}. ${side} act first.`,
     },
@@ -423,7 +423,7 @@ export const attack: CommandHandler = (state, command, ctx) => {
   if (named) parts.push(named)
   const shown = parts.length > 1 ? ` (${parts.join(', ')})` : ''
   const card = mechanicsCard(
-    'attack', 'd20', [natural], total, throw_.hit ? 'hit' : 'miss', attackRule(rules),
+    'ose.attack', 'd20', [natural], total, throw_.hit ? 'hit' : 'miss', attackRule(rules),
     `d20 ${parts.join(', ')} = ${total} vs ${target.value}`,
     `${member.name} attacks ${monsterLabel(monster)}: rolled ${total}${shown}, needs ${target.value}. ${result}.`,
   )
@@ -559,7 +559,7 @@ export function combatActions(state: State): Action[] {
       actions.push({
         id: `attack:${member.id}:${monster.id}`,
         label: `${member.name} attacks ${monsterLabel(monster)} (${hitPoints(monster)} HP)`,
-        command: { type: 'procedure', name: 'attack', inputs: { member: member.id, monster: monster.id } },
+        command: { type: 'procedure', name: 'ose.attack', inputs: { member: member.id, monster: monster.id } },
       })
     }
   }
@@ -589,7 +589,7 @@ const decisionTrigger: Trigger = (state, event, ctx) => {
   const { natural, need, hit } = throw_
   const result = hit ? 'Hit' : 'Miss'
   const card = mechanicsCard(
-    'monster_attack', 'd20', [natural], throw_.total, hit ? 'hit' : 'miss', attackRule(rules),
+    'ose.monster_attack', 'd20', [natural], throw_.total, hit ? 'hit' : 'miss', attackRule(rules),
     `d20 ${natural} = ${throw_.total} vs ${need}`,
     `${monsterLabel(monster)} attacks ${member.name}: rolled ${throw_.total}, needs ${need}. ${result}.`,
   )
@@ -622,13 +622,14 @@ function damage(
   const label = side === 'monster' ? monsterLabel(victim) : pyStr(name)
   const named = modifierText(ability)
   const card = mechanicsCard(
-    'damage', rolled.dice, rolled.rolls, amount, 'damage', 'ose.damage',
+    'ose.damage', rolled.dice, rolled.rolls, amount, 'damage', 'ose.damage',
     [notation, named, 'at least 1'].filter(Boolean).join(', '),
     ability && bonus
       ? `${label} takes ${amount} damage (${notation}${signed(bonus)} ${ability[0]}${fallback}).`
       : `${label} takes ${amount} damage (${notation}${fallback}).`,
   )
   card.tone = side === 'monster' ? 'good' : 'bad'
+  card.joins = true
   const events: Event[] = [
     card,
     { type: 'damage', target: id, amount, hp, text: `${label} has ${hp} HP left.` },

@@ -115,7 +115,7 @@ test('a scripted referee rolls a flextale level and places the party at its entr
   const { engine } = flextaleEngine(t, [1, 1, 3]) // straight hall, straight hall, straight chamber
   const dungeon = {
     source: 'generator', plugin: 'flextale', procedure: 'flextale.dungeon', map: 'dungeon',
-    params: { count: 3, down: true }, facts: { dungeon_level: 1 }, reason: 'The way down.',
+    params: { count: 3, down: true }, facts: { 'ose.dungeon_level': 1 }, reason: 'The way down.',
   }
 
   const [listed, made] = await runTurn(engine, Call('mcp__engine__state', {}), Call(MAKE_MAP, dungeon))

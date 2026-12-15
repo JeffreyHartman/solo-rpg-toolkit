@@ -37,7 +37,7 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
       description: '{type: square | none, size: map units per grid space, distance, units}. Default: square, 10 units, 10 ft.',
     },
     ground: { type: 'string', description: 'The terrain outside every area, for example rock, grass or sea.' },
-    facts: { type: 'object', description: 'Map facts that procedures read, for example dungeon_level. The state tool lists them.' },
+    facts: { type: 'object', description: 'Map facts that procedures read, for example ose.dungeon_level. The state tool lists them.' },
     stocker: {
       type: ['string', 'null'],
       description: 'The plugin that rolls what an area holds during play, from the stockers that the state tool lists, ' +

@@ -64,7 +64,7 @@ type NumberTypes = Map<string, boolean>
 export function loadTable(name: string, dataDir: string): Table {
   const tableName = pyStr(name)
   const path = pyPath(dataDir, 'tables', `${tableName}.json`)
-  // A name can come from a Referee fact, such as `wandering_table`, so it must not leave `<dataDir>/tables/`.
+  // A name can come from a Referee fact, such as `ose.wandering_table`, so it must not leave `<dataDir>/tables/`.
   const leaves = isAbsolute(tableName) || tableName.split('/').includes('..')
   if (leaves || !existsSync(path)) throw new TableNotFoundError(`Table not found: ${tableName} (looked in ${path})`)
   const numberTypes: NumberTypes = new Map()

@@ -147,7 +147,7 @@ test('an unknown category is refused', (t) => {
   const engine = campaign(t)()
   assert.throws(
     () => engine.act({ type: 'judgment', category: 'x', question: 'q', suggestion: 's', reason: 'r' }, 'referee'),
-    { name: 'IllegalActionError', message: "no judgment call category 'x' (known: rules, progress)" },
+    { name: 'IllegalActionError', message: "no judgment call category 'x' (known: ose.rules, progress)" },
   )
 })
 
@@ -155,7 +155,7 @@ test('a procedure lists the judgment categories it can raise', (t) => {
   const rows: Record<string, Record<string, unknown>> = Object.fromEntries(campaign(t)().procedures().map((p) => [p.name as string, p]))
 
   assert.deepEqual(rows.scout!.judgment_categories, ['progress'])
-  assert.deepEqual(rows.search!.judgment_categories, [])
+  assert.deepEqual(rows['ose.search']!.judgment_categories, [])
 })
 
 test('a pending card keeps raised_by as the python state does', (t) => {

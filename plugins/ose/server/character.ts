@@ -1,5 +1,5 @@
 /**
- * The OSE `create_character` procedure, ported from `plugins/ose/character.py`: 3d6 in order, a class hit die, and a
+ * The OSE `ose.create_character` procedure, ported from `plugins/ose/character.py`: 3d6 in order, a class hit die, and a
  * name from the player.
  */
 import {
@@ -12,6 +12,7 @@ import { LIGHT, type LightSource } from '../../../packages/server/src/light.ts'
 import { pyCopy, pyDict, pyItem, pyOr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { CommandHandler, InputSpec, Trigger } from '../../../packages/server/src/registry.ts'
 import { addMember } from '../../../packages/server/src/party.ts'
+import { oseData } from './data.ts'
 
 /** Every class in `CLASS_HIT_DICE`, in the order the creation form lists them. */
 export const CLASSES = ['Fighter', 'Cleric', 'Magic-User', 'Thief', 'Dwarf', 'Elf', 'Halfling', 'Bard']
@@ -35,12 +36,12 @@ export const MEMBER_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
   ['ac', { type: 'integer', label: 'Armor class', edit: 'correction', card: true }],
   ['abilities', {
     type: 'group', label: 'Ability scores', edit: 'correction', card: true, parts: pyDict(ABILITIES.map((a) => [a, a])),
-    roll: { procedure: 'ability_check', member: 'member', part: 'ability' },
+    roll: { procedure: 'ose.ability_check', member: 'member', part: 'ability' },
   }],
   ['saves', {
     type: 'group', label: 'Saving throw targets', edit: 'derived',
     parts: pyDict(SAVES.map((s) => [s, `${s[0]!.toUpperCase()}${s.slice(1)}`])),
-    roll: { procedure: 'saving_throw', member: 'member', part: 'save' },
+    roll: { procedure: 'ose.saving_throw', member: 'member', part: 'save' },
   }],
   ['hit_die', { type: 'string', label: 'Hit die', edit: 'derived' }],
   ['description', { type: 'text', label: 'Description', edit: 'free' }],
@@ -61,17 +62,11 @@ export const deriveMember: Trigger = (state, event) => {
   return []
 }
 
-/** The kept scores of a roll that missed the class minimums. */
-interface KeptRoll {
-  abilities: PyDict<number>
-  qualifies_for: string[]
-}
-
 /**
  * Roll a character with `rollCharacter` and add it to the party.
  *
  * The command inputs are `class`, `character_name` and an optional `description`. Scores that miss the class
- * minimums are kept in `state.kept_roll` and reused by the next command, so a failed roll cannot be rerolled. A
+ * minimums are kept in `state.ose.kept_roll` and reused by the next command, so a failed roll cannot be rerolled. A
  * successful creation clears them. While scores are kept, a class they do not allow is refused with
  * `IllegalActionError`.
  */
@@ -83,7 +78,8 @@ export const createCharacter: CommandHandler = (state, command, ctx) => {
   if (!name) throw new IllegalActionError('a character needs a name')
   if (members.some((m) => m.name === name)) throw new IllegalActionError(`the party already has a character named '${name}'`)
 
-  const kept = (Object.hasOwn(state, 'kept_roll') ? state.kept_roll : null) as KeptRoll | null
+  const data = oseData(state)
+  const kept = data.kept_roll
   const scores: Scores = truthy(kept as PyValue) ? pyCopy(kept!.abilities) : rollAbilities(ctx.dice)
   const unmet = unmetRequirements(scores, characterClass)
   if (unmet.length) {
@@ -94,12 +90,12 @@ export const createCharacter: CommandHandler = (state, command, ctx) => {
         `${pyStr(characterClass)} needs ${unmet.join(', ')}. The kept scores are ${listed}; choose one of: ${qualifies.join(', ')}.`,
       )
     }
-    state.kept_roll = { abilities: scores, qualifies_for: qualifies }
+    data.kept_roll = { abilities: scores, qualifies_for: qualifies }
     return [{
       type: 'mechanics',
       text: `Rolled ${listed}. Cannot be a ${pyStr(characterClass)}: needs ${unmet.join(', ')}. ` +
         `These scores are kept; choose one of: ${qualifies.join(', ')}.`,
-      procedure: 'create_character',
+      procedure: 'ose.create_character',
       dice: '3d6 x6',
       rolls: ABILITIES.map((a) => scores[a]!),
       outcome: 'kept',
@@ -107,7 +103,7 @@ export const createCharacter: CommandHandler = (state, command, ctx) => {
     }]
   }
   const rolled = rollCharacter(ctx.dice, characterClass, scores)
-  state.kept_roll = null
+  data.kept_roll = null
 
   const abilities = rolled.abilities
   const created = pyDict<PyValue>([
@@ -130,7 +126,7 @@ export const createCharacter: CommandHandler = (state, command, ctx) => {
     {
       type: 'mechanics',
       text: `Rolled ${name} the ${pyStr(characterClass)}: ${listed}; ${rolled.hit_die} hit die gave ${rolled.hit_points} HP.`,
-      procedure: 'create_character',
+      procedure: 'ose.create_character',
       dice: '3d6 x6',
       rolls: Object.values(abilities),
       total: rolled.hit_points,

@@ -39,6 +39,7 @@ export function judgmentRequest(
   }
 }
 
-export function judgmentText(card: { category: string; question: string; suggestion: string }): string {
-  return `Judgment call (${card.category}): ${card.question} The Referee suggests: ${card.suggestion}.`
+/** The chat text of a pending judgment call. `label` is the label of its category, which the player reads. */
+export function judgmentText(card: { question: string; suggestion: string }, label: string): string {
+  return `Judgment call (${label}): ${card.question} The Referee suggests: ${card.suggestion}.`
 }
