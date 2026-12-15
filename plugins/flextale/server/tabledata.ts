@@ -5,7 +5,7 @@
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
-import { byCodePoint, pyStr } from '../../../packages/server/src/python.ts'
+import { byCodePoint, pyStr, type PyValue } from '../../../packages/server/src/python.ts'
 import type { CommandContext } from '../../../packages/server/src/registry.ts'
 import { ScriptedDice, type DiceSource } from '../../../packages/server/src/rng.ts'
 import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
@@ -47,14 +47,13 @@ export function resultAt(dataDir: string, name: string, value: number): string {
 }
 
 /** The difficulty context setting, "A" when the campaign has no settings store. */
-export function settingContext(settings: unknown): unknown {
-  return settings === null || settings === undefined ? 'A' : (settings as CampaignSettings).get(SETTINGS, 'difficulty_context', 'A')
+export function settingContext(settings: CampaignSettings | null): PyValue {
+  return settings === null ? 'A' : settings.get(SETTINGS, 'difficulty_context', 'A')
 }
 
 /** The table family setting, the suffix of the per-family tables, `DEFAULT_FAMILY` when the campaign has no settings store. */
-export function tableFamily(settings: unknown): string {
-  if (settings === null || settings === undefined) return DEFAULT_FAMILY
-  return pyStr((settings as CampaignSettings).get(SETTINGS, 'table_family', DEFAULT_FAMILY))
+export function tableFamily(settings: CampaignSettings | null): string {
+  return settings === null ? DEFAULT_FAMILY : pyStr(settings.get(SETTINGS, 'table_family', DEFAULT_FAMILY))
 }
 
 /** The table families that the importer wrote to `dataDir`, with `DEFAULT_FAMILY` always among them, in code point order. */

@@ -37,7 +37,6 @@ import {
   AUTO, CONFIRM, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type Responder, type Target,
   type Trigger,
 } from '../../../packages/server/src/registry.ts'
-import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
 import { wake, type Event, type Member, type State } from '../../../packages/server/src/state.ts'
 import { placeGroup } from '../../../packages/server/src/commands/tokens.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
@@ -491,9 +490,7 @@ function attackTargetSource(state: State, inputs: PyDict<PyValue>, ctx: CommandC
 
 /** The optional rules the campaign settings turn on. A campaign with no setting uses none. */
 export function optionalRules(ctx: CommandContext): Set<string> {
-  if (ctx.settings === null || ctx.settings === undefined) return new Set()
-  const settings = ctx.settings as CampaignSettings
-  return new Set(OPTIONAL_RULES.filter((rule) => settings.get('ose', rule, 'off') === 'on'))
+  return new Set(OPTIONAL_RULES.filter((rule) => ctx.settings.get('ose', rule, 'off') === 'on'))
 }
 
 /**

@@ -16,6 +16,7 @@ import { byCodePoint, isWholeNumber, pyCopy, pyDict, pyGet, pyRepr, pyStr, pyTup
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
 import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
+import type { CampaignSettings } from './settings.ts'
 import { parseTimeUnits, passTime, setTime, TIME_SET, type PassOptions, type TimeUnit, type TimeUnitData } from './time.ts'
 
 export { ACTORS, PLAYER, REFEREE }
@@ -43,8 +44,8 @@ export class MapFact {
 /** What a plugin command handler runs with: the dice, the campaign settings store, the declared map facts and the time units. */
 export class CommandContext {
   readonly dice: DiceSource
-  /** The campaign settings store (`CampaignSettings`), for plugin code that reads a setting it registered. */
-  readonly settings: unknown
+  /** The campaign settings store, for plugin code that reads a setting it registered. */
+  readonly settings: CampaignSettings
   /** The declared map facts by key. */
   readonly mapFacts: Record<string, MapFact>
   /** The ruleset's time units, or none. */
@@ -55,7 +56,7 @@ export class CommandContext {
    */
   refereePresent = true
 
-  constructor(dice: DiceSource, settings: unknown = null, mapFacts: Record<string, MapFact> = {}, timeUnits: readonly TimeUnit[] = []) {
+  constructor(dice: DiceSource, settings: CampaignSettings, mapFacts: Record<string, MapFact> = {}, timeUnits: readonly TimeUnit[] = []) {
     this.dice = dice
     this.settings = settings
     this.mapFacts = mapFacts
@@ -148,8 +149,8 @@ export interface MakeRequest {
   params: PyDict<PyValue>
   /** The map facts of the new map: each declared default, then the facts that `make_map` names. */
   facts: PyDict<PyValue>
-  /** The campaign settings store (`CampaignSettings`). */
-  settings: unknown
+  /** The campaign settings store, or null for a maker that runs with no campaign. */
+  settings: CampaignSettings | null
   dice: DiceSource
 }
 

@@ -9,7 +9,6 @@ import { readFileSync } from 'node:fs'
 import { PluginError } from '../../../packages/server/src/errors.ts'
 import { loads, pyDict, pyPath, pySigned, pyStr, type PyValue } from '../../../packages/server/src/python.ts'
 import type { CommandContext, CommandHandler, CommandTool, InputSpec } from '../../../packages/server/src/registry.ts'
-import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
 import type { Event } from '../../../packages/server/src/state.ts'
 import { MYTHIC, mythicData } from './chaos.ts'
 import { ACTIONS, type MeaningTable } from './meaning.ts'
@@ -113,7 +112,7 @@ function yesChance(dataDir: string, odds: Odds, chaos: number): number {
 }
 
 function fateMethod(ctx: CommandContext): string {
-  return ctx.settings === null ? CHART : pyStr((ctx.settings as CampaignSettings).get(MYTHIC, FATE_METHOD, CHART))
+  return pyStr(ctx.settings.get(MYTHIC, FATE_METHOD, CHART))
 }
 
 function chartCard(dataDir: string, inputs: FateInputs, chaos: number, ctx: CommandContext): Event {
