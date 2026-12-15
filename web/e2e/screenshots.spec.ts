@@ -575,3 +575,24 @@ test('route', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/route-refused.png` })
   await page.mouse.up()
 })
+
+test('mythic scenes', async ({ page, launch }) => {
+  const withScenes = (state: Record<string, any>) => {
+    withBrannoc(state)
+    state.mythic = { chaos_factor: 5, scene_count: 2, threads: [], characters: [], next_entry: 1 }
+  }
+  const endScene = { tool: 'mcp__engine__mythic-end_scene', input: { suggestion: 'up', reason: 'The ferryman fled with the toll.' } }
+  const harness = await launch({
+    editState: withScenes, editCampaign: (campaign) => campaign.plugins.push('mythic'), dice: [3, 8, 10, 4, 5], referee: [[{ call: endScene }]],
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('[data-tab="mythic"]').click()
+  const scene = page.getByRole('form', { name: 'Scene' })
+  await scene.getByLabel('Expected').fill('The ferry waits at the dock.')
+  await scene.getByRole('button', { name: 'Start scene' }).click()
+  await page.locator('article.card').filter({ hasText: 'Scene adjustment' }).waitFor()
+  await scene.getByRole('button', { name: 'End scene' }).click()
+  await page.locator('article.judgment').waitFor()
+  await page.screenshot({ path: `${shots}/mythic-scenes.png` })
+})

@@ -34,6 +34,12 @@ export interface Resume {
   data: unknown
 }
 
+/**
+ * The parts of a command run that a procedure run reads. A plugin command handler builds one from its state, the
+ * registry and its context, to run a procedure or raise a judgment call.
+ */
+export type ProcedureRun = Pick<CommandRun, 'state' | 'registry' | 'settings' | 'context'>
+
 /** Python's `str(dict.get(key) or "")`. */
 export function field(dict: Record<string, unknown>, key: string): string {
   return pyStr(pyOr(dict[key], ''))
@@ -68,7 +74,7 @@ export function judgmentOwner(settings: CampaignSettings, category: string): PyV
  * the procedure.
  */
 export function runProcedure(
-  run: CommandRun,
+  run: ProcedureRun,
   procedure: Procedure,
   inputs: PyDict<PyValue>,
   target: Target | null,
@@ -99,7 +105,7 @@ export function runProcedure(
  * Keep a pending card when the player owns the category, or log the Referee's decision and go on. `raisedBy` is
  * the actor that started the procedure, or the Referee for its own judgment call.
  */
-export function raiseJudgment(run: CommandRun, request: Record<string, unknown>, resume: Resume | null, raisedBy: string): Event[] {
+export function raiseJudgment(run: ProcedureRun, request: Record<string, unknown>, resume: Resume | null, raisedBy: string): Event[] {
   const category = field(request, 'category')
   if (!Object.hasOwn(run.registry.judgmentCategories, category)) {
     const known = Object.keys(run.registry.judgmentCategories).join(', ') || 'none registered'
@@ -134,7 +140,7 @@ export function raiseJudgment(run: CommandRun, request: Record<string, unknown>,
 }
 
 /** Run the procedure of `resume` again with the answer to its judgment call, or nothing for a call with no procedure. */
-export function resumeProcedure(run: CommandRun, resume: Resume | null, category: string, answer: string, starter: string): Event[] {
+export function resumeProcedure(run: ProcedureRun, resume: Resume | null, category: string, answer: string, starter: string): Event[] {
   if (resume === null) return []
   return runProcedure(run, findProcedure(run.registry, resume.procedure), resume.inputs, resume.target, starter, {
     category,

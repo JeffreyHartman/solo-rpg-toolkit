@@ -1,6 +1,6 @@
 /**
- * The Mythic GME module: the fate check, the chaos factor, the meaning tables, the event focus, random events, and the
- * threads and characters lists. It reads no ruleset facts, so it works with any ruleset.
+ * The Mythic GME module: the fate check, the chaos factor, the meaning tables, the event focus, random events, the
+ * threads and characters lists, and Start scene and End scene. It reads no ruleset facts, so it works with any ruleset.
  *
  * Its plugin data lives in `state.mythic` (`chaos.ts`). Its web part is the Mythic dock panel in `plugins/mythic/web/`.
  */
@@ -17,9 +17,11 @@ import { MEANING, MEANING_OUTCOMES, meaningProcedure, meaningTables, meaningTool
 import {
   EVENT_FOCUS, EVENT_FOCUS_TOOL, eventFocus, FOCUS_OUTCOMES, RANDOM_EVENT, randomEvent, randomEventInputs, randomEventTool,
 } from './random-event.ts'
+import { END_OUTCOMES, END_SCENE, END_SCENE_CATEGORY, END_SCENE_TOOL, endScene, endSceneCommand } from './end-scene.ts'
 import { procedureCommand } from './referee.ts'
+import { ADJUSTMENT_OUTCOMES, SCENE_ADJUSTMENT, SCENE_OUTCOMES, START_INPUTS, START_SCENE, START_SCENE_TOOL, startScene } from './scenes.ts'
 import {
-  ADVENTURE_LISTS_RULE, CHAOS_FACTOR_RULE, EVENT_FOCUS_RULE, FATE_CHART_RULE, MEANING_RULE, RANDOM_EVENTS_RULE, RULES,
+  ADVENTURE_LISTS_RULE, CHAOS_FACTOR_RULE, EVENT_FOCUS_RULE, FATE_CHART_RULE, MEANING_RULE, RANDOM_EVENTS_RULE, END_OF_SCENE_RULE, RULES, SCENE_ADJUSTMENT_RULE, SCENE_CHECK_RULE,
 } from './rule-index.ts'
 
 function registerLists(registry: Registry): void {
@@ -72,5 +74,15 @@ export class MythicPlugin implements Plugin {
     registry.addCommand(SET_CHAOS, setChaos, [PLAYER])
     registry.addOutcomes(CHAOS_CARD, CHAOS_OUTCOMES, CHAOS_FACTOR_RULE)
     registerLists(registry)
+    registry.addProcedure(START_SCENE, startScene(this.dataDir, tables), AUTO, {
+      label: 'Start scene', inputs: START_INPUTS, outcomes: SCENE_OUTCOMES, rule: SCENE_CHECK_RULE,
+    })
+    registry.addCommand(START_SCENE, procedureCommand(registry, START_SCENE), [REFEREE], START_SCENE_TOOL)
+    registry.addOutcomes(SCENE_ADJUSTMENT, ADJUSTMENT_OUTCOMES, SCENE_ADJUSTMENT_RULE)
+    registry.addJudgmentCategory(END_SCENE_CATEGORY, 'End of scene: the chaos factor and list changes')
+    registry.addProcedure(END_SCENE, endScene, AUTO, {
+      label: 'End scene', judgmentCategories: [END_SCENE_CATEGORY], outcomes: END_OUTCOMES, rule: END_OF_SCENE_RULE,
+    })
+    registry.addCommand(END_SCENE, endSceneCommand(registry), [REFEREE], END_SCENE_TOOL)
   }
 }

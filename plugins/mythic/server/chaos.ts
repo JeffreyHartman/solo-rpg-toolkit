@@ -7,6 +7,7 @@ import { isWholeNumber, pyRepr } from '../../../packages/server/src/python.ts'
 import type { CommandHandler } from '../../../packages/server/src/registry.ts'
 import type { State } from '../../../packages/server/src/state.ts'
 import { startLists, type ListData } from './lists.ts'
+import { startScenes, type SceneData } from './scenes.ts'
 
 export const MYTHIC = 'mythic'
 export const SET_CHAOS = 'mythic.set_chaos'
@@ -18,14 +19,14 @@ export const MIN_CHAOS = 1
 export const MAX_CHAOS = 9
 export const START_CHAOS = 5
 
-/** The plugin data of Mythic, `state.mythic`. The lists are in `lists.ts`. */
-export interface MythicData extends ListData {
+/** The plugin data of Mythic, `state.mythic`. The lists are in `lists.ts`, and the scene count in `scenes.ts`. */
+export interface MythicData extends ListData, SceneData {
   /** The chaos factor, 1 to 9. */
   chaos_factor: number
 }
 
 export function startData(): MythicData {
-  return { chaos_factor: START_CHAOS, ...startLists() }
+  return { chaos_factor: START_CHAOS, ...startLists(), ...startScenes() }
 }
 
 export function mythicData(state: State): MythicData {
