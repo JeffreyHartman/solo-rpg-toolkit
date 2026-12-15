@@ -3,12 +3,12 @@
  *
  * The fight uses the engine's combat frame (`combat.ts`). Each row adds the columns of `COMBAT_FIELDS`: `hp`, a track,
  * and `status`, "alive", "dead" or "fled". A row is `out` once it is dead or fled. The data only OSE reads is in
- * `combat.plugins.ose`: `{phase, first, acted, waiting, outcomes, stats}`. `phase` is "party" or "monsters".
- * `outcomes` lists the indexes of the encounter outcomes behind the fight. `stats` maps a row id to
- * `{ac, thac0, damage, generic}`.
+ * `combat.plugins.ose`: `{phase, first, acted, waiting, stats}`. `phase` is "party" or "monsters". `stats` maps a row
+ * id to `{ac, thac0, damage, generic}`.
  *
  * A rolled combat encounter starts a fight. The Referee's `ose.start_fight` starts one against monster tokens that it
- * placed. An encounter or an `ose.start_fight` during a fight adds its group to the fight.
+ * placed. An encounter or an `ose.start_fight` during a fight adds its group to the fight. The `combat_started` or
+ * `combat_joined` event of an encounter carries its `outcome`, so the plugin that rolled the encounter can track it.
  *
  * Stat blocks come from `<dataDir>/bestiary.json`, keyed by monster name. The combat table's result text names the
  * monsters: the first bestiary key found in it picks the stat block, and a leading number or number word gives the
@@ -58,7 +58,6 @@ interface OseData {
   first: string
   acted: string[]
   waiting: string[]
-  outcomes: number[]
   stats: PyDict<{ ac: number; thac0: number; damage: string; generic: boolean }>
 }
 
@@ -232,21 +231,13 @@ function join_(state: State, text: string, token: string, outcome: number | null
     data.first = 'party'
     data.acted = []
     data.waiting = []
-    data.outcomes = []
     data.stats = pyDict()
-  }
-  if (outcome !== null) {
-    encounterOutcomes(state)[outcome]!.status = 'started'
-    ose(combat).outcomes.push(outcome)
   }
   const rows = monsters(combat, text, bestiary, token, ctx)
   const names = rows.map((m) => `${m.name} (${hitPoints(m)} HP)`).join(', ')
-  if (!started) return [{ type: 'combat_joined', rows, text: `${names} join the fight.` }]
-  return [{ type: 'combat_started', rows, text: `Combat begins against ${names}.` }, ...rollInitiative(state, ctx)]
-}
-
-function encounterOutcomes(state: State): { status: string }[] {
-  return (state.flextale as { encounter: { current: { outcomes: { status: string }[] } } }).encounter.current.outcomes
+  const brought = outcome === null ? {} : { outcome }
+  if (!started) return [{ type: 'combat_joined', rows, ...brought, text: `${names} join the fight.` }]
+  return [{ type: 'combat_started', rows, ...brought, text: `Combat begins against ${names}.` }, ...rollInitiative(state, ctx)]
 }
 
 /** The label of a group token, for example "goblin" or "3 goblins". */
@@ -716,7 +707,6 @@ function endIfOver(state: State): Event[] {
   if (!standing(state).length) result = 'defeat'
   else if (!frame.inFight(combat).length) result = 'victory'
   else return []
-  for (const outcome of ose(combat).outcomes) encounterOutcomes(state)[outcome]!.status = 'resolved'
   const ended = roundEnded(combat)
   const removed = frame.end(state, `the fight ends in ${result}`)
   return [ended, ...removed, { type: 'combat_ended', result, text: `Combat ends: ${result}.` }, wake(`the fight ends in ${result}`)]

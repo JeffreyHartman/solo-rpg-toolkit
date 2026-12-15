@@ -30,6 +30,9 @@ export type CheckStep = (typeof CHECK_STEPS)[number]
 /** A check that a module asks the ruleset for: the member who rolls, how hard it is, why, and the procedure that asks. */
 export type CheckRequest = { member: string; step: CheckStep; reason: string; source: string }
 
+/** The rows that start or join a fight, and the `outcome` of the `encounter` that brought them, when one did. */
+type FightRows = { rows: Row[]; outcome?: number }
+
 /** The fields of each engine event, by event type. */
 export interface EngineEventFields {
   moved: { map: string | null; from: string; to: string; connection?: string; link?: string; from_map?: string | null; route?: true }
@@ -91,8 +94,8 @@ export interface EngineEventFields {
   judgment_call: { judgment: JudgmentCall }
   judgment_decided: { category: string; question: string; answer: string; reason: string }
   judgment_answered: { id: string; category: string; answer: string }
-  combat_started: { rows: Row[] }
-  combat_joined: { rows: Row[] }
+  combat_started: FightRows
+  combat_joined: FightRows
   combat_ended: { result: string }
   round_started: { round: number }
   round_ended: { round: number }

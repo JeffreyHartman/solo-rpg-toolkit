@@ -12,7 +12,9 @@ import { partyArea } from '../src/mapstate.ts'
 import { playerState } from '../src/playerview.ts'
 import { pendingCombat, type Encounter } from '../../../plugins/flextale/server/encounters.ts'
 import type { Event } from '../src/state.ts'
+import { PLAYER } from '../src/registry.ts'
 import { DEFAULT_TABLES, encounterState, enter, makeEngine } from './flextale-fakes.ts'
+import { testPlugin } from './fixtures.ts'
 
 function encounter(engine: Engine) {
   return encounterState(engine).current!
@@ -196,6 +198,22 @@ test('a combat result leaves a pending combat and a combat event for ticket 12',
   assert.deepEqual([outcome.kind, outcome.status, outcome.detail!.result], ['combat', 'started', 'Two fake goblins'])
   const hook = events.find((e) => e.type === 'encounter')!
   assert.deepEqual([hook.cause, hook.area, hook.outcome, hook.monsters], ['area', 'area-2', 0, 'Two fake goblins'])
+})
+
+/** A ruleset with no fight rules: it starts a fight for each encounter and ends it with `brawl.end`. */
+const BRAWL = testPlugin('brawl', 'ruleset', (registry) => {
+  registry.addResponder('encounter', (_state, event) => [{ type: 'combat_started', rows: [], outcome: event.outcome, text: 'A brawl.' }])
+  registry.addCommand('brawl.end', () => [{ type: 'combat_ended', result: 'victory', text: 'The brawl ends.' }], [PLAYER])
+})
+
+test('the outcome of a fight is started and resolved by the engine combat events of any ruleset', (t) => {
+  const { engine } = makeEngine(t, [16, 1], { ruleset: BRAWL }) // combat, monsters roll 1
+
+  enter(engine)
+  const started = encounter(engine).outcomes[0]!.status
+  engine.act({ type: 'brawl.end' })
+
+  assert.deepEqual([started, encounter(engine).outcomes[0]!.status], ['started', 'resolved'])
 })
 
 test('a trap that is a monster becomes combat', (t) => {

@@ -8,6 +8,7 @@ import { encounterOf, type Encounter } from '../../../plugins/flextale/server/en
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
+import type { Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
 import { BUILTIN_PLUGINS, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, type NewMember } from './fixtures.ts'
@@ -89,6 +90,8 @@ export interface FlextaleOptions {
   links?: Record<string, PyValue>[]
   extraMaps?: Record<string, MapData>
   stocker?: string | null
+  /** The ruleset in place of OSE. */
+  ruleset?: Plugin
 }
 
 /** An engine on `MAP` with `links` added to it and `stocker` as its stocker, and `extraMaps` by id beside it. */
@@ -101,11 +104,12 @@ export function makeEngine(t: TestContext, rolls: number[], options: FlextaleOpt
     stocker: options.stocker === undefined ? 'flextale' : options.stocker,
   } as unknown as MapData
   const campaign = makeCampaign(join(root, 'campaign'), {
-    plugins: ['ose', 'flextale'], mapData, start: 'start',
+    plugins: [options.ruleset?.name ?? 'ose', 'flextale'], mapData, start: 'start',
     party: options.party ?? [{ name: 'Brannoc', abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 } }],
     extraMaps: options.extraMaps ?? {},
   })
-  const factories = { ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, null), flextale: () => new FlextalePlugin(data) }
+  const ruleset = options.ruleset ?? new OsePlugin(OSE_DATA_DIR, null)
+  const factories = { ...BUILTIN_PLUGINS, [ruleset.name]: () => ruleset, flextale: () => new FlextalePlugin(data) }
   return { engine: reopen(campaign, new ScriptedDice(rolls), factories), root }
 }
 

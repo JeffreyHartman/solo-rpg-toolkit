@@ -15,7 +15,7 @@ export const twoGroupFight = (state: Record<string, any>) => {
     map: state.active_map, round: 1, phase_label: 'party acts',
     rows: [row('m1', 'goblin', 'monster-1', 4, 4), row('m2', 'goblin', 'monster-1', 0, 3, 'dead'),
       row('m3', 'ogre', 'monster-2', 9, 12)],
-    plugins: { ose: { phase: 'party', first: 'party', acted: [], waiting: [], outcomes: [], stats: {
+    plugins: { ose: { phase: 'party', first: 'party', acted: [], waiting: [], stats: {
       m1: { ac: 6, thac0: 19, damage: '1d6', generic: false },
       m2: { ac: 6, thac0: 19, damage: '1d6', generic: false },
       m3: { ac: 5, thac0: 16, damage: '1d10', generic: false },

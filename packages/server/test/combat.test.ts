@@ -55,26 +55,28 @@ const AMBUSH: Plugin = {
   kind: 'module',
   register(registry) {
     registry.addEvent('ambush.routed', 'broadcast', 'Every foe of the fight is set out.')
-    registry.addCommand('ambush.ambush', (_state, command) => [
-      { type: 'encounter', cause: 'area', area: 'start', monsters: command.monsters, text: 'An ambush.' },
-    ], [PLAYER])
+    registry.addCommand('ambush.ambush', (_state, command) => [{
+      type: 'encounter', cause: 'area', area: 'start', monsters: command.monsters, text: 'An ambush.',
+      ...(command.outcome === undefined ? {} : { outcome: command.outcome }),
+    }], [PLAYER])
     registry.addCommand('ambush.rout', rout, [PLAYER])
   },
 }
 
 interface MakeOptions {
+  plugins?: string[]
   drop?: string[]
   party?: NewMember[]
   rules?: string[]
   tables?: Record<string, Ranges>
 }
 
-function make(t: TestContext, rolls: number[], { drop = [], party, rules = [], tables = TABLES }: MakeOptions = {}): Engine {
+function make(t: TestContext, rolls: number[], { plugins = ['ose', 'flextale', 'ambush'], drop = [], party, rules = [], tables = TABLES }: MakeOptions = {}): Engine {
   const root = tempFolder(t)
   const data = join(root, 'data')
   writeTables(data, tables, drop)
   writeFileSync(join(data, 'bestiary.json'), JSON.stringify(BESTIARY))
-  createCampaign(join(root, 'campaign'), ['ose', 'flextale', 'ambush'], {
+  createCampaign(join(root, 'campaign'), plugins, {
     mapData: MAP as unknown as GameMap, start: 'start', party: structuredCopy(party ?? [BRANNOC]) as never,
     settings: pyDict([['ose', pyDict(rules.map((rule) => [rule, 'on'] as const))]]),
   })
@@ -615,6 +617,19 @@ test('a group that is all out loses its token while the fight goes on', (t) => {
   assert.equal(combat(engine).rows[2]!.out, true)
 })
 
+test('an encounter outcome rides on the combat events and OSE writes no plugin data of another plugin', (t) => {
+  const engine = make(t, [...GOBLIN_HP, ...PARTY_FIRST, 15, 4], { plugins: ['ose', 'ambush'] })
+
+  const started = engine.act({ type: 'ambush.ambush', monsters: 'Two fake goblins', outcome: 3 })
+  attack(engine)
+  const fled = { type: 'ose.monster_action', monster: 'm2', kind: 'flee', action: 'runs', target: '', reason: 'Alone.' }
+  const ended = engine.act(fled, 'referee')
+
+  assert.equal(started.find((e) => e.type === 'combat_started')!.outcome, 3)
+  assert.ok(ended.some((e) => e.type === 'combat_ended'))
+  assert.equal(engine.state().flextale, undefined)
+})
+
 test('the engine refuses a player edit of a combat field', (t) => {
   const [engine] = start(t, PARTY_FIRST)
   const before = engine.state()
@@ -658,7 +673,7 @@ test('start fight turns a placed monster token into a fight', (t) => {
   assert.deepEqual(fight.rows.map((r) => [r.name, r.token, r.hp]), [
     ['goblin', token, { value: 4, max: 4 }], ['goblin', token, { value: 3, max: 3 }],
   ])
-  assert.deepEqual([fight.round, ose(engine).phase, ose(engine).outcomes], [1, 'party', []])
+  assert.deepEqual([fight.round, ose(engine).phase], [1, 'party'])
   assert.ok(types(events).includes('combat_started') && types(events).includes('ose.phase_changed'))
   assert.ok((events[0]!.text as string).includes('The goblins attack.'))
 })

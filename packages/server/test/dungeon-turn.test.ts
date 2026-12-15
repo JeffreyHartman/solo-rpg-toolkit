@@ -334,7 +334,7 @@ test('a wandering encounter starts combat with the rolled monsters', (t) => {
   assert.equal(tokens.length, 1)
   assert.equal(tokens[0]!.area, 'gate')
   assert.deepEqual(combat.rows.map((m) => [m.name, (m.hp as { value: number }).value, m.token]), [['goblins', 4, tokens[0]!.id]])
-  assert.deepEqual(combat.plugins.ose!.outcomes, [])
+  assert.ok(!Object.hasOwn(events.find((e) => e.type === 'combat_started')!, 'outcome'))
 })
 
 const wakes = (events: { type: string; reason?: unknown }[]) => events.filter((e) => e.type === 'wake')
