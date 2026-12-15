@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
 import { byCodePoint, pyStr } from '../../../packages/server/src/python.ts'
 import type { CommandContext } from '../../../packages/server/src/registry.ts'
-import type { DiceSource } from '../../../packages/server/src/rng.ts'
+import { ScriptedDice, type DiceSource } from '../../../packages/server/src/rng.ts'
 import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
 import type { Event, State } from '../../../packages/server/src/state.ts'
 import { rollTable, TableNotFoundError, type TableRoll } from '../../../packages/server/src/tables.ts'
@@ -39,6 +39,11 @@ export function roll(dataDir: string, name: string, dice: DiceSource): TableRoll
       { cause: error },
     )
   }
+}
+
+/** The result of `quickstart/<name>` on the roll `value`, as a roll of that value would give it. */
+export function resultAt(dataDir: string, name: string, value: number): string {
+  return roll(dataDir, name, new ScriptedDice([value])).result
 }
 
 /** The difficulty context setting, "A" when the campaign has no settings store. */

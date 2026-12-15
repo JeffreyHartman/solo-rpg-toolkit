@@ -18,7 +18,7 @@ import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import type { TableRoll } from '../../../packages/server/src/tables.ts'
 import { REROLL } from './layout.ts'
-import { card, contextLetter, roll, tableFamily } from './tabledata.ts'
+import { card, contextLetter, DEFAULT_FAMILY, resultAt, roll, tableFamily } from './tabledata.ts'
 
 /** The cause of the `encounter` event of a combat outcome, by the source of the encounter roll. */
 const CAUSES: Readonly<Record<string, EngineEventFields['encounter']['cause']>> = {
@@ -301,11 +301,14 @@ function rollDc(rolling: Rolling): Dc {
       edge += susceptible ? -1 : 1
       continue
     }
-    const match = DC_MODIFIER.exec(text)
+    // Every family's DC table has its rows on the same rolls, and only the osr rows give the modifier.
+    const osr = `difficulty-class-${rolling.letter}-${DEFAULT_FAMILY}`
+    const graded = rolling.family === DEFAULT_FAMILY ? text : pyStrip(resultAt(rolling.dataDir, osr, rolled.roll))
+    const match = DC_MODIFIER.exec(graded)
     let modifier: number
     if (match) modifier = pyInt(match[2]!)! * (match[1] === '+' ? 1 : -1) + 0
-    else if (low.startsWith('normal')) modifier = 0
-    else throw new FlextaleDataError(`cannot read the DC result '${head(text, 40)}' of table ${rolled.table}`)
+    else if (graded.toLowerCase().startsWith('normal')) modifier = 0
+    else throw new FlextaleDataError(`cannot read the DC result '${head(graded, 40)}' of table quickstart/${osr}`)
     rolling.events.push(card('flextale.difficulty_class', rolled, 'DC', match ? 'modified' : 'normal'))
     return { table: rolled.table, roll: rolled.roll, result: head(text, 60), modifier, edge }
   }

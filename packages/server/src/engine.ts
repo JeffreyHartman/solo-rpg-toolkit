@@ -22,7 +22,7 @@ import { lightCommands } from './commands/light.ts'
 import { mapEditCommands } from './commands/mapedits.ts'
 import { mapMakeCommands, PLACE_OUTCOMES } from './commands/mapmake.ts'
 import { moveActions, moveCommands } from './commands/moves.ts'
-import { confirmLevel, judgmentOwner, procedureCommands } from './commands/procedures.ts'
+import { confirmLevel, judgmentOwner, procedureCommands, raiseAnswerJudgment } from './commands/procedures.ts'
 import { proposalCommands } from './commands/proposals.ts'
 import { tokenCommands } from './commands/tokens.ts'
 import { digests, type Digest } from './digest.ts'
@@ -177,7 +177,7 @@ export class Engine {
       throw new ActorError(`only the ${ACTOR_COMMANDS[kind]} can send '${kind}'`)
     }
     const events = this.command(working, command, actor)
-    return OWN_TRIGGERS.includes(kind) ? events : this.withTriggers(events, working)
+    return OWN_TRIGGERS.includes(kind) ? events : this.withTriggers(events, working, actor)
   }
 
   private command(working: State, command: Record<string, unknown>, actor: Actor): Event[] {
@@ -187,7 +187,7 @@ export class Engine {
       return builtin({
         state: working, command, actor, registry: this.registry, doors: this.doors, context: this.context,
         memberFields: this.memberFields, partyFields: this.partyFields,
-        settings: this.settingsStore, withTriggers: (events) => this.withTriggers(events, working),
+        settings: this.settingsStore, withTriggers: (events) => this.withTriggers(events, working, actor),
       })
     }
     const type = Object.hasOwn(command, 'type') ? command.type : ''
@@ -200,16 +200,20 @@ export class Engine {
 
   /**
    * Insert the events that answer each event right after it: for a one-responder event its responder's, or a wake when
-   * no plugin answers it; for a broadcast event the engine trigger's, then each plugin trigger's in run order.
+   * no plugin answers it; for a broadcast event the engine trigger's, then each plugin trigger's in run order. An answer
+   * that ends with a judgment request raises a judgment call for `actor`.
    */
-  private withTriggers(events: Event[], working: State, depth = 0): Event[] {
+  private withTriggers(events: Event[], working: State, actor: Actor, depth = 0): Event[] {
     if (depth > MAX_TRIGGER_DEPTH) throw new PluginError('triggers keep firing each other')
     const out: Event[] = []
+    const run = { state: working, registry: this.registry, settings: this.settingsStore, context: this.context }
     for (const event of events) {
       out.push(event)
       if (event.type === GEAR_FOUND) applyGearFound(working, event, this.registry.itemKinds)
       if (event.type === combatFrame.TOKEN_LABEL) combatFrame.applyTokenLabel(working, event)
-      for (const answer of this.answers(working, event)) out.push(...this.withTriggers(answer(working, event, this.context), working, depth + 1))
+      for (const answer of this.answers(working, event)) {
+        out.push(...this.withTriggers(raiseAnswerJudgment(run, answer(working, event, this.context), actor), working, actor, depth + 1))
+      }
     }
     return out
   }

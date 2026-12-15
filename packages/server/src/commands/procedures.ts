@@ -2,7 +2,7 @@
  * The `procedure` command, and the run of a registered procedure that the proposal and judgment call families share.
  * A procedure run can raise a judgment call, and the answer to that call runs the procedure again from the answer.
  */
-import { ActorError, IllegalActionError, UnknownCommandError } from '../errors.ts'
+import { ActorError, IllegalActionError, PluginError, UnknownCommandError } from '../errors.ts'
 import { ASK, judgmentText } from '../judgment.ts'
 import { prepare } from '../proposals.ts'
 import { checkHashable, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, type PyDict, type PyValue } from '../python.ts'
@@ -33,6 +33,9 @@ export interface Resume {
   target: Target | null
   data: unknown
 }
+
+/** What a procedure run and a judgment call need of a command run. */
+export type JudgmentRun = Pick<CommandRun, 'state' | 'registry' | 'settings' | 'context'>
 
 /** Python's `str(dict.get(key) or "")`. */
 export function field(dict: Record<string, unknown>, key: string): string {
@@ -68,7 +71,7 @@ export function judgmentOwner(settings: CampaignSettings, category: string): PyV
  * the procedure.
  */
 export function runProcedure(
-  run: CommandRun,
+  run: JudgmentRun,
   procedure: Procedure,
   inputs: PyDict<PyValue>,
   target: Target | null,
@@ -99,7 +102,7 @@ export function runProcedure(
  * Keep a pending card when the player owns the category, or log the Referee's decision and go on. `raisedBy` is
  * the actor that started the procedure, or the Referee for its own judgment call.
  */
-export function raiseJudgment(run: CommandRun, request: Record<string, unknown>, resume: Resume | null, raisedBy: string): Event[] {
+export function raiseJudgment(run: JudgmentRun, request: Record<string, unknown>, resume: Resume | null, raisedBy: string): Event[] {
   const category = field(request, 'category')
   if (!Object.hasOwn(run.registry.judgmentCategories, category)) {
     const known = Object.keys(run.registry.judgmentCategories).join(', ') || 'none registered'
@@ -134,13 +137,29 @@ export function raiseJudgment(run: CommandRun, request: Record<string, unknown>,
 }
 
 /** Run the procedure of `resume` again with the answer to its judgment call, or nothing for a call with no procedure. */
-export function resumeProcedure(run: CommandRun, resume: Resume | null, category: string, answer: string, starter: string): Event[] {
+export function resumeProcedure(run: JudgmentRun, resume: Resume | null, category: string, answer: string, starter: string): Event[] {
   if (resume === null) return []
   return runProcedure(run, findProcedure(run.registry, resume.procedure), resume.inputs, resume.target, starter, {
     category,
     answer,
     data: resume.data,
   })
+}
+
+/**
+ * The events of a trigger or responder, with a last `judgment_request` raised as a judgment call. The request names in
+ * `resume` the procedure that goes on from the answer. `raisedBy` is the actor of the command.
+ */
+export function raiseAnswerJudgment(run: JudgmentRun, events: Event[], raisedBy: string): Event[] {
+  if (events.at(-1)?.type !== 'judgment_request') return events
+  const request = events.pop()!
+  const named = request.resume as { procedure?: unknown; inputs?: PyDict<PyValue> } | undefined
+  if (named === undefined || typeof named.procedure !== 'string') {
+    throw new PluginError(`the judgment call '${field(request, 'question')}' of a trigger or responder names no procedure to resume`)
+  }
+  const procedure = findProcedure(run.registry, named.procedure)
+  const resume: Resume = { procedure: procedure.name, inputs: named.inputs ?? pyDict(), target: null, data: request.data }
+  return [...events, ...raiseJudgment(run, request, resume, raisedBy)]
 }
 
 export const procedureCommands: CommandFamily = {
