@@ -25,7 +25,6 @@ export const OUTCOMES: Record<string, OutcomeSpec[]> = {
     o('normal', 'Normal difficulty', 'mixed'), o('modified', 'Modified roll', 'mixed'),
     o('susceptible', 'Susceptible', 'bad'), o('resistant', 'Resistant', 'good'),
   ],
-  'flextale.encounter_check': [o('success', 'Success', 'good'), o('failure', 'Failure', 'bad')],
   'flextale.simple_ai_action': [o('attack', 'Attack', 'bad'), o('flee', 'Flee', 'good'), o('other', 'Other action', 'mixed')],
   'flextale.simple_ai_target': [
     o('weakest', 'Weakest member', 'bad'), o('strongest', 'Strongest member', 'bad'),
@@ -39,7 +38,7 @@ export const OUTCOMES: Record<string, OutcomeSpec[]> = {
 }
 
 /** Outcomes that `addProcedure` registers with the procedure itself. */
-const PROCEDURES = ['flextale.encounter_check', 'flextale.treasure']
+const PROCEDURES = ['flextale.treasure']
 
 /** Register the outcomes of every table roll that is not a procedure of its own. */
 export function register(registry: Registry): void {

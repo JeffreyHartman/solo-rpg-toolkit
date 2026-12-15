@@ -1,7 +1,5 @@
 /**
  * OSE character generation, ported from `character.py`: 3d6 down the line, class hit die, CON-modified HP.
- *
- * It stays outside the OSE plugin because the FlexTale checks (#157) read `ABILITIES` too.
  */
 import { parseDice, rollDice } from './dice.ts'
 import { byCodePoint, pyDict, type PyDict } from './python.ts'

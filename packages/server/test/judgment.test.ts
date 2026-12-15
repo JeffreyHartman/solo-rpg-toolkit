@@ -148,7 +148,7 @@ test('an unknown category is refused', (t) => {
   const engine = campaign(t)()
   assert.throws(
     () => engine.act({ type: 'judgment', category: 'x', question: 'q', suggestion: 's', reason: 'r' }, 'referee'),
-    { name: 'IllegalActionError', message: "no judgment call category 'x' (known: ose.rules, progress.marks)" },
+    { name: 'IllegalActionError', message: "no judgment call category 'x' (known: ose.rules, ose.check_against, progress.marks)" },
   )
 })
 
