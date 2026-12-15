@@ -40,6 +40,7 @@ import {
 import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
 import { wake, type Event, type Member, type State } from '../../../packages/server/src/state.ts'
 import { placeGroup } from '../../../packages/server/src/commands/tokens.ts'
+import { TIME_UNITS } from './dungeon-turn.ts'
 import { equippedWeapon } from './items.ts'
 
 interface StatBlock {
@@ -75,6 +76,7 @@ export const RULE_LABELS: Readonly<Record<string, string>> = {
 export const DEFAULT_DAMAGE = '1d6'
 const MONSTERS_DONE = 'ose.monsters_done'
 const PHASE_CHANGED = 'ose.phase_changed'
+const ROUND_SECONDS = TIME_UNITS.round!.seconds
 /** The outcomes of an attack throw, from the attacker's side. A monster's card turns the tone round for the party. */
 const ATTACK_OUTCOMES = [{ id: 'hit', label: 'Hit', tone: 'good' }, { id: 'miss', label: 'Miss', tone: 'bad' }]
 const INITIATIVE_OUTCOMES = [
@@ -406,7 +408,11 @@ const monstersDoneTrigger: Trigger = (state) => {
   return combat === null ? [] : [sideDone(combat, 'monsters')]
 }
 
-const roundTrigger: Trigger = (state, _event, ctx) => (frame.combatOf(state) === null ? [] : rollInitiative(state, ctx))
+/** The end of a round passes one round of engine time, then a fight that goes on rolls the next initiative. */
+const roundTrigger: Trigger = (state, _event, ctx) => {
+  const passed = ctx.passTime(state, ROUND_SECONDS)
+  return [passed, ...(frame.combatOf(state) === null ? [] : rollInitiative(state, ctx))]
+}
 
 /** Start the phase of side `phase` with nobody acted and nobody waiting, and name it in the frame. */
 function setPhase(combat: Combat, phase: string): void {

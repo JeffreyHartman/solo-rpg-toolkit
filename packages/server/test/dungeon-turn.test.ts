@@ -11,6 +11,7 @@ import type { Engine } from '../src/engine.ts'
 import { PluginError, UnknownCommandError } from '../src/errors.ts'
 import type { LightSource } from '../src/light.ts'
 import { DEFAULT_WANDERING } from '../../../plugins/ose/server/dungeon-turn.ts'
+import { oseData } from '../../../plugins/ose/server/data.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import type { PyValue } from '../src/python.ts'
 import { Registry, type Plugin } from '../src/registry.ts'
@@ -50,7 +51,11 @@ function engineWith(t: TestContext, rolls: number[], options: { wandering?: Reco
 
 const run = (engine: Engine, name: string) => engine.act({ type: 'procedure', name })
 const types = (events: { type: string }[]) => events.map((e) => e.type)
-const dungeon = (engine: Engine) => engine.state().dungeon as { turn: number; turns_since_rest: number }
+/** The dungeon turn number from engine time, and the OSE rest counter. */
+const dungeon = (engine: Engine) => {
+  const state = engine.state()
+  return { turn: Math.floor(state.time! / 600), turns_since_rest: oseData(state).turns_since_rest }
+}
 const light = (engine: Engine) => engine.state().light as LightSource[]
 
 test('search is an available action', (t) => {
@@ -76,7 +81,7 @@ test('search takes a turn and burns the torch', (t) => {
 
   const events = run(engine, 'ose.search')
 
-  assert.deepEqual(types(events), ['mechanics', 'turn'])
+  assert.deepEqual(types(events), ['mechanics', 'time_passed'])
   assert.equal(dungeon(engine).turn, 1)
   assert.equal(light(engine)[0]!.remaining.value, 5)
 })
@@ -99,9 +104,31 @@ test('rest takes a turn without a roll and resets the rest clock', (t) => {
 
   const events = run(engine, 'ose.rest')
 
-  assert.deepEqual(types(events), ['turn'])
-  assert.equal(events[0]!.rested, true)
+  assert.deepEqual(types(events), ['time_passed'])
+  assert.deepEqual([events[0]!.seconds, events[0]!.rested, events[0]!.text], [600, true, 'Turn 2. The party rests.'])
   assert.equal(dungeon(engine).turns_since_rest, 0)
+})
+
+test('state.dungeon is gone and the turn comes from engine time', (t) => {
+  const engine = engineWith(t, [2], NO_WANDERING)
+
+  const [, passed] = run(engine, 'ose.search')
+
+  assert.ok(!Object.hasOwn(engine.state(), 'dungeon'))
+  assert.deepEqual([passed!.from, passed!.to, passed!.crossed], [0, 600, { round: 60, turn: 1, day: 0 }])
+  assert.equal(passed!.text, 'Turn 1.')
+  assert.equal(engine.statusLine().clock, 'turn 1')
+})
+
+test('the rest counter grows by the dungeon turns of each time_passed and says when a rest is due', (t) => {
+  const engine = engineWith(t, [], NO_WANDERING)
+  for (let i = 0; i < 5; i++) engine.act({ type: 'move', to: i % 2 ? 'gate' : 'hall' })
+  assert.equal(dungeon(engine).turns_since_rest, 5)
+
+  const events = engine.act({ type: 'move', to: 'gate' })
+
+  assert.equal(dungeon(engine).turns_since_rest, 6)
+  assert.deepEqual(events.filter((e) => e.type === 'ose.rest_due').map((e) => e.text), ['The party must rest.'])
 })
 
 test('the wandering check runs on the second turn only', (t) => {
@@ -110,8 +137,8 @@ test('the wandering check runs on the second turn only', (t) => {
   const first = run(engine, 'ose.search')
   const second = run(engine, 'ose.search')
 
-  assert.deepEqual(types(first), ['mechanics', 'turn'])
-  assert.deepEqual(types(second), ['mechanics', 'turn', 'mechanics'])
+  assert.deepEqual(types(first), ['mechanics', 'time_passed'])
+  assert.deepEqual(types(second), ['mechanics', 'time_passed', 'mechanics'])
   const check = second[2]!
   assert.equal(check.procedure, 'ose.wandering_check')
   assert.deepEqual([check.dice, check.rolls, check.outcome, check.tone], ['d6', [4], 'none', 'good'])
@@ -144,7 +171,7 @@ test('no wandering config means no check', (t) => {
   run(engine, 'ose.search')
   const events = run(engine, 'ose.search')
 
-  assert.deepEqual(types(events), ['mechanics', 'turn'])
+  assert.deepEqual(types(events), ['mechanics', 'time_passed'])
 })
 
 test('the torch goes out after six turns', (t) => {
@@ -153,7 +180,7 @@ test('the torch goes out after six turns', (t) => {
 
   const events = run(engine, 'ose.rest')
 
-  assert.deepEqual(types(events), ['turn', 'light_out', 'ose.darkness'])
+  assert.deepEqual(types(events), ['time_passed', 'light_out', 'ose.darkness'])
   assert.deepEqual(light(engine), [])
 })
 
@@ -163,7 +190,7 @@ test('the state note shows the turn and the light', (t) => {
 
   const note = readFileSync(engine.paths.stateNote, 'utf8')
 
-  assert.ok(note.includes('Turn: 1'), note)
+  assert.ok(note.includes('Time: turn 1'), note)
   assert.ok(note.includes('Light: torch 5/6 (Brannoc)'), note)
 })
 
@@ -236,7 +263,7 @@ test('moving takes a dungeon turn and burns the torch', (t) => {
 
   const events = engine.act({ type: 'move', to: 'hall' })
 
-  assert.deepEqual(types(events), ['area_revealed', 'wake', 'moved', 'turn'])
+  assert.deepEqual(types(events), ['area_revealed', 'wake', 'moved', 'time_passed'])
   assert.equal(dungeon(engine).turn, 1)
   assert.equal(light(engine)[0]!.remaining.value, 5)
 })

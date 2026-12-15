@@ -29,7 +29,7 @@ test('a move to an explored area raises no wake', (t) => {
 
   const events = engine.act({ type: 'move', to: 'gate' }, 'player')
 
-  assert.deepEqual(events.map((e) => e.type), ['moved', 'turn'])
+  assert.deepEqual(events.map((e) => e.type), ['moved', 'time_passed'])
 })
 
 test('a player command for a procedure only the referee starts is refused and changes nothing', (t) => {

@@ -153,6 +153,19 @@ test('an unlisted monster gets a generic stat block', (t) => {
   assert.deepEqual([monster!.name, stats.ac, stats.damage, stats.generic], ['fake wisp', 9, '1d6', true])
 })
 
+test('the end of each combat round passes one round of engine time', (t) => {
+  const tail = [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2]
+  const [engine] = start(t, tail)
+  const before = engine.state().time!
+
+  const events = attack(engine)
+
+  const ended = types(events).indexOf('round_ended')
+  assert.equal(events[ended + 1]!.type, 'time_passed')
+  assert.deepEqual([events[ended + 1]!.seconds, events[ended + 1]!.text], [10, '1 round passes.'])
+  assert.equal(engine.state().time, before + 10)
+})
+
 test('a full fight runs to victory through the engine', (t) => {
   const tail = [
     ...PARTY_FIRST,
@@ -319,8 +332,8 @@ test('a fight with no standing member is refused and changes nothing', (t) => {
 
 test('exploring takes a dungeon turn', (t) => {
   const [engine, events] = start(t, PARTY_FIRST)
-  assert.ok(types(events).includes('turn'))
-  assert.equal((engine.state().dungeon as { turn: number }).turn, 1)
+  assert.ok(types(events).includes('time_passed'))
+  assert.equal(Math.floor(engine.state().time! / 600), 1)
 })
 
 test('a monster attack uses the targets armor class and names it', (t) => {

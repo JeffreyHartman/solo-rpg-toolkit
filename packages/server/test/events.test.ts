@@ -9,6 +9,7 @@ import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { PluginError } from '../src/errors.ts'
 import { ENGINE_EVENTS, ONE_RESPONDER } from '../src/events.ts'
+import { pyDict } from '../src/python.ts'
 import { buildRegistry, PLAYER, type Plugin, type PluginFactory, type Registry } from '../src/registry.ts'
 import type { Event } from '../src/state.ts'
 import { BUILTIN_PLUGINS, makeCampaign, reopen, tempFolder, testPlugin, type CampaignOptions } from './fixtures.ts'
@@ -113,17 +114,20 @@ test('a trigger that emits an undeclared event fails the command', (t) => {
 })
 
 test('broadcast triggers run engine, then ruleset, then modules in campaign plugin order', (t) => {
-  const hearing = (name: string, kind: Plugin['kind']) => () => testPlugin(name, kind, (r) => {
-    r.addEvent(`${name}.heard`, 'broadcast', 'A plugin heard the turn.')
-    r.addTrigger('turn', () => [{ type: `${name}.heard`, text: `${name} heard.` }])
-    if (kind === 'ruleset') r.addCommand(`${name}.wait`, () => [{ type: 'turn', turn: 1, text: 'Turn 1.' }], [PLAYER])
+  const hearing = (name: string, kind: Plugin['kind']) => () => testPlugin(name, kind, (r, p) => {
+    r.addEvent(`${name}.heard`, 'broadcast', 'A plugin heard time pass.')
+    r.addTrigger('time_passed', () => [{ type: `${name}.heard`, text: `${name} heard.` }])
+    if (kind !== 'ruleset') return
+    r.setTimeUnits(p, pyDict([['turn', { label: 'turn', seconds: 600 }]]))
+    r.setLightSources(p, ['torch'], 'turn')
+    r.addCommand(`${name}.wait`, (state, _command, ctx) => [ctx.passTime(state, 600)], [PLAYER])
   })
   const torch = { id: 'l1', source: 'torch', bearer: 'c1', remaining: { value: 1, max: 6 } }
   const engine = engineOf(
     t, { bat: hearing('bat', 'module'), owl: hearing('owl', 'ruleset'), mole: hearing('mole', 'module') }, { changes: { light: [torch] } },
   )
 
-  assert.deepEqual(types(engine.act({ type: 'owl.wait' })), ['turn', 'light_out', 'owl.heard', 'bat.heard', 'mole.heard'])
+  assert.deepEqual(types(engine.act({ type: 'owl.wait' })), ['time_passed', 'light_out', 'owl.heard', 'bat.heard', 'mole.heard'])
 })
 
 test('the one-responder engine events are monster_turn, monster_decision, encounter and light_requested', () => {

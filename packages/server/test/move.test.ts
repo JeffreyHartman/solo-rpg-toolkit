@@ -96,8 +96,8 @@ test('an ose step takes a turn through the moved trigger', (t) => {
 
   const events = engine.act({ type: 'move', to: 'hall' })
 
-  assert.deepEqual(events.map((e) => e.type), ['area_revealed', 'wake', 'moved', 'turn'])
-  assert.equal((engine.state().dungeon as { turn: number }).turn, 1)
+  assert.deepEqual(events.map((e) => e.type), ['area_revealed', 'wake', 'moved', 'time_passed'])
+  assert.equal(Math.floor(engine.state().time! / 600), 1)
 })
 
 test('the available actions list each way out of the party area also into a hidden area', (t) => {

@@ -31,7 +31,6 @@ test('the ose starting torch burns one turn on the engine list', (t) => {
   rest(engine)
 
   assert.deepEqual(light(engine), [{ id: 'l1', source: 'torch', bearer: 'c1', remaining: { value: 5, max: 6 } }])
-  assert.ok(!('light' in (engine.state().dungeon as object)))
 })
 
 test('a source at zero leaves the list and the party is in darkness', (t) => {
@@ -40,7 +39,7 @@ test('a source at zero leaves the list and the party is in darkness', (t) => {
 
   const events = rest(engine)
 
-  assert.deepEqual(events.map((e) => e.type), ['turn', 'light_out', 'ose.darkness'])
+  assert.deepEqual(events.map((e) => e.type), ['time_passed', 'light_out', 'ose.darkness'])
   assert.equal(events[1]!.text, "Brannoc's torch burns out.")
   assert.deepEqual(light(engine), [])
   assert.ok(readFileSync(engine.paths.stateNote, 'utf8').includes('Light: darkness'))
@@ -213,7 +212,7 @@ test('a ruleset with no clock and no light sources gives none and an empty list'
 test('only the ruleset sets the clock and the light sources', () => {
   const extra = { name: 'gen', kind: 'module' as const, register: () => {} }
   throwsMatching(() => new Registry().setClock(extra, () => 'turn 1'), PluginError, /only the ruleset/)
-  throwsMatching(() => new Registry().setLightSources(extra, ['torch']), PluginError, /only the ruleset/)
+  throwsMatching(() => new Registry().setLightSources(extra, ['torch'], 'turn'), PluginError, /only the ruleset/)
 })
 
 test('a light edit of the player answers each bad value as Python does', (t: TestContext) => {

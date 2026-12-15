@@ -33,7 +33,7 @@ import { makeProcedureRows } from './generators.ts'
 import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startCoins } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
-import { ENGINE_TRIGGERS } from './light.ts'
+import { engineTriggers } from './light.ts'
 import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
 import { emptyProposals } from './proposals.ts'
@@ -45,6 +45,7 @@ import {
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
+import { timeOf } from './time.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
@@ -100,6 +101,7 @@ export class Engine {
   private readonly settingsStore: CampaignSettings
   private readonly registry: Registry
   private readonly context: CommandContext
+  private readonly engineTriggers: ReturnType<typeof engineTriggers>
   private readonly doors: DoorRules
   private readonly memberFields: FieldSpec[]
   private readonly partyFields: FieldSpec[]
@@ -123,13 +125,15 @@ export class Engine {
     this.memberFields = memberFieldSpecs(registry.coins, registry.memberFields)
     this.partyFields = partyFieldSpecs(registry.coins, registry.partyFields)
     state.light ??= []
+    state.time ??= 0
     state.proposals ??= emptyProposals()
     state.judgments ??= emptyJudgments()
     state[REFEREE_CURSOR] ??= 0
     this.current = state
     this.registry = registry
     this.settingsStore = new CampaignSettings(paths.campaignSettings)
-    this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)))
+    this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)), registry.timeUnits)
+    this.engineTriggers = engineTriggers(registry.lightUnit)
     this.doors = new DoorRules({
       closed: bindDoors(registry.doorProcedures.closed, this.context),
       locked: bindDoors(registry.doorProcedures.locked, this.context),
@@ -157,7 +161,7 @@ export class Engine {
     writeJson(this.paths.state, this.current)
     appendRawLog(this.paths, this.current.session, events)
     if (events.length) recordHistory(this.paths, this.current.session, [{ type: 'events', events }])
-    writeStateNote(this.paths, this.current)
+    writeStateNote(this.paths, this.current, this.statusLine().clock)
     for (const [old, new_] of renames(events)) renameCharacterNote(this.paths, old, new_)
     writeCharacterNotes(this.paths, this.current, this.registry.memberFields)
     return events
@@ -213,7 +217,7 @@ export class Engine {
     if (pyGet(this.registry.events, event.type)?.kind === ONE_RESPONDER) {
       return [this.registry.responder(event.type) ?? (() => [unanswered(event)])]
     }
-    const engine = Object.hasOwn(ENGINE_TRIGGERS, event.type) ? [ENGINE_TRIGGERS[event.type]!] : []
+    const engine = Object.hasOwn(this.engineTriggers, event.type) ? [this.engineTriggers[event.type]!] : []
     const mapId = event.map
     const named = stocker(working, typeof mapId === 'string' ? mapId : null) || null
     return [...engine, ...this.registry.triggersOf(event.type, named)]
@@ -247,7 +251,7 @@ export class Engine {
   /** The ruleset's part of the status line: its clock text or null, and the light sources it gives a burn time for. */
   statusLine(): StatusLine {
     const clock = this.registry.clock
-    return { clock: clock === null ? null : clock(this.current), light_sources: [...this.registry.lightSources] }
+    return { clock: clock === null ? null : clock(timeOf(this.current)), light_sources: [...this.registry.lightSources] }
   }
 
   /** The field specs of the campaign's plugins as JSON, under `member`, `party`, `campaign` and `combat`, and the item kinds. */
@@ -457,7 +461,7 @@ export class Engine {
     recordHistory(this.paths, session, [{ type: 'events', events }])
     this.current.session = session + 1
     writeJson(this.paths.state, this.current)
-    writeStateNote(this.paths, this.current)
+    writeStateNote(this.paths, this.current, this.statusLine().clock)
     return events
   }
 

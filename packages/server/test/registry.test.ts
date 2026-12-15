@@ -96,7 +96,8 @@ const RULESET_SLOTS: [string, (registry: Registry, module: Plugin) => void][] = 
     r.addProcedure('make', () => [])
     r.setCreationProcedure(m, 'make')
   }],
-  ['light sources', (r, m) => r.setLightSources(m, ['torch'])],
+  ['light sources', (r, m) => r.setLightSources(m, ['torch'], 'turn')],
+  ['time units', (r, m) => r.setTimeUnits(m, pyDict([['turn', { label: 'turn', seconds: 600 }]]))],
   ['the closed-door procedure', (r, m) => r.addDoorProcedure(m, 'closed', 'force', () => [true, []])],
   ['a locked-door procedure', (r, m) => r.addDoorProcedure(m, 'locked', 'pick', () => [true, []])],
   ['the clock', (r, m) => r.setClock(m, () => 'turn 1')],

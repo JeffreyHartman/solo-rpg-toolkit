@@ -223,7 +223,7 @@ test('a proposed auto procedure runs at once and shows its card', (t) => {
 
   const events = propose(engine, 'ose.search', {}, 'Brannoc checks the walls.')
 
-  assert.deepEqual(events.map((e) => e.type).slice(0, 2), ['mechanics', 'turn'])
+  assert.deepEqual(events.map((e) => e.type).slice(0, 2), ['mechanics', 'time_passed'])
   assert.equal(events[0]!.procedure, 'ose.search')
   assert.deepEqual(engine.state().proposals!.pending, [])
 })

@@ -189,7 +189,7 @@ test('the turn clock and the light continue across the change of map', (t) => {
   engine.act({ type: 'move', link: 'stairs-down' })
   engine.act({ type: 'move', to: 'vault' })
 
-  assert.equal((engine.state().dungeon as { turn: number }).turn, 4)
+  assert.equal(Math.floor(engine.state().time! / 600), 4)
   assert.deepEqual((engine.state().light as LightSource[])[0]!.remaining, { value: 2, max: 6 })
 })
 

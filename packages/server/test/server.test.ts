@@ -77,7 +77,7 @@ test('a move command returns its events with the new state', async (t) => {
   client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
   const reply = await expectMessage(client, 'events')
 
-  assert.deepEqual(reply.events.map((e) => e.type), ['area_revealed', 'moved', 'turn'])
+  assert.deepEqual(reply.events.map((e) => e.type), ['area_revealed', 'moved', 'time_passed'])
   assert.equal(partyArea(reply.state as unknown as State), 'hall')
   assert.deepEqual(new Set(moveIds(reply.actions)), new Set(['move:gate', 'move:crypt']))
 })
@@ -92,7 +92,7 @@ test('each snapshot holds the routes that the map shows during a drag', async (t
 
   assert.deepEqual(hello.routes, {})
   assert.deepEqual(moved.routes, { gate: { areas: ['hall', 'gate'], connections: ['gate-hall'] } })
-  assert.deepEqual(dropped.events.map((e) => e.type), ['moved', 'turn'])
+  assert.deepEqual(dropped.events.map((e) => e.type), ['moved', 'time_passed'])
   const token = dropped.state.maps['level-1']!.tokens.find((t) => t.kind === 'party')!
   assert.deepEqual([token.area, token.x, token.y], ['gate', 15, 45])
 })

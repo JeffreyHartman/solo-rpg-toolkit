@@ -56,7 +56,16 @@ export interface EngineEventFields {
   light_requested: { who: string; source: string }
   light_lit: { source: string; bearer: string; turns: number; id?: string }
   light_out: { id: string; source: string; bearer: string | null }
-  turn: { turn: number; rested?: boolean; rest_due?: boolean }
+  time_passed: {
+    from: number
+    to: number
+    seconds: number
+    /** The count of boundaries of each time unit that the pass crossed, by unit key. */
+    crossed: Record<string, number>
+    /** The party rested through the pass. */
+    rested?: true
+  }
+  time_set: { from: number; to: number }
   mechanics: { procedure: string; outcome: string; dice: string; rolls: number[]; total: number | null }
   proposal: { proposal: Proposal }
   proposal_answered: { id: string; answer: string }
@@ -128,7 +137,8 @@ export const ENGINE_EVENTS = {
   light_requested: { kind: ONE_RESPONDER, doc: 'A member lights a light source; the answer is a light_lit event with its burn time.' },
   light_lit: { kind: BROADCAST, doc: 'A light source starts to burn, and the engine adds it to the light list.' },
   light_out: { kind: BROADCAST, doc: 'A light source burned out, or the player put it out.' },
-  turn: { kind: BROADCAST, doc: "One turn of the ruleset's clock passed, and the engine burns one turn of each light source." },
+  time_passed: { kind: BROADCAST, doc: 'Engine time moved forward because the fiction moved on (ADR 0013).' },
+  time_set: { kind: BROADCAST, doc: 'Engine time was put at a new value to fix a mistake; no trigger acts on it.' },
   mechanics: { kind: BROADCAST, doc: 'The mechanics card of a roll or an edit.' },
   proposal: { kind: BROADCAST, doc: 'The Referee proposed a procedure, which waits for the player.' },
   proposal_answered: { kind: BROADCAST, doc: 'The player confirmed, changed or rejected a proposal.' },

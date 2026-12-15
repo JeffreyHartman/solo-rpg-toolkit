@@ -16,6 +16,7 @@ import { byCodePoint, pyCopy, pyDict, pyGet, pyStr, pyTupleRepr, truthy, type Py
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
 import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
+import { parseTimeUnits, passTime, setTime, TIME_SET, type PassOptions, type TimeUnit, type TimeUnitData } from './time.ts'
 
 export { ACTORS, PLAYER, REFEREE }
 export type { Actor }
@@ -39,18 +40,31 @@ export class MapFact {
   }
 }
 
-/** What a plugin command handler runs with: the dice, the campaign settings store, and the declared map facts. */
+/** What a plugin command handler runs with: the dice, the campaign settings store, the declared map facts and the time units. */
 export class CommandContext {
   readonly dice: DiceSource
   /** The campaign settings store (`CampaignSettings`), for plugin code that reads a setting it registered. */
   readonly settings: unknown
   /** The declared map facts by key. */
   readonly mapFacts: Record<string, MapFact>
+  /** The ruleset's time units, or none. */
+  readonly timeUnits: readonly TimeUnit[]
 
-  constructor(dice: DiceSource, settings: unknown = null, mapFacts: Record<string, MapFact> = {}) {
+  constructor(dice: DiceSource, settings: unknown = null, mapFacts: Record<string, MapFact> = {}, timeUnits: readonly TimeUnit[] = []) {
     this.dice = dice
     this.settings = settings
     this.mapFacts = mapFacts
+    this.timeUnits = timeUnits
+  }
+
+  /** Move engine time forward by `seconds` and return the `time_passed` event, which the caller emits (`time.ts`). */
+  passTime(state: State, seconds: number, options: PassOptions = {}): Event {
+    return passTime(state, seconds, this.timeUnits, options)
+  }
+
+  /** Put engine time at `time` seconds and return the `time_set` event, which the caller emits (`time.ts`). */
+  setTime(state: State, time: number): Event {
+    return setTime(state, time, this.timeUnits)
   }
 
   /**
@@ -217,8 +231,8 @@ export interface Plugin {
   register(registry: Registry): void
 }
 
-/** Gives the ruleset's clock text for the status line, for example "turn 3", from the state. */
-export type Clock = (state: State) => string
+/** Gives the ruleset's clock text for the status line, for example "turn 3", from the engine time in seconds. */
+export type Clock = (time: number) => string
 
 /** Builds a plugin. Bind any paths the plugin needs (a data folder) when you make the factory. */
 export type PluginFactory = () => Plugin
@@ -310,8 +324,12 @@ export class Registry {
   combatFields: FieldSpec[] = []
   creationProcedure: string | null = null
   clock: Clock | null = null
+  /** The ruleset's time units in the order it declared them, or none. */
+  timeUnits: TimeUnit[] = []
   /** The names of the light sources the ruleset gives a burn time for, in the order the light editor offers them. */
   lightSources: string[] = []
+  /** The key of the time unit that a burn time and the `remaining` of a light source count in, or null with no light sources. */
+  lightUnit: string | null = null
   mapFacts: PyDict<MapFact> = pyDict()
   doorProcedures: Partial<Record<'closed' | 'locked', PyDict<DoorProcedure>>> = {}
   /** The `make` procedures of the modules, keyed by `makeProcedureKey` of the plugin and the procedure. */
@@ -475,11 +493,25 @@ export class Registry {
     this.clock = clock
   }
 
-  /** Name the light sources the ruleset answers `light_requested` for. Only the ruleset calls it, once. */
-  setLightSources(plugin: Plugin, names: readonly PyValue[]): void {
+  /**
+   * Declare the time units, `key -> {label, seconds, plural?}`, for example `{"turn": {"label": "dungeon turn",
+   * "seconds": 600}}` (ADR 0013). Only the ruleset calls it, once.
+   */
+  setTimeUnits(plugin: Plugin, units: PyDict<TimeUnitData>): void {
+    requireRuleset(plugin, 'the time units', 'declares')
+    if (this.timeUnits.length) throw new PluginError('the time units are already declared')
+    this.timeUnits = parseTimeUnits(units)
+  }
+
+  /**
+   * Name the light sources the ruleset answers `light_requested` for, and the key of the time unit that their burn time
+   * counts in. Only the ruleset calls it, once.
+   */
+  setLightSources(plugin: Plugin, names: readonly PyValue[], unit: string): void {
     requireRuleset(plugin, 'the light sources', 'names')
     if (this.lightSources.length) throw new PluginError('the light sources are already named')
     this.lightSources = names.map((n) => pyStr(n))
+    this.lightUnit = unit
   }
 
   /** Register a campaign setting with a fixed list of choices. The player changes it in the settings menu. */
@@ -698,7 +730,10 @@ export class Registry {
    */
   checkEvents(): void {
     const stocking = Object.entries(this.stockers).flatMap(([owner, triggers]) => Object.keys(triggers).map((event) => ({ event, owner })))
-    for (const { event, owner } of [...this.triggerList, ...stocking]) this.checkRegistered('trigger', event, owner, BROADCAST)
+    for (const { event, owner } of [...this.triggerList, ...stocking]) {
+      this.checkRegistered('trigger', event, owner, BROADCAST)
+      if (event === TIME_SET) throw new PluginError(`a trigger of ${pluginLabel(owner)} names time_set, but no trigger acts on time_set (ADR 0013)`)
+    }
     for (const { event, owner } of this.responders.values()) this.checkRegistered('responder', event, owner, ONE_RESPONDER)
   }
 

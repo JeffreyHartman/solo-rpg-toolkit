@@ -60,11 +60,10 @@ export function appendRawText(paths: CampaignPaths, session: number, speaker: st
   appendFileSync(openRawLog(paths, session), `- ${speaker}: ${first}\n${body ? `${body}\n` : ''}`)
 }
 
-/** Rewrite `State.md`: the session, the party position, the light, the party and its gear, the dungeon and the encounter. */
-export function writeStateNote(paths: CampaignPaths, state: State): void {
+/** Rewrite `State.md`: the session, the party position, the light, the ruleset's clock text, the party and its gear, and the encounter. */
+export function writeStateNote(paths: CampaignPaths, state: State, clock: string | null = null): void {
   mkdirSync(dirname(paths.stateNote), { recursive: true })
   const members = state.party.members.map((m) => `- ${pyStr(m.name)}`).join('\n')
-  const dungeon = Object.hasOwn(state, 'dungeon') ? dungeonSection(state.dungeon as Dict) : ''
   const flextale = Object.hasOwn(state, 'flextale') ? (state.flextale as Dict) : {}
   const encounter = Object.hasOwn(flextale, 'encounter') ? encounterSection(flextale.encounter as Dict) : ''
   const light = Object.hasOwn(state, 'light') ? (state.light as LightSource[]) : []
@@ -75,10 +74,11 @@ export function writeStateNote(paths: CampaignPaths, state: State): void {
       '> Written by the engine after every action. Edits here are overwritten.\n\n' +
       `Session: ${pyStr(state.session)}\n` +
       `Position: ${position(state)}\n` +
-      `Light: ${status(state, light)}\n\n` +
+      `Light: ${status(state, light)}\n` +
+      (clock === null ? '' : `Time: ${clock}\n`) +
+      '\n' +
       `## Party\n\n${members}\n` +
       gearSection(state) +
-      dungeon +
       encounter,
   )
 }
@@ -108,10 +108,6 @@ function encounterSection(encounter: Dict): string {
   })
   if (!lines.length) return ''
   return '\n## Encounter\n\n' + lines.map((line) => `- ${line}`).join('\n') + '\n'
-}
-
-function dungeonSection(dungeon: Dict): string {
-  return `\n## Dungeon\n\nTurn: ${pyStr(dungeon.turn)}\nTurns since rest: ${pyStr(dungeon.turns_since_rest)}\n`
 }
 
 /** The note of the party member called `name`. Characters Obsidian rejects in a name become `-`. */
