@@ -3,7 +3,10 @@
  * synthetic tables, through `make_map`.
  */
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import type { Engine } from '../src/engine.ts'
 import { FlextaleDataError, IllegalActionError } from '../src/errors.ts'
 import { box, touches } from '../src/geometry.ts'
@@ -61,6 +64,18 @@ test('every name that flextale registers starts with flextale.', (t) => {
   assert.ok(names.length > 20)
   assert.deepEqual(names.filter((name) => !name.startsWith('flextale.') && name !== 'flextale'), [])
   assert.deepEqual(Object.keys(registry.stateDefaults), ['flextale'])
+})
+
+// `packages/server/src/character.ts` holds the OSE abilities, saves and character generation.
+const OSE_CODE = /from '[^']*(plugins\/ose\/|src\/character\.ts)/
+
+test('flextale imports no OSE code', () => {
+  const folder = fileURLToPath(new URL('../../../plugins/flextale', import.meta.url))
+  const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.ts'))
+
+  const importing = files.filter((e) => OSE_CODE.test(readFileSync(join(e.parentPath, e.name), 'utf8'))).map((e) => e.name)
+
+  assert.deepEqual(importing, [])
 })
 
 test('make rolls the asked number of areas from an entrance with doors', (t) => {
