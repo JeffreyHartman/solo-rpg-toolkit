@@ -16,6 +16,7 @@ import { DoorRules, doorCommands, type DoorProcedure as BoundDoorProcedure } fro
 import { dropCommands } from './commands/drop.ts'
 import { EDIT_OUTCOMES, editCommands } from './commands/edits.ts'
 import { fieldEditCommands, renames, SET_FIELD_OUTCOMES } from './commands/fieldedits.ts'
+import { giveCommands } from './commands/give.ts'
 import { judgmentCommands } from './commands/judgments.ts'
 import { lightCommands } from './commands/light.ts'
 import { mapEditCommands } from './commands/mapedits.ts'
@@ -67,12 +68,13 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
   answer_proposal: PLAYER,
   answer_judgment: PLAYER,
   light: PLAYER,
+  give: PLAYER,
 }
 
 /** The built-in commands by type. A new command family adds its module's `CommandFamily` here. */
 const ENGINE_COMMANDS: CommandFamily = {
   ...procedureCommands, ...proposalCommands, ...judgmentCommands, ...dropCommands,
-  ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...tokenCommands, ...mapMakeCommands, ...mapEditCommands,
+  ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...giveCommands, ...tokenCommands, ...mapMakeCommands, ...mapEditCommands,
 }
 
 /** The commands whose handler runs the triggers of its events itself. A drop runs them after each step of its route. */
