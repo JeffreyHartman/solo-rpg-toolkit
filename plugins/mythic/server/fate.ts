@@ -44,7 +44,7 @@ export const FATE_OUTCOMES = Object.entries(ANSWER_LABELS).map(([id, label]) => 
 
 export const FATE_INPUTS = pyDict<InputSpec>([
   ['question', { type: 'text', label: 'Question' }],
-  ['odds', { type: 'string', label: 'Odds', choices: [...ODDS], default: '50_50' }],
+  ['odds', { type: 'string', label: 'Odds', choices: [...ODDS], labels: ODDS_LABELS, default: '50_50' }],
 ])
 
 export const FATE_CHECK_TOOL: CommandTool = {

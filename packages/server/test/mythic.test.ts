@@ -95,6 +95,14 @@ test('a fate check refuses odds that are not on the fate chart', (t) => {
 })
 
 /** An engine as `mythicEngine` gives, with the setting `mythic.fate_method` set to the 2d10 fate check. */
+test('the odds input names each fate chart row by its label, from Certain to Impossible', (t) => {
+  const input = mythicEngine(t).procedureMenu().find((p) => p.name === 'mythic.fate_check')!.inputs.find((i) => i.name === 'odds')!
+
+  assert.deepEqual(input.choices!.map((c) => input.labels![c as string]), [
+    'Certain', 'Nearly certain', 'Very likely', 'Likely', '50/50', 'Unlikely', 'Very unlikely', 'Nearly impossible', 'Impossible',
+  ])
+})
+
 function checkEngine(t: TestContext, rolls: number[], chaos?: number): Engine {
   const engine = mythicEngine(t, rolls, chaos)
   engine.changeSetting('mythic', 'fate_method', 'check')

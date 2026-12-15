@@ -3,15 +3,14 @@
   import { openRecord } from '../../../web/src/lib/reader'
   import { recordMatches } from '../../../web/src/lib/ruleLinks'
   import { act, game } from '../../../web/src/lib/socket.svelte'
-
-  interface Entry { id: string; text: string; lines: number; record: string | null }
+  import type { ListEntry } from '../server/list-entry'
 
   let { list, title, noun, draw, entries }: {
     list: 'threads' | 'characters'
     title: string
     noun: string
     draw: string
-    entries: Entry[]
+    entries: ListEntry[]
   } = $props()
 
   const MAX_LINES = 25
@@ -25,7 +24,7 @@
   let editing = $state<string | null>(null)
   let draft = $state({ text: '', lines: 1, record: '' })
 
-  function linked(entry: Entry): boolean {
+  function linked(entry: ListEntry): boolean {
     return entry.record !== null && recordMatches(entry.record, game.records).length > 0
   }
 
@@ -37,12 +36,12 @@
     record = ''
   }
 
-  function edit(entry: Entry): void {
+  function edit(entry: ListEntry): void {
     editing = entry.id
     draft = { text: entry.text, lines: entry.lines, record: entry.record ?? '' }
   }
 
-  function save(event: SubmitEvent, entry: Entry): void {
+  function save(event: SubmitEvent, entry: ListEntry): void {
     event.preventDefault()
     act({ type: 'mythic.edit_entry', list, id: entry.id, text: draft.text.trim(), lines: draft.lines, record: draft.record.trim() || null })
     editing = null
