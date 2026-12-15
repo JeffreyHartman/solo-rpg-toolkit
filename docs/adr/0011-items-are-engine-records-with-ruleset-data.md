@@ -24,3 +24,7 @@ The engine keeps every item as one record in one list, with an id, a name, a qua
 - **OSE.** An OSE `weapon` item has `damage` and `equipped` in its data. An attack reads the damage die from the equipped weapon of the attacker, or uses the default die when no weapon is equipped. `member.weapon` and the OSE `items` field go away.
 - **Ironsworn.** Assets are items of an `asset` kind, with quantity 1 and data for abilities and a condition meter. Ironsworn names no coins, so no sheet shows a coins group. Supply is a ruleset track on the party sheet, not an item.
 - **ADR 0009.** This ADR replaces its "Party gear" consequence.
+
+## Amendments
+
+- Amended 2026-12-15: a coin give is `{coin, amount, from, to}`. A coin has no record that names its holder, as an item has its carrier, so the command names the giver.

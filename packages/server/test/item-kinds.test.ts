@@ -1,6 +1,6 @@
 /**
  * Tests for item kinds (ADR 0011, ADR 0018): `Registry.setItemKinds`, the kind and data of an item that the player,
- * the Referee or a `gear_found` event adds, and the player's edits of the kind and the data on the sheet.
+ * the Referee or a `gear_found` event adds, and the player's edits of the kind and the data on the character sheet.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -173,7 +173,7 @@ test('a given weapon arrives unequipped beside the equipped weapon of the receiv
   assert.deepEqual(equipped(engine), [['Dagger', 'c2', true], ['Sword', 'c2', false]])
 })
 
-test('the field specs carry the item kinds for the sheet', (t) => {
+test('the field specs carry the item kinds for the character sheet', (t) => {
   const kinds = kindEngine(t).fieldSpecs().item_kinds
   assert.deepEqual(kinds.map((k) => [k.key, k.label, k.fields.map((f) => [f.key, f.type, f.edit])]), [
     ['gear', 'Gear', []],

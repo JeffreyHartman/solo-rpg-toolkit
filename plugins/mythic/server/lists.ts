@@ -10,6 +10,7 @@ import { isWholeNumber, pyRepr } from '../../../packages/server/src/python.ts'
 import type { CommandContext, CommandHandler, CommandTool } from '../../../packages/server/src/registry.ts'
 import type { Event, State } from '../../../packages/server/src/state.ts'
 import { MYTHIC } from './chaos.ts'
+import type { ListEntry } from './list-entry.ts'
 
 export const THREADS = 'threads'
 export const CHARACTERS = 'characters'
@@ -28,14 +29,7 @@ export const MAX_LINES = 25
 export const MAX_ENTRY_LINES = 3
 const SECTION_LINES = 5
 
-/** One entry of a list. `record` is the wiki link target of a record, as `[[target]]` names it, or null. */
-export interface ListEntry {
-  /** `e1`, `e2` and so on, shared by both lists and never reused. */
-  id: string
-  text: string
-  lines: number
-  record: string | null
-}
+export type { ListEntry }
 
 /** The list keys of `state.mythic`. */
 export interface ListData {

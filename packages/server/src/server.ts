@@ -57,10 +57,10 @@ const NO_REFEREE = 'No Referee is running for this campaign.'
 const ASK_INPUT =
   'The player clicked Ask the Referee, with no message. Narrate what the party perceives now, or answer what waits for you.'
 
-/** The turn input of an out-of-character message: table talk, whose stated interpretation the Referee takes as fact. */
+/** The turn input of an out-of-character message, whose stated interpretation the Referee takes as fact. */
 function oocInput(text: string): string {
   return (
-    'The player says this out of character, as table talk, not as an action of the character. When it states an ' +
+    'The player says this out of character, about the game and not as an action of the character. When it states an ' +
     'interpretation, for example of a meaning roll, take it as a fact of the fiction and do not roll again.\n\n' +
     text
   )

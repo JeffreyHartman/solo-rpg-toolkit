@@ -3,19 +3,15 @@
  * procedures wake the Referee, and when the guide holds the fate check line.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
-import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
-import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
-import { ScriptedDice } from '../src/rng.ts'
+import { Call } from '../src/referee/scripted.ts'
 import { WAKE, type Event } from '../src/state.ts'
-import { makeCampaign, one, reopen, tempFolder } from './fixtures.ts'
+import { mythicEngine, one, refereeTurn } from './fixtures.ts'
 
-function mythicEngine(t: TestContext, rolls: number[], interpretation: string | null = null, plugins = ['fake', 'mythic']): Engine {
-  const root = makeCampaign(join(tempFolder(t), 'mythic'), { plugins })
-  const engine = reopen(root, new ScriptedDice(rolls))
-  if (interpretation !== null) engine.changeSetting('mythic', 'interpretation', interpretation)
+/** `mythicEngine` with the setting `mythic.interpretation`, after the Referee has seen every event so far. */
+function interpretingEngine(t: TestContext, rolls: number[], interpretation?: string): Engine {
+  const engine = mythicEngine(t, rolls, { interpretation })
   engine.moveCursor()
   return engine
 }
@@ -29,7 +25,7 @@ function fateCheck(engine: Engine): Event[] {
 }
 
 test('with player interpretation, a fate check starts no referee turn and its card is in the next digest', (t) => {
-  const engine = mythicEngine(t, [30])
+  const engine = interpretingEngine(t, [30])
 
   assert.deepEqual(wakes(fateCheck(engine)), [])
   assert.deepEqual(engine.unseenDigest().referee!.split('\n').slice(1), [
@@ -38,7 +34,7 @@ test('with player interpretation, a fate check starts no referee turn and its ca
 })
 
 test('with referee interpretation, a random event wakes the referee', (t) => {
-  const engine = mythicEngine(t, [40, 1, 100], 'referee')
+  const engine = interpretingEngine(t, [40, 1, 100], 'referee')
 
   const events = engine.act({ type: 'procedure', name: 'mythic.random_event', inputs: { table: 'actions' } })
 
@@ -51,24 +47,24 @@ function startScene(engine: Engine): Event[] {
 }
 
 test('with referee interpretation, an altered or interrupted scene wakes the referee and an expected one does not', (t) => {
-  assert.equal(wakes(startScene(mythicEngine(t, [3, 2], 'referee'))).length, 1)
-  assert.equal(wakes(startScene(mythicEngine(t, [4, 40, 1, 100], 'referee'))).length, 1)
-  assert.deepEqual(wakes(startScene(mythicEngine(t, [6], 'referee'))), [])
+  assert.equal(wakes(startScene(interpretingEngine(t, [3, 2], 'referee'))).length, 1)
+  assert.equal(wakes(startScene(interpretingEngine(t, [4, 40, 1, 100], 'referee'))).length, 1)
+  assert.deepEqual(wakes(startScene(interpretingEngine(t, [6], 'referee'))), [])
 })
 
 test('with player interpretation, a scene interrupted by a random event wakes no one', (t) => {
-  assert.deepEqual(wakes(startScene(mythicEngine(t, [4, 40, 1, 100]))), [])
+  assert.deepEqual(wakes(startScene(interpretingEngine(t, [4, 40, 1, 100]))), [])
 })
 
 test('with referee interpretation, a fate check on doubles wakes the referee for its random event', (t) => {
-  const engine = mythicEngine(t, [44, 40, 1, 100], 'referee')
+  const engine = interpretingEngine(t, [44, 40, 1, 100], 'referee')
 
   assert.equal(wakes(fateCheck(engine)).length, 1)
-  assert.deepEqual(wakes(fateCheck(mythicEngine(t, [30], 'referee'))), [])
+  assert.deepEqual(wakes(fateCheck(interpretingEngine(t, [30], 'referee'))), [])
 })
 
 test('the player ending a scene wakes the referee under player interpretation', (t) => {
-  const engine = mythicEngine(t, [], 'player')
+  const engine = interpretingEngine(t, [], 'player')
 
   const events = engine.act({ type: 'procedure', name: 'mythic.end_scene', inputs: {} })
 
@@ -76,12 +72,9 @@ test('the player ending a scene wakes the referee under player interpretation', 
 })
 
 test('a random event that the referee starts holds no wake, since the referee reads it in its own turn', async (t) => {
-  const engine = mythicEngine(t, [40, 1, 100], 'referee')
-  const referee = new ScriptedReferee(engine, engine.paths, [[Call('mcp__engine__mythic-random_event', { table: 'actions' })]])
-  const seen: RefereeEvent[] = []
-  for await (const event of referee.turn('Go on.')) seen.push(event)
+  const engine = interpretingEngine(t, [40, 1, 100], 'referee')
 
-  const result = one(seen.filter((e): e is ToolResultEvent => e.type === 'tool_result'))
+  const result = one(await refereeTurn(engine, Call('mcp__engine__mythic-random_event', { table: 'actions' })))
   assert.ok(!JSON.stringify(result).includes('The Referee must answer'), JSON.stringify(result))
   assert.ok(JSON.stringify(result).includes('NPC Action'))
 })
@@ -89,6 +82,6 @@ test('a random event that the referee starts holds no wake, since the referee re
 test('the referee guide holds the fate check line only when mythic is loaded', (t) => {
   const fateLine = (engine: Engine) => engine.refereeGuides().some((g) => g.includes('ask a fate check'))
 
-  assert.ok(fateLine(mythicEngine(t, [])))
-  assert.ok(!fateLine(mythicEngine(t, [], null, ['fake'])))
+  assert.ok(fateLine(interpretingEngine(t, [])))
+  assert.ok(!fateLine(mythicEngine(t, [], { plugins: ['fake'] })))
 })

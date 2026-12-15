@@ -7,7 +7,9 @@ import { confirmLevel, runProcedure, type JudgmentRun } from '../../../packages/
 import { keepProposal } from '../../../packages/server/src/commands/proposals.ts'
 import { prepare } from '../../../packages/server/src/proposals.ts'
 import { pyDict, pyStr, type PyValue } from '../../../packages/server/src/python.ts'
-import { AUTO, REFEREE, type CommandContext, type CommandHandler, type Registry } from '../../../packages/server/src/registry.ts'
+import {
+  AUTO, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type ProcedureOptions, type Registry,
+} from '../../../packages/server/src/registry.ts'
 import { WAKE, type State } from '../../../packages/server/src/state.ts'
 
 /** The procedure run of a plugin command, for `runProcedure` and `raiseJudgment`. */
@@ -30,4 +32,10 @@ export function procedureCommand(registry: Registry, name: string): CommandHandl
     }
     return keepProposal(state, procedure, inputs, target, pyStr(command.reason ?? ''))
   }
+}
+
+/** Adds the Auto procedure `name` with `handler`, and its Referee command of the same name with the tool `tool`. */
+export function addRefereeProcedure(registry: Registry, name: string, handler: CommandHandler, options: ProcedureOptions, tool: CommandTool): void {
+  registry.addProcedure(name, handler, AUTO, options)
+  registry.addCommand(name, procedureCommand(registry, name), [REFEREE], tool)
 }

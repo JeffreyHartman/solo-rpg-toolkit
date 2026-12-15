@@ -33,11 +33,6 @@
     return (spec.parts ?? []).map((p) => ({ ...p, amount: held[p.key] ?? 0 }))
   }
 
-  /** The value of a list field. The engine's `items` section shows the items that `who` carries. */
-  function listValue(spec: FieldSpec): unknown {
-    return spec.key === 'items' ? carried : member[spec.key]
-  }
-
   function key(e: KeyboardEvent): void {
     // Escape closes an open roll form first; the sheet's listener runs before the form's.
     if (e.key === 'Escape' && !roll.procedure) closeSheet()
@@ -68,15 +63,19 @@
       </div>
     {/each}
     {#each lists as spec (spec.key)}
-      <ListEditor {spec} value={listValue(spec)} {who} />
+      {#if spec.key === 'items'}
+        <ListEditor {spec} value={carried} {who} items />
+      {:else}
+        <ListEditor {spec} value={member[spec.key]} {who} />
+      {/if}
     {/each}
   </div>
 </div>
 
 <style>
   .sheet {
-    position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 30;
-    width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 96px); display: flex; flex-direction: column;
+    position: fixed; top: var(--sheet-top); left: 50%; transform: translateX(-50%); z-index: 30;
+    width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - var(--sheet-top) - 24px); display: flex; flex-direction: column;
     background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow);
   }
   header {

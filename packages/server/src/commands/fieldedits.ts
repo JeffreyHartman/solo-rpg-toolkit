@@ -27,7 +27,7 @@
  */
 import * as combatFrame from '../combat.ts'
 import { ActorError, DerivedFieldError, IllegalActionError } from '../errors.ts'
-import { cellValue, checkValue, emptyCell, isDict, setTrack, shownValue, wholeNumber } from '../cells.ts'
+import { cellValue, checkValue, emptyCell, given, isDict, setTrack, shownValue, wholeNumber } from '../cells.ts'
 import { rowText, type FieldSpec } from '../fields.ts'
 import { itemEdit, ITEMS } from '../items.ts'
 import { isMember, member, PARTY } from '../party.ts'
@@ -94,11 +94,6 @@ export function setField(
     events.push({ type: MEMBER_RENAMED, member: who, old, new: new_, text: events[0]!.text })
   }
   return events
-}
-
-/** `command.get(key)`: a missing key reads as null. */
-function given(command: Record<string, unknown>, key: string): unknown {
-  return Object.hasOwn(command, key) ? command[key] : null
 }
 
 function editEvents(spec: FieldSpec, data: Record<string, unknown>, who: string, change: string, freeText: string): Event[] {

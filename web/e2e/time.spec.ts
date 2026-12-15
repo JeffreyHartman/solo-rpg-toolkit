@@ -37,3 +37,22 @@ test('the clock and the light line stay in the top bar when both docks are open'
     expect(box.x + box.width).toBeLessThanOrEqual(bar.x + bar.width)
   }
 })
+
+test('the session stays in view in a narrow top bar while the light or time editor is open', async ({ page, launch }) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  const harness = await launch({})
+  await page.goto(harness.url)
+  await enterTable(page)
+  const session = page.locator('header.bar').getByText('session 1')
+  const uncovered = () => session.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return [r.left + 2, r.right - 2].every((x) => el.contains(el.ownerDocument.elementFromPoint(x, r.top + r.height / 2)))
+  })
+
+  for (const [button, editor] of [[/^light:/, 'Light'], [/^turn 0$/, 'Time']] as const) {
+    await page.getByRole('button', { name: button }).click()
+    await expect(page.getByRole('dialog', { name: editor })).toBeVisible()
+    expect(await uncovered()).toBe(true)
+    await page.getByRole('button', { name: button }).click()
+  }
+})

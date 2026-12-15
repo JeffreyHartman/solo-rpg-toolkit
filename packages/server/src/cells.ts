@@ -79,6 +79,11 @@ export function checkValue(spec: FieldSpec, label: string, value: unknown): unkn
   return value
 }
 
+/** `command.get(key)`: a missing key reads as null. */
+export function given(command: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(command, key) ? command[key] : null
+}
+
 /** Python's `type(value) is int`, or `int(value.strip())` of a string. A boolean is not a whole number. */
 export function wholeNumber(label: string, value: unknown): number {
   if (isWholeNumber(value)) return value

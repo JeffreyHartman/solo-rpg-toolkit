@@ -18,12 +18,12 @@
  * Each returns one "Player edit" mechanics card with `who`, `field`, `op`, `row` (the item id), `cell`, `old` and
  * `new`, as a list edit of `fieldedits.ts` does.
  */
-import { setTrack, shownValue } from './cells.ts'
+import { given, setTrack, shownValue, wholeNumber } from './cells.ts'
 import { FieldSpec } from './fields.ts'
 import { IllegalActionError } from './errors.ts'
 import type { ItemKinds } from './item-kinds.ts'
 import { member, PARTY } from './party.ts'
-import { isWholeNumber, pyDict, pyInt, pyOr, pyRepr, pyStr, pyStrip, type PyValue } from './python.ts'
+import { isWholeNumber, pyDict, pyOr, pyRepr, pyStr, pyStrip, type PyValue } from './python.ts'
 import { nextId, type Event, type Item, type State } from './state.ts'
 
 export type { Item }
@@ -161,54 +161,74 @@ export function itemEdit(state: State, command: Record<string, unknown>, kinds: 
   const shownName = who === PARTY ? 'Party' : member(state, who).name
   const op = pyOr(command.op, 'set')
   const cell = op === 'set' ? given(command, 'cell') : null
-  let old: unknown
-  let new_: unknown
-  let change: string
-  let row: string
-  if (op === 'add') {
-    const value = given(command, 'value')
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-      throw new IllegalActionError(`a new item is a name and a quantity, got ${pyRepr(value)}`)
-    }
-    const cells = value as Record<string, unknown>
-    const quantity = Object.hasOwn(cells, 'quantity') && cells.quantity !== null ? whole('Quantity', cells.quantity) : 1
-    const added = addCheckedItem(state, kinds, who, pyStr(pyOr(cells.name, '')), quantity)
-    ;[old, new_, row, change] = [null, rowOf(added), added.id, `Items + ${itemText(added.name, added.quantity)}`]
-  } else if (op === 'remove') {
-    const target = carried(state, who, given(command, 'row'))
-    ;[old, new_, row, change] = [rowOf(target), null, target.id, `Items − ${itemText(target.name, target.quantity)}`]
-    setQuantity(state, target, 0)
-  } else if (op === 'set') {
-    const target = carried(state, who, given(command, 'row'))
-    row = target.id
-    if (cell === 'name') {
-      old = target.name
-      new_ = pyStrip(pyStr(pyOr(given(command, 'value'), '')))
-      if (!new_) throw new IllegalActionError('an item needs a name')
-      target.name = new_ as string
-      change = `Items ${old as string} Item ${old as string} → ${new_ as string}`
-    } else if (cell === 'quantity') {
-      old = target.quantity
-      new_ = whole('Quantity', given(command, 'value'))
-      setQuantity(state, target, new_ as number)
-      change = `Items ${target.name} Quantity ${pyStr(old)} → ${pyStr(new_)}`
-    } else if (cell === 'kind') {
-      const kind = kinds.kind(given(command, 'value'))
-      old = kindLabel(kinds, target.kind)
-      new_ = kind.label
-      target.data = kinds.checkData(kind.key)
-      target.kind = kind.key
-      change = `Items ${target.name} Kind ${old as string} → ${kind.label}`
-    } else {
-      ;[old, new_, change] = dataEdit(state, kinds, target, cell, given(command, 'part'), given(command, 'value'))
-    }
-  } else {
-    throw new IllegalActionError(`an item edit adds an item, removes one, or changes a cell, not ${pyRepr(op)}`)
-  }
+  const { old, new_, row, change } = itemChange(state, command, kinds, who, op, cell)
   return [{
     type: 'mechanics', procedure: 'set_field', outcome: 'edit', dice: '', rolls: [], total: null,
     who, field: ITEMS, op, row, cell, part: null, old, new: new_, text: `Player edit. ${shownName}: ${change}`,
   }]
+}
+
+/** What one item edit changed: the old and new value, the item id and the change text of its card. */
+interface ItemChange {
+  old: unknown
+  new_: unknown
+  row: string
+  change: string
+}
+
+function itemChange(state: State, command: Record<string, unknown>, kinds: ItemKinds, who: string, op: unknown, cell: unknown): ItemChange {
+  if (op === 'add') return addEdit(state, kinds, who, given(command, 'value'))
+  if (op === 'remove') return removeEdit(state, carried(state, who, given(command, 'row')))
+  if (op === 'set') {
+    const target = carried(state, who, given(command, 'row'))
+    const value = given(command, 'value')
+    const [old, new_, change] = cell === 'name' ? nameEdit(target, value)
+      : cell === 'quantity' ? quantityEdit(state, target, value)
+        : cell === 'kind' ? kindEdit(kinds, target, value)
+          : dataEdit(state, kinds, target, cell, given(command, 'part'), value)
+    return { old, new_, row: target.id, change }
+  }
+  throw new IllegalActionError(`an item edit adds an item, removes one, or changes a cell, not ${pyRepr(op)}`)
+}
+
+function addEdit(state: State, kinds: ItemKinds, who: string, value: unknown): ItemChange {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new IllegalActionError(`a new item is a name and a quantity, got ${pyRepr(value)}`)
+  }
+  const cells = value as Record<string, unknown>
+  const quantity = Object.hasOwn(cells, 'quantity') && cells.quantity !== null ? wholeNumber('Quantity', cells.quantity) : 1
+  const added = addCheckedItem(state, kinds, who, pyStr(pyOr(cells.name, '')), quantity)
+  return { old: null, new_: rowOf(added), row: added.id, change: `Items + ${itemText(added.name, added.quantity)}` }
+}
+
+function removeEdit(state: State, target: Item): ItemChange {
+  const edit = { old: rowOf(target), new_: null, row: target.id, change: `Items − ${itemText(target.name, target.quantity)}` }
+  setQuantity(state, target, 0)
+  return edit
+}
+
+function nameEdit(target: Item, value: unknown): [unknown, unknown, string] {
+  const old = target.name
+  const name = pyStrip(pyStr(pyOr(value, '')))
+  if (!name) throw new IllegalActionError('an item needs a name')
+  target.name = name
+  return [old, name, `Items ${old} Item ${old} → ${name}`]
+}
+
+function quantityEdit(state: State, target: Item, value: unknown): [unknown, unknown, string] {
+  const old = target.quantity
+  const quantity = wholeNumber('Quantity', value)
+  setQuantity(state, target, quantity)
+  return [old, quantity, `Items ${target.name} Quantity ${pyStr(old)} → ${pyStr(quantity)}`]
+}
+
+/** Change the kind of `target`, which gives it the empty data of the new kind. */
+function kindEdit(kinds: ItemKinds, target: Item, value: unknown): [unknown, unknown, string] {
+  const kind = kinds.kind(value)
+  const old = kindLabel(kinds, target.kind)
+  target.data = kinds.checkData(kind.key)
+  target.kind = kind.key
+  return [old, kind.label, `Items ${target.name} Kind ${old} → ${kind.label}`]
 }
 
 /** Change the data field `cell` of `target` and return the old value, the new value and the change text. */
@@ -247,18 +267,4 @@ export function carried(state: State, who: string, id: unknown): Item {
 
 function rowOf(target: Item): Record<string, PyValue> {
   return pyDict<PyValue>([['name', target.name], ['quantity', target.quantity]])
-}
-
-function given(command: Record<string, unknown>, key: string): unknown {
-  return Object.hasOwn(command, key) ? command[key] : null
-}
-
-/** A whole number, or the whole number of a string, as a sheet cell sends it. */
-function whole(label: string, value: unknown): number {
-  if (isWholeNumber(value)) return value
-  if (typeof value === 'string') {
-    const number = pyInt(pyStrip(value))
-    if (number !== null) return number
-  }
-  throw new IllegalActionError(`${label} is a whole number, got ${pyRepr(value)}`)
 }
