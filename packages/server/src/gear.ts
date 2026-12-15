@@ -1,9 +1,10 @@
 /**
- * Found treasure and the party coins, which the engine owns (ADR 0009, ADR 0011), ported from `gear.py`.
+ * Found treasure and the coins, which the engine owns (ADR 0009, ADR 0011), ported from `gear.py`.
  *
- * `state.party.coins` is `coin -> integer`, with the coins that the ruleset names with `Registry.setCoins`. Any plugin
- * reports found treasure with a `gear_found` event, which `gearFound` builds, and the engine applies it with
- * `applyGearFound` before the triggers of that event run. Its items become item records on the party (`items.ts`).
+ * `state.party.coins` and the `coins` of each member are `coin -> integer`, with the coins that the ruleset names with
+ * `Registry.setCoins`. Any plugin reports found treasure with a `gear_found` event, which `gearFound` builds, and the
+ * engine applies it with `applyGearFound` before the triggers of that event run. Its items become item records on the
+ * party (`items.ts`).
  */
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { PluginError } from './errors.ts'
@@ -14,30 +15,44 @@ import type { Event, State } from './state.ts'
 
 export const GEAR_FOUND = 'gear_found'
 
+const COINS = 'coins'
+
 /** The party sheet: a `coins` group of the ruleset's coins, the ruleset's own party fields, then the engine's items. */
 export function partyFieldSpecs(coins: readonly [string, string][], rulesetFields: readonly FieldSpec[]): FieldSpec[] {
-  const taken = rulesetFields.map((f) => f.key).filter((key) => key === ITEMS || key === 'coins')
+  checkEngineKeys('party', rulesetFields)
+  return [...coinSpecs(coins), ...rulesetFields, ITEMS_SPEC]
+}
+
+/** A character sheet: the ruleset's member fields, then a `coins` group of the ruleset's coins and the engine's items. */
+export function memberFieldSpecs(coins: readonly [string, string][], rulesetFields: readonly FieldSpec[]): FieldSpec[] {
+  checkEngineKeys('member', rulesetFields)
+  return [...rulesetFields, ...coinSpecs(coins), ITEMS_SPEC]
+}
+
+function checkEngineKeys(sheet: string, rulesetFields: readonly FieldSpec[]): void {
+  const taken = rulesetFields.map((f) => f.key).filter((key) => key === ITEMS || key === COINS)
   if (taken.length) {
-    throw new PluginError(`the engine owns the party field '${taken[0]!}'; a ruleset names its coins with set_coins`)
+    throw new PluginError(`the engine owns the ${sheet} field '${taken[0]!}'; a ruleset names its coins with set_coins`)
   }
-  const specs = pyDict<FieldSpecData>()
-  if (coins.length) {
-    specs.coins = { type: 'group', label: 'Coins', edit: 'correction', parts: pyDict(coins) }
-  }
-  return [...parseFields(specs), ...rulesetFields, ITEMS_SPEC]
 }
 
-/** A character sheet: the ruleset's member fields, then the engine's items. */
-export function memberFieldSpecs(rulesetFields: readonly FieldSpec[]): FieldSpec[] {
-  if (rulesetFields.some((f) => f.key === ITEMS)) throw new PluginError(`the engine owns the member field '${ITEMS}'`)
-  return [...rulesetFields, ITEMS_SPEC]
+/** The `coins` group of a sheet, or no spec for a ruleset that names no coins. */
+function coinSpecs(coins: readonly [string, string][]): FieldSpec[] {
+  if (!coins.length) return []
+  return parseFields(pyDict<FieldSpecData>([[COINS, { type: 'group', label: 'Coins', edit: 'correction', parts: pyDict(coins) }]]))
 }
 
-/** Give the party zero of each ruleset coin that it does not hold yet. */
-export function startPartyCoins(state: State, coins: readonly [string, string][]): void {
-  const held = (state.party.coins ??= pyDict())
-  for (const [key] of coins) {
-    if (!Object.hasOwn(held, key)) held[key] = 0
+/**
+ * Give the party and each member zero of each ruleset coin that they do not hold yet. The party always has a `coins`
+ * map; a member gets one only when the ruleset names coins.
+ */
+export function startCoins(state: State, coins: readonly [string, string][]): void {
+  const holders: Record<string, unknown>[] = [state.party, ...(coins.length ? state.party.members : [])]
+  for (const holder of holders) {
+    const held = (holder.coins ??= pyDict()) as Record<string, number>
+    for (const [key] of coins) {
+      if (!Object.hasOwn(held, key)) held[key] = 0
+    }
   }
 }
 

@@ -8,7 +8,7 @@
  * - `add_item`: a new item record named `value` on `who`, with `quantity` (default 1). It never joins an item.
  * - `remove_item`: take `quantity` of the item whose id is `value` from `who`, or all of it with no `quantity`.
  *   Refused for a monster, as `add_item` is, since a monster carries no items.
- * - `coins`: the party only. A signed amount and a coin, such as "+30 gp" or "-5 sp".
+ * - `coins`: a signed amount of a coin that `who` holds, such as "+30 gp" or "-5 sp". Refused for a monster.
  * - `light`: a party member lights the light source `value`. The ruleset answers the `light_requested` event with its
  *   burn time. Refused for a monster.
  * - `hp`: a change to `hp` such as "-3", "+2" or "-1d6". The engine rolls any dice.
@@ -55,8 +55,10 @@ export function edit(state: State, command: Record<string, unknown>, ctx: Comman
   if (side === PARTY && !PARTY_CHANGES.includes(change)) {
     throw new IllegalActionError(`the party takes only ${PARTY_CHANGES.join(', ')}, not ${change}`)
   }
-  if (side !== PARTY && change === 'coins') throw new IllegalActionError("only the party holds coins; edit the party with who 'party'")
-  if (change === 'coins') return coins(who, value, reason, base)
+  if (change === 'coins') {
+    if (side === 'monster') throw new IllegalActionError(`a monster holds no coins, so ${label} takes no coins change`)
+    return coins(who, label, value, reason, base)
+  }
   if (change === 'hp') return hp(who, label, value, reason, base, ctx)
   if (change === 'light') {
     if (side !== 'member') throw new IllegalActionError(`only a party member can light a light source, not ${label}`)
@@ -90,7 +92,7 @@ function subject(state: State, who: string): [Creature, string, string] {
   return [found, 'member', found.name]
 }
 
-function coins(heldBy: Creature, value: string, reason: string, base: Record<string, unknown>): Event[] {
+function coins(heldBy: Creature, label: string, value: string, reason: string, base: Record<string, unknown>): Event[] {
   const match = COIN_CHANGE.exec(value)
   if (match === null) {
     throw new IllegalActionError(`a coins change is a signed amount and a coin, such as +30 gp, got ${pyRepr(value)}`)
@@ -100,11 +102,11 @@ function coins(heldBy: Creature, value: string, reason: string, base: Record<str
   const coin = match[3]!
   const held = (Object.hasOwn(heldBy, 'coins') ? heldBy.coins : (heldBy.coins = {})) as Record<string, number>
   if (!Object.hasOwn(held, coin)) {
-    throw new IllegalActionError(`the party has no coin '${coin}'; its coins are ${Object.keys(held).join(', ') || 'none'}`)
+    throw new IllegalActionError(`${label} has no coin '${coin}'; the coins are ${Object.keys(held).join(', ') || 'none'}`)
   }
-  if (held[coin]! + sign * amount < 0) throw new IllegalActionError(`the party has only ${pyStr(held[coin])} ${coin}`)
+  if (held[coin]! + sign * amount < 0) throw new IllegalActionError(`${label} has only ${pyStr(held[coin])} ${coin}`)
   held[coin]! += sign * amount
-  const did = `The party ${sign < 0 ? 'loses' : 'gains'} ${amount} ${coin}`
+  const did = `${label} ${sign < 0 ? 'loses' : 'gains'} ${amount} ${coin}`
   const card = editCard(did, reason, sign < 0 ? 'bad' : 'good')
   return [card, { type: 'coins_changed', ...base, coin, change: sign * amount, text: `${did}.` }]
 }

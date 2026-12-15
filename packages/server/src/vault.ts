@@ -87,10 +87,13 @@ function position(state: State): string {
   return hasMap(state) ? pyStr(area(state, partyArea(state))!.name) : 'nowhere yet'
 }
 
+/** Coins as a text names them, for example "12 gp, 0 sp". */
+function coinsText(coins: Record<string, number>): string {
+  return Object.entries(coins).map(([coin, amount]) => `${pyStr(amount)} ${coin}`).join(', ')
+}
+
 function gearSection(state: State): string {
-  const coins = Object.entries(state.party.coins ?? {})
-    .map(([coin, amount]) => `${pyStr(amount)} ${coin}`)
-    .join(', ')
+  const coins = coinsText(state.party.coins ?? {})
   const rows = itemsOf(state, PARTY).map((i) => `- ${itemText(i.name, i.quantity)}\n`).join('') || 'No items.\n'
   return `\n## Party gear\n\nCoins: ${coins || 'none'}\n${rows}`
 }
@@ -177,8 +180,9 @@ function mechanicalBlock(member: Dict, areaName: string, fields: readonly FieldS
   for (const spec of fields) {
     if (Object.hasOwn(member, spec.key)) lines.push(`> - ${spec.label}: ${fieldText(spec, member[spec.key])}`)
   }
+  if (Object.hasOwn(member, 'coins')) lines.push(`> - Coins: ${coinsText(member.coins as Record<string, number>) || 'none'}`)
   lines.push(`> - Items: ${items}`)
-  const specced = new Set([...fields.map((spec) => spec.key), 'id'])
+  const specced = new Set([...fields.map((spec) => spec.key), 'id', 'coins'])
   for (const [key, value] of Object.entries(member)) {
     if (!specced.has(key)) lines.push(`> - ${key}: ${plain(value)}`)
   }

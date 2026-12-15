@@ -340,6 +340,6 @@ export const fieldEditCommands: CommandFamily = {
     checkPlayerEdits(run)
     if (command.field === 'name' && command.who !== PARTY) checkNothingWaits(state)
     if (command.field === ITEMS) return itemEdit(state, command)
-    return setField(state, command, run.registry.memberFields, run.partyFields, actor === PLAYER)
+    return setField(state, command, run.memberFields, run.partyFields, actor === PLAYER)
   },
 }

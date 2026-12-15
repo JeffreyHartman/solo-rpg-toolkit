@@ -7,8 +7,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
-import { IllegalActionError, PluginError } from '../src/errors.ts'
+import { ActorError, IllegalActionError, PluginError } from '../src/errors.ts'
 import { gearFound } from '../src/gear.ts'
+import { addMember } from '../src/party.ts'
 import { KeyError, pyDict, type PyValue } from '../src/python.ts'
 import { REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
 import { makeCampaign, oseEngine, reopen, tempFolder, testPlugin } from './fixtures.ts'
@@ -17,6 +18,10 @@ function coinRuleset(): Plugin {
   return testPlugin('coins', 'ruleset', (registry, self) => {
     registry.addMemberFields(self, pyDict([['name', { type: 'string', label: 'Name', edit: 'free' }]]))
     registry.setCoins(self, pyDict([['gp', 'Gold'], ['sp', 'Silver']]))
+    registry.addCommand('recruit', (state, command) => {
+      addMember(state, { name: command.name })
+      return []
+    })
   })
 }
 
@@ -53,6 +58,22 @@ test('a new campaign has no items and the party zero of each coin of the ruleset
   assert.deepEqual(party(engine).coins, { gp: 0, sp: 0 })
 })
 
+test('each member holds zero of each ruleset coin, and so does a member who joins later', (t) => {
+  const engine = gearEngine(t)
+  assert.deepEqual(party(engine).members[0]!.coins, { gp: 0, sp: 0 })
+
+  engine.act({ type: 'recruit', name: 'Ash' })
+
+  assert.deepEqual(party(engine).members[1]!.coins, { gp: 0, sp: 0 })
+})
+
+test('a ruleset with no coins gives no member a coins map and no sheet a coins group', (t) => {
+  const engine = reopen(makeCampaign(join(tempFolder(t), 'plain'), { plugins: ['fake'], party: [{ name: 'Wren' }] }))
+  assert.equal(Object.hasOwn(engine.state().party.members[0]!, 'coins'), false)
+  const specs = engine.fieldSpecs()
+  assert.ok(![...specs.member, ...specs.party].some((s) => s.key === 'coins'))
+})
+
 test('found treasure puts each item on the party as a new record, and adds the coins', (t) => {
   const engine = gearEngine(t)
   engine.act({ type: 'find', coins: { gp: 12 }, items: [{ name: 'Agate', quantity: 2 }] })
@@ -78,14 +99,14 @@ test('a found coin that the ruleset does not name becomes an item on the party',
   assert.deepEqual(items(engine), [{ id: 'i1', name: 'pp', quantity: 4, carrier: 'party' }])
 })
 
-test('the party sheet lists the ruleset coins and then the items, and each character sheet ends with the items', (t) => {
+test('the party sheet lists the ruleset coins and then the items, and each character sheet ends with the coins and the items', (t) => {
   const specs = gearEngine(t).fieldSpecs()
   const party = specs.party as unknown as Record<string, PyValue>[]
   const member = specs.member as unknown as Record<string, PyValue>[]
   assert.deepEqual(party.map((s) => [s.key, s.type, s.edit]), [['coins', 'group', 'correction'], ['items', 'list', 'correction']])
   assert.deepEqual((party[0]!.parts as { key: string }[]).map((p) => p.key), ['gp', 'sp'])
-  assert.deepEqual(member.map((s) => s.key), ['name', 'items'])
-  assert.deepEqual(member[1], party[1])
+  assert.deepEqual(member.map((s) => s.key), ['name', 'coins', 'items'])
+  assert.deepEqual(member.slice(1), party)
   assert.equal(party[1]!.row_key, 'id')
   assert.deepEqual((party[1]!.fields as { key: string }[]).map((f) => f.key), ['name', 'quantity'])
 })
@@ -97,6 +118,14 @@ test('the player edits a coin on the party sheet with a player edit card', (t) =
   assert.deepEqual(party(engine).coins, { gp: 40, sp: 0 })
   assert.deepEqual(events.map((e) => [e.type, e.outcome_label]), [['mechanics', 'Player edit']])
   assert.equal(events[0]!.text, 'Player edit. Party: Coins Gold 0 → 40')
+})
+
+test('the player edits a coin on a character sheet with a player edit card', (t) => {
+  const engine = gearEngine(t)
+  const events = engine.act({ type: 'set_field', who: 'c1', field: 'coins', part: 'sp', value: 7 })
+
+  assert.deepEqual(party(engine).members[0]!.coins, { gp: 0, sp: 7 })
+  assert.equal(events[0]!.text, 'Player edit. Wren: Coins Silver 0 → 7')
 })
 
 test('the player adds, changes and removes an item on a sheet with a card each', (t) => {
@@ -223,15 +252,63 @@ test('the party takes no hp condition or light edit', (t) => {
   assert.throws(() => refereeEdit(lit, 'light', 'torch'), refused(IllegalActionError, /the party takes only .*, not light/))
 })
 
-test('coins is an edit only for the party', (t) => {
+test('the referee edit changes the coins of a member and leaves the party coins alone', (t) => {
   const engine = gearEngine(t)
-  assert.throws(
-    () => engine.act({ type: 'edit', who: 'c1', change: 'coins', value: '+1 gp', reason: 'x' }, REFEREE),
-    refused(IllegalActionError, 'party'),
-  )
+  refereeEdit(engine, 'coins', '+30 gp', 'c1')
+  const events = refereeEdit(engine, 'coins', '-12 gp', 'c1')
+
+  assert.deepEqual(party(engine).members[0]!.coins, { gp: 18, sp: 0 })
+  assert.deepEqual(party(engine).coins, { gp: 0, sp: 0 })
+  assert.equal(events[0]!.text, 'Wren loses 12 gp. Reason: Found in the crypt.')
+  assert.deepEqual(events[1], { type: 'coins_changed', who: 'c1', side: 'member', coin: 'gp', change: -12, text: 'Wren loses 12 gp.' })
+  assert.throws(() => refereeEdit(engine, 'coins', '-19 gp', 'c1'), refused(IllegalActionError, 'Wren has only 18 gp'))
+  assert.throws(() => refereeEdit(engine, 'coins', '+1 zz', 'c1'), refused(IllegalActionError, "Wren has no coin 'zz'; the coins are gp, sp"))
 })
 
-test('the state note shows the party gear and coins, and each character note the items of its member', (t) => {
+function twoMembers(t: TestContext): Engine {
+  return reopen(makeCampaign(join(tempFolder(t), 'gear'), { plugins: ['coins', 'finder'], party: [{ name: 'Wren' }, { name: 'Ash' }] }), undefined, FACTORIES)
+}
+
+test('give moves an amount of one coin from the party to a member and from a member to a member', (t) => {
+  const engine = twoMembers(t)
+  engine.act({ type: 'find', coins: { gp: 30 }, items: [] })
+
+  const toWren = engine.act({ type: 'give', coin: 'gp', amount: 20, from: 'party', to: 'c1' })
+  const toAsh = engine.act({ type: 'give', coin: 'gp', amount: 5, from: 'c1', to: 'c2' })
+
+  const state = engine.state()
+  assert.deepEqual([state.party.coins, state.party.members[0]!.coins, state.party.members[1]!.coins], [
+    { gp: 10, sp: 0 }, { gp: 15, sp: 0 }, { gp: 5, sp: 0 },
+  ])
+  assert.deepEqual(toWren, [{ type: 'coins_given', from: 'party', to: 'c1', coin: 'gp', amount: 20, text: 'The party gave 20 gp to Wren.' }])
+  assert.equal(toAsh[0]!.text, 'Wren gave 5 gp to Ash.')
+})
+
+test('a coin give is refused for a bad coin, amount, giver or receiver, and changes nothing', (t) => {
+  const engine = twoMembers(t)
+  engine.act({ type: 'find', coins: { gp: 3 }, items: [] })
+  const cases: [Record<string, unknown>, string][] = [
+    [{ coin: 'pp', amount: 1, from: 'party', to: 'c1' }, "the party has no coin 'pp'; the coins are gp, sp"],
+    [{ coin: 'gp', amount: 4, from: 'party', to: 'c1' }, 'the party has only 3 gp'],
+    [{ coin: 'gp', amount: 0, from: 'party', to: 'c1' }, 'an amount of 1 or more'],
+    [{ coin: 'gp', amount: '2', from: 'party', to: 'c1' }, 'an amount of 1 or more'],
+    [{ coin: 'gp', from: 'party', to: 'c1' }, 'an amount of 1 or more'],
+    [{ coin: 'gp', amount: 1, from: 'party', to: 'party' }, 'the party already holds the gp'],
+    [{ coin: 'gp', amount: 1, from: 'Wren', to: 'party' }, "'Wren' is a name, not an id"],
+    [{ coin: 'gp', amount: 1, from: 'party', to: 'c9' }, "no party member has the id 'c9'"],
+  ]
+  for (const [command, text] of cases) {
+    assert.throws(() => engine.act({ type: 'give', ...command }), refused(IllegalActionError, text), JSON.stringify(command))
+  }
+  assert.deepEqual(engine.state().party.coins, { gp: 3, sp: 0 })
+})
+
+test('the referee cannot give coins', (t) => {
+  const engine = gearEngine(t)
+  assert.throws(() => engine.act({ type: 'give', coin: 'gp', amount: 1, from: 'party', to: 'c1' }, REFEREE), ActorError)
+})
+
+test('the state note shows the party gear and coins, and each character note the coins and items of its member', (t) => {
   const engine = gearEngine(t)
   engine.act({ type: 'find', coins: { gp: 12 }, items: [{ name: 'Agate', quantity: 2 }, { name: 'Rope', quantity: 1 }] })
   engine.act({ type: 'edit', who: 'c1', change: 'add_item', value: 'Torch', quantity: 6, reason: 'Bought.' }, REFEREE)
@@ -239,7 +316,8 @@ test('the state note shows the party gear and coins, and each character note the
   const note = readFileSync(engine.paths.stateNote, 'utf8')
   assert.ok(note.includes('## Party gear\n\nCoins: 12 gp, 0 sp\n- Agate x2\n- Rope\n'), note)
   const character = readFileSync(join(engine.paths.vault, 'Characters', 'Wren.md'), 'utf8')
-  assert.ok(character.includes('> - Items: Torch x6\n'), character)
+  assert.ok(character.includes('> - Coins: 0 gp, 0 sp\n> - Items: Torch x6\n'), character)
+  assert.ok(!character.includes('> - coins'), character)
 })
 
 test('only the ruleset names the coins', () => {
@@ -254,6 +332,16 @@ test('a ruleset member field or party field cannot take the key of the engine it
 
   assert.throws(() => reopen(root, undefined, { squat: onMembers }), refused(PluginError, "engine owns the member field 'items'"))
   assert.throws(() => reopen(root, undefined, { squat: onParty }), refused(PluginError, "engine owns the party field 'items'"))
+})
+
+test('a ruleset member field or party field cannot take the key of the engine coins', (t) => {
+  const field = pyDict([['coins', { type: 'integer', label: 'Coins', edit: 'free' }]])
+  const onMembers = () => testPlugin('squat', 'ruleset', (registry, self) => registry.addMemberFields(self, field))
+  const onParty = () => testPlugin('squat', 'ruleset', (registry, self) => registry.addPartyFields(self, field))
+  const root = makeCampaign(join(tempFolder(t), 's'), { plugins: ['squat'], party: [] })
+
+  assert.throws(() => reopen(root, undefined, { squat: onMembers }), refused(PluginError, "engine owns the member field 'coins'"))
+  assert.throws(() => reopen(root, undefined, { squat: onParty }), refused(PluginError, "engine owns the party field 'coins'"))
 })
 
 test('an item with no name raises a KeyError, as Python indexes the name', () => {

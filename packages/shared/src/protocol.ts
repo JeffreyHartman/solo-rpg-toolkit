@@ -194,6 +194,8 @@ export interface GameMap {
 export interface Member {
   id: string
   name: string
+  /** Coin key to amount, with the coins that the ruleset names. A ruleset with no coins leaves it out. */
+  coins?: Record<string, number>
   [key: string]: unknown
 }
 

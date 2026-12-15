@@ -36,3 +36,37 @@ test('"Give to..." moves part of a stack to a member, and a whole item to the pa
   await expect(rows('Brena')).toHaveCount(1)
   await expect(rows('Brena').getByLabel('Torch Quantity')).toHaveValue('2')
 })
+
+test('each character sheet shows its coins, and "Give to..." on the coins line moves an amount of one coin', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      state.party.members = [{ id: 'c1', name: 'Aldric', ...FIGHTER }, { id: 'c2', name: 'Brena', ...FIGHTER }]
+      state.party.coins = { cp: 0, sp: 0, ep: 0, gp: 30, pp: 0 }
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const party = page.locator('section.panel[data-panel="party"]')
+
+  await party.getByRole('button', { name: /Aldric/ }).click()
+  const aldric = page.getByRole('dialog', { name: 'Aldric' })
+  await expect(aldric.getByLabel('Coins Gold')).toHaveValue('0')
+  await expect(aldric.getByRole('button', { name: 'Give Gold to…' })).toHaveCount(0)
+  await aldric.getByRole('button', { name: 'Close the character sheet' }).click()
+
+  await page.getByTestId('party-card').click()
+  const sheet = page.getByRole('dialog', { name: 'Party' })
+  await expect(sheet.getByRole('button', { name: /^Give .* to…$/ })).toHaveCount(1)
+  await sheet.getByRole('button', { name: 'Give Gold to…' }).click()
+  await expect(sheet.getByRole('menu', { name: 'Give Gold to' }).getByRole('menuitem')).toHaveText(['Aldric', 'Brena'])
+  await sheet.getByLabel('How many Gold').fill('12')
+  await sheet.getByRole('menuitem', { name: 'Aldric' }).click()
+  await expect(sheet.getByLabel('Coins Gold')).toHaveValue('18')
+
+  await party.getByRole('button', { name: /Aldric/ }).click()
+  await expect(aldric.getByLabel('Coins Gold')).toHaveValue('12')
+  await aldric.getByRole('button', { name: 'Give Gold to…' }).click()
+  await aldric.getByRole('menuitem', { name: 'Brena' }).click()
+  await expect(aldric.getByLabel('Coins Gold')).toHaveValue('0')
+  await expect(page.getByText('Aldric gave 12 gp to Brena.')).toBeVisible()
+})

@@ -19,7 +19,9 @@ export interface CommandRun {
   doors: DoorRules
   /** The dice, the campaign settings and the map facts, as the plugin handlers get them. */
   context: CommandContext
-  /** The party sheet: the engine's gear and coins, then the ruleset's party fields. */
+  /** A character sheet: the ruleset's member fields, then the engine's coins and items. */
+  memberFields: readonly FieldSpec[]
+  /** The party sheet: the engine's coins, the ruleset's party fields, then the engine's items. */
   partyFields: readonly FieldSpec[]
   /** The campaign settings, for the confirm level of a procedure and the owner of a judgment call category. */
   settings: CampaignSettings

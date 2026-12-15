@@ -29,7 +29,7 @@ import { digests, type Digest } from './digest.ts'
 import { ActorError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
 import type { FieldSpec } from './fields.ts'
 import { makeProcedureRows } from './generators.ts'
-import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startPartyCoins } from './gear.ts'
+import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startCoins } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
 import { ENGINE_TRIGGERS } from './light.ts'
@@ -117,9 +117,9 @@ export class Engine {
     for (const [key, factory] of Object.entries(registry.stateDefaults)) {
       if (!Object.hasOwn(state, key)) state[key] = factory(state)
     }
-    startPartyCoins(state, registry.coins)
+    startCoins(state, registry.coins)
     state.items ??= []
-    this.memberFields = memberFieldSpecs(registry.memberFields)
+    this.memberFields = memberFieldSpecs(registry.coins, registry.memberFields)
     this.partyFields = partyFieldSpecs(registry.coins, registry.partyFields)
     state.light ??= []
     state.proposals ??= emptyProposals()
@@ -147,6 +147,7 @@ export class Engine {
     if (actor === PLAYER && this.refereeTurnRunning) throw new RefereeTurnError('the Referee is taking its turn; wait for it to finish')
     const working = pyCopy(this.current)
     const events = this.run(working, command, actor as Actor)
+    startCoins(working, this.registry.coins)
     events.push(...combatFrame.sweep(working))
     checkCards(this.registry.outcomes, events as Record<string, PyValue>[])
     citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
@@ -176,7 +177,8 @@ export class Engine {
     const builtin = typeof kind === 'string' && Object.hasOwn(ENGINE_COMMANDS, kind) ? ENGINE_COMMANDS[kind] : undefined
     if (builtin !== undefined) {
       return builtin({
-        state: working, command, actor, registry: this.registry, doors: this.doors, context: this.context, partyFields: this.partyFields,
+        state: working, command, actor, registry: this.registry, doors: this.doors, context: this.context,
+        memberFields: this.memberFields, partyFields: this.partyFields,
         settings: this.settingsStore, withTriggers: (events) => this.withTriggers(events, working),
       })
     }
