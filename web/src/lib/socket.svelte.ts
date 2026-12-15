@@ -38,7 +38,9 @@ import { roll3d } from './dice3d'
 import { look } from './preferences.svelte'
 
 export type ChatEntry =
-  | { kind: 'player' | 'narration' | 'status' | 'event' | 'ooc'; text: string }
+  | { kind: 'narration' | 'status' | 'event' | 'ooc'; text: string }
+  /** `ooc` is true for an out-of-character message of the player. */
+  | { kind: 'player'; text: string; ooc?: boolean }
   | { kind: 'error'; text: string; offer?: ErrorOffer }
   /** `held` is true until the 3D dice of a live card have rolled. */
   | { kind: 'mechanics'; card: MechanicsCard; damage?: MechanicsCard; held?: boolean }
@@ -169,6 +171,7 @@ function receive(message: ServerMessage): void {
       game.chat = []
       for (const entry of message.entries) {
         if (entry.type === 'events') pushEvents(entry.events)
+        else if (entry.type === 'player') game.chat.push({ kind: 'player', text: entry.text, ooc: entry.ooc })
         else game.chat.push({ kind: entry.type, text: entry.text })
       }
       openText = -1
@@ -211,7 +214,7 @@ function receive(message: ServerMessage): void {
       game.folder = message
       return
     case 'player':
-      game.chat.push({ kind: 'player', text: message.text })
+      game.chat.push({ kind: 'player', text: message.text, ooc: message.ooc })
       return
     case 'page':
       if (pageAsked && game.page) game.pageBack.push(game.page)
@@ -352,9 +355,9 @@ export function listCampaigns(): void {
   send({ type: 'list_campaigns' })
 }
 
-export function newCampaign(name: string, ruleset: string, generators: string[], module?: string, premise?: string): void {
+export function newCampaign(name: string, ruleset: string, modules: string[], premise?: string): void {
   flushPreferences()
-  send({ type: 'new_campaign', name, ruleset, generators, module, premise })
+  send({ type: 'new_campaign', name, ruleset, modules, premise })
 }
 
 export function openCampaign(id: string): void {
@@ -401,12 +404,14 @@ export function pageBack(): void {
   if (previous) game.page = previous
 }
 
-export function say(text: string): void {
-  if (text.trim()) send({ type: 'say', text: text.trim() })
+/** Sends free text for the Referee, or with `ooc` an out-of-character message. */
+export function say(text: string, ooc = false): void {
+  if (text.trim()) send({ type: ooc ? 'say_ooc' : 'say', text: text.trim() })
 }
 
-export function askReferee(): void {
-  send({ type: 'ask' })
+/** Starts a Referee turn, about `cards` (the cards of one chat entry) when given. */
+export function askReferee(cards?: MechanicsCard[]): void {
+  send(cards ? { type: 'ask', cards } : { type: 'ask' })
 }
 
 export function answer(id: string, reply: ProposalAnswer, inputs?: Record<string, string | number>): void {

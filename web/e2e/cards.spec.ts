@@ -44,3 +44,19 @@ test('an OSE check card shows the dice and the target number under Details', asy
   await expect(card).toContainText('d20 [9] = 9')
   await expect(card).toContainText('Needs ≤ 14')
 })
+
+test('Ask the Referee on a card asks about that card', async ({ page, launch }) => {
+  const harness = await launch({ ruleset: 'fake', dice: [6, 1], editState: (state) => (state.party.members = [WREN]) })
+  await page.goto(harness.url)
+  await enterTable(page)
+  for (let i = 0; i < 2; i++) {
+    await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'c1' } } })
+  }
+
+  const cards = page.locator('article.card')
+  await expect(cards).toHaveCount(2)
+  await expect(cards.getByRole('button', { name: 'Ask the Referee' })).toHaveCount(2)
+  await cards.nth(1).getByRole('button', { name: 'Ask the Referee' }).click()
+
+  await expect(page.locator('.player .said')).toHaveText('Ask the Referee about this card: Miss')
+})

@@ -48,7 +48,7 @@ const WARREN_PARAMS = pyDict([
   ['hatch', pyDict<PyValue>([['type', 'boolean'], ['label', 'Dig a hatch that leads to no map yet'], ['default', false]])],
 ])
 
-const burrow = () => testPlugin('burrow', 'generator', (registry, plugin) => {
+const burrow = () => testPlugin('burrow', 'module', (registry, plugin) => {
   registry.addMapFact(plugin, 'softness', 3, 'How soft the earth is.')
   registry.addMakeProcedure(plugin, 'warren', warren, { label: 'Dig a warren', params: WARREN_PARAMS })
 })
@@ -176,18 +176,18 @@ test('the engine lists each make procedure with its parameters', (t) => {
   assert.deepEqual((maker.params as unknown[])[0], { name: 'rooms', type: 'integer', label: 'Rooms', default: 2, required: false })
 })
 
-test('only a generator registers a make procedure', () => {
+test('only a module registers a make procedure', () => {
   const ruleset = testPlugin('rules', 'ruleset')
 
-  assert.throws(() => new Registry().addMakeProcedure(ruleset, 'warren', warren), (e) => e instanceof PluginError && e.message.includes('generator'))
+  assert.throws(() => new Registry().addMakeProcedure(ruleset, 'warren', warren), (e) => e instanceof PluginError && e.message.includes('only a module'))
 })
 
 test('make procedures whose plugin and name join to the same text are two procedures, as Python keys them by a tuple', () => {
   const registry = new Registry()
-  registry.addMakeProcedure(testPlugin('a/b', 'generator'), 'c', warren)
-  registry.addMakeProcedure(testPlugin('a', 'generator'), 'b/c', warren)
+  registry.addMakeProcedure(testPlugin('a/b', 'module'), 'c', warren)
+  registry.addMakeProcedure(testPlugin('a', 'module'), 'b/c', warren)
 
   assert.deepEqual([...registry.makeProcedures.values()].map((maker) => [maker.plugin, maker.name]), [['a/b', 'c'], ['a', 'b/c']])
-  assert.throws(() => registry.addMakeProcedure(testPlugin('a', 'generator'), 'b/c', warren), (e) =>
+  assert.throws(() => registry.addMakeProcedure(testPlugin('a', 'module'), 'b/c', warren), (e) =>
     e instanceof PluginError && e.message === "make procedure 'a/b/c' is already registered")
 })

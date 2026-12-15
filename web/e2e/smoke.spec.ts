@@ -255,7 +255,7 @@ test('a delve over two sessions, from a new campaign to the recap', async ({ pag
   await expect(page.getByText('Two goblins leap out.')).toBeVisible()
   await expect(said).toHaveCount(turnsBeforeDoor + 1)
   await expect(firstAttack).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Ask the Referee', exact: true })).toBeEnabled()
+  await expect(page.locator('nav.actions').getByRole('button', { name: 'Ask the Referee', exact: true })).toBeEnabled()
   await expect(firstAttack).toBeEnabled()
   await firstAttack.click()
   await expect(combat).toContainText('dead')

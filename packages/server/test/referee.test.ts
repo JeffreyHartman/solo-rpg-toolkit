@@ -591,3 +591,9 @@ test('the prompt asks for the gm voice and names the note tool', (t) => {
   assert.ok(prompt.includes('game master'))
   assert.ok(prompt.includes('mcp__engine__out_of_character_note'))
 })
+
+test('the prompt tells the Referee to take an out-of-character interpretation as fact', (t) => {
+  const prompt = systemPrompt([], new CampaignPaths(makeCampaign(join(tempFolder(t), 'campaign'))))
+
+  assert.match(prompt, /out-of-character message[^\n]*interpretation[^\n]*as a fact of the fiction/)
+})

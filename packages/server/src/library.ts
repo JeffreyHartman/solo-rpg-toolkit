@@ -14,15 +14,14 @@ import type { PluginFactory } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import type { State } from './state.ts'
 
-export const KINDS = ['ruleset', 'generator', 'module'] as const
+export const KINDS = ['ruleset', 'module'] as const
 
 /** Builds the Referee for an opened campaign. */
 export type RefereeFactory = (engine: Engine, paths: CampaignPaths) => Referee | null
 
 export interface NewCampaignForm {
   ruleset: unknown
-  generators: unknown[]
-  module?: unknown
+  modules: unknown[]
   premise?: string
 }
 
@@ -86,8 +85,7 @@ export class Library {
     const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
     if (!id) throw new CampaignFileError('a campaign needs a name')
     const installed = this.installed() as unknown as Record<string, string[]>
-    const chosen: [unknown, string][] = [[form.ruleset, 'ruleset'], ...form.generators.map((g): [unknown, string] => [g, 'generator'])]
-    if (form.module) chosen.push([form.module, 'module'])
+    const chosen: [unknown, string][] = [[form.ruleset, 'ruleset'], ...form.modules.map((m): [unknown, string] => [m, 'module'])]
     for (const [plugin, kind] of chosen) {
       checkHashable(plugin)
       const factory = typeof plugin === 'string' ? pyGet(this.factories, plugin) : undefined

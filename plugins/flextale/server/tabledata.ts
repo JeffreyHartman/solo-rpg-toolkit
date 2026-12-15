@@ -2,13 +2,13 @@
  * Rolls FlexTale tables from the imported data folder and turns a missing table into `FlextaleDataError`, ported from
  * `plugins/flextale/tabledata.py`.
  */
-import { FlextaleDataError } from '../../errors.ts'
-import { pyStr } from '../../python.ts'
-import type { CommandContext } from '../../registry.ts'
-import type { DiceSource } from '../../rng.ts'
-import type { CampaignSettings } from '../../settings.ts'
-import type { Event, State } from '../../state.ts'
-import { rollTable, TableNotFoundError, type TableRoll } from '../../tables.ts'
+import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
+import { pyStr } from '../../../packages/server/src/python.ts'
+import type { CommandContext } from '../../../packages/server/src/registry.ts'
+import type { DiceSource } from '../../../packages/server/src/rng.ts'
+import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
+import type { Event, State } from '../../../packages/server/src/state.ts'
+import { rollTable, TableNotFoundError, type TableRoll } from '../../../packages/server/src/tables.ts'
 import { tableRule } from './rule-index.ts'
 
 export const CONTEXTS = ['A', 'B', 'C', 'D']

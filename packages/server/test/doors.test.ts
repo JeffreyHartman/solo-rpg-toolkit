@@ -194,10 +194,10 @@ test('a ruleset registers at most one closed door procedure', () => {
 })
 
 test('only a ruleset registers a door procedure', () => {
-  const generator = testPlugin('gen', 'generator')
+  const extra = testPlugin('gen', 'module')
 
   assert.throws(
-    () => new Registry().addDoorProcedure(generator, 'locked', 'pick', () => [true, []]),
+    () => new Registry().addDoorProcedure(extra, 'locked', 'pick', () => [true, []]),
     (e) => e instanceof PluginError && e.message.includes('ruleset'),
   )
 })

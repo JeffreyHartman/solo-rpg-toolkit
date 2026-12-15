@@ -2,9 +2,9 @@
  * The OSE ruleset plugin, ported from `plugins/ose/__init__.py`: the dungeon turn, the turn cost of a step, ability
  * checks, saving throws, stuck doors, character creation and combat.
  */
-import { LIGHT, LIGHT_REQUESTED } from '../../light.ts'
-import { pyDict, type PyValue } from '../../python.ts'
-import type { Plugin, Registry } from '../../registry.ts'
+import { LIGHT, LIGHT_REQUESTED } from '../../../packages/server/src/light.ts'
+import { pyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import type { Plugin, Registry } from '../../../packages/server/src/registry.ts'
 import { CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, createCharacter, deriveMember, MEMBER_FIELDS } from './character.ts'
 import * as checks from './checks.ts'
 import * as combat from './combat.ts'

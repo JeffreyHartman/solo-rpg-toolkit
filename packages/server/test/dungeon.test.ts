@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { describe, test, type TestContext } from 'node:test'
-import { advanceTurn, DungeonError, loadState, saveState, type DungeonState } from '../src/plugins/ose/dungeon.ts'
+import { advanceTurn, DungeonError, loadState, saveState, type DungeonState } from '../../../plugins/ose/server/dungeon.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { tempFolder, writeTable } from './fixtures.ts'
 

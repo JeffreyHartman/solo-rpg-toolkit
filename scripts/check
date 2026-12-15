@@ -27,10 +27,11 @@ web_check() {
 step "eslint" npm run lint
 step "shared tsc" npm run check --workspace @solo-rpg/shared
 step "server tsc and node --test" npm run check --workspace @solo-rpg/server
+step "plugins tsc" npx tsc -p plugins/tsconfig.json
 step "web type check" web_check
 
 if [ ${#failed[@]} -gt 0 ]; then
     echo "check failed: ${failed[*]}" >&2
     exit 1
 fi
-echo "check passed: eslint, shared tsc, server tsc and node --test, web type check"
+echo "check passed: eslint, shared tsc, server tsc and node --test, plugins tsc, web type check"

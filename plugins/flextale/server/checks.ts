@@ -6,12 +6,12 @@
  * `d20 + modifier <= score`, and a save when `d20 + modifier >= save`, so the target number shown to the player is the
  * base score or save minus the DC modifier.
  */
-import { ABILITIES } from '../../character.ts'
-import { IllegalActionError } from '../../errors.ts'
-import { member } from '../../party.ts'
-import { pyDict, pyGet, type PyValue } from '../../python.ts'
-import { CONFIRM, type CommandHandler, type InputSpec, type Registry, type Target, type TargetSource } from '../../registry.ts'
-import { wake, type Member, type State } from '../../state.ts'
+import { ABILITIES } from '../../../packages/server/src/character.ts'
+import { IllegalActionError } from '../../../packages/server/src/errors.ts'
+import { member } from '../../../packages/server/src/party.ts'
+import { pyDict, pyGet, type PyValue } from '../../../packages/server/src/python.ts'
+import { CONFIRM, type CommandHandler, type InputSpec, type Registry, type Target, type TargetSource } from '../../../packages/server/src/registry.ts'
+import { wake, type Member, type State } from '../../../packages/server/src/state.ts'
 import { currentOutcomes, type Outcome } from './encounters.ts'
 import { OUTCOMES } from './outcomes.ts'
 import { CARD_RULES } from './rule-index.ts'

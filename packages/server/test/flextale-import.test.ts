@@ -12,7 +12,7 @@ import {
   FlextaleImportError, importFlextale, loadOverrides, main, parseOverrides, pdftotextExtractor, type Extractor,
   type Overrides,
 } from '../src/flextale-import.ts'
-import { defaultDataDir } from '../src/plugins/flextale/index.ts'
+import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
 import { pyDumps, UnicodeDecodeError, type PyValue } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { loadTable, rollTable } from '../src/tables.ts'

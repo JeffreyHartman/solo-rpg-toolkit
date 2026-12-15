@@ -65,7 +65,7 @@ const tossCard: CommandHandler = (_state, command) => {
 }
 
 /** A generator whose `toss` card takes its procedure, outcome, tone and result from the command. */
-const loose = () => testPlugin('loose', 'generator', (registry) => {
+const loose = () => testPlugin('loose', 'module', (registry) => {
   registry.addProcedure('toss', tossCard, 'auto', {
     label: 'Toss',
     inputs: pyDict([['as', OPTIONAL], ['outcome', OPTIONAL], ['tone', OPTIONAL], ['result', OPTIONAL]]),

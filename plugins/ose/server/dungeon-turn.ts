@@ -6,14 +6,14 @@
  * `turn` event, and the darkness and wandering checks are triggers on that event, so any procedure that takes time
  * gets them. The dungeon level and the wandering settings are map facts of the active map (`mapFacts`).
  */
-import { IllegalActionError, PluginError } from '../../errors.ts'
-import { LIGHT, LIGHT_LIT, newSource, type LightSource } from '../../light.ts'
-import { searchDoors } from '../../mapstate.ts'
-import { member } from '../../party.ts'
-import { pyDict, pyStr, pyTypeName, truthy, type PyDict, type PyValue } from '../../python.ts'
-import type { ActionProvider, CommandContext, CommandHandler, Trigger } from '../../registry.ts'
-import { rollTable, TableError } from '../../tables.ts'
-import { wake, type Event, type State } from '../../state.ts'
+import { IllegalActionError, PluginError } from '../../../packages/server/src/errors.ts'
+import { LIGHT, LIGHT_LIT, newSource, type LightSource } from '../../../packages/server/src/light.ts'
+import { searchDoors } from '../../../packages/server/src/mapstate.ts'
+import { member } from '../../../packages/server/src/party.ts'
+import { pyDict, pyStr, pyTypeName, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import type { ActionProvider, CommandContext, CommandHandler, Trigger } from '../../../packages/server/src/registry.ts'
+import { rollTable, TableError } from '../../../packages/server/src/tables.ts'
+import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import { advanceClock, checkWandering, DungeonError, type DungeonState, type WanderingReport } from './dungeon.ts'
 
 export const DEFAULT_WANDERING: Readonly<Record<string, PyValue>> = { table: 'ose/wandering-generic', interval: 2, die: 6, chance: 1 }

@@ -6,10 +6,10 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { parseDice, rollDice } from '../../dice.ts'
-import { isWholeNumber, loads, pyCopy, pyDumps, pyIntOf, pyRepr, truthy, type PyValue } from '../../python.ts'
-import type { DiceSource } from '../../rng.ts'
-import { rollTable, type TableRoll } from '../../tables.ts'
+import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
+import { isWholeNumber, loads, pyCopy, pyDumps, pyIntOf, pyRepr, truthy, type PyValue } from '../../../packages/server/src/python.ts'
+import type { DiceSource } from '../../../packages/server/src/rng.ts'
+import { rollTable, type TableRoll } from '../../../packages/server/src/tables.ts'
 
 const TURNS_BETWEEN_RESTS = 6 // one turn of rest every hour
 const ENCOUNTER_DISTANCE = '2d6'

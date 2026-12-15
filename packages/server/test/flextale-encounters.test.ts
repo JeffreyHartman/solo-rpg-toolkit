@@ -10,7 +10,7 @@ import type { Engine } from '../src/engine.ts'
 import { FlextaleDataError, IllegalActionError, SettingError } from '../src/errors.ts'
 import { partyArea } from '../src/mapstate.ts'
 import { playerState } from '../src/playerview.ts'
-import { pendingCombat, type Encounter } from '../src/plugins/flextale/encounters.ts'
+import { pendingCombat, type Encounter } from '../../../plugins/flextale/server/encounters.ts'
 import type { Event } from '../src/state.ts'
 import { DEFAULT_TABLES, enter, makeEngine } from './flextale-fakes.ts'
 

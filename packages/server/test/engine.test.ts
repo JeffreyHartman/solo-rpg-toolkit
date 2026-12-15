@@ -175,7 +175,7 @@ test('a refused command writes nothing to the vault', (t) => {
 })
 
 /** A plugin whose `roll` command reports one d6 from the engine's dice. */
-const dicePlugin = () => testPlugin('dice-test', 'generator', (registry) => {
+const dicePlugin = () => testPlugin('dice-test', 'module', (registry) => {
   registry.addCommand('roll', (_state, _command, ctx) => {
     const value = ctx.dice.roll(1, 6)
     return [{ type: 'rolled', value, text: `Rolled ${value}.` }]

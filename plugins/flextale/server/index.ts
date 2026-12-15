@@ -1,11 +1,11 @@
 /**
- * The FlexTale generator plugin, ported from `plugins/flextale/__init__.py`: its `dungeon` make procedure rolls a whole
+ * The FlexTale module, ported from `plugins/flextale/__init__.py`: its `dungeon` make procedure rolls a whole
  * level, and as a stocker it rolls what an area holds.
  *
  * The kind of each area of a FlexTale map lives in the plugin-only data of the map, `plugins.flextale.kinds`.
  */
-import { pyPath } from '../../python.ts'
-import type { Plugin, Registry } from '../../registry.ts'
+import { pyPath } from '../../../packages/server/src/python.ts'
+import type { Plugin, Registry } from '../../../packages/server/src/registry.ts'
 import * as checks from './checks.ts'
 import * as encounters from './encounters.ts'
 import * as layout from './layout.ts'
@@ -26,7 +26,7 @@ export const REFEREE_GUIDE = `## Generator: FlexTale
 
 export class FlextalePlugin implements Plugin {
   readonly name = 'flextale'
-  readonly kind = 'generator' as const
+  readonly kind = 'module' as const
   private readonly dataDir: string
   private readonly ruleset: string
 

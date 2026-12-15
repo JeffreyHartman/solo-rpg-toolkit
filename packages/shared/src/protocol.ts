@@ -20,7 +20,8 @@
  * - `events` {events, state, actions, routes, status}: sent to every connection after a command, also one that a
  *   Referee tool ran. `routes` is what a drop of the party token on each area would run (`Engine.routes`), for the
  *   map to show during a drag. `status` is the ruleset's part of the status line (`Engine.statusLine`).
- * - `player` {text}: sent to every connection: the player's free text.
+ * - `player` {text, ooc?}: sent to every connection: the player's free text. `ooc` is true for an out-of-character
+ *   message.
  * - `turn` {running, records?}: sent to every connection when the first Referee turn is queued (true) and when the
  *   last queued one ends (false). While it runs, the engine refuses every direct action. The end carries `records`,
  *   as in the snapshot, since the Referee may have written records.
@@ -60,7 +61,12 @@
  * - `act` {command}: run one engine command as the player. A Referee turn starts only when its events include a
  *   wake (ADR 0005).
  * - `say` {text}: free text for the Referee. The text and the Referee's narration go into the session's raw log.
- * - `ask` {}: "Ask the Referee": start a Referee turn with no text.
+ * - `say_ooc` {text}: an out-of-character message for the Referee, for example the player's interpretation of a
+ *   meaning roll. The Referee takes a stated interpretation as a fact of the fiction. The raw log marks it "Player (out
+ *   of character)".
+ * - `ask` {cards?}: "Ask the Referee": start a Referee turn. With `cards`, the mechanics cards of one chat entry (an
+ *   attack card and its damage card), the turn input names each card and its result, the raw log records the
+ *   question as the player's, and every connection gets it as a `player` message. With no cards the turn has no text.
  * - `answer` {id, answer, inputs?}: answer a proposal: confirm, change (with the changed inputs) or reject. The
  *   answer wakes the Referee.
  * - `answer_judgment` {id, answer}: answer a judgment call card. An answer to a call that the Referee raised wakes
@@ -89,8 +95,8 @@
  * - `close_without_writeup` {}: end the open session with no session note. The engine records that it owes a
  *   write-up, and the next session starts.
  * - `list_campaigns` {}: ask for the Main menu: the saved campaigns and the plugins.
- * - `new_campaign` {name, ruleset, generators, module?, premise?}: create a campaign and open it. `premise` goes
- *   into its campaign note.
+ * - `new_campaign` {name, ruleset, modules, premise?}: create a campaign with one ruleset and any number of modules,
+ *   and open it. `premise` goes into its campaign note.
  * - `open_campaign` {id}: open a saved campaign.
  * - `books` {}: ask for the Books screen. The reply is `books`.
  * - `browse` {path?}: list one folder for the browse dialog. With no path, the folder of the last pick, else the
@@ -101,7 +107,7 @@
  * - `import_books` {importer}: import the books that the latest check found, in the background.
  *
  * The server runs every browser command with the actor `player`, and no message can change it. Referee turns run
- * one at a time in the background. A `say` or `ask` during a turn waits for the turn before it, while `act` and the
+ * one at a time in the background. A `say`, `say_ooc` or `ask` during a turn waits for the turn before it, while `act` and the
  * answers are refused until the last turn ends. Referee setting changes, compact, and the session messages wait for
  * the turn too.
  *
@@ -309,11 +315,12 @@ export interface CampaignScreen {
 
 // Mirrors packages/server/src/history.ts.
 export type HistoryEntry = { session: number } & (
-  | { type: 'player' | 'narration'; text: string }
+  | { type: 'player'; text: string; ooc?: true }
+  | { type: 'narration'; text: string }
   | { type: 'events'; events: EngineEvent[] }
 )
 
-export type PluginsByKind = Record<'ruleset' | 'generator' | 'module', string[]>
+export type PluginsByKind = Record<'ruleset' | 'module', string[]>
 
 // One entry of the engine light list; mirrors packages/server/src/light.ts.
 export interface LightSource {
@@ -614,7 +621,7 @@ export type ServerMessage =
       status: StatusLine
     }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
-  | { type: 'player'; text: string }
+  | { type: 'player'; text: string; ooc?: true }
   // While a Referee turn runs or waits to run, the server refuses every direct action.
   // The end of the last turn carries `records`, since the Referee may have written some.
   | { type: 'turn'; running: boolean; records?: string[] }
@@ -686,7 +693,8 @@ export type ProposalAnswer = 'confirm' | 'change' | 'reject'
 export type ClientMessage =
   | { type: 'act'; command: Command }
   | { type: 'say'; text: string }
-  | { type: 'ask' }
+  | { type: 'say_ooc'; text: string }
+  | { type: 'ask'; cards?: MechanicsCard[] }
   | { type: 'answer'; id: string; answer: ProposalAnswer; inputs?: Record<string, string | number> }
   | { type: 'answer_judgment'; id: string; answer: string }
   | { type: 'set_setting'; section: string; key: string; value: unknown }
@@ -700,7 +708,7 @@ export type ClientMessage =
   | { type: 'close_without_writeup' }
   | { type: 'opening_turn' }
   | { type: 'list_campaigns' }
-  | { type: 'new_campaign'; name: string; ruleset: string; generators: string[]; module?: string; premise?: string }
+  | { type: 'new_campaign'; name: string; ruleset: string; modules: string[]; premise?: string }
   | { type: 'open_campaign'; id: string }
   | ({ type: 'open_page' } & PageRequest)
   | { type: 'books' }

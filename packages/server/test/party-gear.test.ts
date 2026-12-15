@@ -20,9 +20,9 @@ function coinRuleset(): Plugin {
   })
 }
 
-/** A generator that knows nothing of the party gear: its `find` command only returns a `gear_found` event. */
+/** A module that knows nothing of the party gear: its `find` command only returns a `gear_found` event. */
 function finderGenerator(): Plugin {
-  return testPlugin('finder', 'generator', (registry) => {
+  return testPlugin('finder', 'module', (registry) => {
     registry.addCommand('find', (_state, command) => [
       gearFound(command.coins as Record<string, PyValue>, command.items as Record<string, PyValue>[]),
     ])

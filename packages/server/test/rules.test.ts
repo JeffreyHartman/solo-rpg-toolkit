@@ -52,7 +52,7 @@ const tossCard: CommandHandler = (_state, command) => {
 }
 
 /** A generator whose `toss` card takes its rule key, source and procedure name from the command. */
-const citing = () => testPlugin('citing', 'generator', (registry) => {
+const citing = () => testPlugin('citing', 'module', (registry) => {
   registry.addRules(CITING_RULES)
   registry.addProcedure('toss', tossCard, undefined, {
     label: 'Toss', inputs: pyDict([['rule', OPTIONAL], ['source', OPTIONAL], ['as', OPTIONAL]]),
@@ -159,7 +159,7 @@ test('a rule index refuses a key twice', () => {
   assert.throws(() => registry.addRules(pyDict([['test.toss', TOSS]])), refused('already in the rule index'))
 })
 
-const dangling = () => testPlugin('dangling', 'generator', (registry) => {
+const dangling = () => testPlugin('dangling', 'module', (registry) => {
   registry.addOutcomes('drip', [{ id: 'wet', label: 'Wet', tone: 'bad' }], 'test.nowhere')
 })
 

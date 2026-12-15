@@ -5,13 +5,13 @@
 import {
   ABILITIES, CLASS_HIT_DICE, CLASS_SAVES, classSaves, qualifyingClasses, rollAbilities, rollCharacter, SAVES,
   UNARMORED_AC, unmetRequirements, type Scores,
-} from '../../character.ts'
-import { IllegalActionError } from '../../errors.ts'
-import type { FieldSpecData } from '../../fields.ts'
-import { LIGHT, type LightSource } from '../../light.ts'
-import { pyCopy, pyDict, pyItem, pyOr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../python.ts'
-import type { CommandHandler, InputSpec, Trigger } from '../../registry.ts'
-import { addMember } from '../../party.ts'
+} from '../../../packages/server/src/character.ts'
+import { IllegalActionError } from '../../../packages/server/src/errors.ts'
+import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
+import { LIGHT, type LightSource } from '../../../packages/server/src/light.ts'
+import { pyCopy, pyDict, pyItem, pyOr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import type { CommandHandler, InputSpec, Trigger } from '../../../packages/server/src/registry.ts'
+import { addMember } from '../../../packages/server/src/party.ts'
 
 /** Every class in `CLASS_HIT_DICE`, in the order the creation form lists them. */
 export const CLASSES = ['Fighter', 'Cleric', 'Magic-User', 'Thief', 'Dwarf', 'Elf', 'Halfling', 'Bard']

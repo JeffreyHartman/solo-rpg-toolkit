@@ -10,7 +10,7 @@ import { CombatMoveError, DoorLockedError, NoConnectionError } from '../src/erro
 import { activeMapId, fog, partyArea, searchDoors, type MapData } from '../src/mapstate.ts'
 import { playerState } from '../src/playerview.ts'
 import type { Door, State } from '../src/state.ts'
-import { OsePlugin } from '../src/plugins/ose/index.ts'
+import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import type { PyValue } from '../src/python.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
