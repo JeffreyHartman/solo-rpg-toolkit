@@ -298,8 +298,8 @@ test('a new connection during a referee turn gets a snapshot that says the turn 
 
 test('opening another campaign during a referee turn leaves the new one free', async (t) => {
   const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]), () => heldReferee().referee)
-  const first = library.create('First', { ruleset: 'ose', generators: [] })
-  const second = library.create('Second', { ruleset: 'ose', generators: [] })
+  const first = library.create('First', { ruleset: 'ose', modules: [] })
+  const second = library.create('Second', { ruleset: 'ose', modules: [] })
   const client = await (await serveApp(t, null, null, null, library)).connect()
   await client.receive()
   client.send({ type: 'open_campaign', id: first })
@@ -320,7 +320,7 @@ test('a start that waits on an owed write up keeps its connection when another c
   engine.act({ type: 'move', to: 'hall' })
   engine.closeWithoutWriteup()
   const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]))
-  const other = library.create('Other', { ruleset: 'ose', generators: [] })
+  const other = library.create('Other', { ruleset: 'ose', modules: [] })
   const served = await serveApp(t, engine, null, heldReferee().referee, library)
   const starter = await served.connect()
   const switcher = await served.connect()

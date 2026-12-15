@@ -12,7 +12,7 @@ import { Registry } from '../src/registry.ts'
 import { bareEngine, testPlugin } from './fixtures.ts'
 
 const RULESET = testPlugin('rules', 'ruleset')
-const GENERATOR = testPlugin('oracle', 'generator')
+const MODULE = testPlugin('oracle', 'module')
 
 test('the engine describes the creation form from the procedure inputs', (t) => {
   const form = bareEngine(t, { plugins: ['fake'], party: [] }).creationForm()
@@ -32,7 +32,7 @@ test('only the ruleset marks a creation procedure and only once', () => {
   const registry = new Registry()
   registry.addProcedure('make', () => [])
 
-  assert.throws(() => registry.setCreationProcedure(GENERATOR, 'make'), (e) => e instanceof PluginError && e.message.includes('ruleset'))
+  assert.throws(() => registry.setCreationProcedure(MODULE, 'make'), (e) => e instanceof PluginError && e.message.includes('ruleset'))
   registry.setCreationProcedure(RULESET, 'make')
   assert.throws(() => registry.setCreationProcedure(RULESET, 'make'), PluginError)
 })

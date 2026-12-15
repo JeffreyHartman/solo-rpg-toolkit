@@ -140,8 +140,7 @@ class Hub {
       if (create !== null) {
         id = this.library.create(pyStr(pyOr(create.name, '')), {
           ruleset: pyStr(pyOr(create.ruleset, '')),
-          generators: pyList(pyOr(create.generators, [])),
-          module: pyOr(create.module, null),
+          modules: pyList(pyOr(create.modules, [])),
           premise: pyStr(pyOr(create.premise, '')),
         })
       }

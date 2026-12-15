@@ -11,7 +11,7 @@ import { buildRegistry, Registry } from '../src/registry.ts'
 import { bareEngine, testPlugin, BUILTIN_PLUGINS } from './fixtures.ts'
 
 const ruleset = testPlugin('rules', 'ruleset')
-const generator = testPlugin('oracle', 'generator')
+const oracle = testPlugin('oracle', 'module')
 
 function specs<T = FieldSpecData>(entries: Record<string, T>): PyDict<T> {
   return pyDict(Object.entries(entries))
@@ -81,8 +81,8 @@ for (const [id, spec, problem] of MALFORMED) {
 test('only the ruleset defines member and party fields', () => {
   const registry = new Registry()
 
-  assert.throws(() => registry.addMemberFields(generator, specs({ hp: HP })), refused('ruleset'))
-  assert.throws(() => registry.addPartyFields(generator, specs({ hp: HP })), refused('ruleset'))
+  assert.throws(() => registry.addMemberFields(oracle, specs({ hp: HP })), refused('ruleset'))
+  assert.throws(() => registry.addPartyFields(oracle, specs({ hp: HP })), refused('ruleset'))
 })
 
 test('member fields are registered once', () => {
@@ -95,7 +95,7 @@ test('member fields are registered once', () => {
 test('any plugin defines campaign fields under its own name', () => {
   const registry = new Registry()
 
-  registry.addCampaignFields(generator, specs({ chaos: { type: 'track', label: 'Chaos factor', edit: 'free', min: 1 } }))
+  registry.addCampaignFields(oracle, specs({ chaos: { type: 'track', label: 'Chaos factor', edit: 'free', min: 1 } }))
 
   assert.equal(registry.campaignFields.length, 1)
   const [chaos] = registry.campaignFields
@@ -185,7 +185,7 @@ for (const [id, columns, problem] of BAD_COLUMNS) {
 }
 
 test('only the ruleset adds combat columns', () => {
-  assert.throws(() => new Registry().addCombatFields(generator, specs({ hp: { type: 'integer', label: 'HP' } })), refused('ruleset'))
+  assert.throws(() => new Registry().addCombatFields(oracle, specs({ hp: { type: 'integer', label: 'HP' } })), refused('ruleset'))
 })
 
 for (const ruleset of ['ose', 'fake']) {

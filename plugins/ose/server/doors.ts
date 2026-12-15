@@ -2,8 +2,8 @@
  * The OSE closed-door procedure, ported from `plugins/ose/doors.py`: the strongest member tries to force the door
  * with a d6, and a door that holds costs a turn.
  */
-import { byCodePoint, pyDict, pyGet, pyStr, type PyDict, type PyValue } from '../../python.ts'
-import type { DoorHandler, Plugin, Registry } from '../../registry.ts'
+import { byCodePoint, pyDict, pyGet, pyStr, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import type { DoorHandler, Plugin, Registry } from '../../../packages/server/src/registry.ts'
 import { CHECK_OUTCOMES } from './checks.ts'
 import { moveTrigger } from './dungeon-turn.ts'
 

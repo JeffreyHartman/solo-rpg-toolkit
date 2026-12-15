@@ -41,7 +41,7 @@ const FIELDS: { [T in MessageType]: Fields<T> } = {
   close_without_writeup: {},
   opening_turn: {},
   list_campaigns: {},
-  new_campaign: { name: true, ruleset: true, generators: true, module: true, premise: true },
+  new_campaign: { name: true, ruleset: true, modules: true, premise: true },
   open_campaign: { id: true },
   open_page: { source: true, key: true },
   books: {},

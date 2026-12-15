@@ -4,8 +4,8 @@
  *
  * It holds names and page numbers only. The text lives in the player's rules library, under `ose/`.
  */
-import { pyDict, type PyDict, type PyValue } from '../../python.ts'
-import { TOOLKIT_BOOK, type RuleSpecData } from '../../rules.ts'
+import { pyDict, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import { TOOLKIT_BOOK, type RuleSpecData } from '../../../packages/server/src/rules.ts'
 
 const ADVENTURES = 'Old-School Essentials Classic Fantasy: Adventures'
 const CHARACTERS = 'Old-School Essentials Classic Fantasy: Characters'

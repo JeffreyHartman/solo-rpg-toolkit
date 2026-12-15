@@ -355,9 +355,9 @@ export function listCampaigns(): void {
   send({ type: 'list_campaigns' })
 }
 
-export function newCampaign(name: string, ruleset: string, generators: string[], module?: string, premise?: string): void {
+export function newCampaign(name: string, ruleset: string, modules: string[], premise?: string): void {
   flushPreferences()
-  send({ type: 'new_campaign', name, ruleset, generators, module, premise })
+  send({ type: 'new_campaign', name, ruleset, modules, premise })
 }
 
 export function openCampaign(id: string): void {

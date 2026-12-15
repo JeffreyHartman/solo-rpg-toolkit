@@ -5,11 +5,11 @@
  * The target comes from the character's `abilities` or `saves` in the engine state when the character has them.
  * Otherwise it is a proposal input.
  */
-import { ABILITIES, SAVES } from '../../character.ts'
-import { member } from '../../party.ts'
-import { pyDict, pyGet, type PyDict, type PyValue } from '../../python.ts'
-import { CONFIRM, type CommandHandler, type InputSpec, type Registry, type TargetSource } from '../../registry.ts'
-import type { Event } from '../../state.ts'
+import { ABILITIES, SAVES } from '../../../packages/server/src/character.ts'
+import { member } from '../../../packages/server/src/party.ts'
+import { pyDict, pyGet, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import { CONFIRM, type CommandHandler, type InputSpec, type Registry, type TargetSource } from '../../../packages/server/src/registry.ts'
+import type { Event } from '../../../packages/server/src/state.ts'
 
 const MEMBER = { type: 'string', label: 'Character' }
 const MODIFIER = { type: 'integer', label: 'Modifier added to the d20', default: 0 }

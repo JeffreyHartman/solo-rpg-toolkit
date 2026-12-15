@@ -13,8 +13,8 @@ import type { Combat, Row } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import { DerivedFieldError, FlextaleDataError, IllegalActionError } from '../src/errors.ts'
 import type { GameMap } from '../src/state.ts'
-import { FlextalePlugin } from '../src/plugins/flextale/index.ts'
-import { OsePlugin } from '../src/plugins/ose/index.ts'
+import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
+import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { pyDict } from '../src/python.ts'
 import type { CommandHandler, Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
@@ -49,10 +49,10 @@ const rout: CommandHandler = (state) => {
   return [{ type: 'routed', text: 'The foes scatter.' }]
 }
 
-/** A test generator whose `ambush` command sends a combat encounter of `monsters`, which OSE answers. */
+/** A test module whose `ambush` command sends a combat encounter of `monsters`, which OSE answers. */
 const AMBUSH: Plugin = {
   name: 'ambush',
-  kind: 'generator',
+  kind: 'module',
   register(registry) {
     registry.addCommand('ambush', (_state, command) => [
       { type: 'combat_encounter', area: 'start', outcome: null, monsters: command.monsters, text: 'An ambush.' },

@@ -108,3 +108,39 @@ test('a roll whose input has choices of null is not checked against the choices'
   })
   buildRegistry(['r'], { r: rolling })
 })
+
+const RULESET_SLOTS: [string, (registry: Registry, module: Plugin) => void][] = [
+  ['member fields', (r, m) => r.addMemberFields(m, pyDict([['hp', { type: 'integer', label: 'HP', edit: 'free' }]]))],
+  ['party fields', (r, m) => r.addPartyFields(m, pyDict([['xp', { type: 'integer', label: 'XP', edit: 'free' }]]))],
+  ['combat fields', (r, m) => r.addCombatFields(m, pyDict([['hp', { type: 'integer', label: 'HP' }]]))],
+  ['coins', (r, m) => r.setCoins(m, pyDict([['gp', 'Gold']]))],
+  ['the creation procedure', (r, m) => {
+    r.addProcedure('make', () => [])
+    r.setCreationProcedure(m, 'make')
+  }],
+  ['light sources', (r, m) => r.setLightSources(m, ['torch'])],
+  ['the closed-door procedure', (r, m) => r.addDoorProcedure(m, 'closed', 'force', () => [true, []])],
+  ['a locked-door procedure', (r, m) => r.addDoorProcedure(m, 'locked', 'pick', () => [true, []])],
+  ['the clock', (r, m) => r.setClock(m, () => 'turn 1')],
+]
+
+for (const [slot, register] of RULESET_SLOTS) {
+  test(`the registry refuses ${slot} to a module`, () => {
+    const registry = new Registry()
+
+    assert.throws(() => register(registry, testPlugin('oracle', 'module')), (e) =>
+      e instanceof PluginError && e.message.includes("only the ruleset") && e.message.includes("the module 'oracle'"))
+    assert.doesNotThrow(() => register(new Registry(), testPlugin('rules', 'ruleset')))
+  })
+}
+
+test('a module registers a make procedure and a stocker', () => {
+  const registry = new Registry()
+  const module = testPlugin('burrow', 'module')
+
+  registry.addMakeProcedure(module, 'warren', () => ({ map: {}, entrance: 'den' }))
+  registry.addStocker(module, { area_entered: () => [] })
+
+  assert.deepEqual([...registry.makeProcedures.values()].map((m) => [m.plugin, m.name]), [['burrow', 'warren']])
+  assert.deepEqual(Object.keys(registry.stockers), ['burrow'])
+})

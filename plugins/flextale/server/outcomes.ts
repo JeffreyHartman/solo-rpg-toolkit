@@ -3,8 +3,8 @@
  * `plugins/flextale/outcomes.py`. The plugin reads the outcome from the table text with the same keywords that decide
  * what the roll does.
  */
-import type { OutcomeSpec } from '../../outcomes.ts'
-import type { Registry } from '../../registry.ts'
+import type { OutcomeSpec } from '../../../packages/server/src/outcomes.ts'
+import type { Registry } from '../../../packages/server/src/registry.ts'
 import { CARD_RULES } from './rule-index.ts'
 
 function o(id: string, label: string, tone: string): OutcomeSpec {

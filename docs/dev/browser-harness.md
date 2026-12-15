@@ -1,7 +1,8 @@
 # Browser harness
-`packages/server/` holds the engine, the plugin registry, the plugins and the
-WebSocket server, in TypeScript (`packages/server/README.md`). `packages/shared/`
-holds the message types, and `web/` holds the Svelte app.
+`packages/server/` holds the engine, the plugin registry and the WebSocket
+server, in TypeScript (`packages/server/README.md`). Each shipped plugin is a
+folder under `plugins/`, with its server part in `server/` (ADR 0019).
+`packages/shared/` holds the message types, and `web/` holds the Svelte app.
 ```bash
 npm install && npm run build --workspace web    # the server serves web/dist
 npx solo-harness demo /tmp/demo && npx solo-harness serve /tmp/demo   # binds 0.0.0.0, on the first free port from 8765 up

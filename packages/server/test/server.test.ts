@@ -184,7 +184,7 @@ async function libraryClient(t: TestContext) {
 
 test('with no campaign open a connection gets the library', async (t) => {
   const { app, library } = await libraryClient(t)
-  library.create('Old Delve', { ruleset: 'ose', generators: [] })
+  library.create('Old Delve', { ruleset: 'ose', modules: [] })
 
   const hello = await expectMessage(await app.connect(), 'library')
 
@@ -195,7 +195,7 @@ test('with no campaign open a connection gets the library', async (t) => {
 test('a new campaign opens with an empty party and a character is made by procedure', async (t) => {
   const client = await (await libraryClient(t)).app.connect()
   await client.receive()
-  client.send({ type: 'new_campaign', name: 'Delve', ruleset: 'ose', generators: ['flextale'] })
+  client.send({ type: 'new_campaign', name: 'Delve', ruleset: 'ose', modules: ['flextale'] })
   const opened = await expectMessage(client, 'snapshot')
   client.send({ type: 'act', command: {
     type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' },
@@ -209,14 +209,14 @@ test('a new campaign opens with an empty party and a character is made by proced
 test('a refused new campaign returns an error and keeps the library open', async (t) => {
   const client = await (await libraryClient(t)).app.connect()
   await client.receive()
-  client.send({ type: 'new_campaign', name: 'Bad', ruleset: 'flextale', generators: [] })
+  client.send({ type: 'new_campaign', name: 'Bad', ruleset: 'flextale', modules: [] })
 
   await expectMessage(client, 'error')
 })
 
 test('open campaign switches every connection and list returns to the library', async (t) => {
   const { app, library } = await libraryClient(t)
-  const id = library.create('Delve', { ruleset: 'ose', generators: [] })
+  const id = library.create('Delve', { ruleset: 'ose', modules: [] })
   const client = await app.connect()
   await client.receive()
   client.send({ type: 'open_campaign', id })
@@ -228,7 +228,7 @@ test('open campaign switches every connection and list returns to the library', 
 
 test('opening a campaign in the old one map format returns an error that says to start a new one', async (t) => {
   const { app, library } = await libraryClient(t)
-  const id = library.create('Old Delve', { ruleset: 'ose', generators: [] })
+  const id = library.create('Old Delve', { ruleset: 'ose', modules: [] })
   const paths = new CampaignPaths(join(library.root, id))
   const state = loadJson(paths.state)
   delete state.version

@@ -177,7 +177,7 @@ export class Procedure {
  *  campaign starts with, and `hidden: true`, which leaves it out of the plugin lists of the Main menu. */
 export interface Plugin {
   name: string
-  kind: 'ruleset' | 'generator' | 'module'
+  kind: 'ruleset' | 'module'
   hidden?: boolean
   /** The settings a new campaign starts with, `section -> key -> value`. */
   campaignSettings?: Record<string, Record<string, unknown>>
@@ -252,7 +252,7 @@ export class Registry {
   lightSources: string[] = []
   mapFacts: PyDict<MapFact> = pyDict()
   doorProcedures: Partial<Record<'closed' | 'locked', PyDict<DoorProcedure>>> = {}
-  /** The `make` procedures of the generators, keyed by `makeProcedureKey` of the plugin and the procedure. */
+  /** The `make` procedures of the modules, keyed by `makeProcedureKey` of the plugin and the procedure. */
   makeProcedures = new Map<string, MakeProcedure>()
   /** The stocking triggers of each stocker, by plugin name and then by event type. */
   stockers: PyDict<PyDict<Trigger>> = pyDict()
@@ -509,10 +509,10 @@ export class Registry {
     registered[name] = { name, handler, label: label || name }
   }
 
-  /** Register a `make` procedure of the generator `plugin`, which `make_map` with source `generator` runs (#157). */
+  /** Register a `make` procedure of the module `plugin`, which `make_map` with source `generator` runs (#157). */
   addMakeProcedure(plugin: Plugin, name: string, handler: MakeHandler, { label = '', params }: MakeProcedureOptions = {}): void {
-    if (plugin.kind !== 'generator') {
-      throw new PluginError(`only a generator registers a make procedure, not the ${plugin.kind} '${plugin.name}'`)
+    if (plugin.kind !== 'module') {
+      throw new PluginError(`only a module registers a make procedure, not the ${plugin.kind} '${plugin.name}'`)
     }
     const key = makeProcedureKey(plugin.name, name)
     if (this.makeProcedures.has(key)) {

@@ -130,7 +130,7 @@ test('a page with local text has no folder', (t) => {
 /** A generator whose rule files point out of its folder in the rules library. */
 function escapingPlugin(absolute: string): PluginFactory {
   const rule: RuleSpecData = { book: 'Test Book', section: 'Secret', pages: '1', heading: 'Secret' }
-  return () => testPlugin('escaping', 'generator', (registry) => {
+  return () => testPlugin('escaping', 'module', (registry) => {
     registry.addRules(pyDict([
       ['escape.up', pyDict(Object.entries({ ...rule, file: '../fake/fake.md' }))],
       ['escape.out', pyDict(Object.entries({ ...rule, file: '../../secret.md' }))],
