@@ -200,6 +200,21 @@ test('a quiet move shows its events and starts no referee turn', async (t) => {
   assert.equal(referee.turnsSeen.length, 1)
 })
 
+test('a give shows its event and starts no referee turn', async (t) => {
+  const engine = reopen(makeCampaign(join(tempFolder(t), 'give'), { plugins: ['fake'], party: [{ name: 'Aldric' }, { name: 'Brena' }] }))
+  engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name: 'Torch', quantity: 6 } })
+  const { client, referee } = await refereeClient(t, [[Say('Unused.')]], [], engine)
+
+  client.send({ type: 'act', command: { type: 'give', item: 'i1', quantity: 2, to: 'c2' } })
+  const given = (await client.receive()) as Message
+  client.send({ type: 'dance' })
+  const after = await client.receive()
+
+  assert.deepEqual(events(given), ['item_given'])
+  assert.equal(after.type, 'error')
+  assert.deepEqual(referee.turnsSeen, [])
+})
+
 for (const command of [{ type: 'procedure', name: 'ose.initiative', actor: 'referee' }, { type: 'propose', procedure: 'ose.search', reason: 'x', actor: 'referee' }]) {
   test(`a client cannot set the actor [${command.type}]`, async (t) => {
     const { client, referee } = await refereeClient(t, [], [], openTestCampaign(makeCampaign(join(tempFolder(t), 'ose')), oseRegistry()))

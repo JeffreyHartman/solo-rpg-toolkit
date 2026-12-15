@@ -286,6 +286,22 @@ test('character sheet', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/sheet.png` })
 })
 
+test('give menu', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      state.party.members.push({ ...structuredClone(BRANNOC), id: 'c2', name: 'Brena' })
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Brannoc' })
+  await sheet.getByRole('button', { name: 'Give Torch to…' }).click()
+  await sheet.getByLabel('How many Torch').fill('2')
+  await page.screenshot({ path: `${shots}/give.png` })
+})
+
 test('party sheet', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state) => {
