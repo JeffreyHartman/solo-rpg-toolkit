@@ -1,6 +1,6 @@
 /**
  * Tests for the Referee's `edit` tool, which changes a party member, a monster or the party's items and coins, and its
- * `monster_action` tool, which takes a monster's turn. Ported from `tests/test_harness_referee_edits.py`. The dice are
+ * `ose-monster_action` tool, which takes a monster's turn. Ported from `tests/test_harness_referee_edits.py`. The dice are
  * scripted; a test that must not roll gets no dice, so any roll fails it.
  */
 import assert from 'node:assert/strict'
@@ -183,7 +183,7 @@ test('an hp change for a member with no hit points is refused', (t) => {
   )
 })
 
-const MONSTER_ACTION = 'mcp__engine__monster_action'
+const MONSTER_ACTION = 'mcp__engine__ose-monster_action'
 const MONSTERS_FIRST = [2, 5]
 const PARTY_FIRST = [5, 2]
 
@@ -287,7 +287,7 @@ test('the referee guide gives the rule for when to roll', (t) => {
   const prompt = systemPrompt(engine.refereeGuides(), engine.paths)
 
   assert.ok(prompt.includes('outcome is obvious') && prompt.includes('outcome is uncertain'))
-  assert.ok(prompt.includes('mcp__engine__edit') && prompt.includes('mcp__engine__monster_action'))
+  assert.ok(prompt.includes('mcp__engine__edit') && prompt.includes('`ose-monster_action`'))
   assert.ok(prompt.includes("the player's own choices"))
 })
 

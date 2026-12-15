@@ -10,7 +10,7 @@ import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { gearFound } from '../src/gear.ts'
 import { KeyError, pyDict, type PyValue } from '../src/python.ts'
-import { REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
+import { PLAYER, REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
 import { makeCampaign, oseEngine, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
 function coinRuleset(): Plugin {
@@ -25,7 +25,7 @@ function finderGenerator(): Plugin {
   return testPlugin('finder', 'module', (registry) => {
     registry.addCommand('finder.find', (_state, command) => [
       gearFound(command.coins as Record<string, PyValue>, command.items as Record<string, PyValue>[]),
-    ])
+    ], [PLAYER])
   })
 }
 

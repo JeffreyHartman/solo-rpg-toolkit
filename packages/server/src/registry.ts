@@ -222,6 +222,17 @@ export interface ProcedureOptions {
   targetSource?: TargetSource
 }
 
+/**
+ * What the Referee sees of a plugin command that it can start, as a Referee tool: the tool description, the JSON
+ * Schema of the command fields (an object schema with `properties`, and no property `type`), and the label that the
+ * chat shows while the tool runs.
+ */
+export interface CommandTool {
+  description: string
+  inputs: Record<string, unknown>
+  label?: string
+}
+
 export interface DoorProcedureOptions {
   label?: string
   outcomes?: OutcomeSpec[]
@@ -250,6 +261,8 @@ export class Registry {
   private triggerEvents: [string | null, string][] = []
   commands: PyDict<CommandHandler> = pyDict()
   commandStarters: PyDict<readonly Actor[]> = pyDict()
+  /** The Referee tool of each plugin command that the Referee can start, by command type. */
+  commandTools: PyDict<CommandTool> = pyDict()
   actionProviders: ActionProvider[] = []
   refereeGuides: string[] = []
   procedures: PyDict<Procedure> = pyDict()
@@ -314,14 +327,20 @@ export class Registry {
     }
   }
 
-  /** Register a command type with the actors that can send it. */
-  addCommand(commandType: string, handler: CommandHandler, starters: readonly Actor[] = ACTORS): void {
+  /**
+   * Register a command type with the actors that can send it. A plugin command that the Referee can start needs
+   * `tool`, which makes it the Referee tool `<plugin>-<name>`; the registry throws `PluginError` without one.
+   */
+  addCommand(commandType: string, handler: CommandHandler, starters: readonly Actor[] = ACTORS, tool?: CommandTool): void {
     this.checkPrefix('command', commandType)
+    const checked = checkStarters(`command '${commandType}'`, starters)
+    const refereeTool = this.owner !== null && checked.includes(REFEREE) ? checkTool(commandType, tool) : null
     if (Object.hasOwn(this.commands, commandType)) {
       throw new PluginError(`command '${commandType}' is already registered`)
     }
     this.commands[commandType] = handler
-    this.commandStarters[commandType] = checkStarters(`command '${commandType}'`, starters)
+    this.commandStarters[commandType] = checked
+    if (refereeTool !== null) this.commandTools[commandType] = refereeTool
   }
 
   addActionProvider(provider: ActionProvider): void {
@@ -622,6 +641,25 @@ function checkStarters(what: string, starters: readonly Actor[]): readonly Actor
     throw new PluginError(`${what}: starters must be one or both of ${pyTupleRepr(ACTORS)}, got ${pyTupleRepr(starters)}`)
   }
   return ACTORS.filter((a) => (starters as readonly string[]).includes(a))
+}
+
+/** The name after the plugin prefix of a command that is a Referee tool: the Claude API allows no dot in a tool name. */
+const TOOL_COMMAND_NAME = /^[a-z0-9_]+\.[a-z0-9_]+$/
+
+/** Refuse a Referee command with no tool, a tool with no description, or inputs that are no object JSON Schema. */
+function checkTool(commandType: string, tool: CommandTool | undefined): CommandTool {
+  const what = `command '${commandType}' can be started by the Referee, so it`
+  if (!TOOL_COMMAND_NAME.test(commandType)) {
+    throw new PluginError(`${what} needs a name with only lower-case letters, digits and _ after the prefix`)
+  }
+  if (typeof tool?.description !== 'string' || !tool.description.trim()) throw new PluginError(`${what} needs a description`)
+  const inputs = tool.inputs as { type?: unknown; properties?: unknown } | undefined
+  const properties = inputs?.properties
+  if (inputs?.type !== 'object' || typeof properties !== 'object' || properties === null || Array.isArray(properties)) {
+    throw new PluginError(`${what} needs inputs: a JSON Schema with type 'object' and properties`)
+  }
+  if (Object.hasOwn(properties, 'type')) throw new PluginError(`${what} cannot have an input named 'type', the command type`)
+  return tool
 }
 
 function requireRuleset(plugin: Plugin, what: string, verb = 'defines'): void {

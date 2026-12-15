@@ -40,7 +40,7 @@ import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyRepr, pyStr, 
 import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
-  buildRegistry, CommandContext, CONFIRM_LEVELS, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Trigger,
+  buildRegistry, CommandContext, CONFIRM_LEVELS, type CommandTool, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Trigger,
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
@@ -295,6 +295,11 @@ export class Engine {
   /** Each `make` procedure of the generators, for `make_map` with source `generator` (`generators.makeProcedureRows`). */
   makeProcedures(): Record<string, unknown>[] {
     return makeProcedureRows(this.registry.makeProcedures)
+  }
+
+  /** The Referee tool of each plugin command that the Referee can start, as `[command type, tool]` pairs. */
+  commandTools(): [string, CommandTool][] {
+    return Object.entries(this.registry.commandTools)
   }
 
   /** The plugin name of each registered stocker, which `make_map` and `set_map` accept as a map's stocker. */
