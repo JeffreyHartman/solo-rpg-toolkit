@@ -420,7 +420,7 @@ test('the engine refuses a door with no state or a bad trap or no carrier', asyn
 
 /** A fake ruleset whose closed-door procedure rolls a d6 and opens the door on a 1 or 2. */
 const stuckDoorRuleset: Register = (registry, plugin) => {
-  registry.addDoorProcedure(plugin, 'closed', 'force', (_state, _attempt, ctx) => {
+  registry.addDoorProcedure(plugin, 'closed', 'bare.force', (_state, _attempt, ctx) => {
     const roll = ctx.dice.roll(1, 6)
     return [roll <= 2, [{ type: 'forced', roll, text: `Rolled ${roll}.` }]]
   }, { label: 'Force the door' })

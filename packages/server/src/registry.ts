@@ -1,13 +1,14 @@
 /**
  * The plugin registry, ported from `registry.py`: what each plugin of a campaign adds to the engine (ADR 0009).
- * `buildRegistry` registers the named plugins in order; discovery is explicit, and an unknown name fails.
+ * `buildRegistry` registers the named plugins in order; discovery is explicit, and an unknown name fails. Each name
+ * that a plugin registers carries its plugin prefix, and no name is registered twice (ADR 0016).
  */
 import type { Action } from '@solo-rpg/shared/protocol'
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { PluginError } from './errors.ts'
 import { ENGINE_ITEM_KINDS, ItemKinds, type ItemKindData } from './item-kinds.ts'
 import { parseOutcomes, type Outcome, type OutcomeSpec } from './outcomes.ts'
-import { byCodePoint, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
+import { byCodePoint, pyCopy, pyDict, pyGet, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
 import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
@@ -156,6 +157,8 @@ export class Procedure {
   readonly starters: readonly Actor[]
   /** The outcomes its own mechanics card can name, in order. */
   readonly outcomes: readonly Outcome[]
+  /** Gives the target number from plugin data. With none, or when it gives null, the target is a proposal input. */
+  readonly targetSource: TargetSource | null
 
   constructor(
     name: string,
@@ -167,6 +170,7 @@ export class Procedure {
     judgmentCategories: readonly string[] = [],
     starters: readonly Actor[] = ACTORS,
     outcomes: readonly Outcome[] = [],
+    targetSource: TargetSource | null = null,
   ) {
     this.name = name
     this.handler = handler
@@ -177,6 +181,7 @@ export class Procedure {
     this.judgmentCategories = judgmentCategories
     this.starters = starters
     this.outcomes = outcomes
+    this.targetSource = targetSource
   }
 }
 
@@ -214,6 +219,7 @@ export interface ProcedureOptions {
   starters?: readonly Actor[]
   outcomes?: OutcomeSpec[]
   rule?: string
+  targetSource?: TargetSource
 }
 
 export interface DoorProcedureOptions {
@@ -233,8 +239,15 @@ function makeProcedureKey(plugin: string, name: string): string {
   return JSON.stringify([plugin, name])
 }
 
+/** A plugin name: lower-case letters, digits and `_`, so it can prefix a name and a Referee tool name. */
+const PLUGIN_NAME = /^[a-z0-9_]+$/
+
 export class Registry {
   plugins: string[] = []
+  /** The plugin whose `register` runs now. Outside one (the engine, a test), names stay bare and are not checked. */
+  private owner: string | null = null
+  /** The event of each trigger and stocking trigger, with the plugin that registered it. */
+  private triggerEvents: [string | null, string][] = []
   commands: PyDict<CommandHandler> = pyDict()
   commandStarters: PyDict<readonly Actor[]> = pyDict()
   actionProviders: ActionProvider[] = []
@@ -243,7 +256,6 @@ export class Registry {
   triggers: PyDict<Trigger[]> = pyDict()
   stateDefaults: PyDict<StateDefault> = pyDict()
   moveBlocks: MoveBlock[] = []
-  targetSources: PyDict<TargetSource[]> = pyDict()
   settings: SettingSpec[] = []
   judgmentCategories: PyDict<string> = pyDict()
   memberFields: FieldSpec[] = []
@@ -272,8 +284,39 @@ export class Registry {
   /** Card `procedure` name to the rule key that its card cites when the card names none. */
   cardRules: PyDict<string> = pyDict()
 
+  /**
+   * Run the registration of `plugin`. Each name it registers must carry its prefix, `<plugin>.<name>` (ADR 0016).
+   * Throws `PluginError` for a plugin name with anything but lower-case letters, digits and `_`.
+   */
+  addPlugin(plugin: Plugin): void {
+    if (!PLUGIN_NAME.test(plugin.name)) {
+      throw new PluginError(`plugin name '${plugin.name}' must have only lower-case letters, digits and _`)
+    }
+    const before = new Set(Object.keys(this.rules))
+    this.owner = plugin.name
+    try {
+      plugin.register(this)
+    } finally {
+      this.owner = null
+    }
+    this.plugins.push(plugin.name)
+    for (const key of Object.keys(this.rules)) {
+      if (!before.has(key)) this.rules[key] = withPlugin(this.rules[key]!, plugin.name)
+    }
+  }
+
+  /** Refuse `name` unless it carries the prefix of the plugin that registers it now. */
+  private checkPrefix(what: string, name: string): void {
+    const owner = this.owner
+    if (owner === null) return
+    if (!name.startsWith(`${owner}.`) || name.length === owner.length + 1) {
+      throw new PluginError(`${what} '${name}' needs the prefix '${owner}.' of the plugin that registers it`)
+    }
+  }
+
   /** Register a command type with the actors that can send it. */
   addCommand(commandType: string, handler: CommandHandler, starters: readonly Actor[] = ACTORS): void {
+    this.checkPrefix('command', commandType)
     if (Object.hasOwn(this.commands, commandType)) {
       throw new PluginError(`command '${commandType}' is already registered`)
     }
@@ -295,24 +338,27 @@ export class Registry {
    * call categories it can raise, and the actors that can start it.
    *
    * `outcomes` lists `{id, label, tone}` in order: what its mechanics card can name. A procedure that shows no card
-   * of its own registers none. `rule` is the key that its card cites.
+   * of its own registers none. `rule` is the key that its card cites. `targetSource` gives the target number of a
+   * procedure with `target` from plugin data.
    */
   addProcedure(
     name: string,
     handler: CommandHandler,
     confirm: string = AUTO,
     {
-      label = '', inputs, target = false, judgmentCategories = [], starters = ACTORS, outcomes = [], rule,
+      label = '', inputs, target = false, judgmentCategories = [], starters = ACTORS, outcomes = [], rule, targetSource,
     }: ProcedureOptions = {},
   ): void {
+    this.checkPrefix('procedure', name)
     if (Object.hasOwn(this.procedures, name)) throw new PluginError(`procedure '${name}' is already registered`)
     if (!(CONFIRM_LEVELS as readonly string[]).includes(confirm)) {
       throw new PluginError(`procedure '${name}': confirm level '${confirm}' is not one of ${pyTupleRepr(CONFIRM_LEVELS)}`)
     }
+    if (targetSource !== undefined && !target) throw new PluginError(`procedure '${name}': a target source needs target: true`)
     const parsed = truthy(outcomes) ? parseOutcomes(name, outcomes) : []
     this.procedures[name] = new Procedure(
       name, handler, confirm, label || name, pyDict(Object.entries(inputs ?? pyDict())), target, judgmentCategories,
-      checkStarters(`procedure '${name}'`, starters), parsed,
+      checkStarters(`procedure '${name}'`, starters), parsed, targetSource ?? null,
     )
     if (parsed.length) this.keepOutcomes(name, parsed)
     if (rule !== undefined) this.cardRules[name] = rule
@@ -325,6 +371,7 @@ export class Registry {
    * that nobody runs on its own, for example damage or a wandering check. `rule` is the key that those cards cite.
    */
   addOutcomes(name: string, outcomes: OutcomeSpec[], rule?: string): void {
+    this.checkPrefix('card name', name)
     this.keepOutcomes(name, parseOutcomes(name, outcomes))
     if (rule !== undefined) this.cardRules[name] = rule
   }
@@ -337,6 +384,7 @@ export class Registry {
   addRules(specs: PyDict<RuleSpecData>): void {
     const parsed = parseRules(specs)
     for (const key of Object.keys(parsed)) {
+      this.checkPrefix('rule', key)
       if (Object.hasOwn(this.rules, key)) throw new PluginError(`rule '${key}' is already in the rule index`)
     }
     for (const [key, rule] of Object.entries(parsed)) this.rules[key] = rule
@@ -384,19 +432,11 @@ export class Registry {
     this.lightSources = names.map((n) => pyStr(n))
   }
 
-  /**
-   * Supply target numbers for a procedure from plugin data.
-   *
-   * Any plugin can add one, for its own procedure or another plugin's. The engine asks the sources in registration
-   * order and takes the first target. When none gives one, the target number is a proposal input.
-   */
-  addTargetSource(procedure: string, source: TargetSource): void {
-    if (!Object.hasOwn(this.targetSources, procedure)) this.targetSources[procedure] = []
-    this.targetSources[procedure]!.push(source)
-  }
-
   /** Register a campaign setting with a fixed list of choices. The player changes it in the settings menu. */
   addSetting(section: string, key: string, label: string, choices: string[], default_: string): void {
+    if (this.owner !== null && section !== this.owner) {
+      throw new PluginError(`setting '${section}.${key}' needs the section '${this.owner}' of the plugin that registers it`)
+    }
     if (this.findSetting(section, key) !== undefined) {
       throw new PluginError(`setting '${section}.${key}' is already registered`)
     }
@@ -412,6 +452,7 @@ export class Registry {
 
   /** Name a category of judgment call. The campaign settings give each category an owner. */
   addJudgmentCategory(name: string, label: string): void {
+    this.checkPrefix('judgment category', name)
     if (Object.hasOwn(this.judgmentCategories, name)) {
       throw new PluginError(`judgment category '${name}' is already registered`)
     }
@@ -457,17 +498,13 @@ export class Registry {
 
   /**
    * Declare map fact `key`, which `plugin` reads with `CommandContext.fact`, and its value on a map that does not
-   * set it. Two plugins can declare one key only with the same default.
+   * set it.
    */
   addMapFact(plugin: Plugin, key: string, default_: PyValue, description = ''): void {
+    this.checkPrefix('map fact', key)
     const known = pyGet(this.mapFacts, key)
-    if (known !== undefined && !pyEquals(known.default, default_)) {
-      throw new PluginError(
-        `map fact '${key}' is declared by '${known.plugin}' with default ${pyRepr(known.default)}, ` +
-        `and by '${plugin.name}' with default ${pyRepr(default_)}`,
-      )
-    }
-    if (known === undefined) this.mapFacts[key] = new MapFact(key, pyCopy(default_), plugin.name, description)
+    if (known !== undefined) throw new PluginError(`map fact '${key}' is already declared by '${known.plugin}'`)
+    this.mapFacts[key] = new MapFact(key, pyCopy(default_), plugin.name, description)
   }
 
   /**
@@ -489,6 +526,7 @@ export class Registry {
   }
 
   addTrigger(eventType: string, trigger: Trigger): void {
+    this.triggerEvents.push([this.owner, eventType])
     if (!Object.hasOwn(this.triggers, eventType)) this.triggers[eventType] = []
     this.triggers[eventType]!.push(trigger)
   }
@@ -513,6 +551,7 @@ export class Registry {
     { label = '', outcomes = [], rule }: DoorProcedureOptions = {},
   ): void {
     requireRuleset(plugin, 'door procedures')
+    this.checkPrefix('door procedure', name)
     if (!(DOOR_PROCEDURE_STATES as readonly string[]).includes(doorState)) {
       throw new PluginError(`door procedure '${name}': door state must be one of ${pyTupleRepr(DOOR_PROCEDURE_STATES)}`)
     }
@@ -533,6 +572,7 @@ export class Registry {
     if (plugin.kind !== 'module') {
       throw new PluginError(`only a module registers a make procedure, not the ${plugin.kind} '${plugin.name}'`)
     }
+    this.checkPrefix('make procedure', name)
     const key = makeProcedureKey(plugin.name, name)
     if (this.makeProcedures.has(key)) {
       throw new PluginError(`make procedure '${plugin.name}/${name}' is already registered`)
@@ -555,6 +595,20 @@ export class Registry {
   addStocker(plugin: Plugin, triggers: Record<string, Trigger>): void {
     if (Object.hasOwn(this.stockers, plugin.name)) throw new PluginError(`'${plugin.name}' is already a stocker`)
     this.stockers[plugin.name] = pyDict(Object.entries(triggers))
+    for (const eventType of Object.keys(triggers)) this.triggerEvents.push([plugin.name, eventType])
+  }
+
+  /**
+   * Refuse a trigger on a plugin event, `<plugin>.<name>`, whose plugin the campaign does not have. A bare event
+   * belongs to the engine.
+   */
+  checkTriggerEvents(): void {
+    for (const [owner, eventType] of this.triggerEvents) {
+      const dot = eventType.indexOf('.')
+      if (dot === -1 || this.plugins.includes(eventType.slice(0, dot))) continue
+      const who = owner === null ? 'a trigger' : `a trigger of '${owner}'`
+      throw new PluginError(`${who} names the event '${eventType}', and the campaign has no plugin '${eventType.slice(0, dot)}'`)
+    }
   }
 
   addStateDefault(key: string, factory: StateDefault): void {
@@ -584,15 +638,13 @@ export function buildRegistry(names: string[], factories: Record<string, PluginF
     if (factory === undefined) {
       throw new PluginError(`unknown plugin '${name}' (known: ${Object.keys(factories).sort(byCodePoint).join(', ')})`)
     }
-    const before = new Set(Object.keys(registry.rules))
-    factory().register(registry)
-    registry.plugins.push(name)
-    for (const key of Object.keys(registry.rules)) {
-      if (!before.has(key)) registry.rules[key] = withPlugin(registry.rules[key]!, name)
-    }
+    const plugin = factory()
+    if (plugin.name !== name) throw new PluginError(`plugin '${name}' calls itself '${plugin.name}'`)
+    registry.addPlugin(plugin)
   }
   checkRolls(registry)
   registry.checkCitations()
+  registry.checkTriggerEvents()
   return registry
 }
 

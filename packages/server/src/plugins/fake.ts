@@ -21,7 +21,7 @@ const MEMBER_FIELDS: PyDict<FieldSpecData> = pyDict([
   ['name', { type: 'string', label: 'Name', edit: 'free' }],
   ['grit', {
     type: 'track', label: 'Grit', edit: 'correction', card: true, min: 0,
-    roll: { procedure: 'push', member: 'member' },
+    roll: { procedure: 'fake.push', member: 'member' },
   }],
   ['pack', {
     type: 'list', label: 'Pack', edit: 'correction', row_key: 'name',
@@ -58,12 +58,12 @@ export class FakeRuleset implements Plugin {
   register(registry: Registry): void {
     registry.addRules(RULES)
     registry.addMemberFields(this, MEMBER_FIELDS)
-    registry.addProcedure('make_character', makeCharacter, AUTO, {
+    registry.addProcedure('fake.make_character', makeCharacter, AUTO, {
       label: 'Make a character',
       inputs: pyDict([['character_name', { type: 'string', label: 'Name' }]]),
     })
-    registry.setCreationProcedure(this, 'make_character')
-    registry.addProcedure('push', push, AUTO, {
+    registry.setCreationProcedure(this, 'fake.make_character')
+    registry.addProcedure('fake.push', push, AUTO, {
       label: 'Push on',
       inputs: pyDict([['member', { type: 'member', label: 'Character' }]]),
       outcomes: PUSH_OUTCOMES,
@@ -91,7 +91,7 @@ function push(state: State, command: Record<string, unknown>, ctx: CommandContex
   const roll = ctx.dice.roll(1, 6)
   const outcome = PUSH_RANGES.find((r) => r.min <= roll && roll <= r.max)!.outcome
   return [{
-    type: 'mechanics', procedure: 'push', outcome, dice: 'd6', rolls: [roll], total: roll,
+    type: 'mechanics', procedure: 'fake.push', outcome, dice: 'd6', rolls: [roll], total: roll,
     ranges: PUSH_RANGES.map((r) => pyDict(Object.entries(r))), detail: 'd6, no modifier',
     text: `${who.name} pushes on: rolled ${roll}. ${LABELS[outcome]}.`,
   }]

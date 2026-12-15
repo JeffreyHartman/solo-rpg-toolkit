@@ -17,7 +17,7 @@ import { pyCopy } from '../src/python.ts'
 import type { Registry } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { wake, type Door, type Event, type State } from '../src/state.ts'
-import { bareEngine, BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, OSE_DATA_DIR, reopen, TEST_RULES, tempFolder } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, OSE_DATA_DIR, reopen, tempFolder, testRules } from './fixtures.ts'
 import { encounterState, writeTables } from './flextale-fakes.ts'
 
 /** Five 30 by 30 areas in a row, 10 apart, on a 10-unit grid. Every area but `end` starts explored. */
@@ -286,11 +286,11 @@ const OUTCOMES = [{ id: 'gives', label: 'Gives way', tone: 'good' }, { id: 'hold
 
 /** A ruleset whose closed-door procedure never opens the door. */
 const stuckDoor = (registry: Registry): void => {
-  registry.addRules(TEST_RULES)
+  registry.addRules(testRules('bare'))
   const plugin = { name: 'bare', kind: 'ruleset' as const, register: () => {} }
-  registry.addDoorProcedure(plugin, 'closed', 'force', () => [false, [
-    { type: 'mechanics', procedure: 'force', outcome: 'holds', dice: 'd6', rolls: [6], total: 6, text: 'Rolled 6.' },
-  ]], { label: 'Force the door', outcomes: OUTCOMES, rule: 'test.rule' })
+  registry.addDoorProcedure(plugin, 'closed', 'bare.force', () => [false, [
+    { type: 'mechanics', procedure: 'bare.force', outcome: 'holds', dice: 'd6', rolls: [6], total: 6, text: 'Rolled 6.' },
+  ]], { label: 'Force the door', outcomes: OUTCOMES, rule: 'bare.rule' })
 }
 
 test('a drop on the next area through a door that holds leaves the party and its token', (t) => {

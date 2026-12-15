@@ -101,8 +101,8 @@ export function register(registry: Registry, dataDir: string): void {
     inputs: pyDict([['member', { type: 'member', label: 'Attacker' }], ['monster', { type: 'string', label: 'Monster id' }]]),
     outcomes: ATTACK_OUTCOMES,
     rule: 'ose.attack_rolls',
+    targetSource: attackTargetSource,
   })
-  registry.addTargetSource('ose.attack', attackTargetSource)
   registry.addOutcomes('ose.monster_attack', ATTACK_OUTCOMES, 'ose.attack_rolls')
   registry.addOutcomes('ose.damage', DAMAGE_OUTCOMES, 'ose.damage')
   registry.addProcedure('ose.special_action', specialAction, CONFIRM, {

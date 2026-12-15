@@ -15,7 +15,6 @@ test('every name that the OSE ruleset registers starts with ose.', () => {
     commands: Object.keys(registry.commands),
     cards: Object.keys(registry.outcomes),
     'card rules': Object.keys(registry.cardRules),
-    'target sources': Object.keys(registry.targetSources),
     'judgment categories': Object.keys(registry.judgmentCategories),
     'map facts': Object.keys(registry.mapFacts),
     'setting sections': registry.settings.map((s) => s.section),

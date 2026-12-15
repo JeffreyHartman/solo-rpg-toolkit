@@ -13,7 +13,7 @@ import { pyDict, type PyDict, type PyValue } from '../src/python.ts'
 import { Registry, type CommandHandler } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { bareEngine, makeCampaign, reopen, tempFolder, TEST_RULES, testPlugin, oseEngine, one } from './fixtures.ts'
+import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin, testRules, oseEngine, one } from './fixtures.ts'
 
 const WREN = { name: 'Wren', grit: { value: 3, max: 5 } }
 
@@ -21,7 +21,7 @@ function fakeEngine(t: TestContext, dice: number[]): Engine {
   return bareEngine(t, { plugins: ['fake'], party: [WREN], dice: new ScriptedDice(dice) })
 }
 
-const push = { type: 'procedure', name: 'push', inputs: { member: 'c1' } }
+const push = { type: 'procedure', name: 'fake.push', inputs: { member: 'c1' } }
 
 const ROLLS: [number, string, string, string][] = [[6, 'strong', 'Strong hit', 'good'], [3, 'weak', 'Weak hit', 'mixed'], [1, 'miss', 'Miss', 'bad']]
 
@@ -57,7 +57,7 @@ const OPTIONAL = { type: 'string', label: 'Test input', default: '' }
 /** The `toss` card takes its procedure, outcome, tone and result from the command. */
 const tossCard: CommandHandler = (_state, command) => {
   const inputs = command.inputs as PyDict<PyValue>
-  const card: Event = { type: 'mechanics', procedure: inputs.as || 'toss', dice: 'd2', rolls: [1], total: 1, text: 'Tossed.' }
+  const card: Event = { type: 'mechanics', procedure: inputs.as || 'loose.toss', dice: 'd2', rolls: [1], total: 1, text: 'Tossed.' }
   for (const key of ['outcome', 'tone', 'result']) {
     if (inputs[key]) card[key] = inputs[key]
   }
@@ -66,14 +66,14 @@ const tossCard: CommandHandler = (_state, command) => {
 
 /** A generator whose `toss` card takes its procedure, outcome, tone and result from the command. */
 const loose = () => testPlugin('loose', 'module', (registry) => {
-  registry.addProcedure('toss', tossCard, 'auto', {
+  registry.addProcedure('loose.toss', tossCard, 'auto', {
     label: 'Toss',
     inputs: pyDict([['as', OPTIONAL], ['outcome', OPTIONAL], ['tone', OPTIONAL], ['result', OPTIONAL]]),
     outcomes: [{ id: 'heads', label: 'Heads', tone: 'good' }, { id: 'tails', label: 'Tails', tone: 'bad' }],
-    rule: 'test.rule',
+    rule: 'loose.rule',
   })
-  registry.addOutcomes('splash', [{ id: 'wet', label: 'Wet', tone: 'bad' }], 'test.rule')
-  registry.addRules(TEST_RULES)
+  registry.addOutcomes('loose.splash', [{ id: 'wet', label: 'Wet', tone: 'bad' }], 'loose.rule')
+  registry.addRules(testRules('loose'))
 })
 
 function looseEngine(t: TestContext): Engine {
@@ -81,7 +81,7 @@ function looseEngine(t: TestContext): Engine {
 }
 
 function toss(t: TestContext, inputs: Record<string, string>): Event[] {
-  return looseEngine(t).act({ type: 'procedure', name: 'toss', inputs })
+  return looseEngine(t).act({ type: 'procedure', name: 'loose.toss', inputs })
 }
 
 test('a card with no tone gets the default tone of its outcome', (t) => {
@@ -97,9 +97,9 @@ test('a card can give its own tone for this roll', (t) => {
 })
 
 test('a card can name outcomes registered for a step that is not a procedure', (t) => {
-  const card = one(toss(t, { as: 'splash', outcome: 'wet' }))
+  const card = one(toss(t, { as: 'loose.splash', outcome: 'wet' }))
 
-  assert.deepEqual([card.procedure, card.outcome_label, card.tone], ['splash', 'Wet', 'bad'])
+  assert.deepEqual([card.procedure, card.outcome_label, card.tone], ['loose.splash', 'Wet', 'bad'])
 })
 
 const BAD_CARDS: [string, Record<string, string>, string][] = [
@@ -116,7 +116,7 @@ for (const [id, inputs, message] of BAD_CARDS) {
     const before = engine.state()
 
     assert.throws(
-      () => engine.act({ type: 'procedure', name: 'toss', inputs }),
+      () => engine.act({ type: 'procedure', name: 'loose.toss', inputs }),
       (e) => e instanceof PluginError && e.message.includes(message),
     )
 
@@ -159,14 +159,14 @@ for (const [id, outcomes, message] of BAD_LISTS) {
 test('a card names a procedure or an outcome such as constructor only when it registered one', (t) => {
   const cards: Event[] = [
     { type: 'mechanics', procedure: 'constructor', outcome: 'a', text: 'x' },
-    { type: 'mechanics', procedure: 'push', outcome: 'constructor', text: 'x' },
+    { type: 'mechanics', procedure: 'bare.push', outcome: 'constructor', text: 'x' },
   ]
   const engine = bareEngine(t, {}, (registry) => {
-    registry.addRules(TEST_RULES)
-    registry.addOutcomes('push', [{ id: 'a', label: 'A', tone: 'good' }, { id: 'b', label: 'B', tone: 'bad' }], 'test.rule')
-    registry.addCommand('card', (_state, command) => [cards[command.n as number]!])
+    registry.addRules(testRules('bare'))
+    registry.addOutcomes('bare.push', [{ id: 'a', label: 'A', tone: 'good' }, { id: 'b', label: 'B', tone: 'bad' }], 'bare.rule')
+    registry.addCommand('bare.card', (_state, command) => [cards[command.n as number]!])
   })
 
-  assert.throws(() => engine.act({ type: 'card', n: 0 }), new PluginError("'constructor' registers no outcomes, so its card cannot name one"))
-  assert.throws(() => engine.act({ type: 'card', n: 1 }), new PluginError("'push' did not register outcome 'constructor' (known: a, b)"))
+  assert.throws(() => engine.act({ type: 'bare.card', n: 0 }), new PluginError("'constructor' registers no outcomes, so its card cannot name one"))
+  assert.throws(() => engine.act({ type: 'bare.card', n: 1 }), new PluginError("'bare.push' did not register outcome 'constructor' (known: a, b)"))
 })

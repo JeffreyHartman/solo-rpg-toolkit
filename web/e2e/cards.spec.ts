@@ -8,7 +8,7 @@ test('the fake test ruleset roll shows each of its three outcomes in its tone', 
   await enterTable(page)
 
   for (let i = 0; i < 3; i++) {
-    await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'c1' } } })
+    await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'fake.push', inputs: { member: 'c1' } } })
   }
 
   const cards = page.locator('article.card')
@@ -50,7 +50,7 @@ test('Ask the Referee on a card asks about that card', async ({ page, launch }) 
   await page.goto(harness.url)
   await enterTable(page)
   for (let i = 0; i < 2; i++) {
-    await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'c1' } } })
+    await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'fake.push', inputs: { member: 'c1' } } })
   }
 
   const cards = page.locator('article.card')

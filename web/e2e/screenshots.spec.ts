@@ -397,7 +397,7 @@ test('cards', async ({ page, launch }) => {
   await page.goto(harness.url)
   await enterTable(page)
   for (let i = 0; i < 3; i++) {
-    await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'c1' } } })
+    await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'fake.push', inputs: { member: 'c1' } } })
   }
   const cards = page.locator('article.card')
   await cards.nth(2).waitFor()
@@ -417,7 +417,7 @@ test('rule panel', async ({ page, launch }) => {
   })
   await page.goto(harness.url)
   await enterTable(page)
-  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'c1' } } })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'fake.push', inputs: { member: 'c1' } } })
   await page.locator('article.card').waitFor()
   socket.send(JSON.stringify({ type: 'referee', event: { type: 'text', text: 'Wren may push on, as [[rule:fake.push]] says. [[rule:fake.leap]] is no rule.' } }))
   socket.send(JSON.stringify({ type: 'referee', event: { type: 'done' } }))

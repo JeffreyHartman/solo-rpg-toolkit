@@ -49,15 +49,15 @@ const rout: CommandHandler = (state) => {
   return [{ type: 'routed', text: 'The foes scatter.' }]
 }
 
-/** A test module whose `ambush` command sends a combat encounter of `monsters`, which OSE answers. */
+/** A test module whose `ambush.ambush` command sends a combat encounter of `monsters`, which OSE answers. */
 const AMBUSH: Plugin = {
   name: 'ambush',
   kind: 'module',
   register(registry) {
-    registry.addCommand('ambush', (_state, command) => [
+    registry.addCommand('ambush.ambush', (_state, command) => [
       { type: 'combat_encounter', area: 'start', outcome: null, monsters: command.monsters, text: 'An ambush.' },
     ])
-    registry.addCommand('rout', rout)
+    registry.addCommand('ambush.rout', rout)
   },
 }
 
@@ -547,7 +547,7 @@ test('when one of three goblins dies the token label changes and when all are ou
 test('a fight with two groups keeps two tokens and each row names its token', (t) => {
   const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, 5, 5, 5, 5])
   enter(engine)
-  const joined = engine.act({ type: 'ambush', monsters: 'One fake ogre' })
+  const joined = engine.act({ type: 'ambush.ambush', monsters: 'One fake ogre' })
 
   const [goblins, ogre] = groupTokens(engine)
   assert.deepEqual([goblins!.label, ogre!.label], ['2 goblins', 'ogre'])
@@ -561,7 +561,7 @@ test('a fight with two groups keeps two tokens and each row names its token', (t
 test('a group that is all out loses its token while the fight goes on', (t) => {
   const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, 5, 5, 5, 5])
   enter(engine)
-  engine.act({ type: 'ambush', monsters: 'One fake ogre' })
+  engine.act({ type: 'ambush.ambush', monsters: 'One fake ogre' })
   engine.act({ type: 'edit', who: 'm3', change: 'hp', value: '-20', reason: 'A falling stone' }, 'referee')
 
   const tokens = groupTokens(engine)
@@ -586,7 +586,7 @@ test('the combat field specs are the ose columns and every one is derived', (t) 
 test('the engine removes the token of a group that a plugin sets out directly', (t) => {
   const [engine] = start(t, PARTY_FIRST)
 
-  const events = engine.act({ type: 'rout' })
+  const events = engine.act({ type: 'ambush.rout' })
 
   assert.deepEqual(groupTokens(engine), [])
   assert.deepEqual(types(events), ['routed', 'token'])
