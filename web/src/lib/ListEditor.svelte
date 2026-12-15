@@ -1,9 +1,10 @@
-<!-- A `list` field on the character sheet as a table: one row per entry, one column per sub-field, and a form row that adds an entry. Each change sends one `set_field` command. A row key that is no column, such as an item id, is never shown: the first column names the row. Each row of the engine's `items` list has a "Give to..." button. -->
+<!-- A `list` field on the character sheet as a table: one row per entry, one column per sub-field, and a form row that adds an entry. Each change sends one `set_field` command. A row key that is no column, such as an item id, is never shown: the first column names the row. Each row of the engine's `items` list has a "Give to..." button, and opens to the kind of its item and the fields of that kind. -->
 <script lang="ts">
   import FieldEditor from './FieldEditor.svelte'
   import FieldValue from './FieldValue.svelte'
   import GiveMenu from './GiveMenu.svelte'
-  import type { FieldSpec } from '@solo-rpg/shared/protocol'
+  import ItemDetails from './ItemDetails.svelte'
+  import type { FieldSpec, Item } from '@solo-rpg/shared/protocol'
   import { act, game } from './socket.svelte'
 
   let { spec, value, who }: { spec: FieldSpec; value: unknown; who: string } = $props()
@@ -14,6 +15,10 @@
   let rows = $derived(Array.isArray(value) ? (value as Record<string, unknown>[]) : [])
   let editable = $derived(spec.edit !== 'derived')
   let draft = $state<Record<string, unknown>>({})
+  // An item row opens only when the ruleset gives a choice of kind or a field to fill.
+  let opens = $derived(spec.key === 'items' && (game.fields.item_kinds.length > 1 || game.fields.item_kinds.some((k) => k.fields.length > 0)))
+  /** The keys of the open item rows. */
+  let open = $state<Record<string, boolean>>({})
 
   function empty(sub: FieldSpec): unknown {
     if (sub.type === 'track') return { value: sub.min ?? 0, max: sub.min ?? 0 }
@@ -116,11 +121,21 @@
               </td>
             {/each}
             {#if editable}
-              <td>{#if spec.key === 'items'}<GiveMenu label={name} max={Number(row.quantity)} {who}
-                ongive={(to, count) => act({ type: 'give', item: key, to, ...(count === null ? {} : { quantity: count }) })} />{/if}<button type="button" title="Remove {name}" aria-label="Remove {name}" disabled={game.refereeBusy}
-                onclick={() => act({ type: 'set_field', who, field: spec.key, op: 'remove', row: key })}>✕</button></td>
+              <td>
+                {#if opens}
+                  <button type="button" title="{open[String(key)] ? 'Close' : 'Open'} {name}" aria-label="{open[String(key)] ? 'Close' : 'Open'} {name}"
+                    aria-expanded={Boolean(open[String(key)])} onclick={() => (open[String(key)] = !open[String(key)])}>{open[String(key)] ? '▾' : '▸'}</button>
+                {/if}
+                {#if spec.key === 'items'}<GiveMenu label={name} max={Number(row.quantity)} {who}
+                  ongive={(to, count) => act({ type: 'give', item: key, to, ...(count === null ? {} : { quantity: count }) })} />{/if}
+                <button type="button" title="Remove {name}" aria-label="Remove {name}" disabled={game.refereeBusy}
+                  onclick={() => act({ type: 'set_field', who, field: spec.key, op: 'remove', row: key })}>✕</button>
+              </td>
             {/if}
           </tr>
+          {#if opens && open[String(key)]}
+            <tr class="details"><td colspan={subs.length + 1}><ItemDetails item={row as unknown as Item} {who} /></td></tr>
+          {/if}
         {:else}
           <tr><td class="dim" colspan={subs.length + 1}>none</td></tr>
         {/each}
@@ -146,6 +161,8 @@
   th { text-align: left; font-weight: normal; font-size: 0.8em; padding: 0 4px 2px; }
   td { padding: 2px 4px; vertical-align: middle; }
   tbody tr { border-top: 1px solid var(--edge); }
+  tbody tr.details { border-top: none; }
+  tr.details td { width: auto; white-space: normal; }
   tfoot tr { border-top: 1px dashed var(--edge); }
   td:last-child { width: 1%; white-space: nowrap; }
   button { padding: 0 8px; }

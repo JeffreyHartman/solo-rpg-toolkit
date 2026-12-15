@@ -6,8 +6,9 @@
  * `applyGearFound` before the triggers of that event run. Its items become item records on the party (`items.ts`).
  */
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
-import { PluginError } from './errors.ts'
-import { addItem, ITEMS, ITEMS_SPEC } from './items.ts'
+import { IllegalActionError, PluginError } from './errors.ts'
+import type { ItemKinds } from './item-kinds.ts'
+import { addCheckedItem, ITEMS, ITEMS_SPEC } from './items.ts'
 import { PARTY } from './party.ts'
 import { isWholeNumber, pyDict, pyGet, pyItem, pyRepr, pyStr, pyStrip, truthy, type PyValue } from './python.ts'
 import type { Event, State } from './state.ts'
@@ -42,8 +43,9 @@ export function startPartyCoins(state: State, coins: readonly [string, string][]
 }
 
 /**
- * The event that puts found treasure on the party: `coins` as `coin -> amount`, `items` as `{name, quantity}`.
- * `text` replaces the default log line, "Found: 3 gp, Agate x2."
+ * The event that puts found treasure on the party: `coins` as `coin -> amount`, `items` as `{name, quantity, kind?,
+ * data?}`. An item with no kind gets the default kind of the ruleset, and the engine checks its data against its kind
+ * when it applies the event. `text` replaces the default log line, "Found: 3 gp, Agate x2."
  */
 export function gearFound(
   coins: Record<string, PyValue> | null = null,
@@ -51,7 +53,10 @@ export function gearFound(
   text: string | null = null,
 ): Event {
   const kept = pyDict<PyValue>(Object.entries(coins ?? {}).filter(([, v]) => truthy(v)))
-  const rows = items.map((i) => pyDict<PyValue>([['name', pyStr(pyItem(i, 'name'))], ['quantity', pyGet(i, 'quantity', 1)]]))
+  const rows = items.map((i) => pyDict<PyValue>([
+    ['name', pyStr(pyItem(i, 'name'))], ['quantity', pyGet(i, 'quantity', 1)],
+    ...(['kind', 'data'] as const).filter((key) => Object.hasOwn(i, key)).map((key) => [key, i[key]!] as [string, PyValue]),
+  ]))
   for (const [key, amount] of Object.entries(kept)) {
     if (!isInt(amount) || amount < 0) {
       throw new PluginError(`gear_found: the amount of ${key} must be a whole number of 0 or more, got ${pyRepr(amount)}`)
@@ -77,14 +82,22 @@ function isInt(value: PyValue): value is number {
 }
 
 /**
- * Add the coins and the items of a `gear_found` event to the party, each item as a new record. A coin that the ruleset
- * does not name becomes an item named after it, so no plugin loses treasure to a ruleset with other coins.
+ * Add the coins and the items of a `gear_found` event to the party, each item as a new record of its kind in `kinds`.
+ * A coin that the ruleset does not name becomes an item of the default kind named after it, so no plugin loses
+ * treasure to a ruleset with other coins. Throws `PluginError` for an item whose data does not match its kind.
  */
-export function applyGearFound(state: State, event: Event): void {
+export function applyGearFound(state: State, event: Event, kinds: ItemKinds): void {
   const held = (state.party.coins ??= pyDict())
   for (const [key, amount] of Object.entries((pyGet(event, 'coins', pyDict()) as Record<string, number>))) {
     if (Object.hasOwn(held, key)) held[key]! += amount
-    else addItem(state, PARTY, key, amount)
+    else addCheckedItem(state, kinds, PARTY, key, amount)
   }
-  for (const row of pyGet(event, 'items', []) as { name: string; quantity: number }[]) addItem(state, PARTY, row.name, row.quantity)
+  for (const row of pyGet(event, 'items', []) as Record<string, PyValue>[]) {
+    try {
+      addCheckedItem(state, kinds, PARTY, row.name as string, row.quantity as number, pyGet(row, 'kind', kinds.defaultKind), pyGet(row, 'data', {}))
+    } catch (error) {
+      if (error instanceof IllegalActionError) throw new PluginError(`${GEAR_FOUND}: ${error.message}`)
+      throw error
+    }
+  }
 }

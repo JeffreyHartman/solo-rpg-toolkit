@@ -5,6 +5,7 @@
 import type { Action } from '@solo-rpg/shared/protocol'
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { PluginError } from './errors.ts'
+import { ENGINE_ITEM_KINDS, ItemKinds, type ItemKindData } from './item-kinds.ts'
 import { parseOutcomes, type Outcome, type OutcomeSpec } from './outcomes.ts'
 import { byCodePoint, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
@@ -250,6 +251,8 @@ export class Registry {
   campaignFields: FieldSpec[] = []
   /** The ruleset's coins as `[key, label]` pairs, in order: the parts of `state.party.coins`. */
   coins: [string, string][] = []
+  /** The ruleset's item kinds, or the one engine kind when it declares none. */
+  itemKinds: ItemKinds = ENGINE_ITEM_KINDS
   /** The ruleset's columns of a combat row. Each is `derived`: only the Referee changes a foe, with `edit`. */
   combatFields: FieldSpec[] = []
   creationProcedure: string | null = null
@@ -435,6 +438,16 @@ export class Registry {
     if (this.coins.length) throw new PluginError('the party coins are already named')
     if (!truthy(coins)) throw new PluginError('the party coins need at least one coin')
     this.coins = Object.entries(coins).map(([key, label]) => [pyStr(key), pyStr(label)])
+  }
+
+  /**
+   * Declare the item kinds, `key -> {label, fields?}` in the order the sheet offers them, and the kind of an item that
+   * names none. `item-kinds.ts` describes a kind. Only the ruleset calls it, once.
+   */
+  setItemKinds(plugin: Plugin, kinds: PyDict<ItemKindData>, defaultKind: string): void {
+    requireRuleset(plugin, 'the item kinds', 'declares')
+    if (this.itemKinds !== ENGINE_ITEM_KINDS) throw new PluginError('the item kinds are already declared')
+    this.itemKinds = ItemKinds.parse(kinds, defaultKind)
   }
 
   /** Describe fields that `plugin` keeps under `state[plugin.name]`. Any plugin can call it. */

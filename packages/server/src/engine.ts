@@ -194,7 +194,7 @@ export class Engine {
     const out: Event[] = []
     for (const event of events) {
       out.push(event)
-      if (event.type === GEAR_FOUND) applyGearFound(working, event)
+      if (event.type === GEAR_FOUND) applyGearFound(working, event, this.registry.itemKinds)
       if (event.type === combatFrame.TOKEN_LABEL) combatFrame.applyTokenLabel(working, event)
       const answer = Object.hasOwn(ENGINE_TRIGGERS, event.type) ? ENGINE_TRIGGERS[event.type]! : undefined
       if (answer !== undefined) out.push(...this.withTriggers(answer(working, event), working, depth + 1))
@@ -245,7 +245,7 @@ export class Engine {
     return { clock: clock === null ? null : clock(this.current), light_sources: [...this.registry.lightSources] }
   }
 
-  /** The field specs of the campaign's plugins as JSON, under `member`, `party`, `campaign` and `combat`. */
+  /** The field specs of the campaign's plugins as JSON, under `member`, `party`, `campaign` and `combat`, and the item kinds. */
   fieldSpecs(): FieldSpecs {
     const registry = this.registry
     return {
@@ -253,6 +253,7 @@ export class Engine {
       party: this.partyFields.map((f) => f.asJson()),
       campaign: registry.campaignFields.map((f) => f.asJson()),
       combat: registry.combatFields.map((f) => f.asJson()),
+      item_kinds: registry.itemKinds.asJson(),
     } as unknown as FieldSpecs
   }
 

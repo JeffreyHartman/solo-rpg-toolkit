@@ -8,6 +8,7 @@ import type { Plugin, Registry } from '../../../packages/server/src/registry.ts'
 import { CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, createCharacter, deriveMember, MEMBER_FIELDS } from './character.ts'
 import * as checks from './checks.ts'
 import { initialData } from './data.ts'
+import { DEFAULT_ITEM_KIND, ITEM_KINDS } from './items.ts'
 import * as combat from './combat.ts'
 import * as doors from './doors.ts'
 import * as dungeonTurn from './dungeon-turn.ts'
@@ -48,6 +49,7 @@ export class OsePlugin implements Plugin {
     registry.addJudgmentCategory('ose.rules', 'Rules the OSE book leaves open')
     registry.addMemberFields(this, MEMBER_FIELDS)
     registry.setCoins(this, COINS)
+    registry.setItemKinds(this, ITEM_KINDS, DEFAULT_ITEM_KIND)
     registry.addCombatFields(this, combat.COMBAT_FIELDS)
     registry.addStateDefault('dungeon', dungeonTurn.initialDungeon)
     registry.addStateDefault(LIGHT, dungeonTurn.initialLight)

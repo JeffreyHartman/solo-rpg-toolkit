@@ -370,25 +370,53 @@ test('a monster attack uses the ascending ac of the target', (t) => {
   assert.equal(thrown.outcome, 'hit')
 })
 
-test('a weapon die is rolled with variable weapon damage', (t) => {
-  const party = [{ ...BRANNOC, weapon: { name: 'sword', damage: '1d8' } }]
-  const [engine] = start(t, [...PARTY_FIRST, 15, 8, 1, 1, 10, 5, 2], { party, rules: VARIABLE })
+/** Give Brannoc an OSE weapon item through the sheet, as the player does. */
+function wield(engine: Engine, name: string, damage: string, equipped: boolean): void {
+  engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name } })
+  const row = engine.state().items!.at(-1)!.id
+  const set = (cell: string, value: unknown) => engine.act({ type: 'set_field', who: 'c1', field: 'items', row, cell, value })
+  set('kind', 'weapon')
+  set('damage', damage)
+  set('equipped', equipped)
+}
+
+function startArmed(t: TestContext, tail: number[], weapons: [string, string, boolean][], options: MakeOptions = {}): Engine {
+  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...tail], options)
+  for (const [name, damage, equipped] of weapons) wield(engine, name, damage, equipped)
+  enter(engine)
+  return engine
+}
+
+test('an attack rolls the damage of the equipped weapon with variable weapon damage', (t) => {
+  const weapons: [string, string, boolean][] = [['Dagger', '1d4', false], ['Sword', '1d8', true]]
+  const engine = startArmed(t, [...PARTY_FIRST, 15, 8, 1, 1, 10, 5, 2], weapons, { rules: VARIABLE })
   const damage = card(attack(engine), 'ose.damage')
   assert.equal(damage.dice, '1d8')
   assert.deepEqual(damage.rolls, [8])
   assert.ok(!damage.text.includes('default'))
 })
 
-test('no weapon data rolls the default die and the card says so', (t) => {
-  const [engine] = start(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2], { rules: VARIABLE })
+test('an attack with no equipped weapon rolls the default die and the card says so', (t) => {
+  const engine = startArmed(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2], [['Sword', '1d8', false]], { rules: VARIABLE })
   const damage = card(attack(engine), 'ose.damage')
   assert.equal(damage.dice, '1d6')
-  assert.ok(damage.text.includes('default'))
+  assert.ok(damage.text.includes('default die, no equipped weapon'))
 })
 
-test('without the rule a weapon die is ignored', (t) => {
-  const party = [{ ...BRANNOC, weapon: { name: 'sword', damage: '1d8' } }]
-  const [engine] = start(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2], { party })
+test('the equipped weapon of another member does not arm the attacker', (t) => {
+  const party = [BRANNOC, { ...BRANNOC, name: 'Wren' }]
+  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2], { party, rules: VARIABLE })
+  engine.act({ type: 'set_field', who: 'c2', field: 'items', op: 'add', value: { name: 'Sword' } })
+  const row = engine.state().items![0]!.id
+  engine.act({ type: 'set_field', who: 'c2', field: 'items', row, cell: 'kind', value: 'weapon' })
+  engine.act({ type: 'set_field', who: 'c2', field: 'items', row, cell: 'damage', value: '1d8' })
+  engine.act({ type: 'set_field', who: 'c2', field: 'items', row, cell: 'equipped', value: true })
+  enter(engine)
+  assert.equal(card(attack(engine), 'ose.damage').dice, '1d6')
+})
+
+test('without the rule the equipped weapon die is ignored', (t) => {
+  const engine = startArmed(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2], [['Sword', '1d8', true]])
   assert.equal(card(attack(engine), 'ose.damage').dice, '1d6')
 })
 

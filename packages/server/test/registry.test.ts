@@ -114,6 +114,7 @@ const RULESET_SLOTS: [string, (registry: Registry, module: Plugin) => void][] = 
   ['party fields', (r, m) => r.addPartyFields(m, pyDict([['xp', { type: 'integer', label: 'XP', edit: 'free' }]]))],
   ['combat fields', (r, m) => r.addCombatFields(m, pyDict([['hp', { type: 'integer', label: 'HP' }]]))],
   ['coins', (r, m) => r.setCoins(m, pyDict([['gp', 'Gold']]))],
+  ['item kinds', (r, m) => r.setItemKinds(m, pyDict([['gear', { label: 'Gear' }]]), 'gear')],
   ['the creation procedure', (r, m) => {
     r.addProcedure('make', () => [])
     r.setCreationProcedure(m, 'make')

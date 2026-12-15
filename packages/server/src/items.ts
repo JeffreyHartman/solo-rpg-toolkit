@@ -10,12 +10,17 @@
  * - `{op: "add", value: {name, quantity?}}` adds a record to `who`. The quantity defaults to 1.
  * - `{op: "remove", row: id}` removes the record.
  * - `{row: id, cell: "name" | "quantity", value}` changes one cell. A quantity of 0 removes the record.
+ * - `{row: id, cell: "kind", value}` changes the kind, and gives the item the empty data of the new kind.
+ * - `{row: id, cell: <field of its kind>, part?, value}` changes one field of the data. `part` is `value` or `max` of
+ *   a track field.
  *
  * Each returns one "Player edit" mechanics card with `who`, `field`, `op`, `row` (the item id), `cell`, `old` and
  * `new`, as a list edit of `fieldedits.ts` does.
  */
+import { setTrack, shownValue } from './cells.ts'
 import { FieldSpec } from './fields.ts'
 import { IllegalActionError } from './errors.ts'
+import type { ItemKinds } from './item-kinds.ts'
 import { member, PARTY } from './party.ts'
 import { isWholeNumber, pyDict, pyInt, pyOr, pyRepr, pyStr, pyStrip, type PyValue } from './python.ts'
 import { nextId, type Event, type Item, type State } from './state.ts'
@@ -24,9 +29,6 @@ export type { Item }
 
 /** The prefix of an item id. */
 const ITEM_ID_PREFIX = 'i'
-
-/** The kind of every item until the ruleset declares item kinds. */
-export const DEFAULT_KIND = 'item'
 
 /** The key of the items section of each sheet, which a ruleset field cannot take. */
 export const ITEMS = 'items'
@@ -67,16 +69,16 @@ export function itemText(name: string, quantity: number): string {
 }
 
 /**
- * Add a new item record on `carrier`, a member id or `party`, and return it. It never joins an item of the same name.
- * Throws `IllegalActionError` for an empty name or a quantity below 1.
+ * Add a new item record on `carrier`, a member id or `party`, with `kind` and `data` as they are, and return it. It
+ * never joins an item of the same name. Throws `IllegalActionError` for an empty name or a quantity below 1.
  */
 export function addItem(
   state: State,
   carrier: string,
   name: string,
-  quantity = 1,
-  kind = DEFAULT_KIND,
-  data: Record<string, PyValue> = {},
+  quantity: number,
+  kind: string,
+  data: Record<string, PyValue>,
 ): Item {
   const clean = pyStrip(name)
   if (!clean) throw new IllegalActionError('an item needs a name')
@@ -87,6 +89,22 @@ export function addItem(
   ]) as unknown as Item
   allItems(state).push(added)
   return added
+}
+
+/**
+ * Add a new item record as `addItem` does, of `kind` (default the default kind of `kinds`) with `data` checked against
+ * that kind (`ItemKinds.checkData`). Throws `IllegalActionError` for data that the kind does not take.
+ */
+export function addCheckedItem(
+  state: State,
+  kinds: ItemKinds,
+  carrier: string,
+  name: string,
+  quantity = 1,
+  kind: unknown = kinds.defaultKind,
+  data: unknown = {},
+): Item {
+  return addItem(state, carrier, name, quantity, kinds.kind(kind).key, kinds.checkData(kind, data))
 }
 
 /** The item with the id `id`. An unknown id throws `IllegalActionError` that lists each item and its id. */
@@ -118,7 +136,7 @@ export function takeItem(state: State, target: Item, quantity: number | null = n
 }
 
 /** Run a player's `set_field` on the field `items` of `who`, a member id or `party`, as the module doc says. */
-export function itemEdit(state: State, command: Record<string, unknown>): Event[] {
+export function itemEdit(state: State, command: Record<string, unknown>, kinds: ItemKinds): Event[] {
   const who = checkCarrier(state, command.who)
   const shownName = who === PARTY ? 'Party' : member(state, who).name
   const op = pyOr(command.op, 'set')
@@ -134,7 +152,7 @@ export function itemEdit(state: State, command: Record<string, unknown>): Event[
     }
     const cells = value as Record<string, unknown>
     const quantity = Object.hasOwn(cells, 'quantity') && cells.quantity !== null ? whole('Quantity', cells.quantity) : 1
-    const added = addItem(state, who, pyStr(pyOr(cells.name, '')), quantity)
+    const added = addCheckedItem(state, kinds, who, pyStr(pyOr(cells.name, '')), quantity)
     ;[old, new_, row, change] = [null, rowOf(added), added.id, `Items + ${itemText(added.name, added.quantity)}`]
   } else if (op === 'remove') {
     const target = carried(state, who, given(command, 'row'))
@@ -154,8 +172,15 @@ export function itemEdit(state: State, command: Record<string, unknown>): Event[
       new_ = whole('Quantity', given(command, 'value'))
       setQuantity(state, target, new_ as number)
       change = `Items ${target.name} Quantity ${pyStr(old)} → ${pyStr(new_)}`
+    } else if (cell === 'kind') {
+      const kind = kinds.kind(given(command, 'value'))
+      old = kindLabel(kinds, target.kind)
+      new_ = kind.label
+      target.data = kinds.checkData(kind.key)
+      target.kind = kind.key
+      change = `Items ${target.name} Kind ${old as string} → ${kind.label}`
     } else {
-      throw new IllegalActionError(`Items has no sub-field ${pyRepr(cell)}`)
+      ;[old, new_, change] = dataEdit(kinds, target, cell, given(command, 'part'), given(command, 'value'))
     }
   } else {
     throw new IllegalActionError(`an item edit adds an item, removes one, or changes a cell, not ${pyRepr(op)}`)
@@ -164,6 +189,28 @@ export function itemEdit(state: State, command: Record<string, unknown>): Event[
     type: 'mechanics', procedure: 'set_field', outcome: 'edit', dice: '', rolls: [], total: null,
     who, field: ITEMS, op, row, cell, part: null, old, new: new_, text: `Player edit. ${shownName}: ${change}`,
   }]
+}
+
+/** Change the data field `cell` of `target` and return the old value, the new value and the change text. */
+function dataEdit(kinds: ItemKinds, target: Item, cell: unknown, part: unknown, value: unknown): [unknown, unknown, string] {
+  const field = kinds.kinds.find((k) => k.key === target.kind)?.fields.find((f) => f.key === cell)
+  if (field === undefined) throw new IllegalActionError(`Items has no sub-field ${pyRepr(cell)}`)
+  let old: unknown
+  let new_: unknown
+  if (field.type === 'track') {
+    ;[old, new_] = setTrack(target.data, field, part, value, true)
+  } else {
+    if (part !== null) throw new IllegalActionError(`${field.label} has no parts`)
+    old = Object.hasOwn(target.data, field.key) ? target.data[field.key] : null
+    new_ = kinds.checkData(target.kind, { [field.key]: value })[field.key]
+    target.data[field.key] = new_
+  }
+  return [old, new_, `Items ${target.name} ${field.label} ${shownValue(old)} → ${shownValue(new_)}`]
+}
+
+/** The label of the kind `key`, or the key of a kind that the ruleset does not declare. */
+function kindLabel(kinds: ItemKinds, key: string): string {
+  return kinds.kinds.find((k) => k.key === key)?.label ?? key
 }
 
 /** The item `id`, which `who`, a member id or `party`, must carry. */
