@@ -8,7 +8,6 @@ import {
 } from '../../../packages/server/src/character.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
-import { LIGHT, type LightSource } from '../../../packages/server/src/light.ts'
 import { pyCopy, pyDict, pyItem, pyOr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { CommandHandler, InputSpec, Trigger } from '../../../packages/server/src/registry.ts'
 import { addMember } from '../../../packages/server/src/party.ts'
@@ -114,9 +113,6 @@ export const createCharacter: CommandHandler = (state, command, ctx) => {
     ['hp', pyDict([['value', rolled.hit_points], ['max', rolled.hit_points]])],
   ])
   const added = addMember(state, created)
-  for (const source of (Object.hasOwn(state, LIGHT) ? state.light : []) as LightSource[]) {
-    source.bearer = source.bearer || added.id
-  }
   const listed = Object.entries(abilities).map(([a, v]) => `${a} ${v}`).join(', ')
   return [
     {

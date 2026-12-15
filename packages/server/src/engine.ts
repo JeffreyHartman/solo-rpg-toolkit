@@ -34,7 +34,7 @@ import { makeProcedureRows } from './generators.ts'
 import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startCoins } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
-import { engineTriggers } from './light.ts'
+import { engineTriggers, startingLight } from './light.ts'
 import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
 import { emptyProposals } from './proposals.ts'
@@ -132,7 +132,8 @@ export class Engine {
     state.items ??= []
     this.memberFields = memberFieldSpecs(registry.coins, registry.memberFields)
     this.partyFields = partyFieldSpecs(registry.coins, registry.partyFields)
-    state.light ??= []
+    state.light ??= startingLight(state, registry)
+    state.combat ??= null
     state.time ??= 0
     state.proposals ??= emptyProposals()
     state.judgments ??= emptyJudgments()

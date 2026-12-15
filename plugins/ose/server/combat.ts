@@ -96,7 +96,6 @@ export const COMBAT_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
 const PHASE_LABELS: Readonly<Record<string, string>> = { party: 'party acts', monsters: 'monsters act' }
 
 export function register(registry: Registry, dataDir: string): void {
-  registry.addStateDefault('combat', () => null)
   for (const rule of OPTIONAL_RULES) registry.addSetting('ose', rule, RULE_LABELS[rule]!, ['off', 'on'], 'off')
   registry.addProcedure('ose.initiative', initiative, AUTO, {
     label: 'Roll initiative', starters: [REFEREE], outcomes: INITIATIVE_OUTCOMES, rule: 'ose.initiative',

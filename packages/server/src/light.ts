@@ -6,6 +6,9 @@
  * or null for a source that no member holds yet. `remaining` counts seconds. On each `time_passed` event the engine
  * burns the seconds of the pass from each `remaining`, and a source at 0 leaves the list. `time_set` burns nothing.
  *
+ * A new campaign starts with the starting light that the ruleset names in `Registry.setLightSources`, held by the first
+ * member. With an empty party nobody holds it, and the first `character_created` event gives it to that character.
+ *
  * A ruleset answers the `light_requested` event with a `light_lit` event,
  * `{type: "light_lit", source, bearer, amount, unit, text}`: the burn time is `amount` of the ruleset time unit with the
  * key `unit`, which the engine converts to seconds before it adds the source to the list. The status line, the state
@@ -38,6 +41,19 @@ export function newSource(sources: readonly Record<string, unknown>[], source: s
     .filter((s) => pyStr(pyGet(s, 'id', '')).startsWith('l') && pyIsDigit((s.id as string).slice(1)))
     .map((s) => pyIntOf((s.id as string).slice(1)))
   return { id: `l${Math.max(0, ...taken) + 1}`, source, bearer, remaining: { value: seconds, max: seconds } }
+}
+
+/** The light that a new campaign starts with: the ruleset's starting source, held by the first member, or none. */
+export function startingLight(state: State, registry: Registry): LightSource[] {
+  const start = registry.startingLight
+  if (start === null) return []
+  return [newSource([], start.source, state.party.members[0]?.id ?? null, start.amount * registry.lightUnit!.seconds)]
+}
+
+/** Each source that no member holds goes to the member of a `character_created` event. */
+function bearUnheld(state: State, event: Event): Event[] {
+  for (const source of sourcesOf(state)) source.bearer ||= event.member as string
+  return []
 }
 
 /** Python's `state.setdefault("light", [])`. */
@@ -117,5 +133,6 @@ export function engineTriggers(units: readonly TimeUnit[]): Readonly<Record<stri
   return {
     [TIME_PASSED]: burn,
     [LIGHT_LIT]: (state, event) => lit(state, event, units),
+    character_created: bearUnheld,
   }
 }

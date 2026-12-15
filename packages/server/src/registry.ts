@@ -12,7 +12,7 @@ import {
 } from './events.ts'
 import { ENGINE_ITEM_KINDS, ItemKinds, type ItemKindData } from './item-kinds.ts'
 import { parseOutcomes, type Outcome, type OutcomeSpec } from './outcomes.ts'
-import { byCodePoint, pyCopy, pyDict, pyGet, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
+import { byCodePoint, isWholeNumber, pyCopy, pyDict, pyGet, pyRepr, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
 import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
@@ -234,6 +234,9 @@ export interface Plugin {
 /** Gives the ruleset's clock text for the status line, for example "turn 3", from the engine time in seconds. */
 export type Clock = (time: number) => string
 
+/** A light source that a new campaign starts with: its name and its burn time in the light unit. */
+export type StartingLight = { source: string; amount: number }
+
 /** Builds a plugin. Bind any paths the plugin needs (a data folder) when you make the factory. */
 export type PluginFactory = () => Plugin
 
@@ -328,6 +331,8 @@ export class Registry {
   timeUnits: TimeUnit[] = []
   /** The names of the light sources the ruleset gives a burn time for, in the order the light editor offers them. */
   lightSources: string[] = []
+  /** The light source that a new campaign starts with, lit for `amount` of the light unit, or null for none. */
+  startingLight: StartingLight | null = null
   private lightUnitKey: string | null = null
   mapFacts: PyDict<MapFact> = pyDict()
   doorProcedures: Partial<Record<'closed' | 'locked', PyDict<DoorProcedure>>> = {}
@@ -503,14 +508,22 @@ export class Registry {
   }
 
   /**
-   * Name the light sources the ruleset answers `light_requested` for, and the key of the time unit that the screens show
-   * their time left in. Only the ruleset calls it, once.
+   * Name the light sources the ruleset answers `light_requested` for, the key of the time unit that the screens show
+   * their time left in, and the source that a new campaign starts with, if any. Only the ruleset calls it, once.
    */
-  setLightSources(plugin: Plugin, names: readonly PyValue[], unit: string): void {
+  setLightSources(plugin: Plugin, names: readonly PyValue[], unit: string, start: StartingLight | null = null): void {
     requireRuleset(plugin, 'the light sources', 'names')
     if (this.lightSources.length) throw new PluginError('the light sources are already named')
-    this.lightSources = names.map((n) => pyStr(n))
+    const named = names.map((n) => pyStr(n))
+    if (start !== null && !named.includes(start.source)) {
+      throw new PluginError(`the starting light '${start.source}' is not one of ${named.join(', ')}`)
+    }
+    if (start !== null && !(isWholeNumber(start.amount) && start.amount > 0)) {
+      throw new PluginError(`the starting light burns for a positive whole number of '${unit}', got ${pyRepr(start.amount)}`)
+    }
+    this.lightSources = named
     this.lightUnitKey = unit
+    this.startingLight = start
   }
 
   /** The time unit that the screens show the time left of a light source in, or null with no light sources. Throws `PluginError` when the ruleset declares no such unit. */
