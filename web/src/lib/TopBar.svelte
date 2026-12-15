@@ -129,11 +129,9 @@
 
 <style>
   .bar { position: relative; display: flex; align-items: center; gap: 10px; }
-  .status {
-    display: flex; align-items: baseline; gap: 12px; min-width: 0; flex: 1;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .status > :global(*) { flex-shrink: 0; }
+  /* The parts wrap onto more lines in a narrow bar, so the clock and the light line stay in view. */
+  .status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; flex: 1; }
+  .status > :global(*) { flex-shrink: 0; white-space: nowrap; }
   .bar > button { flex-shrink: 0; white-space: nowrap; }
   .offline { color: var(--mixed); }
   .reading.over { border-color: var(--mixed); color: var(--mixed); }
