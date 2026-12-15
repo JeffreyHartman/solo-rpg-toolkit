@@ -4,10 +4,12 @@
  * `test_harness_server_proposals.py`, `test_harness_server_secrets.py` and `test_harness_referee_judgment.py`.
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../src/engine.ts'
+import { readHistory } from '../src/history.ts'
 import { partyArea } from '../src/mapstate.ts'
 import { Library } from '../src/library.ts'
 import type { ContextPart } from '../src/referee/base.ts'
@@ -72,6 +74,29 @@ test('free text echoes the player and streams the narration', async (t) => {
   assert.deepEqual(refereeEvents(messages.slice(1)).map((e) => e.type), ['text', 'text', 'done'])
   assert.equal(refereeEvents(messages.slice(1)).map((e) => (e.text as string | undefined) ?? '').join(''), 'Dust drifts.')
   assert.equal(referee.turnsSeen[0]!.playerInput, 'I look around.')
+})
+
+test('an out-of-character message echoes as out of character and asks the Referee to take it as fact', async (t) => {
+  const { client, referee } = await refereeClient(t, [[Say('Noted.')]])
+
+  client.send({ type: 'say_ooc', text: 'The meaning roll reads as a betrayal.' })
+  const messages = await receiveUntilDone(client)
+
+  assert.deepEqual(messages[0], { type: 'player', text: 'The meaning roll reads as a betrayal.', ooc: true })
+  const input = referee.turnsSeen[0]!.playerInput
+  assert.ok(input.includes('The meaning roll reads as a betrayal.'))
+  assert.match(input, /out of character/i)
+  assert.match(input, /as a fact of the fiction/)
+})
+
+test('the raw log marks an out-of-character message and the history keeps it apart', async (t) => {
+  const { client, engine } = await refereeClient(t, [[Say('Noted.')]])
+
+  client.send({ type: 'say_ooc', text: 'He lies.' })
+  await receiveUntilDone(client)
+
+  assert.ok(readFileSync(engine.paths.rawLog(1), 'utf8').includes('- Player (out of character): He lies.\n'))
+  assert.deepEqual(readHistory(engine.paths).filter((e) => e.type === 'player'), [{ session: 1, type: 'player', text: 'He lies.', ooc: true }])
 })
 
 test('an engine tool in a turn also sends the engine events and new state', async (t) => {
@@ -197,6 +222,36 @@ test('ask the referee starts a turn with no text', async (t) => {
   assert.deepEqual(messages[0], { type: 'turn', running: true })
   assert.ok(refereeEvents(messages).map((e) => e.text).includes('The torch gutters.'))
   assert.equal(referee.turnsSeen.length, 1)
+})
+
+test('ask the referee on a card starts a turn whose input names the card and its result', async (t) => {
+  const { client, referee } = await refereeClient(t, [[Say('The goblin reels.')]])
+  const card = {
+    procedure: 'attack', outcome: 'hit', outcome_label: 'Hit', tone: 'good', dice: '1d20', rolls: [17], total: 17,
+    cite: { rule: 'ose.combat', book: 'OSE', section: 'Combat', pages: [3] }, text: 'Bera hits the goblin.',
+    attacker: 'Bera', defender: 'Goblin',
+  }
+  const damage = { ...card, procedure: 'damage', outcome: 'damage', outcome_label: 'Damage', dice: '1d8', rolls: [5], total: 5, text: 'Goblin takes 5 damage.' }
+
+  client.send({ type: 'ask', cards: [card, damage] })
+  const messages = await receiveTurn(client)
+
+  const input = referee.turnsSeen[0]!.playerInput
+  assert.ok(input.includes('Bera attacks Goblin: Hit. Bera hits the goblin.'), input)
+  assert.ok(input.includes('1d20 [17] = 17'), input)
+  assert.ok(input.includes('Goblin takes 5 damage.'), input)
+  assert.equal(messages[0]!.type, 'player')
+  assert.ok(refereeEvents(messages).map((e) => e.text).includes('The goblin reels.'))
+})
+
+test('ask the referee with cards that are not mechanics cards gets an error and no turn', async (t) => {
+  const { client, referee } = await refereeClient(t, [[Say('Never said.')]])
+
+  client.send({ type: 'ask', cards: [{ text: 'no label' }] })
+  const reply = (await client.receive()) as Message
+
+  assert.equal(reply.type, 'error')
+  assert.deepEqual(referee.turnsSeen, [])
 })
 
 test('the server refuses a direct action while a referee turn runs', async (t) => {

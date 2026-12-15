@@ -4,6 +4,7 @@
   import { pagesLabel } from './ruleLinks'
   import type { MechanicsCard, OutcomeRange } from '@solo-rpg/shared/protocol'
   import { openRule } from './reader'
+  import { askReferee } from './socket.svelte'
 
   let { card, damage }: { card: MechanicsCard; damage?: MechanicsCard } = $props()
   let open = $state(false)
@@ -94,6 +95,7 @@
     {#if hasDetails}
       <button onclick={() => (open = !open)} aria-expanded={open}>{open ? 'Hide details' : 'Details'}</button>
     {/if}
+    <button onclick={() => askReferee(damage ? [card, damage] : [card])}>Ask the Referee</button>
     <cite class="cite" data-rule={card.cite.rule}>
       <button class="link" title="Read the rule" onclick={() => openRule(card.cite.rule)}>{card.cite.book}, {card.cite.section}, {pages}</button>
       {#if damage && damage.cite.rule !== card.cite.rule}
@@ -130,7 +132,7 @@
   .ranges li.on { color: var(--ink); background: color-mix(in srgb, var(--tone) 18%, transparent); font-weight: 600; }
   .actions { display: flex; gap: 6px; margin-top: 6px; align-items: baseline; }
   .cite { margin-left: auto; min-width: 0; font-size: 11.5px; font-style: normal; color: var(--dim); text-align: right; }
-  .actions button { font-size: 12px; padding: 1px 8px; }
+  .actions > button { font-size: 12px; padding: 1px 8px; white-space: nowrap; flex-shrink: 0; }
   .cite .link { font: inherit; color: inherit; background: none; border: none; padding: 0; text-align: inherit; cursor: pointer; text-decoration: underline dotted; }
   .cite .link:hover { color: var(--accent); }
 </style>
