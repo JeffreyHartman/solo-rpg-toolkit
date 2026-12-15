@@ -11,7 +11,7 @@ import { basename } from 'node:path'
 import { statusOfFiles, isFile, type BookImporter, type BookStatus, type Detection, type Found, type ImportReport, type Progress } from '../books.ts'
 import { IllegalActionError } from '../errors.ts'
 import { pyDict, pyItem, pyPath, pyStrip, type PyDict, type PyValue } from '../python.ts'
-import { member } from '../party.ts'
+import { addMember, member } from '../party.ts'
 import { AUTO, type CommandContext, type Plugin, type Registry } from '../registry.ts'
 import { type FieldSpecData } from '../fields.ts'
 import type { RuleSpecData } from '../rules.ts'
@@ -65,7 +65,7 @@ export class FakeRuleset implements Plugin {
     registry.setCreationProcedure(this, 'make_character')
     registry.addProcedure('push', push, AUTO, {
       label: 'Push on',
-      inputs: pyDict([['member', { type: 'string', label: 'Character' }]]),
+      inputs: pyDict([['member', { type: 'member', label: 'Character' }]]),
       outcomes: PUSH_OUTCOMES,
       rule: 'fake.push',
     })
@@ -80,8 +80,8 @@ function makeCharacter(state: State, command: Record<string, unknown>, _ctx: Com
   if (members.some((m) => m.name === name)) {
     throw new IllegalActionError(`the party already has a character named '${name}'`)
   }
-  members.push(pyDict<PyValue>([['name', name], ['grit', pyDict([['value', 3], ['max', 3]])], ['pack', []]]) as unknown as State['party']['members'][number])
-  return [{ type: 'character_created', member: name, text: `${name} joins the party.` }]
+  const added = addMember(state, pyDict<PyValue>([['name', name], ['grit', pyDict([['value', 3], ['max', 3]])], ['pack', []]]))
+  return [{ type: 'character_created', member: added.id, text: `${name} joins the party.` }]
 }
 
 /** Roll a d6: 5 or 6 is a strong hit, 3 or 4 a weak hit, and 1 or 2 a miss. */

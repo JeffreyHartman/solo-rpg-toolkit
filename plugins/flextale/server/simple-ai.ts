@@ -56,9 +56,9 @@ function pickOf(text: string): string {
 function pickMember(state: State, pick: string): string {
   const members = standing(state)
   if (!members.length) throw new IllegalActionError('no party member is standing to be attacked')
-  if (pick === 'weakest') return pyMin(members, (m) => hitPoints(m)).name
-  if (pick === 'strongest') return pyMax(members, (m) => hitPoints(m)).name
-  return members[0]!.name
+  if (pick === 'weakest') return pyMin(members, (m) => hitPoints(m)).id
+  if (pick === 'strongest') return pyMax(members, (m) => hitPoints(m)).id
+  return members[0]!.id
 }
 
 /** Python's `max(items, key=key)`: the first item with the largest key. */

@@ -2,9 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { enterTable, expect, test } from './fixtures.ts'
 
-const WREN = { name: 'Wren', grit: { value: 3, max: 5 }, pack: [{ name: 'Rope', count: 1, wear: { value: 0, max: 3 } }] }
+const WREN = { id: 'c1', name: 'Wren', grit: { value: 3, max: 5 }, pack: [{ name: 'Rope', count: 1, wear: { value: 0, max: 3 } }] }
 const BRANNOC = {
-  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
+  id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
   abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
   description: 'A scarred gate guard.',

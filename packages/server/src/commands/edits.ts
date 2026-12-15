@@ -2,7 +2,7 @@
  * Referee edits, ported from `edits.py`: a direct change to a party member or a monster when no procedure fits
  * (ADR 0004).
  *
- * An edit command is `{type: "edit", who, change, value, reason}`. `who` is a party member's name, the id of a foe's
+ * An edit command is `{type: "edit", who, change, value, reason}`. `who` is a party member's id, the id of a foe's
  * row in the current fight, or `"party"` for the party gear and coins. `change` is one of `CHANGES`:
  *
  * - `add_item`, `remove_item`: one of the item `value` in `items`, a list of `{name, quantity}`. For the party, in the
@@ -22,7 +22,7 @@ import { DiceError, parseDice, rollDice, type DiceRoll } from '../dice.ts'
 import { IllegalActionError } from '../errors.ts'
 import { addGear, PARTY, removeGear } from '../gear.ts'
 import { checkLightAnswer, LIGHT_REQUESTED } from '../light.ts'
-import { hitPoints, monsterLabel, setHitPoints } from '../party.ts'
+import { hitPoints, monsterLabel, notAMember, setHitPoints } from '../party.ts'
 import { pyInt, pyIsDigit, pyOr, pyRepr, pyStr, pyStrip, PY_SPACE_CLASS } from '../python.ts'
 import type { CommandContext } from '../registry.ts'
 import { ValueError } from '../rng.ts'
@@ -88,14 +88,13 @@ export function edit(state: State, command: Record<string, unknown>, ctx: Comman
 
 function subject(state: State, who: string): [Creature, string, string] {
   if (who === PARTY) return [state.party, PARTY, 'The party']
-  for (const member of state.party.members) {
-    if (member.name === who) return [member, 'member', who]
-  }
   const combat = pyOr(state.combat, {}) as { rows?: Creature[] }
   for (const monster of combat.rows ?? []) {
     if (monster.id === who) return [monster, 'monster', monsterLabel(monster)]
   }
-  throw new IllegalActionError(`no party member or monster '${who}', and not '${PARTY}'`)
+  const found = state.party.members.find((m) => m.id === who)
+  if (found === undefined) throw new IllegalActionError(`${notAMember(state, who).message}; a foe of the fight by row id; or '${PARTY}'`)
+  return [found, 'member', found.name]
 }
 
 function coins(heldBy: Creature, value: string, reason: string, base: Record<string, unknown>): Event[] {

@@ -72,7 +72,7 @@ export function writeStateNote(paths: CampaignPaths, state: State): void {
       '> Written by the engine after every action. Edits here are overwritten.\n\n' +
       `Session: ${pyStr(state.session)}\n` +
       `Position: ${position(state)}\n` +
-      `Light: ${status(light)}\n\n` +
+      `Light: ${status(state, light)}\n\n` +
       `## Party\n\n${members}\n` +
       gearSection(state.party as unknown as Dict) +
       dungeon +
@@ -142,8 +142,8 @@ export function findBlock(text: string): [number, number] | null {
 
 /**
  * Rewrite the mechanical block in each party member's note and keep the rest of the note. The block prints the member
- * fields of `fields` with their labels, in order, then each other key of the member under its raw key. A missing note
- * is created and linked from `Characters/_index.md`.
+ * fields of `fields` with their labels, in order, then each other key of the member but its id under its raw key. A
+ * missing note is created and linked from `Characters/_index.md`.
  */
 export function writeCharacterNotes(paths: CampaignPaths, state: State, fields: readonly FieldSpec[] = []): void {
   const areaName = position(state)
@@ -170,7 +170,7 @@ function mechanicalBlock(member: Dict, areaName: string, fields: readonly FieldS
   for (const spec of fields) {
     if (Object.hasOwn(member, spec.key)) lines.push(`> - ${spec.label}: ${fieldText(spec, member[spec.key])}`)
   }
-  const specced = new Set(fields.map((spec) => spec.key))
+  const specced = new Set([...fields.map((spec) => spec.key), 'id'])
   for (const [key, value] of Object.entries(member)) {
     if (!specced.has(key)) lines.push(`> - ${key}: ${plain(value)}`)
   }

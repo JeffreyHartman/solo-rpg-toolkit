@@ -8,14 +8,12 @@
     spec,
     value,
     who,
-    onrename,
     name = spec.label,
     onsend,
   }: {
     spec: FieldSpec
     value: unknown
     who: string
-    onrename?: (name: string) => void
     /** The accessible name of the control, when the label of the spec alone does not say which field it is. */
     name?: string
     onsend?: (value: unknown, part?: string) => void
@@ -28,7 +26,6 @@
   function send(next: unknown, part?: string): void {
     if (onsend) return onsend(next, part)
     act({ type: 'set_field', who, field: spec.key, value: next, ...(part ? { part } : {}) })
-    if (spec.key === 'name' && typeof next === 'string' && next.trim()) onrename?.(next.trim())
   }
 
   function text(e: Event): string {

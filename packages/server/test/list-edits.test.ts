@@ -8,14 +8,13 @@ import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
 import { REFEREE } from '../src/registry.ts'
-import type { Member } from '../src/state.ts'
 import { characterNote } from '../src/vault.ts'
-import { bareEngine, oseEngine, one } from './fixtures.ts'
+import { bareEngine, oseEngine, one, type NewMember } from './fixtures.ts'
 
 const ROPE = { name: 'Rope', count: 1, wear: { value: 0, max: 3 } }
-const WREN: Member = { name: 'Wren', grit: { value: 3, max: 3 }, pack: [{ ...ROPE }] }
+const WREN: NewMember = { name: 'Wren', grit: { value: 3, max: 3 }, pack: [{ ...ROPE }] }
 
-function fakeEngine(t: TestContext, member: Member = WREN): Engine {
+function fakeEngine(t: TestContext, member: NewMember = WREN): Engine {
   return bareEngine(t, { plugins: ['fake'], party: [member] })
 }
 
@@ -26,7 +25,7 @@ function pack(engine: Engine): unknown[] {
 test('the player adds a row and gets a player edit card', (t) => {
   const engine = fakeEngine(t)
 
-  const [card, ...rest] = engine.act({ type: 'set_field', who: 'Wren', field: 'pack', op: 'add', value: { name: 'Lantern', count: 2 } })
+  const [card, ...rest] = engine.act({ type: 'set_field', who: 'c1', field: 'pack', op: 'add', value: { name: 'Lantern', count: 2 } })
 
   assert.equal(rest.length, 0)
   assert.deepEqual(pack(engine), [ROPE, { name: 'Lantern', count: 2, wear: { value: 0, max: 0 } }])
@@ -39,7 +38,7 @@ test('the player adds a row and gets a player edit card', (t) => {
 test('the player removes a row and gets a player edit card', (t) => {
   const engine = fakeEngine(t)
 
-  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'pack', op: 'remove', row: 'Rope' }))
+  const card = one(engine.act({ type: 'set_field', who: 'c1', field: 'pack', op: 'remove', row: 'Rope' }))
 
   assert.deepEqual(pack(engine), [])
   assert.deepEqual([card.old, card.new], [ROPE, null])
@@ -49,7 +48,7 @@ test('the player removes a row and gets a player edit card', (t) => {
 test('the player changes a cell and gets a player edit card', (t) => {
   const engine = fakeEngine(t)
 
-  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'pack', row: 'Rope', cell: 'count', value: 4 }))
+  const card = one(engine.act({ type: 'set_field', who: 'c1', field: 'pack', row: 'Rope', cell: 'count', value: 4 }))
 
   assert.equal((pack(engine)[0] as typeof ROPE).count, 4)
   assert.deepEqual([card.row, card.cell, card.old, card.new], ['Rope', 'count', 1, 4])
@@ -59,7 +58,7 @@ test('the player changes a cell and gets a player edit card', (t) => {
 test('the player changes the value of a track cell', (t) => {
   const engine = fakeEngine(t)
 
-  const card = one(engine.act({ type: 'set_field', who: 'Wren', field: 'pack', row: 'Rope', cell: 'wear', part: 'value', value: 2 }))
+  const card = one(engine.act({ type: 'set_field', who: 'c1', field: 'pack', row: 'Rope', cell: 'wear', part: 'value', value: 2 }))
 
   assert.deepEqual((pack(engine)[0] as typeof ROPE).wear, { value: 2, max: 3 })
   assert.equal(card.text, 'Player edit. Wren: Pack Rope Wear 0/3 → 2/3')
@@ -81,7 +80,7 @@ for (const [id, command, problem] of BAD_ROW_EDITS) {
     const engine = fakeEngine(t)
 
     assert.throws(
-      () => engine.act({ type: 'set_field', who: 'Wren', field: 'pack', ...command }),
+      () => engine.act({ type: 'set_field', who: 'c1', field: 'pack', ...command }),
       (e) => e instanceof IllegalActionError && e.message.includes(problem),
     )
 
@@ -92,14 +91,14 @@ for (const [id, command, problem] of BAD_ROW_EDITS) {
 test('a player track cell above its maximum raises the maximum', (t) => {
   const engine = fakeEngine(t)
 
-  engine.act({ type: 'set_field', who: 'Wren', field: 'pack', row: 'Rope', cell: 'wear', part: 'value', value: 9 })
+  engine.act({ type: 'set_field', who: 'c1', field: 'pack', row: 'Rope', cell: 'wear', part: 'value', value: 9 })
 
   assert.deepEqual((pack(engine)[0] as typeof ROPE).wear, { value: 9, max: 9 })
 })
 
 test('the engine refuses a referee track cell above its maximum', (t) => {
   const engine = fakeEngine(t)
-  const command = { type: 'set_field', who: 'Wren', field: 'pack', row: 'Rope', cell: 'wear', part: 'value', value: 9 }
+  const command = { type: 'set_field', who: 'c1', field: 'pack', row: 'Rope', cell: 'wear', part: 'value', value: 9 }
 
   assert.throws(() => engine.act(command, REFEREE), (e) => e instanceof IllegalActionError && e.message.includes('at most'))
 
@@ -110,17 +109,17 @@ test('the engine refuses a new key that another row holds', (t) => {
   const engine = fakeEngine(t, { ...WREN, pack: [{ ...ROPE }, { ...ROPE, name: 'Torch' }] })
 
   assert.throws(
-    () => engine.act({ type: 'set_field', who: 'Wren', field: 'pack', row: 'Torch', cell: 'name', value: 'Rope' }),
+    () => engine.act({ type: 'set_field', who: 'c1', field: 'pack', row: 'Torch', cell: 'name', value: 'Rope' }),
     (e) => e instanceof IllegalActionError && e.message.includes('already'),
   )
 })
 
-const BRANNOC: Member = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 } }
+const BRANNOC: NewMember = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 } }
 
 test('the mechanical block prints a list on one line', (t) => {
   const engine = fakeEngine(t)
 
-  engine.act({ type: 'set_field', who: 'Wren', field: 'pack', op: 'add', value: { name: 'Lantern' } })
+  engine.act({ type: 'set_field', who: 'c1', field: 'pack', op: 'add', value: { name: 'Lantern' } })
 
   const note = readFileSync(characterNote(engine.paths, 'Wren'), 'utf8')
   assert.ok(note.includes('> - Pack: Rope (Count 1, Wear 0/3); Lantern (Count 0, Wear 0/0)\n'), note)
@@ -129,9 +128,9 @@ test('the mechanical block prints a list on one line', (t) => {
 test('the referee edit and the player change the same ose item list', (t) => {
   const engine = oseEngine(t, [], { party: [{ ...BRANNOC }] })
 
-  engine.act({ type: 'edit', who: 'Brannoc', change: 'add_item', value: 'rope', reason: 'found' }, REFEREE)
-  const [card, ...others] = engine.act({ type: 'set_field', who: 'Brannoc', field: 'items', row: 'rope', cell: 'quantity', value: 3 })
-  engine.act({ type: 'edit', who: 'Brannoc', change: 'remove_item', value: 'rope', reason: 'used' }, REFEREE)
+  engine.act({ type: 'edit', who: 'c1', change: 'add_item', value: 'rope', reason: 'found' }, REFEREE)
+  const [card, ...others] = engine.act({ type: 'set_field', who: 'c1', field: 'items', row: 'rope', cell: 'quantity', value: 3 })
+  engine.act({ type: 'edit', who: 'c1', change: 'remove_item', value: 'rope', reason: 'used' }, REFEREE)
 
   assert.deepEqual(others, [])
   assert.equal((card!.cite as { rule: string }).rule, 'toolkit.set_field')
@@ -143,7 +142,7 @@ test('the referee edit and the player change the same ose item list', (t) => {
 test('a new ose item row without a quantity gets quantity one', (t) => {
   const engine = oseEngine(t, [], { party: [{ ...BRANNOC }] })
 
-  engine.act({ type: 'set_field', who: 'Brannoc', field: 'items', op: 'add', value: { name: 'Rope' } })
+  engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name: 'Rope' } })
 
   assert.deepEqual(engine.state().party.members[0]!.items, [{ name: 'Rope', quantity: 1 }])
 })

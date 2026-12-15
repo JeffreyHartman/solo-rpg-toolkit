@@ -31,7 +31,7 @@ test('a hover on a row lights up its group token on the map', async ({ page, lau
 })
 
 test('in a fight the action bar lists the attacks right after Ask the Referee and Roll', async ({ page, launch }) => {
-  const harness = await launch({ editState: (state) => { twoGroupFight(state); state.party.members = [{ name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14 } }] } })
+  const harness = await launch({ editState: (state) => { twoGroupFight(state); state.party.members = [{ id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14 } }] } })
   await page.goto(harness.url)
   await enterTable(page)
 

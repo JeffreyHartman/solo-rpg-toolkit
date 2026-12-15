@@ -20,7 +20,7 @@ export function register(registry: Registry): void {
   registry.addProcedure('encounter_check', encounterCheck, CONFIRM, {
     label: 'Check against the encounter',
     inputs: pyDict<InputSpec>([
-      ['member', { type: 'string', label: 'Character' }],
+      ['member', { type: 'member', label: 'Character' }],
       ['against', { type: 'string', label: 'Ability or the name of a save' }],
       ['modifier', { type: 'integer', label: 'Modifier added to the d20', default: 0 }],
     ]),

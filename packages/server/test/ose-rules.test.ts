@@ -12,17 +12,17 @@ import { CampaignPaths, loadState, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { Library } from '../src/library.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import type { Event, Member } from '../src/state.ts'
-import { BUILTIN_PLUGINS, goblinFight, makeCampaign, reopen, tempFolder } from './fixtures.ts'
+import type { Event } from '../src/state.ts'
+import { BUILTIN_PLUGINS, goblinFight, makeCampaign, reopen, tempFolder, type NewMember } from './fixtures.ts'
 
-const BRANNOC: Member = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, abilities: { STR: 14 }, saves: {} }
+const BRANNOC: NewMember = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, abilities: { STR: 14 }, saves: {} }
 // Initiative party 5, monsters 2. The attack d20 rolls 12. The damage d6 rolls 4.
 const ROLLS = [5, 2, 12, 4]
 
 function intoAFight(root: string): void {
   const paths = new CampaignPaths(root)
   const state = loadState(paths)
-  state.party.members = [{ ...BRANNOC }]
+  state.party.members = [{ id: 'c1', ...BRANNOC }]
   state.combat = goblinFight(state.active_map)
   writeJson(paths.state, state)
 }
@@ -31,7 +31,7 @@ type Card = Event & { target: { source: string }; text: string; attacker: string
 
 function attackCards(engine: Engine): Map<string, Card> {
   engine.act({ type: 'procedure', name: 'initiative' }, 'referee')
-  const events = engine.act({ type: 'procedure', name: 'attack', inputs: { member: 'Brannoc', monster: 'm1' } })
+  const events = engine.act({ type: 'procedure', name: 'attack', inputs: { member: 'c1', monster: 'm1' } })
   return new Map(events.filter((e) => e.type === 'mechanics').map((e) => [e.procedure as string, e as Card]))
 }
 

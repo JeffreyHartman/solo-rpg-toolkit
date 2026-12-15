@@ -18,9 +18,9 @@ import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { pyDict } from '../src/python.ts'
 import type { CommandHandler, Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import type { Event, Member, Token } from '../src/state.ts'
+import type { Event, Token } from '../src/state.ts'
 import { DEFAULT_TABLES, enter, MAP, writeTables } from './flextale-fakes.ts'
-import { reopen, tempFolder, one } from './fixtures.ts'
+import { reopen, tempFolder, one, type NewMember } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -31,7 +31,7 @@ const BESTIARY = {
 const AI_ACTION: Ranges = [[1, 10, 'Attack the nearest'], [11, 15, 'Maneuver for position'], [16, 19, 'Defend'], [20, 20, 'Flee']]
 const AI_TARGET: Ranges = [[1, 10, 'Closest foe'], [11, 20, 'Weakest foe']]
 const TABLES: Record<string, Ranges> = { ...DEFAULT_TABLES, 'simple-ai-action': AI_ACTION, 'simple-ai-target': AI_TARGET }
-const BRANNOC: Member = {
+const BRANNOC: NewMember = {
   name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5,
   abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 },
 }
@@ -63,7 +63,7 @@ const AMBUSH: Plugin = {
 
 interface MakeOptions {
   drop?: string[]
-  party?: Member[]
+  party?: NewMember[]
   rules?: string[]
   tables?: Record<string, Ranges>
 }
@@ -81,8 +81,8 @@ function make(t: TestContext, rolls: number[], { drop = [], party, rules = [], t
   return reopen(join(root, 'campaign'), new ScriptedDice(rolls), factories)
 }
 
-function structuredCopy(party: Member[]): Member[] {
-  return JSON.parse(JSON.stringify(party)) as Member[]
+function structuredCopy(party: NewMember[]): NewMember[] {
+  return JSON.parse(JSON.stringify(party)) as NewMember[]
 }
 
 function start(t: TestContext, tail: number[], options: MakeOptions = {}): [Engine, Event[]] {
@@ -90,7 +90,7 @@ function start(t: TestContext, tail: number[], options: MakeOptions = {}): [Engi
   return [engine, enter(engine)]
 }
 
-function attack(engine: Engine, target = 'm1', member = 'Brannoc'): Event[] {
+function attack(engine: Engine, target = 'm1', member = 'c1'): Event[] {
   return engine.act({ type: 'procedure', name: 'attack', inputs: { member, monster: target } })
 }
 
@@ -207,7 +207,7 @@ test('monsters that win initiative act first and hurt through the engine', (t) =
   const state = engine.state()
   assert.deepEqual(state.party.members[0]!.hp, { value: 2, max: 6 })
   assert.deepEqual([ose(engine).phase, combat(engine).phase_label], ['party', 'party acts'])
-  assert.ok(events.some((e) => e.type === 'damage' && e.target === 'Brannoc' && e.hp === 2))
+  assert.ok(events.some((e) => e.type === 'damage' && e.target === 'c1' && e.hp === 2))
 })
 
 test('the party loses when every member is down', (t) => {
@@ -255,7 +255,7 @@ test('an attack outside the party phase or on a dead monster is refused', (t) =>
 
 test('a special action uses the members turn', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 1, 1, 10, 1, 1, 10, 5, 2])
-  const result = engine.act({ type: 'procedure', name: 'special_action', inputs: { member: 'Brannoc', description: 'Kicks over the brazier' } })
+  const result = engine.act({ type: 'procedure', name: 'special_action', inputs: { member: 'c1', description: 'Kicks over the brazier' } })
   assert.ok(result.some((e) => e.type === 'special_action'))
   assert.equal(combat(engine).round, 2)
 })
@@ -264,10 +264,10 @@ test('a renamed member who has acted cannot act again this round', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 11], { party: [BRANNOC, { ...BRANNOC, name: 'Aldo' }] })
   attack(engine)
 
-  engine.act({ type: 'set_field', who: 'Brannoc', field: 'name', value: 'Bran' })
+  engine.act({ type: 'set_field', who: 'c1', field: 'name', value: 'Bran' })
 
-  assert.deepEqual(ose(engine).acted, ['Bran'])
-  assert.throws(() => attack(engine, 'm1', 'Bran'), refused(IllegalActionError, /already acted/))
+  assert.deepEqual(ose(engine).acted, ['c1'])
+  assert.throws(() => attack(engine, 'm1', 'c1'), refused(IllegalActionError, /Bran has already acted/))
 })
 
 test('movement is refused during combat', (t) => {
@@ -278,7 +278,7 @@ test('movement is refused during combat', (t) => {
 test('the referee proposal of an attack waits for the player', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2])
   const proposed = engine.act(
-    { type: 'propose', procedure: 'attack', reason: 'He lunges', inputs: { member: 'Brannoc', monster: 'm1' } }, 'referee',
+    { type: 'propose', procedure: 'attack', reason: 'He lunges', inputs: { member: 'c1', monster: 'm1' } }, 'referee',
   )
   assert.deepEqual(types(proposed), ['proposal'])
   assert.equal((rows(engine)[0]!.hp as { value: number }).value, 4)
@@ -469,7 +469,7 @@ test('an attack that leaves the fight going raises no wake and the one that ends
 test('a special action wakes the referee to rule on it', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 1, 1, 10, 1, 1, 10, 5, 2])
 
-  const result = engine.act({ type: 'procedure', name: 'special_action', inputs: { member: 'Brannoc', description: 'Kicks over the brazier' } })
+  const result = engine.act({ type: 'procedure', name: 'special_action', inputs: { member: 'c1', description: 'Kicks over the brazier' } })
 
   const woken = wakes(result)
   assert.equal(woken.length, 1)
