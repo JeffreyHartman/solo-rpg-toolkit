@@ -2,8 +2,10 @@
  * Rolls FlexTale tables from the imported data folder and turns a missing table into `FlextaleDataError`, ported from
  * `plugins/flextale/tabledata.py`.
  */
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
-import { pyStr } from '../../../packages/server/src/python.ts'
+import { byCodePoint, pyStr } from '../../../packages/server/src/python.ts'
 import type { CommandContext } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
@@ -14,7 +16,16 @@ import { tableRule } from './rule-index.ts'
 export const CONTEXTS = ['A', 'B', 'C', 'D']
 
 /** The map fact that sets the difficulty context of one map. With null the campaign setting applies. */
-export const CONTEXT_FACT = 'difficulty_context'
+export const CONTEXT_FACT = 'flextale.difficulty_context'
+
+/** The section of the FlexTale campaign settings. */
+export const SETTINGS = 'flextale'
+
+/** The table family that a campaign uses when the player has not picked one. */
+export const DEFAULT_FAMILY = 'osr'
+
+// The importer writes a per-family table as `<slug>-<context>-<family>.json`, for example `trap-a-osr.json`.
+const FAMILY_TABLE = /^.+-[a-d]-([a-z0-9]+)\.json$/u
 
 /** Roll `quickstart/<name>`. A table the importer did not write throws `FlextaleDataError`. */
 export function roll(dataDir: string, name: string, dice: DiceSource): TableRoll {
@@ -32,7 +43,29 @@ export function roll(dataDir: string, name: string, dice: DiceSource): TableRoll
 
 /** The difficulty context setting, "A" when the campaign has no settings store. */
 export function settingContext(settings: unknown): unknown {
-  return settings === null || settings === undefined ? 'A' : (settings as CampaignSettings).get('difficulty', 'context', 'A')
+  return settings === null || settings === undefined ? 'A' : (settings as CampaignSettings).get(SETTINGS, 'difficulty_context', 'A')
+}
+
+/** The table family setting, the suffix of the per-family tables, `DEFAULT_FAMILY` when the campaign has no settings store. */
+export function tableFamily(settings: unknown): string {
+  if (settings === null || settings === undefined) return DEFAULT_FAMILY
+  return pyStr((settings as CampaignSettings).get(SETTINGS, 'table_family', DEFAULT_FAMILY))
+}
+
+/** The table families that the importer wrote to `dataDir`, with `DEFAULT_FAMILY` always among them, in code point order. */
+export function tableFamilies(dataDir: string): string[] {
+  let files: string[]
+  try {
+    files = readdirSync(join(dataDir, 'tables', 'quickstart'))
+  } catch {
+    files = []
+  }
+  const families = new Set([DEFAULT_FAMILY])
+  for (const file of files) {
+    const match = FAMILY_TABLE.exec(file)
+    if (match) families.add(match[1]!)
+  }
+  return [...families].sort(byCodePoint)
 }
 
 /** Python's `str(value).lower()` of a fact or setting value: `True` becomes `"true"` and `None` becomes `"none"`. */

@@ -19,7 +19,7 @@ import { pyDict } from '../src/python.ts'
 import type { CommandHandler, Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Member, Token } from '../src/state.ts'
-import { DEFAULT_TABLES, enter, MAP, writeTables } from './flextale-fakes.ts'
+import { DEFAULT_TABLES, encounterState, enter, MAP, writeTables } from './flextale-fakes.ts'
 import { reopen, tempFolder, one } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
@@ -102,7 +102,7 @@ const card = (events: Event[], procedure: string) => events.find((e) => e.proced
   target: { value: number; source: string }; cite: { rule: string }; text: string; total: number; rolls: number[]
 }
 const members = (engine: Engine) => engine.state().party.members
-const outcomes = (engine: Engine) => (engine.state().encounter as { current: { outcomes: { status: string }[] } }).current.outcomes
+const outcomes = (engine: Engine) => encounterState(engine).current!.outcomes
 
 function refused(type: new (...args: never[]) => Error, pattern: RegExp) {
   return (error: unknown) => error instanceof type && pattern.test(error.message)
@@ -166,8 +166,8 @@ test('a full fight runs to victory through the engine', (t) => {
   assert.deepEqual([rows(engine)[0]!.status, rows(engine)[0]!.out], ['dead', true])
   assert.equal(combat(engine).round, 2)
   assert.deepEqual(first.filter((e) => e.type === 'round_started').map((e) => e.round), [2])
-  assert.deepEqual(first.filter((e) => e.procedure === 'simple-ai-target').map((e) => e.fold), [true])
-  assert.ok(!first.some((e) => e.procedure === 'simple-ai-action' && e.fold))
+  assert.deepEqual(first.filter((e) => e.procedure === 'flextale.simple_ai_target').map((e) => e.fold), [true])
+  assert.ok(!first.some((e) => e.procedure === 'flextale.simple_ai_action' && e.fold))
   const last = attack(engine, 'm2')
   assert.ok(types(last).includes('combat_ended'))
   const state = engine.state()
@@ -289,7 +289,7 @@ test('the referee proposal of an attack waits for the player', (t) => {
 test('a monster ai procedure runs as auto', (t) => {
   const [engine] = start(t, PARTY_FIRST)
   const levels = new Map(engine.procedures().map((p) => [p.name, p.confirm]))
-  assert.equal(levels.get('simple_ai'), 'auto')
+  assert.equal(levels.get('flextale.simple_ai'), 'auto')
   assert.equal(levels.get('initiative'), 'auto')
   assert.equal(levels.get('attack'), 'confirm')
 })

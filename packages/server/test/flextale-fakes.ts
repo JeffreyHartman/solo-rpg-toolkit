@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import type { MapData } from '../src/mapstate.ts'
+import { encounterOf, type Encounter } from '../../../plugins/flextale/server/encounters.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
@@ -111,4 +112,9 @@ export function makeEngine(t: TestContext, rolls: number[], options: FlextaleOpt
 /** Move the party from `start` into an area it has not explored, which rolls the encounter of the area. */
 export function enter(engine: Engine, to = 'area-2'): Event[] {
   return engine.act({ type: 'move', to })
+}
+
+/** The FlexTale encounter state, `state.flextale.encounter`. */
+export function encounterState(engine: Engine): Encounter {
+  return encounterOf(engine.state())!
 }

@@ -205,7 +205,7 @@ function join_(state: State, text: string, token: string, outcome: number | null
 }
 
 function encounterOutcomes(state: State): { status: string }[] {
-  return (state.encounter as { current: { outcomes: { status: string }[] } }).current.outcomes
+  return (state.flextale as { encounter: { current: { outcomes: { status: string }[] } } }).encounter.current.outcomes
 }
 
 /** The label of a group token, for example "goblin" or "3 goblins". */
