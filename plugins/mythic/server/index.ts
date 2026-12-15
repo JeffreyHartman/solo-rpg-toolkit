@@ -19,7 +19,7 @@ import {
 } from './random-event.ts'
 import { END_OUTCOMES, END_SCENE, END_SCENE_CATEGORY, END_SCENE_TOOL, endScene, endSceneCommand } from './end-scene.ts'
 import { INTERPRETATION, interpreted, PLAYER_READS, REFEREE_READS } from './interpretation.ts'
-import { procedureCommand } from './referee.ts'
+import { addRefereeProcedure } from './referee.ts'
 import { ADJUSTMENT_OUTCOMES, SCENE_ADJUSTMENT, SCENE_OUTCOMES, START_INPUTS, START_SCENE, START_SCENE_TOOL, startScene } from './scenes.ts'
 import {
   ADVENTURE_LISTS_RULE, CHAOS_FACTOR_RULE, EVENT_FOCUS_RULE, FATE_CHART_RULE, MEANING_RULE, RANDOM_EVENTS_RULE, END_OF_SCENE_RULE, RULES, SCENE_ADJUSTMENT_RULE, SCENE_CHECK_RULE,
@@ -38,8 +38,7 @@ function registerLists(registry: Registry): void {
   registry.addCommand(EDIT_ENTRY, editEntry, [PLAYER])
   registry.addCommand(REMOVE_ENTRY, removeEntry, [PLAYER])
   for (const [list, name, label] of [[THREADS, DRAW_THREAD, 'Draw a thread'], [CHARACTERS, DRAW_CHARACTER, 'Draw a character']] as const) {
-    registry.addProcedure(name, drawEntry(list, name, ADVENTURE_LISTS_RULE), AUTO, { label, outcomes: DRAW_OUTCOMES, rule: ADVENTURE_LISTS_RULE })
-    registry.addCommand(name, procedureCommand(registry, name), [REFEREE], drawTool(list))
+    addRefereeProcedure(registry, name, drawEntry(list, name, ADVENTURE_LISTS_RULE), { label, outcomes: DRAW_OUTCOMES, rule: ADVENTURE_LISTS_RULE }, drawTool(list))
   }
 }
 
@@ -65,29 +64,24 @@ export class MythicPlugin implements Plugin {
     registry.addSetting(MYTHIC, FATE_METHOD, 'Fate method: chart (d100) or check (2d10)', [CHART, CHECK], CHART)
     registry.addSetting(MYTHIC, INTERPRETATION, 'Interpretation: who reads the results, player or referee', [PLAYER_READS, REFEREE_READS], PLAYER_READS)
     const tables = meaningTables(this.dataDir)
-    registry.addProcedure(FATE_CHECK, interpreted(fateCheck(this.dataDir, tables)), AUTO, {
+    addRefereeProcedure(registry, FATE_CHECK, interpreted(fateCheck(this.dataDir, tables)), {
       label: 'Fate check', inputs: FATE_INPUTS, outcomes: FATE_OUTCOMES, rule: FATE_CHART_RULE,
-    })
-    registry.addCommand(FATE_CHECK, procedureCommand(registry, FATE_CHECK), [REFEREE], FATE_CHECK_TOOL)
-    registry.addProcedure(MEANING, meaningProcedure(this.dataDir, tables), AUTO, {
+    }, FATE_CHECK_TOOL)
+    addRefereeProcedure(registry, MEANING, meaningProcedure(this.dataDir, tables), {
       label: 'Meaning', inputs: pyDict([['table', tableInput(tables)]]), outcomes: MEANING_OUTCOMES, rule: MEANING_RULE,
-    })
-    registry.addCommand(MEANING, procedureCommand(registry, MEANING), [REFEREE], meaningTool(tables))
-    registry.addProcedure(EVENT_FOCUS, eventFocus(this.dataDir), AUTO, {
+    }, meaningTool(tables))
+    addRefereeProcedure(registry, EVENT_FOCUS, eventFocus(this.dataDir), {
       label: 'Event focus', outcomes: FOCUS_OUTCOMES, rule: EVENT_FOCUS_RULE,
-    })
-    registry.addCommand(EVENT_FOCUS, procedureCommand(registry, EVENT_FOCUS), [REFEREE], EVENT_FOCUS_TOOL)
-    registry.addProcedure(RANDOM_EVENT, interpreted(randomEvent(this.dataDir, tables)), AUTO, {
+    }, EVENT_FOCUS_TOOL)
+    addRefereeProcedure(registry, RANDOM_EVENT, interpreted(randomEvent(this.dataDir, tables)), {
       label: 'Random event', inputs: randomEventInputs(tables), outcomes: FOCUS_OUTCOMES, rule: RANDOM_EVENTS_RULE,
-    })
-    registry.addCommand(RANDOM_EVENT, procedureCommand(registry, RANDOM_EVENT), [REFEREE], randomEventTool(tables))
+    }, randomEventTool(tables))
     registry.addCommand(SET_CHAOS, setChaos, [PLAYER])
     registry.addOutcomes(CHAOS_CARD, CHAOS_OUTCOMES, CHAOS_FACTOR_RULE)
     registerLists(registry)
-    registry.addProcedure(START_SCENE, interpreted(startScene(this.dataDir, tables)), AUTO, {
+    addRefereeProcedure(registry, START_SCENE, interpreted(startScene(this.dataDir, tables)), {
       label: 'Start scene', inputs: START_INPUTS, outcomes: SCENE_OUTCOMES, rule: SCENE_CHECK_RULE,
-    })
-    registry.addCommand(START_SCENE, procedureCommand(registry, START_SCENE), [REFEREE], START_SCENE_TOOL)
+    }, START_SCENE_TOOL)
     registry.addOutcomes(SCENE_ADJUSTMENT, ADJUSTMENT_OUTCOMES, SCENE_ADJUSTMENT_RULE)
     registry.addJudgmentCategory(END_SCENE_CATEGORY, 'End of scene: the chaos factor and list changes')
     registry.addProcedure(END_SCENE, endScene, AUTO, {
