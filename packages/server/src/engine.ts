@@ -24,6 +24,7 @@ import { mapMakeCommands, PLACE_OUTCOMES } from './commands/mapmake.ts'
 import { moveActions, moveCommands } from './commands/moves.ts'
 import { confirmLevel, judgmentOwner, procedureCommands, raiseAnswerJudgment } from './commands/procedures.ts'
 import { proposalCommands } from './commands/proposals.ts'
+import { timeCommands } from './commands/time.ts'
 import { tokenCommands } from './commands/tokens.ts'
 import { digests, type Digest } from './digest.ts'
 import { ActorError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
@@ -66,6 +67,7 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
   place_party: REFEREE,
   token: REFEREE,
   set_map: REFEREE,
+  pass_time: REFEREE,
   drop: PLAYER,
   answer_proposal: PLAYER,
   answer_judgment: PLAYER,
@@ -77,6 +79,7 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
 const ENGINE_COMMANDS: CommandFamily = {
   ...procedureCommands, ...proposalCommands, ...judgmentCommands, ...dropCommands,
   ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...giveCommands, ...tokenCommands, ...mapMakeCommands, ...mapEditCommands,
+  ...timeCommands,
 }
 
 /** The commands whose handler runs the triggers of its events itself. A drop runs them after each step of its route. */
@@ -254,14 +257,17 @@ export class Engine {
     return routes(this.current)
   }
 
-  /** The ruleset's part of the status line: its clock text or null, and the light sources it gives a burn time for. */
+  /** The ruleset's part of the status line: its clock text or null, its light sources, the time and its time units. */
   statusLine(): StatusLine {
     const clock = this.registry.clock
+    const time = timeOf(this.current)
     const unit = this.lightUnit
     return {
-      clock: clock === null ? null : clock(timeOf(this.current)),
+      clock: clock === null ? null : clock(time),
       light_sources: [...this.registry.lightSources],
       light_unit: unit === null ? null : { label: unit.label, plural: unit.plural, seconds: unit.seconds },
+      time,
+      time_units: this.registry.timeUnits.map((u) => ({ ...u })),
     }
   }
 
@@ -315,6 +321,11 @@ export class Engine {
   /** Each `make` procedure of the generators, for `make_map` with source `generator` (`generators.makeProcedureRows`). */
   makeProcedures(): Record<string, unknown>[] {
     return makeProcedureRows(this.registry.makeProcedures)
+  }
+
+  /** The ruleset's time units, in the order it declared them. Empty when it declares none. */
+  timeUnits(): readonly TimeUnit[] {
+    return this.registry.timeUnits
   }
 
   /** The Referee tool of each plugin command that the Referee can start, as `[command type, tool]` pairs. */

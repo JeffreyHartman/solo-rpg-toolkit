@@ -17,6 +17,7 @@ import { CREATE_CHARACTER_TOOL, EDIT_TOOL } from './edit-tools.ts'
 import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
 import { MAP_TOOLS, mapAreaNameIn } from './map-tools.ts'
 import { READ_RULE } from './rule-tools.ts'
+import { TIME_GUIDE, timeTools } from './time-tools.ts'
 
 export const SECRET_NOTES = "the Referee's secret notes"
 
@@ -219,14 +220,19 @@ export class RefereeTools {
   readonly guard: PathGuard
   private readonly engineTools: Record<string, EngineTool>
 
-  /** `tools` are the engine tools, and the tools of the plugin commands of `engine` follow them. */
+  /** `tools` are the engine tools. The time tools of `engine`, then the tools of its plugin commands, follow them. */
   constructor(engine: Engine, paths: CampaignPaths, tools: EngineTool[] = ENGINE_TOOLS) {
     this.engine = engine
     this.paths = paths
     this.guard = new PathGuard(paths)
     const engineTools: Record<string, EngineTool> = {}
-    for (const tool of [...tools, ...commandTools(engine)]) engineTools[tool.name] = tool
+    for (const tool of [...tools, ...timeTools(engine), ...commandTools(engine)]) engineTools[tool.name] = tool
     this.engineTools = engineTools
+  }
+
+  /** The Referee guides of the system prompt: the time rules when the time tools are offered, then the plugin guides. */
+  get guides(): string[] {
+    return [...(Object.hasOwn(this.engineTools, 'pass_time') ? [TIME_GUIDE] : []), ...this.engine.refereeGuides()]
   }
 
   /** The engine tools, in the order of registration. */
