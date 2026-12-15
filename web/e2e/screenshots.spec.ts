@@ -278,7 +278,18 @@ test('docks', async ({ page, launch }) => {
 })
 
 test('mythic panel', async ({ page, launch }) => {
-  const harness = await launch({ editState: withBrannoc, editCampaign: (campaign) => campaign.plugins.push('mythic'), dice: [37] })
+  const entry = (id: string, text: string, lines = 1, record: string | null = null) => ({ id, text, lines, record })
+  const withLists = (state: Record<string, any>) => {
+    withBrannoc(state)
+    state.mythic = {
+      chaos_factor: 5, next_entry: 6,
+      threads: [entry('e1', 'Find the drowned bell', 2), entry('e2', 'Pay the ferry toll')],
+      characters: [entry('e3', 'Old Maud', 3, 'NPCs/Old Maud'), entry('e4', 'The ferryman'), entry('e5', 'Brother Ansel')],
+    }
+  }
+  const harness = await launch({ editState: withLists, editCampaign: (campaign) => campaign.plugins.push('mythic'), dice: [37] })
+  mkdirSync(join(harness.campaign, 'vault', 'NPCs'), { recursive: true })
+  writeFileSync(join(harness.campaign, 'vault', 'NPCs', 'Old Maud.md'), '# Old Maud\n\nShe keeps the ferry.\n')
   await page.goto(harness.url)
   await enterTable(page)
   await page.locator('[data-tab="mythic"]').click()

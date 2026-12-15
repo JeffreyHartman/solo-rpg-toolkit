@@ -19,6 +19,7 @@ export const RANDOM_EVENTS_RULE = 'mythic.random_events'
 export const EVENT_FOCUS_RULE = 'mythic.event_focus'
 export const MEANING_RULE = 'mythic.meaning_tables'
 export const ELEMENTS_RULE = 'mythic.elements_tables'
+export const ADVENTURE_LISTS_RULE = 'mythic.adventure_lists'
 
 export const RULES: PyDict<RuleSpecData> = pyDict([
   [FATE_CHART_RULE, section('The Fate Chart', '18-24', 'fate-questions.md')],
@@ -28,4 +29,5 @@ export const RULES: PyDict<RuleSpecData> = pyDict([
   [EVENT_FOCUS_RULE, section('Event Focus', '36-43', 'random-events.md')],
   [MEANING_RULE, section('Event Meaning', '46-48', 'random-events.md')],
   [ELEMENTS_RULE, section('Meaning Tables: Elements', '87-105', 'discovering-meaning.md')],
+  [ADVENTURE_LISTS_RULE, section('Adventure Lists', '44-45', 'random-events.md')],
 ])

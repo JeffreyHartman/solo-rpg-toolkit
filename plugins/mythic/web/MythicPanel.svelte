@@ -1,6 +1,10 @@
-<!-- The Mythic dock panel: the chaos factor track, and a form for the fate check, meaning, random event and event focus. It reads `state.mythic` and sends Mythic commands. -->
+<!-- The Mythic dock panel: the chaos factor track, the threads and characters lists, and a form for the fate check,
+     meaning, random event and event focus. It reads `state.mythic` and sends Mythic commands. -->
 <script lang="ts">
   import { act, game } from '../../../web/src/lib/socket.svelte'
+  import MythicList from './MythicList.svelte'
+
+  type ListEntry = { id: string; text: string; lines: number; record: string | null }
 
   const FATE_CHECK = 'mythic.fate_check'
   const MEANING = 'mythic.meaning'
@@ -9,6 +13,7 @@
 
   let mythic = $derived((game.state as unknown as { mythic?: { chaos_factor: number } } | null)?.mythic)
   let busy = $derived(game.refereeBusy)
+  let lists = $derived((game.state as unknown as { mythic?: { threads?: ListEntry[]; characters?: ListEntry[] } } | null)?.mythic)
   // The odds come from the procedure menu, so the panel offers what the engine checks.
   let oddsInput = $derived(game.procedures.find((p) => p.name === FATE_CHECK)?.inputs.find((i) => i.name === 'odds'))
   let tableInput = $derived(game.procedures.find((p) => p.name === MEANING)?.inputs.find((i) => i.name === 'table'))
@@ -58,6 +63,9 @@
       {/each}
     </div>
   </div>
+
+  <MythicList list="threads" title="Threads" noun="thread" draw="mythic.draw_thread" entries={lists?.threads ?? []} />
+  <MythicList list="characters" title="Characters" noun="character" draw="mythic.draw_character" entries={lists?.characters ?? []} />
 
   <form aria-label="Fate check" onsubmit={ask}>
     <h3>Fate check</h3>

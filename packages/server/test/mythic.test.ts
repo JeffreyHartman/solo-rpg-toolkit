@@ -32,7 +32,7 @@ const EVENT = [21, 1, 1]
 test('a new campaign with mythic starts with chaos factor 5', (t) => {
   const engine = mythicEngine(t)
 
-  assert.deepEqual(engine.state().mythic, { chaos_factor: 5 })
+  assert.equal((engine.state().mythic as { chaos_factor: number }).chaos_factor, 5)
 })
 
 test('a campaign with ose and mythic opens', (t) => {
