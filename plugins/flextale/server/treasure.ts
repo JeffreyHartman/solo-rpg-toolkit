@@ -2,7 +2,7 @@
  * FlexTale treasure, ported from `plugins/flextale/treasure.py`: rolls the treasure tables and reports what the party
  * finds with a `gear_found` event.
  *
- * Coin amounts come from the per-ruleset coin tables, one `NdM gp` slot per difficulty context. Gems and items become
+ * Coin amounts come from the coin tables of the table family, one `NdM gp` slot per difficulty context. Gems and items become
  * rows of the party gear.
  */
 import type { Action } from '@solo-rpg/shared/protocol'
@@ -17,7 +17,7 @@ import type { Event, State } from '../../../packages/server/src/state.ts'
 import { currentOutcomes, head, pendingCombat } from './encounters.ts'
 import { OUTCOMES } from './outcomes.ts'
 import { CARD_RULES } from './rule-index.ts'
-import { card, CONTEXTS, contextLetter, roll } from './tabledata.ts'
+import { card, CONTEXTS, contextLetter, roll, tableFamily } from './tabledata.ts'
 
 const ITEM_TABLES: [string, (c: string) => string][] = [
   ['potion', (c) => `potion-${c}`], ['mundane', (c) => `mundane-items-${c}`],
@@ -40,16 +40,18 @@ interface Gain {
 interface Draw {
   dataDir: string
   letter: string
-  ruleset: string
+  family: string
   dice: DiceSource
   events: Event[]
   notes: string[]
 }
 
-export function register(registry: Registry, dataDir: string, ruleset: string): void {
-  registry.addJudgmentCategory('treasure', 'Treasure choices the book leaves to the player')
-  registry.addProcedure('treasure', treasureProcedure(dataDir, ruleset), undefined, {
-    label: 'Collect treasure', outcomes: OUTCOMES.treasure, rule: CARD_RULES.treasure,
+const TREASURE = 'flextale.treasure'
+
+export function register(registry: Registry, dataDir: string): void {
+  registry.addJudgmentCategory(TREASURE, 'Treasure choices the book leaves to the player')
+  registry.addProcedure(TREASURE, treasureProcedure(dataDir), undefined, {
+    label: 'Collect treasure', outcomes: OUTCOMES[TREASURE], rule: CARD_RULES[TREASURE],
   })
   registry.addActionProvider(treasureActions)
 }
@@ -57,10 +59,10 @@ export function register(registry: Registry, dataDir: string, ruleset: string): 
 export function treasureActions(state: State): Action[] {
   const waiting = currentOutcomes(state).some((o) => o.kind === 'treasure' && o.status === 'pending')
   if (!waiting || pendingCombat(state) || truthy(pyGet(state, 'combat', null) as PyValue)) return []
-  return [{ id: 'treasure', label: 'Collect the treasure', command: { type: 'procedure', name: 'treasure' } }]
+  return [{ id: TREASURE, label: 'Collect the treasure', command: { type: 'procedure', name: TREASURE } }]
 }
 
-function treasureProcedure(dataDir: string, ruleset: string): CommandHandler {
+function treasureProcedure(dataDir: string): CommandHandler {
   return (state, command, ctx) => {
     const events: Event[] = []
     const notes: string[] = []
@@ -70,14 +72,14 @@ function treasureProcedure(dataDir: string, ruleset: string): CommandHandler {
       gain = judgment.data.gain
       settle(gain, judgment.answer)
     } else {
-      gain = draw({ dataDir, letter: contextLetter(state, ctx), ruleset, dice: ctx.dice, events, notes }, 0)
+      gain = draw({ dataDir, letter: contextLetter(state, ctx), family: tableFamily(ctx.settings), dice: ctx.dice, events, notes }, 0)
       const pending = currentOutcomes(state).find((o) => o.kind === 'treasure' && o.status === 'pending')
       if (pending !== undefined) pending.status = 'resolved'
     }
     if (gain.choices.length) {
       const [first, second] = gain.choices[0]!
       const options = [`First draw: ${describe(first)}`, `Second draw: ${describe(second)}`]
-      events.push(judgmentRequest('treasure', 'Favorable Treasure: which draw does the party keep?', {
+      events.push(judgmentRequest(TREASURE, 'Favorable Treasure: which draw does the party keep?', {
         suggestion: first.first >= second.first ? options[0]! : options[1]!,
         reason: 'The draw with the higher first roll is the better treasure.',
         options,
@@ -128,7 +130,7 @@ function draw(d: Draw, depth: number): Gain {
   for (let attempt = 0; attempt < MAX_REROLLS; attempt++) {
     const rolled = roll(d.dataDir, `treasure-${d.letter}`, d.dice)
     const low = pyStrip(rolled.result).toLowerCase()
-    d.events.push(card('treasure', rolled, 'Treasure', outcomeOf(low)))
+    d.events.push(card(TREASURE, rolled, 'Treasure', outcomeOf(low)))
     const gain = empty()
     gain.first = rolled.roll
     if (low.startsWith('contact poison')) {
@@ -170,14 +172,14 @@ function outcomeOf(low: string): string {
 function resolve(low: string, text: string, d: Draw, gain: Gain): void {
   for (const level of LEVELS) {
     if (low.startsWith(`${level} coin`)) {
-      const rolled = roll(d.dataDir, `treasure-${level}-coin-${d.letter}-${d.ruleset}`, d.dice)
-      d.events.push(card('treasure', rolled, 'Coins', 'coins'))
+      const rolled = roll(d.dataDir, `treasure-${level}-coin-${d.letter}-${d.family}`, d.dice)
+      d.events.push(card(TREASURE, rolled, 'Coins', 'coins'))
       gain.gp += coins(rolled.result, contextIndex(d.letter), d.dice, rolled.table)
       return
     }
     if (low.startsWith(`${level} gem`)) {
-      const rolled = roll(d.dataDir, `treasure-${level}-gem-${d.letter}-${d.ruleset}`, d.dice)
-      d.events.push(card('treasure', rolled, 'Gems', 'gems'))
+      const rolled = roll(d.dataDir, `treasure-${level}-gem-${d.letter}-${d.family}`, d.dice)
+      d.events.push(card(TREASURE, rolled, 'Gems', 'gems'))
       const name = pyStrip(rolled.result.split(':')[0]!) || 'Gem'
       gain.gems[name] = gemCount(rolled.result, d.dice)
       return
@@ -186,7 +188,7 @@ function resolve(low: string, text: string, d: Draw, gain: Gain): void {
   for (const [prefix, table] of ITEM_TABLES) {
     if (low.startsWith(prefix)) {
       const rolled = roll(d.dataDir, table(d.letter), d.dice)
-      d.events.push(card('treasure', rolled, 'Item', 'item'))
+      d.events.push(card(TREASURE, rolled, 'Item', 'item'))
       gain.items[itemName(rolled.result)] = 1
       return
     }

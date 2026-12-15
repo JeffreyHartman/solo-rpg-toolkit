@@ -21,7 +21,7 @@ const withBrannoc = (state: Record<string, any>) => {
 
 test('campaign screen', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
-  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'rest' } })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'ose.rest' } })
   await page.goto(harness.url)
   await page.getByRole('button', { name: 'Resume session 1' }).waitFor()
   await page.screenshot({ path: `${shots}/campaign.png` })
@@ -127,7 +127,7 @@ test('maps panel', async ({ page, launch }) => {
 // The demo harness runs no Referee, so the page gets the failed write-up from the test.
 test('failed write-up', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
-  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'rest' } })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'ose.rest' } })
   let socket: any
   await page.routeWebSocket(/\/ws$/, (ws) => {
     socket = ws
@@ -195,7 +195,7 @@ test('proposal card', async ({ page, launch }) => {
       state.proposals = {
         next_id: 2,
         pending: [{
-          id: 'p1', procedure: 'ability_check', label: 'Ability check',
+          id: 'p1', procedure: 'ose.ability_check', label: 'Ability check',
           inputs: { member: 'c1', ability: 'STR', modifier: 0 },
           target: { value: 14, source: "Brannoc's STR score", editable: false },
           reason: 'Brannoc shoulders the stuck gate.',
@@ -216,7 +216,7 @@ test('judgment call', async ({ page, launch }) => {
       state.judgments = {
         next_id: 2,
         pending: [{
-          id: 'j1', category: 'rules', question: 'Can Brannoc climb the rope in plate?', suggestion: 'yes',
+          id: 'j1', category: 'ose.rules', question: 'Can Brannoc climb the rope in plate?', suggestion: 'yes',
           reason: 'The rules do not say.', options: ['yes', 'no'], resume: null, raised_by: 'referee',
         }],
       }
@@ -442,7 +442,7 @@ test('record panel', async ({ page, launch }) => {
 test('light', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
   await sendMessage(harness, { type: 'act', command: { type: 'light', op: 'light', who: 'c1', source: 'lantern' } })
-  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'rest' } })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'ose.rest' } })
   await page.goto(harness.url)
   await enterTable(page)
   await page.getByRole('button', { name: /^light:/ }).click()

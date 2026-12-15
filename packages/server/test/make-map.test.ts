@@ -20,7 +20,7 @@ const GROTTO = {
   map: 'grotto',
   name: 'The Drowned Grotto',
   reason: 'The party will need a way under the keep.',
-  facts: { dungeon_level: 1 },
+  facts: { 'ose.dungeon_level': 1 },
   grid: { type: 'square', size: 10, distance: 10, units: 'ft' },
   size: [200, 100],
   ground: 'rock',
@@ -108,7 +108,7 @@ test('make map stores a hidden map with shapes terrain and features and keeps th
   assert.equal(made.fog, 'hidden')
   assert.deepEqual(made.source, { kind: 'referee' })
   assert.equal(made.name, 'The Drowned Grotto')
-  assert.deepEqual(made.facts, { dungeon_level: 1 })
+  assert.deepEqual(made.facts, { 'ose.dungeon_level': 1 })
   assert.deepEqual(made.size, [200, 100])
   assert.equal(made.ground, 'rock')
   assert.equal(made.grid.size, 10)

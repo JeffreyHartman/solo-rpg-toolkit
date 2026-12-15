@@ -114,8 +114,8 @@ test('the referee cannot use either map tool with no reason', async (t) => {
 test('a scripted referee rolls a flextale level and places the party at its entrance', async (t) => {
   const { engine } = flextaleEngine(t, [1, 1, 3]) // straight hall, straight hall, straight chamber
   const dungeon = {
-    source: 'generator', plugin: 'flextale', procedure: 'dungeon', map: 'dungeon',
-    params: { count: 3, down: true }, facts: { dungeon_level: 1 }, reason: 'The way down.',
+    source: 'generator', plugin: 'flextale', procedure: 'flextale.dungeon', map: 'dungeon',
+    params: { count: 3, down: true }, facts: { 'ose.dungeon_level': 1 }, reason: 'The way down.',
   }
 
   const [listed, made] = await runTurn(engine, Call('mcp__engine__state', {}), Call(MAKE_MAP, dungeon))
@@ -126,7 +126,7 @@ test('a scripted referee rolls a flextale level and places the party at its entr
 
   const makers = (listed!.output as Output).make_procedures as Output[]
   assert.equal(makers.length, 1)
-  assert.deepEqual([makers[0]!.plugin, makers[0]!.procedure], ['flextale', 'dungeon'])
+  assert.deepEqual([makers[0]!.plugin, makers[0]!.procedure], ['flextale', 'flextale.dungeon'])
   assert.ok(made!.ok, made!.error)
   assert.equal(entrance, 'area-1')
   assert.deepEqual((made!.output as Output).links, [{ id: 'stairs-down', area: 'area-3', label: 'stairs down', target: null }])

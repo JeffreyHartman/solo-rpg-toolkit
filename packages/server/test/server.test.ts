@@ -50,7 +50,7 @@ test('a new connection gets the state and available actions', async (t) => {
 test('the snapshot holds the creation form', async (t) => {
   const { hello } = await connected(t)
 
-  assert.equal(hello.creation!.procedure, 'create_character')
+  assert.equal(hello.creation!.procedure, 'ose.create_character')
   assert.deepEqual(hello.creation!.inputs.map((i) => i.name), ['class', 'character_name', 'description'])
 })
 
@@ -198,7 +198,7 @@ test('a new campaign opens with an empty party and a character is made by proced
   client.send({ type: 'new_campaign', name: 'Delve', ruleset: 'ose', modules: ['flextale'] })
   const opened = await expectMessage(client, 'snapshot')
   client.send({ type: 'act', command: {
-    type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' },
+    type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' },
   } })
   const created = await expectMessage(client, 'events')
 
@@ -276,14 +276,14 @@ test('the snapshot leaves out unknown areas and hidden outcomes', async (t) => {
   const engine = bareEngine(t)
   const state = engine.state()
   const secret = { kind: 'secret', status: 'noted', hidden: true, result: 'x', detail: null }
-  state.encounter = { current: { area: 'gate', outcomes: [secret] }, visited: [], backtracks: 0 }
+  state.flextale = { encounter: { current: { area: 'gate', outcomes: [secret] }, visited: [], backtracks: 0 } }
   writeJson(engine.paths.state, state)
 
   const { hello } = await connected(t, reopen(engine.paths.root))
 
   assert.ok(!('crypt' in areas(hello.state as unknown as State)))
-  const shown = hello.state as unknown as { encounter: { current: { outcomes: unknown[] } } }
-  assert.deepEqual(shown.encounter.current.outcomes, [])
+  const shown = hello.state as unknown as { flextale: { encounter: { current: { outcomes: unknown[] } } } }
+  assert.deepEqual(shown.flextale.encounter.current.outcomes, [])
 })
 
 test('text that is not a JSON object drops the connection with no close frame, as the Python server does', async (t) => {

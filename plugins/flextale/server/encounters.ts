@@ -2,9 +2,9 @@
  * FlexTale encounters, ported from `plugins/flextale/encounters.py`: what a new area holds, the DC for its traps and
  * obstacles, and backtracking.
  *
- * State lives in `state.encounter`: `current` is `{area, table, source, outcomes}` for the latest encounter roll or
- * null. Each outcome is `{kind, roll, result, status, detail, dc, edge}`. `kind` is none, trap, obstacle, secret,
- * combat or treasure. `status` is "noted" (nothing to resolve), "open" (a trap or obstacle waiting for a check),
+ * State lives in `state.flextale.encounter`: `current` is `{area, table, source, outcomes}` for the latest encounter
+ * roll or null. Each outcome is `{kind, roll, result, status, detail, dc, edge}`. `kind` is none, trap, obstacle,
+ * secret, combat or treasure. `status` is "noted" (nothing to resolve), "open" (a trap or obstacle waiting for a check),
  * "resolved", "failed", or "pending" (a combat or treasure that another procedure starts). `visited` lists, by map
  * id, the areas the party has left or entered, and `backtracks` counts moves into them.
  */
@@ -17,13 +17,13 @@ import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import type { TableRoll } from '../../../packages/server/src/tables.ts'
 import { REROLL } from './layout.ts'
-import { card, contextLetter, roll } from './tabledata.ts'
+import { card, contextLetter, roll, tableFamily } from './tabledata.ts'
 
 /** FlexTale re-rolls a random encounter on every fourth move into an area the party already knows. */
 export const BACKTRACK_INTERVAL = 4
 
-const DETAIL_TABLES: Record<string, (c: string, ruleset: string) => string> = {
-  trap: (c, ruleset) => `trap-${c}-${ruleset}`,
+const DETAIL_TABLES: Record<string, (c: string, family: string) => string> = {
+  trap: (c, family) => `trap-${c}-${family}`,
   obstacle: (c) => `obstacle-${c}`,
   secret: (c) => `secret-door-${c}`,
   combat: (c) => `combat-encounter-${c}`,
@@ -63,11 +63,11 @@ export interface Encounter {
   backtracks: number
 }
 
-/** The context of one encounter roll: the data folder, the table letter, the ruleset suffix and the dice. */
+/** The context of one encounter roll: the data folder, the table letter, the table family and the dice. */
 interface Rolling {
   dataDir: string
   letter: string
-  ruleset: string
+  family: string
   dice: DiceSource
   events: Event[]
 }
@@ -84,7 +84,8 @@ export function areaTable(kind: unknown, c: string): string {
 
 /** The encounter state, or null when the campaign has none. */
 export function encounterOf(state: State): Encounter | null {
-  return (pyGet(state, 'encounter', null) as Encounter | null) ?? null
+  const data = pyGet(state, 'flextale', null) as Record<string, PyValue> | null
+  return data === null ? null : ((pyGet(data, 'encounter', null) as Encounter | null) ?? null)
 }
 
 /** The outcomes of the current encounter, or none. */
@@ -104,13 +105,13 @@ export function areaKind(state: State, areaId: string): unknown {
 }
 
 /** Roll the encounter of an area on the first entry. An area that FlexTale did not make rolls the hallway table. */
-export function revealTrigger(dataDir: string, ruleset: string): Trigger {
-  return (state, event, ctx) => rollEncounter(state, event.area as string, dataDir, ruleset, ctx, 'new area')
+export function revealTrigger(dataDir: string): Trigger {
+  return (state, event, ctx) => rollEncounter(state, event.area as string, dataDir, ctx, 'new area')
 }
 
-export function backtrackTrigger(dataDir: string, ruleset: string): Trigger {
+export function backtrackTrigger(dataDir: string): Trigger {
   return (state, event, ctx) => {
-    const enc = state.encounter as Encounter
+    const enc = encounterOf(state)!
     const visited = enc.visited
     const leftMap = pyGet(event, 'from_map', event.map) as string
     if (!Object.hasOwn(visited, leftMap)) visited[leftMap] = []
@@ -125,32 +126,32 @@ export function backtrackTrigger(dataDir: string, ruleset: string): Trigger {
     }
     enc.backtracks += 1
     if (enc.backtracks % BACKTRACK_INTERVAL) return []
-    return rollEncounter(state, event.to as string, dataDir, ruleset, ctx, 'backtracking')
+    return rollEncounter(state, event.to as string, dataDir, ctx, 'backtracking')
   }
 }
 
 /** The QuickStart rest rule: a rest rolls the encounter table of the area the party is in. */
-export function restTrigger(dataDir: string, ruleset: string): Trigger {
+export function restTrigger(dataDir: string): Trigger {
   return (state, event, ctx) => {
     if (!truthy(event.rested as PyValue)) return []
-    return rollEncounter(state, partyArea(state), dataDir, ruleset, ctx, 'rest')
+    return rollEncounter(state, partyArea(state), dataDir, ctx, 'rest')
   }
 }
 
 /** Roll the encounter table of the area's kind, store the outcomes, and return the events. */
-export function rollEncounter(state: State, areaId: string, dataDir: string, ruleset: string, ctx: CommandContext, source: string): Event[] {
+export function rollEncounter(state: State, areaId: string, dataDir: string, ctx: CommandContext, source: string): Event[] {
   const letter = contextLetter(state, ctx)
   const here = area(state, areaId)!
   const kind = areaKind(state, areaId)
   const table = areaTable(truthy(kind as PyValue) ? kind : 'hall', letter)
-  const rolling: Rolling = { dataDir, letter, ruleset, dice: ctx.dice, events: [] }
+  const rolling: Rolling = { dataDir, letter, family: tableFamily(ctx.settings), dice: ctx.dice, events: [] }
   const outcomes: Outcome[] = []
   for (const [drawn, rolled] of draw(rolling, table)) outcomes.push(...outcomesOf(drawn, rolled, rolling))
   const events = rolling.events
-  ;(state.encounter as Encounter).current = { area: areaId, table: `quickstart/${table}`, source, outcomes }
+  encounterOf(state)!.current = { area: areaId, table: `quickstart/${table}`, source, outcomes }
   const name = here.name
   const summary = visibleOutcomes(outcomes as unknown as Record<string, unknown>[]).map((o) => o.kind).join(', ') || 'nothing obvious'
-  events.push({ type: 'encounter', area: areaId, source, outcomes, text: `Encounter in ${name} (${source}): ${summary}.` })
+  events.push({ type: 'flextale.encounter', area: areaId, source, outcomes, text: `Encounter in ${name} (${source}): ${summary}.` })
   outcomes.forEach((outcome, index) => {
     if (outcome.kind !== 'combat') return
     events.push({
@@ -182,7 +183,7 @@ export function classify(text: string): string {
 function* draw(rolling: Rolling, table: string): Generator<[string, TableRoll]> {
   const rolled = roll(rolling.dataDir, table, rolling.dice)
   const kind = classify(rolled.result)
-  rolling.events.push(cardFor(kind, card('encounter', rolled, 'Encounter', kind)))
+  rolling.events.push(cardFor(kind, card('flextale.encounter', rolled, 'Encounter', kind)))
   if (kind !== 'twice') {
     yield [kind, rolled]
     return
@@ -192,7 +193,7 @@ function* draw(rolling: Rolling, table: string): Generator<[string, TableRoll]> 
     for (let attempt = 0; attempt < MAX_REROLLS; attempt++) {
       const again = roll(rolling.dataDir, table, rolling.dice)
       const againKind = classify(again.result)
-      rolling.events.push(cardFor(againKind, card('encounter', again, 'Encounter', againKind)))
+      rolling.events.push(cardFor(againKind, card('flextale.encounter', again, 'Encounter', againKind)))
       if (againKind !== 'twice') {
         yield [againKind, again]
         kept = true
@@ -236,13 +237,13 @@ function detailOutcome(kind: string, base: Base, rolling: Rolling): Outcome {
   let rolled: TableRoll | null = null
   let table = ''
   for (let attempt = 0; attempt < MAX_REROLLS; attempt++) {
-    table = DETAIL_TABLES[kind]!(rolling.letter, rolling.ruleset)
+    table = DETAIL_TABLES[kind]!(rolling.letter, rolling.family)
     const tried = roll(rolling.dataDir, table, rolling.dice)
     const text = tried.result
     const monsters = kind === 'trap' && text.toLowerCase().startsWith('monster')
     const reroll = REROLL.test(text)
     const outcomeId = monsters ? 'combat' : reroll ? 'reroll' : kind
-    rolling.events.push(card('encounter-detail', tried, kind[0]!.toUpperCase() + kind.slice(1).toLowerCase(), outcomeId))
+    rolling.events.push(card('flextale.encounter_detail', tried, kind[0]!.toUpperCase() + kind.slice(1).toLowerCase(), outcomeId))
     if (monsters) {
       const via = detail(tried)
       const outcome = detailed('combat', base, rolling)
@@ -282,7 +283,7 @@ function edgeOf(text: string): number {
 
 /** Roll the DC table for a trap or obstacle: a modifier added to the d20, plus an advantage edge. */
 function rollDc(rolling: Rolling): Dc {
-  const table = `difficulty-class-${rolling.letter}-${rolling.ruleset}`
+  const table = `difficulty-class-${rolling.letter}-${rolling.family}`
   let edge = 0
   for (let attempt = 0; attempt < MAX_REROLLS; attempt++) {
     const rolled = roll(rolling.dataDir, table, rolling.dice)
@@ -290,7 +291,7 @@ function rollDc(rolling: Rolling): Dc {
     const low = text.toLowerCase()
     if (low.startsWith('susceptible') || low.startsWith('resistant')) {
       const susceptible = low.startsWith('susceptible')
-      rolling.events.push(card('difficulty-class', rolled, 'DC', susceptible ? 'susceptible' : 'resistant'))
+      rolling.events.push(card('flextale.difficulty_class', rolled, 'DC', susceptible ? 'susceptible' : 'resistant'))
       edge += susceptible ? -1 : 1
       continue
     }
@@ -299,7 +300,7 @@ function rollDc(rolling: Rolling): Dc {
     if (match) modifier = pyInt(match[2]!)! * (match[1] === '+' ? 1 : -1) + 0
     else if (low.startsWith('normal')) modifier = 0
     else throw new FlextaleDataError(`cannot read the DC result '${head(text, 40)}' of table ${rolled.table}`)
-    rolling.events.push(card('difficulty-class', rolled, 'DC', match ? 'modified' : 'normal'))
+    rolling.events.push(card('flextale.difficulty_class', rolled, 'DC', match ? 'modified' : 'normal'))
     return { table: rolled.table, roll: rolled.roll, result: head(text, 60), modifier, edge }
   }
   throw new FlextaleDataError(`table ${table} kept asking for a reroll`)

@@ -39,7 +39,7 @@ test('the form shows the reason the engine refuses a class the kept scores do no
   const harness = await launch({
     editState: (state) => {
       state.party.members = []
-      state.kept_roll = KEPT_LOW_INT
+      state.ose = { kept_roll: KEPT_LOW_INT }
     },
   })
   await page.goto(harness.url)

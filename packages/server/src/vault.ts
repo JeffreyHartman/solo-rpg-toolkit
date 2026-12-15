@@ -65,7 +65,8 @@ export function writeStateNote(paths: CampaignPaths, state: State): void {
   mkdirSync(dirname(paths.stateNote), { recursive: true })
   const members = state.party.members.map((m) => `- ${pyStr(m.name)}`).join('\n')
   const dungeon = Object.hasOwn(state, 'dungeon') ? dungeonSection(state.dungeon as Dict) : ''
-  const encounter = Object.hasOwn(state, 'encounter') ? encounterSection(state.encounter as Dict) : ''
+  const flextale = Object.hasOwn(state, 'flextale') ? (state.flextale as Dict) : {}
+  const encounter = Object.hasOwn(flextale, 'encounter') ? encounterSection(flextale.encounter as Dict) : ''
   const light = Object.hasOwn(state, 'light') ? (state.light as LightSource[]) : []
   writeFileSync(
     paths.stateNote,

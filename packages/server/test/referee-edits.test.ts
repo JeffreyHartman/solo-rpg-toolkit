@@ -35,7 +35,7 @@ function oseEngine(t: TestContext, options: CampaignOptions = {}): Engine {
 }
 
 function burnOutTheTorch(engine: Engine): void {
-  for (let i = 0; i < 6; i++) engine.act({ type: 'procedure', name: 'rest' })
+  for (let i = 0; i < 6; i++) engine.act({ type: 'procedure', name: 'ose.rest' })
   assert.deepEqual(engine.state().light, [])
 }
 
@@ -49,7 +49,7 @@ test('the referee lights a torch for a character and the light burns', async (t)
 
   assert.ok(result.ok, result.error)
   assert.deepEqual(engine.state().light, [{ id: 'l1', source: 'torch', bearer: 'c1', remaining: { value: 6, max: 6 } }])
-  const events = engine.act({ type: 'procedure', name: 'rest' })
+  const events = engine.act({ type: 'procedure', name: 'ose.rest' })
   assert.ok(!events.some((e) => e.type === 'darkness'))
   assert.equal((engine.state().light as LightSource[])[0]!.remaining.value, 5)
   assert.deepEqual(result.events.map((e) => e.type), ['mechanics', 'light_requested', 'light_lit'])
@@ -191,7 +191,7 @@ const PARTY_FIRST = [5, 2]
 function oseFight(t: TestContext, rolls: number[], rules: string[] = []): [Engine, Event[]] {
   const settings = pyDict([['ose', pyDict(rules.map((rule) => [rule, 'on'] as const))]])
   const engine = oseEngine(t, { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') }, settings, dice: new ScriptedDice(rolls) })
-  return [engine, engine.act({ type: 'procedure', name: 'initiative' }, 'referee')]
+  return [engine, engine.act({ type: 'procedure', name: 'ose.initiative' }, 'referee')]
 }
 
 const fight = (engine: Engine) => engine.state().combat as Combat
@@ -217,7 +217,7 @@ test('the referee attacks for the monster and the engine rolls the attack', asyn
   assert.ok(result.ok, result.error)
   const cards = result.events.filter((e) => e.type === 'mechanics')
   assert.ok(cards[0]!.reason === 'Cornered, the goblin fights.' && (cards[0]!.cite as { rule: string }).rule === 'toolkit.edit')
-  const attack = cards.find((c) => c.procedure === 'monster_attack')!
+  const attack = cards.find((c) => c.procedure === 'ose.monster_attack')!
   assert.deepEqual([attack.rolls, attack.outcome, attack.tone], [[15], 'hit', 'bad'])
   assert.deepEqual([attack.attacker, attack.defender], ['goblin m1', 'Brannoc'])
   assert.deepEqual(engine.state().party.members[0]!.hp, { value: 3, max: 6 })
@@ -232,7 +232,7 @@ test('a referee driven attack uses ascending ac', async (t) => {
     monster: 'm1', kind: 'attack', action: 'stabs', target: 'c1', reason: 'It attacks.',
   })))
 
-  const attack = result.events.find((e) => e.procedure === 'monster_attack')!
+  const attack = result.events.find((e) => e.procedure === 'ose.monster_attack')!
   assert.ok((attack.target as { source: string }).source.includes('ascending AC'))
 })
 
@@ -268,7 +268,7 @@ test('the referee has no tool that rolls or takes a die result', async (t) => {
   const result = one(await runTurn(engine, Call(MONSTER_ACTION, {
     monster: 'm1', kind: 'attack', action: 'stabs', target: 'c1', reason: 'It attacks.', roll: 20, rolls: [20],
   })))
-  const attack = result.events.find((e) => e.procedure === 'monster_attack')!
+  const attack = result.events.find((e) => e.procedure === 'ose.monster_attack')!
   assert.deepEqual([attack.rolls, attack.outcome, attack.tone], [[2], 'miss', 'good'])
 })
 

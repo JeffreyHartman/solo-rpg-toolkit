@@ -53,7 +53,7 @@ test('no screen shows a member id: the cards, the sheet, the roll form, the prop
       state.proposals = {
         next_id: 2,
         pending: [{
-          id: 'p1', procedure: 'ability_check', label: 'Ability check', inputs: { member: 'c2', ability: 'STR', modifier: 0 },
+          id: 'p1', procedure: 'ose.ability_check', label: 'Ability check', inputs: { member: 'c2', ability: 'STR', modifier: 0 },
           target: { value: 14, source: "Aldo's STR score", editable: false }, reason: 'Aldo shoulders the stuck gate.',
         }],
       }

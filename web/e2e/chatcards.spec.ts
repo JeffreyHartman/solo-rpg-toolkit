@@ -41,7 +41,7 @@ test('the Details button shows only on a card that has details', async ({ page, 
   await replay(page, launch, [
     events(
       card({ procedure: 'edit', outcome_label: 'Referee edit', text: 'Ralph lights a lantern.' }),
-      card({ procedure: 'search', outcome_label: 'Nothing found', text: 'Search: rolled 6.', dice: 'd6', rolls: [6], total: 6, detail: 'd6 6, a 1 succeeds' }),
+      card({ procedure: 'ose.search', outcome_label: 'Nothing found', text: 'Search: rolled 6.', dice: 'd6', rolls: [6], total: 6, detail: 'd6 6, a 1 succeeds' }),
     ),
   ])
 
@@ -55,8 +55,8 @@ test('the Details button shows only on a card that has details', async ({ page, 
 test('an attack card names the attacker and the target in its title', async ({ page, launch }) => {
   await replay(page, launch, [
     events(
-      card({ procedure: 'attack', outcome: 'hit', outcome_label: 'Hit', attacker: 'Ralph', defender: 'dog m1', text: 'Ralph attacks dog m1: rolled 21. Hit.' }),
-      card({ procedure: 'monster_attack', outcome: 'miss', outcome_label: 'Miss', attacker: 'dog m1', defender: 'Ralph', text: 'dog m1 attacks Ralph: rolled 7. Miss.' }),
+      card({ procedure: 'ose.attack', outcome: 'hit', outcome_label: 'Hit', attacker: 'Ralph', defender: 'dog m1', text: 'Ralph attacks dog m1: rolled 21. Hit.' }),
+      card({ procedure: 'ose.monster_attack', outcome: 'miss', outcome_label: 'Miss', attacker: 'dog m1', defender: 'Ralph', text: 'dog m1 attacks Ralph: rolled 7. Miss.' }),
     ),
   ])
 
@@ -67,10 +67,10 @@ test('the damage card of an attack shows inside the attack card', async ({ page,
   const DAMAGE_CITE = { rule: 'ose.damage', book: 'OSE', section: 'Damage', pages: '2' }
   await replay(page, launch, [
     events(
-      card({ procedure: 'attack', outcome: 'hit', outcome_label: 'Hit', attacker: 'Ralph', defender: 'dog m1', dice: 'd20', rolls: [17], total: 17, text: 'Ralph attacks dog m1: rolled 17. Hit.' }),
-      card({ procedure: 'damage', outcome_label: 'Damage', dice: '1d8', rolls: [5], total: 5, cite: DAMAGE_CITE, text: 'dog m1 takes 5 damage (1d8).' }),
+      card({ procedure: 'ose.attack', outcome: 'hit', outcome_label: 'Hit', attacker: 'Ralph', defender: 'dog m1', dice: 'd20', rolls: [17], total: 17, text: 'Ralph attacks dog m1: rolled 17. Hit.' }),
+      card({ procedure: 'ose.damage', joins: true, outcome_label: 'Damage', dice: '1d8', rolls: [5], total: 5, cite: DAMAGE_CITE, text: 'dog m1 takes 5 damage (1d8).' }),
       { type: 'damage', target: 'm1', amount: 5, hp: 1, text: 'dog m1 has 1 HP left.' },
-      card({ procedure: 'damage', outcome_label: 'Damage', dice: '1d4', rolls: [2], total: 2, cite: DAMAGE_CITE, text: 'Ralph takes 2 damage (1d4).' }),
+      card({ procedure: 'ose.damage', joins: true, outcome_label: 'Damage', dice: '1d4', rolls: [2], total: 2, cite: DAMAGE_CITE, text: 'Ralph takes 2 damage (1d4).' }),
     ),
   ])
 
@@ -86,11 +86,11 @@ test('a new combat round starts with a divider in the chat', async ({ page, laun
   await replay(page, launch, [
     events(
       { type: 'round_started', round: 1, text: 'Round 1 starts.' },
-      card({ procedure: 'initiative', outcome_label: 'Party first', text: 'Round 1 initiative: party 5, monsters 2. The party act first.' }),
-      card({ procedure: 'attack', outcome_label: 'Hit', text: 'Ralph attacks dog m1: Hit.' }),
+      card({ procedure: 'ose.initiative', outcome_label: 'Party first', text: 'Round 1 initiative: party 5, monsters 2. The party act first.' }),
+      card({ procedure: 'ose.attack', outcome_label: 'Hit', text: 'Ralph attacks dog m1: Hit.' }),
       { type: 'round_ended', round: 1, text: 'Round 1 ends.' },
       { type: 'round_started', round: 2, text: 'Round 2 starts.' },
-      card({ procedure: 'initiative', outcome_label: 'Monsters first', text: 'Round 2 initiative: party 1, monsters 6. The monsters act first.' }),
+      card({ procedure: 'ose.initiative', outcome_label: 'Monsters first', text: 'Round 2 initiative: party 1, monsters 6. The monsters act first.' }),
     ),
   ])
 
@@ -102,8 +102,8 @@ test('a new combat round starts with a divider in the chat', async ({ page, laun
 test('a card that a plugin marks as folded shows among the harness notes and has no card', async ({ page, launch }) => {
   await replay(page, launch, [
     events(
-      card({ procedure: 'simple-ai-action', outcome_label: 'Attack', text: 'dog m1: rolled 5 on d20: Attack Main' }),
-      card({ procedure: 'simple-ai-target', fold: true, outcome_label: 'First member standing', text: 'dog m1: rolled 7 on d20: Rearguard' }),
+      card({ procedure: 'flextale.simple_ai_action', outcome_label: 'Attack', text: 'dog m1: rolled 5 on d20: Attack Main' }),
+      card({ procedure: 'flextale.simple_ai_target', fold: true, outcome_label: 'First member standing', text: 'dog m1: rolled 7 on d20: Rearguard' }),
     ),
   ])
 

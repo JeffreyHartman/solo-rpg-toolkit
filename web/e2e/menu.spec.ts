@@ -46,7 +46,7 @@ test('the menu closes on Escape and on a click outside, and the arrow keys move 
   await expect(menu).toHaveCount(0)
 })
 
-test('Settings opens the settings menu with the Referee model and effort, and Main menu leaves the campaign', async ({ page, launch }) => {
+test('Settings opens the settings menu with the Referee model and effort and the FlexTale settings, and Main menu leaves the campaign', async ({ page, launch }) => {
   const harness = await launch()
   await page.goto(harness.url)
   await enterTable(page)
@@ -57,6 +57,8 @@ test('Settings opens the settings menu with the Referee model and effort, and Ma
   const settings = page.locator('section.settings')
   await expect(settings.getByLabel('Model')).toBeVisible()
   await expect(settings.getByLabel('Effort')).toBeVisible()
+  await expect(settings.getByLabel('Difficulty context')).toHaveValue('A')
+  await expect(settings.getByLabel('Table family')).toHaveValue('osr')
 
   await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Main menu' }).click()

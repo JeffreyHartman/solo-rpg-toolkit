@@ -34,7 +34,7 @@ test('an OSE check card shows the dice and the target number under Details', asy
   await enterTable(page)
   await sendMessage(harness, {
     type: 'act',
-    command: { type: 'procedure', name: 'ability_check', inputs: { member: 'c1', ability: 'STR' } },
+    command: { type: 'procedure', name: 'ose.ability_check', inputs: { member: 'c1', ability: 'STR' } },
   })
 
   const card = page.locator('article.card').filter({ hasText: 'needs 14 or less' })

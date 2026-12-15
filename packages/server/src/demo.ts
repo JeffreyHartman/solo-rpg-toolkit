@@ -54,7 +54,7 @@ export const DEMO_MAPS: Record<string, MapData> = {
   'level-2': {
     name: 'The Undercroft',
     ground: 'rock',
-    facts: { dungeon_level: 2 },
+    facts: { 'ose.dungeon_level': 2 },
     areas: {
       landing: room('Stair Landing', 0, 20, 40, 30, { terrain: 'stone' }),
       ossuary: room('Ossuary', 60, 0, 50, 40, { terrain: 'stone' }),

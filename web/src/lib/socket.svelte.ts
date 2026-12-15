@@ -243,9 +243,6 @@ function receive(message: ServerMessage): void {
   game.status = message.status
 }
 
-// The procedures whose damage card joins the attack card before it.
-const ATTACKS = new Set(['attack', 'monster_attack'])
-
 // The held chat entries whose 3D dice have not rolled yet, oldest first.
 const holds: Extract<ChatEntry, { kind: 'mechanics' }>[] = []
 let rolling = false
@@ -290,7 +287,7 @@ function pushEvents(events: EngineEvent[], live = false): void {
     if (event.type === 'mechanics') {
       const card = event as unknown as MechanicsCard
       const last = game.chat.at(-1)
-      if (card.procedure === 'damage' && last?.kind === 'mechanics' && ATTACKS.has(last.card.procedure) && !last.damage) {
+      if (card.joins && last?.kind === 'mechanics' && !last.damage) {
         last.damage = card
         continue
       }

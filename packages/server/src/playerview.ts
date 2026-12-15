@@ -2,7 +2,7 @@
  * What the browser may see, ported from `playerview.py`: the engine state and events without the secrets the Referee
  * keeps.
  *
- * An encounter outcome with `hidden: true` (an unfound trap or a secret) and an event with `hidden: true` stay in
+ * A FlexTale encounter outcome with `hidden: true` (an unfound trap or a secret) and an event with `hidden: true` stay in
  * engine state and in what the Referee reads. A wake is for the server, so the browser never gets one.
  * `mapstate.playerMaps` decides what of the maps is shown.
  */
@@ -20,7 +20,7 @@ export function visibleOutcomes(outcomes: Outcome[]): Outcome[] {
 /** A copy of `state` for the player. */
 export function playerState(state: State): EngineState {
   const shown = pyCopy(state)
-  const current = (shown.encounter as { current?: { outcomes: Outcome[] } | null } | undefined)?.current
+  const current = (shown.flextale as { encounter?: { current?: { outcomes: Outcome[] } | null } } | undefined)?.encounter?.current
   if (truthy(current as PyValue)) current!.outcomes = visibleOutcomes(current!.outcomes)
   playerMaps(shown)
   return shown as unknown as EngineState
