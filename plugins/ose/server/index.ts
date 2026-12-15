@@ -21,7 +21,7 @@ export const REFEREE_GUIDE = `## Ruleset: Old-School Essentials (OSE)
 
 - Play in the spirit of OSE: a dangerous dungeon, scarce light, and choices with consequences.
 - Move the party between areas only with the \`move\` engine tool, by area id, or through a link, such as a staircase, by link id.
-- The dungeon level and the wandering check settings are map facts of each map: \`ose.dungeon_level\`, \`ose.wandering_table\`, \`ose.wandering_interval\`, \`ose.wandering_die\`, and \`ose.wandering_chance\`.
+- The dungeon level and the wandering check settings are map facts of each map: \`ose.dungeon_level\`, \`ose.wandering_table\`, \`ose.wandering_interval\`, \`ose.wandering_die\`, and \`ose.wandering_chance\`. The wandering check runs only on a map whose stocker is \`ose\`.
 - A step through a closed door rolls to force it on its own, so do not propose a roll for a stuck door. A door the party knows is locked needs your ruling.
 - A successful Search finds the hidden secret doors and door traps of the party area on its own. A step through a door with a hidden trap springs it on its own, and you narrate the result.
 - A rolled combat encounter starts a fight by itself. For monsters that you place with the token tool, call \`ose-start_fight\` with their token ids when the fight begins, before you propose any attack. With no fight, the engine refuses \`ose.attack\` and \`ose.special_action\`.
@@ -76,8 +76,8 @@ export class OsePlugin implements Plugin {
     registry.addEvent(dungeonTurn.REST_DUE, BROADCAST, 'The party went six dungeon turns without a rest, so it must rest.')
     registry.addTrigger('time_passed', dungeonTurn.restCounterTrigger)
     registry.addTrigger('time_passed', dungeonTurn.darknessTrigger)
-    registry.addTrigger('time_passed', dungeonTurn.wanderingTrigger(this.dataDir))
     registry.addTrigger('moved', dungeonTurn.moveTrigger)
+    registry.addStocker(this, { time_passed: dungeonTurn.wanderingTrigger(this.dataDir) })
     registry.addResponder(LIGHT_REQUESTED, dungeonTurn.lightResponder)
     checks.register(registry)
     doors.register(registry, this)

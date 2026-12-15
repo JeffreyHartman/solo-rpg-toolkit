@@ -3,8 +3,9 @@
  * Rest, the burn time of a light source, and the wandering check.
  *
  * Each of them passes one dungeon turn of engine time (ADR 0013), and the dungeon turn number is engine time divided by
- * 600 seconds. The engine burns its light list on the `time_passed` event, and the rest counter, darkness and wandering
- * checks are triggers on that event, so any pass of time gets them. The dungeon level and the wandering settings are
+ * 600 seconds. The engine burns its light list on the `time_passed` event, and the rest counter and darkness checks are
+ * triggers on that event, so any pass of time gets them. The wandering check is the stocking trigger of OSE on that
+ * event, so it runs only on a map whose stocker is `ose` (ADR 0015). The dungeon level and the wandering settings are
  * map facts of the active map (`mapFacts`).
  */
 import { IllegalActionError, PluginError } from '../../../packages/server/src/errors.ts'

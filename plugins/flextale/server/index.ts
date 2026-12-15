@@ -20,7 +20,7 @@ import * as treasure from './treasure.ts'
 export const REFEREE_GUIDE = `## Generator: FlexTale
 
 - Make a dungeon level with \`make_map\`, source \`generator\`, plugin \`flextale\`, procedure \`flextale.dungeon\`. It rolls the whole layout: \`count\` areas (default 12), and with \`down\` a "stairs down" link with no target in the area farthest from the entrance. The result names the entrance area.
-- On a map whose stocker is \`flextale\` (the default for a map that FlexTale makes), the engine rolls what an area holds when the party first enters it, on a rest, and on every fourth backtrack. A map you make by hand has no stocker unless you name one. Read \`flextale.encounter.current\` in the state and describe exactly that: do not add traps, obstacles, secrets or monsters.
+- On a map whose stocker is \`flextale\` (the default for a map that FlexTale makes), the engine rolls what an area holds when the party first enters it, on a rest, and on every fourth backtrack. A map you make by hand gets the ruleset as its stocker when the ruleset is one, so name \`flextale\` to have FlexTale stock it. Read \`flextale.encounter.current\` in the state and describe exactly that: do not add traps, obstacles, secrets or monsters.
 - A trap or obstacle with status \`open\` waits for a check. Propose \`flextale.encounter_check\` for the character; the engine sets the target number from the DC table.
 - Monsters act through the engine's Simple AI. Never decide what a monster does or how much damage it deals.
 - Treasure comes only from the \`flextale.treasure\` procedure, and the engine puts it into the party gear and coins.

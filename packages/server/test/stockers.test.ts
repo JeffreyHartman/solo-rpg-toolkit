@@ -57,12 +57,32 @@ test('a map that the referee made with flextale as its stocker rolls flextale en
   assert.equal(encounterState(engine).current!.table, 'quickstart/hallway-encounter-a')
 })
 
-test('a map that the referee made has no stocker by default', (t) => {
+test('a map that the referee made gets the ruleset as its stocker so flextale rolls nothing on it', (t) => {
   const { engine } = makeEngine(t, [])
   engine.act(TOWN, 'referee')
 
   assert.deepEqual(encounters(walkIntoTheTown(engine)), [])
+  assert.equal(engine.state().maps.town!.stocker, 'ose')
+})
+
+test('a map that the referee made has no stocker when the ruleset is not a stocker', (t) => {
+  const campaign = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['plain'] })
+  const engine = reopen(campaign, new ScriptedDice([]), { plain: () => testPlugin('plain', 'ruleset') })
+
+  engine.act(TOWN, 'referee')
+
   assert.equal(engine.state().maps.town!.stocker, null)
+})
+
+test('on a flextale map a rest rolls only the flextale encounter', (t) => {
+  const facts = { 'ose.wandering_table': 'ose/wandering-generic', 'ose.wandering_interval': 1 }
+  const { engine } = makeEngine(t, [1, 3], { facts }) // entry and rest roll no encounter; a wandering check runs out of dice
+
+  enter(engine)
+  const events = engine.act({ type: 'procedure', name: 'ose.rest' })
+
+  assert.deepEqual(events.filter((e) => e.procedure === 'ose.wandering_check'), [])
+  assert.deepEqual(encounters(events).map((e) => e.source), ['rest'])
 })
 
 test('set map changes the stocker and the next entry follows it', (t) => {

@@ -77,6 +77,14 @@ function refusal(engine: Engine, changes: Record<string, unknown> = {}): string 
   return message
 }
 
+test('a map from a module that is not a stocker gets the ruleset as its stocker', (t) => {
+  const engine = engineFor(t)
+
+  dig(engine)
+
+  assert.equal(engine.state().maps.warren!.stocker, 'ose')
+})
+
 test('make map stores the map of a make procedure with source generator', (t) => {
   const engine = engineFor(t)
   const events = dig(engine, { params: { rooms: 3 } })

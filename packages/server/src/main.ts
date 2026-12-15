@@ -7,6 +7,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { helpWidth } from './argparse-help.ts'
 import { CampaignPaths, createCampaign } from './campaign.ts'
 import { DEMO_MAP, DEMO_MAPS, DEMO_PARTY, DEMO_START } from './demo.ts'
+import type { MapData } from './mapstate.ts'
 import { openCampaign, type Engine } from './engine.ts'
 import { HarnessError, UserConfigError } from './errors.ts'
 import { Library } from './library.ts'
@@ -18,7 +19,7 @@ import type { Referee } from './referee/base.ts'
 import { ScriptedReferee } from './referee/scripted.ts'
 import { AgentSdkReferee, type ClientFactory } from './referee/sdk.ts'
 import { defaultRulesDir } from './rulebook.ts'
-import type { PluginFactory } from './registry.ts'
+import { Registry, type PluginFactory } from './registry.ts'
 import { RandomDice, SeededRandom } from './rng.ts'
 import { diceFromScript, loadScript, refereeTurns } from './script.ts'
 import { createApp, type App } from './server.ts'
@@ -157,9 +158,12 @@ function demo(options: DemoOptions, plugins: Record<string, PluginFactory>, deps
   const factory = Object.hasOwn(plugins, ruleset) ? plugins[ruleset]! : null
   const plugin = factory === null ? null : factory()
   if (plugin === null || plugin.kind !== 'ruleset') throw new HarnessError(`no ruleset '${ruleset}'`)
+  const registry = new Registry()
+  registry.addPlugin(plugin)
+  const stocked = (map: MapData): MapData => ({ ...map, stocker: registry.defaultStocker() })
   const root = createCampaign(pyPath(options.campaign), ruleset === 'ose' ? ['ose', 'flextale'] : [ruleset], {
-    mapData: DEMO_MAP, start: DEMO_START, party: pyCopy(DEMO_PARTY), settings: pyCopy(plugin.campaignSettings ?? {}) as PyDict<PyDict>,
-    extraMaps: pyDict(Object.entries(DEMO_MAPS)),
+    mapData: stocked(DEMO_MAP), start: DEMO_START, party: pyCopy(DEMO_PARTY), settings: pyCopy(plugin.campaignSettings ?? {}) as PyDict<PyDict>,
+    extraMaps: pyDict(Object.entries(DEMO_MAPS).map(([id, map]) => [id, stocked(map)])),
   })
   deps.stdout(`Demo campaign created at ${root}. Run: solo-harness serve ${root}`)
   return 0

@@ -18,7 +18,7 @@ import { Registry, type Plugin } from '../src/registry.ts'
 import { RuntimeError } from '../src/rng.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { loadTable } from '../src/tables.ts'
-import { makeCampaign, OSE_DATA_DIR, reopen, tempFolder, writeTable } from './fixtures.ts'
+import { HAND_MADE_MAP, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, writeTable } from './fixtures.ts'
 
 const WANDERING_TABLE = {
   name: 'ose/w', description: 'd', dice: 'd6', source: 'test',
@@ -39,13 +39,20 @@ const LISTEN_TABLE = {
 
 const NO_WANDERING = { wandering: null }
 
+interface EngineOptions {
+  wandering?: Record<string, PyValue> | null
+  /** The stocker of the start map. Default: `ose`. */
+  stocker?: string | null
+}
+
 /** An engine on `makeCampaign` with the OSE ruleset, whose data folder holds the test tables, and `rolls`. */
-function engineWith(t: TestContext, rolls: number[], options: { wandering?: Record<string, PyValue> | null } = {}): Engine {
+function engineWith(t: TestContext, rolls: number[], options: EngineOptions = {}): Engine {
   const root = tempFolder(t)
   const data = join(root, 'data')
   for (const table of [WANDERING_TABLE, REACTION_TABLE, SEARCH_TABLE, LISTEN_TABLE]) writeTable(data, table.name, table)
   const wandering = options.wandering === undefined ? DEFAULT_WANDERING : options.wandering
-  const campaign = makeCampaign(join(root, 'campaign'), { plugins: ['ose'] })
+  const mapData = { ...HAND_MADE_MAP, stocker: options.stocker === undefined ? 'ose' : options.stocker }
+  const campaign = makeCampaign(join(root, 'campaign'), { plugins: ['ose'], mapData })
   return reopen(campaign, new ScriptedDice(rolls), { ose: () => new OsePlugin(data, wandering) })
 }
 
@@ -145,6 +152,43 @@ test('the wandering check runs on the second turn only', (t) => {
   assert.equal(check.text, 'Wandering monster check: rolled 4, needs 1-in-6. No encounter.')
   assert.equal(check.detail, 'd6 4, 1-in-6, every 2 turns')
   assert.deepEqual(check.target, { value: 1, compare: '<=', source: '1-in-6, every 2 turns, dungeon level 1' })
+})
+
+const KEEP = {
+  type: 'make_map', source: 'referee', map: 'keep', name: 'Keep', reason: 'a ruined keep', size: [100, 40],
+  areas: [
+    { id: 'yard', name: 'Yard', shape: [{ rect: [0, 0, 30, 30] }] },
+    { id: 'tower', name: 'Tower', shape: [{ rect: [50, 0, 30, 30] }] },
+  ],
+  connections: [{ id: 'yard-tower', a: 'yard', b: 'tower' }],
+}
+
+test('on a referee map in an ose campaign the wandering check runs every two dungeon turns', (t) => {
+  const engine = engineWith(t, [2, 2, 4, 2, 2, 5], { stocker: null })
+  engine.act(KEEP, 'referee')
+  engine.act({ type: 'place_party', map: 'keep', area: 'yard', reason: 'the party climbs in' }, 'referee')
+
+  const checks = [1, 2, 3, 4].map(() => run(engine, 'ose.search').filter((e) => e.procedure === 'ose.wandering_check').length)
+
+  assert.equal(engine.state().maps.keep!.stocker, 'ose')
+  assert.deepEqual(checks, [0, 1, 0, 1])
+})
+
+test('on a map with no stocker no wandering check rolls', (t) => {
+  const engine = engineWith(t, [2, 2, 2, 2], { stocker: null }) // ScriptedDice runs out if a check rolls
+
+  const events = [1, 2, 3, 4].flatMap(() => run(engine, 'ose.search'))
+
+  assert.deepEqual(events.filter((e) => e.procedure === 'ose.wandering_check'), [])
+})
+
+test('the referee sets the stocker of a map to none and the wandering check stops', (t) => {
+  const engine = engineWith(t, [2, 2]) // ScriptedDice runs out if a check rolls
+
+  engine.act({ type: 'set_map', change: 'stocker', stocker: null, reason: 'a quiet keep' }, 'referee')
+  const events = [1, 2].flatMap(() => run(engine, 'ose.search'))
+
+  assert.deepEqual(events.filter((e) => e.procedure === 'ose.wandering_check'), [])
 })
 
 // search, search, check 1 (hit), monster d6 3, distance 2d6 (3+4), surprise 6 and 2, reaction 2d6 (3+3)
