@@ -419,6 +419,19 @@ test('the table family picks the trap and dc tables', (t) => {
   assert.deepEqual([trap.detail!.table, trap.dc!.table], ['quickstart/trap-a-5e', 'quickstart/difficulty-class-a-5e'])
 })
 
+test('a dc table of another family takes the modifier of the osr row on the same roll', (t) => {
+  const dc5e: [number, number, string][] = [[1, 1, 'Susceptible'], [2, 10, 'DC 11 / 13'], [11, 15, 'DC 14 / 16'], [16, 19, 'DC 17 / 19'], [20, 20, 'Resistant']]
+  const tables = { ...DEFAULT_TABLES, 'trap-a-5e': DEFAULT_TABLES['trap-a-osr']!, 'difficulty-class-a-5e': dc5e }
+  const { engine } = makeEngine(t, [9, 1, 17], { tables }) // a trap, its detail, the DC 17 row
+  engine.changeSetting('flextale', 'table_family', '5e')
+
+  enter(engine)
+
+  const dc = encounter(engine).outcomes[0]!.dc!
+  assert.deepEqual([dc.table, dc.result, dc.modifier], ['quickstart/difficulty-class-a-5e', 'DC 17 / 19', -2])
+  assert.equal(trapCheck(engine)[0]!.step, 'very_hard')
+})
+
 test('the table family picks the coin table', (t) => {
   const tables = { ...renamed('-osr', '-5e', (n) => n.startsWith('treasure-low-coin')) }
   const { engine } = makeEngine(t, [3, 1, 4], { tables }) // low coin, then 1d4 = 4
