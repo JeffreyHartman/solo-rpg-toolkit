@@ -198,15 +198,16 @@ test('the ose status line gives the turn clock and the light source names', (t) 
   const engine = oseEngine(t)
   rest(engine, 2)
 
-  assert.deepEqual(engine.statusLine(), { clock: 'turn 2', light_sources: ['torch', 'lantern'] })
+  const { clock, light_sources } = engine.statusLine()
+  assert.deepEqual({ clock, light_sources }, { clock: 'turn 2', light_sources: ['torch', 'lantern'] })
 })
 
-test('a ruleset with no clock and no light sources gives none and an empty list', (t) => {
+test('a ruleset with no clock, light sources or time units gives none and empty lists', (t) => {
   const engine = bareEngine(t, { party: [{ name: 'Wren' }] }, (registry, plugin) => {
     registry.addMemberFields(plugin, pyDict([['name', { type: 'string', label: 'Name', edit: 'free' }]]))
   })
 
-  assert.deepEqual(engine.statusLine(), { clock: null, light_sources: [] })
+  assert.deepEqual(engine.statusLine(), { clock: null, light_sources: [], time: 0, time_units: [] })
 })
 
 test('only the ruleset sets the clock and the light sources', () => {

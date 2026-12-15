@@ -57,12 +57,15 @@ export function timeOf(state: State): number {
   return state.time ?? 0
 }
 
-/** `amount` of the unit with key `unit` in seconds. Throws `IllegalActionError` that lists the units for an unknown key. */
+/** The keys of `units`, each with its label when they differ: "round, turn (dungeon turn), day". */
+export function unitKeys(units: readonly TimeUnit[]): string {
+  return units.map((u) => (u.key === u.label ? u.key : `${u.key} (${u.label})`)).join(', ')
+}
+
+/** `amount` of the unit with key `unit` in seconds. Throws `IllegalActionError` that lists the unit keys for an unknown key. */
 export function toSeconds(units: readonly TimeUnit[], amount: number, unit: string): number {
   const found = units.find((u) => u.key === unit)
-  if (found === undefined) {
-    throw new IllegalActionError(`no time unit '${unit}' (units: ${units.map((u) => u.label).join(', ') || 'none'})`)
-  }
+  if (found === undefined) throw new IllegalActionError(`no time unit '${unit}' (units: ${unitKeys(units) || 'none'})`)
   return amount * found.seconds
 }
 

@@ -59,7 +59,8 @@ test('each snapshot and events message holds the status line of the ruleset', as
   client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
   const moved = await expectMessage(client, 'events')
 
-  assert.deepEqual(hello.status, { clock: 'turn 0', light_sources: ['torch', 'lantern'] })
+  assert.deepEqual({ ...hello.status, time_units: hello.status.time_units.map((u) => u.key) },
+    { clock: 'turn 0', light_sources: ['torch', 'lantern'], time: 0, time_units: ['round', 'turn', 'day'] })
   assert.equal(moved.status.clock, 'turn 1')
 })
 

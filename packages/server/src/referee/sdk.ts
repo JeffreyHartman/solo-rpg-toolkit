@@ -149,7 +149,7 @@ export class AgentSdkReferee implements Referee {
     env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1'
     env.DISABLE_AUTO_COMPACT = '1'
     return {
-      systemPrompt: systemPrompt(this.tools.engine.refereeGuides(), paths, this.tools.engine.ruleCitations()),
+      systemPrompt: systemPrompt(this.tools.guides, paths, this.tools.engine.ruleCitations()),
       settingSources: [],
       env,
       tools: [...FILE_TOOLS],

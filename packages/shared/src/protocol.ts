@@ -349,11 +349,23 @@ export interface LightSource {
   remaining: Track
 }
 
+/** A ruleset time unit: its key, its label and plural, and its length in seconds. Mirrors `TimeUnit` of `time.ts`. */
+export interface TimeUnit {
+  key: string
+  label: string
+  plural: string
+  seconds: number
+}
+
 /** The ruleset's part of the status line. Mirrors `Engine.statusLine`. */
 export interface StatusLine {
   clock: string | null
   /** The light sources the ruleset gives a burn time for, in the order the light editor offers them. */
   light_sources: string[]
+  /** The engine time in seconds since the campaign started. */
+  time: number
+  /** The ruleset's time units, which the time editor offers. Empty when the ruleset declares none. */
+  time_units: TimeUnit[]
 }
 
 export interface Target {
