@@ -541,6 +541,15 @@ test('light', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/light.png` })
 })
 
+test('time editor', async ({ page, launch }) => {
+  const harness = await launch({ editState: (state) => { withBrannoc(state); state.time = 8400 } })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByRole('button', { name: 'turn 14' }).click()
+  await page.getByRole('dialog', { name: 'Time' }).waitFor()
+  await page.screenshot({ path: `${shots}/time.png` })
+})
+
 // The party in the gatehouse with the hall, crypt, well and cells explored: a drag to the crypt shows a route through the hall, and a drag to the cells shows why the engine refuses it.
 test('route', async ({ page, launch }) => {
   const harness = await launch({
