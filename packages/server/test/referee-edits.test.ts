@@ -161,6 +161,23 @@ test('the referee adds a stack with quantity, and add_item and remove_item on a 
   assert.deepEqual(engine.state().items!.map((i) => [i.name, i.quantity, i.carrier]), [['arrows', 20, 'c1']])
 })
 
+test('the referee edits the coins of a member, and a coins edit on a monster is refused', async (t) => {
+  const engine = oseEngine(t, { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
+
+  const results = await runTurn(
+    engine,
+    Call(EDIT, { who: 'c1', change: 'coins', value: '+20 gp', reason: 'His share of the hoard.' }),
+    Call(EDIT, { who: 'c1', change: 'coins', value: '-5 gp', reason: 'A pickpocket in the market.' }),
+    Call(EDIT, { who: 'm1', change: 'coins', value: '+1 gp', reason: 'The goblin finds a coin.' }),
+  )
+
+  assert.deepEqual(results.map((r) => r.ok), [true, true, false])
+  assert.equal(engine.state().party.members[0]!.coins!.gp, 15)
+  assert.equal(engine.state().party.coins!.gp, 0)
+  assert.equal(results[1]!.events[1]!.text, 'Brannoc loses 5 gp.')
+  assert.ok(results[2]!.error!.includes('a monster holds no coins'), results[2]!.error)
+})
+
 test('an hp change in dice is rolled with the engine dice and heals no higher than the maximum', async (t) => {
   const engine = fighterEngine(t, 3, [4])
   engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '+10', reason: 'Healed at the shrine.' })
