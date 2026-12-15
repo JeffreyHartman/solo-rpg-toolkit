@@ -36,6 +36,7 @@ import { AUTO, CONFIRM, REFEREE, type CommandContext, type CommandHandler, type 
 import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
 import { wake, type Event, type Member, type State } from '../../../packages/server/src/state.ts'
 import { placeGroup } from '../../../packages/server/src/commands/tokens.ts'
+import { equippedWeapon } from './items.ts'
 
 interface StatBlock {
   hd: number
@@ -434,7 +435,7 @@ export const attack: CommandHandler = (state, command, ctx) => {
   if (natural === 1 || natural === 20) card.flags = [`natural ${natural}`]
   const events: Event[] = [card]
   if (throw_.hit) {
-    const [notation, usedDefaultDie] = weaponDamage(rules, member)
+    const [notation, usedDefaultDie] = weaponDamage(rules, state, member)
     events.push(...damage(state, monster, notation, ctx, 'monster', usedDefaultDie, ability))
   }
   events.push(...finishPartyAction(state, combat, member))
@@ -538,14 +539,14 @@ export function attackThrow(rules: Set<string>, thac0: number, ac: number, modif
 /**
  * The damage die of a character's attack and whether it is the default.
  *
- * Under variable weapon damage the die comes from `member.weapon.damage`. With no weapon data, or without the rule,
- * the attack uses `DEFAULT_DAMAGE`. The flag is true only when the rule asked for a weapon die and none was found.
+ * Under variable weapon damage the die is the `damage` of the member's equipped weapon item. With no equipped weapon,
+ * an empty damage, or without the rule, the attack uses `DEFAULT_DAMAGE`. The flag is true only when the rule asked
+ * for a weapon die and none was found.
  */
-export function weaponDamage(rules: Set<string>, member: Member): [string, boolean] {
+export function weaponDamage(rules: Set<string>, state: State, member: Member): [string, boolean] {
   if (!rules.has(VARIABLE_WEAPON_DAMAGE)) return [DEFAULT_DAMAGE, false]
-  const weapon = pyOr(Object.hasOwn(member, 'weapon') ? member.weapon : null, pyDict()) as PyDict<PyValue>
-  const die = pyGet(weapon, 'damage', null)
-  return truthy(die) ? [die as string, false] : [DEFAULT_DAMAGE, true]
+  const die = equippedWeapon(state, member.id)?.data.damage
+  return typeof die === 'string' && die ? [die, false] : [DEFAULT_DAMAGE, true]
 }
 
 /** The attack actions of the party phase: each standing member that has not acted against each monster in the fight. */
@@ -618,7 +619,7 @@ function damage(
   const hp = setHitPoints(victim, hitPoints(victim) - amount)
   const name = Object.hasOwn(victim, 'name') ? victim.name : null
   const id = victim.id
-  const fallback = usedDefaultDie ? ', default die, no weapon data' : ''
+  const fallback = usedDefaultDie ? ', default die, no equipped weapon' : ''
   const label = side === 'monster' ? monsterLabel(victim) : pyStr(name)
   const named = modifierText(ability)
   const card = mechanicsCard(

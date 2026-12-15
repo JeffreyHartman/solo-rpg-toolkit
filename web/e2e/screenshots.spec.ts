@@ -286,6 +286,23 @@ test('character sheet', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/sheet.png` })
 })
 
+test('item kind', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      giveItems(state, 'c1', [['Sword', 1]])
+      Object.assign(state.items.at(-1), { kind: 'weapon', data: { damage: '1d8', equipped: true } })
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Brannoc' })
+  await sheet.getByRole('button', { name: 'Open Sword' }).click()
+  await sheet.getByRole('group', { name: 'Sword details' }).scrollIntoViewIfNeeded()
+  await sheet.screenshot({ path: `${shots}/sheet-item.png` })
+})
+
 test('party sheet', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state) => {

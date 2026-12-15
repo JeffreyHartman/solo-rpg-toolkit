@@ -57,6 +57,33 @@ test('the OSE card shows the card fields and the character sheet shows every fie
   await expect(sheet).toHaveCount(0)
 })
 
+test('an item row opens to the fields of its kind, and the player makes the item an equipped weapon', async ({ page, launch }) => {
+  const harness = await launch({ editState: (state) => {
+    state.party.members = [BRANNOC]
+    giveItems(state, 'c1', [['Sword', 1]])
+  } })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  const items = page.getByRole('dialog', { name: 'Brannoc' }).locator('section[data-field="items"]')
+
+  await items.getByRole('button', { name: 'Open Sword' }).click()
+  const details = items.getByRole('group', { name: 'Sword details' })
+  await expect(details.getByLabel('Sword Kind')).toHaveValue('item')
+  await expect(details.getByLabel('Sword Damage')).toHaveCount(0)
+
+  await details.getByLabel('Sword Kind').selectOption({ label: 'Weapon' })
+  await details.getByLabel('Sword Damage').fill('1d8')
+  await details.getByLabel('Sword Damage').press('Enter')
+  await details.getByLabel('Sword Equipped').check()
+
+  await expect(details.getByLabel('Sword Kind')).toHaveValue('weapon')
+  await expect(details.getByLabel('Sword Damage')).toHaveValue('1d8')
+  await expect(details.getByLabel('Sword Equipped')).toBeChecked()
+  await items.getByRole('button', { name: 'Close Sword' }).click()
+  await expect(details).toHaveCount(0)
+})
+
 test('the player edits the fake ruleset track on the character sheet and shows no card in the chat', async ({ page, launch }) => {
   const harness = await launch({ ruleset: 'fake', editState: (state) => (state.party.members = [WREN]) })
   await page.goto(harness.url)
