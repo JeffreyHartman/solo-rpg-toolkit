@@ -37,7 +37,7 @@
   let judgments = $derived(game.state?.judgments?.pending ?? [])
 
   let rolling = $derived(game.procedures.find((p) => p.name === roll.procedure))
-  let sheetMember = $derived(game.state?.party.members.find((m) => m.name === sheet.member))
+  let sheetMember = $derived(game.state?.party.members.find((m) => m.id === sheet.member))
   let viewed = $derived(game.state ? viewedMapId(game.state) : null)
   let floating = $derived(layout.floating.filter((f) => isAvailable(f.id)))
 

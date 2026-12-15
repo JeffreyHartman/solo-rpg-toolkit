@@ -29,7 +29,7 @@ const REFEREE = [
       call: {
         tool: 'mcp__engine__make_map',
         input: {
-          source: 'generator', plugin: 'flextale', procedure: 'dungeon', map: 'level-1',
+          source: 'generator', plugin: 'flextale', procedure: 'flextale.dungeon', map: 'level-1',
           params: { count: 3, down: true }, reason: 'The level under the hill.',
         },
       },
@@ -72,7 +72,7 @@ const REFEREE = [
     {
       call: {
         tool: 'mcp__engine__propose',
-        input: { procedure: 'ose.ability_check', inputs: { member: 'Tess', ability: 'STR' }, reason: 'Tess lifts the fallen beam.' },
+        input: { procedure: 'ose.ability_check', inputs: { member: 'c1', ability: 'STR' }, reason: 'Tess lifts the fallen beam.' },
       },
     },
   ],
@@ -271,7 +271,7 @@ test('a delve over two sessions, from a new campaign to the recap', async ({ pag
   const sheet = page.getByRole('dialog', { name: 'Tess' })
   await sheet.getByRole('button', { name: 'Ability check STR' }).click()
   const form = page.getByRole('dialog', { name: 'Ability check' })
-  await expect(form.getByLabel('Character')).toHaveValue('Tess')
+  await expect(form.getByLabel('Character').locator('option:checked')).toHaveText('Tess')
   await form.getByRole('button', { name: 'Roll', exact: true }).click()
   await expect(page.locator('article.card').filter({ hasText: 'rolled 9, needs 12' }).locator('.outcome')).toHaveText('Success')
   await sheet.getByLabel('Hit points value').fill('5')

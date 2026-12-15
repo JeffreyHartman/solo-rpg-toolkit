@@ -35,8 +35,8 @@ export const MONSTER_ACTION_TOOL: EngineTool = {
   name: 'monster_action',
   description:
     'Take the turn of a monster that waits for you, where the ruleset guide says, when no plugin runs the monsters. ' +
-    '`kind` is attack (name the party member in `target`), flee, or other (pass target ""). `action` says what it ' +
-    "does, and `reason` why. The engine rolls any attack and damage with the campaign's rules.",
+    '`kind` is attack (the id of the party member in `target`, from the state tool), flee, or other (pass target ""). ' +
+    "`action` says what it does, and `reason` why. The engine rolls any attack and damage with the campaign's rules.",
   inputSchema: MONSTER_ACTION_INPUT,
   label: (_engine, args) => pyStrip(`Acting for monster ${pyStr(pyOr(pyGet(args, 'monster', null), ''))}`),
   run: monsterAction,

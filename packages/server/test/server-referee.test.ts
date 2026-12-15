@@ -338,9 +338,9 @@ test('a start that waits on an owed write up keeps its connection when another c
 
 test('a character sheet edit starts no referee turn', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('Noted.')]])
-  client.send({ type: 'act', command: { type: 'set_field', who: 'Brannoc', field: 'description', value: 'Tall.' } })
+  client.send({ type: 'act', command: { type: 'set_field', who: 'c1', field: 'description', value: 'Tall.' } })
   const free = (await client.receive()) as Message
-  client.send({ type: 'act', command: { type: 'set_field', who: 'Brannoc', field: 'ac', value: 4 } })
+  client.send({ type: 'act', command: { type: 'set_field', who: 'c1', field: 'ac', value: 4 } })
   const correction = (await client.receive()) as Message
   client.send({ type: 'dance' })
   const after = await client.receive()
@@ -360,7 +360,7 @@ test('the snapshot holds the procedure menu of the player', async (t) => {
 
 test('a check the player starts shows its card and starts no referee turn', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('Unused.')]], [9])
-  client.send({ type: 'act', command: { type: 'procedure', name: 'ose.ability_check', inputs: { member: 'Brannoc', ability: 'STR', target: 12 } } })
+  client.send({ type: 'act', command: { type: 'procedure', name: 'ose.ability_check', inputs: { member: 'c1', ability: 'STR', target: 12 } } })
   const card = (await client.receive()) as Message
   client.send({ type: 'dance' })
   const after = await client.receive()
@@ -416,7 +416,7 @@ test('a second turn with no new events gets no digest', async (t) => {
 })
 
 test('the events of the referees own tool calls are not in the next digest', async (t) => {
-  const rest = Call('mcp__engine__edit', { who: 'Brannoc', change: 'add_item', value: 'rope', reason: 'found it' })
+  const rest = Call('mcp__engine__edit', { who: 'c1', change: 'add_item', value: 'rope', reason: 'found it' })
   const { client, referee } = await refereeClient(t, [[rest, Say('Rope.')], [Say('Quiet.')]])
   for (const text of ['I search.', 'I wait.']) {
     client.send({ type: 'say', text })
@@ -504,7 +504,7 @@ test('the snapshot carries the campaign settings', async (t) => {
   assert.equal(levels['ose.search'], 'auto')
 })
 
-const FORCE_DOOR = { procedure: 'ose.ability_check', inputs: { member: 'Brannoc', ability: 'STR', target: 12 }, reason: 'Brannoc forces the stuck door.' }
+const FORCE_DOOR = { procedure: 'ose.ability_check', inputs: { member: 'c1', ability: 'STR', target: 12 }, reason: 'Brannoc forces the stuck door.' }
 
 test('a referee proposal reaches the player and the answer is narrated', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('You set your shoulder.'), Call('mcp__engine__propose', FORCE_DOOR)], [Say('It gives.')]], [4])

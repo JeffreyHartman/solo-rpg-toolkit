@@ -6,17 +6,16 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { PluginError, StockerError } from '../src/errors.ts'
-import type { Encounter } from '../../../plugins/flextale/server/encounters.ts'
 import { pyCopy } from '../src/python.ts'
 import { Registry, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Engine } from '../src/engine.ts'
 import type { Event } from '../src/state.ts'
-import { enter, makeEngine } from './flextale-fakes.ts'
+import { encounterState, enter, makeEngine } from './flextale-fakes.ts'
 import { HAND_MADE_MAP, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
 function encounters(events: Event[]): Event[] {
-  return events.filter((e) => e.type === 'encounter')
+  return events.filter((e) => e.type === 'flextale.encounter')
 }
 
 test('on a map with no stocker flextale rolls nothing on entry rest or backtrack', (t) => {
@@ -29,7 +28,7 @@ test('on a map with no stocker flextale rolls nothing on entry rest or backtrack
   }
 
   assert.deepEqual(encounters(events), [])
-  assert.equal((engine.state().encounter as Encounter).current, null)
+  assert.equal(encounterState(engine).current, null)
 })
 
 const TOWN = {
@@ -55,7 +54,7 @@ test('a map that the referee made with flextale as its stocker rolls flextale en
 
   assert.equal(rolled.length, 1)
   assert.equal(rolled[0]!.area, 'alley')
-  assert.equal((engine.state().encounter as Encounter).current!.table, 'quickstart/hallway-encounter-a')
+  assert.equal(encounterState(engine).current!.table, 'quickstart/hallway-encounter-a')
 })
 
 test('a map that the referee made has no stocker by default', (t) => {
@@ -82,7 +81,7 @@ test('set map changes the stocker and the next entry follows it', (t) => {
 const UNREGISTERED: Record<string, unknown>[] = [
   { ...TOWN, stocker: 'nobody' },
   {
-    type: 'make_map', source: 'generator', plugin: 'flextale', procedure: 'dungeon', map: 'dungeon',
+    type: 'make_map', source: 'generator', plugin: 'flextale', procedure: 'flextale.dungeon', map: 'dungeon',
     reason: 'a way down', params: { count: 1 }, stocker: 'nobody',
   },
   { type: 'set_map', change: 'stocker', stocker: 'nobody', reason: 'x' },
@@ -101,7 +100,7 @@ for (const command of UNREGISTERED) {
 test('a generator map has its generator as stocker unless the referee names another', (t) => {
   const { engine } = makeEngine(t, [11, 11]) // each make rolls one dead end
   const make = {
-    type: 'make_map', source: 'generator', plugin: 'flextale', procedure: 'dungeon', reason: 'a way down', params: { count: 1 },
+    type: 'make_map', source: 'generator', plugin: 'flextale', procedure: 'flextale.dungeon', reason: 'a way down', params: { count: 1 },
   }
 
   engine.act({ ...make, map: 'own' }, 'referee')

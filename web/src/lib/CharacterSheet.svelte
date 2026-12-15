@@ -5,18 +5,18 @@
   import RollButtons from './RollButtons.svelte'
   import type { FieldSpec } from '@solo-rpg/shared/protocol'
   import { roll } from './roll.svelte'
-  import { closeSheet, openSheet } from './sheet.svelte'
+  import { closeSheet } from './sheet.svelte'
 
   let {
     member,
     fields,
-    who = String(member.name),
+    who = String(member.id),
     title = String(member.name),
   }: {
     /** The values of the fields under their keys. */
     member: Record<string, unknown>
     fields: FieldSpec[]
-    /** The `who` of each `set_field` command: a member name, or `party`. */
+    /** The `who` of each `set_field` command: a member id, or `party`. */
     who?: string
     title?: string
   } = $props()
@@ -41,7 +41,7 @@
     {#each single as spec (spec.key)}
       <div class="field" data-field={spec.key} data-edit={spec.edit}>
         <span class="label dim">{spec.label}</span>
-        <FieldEditor {spec} value={member[spec.key]} {who} onrename={openSheet} />
+        <FieldEditor {spec} value={member[spec.key]} {who} />
         {#if spec.roll}<span class="roll-row"><RollButtons {spec} roll={spec.roll} {who} /></span>{/if}
       </div>
     {/each}

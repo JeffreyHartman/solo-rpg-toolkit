@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, sep } from 'node:path'
 import { CampaignFileError, CampaignVersionError } from './errors.ts'
 import { addMap, placeParty, type MapData } from './mapstate.ts'
+import { addMember } from './party.ts'
 import { loads, pad3, pyCopy, pyDict, pyDumps, pyReadTextStrict, pyResolve, pyStr, type PyDict, type PyValue, pyPath } from './python.ts'
 import type { State } from './state.ts'
 import { createVault, writeCharacterNotes, writeStateNote } from './vault.ts'
@@ -151,7 +152,8 @@ export function createCampaign(root: string, plugins: readonly string[], options
   }
   writeJson(paths.settings, pyDict<PyValue>([['plugins', [...plugins]], ['name', name || paths.name]]))
   if (settings !== null && Object.keys(settings).length) writeJson(paths.campaignSettings, settings)
-  const state: State = { version: STATE_VERSION, session: 1, party: { members: pyCopy(party) as State['party']['members'] }, maps: pyDict(), active_map: null }
+  const state: State = { version: STATE_VERSION, session: 1, party: { members: [] }, maps: pyDict(), active_map: null }
+  for (const data of pyCopy(party)) addMember(state, data)
   if (mapData !== null) addMap(state, mapId, mapData)
   for (const [extraId, extra] of Object.entries(extraMaps ?? {})) addMap(state, extraId, extra)
   if (mapData !== null) placeParty(state, mapId, start!)

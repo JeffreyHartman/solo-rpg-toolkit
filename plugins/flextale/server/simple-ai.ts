@@ -20,7 +20,7 @@ const TARGET_TABLE = 'simple-ai-target'
 
 export function register(registry: Registry, dataDir: string): void {
   const run = (state: State, monsterId: string, ctx: CommandContext) => decide(state, monsterId, dataDir, ctx)
-  registry.addProcedure('simple_ai', (state, command, ctx) => run(state, (command.inputs as { monster: string }).monster, ctx), AUTO, {
+  registry.addProcedure('flextale.simple_ai', (state, command, ctx) => run(state, (command.inputs as { monster: string }).monster, ctx), AUTO, {
     label: 'Monster action', inputs: pyDict<InputSpec>([['monster', { type: 'string', label: 'Monster id' }]]), starters: [REFEREE],
   })
   registry.addTrigger('monster_turn', (state, event, ctx) => run(state, event.monster as string, ctx))
@@ -35,12 +35,12 @@ export function decide(state: State, monsterId: string, dataDir: string, ctx: Co
   const text = action.result
   const low = text.toLowerCase()
   const kind = low.includes('attack') ? 'attack' : low.includes('flee') ? 'flee' : 'other'
-  const events: Event[] = [card('simple-ai-action', action, who, kind)]
+  const events: Event[] = [card('flextale.simple_ai_action', action, who, kind)]
   const decision: Event = { type: 'monster_decision', monster: monsterId, kind, action: text, target: null, text: `${who} chooses: ${text}.` }
   if (kind === 'attack') {
     const target = roll(dataDir, TARGET_TABLE, ctx.dice)
     const pick = pickOf(target.result)
-    events.push({ ...card('simple-ai-target', target, who, pick), fold: true })
+    events.push({ ...card('flextale.simple_ai_target', target, who, pick), fold: true })
     decision.target = pickMember(state, pick)
   }
   return [...events, decision]
@@ -56,9 +56,9 @@ function pickOf(text: string): string {
 function pickMember(state: State, pick: string): string {
   const members = standing(state)
   if (!members.length) throw new IllegalActionError('no party member is standing to be attacked')
-  if (pick === 'weakest') return pyMin(members, (m) => hitPoints(m)).name
-  if (pick === 'strongest') return pyMax(members, (m) => hitPoints(m)).name
-  return members[0]!.name
+  if (pick === 'weakest') return pyMin(members, (m) => hitPoints(m)).id
+  if (pick === 'strongest') return pyMax(members, (m) => hitPoints(m)).id
+  return members[0]!.id
 }
 
 /** Python's `max(items, key=key)`: the first item with the largest key. */

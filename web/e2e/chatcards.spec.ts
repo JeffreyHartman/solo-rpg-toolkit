@@ -102,8 +102,8 @@ test('a new combat round starts with a divider in the chat', async ({ page, laun
 test('a card that a plugin marks as folded shows among the harness notes and has no card', async ({ page, launch }) => {
   await replay(page, launch, [
     events(
-      card({ procedure: 'simple-ai-action', outcome_label: 'Attack', text: 'dog m1: rolled 5 on d20: Attack Main' }),
-      card({ procedure: 'simple-ai-target', fold: true, outcome_label: 'First member standing', text: 'dog m1: rolled 7 on d20: Rearguard' }),
+      card({ procedure: 'flextale.simple_ai_action', outcome_label: 'Attack', text: 'dog m1: rolled 5 on d20: Attack Main' }),
+      card({ procedure: 'flextale.simple_ai_target', fold: true, outcome_label: 'First member standing', text: 'dog m1: rolled 7 on d20: Rearguard' }),
     ),
   ])
 

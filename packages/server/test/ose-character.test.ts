@@ -134,7 +134,7 @@ test('the first character carries the unclaimed torch', (t) => {
 
   engine.act(create())
 
-  assert.equal((engine.state().light as LightSource[])[0]!.bearer, 'Brannoc')
+  assert.equal((engine.state().light as LightSource[])[0]!.bearer, 'c1')
 })
 
 async function refereeResult(engine: Engine, args: Record<string, unknown>, text: string): Promise<ToolResultEvent> {
@@ -183,7 +183,7 @@ test('every class has all five saves', () => {
 })
 
 function correct(engine: Engine, field: string, value: unknown) {
-  return engine.act({ type: 'set_field', who: 'Brannoc', field, value })
+  return engine.act({ type: 'set_field', who: 'c1', field, value })
 }
 
 test('a level correction recalculates the saves from the class table', (t) => {
@@ -214,6 +214,6 @@ test('a level past the class table keeps the saves of its last row', () => {
 test('a level correction of a member with no class raises the KeyError of Python', (t) => {
   const engine = openEngine(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'], party: [{ name: 'Wren' }] }))
 
-  assert.throws(() => engine.act({ type: 'set_field', who: 'Wren', field: 'level', value: 2 }), { name: 'KeyError', message: "'class'" })
+  assert.throws(() => engine.act({ type: 'set_field', who: 'c1', field: 'level', value: 2 }), { name: 'KeyError', message: "'class'" })
   assert.equal(engine.state().party.members[0]!.level, undefined)
 })

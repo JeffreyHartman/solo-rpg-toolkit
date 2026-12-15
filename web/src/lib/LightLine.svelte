@@ -12,10 +12,11 @@
   let newBearer = $state('')
   let disabled = $derived(game.refereeBusy)
   let line = $derived(sources.map(label).join(', ') || 'darkness')
-  let bearer = $derived(newBearer || members[0]?.name || '')
+  let bearer = $derived(newBearer || members[0]?.id || '')
 
   function label(s: LightSource): string {
-    return `${s.source} ${s.remaining.value}/${s.remaining.max}${s.bearer ? ` (${s.bearer})` : ''}`
+    const name = members.find((m) => m.id === s.bearer)?.name
+    return `${s.source} ${s.remaining.value}/${s.remaining.max}${name ? ` (${name})` : ''}`
   }
 
   function light(e: SubmitEvent): void {
@@ -44,7 +45,7 @@
           <select aria-label="{s.source} bearer" value={s.bearer ?? ''} {disabled}
             onchange={(e) => setBearer(s, e.currentTarget.value)}>
             {#if !s.bearer}<option value="" disabled>nobody</option>{/if}
-            {#each members as m (m.name)}<option>{m.name}</option>{/each}
+            {#each members as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
           </select>
           <input type="number" aria-label="{s.source} turns left" min="0" max={s.remaining.max} value={s.remaining.value}
             {disabled} onchange={(e) => correct(s, 'value', Number(e.currentTarget.value))} />
@@ -63,7 +64,7 @@
           oninput={(e) => (typed = e.currentTarget.value)} />
         <datalist id="light-sources">{#each known as name (name)}<option value={name}></option>{/each}</datalist>
         <select aria-label="New light bearer" value={bearer} {disabled} onchange={(e) => (newBearer = e.currentTarget.value)}>
-          {#each members as m (m.name)}<option>{m.name}</option>{/each}
+          {#each members as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
         </select>
         <button type="submit" disabled={disabled || !members.length}>Light</button>
       </form>

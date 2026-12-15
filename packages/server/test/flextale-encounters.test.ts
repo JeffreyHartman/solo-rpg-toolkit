@@ -12,10 +12,10 @@ import { partyArea } from '../src/mapstate.ts'
 import { playerState } from '../src/playerview.ts'
 import { pendingCombat, type Encounter } from '../../../plugins/flextale/server/encounters.ts'
 import type { Event } from '../src/state.ts'
-import { DEFAULT_TABLES, enter, makeEngine } from './flextale-fakes.ts'
+import { DEFAULT_TABLES, encounterState, enter, makeEngine } from './flextale-fakes.ts'
 
 function encounter(engine: Engine) {
-  return (engine.state().encounter as Encounter).current!
+  return encounterState(engine).current!
 }
 
 function renamed(from: string, to: string, when: (name: string) => boolean) {
@@ -25,7 +25,7 @@ function renamed(from: string, to: string, when: (name: string) => boolean) {
 test('the first entry to a hall rolls the hallway table and stores no encounter', (t) => {
   const { engine } = makeEngine(t, [3])
   const events = enter(engine)
-  assert.deepEqual(events.map((e) => e.type), ['area_revealed', 'mechanics', 'encounter', 'wake', 'moved', 'turn'])
+  assert.deepEqual(events.map((e) => e.type), ['area_revealed', 'mechanics', 'flextale.encounter', 'wake', 'moved', 'turn'])
   const current = encounter(engine)
   assert.equal(current.area, 'area-2')
   assert.equal(current.table, 'quickstart/hallway-encounter-a')
@@ -55,7 +55,7 @@ for (const [roll, kind] of [[13, 'secret'], [9, 'trap']] as const) {
 test('the encounter is in state before the referee sees the events', (t) => {
   const { engine } = makeEngine(t, [9, 1, 3])
   const events = enter(engine)
-  const card = events.find((e) => e.type === 'encounter')!
+  const card = events.find((e) => e.type === 'flextale.encounter')!
   assert.deepEqual(card.outcomes, encounter(engine).outcomes)
 })
 
@@ -69,15 +69,15 @@ test('a missing encounter table raises the typed error and changes nothing', (t)
 test('the difficulty context picks the table letter', (t) => {
   const tables = renamed('-a', '-c', (n) => n.includes('hallway'))
   const { engine } = makeEngine(t, [1], { tables })
-  engine.changeSetting('difficulty', 'context', 'C')
+  engine.changeSetting('flextale', 'difficulty_context', 'C')
   enter(engine)
   assert.equal(encounter(engine).table, 'quickstart/hallway-encounter-c')
 })
 
 test('the difficulty context fact of the active map wins over the setting', (t) => {
   const tables = renamed('-a', '-c', (n) => n.includes('hallway'))
-  const { engine } = makeEngine(t, [1], { tables, facts: { difficulty_context: 'C' } })
-  engine.changeSetting('difficulty', 'context', 'B')
+  const { engine } = makeEngine(t, [1], { tables, facts: { 'flextale.difficulty_context': 'C' } })
+  engine.changeSetting('flextale', 'difficulty_context', 'B')
 
   enter(engine)
 
@@ -86,8 +86,8 @@ test('the difficulty context fact of the active map wins over the setting', (t) 
 
 test('a bad difficulty context is refused', (t) => {
   const { engine } = makeEngine(t, [])
-  assert.throws(() => engine.changeSetting('difficulty', 'context', 'E'), SettingError)
-  assert.equal(engine.settings().options!.find((r) => r.section === 'difficulty')!.value, 'A')
+  assert.throws(() => engine.changeSetting('flextale', 'difficulty_context', 'E'), SettingError)
+  assert.equal(engine.settings().options!.find((r) => r.key === 'difficulty_context')!.value, 'A')
 })
 
 function trapEngine(t: Parameters<typeof makeEngine>[0], rolls: number[], options = {}): Engine {
@@ -97,7 +97,7 @@ function trapEngine(t: Parameters<typeof makeEngine>[0], rolls: number[], option
 }
 
 function check(engine: Engine, against = 'STR', inputs: Record<string, unknown> = {}): Event[] {
-  return engine.act({ type: 'procedure', name: 'encounter_check', inputs: { member: 'Brannoc', against, ...inputs } })
+  return engine.act({ type: 'procedure', name: 'flextale.encounter_check', inputs: { member: 'c1', against, ...inputs } })
 }
 
 test('a trap rolls the dc table for the difficulty context', (t) => {
@@ -124,15 +124,15 @@ test('a trap that rerolls with an edge carries it', (t) => {
 
 test('a check takes its target from the dc table not the proposal', (t) => {
   const engine = trapEngine(t, [3])
-  const row = engine.procedures().find((p) => p.name === 'encounter_check')!
+  const row = engine.procedures().find((p) => p.name === 'flextale.encounter_check')!
   assert.equal(row.target, true)
-  engine.act({ type: 'propose', procedure: 'encounter_check', reason: 'disarm', inputs: { member: 'Brannoc', against: 'STR' } }, 'referee')
+  engine.act({ type: 'propose', procedure: 'flextale.encounter_check', reason: 'disarm', inputs: { member: 'c1', against: 'STR' } }, 'referee')
   const proposal = (engine.state().proposals!.pending[0] as { target: { value: number; editable: boolean; source: string } })
   assert.equal(proposal.target.value, 12) // STR 14 with +2 on the roll
   assert.equal(proposal.target.editable, false)
   assert.ok(proposal.target.source.includes('DC table'))
   assert.throws(
-    () => engine.act({ type: 'propose', procedure: 'encounter_check', reason: 'x', inputs: { member: 'Brannoc', against: 'STR', target: 20 } }, 'referee'),
+    () => engine.act({ type: 'propose', procedure: 'flextale.encounter_check', reason: 'x', inputs: { member: 'c1', against: 'STR', target: 20 } }, 'referee'),
     IllegalActionError,
   )
 })
@@ -200,7 +200,7 @@ test('roll twice rolls the detail dice of the first result before the table for 
 })
 
 function treasure(engine: Engine): Event[] {
-  return engine.act({ type: 'procedure', name: 'treasure' })
+  return engine.act({ type: 'procedure', name: 'flextale.treasure' })
 }
 
 function gold(engine: Engine): number {
@@ -262,7 +262,7 @@ test('favorable treasure asks the player to pick a draw', (t) => {
   const events = treasure(engine)
   assert.deepEqual(gear(engine), {})
   const card = engine.state().judgments!.pending[0] as { id: string; category: string; options: string[]; suggestion: string }
-  assert.equal(card.category, 'treasure')
+  assert.equal(card.category, 'flextale.treasure')
   assert.deepEqual(card.options, ['First draw: Scroll', 'Second draw: Fake Healing'])
   assert.equal(card.suggestion, 'First draw: Scroll') // the higher first roll
   assert.ok(!events.some((e) => e.type === 'gear_found'))
@@ -273,7 +273,7 @@ test('favorable treasure asks the player to pick a draw', (t) => {
 
 test('the referee owning treasure picks its suggestion', (t) => {
   const { engine } = makeEngine(t, [13, 9, 7, 1])
-  engine.changeSetting('judgment', 'treasure', 'referee')
+  engine.changeSetting('judgment', 'flextale.treasure', 'referee')
   treasure(engine)
   assert.deepEqual(gear(engine), { Scroll: 1 })
 })
@@ -281,7 +281,7 @@ test('the referee owning treasure picks its suggestion', (t) => {
 test('the difficulty context picks the coin column and tables', (t) => {
   const tables = renamed('-a', '-b', (n) => n.startsWith('treasure'))
   const { engine } = makeEngine(t, [3, 1, 2, 4], { tables }) // 2d4 = 2 + 4
-  engine.changeSetting('difficulty', 'context', 'B')
+  engine.changeSetting('flextale', 'difficulty_context', 'B')
   treasure(engine)
   assert.equal(gold(engine), 6)
 })
@@ -301,7 +301,7 @@ function shuttle(engine: Engine, times: number): Event[] {
 test('pending treasure is taken once and not offered while combat is pending', (t) => {
   const { engine } = makeEngine(t, [19, 11, 3, 3, 3, 3, 5, 2, 3, 1, 4])
   enter(engine)
-  assert.ok(!engine.availableActions().some((a) => (a.command as { name?: string }).name === 'treasure'))
+  assert.ok(!engine.availableActions().some((a) => (a.command as { name?: string }).name === 'flextale.treasure'))
   treasure(engine)
   assert.equal(gold(engine), 4)
   assert.equal(encounter(engine).outcomes[1]!.status, 'resolved')
@@ -311,9 +311,9 @@ test('backtracking rolls a random encounter on every fourth known area', (t) => 
   const { engine } = makeEngine(t, [1, 15, 1, 4, 3, 5, 2]) // no encounter; fourth move: combat, goblins
   enter(engine)
   const quiet = shuttle(engine, 3) // exhausts ScriptedDice if any of these rolled
-  assert.ok(!quiet.some((e) => e.type === 'encounter'))
+  assert.ok(!quiet.some((e) => e.type === 'flextale.encounter'))
   const events = engine.act({ type: 'move', to: 'area-2' })
-  const card = events.find((e) => e.type === 'encounter')!
+  const card = events.find((e) => e.type === 'flextale.encounter')!
   assert.deepEqual([card.source, card.area], ['backtracking', 'area-2'])
   assert.equal(encounter(engine).outcomes[0]!.kind, 'combat')
   assert.ok(events.some((e) => e.type === 'combat_encounter'))
@@ -325,8 +325,8 @@ test('the backtrack count continues after a roll', (t) => {
   shuttle(engine, 4)
   shuttle(engine, 3)
   const events = engine.act({ type: 'move', to: 'area-2' })
-  assert.deepEqual(events.filter((e) => e.type === 'encounter').map((e) => e.source), ['backtracking'])
-  assert.equal((engine.state().encounter as Encounter).backtracks, 8)
+  assert.deepEqual(events.filter((e) => e.type === 'flextale.encounter').map((e) => e.source), ['backtracking'])
+  assert.equal(encounterState(engine).backtracks, 8)
 })
 
 test('an area id on another map is not a backtrack into the area of the same id', (t) => {
@@ -337,7 +337,7 @@ test('an area id on another map is not a backtrack into the area of the same id'
 
   engine.act({ type: 'move', link: 'down' })
 
-  assert.equal((engine.state().encounter as Encounter).backtracks, 0)
+  assert.equal(encounterState(engine).backtracks, 0)
 })
 
 test('a missing table on the backtrack roll rolls the move back', (t) => {
@@ -350,7 +350,7 @@ test('a missing table on the backtrack roll rolls the move back', (t) => {
 })
 
 function visible(engine: Engine) {
-  return (playerState(engine.state()) as unknown as { encounter: Encounter }).encounter
+  return (playerState(engine.state()) as unknown as { flextale: { encounter: Encounter } }).flextale.encounter
 }
 
 function stateNote(engine: Engine): string {
@@ -368,9 +368,44 @@ test('state note lists the party gear and the current encounter', (t) => {
 
 test('the settings list the difficulty context as an option', (t) => {
   const { engine } = makeEngine(t, [])
-  engine.changeSetting('difficulty', 'context', 'D')
-  const row = engine.settings().options!.find((r) => r.section === 'difficulty')!
-  assert.deepEqual([row.section, row.choices, row.value, row.default], ['difficulty', ['A', 'B', 'C', 'D'], 'D', 'A'])
+  engine.changeSetting('flextale', 'difficulty_context', 'D')
+  const row = engine.settings().options!.find((r) => r.key === 'difficulty_context')!
+  assert.deepEqual([row.section, row.choices, row.value, row.default], ['flextale', ['A', 'B', 'C', 'D'], 'D', 'A'])
+})
+
+test('the table family offers each imported family with osr as the default', (t) => {
+  const tables = { ...DEFAULT_TABLES, ...renamed('-osr', '-5e', (n) => n.endsWith('-osr')) }
+  const { engine } = makeEngine(t, [], { tables })
+
+  const row = engine.settings().options!.find((r) => r.key === 'table_family')!
+
+  assert.deepEqual([row.section, row.label, row.choices, row.value, row.default], ['flextale', 'Table family', ['5e', 'osr'], 'osr', 'osr'])
+})
+
+test('the table family picks the trap and dc tables', (t) => {
+  const tables = { ...DEFAULT_TABLES, ...renamed('-osr', '-5e', (n) => n.endsWith('-osr')) }
+  const { engine } = makeEngine(t, [9, 1, 11], { tables }) // a trap, its detail, a Normal DC
+  engine.changeSetting('flextale', 'table_family', '5e')
+
+  enter(engine)
+
+  const trap = encounter(engine).outcomes[0]!
+  assert.deepEqual([trap.detail!.table, trap.dc!.table], ['quickstart/trap-a-5e', 'quickstart/difficulty-class-a-5e'])
+})
+
+test('the table family picks the coin table', (t) => {
+  const tables = { ...renamed('-osr', '-5e', (n) => n.startsWith('treasure-low-coin')) }
+  const { engine } = makeEngine(t, [3, 1, 4], { tables }) // low coin, then 1d4 = 4
+  engine.changeSetting('flextale', 'table_family', '5e')
+
+  treasure(engine)
+
+  assert.equal(gold(engine), 4)
+})
+
+test('a family that was never imported is refused', (t) => {
+  const { engine } = makeEngine(t, [])
+  assert.throws(() => engine.changeSetting('flextale', 'table_family', '5e'), SettingError)
 })
 
 test('an unfound trap and a secret stay out of state note and player view', (t) => {
@@ -380,7 +415,7 @@ test('an unfound trap and a secret stay out of state note and player view', (t) 
   assert.deepEqual(visible(engine).current!.outcomes, [])
   const hidden = events.filter((e) => e.hidden)
   assert.ok(hidden.length && hidden.every((e) => e.type === 'mechanics'))
-  const text = events.find((e) => e.type === 'encounter')!.text as string
+  const text = events.find((e) => e.type === 'flextale.encounter')!.text as string
   assert.ok(!text.toLowerCase().includes('trap'))
 
   const note = stateNote(engine).toLowerCase()
@@ -404,7 +439,7 @@ test('resting rolls the current areas encounter table after the turn', (t) => {
   const { engine } = makeEngine(t, [1, 11, 1, 3]) // no encounter in the hall; rest rolls an obstacle with DC +2
   enter(engine)
   const events = engine.act({ type: 'procedure', name: 'ose.rest' })
-  assert.deepEqual(events.filter((e) => e.type === 'turn' || e.type === 'encounter').map((e) => e.type), ['turn', 'encounter'])
+  assert.deepEqual(events.filter((e) => e.type === 'turn' || e.type === 'flextale.encounter').map((e) => e.type), ['turn', 'flextale.encounter'])
   const current = encounter(engine)
   assert.deepEqual([current.area, current.source], ['area-2', 'rest'])
   assert.equal(current.table, 'quickstart/hallway-encounter-a')
@@ -430,11 +465,11 @@ test('each table roll card names the outcome the plugin read from the table', (t
   const events = enter(engine)
 
   assert.deepEqual(cards(events), [
-    ['encounter', 'trap', 'bad'],
-    ['encounter-detail', 'reroll', 'mixed'],
-    ['encounter-detail', 'trap', 'bad'],
-    ['difficulty-class', 'susceptible', 'bad'],
-    ['difficulty-class', 'modified', 'mixed'],
+    ['flextale.encounter', 'trap', 'bad'],
+    ['flextale.encounter_detail', 'reroll', 'mixed'],
+    ['flextale.encounter_detail', 'trap', 'bad'],
+    ['flextale.difficulty_class', 'susceptible', 'bad'],
+    ['flextale.difficulty_class', 'modified', 'mixed'],
   ])
 })
 
@@ -443,7 +478,7 @@ test('a trap that is a monster shows a monsters card', (t) => {
 
   const events = enter(engine)
 
-  assert.ok(cards(events).some(([p, o, tone]) => p === 'encounter-detail' && o === 'combat' && tone === 'bad'))
+  assert.ok(cards(events).some(([p, o, tone]) => p === 'flextale.encounter_detail' && o === 'combat' && tone === 'bad'))
 })
 
 function wakes(events: Event[]): Event[] {
@@ -456,7 +491,7 @@ test('a backtrack roll that finds nothing raises no wake', (t) => {
 
   const events = shuttle(engine, 4)
 
-  assert.deepEqual(events.filter((e) => e.type === 'encounter').map((e) => e.source), ['backtracking'])
+  assert.deepEqual(events.filter((e) => e.type === 'flextale.encounter').map((e) => e.source), ['backtracking'])
   assert.deepEqual(wakes(events), [])
 })
 

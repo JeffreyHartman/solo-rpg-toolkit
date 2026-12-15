@@ -446,7 +446,7 @@ test('a read of a path with a NUL byte fails the turn in the guard, not with a f
 
 // The propose tool (test_harness_referee_propose.py)
 
-const FORCE_DOOR = { procedure: 'ose.ability_check', inputs: { member: 'Brannoc', ability: 'STR', target: 12 }, reason: 'Brannoc forces the stuck door.' }
+const FORCE_DOOR = { procedure: 'ose.ability_check', inputs: { member: 'c1', ability: 'STR', target: 12 }, reason: 'Brannoc forces the stuck door.' }
 
 test('proposing a confirm procedure leaves a proposal for the player', async (t) => {
   const engine = oseEngine(t)
@@ -477,7 +477,7 @@ test('proposing an auto procedure runs it and returns its card', async (t) => {
 
 test('a proposal with a bad input is a failed tool result', async (t) => {
   const engine = oseEngine(t)
-  const bad = { ...FORCE_DOOR, inputs: { member: 'Brannoc', ability: 'LUCK', target: 12 } }
+  const bad = { ...FORCE_DOOR, inputs: { member: 'c1', ability: 'LUCK', target: 12 } }
 
   const result = await onlyResult(engine, Call('mcp__engine__propose', bad))
 

@@ -4,16 +4,17 @@
  *
  * A `light` command is `{type: "light", op, ...}`:
  *
- * - `{op: "light", who, source}`: a party member lights a source. A direct action, which emits `light_requested`.
+ * - `{op: "light", who, source}`: the party member with the id `who` lights a source. A direct action, which emits `light_requested`.
  * - `{op: "remove", id}`: a `free` edit, one `field_edited` event.
- * - `{op: "set", id, cell: "bearer", value}`: a `free` edit, one `field_edited` event.
+ * - `{op: "set", id, cell: "bearer", value}`: a `free` edit to the member with the id `value`, one `field_edited` event.
  * - `{op: "set", id, cell: "remaining", part, value}`: a `correction` of `value` or `max`, one "Player edit" card. A
  *   source corrected to 0 leaves the list.
  */
 import type { CommandFamily } from './command.ts'
 import { FIELD_EDITED, PLAYER_EDIT } from './fieldedits.ts'
 import { IllegalActionError } from '../errors.ts'
-import { checkLightAnswer, label, LIGHT, LIGHT_REQUESTED, member, outEvent, sourcesOf, type LightSource } from '../light.ts'
+import { checkLightAnswer, label, LIGHT, LIGHT_REQUESTED, outEvent, sourcesOf, type LightSource } from '../light.ts'
+import { member } from '../party.ts'
 import { isWholeNumber, pyCopy, pyInt, pyOr, pyRepr, pyStr, pyStrip } from '../python.ts'
 import type { Event, State } from '../state.ts'
 
@@ -25,12 +26,12 @@ export function lightCommand(state: State, command: Record<string, unknown>): Ev
     const who = member(state, command.who ?? null)
     const name = pyStrip(pyStr(pyOr(command.source, '')))
     if (!name) throw new IllegalActionError('name the light source to light, for example a torch')
-    return [{ type: LIGHT_REQUESTED, who, source: name, text: `${who} lights a ${name}.` }]
+    return [{ type: LIGHT_REQUESTED, who: who.id, source: name, text: `${who.name} lights a ${name}.` }]
   }
   const sources = sourcesOf(state)
   const source = sources.find((s) => s.id === command.id)
   if (source === undefined) throw new IllegalActionError(`no light source ${pyRepr(command.id ?? null)}`)
-  const before = label(source)
+  const before = label(state, source)
   if (op === 'remove') {
     sources.splice(sources.indexOf(source), 1)
     return [edited(source, 'remove', null, null, pyCopy(source), null, `Light − ${before}`)]
@@ -39,17 +40,18 @@ export function lightCommand(state: State, command: Record<string, unknown>): Ev
   const cell = command.cell
   if (cell === 'bearer') {
     const old = source.bearer
+    const oldName = state.party.members.find((m) => m.id === old)?.name ?? 'nobody'
     const new_ = member(state, command.value ?? null)
-    source.bearer = new_
-    return [edited(source, 'set', 'bearer', null, old, new_, `Light ${before} bearer ${old || 'nobody'} → ${new_}`)]
+    source.bearer = new_.id
+    return [edited(source, 'set', 'bearer', null, old, new_.id, `Light ${before} bearer ${oldName} → ${new_.name}`)]
   }
   if (cell !== 'remaining') {
     throw new IllegalActionError(`a light source has a bearer and a remaining time, not ${pyRepr(cell ?? null)}`)
   }
-  return correct(sources, source, command.part ?? null, command.value ?? null)
+  return correct(state, sources, source, command.part ?? null, command.value ?? null)
 }
 
-function correct(sources: LightSource[], source: LightSource, part: unknown, given: unknown): Event[] {
+function correct(state: State, sources: LightSource[], source: LightSource, part: unknown, given: unknown): Event[] {
   if (typeof part !== 'string' || !REMAINING_PARTS.includes(part)) {
     throw new IllegalActionError(`a correction of the remaining time sets its value or its max, not ${pyRepr(part)}`)
   }
@@ -65,7 +67,7 @@ function correct(sources: LightSource[], source: LightSource, part: unknown, giv
   if (value < 0 || (part === 'value' && value > track.max)) {
     throw new IllegalActionError(`the remaining time must be from 0 to ${track.max}, got ${value}`)
   }
-  const before = label(source)
+  const before = label(state, source)
   const old = pyCopy(track)
   track[part as 'value' | 'max'] = value
   track.value = Math.min(track.value, track.max)
@@ -73,11 +75,11 @@ function correct(sources: LightSource[], source: LightSource, part: unknown, giv
     type: 'mechanics', procedure: 'set_field', outcome: 'edit', dice: '', rolls: [], total: null,
     who: source.bearer, field: LIGHT, op: 'set', row: source.id,
     cell: 'remaining', part, old, new: pyCopy(track),
-    text: `${PLAYER_EDIT}. Light: ${before} → ${label(source)}`,
+    text: `${PLAYER_EDIT}. Light: ${before} → ${label(state, source)}`,
   }
   if (track.value > 0) return [card]
   sources.splice(sources.indexOf(source), 1)
-  return [card, outEvent(source)]
+  return [card, outEvent(state, source)]
 }
 
 function edited(source: LightSource, op: string, cell: string | null, part: string | null, old: unknown, new_: unknown, text: string): Event {

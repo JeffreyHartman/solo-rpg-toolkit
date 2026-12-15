@@ -1,5 +1,5 @@
 /**
- * The `encounter_check` procedure, ported from `plugins/flextale/checks.py`: a check against the open trap or obstacle,
+ * The `flextale.encounter_check` procedure, ported from `plugins/flextale/checks.py`: a check against the open trap or obstacle,
  * with its DC from the DC table.
  *
  * The FlexTale DC table gives a modifier that the d20 gets. A roll-under ability check succeeds when
@@ -16,19 +16,21 @@ import { currentOutcomes, type Outcome } from './encounters.ts'
 import { OUTCOMES } from './outcomes.ts'
 import { CARD_RULES } from './rule-index.ts'
 
+const ENCOUNTER_CHECK = 'flextale.encounter_check'
+
 export function register(registry: Registry): void {
-  registry.addProcedure('encounter_check', encounterCheck, CONFIRM, {
+  registry.addProcedure(ENCOUNTER_CHECK, encounterCheck, CONFIRM, {
     label: 'Check against the encounter',
     inputs: pyDict<InputSpec>([
-      ['member', { type: 'string', label: 'Character' }],
+      ['member', { type: 'member', label: 'Character' }],
       ['against', { type: 'string', label: 'Ability or the name of a save' }],
       ['modifier', { type: 'integer', label: 'Modifier added to the d20', default: 0 }],
     ]),
     target: true,
-    outcomes: OUTCOMES.encounter_check,
-    rule: CARD_RULES.encounter_check,
+    outcomes: OUTCOMES[ENCOUNTER_CHECK],
+    rule: CARD_RULES[ENCOUNTER_CHECK],
   })
-  registry.addTargetSource('encounter_check', dcTarget)
+  registry.addTargetSource(ENCOUNTER_CHECK, dcTarget)
 }
 
 /** The first trap or obstacle of the current encounter that still waits for a check. */
@@ -98,7 +100,7 @@ export const encounterCheck: CommandHandler = (state, command, ctx) => {
   const sprung = success ? [] : [wake(`${who.name} fails the check against the ${challenge.kind}`)]
   return [
     {
-      type: 'mechanics', procedure: 'encounter_check', outcome: result.toLowerCase(), dice: 'd20', rolls,
+      type: 'mechanics', procedure: ENCOUNTER_CHECK, outcome: result.toLowerCase(), dice: 'd20', rolls,
       total, target: { compare: under ? '<=' : '>=' }, ranges,
       detail: `d20 ${rolls.join(', ')}, kept ${natural}, modifier ${signed(inputs.modifier)} = ${total} vs ${target.value}`,
       text: `${who.name} checks ${inputs.against} against the ${challenge.kind}: rolled ${total}, needs ${need}. ${result}.`,

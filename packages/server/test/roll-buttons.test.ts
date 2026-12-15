@@ -111,7 +111,7 @@ test('the menu gives each input with its label choices and default', (t) => {
   const check = menu['ose.ability_check']!
   assert.deepEqual([check.label, check.target], ['Ability check', true])
   assert.deepEqual(check.inputs, [
-    { name: 'member', type: 'string', label: 'Character', required: true },
+    { name: 'member', type: 'member', label: 'Character', required: true },
     { name: 'ability', type: 'string', label: 'Ability', choices: ['STR', 'INT', 'WIS', 'DEX', 'CON', 'CHA'], required: true },
     { name: 'modifier', type: 'integer', label: 'Modifier added to the d20', default: 0, required: false },
   ])
@@ -135,7 +135,7 @@ test('a check the player starts from a roll button shows its card raises no wake
   const engine = oseEngine(t, [9], { party: [{ name: 'Brannoc', abilities: { STR: 14 } }] })
   engine.moveCursor()
 
-  const events = engine.act({ type: 'procedure', name: 'ose.ability_check', inputs: { member: 'Brannoc', ability: 'STR' } }, PLAYER)
+  const events = engine.act({ type: 'procedure', name: 'ose.ability_check', inputs: { member: 'c1', ability: 'STR' } }, PLAYER)
 
   assert.deepEqual(events.map((e) => [e.type, e.outcome]), [['mechanics', 'success']])
   assert.deepEqual(engine.unseenDigest().referee!.split('\n').slice(1), ['- Brannoc checks STR: rolled 9, needs 14 or less. Success.'])

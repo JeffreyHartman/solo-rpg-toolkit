@@ -35,7 +35,7 @@ test('a step into an l hall puts the token inside its shape', (t) => {
 test('a step into a turned hall of a made dungeon puts the token inside its shape', (t) => {
   const { engine } = makeEngine(t, [1, 5, 1, 1, 1, 1]) // straight hall, left turn hall, straight hall; no encounters
   engine.act({
-    type: 'make_map', source: 'generator', plugin: 'flextale', procedure: 'dungeon',
+    type: 'make_map', source: 'generator', plugin: 'flextale', procedure: 'flextale.dungeon',
     map: 'dungeon', reason: 'The party finds a way down.', params: { count: 3 },
   }, 'referee')
   engine.act({ type: 'place_party', map: 'dungeon', area: 'area-1', reason: 'They climb down.' }, 'referee')
