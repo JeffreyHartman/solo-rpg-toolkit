@@ -31,7 +31,7 @@ import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { findToken, partyArea } from '../../../packages/server/src/mapstate.ts'
 import { hitPoints, member as partyMember, monsterLabel, setHitPoints, standing } from '../../../packages/server/src/party.ts'
-import { loads, pyDict, pyGet, pyList, pyOr, pyReadTextStrict, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue, pyPath } from '../../../packages/server/src/python.ts'
+import { loads, pyDict, pyGet, pyList, pyOr, pyPath, pyReadTextStrict, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { BROADCAST, type EngineEvent } from '../../../packages/server/src/events.ts'
 import {
   AUTO, CONFIRM, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type Responder, type Target,
@@ -162,11 +162,6 @@ const START_FIGHT_TOOL: CommandTool = {
     required: ['tokens', 'reason'],
   },
   label: 'Starting a fight',
-}
-
-/** Python's `f"{n:+d}"`. */
-function signed(n: number): string {
-  return n >= 0 ? `+${n}` : `${n}`
 }
 
 // Starting a fight
@@ -445,7 +440,7 @@ export const attack: CommandHandler = (state, command, ctx) => {
   const result = throw_.hit ? 'Hit' : 'Miss'
   const bonus = attackBonus(rules, thac0)
   const parts = [String(natural)]
-  if (bonus) parts.push(`attack bonus ${signed(bonus)}`)
+  if (bonus) parts.push(`attack bonus ${pySigned(bonus)}`)
   const named = modifierText(ability)
   if (named) parts.push(named)
   const shown = parts.length > 1 ? ` (${parts.join(', ')})` : ''
@@ -513,7 +508,7 @@ export function attackAbility(member: Member): [string, number] {
 
 /** `ability` as card text, for example "STR +1", or "" when there is no modifier. */
 function modifierText(ability: [string, number] | null): string {
-  return ability && ability[1] ? `${ability[0]} ${signed(ability[1])}` : ''
+  return ability && ability[1] ? `${ability[0]} ${pySigned(ability[1])}` : ''
 }
 
 /** The attack bonus of an attacker with this THAC0: 19 minus THAC0 under ascending AC, 0 otherwise. */
@@ -539,7 +534,7 @@ export function attackTarget(rules: Set<string>, thac0: number, ac: number, defe
   const named = text ? `, ${text}` : ''
   if (rules.has(ASCENDING_AC)) {
     const bonus = attackBonus(rules, thac0)
-    return { value: 19 - ac, source: `OSE attack throw, ascending AC: attack bonus ${signed(bonus)}${named} vs ascending AC ${19 - ac}` }
+    return { value: 19 - ac, source: `OSE attack throw, ascending AC: attack bonus ${pySigned(bonus)}${named} vs ascending AC ${19 - ac}` }
   }
   return { value: thac0 - ac, source: `OSE attack throw: THAC0 ${thac0}${named} vs ${defender || `AC ${ac}`}` }
 }
@@ -660,7 +655,7 @@ function damage(
     'ose.damage', rolled.dice, rolled.rolls, amount, 'damage', 'ose.damage',
     [notation, named, 'at least 1'].filter(Boolean).join(', '),
     ability && bonus
-      ? `${label} takes ${amount} damage (${notation}${signed(bonus)} ${ability[0]}${fallback}).`
+      ? `${label} takes ${amount} damage (${notation}${pySigned(bonus)} ${ability[0]}${fallback}).`
       : `${label} takes ${amount} damage (${notation}${fallback}).`,
   )
   card.tone = side === 'monster' ? 'good' : 'bad'

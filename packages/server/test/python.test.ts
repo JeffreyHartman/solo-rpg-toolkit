@@ -7,7 +7,7 @@ import {
   byCodePoint, checkHashable, isJsonInteger, pyIntText, pyIsDigit, pyItem, pyList, pyStrerror, pyTypeName, PY_SPACE_CLASS,
   pyIntOf, isWholeNumber, pyDictOf, isFileSystemError, OSError, StopIteration,
   filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyJsonErrorText, pyLen, pyMin, pyOr, pyOSErrorText,
-  pyCasefold, pyPath, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pySumFloats, pyTupleRepr, SymlinkLoopError, truthy,
+  pyCasefold, pyPath, pySigned, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pySumFloats, pyTupleRepr, SymlinkLoopError, truthy,
   type PyValue,
 } from '../src/python.ts'
 import { ValueError } from '../src/rng.ts'
@@ -292,6 +292,10 @@ test('pyPath joins and prints paths as str of a pathlib Path does', () => {
   for (const [base, name, want] of RULEBOOK_VALUES.paths as [string, string, string][]) {
     assert.equal(pyPath(base, name), want, JSON.stringify([base, name]))
   }
+})
+
+test("pySigned prints a whole number with its sign, as Python's format +d does", () => {
+  assert.deepEqual([3, 0, -2].map(pySigned), ['+3', '+0', '-2'])
 })
 
 test("pyFormatG prints a number as Python's format g does", () => {
