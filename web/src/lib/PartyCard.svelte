@@ -1,16 +1,16 @@
-<!-- The read-only party card: the party coins and the item count of the party gear. A click opens the party sheet. -->
+<!-- The read-only party card: the party coins and the count of the items that the party carries. A click opens the party sheet. -->
 <script lang="ts">
-  import type { FieldSpec, Party } from '@solo-rpg/shared/protocol'
+  import type { FieldSpec, Item, Party } from '@solo-rpg/shared/protocol'
   import { openPartySheet } from './sheet.svelte'
 
-  let { party, fields }: { party: Party; fields: FieldSpec[] } = $props()
+  let { party, items, fields }: { party: Party; items: Item[]; fields: FieldSpec[] } = $props()
 
   let coinSpec = $derived(fields.find((f) => f.key === 'coins' && f.type === 'group'))
   let coins = $derived(
     (coinSpec?.parts ?? []).map((p) => ({ key: p.key, label: p.label, amount: party.coins?.[p.key] ?? 0 })),
   )
   let held = $derived(coins.filter((c) => c.amount !== 0))
-  let items = $derived((party.gear ?? []).reduce((sum, row) => sum + row.quantity, 0))
+  let count = $derived(items.reduce((sum, item) => sum + item.quantity, 0))
 </script>
 
 <button class="card" title="Open the party sheet" data-testid="party-card" onclick={openPartySheet}>
@@ -25,7 +25,7 @@
   {/if}
   <span class="field">
     <span class="label dim">Items</span>
-    <span data-testid="party-items">{items}</span>
+    <span data-testid="party-items">{count}</span>
   </span>
 </button>
 

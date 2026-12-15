@@ -1,4 +1,4 @@
-<!-- A `list` field on the character sheet as a table: one row per entry, one column per sub-field, and a form row that adds an entry. Each change sends one `set_field` command. -->
+<!-- A `list` field on the character sheet as a table: one row per entry, one column per sub-field, and a form row that adds an entry. Each change sends one `set_field` command. A row key that is no column, such as an item id, is never shown: the first column names the row. -->
 <script lang="ts">
   import FieldEditor from './FieldEditor.svelte'
   import FieldValue from './FieldValue.svelte'
@@ -9,6 +9,7 @@
 
   let subs = $derived(spec.fields ?? [])
   let rowKey = $derived(spec.row_key ?? '')
+  let nameKey = $derived(subs.some((sub) => sub.key === rowKey) ? rowKey : (subs[0]?.key ?? rowKey))
   let rows = $derived(Array.isArray(value) ? (value as Record<string, unknown>[]) : [])
   let editable = $derived(spec.edit !== 'derived')
   let draft = $state<Record<string, unknown>>({})
@@ -39,7 +40,8 @@
   }
 
   let table: HTMLTableElement | undefined = $state()
-  let addedKey = $state<string | null>(null)
+  /** The row count when the keyboard added a row, until the new row arrives. */
+  let addedAt = $state<number | null>(null)
 
   function cells(tr: Element): HTMLElement[] {
     return [...tr.querySelectorAll<HTMLElement>('input, select')].filter((el) => !(el as HTMLInputElement).disabled)
@@ -66,9 +68,9 @@
     // The browser fires the cell's change event after this keydown, and the draft takes the value from it.
     setTimeout(() => {
       if (game.refereeBusy) return
-      const name = draft[rowKey]
+      const name = draft[nameKey]
       if (typeof name === 'string' ? name.trim() === '' : name === undefined) return
-      addedKey = String(name)
+      addedAt = rows.length
       add()
       focusCell(cells(tr)[0])
     })
@@ -76,8 +78,8 @@
 
   // The new-item row scrolls to the bottom edge, so the row added above it stays in view.
   $effect(() => {
-    if (addedKey === null || !rows.some((r) => String(r[rowKey]) === addedKey)) return
-    addedKey = null
+    if (addedAt === null || rows.length <= addedAt) return
+    addedAt = null
     table?.querySelector('tfoot tr.new')?.scrollIntoView({ block: 'nearest' })
   })
 
@@ -100,11 +102,12 @@
       <tbody>
         {#each rows as row (String(row[rowKey]))}
           {@const key = row[rowKey]}
-          <tr aria-label={String(key)}>
+          {@const name = String(row[nameKey])}
+          <tr aria-label={name}>
             {#each subs as sub (sub.key)}
               <td data-cell={sub.key}>
                 {#if editable}
-                  <FieldEditor spec={sub} value={row[sub.key]} {who} name="{key} {sub.label}"
+                  <FieldEditor spec={sub} value={row[sub.key]} {who} name="{name} {sub.label}"
                     onsend={(next, part) => setCell(key, sub, next, part)} />
                 {:else}
                   <FieldValue spec={sub} value={row[sub.key]} />
@@ -112,7 +115,7 @@
               </td>
             {/each}
             {#if editable}
-              <td><button type="button" title="Remove {key}" aria-label="Remove {key}" disabled={game.refereeBusy}
+              <td><button type="button" title="Remove {name}" aria-label="Remove {name}" disabled={game.refereeBusy}
                 onclick={() => act({ type: 'set_field', who, field: spec.key, op: 'remove', row: key })}>✕</button></td>
             {/if}
           </tr>

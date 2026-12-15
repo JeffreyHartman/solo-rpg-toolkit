@@ -136,6 +136,7 @@ test("the mechanical block prints each field from the ruleset's field specs", (t
     'Hit points: 7/9',
     'Armor class: 4',
     'Ability scores: STR 14, INT 9',
+    'Items: none',
     'oath: the gate',
   ])
 })

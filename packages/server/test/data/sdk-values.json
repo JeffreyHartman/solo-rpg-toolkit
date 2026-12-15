@@ -419,6 +419,10 @@
      "value": {
       "type": "string"
      },
+     "quantity": {
+      "type": "integer",
+      "description": "add_item: how many (default 1). remove_item: how many to take (default all)."
+     },
      "reason": {
       "type": "string"
      }

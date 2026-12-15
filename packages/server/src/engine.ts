@@ -28,7 +28,7 @@ import { digests, type Digest } from './digest.ts'
 import { ActorError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
 import type { FieldSpec } from './fields.ts'
 import { makeProcedureRows } from './generators.ts'
-import { applyGearFound, GEAR_FOUND, partyFieldSpecs, startPartyGear } from './gear.ts'
+import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startPartyCoins } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
 import { ENGINE_TRIGGERS } from './light.ts'
@@ -98,6 +98,7 @@ export class Engine {
   private readonly registry: Registry
   private readonly context: CommandContext
   private readonly doors: DoorRules
+  private readonly memberFields: FieldSpec[]
   private readonly partyFields: FieldSpec[]
   private readonly rulesDir: string | null
   /** The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands. */
@@ -114,7 +115,9 @@ export class Engine {
     for (const [key, factory] of Object.entries(registry.stateDefaults)) {
       if (!Object.hasOwn(state, key)) state[key] = factory(state)
     }
-    startPartyGear(state, registry.coins)
+    startPartyCoins(state, registry.coins)
+    state.items ??= []
+    this.memberFields = memberFieldSpecs(registry.memberFields)
     this.partyFields = partyFieldSpecs(registry.coins, registry.partyFields)
     state.light ??= []
     state.proposals ??= emptyProposals()
@@ -244,7 +247,7 @@ export class Engine {
   fieldSpecs(): FieldSpecs {
     const registry = this.registry
     return {
-      member: registry.memberFields.map((f) => f.asJson()),
+      member: this.memberFields.map((f) => f.asJson()),
       party: this.partyFields.map((f) => f.asJson()),
       campaign: registry.campaignFields.map((f) => f.asJson()),
       combat: registry.combatFields.map((f) => f.asJson()),

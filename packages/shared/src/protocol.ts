@@ -197,16 +197,20 @@ export interface Member {
   [key: string]: unknown
 }
 
-/** One row of the party gear. */
-export interface GearRow {
+/** One item record of `state.items` (ADR 0011). No screen shows its `id`. */
+export interface Item {
+  id: string
   name: string
   quantity: number
+  /** A member id, or `party`. */
+  carrier: string
+  kind: string
+  data: Record<string, unknown>
 }
 
-/** `state.party`: the members, and the party gear and coins that the engine owns. */
+/** `state.party`: the members, and the party coins that the engine owns. */
 export interface Party {
   members: Member[]
-  gear?: GearRow[]
   /** Coin key to amount, with the coins that the ruleset names. */
   coins?: Record<string, number>
   [key: string]: unknown
@@ -228,7 +232,7 @@ export interface FieldSpec {
   parts?: { key: string; label: string }[]
   min?: number
   max_derived?: boolean
-  /** A list's sub-field that names a row; two rows cannot share it. */
+  /** A list's sub-field that names a row; two rows cannot share it. The engine's `items` list keys a row by its item id, which is no sub-field. */
   row_key?: string
   /** A list's sub-fields, in column order, each with the edit kind of the list. */
   fields?: FieldSpec[]
@@ -473,6 +477,8 @@ export interface EngineState {
   session: number
   version: number
   party: Party
+  /** Every item, each on its carrier. */
+  items: Item[]
   maps: Record<string, GameMap>
   active_map: string | null
   light?: LightSource[]

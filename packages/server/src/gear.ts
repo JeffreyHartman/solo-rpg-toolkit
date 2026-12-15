@@ -1,65 +1,48 @@
 /**
- * The party gear and the party coins, which the engine owns (ADR 0009), ported from `gear.py`.
+ * Found treasure and the party coins, which the engine owns (ADR 0009, ADR 0011), ported from `gear.py`.
  *
- * `state.party.gear` is a list of `{name, quantity}` rows that no one member carries. `state.party.coins` is
- * `coin -> integer`, with the coins that the ruleset names with `Registry.setCoins`. Any plugin reports found treasure
- * with a `gear_found` event, which `gearFound` builds, and the engine applies it with `applyGearFound` before the
- * triggers of that event run.
+ * `state.party.coins` is `coin -> integer`, with the coins that the ruleset names with `Registry.setCoins`. Any plugin
+ * reports found treasure with a `gear_found` event, which `gearFound` builds, and the engine applies it with
+ * `applyGearFound` before the triggers of that event run. Its items become item records on the party (`items.ts`).
  */
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
-import { IllegalActionError, PluginError } from './errors.ts'
-import { isWholeNumber, pyDict, pyGet, pyItem, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import { PluginError } from './errors.ts'
+import { addItem, ITEMS, ITEMS_SPEC } from './items.ts'
+import { PARTY } from './party.ts'
+import { isWholeNumber, pyDict, pyGet, pyItem, pyRepr, pyStr, pyStrip, truthy, type PyValue } from './python.ts'
 import type { Event, State } from './state.ts'
 
 export const GEAR_FOUND = 'gear_found'
 
-/** The `who` of a `set_field` or `edit` command whose subject is the party, not one member. */
-export const PARTY = 'party'
-
-/** One row of the party gear. */
-export interface GearRow {
-  name: string
-  quantity: number
-}
-
-/** The party, or any part of the state, that holds a `gear` list and `coins`. */
-type Holder = { gear?: GearRow[]; coins?: Record<string, number>; [key: string]: unknown }
-
-const GEAR_FIELDS: PyDict<FieldSpecData> = pyDict([
-  ['gear', {
-    type: 'list', label: 'Party gear', edit: 'correction', row_key: 'name',
-    fields: pyDict<FieldSpecData>([
-      ['name', { type: 'string', label: 'Item' }],
-      ['quantity', { type: 'integer', label: 'Quantity' }],
-    ]),
-  }],
-])
-
-/** The party sheet: the engine's gear spec, a `coins` group of the ruleset's coins, then the ruleset's own party fields. */
+/** The party sheet: a `coins` group of the ruleset's coins, the ruleset's own party fields, then the engine's items. */
 export function partyFieldSpecs(coins: readonly [string, string][], rulesetFields: readonly FieldSpec[]): FieldSpec[] {
-  const taken = rulesetFields.map((f) => f.key).filter((key) => key === 'gear' || key === 'coins')
+  const taken = rulesetFields.map((f) => f.key).filter((key) => key === ITEMS || key === 'coins')
   if (taken.length) {
     throw new PluginError(`the engine owns the party field '${taken[0]!}'; a ruleset names its coins with set_coins`)
   }
-  const specs = pyDict<FieldSpecData>([...Object.entries(GEAR_FIELDS)])
+  const specs = pyDict<FieldSpecData>()
   if (coins.length) {
     specs.coins = { type: 'group', label: 'Coins', edit: 'correction', parts: pyDict(coins) }
   }
-  return [...parseFields(specs), ...rulesetFields]
+  return [...parseFields(specs), ...rulesetFields, ITEMS_SPEC]
 }
 
-/** Give the party an empty gear list and zero of each ruleset coin that it does not hold yet. */
-export function startPartyGear(state: State, coins: readonly [string, string][]): void {
-  const party = state.party
-  party.gear ??= []
-  const held = (party.coins ??= pyDict())
+/** A character sheet: the ruleset's member fields, then the engine's items. */
+export function memberFieldSpecs(rulesetFields: readonly FieldSpec[]): FieldSpec[] {
+  if (rulesetFields.some((f) => f.key === ITEMS)) throw new PluginError(`the engine owns the member field '${ITEMS}'`)
+  return [...rulesetFields, ITEMS_SPEC]
+}
+
+/** Give the party zero of each ruleset coin that it does not hold yet. */
+export function startPartyCoins(state: State, coins: readonly [string, string][]): void {
+  const held = (state.party.coins ??= pyDict())
   for (const [key] of coins) {
     if (!Object.hasOwn(held, key)) held[key] = 0
   }
 }
 
 /**
- * The event that puts found treasure into the party gear: `coins` as `coin -> amount`, `items` as `{name, quantity}`.
+ * The event that puts found treasure on the party: `coins` as `coin -> amount`, `items` as `{name, quantity}`.
  * `text` replaces the default log line, "Found: 3 gp, Agate x2."
  */
 export function gearFound(
@@ -94,32 +77,14 @@ function isInt(value: PyValue): value is number {
 }
 
 /**
- * Add the coins and the items of a `gear_found` event to the party. A coin that the ruleset does not name becomes a
- * gear row named after it, so no plugin loses treasure to a ruleset with other coins.
+ * Add the coins and the items of a `gear_found` event to the party, each item as a new record. A coin that the ruleset
+ * does not name becomes an item named after it, so no plugin loses treasure to a ruleset with other coins.
  */
 export function applyGearFound(state: State, event: Event): void {
-  const party = state.party as Holder
-  const held = (party.coins ??= pyDict())
+  const held = (state.party.coins ??= pyDict())
   for (const [key, amount] of Object.entries((pyGet(event, 'coins', pyDict()) as Record<string, number>))) {
     if (Object.hasOwn(held, key)) held[key]! += amount
-    else addGear(party, key, amount)
+    else addItem(state, PARTY, key, amount)
   }
-  for (const row of pyGet(event, 'items', []) as GearRow[]) addGear(party, row.name, row.quantity)
-}
-
-/** Add `quantity` of `name` to the party gear, to its row when one has that name. */
-export function addGear(party: Holder, name: string, quantity = 1): void {
-  const gear = (party.gear ??= [])
-  const row = gear.find((r) => r.name === name)
-  if (row === undefined) gear.push(pyDict<PyValue>([['name', name], ['quantity', quantity]]) as unknown as GearRow)
-  else row.quantity += quantity
-}
-
-/** Take one `name` from the party gear and drop its row at 0. */
-export function removeGear(party: Holder, name: string): void {
-  const gear = party.gear ?? []
-  const row = gear.find((r) => r.name === name)
-  if (row === undefined) throw new IllegalActionError(`the party gear has no ${name}`)
-  row.quantity -= 1
-  if (row.quantity <= 0) gear.splice(gear.indexOf(row), 1)
+  for (const row of pyGet(event, 'items', []) as { name: string; quantity: number }[]) addItem(state, PARTY, row.name, row.quantity)
 }

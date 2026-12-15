@@ -1,5 +1,5 @@
 /**
- * Tests for the Referee's `edit` tool, which changes a party member, a monster or the party gear, and its
+ * Tests for the Referee's `edit` tool, which changes a party member, a monster or the party's items and coins, and its
  * `monster_action` tool, which takes a monster's turn. Ported from `tests/test_harness_referee_edits.py`. The dice are
  * scripted; a test that must not roll gets no dice, so any roll fails it.
  */
@@ -101,7 +101,7 @@ test('each edit shows a mechanics card with what changed and the reason', async 
   const engine = fighterEngine(t)
   const edits = [
     ['add_item', 'rope', 'Brannoc gains rope'],
-    ['remove_item', 'rope', 'Brannoc loses rope'],
+    ['remove_item', 'i1', 'Brannoc loses rope'],
     ['condition', 'poisoned', 'Brannoc is poisoned'],
     ['clear_condition', 'poisoned', 'Brannoc is no longer poisoned'],
     ['hp', '+0', 'Brannoc gains 0 HP'],
@@ -117,10 +117,10 @@ test('each edit shows a mechanics card with what changed and the reason', async 
     assert.deepEqual([card.outcome_label, card.reason, (card.cite as { rule: string }).rule], ['Referee edit', `Reason ${n}.`, 'toolkit.edit'])
     assert.equal(card.text, `${edits[n]![2]!}. Reason: Reason ${n}.`)
   })
-  assert.deepEqual(engine.state().party.members[0]!.items, [])
+  assert.deepEqual(engine.state().items, [])
 })
 
-test('the referee edits the party gear and coins with who party', async (t) => {
+test('the referee edits the party items and coins with who party', async (t) => {
   const engine = oseEngine(t)
 
   const results = await runTurn(
@@ -132,7 +132,7 @@ test('the referee edits the party gear and coins with who party', async (t) => {
   assert.deepEqual(results.map((r) => r.ok), [true, true], results.map((r) => r.error).join(', '))
   assert.deepEqual(results.map((r) => r.events[0]!.type), ['mechanics', 'mechanics'])
   const party = engine.state().party
-  assert.deepEqual(party.gear, [{ name: 'rope', quantity: 1 }])
+  assert.deepEqual(engine.state().items!.map((i) => [i.name, i.carrier]), [['rope', 'party']])
   assert.equal(party.coins!.gp, 30)
 })
 
@@ -142,7 +142,23 @@ test('an edit with no reason is refused and changes nothing', async (t) => {
   const result = one(await runTurn(engine, Call(EDIT, { who: 'c1', change: 'add_item', value: 'rope', reason: ' ' })))
 
   assert.equal(result.ok, false)
-  assert.ok(!('items' in engine.state().party.members[0]!))
+  assert.deepEqual(engine.state().items, [])
+})
+
+test('the referee adds a stack with quantity, and add_item and remove_item on a monster are refused', async (t) => {
+  const engine = oseEngine(t, { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
+
+  const results = await runTurn(
+    engine,
+    Call(EDIT, { who: 'c1', change: 'add_item', value: 'arrows', quantity: 20, reason: 'A full quiver.' }),
+    Call(EDIT, { who: 'm1', change: 'add_item', value: 'rope', reason: 'The goblin finds rope.' }),
+    Call(EDIT, { who: 'm1', change: 'remove_item', value: 'i1', reason: 'The goblin drops it.' }),
+  )
+
+  assert.deepEqual(results.map((r) => r.ok), [true, false, false])
+  assert.ok(results[1]!.error!.includes('a monster carries no items'), results[1]!.error)
+  assert.ok(results[2]!.error!.includes('a monster carries no items'), results[2]!.error)
+  assert.deepEqual(engine.state().items!.map((i) => [i.name, i.quantity, i.carrier]), [['arrows', 20, 'c1']])
 })
 
 test('an hp change in dice is rolled with the engine dice and heals no higher than the maximum', async (t) => {

@@ -1,0 +1,194 @@
+/**
+ * Item records, which the engine owns (ADR 0011).
+ *
+ * `state.items` is a list of `{id, name, quantity, carrier, kind, data}`. `carrier` is a member id or `party`. The
+ * engine gives each item an id such as `i1` with `nextId` and never reuses one. It never joins two items: each add
+ * makes a new record, and a quantity of 0 removes the record. No screen shows an item id.
+ *
+ * The player changes the items of a sheet with `set_field` on the field `items`, which `itemEdit` runs:
+ *
+ * - `{op: "add", value: {name, quantity?}}` adds a record to `who`. The quantity defaults to 1.
+ * - `{op: "remove", row: id}` removes the record.
+ * - `{row: id, cell: "name" | "quantity", value}` changes one cell. A quantity of 0 removes the record.
+ *
+ * Each returns one "Player edit" mechanics card with `who`, `field`, `op`, `row` (the item id), `cell`, `old` and
+ * `new`, as a list edit of `fieldedits.ts` does.
+ */
+import { FieldSpec } from './fields.ts'
+import { IllegalActionError } from './errors.ts'
+import { member, PARTY } from './party.ts'
+import { isWholeNumber, pyDict, pyInt, pyOr, pyRepr, pyStr, pyStrip, type PyValue } from './python.ts'
+import { nextId, type Event, type Item, type State } from './state.ts'
+
+export type { Item }
+
+/** The prefix of an item id. */
+const ITEM_ID_PREFIX = 'i'
+
+/** The kind of every item until the ruleset declares item kinds. */
+export const DEFAULT_KIND = 'item'
+
+/** The key of the items section of each sheet, which a ruleset field cannot take. */
+export const ITEMS = 'items'
+
+/**
+ * The items section of a character sheet and of the party sheet. Its row key `id` is no column, so the sheet names
+ * each row by its first column, the name.
+ */
+export const ITEMS_SPEC = new FieldSpec(ITEMS, 'list', 'Items', 'correction', false, [], [], null, false, null, [
+  new FieldSpec('name', 'string', 'Item', 'correction', false),
+  new FieldSpec('quantity', 'integer', 'Quantity', 'correction', false, [], [], null, false, null, [], null, [], 1),
+], 'id')
+
+/** The items of `state`, made empty when it has none. */
+export function allItems(state: State): Item[] {
+  return (state.items ??= [])
+}
+
+/** The items that `carrier`, a member id or `party`, carries, in the order of `state.items`. */
+export function itemsOf(state: State, carrier: string): Item[] {
+  return allItems(state).filter((i) => i.carrier === carrier)
+}
+
+/** Refuse a `carrier` that is neither `party` nor a member id, with the error of `member`. */
+export function checkCarrier(state: State, carrier: unknown): string {
+  if (carrier === PARTY) return PARTY
+  return member(state, carrier).id
+}
+
+/** How a text names `carrier`: "the party", or the member's name. */
+export function carrierName(state: State, carrier: string): string {
+  return carrier === PARTY ? 'the party' : member(state, carrier).name
+}
+
+/** An item as a text names it: its name, with ` xN` when it is a stack, for example "Torch x6". */
+export function itemText(name: string, quantity: number): string {
+  return quantity === 1 ? name : `${name} x${quantity}`
+}
+
+/**
+ * Add a new item record on `carrier`, a member id or `party`, and return it. It never joins an item of the same name.
+ * Throws `IllegalActionError` for an empty name or a quantity below 1.
+ */
+export function addItem(
+  state: State,
+  carrier: string,
+  name: string,
+  quantity = 1,
+  kind = DEFAULT_KIND,
+  data: Record<string, PyValue> = {},
+): Item {
+  const clean = pyStrip(name)
+  if (!clean) throw new IllegalActionError('an item needs a name')
+  if (!isWholeNumber(quantity) || quantity < 1) throw new IllegalActionError(`an item needs a quantity of 1 or more, got ${pyRepr(quantity)}`)
+  const added = pyDict<PyValue>([
+    ['id', nextId(state, ITEM_ID_PREFIX)], ['name', clean], ['quantity', quantity], ['carrier', checkCarrier(state, carrier)],
+    ['kind', kind], ['data', pyDict(Object.entries(data))],
+  ]) as unknown as Item
+  allItems(state).push(added)
+  return added
+}
+
+/** The item with the id `id`. An unknown id throws `IllegalActionError` that lists each item and its id. */
+export function item(state: State, id: unknown): Item {
+  const found = allItems(state).find((i) => i.id === id)
+  if (found !== undefined) return found
+  const listed = allItems(state).map((i) => `${i.id} (${i.name}, ${carrierName(state, i.carrier)})`).join(', ')
+  const named = allItems(state).some((i) => i.name === id) ? `'${pyStr(id)}' is a name, not an id` : `no item has the id '${pyStr(id)}'`
+  throw new IllegalActionError(listed ? `${named}; name an item by id: ${listed}` : `${named}; nobody carries an item`)
+}
+
+/** Set the quantity of `target` to `quantity`, and remove the record at 0. */
+export function setQuantity(state: State, target: Item, quantity: number): void {
+  if (!isWholeNumber(quantity) || quantity < 0) throw new IllegalActionError(`a quantity is a whole number of 0 or more, got ${pyRepr(quantity)}`)
+  target.quantity = quantity
+  if (quantity === 0) allItems(state).splice(allItems(state).indexOf(target), 1)
+}
+
+/**
+ * Take `quantity` of `target`, or all of it when `quantity` is null, and return how many it took. Throws
+ * `IllegalActionError` for a quantity below 1 or above what the item holds.
+ */
+export function takeItem(state: State, target: Item, quantity: number | null = null): number {
+  const taken = quantity ?? target.quantity
+  if (!isWholeNumber(taken) || taken < 1) throw new IllegalActionError(`take a quantity of 1 or more, got ${pyRepr(taken)}`)
+  if (taken > target.quantity) throw new IllegalActionError(`${target.name} has a quantity of only ${target.quantity}`)
+  setQuantity(state, target, target.quantity - taken)
+  return taken
+}
+
+/** Run a player's `set_field` on the field `items` of `who`, a member id or `party`, as the module doc says. */
+export function itemEdit(state: State, command: Record<string, unknown>): Event[] {
+  const who = checkCarrier(state, command.who)
+  const shownName = who === PARTY ? 'Party' : member(state, who).name
+  const op = pyOr(command.op, 'set')
+  const cell = op === 'set' ? given(command, 'cell') : null
+  let old: unknown
+  let new_: unknown
+  let change: string
+  let row: string
+  if (op === 'add') {
+    const value = given(command, 'value')
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+      throw new IllegalActionError(`a new item is a name and a quantity, got ${pyRepr(value)}`)
+    }
+    const cells = value as Record<string, unknown>
+    const quantity = Object.hasOwn(cells, 'quantity') && cells.quantity !== null ? whole('Quantity', cells.quantity) : 1
+    const added = addItem(state, who, pyStr(pyOr(cells.name, '')), quantity)
+    ;[old, new_, row, change] = [null, rowOf(added), added.id, `Items + ${itemText(added.name, added.quantity)}`]
+  } else if (op === 'remove') {
+    const target = carried(state, who, given(command, 'row'))
+    ;[old, new_, row, change] = [rowOf(target), null, target.id, `Items − ${itemText(target.name, target.quantity)}`]
+    setQuantity(state, target, 0)
+  } else if (op === 'set') {
+    const target = carried(state, who, given(command, 'row'))
+    row = target.id
+    if (cell === 'name') {
+      old = target.name
+      new_ = pyStrip(pyStr(pyOr(given(command, 'value'), '')))
+      if (!new_) throw new IllegalActionError('an item needs a name')
+      target.name = new_ as string
+      change = `Items ${old as string} Item ${old as string} → ${new_ as string}`
+    } else if (cell === 'quantity') {
+      old = target.quantity
+      new_ = whole('Quantity', given(command, 'value'))
+      setQuantity(state, target, new_ as number)
+      change = `Items ${target.name} Quantity ${pyStr(old)} → ${pyStr(new_)}`
+    } else {
+      throw new IllegalActionError(`Items has no sub-field ${pyRepr(cell)}`)
+    }
+  } else {
+    throw new IllegalActionError(`an item edit adds an item, removes one, or changes a cell, not ${pyRepr(op)}`)
+  }
+  return [{
+    type: 'mechanics', procedure: 'set_field', outcome: 'edit', dice: '', rolls: [], total: null,
+    who, field: ITEMS, op, row, cell, part: null, old, new: new_, text: `Player edit. ${shownName}: ${change}`,
+  }]
+}
+
+/** The item `id`, which `who`, a member id or `party`, must carry. */
+export function carried(state: State, who: string, id: unknown): Item {
+  const target = item(state, id)
+  if (target.carrier !== who) {
+    throw new IllegalActionError(`${carrierName(state, who)} does not carry ${target.name}; ${carrierName(state, target.carrier)} does`)
+  }
+  return target
+}
+
+function rowOf(target: Item): Record<string, PyValue> {
+  return pyDict<PyValue>([['name', target.name], ['quantity', target.quantity]])
+}
+
+function given(command: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(command, key) ? command[key] : null
+}
+
+/** A whole number, or the whole number of a string, as a sheet cell sends it. */
+function whole(label: string, value: unknown): number {
+  if (isWholeNumber(value)) return value
+  if (typeof value === 'string') {
+    const number = pyInt(pyStrip(value))
+    if (number !== null) return number
+  }
+  throw new IllegalActionError(`${label} is a whole number, got ${pyRepr(value)}`)
+}
