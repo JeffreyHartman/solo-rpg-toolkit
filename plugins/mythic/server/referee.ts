@@ -9,7 +9,7 @@ import { prepare } from '../../../packages/server/src/proposals.ts'
 import { pyDict, pyStr, type PyValue } from '../../../packages/server/src/python.ts'
 import { AUTO, REFEREE, type CommandContext, type CommandHandler, type Registry } from '../../../packages/server/src/registry.ts'
 import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
-import type { State } from '../../../packages/server/src/state.ts'
+import { WAKE, type State } from '../../../packages/server/src/state.ts'
 
 /** The procedure run of a plugin command, for `runProcedure` and `raiseJudgment`. */
 export function procedureRun(registry: Registry, state: State, ctx: CommandContext): JudgmentRun {
@@ -18,7 +18,8 @@ export function procedureRun(registry: Registry, state: State, ctx: CommandConte
 
 /**
  * A command handler that runs the procedure `name` of `registry` with the command fields as its inputs: at once at
- * the confirm level Auto, and as a pending proposal at Confirm, with the field `reason` on the card.
+ * the confirm level Auto, and as a pending proposal at Confirm, with the field `reason` on the card. A run at Auto
+ * drops the wake of `mythic.interpretation`, since the Referee reads the result in the turn that started it.
  */
 export function procedureCommand(registry: Registry, name: string): CommandHandler {
   return (state, command, ctx) => {
@@ -26,7 +27,7 @@ export function procedureCommand(registry: Registry, name: string): CommandHandl
     const raw = pyDict(Object.entries(command).filter(([key]) => key !== 'type' && key !== 'reason')) as Record<string, PyValue>
     const [inputs, target] = prepare(procedure, state, raw, REFEREE, ctx)
     if (confirmLevel(registry, ctx.settings as CampaignSettings, name) === AUTO) {
-      return runProcedure(procedureRun(registry, state, ctx), procedure, inputs, target, REFEREE)
+      return runProcedure(procedureRun(registry, state, ctx), procedure, inputs, target, REFEREE).filter((e) => e.type !== WAKE)
     }
     return keepProposal(state, procedure, inputs, target, pyStr(command.reason ?? ''))
   }
