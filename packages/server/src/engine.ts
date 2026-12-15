@@ -85,7 +85,11 @@ const ENGINE_COMMANDS: CommandFamily = {
 /** The commands whose handler runs the triggers of its events itself. A drop runs them after each step of its route. */
 const OWN_TRIGGERS: readonly unknown[] = ['drop']
 
-/** The most triggers that can fire one another in a chain before the engine refuses the command. */
+/**
+ * The most triggers that can fire one another in a chain before the engine refuses the command. The first answer on a
+ * chain that starts a round of a fight counts from 0 again, so a party action can run the monsters of this round and
+ * of the next one. A second round start on the same chain counts on, so rounds that start each other are refused.
+ */
 const MAX_TRIGGER_DEPTH = 8
 
 const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
@@ -206,7 +210,7 @@ export class Engine {
    * no plugin answers it; for a broadcast event the engine trigger's, then each plugin trigger's in run order. An answer
    * that ends with a judgment request raises a judgment call for `actor`.
    */
-  private withTriggers(events: Event[], working: State, actor: Actor, depth = 0): Event[] {
+  private withTriggers(events: Event[], working: State, actor: Actor, depth = 0, roundStarted = false): Event[] {
     if (depth > MAX_TRIGGER_DEPTH) throw new PluginError('triggers keep firing each other')
     const out: Event[] = []
     const run = { state: working, registry: this.registry, settings: this.settingsStore, context: this.context }
@@ -215,7 +219,9 @@ export class Engine {
       if (event.type === GEAR_FOUND) applyGearFound(working, event, this.registry.itemKinds)
       if (event.type === combatFrame.TOKEN_LABEL) combatFrame.applyTokenLabel(working, event)
       for (const answer of this.answers(working, event)) {
-        out.push(...this.withTriggers(raiseAnswerJudgment(run, answer(working, event, this.context), actor), working, actor, depth + 1))
+        const answered = raiseAnswerJudgment(run, answer(working, event, this.context), actor)
+        const fresh = !roundStarted && answered.some((e) => e.type === combatFrame.ROUND_STARTED)
+        out.push(...this.withTriggers(answered, working, actor, fresh ? 0 : depth + 1, roundStarted || fresh))
       }
     }
     return out

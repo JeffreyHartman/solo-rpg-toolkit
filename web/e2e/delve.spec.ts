@@ -16,7 +16,8 @@ const DICE = [
   4, //                       Search: nothing found, a dungeon turn passes
   37, //                      fate check: 37 on 50/50, a yes
   1, 19, 1, 4, 3, 5, 2, //    Area 3: force the door, encounter (combat and treasure), foes (two goblins), their HP, initiative
-  15, 6, 1, 1, 5, 5, 2, //    sword hit and its d8 kill a goblin; the other goblin's AI action, target and miss; round 2 initiative
+  15, 6, 1, 1, 5, //          sword hit and its d8 kill a goblin; the other goblin's AI action, target and miss
+  2, 5, 1, 1, 5, //           round 2 initiative: the monsters first; the goblin's AI action, target and miss
   18, 6, //                   sword attack 2 kills the last goblin
   5, 1, 3, //                 treasure: low gems, agate, three of them
   1, //                       rest in Area 3: encounter table (no encounter)
@@ -146,6 +147,9 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   await damage.scrollIntoViewIfNeeded()
   await page.screenshot({ path: `${shots}/delve-fight.png` })
   await page.getByRole('button', { name: 'Jump to latest' }).click()
+  // The monsters win the next initiative, so the goblin acts again before Tess.
+  await expect(card(page, 'Round 2 initiative').locator('.outcome')).toHaveText('Monsters first')
+  await expect(card(page, 'goblin m2 attacks Tess')).toHaveCount(2)
   await actions(page).getByRole('button', { name: /^Tess attacks goblin m2/ }).click()
   await expect(page.getByText('Combat ends: victory.')).toBeVisible()
   await expect(page.getByText('The last goblin falls.')).toBeVisible()

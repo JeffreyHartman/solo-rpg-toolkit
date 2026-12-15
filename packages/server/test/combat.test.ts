@@ -166,6 +166,23 @@ test('the end of each combat round passes one round of engine time', (t) => {
   assert.equal(engine.state().time, before + 10)
 })
 
+test('the party acts first and the monsters win the next initiative and act in the same command', (t) => {
+  const tail = [
+    ...PARTY_FIRST,
+    2, // attack m1: rolls 2 against need 13: miss
+    1, 1, 1, 1, 1, 1, // m1 and m2: attack, closest foe, roll 1: miss
+    ...MONSTERS_FIRST, // round 2 initiative
+    1, 1, 1, 1, 1, 1, // m1 and m2 again: miss
+  ]
+  const [engine] = start(t, tail)
+
+  const events = attack(engine)
+
+  assert.deepEqual(events.filter((e) => e.type === 'round_started').map((e) => e.round), [2])
+  assert.equal(events.filter((e) => e.procedure === 'ose.monster_attack').length, 4)
+  assert.deepEqual([combat(engine).round, ose(engine).phase], [2, 'party'])
+})
+
 test('a full fight runs to victory through the engine', (t) => {
   const tail = [
     ...PARTY_FIRST,

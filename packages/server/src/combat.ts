@@ -21,6 +21,7 @@ import type { Event, State } from './state.ts'
 import { removeGroup } from './commands/tokens.ts'
 
 export const TOKEN_LABEL = 'token_label'
+export const ROUND_STARTED = 'round_started'
 
 /** A foe of the fight: the engine's columns and the ruleset's. */
 export interface Row {
@@ -55,7 +56,7 @@ export function start(state: State, phaseLabel = ''): Combat {
 /** Count the next round and return the `round_started` event, which the chat draws as a divider. */
 export function beginRound(combat: Combat): Event {
   combat.round += 1
-  return { type: 'round_started', round: combat.round, text: `Round ${combat.round} starts.` }
+  return { type: ROUND_STARTED, round: combat.round, text: `Round ${combat.round} starts.` }
 }
 
 /** Add a foe that stands in `token`'s group, with the next free id (`m1`, `m2`, ...), and return its row. */

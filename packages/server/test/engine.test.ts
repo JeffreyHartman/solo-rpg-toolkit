@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { CampaignPaths, loadJson, STATE_VERSION, writeJson } from '../src/campaign.ts'
+import * as combatFrame from '../src/combat.ts'
 import { openCampaign } from '../src/engine.ts'
 import { CampaignVersionError, IllegalActionError, PluginError, UnknownCommandError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
@@ -270,4 +271,13 @@ test('a campaign whose version is true opens, as Python reads true as 1', (t) =>
   writeJson(paths.state, state)
 
   assert.equal(reopen(root).state().active_map, 'level-1')
+})
+
+test('rounds of a fight that start each other are refused', (t) => {
+  const engine = bareEngine(t, {}, (registry) => {
+    registry.addCommand('bare.fight', (state) => [combatFrame.beginRound(combatFrame.start(state))], [PLAYER])
+    registry.addTrigger('round_started', (state) => [combatFrame.beginRound(combatFrame.combatOf(state)!)])
+  })
+
+  assert.throws(() => engine.act({ type: 'bare.fight' }), { name: 'PluginError', message: 'triggers keep firing each other' })
 })
