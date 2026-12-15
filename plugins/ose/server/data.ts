@@ -10,10 +10,12 @@ export interface KeptRoll {
 
 export interface OseData {
   kept_roll: KeptRoll | null
+  /** Dungeon turns since the party last rested. A campaign saved before it lacks the key, which reads as 0. */
+  turns_since_rest?: number
 }
 
 export function initialData(): OseData {
-  return { kept_roll: null }
+  return { kept_roll: null, turns_since_rest: 0 }
 }
 
 /** The OSE plugin data of `state`, which the engine seeds with `initialData` when the campaign opens. */

@@ -1,10 +1,11 @@
 /**
- * The OSE dungeon turn for the harness, ported from `plugins/ose/dungeon_turn.py`: Search, Listen, Rest, the burn
- * time of a light source, and the wandering check.
+ * The OSE dungeon turn for the harness, ported from `plugins/ose/dungeon_turn.py`: the time units, Search, Listen,
+ * Rest, the burn time of a light source, and the wandering check.
  *
- * The clock comes from `dungeon.ts` and is campaign state in `state.dungeon`. The engine burns its light list on the
- * `turn` event, and the darkness and wandering checks are triggers on that event, so any procedure that takes time
- * gets them. The dungeon level and the wandering settings are map facts of the active map (`mapFacts`).
+ * Each of them passes one dungeon turn of engine time (ADR 0013), and the dungeon turn number is engine time divided by
+ * 600 seconds. The engine burns its light list on the `time_passed` event, and the rest counter, darkness and wandering
+ * checks are triggers on that event, so any pass of time gets them. The dungeon level and the wandering settings are
+ * map facts of the active map (`mapFacts`).
  */
 import { IllegalActionError, PluginError } from '../../../packages/server/src/errors.ts'
 import { LIGHT, LIGHT_LIT, newSource, type LightSource } from '../../../packages/server/src/light.ts'
@@ -14,10 +15,23 @@ import { pyDict, pyStr, pyTypeName, truthy, type PyDict, type PyValue } from '..
 import type { ActionProvider, CommandContext, CommandHandler, Responder, Trigger } from '../../../packages/server/src/registry.ts'
 import { rollTable, TableError } from '../../../packages/server/src/tables.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
-import { advanceClock, checkWandering, DungeonError, type DungeonState, type WanderingReport } from './dungeon.ts'
+import { timeOf, type TimeUnitData } from '../../../packages/server/src/time.ts'
+import { oseData } from './data.ts'
+import { checkWandering, DungeonError, type WanderingReport } from './dungeon.ts'
 
 /** The event of the OSE darkness rule: no light source burns after a turn. */
 export const DARKNESS = 'ose.darkness'
+/** The event of the OSE rest rule: the party has gone a turn without rest for `TURNS_BETWEEN_RESTS` turns. */
+export const REST_DUE = 'ose.rest_due'
+
+/** OSE: a round is 10 seconds and a dungeon turn is 10 minutes. */
+const TURN_SECONDS = 600
+export const TIME_UNITS: Readonly<Record<string, TimeUnitData>> = {
+  round: { label: 'round', seconds: 10 },
+  turn: { label: 'dungeon turn', seconds: TURN_SECONDS },
+  day: { label: 'day', seconds: 86400 },
+}
+const TURNS_BETWEEN_RESTS = 6 // one turn of rest every hour
 
 export const DEFAULT_WANDERING: Readonly<Record<string, PyValue>> = { table: 'ose/wandering-generic', interval: 2, die: 6, chance: 1 }
 const TORCH_TURNS = 6 // OSE: a torch burns for 1 hour, which is 6 turns
@@ -66,18 +80,14 @@ export function mapFacts(wandering: Record<string, PyValue> | null): [string, Py
   ]
 }
 
-export function initialDungeon(_state: State): PyDict<PyValue> {
-  return pyDict<PyValue>([['turn', 0], ['room', null], ['turns_since_rest', 0]])
+/** The dungeon turn number at engine time `time`. */
+export function turnAt(time: number): number {
+  return Math.floor(time / TURN_SECONDS)
 }
 
-interface Clock {
-  turn: number
-  turns_since_rest: number
-  room: unknown
-}
-
-export function clock(state: State): string {
-  return `turn ${pyStr((state.dungeon as Clock).turn)}`
+/** The status-line text, for example "turn 14". */
+export function clock(time: number): string {
+  return `turn ${turnAt(time)}`
 }
 
 /** One lit torch, held by the first party member, or by the first character created when the party is empty. */
@@ -99,10 +109,27 @@ export function listen(dataDir: string): CommandHandler {
 
 export const ROLLS: Readonly<Record<string, (dataDir: string) => CommandHandler>> = { 'ose.search': search, 'ose.listen': listen }
 
-export const rest: CommandHandler = (state) => takeTurn(state, true)
+export const rest: CommandHandler = (state, _command, ctx) => takeTurn(state, ctx, true)
 
 /** A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn. */
-export const moveTrigger: Trigger = (state) => takeTurn(state, false)
+export const moveTrigger: Trigger = (state, _event, ctx) => takeTurn(state, ctx, false)
+
+/** The dungeon turns that a `time_passed` event crossed. */
+function turnsCrossed(event: Event): number {
+  return (event.crossed as Record<string, number>).turn ?? 0
+}
+
+/** Count the turns since the last rest: a rest puts it at 0, any other pass adds its dungeon turns. */
+export const restCounterTrigger: Trigger = (state, event) => {
+  const data = oseData(state)
+  const turns = turnsCrossed(event)
+  if (event.rested === true) {
+    data.turns_since_rest = 0
+    return []
+  }
+  data.turns_since_rest = (data.turns_since_rest ?? 0) + turns
+  return turns > 0 && data.turns_since_rest >= TURNS_BETWEEN_RESTS ? [{ type: REST_DUE, text: 'The party must rest.' }] : []
+}
 
 /** Python's `value + 1` for a JSON value: a number or a bool adds, anything else raises Python's `TypeError`. */
 function pyAddOne(value: unknown): number {
@@ -118,53 +145,67 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/**
+ * Make the wandering check on each dungeon turn that a `time_passed` event reached and that the interval divides, and
+ * stop at the first encounter.
+ */
 export function wanderingTrigger(dataDir: string): Trigger {
-  return (state, _event, ctx) => {
+  return (state, event, ctx) => {
     const config = pyDict<PyValue>(Object.entries(WANDERING_FACTS).map(([key, fact]) => [key, ctx.fact(state, fact)]))
-    const wandering = { turn: (state.dungeon as Clock).turn, wandering: truthy(config.table) ? config : null }
-    let report: WanderingReport
-    try {
-      report = checkWandering(wandering, dataDir, ctx.dice)
-    } catch (error) {
-      if (error instanceof DungeonError || error instanceof TableError) {
-        throw new PluginError(`wandering check failed: ${messageOf(error)}`, { cause: error })
-      }
-      throw error
-    }
-    if (!report.checked) return []
-    const { roll, needs } = report.check!
-    const interval = config.interval
-    const level = ctx.fact(state, 'ose.dungeon_level')
-    const result = report.encounter ? 'Wandering monster' : 'No encounter'
-    const chance = config.chance
-    const events: Event[] = [{
-      type: 'mechanics',
-      procedure: 'ose.wandering_check',
-      outcome: report.encounter ? 'encounter' : 'none',
-      dice: `d${pyStr(config.die)}`,
-      rolls: [roll],
-      total: roll,
-      target: { value: chance, compare: '<=', source: `${needs}, every ${pyStr(interval)} turns, dungeon level ${pyStr(level)}` },
-      ranges: [{ outcome: 'encounter', max: chance }, { outcome: 'none', min: pyAddOne(chance) }],
-      detail: `d${pyStr(config.die)} ${roll}, ${needs}, every ${pyStr(interval)} turns`,
-      text: `Wandering monster check: rolled ${roll}, needs ${needs}. ${result}.`,
-    }]
-    if (report.encounter) {
-      const monster = report.monster!.result
-      const reaction = report.reaction!.result
-      events.push({
-        type: 'encounter',
-        cause: 'wandering',
-        monsters: monster,
-        distance_feet: report.distance_feet,
-        surprise: report.surprise,
-        reaction,
-        text: `A wandering encounter: ${monster}, ${report.distance_feet} feet away. Reaction: ${reaction}.`,
-      })
-      events.push(wake(`a wandering monster appears: ${monster}`))
+    const events: Event[] = []
+    const last = turnAt(event.to as number)
+    for (let turn = last - turnsCrossed(event) + 1; turn <= last; turn++) {
+      const checked = wanderingCheck(state, ctx, config, turn, dataDir)
+      events.push(...checked)
+      if (checked.some((e) => e.type === 'encounter')) break
     }
     return events
   }
+}
+
+function wanderingCheck(state: State, ctx: CommandContext, config: PyDict<PyValue>, turn: number, dataDir: string): Event[] {
+  let report: WanderingReport
+  try {
+    report = checkWandering({ turn, wandering: truthy(config.table) ? config : null }, dataDir, ctx.dice)
+  } catch (error) {
+    if (error instanceof DungeonError || error instanceof TableError) {
+      throw new PluginError(`wandering check failed: ${messageOf(error)}`, { cause: error })
+    }
+    throw error
+  }
+  if (!report.checked) return []
+  const { roll, needs } = report.check!
+  const interval = config.interval
+  const level = ctx.fact(state, 'ose.dungeon_level')
+  const result = report.encounter ? 'Wandering monster' : 'No encounter'
+  const chance = config.chance
+  const events: Event[] = [{
+    type: 'mechanics',
+    procedure: 'ose.wandering_check',
+    outcome: report.encounter ? 'encounter' : 'none',
+    dice: `d${pyStr(config.die)}`,
+    rolls: [roll],
+    total: roll,
+    target: { value: chance, compare: '<=', source: `${needs}, every ${pyStr(interval)} turns, dungeon level ${pyStr(level)}` },
+    ranges: [{ outcome: 'encounter', max: chance }, { outcome: 'none', min: pyAddOne(chance) }],
+    detail: `d${pyStr(config.die)} ${roll}, ${needs}, every ${pyStr(interval)} turns`,
+    text: `Wandering monster check: rolled ${roll}, needs ${needs}. ${result}.`,
+  }]
+  if (report.encounter) {
+    const monster = report.monster!.result
+    const reaction = report.reaction!.result
+    events.push({
+      type: 'encounter',
+      cause: 'wandering',
+      monsters: monster,
+      distance_feet: report.distance_feet,
+      surprise: report.surprise,
+      reaction,
+      text: `A wandering encounter: ${monster}, ${report.distance_feet} feet away. Reaction: ${reaction}.`,
+    })
+    events.push(wake(`a wandering monster appears: ${monster}`))
+  }
+  return events
 }
 
 /** Answer `light_requested` with the burn time of a torch or a lantern, which the engine adds to its light. */
@@ -178,9 +219,11 @@ export const lightResponder: Responder = (state, event) => {
   return [{ type: LIGHT_LIT, source: kind, bearer: bearer.id, turns, text: `${bearer.name}'s ${kind} burns for ${turns} turns.` }]
 }
 
-/** After the engine burns the light on a turn, say so when no source burns. */
-export const darknessTrigger: Trigger = (state) =>
-  truthy((Object.hasOwn(state, LIGHT) ? state.light : null) as PyValue) ? [] : [{ type: DARKNESS, text: 'The party is in darkness.' }]
+/** After the engine burns the light on a pass that crossed a dungeon turn, say so when no source burns. */
+export const darknessTrigger: Trigger = (state, event) => {
+  if (turnsCrossed(event) === 0 || truthy((Object.hasOwn(state, LIGHT) ? state.light : null) as PyValue)) return []
+  return [{ type: DARKNESS, text: 'The party is in darkness.' }]
+}
 
 function rollThenTurn(name: string, table: string, dataDir: string, state: State, ctx: CommandContext): Event[] {
   let rolled
@@ -207,20 +250,11 @@ function rollThenTurn(name: string, table: string, dataDir: string, state: State
   if (Object.hasOwn(rolled, 'rule')) card.rule = rolled.rule
   let woken: Event[] = hit ? [wake(FOUND_REASONS[name]!)] : []
   if (hit && name === 'ose.search') woken = [...searchDoors(state), ...woken]
-  return [card, ...woken, ...takeTurn(state, false)]
+  return [card, ...woken, ...takeTurn(state, ctx, false)]
 }
 
-function takeTurn(state: State, resting: boolean): Event[] {
-  let payload
-  try {
-    payload = advanceClock(state.dungeon as DungeonState, resting)
-  } catch (error) {
-    if (error instanceof DungeonError) throw new PluginError(error.message, { cause: error })
-    throw error
-  }
-  state.dungeon = payload.state
-  let text = `Turn ${payload.turn}.`
-  if (resting) text += ' The party rests.'
-  else if (payload.rest_due) text += ' The party must rest.'
-  return [{ type: 'turn', turn: payload.turn, rested: resting, rest_due: payload.rest_due, text }]
+/** Pass one dungeon turn of engine time. */
+function takeTurn(state: State, ctx: CommandContext, resting: boolean): Event[] {
+  const text = `Turn ${turnAt(timeOf(state) + TURN_SECONDS)}.${resting ? ' The party rests.' : ''}`
+  return [ctx.passTime(state, TURN_SECONDS, { text, rested: resting })]
 }

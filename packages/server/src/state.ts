@@ -138,6 +138,8 @@ export interface State {
   proposals?: { pending: unknown[]; next_id: number }
   judgments?: { pending: unknown[]; next_id: number }
   referee_cursor?: number
+  /** Engine time: whole seconds since the campaign started (`time.ts`). */
+  time?: number
   /** The number of the last id that `nextId` gave, by id prefix. */
   next_ids?: Record<string, number>
   [key: string]: unknown

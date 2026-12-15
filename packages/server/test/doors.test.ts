@@ -210,14 +210,14 @@ function oseDoorEngine(t: TestContext, door: Door, dice: number[], strength: num
   return oseEngine(t, dice, { mapData, party })
 }
 
-const dungeonTurn = (engine: Engine) => (engine.state().dungeon as { turn: number }).turn
+const dungeonTurn = (engine: Engine) => Math.floor(engine.state().time! / 600)
 
 test('an ose step through a closed door rolls to force it and on a success moves and takes a turn', (t) => {
   const engine = oseDoorEngine(t, { state: 'closed' }, [3], 13)
 
   const events = engine.act({ type: 'move', to: 'hall' })
 
-  assert.deepEqual(events.map((e) => e.type), ['mechanics', 'door_opened', 'area_revealed', 'wake', 'moved', 'turn'])
+  assert.deepEqual(events.map((e) => e.type), ['mechanics', 'door_opened', 'area_revealed', 'wake', 'moved', 'time_passed'])
   const card = events[0]!
   assert.deepEqual([card.procedure, card.dice, card.rolls, card.outcome], ['ose.force_door', 'd6', [3], 'success'])
   assert.equal(card.text, 'Brannoc forces the east arch: rolled 3, needs 3 or less. Success.')
@@ -230,7 +230,7 @@ test('an ose door that holds keeps the party and the turn passes with no wake', 
 
   const events = engine.act({ type: 'move', to: 'hall' })
 
-  assert.deepEqual(events.map((e) => e.type), ['mechanics', 'door_held', 'turn'])
+  assert.deepEqual(events.map((e) => e.type), ['mechanics', 'door_held', 'time_passed'])
   assert.equal(events[0]!.outcome, 'failure')
   assert.equal(partyArea(engine.state()), 'gate')
   assert.equal(dungeonTurn(engine), 1)

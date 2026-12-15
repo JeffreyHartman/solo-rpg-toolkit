@@ -56,7 +56,7 @@ export class FlextalePlugin implements Plugin {
     )
     registry.addStocker(this, {
       area_revealed: encounters.revealTrigger(dataDir),
-      turn: encounters.restTrigger(dataDir),
+      time_passed: encounters.restTrigger(dataDir),
       moved: encounters.backtrackTrigger(dataDir),
     })
   }

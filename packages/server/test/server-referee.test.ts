@@ -107,7 +107,7 @@ test('an engine tool in a turn also sends the engine events and new state', asyn
 
   const kinds = messages.map((m) => (m.type === 'referee' ? (m as RefereeMessage).event.type : m.type))
   assert.deepEqual(kinds, ['player', 'text', 'tool_start', 'tool_result', 'events', 'done'])
-  assert.deepEqual(events(messages[4]!), ['area_revealed', 'moved', 'turn'])
+  assert.deepEqual(events(messages[4]!), ['area_revealed', 'moved', 'time_passed'])
   assert.equal(partyArea(messages[4]!.state as never), 'hall')
 })
 
@@ -195,7 +195,7 @@ test('a quiet move shows its events and starts no referee turn', async (t) => {
   const after = await client.receive()
 
   assert.equal(quiet.type, 'events')
-  assert.deepEqual(events(quiet), ['moved', 'turn'])
+  assert.deepEqual(events(quiet), ['moved', 'time_passed'])
   assert.equal(after.type, 'error')
   assert.equal(referee.turnsSeen.length, 1)
 })

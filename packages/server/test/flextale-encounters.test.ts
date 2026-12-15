@@ -25,7 +25,7 @@ function renamed(from: string, to: string, when: (name: string) => boolean) {
 test('the first entry to a hall rolls the hallway table and stores no encounter', (t) => {
   const { engine } = makeEngine(t, [3])
   const events = enter(engine)
-  assert.deepEqual(events.map((e) => e.type), ['area_revealed', 'mechanics', 'flextale.encounter', 'wake', 'moved', 'turn'])
+  assert.deepEqual(events.map((e) => e.type), ['area_revealed', 'mechanics', 'flextale.encounter', 'wake', 'moved', 'time_passed'])
   const current = encounter(engine)
   assert.equal(current.area, 'area-2')
   assert.equal(current.table, 'quickstart/hallway-encounter-a')
@@ -440,7 +440,7 @@ test('resting rolls the current areas encounter table after the turn', (t) => {
   const { engine } = makeEngine(t, [1, 11, 1, 3]) // no encounter in the hall; rest rolls an obstacle with DC +2
   enter(engine)
   const events = engine.act({ type: 'procedure', name: 'ose.rest' })
-  assert.deepEqual(events.filter((e) => e.type === 'turn' || e.type === 'flextale.encounter').map((e) => e.type), ['turn', 'flextale.encounter'])
+  assert.deepEqual(events.filter((e) => e.type === 'time_passed' || e.type === 'flextale.encounter').map((e) => e.type), ['time_passed', 'flextale.encounter'])
   const current = encounter(engine)
   assert.deepEqual([current.area, current.source], ['area-2', 'rest'])
   assert.equal(current.table, 'quickstart/hallway-encounter-a')

@@ -299,7 +299,7 @@ test('streamed text and a tool call become referee events', async (t) => {
 
   assert.deepEqual(events.map((e) => e.type), ['text', 'tool_start', 'tool_result', 'text', 'done'])
   assert.equal((events[1] as { label: string }).label, 'Moving to an area')
-  assert.deepEqual((events[2] as { events: { type: string }[] }).events.map((e) => e.type), ['area_revealed', 'wake', 'moved', 'turn'])
+  assert.deepEqual((events[2] as { events: { type: string }[] }).events.map((e) => e.type), ['area_revealed', 'wake', 'moved', 'time_passed'])
   assert.equal(partyArea(engine.state()), 'hall')
   assert.ok(clients[0]!.queries[0]!.endsWith('I look around.'))
   assert.ok(clients[0]!.queries[0]!.includes('"area": "gate"'))

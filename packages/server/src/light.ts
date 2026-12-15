@@ -1,9 +1,11 @@
 /**
- * The light, ported from `light.py`: the engine's list of light sources and its burn on the turn clock (ADR 0009).
+ * The light, ported from `light.py`: the engine's list of light sources and its burn as engine time passes (ADR 0009,
+ * ADR 0013).
  *
  * `state.light` is a list of `{id, source, bearer, remaining: {value, max}}`. `bearer` is the id of a party member,
- * or null for a source that no member holds yet. The ruleset keeps the turn clock and emits the `turn` event. The
- * engine burns one from each `remaining` on that event, and a source at 0 leaves the list.
+ * or null for a source that no member holds yet. `remaining` counts in the ruleset's light unit
+ * (`Registry.setLightSources`). On each `time_passed` event the engine burns the boundaries of that unit that the pass
+ * crossed from each `remaining`, and a source at 0 leaves the list.
  *
  * A ruleset answers the `light_requested` event with a `light_lit` event,
  * `{type: "light_lit", source, bearer, turns, text}`, and the engine adds the source to the list.
@@ -15,12 +17,12 @@ import { member } from './party.ts'
 import { isWholeNumber, pyGet, pyIntOf, pyIsDigit, pyRepr, pyStr } from './python.ts'
 import type { Registry } from './registry.ts'
 import type { Event, State } from './state.ts'
+import { TIME_PASSED } from './time.ts'
 
 export const LIGHT = 'light'
 export const LIGHT_REQUESTED = 'light_requested'
 export const LIGHT_LIT = 'light_lit'
 export const LIGHT_OUT = 'light_out'
-export const TURN = 'turn'
 
 export interface LightSource {
   id: string
@@ -43,12 +45,17 @@ export function sourcesOf(state: State): LightSource[] {
   return state.light as LightSource[]
 }
 
-/** Burn one from each source on a `turn` event, and drop each source that reaches 0 with a `light_out` event. */
-export function burn(state: State, _event: Event): Event[] {
+/**
+ * Burn the boundaries of the time unit `unit` that a `time_passed` event crossed from each source, and drop each source
+ * that reaches 0 with a `light_out` event.
+ */
+export function burn(state: State, event: Event, unit: string | null): Event[] {
+  const crossed = unit === null ? 0 : ((event.crossed as Record<string, number> | undefined)?.[unit] ?? 0)
+  if (crossed <= 0) return []
   const sources = sourcesOf(state)
   const out: Event[] = []
   for (const source of [...sources]) {
-    source.remaining.value -= 1
+    source.remaining.value = Math.max(0, source.remaining.value - crossed)
     if (source.remaining.value <= 0) {
       sources.splice(sources.indexOf(source), 1)
       out.push(outEvent(state, source))
@@ -102,8 +109,10 @@ export function label(state: State, source: LightSource): string {
   return `${source.source} ${track.value}/${track.max}${held}`
 }
 
-/** The engine's answers to its own events, which run before the plugin triggers of the same event. */
-export const ENGINE_TRIGGERS: Readonly<Record<string, (state: State, event: Event) => Event[]>> = {
-  [TURN]: burn,
-  [LIGHT_LIT]: lit,
+/** The engine's answers to its own events, which run before the plugin triggers of the same event, with the light unit of the ruleset. */
+export function engineTriggers(lightUnit: string | null): Readonly<Record<string, (state: State, event: Event) => Event[]>> {
+  return {
+    [TIME_PASSED]: (state, event) => burn(state, event, lightUnit),
+    [LIGHT_LIT]: lit,
+  }
 }

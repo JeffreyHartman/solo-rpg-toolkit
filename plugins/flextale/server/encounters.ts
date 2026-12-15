@@ -136,7 +136,7 @@ export function backtrackTrigger(dataDir: string): Trigger {
   }
 }
 
-/** The QuickStart rest rule: a rest rolls the encounter table of the area the party is in. */
+/** The QuickStart rest rule: a pass of time that the party rests through rolls the encounter table of the area the party is in. */
 export function restTrigger(dataDir: string): Trigger {
   return (state, event, ctx) => {
     if (!truthy(event.rested as PyValue)) return []

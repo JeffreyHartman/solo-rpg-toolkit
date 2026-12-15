@@ -105,8 +105,8 @@ test('a drop three areas away moves the party there and takes a turn for each st
 
   assert.equal(partyArea(engine.state()), 'crypt')
   assert.deepEqual(moved(events).map((e) => [e.from, e.to]), [['gate', 'hall'], ['hall', 'well'], ['well', 'crypt']])
-  assert.deepEqual(events.filter((e) => e.type === 'turn').map((e) => e.turn), [1, 2, 3])
-  assert.equal((engine.state().dungeon as { turn: number }).turn, 3)
+  assert.deepEqual(events.filter((e) => e.type === 'time_passed').map((e) => e.to), [600, 1200, 1800])
+  assert.equal(engine.state().time, 1800)
 })
 
 test('a route shows one move card first that names the areas on the way', (t) => {

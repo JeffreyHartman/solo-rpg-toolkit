@@ -71,7 +71,7 @@ test('the move tool moves the party through the engine', async (t) => {
   assert.equal(start.type, 'tool_start')
   assert.equal(start.label, 'Moving to an area')
   assert.ok(result.type === 'tool_result' && result.ok === true)
-  assert.deepEqual(result.events.map((e) => e.type), ['area_revealed', 'wake', 'moved', 'turn'])
+  assert.deepEqual(result.events.map((e) => e.type), ['area_revealed', 'wake', 'moved', 'time_passed'])
   assert.equal(partyArea(engine.state()), 'hall')
 })
 
