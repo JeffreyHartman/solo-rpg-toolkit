@@ -189,7 +189,7 @@ export function drawEntry(name: ListName, procedure: string, rule: string): Comm
     return [{
       type: 'mechanics', procedure, outcome: 'drawn', dice: die === null ? 'd10' : `d${die} + d10`, rolls, total: line, rule,
       list: name, entry: entry.id, entry_text: entry.text, record: entry.record,
-      detail: die === null ? `d10 for the line of section 1` : `d${die} for the section of ${sections}, then d10 for the line`,
+      detail: die === null ? `d10 for the line of section 1` : `d${die} for the section, of ${sections} in use, then d10 for the line`,
       text: `${NOUNS[name]} drawn: ${entry.text} (line ${line} of ${used}).`,
     }]
   }
