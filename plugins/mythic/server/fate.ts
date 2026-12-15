@@ -12,6 +12,8 @@ import type { CommandContext, CommandHandler, CommandTool, InputSpec } from '../
 import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
 import type { Event } from '../../../packages/server/src/state.ts'
 import { MYTHIC, mythicData } from './chaos.ts'
+import { ACTIONS, type MeaningTable } from './meaning.ts'
+import { randomEventCard } from './random-event.ts'
 import { FATE_CHART_RULE, FATE_CHECK_RULE } from './rule-index.ts'
 
 export const FATE_CHECK = 'mythic.fate_check'
@@ -159,11 +161,32 @@ function opening(inputs: FateInputs, chaos: number): string {
   return `Fate check: ${inputs.question} (${ODDS_LABELS[inputs.odds]}, chaos factor ${chaos})`
 }
 
-/** The handler of the procedure `mythic.fate_check`, with the fate chart in `dataDir`. */
-export function fateCheck(dataDir: string): CommandHandler {
+/**
+ * The single digit of a doubles roll on a fate card, or null for none. A d100 double is 11 to 99 (100 is not one); a
+ * 2d10 double is two equal dice.
+ */
+function doublesDigit(card: Event): number | null {
+  const rolls = card.rolls as number[]
+  if (card.dice === 'd100') return rolls[0]! % 11 === 0 && rolls[0]! < 100 ? rolls[0]! / 11 : null
+  return rolls[0] === rolls[1] ? rolls[0]! : null
+}
+
+function doublesText(card: Event): string {
+  return `fate check doubles ${(card.rolls as number[]).join(' and ')}`
+}
+
+/**
+ * The handler of the procedure `mythic.fate_check`, with the fate chart and the meaning tables `tables` in `dataDir`.
+ * Doubles whose digit is the chaos factor or less add a random event card, on Actions, after the answer.
+ */
+export function fateCheck(dataDir: string, tables: MeaningTable[]): CommandHandler {
   return (state, command, ctx) => {
     const inputs = command.inputs as FateInputs
     const chaos = mythicData(state).chaos_factor
-    return [fateMethod(ctx) === CHECK ? checkCard(inputs, chaos, ctx) : chartCard(dataDir, inputs, chaos, ctx)]
+    const card = fateMethod(ctx) === CHECK ? checkCard(inputs, chaos, ctx) : chartCard(dataDir, inputs, chaos, ctx)
+    const digit = doublesDigit(card)
+    if (digit === null || digit > chaos) return [card]
+    card.flags = ['random event']
+    return [card, randomEventCard(dataDir, ctx.dice, tables, ACTIONS, doublesText(card))]
   }
 }

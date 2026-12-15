@@ -15,11 +15,19 @@ function section(name: string, pages: string, file: string): RuleSpecData {
 export const FATE_CHART_RULE = 'mythic.fate_chart'
 export const FATE_CHECK_RULE = 'mythic.fate_check'
 export const CHAOS_FACTOR_RULE = 'mythic.chaos_factor'
+export const RANDOM_EVENTS_RULE = 'mythic.random_events'
+export const EVENT_FOCUS_RULE = 'mythic.event_focus'
+export const MEANING_RULE = 'mythic.meaning_tables'
+export const ELEMENTS_RULE = 'mythic.elements_tables'
 export const ADVENTURE_LISTS_RULE = 'mythic.adventure_lists'
 
 export const RULES: PyDict<RuleSpecData> = pyDict([
   [FATE_CHART_RULE, section('The Fate Chart', '18-25', 'fate-questions.md')],
   [FATE_CHECK_RULE, section('The Fate Check', '25-26', 'fate-questions.md')],
   [CHAOS_FACTOR_RULE, section('The Chaos Factor', '19-23', 'fate-questions.md')],
+  [RANDOM_EVENTS_RULE, section('Random Events', '35-51', 'random-events.md')],
+  [EVENT_FOCUS_RULE, section('Event Focus', '36-41', 'random-events.md')],
+  [MEANING_RULE, section('Event Meaning', '46-51', 'random-events.md')],
+  [ELEMENTS_RULE, section('Elements Meaning Tables', '51', 'random-events.md')],
   [ADVENTURE_LISTS_RULE, section('Lists As Random Tables', '44-46', 'random-events.md')],
 ])

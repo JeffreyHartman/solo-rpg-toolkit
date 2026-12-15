@@ -50,6 +50,28 @@ test('a Mythic card citation opens its bundled rule page with no rules library',
   await expect(rule).not.toContainText('No local text')
 })
 
+test('the Mythic panel rolls a meaning table, a random event and the event focus', async ({ page, launch }) => {
+  const harness = await launch({ dice: [1, 5, 72, 1, 100, 21], editCampaign: (campaign) => campaign.plugins.push('mythic') })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('[data-dock="right"]').getByRole('button', { name: 'Mythic', exact: true }).click()
+  const mythic = panel(page)
+
+  const meaning = mythic.getByRole('form', { name: 'Meaning' })
+  await expect(meaning.getByLabel('Table')).toHaveValue('actions')
+  await meaning.getByLabel('Table').selectOption({ label: 'Dungeon Description' })
+  await meaning.getByRole('button', { name: 'Roll' }).click()
+  await expect(page.locator('article.card').filter({ hasText: 'Meaning, Dungeon Description: Abandoned / Ancient.' })).toHaveCount(1)
+
+  const random = mythic.getByRole('form', { name: 'Random event' })
+  await random.getByRole('button', { name: 'Roll' }).click()
+  const event = page.locator('article.card').filter({ hasText: 'Random event: PC Negative. Actions: Abandon / Around.' })
+  await expect(event.locator('.outcome')).toHaveText('PC Negative')
+
+  await random.getByRole('button', { name: 'Focus only' }).click()
+  await expect(page.locator('article.card').filter({ hasText: 'Event focus: NPC Action.' })).toHaveCount(1)
+})
+
 test('the player adds, edits, draws and removes list entries, and a linked entry opens its record', async ({ page, launch }) => {
   const harness = await launch({ dice: [3], editCampaign: (campaign) => campaign.plugins.push('mythic') })
   mkdirSync(join(harness.campaign, 'vault', 'NPCs'), { recursive: true })

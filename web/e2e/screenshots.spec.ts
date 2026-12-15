@@ -302,6 +302,22 @@ test('mythic panel', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/mythic.png` })
 })
 
+test('mythic random event', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc, editCampaign: (campaign) => campaign.plugins.push('mythic'), dice: [44, 21, 1, 100, 1, 5] })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('[data-tab="mythic"]').click()
+  const fate = page.getByRole('form', { name: 'Fate check' })
+  await fate.getByLabel('Question').fill('Is the gate guarded?')
+  await fate.getByRole('button', { name: 'Ask' }).click()
+  await page.locator('article.card').filter({ hasText: 'fate check doubles 44' }).waitFor()
+  const meaning = page.getByRole('form', { name: 'Meaning' })
+  await meaning.getByLabel('Table').selectOption({ label: 'Dungeon Description' })
+  await meaning.getByRole('button', { name: 'Roll' }).click()
+  await page.locator('article.card').filter({ hasText: 'Dungeon Description' }).waitFor()
+  await page.screenshot({ path: `${shots}/mythic-events.png` })
+})
+
 test('character sheet', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
   await page.goto(harness.url)
