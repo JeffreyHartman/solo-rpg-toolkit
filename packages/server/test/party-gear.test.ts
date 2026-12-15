@@ -23,7 +23,7 @@ function coinRuleset(): Plugin {
 /** A module that knows nothing of the party gear: its `find` command only returns a `gear_found` event. */
 function finderGenerator(): Plugin {
   return testPlugin('finder', 'module', (registry) => {
-    registry.addCommand('find', (_state, command) => [
+    registry.addCommand('finder.find', (_state, command) => [
       gearFound(command.coins as Record<string, PyValue>, command.items as Record<string, PyValue>[]),
     ])
   })
@@ -51,9 +51,9 @@ test('a new party has no gear and zero of each coin of the ruleset', (t) => {
 
 test('a plugin adds found treasure with gear found and the engine applies it', (t) => {
   const engine = gearEngine(t)
-  engine.act({ type: 'find', coins: { gp: 12 }, items: [{ name: 'Agate', quantity: 2 }] })
+  engine.act({ type: 'finder.find', coins: { gp: 12 }, items: [{ name: 'Agate', quantity: 2 }] })
   const events = engine.act({
-    type: 'find', coins: { gp: 3, sp: 5 }, items: [{ name: 'Agate', quantity: 1 }, { name: 'Rope', quantity: 1 }],
+    type: 'finder.find', coins: { gp: 3, sp: 5 }, items: [{ name: 'Agate', quantity: 1 }, { name: 'Rope', quantity: 1 }],
   })
 
   assert.deepEqual(party(engine).coins, { gp: 15, sp: 5 })
@@ -155,7 +155,7 @@ test('coins is an edit only for the party', (t) => {
 
 test('the state note shows the party gear and coins', (t) => {
   const engine = gearEngine(t)
-  engine.act({ type: 'find', coins: { gp: 12 }, items: [{ name: 'Agate', quantity: 2 }, { name: 'Rope', quantity: 1 }] })
+  engine.act({ type: 'finder.find', coins: { gp: 12 }, items: [{ name: 'Agate', quantity: 2 }, { name: 'Rope', quantity: 1 }] })
 
   const note = readFileSync(engine.paths.stateNote, 'utf8')
   assert.ok(note.includes('## Party gear\n\nCoins: 12 gp, 0 sp\n- Agate x2\n- Rope x1\n'), note)

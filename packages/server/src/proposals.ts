@@ -4,7 +4,7 @@
  */
 import { IllegalActionError } from './errors.ts'
 import { byCodePoint, pyCopy, pyDict, pyEquals, pyGet, pyInt, pyRepr, pyStr, type PyDict, type PyValue } from './python.ts'
-import { MEMBER_INPUT, type CommandContext, type Procedure, type Registry, type Target } from './registry.ts'
+import { MEMBER_INPUT, type CommandContext, type Procedure, type Target } from './registry.ts'
 import { member } from './party.ts'
 import type { State } from './state.ts'
 
@@ -25,7 +25,6 @@ export function emptyProposals(): { pending: unknown[]; next_id: number } {
  * a `target` input when plugin data gives the target, and for a missing target.
  */
 export function prepare(
-  registry: Registry,
   procedure: Procedure,
   state: State,
   raw: Record<string, PyValue>,
@@ -40,14 +39,12 @@ export function prepare(
     if (given !== undefined) throw new IllegalActionError(`${procedure.name} rolls against no target number`)
     return [inputs, null]
   }
-  for (const source of pyGet(registry.targetSources, procedure.name) ?? []) {
-    const found = source(state, inputs, ctx)
-    if (found !== null) {
-      if (given !== undefined) {
-        throw new IllegalActionError(`the target number of ${procedure.name} comes from ${found.source}, not from an input`)
-      }
-      return [inputs, { value: found.value, source: found.source, editable: false }]
+  const found = procedure.targetSource?.(state, inputs, ctx) ?? null
+  if (found !== null) {
+    if (given !== undefined) {
+      throw new IllegalActionError(`the target number of ${procedure.name} comes from ${found.source}, not from an input`)
     }
+    return [inputs, { value: found.value, source: found.source, editable: false }]
   }
   if (given === undefined && fallback !== null) return [inputs, pyCopy(fallback)]
   if (given === undefined) {

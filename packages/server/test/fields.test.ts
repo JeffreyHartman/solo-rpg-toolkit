@@ -137,7 +137,7 @@ test('the fake test ruleset has one track on its character card and one list', (
     { key: 'name', type: 'string', label: 'Name', edit: 'free', card: false },
     {
       key: 'grit', type: 'track', label: 'Grit', edit: 'correction', card: true, min: 0, max_derived: false,
-      roll: { procedure: 'push', member: 'member' },
+      roll: { procedure: 'fake.push', member: 'member' },
     },
     {
       key: 'pack', type: 'list', label: 'Pack', edit: 'correction', card: false, row_key: 'name',

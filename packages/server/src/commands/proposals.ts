@@ -22,7 +22,7 @@ function propose(run: CommandRun): Event[] {
   const { command, registry } = run
   const procedure = findProcedure(registry, command.procedure, REFEREE)
   const raw = pyOr(command.inputs, pyDict()) as Record<string, PyValue>
-  const [inputs, target] = prepare(registry, procedure, run.state, raw, REFEREE, run.context)
+  const [inputs, target] = prepare(procedure, run.state, raw, REFEREE, run.context)
   if (confirmLevel(registry, run.settings, procedure.name) === AUTO) return runProcedure(run, procedure, inputs, target, REFEREE)
   const proposals = run.state.proposals!
   const proposal: ProposalCard = {
@@ -65,7 +65,7 @@ function answer(run: CommandRun): Event[] {
     // The card sends every field back, so an unchanged target keeps its source.
     if (fallback !== null && pyStr(changes.target) === pyStr(fallback.value)) delete changes.target
     const merged = pyDict([...Object.entries(inputs), ...Object.entries(changes)])
-    ;[inputs, target] = prepare(run.registry, procedure, run.state, merged, PLAYER, run.context, fallback)
+    ;[inputs, target] = prepare(procedure, run.state, merged, PLAYER, run.context, fallback)
   }
   const events = [answered, ...runProcedure(run, procedure, inputs, target, REFEREE)]
   // A judgment call that now waits for the player wakes the Referee when it is answered.

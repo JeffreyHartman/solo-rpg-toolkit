@@ -22,16 +22,16 @@ export function register(registry: Registry): void {
     target: true,
     outcomes: CHECK_OUTCOMES,
     rule: 'ose.ability_checks',
+    targetSource: scoreTarget('abilities', 'ability', (name, key) => `${name}'s ${key} score`),
   })
-  registry.addTargetSource('ose.ability_check', scoreTarget('abilities', 'ability', (name, key) => `${name}'s ${key} score`))
   registry.addProcedure('ose.saving_throw', savingThrow, CONFIRM, {
     label: 'Saving throw',
     inputs: pyDict<InputSpec>([['member', MEMBER], ['save', { type: 'string', label: 'Save', choices: [...SAVES] }], ['modifier', MODIFIER]]),
     target: true,
     outcomes: CHECK_OUTCOMES,
     rule: 'ose.saving_throws',
+    targetSource: scoreTarget('saves', 'save', (name, key) => `${name}'s save vs ${key}`),
   })
-  registry.addTargetSource('ose.saving_throw', scoreTarget('saves', 'save', (name, key) => `${name}'s save vs ${key}`))
 }
 
 type Inputs = { member: string; modifier: number; [key: string]: PyValue }

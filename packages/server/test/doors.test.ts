@@ -13,7 +13,7 @@ import type { Door, Event } from '../src/state.ts'
 import { pyCopy } from '../src/python.ts'
 import { Registry, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { bareEngine, HAND_MADE_MAP, oseEngine, TEST_RULES, testPlugin } from './fixtures.ts'
+import { bareEngine, HAND_MADE_MAP, oseEngine, testPlugin, testRules } from './fixtures.ts'
 
 type Register = (registry: Registry, plugin: Plugin) => void
 
@@ -36,20 +36,20 @@ function card(procedure: string, roll: number, gives: boolean): Event {
 
 /** A ruleset whose closed-door procedure rolls a d6 and opens the door on a 1 or 2. */
 const stuckDoor: Register = (registry, plugin) => {
-  registry.addRules(TEST_RULES)
-  registry.addDoorProcedure(plugin, 'closed', 'force', (_state, _attempt, ctx) => {
+  registry.addRules(testRules('bare'))
+  registry.addDoorProcedure(plugin, 'closed', 'bare.force', (_state, _attempt, ctx) => {
     const roll = ctx.dice.roll(1, 6)
-    return [roll <= 2, [card('force', roll, roll <= 2)]]
-  }, { label: 'Force the door', outcomes: OUTCOMES, rule: 'test.rule' })
+    return [roll <= 2, [card('bare.force', roll, roll <= 2)]]
+  }, { label: 'Force the door', outcomes: OUTCOMES, rule: 'bare.rule' })
 }
 
 /** A ruleset with a locked-door procedure that succeeds on a d6 roll of 1 to 3. */
 const lockpick: Register = (registry, plugin) => {
-  registry.addRules(TEST_RULES)
-  registry.addDoorProcedure(plugin, 'locked', 'pick', (_state, _attempt, ctx) => {
+  registry.addRules(testRules('bare'))
+  registry.addDoorProcedure(plugin, 'locked', 'bare.pick', (_state, _attempt, ctx) => {
     const roll = ctx.dice.roll(1, 6)
-    return [roll <= 3, [card('pick', roll, roll <= 3)]]
-  }, { label: 'Pick the lock', outcomes: OUTCOMES, rule: 'test.rule' })
+    return [roll <= 3, [card('bare.pick', roll, roll <= 3)]]
+  }, { label: 'Pick the lock', outcomes: OUTCOMES, rule: 'bare.rule' })
 }
 
 const types = (events: Event[]) => events.map((e) => e.type)
@@ -146,14 +146,14 @@ test('a locked door procedure is offered only once the party knows of the lock',
   engine.act({ type: 'move', to: 'hall' })
 
   assert.deepEqual(Object.fromEntries(Object.entries(doorActions(engine)).map(([k, a]) => [k, [a.label, a.command]])), {
-    'door:gate-hall:pick': ['Pick the lock', { type: 'door', connection: 'gate-hall', action: 'pick' }],
+    'door:gate-hall:bare.pick': ['Pick the lock', { type: 'door', connection: 'gate-hall', action: 'bare.pick' }],
   })
 })
 
 test('a locked door procedure that succeeds leaves a closed door', (t) => {
   const engine = doorEngine(t, { state: 'locked', lock_known: true }, lockpick, [3])
 
-  const events = engine.act({ type: 'door', connection: 'gate-hall', action: 'pick' })
+  const events = engine.act({ type: 'door', connection: 'gate-hall', action: 'bare.pick' })
 
   assert.deepEqual(types(events), ['mechanics', 'door_unlocked'])
   assert.equal(gateDoor(engine).state, 'closed')
@@ -162,7 +162,7 @@ test('a locked door procedure that succeeds leaves a closed door', (t) => {
 test('a locked door procedure that fails leaves the door locked', (t) => {
   const engine = doorEngine(t, { state: 'locked', lock_known: true }, lockpick, [6])
 
-  const events = engine.act({ type: 'door', connection: 'gate-hall', action: 'pick' })
+  const events = engine.act({ type: 'door', connection: 'gate-hall', action: 'bare.pick' })
 
   assert.deepEqual(types(events), ['mechanics'])
   assert.equal(gateDoor(engine).state, 'locked')

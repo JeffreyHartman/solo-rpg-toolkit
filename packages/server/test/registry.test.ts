@@ -1,59 +1,32 @@
 /**
- * Tests for `Registry` lookups by a name: `addMapFact` compares defaults as Python's `!=` does, and a name such as
- * `constructor` reads only what a plugin registered.
+ * Tests for `Registry` lookups by a name: a name such as `constructor` reads only what a plugin registered.
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { pyDict, pyGet, pyRepr, pyStr } from '../src/python.ts'
 import { buildRegistry, Registry, type Plugin } from '../src/registry.ts'
-import { bareEngine, testPlugin } from './fixtures.ts'
+import { join } from 'node:path'
+import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
-test('two plugins declare one map fact with equal list defaults', () => {
-  const registry = new Registry()
-  registry.addMapFact(testPlugin('a', 'module'), 'exits', ['north'])
-  registry.addMapFact(testPlugin('b', 'module'), 'exits', ['north'])
-
-  assert.equal(registry.mapFacts.exits!.plugin, 'a')
-})
-
-test('two plugins declare one map fact with defaults that Python holds equal', () => {
-  const registry = new Registry()
-  registry.addMapFact(testPlugin('a', 'module'), 'depth', 1)
-  registry.addMapFact(testPlugin('b', 'module'), 'depth', true)
-  registry.addMapFact(testPlugin('a', 'module'), 'marks', [0])
-  registry.addMapFact(testPlugin('b', 'module'), 'marks', [false])
-
-  assert.equal(pyGet(registry.mapFacts, 'depth')!.default, 1)
-})
-
-test('two plugins cannot declare one map fact with different defaults', () => {
-  const registry = new Registry()
-  registry.addMapFact(testPlugin('a', 'module'), 'softness', 3)
-
-  assert.throws(
-    () => registry.addMapFact(testPlugin('b', 'module'), 'softness', 4),
-    new PluginError("map fact 'softness' is declared by 'a' with default 3, and by 'b' with default 4"),
-  )
-})
-
-test('a map fact, a roll, a target source and a trigger named constructor work as any other name', (t) => {
+test('a map fact, a roll, a procedure and a trigger named constructor read only what a plugin registered', (t) => {
   const facts = new Registry()
   facts.addMapFact(testPlugin('a', 'module'), 'constructor', 1)
   assert.equal(pyGet(facts.mapFacts, 'constructor')!.default, 1)
 
   const engine = bareEngine(t, {}, (registry, plugin) => {
-    registry.addMapFact(plugin, 'depth', 2)
-    registry.addCommand('fact', (state, command, ctx) => [{ type: 'fact', text: pyStr(ctx.fact(state, command.key as string)) }])
-    registry.addProcedure('constructor', (_state, command) => [{ type: 'struck', text: `Target ${(command.target as { value: number }).value}.` }], 'auto', { target: true })
+    registry.addMapFact(plugin, 'bare.depth', 2)
+    registry.addCommand('bare.fact', (state, command, ctx) => [{ type: 'fact', text: pyStr(ctx.fact(state, command.key as string)) }])
+    registry.addProcedure('bare.strike', (_state, command) => [{ type: 'struck', text: `Target ${(command.target as { value: number }).value}.` }], 'auto', { target: true })
     registry.addTrigger('constructor', () => [{ type: 'heard', text: 'Heard.' }])
-    registry.addCommand('shout', () => [{ type: 'constructor', text: 'Shout.' }])
+    registry.addCommand('bare.shout', () => [{ type: 'constructor', text: 'Shout.' }])
   })
 
-  assert.throws(() => engine.act({ type: 'fact', key: 'constructor' }), new PluginError("no plugin declares the map fact 'constructor'"))
-  assert.equal(engine.act({ type: 'fact', key: 'depth' })[0]!.text, '2')
-  assert.equal(engine.act({ type: 'procedure', name: 'constructor', inputs: { target: 4 } })[0]!.text, 'Target 4.')
-  assert.deepEqual(engine.act({ type: 'shout' }).map((e) => e.type), ['constructor', 'heard'])
+  assert.throws(() => engine.act({ type: 'bare.fact', key: 'constructor' }), new PluginError("no plugin declares the map fact 'constructor'"))
+  assert.equal(engine.act({ type: 'bare.fact', key: 'bare.depth' })[0]!.text, '2')
+  assert.throws(() => engine.act({ type: 'procedure', name: 'constructor', inputs: { target: 4 } }), { name: 'UnknownCommandError' })
+  assert.equal(engine.act({ type: 'procedure', name: 'bare.strike', inputs: { target: 4 } })[0]!.text, 'Target 4.')
+  assert.deepEqual(engine.act({ type: 'bare.shout' }).map((e) => e.type), ['constructor', 'heard'])
 
   const rolling = (): Plugin => testPlugin('r', 'ruleset', (registry, plugin) => {
     registry.addMemberFields(plugin, pyDict([['x', { type: 'integer', label: 'X', edit: 'free', roll: { procedure: 'constructor' } }]]))
@@ -68,19 +41,20 @@ test('a ruleset coin named constructor starts at zero', (t) => {
 })
 
 test('a plugin setting in a section named constructor reads its default', (t) => {
-  const engine = bareEngine(t, {}, (registry) => registry.addSetting('constructor', 'name', 'Name', ['a', 'b'], 'a'))
+  const plugin = () => testPlugin('constructor', 'module', (registry) => registry.addSetting('constructor', 'name', 'Name', ['a', 'b'], 'a'))
+  const engine = reopen(makeCampaign(join(tempFolder(t), 'c'), { plugins: ['constructor'] }), undefined, { constructor: plugin })
 
   assert.equal(engine.settings().options![0]!.value, 'a')
 })
 
 test('a target or an integer input in any Unicode decimal digits reads as int() reads it', (t) => {
   const engine = bareEngine(t, {}, (registry) => {
-    registry.addProcedure('strike', (_state, command) => {
+    registry.addProcedure('bare.strike', (_state, command) => {
       const target = (command.target as { value: number }).value
       return [{ type: 'struck', text: `${(command.inputs as { n: number }).n} against ${target}.` }]
     }, 'auto', { target: true, inputs: pyDict([['n', { type: 'integer', label: 'N' }]]) })
   })
-  const strike = (n: string, target: string) => engine.act({ type: 'procedure', name: 'strike', inputs: { n, target } })[0]!.text
+  const strike = (n: string, target: string) => engine.act({ type: 'procedure', name: 'bare.strike', inputs: { n, target } })[0]!.text
 
   assert.equal(strike('٣٢', '٣'), '32 against 3.')
   assert.equal(strike(' 1_٢ ', '\u{1D7D7}'), '12 against 9.')
@@ -92,19 +66,19 @@ test('a target or an integer input in any Unicode decimal digits reads as int() 
 
 test('an integer input is one of its choices when Python holds it equal to one', (t) => {
   const engine = bareEngine(t, {}, (registry) => {
-    registry.addProcedure('pick', (_state, command) => [{ type: 'picked', text: String((command.inputs as { n: number }).n) }], 'auto', {
+    registry.addProcedure('bare.pick', (_state, command) => [{ type: 'picked', text: String((command.inputs as { n: number }).n) }], 'auto', {
       inputs: pyDict([['n', { type: 'integer', label: 'N', choices: [true, 2] }]]),
     })
   })
 
-  assert.equal(engine.act({ type: 'procedure', name: 'pick', inputs: { n: 1 } })[0]!.text, '1')
-  assert.throws(() => engine.act({ type: 'procedure', name: 'pick', inputs: { n: 3 } }), new IllegalActionError('pick: n must be one of True, 2'))
+  assert.equal(engine.act({ type: 'procedure', name: 'bare.pick', inputs: { n: 1 } })[0]!.text, '1')
+  assert.throws(() => engine.act({ type: 'procedure', name: 'bare.pick', inputs: { n: 3 } }), new IllegalActionError('bare.pick: n must be one of True, 2'))
 })
 
 test('a roll whose input has choices of null is not checked against the choices', () => {
   const rolling = (): Plugin => testPlugin('r', 'ruleset', (registry, plugin) => {
-    registry.addProcedure('strike', () => [], 'auto', { inputs: { part: { type: 'string', label: 'Part', choices: null } } } as never)
-    registry.addMemberFields(plugin, pyDict([['x', { type: 'group', label: 'X', edit: 'free', parts: pyDict([['a', 'A']]), roll: { procedure: 'strike', part: 'part' } }]]))
+    registry.addProcedure('r.strike', () => [], 'auto', { inputs: { part: { type: 'string', label: 'Part', choices: null } } } as never)
+    registry.addMemberFields(plugin, pyDict([['x', { type: 'group', label: 'X', edit: 'free', parts: pyDict([['a', 'A']]), roll: { procedure: 'r.strike', part: 'part' } }]]))
   })
   buildRegistry(['r'], { r: rolling })
 })

@@ -132,14 +132,14 @@ function escapingPlugin(absolute: string): PluginFactory {
   const rule: RuleSpecData = { book: 'Test Book', section: 'Secret', pages: '1', heading: 'Secret' }
   return () => testPlugin('escaping', 'module', (registry) => {
     registry.addRules(pyDict([
-      ['escape.up', pyDict(Object.entries({ ...rule, file: '../fake/fake.md' }))],
-      ['escape.out', pyDict(Object.entries({ ...rule, file: '../../secret.md' }))],
-      ['escape.absolute', pyDict(Object.entries({ ...rule, file: absolute }))],
+      ['escaping.up', pyDict(Object.entries({ ...rule, file: '../fake/fake.md' }))],
+      ['escaping.out', pyDict(Object.entries({ ...rule, file: '../../secret.md' }))],
+      ['escaping.absolute', pyDict(Object.entries({ ...rule, file: absolute }))],
     ]))
   })
 }
 
-for (const key of ['escape.up', 'escape.out', 'escape.absolute']) {
+for (const key of ['escaping.up', 'escaping.out', 'escaping.absolute']) {
   test(`a rule file outside the plugin folder of the library is never read [${key}]`, (t) => {
     const temp = tempFolder(t)
     const library = writeLibrary(join(temp, 'rules'), { 'fake/fake.md': "## Secret\n\nAnother plugin's text.\n" })

@@ -206,7 +206,7 @@ function pingPlugin(loop = false): Plugin {
     name: 'ping',
     kind: 'ruleset',
     register(registry) {
-      registry.addProcedure('ping', () => [{ type: 'ping', text: 'ping' }])
+      registry.addProcedure('ping.ping', () => [{ type: 'ping', text: 'ping' }])
       const reply = loop ? 'ping' : 'pong'
       registry.addTrigger('ping', () => [{ type: reply, text: reply }])
       registry.addTrigger('pong', () => [{ type: 'echo', text: 'echo' }])
@@ -215,15 +215,15 @@ function pingPlugin(loop = false): Plugin {
 }
 
 function pingEngine(t: TestContext, loop: boolean): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] }), new ScriptedDice([]), { ose: () => pingPlugin(loop) })
+  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ping'] }), new ScriptedDice([]), { ping: () => pingPlugin(loop) })
 }
 
 test('trigger events follow their source event and fire further triggers', (t) => {
-  assert.deepEqual(types(pingEngine(t, false).act({ type: 'procedure', name: 'ping' })), ['ping', 'pong', 'echo'])
+  assert.deepEqual(types(pingEngine(t, false).act({ type: 'procedure', name: 'ping.ping' })), ['ping', 'pong', 'echo'])
 })
 
 test('triggers that fire each other forever are stopped', (t) => {
-  assert.throws(() => pingEngine(t, true).act({ type: 'procedure', name: 'ping' }), PluginError)
+  assert.throws(() => pingEngine(t, true).act({ type: 'procedure', name: 'ping.ping' }), PluginError)
 })
 
 test('a procedure with an unknown confirm level is not accepted', () => {

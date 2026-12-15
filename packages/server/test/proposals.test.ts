@@ -8,8 +8,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
-import { HarnessError, IllegalActionError } from '../src/errors.ts'
-import type { Registry } from '../src/registry.ts'
+import { HarnessError, IllegalActionError, PluginError } from '../src/errors.ts'
+import { Registry } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
 import { makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry } from './fixtures.ts'
@@ -228,14 +228,21 @@ test('a proposed auto procedure runs at once and shows its card', (t) => {
   assert.deepEqual(engine.state().proposals!.pending, [])
 })
 
-test('another plugin can supply the target of a procedure', (t) => {
+test('a procedure takes its target from the target source that addProcedure gives it', (t) => {
   const registry = oseRegistry()
-  registry.addTargetSource('ose.ability_check', () => ({ value: 11, source: 'DC table: tricky' }))
+  registry.addProcedure('aim', () => [], 'confirm', { label: 'Aim', target: true, targetSource: () => ({ value: 11, source: 'DC table: tricky' }) })
   const engine = campaign(t)([], registry)
 
-  const card = proposed(propose(engine, 'ose.ability_check', { member: 'c1', ability: 'WIS' }))
+  const card = proposed(propose(engine, 'aim', {}))
 
   assert.deepEqual(card.target, { value: 11, source: 'DC table: tricky', editable: false })
+})
+
+test('a target source on a procedure that rolls against no target fails registration', () => {
+  assert.throws(
+    () => new Registry().addProcedure('aim', () => [], 'auto', { targetSource: () => null }),
+    new PluginError("procedure 'aim': a target source needs target: true"),
+  )
 })
 
 test('a confirm level change persists and makes an auto procedure wait', (t) => {
@@ -290,10 +297,9 @@ test('the target goes only on the card of the procedure that ran', (t) => {
     { type: 'mechanics', procedure: 'aim', outcome: 'done', text: 'Aimed.' },
     { type: 'mechanics', procedure: 'follow_up', outcome: 'done', text: 'Followed up.' },
     { type: 'mechanics', procedure: 'counter', outcome: 'done', target: { value: 5, source: 'own' }, text: 'Countered.' },
-  ], undefined, { label: 'Aim', target: true, outcomes: [DONE], rule: 'test.rule' })
+  ], undefined, { label: 'Aim', target: true, outcomes: [DONE], rule: 'test.rule', targetSource: () => ({ value: 13, source: 'the mark' }) })
   registry.addOutcomes('follow_up', [DONE], 'test.rule')
   registry.addOutcomes('counter', [DONE], 'test.rule')
-  registry.addTargetSource('aim', () => ({ value: 13, source: 'the mark' }))
   const engine = campaign(t)([], registry)
 
   const events = engine.act({ type: 'procedure', name: 'aim', inputs: {} })
