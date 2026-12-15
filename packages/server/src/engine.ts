@@ -45,7 +45,7 @@ import {
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
-import { timeOf } from './time.ts'
+import { timeOf, type TimeUnit } from './time.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
@@ -102,6 +102,7 @@ export class Engine {
   private readonly registry: Registry
   private readonly context: CommandContext
   private readonly engineTriggers: ReturnType<typeof engineTriggers>
+  private readonly lightUnit: TimeUnit | null
   private readonly doors: DoorRules
   private readonly memberFields: FieldSpec[]
   private readonly partyFields: FieldSpec[]
@@ -133,7 +134,8 @@ export class Engine {
     this.registry = registry
     this.settingsStore = new CampaignSettings(paths.campaignSettings)
     this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)), registry.timeUnits)
-    this.engineTriggers = engineTriggers(registry.lightUnit)
+    this.engineTriggers = engineTriggers(registry.timeUnits)
+    this.lightUnit = registry.lightUnit
     this.doors = new DoorRules({
       closed: bindDoors(registry.doorProcedures.closed, this.context),
       locked: bindDoors(registry.doorProcedures.locked, this.context),
@@ -161,7 +163,7 @@ export class Engine {
     writeJson(this.paths.state, this.current)
     appendRawLog(this.paths, this.current.session, events)
     if (events.length) recordHistory(this.paths, this.current.session, [{ type: 'events', events }])
-    writeStateNote(this.paths, this.current, this.statusLine().clock)
+    writeStateNote(this.paths, this.current, this.statusLine().clock, this.lightUnit)
     for (const [old, new_] of renames(events)) renameCharacterNote(this.paths, old, new_)
     writeCharacterNotes(this.paths, this.current, this.registry.memberFields)
     return events
@@ -255,7 +257,12 @@ export class Engine {
   /** The ruleset's part of the status line: its clock text or null, and the light sources it gives a burn time for. */
   statusLine(): StatusLine {
     const clock = this.registry.clock
-    return { clock: clock === null ? null : clock(timeOf(this.current)), light_sources: [...this.registry.lightSources] }
+    const unit = this.lightUnit
+    return {
+      clock: clock === null ? null : clock(timeOf(this.current)),
+      light_sources: [...this.registry.lightSources],
+      light_unit: unit === null ? null : { label: unit.label, plural: unit.plural, seconds: unit.seconds },
+    }
   }
 
   /** The field specs of the campaign's plugins as JSON, under `member`, `party`, `campaign` and `combat`, and the item kinds. */
@@ -465,7 +472,7 @@ export class Engine {
     recordHistory(this.paths, session, [{ type: 'events', events }])
     this.current.session = session + 1
     writeJson(this.paths.state, this.current)
-    writeStateNote(this.paths, this.current, this.statusLine().clock)
+    writeStateNote(this.paths, this.current, this.statusLine().clock, this.lightUnit)
     return events
   }
 

@@ -8,6 +8,7 @@ import type { CampaignPaths } from './campaign.ts'
 import { rowText, type FieldSpec } from './fields.ts'
 import { itemsOf, itemText } from './items.ts'
 import { status, type LightSource } from './light.ts'
+import type { TimeUnit } from './time.ts'
 import { PARTY } from './party.ts'
 import { area, hasMap, partyArea } from './mapstate.ts'
 import { visibleOutcomes } from './playerview.ts'
@@ -61,7 +62,7 @@ export function appendRawText(paths: CampaignPaths, session: number, speaker: st
 }
 
 /** Rewrite `State.md`: the session, the party position, the light, the ruleset's clock text, the party and its gear, and the encounter. */
-export function writeStateNote(paths: CampaignPaths, state: State, clock: string | null = null): void {
+export function writeStateNote(paths: CampaignPaths, state: State, clock: string | null = null, lightUnit: TimeUnit | null = null): void {
   mkdirSync(dirname(paths.stateNote), { recursive: true })
   const members = state.party.members.map((m) => `- ${pyStr(m.name)}`).join('\n')
   const flextale = Object.hasOwn(state, 'flextale') ? (state.flextale as Dict) : {}
@@ -74,7 +75,7 @@ export function writeStateNote(paths: CampaignPaths, state: State, clock: string
       '> Written by the engine after every action. Edits here are overwritten.\n\n' +
       `Session: ${pyStr(state.session)}\n` +
       `Position: ${position(state)}\n` +
-      `Light: ${status(state, light)}\n` +
+      `Light: ${status(state, light, lightUnit)}\n` +
       (clock === null ? '' : `Time: ${clock}\n`) +
       '\n' +
       `## Party\n\n${members}\n` +
