@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { pyDict, pyGet, pyRepr, pyStr } from '../src/python.ts'
-import { buildRegistry, Registry, type Plugin } from '../src/registry.ts'
+import { buildRegistry, PLAYER, Registry, type Plugin } from '../src/registry.ts'
 import { join } from 'node:path'
 import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
@@ -18,9 +18,9 @@ test('a map fact, a roll, a procedure and an event named constructor read only w
     registry.addMapFact(plugin, 'bare.depth', 2)
     registry.addEvent('bare.fact', 'broadcast', 'The value of a map fact.')
     registry.addEvent('bare.struck', 'broadcast', 'A strike at a target number.')
-    registry.addCommand('bare.fact', (state, command, ctx) => [{ type: 'bare.fact', text: pyStr(ctx.fact(state, command.key as string)) }])
+    registry.addCommand('bare.fact', (state, command, ctx) => [{ type: 'bare.fact', text: pyStr(ctx.fact(state, command.key as string)) }], [PLAYER])
     registry.addProcedure('bare.strike', (_state, command) => [{ type: 'bare.struck', text: `Target ${(command.target as { value: number }).value}.` }], 'auto', { target: true })
-    registry.addCommand('bare.shout', () => [{ type: 'constructor', text: 'Shout.' }])
+    registry.addCommand('bare.shout', () => [{ type: 'constructor', text: 'Shout.' }], [PLAYER])
   })
 
   assert.throws(() => engine.act({ type: 'bare.fact', key: 'constructor' }), new PluginError("no plugin declares the map fact 'constructor'"))

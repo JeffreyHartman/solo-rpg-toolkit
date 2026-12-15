@@ -9,7 +9,7 @@ import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { PluginError } from '../src/errors.ts'
 import { ENGINE_EVENTS, ONE_RESPONDER } from '../src/events.ts'
-import { buildRegistry, type Plugin, type PluginFactory, type Registry } from '../src/registry.ts'
+import { buildRegistry, PLAYER, type Plugin, type PluginFactory, type Registry } from '../src/registry.ts'
 import type { Event } from '../src/state.ts'
 import { BUILTIN_PLUGINS, makeCampaign, reopen, tempFolder, testPlugin, type CampaignOptions } from './fixtures.ts'
 
@@ -92,7 +92,7 @@ test('a command that emits an undeclared event fails, and the state does not cha
       r.addCommand('owl.hoot', (state) => {
         state.party.members[0]!.name = 'Hooted'
         return [{ type: 'owl.hoot', text: 'Hoot.' }]
-      })
+      }, [PLAYER])
     }),
   })
 
@@ -104,7 +104,7 @@ test('a trigger that emits an undeclared event fails the command', (t) => {
   const engine = engineOf(t, {
     owl: () => testPlugin('owl', 'ruleset', (r) => {
       r.addEvent('owl.hoot', 'broadcast', 'The owl hoots.')
-      r.addCommand('owl.hoot', () => [{ type: 'owl.hoot', text: 'Hoot.' }])
+      r.addCommand('owl.hoot', () => [{ type: 'owl.hoot', text: 'Hoot.' }], [PLAYER])
       r.addTrigger('owl.hoot', () => [{ type: 'owl.echo', text: 'Echo.' }])
     }),
   })
@@ -116,7 +116,7 @@ test('broadcast triggers run engine, then ruleset, then modules in campaign plug
   const hearing = (name: string, kind: Plugin['kind']) => () => testPlugin(name, kind, (r) => {
     r.addEvent(`${name}.heard`, 'broadcast', 'A plugin heard the turn.')
     r.addTrigger('turn', () => [{ type: `${name}.heard`, text: `${name} heard.` }])
-    if (kind === 'ruleset') r.addCommand(`${name}.wait`, () => [{ type: 'turn', turn: 1, text: 'Turn 1.' }])
+    if (kind === 'ruleset') r.addCommand(`${name}.wait`, () => [{ type: 'turn', turn: 1, text: 'Turn 1.' }], [PLAYER])
   })
   const torch = { id: 'l1', source: 'torch', bearer: 'c1', remaining: { value: 1, max: 6 } }
   const engine = engineOf(
@@ -135,7 +135,7 @@ test('the one-responder engine events are monster_turn, monster_decision, encoun
 test('a one-responder event with no responder makes the engine wake the Referee with a reason that names the event', (t) => {
   const engine = engineOf(t, {
     owl: () => testPlugin('owl', 'ruleset', (r) => {
-      r.addCommand('owl.lurk', () => [{ type: 'encounter', cause: 'wandering', monsters: '2 bats', text: 'Bats!' }])
+      r.addCommand('owl.lurk', () => [{ type: 'encounter', cause: 'wandering', monsters: '2 bats', text: 'Bats!' }], [PLAYER])
     }),
   })
 
@@ -149,7 +149,7 @@ test('the responder of a one-responder event answers it, and no wake follows', (
   const engine = engineOf(t, {
     owl: () => testPlugin('owl', 'ruleset', (r) => {
       r.addEvent('owl.fight', 'broadcast', 'The owl fights.')
-      r.addCommand('owl.lurk', () => [{ type: 'encounter', cause: 'wandering', monsters: '2 bats', text: 'Bats!' }])
+      r.addCommand('owl.lurk', () => [{ type: 'encounter', cause: 'wandering', monsters: '2 bats', text: 'Bats!' }], [PLAYER])
       r.addResponder('encounter', (_state, event) => [{ type: 'owl.fight', text: `The owl fights ${event.monsters}.` }])
     }),
   })
@@ -168,7 +168,7 @@ for (const [what, register] of [
         r.addCommand('owl.hoot', (state) => {
           state.party.members[0]!.name = 'Hooted'
           return [{ type: 'owl.hoot', text: 'Hoot.' }, { type: 'encounter', cause: 'wandering', monsters: 'a bat', text: 'A bat!' }]
-        })
+        }, [PLAYER])
         register(r)
       }),
     })

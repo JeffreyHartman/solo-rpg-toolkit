@@ -319,6 +319,23 @@ test('give menu', async ({ page, launch }) => {
   await page.screenshot({ path: `${shots}/give.png` })
 })
 
+test('coin give menu', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      withBrannoc(state)
+      state.party.members.push({ ...structuredClone(BRANNOC), id: 'c2', name: 'Brena' })
+      state.party.coins = { cp: 30, sp: 12, ep: 0, gp: 85, pp: 0 }
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByTestId('party-card').click()
+  const sheet = page.getByRole('dialog', { name: 'Party' })
+  await sheet.getByRole('button', { name: 'Give Gold to…' }).click()
+  await sheet.getByLabel('How many Gold').fill('40')
+  await page.screenshot({ path: `${shots}/coin-give.png` })
+})
+
 test('party sheet', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state) => {

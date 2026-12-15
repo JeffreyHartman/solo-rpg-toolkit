@@ -16,7 +16,7 @@ import type { GameMap } from '../src/state.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { pyDict } from '../src/python.ts'
-import type { CommandHandler, Plugin } from '../src/registry.ts'
+import { PLAYER, type CommandHandler, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { DEFAULT_TABLES, encounterState, enter, MAP, writeTables } from './flextale-fakes.ts'
@@ -57,8 +57,8 @@ const AMBUSH: Plugin = {
     registry.addEvent('ambush.routed', 'broadcast', 'Every foe of the fight is set out.')
     registry.addCommand('ambush.ambush', (_state, command) => [
       { type: 'encounter', cause: 'area', area: 'start', monsters: command.monsters, text: 'An ambush.' },
-    ])
-    registry.addCommand('ambush.rout', rout)
+    ], [PLAYER])
+    registry.addCommand('ambush.rout', rout, [PLAYER])
   },
 }
 

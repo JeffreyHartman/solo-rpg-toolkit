@@ -283,15 +283,7 @@
   ],
   [
    "edit",
-   "Change a party member, a monster, or the party's items and coins when no procedure fits, with a one-line reason the player sees. `who` is a member's id from the state tool, a monster id, or `party` for the party's items and coins. `change` is add_item (a new item on a member or the party), remove_item, light (a member lights a torch or lantern that joins the party's light), hp, condition, clear_condition, or coins (the party only). `value` is the name of a new item, the id of an item to remove from `state.items`, the condition, for coins a signed amount and coin such as +30 gp, or for hp a signed change such as -3 or -1d6: the engine rolls any dice. Never pass a die result."
-  ],
-  [
-   "monster_action",
-   "Take the turn of a monster that waits for you, where the ruleset guide says, when no plugin runs the monsters. `kind` is attack (the id of the party member in `target`, from the state tool), flee, or other (pass target \"\"). `action` says what it does, and `reason` why. The engine rolls any attack and damage with the campaign's rules."
-  ],
-  [
-   "start_fight",
-   "Start a fight against monster tokens in the party's area, where the ruleset guide says: the monsters join the combat frame and the engine rolls their hit points and initiative. During a fight, the tokens join it. Place each token first with the token tool."
+   "Change a party member, a monster, or the party's items and coins when no procedure fits, with a one-line reason the player sees. `who` is a member's id from the state tool, a monster id, or `party` for the party's items and coins. `change` is add_item (a new item on a member or the party), remove_item, light (a member lights a torch or lantern that joins the party's light), hp, condition, clear_condition, or coins (on a member or the party). `value` is the name of a new item, the id of an item to remove from `state.items`, the condition, for coins a signed amount and coin such as +30 gp, or for hp a signed change such as -3 or -1d6: the engine rolls any dice. Never pass a die result."
   ],
   [
    "out_of_character_note",

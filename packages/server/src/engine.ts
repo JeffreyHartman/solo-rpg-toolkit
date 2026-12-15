@@ -30,7 +30,7 @@ import { ActorError, PluginError, RefereeTurnError, SessionError, SettingError, 
 import { ONE_RESPONDER } from './events.ts'
 import type { FieldSpec } from './fields.ts'
 import { makeProcedureRows } from './generators.ts'
-import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startPartyCoins } from './gear.ts'
+import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startCoins } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
 import { ENGINE_TRIGGERS } from './light.ts'
@@ -41,7 +41,7 @@ import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyGet, pyRepr, 
 import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
-  buildRegistry, CommandContext, CONFIRM_LEVELS, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Trigger,
+  buildRegistry, CommandContext, CONFIRM_LEVELS, type CommandTool, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Trigger,
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
@@ -118,9 +118,9 @@ export class Engine {
     for (const [key, factory] of Object.entries(registry.stateDefaults)) {
       if (!Object.hasOwn(state, key)) state[key] = factory(state)
     }
-    startPartyCoins(state, registry.coins)
+    startCoins(state, registry.coins)
     state.items ??= []
-    this.memberFields = memberFieldSpecs(registry.memberFields)
+    this.memberFields = memberFieldSpecs(registry.coins, registry.memberFields)
     this.partyFields = partyFieldSpecs(registry.coins, registry.partyFields)
     state.light ??= []
     state.proposals ??= emptyProposals()
@@ -148,6 +148,7 @@ export class Engine {
     if (actor === PLAYER && this.refereeTurnRunning) throw new RefereeTurnError('the Referee is taking its turn; wait for it to finish')
     const working = pyCopy(this.current)
     const events = this.run(working, command, actor as Actor)
+    startCoins(working, this.registry.coins)
     events.push(...combatFrame.sweep(working))
     this.registry.checkEmitted(events)
     checkCards(this.registry.outcomes, events as Record<string, PyValue>[])
@@ -178,7 +179,8 @@ export class Engine {
     const builtin = typeof kind === 'string' && Object.hasOwn(ENGINE_COMMANDS, kind) ? ENGINE_COMMANDS[kind] : undefined
     if (builtin !== undefined) {
       return builtin({
-        state: working, command, actor, registry: this.registry, doors: this.doors, context: this.context, partyFields: this.partyFields,
+        state: working, command, actor, registry: this.registry, doors: this.doors, context: this.context,
+        memberFields: this.memberFields, partyFields: this.partyFields,
         settings: this.settingsStore, withTriggers: (events) => this.withTriggers(events, working),
       })
     }
@@ -298,6 +300,11 @@ export class Engine {
   /** Each `make` procedure of the generators, for `make_map` with source `generator` (`generators.makeProcedureRows`). */
   makeProcedures(): Record<string, unknown>[] {
     return makeProcedureRows(this.registry.makeProcedures)
+  }
+
+  /** The Referee tool of each plugin command that the Referee can start, as `[command type, tool]` pairs. */
+  commandTools(): [string, CommandTool][] {
+    return Object.entries(this.registry.commandTools)
   }
 
   /** The plugin name of each registered stocker, which `make_map` and `set_map` accept as a map's stocker. */

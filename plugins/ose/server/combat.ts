@@ -7,8 +7,8 @@
  * `outcomes` lists the indexes of the encounter outcomes behind the fight. `stats` maps a row id to
  * `{ac, thac0, damage, generic}`.
  *
- * A rolled combat encounter starts a fight. The Referee's `start_fight` starts one against monster tokens that it
- * placed. An encounter or a `start_fight` during a fight adds its group to the fight.
+ * A rolled combat encounter starts a fight. The Referee's `ose.start_fight` starts one against monster tokens that it
+ * placed. An encounter or an `ose.start_fight` during a fight adds its group to the fight.
  *
  * Stat blocks come from `<dataDir>/bestiary.json`, keyed by monster name. The combat table's result text names the
  * monsters: the first bestiary key found in it picks the stat block, and a leading number or number word gives the
@@ -34,7 +34,8 @@ import { hitPoints, member as partyMember, monsterLabel, setHitPoints, standing 
 import { loads, pyDict, pyGet, pyList, pyOr, pyReadTextStrict, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue, pyPath } from '../../../packages/server/src/python.ts'
 import { BROADCAST, type EngineEvent } from '../../../packages/server/src/events.ts'
 import {
-  AUTO, CONFIRM, REFEREE, type CommandContext, type CommandHandler, type Registry, type Responder, type Target, type Trigger,
+  AUTO, CONFIRM, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type Responder, type Target,
+  type Trigger,
 } from '../../../packages/server/src/registry.ts'
 import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
 import { wake, type Event, type Member, type State } from '../../../packages/server/src/state.ts'
@@ -120,13 +121,47 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addEvent('ose.special_action', BROADCAST, 'A member tried an action that the Referee rules on.')
   registry.addResponder('encounter', encounterResponder(dataDir))
   registry.addTrigger(PHASE_CHANGED, phaseTrigger)
-  registry.addCommand('ose.monster_action', monsterAction, [REFEREE])
-  registry.addCommand('ose.start_fight', startFight(dataDir), [REFEREE])
+  registry.addCommand('ose.monster_action', monsterAction, [REFEREE], MONSTER_ACTION_TOOL)
+  registry.addCommand('ose.start_fight', startFight(dataDir), [REFEREE], START_FIGHT_TOOL)
   registry.addTrigger('hp_changed', hpTrigger)
   registry.addTrigger(MONSTERS_DONE, monstersDoneTrigger)
   registry.addTrigger('round_ended', roundTrigger)
   registry.addResponder('monster_decision', decisionResponder)
   registry.addActionProvider(combatActions)
+}
+
+const MONSTER_ACTION_TOOL: CommandTool = {
+  description:
+    'Take the turn of a monster that waits for you, where the ruleset guide says, when no plugin runs the monsters. ' +
+    '`kind` is attack (the id of the party member in `target`, from the state tool), flee, or other (pass target ""). ' +
+    "`action` says what it does, and `reason` why. The engine rolls any attack and damage with the campaign's rules.",
+  inputs: {
+    type: 'object',
+    properties: {
+      monster: { type: 'string' }, kind: { type: 'string' }, action: { type: 'string' }, target: { type: 'string' }, reason: { type: 'string' },
+    },
+    required: ['monster', 'kind', 'action', 'target', 'reason'],
+  },
+  label: 'Acting for a monster',
+}
+
+const START_FIGHT_TOOL: CommandTool = {
+  description:
+    "Start a fight against monster tokens in the party's area, where the ruleset guide says: the monsters join the " +
+    'combat frame and the engine rolls their hit points and initiative. During a fight, the tokens join it. Place each ' +
+    'token first with the token tool.',
+  inputs: {
+    type: 'object',
+    properties: {
+      tokens: {
+        type: 'array', items: { type: 'string' },
+        description: "Ids of monster tokens in the party's area, from the token tool or the state.",
+      },
+      reason: { type: 'string', description: 'Why the fight starts.' },
+    },
+    required: ['tokens', 'reason'],
+  },
+  label: 'Starting a fight',
 }
 
 /** Python's `f"{n:+d}"`. */
@@ -150,7 +185,7 @@ function encounterResponder(dataDir: string): Responder<EngineEvent<'encounter'>
 }
 
 /**
- * The Referee's `start_fight`: the monster tokens of `tokens`, all in the party's area, start a fight or join it. A
+ * The Referee's `ose.start_fight`: the monster tokens of `tokens`, all in the party's area, start a fight or join it. A
  * token's `ref` picks the stat block when it names a bestiary key, and its label gives the count.
  */
 function startFight(dataDir: string): CommandHandler {

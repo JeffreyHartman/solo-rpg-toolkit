@@ -202,7 +202,9 @@ export function lairPlugin(): Plugin {
     for (const [name, who] of starters) {
       registry.addProcedure(`lair.${name}`, done(name), 'auto', { label: `${name[0]!.toUpperCase()}${name.slice(1)}`, starters: who })
     }
-    registry.addCommand('lair.collapse', done('collapse'), [REFEREE])
+    registry.addCommand('lair.collapse', done('collapse'), [REFEREE], {
+      description: 'Collapse the lair.', inputs: { type: 'object', properties: {} },
+    })
     registry.addProcedure('lair.sneak', done('sneak'), CONFIRM, { label: 'Sneak' })
     registry.addJudgmentCategory('lair.questions', 'Lair questions')
     registry.addProcedure('lair.peek', peek, 'auto', { label: 'Peek', judgmentCategories: ['lair.questions'] })

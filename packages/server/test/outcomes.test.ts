@@ -10,7 +10,7 @@ import type { Engine } from '../src/engine.ts'
 import { PluginError } from '../src/errors.ts'
 import type { OutcomeSpec } from '../src/outcomes.ts'
 import { pyDict, type PyDict, type PyValue } from '../src/python.ts'
-import { Registry, type CommandHandler } from '../src/registry.ts'
+import { PLAYER, Registry, type CommandHandler } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
 import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin, testRules, oseEngine, one } from './fixtures.ts'
@@ -164,7 +164,7 @@ test('a card names a procedure or an outcome such as constructor only when it re
   const engine = bareEngine(t, {}, (registry) => {
     registry.addRules(testRules('bare'))
     registry.addOutcomes('bare.push', [{ id: 'a', label: 'A', tone: 'good' }, { id: 'b', label: 'B', tone: 'bad' }], 'bare.rule')
-    registry.addCommand('bare.card', (_state, command) => [cards[command.n as number]!])
+    registry.addCommand('bare.card', (_state, command) => [cards[command.n as number]!], [PLAYER])
   })
 
   assert.throws(() => engine.act({ type: 'bare.card', n: 0 }), new PluginError("'constructor' registers no outcomes, so its card cannot name one"))

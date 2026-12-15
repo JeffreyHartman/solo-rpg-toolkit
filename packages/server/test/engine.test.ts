@@ -11,6 +11,7 @@ import { openCampaign } from '../src/engine.ts'
 import { CampaignVersionError, IllegalActionError, PluginError, UnknownCommandError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
+import { PLAYER } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { State } from '../src/state.ts'
 import { bareEngine, BUILTIN_PLUGINS, lairEngine, lairPlugin, makeCampaign, oseEngine, reopen, tempFolder, testPlugin } from './fixtures.ts'
@@ -180,7 +181,7 @@ const dicePlugin = () => testPlugin('dice_test', 'module', (registry) => {
   registry.addCommand('dice_test.roll', (_state, _command, ctx) => {
     const value = ctx.dice.roll(1, 6)
     return [{ type: 'dice_test.rolled', value, text: `Rolled ${value}.` }]
-  })
+  }, [PLAYER])
 })
 
 test('command handlers roll with the injected dice', (t) => {

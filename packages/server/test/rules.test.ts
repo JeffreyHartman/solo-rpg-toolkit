@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { PluginError } from '../src/errors.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
-import { buildRegistry, Registry, type CommandHandler } from '../src/registry.ts'
+import { buildRegistry, PLAYER, Registry, type CommandHandler } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { RuleSpecData } from '../src/rules.ts'
 import type { Event } from '../src/state.ts'
@@ -176,7 +176,7 @@ test('a card cites a rule or a procedure such as constructor only when the index
     registry.addRules(testRules('bare'))
     registry.addOutcomes('bare.push', [{ id: 'a', label: 'A', tone: 'good' }], 'bare.rule')
     registry.addOutcomes('bare.constructor', [{ id: 'a', label: 'A', tone: 'good' }])
-    registry.addCommand('bare.card', (_state, command) => [cards[command.n as number]!])
+    registry.addCommand('bare.card', (_state, command) => [cards[command.n as number]!], [PLAYER])
   })
 
   assert.throws(() => engine.act({ type: 'bare.card', n: 0 }), new PluginError("the card of 'bare.push' cites rule 'constructor', which no rule index holds"))

@@ -51,6 +51,7 @@ export interface EngineEventFields {
   item_added: ItemChange
   item_removed: ItemChange
   item_given: { from: string; to: string; item: string; name: string; quantity: number }
+  coins_given: { from: string; to: string; coin: string; amount: number }
   gear_found: { coins: Record<string, number>; items: Record<string, unknown>[] }
   light_requested: { who: string; source: string }
   light_lit: { source: string; bearer: string; turns: number; id?: string }
@@ -118,10 +119,11 @@ export const ENGINE_EVENTS = {
   hp_changed: { kind: BROADCAST, doc: 'The Referee changed the hit points of a member or a foe.' },
   condition_set: { kind: BROADCAST, doc: 'The Referee gave a member or a foe a condition.' },
   condition_cleared: { kind: BROADCAST, doc: 'The Referee took a condition off a member or a foe.' },
-  coins_changed: { kind: BROADCAST, doc: 'The Referee changed the coins of the party.' },
+  coins_changed: { kind: BROADCAST, doc: 'The Referee changed the coins of the party or a member.' },
   item_added: { kind: BROADCAST, doc: 'The Referee added an item to the party or a member.' },
   item_removed: { kind: BROADCAST, doc: 'The Referee took an item, or part of it, away.' },
   item_given: { kind: BROADCAST, doc: 'The player gave an item, or part of it, to another carrier.' },
+  coins_given: { kind: BROADCAST, doc: 'The player gave an amount of one coin to another carrier.' },
   gear_found: { kind: BROADCAST, doc: 'A procedure found coins and items, which the engine gives to the party.' },
   light_requested: { kind: ONE_RESPONDER, doc: 'A member lights a light source; the answer is a light_lit event with its burn time.' },
   light_lit: { kind: BROADCAST, doc: 'A light source starts to burn, and the engine adds it to the light list.' },
