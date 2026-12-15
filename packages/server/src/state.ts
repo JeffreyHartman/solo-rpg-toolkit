@@ -110,6 +110,8 @@ export interface Member {
   name: string
   hp?: { value: number; max: number }
   conditions?: string[]
+  /** Coin key to amount, with the coins that the ruleset names. A ruleset with no coins leaves it out. */
+  coins?: Record<string, number>
   [key: string]: unknown
 }
 
