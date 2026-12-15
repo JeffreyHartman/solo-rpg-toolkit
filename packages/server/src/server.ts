@@ -57,6 +57,15 @@ const NO_REFEREE = 'No Referee is running for this campaign.'
 const ASK_INPUT =
   'The player clicked Ask the Referee, with no message. Narrate what the party perceives now, or answer what waits for you.'
 
+/** The turn input of an out-of-character message: table talk, whose stated interpretation the Referee takes as fact. */
+function oocInput(text: string): string {
+  return (
+    'The player says this out of character, as table talk, not as an action of the character. When it states an ' +
+    'interpretation, for example of a meaning roll, take it as a fact of the fiction and do not roll again.\n\n' +
+    text
+  )
+}
+
 const ENGINE_REFUSED = 'The engine refused this call.'
 const TOOL_FAILED = 'The call failed.'
 
@@ -299,6 +308,7 @@ class Table {
     if (kind === OPENING_TURN) return this.retryOpening(ws)
     if (kind === 'act') return this.act(ws, truthy(message.command as PyValue) ? (message.command as Command) : {})
     if (kind === 'say') return this.say(ws, pyStr(pyOr(message.text, '')))
+    if (kind === 'say_ooc') return this.sayOoc(ws, pyStr(pyOr(message.text, '')))
     if (kind === 'ask') return this.ask(ws)
     if (kind === 'answer') {
       const command: Command = { type: 'answer_proposal', id: message.id ?? null, answer: message.answer ?? null }
@@ -446,6 +456,14 @@ class Table {
     this.queueTurn()
     this.broadcast({ type: 'player', text })
     this.startTurn(() => this.runTurn(text), true)
+  }
+
+  private sayOoc(ws: WebSocket, text: string): void {
+    if (this.referee === null) return send(ws, error(NO_REFEREE))
+    this.engine.logPlayerOoc(text)
+    this.queueTurn()
+    this.broadcast({ type: 'player', text, ooc: true })
+    this.startTurn(() => this.runTurn(oocInput(text)), true)
   }
 
   private ask(ws: WebSocket): void {

@@ -350,12 +350,19 @@ export class Engine {
   }
 
   /** Add a chat message, the player's text or the Referee's narration, to the raw log and to the chat history. */
-  logChat(speaker: string, text: string): void {
+  logChat(speaker: 'Player' | 'Referee', text: string): void {
     appendRawText(this.paths, this.current.session, speaker, text)
     const stripped = pyStrip(text)
     if (stripped) {
       recordHistory(this.paths, this.current.session, [{ type: speaker === 'Player' ? 'player' : 'narration', text: stripped }])
     }
+  }
+
+  /** Add an out-of-character message of the player to the raw log and to the chat history. */
+  logPlayerOoc(text: string): void {
+    appendRawText(this.paths, this.current.session, 'Player (out of character)', text)
+    const stripped = pyStrip(text)
+    if (stripped) recordHistory(this.paths, this.current.session, [{ type: 'player', text: stripped, ooc: true }])
   }
 
   /** Log an out-of-character Referee note to the raw log and return its `ooc_note` event. */

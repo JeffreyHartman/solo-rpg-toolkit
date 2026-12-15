@@ -26,6 +26,7 @@ type Fields<T extends MessageType> = [FieldName<T>] extends [never] ? Record<str
 const FIELDS: { [T in MessageType]: Fields<T> } = {
   act: { command: true },
   say: { text: true },
+  say_ooc: { text: true },
   ask: {},
   answer: { id: true, answer: true, inputs: true },
   answer_judgment: { id: true, answer: true },

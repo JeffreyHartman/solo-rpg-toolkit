@@ -4,10 +4,12 @@
  * `test_harness_server_proposals.py`, `test_harness_server_secrets.py` and `test_harness_referee_judgment.py`.
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../src/engine.ts'
+import { readHistory } from '../src/history.ts'
 import { partyArea } from '../src/mapstate.ts'
 import { Library } from '../src/library.ts'
 import type { ContextPart } from '../src/referee/base.ts'
@@ -72,6 +74,29 @@ test('free text echoes the player and streams the narration', async (t) => {
   assert.deepEqual(refereeEvents(messages.slice(1)).map((e) => e.type), ['text', 'text', 'done'])
   assert.equal(refereeEvents(messages.slice(1)).map((e) => (e.text as string | undefined) ?? '').join(''), 'Dust drifts.')
   assert.equal(referee.turnsSeen[0]!.playerInput, 'I look around.')
+})
+
+test('an out-of-character message echoes as out of character and asks the Referee to take it as fact', async (t) => {
+  const { client, referee } = await refereeClient(t, [[Say('Noted.')]])
+
+  client.send({ type: 'say_ooc', text: 'The meaning roll reads as a betrayal.' })
+  const messages = await receiveUntilDone(client)
+
+  assert.deepEqual(messages[0], { type: 'player', text: 'The meaning roll reads as a betrayal.', ooc: true })
+  const input = referee.turnsSeen[0]!.playerInput
+  assert.ok(input.includes('The meaning roll reads as a betrayal.'))
+  assert.match(input, /out of character/i)
+  assert.match(input, /as a fact of the fiction/)
+})
+
+test('the raw log marks an out-of-character message and the history keeps it apart', async (t) => {
+  const { client, engine } = await refereeClient(t, [[Say('Noted.')]])
+
+  client.send({ type: 'say_ooc', text: 'He lies.' })
+  await receiveUntilDone(client)
+
+  assert.ok(readFileSync(engine.paths.rawLog(1), 'utf8').includes('- Player (out of character): He lies.\n'))
+  assert.deepEqual(readHistory(engine.paths).filter((e) => e.type === 'player'), [{ session: 1, type: 'player', text: 'He lies.', ooc: true }])
 })
 
 test('an engine tool in a turn also sends the engine events and new state', async (t) => {
