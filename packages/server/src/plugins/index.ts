@@ -4,8 +4,8 @@ import { FlextaleImporter } from '../flextale-books.ts'
 import { ADVANCED, CLASSIC, OseImporter } from '../ose-import/importer.ts'
 import type { PluginFactory } from '../registry.ts'
 import { FakeImporter, FakeRuleset } from './fake.ts'
-import { FlextalePlugin } from './flextale/index.ts'
-import { OsePlugin } from './ose/index.ts'
+import { FlextalePlugin } from '../../../../plugins/flextale/server/index.ts'
+import { OsePlugin } from '../../../../plugins/ose/server/index.ts'
 
 /**
  * The shipped plugin factories. `flextaleData` is the folder the FlexTale importer wrote, and `oseData` the folder

@@ -61,7 +61,7 @@ Two limits stay:
 | --- | --- |
 | A built-in command | A handler in a command family: a module under `src/commands/` that exports a `CommandFamily`. Every built-in command is in one. Add a new family to `ENGINE_COMMANDS` in `src/engine.ts`. `ACTOR_COMMANDS` there says who may send each command. A handler that runs the triggers of its events itself, as `drop` does, goes in `OWN_TRIGGERS` there. A command that runs a registered procedure calls `runProcedure` of `src/commands/procedures.ts`. |
 | What a plugin adds to the engine | A method of `Registry` in `src/registry.ts`. A command handler reads it from `CommandRun.registry`. |
-| A shipped plugin | A factory in `builtinPlugins` of `src/plugins/index.ts`. |
+| A shipped plugin | A folder `plugins/<id>/` at the repo root, with its server part in `server/` (ADR 0019). It imports engine code by relative path, for example `../../../packages/server/src/registry.ts`. List its factory in `builtinPlugins` of `src/plugins/index.ts`. `plugins/tsconfig.json` type-checks every server part, and the lint rules of `src/` apply to it. |
 | A WebSocket message | Its type in `packages/shared/src/protocol.ts`, with a line in the doc comment there. Handle it in `Hub.handle` of `src/server.ts`. |
 | A dict keyed by ids | A `PyDict`. See "Dicts keep their key order" above. |
 | A Python behavior that JavaScript does not copy | A helper in `src/python.ts`, tested in `test/python.test.ts` against values that Python computed. |

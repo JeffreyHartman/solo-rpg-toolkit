@@ -4,8 +4,8 @@
  *
  * It holds names and page numbers only. The text lives in the player's rules library, under `flextale/`.
  */
-import { pyDict, type PyDict } from '../../python.ts'
-import type { RuleSpecData } from '../../rules.ts'
+import { pyDict, type PyDict } from '../../../packages/server/src/python.ts'
+import type { RuleSpecData } from '../../../packages/server/src/rules.ts'
 
 const BOOK = 'FlexTale Solo Adventuring Toolkit'
 

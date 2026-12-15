@@ -8,14 +8,14 @@
  * "resolved", "failed", or "pending" (a combat or treasure that another procedure starts). `visited` lists, by map
  * id, the areas the party has left or entered, and `backtracks` counts moves into them.
  */
-import { FlextaleDataError } from '../../errors.ts'
-import { area, partyArea, pluginData } from '../../mapstate.ts'
-import { visibleOutcomes } from '../../playerview.ts'
-import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyStrip, truthy, type PyDict, type PyValue } from '../../python.ts'
-import type { CommandContext, Trigger } from '../../registry.ts'
-import type { DiceSource } from '../../rng.ts'
-import { wake, type Event, type State } from '../../state.ts'
-import type { TableRoll } from '../../tables.ts'
+import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
+import { area, partyArea, pluginData } from '../../../packages/server/src/mapstate.ts'
+import { visibleOutcomes } from '../../../packages/server/src/playerview.ts'
+import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import type { CommandContext, Trigger } from '../../../packages/server/src/registry.ts'
+import type { DiceSource } from '../../../packages/server/src/rng.ts'
+import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
+import type { TableRoll } from '../../../packages/server/src/tables.ts'
 import { REROLL } from './layout.ts'
 import { card, contextLetter, roll } from './tabledata.ts'
 

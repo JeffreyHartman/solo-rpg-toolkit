@@ -8,9 +8,9 @@
  * area count, becomes a wall. The way into a chamber has a closed door. A piece with an obstacle rolls the obstacle
  * table, and a locked door there locks the way in, with a hidden trap when the result names one.
  */
-import { FlextaleDataError, IllegalActionError } from '../../errors.ts'
-import { PY_SPACE_CLASS, pyDict, pyGet, type PyDict, type PyValue } from '../../python.ts'
-import type { MakeRequest } from '../../registry.ts'
+import { FlextaleDataError, IllegalActionError } from '../../../packages/server/src/errors.ts'
+import { PY_SPACE_CLASS, pyDict, pyGet, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import type { MakeRequest } from '../../../packages/server/src/registry.ts'
 import { CONTEXT_FACT, lowerText, roll, settingContext } from './tabledata.ts'
 
 /** The side of the square that one piece fills, in map units. */
