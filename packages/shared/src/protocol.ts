@@ -64,7 +64,9 @@
  * - `say_ooc` {text}: an out-of-character message for the Referee, for example the player's interpretation of a
  *   meaning roll. The Referee takes a stated interpretation as a fact of the fiction. The raw log marks it "Player (out
  *   of character)".
- * - `ask` {}: "Ask the Referee": start a Referee turn with no text.
+ * - `ask` {cards?}: "Ask the Referee": start a Referee turn. With `cards`, the mechanics cards of one chat entry (an
+ *   attack card and its damage card), the turn input names each card and its result, the raw log records the
+ *   question as the player's, and every connection gets it as a `player` message. With no cards the turn has no text.
  * - `answer` {id, answer, inputs?}: answer a proposal: confirm, change (with the changed inputs) or reject. The
  *   answer wakes the Referee.
  * - `answer_judgment` {id, answer}: answer a judgment call card. An answer to a call that the Referee raised wakes
@@ -688,7 +690,7 @@ export type ClientMessage =
   | { type: 'act'; command: Command }
   | { type: 'say'; text: string }
   | { type: 'say_ooc'; text: string }
-  | { type: 'ask' }
+  | { type: 'ask'; cards?: MechanicsCard[] }
   | { type: 'answer'; id: string; answer: ProposalAnswer; inputs?: Record<string, string | number> }
   | { type: 'answer_judgment'; id: string; answer: string }
   | { type: 'set_setting'; section: string; key: string; value: unknown }

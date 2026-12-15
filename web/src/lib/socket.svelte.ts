@@ -409,8 +409,9 @@ export function say(text: string, ooc = false): void {
   if (text.trim()) send({ type: ooc ? 'say_ooc' : 'say', text: text.trim() })
 }
 
-export function askReferee(): void {
-  send({ type: 'ask' })
+/** Starts a Referee turn, about `cards` (the cards of one chat entry) when given. */
+export function askReferee(cards?: MechanicsCard[]): void {
+  send(cards ? { type: 'ask', cards } : { type: 'ask' })
 }
 
 export function answer(id: string, reply: ProposalAnswer, inputs?: Record<string, string | number>): void {
