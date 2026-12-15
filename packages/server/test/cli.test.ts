@@ -50,7 +50,7 @@ async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<
   return { code, calls, apps, out: out.join('\n'), err: err.join('\n') }
 }
 
-const CREATE_FIGHTER = { type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } }
+const CREATE_FIGHTER = { type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } }
 
 /** Listen with `app` on a free port until the end of the test `t`, and connect to it. */
 async function serve(t: TestContext, app: App): Promise<Client> {
@@ -150,7 +150,7 @@ test('the demo campaign has a staircase down to a second map and back', async (t
 
   assert.equal(activeMapId(engine.state()), 'level-1')
   assert.equal(partyArea(engine.state()), 'crypt')
-  assert.equal(engine.state().maps['level-2']!.facts.dungeon_level, 2)
+  assert.equal(engine.state().maps['level-2']!.facts['ose.dungeon_level'], 2)
 })
 
 test('the demo prints the campaign folder as python prints the path', async (t) => {

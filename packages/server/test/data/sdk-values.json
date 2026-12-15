@@ -141,7 +141,7 @@
      },
      "facts": {
       "type": "object",
-      "description": "Map facts that procedures read, for example dungeon_level. The state tool lists them."
+      "description": "Map facts that procedures read, for example ose.dungeon_level. The state tool lists them."
      },
      "stocker": {
       "type": [

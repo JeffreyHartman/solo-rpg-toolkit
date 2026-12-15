@@ -21,45 +21,45 @@ const TORCH_TURNS = 6 // OSE: a torch burns for 1 hour, which is 6 turns
 /** OSE: a lantern flask of oil burns for 4 hours. */
 export const LIGHT_TURNS: Readonly<Record<string, number>> = { torch: TORCH_TURNS, lantern: 24 }
 
-export const PROCEDURE_LABELS: Readonly<Record<string, string>> = { search: 'Search', listen: 'Listen at the door', rest: 'Rest' }
+export const PROCEDURE_LABELS: Readonly<Record<string, string>> = { 'ose.search': 'Search', 'ose.listen': 'Listen at the door', 'ose.rest': 'Rest' }
 
 /** Outcomes of the 1-in-6 rolls. A roll of 1 finds or hears something. */
 export const OUTCOMES: Readonly<Record<string, { id: string; label: string; tone: string }[]>> = {
-  search: [{ id: 'found', label: 'Found', tone: 'good' }, { id: 'nothing', label: 'Nothing found', tone: 'mixed' }],
-  listen: [{ id: 'heard', label: 'A sound', tone: 'good' }, { id: 'nothing', label: 'Nothing heard', tone: 'mixed' }],
-  wandering_check: [
+  'ose.search': [{ id: 'found', label: 'Found', tone: 'good' }, { id: 'nothing', label: 'Nothing found', tone: 'mixed' }],
+  'ose.listen': [{ id: 'heard', label: 'A sound', tone: 'good' }, { id: 'nothing', label: 'Nothing heard', tone: 'mixed' }],
+  'ose.wandering_check': [
     { id: 'none', label: 'No encounter', tone: 'good' },
     { id: 'encounter', label: 'Wandering monster', tone: 'bad' },
   ],
 }
 
 /** The rule that a search or listen card cites when its table names none. */
-export const RULES: Readonly<Record<string, string>> = { search: 'ose.searching', listen: 'ose.doors' }
+export const RULES: Readonly<Record<string, string>> = { 'ose.search': 'ose.searching', 'ose.listen': 'ose.doors' }
 
 /** The wake reason when a search or listen roll succeeds. OSE gives both a 1-in-6 chance, so only a 1 succeeds. */
 const FOUND_REASONS: Readonly<Record<string, string>> = {
-  search: 'the search finds something', listen: 'the party hears a sound beyond the door',
+  'ose.search': 'the search finds something', 'ose.listen': 'the party hears a sound beyond the door',
 }
 
 /** The map fact of each key of a wandering config. */
 const WANDERING_FACTS: Readonly<Record<string, string>> = {
-  table: 'wandering_table', interval: 'wandering_interval', die: 'wandering_die', chance: 'wandering_chance',
+  table: 'ose.wandering_table', interval: 'ose.wandering_interval', die: 'ose.wandering_die', chance: 'ose.wandering_chance',
 }
 
 /**
  * The map facts that OSE reads, `key -> [default, description]`, with defaults from the wandering config. With
- * `wandering` null, the default `wandering_table` is null, which means no wandering checks.
+ * `wandering` null, the default `ose.wandering_table` is null, which means no wandering checks.
  */
 export function mapFacts(wandering: Record<string, PyValue> | null): [string, PyValue, string][] {
   const given = truthy(wandering)
   const config = pyDict<PyValue>([...Object.entries(DEFAULT_WANDERING), ...Object.entries(given ? wandering! : {})])
   if (!given) config.table = null
   return [
-    ['dungeon_level', 1, 'The dungeon level of the map.'],
-    ['wandering_table', config.table, 'The wandering monster table, or null for no wandering checks.'],
-    ['wandering_interval', config.interval, 'Turns between two wandering checks.'],
-    ['wandering_die', config.die, 'The die of the wandering check.'],
-    ['wandering_chance', config.chance, 'A wandering monster comes on this roll or lower.'],
+    ['ose.dungeon_level', 1, 'The dungeon level of the map.'],
+    ['ose.wandering_table', config.table, 'The wandering monster table, or null for no wandering checks.'],
+    ['ose.wandering_interval', config.interval, 'Turns between two wandering checks.'],
+    ['ose.wandering_die', config.die, 'The die of the wandering check.'],
+    ['ose.wandering_chance', config.chance, 'A wandering monster comes on this roll or lower.'],
   ]
 }
 
@@ -87,14 +87,14 @@ export const dungeonActions: ActionProvider = () =>
   Object.entries(PROCEDURE_LABELS).map(([name, label]) => ({ id: name, label, command: { type: 'procedure', name } }))
 
 export function search(dataDir: string): CommandHandler {
-  return (state, _command, ctx) => rollThenTurn('search', 'ose/searching', dataDir, state, ctx)
+  return (state, _command, ctx) => rollThenTurn('ose.search', 'ose/searching', dataDir, state, ctx)
 }
 
 export function listen(dataDir: string): CommandHandler {
-  return (state, _command, ctx) => rollThenTurn('listen', 'ose/listen-at-door', dataDir, state, ctx)
+  return (state, _command, ctx) => rollThenTurn('ose.listen', 'ose/listen-at-door', dataDir, state, ctx)
 }
 
-export const ROLLS: Readonly<Record<string, (dataDir: string) => CommandHandler>> = { search, listen }
+export const ROLLS: Readonly<Record<string, (dataDir: string) => CommandHandler>> = { 'ose.search': search, 'ose.listen': listen }
 
 export const rest: CommandHandler = (state) => takeTurn(state, true)
 
@@ -131,12 +131,12 @@ export function wanderingTrigger(dataDir: string): Trigger {
     if (!report.checked) return []
     const { roll, needs } = report.check!
     const interval = config.interval
-    const level = ctx.fact(state, 'dungeon_level')
+    const level = ctx.fact(state, 'ose.dungeon_level')
     const result = report.encounter ? 'Wandering monster' : 'No encounter'
     const chance = config.chance
     const events: Event[] = [{
       type: 'mechanics',
-      procedure: 'wandering_check',
+      procedure: 'ose.wandering_check',
       outcome: report.encounter ? 'encounter' : 'none',
       dice: `d${pyStr(config.die)}`,
       rolls: [roll],
@@ -202,7 +202,7 @@ function rollThenTurn(name: string, table: string, dataDir: string, state: State
   }
   if (Object.hasOwn(rolled, 'rule')) card.rule = rolled.rule
   let woken: Event[] = hit ? [wake(FOUND_REASONS[name]!)] : []
-  if (hit && name === 'search') woken = [...searchDoors(state), ...woken]
+  if (hit && name === 'ose.search') woken = [...searchDoors(state), ...woken]
   return [card, ...woken, ...takeTurn(state, false)]
 }
 

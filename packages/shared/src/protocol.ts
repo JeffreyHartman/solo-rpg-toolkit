@@ -420,6 +420,8 @@ export interface MechanicsCard {
   /** On an attack card: who attacks and who is attacked. */
   attacker?: string
   defender?: string
+  /** On a damage card: the chat shows it inside the attack card just before it. */
+  joins?: boolean
 }
 
 export interface InputSpec {

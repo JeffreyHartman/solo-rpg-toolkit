@@ -108,21 +108,21 @@ test('the menu lists each procedure the player can start and none only the refer
 test('the menu gives each input with its label choices and default', (t) => {
   const menu = Object.fromEntries(oseEngine(t).procedureMenu().map((p) => [p.name, p]))
 
-  const check = menu.ability_check!
+  const check = menu['ose.ability_check']!
   assert.deepEqual([check.label, check.target], ['Ability check', true])
   assert.deepEqual(check.inputs, [
     { name: 'member', type: 'string', label: 'Character', required: true },
     { name: 'ability', type: 'string', label: 'Ability', choices: ['STR', 'INT', 'WIS', 'DEX', 'CON', 'CHA'], required: true },
     { name: 'modifier', type: 'integer', label: 'Modifier added to the d20', default: 0, required: false },
   ])
-  assert.ok(!('initiative' in menu))
+  assert.ok(!('ose.initiative' in menu))
 })
 
 test('ose names the ability check and the saving throw in its field specs', () => {
   const fields = Object.fromEntries(buildRegistry(['ose'], BUILTIN_PLUGINS).memberFields.map((f) => [f.key, f.asJson()]))
 
-  assert.deepEqual(fields.abilities!.roll, { procedure: 'ability_check', member: 'member', part: 'ability' })
-  assert.deepEqual(fields.saves!.roll, { procedure: 'saving_throw', member: 'member', part: 'save' })
+  assert.deepEqual(fields.abilities!.roll, { procedure: 'ose.ability_check', member: 'member', part: 'ability' })
+  assert.deepEqual(fields.saves!.roll, { procedure: 'ose.saving_throw', member: 'member', part: 'save' })
 })
 
 test('the fake test ruleset names its roll on its track', () => {
@@ -135,7 +135,7 @@ test('a check the player starts from a roll button shows its card raises no wake
   const engine = oseEngine(t, [9], { party: [{ name: 'Brannoc', abilities: { STR: 14 } }] })
   engine.moveCursor()
 
-  const events = engine.act({ type: 'procedure', name: 'ability_check', inputs: { member: 'Brannoc', ability: 'STR' } }, PLAYER)
+  const events = engine.act({ type: 'procedure', name: 'ose.ability_check', inputs: { member: 'Brannoc', ability: 'STR' } }, PLAYER)
 
   assert.deepEqual(events.map((e) => [e.type, e.outcome]), [['mechanics', 'success']])
   assert.deepEqual(engine.unseenDigest().referee!.split('\n').slice(1), ['- Brannoc checks STR: rolled 9, needs 14 or less. Success.'])

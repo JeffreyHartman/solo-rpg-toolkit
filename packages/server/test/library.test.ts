@@ -18,7 +18,7 @@ function library(t: TestContext): Library {
   return new Library(join(tempFolder(t), 'campaigns'), factories, () => new ScriptedDice([...FIGHTER_ROLLS]))
 }
 
-const CREATE_FIGHTER = { type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } }
+const CREATE_FIGHTER = { type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } }
 
 test('only installed plugins are offered by kind', (t) => {
   assert.deepEqual(library(t).installed(), { ruleset: ['ose'], module: ['flextale', 'tomb'] })

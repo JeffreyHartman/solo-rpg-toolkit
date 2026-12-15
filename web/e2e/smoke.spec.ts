@@ -39,7 +39,7 @@ const REFEREE = [
         tool: 'mcp__engine__make_map',
         input: {
           source: 'referee', map: 'approach', name: 'The Hill Road', reason: 'The way to the dungeon.', size: [160, 40],
-          facts: { wandering_table: null },
+          facts: { 'ose.wandering_table': null },
           areas: [
             { id: 'road', name: 'Hill road', fog: 'explored', terrain: 'grass', shape: [{ rect: [0, 0, 40, 30] }] },
             { id: 'ford', name: 'Ford', fog: 'explored', terrain: 'water', shape: [{ rect: [60, 0, 40, 30] }] },
@@ -72,7 +72,7 @@ const REFEREE = [
     {
       call: {
         tool: 'mcp__engine__propose',
-        input: { procedure: 'ability_check', inputs: { member: 'Tess', ability: 'STR' }, reason: 'Tess lifts the fallen beam.' },
+        input: { procedure: 'ose.ability_check', inputs: { member: 'Tess', ability: 'STR' }, reason: 'Tess lifts the fallen beam.' },
       },
     },
   ],
@@ -82,7 +82,7 @@ const REFEREE = [
       call: {
         tool: 'mcp__engine__judgment_call',
         input: {
-          category: 'rules', question: 'Can Tess climb the rope in chain mail?',
+          category: 'ose.rules', question: 'Can Tess climb the rope in chain mail?',
           options: ['yes', 'no'], suggestion: 'yes', reason: 'The rules do not say.',
         },
       },
@@ -98,7 +98,7 @@ const REFEREE = [
         tool: 'mcp__engine__make_map',
         input: {
           source: 'referee', map: 'level-2', name: 'The Flooded Halls', reason: 'The level below.', size: [100, 40],
-          facts: { dungeon_level: 2, wandering_table: null },
+          facts: { 'ose.dungeon_level': 2, 'ose.wandering_table': null },
           areas: [
             { id: 'landing', name: 'Wet landing', shape: [{ rect: [0, 0, 40, 30] }] },
             { id: 'cistern', name: 'Cistern', terrain: 'water', shape: [{ rect: [60, 0, 40, 30] }] },

@@ -149,13 +149,13 @@ test('a scripted referee sets a map fact and the record of a map with no card', 
 
   const [fact, record, cleared] = await runTurn(
     engine,
-    Call(SET_MAP, { change: 'fact', key: 'dungeon_level', value: 2, reason: 'deeper than thought' }),
+    Call(SET_MAP, { change: 'fact', key: 'ose.dungeon_level', value: 2, reason: 'deeper than thought' }),
     Call(SET_MAP, { map: 'level-2', change: 'record', record: 'Lower Vaults', reason: 'a place record' }),
     Call(SET_MAP, { change: 'record', record: 'Old Keep', reason: 'a place record' }),
   )
 
   assert.ok(fact!.ok && record!.ok && cleared!.ok)
-  assert.equal(mapOf(engine).facts.dungeon_level, 2)
+  assert.equal(mapOf(engine).facts['ose.dungeon_level'], 2)
   assert.equal(mapOf(engine, 'level-2').record, 'Lower Vaults')
   assert.equal(mapOf(engine).record, 'Old Keep')
   assert.ok([fact, record, cleared].every((r) => shown(r!.events).length === 0))

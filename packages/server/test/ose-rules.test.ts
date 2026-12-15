@@ -30,8 +30,8 @@ function intoAFight(root: string): void {
 type Card = Event & { target: { source: string }; text: string; attacker: string; defender: string }
 
 function attackCards(engine: Engine): Map<string, Card> {
-  engine.act({ type: 'procedure', name: 'initiative' }, 'referee')
-  const events = engine.act({ type: 'procedure', name: 'attack', inputs: { member: 'Brannoc', monster: 'm1' } })
+  engine.act({ type: 'procedure', name: 'ose.initiative' }, 'referee')
+  const events = engine.act({ type: 'procedure', name: 'ose.attack', inputs: { member: 'Brannoc', monster: 'm1' } })
   return new Map(events.filter((e) => e.type === 'mechanics').map((e) => [e.procedure as string, e as Card]))
 }
 
@@ -43,8 +43,8 @@ test('a new ose campaign uses ascending ac and variable weapon damage', (t) => {
 
   const cards = attackCards(engine)
 
-  assert.ok(cards.get('attack')!.target.source.includes('ascending AC 13'))
-  assert.ok(cards.get('damage')!.text.includes('default'))
+  assert.ok(cards.get('ose.attack')!.target.source.includes('ascending AC 13'))
+  assert.ok(cards.get('ose.damage')!.text.includes('default'))
 })
 
 test('a campaign with no declaration uses descending ac and the default die', (t) => {
@@ -54,8 +54,8 @@ test('a campaign with no declaration uses descending ac and the default die', (t
 
   const cards = attackCards(engine)
 
-  assert.equal(cards.get('attack')!.target.source, 'OSE attack throw: THAC0 19, STR +1 vs AC 6')
-  assert.equal(cards.get('attack')!.outcome, 'hit')
-  assert.deepEqual([cards.get('attack')!.attacker, cards.get('attack')!.defender], ['Brannoc', 'goblin m1'])
-  assert.ok(cards.get('damage')!.dice === '1d6' && !cards.get('damage')!.text.includes('default'))
+  assert.equal(cards.get('ose.attack')!.target.source, 'OSE attack throw: THAC0 19, STR +1 vs AC 6')
+  assert.equal(cards.get('ose.attack')!.outcome, 'hit')
+  assert.deepEqual([cards.get('ose.attack')!.attacker, cards.get('ose.attack')!.defender], ['Brannoc', 'goblin m1'])
+  assert.ok(cards.get('ose.damage')!.dice === '1d6' && !cards.get('ose.damage')!.text.includes('default'))
 })

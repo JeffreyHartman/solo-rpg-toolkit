@@ -403,7 +403,7 @@ test('a trap shows after its check is made', (t) => {
 test('resting rolls the current areas encounter table after the turn', (t) => {
   const { engine } = makeEngine(t, [1, 11, 1, 3]) // no encounter in the hall; rest rolls an obstacle with DC +2
   enter(engine)
-  const events = engine.act({ type: 'procedure', name: 'rest' })
+  const events = engine.act({ type: 'procedure', name: 'ose.rest' })
   assert.deepEqual(events.filter((e) => e.type === 'turn' || e.type === 'encounter').map((e) => e.type), ['turn', 'encounter'])
   const current = encounter(engine)
   assert.deepEqual([current.area, current.source], ['area-2', 'rest'])
@@ -475,7 +475,7 @@ test('a rest roll that finds an obstacle wakes the referee', (t) => {
   const { engine } = makeEngine(t, [1, 11, 1, 3])
   enter(engine)
 
-  const [woken, ...rest] = wakes(engine.act({ type: 'procedure', name: 'rest' }))
+  const [woken, ...rest] = wakes(engine.act({ type: 'procedure', name: 'ose.rest' }))
 
   assert.deepEqual(rest, [])
   assert.ok((woken!.reason as string).includes('obstacle'))

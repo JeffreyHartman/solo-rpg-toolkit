@@ -200,7 +200,7 @@ test('a quiet move shows its events and starts no referee turn', async (t) => {
   assert.equal(referee.turnsSeen.length, 1)
 })
 
-for (const command of [{ type: 'procedure', name: 'initiative', actor: 'referee' }, { type: 'propose', procedure: 'search', reason: 'x', actor: 'referee' }]) {
+for (const command of [{ type: 'procedure', name: 'ose.initiative', actor: 'referee' }, { type: 'propose', procedure: 'ose.search', reason: 'x', actor: 'referee' }]) {
   test(`a client cannot set the actor [${command.type}]`, async (t) => {
     const { client, referee } = await refereeClient(t, [], [], openTestCampaign(makeCampaign(join(tempFolder(t), 'ose')), oseRegistry()))
 
@@ -227,11 +227,11 @@ test('ask the referee starts a turn with no text', async (t) => {
 test('ask the referee on a card starts a turn whose input names the card and its result', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('The goblin reels.')]])
   const card = {
-    procedure: 'attack', outcome: 'hit', outcome_label: 'Hit', tone: 'good', dice: '1d20', rolls: [17], total: 17,
+    procedure: 'ose.attack', outcome: 'hit', outcome_label: 'Hit', tone: 'good', dice: '1d20', rolls: [17], total: 17,
     cite: { rule: 'ose.combat', book: 'OSE', section: 'Combat', pages: [3] }, text: 'Bera hits the goblin.',
     attacker: 'Bera', defender: 'Goblin',
   }
-  const damage = { ...card, procedure: 'damage', outcome: 'damage', outcome_label: 'Damage', dice: '1d8', rolls: [5], total: 5, text: 'Goblin takes 5 damage.' }
+  const damage = { ...card, procedure: 'ose.damage', outcome: 'damage', outcome_label: 'Damage', dice: '1d8', rolls: [5], total: 5, text: 'Goblin takes 5 damage.' }
 
   client.send({ type: 'ask', cards: [card, damage] })
   const messages = await receiveTurn(client)
@@ -308,7 +308,7 @@ test('opening another campaign during a referee turn leaves the new one free', a
   assert.deepEqual(await client.receive(), { type: 'turn', running: true })
   client.send({ type: 'open_campaign', id: second })
   const opened = (await receiveUntil(client, (m) => m.type === 'snapshot')).at(-1)!
-  client.send({ type: 'act', command: { type: 'procedure', name: 'rest' } })
+  client.send({ type: 'act', command: { type: 'procedure', name: 'ose.rest' } })
   const rested = (await receiveUntil(client, (m) => m.type === 'events' || m.type === 'error')).at(-1)!
 
   assert.equal(opened.referee_turn, false)
@@ -355,12 +355,12 @@ test('the snapshot holds the procedure menu of the player', async (t) => {
   const { hello } = await refereeClient(t, [])
 
   const names = (hello.procedures as { name: string }[]).map((p) => p.name)
-  assert.ok(names.includes('ability_check') && !names.includes('initiative'))
+  assert.ok(names.includes('ose.ability_check') && !names.includes('ose.initiative'))
 })
 
 test('a check the player starts shows its card and starts no referee turn', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('Unused.')]], [9])
-  client.send({ type: 'act', command: { type: 'procedure', name: 'ability_check', inputs: { member: 'Brannoc', ability: 'STR', target: 12 } } })
+  client.send({ type: 'act', command: { type: 'procedure', name: 'ose.ability_check', inputs: { member: 'Brannoc', ability: 'STR', target: 12 } } })
   const card = (await client.receive()) as Message
   client.send({ type: 'dance' })
   const after = await client.receive()
@@ -500,11 +500,11 @@ test('the snapshot carries the campaign settings', async (t) => {
   const hello = (await client.receive()) as Extract<ServerMessage, { type: 'snapshot' }>
 
   const levels = Object.fromEntries(hello.settings.confirm.map((row) => [row.procedure, row.level]))
-  assert.equal(levels.ability_check, 'confirm')
-  assert.equal(levels.search, 'auto')
+  assert.equal(levels['ose.ability_check'], 'confirm')
+  assert.equal(levels['ose.search'], 'auto')
 })
 
-const FORCE_DOOR = { procedure: 'ability_check', inputs: { member: 'Brannoc', ability: 'STR', target: 12 }, reason: 'Brannoc forces the stuck door.' }
+const FORCE_DOOR = { procedure: 'ose.ability_check', inputs: { member: 'Brannoc', ability: 'STR', target: 12 }, reason: 'Brannoc forces the stuck door.' }
 
 test('a referee proposal reaches the player and the answer is narrated', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('You set your shoulder.'), Call('mcp__engine__propose', FORCE_DOOR)], [Say('It gives.')]], [4])
@@ -542,21 +542,21 @@ test('a setting change reaches every connection and persists', async (t) => {
   await changer.receive()
   await watcher.receive()
 
-  changer.send({ type: 'set_setting', section: 'confirm', key: 'search', value: 'confirm' })
+  changer.send({ type: 'set_setting', section: 'confirm', key: 'ose.search', value: 'confirm' })
   const mine = (await changer.receive()) as Extract<ServerMessage, { type: 'settings' }>
   const theirs = await watcher.receive()
 
   assert.deepEqual(mine, theirs)
   assert.equal(mine.type, 'settings')
-  assert.equal(Object.fromEntries(mine.settings.confirm.map((r) => [r.procedure, r.level])).search, 'confirm')
-  assert.equal(reopen(engine.paths.root).confirmLevel('search'), 'confirm')
+  assert.equal(Object.fromEntries(mine.settings.confirm.map((r) => [r.procedure, r.level]))['ose.search'], 'confirm')
+  assert.equal(reopen(engine.paths.root).confirmLevel('ose.search'), 'confirm')
 })
 
 test('a bad setting returns an error', async (t) => {
   const client = await (await serveApp(t, oseEngine(t))).connect()
   await client.receive()
 
-  client.send({ type: 'set_setting', section: 'confirm', key: 'search', value: 'never' })
+  client.send({ type: 'set_setting', section: 'confirm', key: 'ose.search', value: 'never' })
   const error = await client.receive()
 
   assert.equal(error.type, 'error')
@@ -661,7 +661,7 @@ test('a tool start reaches the browser with no input', async (t) => {
 // test_harness_referee_judgment.py
 
 test('a judgment answer reaches the engine and is narrated and an owner change is broadcast', async (t) => {
-  const args = { category: 'rules', question: 'Does the rope hold the whole party?', suggestion: 'yes', reason: 'The rope is new and the party is small.' }
+  const args = { category: 'ose.rules', question: 'Does the rope hold the whole party?', suggestion: 'yes', reason: 'The rope is new and the party is small.' }
   const { client, engine, hello } = await refereeClient(t, [[Call('mcp__engine__judgment_call', args)], [Say('The rope holds.')]])
   assert.equal((hello.settings as { judgment: { owner: string }[] }).judgment[0]!.owner, 'ask')
 
@@ -673,7 +673,7 @@ test('a judgment answer reaches the engine and is narrated and an owner change i
 
   assert.ok(messages.some((m) => m.type === 'events' && (m.events as { type: string }[])[0]!.type === 'judgment_answered'))
 
-  client.send({ type: 'set_setting', section: 'judgment', key: 'rules', value: 'referee' })
+  client.send({ type: 'set_setting', section: 'judgment', key: 'ose.rules', value: 'referee' })
   const [changed] = (await receiveUntil(client, (m) => m.type !== 'context')).slice(-1)
   assert.equal((changed!.settings as { judgment: { owner: string }[] }).judgment[0]!.owner, 'referee')
 })
@@ -716,15 +716,15 @@ test('bad set_setting messages get the python replies and the server goes on', a
   const cases: Record<string, unknown>[] = [
     { type: 'set_setting' },
     { type: 'set_setting', section: null, key: null, value: null },
-    { type: 'set_setting', section: ['confirm'], key: 'search', value: 'auto' },
+    { type: 'set_setting', section: ['confirm'], key: 'ose.search', value: 'auto' },
     { type: 'set_setting', section: 'confirm', value: 'auto' },
     { type: 'set_setting', section: 'confirm', key: 5, value: 'auto' },
-    { type: 'set_setting', section: 'confirm', key: 'search' },
-    { type: 'set_setting', section: 'confirm', key: 'search', value: JSON.parse('{"__proto__": 1}') },
+    { type: 'set_setting', section: 'confirm', key: 'ose.search' },
+    { type: 'set_setting', section: 'confirm', key: 'ose.search', value: JSON.parse('{"__proto__": 1}') },
     { type: 'set_setting', section: '__proto__', key: '__proto__', value: 'auto' },
     { type: 'set_setting', section: 'referee', key: 'budget', value: true },
     { type: 'set_setting', section: 'referee', key: 'budget', value: '60000' },
-    { type: 'set_setting', section: 'judgment', key: 'rules', value: 'nobody' },
+    { type: 'set_setting', section: 'judgment', key: 'ose.rules', value: 'nobody' },
     { type: 'set_setting', section: 'ose', key: 'constructor', value: 'on' },
   ]
   const replies: unknown[] = []

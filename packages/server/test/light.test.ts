@@ -15,8 +15,8 @@ import type { State } from '../src/state.ts'
 import { bareEngine, NO_WANDERING_PLUGINS, oseEngine, reopen, one } from './fixtures.ts'
 
 function rest(engine: Engine, times = 1) {
-  let events = engine.act({ type: 'procedure', name: 'rest' })
-  for (let i = 1; i < times; i++) events = engine.act({ type: 'procedure', name: 'rest' })
+  let events = engine.act({ type: 'procedure', name: 'ose.rest' })
+  for (let i = 1; i < times; i++) events = engine.act({ type: 'procedure', name: 'ose.rest' })
   return events
 }
 
@@ -150,7 +150,7 @@ test('renaming a member renames the bearer', (t) => {
 test('a rename waits until no proposal waits for the player', (t) => {
   const engine = oseEngine(t)
   engine.act({
-    type: 'propose', procedure: 'saving_throw', reason: 'The gas spreads.',
+    type: 'propose', procedure: 'ose.saving_throw', reason: 'The gas spreads.',
     inputs: { member: 'Brannoc', save: 'death', target: 12 },
   }, 'referee')
 
@@ -162,7 +162,7 @@ test('a rename waits until no proposal waits for the player', (t) => {
 
 test('a rename waits until no judgment call waits for the player', (t) => {
   const engine = oseEngine(t)
-  engine.act({ type: 'judgment', category: 'rules', question: 'Does the rope hold?', suggestion: 'yes', reason: 'Old rope.' }, 'referee')
+  engine.act({ type: 'judgment', category: 'ose.rules', question: 'Does the rope hold?', suggestion: 'yes', reason: 'Old rope.' }, 'referee')
 
   throwsMatching(
     () => engine.act({ type: 'set_field', who: 'Brannoc', field: 'name', value: 'Bran' }), IllegalActionError, /proposal or judgment call/,

@@ -7,6 +7,7 @@ import { pyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { Plugin, Registry } from '../../../packages/server/src/registry.ts'
 import { CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, createCharacter, deriveMember, MEMBER_FIELDS } from './character.ts'
 import * as checks from './checks.ts'
+import { initialData } from './data.ts'
 import * as combat from './combat.ts'
 import * as doors from './doors.ts'
 import * as dungeonTurn from './dungeon-turn.ts'
@@ -18,11 +19,11 @@ export const REFEREE_GUIDE = `## Ruleset: Old-School Essentials (OSE)
 
 - Play in the spirit of OSE: a dangerous dungeon, scarce light, and choices with consequences.
 - Move the party between areas only with the \`move\` engine tool, by area id, or through a link, such as a staircase, by link id.
-- The dungeon level and the wandering check settings are map facts of each map: \`dungeon_level\`, \`wandering_table\`, \`wandering_interval\`, \`wandering_die\`, and \`wandering_chance\`.
+- The dungeon level and the wandering check settings are map facts of each map: \`ose.dungeon_level\`, \`ose.wandering_table\`, \`ose.wandering_interval\`, \`ose.wandering_die\`, and \`ose.wandering_chance\`.
 - A step through a closed door rolls to force it on its own, so do not propose a roll for a stuck door. A door the party knows is locked needs your ruling.
 - A successful Search finds the hidden secret doors and door traps of the party area on its own. A step through a door with a hidden trap springs it on its own, and you narrate the result.
-- A rolled combat encounter starts a fight by itself. For monsters that you place with the token tool, call \`start_fight\` with their token ids when the fight begins, before you propose any attack. With no fight, the engine refuses \`attack\` and \`special_action\`.
-- In combat, propose the owner's \`attack\` and \`special_action\` for the character the player describes. The engine rolls initiative and attacks and applies all damage. A plugin such as the FlexTale Simple AI runs the monsters; with none, the monsters in \`combat.plugins.ose.waiting\` wait for you to pick each action with \`monster_action\`. Read \`combat\` in the state (each foe is a row of \`combat.rows\`) and narrate its events; never invent damage or hit points.
+- A rolled combat encounter starts a fight by itself. For monsters that you place with the token tool, call \`start_fight\` with their token ids when the fight begins, before you propose any attack. With no fight, the engine refuses \`ose.attack\` and \`ose.special_action\`.
+- In combat, propose the owner's \`ose.attack\` and \`ose.special_action\` for the character the player describes. The engine rolls initiative and attacks and applies all damage. A plugin such as the FlexTale Simple AI runs the monsters; with none, the monsters in \`combat.plugins.ose.waiting\` wait for you to pick each action with \`monster_action\`. Read \`combat\` in the state (each foe is a row of \`combat.rows\`) and narrate its events; never invent damage or hit points.
 - A torch or lantern the party lights goes into the light with \`edit\` and change \`light\`: a torch burns 6 turns, a lantern 24. Mention the light source only when it goes out next turn or goes out, not every turn.
 - When the party is empty, help the player pick a class, a name and a short description. Then call \`create_character\` with the inputs \`class\`, \`character_name\` and \`description\`; the engine rolls the 3d6 abilities in order. Scores that miss the class minimums are kept, the card lists the classes they qualify for, and the next call uses those scores.
 `
@@ -44,7 +45,7 @@ export class OsePlugin implements Plugin {
   register(registry: Registry): void {
     registry.addRefereeGuide(REFEREE_GUIDE)
     registry.addRules(RULES)
-    registry.addJudgmentCategory('rules', 'Rules the OSE book leaves open')
+    registry.addJudgmentCategory('ose.rules', 'Rules the OSE book leaves open')
     registry.addMemberFields(this, MEMBER_FIELDS)
     registry.setCoins(this, COINS)
     registry.addCombatFields(this, combat.COMBAT_FIELDS)
@@ -55,19 +56,19 @@ export class OsePlugin implements Plugin {
     for (const [key, fallback, description] of dungeonTurn.mapFacts(this.wandering)) {
       registry.addMapFact(this, key, fallback, description)
     }
-    registry.addStateDefault('kept_roll', () => null)
-    registry.addProcedure('create_character', createCharacter, undefined, {
+    registry.addStateDefault('ose', initialData)
+    registry.addProcedure('ose.create_character', createCharacter, undefined, {
       label: 'Create a character', inputs: CREATE_CHARACTER_INPUTS, outcomes: CREATE_CHARACTER_OUTCOMES, rule: 'ose.creating_a_character',
     })
-    registry.setCreationProcedure(this, 'create_character')
+    registry.setCreationProcedure(this, 'ose.create_character')
     registry.addTrigger('mechanics', deriveMember)
-    for (const name of ['search', 'listen']) {
+    for (const name of ['ose.search', 'ose.listen']) {
       registry.addProcedure(name, dungeonTurn.ROLLS[name]!(this.dataDir), undefined, {
         label: dungeonTurn.PROCEDURE_LABELS[name], outcomes: dungeonTurn.OUTCOMES[name], rule: dungeonTurn.RULES[name],
       })
     }
-    registry.addOutcomes('wandering_check', dungeonTurn.OUTCOMES.wandering_check!, 'ose.wandering_check')
-    registry.addProcedure('rest', dungeonTurn.rest, undefined, { label: dungeonTurn.PROCEDURE_LABELS.rest })
+    registry.addOutcomes('ose.wandering_check', dungeonTurn.OUTCOMES['ose.wandering_check']!, 'ose.wandering_check')
+    registry.addProcedure('ose.rest', dungeonTurn.rest, undefined, { label: dungeonTurn.PROCEDURE_LABELS['ose.rest'] })
     registry.addTrigger('turn', dungeonTurn.darknessTrigger)
     registry.addTrigger('turn', dungeonTurn.wanderingTrigger(this.dataDir))
     registry.addTrigger('moved', dungeonTurn.moveTrigger)

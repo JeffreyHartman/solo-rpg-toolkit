@@ -446,7 +446,7 @@ test('a read of a path with a NUL byte fails the turn in the guard, not with a f
 
 // The propose tool (test_harness_referee_propose.py)
 
-const FORCE_DOOR = { procedure: 'ability_check', inputs: { member: 'Brannoc', ability: 'STR', target: 12 }, reason: 'Brannoc forces the stuck door.' }
+const FORCE_DOOR = { procedure: 'ose.ability_check', inputs: { member: 'Brannoc', ability: 'STR', target: 12 }, reason: 'Brannoc forces the stuck door.' }
 
 test('proposing a confirm procedure leaves a proposal for the player', async (t) => {
   const engine = oseEngine(t)
@@ -465,7 +465,7 @@ test('proposing a confirm procedure leaves a proposal for the player', async (t)
 
 test('proposing an auto procedure runs it and returns its card', async (t) => {
   const engine = oseEngine(t, [1])
-  const search = { procedure: 'search', inputs: {}, reason: 'Brannoc checks the walls.' }
+  const search = { procedure: 'ose.search', inputs: {}, reason: 'Brannoc checks the walls.' }
 
   const result = await onlyResult(engine, Call('mcp__engine__propose', search))
 
@@ -490,7 +490,7 @@ test('the state tool lists the procedures the referee can propose', async (t) =>
   const result = await onlyResult(oseEngine(t), Call('mcp__engine__state', {}))
 
   const procedures = (result.output as { procedures: Record<string, unknown>[] }).procedures
-  const check = procedures.find((p) => p.name === 'ability_check') as { confirm: string; target: boolean; inputs: { ability: { choices: string[] } } }
+  const check = procedures.find((p) => p.name === 'ose.ability_check') as { confirm: string; target: boolean; inputs: { ability: { choices: string[] } } }
   assert.equal(check.confirm, 'confirm')
   assert.equal(check.target, true)
   assert.deepEqual(check.inputs.ability.choices, ['STR', 'INT', 'WIS', 'DEX', 'CON', 'CHA'])
@@ -506,7 +506,7 @@ test('the propose tool tells the referee to use only the listed inputs', () => {
 // The judgment_call tool (test_harness_referee_judgment.py). The server test is in server-referee.test.ts.
 
 const ARGS = {
-  category: 'rules',
+  category: 'ose.rules',
   question: 'Does the rope hold the whole party?',
   suggestion: 'yes',
   reason: 'The rope is new and the party is small.',
@@ -527,7 +527,7 @@ test('the referee tool leaves a card for the player when the player owns the cat
 
 test('the referee tool reports its logged decision when the referee owns the category', async (t) => {
   const engine = oseEngine(t)
-  engine.changeSetting('judgment', 'rules', 'referee')
+  engine.changeSetting('judgment', 'ose.rules', 'referee')
 
   const result = await onlyResult(engine, Call('mcp__engine__judgment_call', ARGS))
 
@@ -545,7 +545,7 @@ test('an unknown category is a failed tool result and the state tool lists the k
 
   assert.equal(bad!.ok, false)
   const categories = (state!.output as { judgment_categories: { category: string; owner: string }[] }).judgment_categories
-  assert.deepEqual([categories[0]!.category, categories[0]!.owner], ['rules', 'ask'])
+  assert.deepEqual([categories[0]!.category, categories[0]!.owner], ['ose.rules', 'ask'])
 })
 
 // The out_of_character_note tool (test_harness_referee_ooc_note.py)

@@ -219,7 +219,7 @@ test('an ose step through a closed door rolls to force it and on a success moves
 
   assert.deepEqual(events.map((e) => e.type), ['mechanics', 'door_opened', 'area_revealed', 'wake', 'moved', 'turn'])
   const card = events[0]!
-  assert.deepEqual([card.procedure, card.dice, card.rolls, card.outcome], ['force_door', 'd6', [3], 'success'])
+  assert.deepEqual([card.procedure, card.dice, card.rolls, card.outcome], ['ose.force_door', 'd6', [3], 'success'])
   assert.equal(card.text, 'Brannoc forces the east arch: rolled 3, needs 3 or less. Success.')
   assert.equal(partyArea(engine.state()), 'hall')
   assert.equal(dungeonTurn(engine), 1)
@@ -355,7 +355,7 @@ test('a successful ose search finds the secret door and the trap of the party ar
   const door: Door = { state: 'closed', secret: 'hidden', trap: { state: 'hidden', text: NEEDLE } }
   const engine = oseDoorEngine(t, door, [1])
 
-  const events = engine.act({ type: 'procedure', name: 'search' })
+  const events = engine.act({ type: 'procedure', name: 'ose.search' })
 
   assert.deepEqual(events.filter((e) => e.type === 'secret_door_found' || e.type === 'trap_found'), [
     { type: 'secret_door_found', map: 'level-1', connection: 'gate-hall', text: 'The search finds a secret door: the east arch.' },
@@ -369,7 +369,7 @@ test('a failed ose search finds nothing', (t) => {
   const door: Door = { state: 'closed', secret: 'hidden', trap: { state: 'hidden', text: NEEDLE } }
   const engine = oseDoorEngine(t, door, [4])
 
-  const events = engine.act({ type: 'procedure', name: 'search' })
+  const events = engine.act({ type: 'procedure', name: 'ose.search' })
 
   assert.deepEqual(events.filter((e) => e.type === 'secret_door_found' || e.type === 'trap_found'), [])
   assert.equal(gateDoor(engine).secret, 'hidden')
@@ -381,7 +381,7 @@ test('a search finds nothing on a door out of another area', (t) => {
   mapData.connections[1]!.door = { state: 'closed', secret: 'hidden' }
   const engine = oseEngine(t, [1], { mapData })
 
-  const events = engine.act({ type: 'procedure', name: 'search' })
+  const events = engine.act({ type: 'procedure', name: 'ose.search' })
 
   assert.deepEqual(events.filter((e) => e.type === 'secret_door_found'), [])
 })

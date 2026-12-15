@@ -16,22 +16,22 @@ const MODIFIER = { type: 'integer', label: 'Modifier added to the d20', default:
 export const CHECK_OUTCOMES = [{ id: 'success', label: 'Success', tone: 'good' }, { id: 'failure', label: 'Failure', tone: 'bad' }]
 
 export function register(registry: Registry): void {
-  registry.addProcedure('ability_check', abilityCheck, CONFIRM, {
+  registry.addProcedure('ose.ability_check', abilityCheck, CONFIRM, {
     label: 'Ability check',
     inputs: pyDict<InputSpec>([['member', MEMBER], ['ability', { type: 'string', label: 'Ability', choices: [...ABILITIES] }], ['modifier', MODIFIER]]),
     target: true,
     outcomes: CHECK_OUTCOMES,
     rule: 'ose.ability_checks',
   })
-  registry.addTargetSource('ability_check', scoreTarget('abilities', 'ability', (name, key) => `${name}'s ${key} score`))
-  registry.addProcedure('saving_throw', savingThrow, CONFIRM, {
+  registry.addTargetSource('ose.ability_check', scoreTarget('abilities', 'ability', (name, key) => `${name}'s ${key} score`))
+  registry.addProcedure('ose.saving_throw', savingThrow, CONFIRM, {
     label: 'Saving throw',
     inputs: pyDict<InputSpec>([['member', MEMBER], ['save', { type: 'string', label: 'Save', choices: [...SAVES] }], ['modifier', MODIFIER]]),
     target: true,
     outcomes: CHECK_OUTCOMES,
     rule: 'ose.saving_throws',
   })
-  registry.addTargetSource('saving_throw', scoreTarget('saves', 'save', (name, key) => `${name}'s save vs ${key}`))
+  registry.addTargetSource('ose.saving_throw', scoreTarget('saves', 'save', (name, key) => `${name}'s save vs ${key}`))
 }
 
 type Inputs = { member: string; modifier: number; [key: string]: PyValue }
@@ -44,7 +44,7 @@ export const abilityCheck: CommandHandler = (state, command, ctx) => {
   const natural = ctx.dice.roll(1, 20)
   const total = natural + inputs.modifier
   const success = natural === 1 || (natural !== 20 && total <= target.value)
-  const event = card('ability_check', natural, total, success, '<=', target.value,
+  const event = card('ose.ability_check', natural, total, success, '<=', target.value,
     `${who.name} checks ${inputs.ability as string}: rolled ${total}, needs ${target.value} or less.`)
   if (natural === 1 || natural === 20) event.flags = [`natural ${natural}`]
   return [event]
@@ -57,7 +57,7 @@ export const savingThrow: CommandHandler = (state, command, ctx) => {
   const who = member(state, inputs.member)
   const natural = ctx.dice.roll(1, 20)
   const total = natural + inputs.modifier
-  return [card('saving_throw', natural, total, total >= target.value, '>=', target.value,
+  return [card('ose.saving_throw', natural, total, total >= target.value, '>=', target.value,
     `${who.name} saves vs ${inputs.save as string}: rolled ${total}, needs ${target.value} or more.`)]
 }
 

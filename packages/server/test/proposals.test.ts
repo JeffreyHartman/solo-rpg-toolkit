@@ -47,11 +47,11 @@ const SCORED = [{ name: 'Brannoc', abilities: { STR: 14, DEX: 8 }, saves: { brea
 test('a proposed confirm procedure waits as a proposal card and rolls nothing', (t) => {
   const engine = oseEngine(t, [])
 
-  const events = propose(engine, 'ability_check', STR_12, 'Brannoc forces the door.')
+  const events = propose(engine, 'ose.ability_check', STR_12, 'Brannoc forces the door.')
 
   assert.deepEqual(events.map((e) => e.type), ['proposal'])
   const card = proposed(events)
-  assert.equal(card.procedure, 'ability_check')
+  assert.equal(card.procedure, 'ose.ability_check')
   assert.deepEqual(card.inputs, { member: 'Brannoc', ability: 'STR', modifier: 0 })
   assert.deepEqual(card.target, { value: 12, source: 'proposal input, set by the Referee', editable: true })
   assert.equal(card.reason, 'Brannoc forces the door.')
@@ -61,13 +61,13 @@ test('a proposed confirm procedure waits as a proposal card and rolls nothing', 
 
 test('confirming a proposal runs it and the card names the target source', (t) => {
   const engine = oseEngine(t, [9])
-  const card = proposed(propose(engine, 'ability_check', STR_12))
+  const card = proposed(propose(engine, 'ose.ability_check', STR_12))
 
   const events = answer(engine, card.id, 'confirm')
 
   assert.deepEqual(events.map((e) => e.type), ['proposal_answered', 'mechanics', 'wake'])
   const mechanics = events[1]!
-  assert.deepEqual([mechanics.procedure, mechanics.rolls, mechanics.total, mechanics.outcome], ['ability_check', [9], 9, 'success'])
+  assert.deepEqual([mechanics.procedure, mechanics.rolls, mechanics.total, mechanics.outcome], ['ose.ability_check', [9], 9, 'success'])
   assert.deepEqual(mechanics.target, { value: 12, source: 'proposal input, set by the Referee', compare: '<=' })
   assert.deepEqual(engine.state().proposals!.pending, [])
 })
@@ -75,7 +75,7 @@ test('confirming a proposal runs it and the card names the target source', (t) =
 test('a rejected proposal rolls nothing and changes no state', (t) => {
   const engine = oseEngine(t, [])
   const before = engine.state()
-  const card = proposed(propose(engine, 'ability_check', STR_12))
+  const card = proposed(propose(engine, 'ose.ability_check', STR_12))
 
   const events = answer(engine, card.id, 'reject')
 
@@ -90,7 +90,7 @@ test('a rejected proposal rolls nothing and changes no state', (t) => {
 
 test('a changed proposal runs with the players inputs and target', (t) => {
   const engine = oseEngine(t, [11])
-  const card = proposed(propose(engine, 'ability_check', STR_12))
+  const card = proposed(propose(engine, 'ose.ability_check', STR_12))
 
   const mechanics = answer(engine, card.id, 'change', { ability: 'DEX', target: 10 })[1]!
 
@@ -101,7 +101,7 @@ test('a changed proposal runs with the players inputs and target', (t) => {
 
 test('a change that keeps the target keeps the referees source', (t) => {
   const engine = oseEngine(t, [11])
-  const card = proposed(propose(engine, 'ability_check', STR_12))
+  const card = proposed(propose(engine, 'ose.ability_check', STR_12))
 
   const events = answer(engine, card.id, 'change', { modifier: -2 })
 
@@ -112,23 +112,23 @@ test('a change that keeps the target keeps the referees source', (t) => {
 test('an unknown input is refused with the inputs the procedure takes', (t) => {
   const engine = oseEngine(t, [])
 
-  assert.throws(() => propose(engine, 'ability_check', { ...STR_12, who: 'Brannoc' }), {
+  assert.throws(() => propose(engine, 'ose.ability_check', { ...STR_12, who: 'Brannoc' }), {
     name: 'IllegalActionError',
-    message: 'ability_check has no input who; it takes member, ability, modifier',
+    message: 'ose.ability_check has no input who; it takes member, ability, modifier',
   })
 })
 
 test('an input to a procedure with no inputs is refused with a hint to pass none', (t) => {
   const engine = oseEngine(t, [])
 
-  assert.throws(() => propose(engine, 'search', { who: 'Ralph' }), {
-    message: 'search has no input who; it takes no inputs, so pass {}',
+  assert.throws(() => propose(engine, 'ose.search', { who: 'Ralph' }), {
+    message: 'ose.search has no input who; it takes no inputs, so pass {}',
   })
 })
 
 test('a change with a bad input is refused and the proposal stays pending', (t) => {
   const engine = oseEngine(t, [])
-  const card = proposed(propose(engine, 'ability_check', STR_12))
+  const card = proposed(propose(engine, 'ose.ability_check', STR_12))
 
   assert.throws(() => answer(engine, card.id, 'change', { ability: 'LUCK' }), IllegalActionError)
 
@@ -137,7 +137,7 @@ test('a change with a bad input is refused and the proposal stays pending', (t) 
 
 test('a change that sends the same target back keeps the referees source', (t) => {
   const engine = oseEngine(t, [11])
-  const card = proposed(propose(engine, 'ability_check', STR_12))
+  const card = proposed(propose(engine, 'ose.ability_check', STR_12))
 
   const events = answer(engine, card.id, 'change', { ability: 'DEX', target: '12' })
 
@@ -147,7 +147,7 @@ test('a change that sends the same target back keeps the referees source', (t) =
 test('a target from character data is not an input and the card names it', (t) => {
   const engine = campaign(t, SCORED)([14])
 
-  const card = proposed(propose(engine, 'ability_check', { member: 'Brannoc', ability: 'STR' }))
+  const card = proposed(propose(engine, 'ose.ability_check', { member: 'Brannoc', ability: 'STR' }))
   const mechanics = answer(engine, card.id, 'confirm')[1]!
 
   assert.deepEqual(card.target, { value: 14, source: "Brannoc's STR score", editable: false })
@@ -157,7 +157,7 @@ test('a target from character data is not an input and the card names it', (t) =
 test('the referee cannot set a target that character data gives', (t) => {
   const engine = campaign(t, SCORED)([])
 
-  assert.throws(() => propose(engine, 'ability_check', { member: 'Brannoc', ability: 'STR', target: 18 }), {
+  assert.throws(() => propose(engine, 'ose.ability_check', { member: 'Brannoc', ability: 'STR', target: 18 }), {
     name: 'IllegalActionError',
     message: /Brannoc's STR score/,
   })
@@ -167,7 +167,7 @@ test('the referee cannot set a target that character data gives', (t) => {
 
 test('changing the ability finds the new score', (t) => {
   const engine = campaign(t, SCORED)([9])
-  const card = proposed(propose(engine, 'ability_check', { member: 'Brannoc', ability: 'STR' }))
+  const card = proposed(propose(engine, 'ose.ability_check', { member: 'Brannoc', ability: 'STR' }))
 
   const mechanics = answer(engine, card.id, 'change', { ability: 'DEX' })[1]!
 
@@ -177,7 +177,7 @@ test('changing the ability finds the new score', (t) => {
 test('a proposal with no target from data or input is refused', (t) => {
   const engine = oseEngine(t, [])
 
-  assert.throws(() => propose(engine, 'ability_check', { member: 'Brannoc', ability: 'STR' }), {
+  assert.throws(() => propose(engine, 'ose.ability_check', { member: 'Brannoc', ability: 'STR' }), {
     name: 'IllegalActionError',
     message: /target/,
   })
@@ -185,18 +185,18 @@ test('a proposal with no target from data or input is refused', (t) => {
 
 test('a saving throw succeeds at or over the save from character data', (t) => {
   const engine = campaign(t, SCORED)([13])
-  const card = proposed(propose(engine, 'saving_throw', { member: 'Brannoc', save: 'breath', modifier: 2 }))
+  const card = proposed(propose(engine, 'ose.saving_throw', { member: 'Brannoc', save: 'breath', modifier: 2 }))
 
   const mechanics = answer(engine, card.id, 'confirm')[1]!
 
-  assert.deepEqual([mechanics.procedure, mechanics.total, mechanics.outcome], ['saving_throw', 15, 'success'])
+  assert.deepEqual([mechanics.procedure, mechanics.total, mechanics.outcome], ['ose.saving_throw', 15, 'success'])
   assert.deepEqual(mechanics.target, { value: 15, source: "Brannoc's save vs breath", compare: '>=' })
 })
 
 for (const [natural, result] of [[1, 'success'], [20, 'failure']] as const) {
   test(`a natural 1 or 20 decides an ability check [${natural}-${result}]`, (t) => {
     const engine = oseEngine(t, [natural])
-    const card = proposed(propose(engine, 'ability_check', { ...STR_12, target: 10, modifier: natural === 1 ? 15 : -15 }))
+    const card = proposed(propose(engine, 'ose.ability_check', { ...STR_12, target: 10, modifier: natural === 1 ? 15 : -15 }))
 
     const mechanics = answer(engine, card.id, 'confirm')[1]!
 
@@ -208,45 +208,45 @@ for (const [natural, result] of [[1, 'success'], [20, 'failure']] as const) {
 test('a proposed auto procedure runs at once and shows its card', (t) => {
   const engine = oseEngine(t, [2])
 
-  const events = propose(engine, 'search', {}, 'Brannoc checks the walls.')
+  const events = propose(engine, 'ose.search', {}, 'Brannoc checks the walls.')
 
   assert.deepEqual(events.map((e) => e.type).slice(0, 2), ['mechanics', 'turn'])
-  assert.equal(events[0]!.procedure, 'search')
+  assert.equal(events[0]!.procedure, 'ose.search')
   assert.deepEqual(engine.state().proposals!.pending, [])
 })
 
 test('another plugin can supply the target of a procedure', (t) => {
   const registry = oseRegistry()
-  registry.addTargetSource('ability_check', () => ({ value: 11, source: 'DC table: tricky' }))
+  registry.addTargetSource('ose.ability_check', () => ({ value: 11, source: 'DC table: tricky' }))
   const engine = campaign(t)([], registry)
 
-  const card = proposed(propose(engine, 'ability_check', { member: 'Brannoc', ability: 'WIS' }))
+  const card = proposed(propose(engine, 'ose.ability_check', { member: 'Brannoc', ability: 'WIS' }))
 
   assert.deepEqual(card.target, { value: 11, source: 'DC table: tricky', editable: false })
 })
 
 test('a confirm level change persists and makes an auto procedure wait', (t) => {
   const open = campaign(t)
-  open().changeSetting('confirm', 'search', 'confirm')
+  open().changeSetting('confirm', 'ose.search', 'confirm')
 
   const engine = open()
-  const events = propose(engine, 'search', {})
+  const events = propose(engine, 'ose.search', {})
 
-  assert.equal(engine.confirmLevel('search'), 'confirm')
+  assert.equal(engine.confirmLevel('ose.search'), 'confirm')
   assert.deepEqual(events.map((e) => e.type), ['proposal'])
 })
 
 test('a confirm procedure set to auto runs when proposed', (t) => {
   const engine = oseEngine(t, [5])
-  engine.changeSetting('confirm', 'ability_check', 'auto')
+  engine.changeSetting('confirm', 'ose.ability_check', 'auto')
 
-  const events = propose(engine, 'ability_check', STR_12)
+  const events = propose(engine, 'ose.ability_check', STR_12)
 
   assert.deepEqual(events.map((e) => e.type), ['mechanics'])
   assert.equal((events[0]!.target as { source: string }).source, 'proposal input, set by the Referee')
 })
 
-for (const [section, key, value] of [['confirm', 'search', 'sometimes'], ['confirm', 'no_such_procedure', 'auto'], ['no_such_section', 'x', 1]] as const) {
+for (const [section, key, value] of [['confirm', 'ose.search', 'sometimes'], ['confirm', 'no_such_procedure', 'auto'], ['no_such_section', 'x', 1]] as const) {
   test(`a bad setting is refused and not saved [${section}-${key}-${value}]`, (t) => {
     const open = campaign(t)
     const engine = open()
@@ -254,19 +254,19 @@ for (const [section, key, value] of [['confirm', 'search', 'sometimes'], ['confi
     assert.throws(() => engine.changeSetting(section, key, value), HarnessError)
 
     assert.deepEqual(open().settings(), engine.settings())
-    assert.equal(engine.confirmLevel('search'), 'auto')
+    assert.equal(engine.confirmLevel('ose.search'), 'auto')
   })
 }
 
 test('the settings list each procedure with its default and current level', (t) => {
   const engine = oseEngine(t)
-  engine.changeSetting('confirm', 'listen', 'confirm')
+  engine.changeSetting('confirm', 'ose.listen', 'confirm')
 
   const rows = Object.fromEntries(engine.settings().confirm.map((row) => [row.procedure, row]))
 
-  assert.deepEqual(rows.listen, { procedure: 'listen', label: 'Listen at the door', default: 'auto', level: 'confirm' })
-  assert.equal(rows.ability_check!.label, 'Ability check')
-  assert.equal(rows.ability_check!.level, 'confirm')
+  assert.deepEqual(rows['ose.listen'], { procedure: 'ose.listen', label: 'Listen at the door', default: 'auto', level: 'confirm' })
+  assert.equal(rows['ose.ability_check']!.label, 'Ability check')
+  assert.equal(rows['ose.ability_check']!.level, 'confirm')
 })
 
 const DONE = { id: 'done', label: 'Done', tone: 'good' }
@@ -296,10 +296,10 @@ test('a target input is read as Python int() reads it', (t) => {
   for (const [value, want] of VALUES.as_int.filter(([value]) => value !== null)) {
     const engine = oseEngine(t, [], {}, `as-int-${JSON.stringify(value)}`)
     if (want.error === undefined) {
-      const card = proposed(propose(engine, 'ability_check', { ...STR_12, target: value }))
+      const card = proposed(propose(engine, 'ose.ability_check', { ...STR_12, target: value }))
       assert.deepEqual(card.target, { value: want.value, source: 'proposal input, set by the Referee', editable: true }, JSON.stringify(value))
     } else {
-      assert.throws(() => propose(engine, 'ability_check', { ...STR_12, target: value }), { message: want.error }, JSON.stringify(value))
+      assert.throws(() => propose(engine, 'ose.ability_check', { ...STR_12, target: value }), { message: want.error }, JSON.stringify(value))
     }
   }
 })

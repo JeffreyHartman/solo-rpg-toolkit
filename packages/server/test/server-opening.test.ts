@@ -208,7 +208,7 @@ test('a character made before the start leaves start the campaign on the screen'
   await first.receive()
   first.send({ type: 'say', text: 'Help me make my character.' })
   await receiveTurn(first)
-  first.send({ type: 'act', command: { type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Tess' } } })
+  first.send({ type: 'act', command: { type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Tess' } } })
   await receiveUntil(first, 'events')
   const client = await app.connect()
   const screen = ((await client.receive()) as Extract<ServerMessage, { type: 'snapshot' }>).campaign

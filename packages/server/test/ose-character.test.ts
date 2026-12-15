@@ -1,5 +1,5 @@
 /**
- * Tests for the OSE `create_character` procedure through `Engine.act`. Ported from `tests/test_harness_character.py`.
+ * Tests for the OSE `ose.create_character` procedure through `Engine.act`. Ported from `tests/test_harness_character.py`.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -28,11 +28,11 @@ function openEngine(root: string, rolls: number[] = []): Engine {
 }
 
 function create(name = 'Brannoc', characterClass = 'Fighter', extra: Record<string, unknown> = {}) {
-  return { type: 'procedure', name: 'create_character', inputs: { class: characterClass, character_name: name, ...extra } }
+  return { type: 'procedure', name: 'ose.create_character', inputs: { class: characterClass, character_name: name, ...extra } }
 }
 
 type Kept = { abilities: Record<string, number>; qualifies_for: string[] }
-const kept = (engine: Engine) => engine.state().kept_roll as Kept
+const kept = (engine: Engine) => (engine.state().ose as { kept_roll: Kept | null }).kept_roll!
 
 test('creating a character rolls 3d6 in order and adds a party member', (t) => {
   const engine = openEngine(emptyPartyCampaign(t), FIGHTER_ROLLS)
@@ -95,7 +95,7 @@ test('a second command uses the kept scores instead of rolling again', (t) => {
   const [member] = engine.state().party.members
   assert.equal((member!.abilities as Record<string, number>).INT, 3)
   assert.equal(member!.hp!.max, 7)
-  assert.equal(engine.state().kept_roll, null)
+  assert.equal((engine.state().ose as { kept_roll: Kept | null }).kept_roll, null)
 })
 
 test('a class the kept scores do not allow is refused with the reason', (t) => {
@@ -113,7 +113,7 @@ test('a class the kept scores do not allow is refused with the reason', (t) => {
 test('the creation form offers every class with fighter first and an optional description', (t) => {
   const form = openEngine(emptyPartyCampaign(t)).creationForm()!
 
-  assert.equal(form.procedure, 'create_character')
+  assert.equal(form.procedure, 'ose.create_character')
   assert.deepEqual(form.inputs.map((i) => [i.name, i.type, i.required]), [
     ['class', 'string', true], ['character_name', 'string', true], ['description', 'text', false],
   ])
