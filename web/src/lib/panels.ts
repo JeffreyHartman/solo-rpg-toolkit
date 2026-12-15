@@ -1,6 +1,6 @@
 /**
- * The registry of dock panels. Add a panel by adding one entry here; a saved layout that
- * lacks it puts it at the end of its default side.
+ * The registry of dock panels. Add a panel by adding one entry here, or a plugin panel in `pluginPanels.ts`; a saved
+ * layout that lacks it puts it at the end of its default side.
  */
 import type { Component } from 'svelte'
 import ChatPanel from './ChatPanel.svelte'
@@ -11,6 +11,7 @@ import MapsPanel from './MapsPanel.svelte'
 import ReaderPanel from './ReaderPanel.svelte'
 import { openRecord, READER } from './reader'
 import type { PanelPlace } from './layout.svelte'
+import { pluginPanels } from './pluginPanels'
 import { game } from './socket.svelte'
 
 export interface PanelSpec extends PanelPlace {
@@ -44,6 +45,9 @@ export const PANELS: PanelSpec[] = [
   },
   { id: READER, title: 'Rules & notes', side: 'right', component: ReaderPanel, props: () => ({ page: game.page }) },
   { id: 'context', title: 'Context', side: 'right', component: ContextDrawer },
+  ...Object.entries(pluginPanels).map(([id, { title, component }]): PanelSpec => ({
+    id, title, side: 'right', component, available: () => game.state !== null && Object.hasOwn(game.state, id),
+  })),
 ]
 
 export const panelById = (id: string): PanelSpec | undefined => PANELS.find((p) => p.id === id)
