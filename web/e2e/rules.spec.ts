@@ -1,3 +1,6 @@
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { FAKE_RULES, fakeShelf } from './harness.ts'
 import { enterTable, expect, goTo, sendMessage, test } from './fixtures.ts'
 
@@ -39,6 +42,27 @@ test('a click on a card citation shows that rule section, and only that section'
   await expect(rule).toContainText('When Grit Runs Out')
   await expect(rule).not.toContainText('Resting')
   await expect(rule).not.toContainText('Synthetic text for the browser tests')
+})
+
+test('a table wider than the panel scrolls inside the panel', async ({ page, launch }) => {
+  const rules = mkdtempSync(join(tmpdir(), 'wide-rules-'))
+  cpSync(FAKE_RULES, rules, { recursive: true })
+  const file = join(rules, 'fake', 'fake.md')
+  const columns = Array.from({ length: 14 }, (_, i) => i + 1)
+  const wide = [`| ${columns.map((n) => `Column ${n}`).join(' | ')} |`, `|${' --- |'.repeat(14)}`, `| ${columns.map((n) => `cell ${n}`).join(' | ')} |`]
+  writeFileSync(file, readFileSync(file, 'utf8').replace('### When Grit', `${wide.join('\n')}\n\n### When Grit`))
+  await pushOnce(page, launch, rules)
+
+  await page.locator('article.card cite').getByRole('button').click()
+
+  const rule = reader(page).getByRole('article', { name: 'Rule Pushing On' })
+  const table = rule.locator('table', { hasText: 'Column 14' })
+  const panel = (await rule.boundingBox())!
+  const box = (await table.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(panel.x + panel.width + 1)
+  await table.getByText('cell 14').scrollIntoViewIfNeeded()
+  await expect(table.getByText('cell 14')).toBeInViewport()
+  expect(await table.evaluate((el: any) => el.scrollLeft)).toBeGreaterThan(0)
 })
 
 test('with no rules library the panel shows the book, the section and the pages with the message', async ({ page, launch }) => {
