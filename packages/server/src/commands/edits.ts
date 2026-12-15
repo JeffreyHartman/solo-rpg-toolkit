@@ -21,7 +21,8 @@
  */
 import { DiceError, parseDice, rollDice, type DiceRoll } from '../dice.ts'
 import { IllegalActionError } from '../errors.ts'
-import { addItem, carried, itemText, takeItem } from '../items.ts'
+import type { ItemKinds } from '../item-kinds.ts'
+import { addCheckedItem, carried, itemText, takeItem } from '../items.ts'
 import { checkLightAnswer, LIGHT_REQUESTED } from '../light.ts'
 import { hitPoints, monsterLabel, notAMember, PARTY, setHitPoints } from '../party.ts'
 import { pyInt, pyIsDigit, pyOr, pyRepr, pyStr, pyStrip, PY_SPACE_CLASS } from '../python.ts'
@@ -41,7 +42,7 @@ const HP_CHANGE = new RegExp(`^([+-])${PY_SPACE_CLASS}*(${NOT_SPACE}+)$`, 'u')
 const COIN_CHANGE = new RegExp(`^([+-])${PY_SPACE_CLASS}*(\\p{Nd}+)${PY_SPACE_CLASS}*(${NOT_SPACE}+)$`, 'u')
 type Creature = Record<string, unknown>
 
-export function edit(state: State, command: Record<string, unknown>, ctx: CommandContext): Event[] {
+export function edit(state: State, command: Record<string, unknown>, ctx: CommandContext, kinds: ItemKinds): Event[] {
   const reason = pyStrip(pyStr(pyOr(command.reason, '')))
   if (!reason) throw new IllegalActionError('an edit needs a reason')
   const change = Object.hasOwn(command, 'change') ? command.change : null
@@ -67,7 +68,7 @@ export function edit(state: State, command: Record<string, unknown>, ctx: Comman
   }
   if (change === 'add_item' || change === 'remove_item') {
     if (side === 'monster') throw new IllegalActionError(`a monster carries no items, so ${label} takes no ${change}`)
-    return itemChange(state, change, command, who, label, value, reason, base)
+    return itemChange(state, kinds, change, command, who, label, value, reason, base)
   }
   const conditions = (Object.hasOwn(who, 'conditions') ? who.conditions : (who.conditions = [])) as string[]
   if (change === 'condition') {
@@ -112,13 +113,13 @@ function coins(heldBy: Creature, label: string, value: string, reason: string, b
 }
 
 function itemChange(
-  state: State, change: string, command: Record<string, unknown>, who: Creature, label: string, value: string, reason: string,
+  state: State, kinds: ItemKinds, change: string, command: Record<string, unknown>, who: Creature, label: string, value: string, reason: string,
   base: Record<string, unknown>,
 ): Event[] {
   const carrier = base.side === PARTY ? PARTY : (who.id as string)
   const quantity = Object.hasOwn(command, 'quantity') && command.quantity !== null ? (command.quantity as number) : null
   if (change === 'add_item') {
-    const added = addItem(state, carrier, value, quantity ?? 1)
+    const added = addCheckedItem(state, kinds, carrier, value, quantity ?? 1)
     const did = `${label} gains ${itemText(added.name, added.quantity)}`
     return [editCard(did, reason), { type: 'item_added', ...base, item: added.id, name: added.name, quantity: added.quantity, text: `${did}.` }]
   }
@@ -174,6 +175,6 @@ export const editCommands: CommandFamily = {
   edit: (run) => {
     checkPlayerEdits(run)
     if (run.command.change === 'light') checkLightAnswer(run.registry)
-    return edit(run.state, run.command, run.context)
+    return edit(run.state, run.command, run.context, run.registry.itemKinds)
   },
 }

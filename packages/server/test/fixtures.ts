@@ -88,6 +88,11 @@ export const TEST_RULES: PyDict<RuleSpecData> = pyDict([
   ['test.rule', pyDict([['book', 'Test Book'], ['section', 'Test rule'], ['pages', '1'], ['file', 'test.md'], ['heading', 'Test rule']])],
 ])
 
+/** The rule of `TEST_RULES` under the prefix of the test plugin `plugin`, `<plugin>.rule`, for a plugin to register. */
+export function testRules(plugin: string): PyDict<RuleSpecData> {
+  return pyDict([[`${plugin}.rule`, TEST_RULES['test.rule']!]])
+}
+
 /** A plugin `name` of `kind` whose `register` runs `register` with the plugin itself. */
 export function testPlugin(
   name: string, kind: Plugin['kind'], register: (registry: Registry, plugin: Plugin) => void = () => {},
@@ -145,8 +150,7 @@ export const NO_WANDERING_PLUGINS: Record<string, PluginFactory> = { ...BUILTIN_
  */
 export function oseRegistry(): Registry {
   const registry = new Registry()
-  NO_WANDERING_PLUGINS.ose!().register(registry)
-  registry.plugins.push('ose')
+  registry.addPlugin(NO_WANDERING_PLUGINS.ose!())
   registry.addRules(TEST_RULES)
   return registry
 }
@@ -183,7 +187,7 @@ function done(name: string): CommandHandler {
 /** `_peek` of `tests/test_harness_control.py`: it raises a judgment call, and goes on from the answer. */
 const peek: CommandHandler = (_state, command) => {
   if (!('judgment' in command)) {
-    return [judgmentRequest('lair', 'Is the lair empty?', { suggestion: 'yes', reason: 'r', options: ['yes', 'no'] })]
+    return [judgmentRequest('lair.questions', 'Is the lair empty?', { suggestion: 'yes', reason: 'r', options: ['yes', 'no'] })]
   }
   return [{ type: 'peeked', text: `Peeked: ${(command.judgment as { answer: string }).answer}.` }]
 }
@@ -193,12 +197,12 @@ export function lairPlugin(): Plugin {
   return testPlugin('lair', 'ruleset', (registry) => {
     const starters: [string, readonly Actor[]][] = [['roar', [REFEREE]], ['hide', [PLAYER]], ['wait', [PLAYER, REFEREE]]]
     for (const [name, who] of starters) {
-      registry.addProcedure(name, done(name), 'auto', { label: `${name[0]!.toUpperCase()}${name.slice(1)}`, starters: who })
+      registry.addProcedure(`lair.${name}`, done(name), 'auto', { label: `${name[0]!.toUpperCase()}${name.slice(1)}`, starters: who })
     }
-    registry.addCommand('collapse', done('collapse'), [REFEREE])
-    registry.addProcedure('sneak', done('sneak'), CONFIRM, { label: 'Sneak' })
-    registry.addJudgmentCategory('lair', 'Lair questions')
-    registry.addProcedure('peek', peek, 'auto', { label: 'Peek', judgmentCategories: ['lair'] })
+    registry.addCommand('lair.collapse', done('collapse'), [REFEREE])
+    registry.addProcedure('lair.sneak', done('sneak'), CONFIRM, { label: 'Sneak' })
+    registry.addJudgmentCategory('lair.questions', 'Lair questions')
+    registry.addProcedure('lair.peek', peek, 'auto', { label: 'Peek', judgmentCategories: ['lair.questions'] })
   })
 }
 

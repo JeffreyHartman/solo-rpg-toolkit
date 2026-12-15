@@ -147,7 +147,7 @@ export const procedureCommands: CommandFamily = {
   procedure: (run) => {
     const procedure = findProcedure(run.registry, run.command.name, run.actor)
     const raw = pyOr(run.command.inputs, pyDict()) as Record<string, PyValue>
-    const [inputs, target] = prepare(run.registry, procedure, run.state, raw, PLAYER, run.context)
+    const [inputs, target] = prepare(procedure, run.state, raw, PLAYER, run.context)
     return runProcedure(run, procedure, inputs, target, run.actor)
   },
 }

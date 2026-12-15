@@ -18,7 +18,7 @@ function coinRuleset(): Plugin {
   return testPlugin('coins', 'ruleset', (registry, self) => {
     registry.addMemberFields(self, pyDict([['name', { type: 'string', label: 'Name', edit: 'free' }]]))
     registry.setCoins(self, pyDict([['gp', 'Gold'], ['sp', 'Silver']]))
-    registry.addCommand('recruit', (state, command) => {
+    registry.addCommand('coins.recruit', (state, command) => {
       addMember(state, { name: command.name })
       return []
     })
@@ -28,7 +28,7 @@ function coinRuleset(): Plugin {
 /** A module that knows nothing of the party gear: its `find` command only returns a `gear_found` event. */
 function finderGenerator(): Plugin {
   return testPlugin('finder', 'module', (registry) => {
-    registry.addCommand('find', (_state, command) => [
+    registry.addCommand('finder.find', (_state, command) => [
       gearFound(command.coins as Record<string, PyValue>, command.items as Record<string, PyValue>[]),
     ])
   })
@@ -62,7 +62,7 @@ test('each member holds zero of each ruleset coin, and so does a member who join
   const engine = gearEngine(t)
   assert.deepEqual(party(engine).members[0]!.coins, { gp: 0, sp: 0 })
 
-  engine.act({ type: 'recruit', name: 'Ash' })
+  engine.act({ type: 'coins.recruit', name: 'Ash' })
 
   assert.deepEqual(party(engine).members[1]!.coins, { gp: 0, sp: 0 })
 })
@@ -76,9 +76,9 @@ test('a ruleset with no coins gives no member a coins map and no sheet a coins g
 
 test('found treasure puts each item on the party as a new record, and adds the coins', (t) => {
   const engine = gearEngine(t)
-  engine.act({ type: 'find', coins: { gp: 12 }, items: [{ name: 'Agate', quantity: 2 }] })
+  engine.act({ type: 'finder.find', coins: { gp: 12 }, items: [{ name: 'Agate', quantity: 2 }] })
   const events = engine.act({
-    type: 'find', coins: { gp: 3, sp: 5 }, items: [{ name: 'Agate', quantity: 1 }, { name: 'Rope', quantity: 1 }],
+    type: 'finder.find', coins: { gp: 3, sp: 5 }, items: [{ name: 'Agate', quantity: 1 }, { name: 'Rope', quantity: 1 }],
   })
 
   assert.deepEqual(party(engine).coins, { gp: 15, sp: 5 })
@@ -95,7 +95,7 @@ test('found treasure puts each item on the party as a new record, and adds the c
 
 test('a found coin that the ruleset does not name becomes an item on the party', (t) => {
   const engine = gearEngine(t)
-  engine.act({ type: 'find', coins: { pp: 4 }, items: [] })
+  engine.act({ type: 'finder.find', coins: { pp: 4 }, items: [] })
   assert.deepEqual(items(engine), [{ id: 'i1', name: 'pp', quantity: 4, carrier: 'party' }])
 })
 
@@ -153,14 +153,14 @@ test('the player adds, changes and removes an item on a sheet with a card each',
 
 test('a quantity of 0 removes the item', (t) => {
   const engine = gearEngine(t)
-  engine.act({ type: 'find', items: [{ name: 'Agate', quantity: 2 }] })
+  engine.act({ type: 'finder.find', items: [{ name: 'Agate', quantity: 2 }] })
   engine.act({ type: 'set_field', who: 'party', field: 'items', row: 'i1', cell: 'quantity', value: 0 })
   assert.deepEqual(items(engine), [])
 })
 
 test('a sheet changes only the items of its own carrier', (t) => {
   const engine = gearEngine(t)
-  engine.act({ type: 'find', items: [{ name: 'Agate', quantity: 2 }] })
+  engine.act({ type: 'finder.find', items: [{ name: 'Agate', quantity: 2 }] })
   assert.throws(
     () => engine.act({ type: 'set_field', who: 'c1', field: 'items', row: 'i1', cell: 'quantity', value: 1 }),
     refused(IllegalActionError, 'Wren does not carry Agate; the party does'),
@@ -271,7 +271,7 @@ function twoMembers(t: TestContext): Engine {
 
 test('give moves an amount of one coin from the party to a member and from a member to a member', (t) => {
   const engine = twoMembers(t)
-  engine.act({ type: 'find', coins: { gp: 30 }, items: [] })
+  engine.act({ type: 'finder.find', coins: { gp: 30 }, items: [] })
 
   const toWren = engine.act({ type: 'give', coin: 'gp', amount: 20, from: 'party', to: 'c1' })
   const toAsh = engine.act({ type: 'give', coin: 'gp', amount: 5, from: 'c1', to: 'c2' })
@@ -286,7 +286,7 @@ test('give moves an amount of one coin from the party to a member and from a mem
 
 test('a coin give is refused for a bad coin, amount, giver or receiver, and changes nothing', (t) => {
   const engine = twoMembers(t)
-  engine.act({ type: 'find', coins: { gp: 3 }, items: [] })
+  engine.act({ type: 'finder.find', coins: { gp: 3 }, items: [] })
   const cases: [Record<string, unknown>, string][] = [
     [{ coin: 'pp', amount: 1, from: 'party', to: 'c1' }, "the party has no coin 'pp'; the coins are gp, sp"],
     [{ coin: 'gp', amount: 4, from: 'party', to: 'c1' }, 'the party has only 3 gp'],
@@ -310,7 +310,7 @@ test('the referee cannot give coins', (t) => {
 
 test('the state note shows the party gear and coins, and each character note the coins and items of its member', (t) => {
   const engine = gearEngine(t)
-  engine.act({ type: 'find', coins: { gp: 12 }, items: [{ name: 'Agate', quantity: 2 }, { name: 'Rope', quantity: 1 }] })
+  engine.act({ type: 'finder.find', coins: { gp: 12 }, items: [{ name: 'Agate', quantity: 2 }, { name: 'Rope', quantity: 1 }] })
   engine.act({ type: 'edit', who: 'c1', change: 'add_item', value: 'Torch', quantity: 6, reason: 'Bought.' }, REFEREE)
 
   const note = readFileSync(engine.paths.stateNote, 'utf8')

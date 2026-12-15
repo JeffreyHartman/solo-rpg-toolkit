@@ -44,6 +44,10 @@ _Avoid_: mini sheet, portrait, member card
 One thing, or one stack of the same thing, that a carrier holds, for example a sword, 20 arrows, or an Ironsworn asset. It has a name and a quantity. The ruleset gives it all other details, for example weight, cost, or a damage die.
 _Avoid_: gear (when it means one item), object, equipment
 
+**Item kind**:
+The sort of an item, for example a weapon, which decides the fields that the ruleset gives it, for example a damage die and whether it is equipped. The ruleset declares its kinds and names one default kind.
+_Avoid_: item type, sub-type, category
+
 **Carrier**:
 The party member who holds an item, or the party when no one member holds it.
 _Avoid_: owner, holder, bearer (a bearer holds a light source)

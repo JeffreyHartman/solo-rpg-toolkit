@@ -11,15 +11,15 @@ import { IllegalActionError, SettingError } from '../src/errors.ts'
 import { judgmentRequest } from '../src/judgment.ts'
 import type { CommandHandler } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, TEST_RULES, testPlugin } from './fixtures.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, testRules } from './fixtures.ts'
 
 /** One procedure, `scout`: roll, ask whether the roll marks progress, then mark it or not. `ProgressPlugin` of the Python test. */
 const scout: CommandHandler = (state, command, ctx) => {
   if (!('judgment' in command)) {
     const roll = ctx.dice.roll(1, 6)
     return [
-      { type: 'mechanics', procedure: 'scout', outcome: 'scouted', rolls: [roll], text: `Scout rolls ${roll}.` },
-      judgmentRequest('progress', 'Does the scouting mark progress?', {
+      { type: 'mechanics', procedure: 'progress.scout', outcome: 'scouted', rolls: [roll], text: `Scout rolls ${roll}.` },
+      judgmentRequest('progress.marks', 'Does the scouting mark progress?', {
         suggestion: 'yes',
         reason: 'The party learned the layout.',
         options: ['yes', 'no'],
@@ -33,11 +33,11 @@ const scout: CommandHandler = (state, command, ctx) => {
 
 const progressPlugin = () =>
   testPlugin('progress', 'module', (registry) => {
-    registry.addJudgmentCategory('progress', 'Does an action mark progress?')
+    registry.addJudgmentCategory('progress.marks', 'Does an action mark progress?')
     registry.addStateDefault('progress', () => 0)
-    registry.addRules(TEST_RULES)
-    registry.addProcedure('scout', scout, undefined, {
-      label: 'Scout', judgmentCategories: ['progress'], outcomes: [{ id: 'scouted', label: 'Scouted', tone: 'good' }], rule: 'test.rule',
+    registry.addRules(testRules('progress'))
+    registry.addProcedure('progress.scout', scout, undefined, {
+      label: 'Scout', judgmentCategories: ['progress.marks'], outcomes: [{ id: 'scouted', label: 'Scouted', tone: 'good' }], rule: 'progress.rule',
     })
   })
 
@@ -47,7 +47,7 @@ function campaign(t: TestContext) {
   return (rolls: number[] = []): Engine => reopen(root, new ScriptedDice(rolls), { ose: NO_WANDERING_PLUGINS.ose!, progress: progressPlugin })
 }
 
-const runScout = (engine: Engine) => engine.act({ type: 'procedure', name: 'scout' })
+const runScout = (engine: Engine) => engine.act({ type: 'procedure', name: 'progress.scout' })
 
 type Card = { id: string; [key: string]: unknown }
 
@@ -58,7 +58,7 @@ test('a judgment call blocks its procedure until the player answers', (t) => {
 
   assert.deepEqual(events.map((e) => e.type), ['mechanics', 'judgment_call'])
   const card = events[1]!.judgment as Card
-  assert.deepEqual([card.category, card.question, card.suggestion], ['progress', 'Does the scouting mark progress?', 'yes'])
+  assert.deepEqual([card.category, card.question, card.suggestion], ['progress.marks', 'Does the scouting mark progress?', 'yes'])
   assert.deepEqual(card.options, ['yes', 'no'])
   assert.deepEqual(engine.state().judgments!.pending, [card])
   assert.equal(engine.state().progress, 0)
@@ -74,26 +74,26 @@ test('a judgment call blocks its procedure until the player answers', (t) => {
 test('the owner setting defaults to ask changes any time and persists', (t) => {
   const open = campaign(t)
   const engine = open()
-  const row = (e: Engine) => e.settings().judgment.find((r) => r.category === 'progress')!
+  const row = (e: Engine) => e.settings().judgment.find((r) => r.category === 'progress.marks')!
   assert.equal(row(engine).owner, 'ask')
 
-  engine.changeSetting('judgment', 'progress', 'referee')
+  engine.changeSetting('judgment', 'progress.marks', 'referee')
 
   assert.equal(row(open()).owner, 'referee')
-  engine.changeSetting('judgment', 'progress', 'ask')
+  engine.changeSetting('judgment', 'progress.marks', 'ask')
   assert.equal(row(open()).owner, 'ask')
 })
 
 test('a bad owner or category is refused and saves nothing', (t) => {
   const engine = campaign(t)()
-  assert.throws(() => engine.changeSetting('judgment', 'progress', 'nobody'), SettingError)
+  assert.throws(() => engine.changeSetting('judgment', 'progress.marks', 'nobody'), SettingError)
   assert.throws(() => engine.changeSetting('judgment', 'no-such', 'referee'), SettingError)
-  assert.equal(engine.judgmentOwner('progress'), 'ask')
+  assert.equal(engine.judgmentOwner('progress.marks'), 'ask')
 })
 
 test('when the referee decides the log records the decision and its reason', (t) => {
   const engine = campaign(t)([4])
-  engine.changeSetting('judgment', 'progress', 'referee')
+  engine.changeSetting('judgment', 'progress.marks', 'referee')
 
   const events = runScout(engine)
 
@@ -128,7 +128,7 @@ test('the referee can raise a judgment call outside any procedure', (t) => {
   const engine = campaign(t)()
   const command = {
     type: 'judgment',
-    category: 'progress',
+    category: 'progress.marks',
     question: 'Does talking to the guard mark progress?',
     suggestion: 'no',
     reason: 'Nothing was learned.',
@@ -139,7 +139,7 @@ test('the referee can raise a judgment call outside any procedure', (t) => {
   assert.equal(card.resume, null)
   assert.equal(engine.act({ type: 'answer_judgment', id: card.id, answer: 'yes' })[0]!.answer, 'yes')
 
-  engine.changeSetting('judgment', 'progress', 'referee')
+  engine.changeSetting('judgment', 'progress.marks', 'referee')
   assert.deepEqual(engine.act(command, 'referee').map((e) => e.type), ['judgment_decided'])
 })
 
@@ -147,14 +147,14 @@ test('an unknown category is refused', (t) => {
   const engine = campaign(t)()
   assert.throws(
     () => engine.act({ type: 'judgment', category: 'x', question: 'q', suggestion: 's', reason: 'r' }, 'referee'),
-    { name: 'IllegalActionError', message: "no judgment call category 'x' (known: ose.rules, progress)" },
+    { name: 'IllegalActionError', message: "no judgment call category 'x' (known: ose.rules, progress.marks)" },
   )
 })
 
 test('a procedure lists the judgment categories it can raise', (t) => {
   const rows: Record<string, Record<string, unknown>> = Object.fromEntries(campaign(t)().procedures().map((p) => [p.name as string, p]))
 
-  assert.deepEqual(rows.scout!.judgment_categories, ['progress'])
+  assert.deepEqual(rows['progress.scout']!.judgment_categories, ['progress.marks'])
   assert.deepEqual(rows['ose.search']!.judgment_categories, [])
 })
 
@@ -166,7 +166,7 @@ test('a pending card keeps raised_by as the python state does', (t) => {
   assert.deepEqual(Object.keys(card), ['id', 'category', 'question', 'suggestion', 'reason', 'options', 'resume', 'raised_by'])
   assert.equal(card.raised_by, 'player')
   assert.deepEqual(card.resume, {
-    procedure: 'scout', inputs: {}, target: null, data: { roll: 4 },
+    procedure: 'progress.scout', inputs: {}, target: null, data: { roll: 4 },
   })
 })
 

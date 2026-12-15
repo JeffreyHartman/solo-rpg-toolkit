@@ -14,7 +14,7 @@ async function pushOnce(page: any, launch: any, rules?: string, testImporters = 
   })
   await page.goto(harness.url)
   await enterTable(page)
-  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'c1' } } })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'fake.push', inputs: { member: 'c1' } } })
   await page.locator('article.card').waitFor()
   const narrate = (text: string) => {
     socket.send(JSON.stringify({ type: 'referee', event: { type: 'text', text } }))

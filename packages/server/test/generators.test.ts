@@ -49,8 +49,8 @@ const WARREN_PARAMS = pyDict([
 ])
 
 const burrow = () => testPlugin('burrow', 'module', (registry, plugin) => {
-  registry.addMapFact(plugin, 'softness', 3, 'How soft the earth is.')
-  registry.addMakeProcedure(plugin, 'warren', warren, { label: 'Dig a warren', params: WARREN_PARAMS })
+  registry.addMapFact(plugin, 'burrow.softness', 3, 'How soft the earth is.')
+  registry.addMakeProcedure(plugin, 'burrow.warren', warren, { label: 'Dig a warren', params: WARREN_PARAMS })
 })
 
 function engineFor(t: TestContext): Engine {
@@ -60,7 +60,7 @@ function engineFor(t: TestContext): Engine {
 
 function dig(engine: Engine, changes: Record<string, unknown> = {}): Event[] {
   const command = {
-    type: 'make_map', source: 'generator', plugin: 'burrow', procedure: 'warren', map: 'warren',
+    type: 'make_map', source: 'generator', plugin: 'burrow', procedure: 'burrow.warren', map: 'warren',
     reason: 'The party hears scratching below.', ...changes,
   }
   return engine.act(command, 'referee')
@@ -85,7 +85,7 @@ test('make map stores the map of a make procedure with source generator', (t) =>
   const made = state.maps.warren!
   assert.equal(state.active_map, 'level-1')
   assert.equal(made.fog, 'hidden')
-  assert.deepEqual(made.source, { kind: 'generator', plugin: 'burrow', procedure: 'warren' })
+  assert.deepEqual(made.source, { kind: 'generator', plugin: 'burrow', procedure: 'burrow.warren' })
   assert.equal(made.name, 'The Warren')
   assert.deepEqual(Object.keys(made.areas), ['den-1', 'den-2', 'den-3'])
   assert.deepEqual(new Set(Object.values(made.areas).map((a) => a.fog)), new Set(['hidden']))
@@ -106,7 +106,7 @@ test('a make procedure gets the map facts with their defaults and the campaign s
 
   const made = engine.state().maps.warren!
   const plugin = made.plugins.burrow as { facts: Record<string, unknown>; dug_by: string }
-  assert.deepEqual([plugin.facts.softness, plugin.facts.dungeon_level], [3, 2])
+  assert.deepEqual([plugin.facts['burrow.softness'], plugin.facts.dungeon_level], [3, 2])
   assert.equal(plugin.dug_by, 'nobody')
   assert.deepEqual(made.facts, { dungeon_level: 2 })
 })
@@ -137,8 +137,8 @@ test('the parameters of a make procedure are checked against its schema', (t) =>
 test('make map refuses an unknown generator or procedure and names the known ones', (t) => {
   const engine = engineFor(t)
 
-  assert.ok(refusal(engine, { plugin: 'mole' }).includes('burrow/warren'))
-  assert.ok(refusal(engine, { procedure: 'tunnel' }).includes('burrow/warren'))
+  assert.ok(refusal(engine, { plugin: 'mole' }).includes('burrow/burrow.warren'))
+  assert.ok(refusal(engine, { procedure: 'burrow.tunnel' }).includes('burrow/burrow.warren'))
 })
 
 test('the engine refuses a generator map that fails the structure check', (t) => {
@@ -172,7 +172,7 @@ test('the party can be placed at the entrance of a generator map', (t) => {
 test('the engine lists each make procedure with its parameters', (t) => {
   const maker = one(engineFor(t).makeProcedures())
 
-  assert.deepEqual([maker.plugin, maker.procedure, maker.label], ['burrow', 'warren', 'Dig a warren'])
+  assert.deepEqual([maker.plugin, maker.procedure, maker.label], ['burrow', 'burrow.warren', 'Dig a warren'])
   assert.deepEqual((maker.params as unknown[])[0], { name: 'rooms', type: 'integer', label: 'Rooms', default: 2, required: false })
 })
 

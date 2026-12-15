@@ -175,18 +175,18 @@ test('a refused command writes nothing to the vault', (t) => {
 })
 
 /** A plugin whose `roll` command reports one d6 from the engine's dice. */
-const dicePlugin = () => testPlugin('dice-test', 'module', (registry) => {
-  registry.addCommand('roll', (_state, _command, ctx) => {
+const dicePlugin = () => testPlugin('dice_test', 'module', (registry) => {
+  registry.addCommand('dice_test.roll', (_state, _command, ctx) => {
     const value = ctx.dice.roll(1, 6)
     return [{ type: 'rolled', value, text: `Rolled ${value}.` }]
   })
 })
 
 test('command handlers roll with the injected dice', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'dice-test'] })
-  const engine = reopen(root, new ScriptedDice([4]), { 'dice-test': dicePlugin })
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'dice_test'] })
+  const engine = reopen(root, new ScriptedDice([4]), { 'dice_test': dicePlugin })
 
-  assert.equal(engine.act({ type: 'roll' })[0]!.value, 4)
+  assert.equal(engine.act({ type: 'dice_test.roll' })[0]!.value, 4)
 })
 
 test('the engine collects the referee guides of its plugins', (t) => {
@@ -250,14 +250,14 @@ test('a chat message is stripped of the characters that Python strip() removes, 
 
 test('the settings rows keep a stored confirm level or judgment owner that is not a string', (t) => {
   const root = lairEngine(t).paths.root
-  writeJson(new CampaignPaths(root).campaignSettings, { confirm: { roar: 5, hide: null }, judgment: { lair: 3 } })
+  writeJson(new CampaignPaths(root).campaignSettings, { confirm: { 'lair.roar': 5, 'lair.hide': null }, judgment: { 'lair.questions': 3 } })
   const engine = reopen(root, new ScriptedDice([]), { lair: lairPlugin })
 
   const levels = Object.fromEntries(engine.settings().confirm.map((row) => [row.procedure, row.level as unknown]))
-  assert.equal(levels.roar, 5)
-  assert.equal(levels.hide, null)
+  assert.equal(levels['lair.roar'], 5)
+  assert.equal(levels['lair.hide'], null)
   assert.equal(engine.settings().judgment[0]!.owner, 3)
-  assert.equal(engine.procedures().find((p) => p.name === 'roar')!.confirm, 5)
+  assert.equal(engine.procedures().find((p) => p.name === 'lair.roar')!.confirm, 5)
 })
 
 test('a campaign whose version is true opens, as Python reads true as 1', (t) => {

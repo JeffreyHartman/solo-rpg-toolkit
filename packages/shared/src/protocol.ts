@@ -263,6 +263,16 @@ export interface FieldSpecs {
   campaign: FieldSpec[]
   /** The ruleset's columns of a combat row, as list sub-fields. */
   combat: FieldSpec[]
+  /** The ruleset's item kinds, in the order the sheet offers them, or the one engine kind `item`. */
+  item_kinds: ItemKind[]
+}
+
+/** One item kind. Mirrors `ItemKind.asJson` in packages/server/src/item-kinds.ts. */
+export interface ItemKind {
+  key: string
+  label: string
+  /** The fields of the `data` of an item of this kind, as list sub-fields with the edit kind of the items section. */
+  fields: FieldSpec[]
 }
 
 /** One input of a procedure form. Mirrors `inputRows` in packages/server/src/engine.ts. */

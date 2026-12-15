@@ -12,13 +12,13 @@ import { IllegalActionError } from '../src/errors.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { makeCampaign, reopen, tempFolder } from './fixtures.ts'
 
-/** An engine on the `fake` ruleset with the party `party` and no map, whose creation procedure is `make_character`. */
+/** An engine on the `fake` ruleset with the party `party` and no map, whose creation procedure is `fake.make_character`. */
 function fakeEngine(t: TestContext, party: { name: string }[] = [], rolls: number[] = []): Engine {
   return reopen(makeCampaign(join(tempFolder(t), 'fake'), { plugins: ['fake'], party }), new ScriptedDice(rolls))
 }
 
 function make(engine: Engine, name: string): void {
-  engine.act({ type: 'procedure', name: 'make_character', inputs: { character_name: name } })
+  engine.act({ type: 'procedure', name: 'fake.make_character', inputs: { character_name: name } })
 }
 
 test('each member of a new campaign and each created character gets its own id', (t) => {
@@ -45,7 +45,7 @@ test('the id of a member who left the party goes to no new member', (t) => {
 test('the character_created event names the new member by id', (t) => {
   const engine = fakeEngine(t)
 
-  const events = engine.act({ type: 'procedure', name: 'make_character', inputs: { character_name: 'Bo' } })
+  const events = engine.act({ type: 'procedure', name: 'fake.make_character', inputs: { character_name: 'Bo' } })
 
   assert.deepEqual(events.map((e) => [e.type, e.member, e.text]), [['character_created', 'c1', 'Bo joins the party.']])
 })
@@ -54,10 +54,10 @@ test('a procedure input that names a member by name is refused with each member 
   const engine = fakeEngine(t, [{ name: 'Hana' }, { name: 'Bo' }], [6])
 
   assert.throws(
-    () => engine.act({ type: 'procedure', name: 'push', inputs: { member: 'Bo' } }),
+    () => engine.act({ type: 'procedure', name: 'fake.push', inputs: { member: 'Bo' } }),
     (e) => e instanceof IllegalActionError && e.message.includes("'Bo' is a name") && e.message.includes('c1 (Hana), c2 (Bo)'),
   )
-  const card = engine.act({ type: 'procedure', name: 'push', inputs: { member: 'c2' } })[0]!
+  const card = engine.act({ type: 'procedure', name: 'fake.push', inputs: { member: 'c2' } })[0]!
   assert.equal(card.text, 'Bo pushes on: rolled 6. Strong hit.')
 })
 

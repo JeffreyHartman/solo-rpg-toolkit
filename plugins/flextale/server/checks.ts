@@ -29,8 +29,8 @@ export function register(registry: Registry): void {
     target: true,
     outcomes: OUTCOMES[ENCOUNTER_CHECK],
     rule: CARD_RULES[ENCOUNTER_CHECK],
+    targetSource: dcTarget,
   })
-  registry.addTargetSource(ENCOUNTER_CHECK, dcTarget)
 }
 
 /** The first trap or obstacle of the current encounter that still waits for a check. */

@@ -18,7 +18,7 @@ test('the engine describes the creation form from the procedure inputs', (t) => 
   const form = bareEngine(t, { plugins: ['fake'], party: [] }).creationForm()
 
   assert.deepEqual(form, {
-    procedure: 'make_character',
+    procedure: 'fake.make_character',
     label: 'Make a character',
     inputs: [{ name: 'character_name', type: 'string', label: 'Name', required: true }],
   })
@@ -47,7 +47,7 @@ test('the creation procedure must be registered', () => {
 test('the fake creation procedure adds a member with its track', (t) => {
   const engine = bareEngine(t, { plugins: ['fake'], party: [] })
 
-  engine.act({ type: 'procedure', name: 'make_character', inputs: { character_name: 'Wren' } })
+  engine.act({ type: 'procedure', name: 'fake.make_character', inputs: { character_name: 'Wren' } })
 
   assert.deepEqual(engine.state().party.members, [{ id: 'c1', name: 'Wren', grit: { value: 3, max: 3 }, pack: [] }])
 })
