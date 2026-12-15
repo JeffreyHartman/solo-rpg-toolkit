@@ -1,7 +1,7 @@
 /**
  * The Mythic rule index (ADR 0008): the section and pages of each Mythic GME 2e rule that a card cites.
  *
- * It holds names and page numbers only.
+ * Each `file` and `heading` names a section of the bundled rule text in `plugins/mythic/rules/` (ADR 0020).
  */
 import { pyDict, type PyDict } from '../../../packages/server/src/python.ts'
 import type { RuleSpecData } from '../../../packages/server/src/rules.ts'
@@ -18,8 +18,8 @@ export const CHAOS_FACTOR_RULE = 'mythic.chaos_factor'
 export const ADVENTURE_LISTS_RULE = 'mythic.adventure_lists'
 
 export const RULES: PyDict<RuleSpecData> = pyDict([
-  [FATE_CHART_RULE, section('The Fate Chart', '18-24', 'fate-questions.md')],
+  [FATE_CHART_RULE, section('The Fate Chart', '18-25', 'fate-questions.md')],
   [FATE_CHECK_RULE, section('The Fate Check', '25-26', 'fate-questions.md')],
-  [CHAOS_FACTOR_RULE, section('Chaos Factor', '9-10', 'mythic-adventures.md')],
-  [ADVENTURE_LISTS_RULE, section('Adventure Lists', '44-45', 'random-events.md')],
+  [CHAOS_FACTOR_RULE, section('The Chaos Factor', '19-23', 'fate-questions.md')],
+  [ADVENTURE_LISTS_RULE, section('Lists As Random Tables', '44-46', 'random-events.md')],
 ])

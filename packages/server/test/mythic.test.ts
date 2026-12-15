@@ -7,12 +7,13 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
-import { REFEREE } from '../src/registry.ts'
+import { buildRegistry, REFEREE } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
+import { rulePage } from '../src/rulebook.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import type { Event } from '../src/state.ts'
-import { makeCampaign, one, reopen, tempFolder } from './fixtures.ts'
+import { BUILTIN_PLUGINS, makeCampaign, one, reopen, tempFolder } from './fixtures.ts'
 
 /** An engine on a campaign of the fake ruleset and Mythic, with the scripted dice `rolls` and `chaos` as its chaos factor. */
 function mythicEngine(t: TestContext, rolls: number[] = [], chaos?: number, plugins = ['fake', 'mythic']): Engine {
@@ -205,4 +206,25 @@ test('mythic works with the fake ruleset and reads no ose facts', (t) => {
   const engine = mythicEngine(t, [5], 3, ['fake', 'mythic'])
 
   assert.equal(fateCheck(engine, 'very_likely').outcome, 'exceptional_yes')
+})
+
+test('a fate chart card citation opens its bundled rule page with no rules library', (t) => {
+  const engine = mythicEngine(t, [37])
+
+  const page = engine.rulePage((fateCheck(engine, 'likely').cite as { rule: string }).rule)
+
+  assert.match(page.text ?? '', /^## The Fate Chart\n/)
+  assert.match(page.text ?? '', /Exceptional Yes/)
+  assert.ok(!('message' in page))
+})
+
+test('every mythic rule opens the section of its heading from the bundled text, with no rules library', () => {
+  const rules = buildRegistry(['mythic'], BUILTIN_PLUGINS).rules
+  const keys = Object.keys(rules).filter((key) => key.startsWith('mythic.'))
+
+  assert.ok(keys.length >= 3, `only ${keys.length} mythic rules`)
+  for (const key of keys) {
+    const page = rulePage(rules, key, null)
+    assert.ok(page.text?.match(/^#+ (.*)\n/)?.[1] === rules[key]!.heading, `${key}: ${page.text?.slice(0, 80) ?? page.message}`)
+  }
 })

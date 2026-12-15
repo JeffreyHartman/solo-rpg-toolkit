@@ -32,6 +32,24 @@ test('a campaign with OSE and Mythic has the Mythic panel, which sets the chaos 
   await expect(fate.getByLabel('Question')).toHaveValue('')
 })
 
+test('a Mythic card citation opens its bundled rule page with no rules library', async ({ page, launch }) => {
+  const harness = await launch({ dice: [37], editCampaign: (campaign) => campaign.plugins.push('mythic') })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('[data-dock="right"]').getByRole('button', { name: 'Mythic', exact: true }).click()
+  const fate = panel(page).getByRole('form', { name: 'Fate check' })
+  await fate.getByLabel('Question').fill('Is the gate guarded?')
+  await fate.getByRole('button', { name: 'Ask' }).click()
+
+  await page.locator('article.card').filter({ hasText: 'Is the gate guarded?' }).locator('cite').getByRole('button').click()
+
+  const rule = page.locator('section.panel[data-panel="reader"]').getByRole('article', { name: 'Rule The Fate Chart' })
+  await expect(rule.locator('h2').first()).toHaveText('The Fate Chart')
+  await expect(rule).toContainText('Mythic GME 2e, pp. 18-25')
+  await expect(rule).toContainText('Rolling equal to or less than the left-hand number is an Exceptional Yes')
+  await expect(rule).not.toContainText('No local text')
+})
+
 test('the player adds, edits, draws and removes list entries, and a linked entry opens its record', async ({ page, launch }) => {
   const harness = await launch({ dice: [3], editCampaign: (campaign) => campaign.plugins.push('mythic') })
   mkdirSync(join(harness.campaign, 'vault', 'NPCs'), { recursive: true })
