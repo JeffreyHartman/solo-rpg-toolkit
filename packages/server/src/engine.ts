@@ -11,6 +11,7 @@ import type {
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import * as combatFrame from './combat.ts'
+import { CHECK_REQUESTED, checkCommands, holdCheck, RESOLVE_CHECK, RESOLVE_CHECK_OUTCOMES } from './commands/checks.ts'
 import type { CommandFamily } from './commands/command.ts'
 import { DoorRules, doorCommands, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
 import { dropCommands } from './commands/drop.ts'
@@ -28,7 +29,7 @@ import { timeCommands } from './commands/time.ts'
 import { tokenCommands } from './commands/tokens.ts'
 import { digests, type Digest } from './digest.ts'
 import { ActorError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
-import { ONE_RESPONDER } from './events.ts'
+import { ONE_RESPONDER, type EngineEvent } from './events.ts'
 import type { FieldSpec } from './fields.ts'
 import { makeProcedureRows } from './generators.ts'
 import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startCoins } from './gear.ts'
@@ -68,6 +69,7 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
   token: REFEREE,
   set_map: REFEREE,
   pass_time: REFEREE,
+  [RESOLVE_CHECK]: REFEREE,
   drop: PLAYER,
   answer_proposal: PLAYER,
   answer_judgment: PLAYER,
@@ -79,7 +81,7 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
 const ENGINE_COMMANDS: CommandFamily = {
   ...procedureCommands, ...proposalCommands, ...judgmentCommands, ...dropCommands,
   ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...giveCommands, ...tokenCommands, ...mapMakeCommands, ...mapEditCommands,
-  ...timeCommands,
+  ...timeCommands, ...checkCommands,
 }
 
 /**
@@ -99,6 +101,7 @@ const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
   ['edit', EDIT_OUTCOMES],
   ['set_field', SET_FIELD_OUTCOMES],
   ['place_party', PLACE_OUTCOMES],
+  [RESOLVE_CHECK, RESOLVE_CHECK_OUTCOMES],
 ]
 
 /** The "Session N starts" card, as `Engine.sessionCard` returns it. */
@@ -234,7 +237,7 @@ export class Engine {
   /** What runs after `event`, in order. The stocking trigger is that of the stocker of the event's map, or of the active map (ADR 0006). */
   private answers(working: State, event: Event): Trigger[] {
     if (pyGet(this.registry.events, event.type)?.kind === ONE_RESPONDER) {
-      return [this.registry.responder(event.type) ?? (() => [unanswered(event)])]
+      return [this.registry.responder(event.type) ?? ((state) => unanswered(state, event))]
     }
     const engine = Object.hasOwn(this.engineTriggers, event.type) ? [this.engineTriggers[event.type]!] : []
     const mapId = event.map
@@ -541,9 +544,15 @@ export class Engine {
 }
 
 
-/** The wake after a one-responder event that no plugin answers: its reason names the event, so the Referee answers it. */
-function unanswered(event: Event): Event {
-  return wake(event.text ? `no plugin answers ${event.type}: ${event.text}` : `no plugin answers ${event.type}`)
+/**
+ * The wake after a one-responder event that no plugin answers: its reason names the event, so the Referee answers it.
+ * The engine keeps a check request, and the reason gives its id for `resolve_check`.
+ */
+function unanswered(state: State, event: Event): Event[] {
+  const reason = event.text ? `no plugin answers ${event.type}: ${event.text}` : `no plugin answers ${event.type}`
+  if (event.type !== CHECK_REQUESTED) return [wake(reason)]
+  const id = holdCheck(state, event as unknown as EngineEvent<typeof CHECK_REQUESTED>)
+  return [wake(`${reason.replace(/\.$/, '')}. Rule on it with resolve_check, request ${id}.`)]
 }
 
 function sessionCardText(card: Omit<SessionCard, 'text'>): string {

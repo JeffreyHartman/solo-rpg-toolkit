@@ -11,6 +11,7 @@ import { pyDict } from '../src/python.ts'
 import { CONFIRM, PLAYER, REFEREE } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
+import { RefereeTools } from '../src/referee/tools.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, type NewMember } from './fixtures.ts'
 
 const BRANNOC: NewMember = { name: 'Brannoc', abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 } }
@@ -143,3 +144,58 @@ for (const [roll, outcome] of [[9, 'success'], [15, 'failure']] as const) {
     assert.equal(events.filter((e) => e.type === 'wake').length, 1)
   })
 }
+
+/** A campaign whose ruleset gives no answer to `check_requested`. */
+function unansweredEngine(t: TestContext): Engine {
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['plain', 'asker'], party: [BRANNOC] })
+  return reopen(root, new ScriptedDice([]), { plain: () => testPlugin('plain', 'ruleset'), asker })
+}
+
+const ROPE = { member: 'c1', step: 'hard', reason: 'A rope bridge sways.', source: 'asker.ask' }
+
+test('with no plugin to answer a check request the engine keeps it and wakes the Referee with its id', (t) => {
+  const engine = unansweredEngine(t)
+
+  const events = engine.act({ type: 'asker.ask', step: 'hard' })
+
+  assert.deepEqual(events.map((e) => e.type), ['check_requested', 'wake'])
+  assert.equal(events[1]!.reason, 'no plugin answers check_requested. Rule on it with resolve_check, request r1.')
+  assert.deepEqual(engine.state().check_requests, [{ id: 'r1', ...ROPE }])
+})
+
+test('the Referee rules on a kept check request, and the module that asked hears the outcome', (t) => {
+  const engine = unansweredEngine(t)
+  engine.act({ type: 'asker.ask', step: 'hard' })
+
+  const events = engine.act({ type: 'resolve_check', request: 'r1', outcome: 'failure', reason: 'The rope snaps.' }, REFEREE)
+
+  assert.deepEqual(events.map((e) => e.type), ['mechanics', 'check_resolved', 'asker.heard'])
+  assert.equal(events[0]!.text, "The Referee rules on Brannoc's hard check: failure. Reason: The rope snaps.")
+  assert.deepEqual([events[1]!.request, events[1]!.outcome], [ROPE, 'failure'])
+  assert.deepEqual(engine.state().check_requests, [])
+})
+
+test('a ruling is refused for an unknown request, a bad outcome, no reason, or from the player, and changes nothing', (t) => {
+  const engine = unansweredEngine(t)
+  engine.act({ type: 'asker.ask', step: 'hard' })
+  const before = engine.state()
+  const rule = (fields: Record<string, unknown>, actor: string = REFEREE) =>
+    () => engine.act({ type: 'resolve_check', request: 'r1', outcome: 'success', reason: 'It holds.', ...fields }, actor)
+
+  assert.throws(rule({ request: 'r9' }), { message: "no check request 'r9' waits for a ruling; the requests are r1" })
+  assert.throws(rule({ outcome: 'maybe' }), { message: "the outcome of a check is success or failure, got 'maybe'" })
+  assert.throws(rule({ reason: ' ' }), { message: 'a ruling on a check needs a reason' })
+  assert.throws(rule({}, PLAYER), { message: "only the referee can send 'resolve_check'" })
+  assert.deepEqual(engine.state(), before)
+})
+
+test('the Referee tool rules on a check request and its label names the member', (t) => {
+  const engine = unansweredEngine(t)
+  engine.act({ type: 'asker.ask', step: 'hard' })
+  const tools = new RefereeTools(engine, engine.paths)
+  const args = { request: 'r1', outcome: 'success', reason: 'It holds.' }
+
+  assert.equal(tools.label('mcp__engine__resolve_check', args), "Ruling on Brannoc's hard check")
+  const { events } = tools.runEngine('resolve_check', args)
+  assert.equal(events.find((e) => e.type === 'check_resolved')!.outcome, 'success')
+})

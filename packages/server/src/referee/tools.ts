@@ -1,7 +1,8 @@
 /**
  * The engine tools the Referee can call, and the labels the UI shows for every tool, ported from `referee/tools.py`.
  * `create_character` and `edit` are in `edit-tools.ts`, the map tools in `map-tools.ts`, and `read_rule` is in
- * `rule-tools.ts`. `command-tools.ts` makes a tool of each plugin command that the Referee can start.
+ * `rule-tools.ts`, and `resolve_check` in `check-tools.ts`. `command-tools.ts` makes a tool of each plugin command that the
+ * Referee can start.
  */
 import { existsSync } from 'node:fs'
 import { basename, isAbsolute, relative, sep } from 'node:path'
@@ -12,6 +13,7 @@ import { activeMap, activeMapId, hasMap, partyArea } from '../mapstate.ts'
 import { playerState } from '../playerview.ts'
 import { pyDict, pyGet, pyOr, pyResolve, pyStr, pyStrip, truthy, type PyValue, pyPath } from '../python.ts'
 import { REFEREE, type Event, type State } from '../state.ts'
+import { RESOLVE_CHECK_TOOL } from './check-tools.ts'
 import { commandTools } from './command-tools.ts'
 import { CREATE_CHARACTER_TOOL, EDIT_TOOL } from './edit-tools.ts'
 import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
@@ -169,6 +171,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
     label: () => 'Raising a judgment call',
     run: judgmentCall,
   },
+  RESOLVE_CHECK_TOOL,
   {
     name: 'move',
     description:

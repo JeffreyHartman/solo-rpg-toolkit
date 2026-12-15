@@ -185,6 +185,17 @@ test('a trap check that the Referee proposed wakes it only once the die rolls, a
   assert.equal(picked.filter((e) => e.type === 'wake').length, 1)
 })
 
+test('with a ruleset that rolls no check the Referee rules on the trap check and the trap closes', (t) => {
+  const { engine } = makeEngine(t, [9, 1, 12], { ruleset: testPlugin('plain', 'ruleset') }) // a trap, the dart, DC normal
+  enter(engine)
+
+  const asked = trapCheck(engine)
+  engine.act({ type: 'resolve_check', request: 'r1', outcome: 'success', reason: 'Brannoc ducks the dart.' }, 'referee')
+
+  assert.deepEqual(asked.map((e) => e.type), ['check_requested', 'wake'])
+  assert.equal(encounter(engine).outcomes[0]!.status, 'resolved')
+})
+
 test('a check of another source leaves the trap open', (t) => {
   const engine = trapEngine(t, [12, 19])
   engine.act({ type: 'procedure', name: 'ose.check', inputs: { member: 'c1', step: 'normal' } }, 'referee')
