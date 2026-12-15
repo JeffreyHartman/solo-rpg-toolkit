@@ -11,10 +11,13 @@ import { LIGHT, LIGHT_LIT, newSource, type LightSource } from '../../../packages
 import { searchDoors } from '../../../packages/server/src/mapstate.ts'
 import { member } from '../../../packages/server/src/party.ts'
 import { pyDict, pyStr, pyTypeName, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
-import type { ActionProvider, CommandContext, CommandHandler, Trigger } from '../../../packages/server/src/registry.ts'
+import type { ActionProvider, CommandContext, CommandHandler, Responder, Trigger } from '../../../packages/server/src/registry.ts'
 import { rollTable, TableError } from '../../../packages/server/src/tables.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import { advanceClock, checkWandering, DungeonError, type DungeonState, type WanderingReport } from './dungeon.ts'
+
+/** The event of the OSE darkness rule: no light source burns after a turn. */
+export const DARKNESS = 'ose.darkness'
 
 export const DEFAULT_WANDERING: Readonly<Record<string, PyValue>> = { table: 'ose/wandering-generic', interval: 2, die: 6, chance: 1 }
 const TORCH_TURNS = 6 // OSE: a torch burns for 1 hour, which is 6 turns
@@ -150,8 +153,9 @@ export function wanderingTrigger(dataDir: string): Trigger {
       const monster = report.monster!.result
       const reaction = report.reaction!.result
       events.push({
-        type: 'wandering_encounter',
-        monster,
+        type: 'encounter',
+        cause: 'wandering',
+        monsters: monster,
         distance_feet: report.distance_feet,
         surprise: report.surprise,
         reaction,
@@ -164,7 +168,7 @@ export function wanderingTrigger(dataDir: string): Trigger {
 }
 
 /** Answer `light_requested` with the burn time of a torch or a lantern, which the engine adds to its light. */
-export const lightTrigger: Trigger = (state, event) => {
+export const lightResponder: Responder = (state, event) => {
   const kind = event.source
   if (typeof kind !== 'string' || !Object.hasOwn(LIGHT_TURNS, kind)) {
     throw new IllegalActionError(`OSE has no burn time for '${pyStr(kind)}' (known: ${Object.keys(LIGHT_TURNS).join(', ')})`)
@@ -176,7 +180,7 @@ export const lightTrigger: Trigger = (state, event) => {
 
 /** After the engine burns the light on a turn, say so when no source burns. */
 export const darknessTrigger: Trigger = (state) =>
-  truthy((Object.hasOwn(state, LIGHT) ? state.light : null) as PyValue) ? [] : [{ type: 'darkness', text: 'The party is in darkness.' }]
+  truthy((Object.hasOwn(state, LIGHT) ? state.light : null) as PyValue) ? [] : [{ type: DARKNESS, text: 'The party is in darkness.' }]
 
 function rollThenTurn(name: string, table: string, dataDir: string, state: State, ctx: CommandContext): Event[] {
   let rolled

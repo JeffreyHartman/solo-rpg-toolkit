@@ -182,9 +182,9 @@ export function bareEngine(t: TestContext, options: CampaignOptions = {}, regist
   return reopen(makeCampaign(join(tempFolder(t), 'bare'), { ...options, plugins }), options.dice, factories)
 }
 
-/** A handler that returns one event of type `name`, as `_done` of `tests/test_harness_control.py`. */
+/** A handler that returns one event `lair.<name>`, as `_done` of `tests/test_harness_control.py`. */
 function done(name: string): CommandHandler {
-  return () => [{ type: name, text: `${name[0]!.toUpperCase()}${name.slice(1)}.` }]
+  return () => [{ type: `lair.${name}`, text: `${name[0]!.toUpperCase()}${name.slice(1)}.` }]
 }
 
 /** `_peek` of `tests/test_harness_control.py`: it raises a judgment call, and goes on from the answer. */
@@ -192,12 +192,15 @@ const peek: CommandHandler = (_state, command) => {
   if (!('judgment' in command)) {
     return [judgmentRequest('lair.questions', 'Is the lair empty?', { suggestion: 'yes', reason: 'r', options: ['yes', 'no'] })]
   }
-  return [{ type: 'peeked', text: `Peeked: ${(command.judgment as { answer: string }).answer}.` }]
+  return [{ type: 'lair.peeked', text: `Peeked: ${(command.judgment as { answer: string }).answer}.` }]
 }
 
 /** The ruleset `lair` of `tests/test_harness_control.py`, with one procedure for each set of starters. */
 export function lairPlugin(): Plugin {
   return testPlugin('lair', 'ruleset', (registry) => {
+    for (const name of ['roar', 'hide', 'wait', 'collapse', 'sneak', 'peeked'] as const) {
+      registry.addEvent(`lair.${name}`, 'broadcast', `The lair test event ${name}.`)
+    }
     const starters: [string, readonly Actor[]][] = [['roar', [REFEREE]], ['hide', [PLAYER]], ['wait', [PLAYER, REFEREE]]]
     for (const [name, who] of starters) {
       registry.addProcedure(`lair.${name}`, done(name), 'auto', { label: `${name[0]!.toUpperCase()}${name.slice(1)}`, starters: who })

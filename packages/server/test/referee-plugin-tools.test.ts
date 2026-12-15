@@ -23,8 +23,10 @@ const HOOT = { description: 'Hoot into the night, soft or loud.', inputs: HOOT_I
 /** An engine on the ruleset `bare` with the Referee command `bare.hoot` and the player command `bare.blink`. */
 function owlEngine(t: TestContext): Engine {
   return bareEngine(t, {}, (registry) => {
-    registry.addCommand('bare.hoot', (_state, command) => [{ type: 'hooted', text: `A ${String(command.loudness)} hoot.` }], [REFEREE], HOOT)
-    registry.addCommand('bare.blink', () => [{ type: 'blinked', text: 'Blink.' }], [PLAYER])
+    registry.addEvent('bare.hooted', 'broadcast', 'The owl hooted.')
+    registry.addEvent('bare.blinked', 'broadcast', 'The owl blinked.')
+    registry.addCommand('bare.hoot', (_state, command) => [{ type: 'bare.hooted', text: `A ${String(command.loudness)} hoot.` }], [REFEREE], HOOT)
+    registry.addCommand('bare.blink', () => [{ type: 'bare.blinked', text: 'Blink.' }], [PLAYER])
   })
 }
 

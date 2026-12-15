@@ -169,8 +169,8 @@ test('a combat result leaves a pending combat and a combat event for ticket 12',
   assert.equal(pendingCombat(engine.state()), null) // the fight has started
   const outcome = encounter(engine).outcomes[0]!
   assert.deepEqual([outcome.kind, outcome.status, outcome.detail!.result], ['combat', 'started', 'Two fake goblins'])
-  const hook = events.find((e) => e.type === 'combat_encounter')!
-  assert.deepEqual([hook.area, hook.outcome, hook.monsters], ['area-2', 0, 'Two fake goblins'])
+  const hook = events.find((e) => e.type === 'encounter')!
+  assert.deepEqual([hook.cause, hook.area, hook.outcome, hook.monsters], ['area', 'area-2', 0, 'Two fake goblins'])
 })
 
 test('a trap that is a monster becomes combat', (t) => {
@@ -317,7 +317,7 @@ test('backtracking rolls a random encounter on every fourth known area', (t) => 
   const card = events.find((e) => e.type === 'flextale.encounter')!
   assert.deepEqual([card.source, card.area], ['backtracking', 'area-2'])
   assert.equal(encounter(engine).outcomes[0]!.kind, 'combat')
-  assert.ok(events.some((e) => e.type === 'combat_encounter'))
+  assert.ok(events.some((e) => e.type === 'encounter' && e.cause === 'backtrack'))
 })
 
 test('the backtrack count continues after a roll', (t) => {

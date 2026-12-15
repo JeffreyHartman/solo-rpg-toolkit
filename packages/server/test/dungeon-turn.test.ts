@@ -129,9 +129,9 @@ test('a wandering hit rolls the monster distance surprise and reaction', (t) => 
 
   const events = run(engine, 'ose.search')
 
-  const encounter = events.find((e) => e.type === 'wandering_encounter')!
+  const encounter = events.find((e) => e.type === 'encounter')!
   assert.deepEqual([events[2]!.outcome, events[2]!.tone], ['encounter', 'bad'])
-  assert.equal(encounter.monster, 'goblins')
+  assert.deepEqual([encounter.cause, encounter.monsters], ['wandering', 'goblins'])
   assert.equal(encounter.distance_feet, 70)
   assert.deepEqual(encounter.surprise, { party: false, monsters: true })
   assert.equal(encounter.reaction, 'Neutral')
@@ -153,7 +153,7 @@ test('the torch goes out after six turns', (t) => {
 
   const events = run(engine, 'ose.rest')
 
-  assert.deepEqual(types(events), ['turn', 'light_out', 'darkness'])
+  assert.deepEqual(types(events), ['turn', 'light_out', 'ose.darkness'])
   assert.deepEqual(light(engine), [])
 })
 
@@ -200,16 +200,17 @@ test('the default wandering table ships with the ose data', () => {
   assert.ok(loadTable(DEFAULT_WANDERING.table as string, OSE_DATA_DIR).entries!.length)
 })
 
-/** A plugin whose `ping` procedure emits a `ping` event and whose trigger answers it. */
+/** A plugin whose `ping` procedure emits a `ping.ping` event and whose trigger answers it. */
 function pingPlugin(loop = false): Plugin {
   return {
     name: 'ping',
     kind: 'ruleset',
     register(registry) {
-      registry.addProcedure('ping.ping', () => [{ type: 'ping', text: 'ping' }])
-      const reply = loop ? 'ping' : 'pong'
-      registry.addTrigger('ping', () => [{ type: reply, text: reply }])
-      registry.addTrigger('pong', () => [{ type: 'echo', text: 'echo' }])
+      for (const name of ['ping.ping', 'ping.pong', 'ping.echo'] as const) registry.addEvent(name, 'broadcast', 'A ping test event.')
+      registry.addProcedure('ping.ping', () => [{ type: 'ping.ping', text: 'ping' }])
+      const reply = loop ? 'ping.ping' : 'ping.pong'
+      registry.addTrigger('ping.ping', () => [{ type: reply, text: reply }])
+      registry.addTrigger('ping.pong', () => [{ type: 'ping.echo', text: 'echo' }])
     },
   }
 }
@@ -219,7 +220,7 @@ function pingEngine(t: TestContext, loop: boolean): Engine {
 }
 
 test('trigger events follow their source event and fire further triggers', (t) => {
-  assert.deepEqual(types(pingEngine(t, false).act({ type: 'procedure', name: 'ping.ping' })), ['ping', 'pong', 'echo'])
+  assert.deepEqual(types(pingEngine(t, false).act({ type: 'procedure', name: 'ping.ping' })), ['ping.ping', 'ping.pong', 'ping.echo'])
 })
 
 test('triggers that fire each other forever are stopped', (t) => {

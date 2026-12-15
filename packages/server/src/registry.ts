@@ -6,6 +6,10 @@
 import type { Action } from '@solo-rpg/shared/protocol'
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { PluginError } from './errors.ts'
+import {
+  BROADCAST, ENGINE_EVENTS, ONE_RESPONDER, type BroadcastEventName, type EngineEvent, type EventKind, type OneResponderEventName,
+  type PluginEventName,
+} from './events.ts'
 import { ENGINE_ITEM_KINDS, ItemKinds, type ItemKindData } from './item-kinds.ts'
 import { parseOutcomes, type Outcome, type OutcomeSpec } from './outcomes.ts'
 import { byCodePoint, pyCopy, pyDict, pyGet, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
@@ -83,8 +87,25 @@ export interface Target {
 /** Takes the state, the checked inputs of a procedure and the context, and returns a target from plugin data or null. */
 export type TargetSource = (state: State, inputs: PyDict<PyValue>, ctx: CommandContext) => Target | null
 
-/** Runs after an engine event of the type it was registered for, inside the same transaction as its command. */
-export type Trigger = (state: State, event: Event, ctx: CommandContext) => Event[]
+/** Runs after a broadcast event of the type it was registered for, inside the same transaction as its command. */
+export type Trigger<E = Event> = (state: State, event: E, ctx: CommandContext) => Event[]
+
+/** Answers a one-responder event of the type it was registered for, inside the same transaction as its command. */
+export type Responder<E = Event> = (state: State, event: E, ctx: CommandContext) => Event[]
+
+/** A declared event: its kind, one line of documentation, and the plugin that declared it, or null for the engine. */
+export interface EventDeclaration {
+  kind: EventKind
+  doc: string
+  plugin: string | null
+}
+
+/** A trigger or a responder with its event and the plugin that registered it, or null outside a plugin. */
+interface Registered<H> {
+  event: string
+  owner: string | null
+  handler: H
+}
 
 /** Takes the state and the `moved` event that a step of the party token would emit, before the step, and returns
  *  the reason that the step cannot happen, or null to let it pass. */
@@ -257,8 +278,16 @@ export class Registry {
   plugins: string[] = []
   /** The plugin whose `register` runs now. Outside one (the engine, a test), names stay bare and are not checked. */
   private owner: string | null = null
-  /** The event of each trigger and stocking trigger, with the plugin that registered it. */
-  private triggerEvents: [string | null, string][] = []
+  /** The kind of each plugin, by name. */
+  private readonly kinds = new Map<string, Plugin['kind']>()
+  /** The triggers in registration order. */
+  private readonly triggerList: Registered<Trigger>[] = []
+  /** The responder of each one-responder event that has one. */
+  private readonly responders = new Map<string, Registered<Responder>>()
+  /** The engine events and the events that the plugins declare, by name. */
+  events: PyDict<EventDeclaration> = pyDict(
+    Object.entries(ENGINE_EVENTS).map(([name, { kind, doc }]) => [name, { kind, doc, plugin: null }]),
+  )
   commands: PyDict<CommandHandler> = pyDict()
   commandStarters: PyDict<readonly Actor[]> = pyDict()
   /** The Referee tool of each plugin command that the Referee can start, by command type. */
@@ -266,7 +295,6 @@ export class Registry {
   actionProviders: ActionProvider[] = []
   refereeGuides: string[] = []
   procedures: PyDict<Procedure> = pyDict()
-  triggers: PyDict<Trigger[]> = pyDict()
   stateDefaults: PyDict<StateDefault> = pyDict()
   moveBlocks: MoveBlock[] = []
   settings: SettingSpec[] = []
@@ -306,6 +334,7 @@ export class Registry {
       throw new PluginError(`plugin name '${plugin.name}' must have only lower-case letters, digits and _`)
     }
     const before = new Set(Object.keys(this.rules))
+    this.kinds.set(plugin.name, plugin.kind)
     this.owner = plugin.name
     try {
       plugin.register(this)
@@ -544,10 +573,55 @@ export class Registry {
     this.combatFields = rows!.fields.slice(1)
   }
 
-  addTrigger(eventType: string, trigger: Trigger): void {
-    this.triggerEvents.push([this.owner, eventType])
-    if (!Object.hasOwn(this.triggers, eventType)) this.triggers[eventType] = []
-    this.triggers[eventType]!.push(trigger)
+  /**
+   * Declare the event `name` of the plugin that registers it, with its kind and one line of documentation. The name
+   * carries the plugin prefix.
+   */
+  addEvent(name: PluginEventName, kind: EventKind, doc: string): void {
+    this.checkPrefix('event', name)
+    const known = pyGet(this.events, name)
+    if (known !== undefined) throw new PluginError(`event '${name}' is already declared by ${known.plugin === null ? 'the engine' : `'${known.plugin}'`}`)
+    this.events[name] = { kind, doc, plugin: this.owner }
+  }
+
+  /** Register `trigger` on a broadcast event. It runs after the event, with every other trigger on it. */
+  addTrigger<K extends BroadcastEventName>(eventType: K, trigger: Trigger<EngineEvent<K>>): void
+  addTrigger(eventType: PluginEventName, trigger: Trigger): void
+  addTrigger(eventType: string, trigger: Trigger<never>): void {
+    this.triggerList.push({ event: eventType, owner: this.owner, handler: trigger as Trigger })
+  }
+
+  /** Register `responder` as the one answer to a one-responder event. A second responder on the event fails. */
+  addResponder<K extends OneResponderEventName>(eventType: K, responder: Responder<EngineEvent<K>>): void
+  addResponder(eventType: PluginEventName, responder: Responder): void
+  addResponder(eventType: string, responder: Responder<never>): void {
+    const known = this.responders.get(eventType)
+    if (known !== undefined) {
+      throw new PluginError(`the event '${eventType}' has two responders: ${pluginLabel(known.owner)} and ${pluginLabel(this.owner)}`)
+    }
+    this.responders.set(eventType, { event: eventType, owner: this.owner, handler: responder as Responder })
+  }
+
+  /** The responder of the one-responder event `eventType`, or null when no plugin answers it. */
+  responder(eventType: string): Responder | null {
+    return this.responders.get(eventType)?.handler ?? null
+  }
+
+  /**
+   * The triggers of the broadcast event `eventType` in the order they run: those registered outside a plugin, the
+   * ruleset's, then each module's in campaign plugin order. The stocking trigger of `stocker` runs after the other
+   * triggers of its plugin.
+   */
+  triggersOf(eventType: string, stocker: string | null = null): Trigger[] {
+    const entries = this.triggerList.filter((e) => e.event === eventType)
+    const stocking: PyDict<Trigger> = stocker !== null && Object.hasOwn(this.stockers, stocker) ? this.stockers[stocker]! : pyDict()
+    if (Object.hasOwn(stocking, eventType)) entries.push({ event: eventType, owner: stocker, handler: stocking[eventType]! })
+    return entries.sort((a, b) => this.runOrder(a.owner) - this.runOrder(b.owner)).map((e) => e.handler)
+  }
+
+  private runOrder(owner: string | null): number {
+    if (owner === null) return -1
+    return this.kinds.get(owner) === 'ruleset' ? 0 : 1 + this.plugins.indexOf(owner)
   }
 
   /** Let a ruleset refuse a step of the party token. The engine asks each block in registration order. */
@@ -614,19 +688,33 @@ export class Registry {
   addStocker(plugin: Plugin, triggers: Record<string, Trigger>): void {
     if (Object.hasOwn(this.stockers, plugin.name)) throw new PluginError(`'${plugin.name}' is already a stocker`)
     this.stockers[plugin.name] = pyDict(Object.entries(triggers))
-    for (const eventType of Object.keys(triggers)) this.triggerEvents.push([plugin.name, eventType])
   }
 
   /**
-   * Refuse a trigger on a plugin event, `<plugin>.<name>`, whose plugin the campaign does not have. A bare event
-   * belongs to the engine.
+   * Refuse a trigger or a stocking trigger on an event that is not declared or that takes one responder, and a
+   * responder on an event that is not declared or that is a broadcast event.
    */
-  checkTriggerEvents(): void {
-    for (const [owner, eventType] of this.triggerEvents) {
-      const dot = eventType.indexOf('.')
-      if (dot === -1 || this.plugins.includes(eventType.slice(0, dot))) continue
-      const who = owner === null ? 'a trigger' : `a trigger of '${owner}'`
-      throw new PluginError(`${who} names the event '${eventType}', and the campaign has no plugin '${eventType.slice(0, dot)}'`)
+  checkEvents(): void {
+    const stocking = Object.entries(this.stockers).flatMap(([owner, triggers]) => Object.keys(triggers).map((event) => ({ event, owner })))
+    for (const { event, owner } of [...this.triggerList, ...stocking]) this.checkRegistered('trigger', event, owner, BROADCAST)
+    for (const { event, owner } of this.responders.values()) this.checkRegistered('responder', event, owner, ONE_RESPONDER)
+  }
+
+  private checkRegistered(what: string, event: string, owner: string | null, kind: EventKind): void {
+    const who = owner === null ? `a ${what}` : `a ${what} of '${owner}'`
+    const declared = pyGet(this.events, event)
+    if (declared === undefined) throw new PluginError(`${who} names the event '${event}', which is not declared`)
+    if (declared.kind !== kind) {
+      const instead = kind === BROADCAST ? 'addResponder' : 'addTrigger'
+      throw new PluginError(`${who} names the ${declared.kind} event '${event}'; register it with ${instead}`)
+    }
+  }
+
+  /** Refuse the events of a command when one of them is not declared, so the command fails. */
+  checkEmitted(events: readonly Event[]): void {
+    const undeclared = events.find((e) => pyGet(this.events, e.type) === undefined)
+    if (undeclared !== undefined) {
+      throw new PluginError(`the event '${pyStr(undeclared.type)}' is not declared by the engine or by a plugin of the campaign`)
     }
   }
 
@@ -641,6 +729,10 @@ function checkStarters(what: string, starters: readonly Actor[]): readonly Actor
     throw new PluginError(`${what}: starters must be one or both of ${pyTupleRepr(ACTORS)}, got ${pyTupleRepr(starters)}`)
   }
   return ACTORS.filter((a) => (starters as readonly string[]).includes(a))
+}
+
+function pluginLabel(owner: string | null): string {
+  return owner === null ? 'a registration outside a plugin' : `'${owner}'`
 }
 
 /** The name after the plugin prefix of a command that is a Referee tool: the Claude API allows no dot in a tool name. */
@@ -682,7 +774,7 @@ export function buildRegistry(names: string[], factories: Record<string, PluginF
   }
   checkRolls(registry)
   registry.checkCitations()
-  registry.checkTriggerEvents()
+  registry.checkEvents()
   return registry
 }
 
