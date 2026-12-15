@@ -27,10 +27,11 @@
  */
 import * as combatFrame from '../combat.ts'
 import { ActorError, DerivedFieldError, IllegalActionError } from '../errors.ts'
+import { cellValue, checkValue, emptyCell, isDict, setTrack, shownValue, wholeNumber } from '../cells.ts'
 import { rowText, type FieldSpec } from '../fields.ts'
 import { itemEdit, ITEMS } from '../items.ts'
 import { isMember, member, PARTY } from '../party.ts'
-import { isWholeNumber, checkHashable, pyDict, pyGet, pyInt, pyOr, pyRepr, pyStr, pyStrip, type PyDict, type PyValue } from '../python.ts'
+import { checkHashable, pyDict, pyGet, pyOr, pyRepr, pyStr, pyStrip, type PyDict, type PyValue } from '../python.ts'
 import { PLAYER } from '../registry.ts'
 import type { Event, State } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'
@@ -40,7 +41,6 @@ export const MEMBER_RENAMED = 'member_renamed'
 export const PLAYER_EDIT = 'Player edit'
 /** The one outcome of a correction card, which the engine registers under the card procedure `set_field`. */
 export const SET_FIELD_OUTCOMES = [{ id: 'edit', label: PLAYER_EDIT, tone: 'mixed' }]
-const TRACK_PARTS = ['value', 'max']
 
 type Row = PyDict<PyValue>
 type Subject = Record<string, unknown>
@@ -83,13 +83,13 @@ export function setField(
   } else {
     if (part !== null) throw new IllegalActionError(`${spec.label} has no parts`)
     old = pyGet(subject, spec.key, null)
-    new_ = checked(spec, spec.label, value)
+    new_ = checkValue(spec, spec.label, value)
     label = spec.label
     if (spec.key === 'name' && who !== PARTY) new_ = newName(state, who, new_ as string)
     subject[spec.key] = new_
   }
   const data = { who, field: spec.key, part, old, new: new_ }
-  const events = editEvents(spec, data, shownName, `${label} ${shown(old)} → ${shown(new_)}`, `${label} is now ${shown(new_)}`)
+  const events = editEvents(spec, data, shownName, `${label} ${shownValue(old)} → ${shownValue(new_)}`, `${label} is now ${shownValue(new_)}`)
   if (spec.key === 'name' && who !== PARTY && old !== new_) {
     events.push({ type: MEMBER_RENAMED, member: who, old, new: new_, text: events[0]!.text })
   }
@@ -151,7 +151,7 @@ function listEdit(who: string, shownName: string, subject: Subject, spec: FieldS
       if (cell === rowKey) unique(spec, rows.filter((r) => r !== row), new_)
       row[cell as string] = new_ as PyValue
     }
-    change = `${label} ${shown(old)} → ${shown(new_)}`
+    change = `${label} ${shownValue(old)} → ${shownValue(new_)}`
   } else {
     throw new IllegalActionError(`a list edit adds a row, removes a row, or changes a cell, not ${pyRepr(op)}`)
   }
@@ -173,7 +173,7 @@ function newRow(spec: FieldSpec, rows: Row[], value: unknown): Row {
   const row = pyDict<PyValue>()
   for (const sub of spec.fields) {
     const cell = pyGet(value, sub.key, null)
-    row[sub.key] = (cell === null ? empty(sub) : cellValue(sub, `${spec.label} ${sub.label}`, cell)) as PyValue
+    row[sub.key] = (cell === null ? emptyCell(sub) : cellValue(sub, `${spec.label} ${sub.label}`, cell)) as PyValue
   }
   unique(spec, rows, row[spec.rowKey!])
   return row
@@ -184,34 +184,6 @@ function unique(spec: FieldSpec, others: Row[], key: unknown): void {
   if (others.some((r) => pyStr(pyGet(r, spec.rowKey, null)) === pyStr(key))) {
     throw new IllegalActionError(`${spec.label} already has a row ${pyStr(key)}`)
   }
-}
-
-function cellValue(sub: FieldSpec, label: string, value: unknown): unknown {
-  if (sub.type !== 'track') {
-    const checkedValue = checked(sub, label, value)
-    return typeof checkedValue === 'string' ? pyStrip(checkedValue) : checkedValue
-  }
-  const keys = isDict(value) ? Object.keys(value) : []
-  if (!isDict(value) || keys.length !== TRACK_PARTS.length || !TRACK_PARTS.every((k) => keys.includes(k))) {
-    throw new IllegalActionError(`${label} is a value and a max, got ${pyRepr(value)}`)
-  }
-  const number = integer(label, value.value)
-  const top = integer(label, value.max)
-  const low = sub.min ?? 0
-  if (!(low <= number && number <= top)) throw new IllegalActionError(`${label} must be from ${low} to ${top}, got ${number}`)
-  return pyDict<PyValue>([['value', number], ['max', top]])
-}
-
-function empty(sub: FieldSpec): PyValue {
-  if (sub.type === 'track') {
-    const low = sub.min ?? 0
-    return pyDict<PyValue>([['value', low], ['max', low]])
-  }
-  if (sub.type === 'integer' && sub.default !== null) return sub.default
-  if (sub.type === 'integer') return 0
-  if (sub.type === 'boolean') return false
-  if (sub.type === 'choice') return sub.choices[0] ?? ''
-  return ''
 }
 
 function newName(state: State, who: string, value: string): string {
@@ -234,74 +206,9 @@ function setGroup(subject: Subject, spec: FieldSpec, part: unknown, value: unkno
   if (!Object.hasOwn(subject, spec.key)) subject[spec.key] = pyDict()
   const group = subject[spec.key] as PyDict<PyValue>
   const old = pyGet(group, part, null)
-  const new_ = integer(label, value)
+  const new_ = wholeNumber(label, value)
   group[part as string] = new_
   return [old, new_, label]
-}
-
-function setTrack(subject: Subject, spec: FieldSpec, part: unknown, value: unknown, raiseMax: boolean): [unknown, unknown, string] {
-  if (!TRACK_PARTS.includes(part as string)) {
-    throw new IllegalActionError(`a track edit sets its value or its max, not ${pyRepr(part)}`)
-  }
-  if (part === 'max' && spec.maxDerived) {
-    throw new DerivedFieldError(`the maximum of ${spec.label} is calculated by the ruleset; nobody edits it`)
-  }
-  const track = pyGet(subject, spec.key, null)
-  if (!isDict(track)) throw new IllegalActionError(`${spec.label} is not set`)
-  const number = integer(spec.label, value)
-  const low = spec.min ?? 0
-  if (number < low) throw new IllegalActionError(`${spec.label} must be at least ${low}, got ${number}`)
-  const old = pyDict(Object.entries(track))
-  if (part === 'value') {
-    if (number > (track.max as number) && raiseMax && !spec.maxDerived) track.max = number
-    if (number > (track.max as number)) {
-      throw new IllegalActionError(`${spec.label} must be at most ${pyStr(track.max)}, got ${number}`)
-    }
-    track.value = number
-  } else {
-    track.max = number
-    track.value = Math.min(track.value as number, number)
-  }
-  return [old, pyDict(Object.entries(track)), spec.label]
-}
-
-function checked(spec: FieldSpec, label: string, value: unknown): unknown {
-  if (spec.type === 'integer') return integer(label, value)
-  if (spec.type === 'boolean') {
-    if (typeof value !== 'boolean') throw new IllegalActionError(`${label} is yes or no, got ${pyRepr(value)}`)
-    return value
-  }
-  if (spec.type === 'choice') {
-    if (typeof value !== 'string' || !spec.choices.includes(value)) {
-      throw new IllegalActionError(`${label} must be one of ${spec.choices.join(', ')}, got ${pyRepr(value)}`)
-    }
-    return value
-  }
-  if (typeof value !== 'string') throw new IllegalActionError(`${label} is text, got ${pyRepr(value)}`)
-  return value
-}
-
-/** Python's `type(value) is int`, or `int(value.strip())` of a string. A boolean is not a whole number. */
-function integer(label: string, value: unknown): number {
-  if (isWholeNumber(value)) return value
-  if (typeof value === 'string') {
-    const number = pyInt(pyStrip(value))
-    if (number !== null) return number
-  }
-  throw new IllegalActionError(`${label} is a whole number, got ${pyRepr(value)}`)
-}
-
-function shown(value: unknown): string {
-  if (isDict(value)) {
-    const keys = Object.keys(value)
-    if (keys.length === 2 && TRACK_PARTS.every((k) => keys.includes(k))) return `${pyStr(value.value)}/${pyStr(value.max)}`
-  }
-  if (typeof value === 'boolean') return value ? 'yes' : 'no'
-  return value === null || value === undefined || value === '' ? 'not set' : pyStr(value)
-}
-
-function isDict(value: unknown): value is Record<string, PyValue> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 /** Refuse a rename while a proposal or a judgment call waits, since its text may name the member. */
@@ -339,7 +246,7 @@ export const fieldEditCommands: CommandFamily = {
     }
     checkPlayerEdits(run)
     if (command.field === 'name' && command.who !== PARTY) checkNothingWaits(state)
-    if (command.field === ITEMS) return itemEdit(state, command)
+    if (command.field === ITEMS) return itemEdit(state, command, run.registry.itemKinds)
     return setField(state, command, run.registry.memberFields, run.partyFields, actor === PLAYER)
   },
 }
