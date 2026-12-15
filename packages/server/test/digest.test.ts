@@ -69,7 +69,7 @@ test('skip latest leaves out the latest entry', (t) => {
 
 test('an edit gets one line with its reason', (t) => {
   const engine = oseEngine(t)
-  engine.act({ type: 'edit', who: 'Brannoc', change: 'add_item', value: 'rope', reason: 'bought it' })
+  engine.act({ type: 'edit', who: 'c1', change: 'add_item', value: 'rope', reason: 'bought it' })
 
   assert.deepEqual(lines(engine.unseenDigest().referee), ['- Brannoc gains rope. Reason: bought it'])
 })

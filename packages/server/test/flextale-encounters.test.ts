@@ -97,7 +97,7 @@ function trapEngine(t: Parameters<typeof makeEngine>[0], rolls: number[], option
 }
 
 function check(engine: Engine, against = 'STR', inputs: Record<string, unknown> = {}): Event[] {
-  return engine.act({ type: 'procedure', name: 'flextale.encounter_check', inputs: { member: 'Brannoc', against, ...inputs } })
+  return engine.act({ type: 'procedure', name: 'flextale.encounter_check', inputs: { member: 'c1', against, ...inputs } })
 }
 
 test('a trap rolls the dc table for the difficulty context', (t) => {
@@ -126,13 +126,13 @@ test('a check takes its target from the dc table not the proposal', (t) => {
   const engine = trapEngine(t, [3])
   const row = engine.procedures().find((p) => p.name === 'flextale.encounter_check')!
   assert.equal(row.target, true)
-  engine.act({ type: 'propose', procedure: 'flextale.encounter_check', reason: 'disarm', inputs: { member: 'Brannoc', against: 'STR' } }, 'referee')
+  engine.act({ type: 'propose', procedure: 'flextale.encounter_check', reason: 'disarm', inputs: { member: 'c1', against: 'STR' } }, 'referee')
   const proposal = (engine.state().proposals!.pending[0] as { target: { value: number; editable: boolean; source: string } })
   assert.equal(proposal.target.value, 12) // STR 14 with +2 on the roll
   assert.equal(proposal.target.editable, false)
   assert.ok(proposal.target.source.includes('DC table'))
   assert.throws(
-    () => engine.act({ type: 'propose', procedure: 'flextale.encounter_check', reason: 'x', inputs: { member: 'Brannoc', against: 'STR', target: 20 } }, 'referee'),
+    () => engine.act({ type: 'propose', procedure: 'flextale.encounter_check', reason: 'x', inputs: { member: 'c1', against: 'STR', target: 20 } }, 'referee'),
     IllegalActionError,
   )
 })

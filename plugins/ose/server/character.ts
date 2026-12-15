@@ -11,7 +11,7 @@ import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { LIGHT, type LightSource } from '../../../packages/server/src/light.ts'
 import { pyCopy, pyDict, pyItem, pyOr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { CommandHandler, InputSpec, Trigger } from '../../../packages/server/src/registry.ts'
-import type { Member } from '../../../packages/server/src/state.ts'
+import { addMember } from '../../../packages/server/src/party.ts'
 
 /** Every class in `CLASS_HIT_DICE`, in the order the creation form lists them. */
 export const CLASSES = ['Fighter', 'Cleric', 'Magic-User', 'Thief', 'Dwarf', 'Elf', 'Halfling', 'Bard']
@@ -53,7 +53,7 @@ export const MEMBER_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
 /** Recalculate `saves` and `hit_die` of the member whose class or level a `set_field` card changed. */
 export const deriveMember: Trigger = (state, event) => {
   if (event.procedure !== 'set_field' || (event.field !== 'class' && event.field !== 'level')) return []
-  const found = state.party.members.find((m) => m.name === event.who)
+  const found = state.party.members.find((m) => m.id === event.who)
   if (found === undefined) return []
   const characterClass = pyItem(found, 'class') as string
   found.saves = classSaves(characterClass, pyItem(found, 'level') as number)
@@ -121,9 +121,9 @@ export const createCharacter: CommandHandler = (state, command, ctx) => {
     ['hit_die', rolled.hit_die],
     ['hp', pyDict([['value', rolled.hit_points], ['max', rolled.hit_points]])],
   ])
-  members.push(created as unknown as Member)
+  const added = addMember(state, created)
   for (const source of (Object.hasOwn(state, LIGHT) ? state.light : []) as LightSource[]) {
-    source.bearer = source.bearer || name
+    source.bearer = source.bearer || added.id
   }
   const listed = Object.entries(abilities).map(([a, v]) => `${a} ${v}`).join(', ')
   return [
@@ -137,6 +137,6 @@ export const createCharacter: CommandHandler = (state, command, ctx) => {
       outcome: 'created',
       detail: `3d6 for each ability, in order; hit die ${rolled.hit_die}`,
     },
-    { type: 'character_created', member: name, text: `${name} the ${pyStr(characterClass)} joins the party.` },
+    { type: 'character_created', member: added.id, text: `${name} the ${pyStr(characterClass)} joins the party.` },
   ]
 }

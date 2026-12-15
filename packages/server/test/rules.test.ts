@@ -24,7 +24,7 @@ const WREN = { name: 'Wren', grit: { value: 3, max: 5 } }
 test('the fake ruleset card cites its rule with book section and pages', (t) => {
   const engine = bareEngine(t, { plugins: ['fake'], party: [WREN], dice: new ScriptedDice([4]) })
 
-  const card = one(engine.act({ type: 'procedure', name: 'push', inputs: { member: 'Wren' } }))
+  const card = one(engine.act({ type: 'procedure', name: 'push', inputs: { member: 'c1' } }))
 
   assert.deepEqual(card.cite, { rule: 'fake.push', book: 'Fake Rules', section: 'Pushing On', pages: '3' })
   assert.ok(!('source' in card))

@@ -26,7 +26,6 @@ import { abilityModifier, UNARMORED_AC } from '../../../packages/server/src/char
 import * as frame from '../../../packages/server/src/combat.ts'
 import type { Combat, Row } from '../../../packages/server/src/combat.ts'
 import { editCard } from '../../../packages/server/src/commands/edits.ts'
-import { MEMBER_RENAMED } from '../../../packages/server/src/commands/fieldedits.ts'
 import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
@@ -98,7 +97,7 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addProcedure('attack', attack, CONFIRM, {
     label: 'Attack',
     target: true,
-    inputs: pyDict([['member', { type: 'string', label: 'Attacker' }], ['monster', { type: 'string', label: 'Monster id' }]]),
+    inputs: pyDict([['member', { type: 'member', label: 'Attacker' }], ['monster', { type: 'string', label: 'Monster id' }]]),
     outcomes: ATTACK_OUTCOMES,
     rule: 'ose.attack_rolls',
   })
@@ -107,7 +106,7 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addOutcomes('damage', DAMAGE_OUTCOMES, 'ose.damage')
   registry.addProcedure('special_action', specialAction, CONFIRM, {
     label: 'Special action',
-    inputs: pyDict([['member', { type: 'string', label: 'Character' }], ['description', { type: 'string', label: 'What the character does' }]]),
+    inputs: pyDict([['member', { type: 'member', label: 'Character' }], ['description', { type: 'string', label: 'What the character does' }]]),
   })
   registry.addTrigger('combat_encounter', encounterTrigger(dataDir))
   registry.addTrigger('wandering_encounter', encounterTrigger(dataDir))
@@ -115,7 +114,6 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addCommand('monster_action', monsterAction, [REFEREE])
   registry.addCommand('start_fight', startFight(dataDir), [REFEREE])
   registry.addTrigger('hp_changed', hpTrigger)
-  registry.addTrigger(MEMBER_RENAMED, renameTrigger)
   registry.addTrigger(MONSTERS_DONE, monstersDoneTrigger)
   registry.addTrigger('round_ended', roundTrigger)
   registry.addTrigger('monster_decision', decisionTrigger)
@@ -329,8 +327,8 @@ export const monsterAction: CommandHandler = (state, command) => {
   let did: string
   if (target !== null) {
     const member = partyMember(state, target)
-    if (hitPoints(member, 1) <= 0) throw new IllegalActionError(`${target} is down`)
-    did = `${who} attacks ${target}: ${action}`
+    if (hitPoints(member, 1) <= 0) throw new IllegalActionError(`${member.name} is down`)
+    did = `${who} attacks ${member.name}: ${action}`
   } else {
     did = `${who} ${kind === 'flee' ? 'flees' : 'acts'}: ${action}`
   }
@@ -358,16 +356,6 @@ function monstersDone(): Event {
   return { type: MONSTERS_DONE, text: 'The monsters have acted.' }
 }
 
-/** Carry a renamed member's place in the round's `acted` list over to the new name. */
-const renameTrigger: Trigger = (state, event) => {
-  const combat = frame.combatOf(state)
-  if (combat !== null) {
-    const acted = ose(combat).acted
-    acted.splice(0, acted.length, ...acted.map((name) => (name === event.old ? (event.new as string) : name)))
-  }
-  return []
-}
-
 /** An edit that takes a member or a monster to 0 HP drops it, as damage does. */
 const hpTrigger: Trigger = (state, event) => {
   const combat = frame.combatOf(state)
@@ -378,7 +366,7 @@ const hpTrigger: Trigger = (state, event) => {
     const label = monsterLabel(monster)
     events = [{ type: 'monster_down', monster: monster.id, text: `${label} is dead.` }, ...drop(state, monster, 'dead')]
   } else {
-    events = [{ type: 'member_down', member: event.who, text: `${pyStr(event.who)} falls.` }]
+    events = [{ type: 'member_down', member: event.who, text: `${partyMember(state, event.who).name} falls.` }]
   }
   const waited = waitingOf(ose(combat)).length > 0
   const ended = endIfOver(state)
@@ -459,16 +447,16 @@ export const specialAction: CommandHandler = (state, command) => {
   const inputs = command.inputs as Record<string, string>
   const member = readyMember(state, combat, inputs.member!)
   const what = inputs.description
-  const event: Event = { type: 'special_action', member: member.name, description: what, text: `${member.name}: ${what}` }
+  const event: Event = { type: 'special_action', member: member.id, description: what, text: `${member.name}: ${what}` }
   const ruling = wake(`${member.name} tries an action the Referee rules on: ${what}`)
   return [event, ruling, ...finishPartyAction(state, combat, member)]
 }
 
 function finishPartyAction(state: State, combat: Combat, member: Member): Event[] {
-  ose(combat).acted.push(member.name)
+  ose(combat).acted.push(member.id)
   const ended = endIfOver(state)
   if (ended.length) return ended
-  const waiting = standing(state).filter((m) => !ose(combat).acted.includes(m.name))
+  const waiting = standing(state).filter((m) => !ose(combat).acted.includes(m.id))
   return waiting.length ? [] : [sideDone(combat, 'party')]
 }
 
@@ -566,12 +554,12 @@ export function combatActions(state: State): Action[] {
   if (combat === null || ose(combat).phase !== 'party') return []
   const actions: Action[] = []
   for (const member of standing(state)) {
-    if (ose(combat).acted.includes(member.name)) continue
+    if (ose(combat).acted.includes(member.id)) continue
     for (const monster of frame.inFight(combat)) {
       actions.push({
-        id: `attack:${member.name}:${monster.id}`,
+        id: `attack:${member.id}:${monster.id}`,
         label: `${member.name} attacks ${monsterLabel(monster)} (${hitPoints(monster)} HP)`,
-        command: { type: 'procedure', name: 'attack', inputs: { member: member.name, monster: monster.id } },
+        command: { type: 'procedure', name: 'attack', inputs: { member: member.id, monster: monster.id } },
       })
     }
   }
@@ -629,6 +617,7 @@ function damage(
   const amount = Math.max(1, rolled.total + bonus)
   const hp = setHitPoints(victim, hitPoints(victim) - amount)
   const name = Object.hasOwn(victim, 'name') ? victim.name : null
+  const id = victim.id
   const fallback = usedDefaultDie ? ', default die, no weapon data' : ''
   const label = side === 'monster' ? monsterLabel(victim) : pyStr(name)
   const named = modifierText(ability)
@@ -642,14 +631,14 @@ function damage(
   card.tone = side === 'monster' ? 'good' : 'bad'
   const events: Event[] = [
     card,
-    { type: 'damage', target: side === 'monster' ? victim.id : name, amount, hp, text: `${label} has ${hp} HP left.` },
+    { type: 'damage', target: id, amount, hp, text: `${label} has ${hp} HP left.` },
   ]
   if (hp === 0) {
     if (side === 'monster') {
       const monster = victim as Row
       events.push({ type: 'monster_down', monster: monster.id, text: `${label} is dead.` }, ...drop(state, monster, 'dead'))
     } else {
-      events.push({ type: 'member_down', member: name, text: `${pyStr(name)} falls.` })
+      events.push({ type: 'member_down', member: id, text: `${pyStr(name)} falls.` })
     }
   }
   return events
@@ -697,10 +686,10 @@ function requirePartyTurn(state: State): Combat {
   return combat
 }
 
-function readyMember(state: State, combat: Combat, name: string): Member {
-  const member = partyMember(state, name)
-  if (hitPoints(member, 1) <= 0) throw new IllegalActionError(`${name} is down`)
-  if (ose(combat).acted.includes(name)) throw new IllegalActionError(`${name} has already acted this round`)
+function readyMember(state: State, combat: Combat, id: string): Member {
+  const member = partyMember(state, id)
+  if (hitPoints(member, 1) <= 0) throw new IllegalActionError(`${member.name} is down`)
+  if (ose(combat).acted.includes(id)) throw new IllegalActionError(`${member.name} has already acted this round`)
   return member
 }
 

@@ -1,7 +1,7 @@
 import { FAKE_RULES, fakeShelf } from './harness.ts'
 import { enterTable, expect, goTo, sendMessage, test } from './fixtures.ts'
 
-const WREN = { name: 'Wren', grit: { value: 3, max: 5 } }
+const WREN = { id: 'c1', name: 'Wren', grit: { value: 3, max: 5 } }
 
 async function pushOnce(page: any, launch: any, rules?: string, testImporters = false) {
   const harness = await launch({
@@ -14,7 +14,7 @@ async function pushOnce(page: any, launch: any, rules?: string, testImporters = 
   })
   await page.goto(harness.url)
   await enterTable(page)
-  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'Wren' } } })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'c1' } } })
   await page.locator('article.card').waitFor()
   const narrate = (text: string) => {
     socket.send(JSON.stringify({ type: 'referee', event: { type: 'text', text } }))

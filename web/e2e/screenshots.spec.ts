@@ -8,7 +8,7 @@ const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
 
 const BRANNOC = {
-  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
+  id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
   description: 'A scarred gate guard who left his post to find the lost bell.',
   abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
@@ -196,7 +196,7 @@ test('proposal card', async ({ page, launch }) => {
         next_id: 2,
         pending: [{
           id: 'p1', procedure: 'ability_check', label: 'Ability check',
-          inputs: { member: 'Brannoc', ability: 'STR', modifier: 0 },
+          inputs: { member: 'c1', ability: 'STR', modifier: 0 },
           target: { value: 14, source: "Brannoc's STR score", editable: false },
           reason: 'Brannoc shoulders the stuck gate.',
         }],
@@ -359,12 +359,12 @@ test('roll form', async ({ page, launch }) => {
 
 test('cards', async ({ page, launch }) => {
   const harness = await launch({
-    ruleset: 'fake', dice: [6, 3, 1], editState: (state) => (state.party.members = [{ name: 'Wren', grit: { value: 3, max: 5 } }]),
+    ruleset: 'fake', dice: [6, 3, 1], editState: (state) => (state.party.members = [{ id: 'c1', name: 'Wren', grit: { value: 3, max: 5 } }]),
   })
   await page.goto(harness.url)
   await enterTable(page)
   for (let i = 0; i < 3; i++) {
-    await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'Wren' } } })
+    await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'c1' } } })
   }
   const cards = page.locator('article.card')
   await cards.nth(2).waitFor()
@@ -375,7 +375,7 @@ test('cards', async ({ page, launch }) => {
 test('rule panel', async ({ page, launch }) => {
   const harness = await launch({
     ruleset: 'fake', dice: [3], rules: FAKE_RULES,
-    editState: (state) => (state.party.members = [{ name: 'Wren', grit: { value: 3, max: 5 } }]),
+    editState: (state) => (state.party.members = [{ id: 'c1', name: 'Wren', grit: { value: 3, max: 5 } }]),
   })
   let socket: any
   await page.routeWebSocket(/\/ws$/, (ws) => {
@@ -384,7 +384,7 @@ test('rule panel', async ({ page, launch }) => {
   })
   await page.goto(harness.url)
   await enterTable(page)
-  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'Wren' } } })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'push', inputs: { member: 'c1' } } })
   await page.locator('article.card').waitFor()
   socket.send(JSON.stringify({ type: 'referee', event: { type: 'text', text: 'Wren may push on, as [[rule:fake.push]] says. [[rule:fake.leap]] is no rule.' } }))
   socket.send(JSON.stringify({ type: 'referee', event: { type: 'done' } }))
@@ -441,7 +441,7 @@ test('record panel', async ({ page, launch }) => {
 
 test('light', async ({ page, launch }) => {
   const harness = await launch({ editState: withBrannoc })
-  await sendMessage(harness, { type: 'act', command: { type: 'light', op: 'light', who: 'Brannoc', source: 'lantern' } })
+  await sendMessage(harness, { type: 'act', command: { type: 'light', op: 'light', who: 'c1', source: 'lantern' } })
   await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'rest' } })
   await page.goto(harness.url)
   await enterTable(page)
