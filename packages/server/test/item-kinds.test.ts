@@ -9,7 +9,7 @@ import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { gearFound } from '../src/gear.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
-import { REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
+import { PLAYER, REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
 import { makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
 const KINDS = pyDict([
@@ -34,7 +34,7 @@ function kindRuleset(): Plugin {
 /** A module whose `find` command returns a `gear_found` event of the items it gets. */
 function finder(): Plugin {
   return testPlugin('finder', 'module', (registry) => {
-    registry.addCommand('finder.find', (_state, command) => [gearFound(null, command.items as Record<string, PyValue>[])])
+    registry.addCommand('finder.find', (_state, command) => [gearFound(null, command.items as Record<string, PyValue>[])], [PLAYER])
   })
 }
 

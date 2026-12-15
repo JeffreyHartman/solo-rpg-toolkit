@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PluginError } from '../src/errors.ts'
 import { pyDict } from '../src/python.ts'
-import { buildRegistry, type Plugin, type Registry } from '../src/registry.ts'
+import { buildRegistry, PLAYER, type Plugin, type Registry } from '../src/registry.ts'
 import { testPlugin } from './fixtures.ts'
 
 /** Build a registry of one ruleset `owl` whose registration runs `register`. */
@@ -27,7 +27,7 @@ test('a procedure name with the wrong prefix fails registration', () => {
 const RULE = { book: 'Owl Rules', section: 'Hooting', pages: '1', file: 'owl.md', heading: 'Hooting' }
 
 const NAMED: [string, (registry: Registry, plugin: Plugin, name: string) => void][] = [
-  ['command', (r, _p, name) => r.addCommand(name, () => [])],
+  ['command', (r, _p, name) => r.addCommand(name, () => [], [PLAYER])],
   ['card name', (r, _p, name) => r.addOutcomes(name, [{ id: 'hit', label: 'Hit', tone: 'good' }])],
   ['rule', (r, _p, name) => r.addRules(pyDict([[name, RULE]]))],
   ['judgment category', (r, _p, name) => r.addJudgmentCategory(name, 'Owl questions')],
@@ -75,7 +75,7 @@ test('a duplicate name fails registration', () => {
   })
 
   assert.throws(twice((r) => r.addProcedure('owl.hoot', () => [])), refused("procedure 'owl.hoot' is already registered"))
-  assert.throws(twice((r) => r.addCommand('owl.hoot', () => [])), refused("command 'owl.hoot' is already registered"))
+  assert.throws(twice((r) => r.addCommand('owl.hoot', () => [], [PLAYER])), refused("command 'owl.hoot' is already registered"))
   assert.throws(twice((r, p) => r.addMapFact(p, 'owl.night', 1)), refused("map fact 'owl.night' is already declared by 'owl'"))
   assert.throws(twice((r) => r.addJudgmentCategory('owl.hoot', 'Hoots')), refused("judgment category 'owl.hoot' is already registered"))
   assert.throws(twice((r) => r.addRules(pyDict([['owl.hoot', RULE]]))), refused("rule 'owl.hoot' is already in the rule index"))

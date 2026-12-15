@@ -1,10 +1,11 @@
 /**
- * Tests for the Referee tools `token` and `start_fight`, run through the scripted Referee. Ported from
+ * Tests for the Referee tools `token` and `ose-start_fight`, run through the scripted Referee. Ported from
  * `tests/test_harness_referee_tokens.py`.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import type { Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
@@ -81,8 +82,8 @@ test('the referee starts a fight against a token it placed', async (t) => {
   engine.act({ type: 'move', to: 'hall' })
   const placed = one(await runTurn(engine, Call(TOKEN, PLACE)))
 
-  const fight = one(await runTurn(engine, Call('mcp__engine__start_fight', { tokens: [tokenOf(placed).id], reason: 'The goblins charge.' })))
+  const fight = one(await runTurn(engine, Call('mcp__engine__ose-start_fight', { tokens: [tokenOf(placed).id], reason: 'The goblins charge.' })))
 
   assert.ok(fight.ok, fight.error)
-  assert.deepEqual((fight.output as { combat: { rows: { name: string }[] } }).combat.rows.map((r) => r.name), ['goblin', 'goblin', 'goblin'])
+  assert.deepEqual((engine.state().combat as Combat).rows.map((r) => r.name), ['goblin', 'goblin', 'goblin'])
 })
