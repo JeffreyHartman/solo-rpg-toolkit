@@ -142,12 +142,13 @@ function doorEngine(t: TestContext, door: Door): Engine {
   return reopened(twoMapEngine(t), (state) => (state.maps['level-1']!.links[0]!.door = door))
 }
 
-/** An OSE engine on `LEVEL_1`, with no facts, and `LEVEL_2` with `level2Facts`. The wandering table is `ose/w`. */
+/** An OSE engine on `LEVEL_1`, with no facts, and `LEVEL_2` with `level2Facts`, both stocked by OSE. The wandering table is `ose/w`. */
 function oseTwoLevelEngine(t: TestContext, rolls: number[], level2Facts: Record<string, PyValue>): Engine {
   const root = tempFolder(t)
   writeTable(`${root}/data`, 'ose/w', { name: 'ose/w', description: 'd', dice: 'd6', source: 'test', entries: Array<string>(6).fill('bats') })
   const campaign = makeCampaign(`${root}/ose`, {
-    plugins: ['ose'], mapData: LEVEL_1, start: 'crypt', extraMaps: { 'level-2': { ...LEVEL_2, facts: level2Facts } },
+    plugins: ['ose'], mapData: { ...LEVEL_1, stocker: 'ose' }, start: 'crypt',
+    extraMaps: { 'level-2': { ...LEVEL_2, facts: level2Facts, stocker: 'ose' } },
   })
   return reopen(campaign, new ScriptedDice(rolls), { ose: () => new OsePlugin(`${root}/data`, { table: 'ose/w', interval: 2 }) })
 }

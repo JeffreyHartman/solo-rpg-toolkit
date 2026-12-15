@@ -153,6 +153,18 @@ test('the demo campaign has a staircase down to a second map and back', async (t
   assert.equal(engine.state().maps['level-2']!.facts['ose.dungeon_level'], 2)
 })
 
+test('the demo maps get the ruleset as their stocker when it is one', async (t) => {
+  const ose = join(tempFolder(t), 'ose')
+  const fake = join(tempFolder(t), 'fake')
+
+  await runMain(['demo', ose])
+  await runMain(['demo', fake, '--ruleset', 'fake'])
+
+  const stockers = (folder: string) => Object.values(loadState(new CampaignPaths(folder)).maps).map((m) => m.stocker)
+  assert.deepEqual(stockers(ose), ['ose', 'ose'])
+  assert.deepEqual(stockers(fake), [null, null])
+})
+
 test('the demo prints the campaign folder as python prints the path', async (t) => {
   const folder = join(tempFolder(t), 'demo')
 

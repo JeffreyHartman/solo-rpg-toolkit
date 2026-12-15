@@ -40,8 +40,8 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
     facts: { type: 'object', description: 'Map facts that procedures read, for example ose.dungeon_level. The state tool lists them.' },
     stocker: {
       type: ['string', 'null'],
-      description: 'The plugin that rolls what an area holds during play, from the stockers that the state tool lists, ' +
-        'or null for none. Default: none for source referee, the generator plugin for source generator.',
+      description: 'The plugin that makes every encounter roll on the map, from the stockers that the state tool lists, or null ' +
+        'for none. Default: the generator plugin for source generator when it is a stocker, else the ruleset when it is one, else none.',
     },
     areas: {
       type: 'array',

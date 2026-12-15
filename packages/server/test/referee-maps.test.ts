@@ -140,7 +140,7 @@ test('a scripted referee reads the stockers and makes a map that flextale stocks
 
   const [listed, made] = await runTurn(engine, Call('mcp__engine__state', {}), Call(MAKE_MAP, { ...SHIP, stocker: 'flextale' }))
 
-  assert.deepEqual((listed!.output as Output).stockers, ['flextale'])
+  assert.deepEqual((listed!.output as Output).stockers, ['ose', 'flextale'])
   assert.ok(made!.ok, made!.error)
   assert.equal(engine.state().maps.ship!.stocker, 'flextale')
 })

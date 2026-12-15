@@ -247,7 +247,7 @@ The state that one plugin keeps for a campaign, in one place under the plugin na
 _Avoid_: flags, plugin state (alone)
 
 **Trigger**:
-Plugin code that the engine runs on a broadcast event, for example the OSE wandering-monster check every two dungeon turns.
+Plugin code that the engine runs on a broadcast event, for example the OSE darkness check after each dungeon turn with no light.
 _Avoid_: hook, listener
 
 **Responder**:

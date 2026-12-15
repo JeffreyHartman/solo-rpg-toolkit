@@ -662,6 +662,19 @@ export class Registry {
     return entries.sort((a, b) => this.runOrder(a.owner) - this.runOrder(b.owner)).map((e) => e.handler)
   }
 
+  /** The name of the ruleset, or null before one registers. */
+  get ruleset(): string | null {
+    return [...this.kinds].find(([, kind]) => kind === 'ruleset')?.[0] ?? null
+  }
+
+  /**
+   * The stocker of a new map that names none (ADR 0015): `maker`, the plugin of the make procedure that made it, when
+   * it is a registered stocker, else the ruleset when it is one, else null.
+   */
+  defaultStocker(maker: string | null = null): string | null {
+    return [maker, this.ruleset].find((name) => name !== null && Object.hasOwn(this.stockers, name)) ?? null
+  }
+
   private runOrder(owner: string | null): number {
     if (owner === null) return -1
     return this.kinds.get(owner) === 'ruleset' ? 0 : 1 + this.plugins.indexOf(owner)

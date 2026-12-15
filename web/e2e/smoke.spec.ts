@@ -8,8 +8,7 @@ const DICE = [
   ...Array(18).fill(4), 6, // Tess: 3d6 x6 (all 12s), d8 hit points
   1, 1, 6, //                 make: straight hall, straight hall, straight chamber
   1, //                       first entry to Area 1 down the stair: encounter table (no encounter)
-  1, //                       first entry to Area 2: encounter table (no encounter)
-  6, //                       wandering monster check (d6) on turn 2: no encounter
+  1, //                       first entry to Area 2: encounter table (no encounter); FlexTale stocks level 1, so OSE makes no wandering check
   8, //                       confirmed STR check: 8 against 12, a success
   1, 15, 1, 4, 3, 5, 2, //    Area 3: force the door, encounter (combat), foes (two goblins), their HP, initiative
   15, 6, 1, 1, 5, 5, 2, //    attack 1 hits and kills a goblin, the other goblin misses, round 2 initiative
