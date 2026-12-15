@@ -9,16 +9,17 @@ import { buildRegistry, PLAYER, Registry, type Plugin } from '../src/registry.ts
 import { join } from 'node:path'
 import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
-test('a map fact, a roll, a procedure and a trigger named constructor read only what a plugin registered', (t) => {
+test('a map fact, a roll, a procedure and an event named constructor read only what a plugin registered', (t) => {
   const facts = new Registry()
   facts.addMapFact(testPlugin('a', 'module'), 'constructor', 1)
   assert.equal(pyGet(facts.mapFacts, 'constructor')!.default, 1)
 
   const engine = bareEngine(t, {}, (registry, plugin) => {
     registry.addMapFact(plugin, 'bare.depth', 2)
-    registry.addCommand('bare.fact', (state, command, ctx) => [{ type: 'fact', text: pyStr(ctx.fact(state, command.key as string)) }], [PLAYER])
-    registry.addProcedure('bare.strike', (_state, command) => [{ type: 'struck', text: `Target ${(command.target as { value: number }).value}.` }], 'auto', { target: true })
-    registry.addTrigger('constructor', () => [{ type: 'heard', text: 'Heard.' }])
+    registry.addEvent('bare.fact', 'broadcast', 'The value of a map fact.')
+    registry.addEvent('bare.struck', 'broadcast', 'A strike at a target number.')
+    registry.addCommand('bare.fact', (state, command, ctx) => [{ type: 'bare.fact', text: pyStr(ctx.fact(state, command.key as string)) }], [PLAYER])
+    registry.addProcedure('bare.strike', (_state, command) => [{ type: 'bare.struck', text: `Target ${(command.target as { value: number }).value}.` }], 'auto', { target: true })
     registry.addCommand('bare.shout', () => [{ type: 'constructor', text: 'Shout.' }], [PLAYER])
   })
 
@@ -26,7 +27,7 @@ test('a map fact, a roll, a procedure and a trigger named constructor read only 
   assert.equal(engine.act({ type: 'bare.fact', key: 'bare.depth' })[0]!.text, '2')
   assert.throws(() => engine.act({ type: 'procedure', name: 'constructor', inputs: { target: 4 } }), { name: 'UnknownCommandError' })
   assert.equal(engine.act({ type: 'procedure', name: 'bare.strike', inputs: { target: 4 } })[0]!.text, 'Target 4.')
-  assert.deepEqual(engine.act({ type: 'bare.shout' }).map((e) => e.type), ['constructor', 'heard'])
+  assert.throws(() => engine.act({ type: 'bare.shout' }), new PluginError("the event 'constructor' is not declared by the engine or by a plugin of the campaign"))
 
   const rolling = (): Plugin => testPlugin('r', 'ruleset', (registry, plugin) => {
     registry.addMemberFields(plugin, pyDict([['x', { type: 'integer', label: 'X', edit: 'free', roll: { procedure: 'constructor' } }]]))
@@ -49,9 +50,10 @@ test('a plugin setting in a section named constructor reads its default', (t) =>
 
 test('a target or an integer input in any Unicode decimal digits reads as int() reads it', (t) => {
   const engine = bareEngine(t, {}, (registry) => {
+    registry.addEvent('bare.struck', 'broadcast', 'A strike at a target number.')
     registry.addProcedure('bare.strike', (_state, command) => {
       const target = (command.target as { value: number }).value
-      return [{ type: 'struck', text: `${(command.inputs as { n: number }).n} against ${target}.` }]
+      return [{ type: 'bare.struck', text: `${(command.inputs as { n: number }).n} against ${target}.` }]
     }, 'auto', { target: true, inputs: pyDict([['n', { type: 'integer', label: 'N' }]]) })
   })
   const strike = (n: string, target: string) => engine.act({ type: 'procedure', name: 'bare.strike', inputs: { n, target } })[0]!.text
@@ -66,7 +68,8 @@ test('a target or an integer input in any Unicode decimal digits reads as int() 
 
 test('an integer input is one of its choices when Python holds it equal to one', (t) => {
   const engine = bareEngine(t, {}, (registry) => {
-    registry.addProcedure('bare.pick', (_state, command) => [{ type: 'picked', text: String((command.inputs as { n: number }).n) }], 'auto', {
+    registry.addEvent('bare.picked', 'broadcast', 'The picked number.')
+    registry.addProcedure('bare.pick', (_state, command) => [{ type: 'bare.picked', text: String((command.inputs as { n: number }).n) }], 'auto', {
       inputs: pyDict([['n', { type: 'integer', label: 'N', choices: [true, 2] }]]),
     })
   })

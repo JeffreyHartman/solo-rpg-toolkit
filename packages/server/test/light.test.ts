@@ -40,7 +40,7 @@ test('a source at zero leaves the list and the party is in darkness', (t) => {
 
   const events = rest(engine)
 
-  assert.deepEqual(events.map((e) => e.type), ['turn', 'light_out', 'darkness'])
+  assert.deepEqual(events.map((e) => e.type), ['turn', 'light_out', 'ose.darkness'])
   assert.equal(events[1]!.text, "Brannoc's torch burns out.")
   assert.deepEqual(light(engine), [])
   assert.ok(readFileSync(engine.paths.stateNote, 'utf8').includes('Light: darkness'))

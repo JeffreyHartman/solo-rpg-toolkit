@@ -28,12 +28,13 @@ const scout: CommandHandler = (state, command, ctx) => {
     ]
   }
   if ((command.judgment as { answer: string }).answer === 'yes') state.progress = (state.progress as number) + 1
-  return [{ type: 'scouted', progress: state.progress, text: `Progress is ${state.progress as number}.` }]
+  return [{ type: 'progress.scouted', progress: state.progress, text: `Progress is ${state.progress as number}.` }]
 }
 
 const progressPlugin = () =>
   testPlugin('progress', 'module', (registry) => {
     registry.addJudgmentCategory('progress.marks', 'Does an action mark progress?')
+    registry.addEvent('progress.scouted', 'broadcast', 'The scout finished, with the progress after it.')
     registry.addStateDefault('progress', () => 0)
     registry.addRules(testRules('progress'))
     registry.addProcedure('progress.scout', scout, undefined, {
@@ -65,7 +66,7 @@ test('a judgment call blocks its procedure until the player answers', (t) => {
 
   const answered = engine.act({ type: 'answer_judgment', id: card.id, answer: 'yes' })
 
-  assert.deepEqual(answered.map((e) => e.type), ['judgment_answered', 'scouted'])
+  assert.deepEqual(answered.map((e) => e.type), ['judgment_answered', 'progress.scouted'])
   assert.equal(answered[0]!.answer, 'yes')
   assert.equal(engine.state().progress, 1)
   assert.deepEqual(engine.state().judgments!.pending, [])
@@ -97,7 +98,7 @@ test('when the referee decides the log records the decision and its reason', (t)
 
   const events = runScout(engine)
 
-  assert.deepEqual(events.map((e) => e.type), ['mechanics', 'judgment_decided', 'scouted'])
+  assert.deepEqual(events.map((e) => e.type), ['mechanics', 'judgment_decided', 'progress.scouted'])
   assert.deepEqual([events[1]!.answer, events[1]!.reason], ['yes', 'The party learned the layout.'])
   assert.equal(engine.state().progress, 1)
   assert.deepEqual(engine.state().judgments!.pending, [])

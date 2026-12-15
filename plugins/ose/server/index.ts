@@ -2,6 +2,7 @@
  * The OSE ruleset plugin, ported from `plugins/ose/__init__.py`: the dungeon turn, the turn cost of a step, ability
  * checks, saving throws, stuck doors, character creation and combat.
  */
+import { BROADCAST } from '../../../packages/server/src/events.ts'
 import { LIGHT, LIGHT_REQUESTED } from '../../../packages/server/src/light.ts'
 import { pyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { Plugin, Registry } from '../../../packages/server/src/registry.ts'
@@ -71,10 +72,11 @@ export class OsePlugin implements Plugin {
     }
     registry.addOutcomes('ose.wandering_check', dungeonTurn.OUTCOMES['ose.wandering_check']!, 'ose.wandering_check')
     registry.addProcedure('ose.rest', dungeonTurn.rest, undefined, { label: dungeonTurn.PROCEDURE_LABELS['ose.rest'] })
+    registry.addEvent(dungeonTurn.DARKNESS, BROADCAST, 'No light source burns after a turn, so the party is in darkness.')
     registry.addTrigger('turn', dungeonTurn.darknessTrigger)
     registry.addTrigger('turn', dungeonTurn.wanderingTrigger(this.dataDir))
     registry.addTrigger('moved', dungeonTurn.moveTrigger)
-    registry.addTrigger(LIGHT_REQUESTED, dungeonTurn.lightTrigger)
+    registry.addResponder(LIGHT_REQUESTED, dungeonTurn.lightResponder)
     checks.register(registry)
     doors.register(registry, this)
     combat.register(registry, this.dataDir)

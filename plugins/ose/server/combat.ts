@@ -14,10 +14,10 @@
  * monsters: the first bestiary key found in it picks the stat block, and a leading number or number word gives the
  * count. Text with no bestiary key becomes a generic block (HD 1, AC 9, THAC0 19, 1d6) flagged `generic`.
  *
- * This module fires `monster_turn` for each living monster and resolves the `monster_decision` event that answers it.
- * When a plugin triggers on `monster_turn` (the FlexTale Simple AI), it decides. When none does, the monsters' turns
- * wait in `combat.plugins.ose.waiting` until the Referee picks each one's action with the `ose.monster_action` command
- * (ADR 0004).
+ * This module fires `monster_turn` for each living monster, which waits in `combat.plugins.ose.waiting` until its
+ * `monster_decision` comes, and it answers `monster_decision`. A plugin that answers `monster_turn` (the FlexTale
+ * Simple AI) decides. When none does, the engine wakes the Referee, which picks each one's action with the
+ * `ose.monster_action` command (ADR 0004).
  */
 import { existsSync } from 'node:fs'
 
@@ -32,7 +32,11 @@ import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { findToken, partyArea } from '../../../packages/server/src/mapstate.ts'
 import { hitPoints, member as partyMember, monsterLabel, setHitPoints, standing } from '../../../packages/server/src/party.ts'
 import { loads, pyDict, pyGet, pyList, pyOr, pyReadTextStrict, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue, pyPath } from '../../../packages/server/src/python.ts'
-import { AUTO, CONFIRM, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type Target, type Trigger } from '../../../packages/server/src/registry.ts'
+import { BROADCAST, type EngineEvent } from '../../../packages/server/src/events.ts'
+import {
+  AUTO, CONFIRM, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type Responder, type Target,
+  type Trigger,
+} from '../../../packages/server/src/registry.ts'
 import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
 import { wake, type Event, type Member, type State } from '../../../packages/server/src/state.ts'
 import { placeGroup } from '../../../packages/server/src/commands/tokens.ts'
@@ -69,7 +73,8 @@ export const RULE_LABELS: Readonly<Record<string, string>> = {
   [ASCENDING_AC]: 'Ascending Armour Class', [VARIABLE_WEAPON_DAMAGE]: 'Variable Weapon Damage',
 }
 export const DEFAULT_DAMAGE = '1d6'
-const MONSTERS_DONE = 'monsters_done'
+const MONSTERS_DONE = 'ose.monsters_done'
+const PHASE_CHANGED = 'ose.phase_changed'
 /** The outcomes of an attack throw, from the attacker's side. A monster's card turns the tone round for the party. */
 const ATTACK_OUTCOMES = [{ id: 'hit', label: 'Hit', tone: 'good' }, { id: 'miss', label: 'Miss', tone: 'bad' }]
 const INITIATIVE_OUTCOMES = [
@@ -109,15 +114,19 @@ export function register(registry: Registry, dataDir: string): void {
     label: 'Special action',
     inputs: pyDict([['member', { type: 'member', label: 'Character' }], ['description', { type: 'string', label: 'What the character does' }]]),
   })
-  registry.addTrigger('combat_encounter', encounterTrigger(dataDir))
-  registry.addTrigger('wandering_encounter', encounterTrigger(dataDir))
-  registry.addTrigger('phase_changed', phaseTrigger(registry))
+  registry.addEvent(PHASE_CHANGED, BROADCAST, 'The side that acts in the round changed.')
+  registry.addEvent(MONSTERS_DONE, BROADCAST, 'Every monster in the fight has acted this round.')
+  registry.addEvent('ose.monster_acted', BROADCAST, 'A monster did something with no mechanical effect.')
+  registry.addEvent('ose.damage', BROADCAST, 'An attack dealt damage to a member or a monster.')
+  registry.addEvent('ose.special_action', BROADCAST, 'A member tried an action that the Referee rules on.')
+  registry.addResponder('encounter', encounterResponder(dataDir))
+  registry.addTrigger(PHASE_CHANGED, phaseTrigger)
   registry.addCommand('ose.monster_action', monsterAction, [REFEREE], MONSTER_ACTION_TOOL)
   registry.addCommand('ose.start_fight', startFight(dataDir), [REFEREE], START_FIGHT_TOOL)
   registry.addTrigger('hp_changed', hpTrigger)
   registry.addTrigger(MONSTERS_DONE, monstersDoneTrigger)
   registry.addTrigger('round_ended', roundTrigger)
-  registry.addTrigger('monster_decision', decisionTrigger)
+  registry.addResponder('monster_decision', decisionResponder)
   registry.addActionProvider(combatActions)
 }
 
@@ -162,19 +171,16 @@ function signed(n: number): string {
 
 // Starting a fight
 
-/**
- * An encounter places one monster token for its group, in its area or the party's, and starts a fight or joins it.
- * A combat encounter names `monsters` and its `area` and `outcome`. A wandering encounter names `monster` only.
- */
-function encounterTrigger(dataDir: string): Trigger {
+/** An encounter places one monster token for its group, in its area or the party's, and starts a fight or joins it. */
+function encounterResponder(dataDir: string): Responder<EngineEvent<'encounter'>> {
   return (state, event, ctx) => {
-    const text = pyOr(event.monsters, event.monster) as string
+    const text = event.monsters
     const bestiary = loadBestiary(dataDir)
     const [key, name, count] = group(text, bestiary)
-    const areaId = pyOr(event.area, partyArea(state)) as string
-    const placed = placeGroup(state, areaId, key ?? name, groupLabel(name, count), `the encounter roll: ${pyStr(text)}`)
+    const areaId = event.area ?? partyArea(state)
+    const placed = placeGroup(state, areaId, key ?? name, groupLabel(name, count), `the encounter roll: ${text}`)
     const tokenId = (placed.token as { id: string }).id
-    return [placed, ...join_(state, text, tokenId, (event.outcome ?? null) as number | null, bestiary, ctx)]
+    return [placed, ...join_(state, text, tokenId, event.outcome ?? null, bestiary, ctx)]
   }
 }
 
@@ -312,36 +318,24 @@ function rollInitiative(state: State, ctx: CommandContext): Event[] {
       detail: `d6 for each side: party ${party}, monsters ${monsters}`,
       text: `Round ${combat.round} initiative: party ${party}, monsters ${monsters}. ${side} act first.`,
     },
-    { type: 'phase_changed', phase: first, round: combat.round, text: `Round ${combat.round}: ${first} act.` },
+    { type: PHASE_CHANGED, phase: first, round: combat.round, text: `Round ${combat.round}: ${first} act.` },
   ]
 }
 
-function phaseTrigger(registry: Registry): Trigger {
-  return (state, event) => {
-    const combat = frame.combatOf(state)
-    if (combat === null || event.phase !== 'monsters') return []
-    const living = frame.inFight(combat)
-    if (truthy(pyGet(registry.triggers, 'monster_turn', []) as PyValue)) {
-      const out: Event[] = living.map((m) => ({ type: 'monster_turn', monster: m.id, text: `${monsterLabel(m)} acts.` }))
-      return [...out, monstersDone()]
-    }
-    ose(combat).waiting = living.map((m) => m.id)
-    const names = living.map((m) => monsterLabel(m)).join(', ')
-    return [
-      ...living.map((m): Event => ({
-        type: 'monster_turn', monster: m.id, referee: true,
-        text: `${monsterLabel(m)} acts: the Referee picks its action with ose-monster_action.`,
-      })),
-      wake(`the monsters wait for the Referee to act: ${names}`),
-    ]
-  }
+/** The monsters' side: each living monster waits for its `monster_decision`. */
+const phaseTrigger: Trigger = (state, event) => {
+  const combat = frame.combatOf(state)
+  if (combat === null || event.phase !== 'monsters') return []
+  const living = frame.inFight(combat)
+  ose(combat).waiting = living.map((m) => m.id)
+  return living.map((m) => ({ type: 'monster_turn', monster: m.id, text: `${monsterLabel(m)} acts.` }))
 }
 
 /**
  * The Referee's choice for a waiting monster: `kind` attack (at `target`), flee, or other.
  *
- * The `monster_decision` trigger resolves it, so an attack rolls with the engine's dice and the campaign's attack
- * rules. The monsters' side ends when no monster is left waiting.
+ * The `monster_decision` responder resolves it, so an attack rolls with the engine's dice and the campaign's attack
+ * rules.
  */
 export const monsterAction: CommandHandler = (state, command) => {
   const combat = requireCombat(state)
@@ -367,13 +361,11 @@ export const monsterAction: CommandHandler = (state, command) => {
   } else {
     did = `${who} ${kind === 'flee' ? 'flees' : 'acts'}: ${action}`
   }
-  const waiting = ose(combat).waiting
-  waiting.splice(waiting.indexOf(monsterId), 1)
   const decision: Event = { type: 'monster_decision', monster: monsterId, kind, action, target, text: `${who} chooses: ${action}.` }
-  return [editCard(did, reason), decision, ...waitingDone(combat)]
+  return [editCard(did, reason), decision]
 }
 
-/** `monsters_done` once no living monster waits for the Referee. */
+/** `ose.monsters_done` once no living monster waits for its decision. */
 function waitingDone(combat: Combat): Event[] {
   const data = ose(combat)
   const alive = new Set(frame.inFight(combat).map((m) => m.id))
@@ -430,7 +422,7 @@ function sideDone(combat: Combat, side: string): Event {
   if (side !== ose(combat).first) return { type: 'round_ended', round: combat.round, text: `Round ${combat.round} ends.` }
   const other = side === 'monsters' ? 'party' : 'monsters'
   setPhase(combat, other)
-  return { type: 'phase_changed', phase: other, round: combat.round, text: `Round ${combat.round}: ${other} act.` }
+  return { type: PHASE_CHANGED, phase: other, round: combat.round, text: `Round ${combat.round}: ${other} act.` }
 }
 
 // The party's actions
@@ -482,7 +474,7 @@ export const specialAction: CommandHandler = (state, command) => {
   const inputs = command.inputs as Record<string, string>
   const member = readyMember(state, combat, inputs.member!)
   const what = inputs.description
-  const event: Event = { type: 'special_action', member: member.id, description: what, text: `${member.name}: ${what}` }
+  const event: Event = { type: 'ose.special_action', member: member.id, description: what, text: `${member.name}: ${what}` }
   const ruling = wake(`${member.name} tries an action the Referee rules on: ${what}`)
   return [event, ruling, ...finishPartyAction(state, combat, member)]
 }
@@ -603,10 +595,18 @@ export function combatActions(state: State): Action[] {
 
 // The monsters' actions
 
-const decisionTrigger: Trigger = (state, event, ctx) => {
+/** Resolve a monster's decision. The monsters' side ends when no monster is left waiting. */
+const decisionResponder: Responder<EngineEvent<'monster_decision'>> = (state, event, ctx) => {
   const combat = frame.combatOf(state)
   if (combat === null) return []
-  const monster = liveMonster(combat, event.monster as string)
+  const monster = liveMonster(combat, event.monster)
+  const data = ose(combat)
+  data.waiting = waitingOf(data).filter((id) => id !== monster.id)
+  const events = resolve(state, combat, monster, event, ctx)
+  return frame.combatOf(state) === null ? events : [...events, ...waitingDone(combat)]
+}
+
+function resolve(state: State, combat: Combat, monster: Row, event: EngineEvent<'monster_decision'>, ctx: CommandContext): Event[] {
   if (event.kind === 'flee') {
     return [
       { type: 'monster_fled', monster: monster.id, text: `${monsterLabel(monster)} flees.` },
@@ -614,7 +614,7 @@ const decisionTrigger: Trigger = (state, event, ctx) => {
     ]
   }
   if (event.kind !== 'attack') {
-    return [{ type: 'monster_acted', monster: monster.id, action: event.action, text: `${monsterLabel(monster)}: ${pyStr(event.action)}.` }]
+    return [{ type: 'ose.monster_acted', monster: monster.id, action: event.action, text: `${monsterLabel(monster)}: ${event.action}.` }]
   }
   const member = partyMember(state, event.target)
   const ac = (Object.hasOwn(member, 'ac') ? member.ac : UNARMORED_AC) as number
@@ -667,7 +667,7 @@ function damage(
   card.joins = true
   const events: Event[] = [
     card,
-    { type: 'damage', target: id, amount, hp, text: `${label} has ${hp} HP left.` },
+    { type: 'ose.damage', target: id, amount, hp, text: `${label} has ${hp} HP left.` },
   ]
   if (hp === 0) {
     if (side === 'monster') {

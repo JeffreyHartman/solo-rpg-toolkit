@@ -422,8 +422,9 @@ test('the engine refuses a door with no state or a bad trap or no carrier', asyn
 const stuckDoorRuleset: Register = (registry, plugin) => {
   registry.addDoorProcedure(plugin, 'closed', 'bare.force', (_state, _attempt, ctx) => {
     const roll = ctx.dice.roll(1, 6)
-    return [roll <= 2, [{ type: 'forced', roll, text: `Rolled ${roll}.` }]]
+    return [roll <= 2, [{ type: 'bare.forced', roll, text: `Rolled ${roll}.` }]]
   }, { label: 'Force the door' })
+  registry.addEvent('bare.forced', 'broadcast', 'The test ruleset rolled to force a door.')
 }
 
 test('a link with a closed door runs the door procedure before the party takes it', async (t) => {
@@ -435,11 +436,11 @@ test('a link with a closed door runs the door procedure before the party takes i
   )
 
   const held = engine.act({ type: 'move', link: 'stairs-down' })
-  assert.deepEqual(held.map((e) => e.type), ['forced', 'door_held'])
+  assert.deepEqual(held.map((e) => e.type), ['bare.forced', 'door_held'])
   assert.equal(engine.state().active_map, 'level-1')
 
   const passed = engine.act({ type: 'move', link: 'stairs-down' })
-  assert.deepEqual(passed.map((e) => e.type).slice(0, 2), ['forced', 'door_opened'])
+  assert.deepEqual(passed.map((e) => e.type).slice(0, 2), ['bare.forced', 'door_opened'])
   assert.equal(engine.state().active_map, 'level-2')
 })
 

@@ -87,15 +87,3 @@ test('two plugins cannot both register one name', () => {
 
   assert.throws(() => buildRegistry(['owl', 'bat'], { owl: plugin('owl'), bat: plugin('bat') }), refused("rule 'owl.hoot'", "'bat.'"))
 })
-
-test('a trigger on an event of a plugin that the campaign does not have throws at open', () => {
-  assert.throws(() => owl((r) => r.addTrigger('bat.night', () => [])), refused("a trigger of 'owl' names the event 'bat.night'", "no plugin 'bat'"))
-  assert.doesNotThrow(() => owl((r) => r.addTrigger('owl.night', () => [])))
-  assert.doesNotThrow(() => owl((r) => r.addTrigger('moved', () => [])))
-})
-
-test('a stocking trigger on an event of a plugin that the campaign does not have throws at open', () => {
-  const burrow = () => testPlugin('burrow', 'module', (r, p) => r.addStocker(p, { 'bat.night': () => [] }))
-
-  assert.throws(() => buildRegistry(['burrow'], { burrow }), refused("a trigger of 'burrow' names the event 'bat.night'", "no plugin 'bat'"))
-})
