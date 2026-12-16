@@ -12,7 +12,7 @@ import { HarnessError } from '../errors.ts'
 import { activeMap, activeMapId, hasMap, partyArea } from '../mapstate.ts'
 import { pyDict, pyGet, pyOr, pyResolve, pyStr, pyStrip, truthy, type PyValue, pyPath } from '../python.ts'
 import { REFEREE, type Event, type State } from '../state.ts'
-import { RESOLVE_CHECK_TOOL } from './check-tools.ts'
+import { checkTools } from './check-tools.ts'
 import { commandTools } from './command-tools.ts'
 import { CREATE_CHARACTER_TOOL, EDIT_TOOL } from './edit-tools.ts'
 import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
@@ -170,7 +170,6 @@ export const ENGINE_TOOLS: EngineTool[] = [
     label: () => 'Raising a judgment call',
     run: judgmentCall,
   },
-  RESOLVE_CHECK_TOOL,
   {
     name: 'move',
     description:
@@ -222,13 +221,16 @@ export class RefereeTools {
   readonly guard: PathGuard
   private readonly engineTools: Record<string, EngineTool>
 
-  /** `tools` are the engine tools. The time tools of `engine`, then the tools of its plugin commands, follow them. */
+  /**
+   * `tools` are the engine tools. The time tools of `engine`, its `resolve_check` tool, then the tools of its plugin
+   * commands follow them.
+   */
   constructor(engine: Engine, paths: CampaignPaths, tools: EngineTool[] = ENGINE_TOOLS) {
     this.engine = engine
     this.paths = paths
     this.guard = new PathGuard(paths)
     const engineTools: Record<string, EngineTool> = {}
-    for (const tool of [...tools, ...timeTools(engine), ...commandTools(engine)]) engineTools[tool.name] = tool
+    for (const tool of [...tools, ...timeTools(engine), ...checkTools(engine), ...commandTools(engine)]) engineTools[tool.name] = tool
     this.engineTools = engineTools
   }
 

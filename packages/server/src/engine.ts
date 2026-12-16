@@ -352,6 +352,11 @@ export class Engine {
     return makeProcedureRows(this.registry.makeProcedures)
   }
 
+  /** Whether a plugin of the campaign answers the one-responder event `eventType`. */
+  hasResponder(eventType: string): boolean {
+    return this.registry.responder(eventType) !== null
+  }
+
   /** The ruleset's time units, in the order it declared them. Empty when it declares none. */
   timeUnits(): readonly TimeUnit[] {
     return this.registry.timeUnits

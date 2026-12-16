@@ -189,6 +189,13 @@ test('a ruling is refused for an unknown request, a bad outcome, no reason, or f
   assert.deepEqual(engine.state(), before)
 })
 
+test('the Referee is offered resolve_check only when no plugin answers check_requested', (t) => {
+  const offered = (engine: Engine) => new RefereeTools(engine, engine.paths).engineToolList.some((tool) => tool.name === 'resolve_check')
+
+  assert.equal(offered(unansweredEngine(t)), true)
+  assert.equal(offered(engineOf(t, [])), false)
+})
+
 test('the Referee tool rules on a check request and its label names the member', (t) => {
   const engine = unansweredEngine(t)
   engine.act({ type: 'asker.ask', step: 'hard' })
