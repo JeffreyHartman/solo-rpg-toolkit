@@ -4,7 +4,7 @@
   import { pagesLabel } from './ruleLinks'
   import type { MechanicsCard, OutcomeRange } from '@solo-rpg/shared/protocol'
   import { openRule } from './reader'
-  import { askReferee } from './socket.svelte'
+  import { askReferee, game } from './socket.svelte'
 
   let { card, damage }: { card: MechanicsCard; damage?: MechanicsCard } = $props()
   let open = $state(false)
@@ -95,7 +95,9 @@
     {#if hasDetails}
       <button onclick={() => (open = !open)} aria-expanded={open}>{open ? 'Hide details' : 'Details'}</button>
     {/if}
-    <button onclick={() => askReferee(damage ? [card, damage] : [card])}>Ask the Referee</button>
+    {#if game.referee}
+      <button onclick={() => askReferee(damage ? [card, damage] : [card])}>Ask the Referee</button>
+    {/if}
     <cite class="cite" data-rule={card.cite.rule}>
       <button class="link" title="Read the rule" onclick={() => openRule(card.cite.rule)}>{card.cite.book}, {card.cite.section}, {pages}</button>
       {#if damage && damage.cite.rule !== card.cite.rule}

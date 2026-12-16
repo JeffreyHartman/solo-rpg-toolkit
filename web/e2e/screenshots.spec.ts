@@ -197,6 +197,7 @@ test('proposal card', async ({ page, launch }) => {
         pending: [{
           id: 'p1', procedure: 'ose.ability_check', label: 'Ability check',
           inputs: { member: 'c1', ability: 'STR', modifier: 0 },
+          input_types: { member: 'member', ability: 'string', modifier: 'integer' },
           target: { value: 14, source: "Brannoc's STR score", editable: false },
           reason: 'Brannoc shoulders the stuck gate.',
         }],

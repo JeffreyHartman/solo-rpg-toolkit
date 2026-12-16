@@ -56,3 +56,18 @@ test('the session stays in view in a narrow top bar while the light or time edit
     await page.getByRole('button', { name: button }).click()
   }
 })
+
+test('on a narrow screen the light and time editors stay left of the right dock', async ({ page, launch }) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  const harness = await launch({})
+  await page.goto(harness.url)
+  await enterTable(page)
+  const dock = (await page.locator('[data-dock="right"]').boundingBox())!
+
+  for (const [button, name] of [[/^light:/, 'Light'], [/^turn 0$/, 'Time']] as const) {
+    await page.getByRole('button', { name: button }).click()
+    const editor = (await page.getByRole('dialog', { name }).boundingBox())!
+    expect(editor.x + editor.width, name).toBeLessThanOrEqual(dock.x)
+    await page.getByRole('button', { name: button }).click()
+  }
+})

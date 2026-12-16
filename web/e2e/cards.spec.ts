@@ -60,3 +60,24 @@ test('Ask the Referee on a card asks about that card', async ({ page, launch }) 
 
   await expect(page.locator('.player .said')).toHaveText('Ask the Referee about this card: Miss')
 })
+
+test('with no Referee a card has no Ask the Referee button', async ({ page, launch }) => {
+  const harness = await launch({ ruleset: 'fake', editState: (state) => (state.party.members = [WREN]) })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'fake.push', inputs: { member: 'c1' } } })
+
+  const card = page.locator('article.card')
+  await expect(card.locator('.outcome')).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Ask the Referee' })).toHaveCount(0)
+})
+
+test('with no Referee the action bar has no Ask the Referee button', async ({ page, launch }) => {
+  const harness = await launch({})
+  await page.goto(harness.url)
+  await enterTable(page)
+
+  const bar = page.locator('nav.actions')
+  await expect(bar.getByRole('button', { name: 'Roll…' })).toBeVisible()
+  await expect(bar.getByRole('button', { name: 'Ask the Referee' })).toHaveCount(0)
+})

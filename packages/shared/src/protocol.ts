@@ -6,10 +6,11 @@
  * Messages from the server:
  *
  * - `snapshot` {state, actions, routes, status, settings, fields, creation, procedures, context, campaign,
- *   referee_turn, preferences, rules, records}: sent on connect when a campaign is open, and to every connection
+ *   referee, referee_turn, preferences, rules, records}: sent on connect when a campaign is open, and to every connection
  *   when a campaign is opened. `fields` is the field specs (`Engine.fieldSpecs`), `procedures` the menu of the
  *   player (`Engine.procedureMenu`), `context` the latest `context` message or null, and `campaign` the campaign
- *   screen (`campaignScreen` of `sessions.ts`), which the browser shows before the table. `referee_turn` is true while a
+ *   screen (`campaignScreen` of `sessions.ts`), which the browser shows before the table. `referee` is false when the
+ *   server runs no Referee (`--referee none`). `referee_turn` is true while a
  *   Referee turn runs or waits to run. `preferences` is `TablePreferences.read()`, `rules` maps each key of the rule
  *   index to its citation, and `records` is the vault path of each record that the markdown panel may show
  *   (`Engine.recordPaths`).
@@ -473,6 +474,8 @@ export interface Proposal {
   procedure: string
   label: string
   inputs: Record<string, string | number>
+  /** The type of each input, by input name. */
+  input_types: Record<string, InputSpec['type']>
   target: Target | null
   reason: string
 }
@@ -640,6 +643,7 @@ export type ServerMessage =
       procedures: MenuProcedure[]
       context: ContextReading | null
       campaign: CampaignScreen
+      referee: boolean
       referee_turn: boolean
       preferences: Preferences
       /** The citation of each rule in the rule index, by key. */

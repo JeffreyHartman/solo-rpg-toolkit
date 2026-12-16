@@ -13,6 +13,8 @@ interface ProposalCard {
   procedure: string
   label: string
   inputs: PyDict<PyValue>
+  /** The `type` of each input spec of the procedure, so the card knows a member input. */
+  input_types: PyDict<PyValue>
   target: Target | null
   reason: string
 }
@@ -35,6 +37,7 @@ export function keepProposal(state: State, procedure: Procedure, inputs: PyDict<
     procedure: procedure.name,
     label: procedure.label,
     inputs,
+    input_types: pyDict(Object.entries(procedure.inputs).map(([name, spec]) => [name, spec.type!])),
     target,
     reason,
   }

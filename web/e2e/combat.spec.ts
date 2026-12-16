@@ -30,7 +30,7 @@ test('a hover on a row lights up its group token on the map', async ({ page, lau
   await expect(token(page, 'monster-2')).not.toHaveClass(/lit/)
 })
 
-test('in a fight the action bar lists the attacks right after Ask the Referee and Roll', async ({ page, launch }) => {
+test('in a fight with no Referee the action bar lists the attacks right after Roll', async ({ page, launch }) => {
   const harness = await launch({ editState: (state) => { twoGroupFight(state); state.party.members = [{ id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14 } }] } })
   await page.goto(harness.url)
   await enterTable(page)
@@ -38,5 +38,5 @@ test('in a fight the action bar lists the attacks right after Ask the Referee an
   const names = await page.locator('nav.actions').getByRole('button').allInnerTexts()
   const attacks = names.flatMap((name, i) => (/ attacks /.test(name) ? [i] : []))
   expect(attacks.map((i) => names[i])).toEqual(['Brannoc attacks goblin m1 (4 HP)', 'Brannoc attacks ogre m3 (9 HP)'])
-  expect(names.slice(2, 4)).toEqual(attacks.map((i) => names[i]))
+  expect(names.slice(1, 3)).toEqual(attacks.map((i) => names[i]))
 })
