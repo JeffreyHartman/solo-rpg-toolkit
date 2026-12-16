@@ -484,7 +484,7 @@ test('equipping a second weapon unequips the first, so the attack rolls the die 
   assert.deepEqual(engine.state().items!.map((i) => [i.name, i.data.equipped]), [['Dagger', false], ['Sword', true]])
 })
 
-test('a weapon damage that is not dice notation is refused on the sheet', (t) => {
+test('a weapon damage that is not dice notation is refused on the character sheet', (t) => {
   const engine = make(t, [], { rules: VARIABLE })
 
   assert.throws(() => wield(engine, 'Sword', '1-8', true), refused(IllegalActionError, /Damage is dice notation such as 1d8, got '1-8'/))
