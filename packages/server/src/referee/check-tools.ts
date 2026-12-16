@@ -8,7 +8,7 @@ import type { EngineTool } from './tools.ts'
 const RESOLVE_CHECK_TOOL: EngineTool = {
   name: RESOLVE_CHECK,
   description:
-    'Rule on a check that a module asked for when no plugin of the campaign rolls it: the wake names the request id, ' +
+    'Resolve a check that a module asked for when no plugin of the campaign rolls it: the wake names the request id, ' +
     'and `check_requests` in the state holds the member, the difficulty step, the reason and the procedure that asked. ' +
     'Give `outcome` success or failure and a short `reason`. The engine tells the module that asked.',
   inputSchema: {
@@ -23,7 +23,7 @@ const RESOLVE_CHECK_TOOL: EngineTool = {
   label: (engine, args) => {
     const state = engine.state()
     const request = findKeptCheck(state, args.request)
-    return request === undefined ? 'Ruling on a check' : `Ruling on ${checkName(state, request)}`
+    return request === undefined ? 'Resolving a check' : `Resolving ${checkName(state, request)}`
   },
   run: (engine, args) => {
     const events = engine.act({ type: RESOLVE_CHECK, request: args.request, outcome: args.outcome, reason: args.reason }, REFEREE)

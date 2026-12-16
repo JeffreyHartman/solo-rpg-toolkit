@@ -184,7 +184,7 @@ test('a trap check that the Referee proposed wakes it only once the die rolls, a
   assert.equal(picked.filter((e) => e.type === 'wake').length, 1)
 })
 
-test('with a ruleset that rolls no check the Referee rules on the trap check and the trap closes', (t) => {
+test('with a ruleset that rolls no check the Referee resolves the trap check and the trap closes', (t) => {
   const { engine } = makeEngine(t, [9, 1, 12], { ruleset: testPlugin('plain', 'ruleset') }) // a trap, the dart, DC normal
   enter(engine)
 

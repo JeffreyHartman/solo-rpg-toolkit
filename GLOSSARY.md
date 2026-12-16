@@ -271,7 +271,7 @@ An engine event that asks for an answer, for example a monster's turn in a fight
 _Avoid_: request, question (a question goes to a generator or the Referee)
 
 **Check request**:
-A one-responder event, `check_requested`, in which a module asks the ruleset for a check of one member at a difficulty step, for example the FlexTale trap check. The ruleset rolls it in its own terms, and the player picks the ability or save when the check needs one. With no ruleset answer, the engine keeps the request and the Referee rules on it with `resolve_check`. The outcome goes out in `check_resolved`.
+A one-responder event, `check_requested`, in which a module asks the ruleset for a check of one member at a difficulty step, for example the FlexTale trap check. The ruleset rolls it in its own terms, and the player picks the ability or save when the check needs one. With no ruleset answer, the engine keeps the request and the Referee resolves it with `resolve_check`. The outcome goes out in `check_resolved`.
 _Avoid_: check call, roll request
 
 **Difficulty step**:

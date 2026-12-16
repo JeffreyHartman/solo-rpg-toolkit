@@ -154,7 +154,7 @@ export function nextId(state: State, prefix: string): string {
   return `${prefix}${given[prefix]}`
 }
 
-/** The roll fields of a mechanics card that rolls no dice, such as an edit or a ruling. */
+/** The roll fields of a mechanics card that rolls no dice, such as an edit or a resolved check. */
 export function noRoll(): { dice: string; rolls: number[]; total: null } {
   return { dice: '', rolls: [], total: null }
 }
