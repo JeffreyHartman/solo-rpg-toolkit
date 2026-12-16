@@ -288,6 +288,7 @@ class Table {
       procedures: engine.procedureMenu(),
       context: this.context,
       campaign: this.campaignScreen(),
+      referee: this.referee !== null,
       referee_turn: this.queuedTurns > 0,
       preferences: new TablePreferences(engine.paths.preferences).read(),
       rules: engine.ruleCitations(),

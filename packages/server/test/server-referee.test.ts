@@ -295,6 +295,14 @@ test('the snapshot says whether a referee turn runs', async (t) => {
   assert.equal(hello.referee_turn, false)
 })
 
+test('the snapshot says whether a referee runs', async (t) => {
+  const { hello } = await refereeClient(t, [])
+  const alone = await (await serveApp(t, oseEngine(t))).connect()
+
+  assert.equal(hello.referee, true)
+  assert.equal(((await alone.receive()) as Message).referee, false)
+})
+
 test('a new connection during a referee turn gets a snapshot that says the turn runs', async (t) => {
   const { referee, release } = heldReferee()
   const served = await serveApp(t, oseEngine(t), null, referee)
