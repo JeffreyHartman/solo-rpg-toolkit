@@ -1,6 +1,7 @@
 /** The Referee's `resolve_check` tool, which runs the `resolve_check` command of `commands/checks.ts`. */
 import { CHECK_REQUESTED, checkName, findKeptCheck, RESOLVE_CHECK } from '../commands/checks.ts'
 import type { Engine } from '../engine.ts'
+import { CHECK_OUTCOMES } from '../events.ts'
 import { REFEREE } from '../state.ts'
 import type { EngineTool } from './tools.ts'
 
@@ -14,7 +15,7 @@ const RESOLVE_CHECK_TOOL: EngineTool = {
     type: 'object',
     properties: {
       request: { type: 'string', description: 'The id of the check request, such as r1.' },
-      outcome: { type: 'string', enum: ['success', 'failure'] },
+      outcome: { type: 'string', enum: [...CHECK_OUTCOMES] },
       reason: { type: 'string', description: 'Why the check succeeds or fails.' },
     },
     required: ['request', 'outcome', 'reason'],

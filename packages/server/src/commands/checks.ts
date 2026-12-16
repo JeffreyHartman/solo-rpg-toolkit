@@ -7,7 +7,7 @@
 import type { CommandFamily, CommandRun } from './command.ts'
 import { IllegalActionError } from '../errors.ts'
 import type { KeptCheck } from '@solo-rpg/shared/protocol'
-import type { CheckRequest, EngineEvent } from '../events.ts'
+import { CHECK_OUTCOMES, stepLabel, type CheckRequest, type EngineEvent } from '../events.ts'
 import { member } from '../party.ts'
 import { pyOr, pyRepr, pyStr, pyStrip } from '../python.ts'
 import { nextId, noRoll, type Event, type State } from '../state.ts'
@@ -15,17 +15,12 @@ import { nextId, noRoll, type Event, type State } from '../state.ts'
 export const CHECK_REQUESTED = 'check_requested'
 export const RESOLVE_CHECK = 'resolve_check'
 
-export const RESOLVE_CHECK_OUTCOMES = [
-  { id: 'success', label: 'Success', tone: 'good' },
-  { id: 'failure', label: 'Failure', tone: 'bad' },
-]
-
-/** Keep a `check_requested` event that no plugin answers until the Referee rules on it, and return its id. */
-export function keepCheck(state: State, event: EngineEvent<'check_requested'>): string {
+/** Keep a `check_requested` event that no plugin answers until the Referee rules on it, and return what the wake asks of it. */
+export function keepUnanswered(state: State, event: EngineEvent<'check_requested'>): string {
   const { member: who, step, reason, source } = event
   const id = nextId(state, 'r')
   state.check_requests!.push({ id, member: who, step, reason, source })
-  return id
+  return `Rule on it with resolve_check, request ${id}.`
 }
 
 /** The kept check request `id`, or undefined. */
@@ -43,15 +38,15 @@ export function keptCheck(state: State, id: unknown): KeptCheck {
 
 /** How a ruling names a request, for example "Brannoc's hard check". */
 export function checkName(state: State, request: CheckRequest): string {
-  return `${member(state, request.member).name}'s ${request.step.replace('_', ' ')} check`
+  return `${member(state, request.member).name}'s ${stepLabel(request.step)} check`
 }
 
 function resolveCheck(run: CommandRun): Event[] {
   const { state, command } = run
   const found = keptCheck(state, command.request)
-  const outcome = command.outcome
-  if (outcome !== 'success' && outcome !== 'failure') {
-    throw new IllegalActionError(`the outcome of a check is success or failure, got ${pyRepr(outcome ?? null)}`)
+  const outcome = CHECK_OUTCOMES.find((o) => o === command.outcome)
+  if (outcome === undefined) {
+    throw new IllegalActionError(`the outcome of a check is ${CHECK_OUTCOMES.join(' or ')}, got ${pyRepr(command.outcome ?? null)}`)
   }
   const reason = pyStrip(pyStr(pyOr(command.reason, '')))
   if (!reason) throw new IllegalActionError('a ruling on a check needs a reason')

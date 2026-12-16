@@ -11,7 +11,7 @@ import type {
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import * as combatFrame from './combat.ts'
-import { CHECK_REQUESTED, checkCommands, keepCheck, RESOLVE_CHECK, RESOLVE_CHECK_OUTCOMES } from './commands/checks.ts'
+import { CHECK_REQUESTED, checkCommands, keepUnanswered, RESOLVE_CHECK } from './commands/checks.ts'
 import type { CommandFamily } from './commands/command.ts'
 import { DoorRules, doorCommands, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
 import { dropCommands } from './commands/drop.ts'
@@ -29,7 +29,7 @@ import { timeCommands } from './commands/time.ts'
 import { tokenCommands } from './commands/tokens.ts'
 import { digests, type Digest } from './digest.ts'
 import { ActorError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
-import { ONE_RESPONDER, type EngineEvent } from './events.ts'
+import { CHECK_OUTCOME_CARDS, ONE_RESPONDER } from './events.ts'
 import type { FieldSpec } from './fields.ts'
 import { makeProcedureRows } from './generators.ts'
 import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startCoins } from './gear.ts'
@@ -102,7 +102,7 @@ const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
   ['edit', EDIT_OUTCOMES],
   ['set_field', SET_FIELD_OUTCOMES],
   ['place_party', PLACE_OUTCOMES],
-  [RESOLVE_CHECK, RESOLVE_CHECK_OUTCOMES],
+  [RESOLVE_CHECK, CHECK_OUTCOME_CARDS],
 ]
 
 /** The "Session N starts" card, as `Engine.sessionCard` returns it. */
@@ -567,14 +567,18 @@ export class Engine {
 
 
 /**
- * The wake after a one-responder event that no plugin answers: its reason names the event, so the Referee answers it.
- * The engine keeps a check request, and the reason gives its id for `resolve_check`.
+ * The one-responder events that the engine keeps when no plugin answers them, by type. Each keeper returns what the
+ * wake asks of the Referee.
  */
+const KEEPERS: Record<string, Keeper<never>> = { [CHECK_REQUESTED]: keepUnanswered }
+
+type Keeper<E = Event> = (state: State, event: E) => string
+
+/** The wake after a one-responder event that no plugin answers: its reason names the event, so the Referee answers it. */
 function unanswered(state: State, event: Event): Event[] {
   const reason = event.text ? `no plugin answers ${event.type}: ${event.text}` : `no plugin answers ${event.type}`
-  if (event.type !== CHECK_REQUESTED) return [wake(reason)]
-  const id = keepCheck(state, event as unknown as EngineEvent<typeof CHECK_REQUESTED>)
-  return [wake(`${reason.replace(/\.$/, '')}. Rule on it with resolve_check, request ${id}.`)]
+  const keep = Object.hasOwn(KEEPERS, event.type) ? (KEEPERS[event.type] as Keeper) : null
+  return [wake(keep === null ? reason : `${reason.replace(/\.$/, '')}. ${keep(state, event)}`)]
 }
 
 function sessionCardText(card: Omit<SessionCard, 'text'>): string {

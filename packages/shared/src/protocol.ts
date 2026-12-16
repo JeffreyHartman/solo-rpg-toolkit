@@ -520,6 +520,10 @@ export interface CheckRequest {
   source: string
 }
 
+/** The outcome of a check request, which `check_resolved` carries. */
+export const CHECK_OUTCOMES = ['success', 'failure'] as const
+export type CheckOutcome = (typeof CHECK_OUTCOMES)[number]
+
 /** A check request that no plugin answers. The engine keeps it, with its id, until the Referee resolves it. */
 export interface KeptCheck extends CheckRequest {
   id: string
