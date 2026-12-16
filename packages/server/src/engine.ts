@@ -11,7 +11,7 @@ import type {
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import * as combatFrame from './combat.ts'
-import { CHECK_REQUESTED, checkCommands, holdCheck, RESOLVE_CHECK, RESOLVE_CHECK_OUTCOMES } from './commands/checks.ts'
+import { CHECK_REQUESTED, checkCommands, keepUnanswered, RESOLVE_CHECK } from './commands/checks.ts'
 import type { CommandFamily } from './commands/command.ts'
 import { DoorRules, doorCommands, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
 import { dropCommands } from './commands/drop.ts'
@@ -29,7 +29,7 @@ import { timeCommands } from './commands/time.ts'
 import { tokenCommands } from './commands/tokens.ts'
 import { digests, type Digest } from './digest.ts'
 import { ActorError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
-import { ONE_RESPONDER, type EngineEvent } from './events.ts'
+import { CHECK_OUTCOME_CARDS, ONE_RESPONDER } from './events.ts'
 import type { FieldSpec } from './fields.ts'
 import { makeProcedureRows } from './generators.ts'
 import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startCoins } from './gear.ts'
@@ -102,7 +102,7 @@ const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
   ['edit', EDIT_OUTCOMES],
   ['set_field', SET_FIELD_OUTCOMES],
   ['place_party', PLACE_OUTCOMES],
-  [RESOLVE_CHECK, RESOLVE_CHECK_OUTCOMES],
+  [RESOLVE_CHECK, CHECK_OUTCOME_CARDS],
 ]
 
 /** The "Session N starts" card, as `Engine.sessionCard` returns it. */
@@ -121,18 +121,18 @@ export class Engine {
   private readonly memberFields: FieldSpec[]
   private readonly partyFields: FieldSpec[]
   private readonly rulesDir: string | null
+  /** False when the campaign is served with no Referee (`CommandContext.refereeRuns`). */
+  readonly refereeRuns: boolean
   /** The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands. */
   refereeTurnRunning = false
 
-  /** The server calls this with false when it serves the campaign with no Referee (`CommandContext.refereePresent`). */
-  setRefereePresent(present: boolean): void {
-    this.context.refereePresent = present
-  }
-
-  constructor(paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource, rulesDir: string | null = null) {
+  constructor(
+    paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource, rulesDir: string | null = null, refereeRuns = true,
+  ) {
     this.paths = paths
     this.dice = dice
     this.rulesDir = rulesDir
+    this.refereeRuns = refereeRuns
     if (!Object.keys(TOOLKIT_RULES).some((key) => Object.hasOwn(registry.rules, key))) registry.addRules(TOOLKIT_RULES)
     for (const [name, outcomes] of TOOLKIT_OUTCOMES) {
       if (!Object.hasOwn(registry.outcomes, name)) registry.addOutcomes(name, outcomes, `toolkit.${name}`)
@@ -149,11 +149,12 @@ export class Engine {
     state.time ??= 0
     state.proposals ??= emptyProposals()
     state.judgments ??= emptyJudgments()
+    state.check_requests ??= []
     state[REFEREE_CURSOR] ??= 0
     this.current = state
     this.registry = registry
     this.settingsStore = new CampaignSettings(paths.campaignSettings)
-    this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)), registry.timeUnits)
+    this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)), registry.timeUnits, refereeRuns)
     this.engineTriggers = engineTriggers(registry.timeUnits)
     this.lightUnit = registry.lightUnit
     this.doors = new DoorRules({
@@ -282,7 +283,7 @@ export class Engine {
   }
 
   private writeStateNote(): void {
-    const sections = this.registry.stateNoteSections.map((section) => section(this.current))
+    const sections = Object.values(this.registry.stateNoteSections).flatMap((section) => section(this.current) ?? [])
     writeStateNote(this.paths, this.current, this.statusLine().clock, this.lightUnit, sections)
   }
 
@@ -350,6 +351,11 @@ export class Engine {
   /** Each `make` procedure of the generators, for `make_map` with source `generator` (`generators.makeProcedureRows`). */
   makeProcedures(): Record<string, unknown>[] {
     return makeProcedureRows(this.registry.makeProcedures)
+  }
+
+  /** Whether a plugin of the campaign answers the one-responder event `eventType`. */
+  hasResponder(eventType: string): boolean {
+    return this.registry.responder(eventType) !== null
   }
 
   /** The ruleset's time units, in the order it declared them. Empty when it declares none. */
@@ -561,14 +567,18 @@ export class Engine {
 
 
 /**
- * The wake after a one-responder event that no plugin answers: its reason names the event, so the Referee answers it.
- * The engine keeps a check request, and the reason gives its id for `resolve_check`.
+ * The one-responder events that the engine keeps when no plugin answers them, by type. Each keeper returns what the
+ * wake asks of the Referee.
  */
+const KEEPERS: Record<string, Keeper<never>> = { [CHECK_REQUESTED]: keepUnanswered }
+
+type Keeper<E = Event> = (state: State, event: E) => string
+
+/** The wake after a one-responder event that no plugin answers: its reason names the event, so the Referee answers it. */
 function unanswered(state: State, event: Event): Event[] {
   const reason = event.text ? `no plugin answers ${event.type}: ${event.text}` : `no plugin answers ${event.type}`
-  if (event.type !== CHECK_REQUESTED) return [wake(reason)]
-  const id = holdCheck(state, event as unknown as EngineEvent<typeof CHECK_REQUESTED>)
-  return [wake(`${reason.replace(/\.$/, '')}. Rule on it with resolve_check, request ${id}.`)]
+  const keep = Object.hasOwn(KEEPERS, event.type) ? (KEEPERS[event.type] as Keeper) : null
+  return [wake(keep === null ? reason : `${reason.replace(/\.$/, '')}. ${keep(state, event)}`)]
 }
 
 function sessionCardText(card: Omit<SessionCard, 'text'>): string {
@@ -622,14 +632,14 @@ function checkRefereeSetting(key: string, value: unknown): void {
 
 /**
  * Load the campaign folder `root` and register the plugins its `campaign.json` names. `rulesDir` is the rules library;
- * with null, no book rule has local text. Throws `CampaignVersionError` for a state with no `version` or another
- * version, and `PluginError` for an unknown plugin.
+ * with null, no book rule has local text. `refereeRuns` is false when the campaign is served with no Referee. Throws
+ * `CampaignVersionError` for a state with no `version` or another version, and `PluginError` for an unknown plugin.
  */
 export function openCampaign(
-  root: string, dice: DiceSource, factories: Record<string, PluginFactory>, rulesDir: string | null = null,
+  root: string, dice: DiceSource, factories: Record<string, PluginFactory>, rulesDir: string | null = null, refereeRuns = true,
 ): Engine {
   const paths = new CampaignPaths(root)
   const settings = loadJson<{ plugins?: string[] }>(paths.settings)
   const registry = buildRegistry([...(settings.plugins ?? [])], factories)
-  return new Engine(paths, loadState(paths), registry, dice, rulesDir)
+  return new Engine(paths, loadState(paths), registry, dice, rulesDir, refereeRuns)
 }

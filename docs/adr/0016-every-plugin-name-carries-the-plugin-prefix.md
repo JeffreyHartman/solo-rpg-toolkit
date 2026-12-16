@@ -30,3 +30,7 @@ Each plugin keeps its plugin data in one object, `state.<plugin>`, as Foundry ke
 - **Extension.** An author who wants other plugins to change its data declares plugin events for it. A read of the data of a different plugin is not a stable API, so an owner can change the shape of its data, and the part that reads it then turns off with a warning. How the harness enforces the write rule, and what an add-on plugin can change, belong to the decision on how much a plugin can change.
 - **Ironsworn.** An Ironsworn ruleset registers `ironsworn.face_danger` and its settings under `ironsworn.`, keeps its momentum and progress tracks in `state.ironsworn`, and needs no engine change. An Ironsworn oracle generator under `ironsworn_oracles.` never clashes with Mythic.
 - **ADR 0008, ADR 0014 and ADR 0015.** This ADR gives the prefix form that ADR 0014 left open, adds the prefix check to the rule keys of ADR 0008, and settles the target source note of ADR 0015.
+
+## Amendments
+
+- Amended 2026-12-15: `combat_started` and `combat_joined` carry the `outcome` index of the `encounter` that brought the fight, when it had one. A module that rolled the encounter, such as FlexTale, marks that outcome from the engine combat events, so the ruleset writes no data of the module and emits no event that the module must declare.

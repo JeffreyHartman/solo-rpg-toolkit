@@ -7,7 +7,7 @@
  */
 import { ABILITIES, SAVES } from '../../../packages/server/src/character.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
-import { CHECK_STEPS, type CheckRequest, type CheckStep, type EngineEvent } from '../../../packages/server/src/events.ts'
+import { CHECK_OUTCOME_CARDS, CHECK_STEPS, stepLabel, type CheckRequest, type CheckStep, type EngineEvent } from '../../../packages/server/src/events.ts'
 import { judgmentRequest } from '../../../packages/server/src/judgment.ts'
 import { member } from '../../../packages/server/src/party.ts'
 import { pyDict, pyGet, pySigned, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
@@ -18,7 +18,6 @@ import type { Event, Member, State } from '../../../packages/server/src/state.ts
 
 const MEMBER = { type: 'member', label: 'Character' }
 const MODIFIER = { type: 'integer', label: 'Modifier added to the d20', default: 0 }
-export const CHECK_OUTCOMES = [{ id: 'success', label: 'Success', tone: 'good' }, { id: 'failure', label: 'Failure', tone: 'bad' }]
 
 const CHECK = 'ose.check'
 const CHECK_AGAINST = 'ose.check_against'
@@ -37,7 +36,7 @@ export function register(registry: Registry): void {
     inputs: pyDict<InputSpec>([['member', MEMBER], ['step', { type: 'string', label: 'Difficulty', choices: [...CHECK_STEPS], default: 'normal' }]]),
     judgmentCategories: [CHECK_AGAINST],
     starters: [REFEREE],
-    outcomes: CHECK_OUTCOMES,
+    outcomes: CHECK_OUTCOME_CARDS,
     rule: 'ose.ability_checks',
   })
   registry.addResponder('check_requested', checkResponder)
@@ -45,7 +44,7 @@ export function register(registry: Registry): void {
     label: 'Ability check',
     inputs: pyDict<InputSpec>([['member', MEMBER], ['ability', { type: 'string', label: 'Ability', choices: [...ABILITIES] }], ['modifier', MODIFIER]]),
     target: true,
-    outcomes: CHECK_OUTCOMES,
+    outcomes: CHECK_OUTCOME_CARDS,
     rule: 'ose.ability_checks',
     targetSource: scoreTarget('abilities', 'ability', (name, key) => `${name}'s ${key} score`),
   })
@@ -53,7 +52,7 @@ export function register(registry: Registry): void {
     label: 'Saving throw',
     inputs: pyDict<InputSpec>([['member', MEMBER], ['save', { type: 'string', label: 'Save', choices: [...SAVES] }], ['modifier', MODIFIER]]),
     target: true,
-    outcomes: CHECK_OUTCOMES,
+    outcomes: CHECK_OUTCOME_CARDS,
     rule: 'ose.saving_throws',
     targetSource: scoreTarget('saves', 'save', (name, key) => `${name}'s save vs ${key}`),
   })
@@ -132,10 +131,6 @@ function askAgainst(state: State, request: CheckRequest): Event {
 function scoreOf(who: Member, field: string, key: string): number | null {
   const value = pyGet((pyGet(who, field, null) ?? {}) as PyDict<PyValue>, key, null)
   return typeof value === 'number' ? value : null
-}
-
-function stepLabel(step: CheckStep): string {
-  return step.replace('_', ' ')
 }
 
 /**

@@ -106,8 +106,9 @@ export function testPlugin(
 /** Open the campaign folder `root` with the shipped plugins and `factories` over them, and the rules library `rulesDir`. */
 export function reopen(
   root: string, dice: DiceSource = new ScriptedDice([]), factories: Record<string, PluginFactory> = {}, rulesDir: string | null = null,
+  refereeRuns = true,
 ): Engine {
-  return openCampaign(root, dice, { ...BUILTIN_PLUGINS, ...factories }, rulesDir)
+  return openCampaign(root, dice, { ...BUILTIN_PLUGINS, ...factories }, rulesDir, refereeRuns)
 }
 
 /**
@@ -168,14 +169,16 @@ export interface MythicOptions {
   plugins?: string[]
   /** The setting `mythic.interpretation`. */
   interpretation?: string
+  /** False to open the campaign as the server does with no Referee. */
+  refereeRuns?: boolean
 }
 
 /** A campaign of the fake ruleset and Mythic, or `plugins`, with the dice `rolls`. */
 export function mythicEngine(t: TestContext, rolls: number[] = [], options: MythicOptions = {}): Engine {
-  const { chaos, mythic = {}, plugins = ['fake', 'mythic'], interpretation } = options
+  const { chaos, mythic = {}, plugins = ['fake', 'mythic'], interpretation, refereeRuns = true } = options
   const data = { ...(chaos === undefined ? {} : { chaos_factor: chaos }), ...mythic }
   const changes = Object.keys(data).length ? { mythic: data } : {}
-  const engine = reopen(makeCampaign(join(tempFolder(t), 'mythic'), { plugins, changes }), new ScriptedDice(rolls))
+  const engine = reopen(makeCampaign(join(tempFolder(t), 'mythic'), { plugins, changes }), new ScriptedDice(rolls), {}, null, refereeRuns)
   if (interpretation !== undefined) engine.changeSetting('mythic', 'interpretation', interpretation)
   return engine
 }

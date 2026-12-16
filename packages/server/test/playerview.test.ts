@@ -198,7 +198,8 @@ const spy = () => testPlugin('spy', 'module', (registry) => {
   registry.addPlayerView('spy', (data) => {
     delete (data as Record<string, unknown>).secret
   })
-  registry.addStateNoteSection((state) => `\n## Spy\n\n- ${(state.spy as { open: string }).open}\n`)
+  registry.addStateNoteSection('spy.open', (state) => ({ heading: 'Spy', body: `- ${(state.spy as { open: string }).open}` }))
+  registry.addStateNoteSection('spy.none', () => null)
   registry.addCommand('spy.wait', () => [], [PLAYER])
 })
 
@@ -213,9 +214,23 @@ test('a plugin hides its secrets from the player copy of its data, and writes it
   assert.ok(readFileSync(engine.paths.stateNote, 'utf8').endsWith('\n## Spy\n\n- a locked door\n'))
 })
 
-test('a second player view of one state key is refused', () => {
+test('a second player view of one state key or a second State note section of one key is refused', () => {
   const registry = new Registry()
   registry.addPlayerView('spy', () => {})
+  registry.addStateNoteSection('spy.open', () => null)
 
   assert.throws(() => registry.addPlayerView('spy', () => {}), { message: "state key 'spy' already has a player view" })
+  assert.throws(() => registry.addStateNoteSection('spy.open', () => null), { message: "state note section 'spy.open' is already registered" })
+})
+
+test("a plugin's player view of another plugin's data, or its State note section without its prefix, is refused", () => {
+  const views = testPlugin('spy', 'module', (registry) => registry.addPlayerView('flextale', () => {}))
+  const sections = testPlugin('spy', 'module', (registry) => registry.addStateNoteSection('flextale.encounter', () => null))
+
+  assert.throws(() => new Registry().addPlugin(views), {
+    name: 'PluginError', message: "player view of state key 'flextale' needs the key 'spy', the plugin data of the plugin that registers it",
+  })
+  assert.throws(() => new Registry().addPlugin(sections), {
+    name: 'PluginError', message: "state note section 'flextale.encounter' needs the prefix 'spy.' of the plugin that registers it",
+  })
 })

@@ -34,7 +34,8 @@
 
   let settingsOpen = $state(false)
   let barHeight = $state(0)
-  // The stage starts 12px from the top, and a sheet or roll form keeps the 8px gap of the bars below the top bar.
+  // The stage starts 12px from the top, and a character sheet, the party sheet or the roll form keeps the 8px gap of
+  // the bars below the top bar.
   let sheetTop = $derived(12 + barHeight + 8)
   let pending = $derived(game.state?.proposals?.pending ?? [])
   let judgments = $derived(game.state?.judgments?.pending ?? [])
@@ -96,7 +97,7 @@
         </fieldset>
       {/if}
       <nav class="bar actions">
-        {#if game.referee}<button onclick={() => askReferee()}>Ask the Referee</button>{/if}
+        {#if game.refereeRuns}<button onclick={() => askReferee()}>Ask the Referee</button>{/if}
         <RollMenu />
         {#each game.actions as a (a.id)}
           <button disabled={game.refereeBusy} onclick={() => act(a.command)}>{a.label}</button>

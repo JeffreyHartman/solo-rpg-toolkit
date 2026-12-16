@@ -21,3 +21,7 @@ The engine keeps one engine time for each campaign: a whole number of seconds si
 - **Ironsworn.** Ironsworn declares no units, never passes engine time and shows no clock. A journey is a progress track.
 - **Not in phase 3.** No calendar (months, dates, seasons). The names of `time_passed` and `time_set` follow the name rule of phase 3.
 - **ADR 0006 and ADR 0009.** This ADR replaces the "turn clock" in the "Campaign state and map state" consequence of ADR 0006 and the burn of light on the turn clock in ADR 0009.
+
+## Amendments
+
+- Amended 2026-12-15: `setLightSources` takes the light that a new campaign starts with, `{source, amount}`. The engine seeds `state.light` with it, held by the first member, and gives an unheld source a bearer when a member is created. A ruleset no longer writes `state.light`.

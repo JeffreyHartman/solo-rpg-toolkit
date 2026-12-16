@@ -68,34 +68,6 @@
    }
   ],
   [
-   "resolve_check",
-   {
-    "type": "object",
-    "properties": {
-     "request": {
-      "type": "string",
-      "description": "The id of the check request, such as r1."
-     },
-     "outcome": {
-      "type": "string",
-      "enum": [
-       "success",
-       "failure"
-      ]
-     },
-     "reason": {
-      "type": "string",
-      "description": "Why the check succeeds or fails."
-     }
-    },
-    "required": [
-     "request",
-     "outcome",
-     "reason"
-    ]
-   }
-  ],
-  [
    "move",
    {
     "type": "object",

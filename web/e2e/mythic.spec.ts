@@ -175,7 +175,6 @@ test('with no Referee the player ends the scene on a chaos call that has no sugg
   const judgment = page.locator('article.judgment')
   await expect(judgment).toContainText('does the chaos factor go up')
   await expect(judgment).not.toContainText('The Referee suggests')
-  await page.screenshot({ path: 'e2e-output/screenshots/end-scene-no-referee.png' })
   await judgment.getByRole('button', { name: 'up' }).click()
 
   await expect(page.locator('article.card').filter({ hasText: 'Scene 1 ends. Chaos factor 5 → 6.' })).toHaveCount(1)

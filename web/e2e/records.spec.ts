@@ -3,12 +3,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { enterTable, expect, test } from './fixtures.ts'
 import type { Harness } from './harness.ts'
-
-/** A markdown table of `count` columns, `Column 1` to `Column <count>`, with one row of cells. */
-function wideTable(count: number): string {
-  const columns = Array.from({ length: count }, (_, i) => i + 1)
-  return [`| ${columns.map((n) => `Column ${n}`).join(' | ')} |`, `|${' --- |'.repeat(count)}`, `| ${columns.map((n) => `cell ${n}`).join(' | ')} |`].join('\n')
-}
+import { wideTable } from './data/markdown.ts'
 
 // Synthetic records. `Old Mag` has two notes, so a bare link to her shows a list.
 const RECORDS: Record<string, string> = {

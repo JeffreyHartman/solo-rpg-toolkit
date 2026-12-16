@@ -17,7 +17,7 @@ import type { State } from '../src/state.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Say, ScriptedReferee, turnsFromJson, type Step } from '../src/referee/scripted.ts'
 import { systemPrompt } from '../src/referee/sdk.ts'
-import { ENGINE_TOOLS } from '../src/referee/tools.ts'
+import { ENGINE_TOOLS, RefereeTools } from '../src/referee/tools.ts'
 import { HAND_MADE_MAP, makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry, one } from './fixtures.ts'
 
 async function runTurn(referee: ScriptedReferee, text = 'I look around.'): Promise<RefereeEvent[]> {
@@ -532,6 +532,17 @@ test('the referee tool reports its logged decision when the referee owns the cat
   const result = await onlyResult(engine, Call('mcp__engine__judgment_call', ARGS))
 
   assert.deepEqual(result.output, { status: 'decided', answer: 'yes', reason: ARGS.reason })
+  assert.deepEqual(engine.state().judgments!.pending, [])
+})
+
+test('the referee tool refuses a judgment call with a missing or null suggestion and keeps no card', (t) => {
+  const engine = oseEngine(t)
+  const tools = new RefereeTools(engine, engine.paths)
+  const { suggestion: _suggestion, ...missing } = ARGS
+
+  for (const args of [missing, { ...ARGS, suggestion: null }]) {
+    assert.throws(() => tools.runEngine('judgment_call', args), { message: 'a judgment call needs a suggestion' })
+  }
   assert.deepEqual(engine.state().judgments!.pending, [])
 })
 

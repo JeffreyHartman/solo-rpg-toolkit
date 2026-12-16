@@ -3,7 +3,7 @@
  * `check_requested` (ADR 0018), and its trigger on `check_resolved` marks the trap resolved or failed.
  */
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
-import { CHECK_STEPS, type CheckStep, type EngineEvent } from '../../../packages/server/src/events.ts'
+import { CHECK_STEPS, stepLabel, type CheckStep, type EngineEvent } from '../../../packages/server/src/events.ts'
 import { member } from '../../../packages/server/src/party.ts'
 import { pyDict } from '../../../packages/server/src/python.ts'
 import { CONFIRM, type CommandHandler, type InputSpec, type Registry, type Trigger } from '../../../packages/server/src/registry.ts'
@@ -44,7 +44,7 @@ export const trapCheck: CommandHandler = (state, command) => {
   delete challenge.hidden
   return [{
     type: 'check_requested', member: who.id, step, reason: `${who.name} faces the ${challenge.kind}: ${challenge.detail!.result.replace(/\.$/, '')}.`,
-    source: TRAP_CHECK, text: `${who.name} makes a ${step.replace('_', ' ')} check against the ${challenge.kind}.`,
+    source: TRAP_CHECK, text: `${who.name} makes a ${stepLabel(step)} check against the ${challenge.kind}.`,
   }]
 }
 

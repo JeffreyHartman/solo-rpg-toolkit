@@ -258,10 +258,6 @@
    "Raise a judgment call for a decision the rules leave open, with your suggested answer and the reason. When the player owns the category, a card waits for the player's answer. When the Referee owns it, your suggestion is the decision and the log records your reason. `options` lists the answers the player may pick from; pass [] to leave the answer free."
   ],
   [
-   "resolve_check",
-   "Rule on a check that a module asked for when no plugin of the campaign rolls it: the wake names the request id, and `check_requests` in the state holds the member, the difficulty step, the reason and the procedure that asked. Give `outcome` success or failure and a short `reason`. The engine tells the module that asked."
-  ],
-  [
    "move",
    "Move the party one step: to a connected area by area id (`to`), or through a link out of the party area by link id (`link`). A link moves the party to its target map, which becomes the active map. A link with no target moves nothing and wakes you to make the map. Refused during combat."
   ],

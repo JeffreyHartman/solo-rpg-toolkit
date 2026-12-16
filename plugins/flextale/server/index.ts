@@ -49,7 +49,7 @@ export class FlextalePlugin implements Plugin {
     simpleAi.register(registry, dataDir)
     registry.addStateDefault('flextale', (state) => ({ encounter: encounters.initialEncounter(state) }))
     registry.addPlayerView('flextale', encounters.playerView)
-    registry.addStateNoteSection(encounters.stateNoteSection)
+    registry.addStateNoteSection('flextale.encounter', encounters.stateNoteSection)
     registry.addEvent('flextale.encounter', BROADCAST, 'The encounter roll of an area found what it holds.')
     registry.addTrigger('combat_started', encounters.fightStartTrigger)
     registry.addTrigger('combat_joined', encounters.fightStartTrigger)

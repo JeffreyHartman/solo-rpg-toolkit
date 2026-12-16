@@ -5,7 +5,7 @@
  * Every trigger on a broadcast event runs. Exactly one responder answers a one-responder event, and with none the
  * engine emits a wake that names the event. A command that emits an undeclared event fails.
  */
-import type { JudgmentCall, Proposal } from '@solo-rpg/shared/protocol'
+import type { CheckOutcome, CheckRequest, CheckStep, JudgmentCall, Proposal } from '@solo-rpg/shared/protocol'
 import type { Row } from './combat.ts'
 import type { Token } from './state.ts'
 
@@ -23,12 +23,18 @@ type Edited = { who: string; side: 'member' | 'monster' | 'party' }
 
 type ItemChange = Edited & { item: string; name: string; quantity: number }
 
-/** The difficulty steps of a check request, easiest first (ADR 0018). A ruleset changes each step to its own terms. */
-export const CHECK_STEPS = ['easy', 'normal', 'hard', 'very_hard', 'extreme'] as const
-export type CheckStep = (typeof CHECK_STEPS)[number]
+export { CHECK_OUTCOMES, CHECK_STEPS, type CheckOutcome, type CheckRequest, type CheckStep } from '@solo-rpg/shared/protocol'
 
-/** A check that a module asks the ruleset for: the member who rolls, how hard it is, why, and the procedure that asks. */
-export type CheckRequest = { member: string; step: CheckStep; reason: string; source: string }
+/** The card outcome of each check outcome, for a card that rolls or resolves a check. */
+export const CHECK_OUTCOME_CARDS: { id: CheckOutcome; label: string; tone: string }[] = [
+  { id: 'success', label: 'Success', tone: 'good' },
+  { id: 'failure', label: 'Failure', tone: 'bad' },
+]
+
+/** A check step in words, for example "very hard". */
+export function stepLabel(step: CheckStep): string {
+  return step.replace('_', ' ')
+}
 
 /** The rows that start or join a fight, and the `outcome` of the `encounter` that brought them, when one did. */
 type FightRows = { rows: Row[]; outcome?: number }
@@ -65,7 +71,7 @@ export interface EngineEventFields {
   gear_found: { coins: Record<string, number>; items: Record<string, unknown>[] }
   light_requested: { who: string; source: string }
   check_requested: CheckRequest
-  check_resolved: { request: CheckRequest; outcome: 'success' | 'failure' }
+  check_resolved: { request: CheckRequest; outcome: CheckOutcome }
   light_lit: { source: string; bearer: string; amount: number; unit: string; id?: string }
   light_out: { id: string; source: string; bearer: string | null }
   time_passed: {

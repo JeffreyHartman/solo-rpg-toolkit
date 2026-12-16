@@ -3,8 +3,8 @@
  * with a d6, and a door that holds costs a turn.
  */
 import { byCodePoint, pyDict, pyGet, pyStr, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import { CHECK_OUTCOME_CARDS } from '../../../packages/server/src/events.ts'
 import type { DoorHandler, Plugin, Registry } from '../../../packages/server/src/registry.ts'
-import { CHECK_OUTCOMES } from './checks.ts'
 import { moveTrigger } from './dungeon-turn.ts'
 
 /** `[highest STR, chance in 6]` from the OSE ability score table, lowest first. A higher STR has a 5-in-6 chance. */
@@ -14,7 +14,7 @@ const DEFAULT_STR = 10
 
 export function register(registry: Registry, plugin: Plugin): void {
   registry.addDoorProcedure(plugin, 'closed', 'ose.force_door', forceDoor, {
-    label: 'Force the door', outcomes: CHECK_OUTCOMES, rule: 'ose.doors',
+    label: 'Force the door', outcomes: CHECK_OUTCOME_CARDS, rule: 'ose.doors',
   })
   registry.addTrigger('door_held', moveTrigger)
 }

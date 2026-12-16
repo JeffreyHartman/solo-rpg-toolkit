@@ -6,11 +6,11 @@
  * Messages from the server:
  *
  * - `snapshot` {state, actions, routes, status, settings, fields, creation, procedures, context, campaign,
- *   referee, referee_turn, preferences, rules, records}: sent on connect when a campaign is open, and to every connection
+ *   referee_runs, referee_turn, preferences, rules, records}: sent on connect when a campaign is open, and to every connection
  *   when a campaign is opened. `fields` is the field specs (`Engine.fieldSpecs`), `procedures` the menu of the
  *   player (`Engine.procedureMenu`), `context` the latest `context` message or null, and `campaign` the campaign
- *   screen (`campaignScreen` of `sessions.ts`), which the browser shows before the table. `referee` is false when the
- *   server runs no Referee (`--referee none`). `referee_turn` is true while a
+ *   screen (`campaignScreen` of `sessions.ts`), which the browser shows before the table. `referee_runs` is false when
+ *   the server runs no Referee (`--referee none`). `referee_turn` is true while a
  *   Referee turn runs or waits to run. `preferences` is `TablePreferences.read()`, `rules` maps each key of the rule
  *   index to its citation, and `records` is the vault path of each record that the markdown panel may show
  *   (`Engine.recordPaths`).
@@ -508,6 +508,27 @@ export interface Combat {
   rows: CombatRow[]
 }
 
+/** The difficulty steps of a check request, easiest first (ADR 0018). A ruleset changes each step to its own terms. */
+export const CHECK_STEPS = ['easy', 'normal', 'hard', 'very_hard', 'extreme'] as const
+export type CheckStep = (typeof CHECK_STEPS)[number]
+
+/** A check that a module asks the ruleset for: the member who rolls, how hard it is, why, and the procedure that asks. */
+export interface CheckRequest {
+  member: string
+  step: CheckStep
+  reason: string
+  source: string
+}
+
+/** The outcome of a check request, which `check_resolved` carries. */
+export const CHECK_OUTCOMES = ['success', 'failure'] as const
+export type CheckOutcome = (typeof CHECK_OUTCOMES)[number]
+
+/** A check request that no plugin answers. The engine keeps it, with its id, until the Referee resolves it. */
+export interface KeptCheck extends CheckRequest {
+  id: string
+}
+
 export interface EngineState {
   session: number
   version: number
@@ -520,6 +541,7 @@ export interface EngineState {
   combat?: Combat | null
   proposals?: { pending: Proposal[] }
   judgments?: { pending: JudgmentCall[] }
+  check_requests?: KeptCheck[]
 }
 
 export type ConfirmLevel = 'auto' | 'confirm'
@@ -643,7 +665,7 @@ export type ServerMessage =
       procedures: MenuProcedure[]
       context: ContextReading | null
       campaign: CampaignScreen
-      referee: boolean
+      referee_runs: boolean
       referee_turn: boolean
       preferences: Preferences
       /** The citation of each rule in the rule index, by key. */

@@ -54,13 +54,17 @@ export class CommandContext {
    * False when the server runs no Referee for the campaign (`solo-harness serve --referee none`). A plugin then asks
    * the player, with a judgment call that has no suggestion, what it would ask the Referee.
    */
-  refereePresent = true
+  readonly refereeRuns: boolean
 
-  constructor(dice: DiceSource, settings: CampaignSettings, mapFacts: Record<string, MapFact> = {}, timeUnits: readonly TimeUnit[] = []) {
+  constructor(
+    dice: DiceSource, settings: CampaignSettings, mapFacts: Record<string, MapFact> = {}, timeUnits: readonly TimeUnit[] = [],
+    refereeRuns = true,
+  ) {
     this.dice = dice
     this.settings = settings
     this.mapFacts = mapFacts
     this.timeUnits = timeUnits
+    this.refereeRuns = refereeRuns
   }
 
   /** Move engine time forward by `seconds` and return the `time_passed` event, which the caller emits (`time.ts`). */
@@ -175,8 +179,14 @@ export type StateDefault = (state: State) => unknown
 /** Changes the browser copy of a plugin's data in place, to take out what the Referee keeps secret. */
 export type PlayerView = (data: unknown) => void
 
-/** A section of `State.md` from the engine state, starting with a blank line and a heading, or '' for none. */
-export type StateNoteSection = (state: State) => string
+/** A section of `State.md`: the text of its `##` heading, and its Markdown body. */
+export interface StateNote {
+  heading: string
+  body: string
+}
+
+/** Builds a plugin's section of `State.md` from the engine state, or null for none. */
+export type StateNoteSection = (state: State) => StateNote | null
 
 /**
  * The spec of one input of a procedure: `type`, `label`, and optional `choices` and `default`. `type` is `string`,
@@ -326,7 +336,7 @@ export class Registry {
   procedures: PyDict<Procedure> = pyDict()
   stateDefaults: PyDict<StateDefault> = pyDict()
   playerViews: PyDict<PlayerView> = pyDict()
-  stateNoteSections: StateNoteSection[] = []
+  stateNoteSections: PyDict<StateNoteSection> = pyDict()
   moveBlocks: MoveBlock[] = []
   settings: SettingSpec[] = []
   judgmentCategories: PyDict<string> = pyDict()
@@ -809,15 +819,26 @@ export class Registry {
     this.stateDefaults[key] = factory
   }
 
-  /** Take the secrets out of the browser copy of `state.<key>`, the plugin's own data (`playerview.ts`). */
+  /**
+   * Take the secrets out of the browser copy of `state.<key>` (`playerview.ts`). A plugin's `key` is its own name, the
+   * key of its plugin data.
+   */
   addPlayerView(key: string, view: PlayerView): void {
+    if (this.owner !== null && key !== this.owner) {
+      throw new PluginError(`player view of state key '${key}' needs the key '${this.owner}', the plugin data of the plugin that registers it`)
+    }
     if (Object.hasOwn(this.playerViews, key)) throw new PluginError(`state key '${key}' already has a player view`)
     this.playerViews[key] = view
   }
 
-  /** Add a section to the end of the campaign's `State.md`, which the engine writes after every action. */
-  addStateNoteSection(section: StateNoteSection): void {
-    this.stateNoteSections.push(section)
+  /**
+   * Add section `key` to the end of the campaign's `State.md`, which the engine writes after every action. A plugin's
+   * `key` carries its prefix.
+   */
+  addStateNoteSection(key: string, section: StateNoteSection): void {
+    this.checkPrefix('state note section', key)
+    if (Object.hasOwn(this.stateNoteSections, key)) throw new PluginError(`state note section '${key}' is already registered`)
+    this.stateNoteSections[key] = section
   }
 }
 

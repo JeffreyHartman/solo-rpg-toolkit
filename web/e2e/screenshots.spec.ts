@@ -606,3 +606,13 @@ test('mythic scenes', async ({ page, launch }) => {
   await page.locator('article.judgment').waitFor()
   await page.screenshot({ path: `${shots}/mythic-scenes.png` })
 })
+
+test('mythic end scene with no referee', async ({ page, launch }) => {
+  const harness = await launch({ editState: withBrannoc, editCampaign: (campaign) => campaign.plugins.push('mythic') })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('[data-tab="mythic"]').click()
+  await page.getByRole('form', { name: 'Scene' }).getByRole('button', { name: 'End scene' }).click()
+  await page.locator('article.judgment').waitFor()
+  await page.screenshot({ path: `${shots}/end-scene-no-referee.png` })
+})

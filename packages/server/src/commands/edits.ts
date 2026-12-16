@@ -79,7 +79,8 @@ export function edit(state: State, command: Record<string, unknown>, ctx: Comman
   }
   if (change === 'add_item' || change === 'remove_item') {
     if (side === 'monster') throw new IllegalActionError(`a monster carries no items, so ${label} takes no ${change}`)
-    return itemChange(state, kinds, checked, change === 'add_item', command.quantity)
+    const quantity = command.quantity === undefined || command.quantity === null ? null : (command.quantity as number)
+    return change === 'add_item' ? addItemEdit(state, kinds, checked, quantity) : removeItemEdit(state, checked, quantity)
   }
   const conditions = (Object.hasOwn(who, 'conditions') ? who.conditions : (who.conditions = [])) as string[]
   if (change === 'condition') {
@@ -135,16 +136,23 @@ function coins({ creature: heldBy, label, value, reason, base }: CheckedEdit): E
   return [card, { type: 'coins_changed', ...base, coin, change: sign * amount, text: `${did}.` }]
 }
 
-function itemChange(state: State, kinds: ItemKinds, checked: CheckedEdit, adds: boolean, given: unknown): Event[] {
-  const { creature: who, label, value, reason, base } = checked
-  const carrier = base.side === PARTY ? PARTY : (who.id as string)
-  const quantity = given === undefined || given === null ? null : (given as number)
-  if (adds) {
-    const added = addCheckedItem(state, kinds, carrier, value, quantity ?? 1)
-    const did = `${label} gains ${itemText(added.name, added.quantity)}`
-    return [editCard(did, reason), { type: 'item_added', ...base, item: added.id, name: added.name, quantity: added.quantity, text: `${did}.` }]
-  }
-  const target = carried(state, carrier, value)
+/** The carrier of the items of an edit's subject: `party`, or the member id. */
+function carrierOf({ creature, base }: CheckedEdit): string {
+  return base.side === PARTY ? PARTY : (creature.id as string)
+}
+
+/** `add_item`: a new item named by the edit's value, `quantity` of it or 1, on the subject. */
+function addItemEdit(state: State, kinds: ItemKinds, checked: CheckedEdit, quantity: number | null): Event[] {
+  const { label, value, reason, base } = checked
+  const added = addCheckedItem(state, kinds, carrierOf(checked), value, quantity ?? 1)
+  const did = `${label} gains ${itemText(added.name, added.quantity)}`
+  return [editCard(did, reason), { type: 'item_added', ...base, item: added.id, name: added.name, quantity: added.quantity, text: `${did}.` }]
+}
+
+/** `remove_item`: `quantity` of the subject's item that the edit's value names, or all of it. */
+function removeItemEdit(state: State, checked: CheckedEdit, quantity: number | null): Event[] {
+  const { label, value, reason, base } = checked
+  const target = carried(state, carrierOf(checked), value)
   const taken = takeItem(state, target, quantity)
   const did = `${label} loses ${itemText(target.name, taken)}`
   return [editCard(did, reason), { type: 'item_removed', ...base, item: target.id, name: target.name, quantity: taken, text: `${did}.` }]

@@ -14,10 +14,10 @@
  */
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
 import { area, partyArea, pluginData } from '../../../packages/server/src/mapstate.ts'
-import { visibleOutcomes } from '../../../packages/server/src/playerview.ts'
+import { visibleOutcomes, type Outcome as ShownOutcome } from '../../../packages/server/src/playerview.ts'
 import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyOr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { EngineEventFields } from '../../../packages/server/src/events.ts'
-import type { CommandContext, Trigger } from '../../../packages/server/src/registry.ts'
+import type { CommandContext, StateNote, Trigger } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import type { TableRoll } from '../../../packages/server/src/tables.ts'
@@ -55,7 +55,7 @@ export interface Dc extends Detail {
   edge: number
 }
 
-export interface Outcome {
+export interface Outcome extends ShownOutcome {
   roll: number
   result: string
   detail: Detail | null
@@ -101,20 +101,20 @@ export function encounterOf(state: State): Encounter | null {
 /** The player view of `state.flextale`: the current encounter loses its hidden outcomes, an unfound trap or secret. */
 export function playerView(data: unknown): void {
   const current = (data as { encounter?: Encounter }).encounter?.current
-  if (truthy(current as PyValue)) current!.outcomes = visibleOutcomes(current!.outcomes as never) as unknown as Outcome[]
+  if (truthy(current as PyValue)) current!.outcomes = visibleOutcomes(current!.outcomes)
 }
 
 /** The `State.md` section of the current encounter: each outcome that the player may see, with its status. */
-export function stateNoteSection(state: State): string {
+export function stateNoteSection(state: State): StateNote | null {
   const current = encounterOf(state)?.current
-  if (!current || !Object.keys(current).length) return ''
-  const lines = (visibleOutcomes(current.outcomes as never) as unknown as Outcome[]).map((o) => {
+  if (!current || !Object.keys(current).length) return null
+  const lines = visibleOutcomes(current.outcomes).map((o) => {
     const detail = pyOr(o.detail as PyValue, {}) as Partial<Detail>
     const result = pyOr(Object.hasOwn(detail, 'result') ? detail.result! : null, o.result)
     return `${pyStr(o.kind)} (${pyStr(o.status)}): ${pyStr(result)}`
   })
-  if (!lines.length) return ''
-  return '\n## Encounter\n\n' + lines.map((line) => `- ${line}`).join('\n') + '\n'
+  if (!lines.length) return null
+  return { heading: 'Encounter', body: lines.map((line) => `- ${line}`).join('\n') }
 }
 
 /** The outcomes of the current encounter, or none. */
@@ -192,7 +192,7 @@ export function rollEncounter(state: State, areaId: string, dataDir: string, ctx
   const events = rolling.events
   encounterOf(state)!.current = { area: areaId, table: `quickstart/${table}`, source, outcomes }
   const name = here.name
-  const summary = visibleOutcomes(outcomes as unknown as Record<string, unknown>[]).map((o) => o.kind).join(', ') || 'nothing obvious'
+  const summary = visibleOutcomes(outcomes).map((o) => o.kind).join(', ') || 'nothing obvious'
   events.push({ type: 'flextale.encounter', area: areaId, source, outcomes, text: `Encounter in ${name} (${source}): ${summary}.` })
   outcomes.forEach((outcome, index) => {
     if (outcome.kind !== 'combat') return

@@ -36,8 +36,8 @@ export const TOOLKIT_RULES: PyDict<RuleSpecData> = pyDict([
     ['about', 'The Referee puts the party in an area of a map. That map becomes the active map.'],
   ])],
   ['toolkit.resolve_check', pyDict([
-    ['book', TOOLKIT_BOOK], ['section', 'Referee ruling on a check'], ['pages', null],
-    ['about', 'No plugin rolls a check that a module asked for, so the Referee rules on its outcome and gives a reason.'],
+    ['book', TOOLKIT_BOOK], ['section', 'The Referee resolves a check'], ['pages', null],
+    ['about', 'No plugin rolls a check that a module asked for, so the Referee resolves it as a success or a failure and gives a reason.'],
   ])],
 ])
 

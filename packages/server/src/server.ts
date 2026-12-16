@@ -262,7 +262,6 @@ class Table {
     this.hub = hub
     this.engine = engine
     this.referee = referee
-    engine.setRefereePresent(referee !== null)
     this.cancelled = new Promise<never>((_resolve, reject) => (this.cancel = () => reject(new Cancelled())))
     this.cancelled.catch(() => {})
   }
@@ -288,7 +287,7 @@ class Table {
       procedures: engine.procedureMenu(),
       context: this.context,
       campaign: this.campaignScreen(),
-      referee: this.referee !== null,
+      referee_runs: engine.refereeRuns,
       referee_turn: this.queuedTurns > 0,
       preferences: new TablePreferences(engine.paths.preferences).read(),
       rules: engine.ruleCitations(),

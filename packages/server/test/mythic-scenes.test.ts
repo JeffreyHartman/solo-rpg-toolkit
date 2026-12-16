@@ -125,8 +125,7 @@ test('the player ends the scene, which asks the Referee for its chaos suggestion
 })
 
 test('with no Referee, ending the scene asks the player the chaos call with no suggestion and wakes nobody', (t) => {
-  const engine = mythicEngine(t, [], { chaos: 5, mythic: { scene_count: 2 } })
-  engine.setRefereePresent(false)
+  const engine = mythicEngine(t, [], { chaos: 5, mythic: { scene_count: 2 }, refereeRuns: false })
 
   const events = engine.act({ type: 'procedure', name: 'mythic.end_scene', inputs: {} })
 
@@ -138,8 +137,7 @@ test('with no Referee, ending the scene asks the player the chaos call with no s
 })
 
 test('with no Referee, the answer to the chaos call ends the scene and moves the scene count', (t) => {
-  const engine = mythicEngine(t, [], { chaos: 5, mythic: { scene_count: 2 } })
-  engine.setRefereePresent(false)
+  const engine = mythicEngine(t, [], { chaos: 5, mythic: { scene_count: 2 }, refereeRuns: false })
   engine.act({ type: 'procedure', name: 'mythic.end_scene', inputs: {} })
 
   const card = one(cards(answer(engine, 'up')))
@@ -148,9 +146,8 @@ test('with no Referee, the answer to the chaos call ends the scene and moves the
   assert.deepEqual([mythic(engine).chaos_factor, mythic(engine).scene_count], [6, 3])
 })
 
-test('with no Referee, a call that the Referee owns still goes to the player, since nobody suggests an answer', (t) => {
-  const engine = mythicEngine(t, [], { chaos: 5 })
-  engine.setRefereePresent(false)
+test('with no Referee, a call that the Referee owns still goes to the player', (t) => {
+  const engine = mythicEngine(t, [], { chaos: 5, refereeRuns: false })
   engine.changeSetting('judgment', 'mythic.end_scene', 'referee')
 
   const events = engine.act({ type: 'procedure', name: 'mythic.end_scene', inputs: {} })

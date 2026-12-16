@@ -99,8 +99,13 @@ export function runProcedure(
   return events
 }
 
+/** Who decides a call of `category`: its owner in the campaign settings, or the player while no Referee runs. */
+function decider(run: JudgmentRun, category: string): PyValue {
+  return run.context.refereeRuns ? judgmentOwner(run.settings, category) : ASK
+}
+
 /**
- * Keep a pending card when the player owns the category, or log the Referee's decision and go on. `raisedBy` is
+ * Keep a pending card when the player decides the call, or log the Referee's decision and go on. `raisedBy` is
  * the actor that started the procedure, or the Referee for its own judgment call.
  */
 export function raiseJudgment(run: JudgmentRun, request: Record<string, unknown>, resume: Resume | null, raisedBy: string): Event[] {
@@ -110,23 +115,26 @@ export function raiseJudgment(run: JudgmentRun, request: Record<string, unknown>
     throw new IllegalActionError(`no judgment call category '${category}' (known: ${known})`)
   }
   const options = pyList(pyOr(request.options, [])).map((o) => pyStr(o))
-  const suggestion = request.suggestion === null ? null : field(request, 'suggestion')
+  // Only a call raised while no Referee runs may come with no suggestion.
+  const suggestion = request.suggestion === null && !run.context.refereeRuns ? null : field(request, 'suggestion')
   if (suggestion === '') throw new IllegalActionError('a judgment call needs a suggestion')
   if (suggestion !== null && options.length && !options.includes(suggestion)) {
     throw new IllegalActionError(`the suggestion must be one of ${options.join(', ')}, got ${pyRepr(suggestion)}`)
   }
   const question = field(request, 'question')
   const reason = field(request, 'reason')
-  if (suggestion !== null && judgmentOwner(run.settings, category) === REFEREE) {
+  if (decider(run, category) === REFEREE) {
+    // The Referee runs, so the call has a suggestion.
+    const answer = field(request, 'suggestion')
     const decided: Event = {
       type: 'judgment_decided',
       category,
       question,
-      answer: suggestion,
+      answer,
       reason,
-      text: `The Referee decided (${run.registry.judgmentCategories[category]!}): ${question} Answer: ${suggestion}. Reason: ${reason}`,
+      text: `The Referee decided (${run.registry.judgmentCategories[category]!}): ${question} Answer: ${answer}. Reason: ${reason}`,
     }
-    return [decided, ...resumeProcedure(run, resume, category, suggestion, raisedBy)]
+    return [decided, ...resumeProcedure(run, resume, category, answer, raisedBy)]
   }
   const judgments = run.state.judgments!
   const card: JudgmentCard = {

@@ -370,7 +370,7 @@ function monstersDone(): Event {
 }
 
 /** An edit that takes a member or a monster to 0 HP drops it, as damage does. */
-const hpTrigger: Trigger = (state, event) => {
+const hpTrigger: Trigger = (state, event, ctx) => {
   const combat = frame.combatOf(state)
   if ((event.hp as number) > 0 || combat === null) return []
   let events: Event[]
@@ -382,7 +382,7 @@ const hpTrigger: Trigger = (state, event) => {
     events = [{ type: 'member_down', member: event.who, text: `${partyMember(state, event.who).name} falls.` }]
   }
   const waited = waitingOf(ose(combat)).length > 0
-  const ended = endIfOver(state)
+  const ended = endIfOver(state, ctx)
   if (ended.length || !waited) return [...events, ...ended]
   return [...events, ...waitingDone(combat)]
 }
@@ -392,10 +392,13 @@ const monstersDoneTrigger: Trigger = (state) => {
   return combat === null ? [] : [sideDone(combat, 'monsters')]
 }
 
-/** The end of a round passes one round of engine time, then a fight that goes on rolls the next initiative. */
+/**
+ * The end of a round passes one round of engine time, then rolls the next initiative. The closing round of a fight
+ * has no frame left, and `endIfOver` passes its time after the fight ends.
+ */
 const roundTrigger: Trigger = (state, _event, ctx) => {
-  const passed = ctx.passTime(state, ROUND_SECONDS)
-  return [passed, ...(frame.combatOf(state) === null ? [] : rollInitiative(state, ctx))]
+  if (frame.combatOf(state) === null) return []
+  return [ctx.passTime(state, ROUND_SECONDS), ...rollInitiative(state, ctx)]
 }
 
 /** Start the phase of side `phase` with nobody acted and nobody waiting, and name it in the frame. */
@@ -458,24 +461,24 @@ export const attack: CommandHandler = (state, command, ctx) => {
     const [notation, usedDefaultDie] = weaponDamage(rules, state, member)
     events.push(...damage(state, monster, notation, ctx, 'monster', usedDefaultDie, ability))
   }
-  events.push(...finishPartyAction(state, combat, member))
+  events.push(...finishPartyAction(state, combat, member, ctx))
   return events
 }
 
 /** A non-attack action that takes the member's turn. Any effect runs through other procedures. */
-export const specialAction: CommandHandler = (state, command) => {
+export const specialAction: CommandHandler = (state, command, ctx) => {
   const combat = requirePartyTurn(state)
   const inputs = command.inputs as Record<string, string>
   const member = readyMember(state, combat, inputs.member!)
   const what = inputs.description
   const event: Event = { type: 'ose.special_action', member: member.id, description: what, text: `${member.name}: ${what}` }
   const ruling = wake(`${member.name} tries an action the Referee rules on: ${what}`)
-  return [event, ruling, ...finishPartyAction(state, combat, member)]
+  return [event, ruling, ...finishPartyAction(state, combat, member, ctx)]
 }
 
-function finishPartyAction(state: State, combat: Combat, member: Member): Event[] {
+function finishPartyAction(state: State, combat: Combat, member: Member, ctx: CommandContext): Event[] {
   ose(combat).acted.push(member.id)
-  const ended = endIfOver(state)
+  const ended = endIfOver(state, ctx)
   if (ended.length) return ended
   const waiting = standing(state).filter((m) => !ose(combat).acted.includes(m.id))
   return waiting.length ? [] : [sideDone(combat, 'party')]
@@ -602,7 +605,7 @@ function resolve(state: State, combat: Combat, monster: Row, event: EngineEvent<
   if (event.kind === 'flee') {
     return [
       { type: 'monster_fled', monster: monster.id, text: `${monsterLabel(monster)} flees.` },
-      ...drop(state, monster, 'fled'), ...endIfOver(state),
+      ...drop(state, monster, 'fled'), ...endIfOver(state, ctx),
     ]
   }
   if (event.kind !== 'attack') {
@@ -629,7 +632,7 @@ function resolve(state: State, combat: Combat, monster: Row, event: EngineEvent<
   if (natural === 1 || natural === 20) card.flags = [`natural ${natural}`]
   const events: Event[] = [card]
   if (hit) events.push(...damage(state, member, block.damage, ctx, 'member'))
-  return [...events, ...endIfOver(state)]
+  return [...events, ...endIfOver(state, ctx)]
 }
 
 // Damage and the end of the fight
@@ -689,10 +692,10 @@ function drop(state: State, monster: Row, status: string): Event[] {
 }
 
 /**
- * Close the fight when no monster is in it (victory) or no member is standing (defeat). Its round ends first, so the
- * round trigger passes one round of engine time.
+ * Close the fight when no monster is in it (victory) or no member is standing (defeat): its round ends, the fight ends,
+ * then one round of engine time passes. A wandering encounter in that time starts a new fight.
  */
-function endIfOver(state: State): Event[] {
+function endIfOver(state: State, ctx: CommandContext): Event[] {
   const combat = state.combat as Combat
   let result: string
   if (!standing(state).length) result = 'defeat'
@@ -700,7 +703,10 @@ function endIfOver(state: State): Event[] {
   else return []
   const ended = roundEnded(combat)
   const removed = frame.end(state, `the fight ends in ${result}`)
-  return [ended, ...removed, { type: 'combat_ended', result, text: `Combat ends: ${result}.` }, wake(`the fight ends in ${result}`)]
+  return [
+    ended, ...removed, { type: 'combat_ended', result, text: `Combat ends: ${result}.` }, wake(`the fight ends in ${result}`),
+    ctx.passTime(state, ROUND_SECONDS),
+  ]
 }
 
 // Lookups
