@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FAKE_RULES, fakeShelf } from './harness.ts'
 import { enterTable, expect, goTo, sendMessage, test } from './fixtures.ts'
+import { wideTable } from './data/markdown.ts'
 
 const WREN = { id: 'c1', name: 'Wren', grit: { value: 3, max: 5 } }
 
@@ -48,9 +49,7 @@ test('a table wider than the panel scrolls inside the panel', async ({ page, lau
   const rules = mkdtempSync(join(tmpdir(), 'wide-rules-'))
   cpSync(FAKE_RULES, rules, { recursive: true })
   const file = join(rules, 'fake', 'fake.md')
-  const columns = Array.from({ length: 14 }, (_, i) => i + 1)
-  const wide = [`| ${columns.map((n) => `Column ${n}`).join(' | ')} |`, `|${' --- |'.repeat(14)}`, `| ${columns.map((n) => `cell ${n}`).join(' | ')} |`]
-  writeFileSync(file, readFileSync(file, 'utf8').replace('### When Grit', `${wide.join('\n')}\n\n### When Grit`))
+  writeFileSync(file, readFileSync(file, 'utf8').replace('### When Grit', `${wideTable(14)}\n\n### When Grit`))
   await pushOnce(page, launch, rules)
 
   await page.locator('article.card cite').getByRole('button').click()
