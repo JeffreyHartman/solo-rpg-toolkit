@@ -71,3 +71,13 @@ test('with no Referee a card has no Ask the Referee button', async ({ page, laun
   await expect(card.locator('.outcome')).toBeVisible()
   await expect(card.getByRole('button', { name: 'Ask the Referee' })).toHaveCount(0)
 })
+
+test('with no Referee the action bar has no Ask the Referee button', async ({ page, launch }) => {
+  const harness = await launch({})
+  await page.goto(harness.url)
+  await enterTable(page)
+
+  const bar = page.locator('nav.actions')
+  await expect(bar.getByRole('button', { name: 'Roll…' })).toBeVisible()
+  await expect(bar.getByRole('button', { name: 'Ask the Referee' })).toHaveCount(0)
+})

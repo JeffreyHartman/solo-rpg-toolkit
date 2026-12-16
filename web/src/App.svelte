@@ -96,7 +96,7 @@
         </fieldset>
       {/if}
       <nav class="bar actions">
-        <button onclick={() => askReferee()}>Ask the Referee</button>
+        {#if game.referee}<button onclick={() => askReferee()}>Ask the Referee</button>{/if}
         <RollMenu />
         {#each game.actions as a (a.id)}
           <button disabled={game.refereeBusy} onclick={() => act(a.command)}>{a.label}</button>
