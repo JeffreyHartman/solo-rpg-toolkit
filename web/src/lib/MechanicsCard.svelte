@@ -95,7 +95,7 @@
     {#if hasDetails}
       <button onclick={() => (open = !open)} aria-expanded={open}>{open ? 'Hide details' : 'Details'}</button>
     {/if}
-    {#if game.referee}
+    {#if game.refereeRuns}
       <button onclick={() => askReferee(damage ? [card, damage] : [card])}>Ask the Referee</button>
     {/if}
     <cite class="cite" data-rule={card.cite.rule}>

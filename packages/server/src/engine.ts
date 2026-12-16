@@ -121,18 +121,18 @@ export class Engine {
   private readonly memberFields: FieldSpec[]
   private readonly partyFields: FieldSpec[]
   private readonly rulesDir: string | null
+  /** False when the campaign is served with no Referee (`CommandContext.refereeRuns`). */
+  readonly refereeRuns: boolean
   /** The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands. */
   refereeTurnRunning = false
 
-  /** The server calls this with false when it serves the campaign with no Referee (`CommandContext.refereePresent`). */
-  setRefereePresent(present: boolean): void {
-    this.context.refereePresent = present
-  }
-
-  constructor(paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource, rulesDir: string | null = null) {
+  constructor(
+    paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource, rulesDir: string | null = null, refereeRuns = true,
+  ) {
     this.paths = paths
     this.dice = dice
     this.rulesDir = rulesDir
+    this.refereeRuns = refereeRuns
     if (!Object.keys(TOOLKIT_RULES).some((key) => Object.hasOwn(registry.rules, key))) registry.addRules(TOOLKIT_RULES)
     for (const [name, outcomes] of TOOLKIT_OUTCOMES) {
       if (!Object.hasOwn(registry.outcomes, name)) registry.addOutcomes(name, outcomes, `toolkit.${name}`)
@@ -153,7 +153,7 @@ export class Engine {
     this.current = state
     this.registry = registry
     this.settingsStore = new CampaignSettings(paths.campaignSettings)
-    this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)), registry.timeUnits)
+    this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)), registry.timeUnits, refereeRuns)
     this.engineTriggers = engineTriggers(registry.timeUnits)
     this.lightUnit = registry.lightUnit
     this.doors = new DoorRules({
@@ -627,14 +627,14 @@ function checkRefereeSetting(key: string, value: unknown): void {
 
 /**
  * Load the campaign folder `root` and register the plugins its `campaign.json` names. `rulesDir` is the rules library;
- * with null, no book rule has local text. Throws `CampaignVersionError` for a state with no `version` or another
- * version, and `PluginError` for an unknown plugin.
+ * with null, no book rule has local text. `refereeRuns` is false when the campaign is served with no Referee. Throws
+ * `CampaignVersionError` for a state with no `version` or another version, and `PluginError` for an unknown plugin.
  */
 export function openCampaign(
-  root: string, dice: DiceSource, factories: Record<string, PluginFactory>, rulesDir: string | null = null,
+  root: string, dice: DiceSource, factories: Record<string, PluginFactory>, rulesDir: string | null = null, refereeRuns = true,
 ): Engine {
   const paths = new CampaignPaths(root)
   const settings = loadJson<{ plugins?: string[] }>(paths.settings)
   const registry = buildRegistry([...(settings.plugins ?? [])], factories)
-  return new Engine(paths, loadState(paths), registry, dice, rulesDir)
+  return new Engine(paths, loadState(paths), registry, dice, rulesDir, refereeRuns)
 }

@@ -42,10 +42,14 @@ const progressPlugin = () =>
     })
   })
 
-/** A function that opens the campaign of `t` with the plugins `ose` and `progress` and the scripted dice `rolls`. */
+/**
+ * A function that opens the campaign of `t` with the plugins `ose` and `progress` and the scripted dice `rolls`, as the
+ * server does with a Referee, or with none when `refereeRuns` is false.
+ */
 function campaign(t: TestContext) {
   const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'progress'] })
-  return (rolls: number[] = []): Engine => reopen(root, new ScriptedDice(rolls), { ose: NO_WANDERING_PLUGINS.ose!, progress: progressPlugin })
+  return (rolls: number[] = [], refereeRuns = true): Engine =>
+    reopen(root, new ScriptedDice(rolls), { ose: NO_WANDERING_PLUGINS.ose!, progress: progressPlugin }, null, refereeRuns)
 }
 
 const runScout = (engine: Engine) => engine.act({ type: 'procedure', name: 'progress.scout' })
@@ -105,6 +109,28 @@ test('when the referee decides the log records the decision and its reason', (t)
   const raw = join(engine.paths.vault, 'Sessions', 'Raw')
   const [log] = readdirSync(raw).filter((name) => name.endsWith('.md'))
   assert.ok(readFileSync(join(raw, log!), 'utf8').includes('The party learned the layout.'))
+})
+
+test('with no Referee, a call in a category the Referee owns waits for the player with its suggestion', (t) => {
+  const open = campaign(t)
+  open().changeSetting('judgment', 'progress.marks', 'referee')
+  const engine = open([4], false)
+
+  const events = runScout(engine)
+
+  assert.deepEqual(events.map((e) => e.type), ['mechanics', 'judgment_call'])
+  assert.equal((engine.state().judgments!.pending[0] as Card).suggestion, 'yes')
+})
+
+test('a plugin call with no suggestion is refused while a Referee runs', (t) => {
+  const asks: CommandHandler = () => [judgmentRequest('progress.marks', 'Does it mark progress?', { suggestion: null, reason: '' })]
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'progress', 'blank'] })
+  const blank = () => testPlugin('blank', 'module', (registry) => registry.addProcedure('blank.ask', asks, undefined, { label: 'Ask' }))
+  const plugins = { ose: NO_WANDERING_PLUGINS.ose!, progress: progressPlugin, blank }
+  const ask = { type: 'procedure', name: 'blank.ask' }
+
+  assert.throws(() => reopen(root, new ScriptedDice([]), plugins).act(ask), { message: 'a judgment call needs a suggestion' })
+  assert.equal(reopen(root, new ScriptedDice([]), plugins, null, false).act(ask)[0]!.type, 'judgment_call')
 })
 
 test('an answer outside the options or to an unknown card is refused', (t) => {

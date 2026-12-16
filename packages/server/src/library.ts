@@ -17,7 +17,7 @@ import type { State } from './state.ts'
 export const KINDS = ['ruleset', 'module'] as const
 
 /** Builds the Referee for an opened campaign. */
-export type RefereeFactory = (engine: Engine, paths: CampaignPaths) => Referee | null
+export type RefereeFactory = (engine: Engine, paths: CampaignPaths) => Referee
 
 export interface NewCampaignForm {
   ruleset: unknown
@@ -32,7 +32,7 @@ export class Library {
   private readonly refereeFactory: RefereeFactory | null
   private readonly rulesDir: string | null
 
-  /** `dice` gives each campaign that `open` opens its own dice. */
+  /** `dice` gives each campaign that `open` opens its own dice. With no `refereeFactory`, no Referee runs. */
   constructor(
     root: string, factories: Record<string, PluginFactory>, dice: () => DiceSource, refereeFactory: RefereeFactory | null = null,
     rulesDir: string | null = null,
@@ -112,7 +112,7 @@ export class Library {
     if (id.includes('/') || id.startsWith('.') || !existsSync(new CampaignPaths(folder).settings)) {
       throw new CampaignFileError(`no campaign '${id}'`)
     }
-    const engine = openCampaign(folder, this.dice(), this.factories, this.rulesDir)
+    const engine = openCampaign(folder, this.dice(), this.factories, this.rulesDir, this.refereeFactory !== null)
     const referee = this.refereeFactory === null ? null : this.refereeFactory(engine, new CampaignPaths(folder))
     return [engine, referee]
   }

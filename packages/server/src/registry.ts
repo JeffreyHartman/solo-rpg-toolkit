@@ -54,13 +54,17 @@ export class CommandContext {
    * False when the server runs no Referee for the campaign (`solo-harness serve --referee none`). A plugin then asks
    * the player, with a judgment call that has no suggestion, what it would ask the Referee.
    */
-  refereePresent = true
+  readonly refereeRuns: boolean
 
-  constructor(dice: DiceSource, settings: CampaignSettings, mapFacts: Record<string, MapFact> = {}, timeUnits: readonly TimeUnit[] = []) {
+  constructor(
+    dice: DiceSource, settings: CampaignSettings, mapFacts: Record<string, MapFact> = {}, timeUnits: readonly TimeUnit[] = [],
+    refereeRuns = true,
+  ) {
     this.dice = dice
     this.settings = settings
     this.mapFacts = mapFacts
     this.timeUnits = timeUnits
+    this.refereeRuns = refereeRuns
   }
 
   /** Move engine time forward by `seconds` and return the `time_passed` event, which the caller emits (`time.ts`). */

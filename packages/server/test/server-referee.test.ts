@@ -11,7 +11,7 @@ import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../src/engine.ts'
 import { readHistory } from '../src/history.ts'
 import { partyArea } from '../src/mapstate.ts'
-import { Library } from '../src/library.ts'
+import { Library, type RefereeFactory } from '../src/library.ts'
 import type { ContextPart } from '../src/referee/base.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
@@ -295,12 +295,18 @@ test('the snapshot says whether a referee turn runs', async (t) => {
   assert.equal(hello.referee_turn, false)
 })
 
-test('the snapshot says whether a referee runs', async (t) => {
-  const { hello } = await refereeClient(t, [])
-  const alone = await (await serveApp(t, oseEngine(t))).connect()
+test('the snapshot says whether a Referee runs in the campaign that the library opens', async (t) => {
+  const runs = async (factory: RefereeFactory | null) => {
+    const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]), factory)
+    const id = library.create('Delve', { ruleset: 'ose', modules: [] })
+    const client = await (await serveApp(t, null, null, null, library)).connect()
+    await client.receive()
+    client.send({ type: 'open_campaign', id })
+    return (await receiveUntil(client, (m) => m.type === 'snapshot')).at(-1)!.referee_runs
+  }
 
-  assert.equal(hello.referee, true)
-  assert.equal(((await alone.receive()) as Message).referee, false)
+  assert.equal(await runs(() => heldReferee().referee), true)
+  assert.equal(await runs(null), false)
 })
 
 test('a new connection during a referee turn gets a snapshot that says the turn runs', async (t) => {

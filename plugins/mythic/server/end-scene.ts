@@ -88,7 +88,7 @@ function asked(state: State, ctx: CommandContext): Event[] {
     type: 'mechanics', procedure: END_SCENE, outcome: 'asked', ...noRoll(), rule: END_OF_SCENE_RULE, scene,
     text: `End of scene ${scene}: ${who} whether the chaos factor goes up or down.`,
   })
-  if (!ctx.refereePresent) {
+  if (!ctx.refereeRuns) {
     return [card('with no Referee, you say'), request(scene, [{ kind: 'chaos', suggestion: null, reason: '' }])]
   }
   return [

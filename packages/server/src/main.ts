@@ -10,7 +10,7 @@ import { DEMO_MAP, DEMO_MAPS, DEMO_PARTY, DEMO_START } from './demo.ts'
 import type { MapData } from './mapstate.ts'
 import { openCampaign, type Engine } from './engine.ts'
 import { HarnessError, UserConfigError } from './errors.ts'
-import { Library } from './library.ts'
+import { Library, type RefereeFactory } from './library.ts'
 import { pyCopy, pyDict, pyOSErrorText, pyPath, pyRepr, pyStrerror, pyStrip, type PyDict } from './python.ts'
 import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
 import { BookShelf } from './books.ts'
@@ -97,9 +97,8 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     const books = new BookShelf(builtinImporters(rulesDir, flextaleData), config, options.testImporters)
     const clientFactory = deps.sdkClient ? { clientFactory: deps.sdkClient } : {}
     const sdkReferee = deps.sdkReferee ?? ((engine, paths, model, effort) => new AgentSdkReferee(engine, paths, { env: deps.env, model, effort, ...clientFactory }))
-    const makeReferee = (engine: Engine, paths: CampaignPaths): Referee | null => {
+    const makeReferee: RefereeFactory | null = options.referee === 'none' ? null : (engine: Engine, paths: CampaignPaths): Referee => {
       if (script !== null) return new ScriptedReferee(engine, paths, refereeTurns(script))
-      if (options.referee !== 'sdk') return null
       for (const key of ['model', 'effort'] as const) {
         if (options[key] !== undefined) engine.changeSetting('referee', key, options[key])
       }
@@ -109,8 +108,8 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     let engine: Engine | null = null
     let referee = null
     if (options.campaign) {
-      engine = openCampaign(options.campaign, dice(), plugins, rulesDir)
-      referee = makeReferee(engine, engine.paths)
+      engine = openCampaign(options.campaign, dice(), plugins, rulesDir, makeReferee !== null)
+      referee = makeReferee === null ? null : makeReferee(engine, engine.paths)
     }
     let library: Library | null = null
     if (options.campaigns) {

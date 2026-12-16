@@ -61,7 +61,7 @@ export const game = $state({
   // True from the server's `turn` message while a Referee turn runs or waits; direct actions are off.
   refereeBusy: false,
   // False when the server runs no Referee (`--referee none`).
-  referee: true,
+  refereeRuns: true,
   settings: null as CampaignSettings | null,
   fields: { member: [], party: [], campaign: [], combat: [], item_kinds: [] } as FieldSpecs,
   // The token that a hover on a combat row lights up on the map.
@@ -160,7 +160,7 @@ function receive(message: ServerMessage): void {
       game.creation = message.creation
       game.procedures = message.procedures
       game.context = message.context
-      game.referee = message.referee
+      game.refereeRuns = message.referee_runs
       game.refereeBusy = message.referee_turn
       game.rules = message.rules
       game.records = message.records
