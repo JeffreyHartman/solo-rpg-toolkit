@@ -110,7 +110,8 @@ export function raiseJudgment(run: JudgmentRun, request: Record<string, unknown>
     throw new IllegalActionError(`no judgment call category '${category}' (known: ${known})`)
   }
   const options = pyList(pyOr(request.options, [])).map((o) => pyStr(o))
-  const suggestion = request.suggestion === null ? null : field(request, 'suggestion')
+  // Only a call raised while no Referee runs may come with no suggestion.
+  const suggestion = request.suggestion === null && !run.context.refereePresent ? null : field(request, 'suggestion')
   if (suggestion === '') throw new IllegalActionError('a judgment call needs a suggestion')
   if (suggestion !== null && options.length && !options.includes(suggestion)) {
     throw new IllegalActionError(`the suggestion must be one of ${options.join(', ')}, got ${pyRepr(suggestion)}`)
