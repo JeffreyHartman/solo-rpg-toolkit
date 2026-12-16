@@ -28,3 +28,4 @@ The engine keeps every item as one record in one list, with an id, a name, a qua
 ## Amendments
 
 - Amended 2026-12-15: a coin give is `{coin, amount, from, to}`. A coin has no record that names its holder, as an item has its carrier, so the command names the giver.
+- Amended 2026-12-15: an item kind field takes two keys beyond ADR 0009. `dice: true` on a `string` field holds dice notation such as `1d8`, or nothing, and the engine refuses other text. `one_per_carrier: true` on a `boolean` field lets one item of the kind on each carrier have it: setting it clears it on the others, and a given item arrives with it cleared. OSE marks `damage` and `equipped` with them.
