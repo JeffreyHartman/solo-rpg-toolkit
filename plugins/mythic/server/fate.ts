@@ -7,9 +7,8 @@
  */
 import { readFileSync } from 'node:fs'
 import { PluginError } from '../../../packages/server/src/errors.ts'
-import { loads, pyDict, pyPath, pyStr, type PyValue } from '../../../packages/server/src/python.ts'
+import { loads, pyDict, pyPath, pySigned, pyStr, type PyValue } from '../../../packages/server/src/python.ts'
 import type { CommandContext, CommandHandler, CommandTool, InputSpec } from '../../../packages/server/src/registry.ts'
-import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
 import type { Event } from '../../../packages/server/src/state.ts'
 import { MYTHIC, mythicData } from './chaos.ts'
 import { ACTIONS, type MeaningTable } from './meaning.ts'
@@ -112,12 +111,8 @@ function yesChance(dataDir: string, odds: Odds, chaos: number): number {
   return chance
 }
 
-function signed(n: number): string {
-  return n >= 0 ? `+${n}` : `${n}`
-}
-
 function fateMethod(ctx: CommandContext): string {
-  return ctx.settings === null ? CHART : pyStr((ctx.settings as CampaignSettings).get(MYTHIC, FATE_METHOD, CHART))
+  return pyStr(ctx.settings.get(MYTHIC, FATE_METHOD, CHART))
 }
 
 function chartCard(dataDir: string, inputs: FateInputs, chaos: number, ctx: CommandContext): Event {
@@ -152,8 +147,8 @@ function checkCard(inputs: FateInputs, chaos: number, ctx: CommandContext): Even
       { outcome: 'no', max: CHECK_YES - 1 }, { outcome: 'exceptional_no', min: 2, max: 4 },
     ],
     rule: FATE_CHECK_RULE, question: inputs.question, odds: inputs.odds, chaos_factor: chaos,
-    detail: `2d10 ${rolls.join(' + ')}, ${ODDS_LABELS[inputs.odds]} ${signed(oddsModifier)}, chaos factor ${chaos} ${signed(chaosModifier)}`,
-    text: `${opening(inputs, chaos)}: 2d10 ${rolls.join(' + ')} ${signed(oddsModifier + chaosModifier)} = ${total}. ${ANSWER_LABELS[answer]}.`,
+    detail: `2d10 ${rolls.join(' + ')}, ${ODDS_LABELS[inputs.odds]} ${pySigned(oddsModifier)}, chaos factor ${chaos} ${pySigned(chaosModifier)}`,
+    text: `${opening(inputs, chaos)}: 2d10 ${rolls.join(' + ')} ${pySigned(oddsModifier + chaosModifier)} = ${total}. ${ANSWER_LABELS[answer]}.`,
   }
 }
 

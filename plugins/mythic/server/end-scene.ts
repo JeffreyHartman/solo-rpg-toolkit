@@ -4,14 +4,15 @@
  * scene: it moves the chaos factor and adds 1 to the scene count.
  *
  * The player starts the procedure `mythic.end_scene`, which wakes the Referee for its suggestion. The Referee answers
- * with the command of the same name, its tool `mythic-end_scene`, which raises the judgment calls.
+ * with the command of the same name, its tool `mythic-end_scene`, which raises the judgment calls. With no Referee, the
+ * procedure raises the chaos call itself, with no suggestion.
  */
 import { raiseJudgment } from '../../../packages/server/src/commands/procedures.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { judgmentRequest } from '../../../packages/server/src/judgment.ts'
 import { pyDict, pyRepr, pyStr } from '../../../packages/server/src/python.ts'
 import { REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry } from '../../../packages/server/src/registry.ts'
-import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
+import { noRoll, wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import { MAX_CHAOS, MIN_CHAOS, mythicData } from './chaos.ts'
 import { ADD_ENTRY, addEntry, CHARACTERS, listData, REMOVE_ENTRY, removeEntry, THREADS, type ListName } from './lists.ts'
 import { procedureRun } from './referee.ts'
@@ -38,7 +39,7 @@ const NOUNS: Record<ListName, string> = { threads: 'thread', characters: 'charac
 type Step =
   | { kind: 'add'; list: ListName; text: string }
   | { kind: 'remove'; list: ListName; id: string; text: string }
-  | { kind: 'chaos'; suggestion: string; reason: string }
+  | { kind: 'chaos'; suggestion: string | null; reason: string }
 
 const LIST_REASON = 'The Referee suggests this list change at the end of the scene.'
 
@@ -67,7 +68,7 @@ function closeScene(state: State, answer: string): Event {
   data.scene_count = scene
   const chaos = data.chaos_factor === old ? `Chaos factor stays ${old}` : `Chaos factor ${old} → ${data.chaos_factor}`
   return {
-    type: 'mechanics', procedure: END_SCENE, outcome: answer, dice: '', rolls: [], total: null, rule: END_OF_SCENE_RULE,
+    type: 'mechanics', procedure: END_SCENE, outcome: answer, ...noRoll(), rule: END_OF_SCENE_RULE,
     scene, old, new: data.chaos_factor, text: `Scene ${scene} ends. ${chaos}.`,
   }
 }
@@ -81,13 +82,17 @@ function applyStep(state: State, step: Step, answer: string, ctx: CommandContext
   return removeEntry(state, { type: REMOVE_ENTRY, list: step.list, id: step.id }, ctx)
 }
 
-function asked(state: State): Event[] {
+function asked(state: State, ctx: CommandContext): Event[] {
   const scene = sceneCount(state) + 1
+  const card = (who: string): Event => ({
+    type: 'mechanics', procedure: END_SCENE, outcome: 'asked', ...noRoll(), rule: END_OF_SCENE_RULE, scene,
+    text: `End of scene ${scene}: ${who} whether the chaos factor goes up or down.`,
+  })
+  if (!ctx.refereePresent) {
+    return [card('with no Referee, you say'), request(scene, [{ kind: 'chaos', suggestion: null, reason: '' }])]
+  }
   return [
-    {
-      type: 'mechanics', procedure: END_SCENE, outcome: 'asked', dice: '', rolls: [], total: null, rule: END_OF_SCENE_RULE, scene,
-      text: `End of scene ${scene}: the Referee suggests whether the chaos factor goes up or down.`,
-    },
+    card('the Referee suggests'),
     wake(`the player ends scene ${scene}. Call mythic-end_scene with your suggestion: up if the scene was out of the `
       + `PCs' control, down if it was in their control, and any threads or characters to add or remove`),
   ]
@@ -98,7 +103,7 @@ function asked(state: State): Event[] {
  * applies its step and raises the judgment call of the next.
  */
 export const endScene: CommandHandler = (state, command, ctx) => {
-  if (!Object.hasOwn(command, 'judgment')) return asked(state)
+  if (!Object.hasOwn(command, 'judgment')) return asked(state, ctx)
   const { answer, data } = command.judgment as { answer: string; data: { queue: Step[] } }
   const [step, ...rest] = data.queue
   const events = applyStep(state, step!, answer, ctx)

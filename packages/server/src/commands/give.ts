@@ -1,8 +1,9 @@
 /**
  * The player's `give` command (ADR 0011). `{type: "give", item, quantity?, to}` moves the item with the id `item` to
  * `to`, a member id or `party`. With no quantity the whole record moves; a part moves as a new record at `to`, with the
- * same kind and data. It emits one `item_given` event: `{type, from, to, item, name, quantity, text}`, where `item` is
- * the id of the record that `to` now carries.
+ * same kind and data. The given record arrives with each `one_per_carrier` field of its kind false, so an equipped
+ * weapon arrives unequipped. It emits one `item_given` event: `{type, from, to, item, name, quantity, text}`, where
+ * `item` is the id of the record that `to` now carries.
  *
  * `{type: "give", coin, amount, from, to}` moves `amount` of the coin `coin` from the coins of `from` to those of `to`,
  * each a member id or `party`. A coin has no record that names its holder, so the command names the giver. It emits one
@@ -12,7 +13,8 @@
  */
 import type { CommandFamily } from './command.ts'
 import { IllegalActionError } from '../errors.ts'
-import { addItem, carrierName, checkCarrier, item, itemText, takeItem } from '../items.ts'
+import type { ItemKinds } from '../item-kinds.ts'
+import { addItem, arriveCleared, carrierName, checkCarrier, item, itemText, takeItem } from '../items.ts'
 import { isWholeNumber, pyCopy, pyRepr, type PyValue } from '../python.ts'
 import { member, PARTY } from '../party.ts'
 import type { Event, State } from '../state.ts'
@@ -20,7 +22,7 @@ import type { Event, State } from '../state.ts'
 export const ITEM_GIVEN = 'item_given'
 export const COINS_GIVEN = 'coins_given'
 
-export function give(state: State, command: Record<string, unknown>): Event[] {
+export function give(state: State, command: Record<string, unknown>, kinds: ItemKinds): Event[] {
   if (Object.hasOwn(command, 'coin')) return giveCoins(state, command)
   const target = item(state, command.item ?? null)
   const to = checkCarrier(state, command.to ?? null)
@@ -35,6 +37,7 @@ export function give(state: State, command: Record<string, unknown>): Event[] {
     const taken = takeItem(state, target, quantity as number)
     given = addItem(state, to, target.name, taken, target.kind, data)
   }
+  arriveCleared(kinds, given)
   const text = gaveText(state, from, itemText(given.name, given.quantity), to)
   return [{ type: ITEM_GIVEN, from, to, item: given.id, name: given.name, quantity: given.quantity, text }]
 }
@@ -68,4 +71,4 @@ function gaveText(state: State, from: string, what: string, to: string): string 
   return `${giver.charAt(0).toUpperCase()}${giver.slice(1)} gave ${what} to ${carrierName(state, to)}.`
 }
 
-export const giveCommands: CommandFamily = { give: (run) => give(run.state, run.command) }
+export const giveCommands: CommandFamily = { give: (run) => give(run.state, run.command, run.registry.itemKinds) }

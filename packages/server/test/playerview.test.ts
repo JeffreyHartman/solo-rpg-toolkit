@@ -1,13 +1,19 @@
-/** Tests for `playerState` on the maps: what of the maps the browser may see (ADR 0006). Ported from `tests/test_harness_playerview.py`. */
+/**
+ * Tests for `playerState`: what of the maps the browser may see (ADR 0006), and the player view of a plugin's data. Ported
+ * from `tests/test_harness_playerview.py`.
+ */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { addMap } from '../src/mapstate.ts'
 import { pyDict } from '../src/python.ts'
 import { playerState } from '../src/playerview.ts'
+import { PLAYER, Registry } from '../src/registry.ts'
 import type { Door, GameMap, State } from '../src/state.ts'
-import { bareEngine, reopen } from './fixtures.ts'
+import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
 /** An engine on the hand-made map, with `change(state)` applied to the saved state first. */
 function engineWith(t: TestContext, change?: (state: State) => void): Engine {
@@ -184,4 +190,32 @@ test('the player view shows a found trap with its text', (t) => {
   assert.deepEqual(seenLevel1(t, doorOnGateHall(door)).connections[0]!.door, {
     state: 'closed', trap: { state: 'found', text: 'A needle in the latch.' },
   })
+})
+
+/** A module that keeps a secret in `state.spy`, hides it from the player copy and writes a State note section. */
+const spy = () => testPlugin('spy', 'module', (registry) => {
+  registry.addStateDefault('spy', () => ({ secret: 'the vault code', open: 'a locked door' }))
+  registry.addPlayerView('spy', (data) => {
+    delete (data as Record<string, unknown>).secret
+  })
+  registry.addStateNoteSection((state) => `\n## Spy\n\n- ${(state.spy as { open: string }).open}\n`)
+  registry.addCommand('spy.wait', () => [], [PLAYER])
+})
+
+test('a plugin hides its secrets from the player copy of its data, and writes its own State note section', (t) => {
+  const root = makeCampaign(join(tempFolder(t), 'spy'), { plugins: ['fake', 'spy'] })
+  const engine = reopen(root, undefined, { spy })
+
+  engine.act({ type: 'spy.wait' })
+
+  assert.deepEqual((engine.playerState() as unknown as { spy: unknown }).spy, { open: 'a locked door' })
+  assert.equal((engine.state().spy as { secret: string }).secret, 'the vault code')
+  assert.ok(readFileSync(engine.paths.stateNote, 'utf8').endsWith('\n## Spy\n\n- a locked door\n'))
+})
+
+test('a second player view of one state key is refused', () => {
+  const registry = new Registry()
+  registry.addPlayerView('spy', () => {})
+
+  assert.throws(() => registry.addPlayerView('spy', () => {}), { message: "state key 'spy' already has a player view" })
 })

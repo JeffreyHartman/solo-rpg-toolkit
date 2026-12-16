@@ -55,26 +55,28 @@ const AMBUSH: Plugin = {
   kind: 'module',
   register(registry) {
     registry.addEvent('ambush.routed', 'broadcast', 'Every foe of the fight is set out.')
-    registry.addCommand('ambush.ambush', (_state, command) => [
-      { type: 'encounter', cause: 'area', area: 'start', monsters: command.monsters, text: 'An ambush.' },
-    ], [PLAYER])
+    registry.addCommand('ambush.ambush', (_state, command) => [{
+      type: 'encounter', cause: 'area', area: 'start', monsters: command.monsters, text: 'An ambush.',
+      ...(command.outcome === undefined ? {} : { outcome: command.outcome }),
+    }], [PLAYER])
     registry.addCommand('ambush.rout', rout, [PLAYER])
   },
 }
 
 interface MakeOptions {
+  plugins?: string[]
   drop?: string[]
   party?: NewMember[]
   rules?: string[]
   tables?: Record<string, Ranges>
 }
 
-function make(t: TestContext, rolls: number[], { drop = [], party, rules = [], tables = TABLES }: MakeOptions = {}): Engine {
+function make(t: TestContext, rolls: number[], { plugins = ['ose', 'flextale', 'ambush'], drop = [], party, rules = [], tables = TABLES }: MakeOptions = {}): Engine {
   const root = tempFolder(t)
   const data = join(root, 'data')
   writeTables(data, tables, drop)
   writeFileSync(join(data, 'bestiary.json'), JSON.stringify(BESTIARY))
-  createCampaign(join(root, 'campaign'), ['ose', 'flextale', 'ambush'], {
+  createCampaign(join(root, 'campaign'), plugins, {
     mapData: MAP as unknown as GameMap, start: 'start', party: structuredCopy(party ?? [BRANNOC]) as never,
     settings: pyDict([['ose', pyDict(rules.map((rule) => [rule, 'on'] as const))]]),
   })
@@ -164,6 +166,37 @@ test('the end of each combat round passes one round of engine time', (t) => {
   assert.equal(events[ended + 1]!.type, 'time_passed')
   assert.deepEqual([events[ended + 1]!.seconds, events[ended + 1]!.text], [10, '1 round passes.'])
   assert.equal(engine.state().time, before + 10)
+})
+
+test('the round that ends a fight passes one round of engine time before the fight ends', (t) => {
+  const tail = [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2, 18, 2] // the second attack kills the last goblin
+  const [engine] = start(t, tail)
+  attack(engine)
+  const before = engine.state().time!
+
+  const events = attack(engine, 'm2')
+
+  const ended = types(events).indexOf('round_ended')
+  assert.deepEqual([events[ended]!.round, events[ended + 1]!.type, events[ended + 1]!.seconds], [2, 'time_passed', 10])
+  assert.ok(ended < types(events).indexOf('combat_ended'))
+  assert.equal(engine.state().time, before + 10)
+})
+
+test('the party acts first and the monsters win the next initiative and act in the same command', (t) => {
+  const tail = [
+    ...PARTY_FIRST,
+    2, // attack m1: rolls 2 against need 13: miss
+    1, 1, 1, 1, 1, 1, // m1 and m2: attack, closest foe, roll 1: miss
+    ...MONSTERS_FIRST, // round 2 initiative
+    1, 1, 1, 1, 1, 1, // m1 and m2 again: miss
+  ]
+  const [engine] = start(t, tail)
+
+  const events = attack(engine)
+
+  assert.deepEqual(events.filter((e) => e.type === 'round_started').map((e) => e.round), [2])
+  assert.equal(events.filter((e) => e.procedure === 'ose.monster_attack').length, 4)
+  assert.deepEqual([combat(engine).round, ose(engine).phase], [2, 'party'])
 })
 
 test('a full fight runs to victory through the engine', (t) => {
@@ -410,6 +443,20 @@ test('an attack rolls the damage of the equipped weapon with variable weapon dam
   assert.ok(!damage.text.includes('default'))
 })
 
+test('equipping a second weapon unequips the first, so the attack rolls the die of the second', (t) => {
+  const weapons: [string, string, boolean][] = [['Dagger', '1d4', true], ['Sword', '1d8', true]]
+  const engine = startArmed(t, [...PARTY_FIRST, 15, 8, 1, 1, 10, 5, 2], weapons, { rules: VARIABLE })
+
+  assert.equal(card(attack(engine), 'ose.damage').dice, '1d8')
+  assert.deepEqual(engine.state().items!.map((i) => [i.name, i.data.equipped]), [['Dagger', false], ['Sword', true]])
+})
+
+test('a weapon damage that is not dice notation is refused on the sheet', (t) => {
+  const engine = make(t, [], { rules: VARIABLE })
+
+  assert.throws(() => wield(engine, 'Sword', '1-8', true), refused(IllegalActionError, /Damage is dice notation such as 1d8, got '1-8'/))
+})
+
 test('an attack with no equipped weapon rolls the default die and the card says so', (t) => {
   const engine = startArmed(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2], [['Sword', '1d8', false]], { rules: VARIABLE })
   const damage = card(attack(engine), 'ose.damage')
@@ -584,6 +631,19 @@ test('a group that is all out loses its token while the fight goes on', (t) => {
   assert.equal(combat(engine).rows[2]!.out, true)
 })
 
+test('an encounter outcome rides on the combat events and OSE writes no plugin data of another plugin', (t) => {
+  const engine = make(t, [...GOBLIN_HP, ...PARTY_FIRST, 15, 4], { plugins: ['ose', 'ambush'] })
+
+  const started = engine.act({ type: 'ambush.ambush', monsters: 'Two fake goblins', outcome: 3 })
+  attack(engine)
+  const fled = { type: 'ose.monster_action', monster: 'm2', kind: 'flee', action: 'runs', target: '', reason: 'Alone.' }
+  const ended = engine.act(fled, 'referee')
+
+  assert.equal(started.find((e) => e.type === 'combat_started')!.outcome, 3)
+  assert.ok(ended.some((e) => e.type === 'combat_ended'))
+  assert.equal(engine.state().flextale, undefined)
+})
+
 test('the engine refuses a player edit of a combat field', (t) => {
   const [engine] = start(t, PARTY_FIRST)
   const before = engine.state()
@@ -627,7 +687,7 @@ test('start fight turns a placed monster token into a fight', (t) => {
   assert.deepEqual(fight.rows.map((r) => [r.name, r.token, r.hp]), [
     ['goblin', token, { value: 4, max: 4 }], ['goblin', token, { value: 3, max: 3 }],
   ])
-  assert.deepEqual([fight.round, ose(engine).phase, ose(engine).outcomes], [1, 'party', []])
+  assert.deepEqual([fight.round, ose(engine).phase], [1, 'party'])
   assert.ok(types(events).includes('combat_started') && types(events).includes('ose.phase_changed'))
   assert.ok((events[0]!.text as string).includes('The goblins attack.'))
 })

@@ -20,7 +20,7 @@ import { playerHistory } from './history.ts'
 import { incoming, type Incoming, type MessageType } from './incoming.ts'
 import type { Library } from './library.ts'
 import { hasMap, maps } from './mapstate.ts'
-import { playerEvents, playerState } from './playerview.ts'
+import { playerEvents } from './playerview.ts'
 import { TablePreferences } from './preferences.ts'
 import { loads, pyDict, pyGet, pyList, pyOr, pyOSErrorText, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
 import { endSessionRequest, openingRequest, playerParts, recapRequest, type Referee } from './referee/base.ts'
@@ -262,6 +262,7 @@ class Table {
     this.hub = hub
     this.engine = engine
     this.referee = referee
+    engine.setRefereePresent(referee !== null)
     this.cancelled = new Promise<never>((_resolve, reject) => (this.cancel = () => reject(new Cancelled())))
     this.cancelled.catch(() => {})
   }
@@ -269,7 +270,7 @@ class Table {
   snapshot() {
     const engine = this.engine
     return {
-      state: playerState(engine.state()),
+      state: engine.playerState(),
       actions: engine.availableActions(),
       routes: engine.routes(),
       status: engine.statusLine(),
@@ -397,7 +398,7 @@ class Table {
       const digest = engine.unseenDigest()
       const state = engine.state()
       const request = openingRequest(engine.makeProcedures(), maps(state))
-      const shown = openingRequest(engine.makeProcedures(), maps(playerState(state) as unknown as State))
+      const shown = openingRequest(engine.makeProcedures(), maps(engine.playerState(state) as unknown as State))
       await this.streamTurn(request, true, digest, shown)
       if (hasMap(engine.state())) {
         engine.moveCursor()
@@ -574,7 +575,7 @@ class Table {
         if (event.type === 'done' && event.error) ok = false
       }
       if (log) this.engine.logChat('Referee', narration.join(''))
-      const shown = playerParts(referee.turnContext(), shownInput ?? playerInput, digest?.player ?? null)
+      const shown = playerParts(referee.turnContext(), shownInput ?? playerInput, digest?.player ?? null, (state) => this.engine.playerState(state))
       await this.sendContext(shown)
     } catch (caught) {
       if (caught instanceof Cancelled) throw caught

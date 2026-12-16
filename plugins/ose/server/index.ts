@@ -3,7 +3,7 @@
  * checks, saving throws, stuck doors, character creation and combat.
  */
 import { BROADCAST } from '../../../packages/server/src/events.ts'
-import { LIGHT, LIGHT_REQUESTED } from '../../../packages/server/src/light.ts'
+import { LIGHT_REQUESTED } from '../../../packages/server/src/light.ts'
 import { pyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { Plugin, Registry } from '../../../packages/server/src/registry.ts'
 import { CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, createCharacter, deriveMember, MEMBER_FIELDS } from './character.ts'
@@ -52,10 +52,9 @@ export class OsePlugin implements Plugin {
     registry.setCoins(this, COINS)
     registry.setItemKinds(this, ITEM_KINDS, DEFAULT_ITEM_KIND)
     registry.addCombatFields(this, combat.COMBAT_FIELDS)
-    registry.addStateDefault(LIGHT, dungeonTurn.initialLight)
     registry.setTimeUnits(this, pyDict(Object.entries(dungeonTurn.TIME_UNITS)))
     registry.setClock(this, dungeonTurn.clock)
-    registry.setLightSources(this, Object.keys(dungeonTurn.LIGHT_TURNS), 'turn')
+    registry.setLightSources(this, Object.keys(dungeonTurn.LIGHT_TURNS), 'turn', dungeonTurn.STARTING_LIGHT)
     for (const [key, fallback, description] of dungeonTurn.mapFacts(this.wandering)) {
       registry.addMapFact(this, key, fallback, description)
     }

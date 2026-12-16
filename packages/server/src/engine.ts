@@ -4,13 +4,14 @@
  * campaign add their commands through the registry.
  */
 import type {
-  Action, CampaignSettings as SettingsRows, Citation, CreationForm, FieldSpecs, MenuProcedure, RecordList, RecordPage,
+  Action, CampaignSettings as SettingsRows, Citation, CreationForm, EngineState, FieldSpecs, MenuProcedure, RecordList, RecordPage,
   RefereeSettings, Route, RulePage,
   SessionCard as SessionCardFields, StatusLine,
 } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import * as combatFrame from './combat.ts'
+import { CHECK_REQUESTED, checkCommands, holdCheck, RESOLVE_CHECK, RESOLVE_CHECK_OUTCOMES } from './commands/checks.ts'
 import type { CommandFamily } from './commands/command.ts'
 import { DoorRules, doorCommands, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
 import { dropCommands } from './commands/drop.ts'
@@ -28,15 +29,16 @@ import { timeCommands } from './commands/time.ts'
 import { tokenCommands } from './commands/tokens.ts'
 import { digests, type Digest } from './digest.ts'
 import { ActorError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
-import { ONE_RESPONDER } from './events.ts'
+import { ONE_RESPONDER, type EngineEvent } from './events.ts'
 import type { FieldSpec } from './fields.ts'
 import { makeProcedureRows } from './generators.ts'
 import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startCoins } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
-import { engineTriggers } from './light.ts'
+import { engineTriggers, startingLight } from './light.ts'
 import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
+import { playerState as playerCopy } from './playerview.ts'
 import { emptyProposals } from './proposals.ts'
 import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
@@ -68,6 +70,7 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
   token: REFEREE,
   set_map: REFEREE,
   pass_time: REFEREE,
+  [RESOLVE_CHECK]: REFEREE,
   drop: PLAYER,
   answer_proposal: PLAYER,
   answer_judgment: PLAYER,
@@ -79,19 +82,27 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
 const ENGINE_COMMANDS: CommandFamily = {
   ...procedureCommands, ...proposalCommands, ...judgmentCommands, ...dropCommands,
   ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...giveCommands, ...tokenCommands, ...mapMakeCommands, ...mapEditCommands,
-  ...timeCommands,
+  ...timeCommands, ...checkCommands,
 }
 
-/** The commands whose handler runs the triggers of its events itself. A drop runs them after each step of its route. */
-const OWN_TRIGGERS: readonly unknown[] = ['drop']
+/**
+ * The commands whose handler runs the triggers of its events itself. A drop runs them after each step of its route,
+ * and an answer to a proposal runs them before it decides whether to wake the Referee.
+ */
+const OWN_TRIGGERS: readonly unknown[] = ['drop', 'answer_proposal']
 
-/** The most triggers that can fire one another in a chain before the engine refuses the command. */
+/**
+ * The most triggers that can fire one another in a chain before the engine refuses the command. The first answer on a
+ * chain that starts a round of a fight counts from 0 again, so a party action can run the monsters of this round and
+ * of the next one. A second round start on the same chain counts on, so rounds that start each other are refused.
+ */
 const MAX_TRIGGER_DEPTH = 8
 
 const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
   ['edit', EDIT_OUTCOMES],
   ['set_field', SET_FIELD_OUTCOMES],
   ['place_party', PLACE_OUTCOMES],
+  [RESOLVE_CHECK, RESOLVE_CHECK_OUTCOMES],
 ]
 
 /** The "Session N starts" card, as `Engine.sessionCard` returns it. */
@@ -113,6 +124,11 @@ export class Engine {
   /** The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands. */
   refereeTurnRunning = false
 
+  /** The server calls this with false when it serves the campaign with no Referee (`CommandContext.refereePresent`). */
+  setRefereePresent(present: boolean): void {
+    this.context.refereePresent = present
+  }
+
   constructor(paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource, rulesDir: string | null = null) {
     this.paths = paths
     this.dice = dice
@@ -128,7 +144,8 @@ export class Engine {
     state.items ??= []
     this.memberFields = memberFieldSpecs(registry.coins, registry.memberFields)
     this.partyFields = partyFieldSpecs(registry.coins, registry.partyFields)
-    state.light ??= []
+    state.light ??= startingLight(state, registry)
+    state.combat ??= null
     state.time ??= 0
     state.proposals ??= emptyProposals()
     state.judgments ??= emptyJudgments()
@@ -166,7 +183,7 @@ export class Engine {
     writeJson(this.paths.state, this.current)
     appendRawLog(this.paths, this.current.session, events)
     if (events.length) recordHistory(this.paths, this.current.session, [{ type: 'events', events }])
-    writeStateNote(this.paths, this.current, this.statusLine().clock, this.lightUnit)
+    this.writeStateNote()
     for (const [old, new_] of renames(events)) renameCharacterNote(this.paths, old, new_)
     writeCharacterNotes(this.paths, this.current, this.registry.memberFields)
     return events
@@ -190,7 +207,7 @@ export class Engine {
       return builtin({
         state: working, command, actor, registry: this.registry, doors: this.doors, context: this.context,
         memberFields: this.memberFields, partyFields: this.partyFields,
-        settings: this.settingsStore, withTriggers: (events) => this.withTriggers(events, working, actor),
+        settings: this.settingsStore, withTriggers: (events, raisedBy = actor) => this.withTriggers(events, working, raisedBy),
       })
     }
     const type = Object.hasOwn(command, 'type') ? command.type : ''
@@ -206,7 +223,7 @@ export class Engine {
    * no plugin answers it; for a broadcast event the engine trigger's, then each plugin trigger's in run order. An answer
    * that ends with a judgment request raises a judgment call for `actor`.
    */
-  private withTriggers(events: Event[], working: State, actor: Actor, depth = 0): Event[] {
+  private withTriggers(events: Event[], working: State, actor: Actor, depth = 0, roundStarted = false): Event[] {
     if (depth > MAX_TRIGGER_DEPTH) throw new PluginError('triggers keep firing each other')
     const out: Event[] = []
     const run = { state: working, registry: this.registry, settings: this.settingsStore, context: this.context }
@@ -215,7 +232,9 @@ export class Engine {
       if (event.type === GEAR_FOUND) applyGearFound(working, event, this.registry.itemKinds)
       if (event.type === combatFrame.TOKEN_LABEL) combatFrame.applyTokenLabel(working, event)
       for (const answer of this.answers(working, event)) {
-        out.push(...this.withTriggers(raiseAnswerJudgment(run, answer(working, event, this.context), actor), working, actor, depth + 1))
+        const answered = raiseAnswerJudgment(run, answer(working, event, this.context), actor)
+        const fresh = !roundStarted && answered.some((e) => e.type === combatFrame.ROUND_STARTED)
+        out.push(...this.withTriggers(answered, working, actor, fresh ? 0 : depth + 1, roundStarted || fresh))
       }
     }
     return out
@@ -224,7 +243,7 @@ export class Engine {
   /** What runs after `event`, in order. The stocking trigger is that of the stocker of the event's map, or of the active map (ADR 0006). */
   private answers(working: State, event: Event): Trigger[] {
     if (pyGet(this.registry.events, event.type)?.kind === ONE_RESPONDER) {
-      return [this.registry.responder(event.type) ?? (() => [unanswered(event)])]
+      return [this.registry.responder(event.type) ?? ((state) => unanswered(state, event))]
     }
     const engine = Object.hasOwn(this.engineTriggers, event.type) ? [this.engineTriggers[event.type]!] : []
     const mapId = event.map
@@ -255,6 +274,16 @@ export class Engine {
   routes(): Record<string, Route> {
     if (!hasMap(this.current) || this.current.combat) return {}
     return routes(this.current)
+  }
+
+  /** The browser copy of `state`, the engine state by default, with the player view of each plugin (`playerview.ts`). */
+  playerState(state: State = this.current): EngineState {
+    return playerCopy(state, this.registry.playerViews)
+  }
+
+  private writeStateNote(): void {
+    const sections = this.registry.stateNoteSections.map((section) => section(this.current))
+    writeStateNote(this.paths, this.current, this.statusLine().clock, this.lightUnit, sections)
   }
 
   /** The ruleset's part of the status line: its clock text or null, its light sources, the time and its time units. */
@@ -483,7 +512,7 @@ export class Engine {
     recordHistory(this.paths, session, [{ type: 'events', events }])
     this.current.session = session + 1
     writeJson(this.paths.state, this.current)
-    writeStateNote(this.paths, this.current, this.statusLine().clock, this.lightUnit)
+    this.writeStateNote()
     return events
   }
 
@@ -531,9 +560,15 @@ export class Engine {
 }
 
 
-/** The wake after a one-responder event that no plugin answers: its reason names the event, so the Referee answers it. */
-function unanswered(event: Event): Event {
-  return wake(event.text ? `no plugin answers ${event.type}: ${event.text}` : `no plugin answers ${event.type}`)
+/**
+ * The wake after a one-responder event that no plugin answers: its reason names the event, so the Referee answers it.
+ * The engine keeps a check request, and the reason gives its id for `resolve_check`.
+ */
+function unanswered(state: State, event: Event): Event[] {
+  const reason = event.text ? `no plugin answers ${event.type}: ${event.text}` : `no plugin answers ${event.type}`
+  if (event.type !== CHECK_REQUESTED) return [wake(reason)]
+  const id = holdCheck(state, event as unknown as EngineEvent<typeof CHECK_REQUESTED>)
+  return [wake(`${reason.replace(/\.$/, '')}. Rule on it with resolve_check, request ${id}.`)]
 }
 
 function sessionCardText(card: Omit<SessionCard, 'text'>): string {

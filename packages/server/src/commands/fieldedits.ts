@@ -33,7 +33,7 @@ import { itemEdit, ITEMS } from '../items.ts'
 import { isMember, member, PARTY } from '../party.ts'
 import { checkHashable, pyDict, pyGet, pyOr, pyRepr, pyStr, pyStrip, type PyDict, type PyValue } from '../python.ts'
 import { PLAYER } from '../registry.ts'
-import type { Event, State } from '../state.ts'
+import { noRoll, type Event, type State } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'
 
 export const FIELD_EDITED = 'field_edited'
@@ -99,7 +99,7 @@ export function setField(
 function editEvents(spec: FieldSpec, data: Record<string, unknown>, who: string, change: string, freeText: string): Event[] {
   if (spec.edit === 'free') return [{ type: FIELD_EDITED, ...data, text: `${who}: ${freeText}` }]
   return [{
-    type: 'mechanics', procedure: 'set_field', outcome: 'edit', dice: '', rolls: [], total: null,
+    type: 'mechanics', procedure: 'set_field', outcome: 'edit', ...noRoll(),
     ...data, text: `${PLAYER_EDIT}. ${who}: ${change}`,
   }]
 }

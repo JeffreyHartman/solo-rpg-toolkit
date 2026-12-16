@@ -9,11 +9,11 @@
  * map facts of the active map (`mapFacts`).
  */
 import { IllegalActionError, PluginError } from '../../../packages/server/src/errors.ts'
-import { LIGHT, LIGHT_LIT, newSource, type LightSource } from '../../../packages/server/src/light.ts'
+import { LIGHT, LIGHT_LIT } from '../../../packages/server/src/light.ts'
 import { searchDoors } from '../../../packages/server/src/mapstate.ts'
 import { member } from '../../../packages/server/src/party.ts'
 import { pyDict, pyStr, pyTypeName, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
-import type { ActionProvider, CommandContext, CommandHandler, Responder, Trigger } from '../../../packages/server/src/registry.ts'
+import type { ActionProvider, CommandContext, CommandHandler, Responder, StartingLight, Trigger } from '../../../packages/server/src/registry.ts'
 import { rollTable, TableError } from '../../../packages/server/src/tables.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import { timeOf, type TimeUnitData } from '../../../packages/server/src/time.ts'
@@ -38,6 +38,8 @@ export const DEFAULT_WANDERING: Readonly<Record<string, PyValue>> = { table: 'os
 const TORCH_TURNS = 6 // OSE: a torch burns for 1 hour, which is 6 turns
 /** The burn time of each light source in dungeon turns. OSE: a lantern flask of oil burns for 4 hours. */
 export const LIGHT_TURNS: Readonly<Record<string, number>> = { torch: TORCH_TURNS, lantern: 24 }
+/** A new campaign starts with one lit torch. */
+export const STARTING_LIGHT: StartingLight = { source: 'torch', amount: TORCH_TURNS }
 
 export const PROCEDURE_LABELS: Readonly<Record<string, string>> = { 'ose.search': 'Search', 'ose.listen': 'Listen at the door', 'ose.rest': 'Rest' }
 
@@ -91,11 +93,6 @@ export function clock(time: number): string {
   return `turn ${turnAt(time)}`
 }
 
-/** One lit torch, held by the first party member, or by the first character created when the party is empty. */
-export function initialLight(state: State): LightSource[] {
-  const members = state.party.members
-  return [newSource([], 'torch', members.length ? members[0]!.id : null, TORCH_TURNS * TURN_SECONDS)]
-}
 
 export const dungeonActions: ActionProvider = () =>
   Object.entries(PROCEDURE_LABELS).map(([name, label]) => ({ id: name, label, command: { type: 'procedure', name } }))

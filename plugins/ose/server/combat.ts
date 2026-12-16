@@ -3,12 +3,12 @@
  *
  * The fight uses the engine's combat frame (`combat.ts`). Each row adds the columns of `COMBAT_FIELDS`: `hp`, a track,
  * and `status`, "alive", "dead" or "fled". A row is `out` once it is dead or fled. The data only OSE reads is in
- * `combat.plugins.ose`: `{phase, first, acted, waiting, outcomes, stats}`. `phase` is "party" or "monsters".
- * `outcomes` lists the indexes of the encounter outcomes behind the fight. `stats` maps a row id to
- * `{ac, thac0, damage, generic}`.
+ * `combat.plugins.ose`: `{phase, first, acted, waiting, stats}`. `phase` is "party" or "monsters". `stats` maps a row
+ * id to `{ac, thac0, damage, generic}`.
  *
  * A rolled combat encounter starts a fight. The Referee's `ose.start_fight` starts one against monster tokens that it
- * placed. An encounter or an `ose.start_fight` during a fight adds its group to the fight.
+ * placed. An encounter or an `ose.start_fight` during a fight adds its group to the fight. The `combat_started` or
+ * `combat_joined` event of an encounter carries its `outcome`, so the plugin that rolled the encounter can track it.
  *
  * Stat blocks come from `<dataDir>/bestiary.json`, keyed by monster name. The combat table's result text names the
  * monsters: the first bestiary key found in it picks the stat block, and a leading number or number word gives the
@@ -31,13 +31,12 @@ import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { findToken, partyArea } from '../../../packages/server/src/mapstate.ts'
 import { hitPoints, member as partyMember, monsterLabel, setHitPoints, standing } from '../../../packages/server/src/party.ts'
-import { loads, pyDict, pyGet, pyList, pyOr, pyReadTextStrict, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue, pyPath } from '../../../packages/server/src/python.ts'
+import { loads, pyDict, pyGet, pyList, pyOr, pyPath, pyReadTextStrict, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { BROADCAST, type EngineEvent } from '../../../packages/server/src/events.ts'
 import {
   AUTO, CONFIRM, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type Responder, type Target,
   type Trigger,
 } from '../../../packages/server/src/registry.ts'
-import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
 import { wake, type Event, type Member, type State } from '../../../packages/server/src/state.ts'
 import { placeGroup } from '../../../packages/server/src/commands/tokens.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
@@ -58,7 +57,6 @@ interface OseData {
   first: string
   acted: string[]
   waiting: string[]
-  outcomes: number[]
   stats: PyDict<{ ac: number; thac0: number; damage: string; generic: boolean }>
 }
 
@@ -97,7 +95,6 @@ export const COMBAT_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
 const PHASE_LABELS: Readonly<Record<string, string>> = { party: 'party acts', monsters: 'monsters act' }
 
 export function register(registry: Registry, dataDir: string): void {
-  registry.addStateDefault('combat', () => null)
   for (const rule of OPTIONAL_RULES) registry.addSetting('ose', rule, RULE_LABELS[rule]!, ['off', 'on'], 'off')
   registry.addProcedure('ose.initiative', initiative, AUTO, {
     label: 'Roll initiative', starters: [REFEREE], outcomes: INITIATIVE_OUTCOMES, rule: 'ose.initiative',
@@ -166,11 +163,6 @@ const START_FIGHT_TOOL: CommandTool = {
   label: 'Starting a fight',
 }
 
-/** Python's `f"{n:+d}"`. */
-function signed(n: number): string {
-  return n >= 0 ? `+${n}` : `${n}`
-}
-
 // Starting a fight
 
 /** An encounter places one monster token for its group, in its area or the party's, and starts a fight or joins it. */
@@ -232,21 +224,13 @@ function join_(state: State, text: string, token: string, outcome: number | null
     data.first = 'party'
     data.acted = []
     data.waiting = []
-    data.outcomes = []
     data.stats = pyDict()
-  }
-  if (outcome !== null) {
-    encounterOutcomes(state)[outcome]!.status = 'started'
-    ose(combat).outcomes.push(outcome)
   }
   const rows = monsters(combat, text, bestiary, token, ctx)
   const names = rows.map((m) => `${m.name} (${hitPoints(m)} HP)`).join(', ')
-  if (!started) return [{ type: 'combat_joined', rows, text: `${names} join the fight.` }]
-  return [{ type: 'combat_started', rows, text: `Combat begins against ${names}.` }, ...rollInitiative(state, ctx)]
-}
-
-function encounterOutcomes(state: State): { status: string }[] {
-  return (state.flextale as { encounter: { current: { outcomes: { status: string }[] } } }).encounter.current.outcomes
+  const brought = outcome === null ? {} : { outcome }
+  if (!started) return [{ type: 'combat_joined', rows, ...brought, text: `${names} join the fight.` }]
+  return [{ type: 'combat_started', rows, ...brought, text: `Combat begins against ${names}.` }, ...rollInitiative(state, ctx)]
 }
 
 /** The label of a group token, for example "goblin" or "3 goblins". */
@@ -425,10 +409,14 @@ function setPhase(combat: Combat, phase: string): void {
 
 /** The event after a side finishes: the other side's phase, or the end of the round. */
 function sideDone(combat: Combat, side: string): Event {
-  if (side !== ose(combat).first) return { type: 'round_ended', round: combat.round, text: `Round ${combat.round} ends.` }
+  if (side !== ose(combat).first) return roundEnded(combat)
   const other = side === 'monsters' ? 'party' : 'monsters'
   setPhase(combat, other)
   return { type: PHASE_CHANGED, phase: other, round: combat.round, text: `Round ${combat.round}: ${other} act.` }
+}
+
+function roundEnded(combat: Combat): Event {
+  return { type: 'round_ended', round: combat.round, text: `Round ${combat.round} ends.` }
 }
 
 // The party's actions
@@ -451,7 +439,7 @@ export const attack: CommandHandler = (state, command, ctx) => {
   const result = throw_.hit ? 'Hit' : 'Miss'
   const bonus = attackBonus(rules, thac0)
   const parts = [String(natural)]
-  if (bonus) parts.push(`attack bonus ${signed(bonus)}`)
+  if (bonus) parts.push(`attack bonus ${pySigned(bonus)}`)
   const named = modifierText(ability)
   if (named) parts.push(named)
   const shown = parts.length > 1 ? ` (${parts.join(', ')})` : ''
@@ -502,9 +490,7 @@ function attackTargetSource(state: State, inputs: PyDict<PyValue>, ctx: CommandC
 
 /** The optional rules the campaign settings turn on. A campaign with no setting uses none. */
 export function optionalRules(ctx: CommandContext): Set<string> {
-  if (ctx.settings === null || ctx.settings === undefined) return new Set()
-  const settings = ctx.settings as CampaignSettings
-  return new Set(OPTIONAL_RULES.filter((rule) => settings.get('ose', rule, 'off') === 'on'))
+  return new Set(OPTIONAL_RULES.filter((rule) => ctx.settings.get('ose', rule, 'off') === 'on'))
 }
 
 /**
@@ -519,7 +505,7 @@ export function attackAbility(member: Member): [string, number] {
 
 /** `ability` as card text, for example "STR +1", or "" when there is no modifier. */
 function modifierText(ability: [string, number] | null): string {
-  return ability && ability[1] ? `${ability[0]} ${signed(ability[1])}` : ''
+  return ability && ability[1] ? `${ability[0]} ${pySigned(ability[1])}` : ''
 }
 
 /** The attack bonus of an attacker with this THAC0: 19 minus THAC0 under ascending AC, 0 otherwise. */
@@ -545,7 +531,7 @@ export function attackTarget(rules: Set<string>, thac0: number, ac: number, defe
   const named = text ? `, ${text}` : ''
   if (rules.has(ASCENDING_AC)) {
     const bonus = attackBonus(rules, thac0)
-    return { value: 19 - ac, source: `OSE attack throw, ascending AC: attack bonus ${signed(bonus)}${named} vs ascending AC ${19 - ac}` }
+    return { value: 19 - ac, source: `OSE attack throw, ascending AC: attack bonus ${pySigned(bonus)}${named} vs ascending AC ${19 - ac}` }
   }
   return { value: thac0 - ac, source: `OSE attack throw: THAC0 ${thac0}${named} vs ${defender || `AC ${ac}`}` }
 }
@@ -666,7 +652,7 @@ function damage(
     'ose.damage', rolled.dice, rolled.rolls, amount, 'damage', 'ose.damage',
     [notation, named, 'at least 1'].filter(Boolean).join(', '),
     ability && bonus
-      ? `${label} takes ${amount} damage (${notation}${signed(bonus)} ${ability[0]}${fallback}).`
+      ? `${label} takes ${amount} damage (${notation}${pySigned(bonus)} ${ability[0]}${fallback}).`
       : `${label} takes ${amount} damage (${notation}${fallback}).`,
   )
   card.tone = side === 'monster' ? 'good' : 'bad'
@@ -702,16 +688,19 @@ function drop(state: State, monster: Row, status: string): Event[] {
   return events
 }
 
-/** Close the fight when no monster is in it (victory) or no member is standing (defeat). */
+/**
+ * Close the fight when no monster is in it (victory) or no member is standing (defeat). Its round ends first, so the
+ * round trigger passes one round of engine time.
+ */
 function endIfOver(state: State): Event[] {
   const combat = state.combat as Combat
   let result: string
   if (!standing(state).length) result = 'defeat'
   else if (!frame.inFight(combat).length) result = 'victory'
   else return []
-  for (const outcome of ose(combat).outcomes) encounterOutcomes(state)[outcome]!.status = 'resolved'
+  const ended = roundEnded(combat)
   const removed = frame.end(state, `the fight ends in ${result}`)
-  return [...removed, { type: 'combat_ended', result, text: `Combat ends: ${result}.` }, wake(`the fight ends in ${result}`)]
+  return [ended, ...removed, { type: 'combat_ended', result, text: `Combat ends: ${result}.` }, wake(`the fight ends in ${result}`)]
 }
 
 // Lookups

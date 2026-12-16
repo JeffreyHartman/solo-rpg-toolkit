@@ -48,7 +48,12 @@ export class FlextalePlugin implements Plugin {
     treasure.register(registry, dataDir)
     simpleAi.register(registry, dataDir)
     registry.addStateDefault('flextale', (state) => ({ encounter: encounters.initialEncounter(state) }))
+    registry.addPlayerView('flextale', encounters.playerView)
+    registry.addStateNoteSection(encounters.stateNoteSection)
     registry.addEvent('flextale.encounter', BROADCAST, 'The encounter roll of an area found what it holds.')
+    registry.addTrigger('combat_started', encounters.fightStartTrigger)
+    registry.addTrigger('combat_joined', encounters.fightStartTrigger)
+    registry.addTrigger('combat_ended', encounters.fightEndTrigger)
     registry.addSetting(SETTINGS, 'difficulty_context', 'Difficulty context', CONTEXTS, 'A')
     registry.addSetting(SETTINGS, 'table_family', 'Table family', tableFamilies(dataDir), DEFAULT_FAMILY)
     registry.addMapFact(

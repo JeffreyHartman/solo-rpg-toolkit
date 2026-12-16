@@ -163,3 +163,21 @@ test('the player starts a scene, which shows its Scene Adjustment, and ends it o
   await expect(panel(page).getByRole('group', { name: 'Chaos factor' }).getByRole('button', { pressed: true })).toHaveText('4')
   await expect(scene.getByRole('status', { name: 'Scene count' })).toHaveText('1')
 })
+
+test('with no Referee the player ends the scene on a chaos call that has no suggestion', async ({ page, launch }) => {
+  const harness = await launch({ editCampaign: (campaign) => campaign.plugins.push('mythic') })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('[data-dock="right"]').getByRole('button', { name: 'Mythic', exact: true }).click()
+  const scene = panel(page).getByRole('form', { name: 'Scene' })
+
+  await scene.getByRole('button', { name: 'End scene' }).click()
+  const judgment = page.locator('article.judgment')
+  await expect(judgment).toContainText('does the chaos factor go up')
+  await expect(judgment).not.toContainText('The Referee suggests')
+  await page.screenshot({ path: 'e2e-output/screenshots/end-scene-no-referee.png' })
+  await judgment.getByRole('button', { name: 'up' }).click()
+
+  await expect(page.locator('article.card').filter({ hasText: 'Scene 1 ends. Chaos factor 5 → 6.' })).toHaveCount(1)
+  await expect(scene.getByRole('status', { name: 'Scene count' })).toHaveText('1')
+})

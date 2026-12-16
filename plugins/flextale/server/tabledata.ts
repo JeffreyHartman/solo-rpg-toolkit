@@ -5,12 +5,12 @@
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
-import { byCodePoint, pyStr } from '../../../packages/server/src/python.ts'
+import { byCodePoint, pyStr, type PyValue } from '../../../packages/server/src/python.ts'
 import type { CommandContext } from '../../../packages/server/src/registry.ts'
-import { ScriptedDice, type DiceSource } from '../../../packages/server/src/rng.ts'
+import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
 import type { Event, State } from '../../../packages/server/src/state.ts'
-import { rollTable, TableNotFoundError, type TableRoll } from '../../../packages/server/src/tables.ts'
+import { rollTable, tableResult, TableNotFoundError, type TableRoll } from '../../../packages/server/src/tables.ts'
 import { tableRule } from './rule-index.ts'
 
 export const CONTEXTS = ['A', 'B', 'C', 'D']
@@ -29,8 +29,17 @@ const FAMILY_TABLE = /^.+-[a-d]-([a-z0-9]+)\.json$/u
 
 /** Roll `quickstart/<name>`. A table the importer did not write throws `FlextaleDataError`. */
 export function roll(dataDir: string, name: string, dice: DiceSource): TableRoll {
+  return quickstart(dataDir, name, (table) => rollTable(table, dataDir, dice))
+}
+
+/** The result of `quickstart/<name>` on the total `value`, the row that a roll of that total reads. */
+export function resultAt(dataDir: string, name: string, value: number): string {
+  return quickstart(dataDir, name, (table) => tableResult(table, dataDir, value))
+}
+
+function quickstart<T>(dataDir: string, name: string, read: (table: string) => T): T {
   try {
-    return rollTable(`quickstart/${name}`, dataDir, dice)
+    return read(`quickstart/${name}`)
   } catch (error) {
     if (!(error instanceof TableNotFoundError)) throw error
     throw new FlextaleDataError(
@@ -41,20 +50,14 @@ export function roll(dataDir: string, name: string, dice: DiceSource): TableRoll
   }
 }
 
-/** The result of `quickstart/<name>` on the roll `value`, as a roll of that value would give it. */
-export function resultAt(dataDir: string, name: string, value: number): string {
-  return roll(dataDir, name, new ScriptedDice([value])).result
-}
-
 /** The difficulty context setting, "A" when the campaign has no settings store. */
-export function settingContext(settings: unknown): unknown {
-  return settings === null || settings === undefined ? 'A' : (settings as CampaignSettings).get(SETTINGS, 'difficulty_context', 'A')
+export function settingContext(settings: CampaignSettings | null): PyValue {
+  return settings === null ? 'A' : settings.get(SETTINGS, 'difficulty_context', 'A')
 }
 
 /** The table family setting, the suffix of the per-family tables, `DEFAULT_FAMILY` when the campaign has no settings store. */
-export function tableFamily(settings: unknown): string {
-  if (settings === null || settings === undefined) return DEFAULT_FAMILY
-  return pyStr((settings as CampaignSettings).get(SETTINGS, 'table_family', DEFAULT_FAMILY))
+export function tableFamily(settings: CampaignSettings | null): string {
+  return settings === null ? DEFAULT_FAMILY : pyStr(settings.get(SETTINGS, 'table_family', DEFAULT_FAMILY))
 }
 
 /** The table families that the importer wrote to `dataDir`, with `DEFAULT_FAMILY` always among them, in code point order. */

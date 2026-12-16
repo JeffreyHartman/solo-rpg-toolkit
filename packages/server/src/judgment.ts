@@ -19,7 +19,8 @@ export function emptyJudgments(): { pending: unknown[]; next_id: number } {
 
 /**
  * Ask the engine for a judgment call. Return it as the last event of a procedure handler, trigger or responder.
- * `suggestion` is the answer the Referee would give and `reason` says why. `options` limits the answers. `data` comes
+ * `suggestion` is the answer the Referee would give and `reason` says why. A null `suggestion` asks the player with no
+ * suggestion, even in a category that the Referee owns, for a call that no Referee is there to answer. `options` limits the answers. `data` comes
  * back to the handler in `command.judgment.data`, so keep it JSON-ready. A trigger or responder names in `resume` the
  * procedure that runs with the answer, and its inputs. A procedure handler needs none, because its own procedure goes
  * on.
@@ -28,7 +29,7 @@ export function judgmentRequest(
   category: string,
   question: string,
   options: {
-    suggestion: string
+    suggestion: string | null
     reason: string
     options?: string[]
     data?: Record<string, unknown>
@@ -50,6 +51,7 @@ export function judgmentRequest(
 }
 
 /** The chat text of a pending judgment call. `label` is the label of its category, which the player reads. */
-export function judgmentText(card: { question: string; suggestion: string }, label: string): string {
-  return `Judgment call (${label}): ${card.question} The Referee suggests: ${card.suggestion}.`
+export function judgmentText(card: { question: string; suggestion: string | null }, label: string): string {
+  const text = `Judgment call (${label}): ${card.question}`
+  return card.suggestion === null ? text : `${text} The Referee suggests: ${card.suggestion}.`
 }

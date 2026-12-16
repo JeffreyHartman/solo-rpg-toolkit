@@ -5,7 +5,7 @@
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { isWholeNumber, pyRepr } from '../../../packages/server/src/python.ts'
 import type { CommandHandler } from '../../../packages/server/src/registry.ts'
-import type { State } from '../../../packages/server/src/state.ts'
+import { noRoll, type State } from '../../../packages/server/src/state.ts'
 import { startLists, type ListData } from './lists.ts'
 import { startScenes, type SceneData } from './scenes.ts'
 
@@ -43,7 +43,7 @@ export const setChaos: CommandHandler = (state, command) => {
   const old = data.chaos_factor
   data.chaos_factor = value
   return [{
-    type: 'mechanics', procedure: CHAOS_CARD, outcome: 'set', dice: '', rolls: [], total: null, old, new: value,
+    type: 'mechanics', procedure: CHAOS_CARD, outcome: 'set', ...noRoll(), old, new: value,
     text: `Chaos factor ${old} → ${value}.`,
   }]
 }

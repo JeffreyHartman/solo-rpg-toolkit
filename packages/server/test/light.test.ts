@@ -10,9 +10,10 @@ import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError, PluginError } from '../src/errors.ts'
 import type { LightSource } from '../src/light.ts'
 import { pyDict } from '../src/python.ts'
-import { PLAYER, Registry } from '../src/registry.ts'
+import { addMember } from '../src/party.ts'
+import { PLAYER, Registry, type Plugin } from '../src/registry.ts'
 import type { State } from '../src/state.ts'
-import { bareEngine, NO_WANDERING_PLUGINS, oseEngine, reopen, one } from './fixtures.ts'
+import { bareEngine, NO_WANDERING_PLUGINS, oseEngine, oseRegistry, reopen, one } from './fixtures.ts'
 
 function rest(engine: Engine, times = 1) {
   let events = engine.act({ type: 'procedure', name: 'ose.rest' })
@@ -318,4 +319,42 @@ test('a light unit that is not a time unit of the ruleset stops the campaign fro
     registry.setTimeUnits(plugin, pyDict([['turn', { label: 'turn', seconds: 600 }]]))
     registry.setLightSources(plugin, ['torch'], 'hour')
   }), PluginError, /'hour', which is not a time unit/)
+})
+
+/** A ruleset with dungeon turns and a candle, which a new campaign starts with, lit for two turns. */
+function candleRuleset(registry: Registry, plugin: Plugin): void {
+  registry.setTimeUnits(plugin, pyDict([['turn', { label: 'turn', seconds: 600 }]]))
+  registry.setLightSources(plugin, ['candle'], 'turn', { source: 'candle', amount: 2 })
+  registry.addCommand('bare.recruit', (state) => {
+    const added = addMember(state, pyDict([['name', 'Wren']]))
+    return [{ type: 'character_created', member: added.id, text: 'Wren joins the party.' }]
+  }, [PLAYER])
+}
+
+test('a new campaign starts with the starting light of the ruleset, held by the first member', (t) => {
+  const engine = bareEngine(t, { party: [{ name: 'Aldo' }] }, candleRuleset)
+
+  assert.deepEqual(light(engine), [{ id: 'l1', source: 'candle', bearer: 'c1', remaining: { value: 1200, max: 1200 } }])
+})
+
+test('the first character created carries a source that no member holds', (t) => {
+  const engine = bareEngine(t, { party: [] }, candleRuleset)
+  assert.equal(light(engine)[0]!.bearer, null)
+
+  engine.act({ type: 'bare.recruit' })
+
+  assert.equal(light(engine)[0]!.bearer, 'c1')
+})
+
+test('the starting light is one of the light sources and burns a positive whole number of the unit', () => {
+  const ruleset = { name: 'bare', kind: 'ruleset' as const, register: () => {} }
+  throwsMatching(() => new Registry().setLightSources(ruleset, ['torch'], 'turn', { source: 'lamp', amount: 2 }), PluginError, /'lamp' is not one of torch/)
+  throwsMatching(() => new Registry().setLightSources(ruleset, ['torch'], 'turn', { source: 'torch', amount: 0 }), PluginError, /positive whole number/)
+})
+
+test('the engine seeds the light and the fight, and no ruleset does', (t) => {
+  const state = bareEngine(t).state()
+
+  assert.deepEqual([state.light, state.combat], [[], null])
+  assert.deepEqual(Object.keys(oseRegistry().stateDefaults), ['ose'])
 })

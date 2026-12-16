@@ -1,4 +1,7 @@
-/** The OSE item kinds (ADR 0011): plain gear, and a weapon with a damage die that an attack rolls while it is equipped. */
+/**
+ * The OSE item kinds (ADR 0011): plain gear, and a weapon with a damage die that an attack rolls while it is equipped. A
+ * member has at most one equipped weapon.
+ */
 import { itemsOf } from '../../../packages/server/src/items.ts'
 import { pyDict } from '../../../packages/server/src/python.ts'
 import type { ItemKindData } from '../../../packages/server/src/item-kinds.ts'
@@ -14,13 +17,13 @@ export const ITEM_KINDS = pyDict<ItemKindData>([
   [WEAPON, {
     label: 'Weapon',
     fields: pyDict([
-      ['damage', { type: 'string', label: 'Damage' }],
-      ['equipped', { type: 'boolean', label: 'Equipped' }],
+      ['damage', { type: 'string', label: 'Damage', dice: true }],
+      ['equipped', { type: 'boolean', label: 'Equipped', one_per_carrier: true }],
     ]),
   }],
 ])
 
-/** The first weapon that the member `memberId` carries and has equipped, or null. */
+/** The weapon that the member `memberId` carries and has equipped, or null. */
 export function equippedWeapon(state: State, memberId: string): Item | null {
   return itemsOf(state, memberId).find((i) => i.kind === WEAPON && i.data.equipped === true) ?? null
 }

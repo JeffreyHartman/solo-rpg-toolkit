@@ -17,8 +17,8 @@ const KINDS = pyDict([
   ['weapon', {
     label: 'Weapon',
     fields: pyDict([
-      ['damage', { type: 'string', label: 'Damage' }],
-      ['equipped', { type: 'boolean', label: 'Equipped' }],
+      ['damage', { type: 'string', label: 'Damage', dice: true }],
+      ['equipped', { type: 'boolean', label: 'Equipped', one_per_carrier: true }],
       ['hands', { type: 'integer', label: 'Hands', default: 1 }],
     ]),
   }],
@@ -122,6 +122,57 @@ test('the player changes one field of the data of an item, checked against its k
   assert.throws(() => set('edge', 'keen'), refused(IllegalActionError, "Items has no sub-field 'edge'"))
 })
 
+test('a dice field takes dice notation or nothing, and an item with other text is refused', (t) => {
+  const engine = kindEngine(t)
+  const id = addSword(engine)
+  const set = (cell: string, value: unknown) => engine.act({ type: 'set_field', who: 'c1', field: 'items', row: id, cell, value })
+  set('kind', 'weapon')
+  const before = engine.state()
+
+  assert.throws(() => set('damage', '1-8'), refused(IllegalActionError, "Damage is dice notation such as 1d8, got '1-8'"))
+  assert.deepEqual(engine.state(), before)
+  set('damage', '2d6+1')
+  set('damage', '')
+  const found = [{ name: 'Axe', quantity: 1, kind: 'weapon', data: { damage: 'big' } }]
+  assert.throws(() => engine.act({ type: 'finder.find', items: found }), refused(PluginError, "Damage is dice notation such as 1d8, got 'big'"))
+})
+
+/** Add a weapon named `name` to `who` and equip it, and return its id. */
+function equip(engine: Engine, name: string, who = 'c1'): string {
+  engine.act({ type: 'set_field', who, field: 'items', op: 'add', value: { name } })
+  const row = engine.state().items!.at(-1)!.id
+  engine.act({ type: 'set_field', who, field: 'items', row, cell: 'kind', value: 'weapon' })
+  engine.act({ type: 'set_field', who, field: 'items', row, cell: 'equipped', value: true })
+  return row
+}
+
+const equipped = (engine: Engine) => engine.state().items!.map((i) => [i.name, i.carrier, i.data.equipped])
+
+test('a member has one equipped weapon: equipping a second one unequips the first', (t) => {
+  const engine = kindEngine(t)
+  const sword = equip(engine, 'Sword')
+  engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name: 'Mace' } })
+  const mace = engine.state().items!.at(-1)!.id
+  engine.act({ type: 'set_field', who: 'c1', field: 'items', row: mace, cell: 'kind', value: 'weapon' })
+
+  const [card] = engine.act({ type: 'set_field', who: 'c1', field: 'items', row: mace, cell: 'equipped', value: true })
+
+  assert.deepEqual(equipped(engine), [['Sword', 'c1', false], ['Mace', 'c1', true]])
+  assert.equal(card!.text, 'Player edit. Wren: Items Mace Equipped no → yes. Sword Equipped yes → no')
+  assert.equal(engine.state().items!.find((i) => i.id === sword)!.data.equipped, false)
+})
+
+test('a given weapon arrives unequipped beside the equipped weapon of the receiver', (t) => {
+  const root = makeCampaign(join(tempFolder(t), 'kinds'), { plugins: ['kinds', 'finder'], party: [{ name: 'Wren' }, { name: 'Brena' }] })
+  const engine = reopen(root, undefined, FACTORIES)
+  equip(engine, 'Dagger', 'c2')
+  const sword = equip(engine, 'Sword')
+
+  engine.act({ type: 'give', item: sword, to: 'c2' })
+
+  assert.deepEqual(equipped(engine), [['Dagger', 'c2', true], ['Sword', 'c2', false]])
+})
+
 test('the field specs carry the item kinds for the character sheet', (t) => {
   const kinds = kindEngine(t).fieldSpecs().item_kinds
   assert.deepEqual(kinds.map((k) => [k.key, k.label, k.fields.map((f) => [f.key, f.type, f.edit])]), [
@@ -140,6 +191,8 @@ test('the registry refuses bad item kinds', () => {
   assert.throws(declare({ gear: {} }), refused(PluginError, "item kind 'gear' needs a label"))
   assert.throws(declare({ gear: { label: 'Gear', fields: { name: { type: 'string', label: 'Name' } } } }), refused(PluginError, "'name' is a key of the item record"))
   assert.throws(declare({ gear: { label: 'Gear', fields: { worn: { type: 'group', label: 'Worn' } } } }), refused(PluginError, "sub-field 'worn': type 'group'"))
+  assert.throws(declare({ gear: { label: 'Gear', fields: { worn: { type: 'boolean', label: 'Worn', dice: true } } } }), refused(PluginError, "'worn': dice is for a string field"))
+  assert.throws(declare({ gear: { label: 'Gear', fields: { uses: { type: 'integer', label: 'Uses', one_per_carrier: true } } } }), refused(PluginError, "'uses': one_per_carrier is for a boolean field"))
   const registry = new Registry()
   registry.setItemKinds(ruleset, pyDict([['gear', { label: 'Gear' }]]), 'gear')
   assert.throws(() => registry.setItemKinds(ruleset, pyDict([['gear', { label: 'Gear' }]]), 'gear'), refused(PluginError, 'already declared'))

@@ -27,9 +27,10 @@ export interface CommandRun {
   settings: CampaignSettings
   /**
    * The events with the events of their engine and plugin triggers, which change the working copy. The engine runs
-   * the triggers of each command's events, except for a command in `OWN_TRIGGERS` of `engine.ts`.
+   * the triggers of each command's events, except for a command in `OWN_TRIGGERS` of `engine.ts`. A judgment call that
+   * a trigger raises is raised by `raisedBy`, the actor of the command by default.
    */
-  withTriggers: (events: Event[]) => Event[]
+  withTriggers: (events: Event[], raisedBy?: Actor) => Event[]
 }
 
 /** A command handler returns the events of the command in order. When it throws, the engine drops the working copy. */

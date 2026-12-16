@@ -12,10 +12,11 @@ import {
 } from './events.ts'
 import { ENGINE_ITEM_KINDS, ItemKinds, type ItemKindData } from './item-kinds.ts'
 import { parseOutcomes, type Outcome, type OutcomeSpec } from './outcomes.ts'
-import { byCodePoint, pyCopy, pyDict, pyGet, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
+import { byCodePoint, isWholeNumber, pyCopy, pyDict, pyGet, pyRepr, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
 import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
+import type { CampaignSettings } from './settings.ts'
 import { parseTimeUnits, passTime, setTime, TIME_SET, type PassOptions, type TimeUnit, type TimeUnitData } from './time.ts'
 
 export { ACTORS, PLAYER, REFEREE }
@@ -43,14 +44,19 @@ export class MapFact {
 /** What a plugin command handler runs with: the dice, the campaign settings store, the declared map facts and the time units. */
 export class CommandContext {
   readonly dice: DiceSource
-  /** The campaign settings store (`CampaignSettings`), for plugin code that reads a setting it registered. */
-  readonly settings: unknown
+  /** The campaign settings store, for plugin code that reads a setting it registered. */
+  readonly settings: CampaignSettings
   /** The declared map facts by key. */
   readonly mapFacts: Record<string, MapFact>
   /** The ruleset's time units, or none. */
   readonly timeUnits: readonly TimeUnit[]
+  /**
+   * False when the server runs no Referee for the campaign (`solo-harness serve --referee none`). A plugin then asks
+   * the player, with a judgment call that has no suggestion, what it would ask the Referee.
+   */
+  refereePresent = true
 
-  constructor(dice: DiceSource, settings: unknown = null, mapFacts: Record<string, MapFact> = {}, timeUnits: readonly TimeUnit[] = []) {
+  constructor(dice: DiceSource, settings: CampaignSettings, mapFacts: Record<string, MapFact> = {}, timeUnits: readonly TimeUnit[] = []) {
     this.dice = dice
     this.settings = settings
     this.mapFacts = mapFacts
@@ -143,8 +149,8 @@ export interface MakeRequest {
   params: PyDict<PyValue>
   /** The map facts of the new map: each declared default, then the facts that `make_map` names. */
   facts: PyDict<PyValue>
-  /** The campaign settings store (`CampaignSettings`). */
-  settings: unknown
+  /** The campaign settings store, or null for a maker that runs with no campaign. */
+  settings: CampaignSettings | null
   dice: DiceSource
 }
 
@@ -165,6 +171,12 @@ export interface MakeProcedure {
 
 /** Builds the value of a state key that is missing, from the state loaded so far. */
 export type StateDefault = (state: State) => unknown
+
+/** Changes the browser copy of a plugin's data in place, to take out what the Referee keeps secret. */
+export type PlayerView = (data: unknown) => void
+
+/** A section of `State.md` from the engine state, starting with a blank line and a heading, or '' for none. */
+export type StateNoteSection = (state: State) => string
 
 /**
  * The spec of one input of a procedure: `type`, `label`, and optional `choices` and `default`. `type` is `string`,
@@ -233,6 +245,9 @@ export interface Plugin {
 
 /** Gives the ruleset's clock text for the status line, for example "turn 3", from the engine time in seconds. */
 export type Clock = (time: number) => string
+
+/** A light source that a new campaign starts with: its name and its burn time in the light unit. */
+export type StartingLight = { source: string; amount: number }
 
 /** Builds a plugin. Bind any paths the plugin needs (a data folder) when you make the factory. */
 export type PluginFactory = () => Plugin
@@ -310,6 +325,8 @@ export class Registry {
   refereeGuides: string[] = []
   procedures: PyDict<Procedure> = pyDict()
   stateDefaults: PyDict<StateDefault> = pyDict()
+  playerViews: PyDict<PlayerView> = pyDict()
+  stateNoteSections: StateNoteSection[] = []
   moveBlocks: MoveBlock[] = []
   settings: SettingSpec[] = []
   judgmentCategories: PyDict<string> = pyDict()
@@ -328,6 +345,8 @@ export class Registry {
   timeUnits: TimeUnit[] = []
   /** The names of the light sources the ruleset gives a burn time for, in the order the light editor offers them. */
   lightSources: string[] = []
+  /** The light source that a new campaign starts with, lit for `amount` of the light unit, or null for none. */
+  startingLight: StartingLight | null = null
   private lightUnitKey: string | null = null
   mapFacts: PyDict<MapFact> = pyDict()
   doorProcedures: Partial<Record<'closed' | 'locked', PyDict<DoorProcedure>>> = {}
@@ -503,14 +522,22 @@ export class Registry {
   }
 
   /**
-   * Name the light sources the ruleset answers `light_requested` for, and the key of the time unit that the screens show
-   * their time left in. Only the ruleset calls it, once.
+   * Name the light sources the ruleset answers `light_requested` for, the key of the time unit that the screens show
+   * their time left in, and the source that a new campaign starts with, if any. Only the ruleset calls it, once.
    */
-  setLightSources(plugin: Plugin, names: readonly PyValue[], unit: string): void {
+  setLightSources(plugin: Plugin, names: readonly PyValue[], unit: string, start: StartingLight | null = null): void {
     requireRuleset(plugin, 'the light sources', 'names')
     if (this.lightSources.length) throw new PluginError('the light sources are already named')
-    this.lightSources = names.map((n) => pyStr(n))
+    const named = names.map((n) => pyStr(n))
+    if (start !== null && !named.includes(start.source)) {
+      throw new PluginError(`the starting light '${start.source}' is not one of ${named.join(', ')}`)
+    }
+    if (start !== null && !(isWholeNumber(start.amount) && start.amount > 0)) {
+      throw new PluginError(`the starting light burns for a positive whole number of '${unit}', got ${pyRepr(start.amount)}`)
+    }
+    this.lightSources = named
     this.lightUnitKey = unit
+    this.startingLight = start
   }
 
   /** The time unit that the screens show the time left of a light source in, or null with no light sources. Throws `PluginError` when the ruleset declares no such unit. */
@@ -780,6 +807,17 @@ export class Registry {
   addStateDefault(key: string, factory: StateDefault): void {
     if (Object.hasOwn(this.stateDefaults, key)) throw new PluginError(`state key '${key}' already has a default`)
     this.stateDefaults[key] = factory
+  }
+
+  /** Take the secrets out of the browser copy of `state.<key>`, the plugin's own data (`playerview.ts`). */
+  addPlayerView(key: string, view: PlayerView): void {
+    if (Object.hasOwn(this.playerViews, key)) throw new PluginError(`state key '${key}' already has a player view`)
+    this.playerViews[key] = view
+  }
+
+  /** Add a section to the end of the campaign's `State.md`, which the engine writes after every action. */
+  addStateNoteSection(section: StateNoteSection): void {
+    this.stateNoteSections.push(section)
   }
 }
 

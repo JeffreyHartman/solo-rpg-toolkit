@@ -1,4 +1,5 @@
 /** The Referee tools `create_character` and `edit`, ported from `referee/tools.py`. `ENGINE_TOOLS` lists them. */
+import { subjectName } from '../commands/edits.ts'
 import type { Engine } from '../engine.ts'
 import { IllegalActionError } from '../errors.ts'
 import { pyDict, pyGet, pyOr, pyStr, pyTypeName, type PyDict, type PyValue } from '../python.ts'
@@ -70,6 +71,9 @@ export const EDIT_TOOL: EngineTool = {
     'the condition, for coins a signed amount and coin such as +30 gp, ' +
     'or for hp a signed change such as -3 or -1d6: the engine rolls any dice. Never pass a die result.',
   inputSchema: EDIT_SCHEMA,
-  label: (_engine, args) => `Changing ${pyStr(pyOr(pyGet(args, 'who', null), 'the state'))}`,
+  label: (engine, args) => {
+    const who = pyGet(args, 'who', null)
+    return `Changing ${who === null ? 'the state' : subjectName(engine.state(), pyStr(who))}`
+  },
   run: edit,
 }

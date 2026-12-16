@@ -28,7 +28,7 @@ import { hitPoints, monsterLabel, notAMember, PARTY, setHitPoints } from '../par
 import { pyInt, pyIsDigit, pyOr, pyRepr, pyStr, pyStrip, PY_SPACE_CLASS } from '../python.ts'
 import type { CommandContext } from '../registry.ts'
 import { ValueError } from '../rng.ts'
-import type { Event, State } from '../state.ts'
+import { noRoll, type Event, type State } from '../state.ts'
 import type { CommandFamily } from './command.ts'
 import { checkPlayerEdits } from './fieldedits.ts'
 
@@ -42,6 +42,16 @@ const HP_CHANGE = new RegExp(`^([+-])${PY_SPACE_CLASS}*(${NOT_SPACE}+)$`, 'u')
 const COIN_CHANGE = new RegExp(`^([+-])${PY_SPACE_CLASS}*(\\p{Nd}+)${PY_SPACE_CLASS}*(${NOT_SPACE}+)$`, 'u')
 type Creature = Record<string, unknown>
 
+/** One edit after its checks: the creature it changes, the name the cards give it, its value and reason. */
+interface CheckedEdit {
+  creature: Creature
+  label: string
+  value: string
+  reason: string
+  /** The fields that every event of the edit carries. */
+  base: { who: unknown; side: string }
+}
+
 export function edit(state: State, command: Record<string, unknown>, ctx: CommandContext, kinds: ItemKinds): Event[] {
   const reason = pyStrip(pyStr(pyOr(command.reason, '')))
   if (!reason) throw new IllegalActionError('an edit needs a reason')
@@ -53,14 +63,15 @@ export function edit(state: State, command: Record<string, unknown>, ctx: Comman
   if (!value) throw new IllegalActionError('an edit needs a value')
   const [who, side, label] = subject(state, pyStr(pyOr(command.who, '')))
   const base = { who: command.who, side }
+  const checked: CheckedEdit = { creature: who, label, value, reason, base }
   if (side === PARTY && !PARTY_CHANGES.includes(change)) {
     throw new IllegalActionError(`the party takes only ${PARTY_CHANGES.join(', ')}, not ${change}`)
   }
   if (change === 'coins') {
     if (side === 'monster') throw new IllegalActionError(`a monster holds no coins, so ${label} takes no coins change`)
-    return coins(who, label, value, reason, base)
+    return coins(checked)
   }
-  if (change === 'hp') return hp(who, label, value, reason, base, ctx)
+  if (change === 'hp') return hp(checked, ctx)
   if (change === 'light') {
     if (side !== 'member') throw new IllegalActionError(`only a party member can light a light source, not ${label}`)
     const did = `${label} lights a ${value}`
@@ -68,7 +79,7 @@ export function edit(state: State, command: Record<string, unknown>, ctx: Comman
   }
   if (change === 'add_item' || change === 'remove_item') {
     if (side === 'monster') throw new IllegalActionError(`a monster carries no items, so ${label} takes no ${change}`)
-    return itemChange(state, kinds, change, command, who, label, value, reason, base)
+    return itemChange(state, kinds, checked, change === 'add_item', command.quantity)
   }
   const conditions = (Object.hasOwn(who, 'conditions') ? who.conditions : (who.conditions = [])) as string[]
   if (change === 'condition') {
@@ -82,18 +93,30 @@ export function edit(state: State, command: Record<string, unknown>, ctx: Comman
   return [editCard(did, reason), { type: 'condition_cleared', ...base, condition: value, text: `${did}.` }]
 }
 
-function subject(state: State, who: string): [Creature, string, string] {
+function findSubject(state: State, who: string): [Creature, string, string] | null {
   if (who === PARTY) return [state.party, PARTY, 'The party']
   const combat = pyOr(state.combat, {}) as { rows?: Creature[] }
   for (const monster of combat.rows ?? []) {
     if (monster.id === who) return [monster, 'monster', monsterLabel(monster)]
   }
   const found = state.party.members.find((m) => m.id === who)
-  if (found === undefined) throw new IllegalActionError(`${notAMember(state, who).message}; a foe of the fight by row id; or '${PARTY}'`)
-  return [found, 'member', found.name]
+  return found === undefined ? null : [found, 'member', found.name]
 }
 
-function coins(heldBy: Creature, label: string, value: string, reason: string, base: Record<string, unknown>): Event[] {
+function subject(state: State, who: string): [Creature, string, string] {
+  const found = findSubject(state, who)
+  if (found === null) throw new IllegalActionError(`${notAMember(state, who).message}; a foe of the fight by row id; or '${PARTY}'`)
+  return found
+}
+
+/** How the chat names the subject `who` of an edit: a member's name, a monster's name and id, or the party. */
+export function subjectName(state: State, who: string): string {
+  const found = findSubject(state, who)
+  if (found === null) return who
+  return found[1] === PARTY ? 'the party' : found[2]
+}
+
+function coins({ creature: heldBy, label, value, reason, base }: CheckedEdit): Event[] {
   const match = COIN_CHANGE.exec(value)
   if (match === null) {
     throw new IllegalActionError(`a coins change is a signed amount and a coin, such as +30 gp, got ${pyRepr(value)}`)
@@ -112,13 +135,11 @@ function coins(heldBy: Creature, label: string, value: string, reason: string, b
   return [card, { type: 'coins_changed', ...base, coin, change: sign * amount, text: `${did}.` }]
 }
 
-function itemChange(
-  state: State, kinds: ItemKinds, change: string, command: Record<string, unknown>, who: Creature, label: string, value: string, reason: string,
-  base: Record<string, unknown>,
-): Event[] {
+function itemChange(state: State, kinds: ItemKinds, checked: CheckedEdit, adds: boolean, given: unknown): Event[] {
+  const { creature: who, label, value, reason, base } = checked
   const carrier = base.side === PARTY ? PARTY : (who.id as string)
-  const quantity = Object.hasOwn(command, 'quantity') && command.quantity !== null ? (command.quantity as number) : null
-  if (change === 'add_item') {
+  const quantity = given === undefined || given === null ? null : (given as number)
+  if (adds) {
     const added = addCheckedItem(state, kinds, carrier, value, quantity ?? 1)
     const did = `${label} gains ${itemText(added.name, added.quantity)}`
     return [editCard(did, reason), { type: 'item_added', ...base, item: added.id, name: added.name, quantity: added.quantity, text: `${did}.` }]
@@ -129,7 +150,7 @@ function itemChange(
   return [editCard(did, reason), { type: 'item_removed', ...base, item: target.id, name: target.name, quantity: taken, text: `${did}.` }]
 }
 
-function hp(who: Creature, label: string, value: string, reason: string, base: Record<string, unknown>, ctx: CommandContext): Event[] {
+function hp({ creature: who, label, value, reason, base }: CheckedEdit, ctx: CommandContext): Event[] {
   if (!Object.hasOwn(who, 'hp')) throw new IllegalActionError(`${label} has no hit points`)
   const match = HP_CHANGE.exec(value)
   if (match === null) {
@@ -166,7 +187,7 @@ function hp(who: Creature, label: string, value: string, reason: string, base: R
 /** The mechanics card of a Referee edit with no roll: what changed and why, with its `tone` for the party. */
 export function editCard(did: string, reason: string, tone = 'mixed'): Event {
   return {
-    type: 'mechanics', procedure: 'edit', outcome: 'edit', tone, dice: '', rolls: [], total: null, reason,
+    type: 'mechanics', procedure: 'edit', outcome: 'edit', tone, ...noRoll(), reason,
     text: `${did}. Reason: ${reason}`,
   }
 }

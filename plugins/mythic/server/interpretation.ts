@@ -5,7 +5,6 @@
  */
 import { pyStr } from '../../../packages/server/src/python.ts'
 import type { CommandContext, CommandHandler } from '../../../packages/server/src/registry.ts'
-import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
 import { wake, type Event } from '../../../packages/server/src/state.ts'
 import { MYTHIC } from './chaos.ts'
 import { RANDOM_EVENT } from './random-event.ts'
@@ -16,8 +15,7 @@ export const PLAYER_READS = 'player'
 export const REFEREE_READS = 'referee'
 
 function interpretation(ctx: CommandContext): string {
-  if (ctx.settings === null) return PLAYER_READS
-  return pyStr((ctx.settings as CampaignSettings).get(MYTHIC, INTERPRETATION, PLAYER_READS))
+  return pyStr(ctx.settings.get(MYTHIC, INTERPRETATION, PLAYER_READS))
 }
 
 function needsReferee(card: Event): boolean {

@@ -276,7 +276,7 @@ test('an unexpected error in a command returns an error and the socket stays ope
 })
 
 test('the snapshot leaves out unknown areas and hidden outcomes', async (t) => {
-  const engine = bareEngine(t)
+  const engine = bareEngine(t, { plugins: ['ose', 'flextale'] })
   const state = engine.state()
   const secret = { kind: 'secret', status: 'noted', hidden: true, result: 'x', detail: null }
   state.flextale = { encounter: { current: { area: 'gate', outcomes: [secret] }, visited: [], backtracks: 0 } }

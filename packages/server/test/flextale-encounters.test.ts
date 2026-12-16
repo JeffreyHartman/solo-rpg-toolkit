@@ -9,10 +9,11 @@ import { test } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { FlextaleDataError, IllegalActionError, SettingError } from '../src/errors.ts'
 import { partyArea } from '../src/mapstate.ts'
-import { playerState } from '../src/playerview.ts'
 import { pendingCombat, type Encounter } from '../../../plugins/flextale/server/encounters.ts'
 import type { Event } from '../src/state.ts'
+import { PLAYER } from '../src/registry.ts'
 import { DEFAULT_TABLES, encounterState, enter, makeEngine } from './flextale-fakes.ts'
+import { testPlugin } from './fixtures.ts'
 
 function encounter(engine: Engine) {
   return encounterState(engine).current!
@@ -170,6 +171,30 @@ test('a check that fails springs the trap and wakes the Referee', (t) => {
   assert.equal(events.at(-1)!.reason, 'Brannoc fails the check against the trap')
 })
 
+test('a trap check that the Referee proposed wakes it only once the die rolls, also on a success', (t) => {
+  const engine = trapEngine(t, [12, 18]) // DC normal, then the check die
+  engine.act({ type: 'propose', procedure: 'flextale.trap_check', inputs: { member: 'c1' }, reason: 'The dart flies.' }, 'referee')
+  const proposal = engine.state().proposals!.pending[0] as { id: string }
+
+  const confirmed = engine.act({ type: 'answer_proposal', id: proposal.id, answer: 'confirm' })
+  const picked = pick(engine, 'save vs breath') // 18 against breath 15
+
+  assert.ok(!confirmed.some((e) => e.type === 'wake'))
+  assert.equal(encounter(engine).outcomes[0]!.status, 'resolved')
+  assert.equal(picked.filter((e) => e.type === 'wake').length, 1)
+})
+
+test('with a ruleset that rolls no check the Referee rules on the trap check and the trap closes', (t) => {
+  const { engine } = makeEngine(t, [9, 1, 12], { ruleset: testPlugin('plain', 'ruleset') }) // a trap, the dart, DC normal
+  enter(engine)
+
+  const asked = trapCheck(engine)
+  engine.act({ type: 'resolve_check', request: 'r1', outcome: 'success', reason: 'Brannoc ducks the dart.' }, 'referee')
+
+  assert.deepEqual(asked.map((e) => e.type), ['check_requested', 'wake'])
+  assert.equal(encounter(engine).outcomes[0]!.status, 'resolved')
+})
+
 test('a check of another source leaves the trap open', (t) => {
   const engine = trapEngine(t, [12, 19])
   engine.act({ type: 'procedure', name: 'ose.check', inputs: { member: 'c1', step: 'normal' } }, 'referee')
@@ -196,6 +221,22 @@ test('a combat result leaves a pending combat and a combat event for ticket 12',
   assert.deepEqual([outcome.kind, outcome.status, outcome.detail!.result], ['combat', 'started', 'Two fake goblins'])
   const encounterEvent = events.find((e) => e.type === 'encounter')!
   assert.deepEqual([encounterEvent.cause, encounterEvent.area, encounterEvent.outcome, encounterEvent.monsters], ['area', 'area-2', 0, 'Two fake goblins'])
+})
+
+/** A ruleset with no fight rules: it starts a fight for each encounter and ends it with `brawl.end`. */
+const BRAWL = testPlugin('brawl', 'ruleset', (registry) => {
+  registry.addResponder('encounter', (_state, event) => [{ type: 'combat_started', rows: [], outcome: event.outcome, text: 'A brawl.' }])
+  registry.addCommand('brawl.end', () => [{ type: 'combat_ended', result: 'victory', text: 'The brawl ends.' }], [PLAYER])
+})
+
+test('the outcome of a fight is started and resolved by the engine combat events of any ruleset', (t) => {
+  const { engine } = makeEngine(t, [16, 1], { ruleset: BRAWL }) // combat, monsters roll 1
+
+  enter(engine)
+  const started = encounter(engine).outcomes[0]!.status
+  engine.act({ type: 'brawl.end' })
+
+  assert.deepEqual([started, encounter(engine).outcomes[0]!.status], ['started', 'resolved'])
 })
 
 test('a trap that is a monster becomes combat', (t) => {
@@ -376,7 +417,7 @@ test('a missing table on the backtrack roll rolls the move back', (t) => {
 })
 
 function visible(engine: Engine) {
-  return (playerState(engine.state()) as unknown as { flextale: { encounter: Encounter } }).flextale.encounter
+  return (engine.playerState() as unknown as { flextale: { encounter: Encounter } }).flextale.encounter
 }
 
 function stateNote(engine: Engine): string {
