@@ -15,12 +15,12 @@ import { DerivedFieldError, FlextaleDataError, IllegalActionError } from '../src
 import type { GameMap } from '../src/state.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
-import { pyDict } from '../src/python.ts'
+import { pyDict, type PyValue } from '../src/python.ts'
 import { PLAYER, type CommandHandler, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { DEFAULT_TABLES, encounterState, enter, MAP, writeTables } from './flextale-fakes.ts'
-import { reopen, tempFolder, one, type NewMember } from './fixtures.ts'
+import { reopen, tempFolder, one, writeTable, type NewMember } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -69,18 +69,29 @@ interface MakeOptions {
   party?: NewMember[]
   rules?: string[]
   tables?: Record<string, Ranges>
+  /** The stocker of the map. Default: `flextale`. */
+  stocker?: string
+  /** The OSE wandering config, with the test tables `ose/w` and `ose/reaction` written. Default: no wandering checks. */
+  wandering?: Record<string, PyValue> | null
 }
 
-function make(t: TestContext, rolls: number[], { plugins = ['ose', 'flextale', 'ambush'], drop = [], party, rules = [], tables = TABLES }: MakeOptions = {}): Engine {
+const WANDERING_GOBLIN = { name: 'ose/w', dice: 'd6', source: 'test', entries: Array<string>(6).fill('goblin') }
+const NEUTRAL = { name: 'ose/reaction', dice: '2d6', source: 'test', ranges: [{ min: 2, max: 12, result: 'Neutral' }] }
+
+function make(
+  t: TestContext, rolls: number[],
+  { plugins = ['ose', 'flextale', 'ambush'], drop = [], party, rules = [], tables = TABLES, stocker = 'flextale', wandering = null }: MakeOptions = {},
+): Engine {
   const root = tempFolder(t)
   const data = join(root, 'data')
   writeTables(data, tables, drop)
+  for (const table of [WANDERING_GOBLIN, NEUTRAL]) writeTable(data, table.name, table)
   writeFileSync(join(data, 'bestiary.json'), JSON.stringify(BESTIARY))
   createCampaign(join(root, 'campaign'), plugins, {
-    mapData: MAP as unknown as GameMap, start: 'start', party: structuredCopy(party ?? [BRANNOC]) as never,
+    mapData: { ...MAP, stocker } as unknown as GameMap, start: 'start', party: structuredCopy(party ?? [BRANNOC]) as never,
     settings: pyDict([['ose', pyDict(rules.map((rule) => [rule, 'on'] as const))]]),
   })
-  const factories = { ose: () => new OsePlugin(data, null), flextale: () => new FlextalePlugin(data), ambush: () => AMBUSH }
+  const factories = { ose: () => new OsePlugin(data, wandering), flextale: () => new FlextalePlugin(data), ambush: () => AMBUSH }
   return reopen(join(root, 'campaign'), new ScriptedDice(rolls), factories)
 }
 
@@ -168,7 +179,7 @@ test('the end of each combat round passes one round of engine time', (t) => {
   assert.equal(engine.state().time, before + 10)
 })
 
-test('the round that ends a fight passes one round of engine time before the fight ends', (t) => {
+test('the round that ends a fight ends before the fight, and one round of engine time passes after it', (t) => {
   const tail = [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2, 18, 2] // the second attack kills the last goblin
   const [engine] = start(t, tail)
   attack(engine)
@@ -176,10 +187,32 @@ test('the round that ends a fight passes one round of engine time before the fig
 
   const events = attack(engine, 'm2')
 
-  const ended = types(events).indexOf('round_ended')
-  assert.deepEqual([events[ended]!.round, events[ended + 1]!.type, events[ended + 1]!.seconds], [2, 'time_passed', 10])
-  assert.ok(ended < types(events).indexOf('combat_ended'))
+  const kinds = types(events)
+  const passed = events.filter((e) => e.type === 'time_passed')
+  assert.equal(events[kinds.indexOf('round_ended')]!.round, 2)
+  assert.deepEqual(passed.map((e) => e.seconds), [10])
+  assert.ok(kinds.indexOf('round_ended') < kinds.indexOf('combat_ended'))
+  assert.ok(kinds.indexOf('wake') < kinds.indexOf('time_passed'))
   assert.equal(engine.state().time, before + 10)
+})
+
+test('a wandering hit on the closing round of a fight starts a new fight after the old one ends', (t) => {
+  const tail = [
+    4, ...PARTY_FIRST, // the ambush goblin's hit points, initiative
+    15, 4, // attack m1: needs 13, rolls 15, damage 4+1 kills it
+    1, 3, 3, 4, 5, 5, 3, 4, // wandering check hit, table, distance 2d6, surprise of each side, reaction 2d6
+    3, ...PARTY_FIRST, // the wandering goblin's hit points, initiative
+  ]
+  const engine = make(t, tail, { plugins: ['ose', 'ambush'], stocker: 'ose', wandering: { table: 'ose/w', interval: 2 } })
+  engine.act({ type: 'set_time', amount: 119, unit: 'round' }) // one round before dungeon turn 2
+  engine.act({ type: 'ambush.ambush', monsters: 'goblin' })
+
+  const kinds = types(attack(engine))
+
+  const order = ['combat_ended', 'wake', 'time_passed', 'encounter', 'combat_started'].map((type) => kinds.indexOf(type))
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), kinds.join(', '))
+  assert.equal(kinds.filter((type) => type === 'combat_ended').length, 1)
+  assert.deepEqual(rows(engine).map((row) => [row.id, row.hp]), [['m1', { value: 3, max: 3 }]])
 })
 
 test('the party acts first and the monsters win the next initiative and act in the same command', (t) => {
