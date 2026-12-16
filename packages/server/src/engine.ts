@@ -282,7 +282,7 @@ export class Engine {
   }
 
   private writeStateNote(): void {
-    const sections = this.registry.stateNoteSections.map((section) => section(this.current))
+    const sections = Object.values(this.registry.stateNoteSections).flatMap((section) => section(this.current) ?? [])
     writeStateNote(this.paths, this.current, this.statusLine().clock, this.lightUnit, sections)
   }
 

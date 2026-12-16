@@ -12,9 +12,12 @@ import { pyCopy, truthy, type PyValue } from './python.ts'
 import type { PlayerView } from './registry.ts'
 import { WAKE, type Event, type State } from './state.ts'
 
-export type Outcome = { hidden?: PyValue; [key: string]: unknown }
+/** An outcome in the `outcomes` of an event or of plugin data. The player does not see it while `hidden` is truthy. */
+export interface Outcome {
+  hidden?: PyValue
+}
 
-export function visibleOutcomes(outcomes: Outcome[]): Outcome[] {
+export function visibleOutcomes<T extends Outcome>(outcomes: T[]): T[] {
   return outcomes.filter((o) => !truthy(o.hidden))
 }
 

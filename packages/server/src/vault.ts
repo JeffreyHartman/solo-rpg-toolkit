@@ -12,6 +12,7 @@ import type { TimeUnit } from './time.ts'
 import { PARTY } from './party.ts'
 import { area, hasMap, partyArea } from './mapstate.ts'
 import { byCodePoint, pad3, pyDumps, pyReadTextStrict, pyReplace, pySplitlines, pyStr, pyStrip, truthy, type PyValue, pyPath } from './python.ts'
+import type { StateNote } from './registry.ts'
 import type { Event, State } from './state.ts'
 
 export const BLOCK_BEGIN = '%% engine:begin %%'
@@ -65,7 +66,7 @@ export function appendRawText(paths: CampaignPaths, session: number, speaker: st
  * the `sections` of the plugins.
  */
 export function writeStateNote(
-  paths: CampaignPaths, state: State, clock: string | null = null, lightUnit: TimeUnit | null = null, sections: readonly string[] = [],
+  paths: CampaignPaths, state: State, clock: string | null = null, lightUnit: TimeUnit | null = null, sections: readonly StateNote[] = [],
 ): void {
   mkdirSync(dirname(paths.stateNote), { recursive: true })
   const members = state.party.members.map((m) => `- ${pyStr(m.name)}`).join('\n')
@@ -82,7 +83,7 @@ export function writeStateNote(
       '\n' +
       `## Party\n\n${members}\n` +
       gearSection(state) +
-      sections.join(''),
+      sections.map(({ heading, body }) => `\n## ${heading}\n\n${body}\n`).join(''),
   )
 }
 
