@@ -172,6 +172,12 @@ export interface MakeProcedure {
 /** Builds the value of a state key that is missing, from the state loaded so far. */
 export type StateDefault = (state: State) => unknown
 
+/** Changes the browser copy of a plugin's data in place, to take out what the Referee keeps secret. */
+export type PlayerView = (data: unknown) => void
+
+/** A section of `State.md` from the engine state, starting with a blank line and a heading, or '' for none. */
+export type StateNoteSection = (state: State) => string
+
 /**
  * The spec of one input of a procedure: `type`, `label`, and optional `choices` and `default`. `type` is `string`,
  * `text`, `integer` or `member`. A `member` input takes a member id, and the engine refuses any other value.
@@ -319,6 +325,8 @@ export class Registry {
   refereeGuides: string[] = []
   procedures: PyDict<Procedure> = pyDict()
   stateDefaults: PyDict<StateDefault> = pyDict()
+  playerViews: PyDict<PlayerView> = pyDict()
+  stateNoteSections: StateNoteSection[] = []
   moveBlocks: MoveBlock[] = []
   settings: SettingSpec[] = []
   judgmentCategories: PyDict<string> = pyDict()
@@ -799,6 +807,17 @@ export class Registry {
   addStateDefault(key: string, factory: StateDefault): void {
     if (Object.hasOwn(this.stateDefaults, key)) throw new PluginError(`state key '${key}' already has a default`)
     this.stateDefaults[key] = factory
+  }
+
+  /** Take the secrets out of the browser copy of `state.<key>`, the plugin's own data (`playerview.ts`). */
+  addPlayerView(key: string, view: PlayerView): void {
+    if (Object.hasOwn(this.playerViews, key)) throw new PluginError(`state key '${key}' already has a player view`)
+    this.playerViews[key] = view
+  }
+
+  /** Add a section to the end of the campaign's `State.md`, which the engine writes after every action. */
+  addStateNoteSection(section: StateNoteSection): void {
+    this.stateNoteSections.push(section)
   }
 }
 

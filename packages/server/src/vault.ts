@@ -11,8 +11,7 @@ import { status, type LightSource } from './light.ts'
 import type { TimeUnit } from './time.ts'
 import { PARTY } from './party.ts'
 import { area, hasMap, partyArea } from './mapstate.ts'
-import { visibleOutcomes } from './playerview.ts'
-import { byCodePoint, pad3, pyDumps, pyOr, pyReadTextStrict, pyReplace, pySplitlines, pyStr, pyStrip, truthy, type PyValue, pyPath } from './python.ts'
+import { byCodePoint, pad3, pyDumps, pyReadTextStrict, pyReplace, pySplitlines, pyStr, pyStrip, truthy, type PyValue, pyPath } from './python.ts'
 import type { Event, State } from './state.ts'
 
 export const BLOCK_BEGIN = '%% engine:begin %%'
@@ -61,12 +60,15 @@ export function appendRawText(paths: CampaignPaths, session: number, speaker: st
   appendFileSync(openRawLog(paths, session), `- ${speaker}: ${first}\n${body ? `${body}\n` : ''}`)
 }
 
-/** Rewrite `State.md`: the session, the party position, the light, the ruleset's clock text, the party and its gear, and the encounter. */
-export function writeStateNote(paths: CampaignPaths, state: State, clock: string | null = null, lightUnit: TimeUnit | null = null): void {
+/**
+ * Rewrite `State.md`: the session, the party position, the light, the ruleset's clock text, the party and its gear, then
+ * the `sections` of the plugins.
+ */
+export function writeStateNote(
+  paths: CampaignPaths, state: State, clock: string | null = null, lightUnit: TimeUnit | null = null, sections: readonly string[] = [],
+): void {
   mkdirSync(dirname(paths.stateNote), { recursive: true })
   const members = state.party.members.map((m) => `- ${pyStr(m.name)}`).join('\n')
-  const flextale = Object.hasOwn(state, 'flextale') ? (state.flextale as Dict) : {}
-  const encounter = Object.hasOwn(flextale, 'encounter') ? encounterSection(flextale.encounter as Dict) : ''
   const light = Object.hasOwn(state, 'light') ? (state.light as LightSource[]) : []
   writeFileSync(
     paths.stateNote,
@@ -80,7 +82,7 @@ export function writeStateNote(paths: CampaignPaths, state: State, clock: string
       '\n' +
       `## Party\n\n${members}\n` +
       gearSection(state) +
-      encounter,
+      sections.join(''),
   )
 }
 
@@ -97,18 +99,6 @@ function gearSection(state: State): string {
   const coins = coinsText(state.party.coins ?? {})
   const rows = itemsOf(state, PARTY).map((i) => `- ${itemText(i.name, i.quantity)}\n`).join('') || 'No items.\n'
   return `\n## Party gear\n\nCoins: ${coins || 'none'}\n${rows}`
-}
-
-function encounterSection(encounter: Dict): string {
-  const current = Object.hasOwn(encounter, 'current') ? (encounter.current as Dict | null) : null
-  if (!current || !Object.keys(current).length) return ''
-  const lines = (visibleOutcomes(current.outcomes as never) as unknown as Dict[]).map((o) => {
-    const detail = pyOr(o.detail, {}) as Dict
-    const result = pyOr(Object.hasOwn(detail, 'result') ? detail.result : null, o.result)
-    return `${pyStr(o.kind)} (${pyStr(o.status)}): ${pyStr(result)}`
-  })
-  if (!lines.length) return ''
-  return '\n## Encounter\n\n' + lines.map((line) => `- ${line}`).join('\n') + '\n'
 }
 
 /** The note of the party member called `name`. Characters Obsidian rejects in a name become `-`. */

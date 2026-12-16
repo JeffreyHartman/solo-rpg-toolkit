@@ -9,7 +9,6 @@ import { test } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { FlextaleDataError, IllegalActionError, SettingError } from '../src/errors.ts'
 import { partyArea } from '../src/mapstate.ts'
-import { playerState } from '../src/playerview.ts'
 import { pendingCombat, type Encounter } from '../../../plugins/flextale/server/encounters.ts'
 import type { Event } from '../src/state.ts'
 import { PLAYER } from '../src/registry.ts'
@@ -418,7 +417,7 @@ test('a missing table on the backtrack roll rolls the move back', (t) => {
 })
 
 function visible(engine: Engine) {
-  return (playerState(engine.state()) as unknown as { flextale: { encounter: Encounter } }).flextale.encounter
+  return (engine.playerState() as unknown as { flextale: { encounter: Encounter } }).flextale.encounter
 }
 
 function stateNote(engine: Engine): string {

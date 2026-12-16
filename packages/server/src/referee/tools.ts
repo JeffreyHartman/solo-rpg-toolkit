@@ -10,7 +10,6 @@ import type { CampaignPaths } from '../campaign.ts'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
 import { activeMap, activeMapId, hasMap, partyArea } from '../mapstate.ts'
-import { playerState } from '../playerview.ts'
 import { pyDict, pyGet, pyOr, pyResolve, pyStr, pyStrip, truthy, type PyValue, pyPath } from '../python.ts'
 import { REFEREE, type Event, type State } from '../state.ts'
 import { RESOLVE_CHECK_TOOL } from './check-tools.ts'
@@ -49,7 +48,7 @@ const MOVE_SCHEMA: Record<string, unknown> = {
 }
 
 function areaName(engine: Engine, areaId: unknown): string {
-  const shown = playerState(engine.state()) as unknown as State
+  const shown = engine.playerState() as unknown as State
   return mapAreaNameIn(shown, activeMapId(shown), areaId)
 }
 

@@ -5,7 +5,6 @@
 import type { Engine } from '../engine.ts'
 import { CHANGES as SET_MAP_CHANGES } from '../commands/mapedits.ts'
 import { findMap, maps } from '../mapstate.ts'
-import { playerState } from '../playerview.ts'
 import { checkHashable, pyDict, pyGet, pyStr, truthy, type PyValue } from '../python.ts'
 import { REFEREE, type State } from '../state.ts'
 import type { EngineTool, ToolOutcome } from './tools.ts'
@@ -156,7 +155,7 @@ export function mapAreaNameIn(shown: State, mapId: unknown, areaId: unknown): st
 
 /** The name of `areaId` on `mapId` when the player can see it, since the chat shows tool labels. */
 function mapAreaName(engine: Engine, mapId: unknown, areaId: unknown): string {
-  return mapAreaNameIn(playerState(engine.state()) as unknown as State, mapId, areaId)
+  return mapAreaNameIn(engine.playerState() as unknown as State, mapId, areaId)
 }
 
 /** The keys of `schema` that `args` holds, in schema order, as Python's `{key: args[key] for key in ... if key in args}`. */

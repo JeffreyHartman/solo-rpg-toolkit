@@ -4,7 +4,7 @@
  * campaign add their commands through the registry.
  */
 import type {
-  Action, CampaignSettings as SettingsRows, Citation, CreationForm, FieldSpecs, MenuProcedure, RecordList, RecordPage,
+  Action, CampaignSettings as SettingsRows, Citation, CreationForm, EngineState, FieldSpecs, MenuProcedure, RecordList, RecordPage,
   RefereeSettings, Route, RulePage,
   SessionCard as SessionCardFields, StatusLine,
 } from '@solo-rpg/shared/protocol'
@@ -38,6 +38,7 @@ import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
 import { engineTriggers, startingLight } from './light.ts'
 import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
+import { playerState as playerCopy } from './playerview.ts'
 import { emptyProposals } from './proposals.ts'
 import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
@@ -182,7 +183,7 @@ export class Engine {
     writeJson(this.paths.state, this.current)
     appendRawLog(this.paths, this.current.session, events)
     if (events.length) recordHistory(this.paths, this.current.session, [{ type: 'events', events }])
-    writeStateNote(this.paths, this.current, this.statusLine().clock, this.lightUnit)
+    this.writeStateNote()
     for (const [old, new_] of renames(events)) renameCharacterNote(this.paths, old, new_)
     writeCharacterNotes(this.paths, this.current, this.registry.memberFields)
     return events
@@ -273,6 +274,16 @@ export class Engine {
   routes(): Record<string, Route> {
     if (!hasMap(this.current) || this.current.combat) return {}
     return routes(this.current)
+  }
+
+  /** The browser copy of `state`, the engine state by default, with the player view of each plugin (`playerview.ts`). */
+  playerState(state: State = this.current): EngineState {
+    return playerCopy(state, this.registry.playerViews)
+  }
+
+  private writeStateNote(): void {
+    const sections = this.registry.stateNoteSections.map((section) => section(this.current))
+    writeStateNote(this.paths, this.current, this.statusLine().clock, this.lightUnit, sections)
   }
 
   /** The ruleset's part of the status line: its clock text or null, its light sources, the time and its time units. */
@@ -501,7 +512,7 @@ export class Engine {
     recordHistory(this.paths, session, [{ type: 'events', events }])
     this.current.session = session + 1
     writeJson(this.paths.state, this.current)
-    writeStateNote(this.paths, this.current, this.statusLine().clock, this.lightUnit)
+    this.writeStateNote()
     return events
   }
 
