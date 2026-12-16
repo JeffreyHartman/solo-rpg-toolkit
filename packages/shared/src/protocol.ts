@@ -473,6 +473,8 @@ export interface Proposal {
   procedure: string
   label: string
   inputs: Record<string, string | number>
+  /** The type of each input, by input name. */
+  input_types: Record<string, InputSpec['type']>
   target: Target | null
   reason: string
 }

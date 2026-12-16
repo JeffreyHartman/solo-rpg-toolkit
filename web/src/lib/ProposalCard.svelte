@@ -6,13 +6,10 @@
   let { proposal }: { proposal: Proposal } = $props()
 
   let members = $derived(game.state?.party.members ?? [])
-  // A Referee-only procedure is not in the player's menu, so a member input is known by its value.
-  let memberInputs = $derived(
-    new Set(Object.keys(proposal.inputs).filter((name) => members.some((m) => m.id === proposal.inputs[name]))),
-  )
+  const isMember = (name: string): boolean => proposal.input_types[name] === 'member'
 
   function shown(name: string, value: string | number): string | number {
-    return memberInputs.has(name) ? (members.find((m) => m.id === value)?.name ?? value) : value
+    return isMember(name) ? (members.find((m) => m.id === value)?.name ?? value) : value
   }
 
   let editing = $state(false)
@@ -37,7 +34,7 @@
       {#each Object.keys(draft) as name (name)}
         <label>
           <span class="dim">{name}</span>
-          {#if memberInputs.has(name)}
+          {#if isMember(name)}
             <select bind:value={draft[name]}>
               {#each members as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
             </select>

@@ -66,6 +66,7 @@ test('a proposed confirm procedure waits as a proposal card and rolls nothing', 
   const card = proposed(events)
   assert.equal(card.procedure, 'ose.ability_check')
   assert.deepEqual(card.inputs, { member: 'c1', ability: 'STR', modifier: 0 })
+  assert.deepEqual(card.input_types, { member: 'member', ability: 'string', modifier: 'integer' })
   assert.deepEqual(card.target, { value: 12, source: 'proposal input, set by the Referee', editable: true })
   assert.equal(card.reason, 'Brannoc forces the door.')
   assert.ok(events[0]!.text)

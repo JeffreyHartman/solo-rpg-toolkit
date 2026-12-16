@@ -54,6 +54,7 @@ test('no screen shows a member id: the cards, the character sheet, the roll form
         next_id: 2,
         pending: [{
           id: 'p1', procedure: 'ose.ability_check', label: 'Ability check', inputs: { member: 'c2', ability: 'STR', modifier: 0 },
+          input_types: { member: 'member', ability: 'string', modifier: 'integer' },
           target: { value: 14, source: "Aldo's STR score", editable: false }, reason: 'Aldo shoulders the stuck gate.',
         }],
       }
@@ -110,4 +111,27 @@ test('each character sheet shows the items its member carries, the party sheet t
   await expect(rows('Party').getByLabel('Agate Quantity')).toHaveValue('3')
   await expect(page.getByTestId('party-items')).toHaveText('3')
   expect(await idsShown()).toEqual([])
+})
+
+test('the proposal card picks a member input by its type, so a string input that holds a member id stays text', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      state.party.members = [{ id: 'c1', name: 'Brannoc', ...BRANNOC }, { id: 'c2', name: 'Aldo', ...BRANNOC }]
+      state.proposals = {
+        next_id: 2,
+        pending: [{
+          id: 'p1', procedure: 'ose.ability_check', label: 'Ability check', inputs: { member: 'c2', ability: 'c1', modifier: 0 },
+          input_types: { member: 'member', ability: 'string', modifier: 'integer' },
+          target: null, reason: 'Aldo shoulders the stuck gate.',
+        }],
+      }
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const proposal = page.locator('article.proposal')
+  await expect(proposal.locator('li', { hasText: 'ability' })).toHaveText('ability c1')
+  await proposal.getByRole('button', { name: 'Change' }).click()
+  await expect(proposal.getByLabel('ability')).toHaveValue('c1')
+  await expect(proposal.locator('select')).toHaveCount(1)
 })
