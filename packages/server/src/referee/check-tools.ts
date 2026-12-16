@@ -1,7 +1,6 @@
 /** The Referee's `resolve_check` tool, which runs the `resolve_check` command of `commands/checks.ts`. */
-import { CHECK_REQUESTED, checkName, RESOLVE_CHECK } from '../commands/checks.ts'
+import { CHECK_REQUESTED, checkName, findKeptCheck, RESOLVE_CHECK } from '../commands/checks.ts'
 import type { Engine } from '../engine.ts'
-import type { CheckRequest } from '../events.ts'
 import { REFEREE } from '../state.ts'
 import type { EngineTool } from './tools.ts'
 
@@ -22,7 +21,7 @@ const RESOLVE_CHECK_TOOL: EngineTool = {
   },
   label: (engine, args) => {
     const state = engine.state()
-    const request = ((state.check_requests ?? []) as (CheckRequest & { id: string })[]).find((c) => c.id === args.request)
+    const request = findKeptCheck(state, args.request)
     return request === undefined ? 'Ruling on a check' : `Ruling on ${checkName(state, request)}`
   },
   run: (engine, args) => {

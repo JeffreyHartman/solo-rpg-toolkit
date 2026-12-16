@@ -153,6 +153,10 @@ function unansweredEngine(t: TestContext): Engine {
 
 const ROPE = { member: 'c1', step: 'hard', reason: 'A rope bridge sways.', source: 'asker.ask' }
 
+test('the engine starts a campaign with no kept check requests, as it starts the proposals and judgment calls', (t) => {
+  assert.deepEqual(engineOf(t, []).state().check_requests, [])
+})
+
 test('with no plugin to answer a check request the engine keeps it and wakes the Referee with its id', (t) => {
   const engine = unansweredEngine(t)
 

@@ -508,6 +508,23 @@ export interface Combat {
   rows: CombatRow[]
 }
 
+/** The difficulty steps of a check request, easiest first (ADR 0018). A ruleset changes each step to its own terms. */
+export const CHECK_STEPS = ['easy', 'normal', 'hard', 'very_hard', 'extreme'] as const
+export type CheckStep = (typeof CHECK_STEPS)[number]
+
+/** A check that a module asks the ruleset for: the member who rolls, how hard it is, why, and the procedure that asks. */
+export interface CheckRequest {
+  member: string
+  step: CheckStep
+  reason: string
+  source: string
+}
+
+/** A check request that no plugin answers. The engine keeps it, with its id, until the Referee resolves it. */
+export interface KeptCheck extends CheckRequest {
+  id: string
+}
+
 export interface EngineState {
   session: number
   version: number
@@ -520,6 +537,7 @@ export interface EngineState {
   combat?: Combat | null
   proposals?: { pending: Proposal[] }
   judgments?: { pending: JudgmentCall[] }
+  check_requests?: KeptCheck[]
 }
 
 export type ConfirmLevel = 'auto' | 'confirm'

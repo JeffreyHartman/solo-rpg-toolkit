@@ -2,7 +2,7 @@
  * The engine state as `engine/state.json` stores it (ADR 0006), with the secrets that the player view drops, and the
  * events and actors of `Engine.act`. `packages/shared/src/protocol.ts` types the same state after the player view.
  */
-import type { Command, Fog, Point, ShapePart } from '@solo-rpg/shared/protocol'
+import type { Command, Fog, KeptCheck, Point, ShapePart } from '@solo-rpg/shared/protocol'
 import type { PyDict } from './python.ts'
 
 export type { Command, Fog, Point, ShapePart }
@@ -137,6 +137,8 @@ export interface State {
   light?: unknown[]
   proposals?: { pending: unknown[]; next_id: number }
   judgments?: { pending: unknown[]; next_id: number }
+  /** The check requests that no plugin answers, until the Referee resolves each (`commands/checks.ts`). */
+  check_requests?: KeptCheck[]
   referee_cursor?: number
   /** Engine time: whole seconds since the campaign started (`time.ts`). */
   time?: number

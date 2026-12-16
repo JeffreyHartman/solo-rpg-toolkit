@@ -11,7 +11,7 @@ import type {
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import * as combatFrame from './combat.ts'
-import { CHECK_REQUESTED, checkCommands, holdCheck, RESOLVE_CHECK, RESOLVE_CHECK_OUTCOMES } from './commands/checks.ts'
+import { CHECK_REQUESTED, checkCommands, keepCheck, RESOLVE_CHECK, RESOLVE_CHECK_OUTCOMES } from './commands/checks.ts'
 import type { CommandFamily } from './commands/command.ts'
 import { DoorRules, doorCommands, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
 import { dropCommands } from './commands/drop.ts'
@@ -149,6 +149,7 @@ export class Engine {
     state.time ??= 0
     state.proposals ??= emptyProposals()
     state.judgments ??= emptyJudgments()
+    state.check_requests ??= []
     state[REFEREE_CURSOR] ??= 0
     this.current = state
     this.registry = registry
@@ -572,7 +573,7 @@ export class Engine {
 function unanswered(state: State, event: Event): Event[] {
   const reason = event.text ? `no plugin answers ${event.type}: ${event.text}` : `no plugin answers ${event.type}`
   if (event.type !== CHECK_REQUESTED) return [wake(reason)]
-  const id = holdCheck(state, event as unknown as EngineEvent<typeof CHECK_REQUESTED>)
+  const id = keepCheck(state, event as unknown as EngineEvent<typeof CHECK_REQUESTED>)
   return [wake(`${reason.replace(/\.$/, '')}. Rule on it with resolve_check, request ${id}.`)]
 }
 

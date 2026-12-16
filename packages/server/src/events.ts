@@ -5,7 +5,7 @@
  * Every trigger on a broadcast event runs. Exactly one responder answers a one-responder event, and with none the
  * engine emits a wake that names the event. A command that emits an undeclared event fails.
  */
-import type { JudgmentCall, Proposal } from '@solo-rpg/shared/protocol'
+import type { CheckRequest, JudgmentCall, Proposal } from '@solo-rpg/shared/protocol'
 import type { Row } from './combat.ts'
 import type { Token } from './state.ts'
 
@@ -23,12 +23,7 @@ type Edited = { who: string; side: 'member' | 'monster' | 'party' }
 
 type ItemChange = Edited & { item: string; name: string; quantity: number }
 
-/** The difficulty steps of a check request, easiest first (ADR 0018). A ruleset changes each step to its own terms. */
-export const CHECK_STEPS = ['easy', 'normal', 'hard', 'very_hard', 'extreme'] as const
-export type CheckStep = (typeof CHECK_STEPS)[number]
-
-/** A check that a module asks the ruleset for: the member who rolls, how hard it is, why, and the procedure that asks. */
-export type CheckRequest = { member: string; step: CheckStep; reason: string; source: string }
+export { CHECK_STEPS, type CheckRequest, type CheckStep } from '@solo-rpg/shared/protocol'
 
 /** The rows that start or join a fight, and the `outcome` of the `encounter` that brought them, when one did. */
 type FightRows = { rows: Row[]; outcome?: number }

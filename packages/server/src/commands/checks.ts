@@ -6,6 +6,7 @@
  */
 import type { CommandFamily, CommandRun } from './command.ts'
 import { IllegalActionError } from '../errors.ts'
+import type { KeptCheck } from '@solo-rpg/shared/protocol'
 import type { CheckRequest, EngineEvent } from '../events.ts'
 import { member } from '../party.ts'
 import { pyOr, pyRepr, pyStr, pyStrip } from '../python.ts'
@@ -19,27 +20,24 @@ export const RESOLVE_CHECK_OUTCOMES = [
   { id: 'failure', label: 'Failure', tone: 'bad' },
 ]
 
-/** A check request that waits for the Referee's ruling. */
-export type HeldCheck = CheckRequest & { id: string }
-
-function heldChecks(state: State): HeldCheck[] {
-  return (state.check_requests ??= []) as HeldCheck[]
-}
-
 /** Keep a `check_requested` event that no plugin answers until the Referee rules on it, and return its id. */
-export function holdCheck(state: State, event: EngineEvent<'check_requested'>): string {
+export function keepCheck(state: State, event: EngineEvent<'check_requested'>): string {
   const { member: who, step, reason, source } = event
   const id = nextId(state, 'r')
-  heldChecks(state).push({ id, member: who, step, reason, source })
+  state.check_requests!.push({ id, member: who, step, reason, source })
   return id
 }
 
-/** The check request `id` that waits for a ruling. An unknown id throws `IllegalActionError` that lists the ids. */
-export function heldCheck(state: State, id: unknown): HeldCheck {
-  const held = heldChecks(state)
-  const found = held.find((c) => c.id === id)
+/** The kept check request `id`, or undefined. */
+export function findKeptCheck(state: State, id: unknown): KeptCheck | undefined {
+  return state.check_requests!.find((c) => c.id === id)
+}
+
+/** The kept check request `id`. An unknown id throws `IllegalActionError` that lists the ids. */
+export function keptCheck(state: State, id: unknown): KeptCheck {
+  const found = findKeptCheck(state, id)
   if (found !== undefined) return found
-  const ids = held.map((c) => c.id).join(', ') || 'none'
+  const ids = state.check_requests!.map((c) => c.id).join(', ') || 'none'
   throw new IllegalActionError(`no check request ${pyRepr(id ?? null)} waits for a ruling; the requests are ${ids}`)
 }
 
@@ -50,15 +48,15 @@ export function checkName(state: State, request: CheckRequest): string {
 
 function resolveCheck(run: CommandRun): Event[] {
   const { state, command } = run
-  const found = heldCheck(state, command.request)
+  const found = keptCheck(state, command.request)
   const outcome = command.outcome
   if (outcome !== 'success' && outcome !== 'failure') {
     throw new IllegalActionError(`the outcome of a check is success or failure, got ${pyRepr(outcome ?? null)}`)
   }
   const reason = pyStrip(pyStr(pyOr(command.reason, '')))
   if (!reason) throw new IllegalActionError('a ruling on a check needs a reason')
-  const held = heldChecks(state)
-  held.splice(held.indexOf(found), 1)
+  const kept = state.check_requests!
+  kept.splice(kept.indexOf(found), 1)
   const { id: _id, ...request } = found
   const card: Event = {
     type: 'mechanics', procedure: RESOLVE_CHECK, outcome, ...noRoll(), reason,
