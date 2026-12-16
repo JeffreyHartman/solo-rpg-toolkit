@@ -86,13 +86,14 @@
   .line:hover { text-decoration: underline; }
   .line.dark { color: var(--bad); }
   .editor {
-    position: absolute; top: calc(100% + 8px); left: 0; z-index: 3; width: min(480px, 90vw); box-sizing: border-box;
+    /* As wide as the status bar at most, so a narrow center column does not push it under the right dock. */
+    position: absolute; top: calc(100% + 8px); left: 0; z-index: 3; width: min(480px, 100%); box-sizing: border-box;
     display: flex; flex-direction: column; gap: 6px; padding: 8px 12px;
     background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow);
   }
-  .row { display: flex; align-items: center; gap: 6px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .name { flex: 1; min-width: 0; }
-  form input:not([type]) { flex: 1; min-width: 0; }
+  form input:not([type]) { flex: 1 1 6em; min-width: 0; }
   input[type='number'] { width: 3.5em; }
   p { margin: 0; }
 </style>

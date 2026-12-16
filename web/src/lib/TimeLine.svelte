@@ -53,10 +53,11 @@
   .line { background: none; border: none; padding: 0; font: inherit; color: var(--dim); cursor: pointer; }
   .line:hover { text-decoration: underline; }
   .editor {
-    position: absolute; top: calc(100% + 8px); left: 0; z-index: 3; box-sizing: border-box;
+    /* As wide as the status bar at most, so a narrow center column does not push it under the right dock. */
+    position: absolute; top: calc(100% + 8px); left: 0; z-index: 3; max-width: 100%; box-sizing: border-box;
     padding: 8px 12px;
     background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow);
   }
-  form { display: flex; align-items: center; gap: 6px; }
+  form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   input[type='number'] { width: 5em; }
 </style>
