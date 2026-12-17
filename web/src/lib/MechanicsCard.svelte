@@ -55,7 +55,7 @@
       </div>
     {/if}
     <div class="words">
-      <p class="outcome">{title}</p>
+      <p class="outcome">{#if card.outcome === 'dead'}<span class="mark" aria-hidden="true">☠</span>{/if}{title}</p>
       <p class="line">{card.text}</p>
     </div>
     {#each card.flags ?? [] as flag (flag)}<span class="flag">{flag}</span>{/each}
@@ -121,6 +121,7 @@
   .words { flex: 1; min-width: 0; }
   .outcome { margin: 0; font-size: 16px; font-weight: 700; color: var(--tone); line-height: 1.2; }
   .line { margin: 1px 0 0; color: var(--dim); font-size: 12.5px; }
+  .mark { margin-right: 0.3em; }
   .flag { font-size: 12px; border: 1px solid var(--tone); color: var(--tone); border-radius: 999px; padding: 0 8px; white-space: nowrap; }
   .damage { display: grid; grid-template-columns: auto auto; column-gap: 5px; align-items: baseline; padding-left: 10px; border-left: 1px dashed var(--edge); white-space: nowrap; }
   .amount { font-size: 24px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink); }

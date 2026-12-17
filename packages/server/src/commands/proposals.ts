@@ -1,4 +1,5 @@
 /** The proposal commands: `propose` of the Referee, and `answer_proposal` of the player. */
+import { checkProcedure } from '../death.ts'
 import { IllegalActionError } from '../errors.ts'
 import { ANSWER_VERBS, ANSWERS, prepare, proposalText } from '../proposals.ts'
 import { pyDict, pyOr, pyRepr, pyStr, type PyDict, type PyValue } from '../python.ts'
@@ -24,6 +25,7 @@ function propose(run: CommandRun): Event[] {
   const { command, registry } = run
   const procedure = findProcedure(registry, command.procedure, REFEREE)
   const raw = pyOr(command.inputs, pyDict()) as Record<string, PyValue>
+  checkProcedure(run.state, procedure.name, raw, registry.creationProcedure)
   const [inputs, target] = prepare(procedure, run.state, raw, REFEREE, run.context)
   if (confirmLevel(registry, run.settings, procedure.name) === AUTO) return runProcedure(run, procedure, inputs, target, REFEREE)
   return keepProposal(run.state, procedure, inputs, target, field(command, 'reason'))

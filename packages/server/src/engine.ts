@@ -13,6 +13,7 @@ import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import * as combatFrame from './combat.ts'
 import { CHECK_REQUESTED, checkCommands, keepUnanswered, RESOLVE_CHECK } from './commands/checks.ts'
 import type { CommandFamily } from './commands/command.ts'
+import { checkPartyActs, deathTriggers, fallen, PARTY_COMMANDS } from './death.ts'
 import { DoorRules, doorCommands, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
 import { dropCommands } from './commands/drop.ts'
 import { EDIT_OUTCOMES, editCommands } from './commands/edits.ts'
@@ -105,6 +106,18 @@ const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
   [RESOLVE_CHECK, CHECK_OUTCOME_CARDS],
 ]
 
+/** The engine's own answer to each event type, which runs before the plugin triggers of the event. */
+type EngineTriggers = Readonly<Record<string, (state: State, event: Event) => Event[]>>
+
+/** The triggers of `first` and `second`. Where both answer one event type, the answer of `first` runs first. */
+function joinTriggers(first: EngineTriggers, second: EngineTriggers): EngineTriggers {
+  const joined: Record<string, (state: State, event: Event) => Event[]> = { ...first, ...second }
+  for (const type of Object.keys(first).filter((key) => Object.hasOwn(second, key))) {
+    joined[type] = (state, event) => [...first[type]!(state, event), ...second[type]!(state, event)]
+  }
+  return joined
+}
+
 /** The "Session N starts" card, as `Engine.sessionCard` returns it. */
 export type SessionCard = SessionCardFields & { type: typeof SESSION_STARTED; text: string }
 
@@ -115,7 +128,7 @@ export class Engine {
   private readonly settingsStore: CampaignSettings
   private readonly registry: Registry
   private readonly context: CommandContext
-  private readonly engineTriggers: ReturnType<typeof engineTriggers>
+  private readonly engineTriggers: EngineTriggers
   private readonly lightUnit: TimeUnit | null
   private readonly doors: DoorRules
   private readonly memberFields: FieldSpec[]
@@ -155,7 +168,7 @@ export class Engine {
     this.registry = registry
     this.settingsStore = new CampaignSettings(paths.campaignSettings)
     this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)), registry.timeUnits, refereeRuns)
-    this.engineTriggers = engineTriggers(registry.timeUnits)
+    this.engineTriggers = joinTriggers(engineTriggers(registry.timeUnits), deathTriggers)
     this.lightUnit = registry.lightUnit
     this.doors = new DoorRules({
       closed: bindDoors(registry.doorProcedures.closed, this.context),
@@ -197,6 +210,7 @@ export class Engine {
     if (typeof kind === 'string' && Object.hasOwn(ACTOR_COMMANDS, kind) && ACTOR_COMMANDS[kind] !== actor) {
       throw new ActorError(`only the ${ACTOR_COMMANDS[kind]} can send '${kind}'`)
     }
+    if (PARTY_COMMANDS.includes(kind)) checkPartyActs(working)
     const events = this.command(working, command, actor)
     return OWN_TRIGGERS.includes(kind) ? events : this.withTriggers(events, working, actor)
   }
@@ -265,7 +279,7 @@ export class Engine {
   /** The action buttons of the table. Before the party is placed on a map, there are none. In a fight, the plugins' actions come before the moves. */
   availableActions(): Action[] {
     const snapshot = this.state()
-    if (!hasMap(snapshot)) return []
+    if (!hasMap(snapshot) || fallen(snapshot)) return []
     const provided = this.registry.actionProviders.flatMap((provider) => provider(snapshot))
     const moves = moveActions(snapshot, this.doors)
     return truthy(snapshot.combat as PyValue) ? [...provided, ...moves] : [...moves, ...provided]
@@ -273,7 +287,7 @@ export class Engine {
 
   /** What a drop of the party token on each known or explored area of the active map would run (`routes.routes`). */
   routes(): Record<string, Route> {
-    if (!hasMap(this.current) || this.current.combat) return {}
+    if (!hasMap(this.current) || this.current.combat || fallen(this.current)) return {}
     return routes(this.current)
   }
 

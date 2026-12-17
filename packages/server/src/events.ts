@@ -100,12 +100,15 @@ export interface EngineEventFields {
   judgment_call: { judgment: JudgmentCall }
   judgment_decided: { category: string; question: string; answer: string; reason: string }
   judgment_answered: { id: string; category: string; answer: string }
+  judgment_lapsed: { id: string; reason: string }
   combat_started: FightRows
   combat_joined: FightRows
   combat_ended: { result: string }
   round_started: { round: number }
   round_ended: { round: number }
-  member_down: { member: string }
+  member_died: { member: string }
+  party_fallen: Record<never, never>
+  member_left: { member: string; token: Token | null }
   monster_down: { monster: string }
   monster_fled: { monster: string }
   monster_turn: { monster: string }
@@ -177,12 +180,15 @@ export const ENGINE_EVENTS = {
   judgment_call: { kind: BROADCAST, doc: 'A judgment call waits for the player.' },
   judgment_decided: { kind: BROADCAST, doc: 'The Referee decided a judgment call that the campaign settings give it.' },
   judgment_answered: { kind: BROADCAST, doc: 'The player answered a judgment call.' },
+  judgment_lapsed: { kind: BROADCAST, doc: 'An answered judgment call did not resume its procedure, because the procedure now acts for the dead.' },
   combat_started: { kind: BROADCAST, doc: 'A fight started with its first rows.' },
   combat_joined: { kind: BROADCAST, doc: 'More foes joined the fight.' },
   combat_ended: { kind: BROADCAST, doc: 'The fight ended, with its result.' },
   round_started: { kind: BROADCAST, doc: 'A round of the fight started.' },
   round_ended: { kind: BROADCAST, doc: 'A round of the fight ended.' },
-  member_down: { kind: BROADCAST, doc: 'A party member fell to 0 hit points.' },
+  member_died: { kind: BROADCAST, doc: 'The ruleset ruled that a party member died; the engine gives the member the dead condition.' },
+  party_fallen: { kind: BROADCAST, doc: 'Every member of the party is dead.' },
+  member_left: { kind: BROADCAST, doc: 'A dead member left the party for a new character, and left a body token where it died.' },
   monster_down: { kind: BROADCAST, doc: 'A foe of the fight fell to 0 hit points and is out.' },
   monster_fled: { kind: BROADCAST, doc: 'A foe of the fight fled and is out.' },
   monster_turn: { kind: ONE_RESPONDER, doc: 'A foe of the fight acts; the answer is a monster_decision event.' },

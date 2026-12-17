@@ -5,6 +5,7 @@
  */
 import { confirmLevel, runProcedure, type JudgmentRun } from '../../../packages/server/src/commands/procedures.ts'
 import { keepProposal } from '../../../packages/server/src/commands/proposals.ts'
+import { checkProcedure } from '../../../packages/server/src/death.ts'
 import { prepare } from '../../../packages/server/src/proposals.ts'
 import { pyDict, pyStr, type PyValue } from '../../../packages/server/src/python.ts'
 import {
@@ -26,6 +27,7 @@ export function procedureCommand(registry: Registry, name: string): CommandHandl
   return (state, command, ctx) => {
     const procedure = registry.procedures[name]!
     const raw = pyDict(Object.entries(command).filter(([key]) => key !== 'type' && key !== 'reason')) as Record<string, PyValue>
+    checkProcedure(state, name, raw, registry.creationProcedure)
     const [inputs, target] = prepare(procedure, state, raw, REFEREE, ctx)
     if (confirmLevel(registry, ctx.settings, name) === AUTO) {
       return runProcedure(procedureRun(registry, state, ctx), procedure, inputs, target, REFEREE).filter((e) => e.type !== WAKE)

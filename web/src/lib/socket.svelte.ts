@@ -273,6 +273,8 @@ function pushEvents(events: EngineEvent[], live = false): void {
     if (event.type === 'field_edited') continue
     // A rename shows in the card or the edit before it, which carries the same text.
     if (event.type === 'member_renamed') continue
+    // The ruleset's death card before it says the same.
+    if (event.type === 'member_died') continue
     // "Close the door" is logged with no card.
     if (event.type === 'door_closed') continue
     // The check card before it shows the outcome.

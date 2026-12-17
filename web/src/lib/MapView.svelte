@@ -436,6 +436,12 @@
             <circle cx={t.at[0]} cy={t.at[1]} r={8 * u} />
             {#if t.label}<text class="token-label" x={t.at[0]} y={t.at[1] + 16 * u}>{t.label}</text>{/if}
           </g>
+        {:else if t.kind === 'body'}
+          <g class="token body" data-token={t.id} data-token-kind={t.kind} role="img" aria-label={t.label}>
+            <circle cx={t.at[0]} cy={t.at[1]} r={6 * u} />
+            <path d="M{t.at[0] - 3 * u} {t.at[1] - 3 * u}l{6 * u} {6 * u}M{t.at[0] + 3 * u} {t.at[1] - 3 * u}l{-6 * u} {6 * u}" />
+            {#if t.label}<text class="token-label" x={t.at[0]} y={t.at[1] + 14 * u}>{t.label}</text>{/if}
+          </g>
         {:else}
           <g class="token {t.kind}" class:lit={game.litToken === t.id} data-token={t.id} data-token-kind={t.kind}>
             <circle cx={t.at[0]} cy={t.at[1]} r={8 * u} />
@@ -538,6 +544,8 @@
   .token circle { fill: var(--map-token); stroke: var(--map-token-ink); stroke-width: calc(var(--map-line-w) * 1px * var(--u)); }
   .token.monster circle { fill: var(--map-monster); }
   .token.npc circle { fill: var(--map-npc); }
+  .token.body circle { fill: var(--map-token-ink); opacity: 0.6; }
+  .token.body path { stroke: var(--bad); stroke-width: calc(var(--map-line-w) * 2px * var(--u)); stroke-linecap: round; }
   .token.lit circle { stroke: var(--accent); stroke-width: calc(var(--map-line-w) * 3px * var(--u)); }
   .token-label { fill: var(--map-label); font-family: var(--font-ui); font-size: calc(11px * var(--u)); }
   .door-menu {

@@ -26,6 +26,7 @@ import { abilityModifier, UNARMORED_AC } from '../../../packages/server/src/char
 import * as frame from '../../../packages/server/src/combat.ts'
 import type { Combat, Row } from '../../../packages/server/src/combat.ts'
 import { editCard } from '../../../packages/server/src/commands/edits.ts'
+import { isDead, MEMBER_DIED } from '../../../packages/server/src/death.ts'
 import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
@@ -83,6 +84,7 @@ const INITIATIVE_OUTCOMES = [
 ]
 /** Damage has one outcome. The card's tone says which side took it. */
 const DAMAGE_OUTCOMES = [{ id: 'damage', label: 'Damage', tone: 'mixed' }]
+const DEATH_OUTCOMES = [{ id: 'dead', label: 'Dead', tone: 'bad' }]
 /** Attack value by level for every class, a simplification of the per-class OSE tables. */
 const MEMBER_THAC0 = [[3, 19], [6, 17], [9, 14], [12, 12], [99, 10]] as const
 const PLUGIN = 'ose'
@@ -109,6 +111,7 @@ export function register(registry: Registry, dataDir: string): void {
   })
   registry.addOutcomes('ose.monster_attack', ATTACK_OUTCOMES, 'ose.attack_rolls')
   registry.addOutcomes('ose.damage', DAMAGE_OUTCOMES, 'ose.damage')
+  registry.addOutcomes('ose.death', DEATH_OUTCOMES, 'ose.damage')
   registry.addProcedure('ose.special_action', specialAction, CONFIRM, {
     label: 'Special action',
     inputs: pyDict([['member', { type: 'member', label: 'Character' }], ['description', { type: 'string', label: 'What the character does' }]]),
@@ -342,6 +345,7 @@ export const monsterAction: CommandHandler = (state, command) => {
   let did: string
   if (target !== null) {
     const member = partyMember(state, target)
+    if (isDead(member)) throw new IllegalActionError(`${member.name} is dead`)
     if (hitPoints(member, 1) <= 0) throw new IllegalActionError(`${member.name} is down`)
     did = `${who} attacks ${member.name}: ${action}`
   } else {
@@ -371,20 +375,28 @@ function monstersDone(): Event {
 
 /** An edit that takes a member or a monster to 0 HP drops it, as damage does. */
 const hpTrigger: Trigger = (state, event, ctx) => {
-  const combat = frame.combatOf(state)
-  if ((event.hp as number) > 0 || combat === null) return []
-  let events: Event[]
-  if (event.side === 'monster') {
-    const monster = liveMonster(combat, event.who as string)
-    const label = monsterLabel(monster)
-    events = [{ type: 'monster_down', monster: monster.id, text: `${label} is dead.` }, ...drop(state, monster, 'dead')]
-  } else {
-    events = [{ type: 'member_down', member: event.who, text: `${partyMember(state, event.who).name} falls.` }]
+  if ((event.hp as number) > 0) return []
+  if (event.side === 'member') {
+    const member = partyMember(state, event.who)
+    if (isDead(member)) return []
+    const died = deathEvents(member, 'a Referee edit')
+    const combat = frame.combatOf(state)
+    return combat === null ? died : [...died, ...afterDrop(state, combat, ctx)]
   }
+  const combat = frame.combatOf(state)
+  if (combat === null) return []
+  const monster = liveMonster(combat, event.who as string)
+  const label = monsterLabel(monster)
+  const events: Event[] = [{ type: 'monster_down', monster: monster.id, text: `${label} is dead.` }, ...drop(state, monster, 'dead')]
+  return [...events, ...afterDrop(state, combat, ctx)]
+}
+
+/** The end of the fight, or the end of the monsters' side once no monster waits, after a member or monster drops. */
+function afterDrop(state: State, combat: Combat, ctx: CommandContext): Event[] {
   const waited = waitingOf(ose(combat)).length > 0
   const ended = endIfOver(state, ctx)
-  if (ended.length || !waited) return [...events, ...ended]
-  return [...events, ...waitingDone(combat)]
+  if (ended.length || !waited) return ended
+  return waitingDone(combat)
 }
 
 const monstersDoneTrigger: Trigger = (state) => {
@@ -668,11 +680,25 @@ function damage(
     if (side === 'monster') {
       const monster = victim as Row
       events.push({ type: 'monster_down', monster: monster.id, text: `${label} is dead.` }, ...drop(state, monster, 'dead'))
-    } else {
-      events.push({ type: 'member_down', member: id, text: `${pyStr(name)} falls.` })
+    } else if (!isDead(victim as Member)) {
+      events.push(...deathEvents(victim as Member, `${pyStr(name)} took ${amount} damage`))
     }
   }
   return events
+}
+
+/**
+ * OSE has no dying rule in play, so a character at 0 HP is dead: the death card, then the engine's `member_died`.
+ * `cause` says what took the character to 0 HP.
+ */
+function deathEvents(member: Member, cause: string): Event[] {
+  return [
+    {
+      ...mechanicsCard('ose.death', '', [], 0, 'dead', 'ose.damage', `${cause}; 0 HP is death`, `${member.name} drops to 0 HP and dies.`),
+      total: null, member: member.id, flags: ['0 HP'],
+    },
+    { type: MEMBER_DIED, member: member.id, text: `${member.name} is dead.` },
+  ]
 }
 
 /**
