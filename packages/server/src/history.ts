@@ -2,8 +2,9 @@
  * The chat history, ported from `history.py`: every chat entry of a campaign, across sessions, in play order.
  *
  * The engine appends to `engine/chat.jsonl`, one JSON object per line, and nothing rewrites it. Each entry has
- * `session` and `type`: `player` {text}, the player's free text; `narration` {text}, the Referee's narration of one
- * turn, the text after its last tool call; `events` {events}, the engine events of one command, with hidden events kept.
+ * `session` and `type`: `player` {text, ooc?}, the player's free text, with `ooc` true for an out-of-character
+ * message; `narration` {text}, the Referee's narration of one turn, the text after its last tool call; `events`
+ * {events}, the engine events of one command, with hidden events kept.
  */
 import type { HistoryEntry } from '@solo-rpg/shared/protocol'
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
@@ -13,7 +14,10 @@ import { playerEvents } from './playerview.ts'
 import { loads, pyDumps, pyReadTextStrict, pySplitlines, pyStrip, type PyValue } from './python.ts'
 import type { Event } from './state.ts'
 
-export type Entry = { type: 'player' | 'narration'; text: string } | { type: 'events'; events: Event[] }
+export type Entry =
+  | { type: 'player'; text: string; ooc?: true }
+  | { type: 'narration'; text: string }
+  | { type: 'events'; events: Event[] }
 export type StoredEntry = Entry & { session: number }
 
 export function recordHistory(paths: CampaignPaths, session: number, entries: Entry[]): void {

@@ -1,8 +1,10 @@
 <!-- The top bar: the menu button, the status line, the map options button and the context reading against the budget. The session controls are in the menu. -->
 <script lang="ts">
   import LightLine from './LightLine.svelte'
+  import TimeLine from './TimeLine.svelte'
   import MapOptions from './MapOptions.svelte'
   import ThemeMenu from './ThemeMenu.svelte'
+  import DiceMenu from './DiceMenu.svelte'
   import { activeMap, partyArea } from './maps'
   import { control, game, listCampaigns } from './socket.svelte'
 
@@ -89,8 +91,9 @@
       <b class="mapname">{activeMap(snapshot)?.name ?? 'No map yet'}</b>
       <span>{partyArea(snapshot)?.name}</span>
       <span class="dim">session {snapshot.session}</span>
-      {#if game.status.clock}<span class="dim">{game.status.clock}</span>{/if}
-      <LightLine sources={snapshot.light ?? []} members={snapshot.party.members} known={game.status.light_sources} />
+      <TimeLine clock={game.status.clock} time={game.status.time} units={game.status.time_units} />
+      <LightLine sources={snapshot.light ?? []} members={snapshot.party.members} known={game.status.light_sources}
+        unit={game.status.light_unit} />
       {#if !game.connected}<span class="offline">Disconnected, retrying…</span>{/if}
     </div>
     <button class="optionsbutton" aria-haspopup="true" aria-expanded={optionsOpen} onclick={() => { optionsOpen = !optionsOpen; open = false }}>Map options</button>
@@ -119,17 +122,16 @@
       </button>
       <button role="menuitem" onclick={() => run(onsettings)}>Settings</button>
       <div class="theme"><ThemeMenu /></div>
+      <div class="theme"><DiceMenu /></div>
     </div>
   {/if}
 </header>
 
 <style>
-  .bar { position: relative; display: flex; align-items: center; gap: 10px; }
-  .status {
-    display: flex; align-items: baseline; gap: 12px; min-width: 0; flex: 1;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .status > :global(*) { flex-shrink: 0; }
+  /* In a narrow bar the buttons wrap below the status line, and the status parts wrap onto more lines, so no part is covered. */
+  .bar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; flex: 1 1 8em; }
+  .status > :global(*) { flex-shrink: 0; max-width: 100%; }
   .bar > button { flex-shrink: 0; white-space: nowrap; }
   .offline { color: var(--mixed); }
   .reading.over { border-color: var(--mixed); color: var(--mixed); }

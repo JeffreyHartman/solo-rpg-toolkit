@@ -12,7 +12,7 @@
   let conditions = $derived(conditionsOf(member))
 </script>
 
-<button class="card" class:dead title="Open the character sheet of {member.name}" data-dead={dead} onclick={() => openSheet(member.name)}>
+<button class="card" class:dead title="Open the character sheet of {member.name}" data-dead={dead} onclick={() => openSheet(member.id)}>
   <span class="name">{#if dead}<span class="mark" aria-hidden="true">☠</span>{/if}{member.name}</span>
   {#if conditions.length}
     <span class="conditions">{#each conditions as c (c)}<span class="condition" class:bad={c === 'dead'}>{c}</span>{/each}</span>

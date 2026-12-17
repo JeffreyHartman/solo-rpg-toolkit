@@ -16,7 +16,7 @@ import { dirname } from 'node:path'
 import { isFile } from './books.ts'
 import { parseCoinSlot } from './coins.ts'
 import { ArgsExit, flextaleArgs } from './flextale-args.ts'
-import { defaultDataDir } from './plugins/flextale/index.ts'
+import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
 import {
   JsonFloats, loadsWithFloats, PY_SPACE_CLASS, pyDict, pyDumps, pyEquals, pyInt, pyJsonErrorText, pyLen, pyMin,
   pyOSErrorText, pyPath, pyReadTextStrict, pyRepr, pyReprAt, pySplitlines, pyStr, pyStrAt, pyStrip, type PyDict,

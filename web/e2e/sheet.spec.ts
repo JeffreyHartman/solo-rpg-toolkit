@@ -1,14 +1,18 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { enterTable, expect, test } from './fixtures.ts'
+import { enterTable, expect, giveItems, test } from './fixtures.ts'
 
-const WREN = { name: 'Wren', grit: { value: 3, max: 5 }, pack: [{ name: 'Rope', count: 1, wear: { value: 0, max: 3 } }] }
+const WREN = { id: 'c1', name: 'Wren', grit: { value: 3, max: 5 }, pack: [{ name: 'Rope', count: 1, wear: { value: 0, max: 3 } }] }
 const BRANNOC = {
-  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
+  id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
   abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
   description: 'A scarred gate guard.',
-  items: [{ name: 'Torch', quantity: 6 }],
+}
+
+const withBrannoc = (state: Record<string, any>) => {
+  state.party.members = [BRANNOC]
+  giveItems(state, 'c1', [['Torch', 6]])
 }
 
 test('the fake test ruleset shows its card and its character sheet with its track', async ({ page, launch }) => {
@@ -31,7 +35,7 @@ test('the fake test ruleset shows its card and its character sheet with its trac
 })
 
 test('the OSE card shows the card fields and the character sheet shows every field', async ({ page, launch }) => {
-  const harness = await launch({ editState: (state) => (state.party.members = [BRANNOC]) })
+  const harness = await launch({ editState: withBrannoc })
   await page.goto(harness.url)
   await enterTable(page)
 
@@ -51,6 +55,47 @@ test('the OSE card shows the card fields and the character sheet shows every fie
   await expect(items.getByLabel('Torch Quantity')).toHaveValue('6')
   await sheet.getByRole('button', { name: 'Close the character sheet' }).click()
   await expect(sheet).toHaveCount(0)
+})
+
+test('the character sheet opens below the top bar when the bar wraps onto several lines', async ({ page, launch }) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  const harness = await launch({ editState: withBrannoc })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const bar = (await page.locator('header.bar').boundingBox())!
+  expect(bar.height).toBeGreaterThan(80)
+
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  const sheet = (await page.getByRole('dialog', { name: 'Brannoc' }).boundingBox())!
+  expect(sheet.y).toBeGreaterThanOrEqual(bar.y + bar.height)
+  expect(sheet.y + sheet.height).toBeLessThanOrEqual(800)
+})
+
+test('an item row opens to the fields of its kind, and the player makes the item an equipped weapon', async ({ page, launch }) => {
+  const harness = await launch({ editState: (state) => {
+    state.party.members = [BRANNOC]
+    giveItems(state, 'c1', [['Sword', 1]])
+  } })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  const items = page.getByRole('dialog', { name: 'Brannoc' }).locator('section[data-field="items"]')
+
+  await items.getByRole('button', { name: 'Open Sword' }).click()
+  const details = items.getByRole('group', { name: 'Sword details' })
+  await expect(details.getByLabel('Sword Kind')).toHaveValue('item')
+  await expect(details.getByLabel('Sword Damage')).toHaveCount(0)
+
+  await details.getByLabel('Sword Kind').selectOption({ label: 'Weapon' })
+  await details.getByLabel('Sword Damage').fill('1d8')
+  await details.getByLabel('Sword Damage').press('Enter')
+  await details.getByLabel('Sword Equipped').check()
+
+  await expect(details.getByLabel('Sword Kind')).toHaveValue('weapon')
+  await expect(details.getByLabel('Sword Damage')).toHaveValue('1d8')
+  await expect(details.getByLabel('Sword Equipped')).toBeChecked()
+  await items.getByRole('button', { name: 'Close Sword' }).click()
+  await expect(details).toHaveCount(0)
 })
 
 test('the player edits the fake ruleset track on the character sheet and shows no card in the chat', async ({ page, launch }) => {
@@ -159,8 +204,13 @@ test('Enter in a cell of an existing list row changes that row and adds none, an
 })
 
 test('typing items with the keyboard only gives quantity 1, walks cell to cell, and scrolls the new row into view', async ({ page, launch }) => {
-  const many = Array.from({ length: 30 }, (_, i) => ({ name: `Gear ${i + 1}`, quantity: 1 }))
-  const harness = await launch({ editState: (state) => (state.party.members = [{ ...BRANNOC, items: many }]) })
+  const many = Array.from({ length: 30 }, (_, i): [string, number] => [`Gear ${i + 1}`, 1])
+  const harness = await launch({
+    editState: (state) => {
+      state.party.members = [BRANNOC]
+      giveItems(state, 'c1', many)
+    },
+  })
   await page.goto(harness.url)
   await enterTable(page)
   await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()

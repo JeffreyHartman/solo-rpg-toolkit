@@ -3,6 +3,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { enterTable, expect, test } from './fixtures.ts'
 import type { Harness } from './harness.ts'
+import { wideTable } from './data/markdown.ts'
 
 // Synthetic records. `Old Mag` has two notes, so a bare link to her shows a list.
 const RECORDS: Record<string, string> = {
@@ -11,6 +12,7 @@ const RECORDS: Record<string, string> = {
   'Locations/The Old Keep.md': '# The Old Keep\n\nA ruin on the hill.\n',
   'Threads/The Drowned Bell.md': '# The Drowned Bell\n\nA bell rings under the water.\n',
   'NPCs/Old Mag.md': '# Old Mag\n\nThe ferry keeper.\n',
+  'Threads/The Ledger.md': `# The Ledger\n\n${wideTable(14)}\n`,
   'Lore & World/Old Mag.md': '# Old Mag\n\nA song.\n',
   'Threads/The Watcher.md':
     '# The Watcher\n\nIt sees you.\n\n![eye](https://tracker.example/eye.png)\n\n'
@@ -133,4 +135,21 @@ test('a record loads no image or style from another host', async ({ page, launch
   await expect(watcher).toContainText('Dark.')
   await expect(watcher.locator('[src], [style]')).toHaveCount(0)
   expect(remote).toEqual([])
+})
+
+test('a record table wider than the panel scrolls inside the panel', async ({ page, launch }) => {
+  await open(page, launch)
+  await page.locator('[data-dock="right"]').getByRole('button', { name: 'Rules & notes', exact: true }).click()
+  await reader(page).getByRole('searchbox', { name: 'Search records' }).fill('ledger')
+  await reader(page).getByRole('searchbox', { name: 'Search records' }).press('Enter')
+  await reader(page).getByRole('button', { name: 'Threads/The Ledger' }).click()
+
+  const ledger = record(page, 'The Ledger')
+  const table = ledger.locator('table', { hasText: 'Column 14' })
+  const panel = (await ledger.boundingBox())!
+  const box = (await table.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(panel.x + panel.width + 1)
+  await table.getByText('cell 14').scrollIntoViewIfNeeded()
+  await expect(table.getByText('cell 14')).toBeInViewport()
+  expect(await table.evaluate((el: any) => el.scrollLeft)).toBeGreaterThan(0)
 })

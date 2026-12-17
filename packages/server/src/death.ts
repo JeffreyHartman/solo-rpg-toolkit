@@ -1,14 +1,15 @@
 /**
  * Character death (#39), which the engine owns once a ruleset says that a member died.
  *
- * A ruleset sends `member_died` `{member}` when its rule for 0 HP kills a party member. The engine then adds the
- * `dead` condition to the member. When the party has members and none of them is living, the engine adds
- * `party_fallen` and a wake, so that the Referee answers. Play does not stop: the Referee can still narrate and edit,
+ * A ruleset sends `member_died` `{member}`, with the member id, when its rule for 0 HP kills a party member. The
+ * engine then adds the `dead` condition to the member. When the party has members and none of them is living, the
+ * engine adds `party_fallen` and a wake, so that the Referee answers. Play does not stop: the Referee can still narrate and edit,
  * and the player can make a new character, end the session, or play on.
  *
  * When a creation procedure sends `character_created`, each dead member leaves the party as a `body` token in the
- * area where the member died, which the member's `died_in` `{map, area}` records. The token's `member` holds the member
- * as it died, with its items. A light source that a dead member bore passes to the new character.
+ * area where the member died, which the member's `died_in` `{map, area}` records. The token's `ref` is the member id,
+ * and its `member` holds the member as it died. The items that the member carried stay in `state.items`, with the
+ * member id as their carrier. A light source that a dead member bore passes to the new character.
  */
 import { IllegalActionError } from './errors.ts'
 import type { LightSource } from './light.ts'
@@ -42,7 +43,7 @@ export function fallen(state: State): boolean {
 
 /** Mark the member of a `member_died` event dead, and add `party_fallen` with a wake when nobody living is left. */
 export function applyDeath(state: State, event: Event): Event[] {
-  const member = state.party.members.find((m) => m.name === event.member)
+  const member = state.party.members.find((m) => m.id === event.member)
   if (member === undefined || isDead(member)) return []
   member.conditions = [...(member.conditions ?? []), DEAD]
   if (hasMap(state)) member.died_in = { map: activeMapId(state), area: partyArea(state) }
@@ -60,7 +61,7 @@ export function checkPartyActs(state: State): void {
 
 /**
  * Refuse a procedure that would act for the dead: any procedure but `creation` when the party has fallen, and a
- * procedure whose `member` input names a dead member.
+ * procedure whose `member` input is the id of a dead member.
  */
 export function checkProcedure(state: State, procedure: string, inputs: Record<string, unknown>, creation: string | null): void {
   const refusal = procedureRefusal(state, procedure, inputs, creation)
@@ -71,7 +72,7 @@ export function checkProcedure(state: State, procedure: string, inputs: Record<s
 export function procedureRefusal(state: State, procedure: string, inputs: Record<string, unknown>, creation: string | null): string | null {
   if (procedure === creation) return null
   if (fallen(state)) return NO_LIVING
-  const named = state.party.members.find((m) => m.name === inputs.member)
+  const named = state.party.members.find((m) => m.id === inputs.member)
   return named !== undefined && isDead(named) ? `${named.name} is dead` : null
 }
 
@@ -79,9 +80,9 @@ export function procedureRefusal(state: State, procedure: string, inputs: Record
 export function replaceDead(state: State, event: Event): Event[] {
   const dead = state.party.members.filter(isDead)
   if (!dead.length) return []
-  const names = new Set(dead.map((m) => m.name))
+  const ids = new Set(dead.map((m) => m.id))
   for (const source of (state.light ?? []) as LightSource[]) {
-    if (names.has(source.bearer as string)) source.bearer = event.member as string
+    if (source.bearer !== null && ids.has(source.bearer)) source.bearer = event.member as string
   }
   state.party.members = living(state)
   return dead.map((member) => leaveBehind(state, member))
@@ -93,12 +94,12 @@ export function replaceDead(state: State, event: Event): Event[] {
  */
 function leaveBehind(state: State, member: Member): Event {
   const place = deathPlace(state, member)
-  if (place === null) return { type: MEMBER_LEFT, member: member.name, token: null, text: `${member.name} is left behind.` }
+  if (place === null) return { type: MEMBER_LEFT, member: member.id, token: null, text: `${member.name} is left behind.` }
   const [mapId, area] = place
-  const body = addToken(state, mapId, { kind: 'body', ref: member.name, area, label: `${member.name}'s body` })
+  const body = addToken(state, mapId, { kind: 'body', ref: member.id, area, label: `${member.name}'s body` })
   body.member = pyCopy(member as unknown as PyValue)
   const where = state.maps[mapId]!.areas[area]!.name
-  return { type: MEMBER_LEFT, member: member.name, token: { ...body }, text: `${member.name}'s body and gear stay in ${where}.` }
+  return { type: MEMBER_LEFT, member: member.id, token: { ...body }, text: `${member.name}'s body and gear stay in ${where}.` }
 }
 
 function deathPlace(state: State, member: Member): [string, string] | null {
@@ -107,4 +108,10 @@ function deathPlace(state: State, member: Member): [string, string] | null {
     return [died.map, died.area]
   }
   return hasMap(state) ? [activeMapId(state)!, partyArea(state)] : null
+}
+
+/** The engine's answers to the death events, which `Engine` runs with its other engine triggers. */
+export const deathTriggers: Readonly<Record<string, (state: State, event: Event) => Event[]>> = {
+  [MEMBER_DIED]: applyDeath,
+  [CHARACTER_CREATED]: replaceDead,
 }

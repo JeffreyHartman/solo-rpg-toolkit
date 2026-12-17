@@ -4,12 +4,14 @@ import { join } from 'node:path'
 import type { TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import type { MapData } from '../src/mapstate.ts'
-import { FlextalePlugin } from '../src/plugins/flextale/index.ts'
-import { OsePlugin } from '../src/plugins/ose/index.ts'
+import { encounterOf, type Encounter } from '../../../plugins/flextale/server/encounters.ts'
+import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
+import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
+import type { Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import type { Event, Member } from '../src/state.ts'
-import { BUILTIN_PLUGINS, makeCampaign, OSE_DATA_DIR, reopen, tempFolder } from './fixtures.ts'
+import type { Event } from '../src/state.ts'
+import { BUILTIN_PLUGINS, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, type NewMember } from './fixtures.ts'
 
 /** A FlexTale map as `make` leaves it: the party in `start`, and a hall, a chamber and a dead end around it. */
 export const MAP = {
@@ -83,11 +85,13 @@ export function writeTables(dataDir: string, tables: Record<string, Ranges> = DE
 export interface FlextaleOptions {
   drop?: string[]
   tables?: Record<string, Ranges>
-  party?: Member[]
+  party?: NewMember[]
   facts?: Record<string, PyValue>
   links?: Record<string, PyValue>[]
   extraMaps?: Record<string, MapData>
   stocker?: string | null
+  /** The ruleset in place of OSE. */
+  ruleset?: Plugin
 }
 
 /** An engine on `MAP` with `links` added to it and `stocker` as its stocker, and `extraMaps` by id beside it. */
@@ -100,15 +104,21 @@ export function makeEngine(t: TestContext, rolls: number[], options: FlextaleOpt
     stocker: options.stocker === undefined ? 'flextale' : options.stocker,
   } as unknown as MapData
   const campaign = makeCampaign(join(root, 'campaign'), {
-    plugins: ['ose', 'flextale'], mapData, start: 'start',
+    plugins: [options.ruleset?.name ?? 'ose', 'flextale'], mapData, start: 'start',
     party: options.party ?? [{ name: 'Brannoc', abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 } }],
     extraMaps: options.extraMaps ?? {},
   })
-  const factories = { ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, null), flextale: () => new FlextalePlugin(data) }
+  const ruleset = options.ruleset ?? new OsePlugin(OSE_DATA_DIR, null)
+  const factories = { ...BUILTIN_PLUGINS, [ruleset.name]: () => ruleset, flextale: () => new FlextalePlugin(data) }
   return { engine: reopen(campaign, new ScriptedDice(rolls), factories), root }
 }
 
 /** Move the party from `start` into an area it has not explored, which rolls the encounter of the area. */
 export function enter(engine: Engine, to = 'area-2'): Event[] {
   return engine.act({ type: 'move', to })
+}
+
+/** The FlexTale encounter state, `state.flextale.encounter`. */
+export function encounterState(engine: Engine): Encounter {
+  return encounterOf(engine.state())!
 }

@@ -1,4 +1,5 @@
 /** The Referee tools `create_character` and `edit`, ported from `referee/tools.py`. `ENGINE_TOOLS` lists them. */
+import { subjectName } from '../commands/edits.ts'
 import type { Engine } from '../engine.ts'
 import { IllegalActionError } from '../errors.ts'
 import { pyDict, pyGet, pyOr, pyStr, pyTypeName, type PyDict, type PyValue } from '../python.ts'
@@ -6,7 +7,17 @@ import { ValueError } from '../rng.ts'
 import { REFEREE } from '../state.ts'
 import type { EngineTool, ToolOutcome } from './tools.ts'
 
-const EDIT_INPUT = { who: 'str', change: 'str', value: 'str', reason: 'str' }
+const EDIT_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    who: { type: 'string' },
+    change: { type: 'string' },
+    value: { type: 'string' },
+    quantity: { type: 'integer', description: 'add_item: how many (default 1). remove_item: how many to take (default all).' },
+    reason: { type: 'string' },
+  },
+  required: ['who', 'change', 'value', 'reason'],
+}
 
 /** Python's `dict(value)` of a JSON value: a copy of a dict, or a dict of a list of key and value pairs. */
 function dictOf(value: unknown): PyDict<PyValue> {
@@ -32,7 +43,8 @@ function createCharacter(engine: Engine, args: Record<string, unknown>): ToolOut
 
 function edit(engine: Engine, args: Record<string, unknown>): ToolOutcome {
   const command: Record<string, unknown> = { type: 'edit' }
-  for (const key of Object.keys(EDIT_INPUT)) command[key] = pyGet(args, key, null)
+  for (const key of ['who', 'change', 'value', 'reason']) command[key] = pyGet(args, key, null)
+  if (Object.hasOwn(args, 'quantity')) command.quantity = args.quantity
   const events = engine.act(command, REFEREE)
   return { output: { events }, events }
 }
@@ -51,12 +63,17 @@ export const CREATE_CHARACTER_TOOL: EngineTool = {
 export const EDIT_TOOL: EngineTool = {
   name: 'edit',
   description:
-    'Change a party member, a monster, or the party gear when no procedure fits, with a one-line reason the player sees. ' +
-    "`who` is a member's name, a monster id, or `party` for the party gear and coins. `change` is add_item, remove_item, " +
+    "Change a party member, a monster, or the party's items and coins when no procedure fits, with a one-line reason the player sees. " +
+    "`who` is a member's id from the state tool, a monster id, or `party` for the party's items and coins. `change` is " +
+    'add_item (a new item on a member or the party), remove_item, ' +
     "light (a member lights a torch or lantern that joins the party's light), hp, condition, clear_condition, or " +
-    'coins (the party only). `value` is the item, the condition, for coins a signed amount and coin such as +30 gp, ' +
+    'coins (on a member or the party). `value` is the name of a new item, the id of an item to remove from `state.items`, ' +
+    'the condition, for coins a signed amount and coin such as +30 gp, ' +
     'or for hp a signed change such as -3 or -1d6: the engine rolls any dice. Never pass a die result.',
-  inputSchema: EDIT_INPUT,
-  label: (_engine, args) => `Changing ${pyStr(pyOr(pyGet(args, 'who', null), 'the state'))}`,
+  inputSchema: EDIT_SCHEMA,
+  label: (engine, args) => {
+    const who = pyGet(args, 'who', null)
+    return `Changing ${who === null ? 'the state' : subjectName(engine.state(), pyStr(who))}`
+  },
   run: edit,
 }

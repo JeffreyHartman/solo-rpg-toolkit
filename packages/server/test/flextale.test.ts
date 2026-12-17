@@ -3,12 +3,18 @@
  * synthetic tables, through `make_map`.
  */
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import type { Engine } from '../src/engine.ts'
 import { FlextaleDataError, IllegalActionError } from '../src/errors.ts'
 import { box, touches } from '../src/geometry.ts'
+import { Registry } from '../src/registry.ts'
 import type { Event, GameMap } from '../src/state.ts'
-import { DEFAULT_TABLES, makeEngine } from './flextale-fakes.ts'
+import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
+import { DEFAULT_TABLES, encounterState, makeEngine, writeTables } from './flextale-fakes.ts'
+import { tempFolder } from './fixtures.ts'
 
 /** The side of the square that one FlexTale piece fills, in map units. */
 const CELL = 60
@@ -17,7 +23,7 @@ type Connection = { a: string; b: string; door?: Record<string, unknown> }
 
 function make(engine: Engine, params: Record<string, unknown> = {}, facts?: Record<string, unknown>): [Event, GameMap] {
   const command: Record<string, unknown> = {
-    type: 'make_map', source: 'generator', plugin: 'flextale', procedure: 'dungeon',
+    type: 'make_map', source: 'generator', plugin: 'flextale', procedure: 'flextale.dungeon',
     map: 'dungeon', reason: 'The party finds a way down.', params,
   }
   if (facts) command.facts = facts
@@ -41,6 +47,37 @@ function kinds(aMap: GameMap): unknown {
   return (aMap.plugins.flextale as { kinds: unknown }).kinds
 }
 
+test('every name that flextale registers starts with flextale.', (t) => {
+  const data = tempFolder(t)
+  writeTables(data)
+  const registry = new Registry()
+
+  new FlextalePlugin(data).register(registry)
+
+  const names = [
+    ...Object.keys(registry.procedures), ...Object.keys(registry.outcomes), ...Object.keys(registry.cardRules),
+    ...Object.keys(registry.judgmentCategories), ...Object.keys(registry.mapFacts), ...Object.keys(registry.rules),
+    ...Object.keys(registry.commands), ...Object.keys(registry.stateDefaults),
+    ...[...registry.makeProcedures.values()].map((m) => m.name),
+    ...registry.settings.map((s) => s.section),
+  ]
+  assert.ok(names.length > 20)
+  assert.deepEqual(names.filter((name) => !name.startsWith('flextale.') && name !== 'flextale'), [])
+  assert.deepEqual(Object.keys(registry.stateDefaults), ['flextale'])
+})
+
+// `packages/server/src/character.ts` holds the OSE abilities, saves and character generation.
+const OSE_CODE = /from '[^']*(plugins\/ose\/|src\/character\.ts)/
+
+test('flextale imports no OSE code', () => {
+  const folder = fileURLToPath(new URL('../../../plugins/flextale', import.meta.url))
+  const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.ts'))
+
+  const importing = files.filter((e) => OSE_CODE.test(readFileSync(join(e.parentPath, e.name), 'utf8'))).map((e) => e.name)
+
+  assert.deepEqual(importing, [])
+})
+
 test('make rolls the asked number of areas from an entrance with doors', (t) => {
   const { engine } = makeEngine(t, [1, 1, 3])
 
@@ -49,7 +86,7 @@ test('make rolls the asked number of areas from an entrance with doors', (t) => 
   assert.equal(made.entrance, 'area-1')
   assert.deepEqual(Object.keys(theMap.areas), ['area-1', 'area-2', 'area-3'])
   assert.deepEqual(Object.values(theMap.areas).map((a) => a.name), ['Area 1', 'Area 2', 'Area 3'])
-  assert.deepEqual(theMap.source, { kind: 'generator', plugin: 'flextale', procedure: 'dungeon' })
+  assert.deepEqual(theMap.source, { kind: 'generator', plugin: 'flextale', procedure: 'flextale.dungeon' })
   assert.ok(!('door' in between(theMap, 'area-1', 'area-2')))
   assert.deepEqual(between(theMap, 'area-2', 'area-3').door, { state: 'closed' })
   assert.deepEqual(new Set(Object.values(theMap.areas).map((a) => a.fog)), new Set(['hidden']))
@@ -178,10 +215,10 @@ test('the difficulty context fact picks the map table', (t) => {
   const tables = { ...DEFAULT_TABLES, 'map-generator-c': [[1, 20, 'Dead end chamber']] as [number, number, string][] }
   const { engine } = makeEngine(t, [1], { tables })
 
-  const [, theMap] = make(engine, {}, { difficulty_context: 'C' })
+  const [, theMap] = make(engine, {}, { 'flextale.difficulty_context': 'C' })
 
   assert.deepEqual(kinds(theMap), { 'area-1': 'dead-end' })
-  assert.deepEqual(theMap.facts, { difficulty_context: 'C' })
+  assert.deepEqual(theMap.facts, { 'flextale.difficulty_context': 'C' })
 })
 
 test('make needs a count of one or more', (t) => {
@@ -204,10 +241,10 @@ test('the party enters a made map and its first entry rolls the encounter of the
 
   const events = engine.act({ type: 'move', to: 'area-2' })
 
-  const encounters = events.filter((e) => e.type === 'encounter')
+  const encounters = events.filter((e) => e.type === 'flextale.encounter')
   assert.equal(encounters.length, 1)
   assert.deepEqual([encounters[0]!.area, encounters[0]!.source], ['area-2', 'new area'])
-  assert.equal((engine.state().encounter as { current: { table: string } }).current.table, 'quickstart/chamber-encounter-a')
+  assert.equal(encounterState(engine).current!.table, 'quickstart/chamber-encounter-a')
 })
 
 test('flextale offers no explore action of its own', (t) => {

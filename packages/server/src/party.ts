@@ -2,14 +2,42 @@
 import { isDead } from './death.ts'
 import { IllegalActionError } from './errors.ts'
 import { pyStr } from './python.ts'
-import type { Member, State } from './state.ts'
+import { nextId, type Member, type State } from './state.ts'
 
-/** The party member called `name`, or `IllegalActionError`. */
-export function member(state: State, name: unknown): Member {
-  for (const candidate of state.party.members) {
-    if (candidate.name === name) return candidate
-  }
-  throw new IllegalActionError(`no party member named '${pyStr(name)}'`)
+/** The `who` of a command, or the carrier of an item, that is the party, not one member. */
+export const PARTY = 'party'
+
+/** The prefix of a member id. Monster rows of a fight take `m`. */
+const MEMBER_ID_PREFIX = 'c'
+
+/** Add a member with the fields of `data` and an id that no member of the campaign has had (ADR 0012), and return it. */
+export function addMember(state: State, data: Record<string, unknown>): Member {
+  const added = { id: '', ...data } as Member
+  added.id = nextId(state, MEMBER_ID_PREFIX)
+  state.party.members.push(added)
+  return added
+}
+
+/** True when `id` is the id of a party member. */
+export function isMember(state: State, id: unknown): boolean {
+  return state.party.members.some((m) => m.id === id)
+}
+
+/**
+ * The party member with the id `id`. A command names a member only by id, so a name or an unknown id throws
+ * `IllegalActionError` with each member and id.
+ */
+export function member(state: State, id: unknown): Member {
+  const found = state.party.members.find((m) => m.id === id)
+  if (found !== undefined) return found
+  throw notAMember(state, id)
+}
+
+/** The error for an `id` that no member has, which lists each member and id. */
+export function notAMember(state: State, id: unknown): IllegalActionError {
+  const members = state.party.members.map((m) => `${m.id} (${m.name})`).join(', ')
+  const named = state.party.members.some((m) => m.name === id) ? `'${pyStr(id)}' is a name, not an id` : `no party member has the id '${pyStr(id)}'`
+  return new IllegalActionError(members ? `${named}; name a member by id: ${members}` : `${named}; the party has no members`)
 }
 
 /** The party members with hit points left who are not dead. */

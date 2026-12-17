@@ -130,16 +130,16 @@ test('a page with local text has no folder', (t) => {
 /** A generator whose rule files point out of its folder in the rules library. */
 function escapingPlugin(absolute: string): PluginFactory {
   const rule: RuleSpecData = { book: 'Test Book', section: 'Secret', pages: '1', heading: 'Secret' }
-  return () => testPlugin('escaping', 'generator', (registry) => {
+  return () => testPlugin('escaping', 'module', (registry) => {
     registry.addRules(pyDict([
-      ['escape.up', pyDict(Object.entries({ ...rule, file: '../fake/fake.md' }))],
-      ['escape.out', pyDict(Object.entries({ ...rule, file: '../../secret.md' }))],
-      ['escape.absolute', pyDict(Object.entries({ ...rule, file: absolute }))],
+      ['escaping.up', pyDict(Object.entries({ ...rule, file: '../fake/fake.md' }))],
+      ['escaping.out', pyDict(Object.entries({ ...rule, file: '../../secret.md' }))],
+      ['escaping.absolute', pyDict(Object.entries({ ...rule, file: absolute }))],
     ]))
   })
 }
 
-for (const key of ['escape.up', 'escape.out', 'escape.absolute']) {
+for (const key of ['escaping.up', 'escaping.out', 'escaping.absolute']) {
   test(`a rule file outside the plugin folder of the library is never read [${key}]`, (t) => {
     const temp = tempFolder(t)
     const library = writeLibrary(join(temp, 'rules'), { 'fake/fake.md': "## Secret\n\nAnother plugin's text.\n" })
@@ -163,6 +163,35 @@ test('a rule file that links out of the library is never read', (t) => {
   const page = engineWith(temp, library).rulePage('fake.push')
 
   assert.equal(page.text, null)
+})
+
+/** A module whose rule `bundled.push` reads its text from its own folder `textDir` (ADR 0020). */
+function bundledPlugin(textDir: string): PluginFactory {
+  const rule: RuleSpecData = { book: 'Open Book', section: 'Pushing On', pages: '3', file: 'open.md', heading: 'Pushing On' }
+  return () => testPlugin('bundled', 'module', (registry) => {
+    registry.addRules(pyDict([['bundled.push', pyDict(Object.entries(rule))]]), textDir)
+  })
+}
+
+test('a rule with bundled text reads it from the plugin folder, with no rules library', (t) => {
+  const temp = tempFolder(t)
+  const text = writeLibrary(join(temp, 'plugin-text'), { 'open.md': '# Open Book\n\n## Pushing On\n\nShipped text.\n' })
+
+  const page = engineWith(temp, null, ['fake', 'bundled'], { bundled: bundledPlugin(text) }).rulePage('bundled.push')
+
+  assert.equal(page.text, '## Pushing On\n\nShipped text.')
+})
+
+test('a rule with bundled text ignores the rules library, and names no library folder when its text is missing', (t) => {
+  const temp = tempFolder(t)
+  const text = writeLibrary(join(temp, 'plugin-text'), {})
+  const library = writeLibrary(join(temp, 'rules'), { 'bundled/open.md': '## Pushing On\n\nA local copy.\n' })
+
+  const page = engineWith(temp, library, ['fake', 'bundled'], { bundled: bundledPlugin(text) }).rulePage('bundled.push')
+
+  assert.equal(page.text, null)
+  assert.equal(page.message, NO_TEXT)
+  assert.ok(!('folder' in page))
 })
 
 test('a toolkit procedure shows its about text and the book rules that it uses', (t) => {

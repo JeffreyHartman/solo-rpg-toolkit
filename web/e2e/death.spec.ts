@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { enterTable, expect, test } from './fixtures.ts'
+import { enterTable, expect, giveItems, test } from './fixtures.ts'
 
 const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
@@ -8,11 +8,13 @@ mkdirSync(shots, { recursive: true })
 /** Brannoc at 2 HP in the gatehouse, in a fight against one goblin that has not acted yet. */
 const lastStand = (state: Record<string, any>) => {
   state.party.members = [{
-    name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 2, max: 6 }, ac: 5, hit_die: 'd8',
+    id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 2, max: 6 }, ac: 5, hit_die: 'd8',
     abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
     saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
-    items: [{ name: 'Sword', quantity: 1 }, { name: 'Torch', quantity: 3 }],
   }]
+  state.next_ids = { ...state.next_ids, c: 1 }
+  state.items = []
+  giveItems(state, 'c1', [['Sword', 1], ['Torch', 3]])
   state.maps[state.active_map].tokens.push({ id: 'monster-1', kind: 'monster', ref: 'goblin', label: 'goblin', area: 'gate', x: 12, y: 68 })
   state.combat = {
     map: state.active_map, round: 1, phase_label: 'party acts',
@@ -30,14 +32,14 @@ const REFEREE = [
   [
     {
       call: {
-        tool: 'mcp__engine__monster_action',
-        input: { monster: 'm1', kind: 'attack', target: 'Brannoc', action: 'slashes at his throat', reason: 'The goblin presses its advantage.' },
+        tool: 'mcp__engine__ose-monster_action',
+        input: { monster: 'm1', kind: 'attack', target: 'c1', action: 'slashes at his throat', reason: 'The goblin presses its advantage.' },
       },
     },
     { say: "The goblin's notched blade finds the gap above Brannoc's collar. He sinks to the flagstones and is still." },
   ],
   [
-    { call: { tool: 'mcp__engine__edit', input: { who: 'Brannoc', change: 'condition', value: 'ghost', reason: 'Brannoc rises as a ghost.' } } },
+    { call: { tool: 'mcp__engine__edit', input: { who: 'c1', change: 'condition', value: 'ghost', reason: 'Brannoc rises as a ghost.' } } },
     { say: 'A cold draft stirs the torchlight. A pale Brannoc stands over his own body, and the goblin flees, shrieking.' },
   ],
 ]

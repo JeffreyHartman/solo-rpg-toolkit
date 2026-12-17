@@ -19,7 +19,7 @@
  *   kind of the list covers every cell.
  * - `row_key`: a `list` field: the `string` or `integer` sub-field that names a row; two rows cannot share it.
  * - `roll`: the roll button: `{procedure, member?, part?}`, where `member` names the procedure input that gets the
- *   member's name, and `part`, on a `group` field only, the input that gets the key of the clicked part.
+ *   member's id, and `part`, on a `group` field only, the input that gets the key of the clicked part.
  */
 import { PluginError } from './errors.ts'
 import { isWholeNumber, byCodePoint, pyDict, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'

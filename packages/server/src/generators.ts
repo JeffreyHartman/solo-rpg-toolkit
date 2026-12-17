@@ -5,8 +5,7 @@
  *     {type: "make_map", source: "generator", map, plugin, procedure, reason,
  *      params?: {name: value}, facts?: {key: value}, name?: str, stocker?: str | null}
  *
- * `name` replaces the name that the procedure gives the map. With no `stocker` key, the stocker of the map is the
- * generator plugin when it is a registered stocker, else none.
+ * `name` replaces the name that the procedure gives the map. `makeMap` gives the map its stocker.
  */
 import { IllegalActionError } from './errors.ts'
 import { DEFAULT_GRID } from './mapstate.ts'
@@ -18,7 +17,7 @@ import type { CommandContext, MakeProcedure } from './registry.ts'
  * Throws `IllegalActionError` for an unknown procedure or a bad parameter.
  */
 export function generatorMap(
-  command: Record<string, unknown>, makers: Map<string, MakeProcedure>, ctx: CommandContext, stockers: readonly string[] = [],
+  command: Record<string, unknown>, makers: Map<string, MakeProcedure>, ctx: CommandContext,
 ): [PyDict<PyValue>, unknown, string[]] {
   checkHashable(command.plugin)
   checkHashable(command.procedure)
@@ -42,9 +41,6 @@ export function generatorMap(
     copy.target = pyGet(link, 'target') ?? null
     return copy
   })
-  mapData.stocker = Object.hasOwn(command, 'stocker')
-    ? command.stocker as PyValue
-    : stockers.includes(maker.plugin) ? maker.plugin : null
   if (truthy(command.name as PyValue)) mapData.name = pyStr(command.name)
   const entrance = made.entrance ?? null
   const areas = (pyGet(mapData, 'areas') ?? {}) as Record<string, unknown>

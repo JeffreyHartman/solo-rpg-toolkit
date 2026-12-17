@@ -50,7 +50,7 @@ test('a new connection gets the state and available actions', async (t) => {
 test('the snapshot holds the creation form', async (t) => {
   const { hello } = await connected(t)
 
-  assert.equal(hello.creation!.procedure, 'create_character')
+  assert.equal(hello.creation!.procedure, 'ose.create_character')
   assert.deepEqual(hello.creation!.inputs.map((i) => i.name), ['class', 'character_name', 'description'])
 })
 
@@ -59,7 +59,10 @@ test('each snapshot and events message holds the status line of the ruleset', as
   client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
   const moved = await expectMessage(client, 'events')
 
-  assert.deepEqual(hello.status, { clock: 'turn 0', light_sources: ['torch', 'lantern'] })
+  assert.deepEqual({ ...hello.status, time_units: hello.status.time_units.map((u) => u.key) }, {
+    clock: 'turn 0', light_sources: ['torch', 'lantern'], light_unit: { label: 'dungeon turn', plural: 'dungeon turns', seconds: 600 },
+    time: 0, time_units: ['round', 'turn', 'day'],
+  })
   assert.equal(moved.status.clock, 'turn 1')
 })
 
@@ -77,7 +80,7 @@ test('a move command returns its events with the new state', async (t) => {
   client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
   const reply = await expectMessage(client, 'events')
 
-  assert.deepEqual(reply.events.map((e) => e.type), ['area_revealed', 'moved', 'turn'])
+  assert.deepEqual(reply.events.map((e) => e.type), ['area_revealed', 'moved', 'time_passed'])
   assert.equal(partyArea(reply.state as unknown as State), 'hall')
   assert.deepEqual(new Set(moveIds(reply.actions)), new Set(['move:gate', 'move:crypt']))
 })
@@ -92,7 +95,7 @@ test('each snapshot holds the routes that the map shows during a drag', async (t
 
   assert.deepEqual(hello.routes, {})
   assert.deepEqual(moved.routes, { gate: { areas: ['hall', 'gate'], connections: ['gate-hall'] } })
-  assert.deepEqual(dropped.events.map((e) => e.type), ['moved', 'turn'])
+  assert.deepEqual(dropped.events.map((e) => e.type), ['moved', 'time_passed'])
   const token = dropped.state.maps['level-1']!.tokens.find((t) => t.kind === 'party')!
   assert.deepEqual([token.area, token.x, token.y], ['gate', 15, 45])
 })
@@ -184,7 +187,7 @@ async function libraryClient(t: TestContext) {
 
 test('with no campaign open a connection gets the library', async (t) => {
   const { app, library } = await libraryClient(t)
-  library.create('Old Delve', { ruleset: 'ose', generators: [] })
+  library.create('Old Delve', { ruleset: 'ose', modules: [] })
 
   const hello = await expectMessage(await app.connect(), 'library')
 
@@ -195,10 +198,10 @@ test('with no campaign open a connection gets the library', async (t) => {
 test('a new campaign opens with an empty party and a character is made by procedure', async (t) => {
   const client = await (await libraryClient(t)).app.connect()
   await client.receive()
-  client.send({ type: 'new_campaign', name: 'Delve', ruleset: 'ose', generators: ['flextale'] })
+  client.send({ type: 'new_campaign', name: 'Delve', ruleset: 'ose', modules: ['flextale'] })
   const opened = await expectMessage(client, 'snapshot')
   client.send({ type: 'act', command: {
-    type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' },
+    type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' },
   } })
   const created = await expectMessage(client, 'events')
 
@@ -209,14 +212,14 @@ test('a new campaign opens with an empty party and a character is made by proced
 test('a refused new campaign returns an error and keeps the library open', async (t) => {
   const client = await (await libraryClient(t)).app.connect()
   await client.receive()
-  client.send({ type: 'new_campaign', name: 'Bad', ruleset: 'flextale', generators: [] })
+  client.send({ type: 'new_campaign', name: 'Bad', ruleset: 'flextale', modules: [] })
 
   await expectMessage(client, 'error')
 })
 
 test('open campaign switches every connection and list returns to the library', async (t) => {
   const { app, library } = await libraryClient(t)
-  const id = library.create('Delve', { ruleset: 'ose', generators: [] })
+  const id = library.create('Delve', { ruleset: 'ose', modules: [] })
   const client = await app.connect()
   await client.receive()
   client.send({ type: 'open_campaign', id })
@@ -228,7 +231,7 @@ test('open campaign switches every connection and list returns to the library', 
 
 test('opening a campaign in the old one map format returns an error that says to start a new one', async (t) => {
   const { app, library } = await libraryClient(t)
-  const id = library.create('Old Delve', { ruleset: 'ose', generators: [] })
+  const id = library.create('Old Delve', { ruleset: 'ose', modules: [] })
   const paths = new CampaignPaths(join(library.root, id))
   const state = loadJson(paths.state)
   delete state.version
@@ -273,17 +276,17 @@ test('an unexpected error in a command returns an error and the socket stays ope
 })
 
 test('the snapshot leaves out unknown areas and hidden outcomes', async (t) => {
-  const engine = bareEngine(t)
+  const engine = bareEngine(t, { plugins: ['ose', 'flextale'] })
   const state = engine.state()
   const secret = { kind: 'secret', status: 'noted', hidden: true, result: 'x', detail: null }
-  state.encounter = { current: { area: 'gate', outcomes: [secret] }, visited: [], backtracks: 0 }
+  state.flextale = { encounter: { current: { area: 'gate', outcomes: [secret] }, visited: [], backtracks: 0 } }
   writeJson(engine.paths.state, state)
 
   const { hello } = await connected(t, reopen(engine.paths.root))
 
   assert.ok(!('crypt' in areas(hello.state as unknown as State)))
-  const shown = hello.state as unknown as { encounter: { current: { outcomes: unknown[] } } }
-  assert.deepEqual(shown.encounter.current.outcomes, [])
+  const shown = hello.state as unknown as { flextale: { encounter: { current: { outcomes: unknown[] } } } }
+  assert.deepEqual(shown.flextale.encounter.current.outcomes, [])
 })
 
 test('text that is not a JSON object drops the connection with no close frame, as the Python server does', async (t) => {

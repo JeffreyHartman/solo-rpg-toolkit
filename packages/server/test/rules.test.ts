@@ -8,12 +8,12 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { PluginError } from '../src/errors.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
-import { buildRegistry, Registry, type CommandHandler } from '../src/registry.ts'
+import { buildRegistry, PLAYER, Registry, type CommandHandler } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { RuleSpecData } from '../src/rules.ts'
 import type { Event } from '../src/state.ts'
 import type { Citation } from '@solo-rpg/shared/protocol'
-import { bareEngine, BUILTIN_PLUGINS, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, TEST_RULES, testPlugin, one } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, testPlugin, testRules, one } from './fixtures.ts'
 
 const TOSS: RuleSpecData = { book: 'Test Book', section: 'Tossing', pages: '7-8', file: 'test.md', heading: 'Tossing' }
 
@@ -24,7 +24,7 @@ const WREN = { name: 'Wren', grit: { value: 3, max: 5 } }
 test('the fake ruleset card cites its rule with book section and pages', (t) => {
   const engine = bareEngine(t, { plugins: ['fake'], party: [WREN], dice: new ScriptedDice([4]) })
 
-  const card = one(engine.act({ type: 'procedure', name: 'push', inputs: { member: 'Wren' } }))
+  const card = one(engine.act({ type: 'procedure', name: 'fake.push', inputs: { member: 'c1' } }))
 
   assert.deepEqual(card.cite, { rule: 'fake.push', book: 'Fake Rules', section: 'Pushing On', pages: '3' })
   assert.ok(!('source' in card))
@@ -33,16 +33,16 @@ test('the fake ruleset card cites its rule with book section and pages', (t) => 
 const OPTIONAL = { type: 'string', label: 'Test input', default: '' }
 
 const CITING_RULES = pyDict<RuleSpecData>([
-  ['test.toss', { book: 'Test Book', section: 'Tossing', pages: '7-8', file: 'test.md', heading: 'Tossing' }],
-  ['test.splash', { book: 'Test Book', section: 'Splashing', pages: '9', file: 'test.md', heading: 'Splashing' }],
-  ['test.built', { book: 'Solo RPG Toolkit', section: 'Built check', pages: null, about: 'A check that the toolkit builds.', uses: ['test.toss'] }],
+  ['citing.toss', { book: 'Test Book', section: 'Tossing', pages: '7-8', file: 'test.md', heading: 'Tossing' }],
+  ['citing.splash', { book: 'Test Book', section: 'Splashing', pages: '9', file: 'test.md', heading: 'Splashing' }],
+  ['citing.built', { book: 'Solo RPG Toolkit', section: 'Built check', pages: null, about: 'A check that the toolkit builds.', uses: ['citing.toss'] }],
 ])
 
 /** A card whose rule key, source and procedure name come from the command. */
 const tossCard: CommandHandler = (_state, command) => {
   const inputs = command.inputs as Record<string, string>
   const card: Event = {
-    type: 'mechanics', procedure: inputs.as || 'toss', outcome: 'heads', dice: 'd2', rolls: [1], total: 1,
+    type: 'mechanics', procedure: inputs.as || 'citing.toss', outcome: 'heads', dice: 'd2', rolls: [1], total: 1,
     detail: 'd2, no modifier', text: 'Tossed.',
   }
   for (const key of ['rule', 'source']) {
@@ -52,13 +52,13 @@ const tossCard: CommandHandler = (_state, command) => {
 }
 
 /** A generator whose `toss` card takes its rule key, source and procedure name from the command. */
-const citing = () => testPlugin('citing', 'generator', (registry) => {
+const citing = () => testPlugin('citing', 'module', (registry) => {
   registry.addRules(CITING_RULES)
-  registry.addProcedure('toss', tossCard, undefined, {
+  registry.addProcedure('citing.toss', tossCard, undefined, {
     label: 'Toss', inputs: pyDict([['rule', OPTIONAL], ['source', OPTIONAL], ['as', OPTIONAL]]),
-    outcomes: [{ id: 'heads', label: 'Heads', tone: 'good' }], rule: 'test.toss',
+    outcomes: [{ id: 'heads', label: 'Heads', tone: 'good' }], rule: 'citing.toss',
   })
-  registry.addOutcomes('unruled', [{ id: 'heads', label: 'Heads', tone: 'good' }])
+  registry.addOutcomes('citing.unruled', [{ id: 'heads', label: 'Heads', tone: 'good' }])
 })
 
 function citingEngine(t: TestContext) {
@@ -66,34 +66,34 @@ function citingEngine(t: TestContext) {
 }
 
 function toss(t: TestContext, inputs: Record<string, string> = {}): Event[] {
-  return citingEngine(t).act({ type: 'procedure', name: 'toss', inputs })
+  return citingEngine(t).act({ type: 'procedure', name: 'citing.toss', inputs })
 }
 
 test('a card cites the rule that its procedure registered and keeps its detail', (t) => {
   const card = one(toss(t))
 
-  assert.deepEqual(card.cite, { rule: 'test.toss', book: 'Test Book', section: 'Tossing', pages: '7-8' })
+  assert.deepEqual(card.cite, { rule: 'citing.toss', book: 'Test Book', section: 'Tossing', pages: '7-8' })
   assert.equal(card.detail, 'd2, no modifier')
   assert.ok(!('rule' in card))
 })
 
 test('a card that names its own rule cites that rule', (t) => {
-  const card = one(toss(t, { rule: 'test.splash' }))
+  const card = one(toss(t, { rule: 'citing.splash' }))
 
-  assert.equal((card.cite as Citation).rule, 'test.splash')
+  assert.equal((card.cite as Citation).rule, 'citing.splash')
   assert.equal((card.cite as Citation).pages, '9')
 })
 
 test('a card of a procedure that the toolkit builds says it has no page', (t) => {
-  const card = one(toss(t, { rule: 'test.built' }))
+  const card = one(toss(t, { rule: 'citing.built' }))
 
-  assert.deepEqual(card.cite, { rule: 'test.built', book: 'Solo RPG Toolkit', section: 'Built check', pages: null })
+  assert.deepEqual(card.cite, { rule: 'citing.built', book: 'Solo RPG Toolkit', section: 'Built check', pages: null })
 })
 
 const UNCITED: [Record<string, string>, string][] = [
   [{ rule: 'test.nowhere' }, "rule 'test.nowhere', which no rule index holds"],
   [{ source: 'Test Book p. 7' }, 'free source string'],
-  [{ as: 'unruled' }, 'cites no rule'],
+  [{ as: 'citing.unruled' }, 'cites no rule'],
 ]
 
 for (const [inputs, message] of UNCITED) {
@@ -101,7 +101,7 @@ for (const [inputs, message] of UNCITED) {
     const engine = citingEngine(t)
     const before = engine.state()
 
-    assert.throws(() => engine.act({ type: 'procedure', name: 'toss', inputs }), refused(message))
+    assert.throws(() => engine.act({ type: 'procedure', name: 'citing.toss', inputs }), refused(message))
 
     assert.deepEqual(engine.state(), before)
   })
@@ -159,26 +159,26 @@ test('a rule index refuses a key twice', () => {
   assert.throws(() => registry.addRules(pyDict([['test.toss', TOSS]])), refused('already in the rule index'))
 })
 
-const dangling = () => testPlugin('dangling', 'generator', (registry) => {
-  registry.addOutcomes('drip', [{ id: 'wet', label: 'Wet', tone: 'bad' }], 'test.nowhere')
+const dangling = () => testPlugin('dangling', 'module', (registry) => {
+  registry.addOutcomes('dangling.drip', [{ id: 'wet', label: 'Wet', tone: 'bad' }], 'test.nowhere')
 })
 
 test('the registry refuses a plugin that cites a key that no rule index holds', () => {
-  assert.throws(() => buildRegistry(['dangling'], { dangling }), refused("'drip' cites rule 'test.nowhere'"))
+  assert.throws(() => buildRegistry(['dangling'], { dangling }), refused("'dangling.drip' cites rule 'test.nowhere'"))
 })
 
 test('a card cites a rule or a procedure such as constructor only when the index holds it', (t) => {
   const cards: Event[] = [
-    { type: 'mechanics', procedure: 'push', outcome: 'a', rule: 'constructor', text: 'x' },
-    { type: 'mechanics', procedure: 'constructor', outcome: 'a', text: 'x' },
+    { type: 'mechanics', procedure: 'bare.push', outcome: 'a', rule: 'constructor', text: 'x' },
+    { type: 'mechanics', procedure: 'bare.constructor', outcome: 'a', text: 'x' },
   ]
   const engine = bareEngine(t, {}, (registry) => {
-    registry.addRules(TEST_RULES)
-    registry.addOutcomes('push', [{ id: 'a', label: 'A', tone: 'good' }], 'test.rule')
-    registry.addOutcomes('constructor', [{ id: 'a', label: 'A', tone: 'good' }])
-    registry.addCommand('card', (_state, command) => [cards[command.n as number]!])
+    registry.addRules(testRules('bare'))
+    registry.addOutcomes('bare.push', [{ id: 'a', label: 'A', tone: 'good' }], 'bare.rule')
+    registry.addOutcomes('bare.constructor', [{ id: 'a', label: 'A', tone: 'good' }])
+    registry.addCommand('bare.card', (_state, command) => [cards[command.n as number]!], [PLAYER])
   })
 
-  assert.throws(() => engine.act({ type: 'card', n: 0 }), new PluginError("the card of 'push' cites rule 'constructor', which no rule index holds"))
-  assert.throws(() => engine.act({ type: 'card', n: 1 }), new PluginError("the card of 'constructor' cites no rule, and 'constructor' registers none"))
+  assert.throws(() => engine.act({ type: 'bare.card', n: 0 }), new PluginError("the card of 'bare.push' cites rule 'constructor', which no rule index holds"))
+  assert.throws(() => engine.act({ type: 'bare.card', n: 1 }), new PluginError("the card of 'bare.constructor' cites no rule, and 'bare.constructor' registers none"))
 })

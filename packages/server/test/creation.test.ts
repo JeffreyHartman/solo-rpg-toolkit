@@ -12,13 +12,13 @@ import { Registry } from '../src/registry.ts'
 import { bareEngine, testPlugin } from './fixtures.ts'
 
 const RULESET = testPlugin('rules', 'ruleset')
-const GENERATOR = testPlugin('oracle', 'generator')
+const MODULE = testPlugin('oracle', 'module')
 
 test('the engine describes the creation form from the procedure inputs', (t) => {
   const form = bareEngine(t, { plugins: ['fake'], party: [] }).creationForm()
 
   assert.deepEqual(form, {
-    procedure: 'make_character',
+    procedure: 'fake.make_character',
     label: 'Make a character',
     inputs: [{ name: 'character_name', type: 'string', label: 'Name', required: true }],
   })
@@ -32,7 +32,7 @@ test('only the ruleset marks a creation procedure and only once', () => {
   const registry = new Registry()
   registry.addProcedure('make', () => [])
 
-  assert.throws(() => registry.setCreationProcedure(GENERATOR, 'make'), (e) => e instanceof PluginError && e.message.includes('ruleset'))
+  assert.throws(() => registry.setCreationProcedure(MODULE, 'make'), (e) => e instanceof PluginError && e.message.includes('ruleset'))
   registry.setCreationProcedure(RULESET, 'make')
   assert.throws(() => registry.setCreationProcedure(RULESET, 'make'), PluginError)
 })
@@ -47,9 +47,9 @@ test('the creation procedure must be registered', () => {
 test('the fake creation procedure adds a member with its track', (t) => {
   const engine = bareEngine(t, { plugins: ['fake'], party: [] })
 
-  engine.act({ type: 'procedure', name: 'make_character', inputs: { character_name: 'Wren' } })
+  engine.act({ type: 'procedure', name: 'fake.make_character', inputs: { character_name: 'Wren' } })
 
-  assert.deepEqual(engine.state().party.members, [{ name: 'Wren', grit: { value: 3, max: 3 }, pack: [] }])
+  assert.deepEqual(engine.state().party.members, [{ id: 'c1', name: 'Wren', grit: { value: 3, max: 3 }, pack: [] }])
 })
 
 async function runCreateTool(engine: Engine, args: Record<string, unknown>): Promise<ToolResultEvent> {

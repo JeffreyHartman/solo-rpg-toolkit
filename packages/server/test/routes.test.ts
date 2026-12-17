@@ -11,14 +11,14 @@ import { digest } from '../src/digest.ts'
 import { ActorError, CombatMoveError, DoorLockedError, DropError, IllegalActionError, MoveBlockedError, NoRouteError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
 import { fog, partyArea, partyToken, type MapData } from '../src/mapstate.ts'
-import { FlextalePlugin } from '../src/plugins/flextale/index.ts'
-import { OsePlugin } from '../src/plugins/ose/index.ts'
+import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
+import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { pyCopy } from '../src/python.ts'
 import type { Registry } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { wake, type Door, type Event, type State } from '../src/state.ts'
-import { bareEngine, BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, OSE_DATA_DIR, reopen, TEST_RULES, tempFolder } from './fixtures.ts'
-import { writeTables } from './flextale-fakes.ts'
+import { bareEngine, BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, OSE_DATA_DIR, reopen, tempFolder, testRules } from './fixtures.ts'
+import { encounterState, writeTables } from './flextale-fakes.ts'
 
 /** Five 30 by 30 areas in a row, 10 apart, on a 10-unit grid. Every area but `end` starts explored. */
 const ROW_MAP: MapData = {
@@ -105,8 +105,8 @@ test('a drop three areas away moves the party there and takes a turn for each st
 
   assert.equal(partyArea(engine.state()), 'crypt')
   assert.deepEqual(moved(events).map((e) => [e.from, e.to]), [['gate', 'hall'], ['hall', 'well'], ['well', 'crypt']])
-  assert.deepEqual(events.filter((e) => e.type === 'turn').map((e) => e.turn), [1, 2, 3])
-  assert.equal((engine.state().dungeon as { turn: number }).turn, 3)
+  assert.deepEqual(events.filter((e) => e.type === 'time_passed').map((e) => e.to), [600, 1200, 1800])
+  assert.equal(engine.state().time, 1800)
 })
 
 test('a route shows one move card first that names the areas on the way', (t) => {
@@ -286,11 +286,11 @@ const OUTCOMES = [{ id: 'gives', label: 'Gives way', tone: 'good' }, { id: 'hold
 
 /** A ruleset whose closed-door procedure never opens the door. */
 const stuckDoor = (registry: Registry): void => {
-  registry.addRules(TEST_RULES)
+  registry.addRules(testRules('bare'))
   const plugin = { name: 'bare', kind: 'ruleset' as const, register: () => {} }
-  registry.addDoorProcedure(plugin, 'closed', 'force', () => [false, [
-    { type: 'mechanics', procedure: 'force', outcome: 'holds', dice: 'd6', rolls: [6], total: 6, text: 'Rolled 6.' },
-  ]], { label: 'Force the door', outcomes: OUTCOMES, rule: 'test.rule' })
+  registry.addDoorProcedure(plugin, 'closed', 'bare.force', () => [false, [
+    { type: 'mechanics', procedure: 'bare.force', outcome: 'holds', dice: 'd6', rolls: [6], total: 6, text: 'Rolled 6.' },
+  ]], { label: 'Force the door', outcomes: OUTCOMES, rule: 'bare.rule' })
 }
 
 test('a drop on the next area through a door that holds leaves the party and its token', (t) => {
@@ -439,11 +439,11 @@ test('a route into visited areas counts each step for the flextale backtrack tri
     ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, null), flextale: () => new FlextalePlugin(data),
   })
   engine.act({ type: 'drop', at: centre(120) })
-  assert.equal((engine.state().encounter as { backtracks: number }).backtracks, 0)
+  assert.equal(encounterState(engine).backtracks, 0)
 
   engine.act({ type: 'drop', at: centre(0) })
 
-  assert.equal((engine.state().encounter as { backtracks: number }).backtracks, 3)
+  assert.equal(encounterState(engine).backtracks, 3)
 })
 
 test('a drop on another area during combat is refused', (t) => {
