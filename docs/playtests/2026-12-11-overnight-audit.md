@@ -73,12 +73,12 @@ The owner has not decided these. Nobody filed tickets for the gaps marked "new".
 
 ## Other work from the same night
 
-All five runs started from `be9ebb6`. Each has a worktree under `.worktrees/`. Nothing is merged.
+All five runs started from `be9ebb6`. PR #170 and PR #171 merged after phase 3. The prototype branches stay on GitHub with no worktree.
 
 | Work | Where | State |
 |---|---|---|
-| Character death (#39) | PR #170, branch `feat/character-death` | draft |
-| Import the Advanced Player's Tome and the Classic Fantasy Rules Tome (#117) | PR #171, branch `feat/ose-tome-import` | draft |
+| Character death (#39) | PR #170 | merged |
+| Import the Advanced Player's Tome and the Classic Fantasy Rules Tome (#117) | PR #171 | merged |
 | Three chat card designs (#108) | branch `prototype/chat-cards` | prototype, never merges |
 | Module panel layouts (#131, #148) | branch `prototype/module-panel` | prototype, never merges |
 | This audit | branch `chore/overnight-audit`, no commits | this note |
