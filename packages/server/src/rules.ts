@@ -5,7 +5,8 @@
  *
  * - `book`, `section`: names only, never book text.
  * - `pages`: the pages in the book, for example "26" or "12-13"; null for a procedure the toolkit builds.
- * - `file`, `heading`: where its text lives in the local rules library; required when `pages` is set.
+ * - `file`, `heading`: where its text lives in the local rules library, or in the plugin's bundled rule text; required
+ *   when `pages` is set.
  * - `about`: the toolkit's own text for a rule with no pages, which it requires.
  * - `uses`: optional keys of the book rules that a toolkit procedure uses.
  * - `parent`: optional heading of the section that holds `heading`, which picks one of the headings that a book repeats.
@@ -37,6 +38,10 @@ export const TOOLKIT_RULES: PyDict<RuleSpecData> = pyDict([
     ['book', TOOLKIT_BOOK], ['section', 'Place the party'], ['pages', null],
     ['about', 'The Referee puts the party in an area of a map. That map becomes the active map.'],
   ])],
+  ['toolkit.resolve_check', pyDict([
+    ['book', TOOLKIT_BOOK], ['section', 'The Referee resolves a check'], ['pages', null],
+    ['about', 'No plugin rolls a check that a module asked for, so the Referee resolves it as a success or a failure and gives a reason.'],
+  ])],
 ])
 
 const KEYS = ['book', 'section', 'pages', 'file', 'heading', 'about', 'uses', 'parent', 'also_in']
@@ -60,6 +65,8 @@ export class Rule {
   readonly uses: string[]
   /** The plugin that registered it, whose folder in the rules library holds `file`. Null for a toolkit rule. */
   readonly plugin: string | null
+  /** The folder of the plugin's bundled rule text (ADR 0020), which holds `file` in place of the rules library. */
+  readonly textDir: string | null
   readonly parent: string | null
   readonly alsoIn: readonly OtherBook[]
 
@@ -73,6 +80,7 @@ export class Rule {
     about: string | null = null,
     uses: string[] = [],
     plugin: string | null = null,
+    textDir: string | null = null,
     parent: string | null = null,
     alsoIn: readonly OtherBook[] = [],
   ) {
@@ -85,6 +93,7 @@ export class Rule {
     this.about = about
     this.uses = uses
     this.plugin = plugin
+    this.textDir = textDir
     this.parent = parent
     this.alsoIn = alsoIn
   }
@@ -95,8 +104,11 @@ export class Rule {
   }
 }
 
-/** Check rule specs, `key -> spec`, and return them as rules. Throws `PluginError` for a bad spec. */
-export function parseRules(specs: PyDict<RuleSpecData>): PyDict<Rule> {
+/**
+ * Check rule specs, `key -> spec`, and return them as rules. `textDir` is the folder of the bundled rule text that holds
+ * each `file`, or null when the text is in the rules library. Throws `PluginError` for a bad spec.
+ */
+export function parseRules(specs: PyDict<RuleSpecData>, textDir: string | null = null): PyDict<Rule> {
   const rules = pyDict<Rule>()
   for (const [key, spec] of Object.entries(specs)) {
     const extra = Object.keys(spec).filter((k) => !KEYS.includes(k))
@@ -122,7 +134,7 @@ export function parseRules(specs: PyDict<RuleSpecData>): PyDict<Rule> {
       key, spec.book as string, spec.section as string, text(pages_) ? pages_ : null,
       (spec.file ?? null) as string | null, heading, (spec.about ?? null) as string | null,
       truthy(spec.uses) ? (spec.uses as PyValue[]).map((u) => pyStr(u)) : [],
-      null, parent, otherBooks(key, spec.also_in ?? null, heading),
+      null, textDir, parent, otherBooks(key, spec.also_in ?? null, heading),
     )
   }
   return rules

@@ -1,5 +1,7 @@
 # Every plugin name carries the plugin prefix
 
+ADR 0019 amends this decision: plugins are folders in the toolkit, with no stable API.
+
 Each name that a plugin registers has the form `<plugin>.<name>`, for example `mythic.fate_check`. This covers procedures, commands, card names, judgment categories, plugin events, map facts and setting sections. Engine names stay bare (`move`, `give`, `time_passed`), so a name with no dot belongs to the engine and is a stable API (ADR 0014). We chose this because two plugins that registered the same name, for example two `treasure` procedures, stopped the campaign from opening (leak L5 of the plugin neutrality check). Foundry VTT also puts each package name under the package id. Rule keys already had this form (ADR 0008).
 
 Each plugin keeps its plugin data in one object, `state.<plugin>`, as Foundry keeps `flags.<package>`. A plugin reads engine state and the plugin data of any plugin, but it writes only its own. To change the data of a different plugin, it sends a plugin event that the owner declares and answers, so the owner checks each change.
@@ -28,3 +30,7 @@ Each plugin keeps its plugin data in one object, `state.<plugin>`, as Foundry ke
 - **Extension.** An author who wants other plugins to change its data declares plugin events for it. A read of the data of a different plugin is not a stable API, so an owner can change the shape of its data, and the part that reads it then turns off with a warning. How the harness enforces the write rule, and what an add-on plugin can change, belong to the decision on how much a plugin can change.
 - **Ironsworn.** An Ironsworn ruleset registers `ironsworn.face_danger` and its settings under `ironsworn.`, keeps its momentum and progress tracks in `state.ironsworn`, and needs no engine change. An Ironsworn oracle generator under `ironsworn_oracles.` never clashes with Mythic.
 - **ADR 0008, ADR 0014 and ADR 0015.** This ADR gives the prefix form that ADR 0014 left open, adds the prefix check to the rule keys of ADR 0008, and settles the target source note of ADR 0015.
+
+## Amendments
+
+- Amended 2026-12-15: `combat_started` and `combat_joined` carry the `outcome` index of the `encounter` that brought the fight, when it had one. A module that rolled the encounter, such as FlexTale, marks that outcome from the engine combat events, so the ruleset writes no data of the module and emits no event that the module must declare.

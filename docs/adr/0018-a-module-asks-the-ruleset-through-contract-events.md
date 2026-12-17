@@ -1,5 +1,7 @@
 # A module asks the ruleset through contract events
 
+ADR 0019 amends this decision: plugins are folders in the toolkit, with no stable API.
+
 A module that works with any ruleset reads only engine state. When it needs a rule, it sends a one-responder contract event that the ruleset answers, and the Referee answers when no plugin does (ADR 0014). The first such event is a check: `check_requested` asks for a check with a difficulty, and `check_resolved` tells the outcome. We chose events over an adapter interface, as Token Action HUD uses in Foundry, because the Referee cannot fill a function call, each request goes into the raw log, and one event schema serves every ruleset. A module for named rulesets (ADR 0017) can also read the plugin data of those rulesets, in the open tier.
 
 ## Considered options

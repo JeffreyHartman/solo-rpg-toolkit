@@ -15,7 +15,7 @@
 
 <article class="judgment">
   <header><b>{judgment.question}</b> <span class="dim smallcaps">judgment call</span></header>
-  <div>The Referee suggests <b>{judgment.suggestion}</b>.</div>
+  {#if judgment.suggestion !== null}<div>The Referee suggests <b>{judgment.suggestion}</b>.</div>{/if}
   {#if judgment.reason}<div class="reason">{judgment.reason}</div>{/if}
   {#if judgment.options.length}
     <div class="buttons">
@@ -27,9 +27,12 @@
     </div>
   {:else}
     <form onsubmit={sendTyped}>
-      <input bind:value={typed} placeholder={judgment.suggestion} aria-label="Your answer" />
+      <input bind:value={typed} placeholder={judgment.suggestion ?? ''} aria-label="Your answer" />
       <button class="primary" type="submit">Answer</button>
-      <button type="button" onclick={() => answerJudgment(judgment.id, judgment.suggestion)}>Accept suggestion</button>
+      {#if judgment.suggestion !== null}
+        {@const suggestion = judgment.suggestion}
+        <button type="button" onclick={() => answerJudgment(judgment.id, suggestion)}>Accept suggestion</button>
+      {/if}
     </form>
   {/if}
 </article>
@@ -38,5 +41,6 @@
   .judgment { border: 1px solid var(--accent); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
   .reason { font-style: italic; }
   .buttons, form { display: flex; gap: 6px; margin-top: 4px; }
+  .buttons { flex-wrap: wrap; }
   input { flex: 1; min-width: 0; }
 </style>

@@ -2,8 +2,8 @@
  * The Referee adapter interface and the parts every adapter shares, ported from `referee/base.py`, with the turn
  * inputs of the session flow: End session, the recap and the opening turn.
  */
+import type { EngineState } from '@solo-rpg/shared/protocol'
 import type { CampaignPaths } from '../campaign.ts'
-import { playerState } from '../playerview.ts'
 import { relative, sep } from 'node:path'
 import { loads, pad3, pyDumps, pyLen, pyStr, type PyValue } from '../python.ts'
 import type { GameMap, State } from '../state.ts'
@@ -47,17 +47,21 @@ export function contextPart(label: string, text: string, kind: ContextKind = 'to
   return { label, chars: pyLen(text), text, kind }
 }
 
-/** The browser copy of `parts`: `{label, chars, text}`, where `chars` is what the Referee got. */
+/**
+ * The browser copy of `parts`: `{label, chars, text}`, where `chars` is what the Referee got. `shownState` makes the
+ * browser copy of a state part, `Engine.playerState`.
+ */
 export function playerParts(
   parts: ContextPart[],
   playerInput: string,
   digest: string | null,
+  shownState: (state: State) => EngineState,
 ): { label: string; chars: number; text: string }[] {
   const shown: { label: string; chars: number; text: string }[] = []
   for (const part of parts) {
     let text: string
     if (part.kind === 'system' || part.kind === 'opening') text = part.text
-    else if (part.kind === 'state') text = pyDumps(playerState(loads(part.text) as unknown as State) as unknown as PyValue, 2)
+    else if (part.kind === 'state') text = pyDumps(shownState(loads(part.text) as unknown as State) as unknown as PyValue, 2)
     else if (part.kind === 'digest') text = digest || HIDDEN_PART
     else if (part.kind === 'input') text = playerInput
     else text = HIDDEN_PART

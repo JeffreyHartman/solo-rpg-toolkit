@@ -34,11 +34,16 @@ import type {
   StatusLine,
   Citation,
 } from '@solo-rpg/shared/protocol'
+import { roll3d } from './dice3d'
+import { look } from './preferences.svelte'
 
 export type ChatEntry =
-  | { kind: 'player' | 'narration' | 'status' | 'event' | 'ooc'; text: string }
+  | { kind: 'narration' | 'status' | 'event' | 'ooc'; text: string }
+  /** `ooc` is true for an out-of-character message of the player. */
+  | { kind: 'player'; text: string; ooc?: boolean }
   | { kind: 'error'; text: string; offer?: ErrorOffer }
-  | { kind: 'mechanics'; card: MechanicsCard }
+  /** `held` is true until the 3D dice of a live card have rolled. */
+  | { kind: 'mechanics'; card: MechanicsCard; damage?: MechanicsCard; held?: boolean }
   | { kind: 'session'; text: string; card: SessionCard }
   | { kind: 'round'; round: number }
   | { kind: 'tool'; id: string; label: string; outcome: 'running' | 'ok' | 'failed' | 'denied'; error?: string }
@@ -51,12 +56,14 @@ export const game = $state({
   actions: [] as Action[],
   // What a drop of the party token on each area would run, by area id, for the map to show during a drag.
   routes: {} as Record<string, Route>,
-  status: { clock: null, light_sources: [] } as StatusLine,
+  status: { clock: null, light_sources: [], light_unit: null, time: 0, time_units: [] } as StatusLine,
   chat: [] as ChatEntry[],
   // True from the server's `turn` message while a Referee turn runs or waits; direct actions are off.
   refereeBusy: false,
+  // False when the server runs no Referee (`--referee none`).
+  refereeRuns: true,
   settings: null as CampaignSettings | null,
-  fields: { member: [], party: [], campaign: [], combat: [] } as FieldSpecs,
+  fields: { member: [], party: [], campaign: [], combat: [], item_kinds: [] } as FieldSpecs,
   // The token that a hover on a combat row lights up on the map.
   litToken: null as string | null,
   creation: null as CreationForm | null,
@@ -131,9 +138,9 @@ export function savePreferences(preferences: Preferences): void {
 export function flushPreferences(): void {
   clearTimeout(saveTimer)
   if (!unsaved || socket?.readyState !== WebSocket.OPEN) return
-  const { layout, map_options, map_snap, theme } = unsaved
+  const { layout, map_options, map_snap, theme, dice } = unsaved
   unsaved = null
-  send({ type: 'set_preferences', layout: layout ?? undefined, map_options, map_snap, theme: theme ?? undefined })
+  send({ type: 'set_preferences', layout: layout ?? undefined, map_options, map_snap, theme: theme ?? undefined, dice: dice ?? undefined })
 }
 
 function receive(message: ServerMessage): void {
@@ -142,6 +149,7 @@ function receive(message: ServerMessage): void {
       game.library = { campaigns: message.campaigns, plugins: message.plugins }
       return
     case 'snapshot':
+      holds.length = 0
       game.chat = []
       openText = -1
       game.atTable = false
@@ -152,6 +160,7 @@ function receive(message: ServerMessage): void {
       game.creation = message.creation
       game.procedures = message.procedures
       game.context = message.context
+      game.refereeRuns = message.referee_runs
       game.refereeBusy = message.referee_turn
       game.rules = message.rules
       game.records = message.records
@@ -161,9 +170,11 @@ function receive(message: ServerMessage): void {
       if (!unsaved) game.preferences = message.preferences
       break
     case 'history':
+      holds.length = 0
       game.chat = []
       for (const entry of message.entries) {
         if (entry.type === 'events') pushEvents(entry.events)
+        else if (entry.type === 'player') game.chat.push({ kind: 'player', text: entry.text, ooc: entry.ooc })
         else game.chat.push({ kind: entry.type, text: entry.text })
       }
       openText = -1
@@ -206,7 +217,7 @@ function receive(message: ServerMessage): void {
       game.folder = message
       return
     case 'player':
-      game.chat.push({ kind: 'player', text: message.text })
+      game.chat.push({ kind: 'player', text: message.text, ooc: message.ooc })
       return
     case 'page':
       if (pageAsked && game.page) game.pageBack.push(game.page)
@@ -225,7 +236,7 @@ function receive(message: ServerMessage): void {
       game.settings = message.settings
       return
     case 'events':
-      pushEvents(message.events)
+      pushEvents(message.events, true)
       openText = -1
       break
   }
@@ -235,7 +246,28 @@ function receive(message: ServerMessage): void {
   game.status = message.status
 }
 
-function pushEvents(events: EngineEvent[]): void {
+// The held chat entries whose 3D dice have not rolled yet, oldest first.
+const holds: Extract<ChatEntry, { kind: 'mechanics' }>[] = []
+let rolling = false
+
+async function rollHeld(): Promise<void> {
+  if (rolling) return
+  rolling = true
+  while (holds.length) {
+    const entry = holds[0]!
+    // A hidden tab draws no frames, so its dice would never land.
+    if (look.dice !== 'off' && !document.hidden && game.chat.includes(entry)) {
+      await roll3d(entry.damage ? [entry.card, entry.damage] : [entry.card], look.dice)
+    }
+    entry.held = false
+    // A snapshot or a history while the dice rolled has emptied the list.
+    if (holds[0] === entry) holds.shift()
+  }
+  rolling = false
+}
+
+/** Adds the cards of `events` to the chat. The 3D dice roll only for `live` events, not for a history. */
+function pushEvents(events: EngineEvent[], live = false): void {
   for (const event of events) {
     // A free edit of the character sheet is logged with no card.
     if (event.type === 'field_edited') continue
@@ -243,6 +275,8 @@ function pushEvents(events: EngineEvent[]): void {
     if (event.type === 'member_renamed') continue
     // "Close the door" is logged with no card.
     if (event.type === 'door_closed') continue
+    // The check card before it shows the outcome.
+    if (event.type === 'check_resolved') continue
     // The route card names every area, so the steps of a route show no card of their own.
     if (event.type === 'moved' && event.route) continue
     if (event.type === 'mechanics' && event.procedure === 'set_field') continue
@@ -256,7 +290,14 @@ function pushEvents(events: EngineEvent[]): void {
       continue
     }
     if (event.type === 'mechanics') {
-      game.chat.push({ kind: 'mechanics', card: event as unknown as MechanicsCard })
+      const card = event as unknown as MechanicsCard
+      const last = game.chat.at(-1)
+      if (card.joins && last?.kind === 'mechanics' && !last.damage) {
+        last.damage = card
+        continue
+      }
+      game.chat.push({ kind: 'mechanics', card, held: live })
+      if (live) holds.push(game.chat.at(-1) as Extract<ChatEntry, { kind: 'mechanics' }>)
     } else if (event.type === 'session_started') {
       const { session, map, area, members } = event as unknown as SessionCard
       game.chat.push({ kind: 'session', text: event.text ?? event.type, card: { session, map, area, members } })
@@ -266,6 +307,7 @@ function pushEvents(events: EngineEvent[]): void {
       game.chat.push({ kind: 'event', text: event.text ?? event.type })
     }
   }
+  if (live) void rollHeld()
 }
 
 function onReferee(event: RefereeEvent): void {
@@ -315,9 +357,9 @@ export function listCampaigns(): void {
   send({ type: 'list_campaigns' })
 }
 
-export function newCampaign(name: string, ruleset: string, generators: string[], module?: string, premise?: string): void {
+export function newCampaign(name: string, ruleset: string, modules: string[], premise?: string): void {
   flushPreferences()
-  send({ type: 'new_campaign', name, ruleset, generators, module, premise })
+  send({ type: 'new_campaign', name, ruleset, modules, premise })
 }
 
 export function openCampaign(id: string): void {
@@ -364,12 +406,14 @@ export function pageBack(): void {
   if (previous) game.page = previous
 }
 
-export function say(text: string): void {
-  if (text.trim()) send({ type: 'say', text: text.trim() })
+/** Sends free text for the Referee, or with `ooc` an out-of-character message. */
+export function say(text: string, ooc = false): void {
+  if (text.trim()) send({ type: ooc ? 'say_ooc' : 'say', text: text.trim() })
 }
 
-export function askReferee(): void {
-  send({ type: 'ask' })
+/** Starts a Referee turn, about `cards` (the cards of one chat entry) when given. */
+export function askReferee(cards?: MechanicsCard[]): void {
+  send(cards ? { type: 'ask', cards } : { type: 'ask' })
 }
 
 export function answer(id: string, reply: ProposalAnswer, inputs?: Record<string, string | number>): void {

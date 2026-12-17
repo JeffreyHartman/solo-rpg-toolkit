@@ -1,5 +1,5 @@
-// The lint rules of the TypeScript packages under packages/. Each block names the Python check of `ruff` or the convention test
-// that it stands in for; the table in #136 lists them all.
+// The lint rules of the TypeScript packages under packages/ and the server parts under plugins/. Each block names the
+// Python check of `ruff` or the convention test that it stands in for; the table in #136 lists them all.
 import js from '@eslint/js'
 import tseslint from 'typescript-eslint'
 
@@ -84,7 +84,8 @@ const keepOrder = {
 }
 
 export default tseslint.config(
-  { ignores: ['**/node_modules/', 'web/', '.worktrees/', '.claude/'] },
+  // The web part of a plugin is web app code: `npm run check --workspace web` checks it, as it checks web/.
+  { ignores: ['**/node_modules/', 'web/', 'plugins/*/web/', '.worktrees/', '.claude/'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
@@ -110,7 +111,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/server/**/*.ts'],
+    files: ['packages/server/**/*.ts', 'plugins/*/server/**/*.ts'],
     plugins: { pydict: { rules: { 'keep-order': keepOrder } } },
     rules: {
       'no-restricted-globals': ['error', { name: 'structuredClone', message: 'copy with pyCopy of src/python.ts.' }],
@@ -118,7 +119,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/server/src/**/*.ts'],
+    files: ['packages/server/src/**/*.ts', 'plugins/*/server/**/*.ts'],
     rules: {
       'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES, WORKING_FOLDER, PARSE, ...COPIES],
       'no-restricted-imports': ['error', { paths: restrictedImports(['env', 'cwd', 'exit', 'abort']) }],

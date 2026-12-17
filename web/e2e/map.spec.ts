@@ -156,7 +156,7 @@ test('a hidden secret door and a hidden trap do not show, and a search finds the
   await expect(map(page).locator('[data-trap]')).toHaveCount(0)
 
   await sendMessage(harness, { type: 'act', command: { type: 'move', to: 'gate' } })
-  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'search' } })
+  await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'ose.search' } })
 
   await expect(page.getByText('The search finds a secret door: the loose stone.')).toBeVisible()
   await expect(door(page, 'gate-vault')).toHaveAttribute('data-door-state', 'closed')

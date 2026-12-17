@@ -1,6 +1,6 @@
 import { enterTable, expect, test } from './fixtures.ts'
 
-const BRANNOC = { name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 } }
+const BRANNOC = { id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 } }
 
 test('a click on an OSE ability score opens the check filled in, and a confirm rolls it', async ({ page, launch }) => {
   const harness = await launch({ dice: [9], editState: (state) => (state.party.members = [BRANNOC]) })
@@ -10,7 +10,7 @@ test('a click on an OSE ability score opens the check filled in, and a confirm r
 
   await page.getByRole('dialog', { name: 'Brannoc' }).getByRole('button', { name: 'Ability check STR' }).click()
   const form = page.getByRole('dialog', { name: 'Ability check' })
-  await expect(form.getByLabel('Character')).toHaveValue('Brannoc')
+  await expect(form.getByLabel('Character').locator('option:checked')).toHaveText('Brannoc')
   await expect(form.getByLabel('Ability')).toHaveValue('STR')
   await form.getByRole('button', { name: 'Roll', exact: true }).click()
 
@@ -35,14 +35,14 @@ test('the menu lists the procedures the player can start and none only the Refer
 })
 
 test('the fake test ruleset gets a roll button from its field spec', async ({ page, launch }) => {
-  const harness = await launch({ ruleset: 'fake', dice: [5], editState: (state) => (state.party.members = [{ name: 'Wren', grit: { value: 3, max: 5 } }]) })
+  const harness = await launch({ ruleset: 'fake', dice: [5], editState: (state) => (state.party.members = [{ id: 'c1', name: 'Wren', grit: { value: 3, max: 5 } }]) })
   await page.goto(harness.url)
   await enterTable(page)
   await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Wren/ }).click()
 
   await page.getByRole('dialog', { name: 'Wren' }).getByRole('button', { name: 'Push on Grit' }).click()
   const form = page.getByRole('dialog', { name: 'Push on' })
-  await expect(form.getByLabel('Character')).toHaveValue('Wren')
+  await expect(form.getByLabel('Character').locator('option:checked')).toHaveText('Wren')
   await form.getByRole('button', { name: 'Roll', exact: true }).click()
 
   await expect(page.locator('article.card .outcome')).toHaveText('Strong hit')

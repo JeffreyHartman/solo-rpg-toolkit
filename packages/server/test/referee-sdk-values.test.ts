@@ -100,7 +100,7 @@ async function mcpClient(t: TestContext, server: McpSdkServerConfigWithInstance)
   return client
 }
 
-test('the engine server lists the engine tools and runs one with its output as json.dumps text', async (t) => {
+test('the engine server lists the engine tools, the time tools and the plugin command tools and runs one with its output as json.dumps text', async (t) => {
   const engine = campaignEngine(t)
   const options = new AgentSdkReferee(engine, engine.paths, { env: {} }).options()
   const client = await mcpClient(t, options.mcpServers!.engine as McpSdkServerConfigWithInstance)
@@ -109,7 +109,7 @@ test('the engine server lists the engine tools and runs one with its output as j
   const moved = await client.callTool({ name: 'move', arguments: { to: 'hall' } })
 
   const python = new Map(VALUES.wire_schemas)
-  assert.deepEqual(listed.tools.map((tool) => tool.name), ENGINE_TOOLS.map((tool) => tool.name))
+  assert.deepEqual(listed.tools.map((tool) => tool.name), [...ENGINE_TOOLS.map((tool) => tool.name), 'pass_time', 'set_time', 'ose-monster_action', 'ose-start_fight'])
   assert.deepEqual(listed.tools.find((tool) => tool.name === 'judgment_call')!.inputSchema, python.get('judgment_call'))
   assert.equal(moved.isError, false)
   const textOut = (moved.content as { text: string }[])[0]!.text

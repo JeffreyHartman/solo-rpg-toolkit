@@ -1,8 +1,8 @@
 /**
- * Judgment calls, ported from `judgment.py`: a step in a procedure that needs a human decision. A procedure handler
- * raises one by returning `judgmentRequest(...)` as its last event.
+ * Judgment calls, ported from `judgment.py`: a step in a procedure that needs a human decision. A procedure handler,
+ * trigger or responder raises one by returning `judgmentRequest(...)` as its last event.
  */
-import { pyDict } from './python.ts'
+import { pyDict, type PyValue } from './python.ts'
 import { REFEREE, type Event } from './state.ts'
 
 /** Owner of a category where the player answers each judgment call. */
@@ -18,15 +18,25 @@ export function emptyJudgments(): { pending: unknown[]; next_id: number } {
 }
 
 /**
- * Ask the engine for a judgment call. Return it as the last event of a procedure handler. `suggestion` is the answer
- * the Referee would give and `reason` says why. `options` limits the answers. `data` comes back to the handler in
- * `command.judgment.data`, so keep it JSON-ready.
+ * Ask the engine for a judgment call. Return it as the last event of a procedure handler, trigger or responder.
+ * `suggestion` is the answer the Referee would give and `reason` says why. A null `suggestion` asks the player with no
+ * suggestion, even in a category that the Referee owns, for a call that no Referee is there to answer. `options` limits the answers. `data` comes
+ * back to the handler in `command.judgment.data`, so keep it JSON-ready. A trigger or responder names in `resume` the
+ * procedure that runs with the answer, and its inputs. A procedure handler needs none, because its own procedure goes
+ * on.
  */
 export function judgmentRequest(
   category: string,
   question: string,
-  options: { suggestion: string; reason: string; options?: string[]; data?: Record<string, unknown> },
+  options: {
+    suggestion: string | null
+    reason: string
+    options?: string[]
+    data?: Record<string, unknown>
+    resume?: { procedure: string; inputs: Record<string, PyValue> }
+  },
 ): Event {
+  const resume = options.resume === undefined ? {} : { resume: { procedure: options.resume.procedure, inputs: pyDict(Object.entries(options.resume.inputs)) } }
   return {
     type: 'judgment_request',
     category,
@@ -35,10 +45,13 @@ export function judgmentRequest(
     reason: options.reason,
     options: [...(options.options ?? [])],
     data: pyDict(Object.entries(options.data ?? {})),
+    ...resume,
     text: question,
   }
 }
 
-export function judgmentText(card: { category: string; question: string; suggestion: string }): string {
-  return `Judgment call (${card.category}): ${card.question} The Referee suggests: ${card.suggestion}.`
+/** The chat text of a pending judgment call. `label` is the label of its category, which the player reads. */
+export function judgmentText(card: { question: string; suggestion: string | null }, label: string): string {
+  const text = `Judgment call (${label}): ${card.question}`
+  return card.suggestion === null ? text : `${text} The Referee suggests: ${card.suggestion}.`
 }

@@ -1,5 +1,7 @@
 # A plugin is a ruleset or a module
 
+ADR 0019 amends this decision: plugins are folders in the toolkit, with no stable API.
+
 A plugin has one of two kinds. The ruleset is exactly one plugin for each campaign, and a module is any other plugin, with any number in a campaign. This is the Foundry VTT split of one system and many modules. The earlier split of generator and module (authored content) had no kind for most Foundry modules, for example a quest log, 3D dice, or automation for one system. "Generator" and "adventure" now say what a module does, and a module can do both.
 
 The plugin system has two tiers. The stable tier is the engine events, the engine commands, the registry methods, and the client slots that the decision on plugin power picks. That tier is typed and versioned, and it gets a warning before a change. The open tier is everything else that a plugin can reach, for example the plugin data of a different plugin. It has no promise, and a break turns off one part with a warning (ADR 0016). We chose two tiers because Foundry also has a documented public API beside full access, and most breaks in Foundry come from the part with no promise. The one hard rule is ADR 0001: every write to state goes through the engine, so the Referee sees each change in its digest and the raw log records it.

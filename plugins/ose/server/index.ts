@@ -1,0 +1,86 @@
+/**
+ * The OSE ruleset plugin, ported from `plugins/ose/__init__.py`: the dungeon turn, the turn cost of a step, ability
+ * checks, saving throws, stuck doors, character creation and combat.
+ */
+import { BROADCAST } from '../../../packages/server/src/events.ts'
+import { LIGHT_REQUESTED } from '../../../packages/server/src/light.ts'
+import { pyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import type { Plugin, Registry } from '../../../packages/server/src/registry.ts'
+import { CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, createCharacter, deriveMember, MEMBER_FIELDS } from './character.ts'
+import * as checks from './checks.ts'
+import { initialData } from './data.ts'
+import { DEFAULT_ITEM_KIND, ITEM_KINDS } from './items.ts'
+import * as combat from './combat.ts'
+import * as doors from './doors.ts'
+import * as dungeonTurn from './dungeon-turn.ts'
+import { RULES } from './rule-index.ts'
+
+export const COINS = pyDict([['cp', 'Copper'], ['sp', 'Silver'], ['ep', 'Electrum'], ['gp', 'Gold'], ['pp', 'Platinum']])
+
+export const REFEREE_GUIDE = `## Ruleset: Old-School Essentials (OSE)
+
+- Play in the spirit of OSE: a dangerous dungeon, scarce light, and choices with consequences.
+- Move the party between areas only with the \`move\` engine tool, by area id, or through a link, such as a staircase, by link id.
+- The dungeon level and the wandering check settings are map facts of each map: \`ose.dungeon_level\`, \`ose.wandering_table\`, \`ose.wandering_interval\`, \`ose.wandering_die\`, and \`ose.wandering_chance\`. The wandering check runs only on a map whose stocker is \`ose\`.
+- A step through a closed door rolls to force it on its own, so do not propose a roll for a stuck door. A door the party knows is locked needs your ruling.
+- A successful Search finds the hidden secret doors and door traps of the party area on its own. A step through a door with a hidden trap springs it on its own, and you narrate the result.
+- A rolled combat encounter starts a fight by itself. For monsters that you place with the token tool, call \`ose-start_fight\` with their token ids when the fight begins, before you propose any attack. With no fight, the engine refuses \`ose.attack\` and \`ose.special_action\`.
+- In combat, propose the owner's \`ose.attack\` and \`ose.special_action\` for the character the player describes. The engine rolls initiative and attacks and applies all damage. A plugin such as the FlexTale Simple AI runs the monsters; with none, the monsters in \`combat.plugins.ose.waiting\` wait for you to pick each action with \`ose-monster_action\`. Read \`combat\` in the state (each foe is a row of \`combat.rows\`) and narrate its events; never invent damage or hit points.
+- A torch or lantern the party lights goes into the light with \`edit\` and change \`light\`: a torch burns 6 turns, a lantern 24. Mention the light source only when it goes out next turn or goes out, not every turn.
+- When the party is empty, help the player pick a class, a name and a short description. Then call \`create_character\` with the inputs \`class\`, \`character_name\` and \`description\`; the engine rolls the 3d6 abilities in order. Scores that miss the class minimums are kept, the card lists the classes they qualify for, and the next call uses those scores.
+`
+
+export class OsePlugin implements Plugin {
+  readonly name = 'ose'
+  readonly kind = 'ruleset' as const
+  /** The settings a new campaign starts with: both optional combat rules on. */
+  readonly campaignSettings = { ose: pyDict(combat.OPTIONAL_RULES.map((rule) => [rule, 'on'] as const)) }
+  private readonly dataDir: string
+  private readonly wandering: Record<string, PyValue> | null
+
+  /** `dataDir` holds `tables/ose/`. `wandering` gives the defaults of the wandering map facts, or null for no checks. */
+  constructor(dataDir: string, wandering: Record<string, PyValue> | null = dungeonTurn.DEFAULT_WANDERING) {
+    this.dataDir = dataDir
+    this.wandering = wandering
+  }
+
+  register(registry: Registry): void {
+    registry.addRefereeGuide(REFEREE_GUIDE)
+    registry.addRules(RULES)
+    registry.addJudgmentCategory('ose.rules', 'Rules the OSE book leaves open')
+    registry.addMemberFields(this, MEMBER_FIELDS)
+    registry.setCoins(this, COINS)
+    registry.setItemKinds(this, ITEM_KINDS, DEFAULT_ITEM_KIND)
+    registry.addCombatFields(this, combat.COMBAT_FIELDS)
+    registry.setTimeUnits(this, pyDict(Object.entries(dungeonTurn.TIME_UNITS)))
+    registry.setClock(this, dungeonTurn.clock)
+    registry.setLightSources(this, Object.keys(dungeonTurn.LIGHT_TURNS), 'turn', dungeonTurn.STARTING_LIGHT)
+    for (const [key, fallback, description] of dungeonTurn.mapFacts(this.wandering)) {
+      registry.addMapFact(this, key, fallback, description)
+    }
+    registry.addStateDefault('ose', initialData)
+    registry.addProcedure('ose.create_character', createCharacter, undefined, {
+      label: 'Create a character', inputs: CREATE_CHARACTER_INPUTS, outcomes: CREATE_CHARACTER_OUTCOMES, rule: 'ose.creating_a_character',
+    })
+    registry.setCreationProcedure(this, 'ose.create_character')
+    registry.addTrigger('mechanics', deriveMember)
+    for (const name of ['ose.search', 'ose.listen']) {
+      registry.addProcedure(name, dungeonTurn.ROLLS[name]!(this.dataDir), undefined, {
+        label: dungeonTurn.PROCEDURE_LABELS[name], outcomes: dungeonTurn.OUTCOMES[name], rule: dungeonTurn.RULES[name],
+      })
+    }
+    registry.addOutcomes('ose.wandering_check', dungeonTurn.OUTCOMES['ose.wandering_check']!, 'ose.wandering_check')
+    registry.addProcedure('ose.rest', dungeonTurn.rest, undefined, { label: dungeonTurn.PROCEDURE_LABELS['ose.rest'] })
+    registry.addEvent(dungeonTurn.DARKNESS, BROADCAST, 'No light source burns after a turn, so the party is in darkness.')
+    registry.addEvent(dungeonTurn.REST_DUE, BROADCAST, 'The party went six dungeon turns without a rest, so it must rest.')
+    registry.addTrigger('time_passed', dungeonTurn.restCounterTrigger)
+    registry.addTrigger('time_passed', dungeonTurn.darknessTrigger)
+    registry.addTrigger('moved', dungeonTurn.moveTrigger)
+    registry.addStocker(this, { time_passed: dungeonTurn.wanderingTrigger(this.dataDir) })
+    registry.addResponder(LIGHT_REQUESTED, dungeonTurn.lightResponder)
+    checks.register(registry)
+    doors.register(registry, this)
+    combat.register(registry, this.dataDir)
+    registry.addActionProvider(dungeonTurn.dungeonActions)
+  }
+}

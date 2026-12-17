@@ -18,15 +18,15 @@ function library(t: TestContext): Library {
   return new Library(join(tempFolder(t), 'campaigns'), factories, () => new ScriptedDice([...FIGHTER_ROLLS]))
 }
 
-const CREATE_FIGHTER = { type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } }
+const CREATE_FIGHTER = { type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } }
 
 test('only installed plugins are offered by kind', (t) => {
-  assert.deepEqual(library(t).installed(), { ruleset: ['ose'], generator: ['flextale'], module: ['tomb'] })
+  assert.deepEqual(library(t).installed(), { ruleset: ['ose'], module: ['flextale', 'mythic', 'tomb'] })
 })
 
 test('a new campaign has a vault a referee folder and an empty party', (t) => {
   const lib = library(t)
-  const id = lib.create('Tomb Delve', { ruleset: 'ose', generators: ['flextale'], module: 'tomb' })
+  const id = lib.create('Tomb Delve', { ruleset: 'ose', modules: ['flextale', 'tomb'] })
 
   const paths = new CampaignPaths(join(lib.root, id))
   assert.ok(statSync(paths.vault).isDirectory() && statSync(paths.referee).isDirectory() && statSync(paths.state).isFile())
@@ -36,10 +36,10 @@ test('a new campaign has a vault a referee folder and an empty party', (t) => {
 })
 
 const WRONG_KINDS: NewCampaignForm[] = [
-  { ruleset: 'flextale', generators: [] },
-  { ruleset: 'ose', generators: ['ose'] },
-  { ruleset: 'ose', generators: [], module: 'flextale' },
-  { ruleset: 'nope', generators: [] },
+  { ruleset: 'flextale', modules: [] },
+  { ruleset: 'ose', modules: ['ose'] },
+  { ruleset: 'ose', modules: ['nope'] },
+  { ruleset: 'nope', modules: [] },
 ]
 
 for (const [index, args] of WRONG_KINDS.entries()) {
@@ -54,7 +54,7 @@ for (const [index, args] of WRONG_KINDS.entries()) {
 
 test('a new campaign holds no map and offers no move', (t) => {
   const lib = library(t)
-  const id = lib.create('Delve', { ruleset: 'ose', generators: ['flextale'] })
+  const id = lib.create('Delve', { ruleset: 'ose', modules: ['flextale'] })
 
   const state = loadJson<State>(new CampaignPaths(join(lib.root, id)).state)
   assert.equal(state.version, STATE_VERSION)
@@ -66,7 +66,7 @@ test('a new campaign holds no map and offers no move', (t) => {
 
 test('the premise from the form goes into the campaign note', (t) => {
   const lib = library(t)
-  const id = lib.create('Delve', { ruleset: 'ose', generators: [], premise: 'Find the lost bell in the drowned abbey' })
+  const id = lib.create('Delve', { ruleset: 'ose', modules: [], premise: 'Find the lost bell in the drowned abbey' })
 
   const note = readFileSync(join(new CampaignPaths(join(lib.root, id)).vault, '_Campaign.md'), 'utf8')
   assert.ok(note.includes('## Premise\n\nFind the lost bell in the drowned abbey\n'))
@@ -74,7 +74,7 @@ test('the premise from the form goes into the campaign note', (t) => {
 
 test('an empty premise leaves the premise for the referee to write', (t) => {
   const lib = library(t)
-  const id = lib.create('Delve', { ruleset: 'ose', generators: [], premise: '  ' })
+  const id = lib.create('Delve', { ruleset: 'ose', modules: [], premise: '  ' })
 
   const note = readFileSync(join(new CampaignPaths(join(lib.root, id)).vault, '_Campaign.md'), 'utf8')
   assert.ok(note.includes('## Premise\n\nNone yet.'))
@@ -82,7 +82,7 @@ test('an empty premise leaves the premise for the referee to write', (t) => {
 
 test('a character made before the party is placed has a note with no position', (t) => {
   const lib = library(t)
-  const [engine] = lib.open(lib.create('Delve', { ruleset: 'ose', generators: [] }))
+  const [engine] = lib.open(lib.create('Delve', { ruleset: 'ose', modules: [] }))
 
   engine.act(CREATE_FIGHTER)
 
@@ -93,14 +93,14 @@ test('a character made before the party is placed has a note with no position', 
 
 test('two campaigns cannot share a name', (t) => {
   const lib = library(t)
-  lib.create('Delve', { ruleset: 'ose', generators: [] })
+  lib.create('Delve', { ruleset: 'ose', modules: [] })
 
-  assert.throws(() => lib.create('delve', { ruleset: 'ose', generators: [] }), CampaignFileError)
+  assert.throws(() => lib.create('delve', { ruleset: 'ose', modules: [] }), CampaignFileError)
 })
 
 test('a saved campaign opens where it stopped', (t) => {
   const lib = library(t)
-  const id = lib.create('Delve', { ruleset: 'ose', generators: [] })
+  const id = lib.create('Delve', { ruleset: 'ose', modules: [] })
   lib.open(id)[0].act(CREATE_FIGHTER)
 
   const [reopened] = lib.open(id)
@@ -120,10 +120,10 @@ test('the fake test ruleset is not listed but a campaign can use it by name', (t
   const lib = library(t)
   assert.ok(!lib.installed().ruleset.includes('fake'))
 
-  const id = lib.create('Proof', { ruleset: 'fake', generators: [] })
+  const id = lib.create('Proof', { ruleset: 'fake', modules: [] })
 
   const [engine] = lib.open(id)
-  assert.deepEqual(engine.fieldSpecs().member.map((f) => f.key), ['name', 'grit', 'pack'])
+  assert.deepEqual(engine.fieldSpecs().member.map((f) => f.key), ['name', 'grit', 'pack', 'items'])
 })
 
 test('campaign.json that is not UTF-8 raises UnicodeDecodeError, not a campaign file error', (t) => {
@@ -159,7 +159,7 @@ test('a library root with a .. after a symlink creates and lists in the same fol
   const lib = new Library(`${temp}/lnk/../camps`, { ...BUILTIN_PLUGINS }, () => new ScriptedDice([]))
   mkdirSync(join(temp, 'real', 'camps'))
 
-  const id = lib.create('Tomb', { ruleset: 'ose', generators: [] })
+  const id = lib.create('Tomb', { ruleset: 'ose', modules: [] })
 
   assert.ok(existsSync(join(temp, 'real', 'camps', id, 'campaign.json')))
   assert.deepEqual(lib.campaigns().map((c) => c.id), [id])

@@ -11,7 +11,7 @@ import type { Engine } from '../src/engine.ts'
 import type { Registry } from '../src/registry.ts'
 import { bareEngine, reopen, testPlugin } from './fixtures.ts'
 
-const addDifficulty = (registry: Registry) => registry.addSetting('flextale', 'difficulty', 'Difficulty', ['easy', 'hard'], 'easy')
+const addDifficulty = (registry: Registry) => registry.addSetting('bare', 'difficulty', 'Difficulty', ['easy', 'hard'], 'easy')
 
 function difficultyEngine(t: TestContext): Engine {
   return bareEngine(t, {}, addDifficulty)
@@ -22,17 +22,17 @@ const value = (engine: Engine) => engine.settings().options![0]!.value
 test('a plugin setting changes and persists', (t) => {
   const engine = difficultyEngine(t)
 
-  engine.changeSetting('flextale', 'difficulty', 'hard')
+  engine.changeSetting('bare', 'difficulty', 'hard')
 
   assert.equal(value(engine), 'hard')
   assert.equal(value(reopen(engine.paths.root, undefined, { bare: () => testPlugin('bare', 'ruleset', addDifficulty) })), 'hard')
 })
 
 const BAD_PLUGIN_SETTINGS: [string, string, unknown, string][] = [
-  ['flextale', 'difficulty', 'medium', "flextale.difficulty must be one of easy, hard, got 'medium'"],
-  ['flextale', 'difficulty', null, 'flextale.difficulty must be one of easy, hard, got None'],
-  ['flextale', 'difficulty', ['easy'], "flextale.difficulty must be one of easy, hard, got ['easy']"],
-  ['flextale', 'other', 'easy', "no campaign setting section 'flextale'"],
+  ['bare', 'difficulty', 'medium', "bare.difficulty must be one of easy, hard, got 'medium'"],
+  ['bare', 'difficulty', null, 'bare.difficulty must be one of easy, hard, got None'],
+  ['bare', 'difficulty', ['easy'], "bare.difficulty must be one of easy, hard, got ['easy']"],
+  ['bare', 'other', 'easy', "no campaign setting section 'bare'"],
   ['__proto__', 'difficulty', 'easy', "no campaign setting section '__proto__'"],
   ['confirm', '__proto__', 'auto', "no procedure '__proto__'"],
   ['referee', '__proto__', 'x', "no Referee setting '__proto__'"],

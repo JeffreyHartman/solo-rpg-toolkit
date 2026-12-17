@@ -5,7 +5,6 @@
 import type { Engine } from '../engine.ts'
 import { CHANGES as SET_MAP_CHANGES } from '../commands/mapedits.ts'
 import { findMap, maps } from '../mapstate.ts'
-import { playerState } from '../playerview.ts'
 import { checkHashable, pyDict, pyGet, pyStr, truthy, type PyValue } from '../python.ts'
 import { REFEREE, type State } from '../state.ts'
 import type { EngineTool, ToolOutcome } from './tools.ts'
@@ -37,11 +36,11 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
       description: '{type: square | none, size: map units per grid space, distance, units}. Default: square, 10 units, 10 ft.',
     },
     ground: { type: 'string', description: 'The terrain outside every area, for example rock, grass or sea.' },
-    facts: { type: 'object', description: 'Map facts that procedures read, for example dungeon_level. The state tool lists them.' },
+    facts: { type: 'object', description: 'Map facts that procedures read, for example ose.dungeon_level. The state tool lists them.' },
     stocker: {
       type: ['string', 'null'],
-      description: 'The plugin that rolls what an area holds during play, from the stockers that the state tool lists, ' +
-        'or null for none. Default: none for source referee, the generator plugin for source generator.',
+      description: 'The plugin that makes every encounter roll on the map, from the stockers that the state tool lists, or null ' +
+        'for none. Default: the generator plugin for source generator when it is a stocker, else the ruleset when it is one, else none.',
     },
     areas: {
       type: 'array',
@@ -156,7 +155,7 @@ export function mapAreaNameIn(shown: State, mapId: unknown, areaId: unknown): st
 
 /** The name of `areaId` on `mapId` when the player can see it, since the chat shows tool labels. */
 function mapAreaName(engine: Engine, mapId: unknown, areaId: unknown): string {
-  return mapAreaNameIn(playerState(engine.state()) as unknown as State, mapId, areaId)
+  return mapAreaNameIn(engine.playerState() as unknown as State, mapId, areaId)
 }
 
 /** The keys of `schema` that `args` holds, in schema order, as Python's `{key: args[key] for key in ... if key in args}`. */

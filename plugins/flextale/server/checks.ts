@@ -1,0 +1,58 @@
+/**
+ * The `flextale.trap_check` procedure: it asks the ruleset for a check against the open trap or obstacle with
+ * `check_requested` (ADR 0018), and its trigger on `check_resolved` marks the trap resolved or failed.
+ */
+import { IllegalActionError } from '../../../packages/server/src/errors.ts'
+import { CHECK_STEPS, stepLabel, type CheckStep, type EngineEvent } from '../../../packages/server/src/events.ts'
+import { member } from '../../../packages/server/src/party.ts'
+import { pyDict } from '../../../packages/server/src/python.ts'
+import { CONFIRM, type CommandHandler, type InputSpec, type Registry, type Trigger } from '../../../packages/server/src/registry.ts'
+import { wake, type State } from '../../../packages/server/src/state.ts'
+import { currentOutcomes, type Outcome } from './encounters.ts'
+
+const TRAP_CHECK = 'flextale.trap_check'
+
+export function register(registry: Registry): void {
+  registry.addProcedure(TRAP_CHECK, trapCheck, CONFIRM, {
+    label: 'Check against the trap or obstacle',
+    inputs: pyDict<InputSpec>([['member', { type: 'member', label: 'Character' }]]),
+  })
+  registry.addTrigger('check_resolved', resolveTrigger)
+}
+
+/** The first trap or obstacle of the current encounter that still waits for a check. */
+export function openChallenge(state: State): Outcome | null {
+  return currentOutcomes(state).find((o) => (o.kind === 'trap' || o.kind === 'obstacle') && o.status === 'open') ?? null
+}
+
+/**
+ * The check step of a challenge. The DC modifier is a bonus on the roll from +3 to -3, and an edge of advantage makes
+ * the check one step easier.
+ */
+export function checkStep(challenge: Outcome): CheckStep {
+  const modifier = challenge.dc!.modifier
+  const base = modifier >= 2 ? 0 : modifier >= 0 ? 1 : Math.min(4, 1 - modifier)
+  return CHECK_STEPS[Math.max(0, Math.min(4, base - challenge.edge))]!
+}
+
+/** The player picks the ability or save from the reason, so the request shows the challenge to the player. */
+export const trapCheck: CommandHandler = (state, command) => {
+  const challenge = openChallenge(state)
+  if (challenge === null) throw new IllegalActionError('no trap or obstacle waits for a check')
+  const who = member(state, (command.inputs as { member: string }).member)
+  const step = checkStep(challenge)
+  delete challenge.hidden
+  return [{
+    type: 'check_requested', member: who.id, step, reason: `${who.name} faces the ${challenge.kind}: ${challenge.detail!.result.replace(/\.$/, '')}.`,
+    source: TRAP_CHECK, text: `${who.name} makes a ${stepLabel(step)} check against the ${challenge.kind}.`,
+  }]
+}
+
+const resolveTrigger: Trigger<EngineEvent<'check_resolved'>> = (state, event) => {
+  if (event.request.source !== TRAP_CHECK) return []
+  const challenge = openChallenge(state)
+  if (challenge === null) return []
+  const success = event.outcome === 'success'
+  challenge.status = success ? 'resolved' : 'failed'
+  return success ? [] : [wake(`${member(state, event.request.member).name} fails the check against the ${challenge.kind}`)]
+}

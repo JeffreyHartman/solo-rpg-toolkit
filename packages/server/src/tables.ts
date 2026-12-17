@@ -64,7 +64,7 @@ type NumberTypes = Map<string, boolean>
 export function loadTable(name: string, dataDir: string): Table {
   const tableName = pyStr(name)
   const path = pyPath(dataDir, 'tables', `${tableName}.json`)
-  // A name can come from a Referee fact, such as `wandering_table`, so it must not leave `<dataDir>/tables/`.
+  // A name can come from a Referee fact, such as `ose.wandering_table`, so it must not leave `<dataDir>/tables/`.
   const leaves = isAbsolute(tableName) || tableName.split('/').includes('..')
   if (leaves || !existsSync(path)) throw new TableNotFoundError(`Table not found: ${tableName} (looked in ${path})`)
   const numberTypes: NumberTypes = new Map()
@@ -180,13 +180,7 @@ export function rollTable(name: string, dataDir: string, dice: DiceSource, modif
   const rolled = rollDice(spec, dice)
   const natural = rolled.total
   const total = natural + modifier
-  let result: string
-  if (Object.hasOwn(table, 'entries')) {
-    const index = Math.min(Math.max(total, spec.minimum), spec.maximum)
-    result = pyIndex(table.entries!, index - 1)
-  } else {
-    result = lookupRange(table.ranges!, total)
-  }
+  const result = resultOf(table, spec, total)
   const payload: TableRoll = {
     table: name,
     display_name: Object.hasOwn(table, 'display_name') ? table.display_name! : table.name,
@@ -199,6 +193,18 @@ export function rollTable(name: string, dataDir: string, dice: DiceSource, modif
   }
   if (Object.hasOwn(table, 'rule')) payload.rule = table.rule!
   return payload
+}
+
+/** The result of table `name` on the total `roll`, the row that a roll of that total reads. */
+export function tableResult(name: string, dataDir: string, roll: number): string {
+  const table = loadTable(name, dataDir)
+  return resultOf(table, parseDice(table.dice), roll)
+}
+
+/** An entries table clamps `total` to the range of its dice; a ranges table reads its band, else its lowest or highest. */
+function resultOf(table: Table, spec: ReturnType<typeof parseDice>, total: number): string {
+  if (!Object.hasOwn(table, 'entries')) return lookupRange(table.ranges!, total)
+  return pyIndex(table.entries!, Math.min(Math.max(total, spec.minimum), spec.maximum) - 1)
 }
 
 function lookupRange(ranges: RangeBand[], roll: number): string {

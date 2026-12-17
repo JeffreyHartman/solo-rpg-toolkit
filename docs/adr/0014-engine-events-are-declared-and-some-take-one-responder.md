@@ -1,5 +1,7 @@
 # Engine events are declared, and some take exactly one responder
 
+ADR 0019 amends this decision: plugins are folders in the toolkit, with no stable API.
+
 Each engine event type has a declaration: a name, a kind, one line of documentation and a `zod` schema of its fields. A broadcast event tells what happened, and every trigger on it runs, as with Foundry VTT `Hooks.callAll`. A one-responder event asks for an answer, and exactly one trigger answers it. If no plugin answers, the Referee answers. We depart from Foundry for the one-answer case, for two reasons. Foundry `Hooks.call` lets the first handler in load order win, and Foundry `CONFIG` slots are function calls that the Referee cannot fill, because the Referee answers in a later turn.
 
 ## Considered options

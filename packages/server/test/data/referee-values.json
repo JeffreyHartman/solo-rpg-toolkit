@@ -247,11 +247,11 @@
  "tools": [
   [
    "state",
-   "Return the engine state snapshot, the available actions, the procedures you can propose, the creation procedure and its inputs, the map facts that the plugins read, with the default of each on a map that does not set it, and the make procedures of the generators, with their parameters, for make_map with source generator, and the stockers, for the stocker of make_map and set_map."
+   "Return the engine state snapshot, with the id of each party member, which every command that names a member takes, the id and carrier of each item in `state.items`, the available actions, the procedures you can propose, the creation procedure and its inputs, the map facts that the plugins read, with the default of each on a map that does not set it, and the make procedures of the generators, with their parameters, for make_map with source generator, and the stockers, for the stocker of make_map and set_map."
   ],
   [
    "propose",
-   "Propose a procedure for the player's action, by procedure name, with its inputs and a short reason. Use only the inputs that `procedures` in the state tool lists for that procedure, and pass {} for a procedure with no inputs. An Auto procedure runs at once and returns its events. A Confirm procedure becomes a proposal card that waits for the player to confirm, change, or reject it."
+   "Propose a procedure for the player's action, by procedure name, with its inputs and a short reason. Use only the inputs that `procedures` in the state tool lists for that procedure, and pass {} for a procedure with no inputs. An input of type member takes the id of a party member, from `state.party.members`. An Auto procedure runs at once and returns its events. A Confirm procedure becomes a proposal card that waits for the player to confirm, change, or reject it."
   ],
   [
    "judgment_call",
@@ -283,15 +283,7 @@
   ],
   [
    "edit",
-   "Change a party member, a monster, or the party gear when no procedure fits, with a one-line reason the player sees. `who` is a member's name, a monster id, or `party` for the party gear and coins. `change` is add_item, remove_item, light (a member lights a torch or lantern that joins the party's light), hp, condition, clear_condition, or coins (the party only). `value` is the item, the condition, for coins a signed amount and coin such as +30 gp, or for hp a signed change such as -3 or -1d6: the engine rolls any dice. Never pass a die result."
-  ],
-  [
-   "monster_action",
-   "Take the turn of a monster that waits for you, where the ruleset guide says, when no plugin runs the monsters. `kind` is attack (name the party member in `target`), flee, or other (pass target \"\"). `action` says what it does, and `reason` why. The engine rolls any attack and damage with the campaign's rules."
-  ],
-  [
-   "start_fight",
-   "Start a fight against monster tokens in the party's area, where the ruleset guide says: the monsters join the combat frame and the engine rolls their hit points and initiative. During a fight, the tokens join it. Place each token first with the token tool."
+   "Change a party member, a monster, or the party's items and coins when no procedure fits, with a one-line reason the player sees. `who` is a member's id from the state tool, a monster id, or `party` for the party's items and coins. `change` is add_item (a new item on a member or the party), remove_item, light (a member lights a torch or lantern that joins the party's light), hp, condition, clear_condition, or coins (on a member or the party). `value` is the name of a new item, the id of an item to remove from `state.items`, the condition, for coins a signed amount and coin such as +30 gp, or for hp a signed change such as -3 or -1d6: the engine rolls any dice. Never pass a die result."
   ],
   [
    "out_of_character_note",

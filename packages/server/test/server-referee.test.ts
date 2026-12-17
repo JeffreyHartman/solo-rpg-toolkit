@@ -4,12 +4,14 @@
  * `test_harness_server_proposals.py`, `test_harness_server_secrets.py` and `test_harness_referee_judgment.py`.
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../src/engine.ts'
+import { readHistory } from '../src/history.ts'
 import { partyArea } from '../src/mapstate.ts'
-import { Library } from '../src/library.ts'
+import { Library, type RefereeFactory } from '../src/library.ts'
 import type { ContextPart } from '../src/referee/base.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
@@ -74,6 +76,29 @@ test('free text echoes the player and streams the narration', async (t) => {
   assert.equal(referee.turnsSeen[0]!.playerInput, 'I look around.')
 })
 
+test('an out-of-character message echoes as out of character and asks the Referee to take it as fact', async (t) => {
+  const { client, referee } = await refereeClient(t, [[Say('Noted.')]])
+
+  client.send({ type: 'say_ooc', text: 'The meaning roll reads as a betrayal.' })
+  const messages = await receiveUntilDone(client)
+
+  assert.deepEqual(messages[0], { type: 'player', text: 'The meaning roll reads as a betrayal.', ooc: true })
+  const input = referee.turnsSeen[0]!.playerInput
+  assert.ok(input.includes('The meaning roll reads as a betrayal.'))
+  assert.match(input, /out of character/i)
+  assert.match(input, /as a fact of the fiction/)
+})
+
+test('the raw log marks an out-of-character message and the history keeps it apart', async (t) => {
+  const { client, engine } = await refereeClient(t, [[Say('Noted.')]])
+
+  client.send({ type: 'say_ooc', text: 'He lies.' })
+  await receiveUntilDone(client)
+
+  assert.ok(readFileSync(engine.paths.rawLog(1), 'utf8').includes('- Player (out of character): He lies.\n'))
+  assert.deepEqual(readHistory(engine.paths).filter((e) => e.type === 'player'), [{ session: 1, type: 'player', text: 'He lies.', ooc: true }])
+})
+
 test('an engine tool in a turn also sends the engine events and new state', async (t) => {
   const { client } = await refereeClient(t, [[Say('You go.'), Call('mcp__engine__move', { to: 'hall' })]])
 
@@ -82,7 +107,7 @@ test('an engine tool in a turn also sends the engine events and new state', asyn
 
   const kinds = messages.map((m) => (m.type === 'referee' ? (m as RefereeMessage).event.type : m.type))
   assert.deepEqual(kinds, ['player', 'text', 'tool_start', 'tool_result', 'events', 'done'])
-  assert.deepEqual(events(messages[4]!), ['area_revealed', 'moved', 'turn'])
+  assert.deepEqual(events(messages[4]!), ['area_revealed', 'moved', 'time_passed'])
   assert.equal(partyArea(messages[4]!.state as never), 'hall')
 })
 
@@ -170,12 +195,27 @@ test('a quiet move shows its events and starts no referee turn', async (t) => {
   const after = await client.receive()
 
   assert.equal(quiet.type, 'events')
-  assert.deepEqual(events(quiet), ['moved', 'turn'])
+  assert.deepEqual(events(quiet), ['moved', 'time_passed'])
   assert.equal(after.type, 'error')
   assert.equal(referee.turnsSeen.length, 1)
 })
 
-for (const command of [{ type: 'procedure', name: 'initiative', actor: 'referee' }, { type: 'propose', procedure: 'search', reason: 'x', actor: 'referee' }]) {
+test('a give shows its event and starts no referee turn', async (t) => {
+  const engine = reopen(makeCampaign(join(tempFolder(t), 'give'), { plugins: ['fake'], party: [{ name: 'Aldric' }, { name: 'Brena' }] }))
+  engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name: 'Torch', quantity: 6 } })
+  const { client, referee } = await refereeClient(t, [[Say('Unused.')]], [], engine)
+
+  client.send({ type: 'act', command: { type: 'give', item: 'i1', quantity: 2, to: 'c2' } })
+  const given = (await client.receive()) as Message
+  client.send({ type: 'dance' })
+  const after = await client.receive()
+
+  assert.deepEqual(events(given), ['item_given'])
+  assert.equal(after.type, 'error')
+  assert.deepEqual(referee.turnsSeen, [])
+})
+
+for (const command of [{ type: 'procedure', name: 'ose.initiative', actor: 'referee' }, { type: 'propose', procedure: 'ose.search', reason: 'x', actor: 'referee' }]) {
   test(`a client cannot set the actor [${command.type}]`, async (t) => {
     const { client, referee } = await refereeClient(t, [], [], openTestCampaign(makeCampaign(join(tempFolder(t), 'ose')), oseRegistry()))
 
@@ -197,6 +237,36 @@ test('ask the referee starts a turn with no text', async (t) => {
   assert.deepEqual(messages[0], { type: 'turn', running: true })
   assert.ok(refereeEvents(messages).map((e) => e.text).includes('The torch gutters.'))
   assert.equal(referee.turnsSeen.length, 1)
+})
+
+test('ask the referee on a card starts a turn whose input names the card and its result', async (t) => {
+  const { client, referee } = await refereeClient(t, [[Say('The goblin reels.')]])
+  const card = {
+    procedure: 'ose.attack', outcome: 'hit', outcome_label: 'Hit', tone: 'good', dice: '1d20', rolls: [17], total: 17,
+    cite: { rule: 'ose.combat', book: 'OSE', section: 'Combat', pages: [3] }, text: 'Bera hits the goblin.',
+    attacker: 'Bera', defender: 'Goblin',
+  }
+  const damage = { ...card, procedure: 'ose.damage', outcome: 'damage', outcome_label: 'Damage', dice: '1d8', rolls: [5], total: 5, text: 'Goblin takes 5 damage.' }
+
+  client.send({ type: 'ask', cards: [card, damage] })
+  const messages = await receiveTurn(client)
+
+  const input = referee.turnsSeen[0]!.playerInput
+  assert.ok(input.includes('Bera attacks Goblin: Hit. Bera hits the goblin.'), input)
+  assert.ok(input.includes('1d20 [17] = 17'), input)
+  assert.ok(input.includes('Goblin takes 5 damage.'), input)
+  assert.equal(messages[0]!.type, 'player')
+  assert.ok(refereeEvents(messages).map((e) => e.text).includes('The goblin reels.'))
+})
+
+test('ask the referee with cards that are not mechanics cards gets an error and no turn', async (t) => {
+  const { client, referee } = await refereeClient(t, [[Say('Never said.')]])
+
+  client.send({ type: 'ask', cards: [{ text: 'no label' }] })
+  const reply = (await client.receive()) as Message
+
+  assert.equal(reply.type, 'error')
+  assert.deepEqual(referee.turnsSeen, [])
 })
 
 test('the server refuses a direct action while a referee turn runs', async (t) => {
@@ -225,6 +295,20 @@ test('the snapshot says whether a referee turn runs', async (t) => {
   assert.equal(hello.referee_turn, false)
 })
 
+test('the snapshot says whether a Referee runs in the campaign that the library opens', async (t) => {
+  const runs = async (factory: RefereeFactory | null) => {
+    const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]), factory)
+    const id = library.create('Delve', { ruleset: 'ose', modules: [] })
+    const client = await (await serveApp(t, null, null, null, library)).connect()
+    await client.receive()
+    client.send({ type: 'open_campaign', id })
+    return (await receiveUntil(client, (m) => m.type === 'snapshot')).at(-1)!.referee_runs
+  }
+
+  assert.equal(await runs(() => heldReferee().referee), true)
+  assert.equal(await runs(null), false)
+})
+
 test('a new connection during a referee turn gets a snapshot that says the turn runs', async (t) => {
   const { referee, release } = heldReferee()
   const served = await serveApp(t, oseEngine(t), null, referee)
@@ -243,8 +327,8 @@ test('a new connection during a referee turn gets a snapshot that says the turn 
 
 test('opening another campaign during a referee turn leaves the new one free', async (t) => {
   const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]), () => heldReferee().referee)
-  const first = library.create('First', { ruleset: 'ose', generators: [] })
-  const second = library.create('Second', { ruleset: 'ose', generators: [] })
+  const first = library.create('First', { ruleset: 'ose', modules: [] })
+  const second = library.create('Second', { ruleset: 'ose', modules: [] })
   const client = await (await serveApp(t, null, null, null, library)).connect()
   await client.receive()
   client.send({ type: 'open_campaign', id: first })
@@ -253,7 +337,7 @@ test('opening another campaign during a referee turn leaves the new one free', a
   assert.deepEqual(await client.receive(), { type: 'turn', running: true })
   client.send({ type: 'open_campaign', id: second })
   const opened = (await receiveUntil(client, (m) => m.type === 'snapshot')).at(-1)!
-  client.send({ type: 'act', command: { type: 'procedure', name: 'rest' } })
+  client.send({ type: 'act', command: { type: 'procedure', name: 'ose.rest' } })
   const rested = (await receiveUntil(client, (m) => m.type === 'events' || m.type === 'error')).at(-1)!
 
   assert.equal(opened.referee_turn, false)
@@ -265,7 +349,7 @@ test('a start that waits on an owed write up keeps its connection when another c
   engine.act({ type: 'move', to: 'hall' })
   engine.closeWithoutWriteup()
   const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]))
-  const other = library.create('Other', { ruleset: 'ose', generators: [] })
+  const other = library.create('Other', { ruleset: 'ose', modules: [] })
   const served = await serveApp(t, engine, null, heldReferee().referee, library)
   const starter = await served.connect()
   const switcher = await served.connect()
@@ -283,9 +367,9 @@ test('a start that waits on an owed write up keeps its connection when another c
 
 test('a character sheet edit starts no referee turn', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('Noted.')]])
-  client.send({ type: 'act', command: { type: 'set_field', who: 'Brannoc', field: 'description', value: 'Tall.' } })
+  client.send({ type: 'act', command: { type: 'set_field', who: 'c1', field: 'description', value: 'Tall.' } })
   const free = (await client.receive()) as Message
-  client.send({ type: 'act', command: { type: 'set_field', who: 'Brannoc', field: 'ac', value: 4 } })
+  client.send({ type: 'act', command: { type: 'set_field', who: 'c1', field: 'ac', value: 4 } })
   const correction = (await client.receive()) as Message
   client.send({ type: 'dance' })
   const after = await client.receive()
@@ -300,12 +384,12 @@ test('the snapshot holds the procedure menu of the player', async (t) => {
   const { hello } = await refereeClient(t, [])
 
   const names = (hello.procedures as { name: string }[]).map((p) => p.name)
-  assert.ok(names.includes('ability_check') && !names.includes('initiative'))
+  assert.ok(names.includes('ose.ability_check') && !names.includes('ose.initiative'))
 })
 
 test('a check the player starts shows its card and starts no referee turn', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('Unused.')]], [9])
-  client.send({ type: 'act', command: { type: 'procedure', name: 'ability_check', inputs: { member: 'Brannoc', ability: 'STR', target: 12 } } })
+  client.send({ type: 'act', command: { type: 'procedure', name: 'ose.ability_check', inputs: { member: 'c1', ability: 'STR', target: 12 } } })
   const card = (await client.receive()) as Message
   client.send({ type: 'dance' })
   const after = await client.receive()
@@ -361,7 +445,7 @@ test('a second turn with no new events gets no digest', async (t) => {
 })
 
 test('the events of the referees own tool calls are not in the next digest', async (t) => {
-  const rest = Call('mcp__engine__edit', { who: 'Brannoc', change: 'add_item', value: 'rope', reason: 'found it' })
+  const rest = Call('mcp__engine__edit', { who: 'c1', change: 'add_item', value: 'rope', reason: 'found it' })
   const { client, referee } = await refereeClient(t, [[rest, Say('Rope.')], [Say('Quiet.')]])
   for (const text of ['I search.', 'I wait.']) {
     client.send({ type: 'say', text })
@@ -445,11 +529,11 @@ test('the snapshot carries the campaign settings', async (t) => {
   const hello = (await client.receive()) as Extract<ServerMessage, { type: 'snapshot' }>
 
   const levels = Object.fromEntries(hello.settings.confirm.map((row) => [row.procedure, row.level]))
-  assert.equal(levels.ability_check, 'confirm')
-  assert.equal(levels.search, 'auto')
+  assert.equal(levels['ose.ability_check'], 'confirm')
+  assert.equal(levels['ose.search'], 'auto')
 })
 
-const FORCE_DOOR = { procedure: 'ability_check', inputs: { member: 'Brannoc', ability: 'STR', target: 12 }, reason: 'Brannoc forces the stuck door.' }
+const FORCE_DOOR = { procedure: 'ose.ability_check', inputs: { member: 'c1', ability: 'STR', target: 12 }, reason: 'Brannoc forces the stuck door.' }
 
 test('a referee proposal reaches the player and the answer is narrated', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('You set your shoulder.'), Call('mcp__engine__propose', FORCE_DOOR)], [Say('It gives.')]], [4])
@@ -487,21 +571,21 @@ test('a setting change reaches every connection and persists', async (t) => {
   await changer.receive()
   await watcher.receive()
 
-  changer.send({ type: 'set_setting', section: 'confirm', key: 'search', value: 'confirm' })
+  changer.send({ type: 'set_setting', section: 'confirm', key: 'ose.search', value: 'confirm' })
   const mine = (await changer.receive()) as Extract<ServerMessage, { type: 'settings' }>
   const theirs = await watcher.receive()
 
   assert.deepEqual(mine, theirs)
   assert.equal(mine.type, 'settings')
-  assert.equal(Object.fromEntries(mine.settings.confirm.map((r) => [r.procedure, r.level])).search, 'confirm')
-  assert.equal(reopen(engine.paths.root).confirmLevel('search'), 'confirm')
+  assert.equal(Object.fromEntries(mine.settings.confirm.map((r) => [r.procedure, r.level]))['ose.search'], 'confirm')
+  assert.equal(reopen(engine.paths.root).confirmLevel('ose.search'), 'confirm')
 })
 
 test('a bad setting returns an error', async (t) => {
   const client = await (await serveApp(t, oseEngine(t))).connect()
   await client.receive()
 
-  client.send({ type: 'set_setting', section: 'confirm', key: 'search', value: 'never' })
+  client.send({ type: 'set_setting', section: 'confirm', key: 'ose.search', value: 'never' })
   const error = await client.receive()
 
   assert.equal(error.type, 'error')
@@ -606,7 +690,7 @@ test('a tool start reaches the browser with no input', async (t) => {
 // test_harness_referee_judgment.py
 
 test('a judgment answer reaches the engine and is narrated and an owner change is broadcast', async (t) => {
-  const args = { category: 'rules', question: 'Does the rope hold the whole party?', suggestion: 'yes', reason: 'The rope is new and the party is small.' }
+  const args = { category: 'ose.rules', question: 'Does the rope hold the whole party?', suggestion: 'yes', reason: 'The rope is new and the party is small.' }
   const { client, engine, hello } = await refereeClient(t, [[Call('mcp__engine__judgment_call', args)], [Say('The rope holds.')]])
   assert.equal((hello.settings as { judgment: { owner: string }[] }).judgment[0]!.owner, 'ask')
 
@@ -618,7 +702,7 @@ test('a judgment answer reaches the engine and is narrated and an owner change i
 
   assert.ok(messages.some((m) => m.type === 'events' && (m.events as { type: string }[])[0]!.type === 'judgment_answered'))
 
-  client.send({ type: 'set_setting', section: 'judgment', key: 'rules', value: 'referee' })
+  client.send({ type: 'set_setting', section: 'judgment', key: 'ose.rules', value: 'referee' })
   const [changed] = (await receiveUntil(client, (m) => m.type !== 'context')).slice(-1)
   assert.equal((changed!.settings as { judgment: { owner: string }[] }).judgment[0]!.owner, 'referee')
 })
@@ -661,15 +745,15 @@ test('bad set_setting messages get the python replies and the server goes on', a
   const cases: Record<string, unknown>[] = [
     { type: 'set_setting' },
     { type: 'set_setting', section: null, key: null, value: null },
-    { type: 'set_setting', section: ['confirm'], key: 'search', value: 'auto' },
+    { type: 'set_setting', section: ['confirm'], key: 'ose.search', value: 'auto' },
     { type: 'set_setting', section: 'confirm', value: 'auto' },
     { type: 'set_setting', section: 'confirm', key: 5, value: 'auto' },
-    { type: 'set_setting', section: 'confirm', key: 'search' },
-    { type: 'set_setting', section: 'confirm', key: 'search', value: JSON.parse('{"__proto__": 1}') },
+    { type: 'set_setting', section: 'confirm', key: 'ose.search' },
+    { type: 'set_setting', section: 'confirm', key: 'ose.search', value: JSON.parse('{"__proto__": 1}') },
     { type: 'set_setting', section: '__proto__', key: '__proto__', value: 'auto' },
     { type: 'set_setting', section: 'referee', key: 'budget', value: true },
     { type: 'set_setting', section: 'referee', key: 'budget', value: '60000' },
-    { type: 'set_setting', section: 'judgment', key: 'rules', value: 'nobody' },
+    { type: 'set_setting', section: 'judgment', key: 'ose.rules', value: 'nobody' },
     { type: 'set_setting', section: 'ose', key: 'constructor', value: 'on' },
   ]
   const replies: unknown[] = []

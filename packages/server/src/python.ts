@@ -386,6 +386,11 @@ export function pyIntText(text: string): string | null {
   return digits.startsWith('-') && unsigned !== '0' ? `-${unsigned}` : unsigned
 }
 
+/** Python's `f"{n:+d}"`: a whole number with its sign, such as `+2`, `+0` or `-1`. */
+export function pySigned(n: number): string {
+  return n < 0 ? `${n}` : `+${n}`
+}
+
 /**
  * The characters where Python's `str.isdigit()` is true: the decimal digits, and the digits that are not decimals,
  * such as `²`, for which `int()` raises `ValueError`. The list comes from Python 3.12.

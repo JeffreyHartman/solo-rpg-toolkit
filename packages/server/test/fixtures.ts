@@ -11,9 +11,11 @@ import { WebSocket } from 'ws'
 import { CampaignPaths, createCampaign, loadState, writeJson } from '../src/campaign.ts'
 import { Engine, openCampaign } from '../src/engine.ts'
 import { builtinPlugins } from '../src/plugins/index.ts'
-import { OsePlugin } from '../src/plugins/ose/index.ts'
+import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { CONFIRM, PLAYER, REFEREE, type Actor, type CommandHandler, type Plugin, type PluginFactory, Registry } from '../src/registry.ts'
 import { ScriptedDice, type DiceSource } from '../src/rng.ts'
+import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
+import { ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { RuleSpecData } from '../src/rules.ts'
 import { judgmentRequest } from '../src/judgment.ts'
 import type { MapData } from '../src/mapstate.ts'
@@ -60,11 +62,20 @@ export const PYTHON_GEOMETRY = data('python-geometry.json') as Record<string, un
 
 export const HAND_MADE_MAP = MAPS.hand_made
 
+/** A party member before `createCampaign` gives it an id. */
+export interface NewMember {
+  name: string
+  hp?: Member['hp']
+  conditions?: string[]
+  [key: string]: unknown
+}
+
 export interface CampaignOptions {
   plugins?: string[]
   mapData?: MapData
   start?: string
-  party?: Member[]
+  /** The party. `createCampaign` gives the members the ids `c1`, `c2`, ... in order. */
+  party?: NewMember[]
   extraMaps?: Record<string, MapData>
   /** Keys saved over the state after it is made, as the Python tests do with `write_json`. */
   changes?: Partial<State>
@@ -79,6 +90,11 @@ export const TEST_RULES: PyDict<RuleSpecData> = pyDict([
   ['test.rule', pyDict([['book', 'Test Book'], ['section', 'Test rule'], ['pages', '1'], ['file', 'test.md'], ['heading', 'Test rule']])],
 ])
 
+/** The rule of `TEST_RULES` under the prefix of the test plugin `plugin`, `<plugin>.rule`, for a plugin to register. */
+export function testRules(plugin: string): PyDict<RuleSpecData> {
+  return pyDict([[`${plugin}.rule`, TEST_RULES['test.rule']!]])
+}
+
 /** A plugin `name` of `kind` whose `register` runs `register` with the plugin itself. */
 export function testPlugin(
   name: string, kind: Plugin['kind'], register: (registry: Registry, plugin: Plugin) => void = () => {},
@@ -90,8 +106,9 @@ export function testPlugin(
 /** Open the campaign folder `root` with the shipped plugins and `factories` over them, and the rules library `rulesDir`. */
 export function reopen(
   root: string, dice: DiceSource = new ScriptedDice([]), factories: Record<string, PluginFactory> = {}, rulesDir: string | null = null,
+  refereeRuns = true,
 ): Engine {
-  return openCampaign(root, dice, { ...BUILTIN_PLUGINS, ...factories }, rulesDir)
+  return openCampaign(root, dice, { ...BUILTIN_PLUGINS, ...factories }, rulesDir, refereeRuns)
 }
 
 /**
@@ -125,10 +142,46 @@ export function openTestCampaign(root: string, registry: Registry = new Registry
 /** The OSE data folder of the checkout, `OSE_DATA_DIR` of the Python harness. */
 export const OSE_DATA_DIR = fileURLToPath(new URL('../../../templates/ose/data', import.meta.url))
 
+/** The `data` folder of the checkout, which holds the Mythic fate chart. */
+export const MYTHIC_DATA_DIR = fileURLToPath(new URL('../../../data', import.meta.url))
+
+/** The Mythic bundled rule text of the checkout (ADR 0020). */
+export const MYTHIC_TEXT_DIR = fileURLToPath(new URL('../../../plugins/mythic/rules', import.meta.url))
+
 /** The shipped plugins, with a FlexTale data folder that does not exist, as `BUILTIN_PLUGINS` of `harness_fixtures.py`. */
-export const BUILTIN_PLUGINS = builtinPlugins('/nonexistent/flextale-data', OSE_DATA_DIR)
+export const BUILTIN_PLUGINS = builtinPlugins('/nonexistent/flextale-data', OSE_DATA_DIR, MYTHIC_DATA_DIR, MYTHIC_TEXT_DIR)
 
 export const NO_WANDERING_PLUGINS: Record<string, PluginFactory> = { ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, null) }
+
+/** Runs one turn of a scripted Referee that takes `steps` on `engine`, and returns the tool results of the turn. */
+export async function refereeTurn(engine: Engine, ...steps: Step[]): Promise<ToolResultEvent[]> {
+  const referee = new ScriptedReferee(engine, engine.paths, [steps])
+  const events: RefereeEvent[] = []
+  for await (const event of referee.turn('Go on.')) events.push(event)
+  return events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
+}
+
+export interface MythicOptions {
+  /** The chaos factor saved into `state.mythic`. */
+  chaos?: number
+  /** More plugin data saved into `state.mythic`, over `chaos`. */
+  mythic?: Record<string, unknown>
+  plugins?: string[]
+  /** The setting `mythic.interpretation`. */
+  interpretation?: string
+  /** False to open the campaign as the server does with no Referee. */
+  refereeRuns?: boolean
+}
+
+/** A campaign of the fake ruleset and Mythic, or `plugins`, with the dice `rolls`. */
+export function mythicEngine(t: TestContext, rolls: number[] = [], options: MythicOptions = {}): Engine {
+  const { chaos, mythic = {}, plugins = ['fake', 'mythic'], interpretation, refereeRuns = true } = options
+  const data = { ...(chaos === undefined ? {} : { chaos_factor: chaos }), ...mythic }
+  const changes = Object.keys(data).length ? { mythic: data } : {}
+  const engine = reopen(makeCampaign(join(tempFolder(t), 'mythic'), { plugins, changes }), new ScriptedDice(rolls), {}, null, refereeRuns)
+  if (interpretation !== undefined) engine.changeSetting('mythic', 'interpretation', interpretation)
+  return engine
+}
 
 /**
  * A registry with the OSE ruleset with no wandering checks, and `TEST_RULES`, so a test can add procedures that cite
@@ -136,8 +189,7 @@ export const NO_WANDERING_PLUGINS: Record<string, PluginFactory> = { ...BUILTIN_
  */
 export function oseRegistry(): Registry {
   const registry = new Registry()
-  NO_WANDERING_PLUGINS.ose!().register(registry)
-  registry.plugins.push('ose')
+  registry.addPlugin(NO_WANDERING_PLUGINS.ose!())
   registry.addRules(TEST_RULES)
   return registry
 }
@@ -166,30 +218,35 @@ export function bareEngine(t: TestContext, options: CampaignOptions = {}, regist
   return reopen(makeCampaign(join(tempFolder(t), 'bare'), { ...options, plugins }), options.dice, factories)
 }
 
-/** A handler that returns one event of type `name`, as `_done` of `tests/test_harness_control.py`. */
+/** A handler that returns one event `lair.<name>`, as `_done` of `tests/test_harness_control.py`. */
 function done(name: string): CommandHandler {
-  return () => [{ type: name, text: `${name[0]!.toUpperCase()}${name.slice(1)}.` }]
+  return () => [{ type: `lair.${name}`, text: `${name[0]!.toUpperCase()}${name.slice(1)}.` }]
 }
 
 /** `_peek` of `tests/test_harness_control.py`: it raises a judgment call, and goes on from the answer. */
 const peek: CommandHandler = (_state, command) => {
   if (!('judgment' in command)) {
-    return [judgmentRequest('lair', 'Is the lair empty?', { suggestion: 'yes', reason: 'r', options: ['yes', 'no'] })]
+    return [judgmentRequest('lair.questions', 'Is the lair empty?', { suggestion: 'yes', reason: 'r', options: ['yes', 'no'] })]
   }
-  return [{ type: 'peeked', text: `Peeked: ${(command.judgment as { answer: string }).answer}.` }]
+  return [{ type: 'lair.peeked', text: `Peeked: ${(command.judgment as { answer: string }).answer}.` }]
 }
 
 /** The ruleset `lair` of `tests/test_harness_control.py`, with one procedure for each set of starters. */
 export function lairPlugin(): Plugin {
   return testPlugin('lair', 'ruleset', (registry) => {
+    for (const name of ['roar', 'hide', 'wait', 'collapse', 'sneak', 'peeked'] as const) {
+      registry.addEvent(`lair.${name}`, 'broadcast', `The lair test event ${name}.`)
+    }
     const starters: [string, readonly Actor[]][] = [['roar', [REFEREE]], ['hide', [PLAYER]], ['wait', [PLAYER, REFEREE]]]
     for (const [name, who] of starters) {
-      registry.addProcedure(name, done(name), 'auto', { label: `${name[0]!.toUpperCase()}${name.slice(1)}`, starters: who })
+      registry.addProcedure(`lair.${name}`, done(name), 'auto', { label: `${name[0]!.toUpperCase()}${name.slice(1)}`, starters: who })
     }
-    registry.addCommand('collapse', done('collapse'), [REFEREE])
-    registry.addProcedure('sneak', done('sneak'), CONFIRM, { label: 'Sneak' })
-    registry.addJudgmentCategory('lair', 'Lair questions')
-    registry.addProcedure('peek', peek, 'auto', { label: 'Peek', judgmentCategories: ['lair'] })
+    registry.addCommand('lair.collapse', done('collapse'), [REFEREE], {
+      description: 'Collapse the lair.', inputs: { type: 'object', properties: {} },
+    })
+    registry.addProcedure('lair.sneak', done('sneak'), CONFIRM, { label: 'Sneak' })
+    registry.addJudgmentCategory('lair.questions', 'Lair questions')
+    registry.addProcedure('lair.peek', peek, 'auto', { label: 'Peek', judgmentCategories: ['lair.questions'] })
   })
 }
 

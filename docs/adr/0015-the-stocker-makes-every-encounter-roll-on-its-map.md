@@ -1,5 +1,7 @@
 # The stocker of a map makes every encounter roll on it, and a provider setting picks one responder
 
+ADR 0019 amends this decision: plugins are folders in the toolkit, with no stable API.
+
 The stocker of a map (ADR 0006) makes every encounter roll on that map: the content of an area on first entry, a rest encounter, a backtrack encounter and the wandering monster check. The OSE wandering check is a stocking trigger of an OSE stocker, not a trigger on every map. We chose this because the OSE wandering check and the FlexTale rest encounter both rolled on a rest turn (leak L6 of the plugin neutrality check), and FlexTale's rolls are meant to replace the wandering check of the ruleset. The stocker already picks one plugin for each map, so the fix adds no new setting.
 
 The provider setting is a campaign setting with one choice for each one-responder event (ADR 0014) that two or more plugins answer. The choices are each plugin that answers it and the Referee. In phase 3, no one-responder event has two responders: OSE answers `encounter`, `monster_decision` and `light_requested`, and FlexTale answers `monster_turn`.

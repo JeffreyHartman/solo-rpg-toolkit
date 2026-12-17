@@ -8,8 +8,7 @@ const DICE = [
   ...Array(18).fill(4), 6, // Tess: 3d6 x6 (all 12s), d8 hit points
   1, 1, 6, //                 make: straight hall, straight hall, straight chamber
   1, //                       first entry to Area 1 down the stair: encounter table (no encounter)
-  1, //                       first entry to Area 2: encounter table (no encounter)
-  6, //                       wandering monster check (d6) on turn 2: no encounter
+  1, //                       first entry to Area 2: encounter table (no encounter); FlexTale stocks level 1, so OSE makes no wandering check
   8, //                       confirmed STR check: 8 against 12, a success
   1, 15, 1, 4, 3, 5, 2, //    Area 3: force the door, encounter (combat), foes (two goblins), their HP, initiative
   15, 6, 1, 1, 5, 5, 2, //    attack 1 hits and kills a goblin, the other goblin misses, round 2 initiative
@@ -29,7 +28,7 @@ const REFEREE = [
       call: {
         tool: 'mcp__engine__make_map',
         input: {
-          source: 'generator', plugin: 'flextale', procedure: 'dungeon', map: 'level-1',
+          source: 'generator', plugin: 'flextale', procedure: 'flextale.dungeon', map: 'level-1',
           params: { count: 3, down: true }, reason: 'The level under the hill.',
         },
       },
@@ -39,7 +38,7 @@ const REFEREE = [
         tool: 'mcp__engine__make_map',
         input: {
           source: 'referee', map: 'approach', name: 'The Hill Road', reason: 'The way to the dungeon.', size: [160, 40],
-          facts: { wandering_table: null },
+          facts: { 'ose.wandering_table': null },
           areas: [
             { id: 'road', name: 'Hill road', fog: 'explored', terrain: 'grass', shape: [{ rect: [0, 0, 40, 30] }] },
             { id: 'ford', name: 'Ford', fog: 'explored', terrain: 'water', shape: [{ rect: [60, 0, 40, 30] }] },
@@ -72,7 +71,7 @@ const REFEREE = [
     {
       call: {
         tool: 'mcp__engine__propose',
-        input: { procedure: 'ability_check', inputs: { member: 'Tess', ability: 'STR' }, reason: 'Tess lifts the fallen beam.' },
+        input: { procedure: 'ose.ability_check', inputs: { member: 'c1', ability: 'STR' }, reason: 'Tess lifts the fallen beam.' },
       },
     },
   ],
@@ -82,7 +81,7 @@ const REFEREE = [
       call: {
         tool: 'mcp__engine__judgment_call',
         input: {
-          category: 'rules', question: 'Can Tess climb the rope in chain mail?',
+          category: 'ose.rules', question: 'Can Tess climb the rope in chain mail?',
           options: ['yes', 'no'], suggestion: 'yes', reason: 'The rules do not say.',
         },
       },
@@ -98,7 +97,7 @@ const REFEREE = [
         tool: 'mcp__engine__make_map',
         input: {
           source: 'referee', map: 'level-2', name: 'The Flooded Halls', reason: 'The level below.', size: [100, 40],
-          facts: { dungeon_level: 2, wandering_table: null },
+          facts: { 'ose.dungeon_level': 2, 'ose.wandering_table': null },
           areas: [
             { id: 'landing', name: 'Wet landing', shape: [{ rect: [0, 0, 40, 30] }] },
             { id: 'cistern', name: 'Cistern', terrain: 'water', shape: [{ rect: [60, 0, 40, 30] }] },
@@ -255,7 +254,7 @@ test('a delve over two sessions, from a new campaign to the recap', async ({ pag
   await expect(page.getByText('Two goblins leap out.')).toBeVisible()
   await expect(said).toHaveCount(turnsBeforeDoor + 1)
   await expect(firstAttack).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Ask the Referee', exact: true })).toBeEnabled()
+  await expect(page.locator('nav.actions').getByRole('button', { name: 'Ask the Referee', exact: true })).toBeEnabled()
   await expect(firstAttack).toBeEnabled()
   await firstAttack.click()
   await expect(combat).toContainText('dead')
@@ -271,7 +270,7 @@ test('a delve over two sessions, from a new campaign to the recap', async ({ pag
   const sheet = page.getByRole('dialog', { name: 'Tess' })
   await sheet.getByRole('button', { name: 'Ability check STR' }).click()
   const form = page.getByRole('dialog', { name: 'Ability check' })
-  await expect(form.getByLabel('Character')).toHaveValue('Tess')
+  await expect(form.getByLabel('Character').locator('option:checked')).toHaveText('Tess')
   await form.getByRole('button', { name: 'Roll', exact: true }).click()
   await expect(page.locator('article.card').filter({ hasText: 'rolled 9, needs 12' }).locator('.outcome')).toHaveText('Success')
   await sheet.getByLabel('Hit points value').fill('5')

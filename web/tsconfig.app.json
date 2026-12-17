@@ -11,5 +11,5 @@
     "checkJs": true,
     "moduleDetection": "force"
   },
-  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"]
+  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte", "../plugins/*/web/**/*.ts", "../plugins/*/web/**/*.svelte"]
 }

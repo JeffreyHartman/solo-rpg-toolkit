@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { UnicodeDecodeError } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { DICE_FACES, TableDataError, TableNotFoundError, loadTable, rollTable } from '../src/tables.ts'
+import { DICE_FACES, TableDataError, TableNotFoundError, loadTable, rollTable, tableResult } from '../src/tables.ts'
 import { tempFolder, writeTable } from './fixtures.ts'
 
 const DEFAULT_DATA_DIR = fileURLToPath(new URL('../../../data', import.meta.url))
@@ -26,6 +26,17 @@ test('load flat table', (t) => {
   assert.equal(table.name, 'sample')
   assert.deepEqual(table.entries, ['a', 'b', 'c', 'd'])
   assert.equal(table.dice, 'd4')
+})
+
+test('tableResult reads the row of a total as a roll of that total does, on any dice', (t) => {
+  const data = dataDir(t)
+  writeTable(data, 'flat', { name: 'flat', dice: 'd4', entries: ['a', 'b', 'c', 'd'] })
+  writeTable(data, 'banded', {
+    name: 'banded', dice: '2d6', ranges: [{ min: 2, max: 6, result: 'low' }, { min: 7, max: 12, result: 'high' }],
+  })
+
+  assert.deepEqual([0, 2, 9].map((total) => tableResult('flat', data, total)), ['a', 'b', 'd'])
+  assert.deepEqual([4, 7, 13].map((total) => tableResult('banded', data, total)), ['low', 'high', 'high'])
 })
 
 test('a table name that is a list is a missing table named by its Python text', (t) => {
