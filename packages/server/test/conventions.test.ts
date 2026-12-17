@@ -84,7 +84,9 @@ test('only the harness imports third party packages', () => {
   )
 })
 
-const GAME_NAME_ALLOWED: Record<string, string> = {}
+const GAME_NAME_ALLOWED: Record<string, string> = {
+  'web/src/lib/pluginPanels.ts': 'the static map of plugin panels names each plugin that has a web part (ADR 0019)',
+}
 const GAME_NAMES = new Set(['ose', 'flextale', 'ironsworn', 'mythic'])
 const WORD_PART = /[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+/g
 
@@ -99,7 +101,7 @@ test('web app source names no game', () => {
     'The web app source names a game (ose, flextale, ironsworn, mythic); ADR 0009 says it draws every game from plugin data.',
     offenders([...files('web/src', WEB_SUFFIXES), ...files('packages/shared/src', ['.ts'])], gameNames, GAME_NAME_ALLOWED),
     'read the name, label or field spec from the plugin data the server sends, or move the game-specific part into a '
-      + 'plugin under packages/server/src/plugins.',
+      + 'plugin folder under plugins/.',
     'GAME_NAME_ALLOWED',
   )
 })
@@ -183,6 +185,7 @@ function commentDashes(path: string): number[] {
 test('no comment holds an em dash', () => {
   const sources = [
     ...files('packages', ['.ts', '.js']),
+    ...files('plugins', ['.ts', '.js']),
     ...files('web/src', WEB_SUFFIXES),
     ...files('web/e2e', ['.ts']),
     '.githooks/commit-msg',
@@ -197,7 +200,8 @@ test('no comment holds an em dash', () => {
   )
 })
 
-// Docs and doc folders that record a past state: such a doc can name a path that does not exist.
+// Docs and doc folders that record a past state, or name a path that a planned ticket adds: such a doc can name a
+// path that does not exist.
 const DOC_PATH_ALLOWED: Record<string, string> = {
   'docs/bugs/ironsworn-skill-architecture.md': 'bug report on the Ironsworn skill, which moved to JeffreyHartman/solo-roll (#132); it proposes a script that was never written',
   'docs/superpowers/': 'plans and specs of the `solo-roll` CLI and the skills, which moved to JeffreyHartman/solo-roll (#132)',

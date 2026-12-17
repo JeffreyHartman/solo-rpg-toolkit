@@ -1,13 +1,19 @@
-/** Tests for `playerState` on the maps: what of the maps the browser may see (ADR 0006). Ported from `tests/test_harness_playerview.py`. */
+/**
+ * Tests for `playerState`: what of the maps the browser may see (ADR 0006), and the player view of a plugin's data. Ported
+ * from `tests/test_harness_playerview.py`.
+ */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { addMap } from '../src/mapstate.ts'
 import { pyDict } from '../src/python.ts'
 import { playerState } from '../src/playerview.ts'
+import { PLAYER, Registry } from '../src/registry.ts'
 import type { Door, GameMap, State } from '../src/state.ts'
-import { bareEngine, reopen } from './fixtures.ts'
+import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
 /** An engine on the hand-made map, with `change(state)` applied to the saved state first. */
 function engineWith(t: TestContext, change?: (state: State) => void): Engine {
@@ -183,5 +189,48 @@ test('the player view shows a found trap with its text', (t) => {
   const door: Door = { state: 'closed', trap: { state: 'found', text: 'A needle in the latch.', resets: true } }
   assert.deepEqual(seenLevel1(t, doorOnGateHall(door)).connections[0]!.door, {
     state: 'closed', trap: { state: 'found', text: 'A needle in the latch.' },
+  })
+})
+
+/** A module that keeps a secret in `state.spy`, hides it from the player copy and writes a State note section. */
+const spy = () => testPlugin('spy', 'module', (registry) => {
+  registry.addStateDefault('spy', () => ({ secret: 'the vault code', open: 'a locked door' }))
+  registry.addPlayerView('spy', (data) => {
+    delete (data as Record<string, unknown>).secret
+  })
+  registry.addStateNoteSection('spy.open', (state) => ({ heading: 'Spy', body: `- ${(state.spy as { open: string }).open}` }))
+  registry.addStateNoteSection('spy.none', () => null)
+  registry.addCommand('spy.wait', () => [], [PLAYER])
+})
+
+test('a plugin hides its secrets from the player copy of its data, and writes its own State note section', (t) => {
+  const root = makeCampaign(join(tempFolder(t), 'spy'), { plugins: ['fake', 'spy'] })
+  const engine = reopen(root, undefined, { spy })
+
+  engine.act({ type: 'spy.wait' })
+
+  assert.deepEqual((engine.playerState() as unknown as { spy: unknown }).spy, { open: 'a locked door' })
+  assert.equal((engine.state().spy as { secret: string }).secret, 'the vault code')
+  assert.ok(readFileSync(engine.paths.stateNote, 'utf8').endsWith('\n## Spy\n\n- a locked door\n'))
+})
+
+test('a second player view of one state key or a second State note section of one key is refused', () => {
+  const registry = new Registry()
+  registry.addPlayerView('spy', () => {})
+  registry.addStateNoteSection('spy.open', () => null)
+
+  assert.throws(() => registry.addPlayerView('spy', () => {}), { message: "state key 'spy' already has a player view" })
+  assert.throws(() => registry.addStateNoteSection('spy.open', () => null), { message: "state note section 'spy.open' is already registered" })
+})
+
+test("a plugin's player view of another plugin's data, or its State note section without its prefix, is refused", () => {
+  const views = testPlugin('spy', 'module', (registry) => registry.addPlayerView('flextale', () => {}))
+  const sections = testPlugin('spy', 'module', (registry) => registry.addStateNoteSection('flextale.encounter', () => null))
+
+  assert.throws(() => new Registry().addPlugin(views), {
+    name: 'PluginError', message: "player view of state key 'flextale' needs the key 'spy', the plugin data of the plugin that registers it",
+  })
+  assert.throws(() => new Registry().addPlugin(sections), {
+    name: 'PluginError', message: "state note section 'flextale.encounter' needs the prefix 'spy.' of the plugin that registers it",
   })
 })

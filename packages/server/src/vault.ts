@@ -6,10 +6,13 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync, writeFi
 import { basename, dirname } from 'node:path'
 import type { CampaignPaths } from './campaign.ts'
 import { rowText, type FieldSpec } from './fields.ts'
+import { itemsOf, itemText } from './items.ts'
 import { status, type LightSource } from './light.ts'
+import type { TimeUnit } from './time.ts'
+import { PARTY } from './party.ts'
 import { area, hasMap, partyArea } from './mapstate.ts'
-import { visibleOutcomes } from './playerview.ts'
-import { byCodePoint, pad3, pyDumps, pyOr, pyReadTextStrict, pyReplace, pySplitlines, pyStr, pyStrip, truthy, type PyValue, pyPath } from './python.ts'
+import { byCodePoint, pad3, pyDumps, pyReadTextStrict, pyReplace, pySplitlines, pyStr, pyStrip, truthy, type PyValue, pyPath } from './python.ts'
+import type { StateNote } from './registry.ts'
 import type { Event, State } from './state.ts'
 
 export const BLOCK_BEGIN = '%% engine:begin %%'
@@ -58,12 +61,15 @@ export function appendRawText(paths: CampaignPaths, session: number, speaker: st
   appendFileSync(openRawLog(paths, session), `- ${speaker}: ${first}\n${body ? `${body}\n` : ''}`)
 }
 
-/** Rewrite `State.md`: the session, the party position, the light, the party and its gear, the dungeon and the encounter. */
-export function writeStateNote(paths: CampaignPaths, state: State): void {
+/**
+ * Rewrite `State.md`: the session, the party position, the light, the ruleset's clock text, the party and its gear, then
+ * the `sections` of the plugins.
+ */
+export function writeStateNote(
+  paths: CampaignPaths, state: State, clock: string | null = null, lightUnit: TimeUnit | null = null, sections: readonly StateNote[] = [],
+): void {
   mkdirSync(dirname(paths.stateNote), { recursive: true })
   const members = state.party.members.map((m) => `- ${pyStr(m.name)}`).join('\n')
-  const dungeon = Object.hasOwn(state, 'dungeon') ? dungeonSection(state.dungeon as Dict) : ''
-  const encounter = Object.hasOwn(state, 'encounter') ? encounterSection(state.encounter as Dict) : ''
   const light = Object.hasOwn(state, 'light') ? (state.light as LightSource[]) : []
   writeFileSync(
     paths.stateNote,
@@ -72,11 +78,12 @@ export function writeStateNote(paths: CampaignPaths, state: State): void {
       '> Written by the engine after every action. Edits here are overwritten.\n\n' +
       `Session: ${pyStr(state.session)}\n` +
       `Position: ${position(state)}\n` +
-      `Light: ${status(light)}\n\n` +
+      `Light: ${status(state, light, lightUnit)}\n` +
+      (clock === null ? '' : `Time: ${clock}\n`) +
+      '\n' +
       `## Party\n\n${members}\n` +
-      gearSection(state.party as unknown as Dict) +
-      dungeon +
-      encounter,
+      gearSection(state) +
+      sections.map(({ heading, body }) => `\n## ${heading}\n\n${body}\n`).join(''),
   )
 }
 
@@ -84,29 +91,15 @@ function position(state: State): string {
   return hasMap(state) ? pyStr(area(state, partyArea(state))!.name) : 'nowhere yet'
 }
 
-function gearSection(party: Dict): string {
-  const coins = Object.entries((Object.hasOwn(party, 'coins') ? party.coins : {}) as Dict)
-    .map(([coin, amount]) => `${pyStr(amount)} ${coin}`)
-    .join(', ')
-  const gear = (Object.hasOwn(party, 'gear') ? party.gear : []) as Dict[]
-  const rows = gear.map((row) => `- ${pyStr(row.name)} x${pyStr(row.quantity)}\n`).join('') || 'No items.\n'
+/** Coins as a text names them, for example "12 gp, 0 sp". */
+function coinsText(coins: Record<string, number>): string {
+  return Object.entries(coins).map(([coin, amount]) => `${pyStr(amount)} ${coin}`).join(', ')
+}
+
+function gearSection(state: State): string {
+  const coins = coinsText(state.party.coins ?? {})
+  const rows = itemsOf(state, PARTY).map((i) => `- ${itemText(i.name, i.quantity)}\n`).join('') || 'No items.\n'
   return `\n## Party gear\n\nCoins: ${coins || 'none'}\n${rows}`
-}
-
-function encounterSection(encounter: Dict): string {
-  const current = Object.hasOwn(encounter, 'current') ? (encounter.current as Dict | null) : null
-  if (!current || !Object.keys(current).length) return ''
-  const lines = (visibleOutcomes(current.outcomes as never) as unknown as Dict[]).map((o) => {
-    const detail = pyOr(o.detail, {}) as Dict
-    const result = pyOr(Object.hasOwn(detail, 'result') ? detail.result : null, o.result)
-    return `${pyStr(o.kind)} (${pyStr(o.status)}): ${pyStr(result)}`
-  })
-  if (!lines.length) return ''
-  return '\n## Encounter\n\n' + lines.map((line) => `- ${line}`).join('\n') + '\n'
-}
-
-function dungeonSection(dungeon: Dict): string {
-  return `\n## Dungeon\n\nTurn: ${pyStr(dungeon.turn)}\nTurns since rest: ${pyStr(dungeon.turns_since_rest)}\n`
 }
 
 /** The note of the party member called `name`. Characters Obsidian rejects in a name become `-`. */
@@ -142,15 +135,15 @@ export function findBlock(text: string): [number, number] | null {
 
 /**
  * Rewrite the mechanical block in each party member's note and keep the rest of the note. The block prints the member
- * fields of `fields` with their labels, in order, then each other key of the member under its raw key. A missing note
- * is created and linked from `Characters/_index.md`.
+ * fields of `fields` with their labels, in order, the items that the member carries, then each other key of the member
+ * but its id under its raw key. A missing note is created and linked from `Characters/_index.md`.
  */
 export function writeCharacterNotes(paths: CampaignPaths, state: State, fields: readonly FieldSpec[] = []): void {
   const areaName = position(state)
   for (const member of state.party.members as unknown as Dict[]) {
     const name = member.name as string
     const note = characterNote(paths, name)
-    const block = mechanicalBlock(member, areaName, fields)
+    const block = mechanicalBlock(member, areaName, fields, carriedText(state, member.id as string))
     if (!existsSync(note)) {
       mkdirSync(dirname(note), { recursive: true })
       writeFileSync(note, newCharacterNote(name, block))
@@ -165,12 +158,19 @@ export function writeCharacterNotes(paths: CampaignPaths, state: State, fields: 
   }
 }
 
-function mechanicalBlock(member: Dict, areaName: string, fields: readonly FieldSpec[]): string {
+/** The items that the member `id` carries on one line, for example "Torch x6, Rope", or "none". */
+function carriedText(state: State, id: string): string {
+  return itemsOf(state, id).map((i) => itemText(i.name, i.quantity)).join(', ') || 'none'
+}
+
+function mechanicalBlock(member: Dict, areaName: string, fields: readonly FieldSpec[], items: string): string {
   const lines = [`> - Position: ${areaName}`]
   for (const spec of fields) {
     if (Object.hasOwn(member, spec.key)) lines.push(`> - ${spec.label}: ${fieldText(spec, member[spec.key])}`)
   }
-  const specced = new Set(fields.map((spec) => spec.key))
+  if (Object.hasOwn(member, 'coins')) lines.push(`> - Coins: ${coinsText(member.coins as Record<string, number>) || 'none'}`)
+  lines.push(`> - Items: ${items}`)
+  const specced = new Set([...fields.map((spec) => spec.key), 'id', 'coins'])
   for (const [key, value] of Object.entries(member)) {
     if (!specced.has(key)) lines.push(`> - ${key}: ${plain(value)}`)
   }

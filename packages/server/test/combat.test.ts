@@ -13,14 +13,14 @@ import type { Combat, Row } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import { DerivedFieldError, FlextaleDataError, IllegalActionError } from '../src/errors.ts'
 import type { GameMap } from '../src/state.ts'
-import { FlextalePlugin } from '../src/plugins/flextale/index.ts'
-import { OsePlugin } from '../src/plugins/ose/index.ts'
-import { pyDict } from '../src/python.ts'
-import type { CommandHandler, Plugin } from '../src/registry.ts'
+import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
+import { OsePlugin } from '../../../plugins/ose/server/index.ts'
+import { pyDict, type PyValue } from '../src/python.ts'
+import { PLAYER, type CommandHandler, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import type { Event, Member, Token } from '../src/state.ts'
-import { DEFAULT_TABLES, enter, MAP, writeTables } from './flextale-fakes.ts'
-import { reopen, tempFolder, one } from './fixtures.ts'
+import type { Event, Token } from '../src/state.ts'
+import { DEFAULT_TABLES, encounterState, enter, MAP, writeTables } from './flextale-fakes.ts'
+import { reopen, tempFolder, one, writeTable, type NewMember } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -31,7 +31,7 @@ const BESTIARY = {
 const AI_ACTION: Ranges = [[1, 10, 'Attack the nearest'], [11, 15, 'Maneuver for position'], [16, 19, 'Defend'], [20, 20, 'Flee']]
 const AI_TARGET: Ranges = [[1, 10, 'Closest foe'], [11, 20, 'Weakest foe']]
 const TABLES: Record<string, Ranges> = { ...DEFAULT_TABLES, 'simple-ai-action': AI_ACTION, 'simple-ai-target': AI_TARGET }
-const BRANNOC: Member = {
+const BRANNOC: NewMember = {
   name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5,
   abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 },
 }
@@ -46,43 +46,57 @@ const MONSTERS_FIRST = [2, 5]
 /** Set every row of the fight out directly, as a ruleset may, with no engine helper. */
 const rout: CommandHandler = (state) => {
   for (const row of (state.combat as Combat).rows) row.out = true
-  return [{ type: 'routed', text: 'The foes scatter.' }]
+  return [{ type: 'ambush.routed', text: 'The foes scatter.' }]
 }
 
-/** A test generator whose `ambush` command sends a combat encounter of `monsters`, which OSE answers. */
+/** A test module whose `ambush.ambush` command sends an encounter of `monsters`, which OSE answers. */
 const AMBUSH: Plugin = {
   name: 'ambush',
-  kind: 'generator',
+  kind: 'module',
   register(registry) {
-    registry.addCommand('ambush', (_state, command) => [
-      { type: 'combat_encounter', area: 'start', outcome: null, monsters: command.monsters, text: 'An ambush.' },
-    ])
-    registry.addCommand('rout', rout)
+    registry.addEvent('ambush.routed', 'broadcast', 'Every foe of the fight is set out.')
+    registry.addCommand('ambush.ambush', (_state, command) => [{
+      type: 'encounter', cause: 'area', area: 'start', monsters: command.monsters, text: 'An ambush.',
+      ...(command.outcome === undefined ? {} : { outcome: command.outcome }),
+    }], [PLAYER])
+    registry.addCommand('ambush.rout', rout, [PLAYER])
   },
 }
 
 interface MakeOptions {
+  plugins?: string[]
   drop?: string[]
-  party?: Member[]
+  party?: NewMember[]
   rules?: string[]
   tables?: Record<string, Ranges>
+  /** The stocker of the map. Default: `flextale`. */
+  stocker?: string
+  /** The OSE wandering config, with the test tables `ose/w` and `ose/reaction` written. Default: no wandering checks. */
+  wandering?: Record<string, PyValue> | null
 }
 
-function make(t: TestContext, rolls: number[], { drop = [], party, rules = [], tables = TABLES }: MakeOptions = {}): Engine {
+const WANDERING_GOBLIN = { name: 'ose/w', dice: 'd6', source: 'test', entries: Array<string>(6).fill('goblin') }
+const NEUTRAL = { name: 'ose/reaction', dice: '2d6', source: 'test', ranges: [{ min: 2, max: 12, result: 'Neutral' }] }
+
+function make(
+  t: TestContext, rolls: number[],
+  { plugins = ['ose', 'flextale', 'ambush'], drop = [], party, rules = [], tables = TABLES, stocker = 'flextale', wandering = null }: MakeOptions = {},
+): Engine {
   const root = tempFolder(t)
   const data = join(root, 'data')
   writeTables(data, tables, drop)
+  for (const table of [WANDERING_GOBLIN, NEUTRAL]) writeTable(data, table.name, table)
   writeFileSync(join(data, 'bestiary.json'), JSON.stringify(BESTIARY))
-  createCampaign(join(root, 'campaign'), ['ose', 'flextale', 'ambush'], {
-    mapData: MAP as unknown as GameMap, start: 'start', party: structuredCopy(party ?? [BRANNOC]) as never,
+  createCampaign(join(root, 'campaign'), plugins, {
+    mapData: { ...MAP, stocker } as unknown as GameMap, start: 'start', party: structuredCopy(party ?? [BRANNOC]) as never,
     settings: pyDict([['ose', pyDict(rules.map((rule) => [rule, 'on'] as const))]]),
   })
-  const factories = { ose: () => new OsePlugin(data, null), flextale: () => new FlextalePlugin(data), ambush: () => AMBUSH }
+  const factories = { ose: () => new OsePlugin(data, wandering), flextale: () => new FlextalePlugin(data), ambush: () => AMBUSH }
   return reopen(join(root, 'campaign'), new ScriptedDice(rolls), factories)
 }
 
-function structuredCopy(party: Member[]): Member[] {
-  return JSON.parse(JSON.stringify(party)) as Member[]
+function structuredCopy(party: NewMember[]): NewMember[] {
+  return JSON.parse(JSON.stringify(party)) as NewMember[]
 }
 
 function start(t: TestContext, tail: number[], options: MakeOptions = {}): [Engine, Event[]] {
@@ -90,8 +104,8 @@ function start(t: TestContext, tail: number[], options: MakeOptions = {}): [Engi
   return [engine, enter(engine)]
 }
 
-function attack(engine: Engine, target = 'm1', member = 'Brannoc'): Event[] {
-  return engine.act({ type: 'procedure', name: 'attack', inputs: { member, monster: target } })
+function attack(engine: Engine, target = 'm1', member = 'c1'): Event[] {
+  return engine.act({ type: 'procedure', name: 'ose.attack', inputs: { member, monster: target } })
 }
 
 const types = (events: Event[]) => events.map((e) => e.type)
@@ -102,7 +116,7 @@ const card = (events: Event[], procedure: string) => events.find((e) => e.proced
   target: { value: number; source: string }; cite: { rule: string }; text: string; total: number; rolls: number[]
 }
 const members = (engine: Engine) => engine.state().party.members
-const outcomes = (engine: Engine) => (engine.state().encounter as { current: { outcomes: { status: string }[] } }).current.outcomes
+const outcomes = (engine: Engine) => encounterState(engine).current!.outcomes
 
 function refused(type: new (...args: never[]) => Error, pattern: RegExp) {
   return (error: unknown) => error instanceof type && pattern.test(error.message)
@@ -123,8 +137,8 @@ test('a combat encounter starts a fight in the engine frame', (t) => {
     ['m2', 'goblin', token!.id, false, { value: 3, max: 3 }, 'alive'],
   ])
   assert.deepEqual([ose(engine).phase, ose(engine).first, ose(engine).stats.m1!.ac], ['party', 'party', 6])
-  assert.ok(types(events).includes('combat_started') && types(events).includes('phase_changed'))
-  assert.deepEqual(card(events, 'initiative').rolls, [5, 2])
+  assert.ok(types(events).includes('combat_started') && types(events).includes('ose.phase_changed'))
+  assert.deepEqual(card(events, 'ose.initiative').rolls, [5, 2])
   assert.equal(outcomes(engine)[0]!.status, 'started')
 })
 
@@ -152,6 +166,72 @@ test('an unlisted monster gets a generic stat block', (t) => {
   assert.deepEqual([monster!.name, stats.ac, stats.damage, stats.generic], ['fake wisp', 9, '1d6', true])
 })
 
+test('the end of each combat round passes one round of engine time', (t) => {
+  const tail = [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2]
+  const [engine] = start(t, tail)
+  const before = engine.state().time!
+
+  const events = attack(engine)
+
+  const ended = types(events).indexOf('round_ended')
+  assert.equal(events[ended + 1]!.type, 'time_passed')
+  assert.deepEqual([events[ended + 1]!.seconds, events[ended + 1]!.text], [10, '1 round passes.'])
+  assert.equal(engine.state().time, before + 10)
+})
+
+test('the round that ends a fight ends before the fight, and one round of engine time passes after it', (t) => {
+  const tail = [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2, 18, 2] // the second attack kills the last goblin
+  const [engine] = start(t, tail)
+  attack(engine)
+  const before = engine.state().time!
+
+  const events = attack(engine, 'm2')
+
+  const kinds = types(events)
+  const passed = events.filter((e) => e.type === 'time_passed')
+  assert.equal(events[kinds.indexOf('round_ended')]!.round, 2)
+  assert.deepEqual(passed.map((e) => e.seconds), [10])
+  assert.ok(kinds.indexOf('round_ended') < kinds.indexOf('combat_ended'))
+  assert.ok(kinds.indexOf('wake') < kinds.indexOf('time_passed'))
+  assert.equal(engine.state().time, before + 10)
+})
+
+test('a wandering hit on the closing round of a fight starts a new fight after the old one ends', (t) => {
+  const tail = [
+    4, ...PARTY_FIRST, // the ambush goblin's hit points, initiative
+    15, 4, // attack m1: needs 13, rolls 15, damage 4+1 kills it
+    1, 3, 3, 4, 5, 5, 3, 4, // wandering check hit, table, distance 2d6, surprise of each side, reaction 2d6
+    3, ...PARTY_FIRST, // the wandering goblin's hit points, initiative
+  ]
+  const engine = make(t, tail, { plugins: ['ose', 'ambush'], stocker: 'ose', wandering: { table: 'ose/w', interval: 2 } })
+  engine.act({ type: 'set_time', amount: 119, unit: 'round' }) // one round before dungeon turn 2
+  engine.act({ type: 'ambush.ambush', monsters: 'goblin' })
+
+  const kinds = types(attack(engine))
+
+  const order = ['combat_ended', 'wake', 'time_passed', 'encounter', 'combat_started'].map((type) => kinds.indexOf(type))
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), kinds.join(', '))
+  assert.equal(kinds.filter((type) => type === 'combat_ended').length, 1)
+  assert.deepEqual(rows(engine).map((row) => [row.id, row.hp]), [['m1', { value: 3, max: 3 }]])
+})
+
+test('the party acts first and the monsters win the next initiative and act in the same command', (t) => {
+  const tail = [
+    ...PARTY_FIRST,
+    2, // attack m1: rolls 2 against need 13: miss
+    1, 1, 1, 1, 1, 1, // m1 and m2: attack, closest foe, roll 1: miss
+    ...MONSTERS_FIRST, // round 2 initiative
+    1, 1, 1, 1, 1, 1, // m1 and m2 again: miss
+  ]
+  const [engine] = start(t, tail)
+
+  const events = attack(engine)
+
+  assert.deepEqual(events.filter((e) => e.type === 'round_started').map((e) => e.round), [2])
+  assert.equal(events.filter((e) => e.procedure === 'ose.monster_attack').length, 4)
+  assert.deepEqual([combat(engine).round, ose(engine).phase], [2, 'party'])
+})
+
 test('a full fight runs to victory through the engine', (t) => {
   const tail = [
     ...PARTY_FIRST,
@@ -166,8 +246,8 @@ test('a full fight runs to victory through the engine', (t) => {
   assert.deepEqual([rows(engine)[0]!.status, rows(engine)[0]!.out], ['dead', true])
   assert.equal(combat(engine).round, 2)
   assert.deepEqual(first.filter((e) => e.type === 'round_started').map((e) => e.round), [2])
-  assert.deepEqual(first.filter((e) => e.procedure === 'simple-ai-target').map((e) => e.fold), [true])
-  assert.ok(!first.some((e) => e.procedure === 'simple-ai-action' && e.fold))
+  assert.deepEqual(first.filter((e) => e.procedure === 'flextale.simple_ai_target').map((e) => e.fold), [true])
+  assert.ok(!first.some((e) => e.procedure === 'flextale.simple_ai_action' && e.fold))
   const last = attack(engine, 'm2')
   assert.ok(types(last).includes('combat_ended'))
   const state = engine.state()
@@ -179,7 +259,7 @@ test('a full fight runs to victory through the engine', (t) => {
 
 test('the attack target number comes from thac0 and armor class', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2])
-  const thrown = card(attack(engine), 'attack')
+  const thrown = card(attack(engine), 'ose.attack')
   assert.equal(thrown.target.value, 13)
   assert.ok(thrown.target.source.includes('AC 6'))
   assert.equal(thrown.outcome, 'hit')
@@ -187,14 +267,21 @@ test('the attack target number comes from thac0 and armor class', (t) => {
 
 test('the damage card of a hit has no target number', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2])
-  assert.ok(!Object.hasOwn(card(attack(engine), 'damage'), 'target'))
+  assert.ok(!Object.hasOwn(card(attack(engine), 'ose.damage'), 'target'))
+})
+
+test('the damage card of a hit joins the attack card before it', (t) => {
+  const [engine] = start(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2])
+  const cards = attack(engine).filter((e) => e.type === 'mechanics').slice(0, 2)
+
+  assert.deepEqual(cards.map((c) => [c.procedure, c.joins ?? false]), [['ose.attack', false], ['ose.damage', true]])
 })
 
 test('a miss does no damage', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 11, 1, 1, 10, 1, 1, 10, 5, 2])
   const events = attack(engine)
   assert.equal((rows(engine)[0]!.hp as { value: number }).value, 4)
-  assert.ok(!events.some((e) => e.type === 'damage' && e.target === 'm1'))
+  assert.ok(!events.some((e) => e.type === 'ose.damage' && e.target === 'm1'))
 })
 
 test('monsters that win initiative act first and hurt through the engine', (t) => {
@@ -207,7 +294,7 @@ test('monsters that win initiative act first and hurt through the engine', (t) =
   const state = engine.state()
   assert.deepEqual(state.party.members[0]!.hp, { value: 2, max: 6 })
   assert.deepEqual([ose(engine).phase, combat(engine).phase_label], ['party', 'party acts'])
-  assert.ok(events.some((e) => e.type === 'damage' && e.target === 'Brannoc' && e.hp === 2))
+  assert.ok(events.some((e) => e.type === 'ose.damage' && e.target === 'c1' && e.hp === 2))
 })
 
 test('the party loses when every member is down', (t) => {
@@ -228,7 +315,7 @@ test('a monster that flees leaves the fight and the last one ends it', (t) => {
 
 test('a non attack action changes nothing but is reported', (t) => {
   const [engine, events] = start(t, [...MONSTERS_FIRST, 12, 17, 5, 2])
-  assert.deepEqual(events.filter((e) => e.type === 'monster_acted').map((e) => e.action), ['Maneuver for position', 'Defend'])
+  assert.deepEqual(events.filter((e) => e.type === 'ose.monster_acted').map((e) => e.action), ['Maneuver for position', 'Defend'])
   assert.equal(members(engine)[0]!.hp!.value, 6)
 })
 
@@ -242,7 +329,7 @@ test('a missing ai target table raises the typed error and changes nothing', (t)
 
 test('available actions list attacks in the party phase only', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 11, 1, 1, 10, 1, 1, 10, 5, 2])
-  const labels = engine.availableActions().filter((a) => (a.command as { name?: string }).name === 'attack').map((a) => a.label)
+  const labels = engine.availableActions().filter((a) => (a.command as { name?: string }).name === 'ose.attack').map((a) => a.label)
   assert.deepEqual(labels, ['Brannoc attacks goblin m1 (4 HP)', 'Brannoc attacks goblin m2 (3 HP)'])
 })
 
@@ -255,8 +342,8 @@ test('an attack outside the party phase or on a dead monster is refused', (t) =>
 
 test('a special action uses the members turn', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 1, 1, 10, 1, 1, 10, 5, 2])
-  const result = engine.act({ type: 'procedure', name: 'special_action', inputs: { member: 'Brannoc', description: 'Kicks over the brazier' } })
-  assert.ok(result.some((e) => e.type === 'special_action'))
+  const result = engine.act({ type: 'procedure', name: 'ose.special_action', inputs: { member: 'c1', description: 'Kicks over the brazier' } })
+  assert.ok(result.some((e) => e.type === 'ose.special_action'))
   assert.equal(combat(engine).round, 2)
 })
 
@@ -264,10 +351,10 @@ test('a renamed member who has acted cannot act again this round', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 11], { party: [BRANNOC, { ...BRANNOC, name: 'Aldo' }] })
   attack(engine)
 
-  engine.act({ type: 'set_field', who: 'Brannoc', field: 'name', value: 'Bran' })
+  engine.act({ type: 'set_field', who: 'c1', field: 'name', value: 'Bran' })
 
-  assert.deepEqual(ose(engine).acted, ['Bran'])
-  assert.throws(() => attack(engine, 'm1', 'Bran'), refused(IllegalActionError, /already acted/))
+  assert.deepEqual(ose(engine).acted, ['c1'])
+  assert.throws(() => attack(engine, 'm1', 'c1'), refused(IllegalActionError, /Bran has already acted/))
 })
 
 test('movement is refused during combat', (t) => {
@@ -278,7 +365,7 @@ test('movement is refused during combat', (t) => {
 test('the referee proposal of an attack waits for the player', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2])
   const proposed = engine.act(
-    { type: 'propose', procedure: 'attack', reason: 'He lunges', inputs: { member: 'Brannoc', monster: 'm1' } }, 'referee',
+    { type: 'propose', procedure: 'ose.attack', reason: 'He lunges', inputs: { member: 'c1', monster: 'm1' } }, 'referee',
   )
   assert.deepEqual(types(proposed), ['proposal'])
   assert.equal((rows(engine)[0]!.hp as { value: number }).value, 4)
@@ -289,9 +376,9 @@ test('the referee proposal of an attack waits for the player', (t) => {
 test('a monster ai procedure runs as auto', (t) => {
   const [engine] = start(t, PARTY_FIRST)
   const levels = new Map(engine.procedures().map((p) => [p.name, p.confirm]))
-  assert.equal(levels.get('simple_ai'), 'auto')
-  assert.equal(levels.get('initiative'), 'auto')
-  assert.equal(levels.get('attack'), 'confirm')
+  assert.equal(levels.get('flextale.simple_ai'), 'auto')
+  assert.equal(levels.get('ose.initiative'), 'auto')
+  assert.equal(levels.get('ose.attack'), 'confirm')
 })
 
 test('a defeat logs combat ended after the monsters act and nothing after it', (t) => {
@@ -299,7 +386,7 @@ test('a defeat logs combat ended after the monsters act and nothing after it', (
   const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1, 1, 20, 6], { party })
   const events = enter(engine)
   const ended = events.findIndex((e) => e.type === 'combat_ended')
-  assert.ok(!events.slice(ended).some((e) => e.type === 'phase_changed'))
+  assert.ok(!events.slice(ended).some((e) => e.type === 'ose.phase_changed'))
 })
 
 test('a fight with no standing member is refused and changes nothing', (t) => {
@@ -311,13 +398,13 @@ test('a fight with no standing member is refused and changes nothing', (t) => {
 
 test('exploring takes a dungeon turn', (t) => {
   const [engine, events] = start(t, PARTY_FIRST)
-  assert.ok(types(events).includes('turn'))
-  assert.equal((engine.state().dungeon as { turn: number }).turn, 1)
+  assert.ok(types(events).includes('time_passed'))
+  assert.equal(Math.floor(engine.state().time! / 600), 1)
 })
 
 test('a monster attack uses the targets armor class and names it', (t) => {
   const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1, 1, 20, 1, 1, 1, 3], { party: [{ ...BRANNOC, ac: 3 }] })
-  const thrown = card(enter(engine), 'monster_attack')
+  const thrown = card(enter(engine), 'ose.monster_attack')
   assert.equal(thrown.target.value, 16)
   assert.ok(thrown.target.source.includes("Brannoc's AC 3"))
 })
@@ -328,7 +415,7 @@ const VARIABLE = ['variable_weapon_damage']
 
 test('ascending ac hits at the ascending target and names the rule', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 12, 4, 1, 1, 10, 5, 2], { rules: ASCENDING })
-  const thrown = card(attack(engine), 'attack')
+  const thrown = card(attack(engine), 'ose.attack')
   assert.equal(thrown.target.value, 13)
   assert.equal(thrown.outcome, 'hit')
   assert.equal(thrown.total, 13)
@@ -339,14 +426,14 @@ test('ascending ac hits at the ascending target and names the rule', (t) => {
 
 test('ascending ac misses one below the target', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 11, 1, 1, 10, 1, 1, 10, 5, 2], { rules: ASCENDING })
-  const thrown = card(attack(engine), 'attack')
+  const thrown = card(attack(engine), 'ose.attack')
   assert.equal(thrown.outcome, 'miss')
   assert.equal(thrown.total, 12)
 })
 
 test('ascending attack bonus comes from thac0', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 10, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, thac0: 17 }], rules: ASCENDING })
-  const thrown = card(attack(engine), 'attack')
+  const thrown = card(attack(engine), 'ose.attack')
   assert.equal(thrown.total, 13)
   assert.equal(thrown.outcome, 'hit')
   assert.ok(thrown.target.source.includes('attack bonus +2'))
@@ -356,40 +443,82 @@ test('a monster attack uses the ascending ac of the target', (t) => {
   const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1, 1, 16, 1, 1, 1, 3], {
     party: [{ ...BRANNOC, ac: 3 }], rules: ASCENDING,
   })
-  const thrown = card(enter(engine), 'monster_attack')
+  const thrown = card(enter(engine), 'ose.monster_attack')
   assert.equal(thrown.target.value, 16)
   assert.ok(thrown.target.source.includes('ascending AC 16'))
   assert.equal(thrown.cite.rule, 'ose.ascending_ac')
   assert.equal(thrown.outcome, 'hit')
 })
 
-test('a weapon die is rolled with variable weapon damage', (t) => {
-  const party = [{ ...BRANNOC, weapon: { name: 'sword', damage: '1d8' } }]
-  const [engine] = start(t, [...PARTY_FIRST, 15, 8, 1, 1, 10, 5, 2], { party, rules: VARIABLE })
-  const damage = card(attack(engine), 'damage')
+/** Give Brannoc an OSE weapon item through the character sheet, as the player does. */
+function wield(engine: Engine, name: string, damage: string, equipped: boolean): void {
+  engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name } })
+  const row = engine.state().items!.at(-1)!.id
+  const set = (cell: string, value: unknown) => engine.act({ type: 'set_field', who: 'c1', field: 'items', row, cell, value })
+  set('kind', 'weapon')
+  set('damage', damage)
+  set('equipped', equipped)
+}
+
+function startArmed(t: TestContext, tail: number[], weapons: [string, string, boolean][], options: MakeOptions = {}): Engine {
+  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...tail], options)
+  for (const [name, damage, equipped] of weapons) wield(engine, name, damage, equipped)
+  enter(engine)
+  return engine
+}
+
+test('an attack rolls the damage of the equipped weapon with variable weapon damage', (t) => {
+  const weapons: [string, string, boolean][] = [['Dagger', '1d4', false], ['Sword', '1d8', true]]
+  const engine = startArmed(t, [...PARTY_FIRST, 15, 8, 1, 1, 10, 5, 2], weapons, { rules: VARIABLE })
+  const damage = card(attack(engine), 'ose.damage')
   assert.equal(damage.dice, '1d8')
   assert.deepEqual(damage.rolls, [8])
   assert.ok(!damage.text.includes('default'))
 })
 
-test('no weapon data rolls the default die and the card says so', (t) => {
-  const [engine] = start(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2], { rules: VARIABLE })
-  const damage = card(attack(engine), 'damage')
-  assert.equal(damage.dice, '1d6')
-  assert.ok(damage.text.includes('default'))
+test('equipping a second weapon unequips the first, so the attack rolls the die of the second', (t) => {
+  const weapons: [string, string, boolean][] = [['Dagger', '1d4', true], ['Sword', '1d8', true]]
+  const engine = startArmed(t, [...PARTY_FIRST, 15, 8, 1, 1, 10, 5, 2], weapons, { rules: VARIABLE })
+
+  assert.equal(card(attack(engine), 'ose.damage').dice, '1d8')
+  assert.deepEqual(engine.state().items!.map((i) => [i.name, i.data.equipped]), [['Dagger', false], ['Sword', true]])
 })
 
-test('without the rule a weapon die is ignored', (t) => {
-  const party = [{ ...BRANNOC, weapon: { name: 'sword', damage: '1d8' } }]
-  const [engine] = start(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2], { party })
-  assert.equal(card(attack(engine), 'damage').dice, '1d6')
+test('a weapon damage that is not dice notation is refused on the character sheet', (t) => {
+  const engine = make(t, [], { rules: VARIABLE })
+
+  assert.throws(() => wield(engine, 'Sword', '1-8', true), refused(IllegalActionError, /Damage is dice notation such as 1d8, got '1-8'/))
+})
+
+test('an attack with no equipped weapon rolls the default die and the card says so', (t) => {
+  const engine = startArmed(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2], [['Sword', '1d8', false]], { rules: VARIABLE })
+  const damage = card(attack(engine), 'ose.damage')
+  assert.equal(damage.dice, '1d6')
+  assert.ok(damage.text.includes('default die, no equipped weapon'))
+})
+
+test('the equipped weapon of another member does not arm the attacker', (t) => {
+  const party = [BRANNOC, { ...BRANNOC, name: 'Wren' }]
+  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2], { party, rules: VARIABLE })
+  engine.act({ type: 'set_field', who: 'c2', field: 'items', op: 'add', value: { name: 'Sword' } })
+  const row = engine.state().items![0]!.id
+  engine.act({ type: 'set_field', who: 'c2', field: 'items', row, cell: 'kind', value: 'weapon' })
+  engine.act({ type: 'set_field', who: 'c2', field: 'items', row, cell: 'damage', value: '1d8' })
+  engine.act({ type: 'set_field', who: 'c2', field: 'items', row, cell: 'equipped', value: true })
+  enter(engine)
+  assert.equal(card(attack(engine), 'ose.damage').dice, '1d6')
+})
+
+test('without the rule the equipped weapon die is ignored', (t) => {
+  const engine = startArmed(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2], [['Sword', '1d8', true]])
+  assert.equal(card(attack(engine), 'ose.damage').dice, '1d6')
 })
 
 test('the cards name the strength modifier in descending ac', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 12, 4, 1, 1, 10, 5, 2])
   const events = attack(engine)
-  const thrown = card(events, 'attack')
-  const damage = card(events, 'damage')
+  const thrown = card(events, 'ose.attack')
+  const damage = card(events, 'ose.damage')
   assert.equal(thrown.target.value, 13)
   assert.equal(thrown.target.source, 'OSE attack throw: THAC0 19, STR +1 vs AC 6')
   assert.deepEqual(thrown.rolls, [12])
@@ -406,16 +535,16 @@ test('the cards name the strength modifier in descending ac', (t) => {
 test('the cards name the strength modifier in ascending ac', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 12, 4, 1, 1, 10, 5, 2], { rules: ASCENDING })
   const events = attack(engine)
-  const thrown = card(events, 'attack')
+  const thrown = card(events, 'ose.attack')
   assert.equal(thrown.target.value, 13)
   assert.equal(thrown.target.source, 'OSE attack throw, ascending AC: attack bonus +0, STR +1 vs ascending AC 13')
   assert.ok(thrown.text.includes('(12, STR +1)'))
-  assert.ok(card(events, 'damage').text.includes('(1d6+1 STR)'))
+  assert.ok(card(events, 'ose.damage').text.includes('(1d6+1 STR)'))
 })
 
 test('the attack card shows the attack bonus beside the strength modifier', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 12, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, thac0: 17 }], rules: ASCENDING })
-  const thrown = card(attack(engine), 'attack')
+  const thrown = card(attack(engine), 'ose.attack')
   assert.equal(thrown.total, 15)
   assert.ok(thrown.text.includes('rolled 15 (12, attack bonus +2, STR +1)'))
 })
@@ -423,8 +552,8 @@ test('the attack card shows the attack bonus beside the strength modifier', (t) 
 test('a zero strength modifier leaves str off the cards', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, abilities: { STR: 10, DEX: 12 } }] })
   const events = attack(engine)
-  const thrown = card(events, 'attack')
-  const damage = card(events, 'damage')
+  const thrown = card(events, 'ose.attack')
+  const damage = card(events, 'ose.damage')
   assert.ok(!thrown.target.source.includes('STR'))
   assert.ok(!thrown.text.includes('STR'))
   assert.ok(!damage.text.includes('STR'))
@@ -436,15 +565,15 @@ test('a member without abilities leaves str off the cards', (t) => {
   const { abilities: _abilities, ...plain } = BRANNOC
   const [engine] = start(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2], { party: [plain] })
   const events = attack(engine)
-  const thrown = card(events, 'attack')
+  const thrown = card(events, 'ose.attack')
   assert.ok(!thrown.target.source.includes('STR'))
   assert.ok(!thrown.text.includes('STR'))
-  assert.ok(!card(events, 'damage').text.includes('STR'))
+  assert.ok(!card(events, 'ose.damage').text.includes('STR'))
 })
 
 test('a monster attack card never names strength', (t) => {
   const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1, 1, 20, 1, 1, 1, 3])
-  const thrown = card(enter(engine), 'monster_attack')
+  const thrown = card(enter(engine), 'ose.monster_attack')
   assert.ok(!thrown.target.source.includes('STR'))
   assert.ok(!thrown.text.includes('STR'))
 })
@@ -469,7 +598,7 @@ test('an attack that leaves the fight going raises no wake and the one that ends
 test('a special action wakes the referee to rule on it', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 1, 1, 10, 1, 1, 10, 5, 2])
 
-  const result = engine.act({ type: 'procedure', name: 'special_action', inputs: { member: 'Brannoc', description: 'Kicks over the brazier' } })
+  const result = engine.act({ type: 'procedure', name: 'ose.special_action', inputs: { member: 'c1', description: 'Kicks over the brazier' } })
 
   const woken = wakes(result)
   assert.equal(woken.length, 1)
@@ -512,7 +641,7 @@ test('when one of three goblins dies the token label changes and when all are ou
 test('a fight with two groups keeps two tokens and each row names its token', (t) => {
   const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, 5, 5, 5, 5])
   enter(engine)
-  const joined = engine.act({ type: 'ambush', monsters: 'One fake ogre' })
+  const joined = engine.act({ type: 'ambush.ambush', monsters: 'One fake ogre' })
 
   const [goblins, ogre] = groupTokens(engine)
   assert.deepEqual([goblins!.label, ogre!.label], ['2 goblins', 'ogre'])
@@ -526,13 +655,26 @@ test('a fight with two groups keeps two tokens and each row names its token', (t
 test('a group that is all out loses its token while the fight goes on', (t) => {
   const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, 5, 5, 5, 5])
   enter(engine)
-  engine.act({ type: 'ambush', monsters: 'One fake ogre' })
+  engine.act({ type: 'ambush.ambush', monsters: 'One fake ogre' })
   engine.act({ type: 'edit', who: 'm3', change: 'hp', value: '-20', reason: 'A falling stone' }, 'referee')
 
   const tokens = groupTokens(engine)
   assert.equal(tokens.length, 1)
   assert.equal(tokens[0]!.label, '2 goblins')
   assert.equal(combat(engine).rows[2]!.out, true)
+})
+
+test('an encounter outcome rides on the combat events and OSE writes no plugin data of another plugin', (t) => {
+  const engine = make(t, [...GOBLIN_HP, ...PARTY_FIRST, 15, 4], { plugins: ['ose', 'ambush'] })
+
+  const started = engine.act({ type: 'ambush.ambush', monsters: 'Two fake goblins', outcome: 3 })
+  attack(engine)
+  const fled = { type: 'ose.monster_action', monster: 'm2', kind: 'flee', action: 'runs', target: '', reason: 'Alone.' }
+  const ended = engine.act(fled, 'referee')
+
+  assert.equal(started.find((e) => e.type === 'combat_started')!.outcome, 3)
+  assert.ok(ended.some((e) => e.type === 'combat_ended'))
+  assert.equal(engine.state().flextale, undefined)
 })
 
 test('the engine refuses a player edit of a combat field', (t) => {
@@ -551,10 +693,10 @@ test('the combat field specs are the ose columns and every one is derived', (t) 
 test('the engine removes the token of a group that a plugin sets out directly', (t) => {
   const [engine] = start(t, PARTY_FIRST)
 
-  const events = engine.act({ type: 'rout' })
+  const events = engine.act({ type: 'ambush.rout' })
 
   assert.deepEqual(groupTokens(engine), [])
-  assert.deepEqual(types(events), ['routed', 'token'])
+  assert.deepEqual(types(events), ['ambush.routed', 'token'])
 })
 
 function place(engine: Engine, label = '2 goblins', ref = 'goblin', area = 'start'): string {
@@ -565,7 +707,7 @@ function place(engine: Engine, label = '2 goblins', ref = 'goblin', area = 'star
 }
 
 function startFight(engine: Engine, tokens: string[], reason = 'The goblins attack.', actor = 'referee'): Event[] {
-  return engine.act({ type: 'start_fight', tokens, reason }, actor)
+  return engine.act({ type: 'ose.start_fight', tokens, reason }, actor)
 }
 
 test('start fight turns a placed monster token into a fight', (t) => {
@@ -578,8 +720,8 @@ test('start fight turns a placed monster token into a fight', (t) => {
   assert.deepEqual(fight.rows.map((r) => [r.name, r.token, r.hp]), [
     ['goblin', token, { value: 4, max: 4 }], ['goblin', token, { value: 3, max: 3 }],
   ])
-  assert.deepEqual([fight.round, ose(engine).phase, ose(engine).outcomes], [1, 'party', []])
-  assert.ok(types(events).includes('combat_started') && types(events).includes('phase_changed'))
+  assert.deepEqual([fight.round, ose(engine).phase], [1, 'party'])
+  assert.ok(types(events).includes('combat_started') && types(events).includes('ose.phase_changed'))
   assert.ok((events[0]!.text as string).includes('The goblins attack.'))
 })
 

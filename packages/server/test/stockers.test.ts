@@ -6,30 +6,29 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { PluginError, StockerError } from '../src/errors.ts'
-import type { Encounter } from '../src/plugins/flextale/encounters.ts'
 import { pyCopy } from '../src/python.ts'
 import { Registry, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Engine } from '../src/engine.ts'
 import type { Event } from '../src/state.ts'
-import { enter, makeEngine } from './flextale-fakes.ts'
+import { encounterState, enter, makeEngine } from './flextale-fakes.ts'
 import { HAND_MADE_MAP, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
 function encounters(events: Event[]): Event[] {
-  return events.filter((e) => e.type === 'encounter')
+  return events.filter((e) => e.type === 'flextale.encounter')
 }
 
 test('on a map with no stocker flextale rolls nothing on entry rest or backtrack', (t) => {
   const { engine } = makeEngine(t, [], { stocker: null }) // ScriptedDice runs out if anything rolls
 
   const events = enter(engine)
-  events.push(...engine.act({ type: 'procedure', name: 'rest' }))
+  events.push(...engine.act({ type: 'procedure', name: 'ose.rest' }))
   for (const to of ['start', 'area-2', 'start', 'area-2', 'start', 'area-2', 'start', 'area-2']) {
     events.push(...engine.act({ type: 'move', to }))
   }
 
   assert.deepEqual(encounters(events), [])
-  assert.equal((engine.state().encounter as Encounter).current, null)
+  assert.equal(encounterState(engine).current, null)
 })
 
 const TOWN = {
@@ -55,15 +54,35 @@ test('a map that the referee made with flextale as its stocker rolls flextale en
 
   assert.equal(rolled.length, 1)
   assert.equal(rolled[0]!.area, 'alley')
-  assert.equal((engine.state().encounter as Encounter).current!.table, 'quickstart/hallway-encounter-a')
+  assert.equal(encounterState(engine).current!.table, 'quickstart/hallway-encounter-a')
 })
 
-test('a map that the referee made has no stocker by default', (t) => {
+test('a map that the referee made gets the ruleset as its stocker so flextale rolls nothing on it', (t) => {
   const { engine } = makeEngine(t, [])
   engine.act(TOWN, 'referee')
 
   assert.deepEqual(encounters(walkIntoTheTown(engine)), [])
+  assert.equal(engine.state().maps.town!.stocker, 'ose')
+})
+
+test('a map that the referee made has no stocker when the ruleset is not a stocker', (t) => {
+  const campaign = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['plain'] })
+  const engine = reopen(campaign, new ScriptedDice([]), { plain: () => testPlugin('plain', 'ruleset') })
+
+  engine.act(TOWN, 'referee')
+
   assert.equal(engine.state().maps.town!.stocker, null)
+})
+
+test('on a flextale map a rest rolls only the flextale encounter', (t) => {
+  const facts = { 'ose.wandering_table': 'ose/wandering-generic', 'ose.wandering_interval': 1 }
+  const { engine } = makeEngine(t, [1, 3], { facts }) // entry and rest roll no encounter; a wandering check runs out of dice
+
+  enter(engine)
+  const events = engine.act({ type: 'procedure', name: 'ose.rest' })
+
+  assert.deepEqual(events.filter((e) => e.procedure === 'ose.wandering_check'), [])
+  assert.deepEqual(encounters(events).map((e) => e.source), ['rest'])
 })
 
 test('set map changes the stocker and the next entry follows it', (t) => {
@@ -82,7 +101,7 @@ test('set map changes the stocker and the next entry follows it', (t) => {
 const UNREGISTERED: Record<string, unknown>[] = [
   { ...TOWN, stocker: 'nobody' },
   {
-    type: 'make_map', source: 'generator', plugin: 'flextale', procedure: 'dungeon', map: 'dungeon',
+    type: 'make_map', source: 'generator', plugin: 'flextale', procedure: 'flextale.dungeon', map: 'dungeon',
     reason: 'a way down', params: { count: 1 }, stocker: 'nobody',
   },
   { type: 'set_map', change: 'stocker', stocker: 'nobody', reason: 'x' },
@@ -101,7 +120,7 @@ for (const command of UNREGISTERED) {
 test('a generator map has its generator as stocker unless the referee names another', (t) => {
   const { engine } = makeEngine(t, [11, 11]) // each make rolls one dead end
   const make = {
-    type: 'make_map', source: 'generator', plugin: 'flextale', procedure: 'dungeon', reason: 'a way down', params: { count: 1 },
+    type: 'make_map', source: 'generator', plugin: 'flextale', procedure: 'flextale.dungeon', reason: 'a way down', params: { count: 1 },
   }
 
   engine.act({ ...make, map: 'own' }, 'referee')
@@ -111,11 +130,12 @@ test('a generator map has its generator as stocker unless the referee names anot
   assert.deepEqual([maps.own!.stocker, maps.none!.stocker], ['flextale', null])
 })
 
-/** A fake ruleset that is a stocker: each move on a map that names it emits a `stocked` event. */
+/** A fake ruleset that is a stocker: each move on a map that names it emits a `counter.stocked` event. */
 function countingStocker(): Plugin {
   return testPlugin('counter', 'ruleset', (registry, plugin) => {
+    registry.addEvent('counter.stocked', 'broadcast', 'The counting stocker stocked an area.')
     registry.addStocker(plugin, {
-      moved: (_state, event) => [{ type: 'stocked', map: event.map, area: event.to, text: 'Stocked.' }],
+      moved: (_state, event) => [{ type: 'counter.stocked', map: event.map, area: event.to, text: 'Stocked.' }],
     })
   })
 }
@@ -133,8 +153,8 @@ test('a fake stocker runs only on the map that names it', (t) => {
   const down = engine.act({ type: 'move', link: 'down' })
   const there = engine.act({ type: 'move', to: 'hall' })
 
-  assert.deepEqual(above.filter((e) => e.type === 'stocked').map((e) => e.area), ['hall'])
-  assert.deepEqual([...down, ...there].filter((e) => e.type === 'stocked'), [])
+  assert.deepEqual(above.filter((e) => e.type === 'counter.stocked').map((e) => e.area), ['hall'])
+  assert.deepEqual([...down, ...there].filter((e) => e.type === 'counter.stocked'), [])
 })
 
 test('a plugin registers as a stocker only once', () => {

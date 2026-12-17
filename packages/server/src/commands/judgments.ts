@@ -1,6 +1,6 @@
 /** The judgment call commands: `judgment`, which the Referee raises on its own, and `answer_judgment` of the player. */
 import { IllegalActionError } from '../errors.ts'
-import { pyRepr, pyStr, pyStrip } from '../python.ts'
+import { pyGet, pyRepr, pyStr, pyStrip } from '../python.ts'
 import { REFEREE, wake, type Event } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'
 import { field, raiseJudgment, resumeProcedure, type JudgmentCard } from './procedures.ts'
@@ -21,10 +21,12 @@ function answerJudgment(run: CommandRun): Event[] {
     id: card.id,
     category: card.category,
     answer,
-    text: `The player answered (${card.category}): ${card.question} Answer: ${answer}.`,
+    text: `The player answered (${pyGet(run.registry.judgmentCategories, card.category) ?? card.category}): ${card.question} Answer: ${answer}.`,
   }
   const events = [answered, ...resumeProcedure(run, card.resume, card.category, answer, card.raised_by)]
-  if (card.raised_by === REFEREE) events.push(wake(`the player answered the judgment call: ${card.question}`))
+  // A resumed procedure that raises the next judgment call wakes the Referee when that one is answered.
+  const waiting = events.some((e) => e.type === 'judgment_call')
+  if (card.raised_by === REFEREE && !waiting) events.push(wake(`the player answered the judgment call: ${card.question}`))
   return events
 }
 

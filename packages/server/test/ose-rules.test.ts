@@ -12,17 +12,17 @@ import { CampaignPaths, loadState, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { Library } from '../src/library.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import type { Event, Member } from '../src/state.ts'
-import { BUILTIN_PLUGINS, goblinFight, makeCampaign, reopen, tempFolder } from './fixtures.ts'
+import type { Event } from '../src/state.ts'
+import { BUILTIN_PLUGINS, goblinFight, makeCampaign, reopen, tempFolder, type NewMember } from './fixtures.ts'
 
-const BRANNOC: Member = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, abilities: { STR: 14 }, saves: {} }
+const BRANNOC: NewMember = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, abilities: { STR: 14 }, saves: {} }
 // Initiative party 5, monsters 2. The attack d20 rolls 12. The damage d6 rolls 4.
 const ROLLS = [5, 2, 12, 4]
 
 function intoAFight(root: string): void {
   const paths = new CampaignPaths(root)
   const state = loadState(paths)
-  state.party.members = [{ ...BRANNOC }]
+  state.party.members = [{ id: 'c1', ...BRANNOC }]
   state.combat = goblinFight(state.active_map)
   writeJson(paths.state, state)
 }
@@ -30,21 +30,21 @@ function intoAFight(root: string): void {
 type Card = Event & { target: { source: string }; text: string; attacker: string; defender: string }
 
 function attackCards(engine: Engine): Map<string, Card> {
-  engine.act({ type: 'procedure', name: 'initiative' }, 'referee')
-  const events = engine.act({ type: 'procedure', name: 'attack', inputs: { member: 'Brannoc', monster: 'm1' } })
+  engine.act({ type: 'procedure', name: 'ose.initiative' }, 'referee')
+  const events = engine.act({ type: 'procedure', name: 'ose.attack', inputs: { member: 'c1', monster: 'm1' } })
   return new Map(events.filter((e) => e.type === 'mechanics').map((e) => [e.procedure as string, e as Card]))
 }
 
 test('a new ose campaign uses ascending ac and variable weapon damage', (t) => {
   const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([...ROLLS]))
-  const campaignId = library.create('Delve', { ruleset: 'ose', generators: [] })
+  const campaignId = library.create('Delve', { ruleset: 'ose', modules: [] })
   intoAFight(join(library.root, campaignId))
   const [engine] = library.open(campaignId)
 
   const cards = attackCards(engine)
 
-  assert.ok(cards.get('attack')!.target.source.includes('ascending AC 13'))
-  assert.ok(cards.get('damage')!.text.includes('default'))
+  assert.ok(cards.get('ose.attack')!.target.source.includes('ascending AC 13'))
+  assert.ok(cards.get('ose.damage')!.text.includes('default'))
 })
 
 test('a campaign with no declaration uses descending ac and the default die', (t) => {
@@ -54,8 +54,8 @@ test('a campaign with no declaration uses descending ac and the default die', (t
 
   const cards = attackCards(engine)
 
-  assert.equal(cards.get('attack')!.target.source, 'OSE attack throw: THAC0 19, STR +1 vs AC 6')
-  assert.equal(cards.get('attack')!.outcome, 'hit')
-  assert.deepEqual([cards.get('attack')!.attacker, cards.get('attack')!.defender], ['Brannoc', 'goblin m1'])
-  assert.ok(cards.get('damage')!.dice === '1d6' && !cards.get('damage')!.text.includes('default'))
+  assert.equal(cards.get('ose.attack')!.target.source, 'OSE attack throw: THAC0 19, STR +1 vs AC 6')
+  assert.equal(cards.get('ose.attack')!.outcome, 'hit')
+  assert.deepEqual([cards.get('ose.attack')!.attacker, cards.get('ose.attack')!.defender], ['Brannoc', 'goblin m1'])
+  assert.ok(cards.get('ose.damage')!.dice === '1d6' && !cards.get('ose.damage')!.text.includes('default'))
 })

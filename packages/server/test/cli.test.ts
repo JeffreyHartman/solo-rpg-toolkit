@@ -50,7 +50,7 @@ async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<
   return { code, calls, apps, out: out.join('\n'), err: err.join('\n') }
 }
 
-const CREATE_FIGHTER = { type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } }
+const CREATE_FIGHTER = { type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } }
 
 /** Listen with `app` on a free port until the end of the test `t`, and connect to it. */
 async function serve(t: TestContext, app: App): Promise<Client> {
@@ -134,7 +134,7 @@ test('the demo takes another ruleset by name', async (t) => {
   assert.equal((await runMain(['demo', folder, '--ruleset', 'fake'])).code, 0)
 
   const engine = reopen(folder, undefined, NO_WANDERING_PLUGINS)
-  assert.deepEqual(engine.fieldSpecs().member.map((f) => f.key), ['name', 'grit', 'pack'])
+  assert.deepEqual(engine.fieldSpecs().member.map((f) => f.key), ['name', 'grit', 'pack', 'items'])
 })
 
 test('the demo campaign has a staircase down to a second map and back', async (t) => {
@@ -150,7 +150,19 @@ test('the demo campaign has a staircase down to a second map and back', async (t
 
   assert.equal(activeMapId(engine.state()), 'level-1')
   assert.equal(partyArea(engine.state()), 'crypt')
-  assert.equal(engine.state().maps['level-2']!.facts.dungeon_level, 2)
+  assert.equal(engine.state().maps['level-2']!.facts['ose.dungeon_level'], 2)
+})
+
+test('the demo maps get the ruleset as their stocker when it is one', async (t) => {
+  const ose = join(tempFolder(t), 'ose')
+  const fake = join(tempFolder(t), 'fake')
+
+  await runMain(['demo', ose])
+  await runMain(['demo', fake, '--ruleset', 'fake'])
+
+  const stockers = (folder: string) => Object.values(loadState(new CampaignPaths(folder)).maps).map((m) => m.stocker)
+  assert.deepEqual(stockers(ose), ['ose', 'ose'])
+  assert.deepEqual(stockers(fake), [null, null])
 })
 
 test('the demo prints the campaign folder as python prints the path', async (t) => {
@@ -271,7 +283,7 @@ test('a script file sets the dice and the scripted referee turns', async (t) => 
   )
   const client = await serve(t, apps[0]!)
   await client.receive()
-  client.send({ type: 'new_campaign', name: 'Scripted', ruleset: 'ose', generators: [] })
+  client.send({ type: 'new_campaign', name: 'Scripted', ruleset: 'ose', modules: [] })
   await client.receive()
   client.send({ type: 'act', command: CREATE_FIGHTER })
   const member = ((await client.receive()) as unknown as { state: State }).state.party.members[0]!
@@ -457,7 +469,7 @@ async function fighterAbilities(t: TestContext, seed: string): Promise<unknown[]
   await client.receive()
   const abilities: unknown[] = []
   for (const name of ['First Delve', 'Second Delve']) {
-    client.send({ type: 'new_campaign', name, ruleset: 'ose', generators: [] })
+    client.send({ type: 'new_campaign', name, ruleset: 'ose', modules: [] })
     await client.receive()
     client.send({ type: 'act', command: CREATE_FIGHTER })
     abilities.push(((await client.receive()) as unknown as { state: State }).state.party.members[0]!.abilities)

@@ -35,13 +35,13 @@ function pit(request: { params: Record<string, unknown> }) {
   }
 }
 
-/** The generator `digger` of the Python test, with one make procedure `pit`. */
+/** The generator `digger` of the Python test, with one make procedure `digger.pit`. */
 function digger(): Plugin {
   const plugin: Plugin = {
     name: 'digger',
-    kind: 'generator',
+    kind: 'module',
     register: (registry: Registry) => {
-      registry.addMakeProcedure(plugin, 'pit', pit, {
+      registry.addMakeProcedure(plugin, 'digger.pit', pit, {
         label: 'Dig a pit', params: { down: { type: 'boolean', label: 'Stairs down', default: false } },
       } as never)
     },
@@ -67,7 +67,7 @@ async function receiveUntil(client: Client, kind: ServerMessage['type']): Promis
 }
 
 const LEVEL_1 = Call('mcp__engine__make_map', {
-  source: 'generator', plugin: 'digger', procedure: 'pit', map: 'level-1',
+  source: 'generator', plugin: 'digger', procedure: 'digger.pit', map: 'level-1',
   params: { down: true }, reason: 'The dungeon under the hill.',
 })
 const APPROACH = Call('mcp__engine__make_map', {
@@ -121,7 +121,7 @@ test('start the campaign runs the opening turn that puts the party on the approa
   })
   const opening = one(referee.turnsSeen)
   assert.ok(opening.playerInput.includes('_Campaign.md'))
-  assert.ok(opening.playerInput.includes('digger/pit') && opening.playerInput.includes('`down`'))
+  assert.ok(opening.playerInput.includes('digger/digger.pit') && opening.playerInput.includes('`down`'))
   const shown = (messages.filter((m) => m.type === 'events').at(-1) as Extract<ServerMessage, { type: 'events' }>).state
   assert.deepEqual(Object.keys(shown.maps), ['approach'])
   assert.deepEqual(shown.maps.approach!.links.map((link) => link.label), ['Collapsed stair into the hill'])
@@ -180,7 +180,7 @@ test('new campaign writes the premise into the campaign note', async (t) => {
   const library = new Library(join(folder, 'campaigns'), NO_WANDERING_PLUGINS, () => new ScriptedDice([]))
   const client = await (await serveApp(t, null, null, null, library)).connect()
   await client.receive()
-  client.send({ type: 'new_campaign', name: 'Bell', ruleset: 'ose', generators: [], premise: 'Find the lost bell' })
+  client.send({ type: 'new_campaign', name: 'Bell', ruleset: 'ose', modules: [], premise: 'Find the lost bell' })
   const snapshot = (await receiveUntil(client, 'snapshot')).at(-1) as Extract<ServerMessage, { type: 'snapshot' }>
 
   const note = readFileSync(join(folder, 'campaigns', 'bell', 'vault', '_Campaign.md'), 'utf8')
@@ -192,13 +192,13 @@ test('new campaign writes the premise into the campaign note', async (t) => {
 
 test('the opening request lists the generator parameters and says map not level', () => {
   const rows = [{
-    plugin: 'digger', procedure: 'pit', label: 'Dig a pit',
+    plugin: 'digger', procedure: 'digger.pit', label: 'Dig a pit',
     params: [{ name: 'deep', type: 'boolean', label: 'Stairs down', required: false }],
   }]
 
   const request = openingRequest(rows, {})
 
-  assert.ok(request.includes('`digger/pit` takes `deep` (Stairs down)'))
+  assert.ok(request.includes('`digger/digger.pit` takes `deep` (Stairs down)'))
   assert.ok(!request.toLowerCase().includes('level 1'))
 })
 
@@ -208,7 +208,7 @@ test('a character made before the start leaves start the campaign on the screen'
   await first.receive()
   first.send({ type: 'say', text: 'Help me make my character.' })
   await receiveTurn(first)
-  first.send({ type: 'act', command: { type: 'procedure', name: 'create_character', inputs: { class: 'Fighter', character_name: 'Tess' } } })
+  first.send({ type: 'act', command: { type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Tess' } } })
   await receiveUntil(first, 'events')
   const client = await app.connect()
   const screen = ((await client.receive()) as Extract<ServerMessage, { type: 'snapshot' }>).campaign

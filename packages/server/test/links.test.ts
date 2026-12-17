@@ -10,7 +10,7 @@ import { CombatMoveError, DoorLockedError, NoConnectionError } from '../src/erro
 import { activeMapId, fog, partyArea, searchDoors, type MapData } from '../src/mapstate.ts'
 import { playerState } from '../src/playerview.ts'
 import type { Door, State } from '../src/state.ts'
-import { OsePlugin } from '../src/plugins/ose/index.ts'
+import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import type { PyValue } from '../src/python.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
@@ -142,20 +142,21 @@ function doorEngine(t: TestContext, door: Door): Engine {
   return reopened(twoMapEngine(t), (state) => (state.maps['level-1']!.links[0]!.door = door))
 }
 
-/** An OSE engine on `LEVEL_1`, with no facts, and `LEVEL_2` with `level2Facts`. The wandering table is `ose/w`. */
+/** An OSE engine on `LEVEL_1`, with no facts, and `LEVEL_2` with `level2Facts`, both stocked by OSE. The wandering table is `ose/w`. */
 function oseTwoLevelEngine(t: TestContext, rolls: number[], level2Facts: Record<string, PyValue>): Engine {
   const root = tempFolder(t)
   writeTable(`${root}/data`, 'ose/w', { name: 'ose/w', description: 'd', dice: 'd6', source: 'test', entries: Array<string>(6).fill('bats') })
   const campaign = makeCampaign(`${root}/ose`, {
-    plugins: ['ose'], mapData: LEVEL_1, start: 'crypt', extraMaps: { 'level-2': { ...LEVEL_2, facts: level2Facts } },
+    plugins: ['ose'], mapData: { ...LEVEL_1, stocker: 'ose' }, start: 'crypt',
+    extraMaps: { 'level-2': { ...LEVEL_2, facts: level2Facts, stocker: 'ose' } },
   })
   return reopen(campaign, new ScriptedDice(rolls), { ose: () => new OsePlugin(`${root}/data`, { table: 'ose/w', interval: 2 }) })
 }
 
-const wanderingCards = (events: readonly Record<string, unknown>[]) => events.filter((e) => e.procedure === 'wandering_check')
+const wanderingCards = (events: readonly Record<string, unknown>[]) => events.filter((e) => e.procedure === 'ose.wandering_check')
 
 test('the next wandering check uses the facts of the new map', (t) => {
-  const engine = oseTwoLevelEngine(t, [7], { dungeon_level: 2, wandering_interval: 1, wandering_die: 8 })
+  const engine = oseTwoLevelEngine(t, [7], { 'ose.dungeon_level': 2, 'ose.wandering_interval': 1, 'ose.wandering_die': 8 })
 
   const [card, ...others] = wanderingCards(engine.act({ type: 'move', link: 'stairs-down' }))
 
@@ -176,21 +177,21 @@ test('the wandering check on a map with no facts uses the declared defaults', (t
 })
 
 test('a wandering chance that is text fails as a TypeError, as Python adds 1 to it', (t) => {
-  const engine = oseTwoLevelEngine(t, [4], { wandering_interval: 1, wandering_chance: '2' })
+  const engine = oseTwoLevelEngine(t, [4], { 'ose.wandering_interval': 1, 'ose.wandering_chance': '2' })
 
   assert.throws(() => engine.act({ type: 'move', link: 'stairs-down' }), TypeError)
 })
 
 test('the turn clock and the light continue across the change of map', (t) => {
-  const engine = oseTwoLevelEngine(t, [4], { wandering_table: null })
+  const engine = oseTwoLevelEngine(t, [4], { 'ose.wandering_table': null })
   engine.act({ type: 'move', to: 'hall' })
   engine.act({ type: 'move', to: 'crypt' })
 
   engine.act({ type: 'move', link: 'stairs-down' })
   engine.act({ type: 'move', to: 'vault' })
 
-  assert.equal((engine.state().dungeon as { turn: number }).turn, 4)
-  assert.deepEqual((engine.state().light as LightSource[])[0]!.remaining, { value: 2, max: 6 })
+  assert.equal(Math.floor(engine.state().time! / 600), 4)
+  assert.deepEqual((engine.state().light as LightSource[])[0]!.remaining, { value: 1200, max: 3600 })
 })
 
 async function toolResults(engine: Engine, calls: ReturnType<typeof Call>[], text: string): Promise<ToolResultEvent[]> {
@@ -201,7 +202,7 @@ async function toolResults(engine: Engine, calls: ReturnType<typeof Call>[], tex
 }
 
 test('a scripted referee takes the staircase down and back', async (t) => {
-  const engine = oseTwoLevelEngine(t, [7, 4], { dungeon_level: 2, wandering_interval: 1, wandering_die: 8 })
+  const engine = oseTwoLevelEngine(t, [7, 4], { 'ose.dungeon_level': 2, 'ose.wandering_interval': 1, 'ose.wandering_die': 8 })
   const level1 = engine.state().maps['level-1']!
 
   const [down, up] = await toolResults(engine, [
@@ -227,9 +228,9 @@ test('the state tool lists the declared map facts with their defaults', async (t
 
   const facts = (result.output as { map_facts: { key: string; default: unknown }[] }).map_facts
   const byKey = new Map(facts.map((f) => [f.key, f]))
-  assert.equal(byKey.get('dungeon_level')!.default, 1)
-  assert.deepEqual(byKey.get('wandering_table'), {
-    key: 'wandering_table', default: 'ose/w', plugin: 'ose', description: 'The wandering monster table, or null for no wandering checks.',
+  assert.equal(byKey.get('ose.dungeon_level')!.default, 1)
+  assert.deepEqual(byKey.get('ose.wandering_table'), {
+    key: 'ose.wandering_table', default: 'ose/w', plugin: 'ose', description: 'The wandering monster table, or null for no wandering checks.',
   })
 })
 

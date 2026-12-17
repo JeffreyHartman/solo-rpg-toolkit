@@ -2,7 +2,7 @@
  * The engine state as `engine/state.json` stores it (ADR 0006), with the secrets that the player view drops, and the
  * events and actors of `Engine.act`. `packages/shared/src/protocol.ts` types the same state after the player view.
  */
-import type { Command, Fog, Point, ShapePart } from '@solo-rpg/shared/protocol'
+import type { Command, Fog, KeptCheck, Point, ShapePart } from '@solo-rpg/shared/protocol'
 import type { PyDict } from './python.ts'
 
 export type { Command, Fog, Point, ShapePart }
@@ -105,24 +105,58 @@ export interface GameMap {
 }
 
 export interface Member {
+  /** The id that `addMember` of `party.ts` gives, such as `c1` (ADR 0012). No screen shows it. */
+  id: string
   name: string
   hp?: { value: number; max: number }
   conditions?: string[]
+  /** Coin key to amount, with the coins that the ruleset names. A ruleset with no coins leaves it out. */
+  coins?: Record<string, number>
   [key: string]: unknown
+}
+
+/** One item record (ADR 0011); `items.ts` describes it. */
+export interface Item {
+  id: string
+  name: string
+  quantity: number
+  /** A member id or `party`. */
+  carrier: string
+  kind: string
+  data: Record<string, unknown>
 }
 
 export interface State {
   version: number
   session: number
-  party: { members: Member[]; gear?: { name: string; quantity: number }[]; coins?: Record<string, number>; [key: string]: unknown }
+  party: { members: Member[]; coins?: Record<string, number>; [key: string]: unknown }
+  items?: Item[]
   maps: PyDict<GameMap>
   active_map: string | null
   combat?: unknown
   light?: unknown[]
   proposals?: { pending: unknown[]; next_id: number }
   judgments?: { pending: unknown[]; next_id: number }
+  /** The check requests that no plugin answers, until the Referee resolves each (`commands/checks.ts`). */
+  check_requests?: KeptCheck[]
   referee_cursor?: number
+  /** Engine time: whole seconds since the campaign started (`time.ts`). */
+  time?: number
+  /** The number of the last id that `nextId` gave, by id prefix. */
+  next_ids?: Record<string, number>
   [key: string]: unknown
+}
+
+/** A new id of `prefix` and a number, such as `c3`, that `state` has never given before. */
+export function nextId(state: State, prefix: string): string {
+  const given = (state.next_ids ??= {})
+  given[prefix] = (given[prefix] ?? 0) + 1
+  return `${prefix}${given[prefix]}`
+}
+
+/** The roll fields of a mechanics card that rolls no dice, such as an edit or a resolved check. */
+export function noRoll(): { dice: string; rolls: number[]; total: null } {
+  return { dice: '', rolls: [], total: null }
 }
 
 /** A wake event: `reason` says what the Referee must answer. */

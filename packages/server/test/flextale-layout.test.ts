@@ -1,12 +1,12 @@
 /**
- * Tests for `makeDungeon` of `src/plugins/flextale/layout.ts` against the maps that `layout.py` makes for the same
+ * Tests for `makeDungeon` of `plugins/flextale/server/layout.ts` against the maps that `layout.py` makes for the same
  * dice, from the Python harness (`test/data/flextale-values.json`). The key order of each map must match too.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { HarnessError } from '../src/errors.ts'
-import { makeDungeon } from '../src/plugins/flextale/layout.ts'
+import { makeDungeon } from '../../../plugins/flextale/server/layout.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { DEFAULT_TABLES, writeTables } from './flextale-fakes.ts'

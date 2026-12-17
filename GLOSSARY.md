@@ -44,6 +44,10 @@ _Avoid_: mini sheet, portrait, member card
 One thing, or one stack of the same thing, that a carrier holds, for example a sword, 20 arrows, or an Ironsworn asset. It has a name and a quantity. The ruleset gives it all other details, for example weight, cost, or a damage die.
 _Avoid_: gear (when it means one item), object, equipment
 
+**Item kind**:
+The sort of an item, for example a weapon, which decides the fields that the ruleset gives it, for example a damage die and whether it is equipped. The ruleset declares its kinds and names one default kind.
+_Avoid_: item type, sub-type, category
+
 **Carrier**:
 The party member who holds an item, or the party when no one member holds it.
 _Avoid_: owner, holder, bearer (a bearer holds a light source)
@@ -116,6 +120,10 @@ _Avoid_: rules list, table of contents
 The player's own markdown copy of the rule books, one folder for each plugin, on the player's machine. The harness reads rule text from it. It is never in the toolkit or in a campaign.
 _Avoid_: rules folder, reference
 
+**Bundled rule text**:
+Rule text that a plugin ships in its own folder because the book's license allows it, for example the Mythic 2e pages under CC BY-NC 4.0. The harness reads that plugin's rules from it in place of the rules library.
+_Avoid_: built-in rules, shipped library
+
 **Book import**:
 The conversion of a book that the player owns into local data that the toolkit reads, for example rule text for the rules library, or FlexTale tables. It needs the player's own copy of the book.
 _Avoid_: ingest, extraction (when it means the whole step)
@@ -125,7 +133,7 @@ The screen where the player picks the PDFs of a book they own on the machine tha
 _Avoid_: import page, library screen
 
 **Judgment call**:
-A step in a procedure that needs a human decision, for example "does this action mark progress?". The Referee suggests an answer, and the player decides.
+A step in a procedure, or in the answer of a plugin to an event, that needs a human decision, for example "does this action mark progress?". The Referee suggests an answer, and the player decides.
 _Avoid_: gut call, ruling
 
 **Record**:
@@ -239,20 +247,36 @@ The state that one plugin keeps for a campaign, in one place under the plugin na
 _Avoid_: flags, plugin state (alone)
 
 **Trigger**:
-Plugin code that the engine runs on an engine event, for example the OSE wandering-monster check every two dungeon turns.
+Plugin code that the engine runs on a broadcast event, for example the OSE darkness check after each dungeon turn with no light.
 _Avoid_: hook, listener
+
+**Responder**:
+Plugin code that answers a one-responder event, for example the FlexTale Simple AI that picks the action of a monster. A one-responder event has at most one responder.
+_Avoid_: handler, provider
 
 **Engine event**:
 A record of one thing in play that the engine writes to the raw log, for example a step of the party token or a pass of time. Triggers run on it. It is a broadcast event or a one-responder event.
 _Avoid_: hook (a hook is a story lead), message (a message goes between the server and the web app)
+
+**Plugin event**:
+An engine event that one plugin declares, with a name under the plugin prefix, for example `flextale.encounter`. The engine declares every other event.
+_Avoid_: custom event
 
 **Broadcast event**:
 An engine event that tells what happened. Every trigger on it runs, and an event with no trigger is correct.
 _Avoid_: notification, callAll
 
 **One-responder event**:
-An engine event that asks for an answer, for example a monster's turn in a fight. Exactly one trigger answers it, or the Referee answers it.
+An engine event that asks for an answer, for example a monster's turn in a fight. Exactly one responder answers it, or the Referee answers it.
 _Avoid_: request, question (a question goes to a generator or the Referee)
+
+**Check request**:
+A one-responder event, `check_requested`, in which a module asks the ruleset for a check of one member at a difficulty step, for example the FlexTale trap check. The ruleset rolls it in its own terms, and the player picks the ability or save when the check needs one. With no ruleset answer, the engine keeps the request and the Referee resolves it with `resolve_check`. The outcome goes out in `check_resolved`.
+_Avoid_: check call, roll request
+
+**Difficulty step**:
+How hard a check request is, in words that every ruleset reads: easy, normal, hard, very hard or extreme. The ruleset changes the step to its own terms, for example a d20 modifier in OSE.
+_Avoid_: DC (a DC is a number of one ruleset), difficulty class
 
 **Provider setting**:
 The campaign setting that picks which plugin, or the Referee, answers a one-responder event that two or more plugins can answer.

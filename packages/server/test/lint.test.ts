@@ -1,6 +1,7 @@
 /**
  * Tests for the rules of `eslint.config.js` that keep the key order of a `PyDict`. Each case is source text that ESLint
- * reads as the text of a file in `src/`, where every rule applies. The test writes no file.
+ * reads as the text of a file in `src/` or in the server part of a plugin, where every rule applies. The test writes
+ * no file.
  */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -83,4 +84,17 @@ test('eslint refuses process.cwd outside the entry points, also in python.ts, wh
   assert.equal(await restricted("import { cwd } from 'node:process'\nexport const a = cwd()", CASE_FILE, ''), 1)
   assert.equal(await restricted('export const a = process.cwd()', python, ''), 1)
   assert.equal(await restricted('export const a = process.cwd()', cli, ''), 0)
+})
+
+const PLUGIN_FILE = join(REPO, 'plugins', 'ose', 'server', 'index.ts')
+// Rules that need no types, so the case does not depend on which project the service opened the plugin file in.
+const PLUGIN_HEADER = `export declare const dict: Record<string, number>
+export const text = '{}'
+`
+
+test('eslint refuses the same copies in the server part of a plugin', async () => {
+  for (const name of ['Object.fromEntries', 'JSON.parse', 'structuredClone']) {
+    const found = (await errors(BYPASSES[name]!, PLUGIN_FILE, PLUGIN_HEADER)).filter((e) => ORDER_RULES.has(e.split(':')[0]!))
+    assert.ok(found.length >= 1, `${name}: no error`)
+  }
 })

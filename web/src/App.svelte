@@ -33,11 +33,15 @@
   })
 
   let settingsOpen = $state(false)
+  let barHeight = $state(0)
+  // The stage starts 12px from the top, and a character sheet, the party sheet or the roll form keeps the 8px gap of
+  // the bars below the top bar.
+  let sheetTop = $derived(12 + barHeight + 8)
   let pending = $derived(game.state?.proposals?.pending ?? [])
   let judgments = $derived(game.state?.judgments?.pending ?? [])
 
   let rolling = $derived(game.procedures.find((p) => p.name === roll.procedure))
-  let sheetMember = $derived(game.state?.party.members.find((m) => m.name === sheet.member))
+  let sheetMember = $derived(game.state?.party.members.find((m) => m.id === sheet.member))
   let viewed = $derived(game.state ? viewedMapId(game.state) : null)
   let floating = $derived(layout.floating.filter((f) => isAvailable(f.id)))
 
@@ -73,7 +77,7 @@
   <div class="map"><MapView snapshot={game.state} /></div>
   <div class="stage" style="--left-inset:{inset('left')}px;--right-inset:{inset('right')}px">
     <div class="top">
-      <div class="bar"><TopBar ondrawer={toggleContext} onsettings={() => (settingsOpen = !settingsOpen)} /></div>
+      <div class="bar" bind:offsetHeight={barHeight}><TopBar ondrawer={toggleContext} onsettings={() => (settingsOpen = !settingsOpen)} /></div>
       {#if viewed}
         <div class="bar viewing">
           <span>Viewing <b>{game.state.maps[viewed].name}</b>, not where the party is.</span>
@@ -93,7 +97,7 @@
         </fieldset>
       {/if}
       <nav class="bar actions">
-        <button onclick={askReferee}>Ask the Referee</button>
+        {#if game.refereeRuns}<button onclick={() => askReferee()}>Ask the Referee</button>{/if}
         <RollMenu />
         {#each game.actions as a (a.id)}
           <button disabled={game.refereeBusy} onclick={() => act(a.command)}>{a.label}</button>
@@ -111,9 +115,9 @@
       {panelById(drag.tab.id)?.title}: {drag.tab.to ? `dock ${drag.tab.to.side}` : 'float'}
     </div>
   {/if}
-  {#if sheetMember}<CharacterSheet member={sheetMember} fields={game.fields.member} />{/if}
-  {#if sheet.party}<CharacterSheet member={game.state.party} fields={game.fields.party} who="party" title="Party" />{/if}
-  {#if rolling}<RollForm procedure={rolling} filled={roll.filled} />{/if}
+  {#if sheetMember}<CharacterSheet member={sheetMember} fields={game.fields.member} --sheet-top="{sheetTop}px" />{/if}
+  {#if sheet.party}<CharacterSheet member={game.state.party} fields={game.fields.party} who="party" title="Party" --sheet-top="{sheetTop}px" />{/if}
+  {#if rolling}<RollForm procedure={rolling} filled={roll.filled} --sheet-top="{sheetTop}px" />{/if}
   {#if game.state.party.members.length === 0}<CharacterCreation form={game.creation} />{/if}
 {:else if !game.library && !game.campaign}
   <p class="waiting dim">Connecting to the harness…</p>

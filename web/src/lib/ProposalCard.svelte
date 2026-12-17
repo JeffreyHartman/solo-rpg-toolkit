@@ -1,9 +1,16 @@
 <!-- One pending proposal: the procedure, its inputs, the target number with its source, and the reason. -->
 <script lang="ts">
   import type { Proposal } from '@solo-rpg/shared/protocol'
-  import { answer } from './socket.svelte'
+  import { answer, game } from './socket.svelte'
 
   let { proposal }: { proposal: Proposal } = $props()
+
+  let members = $derived(game.state?.party.members ?? [])
+  const isMember = (name: string): boolean => proposal.input_types[name] === 'member'
+
+  function shown(name: string, value: string | number): string | number {
+    return isMember(name) ? (members.find((m) => m.id === value)?.name ?? value) : value
+  }
 
   let editing = $state(false)
   let draft = $state<Record<string, string | number>>({})
@@ -27,7 +34,13 @@
       {#each Object.keys(draft) as name (name)}
         <label>
           <span class="dim">{name}</span>
-          <input bind:value={draft[name]} />
+          {#if isMember(name)}
+            <select bind:value={draft[name]}>
+              {#each members as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+            </select>
+          {:else}
+            <input bind:value={draft[name]} />
+          {/if}
         </label>
       {/each}
       <div class="buttons">
@@ -38,7 +51,7 @@
   {:else}
     <ul class="inputs">
       {#each Object.entries(proposal.inputs) as [name, value] (name)}
-        <li><span class="dim">{name}</span> {value}</li>
+        <li><span class="dim">{name}</span> {shown(name, value)}</li>
       {/each}
     </ul>
     {#if proposal.target}

@@ -2,26 +2,31 @@
  * What the browser may see, ported from `playerview.py`: the engine state and events without the secrets the Referee
  * keeps.
  *
- * An encounter outcome with `hidden: true` (an unfound trap or a secret) and an event with `hidden: true` stay in
- * engine state and in what the Referee reads. A wake is for the server, so the browser never gets one.
- * `mapstate.playerMaps` decides what of the maps is shown.
+ * A plugin takes the secrets out of its own data with `Registry.addPlayerView`. An event with `hidden: true`, and an
+ * outcome with `hidden: true` in the `outcomes` of an event, stay in engine state and in what the Referee reads. A wake
+ * is for the server, so the browser never gets one. `mapstate.playerMaps` decides what of the maps is shown.
  */
 import type { EngineState } from '@solo-rpg/shared/protocol'
 import { playerMaps } from './mapstate.ts'
 import { pyCopy, truthy, type PyValue } from './python.ts'
+import type { PlayerView } from './registry.ts'
 import { WAKE, type Event, type State } from './state.ts'
 
-type Outcome = { hidden?: PyValue; [key: string]: unknown }
+/** An outcome in the `outcomes` of an event or of plugin data. The player does not see it while `hidden` is truthy. */
+export interface Outcome {
+  hidden?: PyValue
+}
 
-export function visibleOutcomes(outcomes: Outcome[]): Outcome[] {
+export function visibleOutcomes<T extends Outcome>(outcomes: T[]): T[] {
   return outcomes.filter((o) => !truthy(o.hidden))
 }
 
-/** A copy of `state` for the player. */
-export function playerState(state: State): EngineState {
+/** A copy of `state` for the player, with the player view of each plugin applied to its data. */
+export function playerState(state: State, views: Readonly<Record<string, PlayerView>> = {}): EngineState {
   const shown = pyCopy(state)
-  const current = (shown.encounter as { current?: { outcomes: Outcome[] } | null } | undefined)?.current
-  if (truthy(current as PyValue)) current!.outcomes = visibleOutcomes(current!.outcomes)
+  for (const [key, view] of Object.entries(views)) {
+    if (Object.hasOwn(shown, key)) view(shown[key])
+  }
   playerMaps(shown)
   return shown as unknown as EngineState
 }

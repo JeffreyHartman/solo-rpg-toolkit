@@ -4,48 +4,54 @@
  * campaign add their commands through the registry.
  */
 import type {
-  Action, CampaignSettings as SettingsRows, Citation, CreationForm, FieldSpecs, MenuProcedure, RecordList, RecordPage,
+  Action, CampaignSettings as SettingsRows, Citation, CreationForm, EngineState, FieldSpecs, MenuProcedure, RecordList, RecordPage,
   RefereeSettings, Route, RulePage,
   SessionCard as SessionCardFields, StatusLine,
 } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import * as combatFrame from './combat.ts'
+import { CHECK_REQUESTED, checkCommands, keepUnanswered, RESOLVE_CHECK } from './commands/checks.ts'
 import type { CommandFamily } from './commands/command.ts'
 import { DoorRules, doorCommands, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
 import { dropCommands } from './commands/drop.ts'
 import { EDIT_OUTCOMES, editCommands } from './commands/edits.ts'
 import { fieldEditCommands, renames, SET_FIELD_OUTCOMES } from './commands/fieldedits.ts'
+import { giveCommands } from './commands/give.ts'
 import { judgmentCommands } from './commands/judgments.ts'
 import { lightCommands } from './commands/light.ts'
 import { mapEditCommands } from './commands/mapedits.ts'
 import { mapMakeCommands, PLACE_OUTCOMES } from './commands/mapmake.ts'
 import { moveActions, moveCommands } from './commands/moves.ts'
-import { confirmLevel, judgmentOwner, procedureCommands } from './commands/procedures.ts'
+import { confirmLevel, judgmentOwner, procedureCommands, raiseAnswerJudgment } from './commands/procedures.ts'
 import { proposalCommands } from './commands/proposals.ts'
+import { timeCommands } from './commands/time.ts'
 import { tokenCommands } from './commands/tokens.ts'
 import { digests, type Digest } from './digest.ts'
 import { ActorError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
+import { CHECK_OUTCOME_CARDS, ONE_RESPONDER } from './events.ts'
 import type { FieldSpec } from './fields.ts'
 import { makeProcedureRows } from './generators.ts'
-import { applyGearFound, GEAR_FOUND, partyFieldSpecs, startPartyGear } from './gear.ts'
+import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startCoins } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
-import { ENGINE_TRIGGERS } from './light.ts'
+import { engineTriggers, startingLight } from './light.ts'
 import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
+import { playerState as playerCopy } from './playerview.ts'
 import { emptyProposals } from './proposals.ts'
-import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
-  buildRegistry, CommandContext, CONFIRM_LEVELS, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Trigger,
+  buildRegistry, CommandContext, CONFIRM_LEVELS, type CommandTool, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Trigger,
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
+import { timeOf, type TimeUnit } from './time.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
-import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
+import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
 import { appendRawLog, appendRawText, renameCharacterNote, writeCharacterNotes, writeStateNote } from './vault.ts'
 
 export const SESSION_STARTED = 'session_started'
@@ -63,28 +69,40 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
   place_party: REFEREE,
   token: REFEREE,
   set_map: REFEREE,
+  pass_time: REFEREE,
+  [RESOLVE_CHECK]: REFEREE,
   drop: PLAYER,
   answer_proposal: PLAYER,
   answer_judgment: PLAYER,
   light: PLAYER,
+  give: PLAYER,
 }
 
 /** The built-in commands by type. A new command family adds its module's `CommandFamily` here. */
 const ENGINE_COMMANDS: CommandFamily = {
   ...procedureCommands, ...proposalCommands, ...judgmentCommands, ...dropCommands,
-  ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...tokenCommands, ...mapMakeCommands, ...mapEditCommands,
+  ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...giveCommands, ...tokenCommands, ...mapMakeCommands, ...mapEditCommands,
+  ...timeCommands, ...checkCommands,
 }
 
-/** The commands whose handler runs the triggers of its events itself. A drop runs them after each step of its route. */
-const OWN_TRIGGERS: readonly unknown[] = ['drop']
+/**
+ * The commands whose handler runs the triggers of its events itself. A drop runs them after each step of its route,
+ * and an answer to a proposal runs them before it decides whether to wake the Referee.
+ */
+const OWN_TRIGGERS: readonly unknown[] = ['drop', 'answer_proposal']
 
-/** The most triggers that can fire one another in a chain before the engine refuses the command. */
+/**
+ * The most triggers that can fire one another in a chain before the engine refuses the command. The first answer on a
+ * chain that starts a round of a fight counts from 0 again, so a party action can run the monsters of this round and
+ * of the next one. A second round start on the same chain counts on, so rounds that start each other are refused.
+ */
 const MAX_TRIGGER_DEPTH = 8
 
 const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
   ['edit', EDIT_OUTCOMES],
   ['set_field', SET_FIELD_OUTCOMES],
   ['place_party', PLACE_OUTCOMES],
+  [RESOLVE_CHECK, CHECK_OUTCOME_CARDS],
 ]
 
 /** The "Session N starts" card, as `Engine.sessionCard` returns it. */
@@ -97,16 +115,24 @@ export class Engine {
   private readonly settingsStore: CampaignSettings
   private readonly registry: Registry
   private readonly context: CommandContext
+  private readonly engineTriggers: ReturnType<typeof engineTriggers>
+  private readonly lightUnit: TimeUnit | null
   private readonly doors: DoorRules
+  private readonly memberFields: FieldSpec[]
   private readonly partyFields: FieldSpec[]
   private readonly rulesDir: string | null
+  /** False when the campaign is served with no Referee (`CommandContext.refereeRuns`). */
+  readonly refereeRuns: boolean
   /** The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands. */
   refereeTurnRunning = false
 
-  constructor(paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource, rulesDir: string | null = null) {
+  constructor(
+    paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource, rulesDir: string | null = null, refereeRuns = true,
+  ) {
     this.paths = paths
     this.dice = dice
     this.rulesDir = rulesDir
+    this.refereeRuns = refereeRuns
     if (!Object.keys(TOOLKIT_RULES).some((key) => Object.hasOwn(registry.rules, key))) registry.addRules(TOOLKIT_RULES)
     for (const [name, outcomes] of TOOLKIT_OUTCOMES) {
       if (!Object.hasOwn(registry.outcomes, name)) registry.addOutcomes(name, outcomes, `toolkit.${name}`)
@@ -114,16 +140,23 @@ export class Engine {
     for (const [key, factory] of Object.entries(registry.stateDefaults)) {
       if (!Object.hasOwn(state, key)) state[key] = factory(state)
     }
-    startPartyGear(state, registry.coins)
+    startCoins(state, registry.coins)
+    state.items ??= []
+    this.memberFields = memberFieldSpecs(registry.coins, registry.memberFields)
     this.partyFields = partyFieldSpecs(registry.coins, registry.partyFields)
-    state.light ??= []
+    state.light ??= startingLight(state, registry)
+    state.combat ??= null
+    state.time ??= 0
     state.proposals ??= emptyProposals()
     state.judgments ??= emptyJudgments()
+    state.check_requests ??= []
     state[REFEREE_CURSOR] ??= 0
     this.current = state
     this.registry = registry
     this.settingsStore = new CampaignSettings(paths.campaignSettings)
-    this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)))
+    this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)), registry.timeUnits, refereeRuns)
+    this.engineTriggers = engineTriggers(registry.timeUnits)
+    this.lightUnit = registry.lightUnit
     this.doors = new DoorRules({
       closed: bindDoors(registry.doorProcedures.closed, this.context),
       locked: bindDoors(registry.doorProcedures.locked, this.context),
@@ -142,14 +175,16 @@ export class Engine {
     if (actor === PLAYER && this.refereeTurnRunning) throw new RefereeTurnError('the Referee is taking its turn; wait for it to finish')
     const working = pyCopy(this.current)
     const events = this.run(working, command, actor as Actor)
+    startCoins(working, this.registry.coins)
     events.push(...combatFrame.sweep(working))
+    this.registry.checkEmitted(events)
     checkCards(this.registry.outcomes, events as Record<string, PyValue>[])
     citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
     this.current = working
     writeJson(this.paths.state, this.current)
     appendRawLog(this.paths, this.current.session, events)
     if (events.length) recordHistory(this.paths, this.current.session, [{ type: 'events', events }])
-    writeStateNote(this.paths, this.current)
+    this.writeStateNote()
     for (const [old, new_] of renames(events)) renameCharacterNote(this.paths, old, new_)
     writeCharacterNotes(this.paths, this.current, this.registry.memberFields)
     return events
@@ -163,7 +198,7 @@ export class Engine {
       throw new ActorError(`only the ${ACTOR_COMMANDS[kind]} can send '${kind}'`)
     }
     const events = this.command(working, command, actor)
-    return OWN_TRIGGERS.includes(kind) ? events : this.withTriggers(events, working)
+    return OWN_TRIGGERS.includes(kind) ? events : this.withTriggers(events, working, actor)
   }
 
   private command(working: State, command: Record<string, unknown>, actor: Actor): Event[] {
@@ -171,8 +206,9 @@ export class Engine {
     const builtin = typeof kind === 'string' && Object.hasOwn(ENGINE_COMMANDS, kind) ? ENGINE_COMMANDS[kind] : undefined
     if (builtin !== undefined) {
       return builtin({
-        state: working, command, actor, registry: this.registry, doors: this.doors, context: this.context, partyFields: this.partyFields,
-        settings: this.settingsStore, withTriggers: (events) => this.withTriggers(events, working),
+        state: working, command, actor, registry: this.registry, doors: this.doors, context: this.context,
+        memberFields: this.memberFields, partyFields: this.partyFields,
+        settings: this.settingsStore, withTriggers: (events, raisedBy = actor) => this.withTriggers(events, working, raisedBy),
       })
     }
     const type = Object.hasOwn(command, 'type') ? command.type : ''
@@ -183,30 +219,37 @@ export class Engine {
     return handler(working, command, this.context)
   }
 
-  /** Insert the events of each engine trigger and plugin trigger right after the event that fired it. */
-  private withTriggers(events: Event[], working: State, depth = 0): Event[] {
+  /**
+   * Insert the events that answer each event right after it: for a one-responder event its responder's, or a wake when
+   * no plugin answers it; for a broadcast event the engine trigger's, then each plugin trigger's in run order. An answer
+   * that ends with a judgment request raises a judgment call for `actor`.
+   */
+  private withTriggers(events: Event[], working: State, actor: Actor, depth = 0, roundStarted = false): Event[] {
     if (depth > MAX_TRIGGER_DEPTH) throw new PluginError('triggers keep firing each other')
     const out: Event[] = []
+    const run = { state: working, registry: this.registry, settings: this.settingsStore, context: this.context }
     for (const event of events) {
       out.push(event)
-      if (event.type === GEAR_FOUND) applyGearFound(working, event)
+      if (event.type === GEAR_FOUND) applyGearFound(working, event, this.registry.itemKinds)
       if (event.type === combatFrame.TOKEN_LABEL) combatFrame.applyTokenLabel(working, event)
-      const answer = Object.hasOwn(ENGINE_TRIGGERS, event.type) ? ENGINE_TRIGGERS[event.type]! : undefined
-      if (answer !== undefined) out.push(...this.withTriggers(answer(working, event), working, depth + 1))
-      const triggers = Object.hasOwn(this.registry.triggers, event.type) ? this.registry.triggers[event.type]! : []
-      for (const trigger of [...triggers, ...this.stocking(working, event)]) out.push(...this.withTriggers(trigger(working, event, this.context), working, depth + 1))
+      for (const answer of this.answers(working, event)) {
+        const answered = raiseAnswerJudgment(run, answer(working, event, this.context), actor)
+        const fresh = !roundStarted && answered.some((e) => e.type === combatFrame.ROUND_STARTED)
+        out.push(...this.withTriggers(answered, working, actor, fresh ? 0 : depth + 1, roundStarted || fresh))
+      }
     }
     return out
   }
 
-  /** The stocking trigger for `event` of the stocker of the event's map, or of the active map (ADR 0006). */
-  private stocking(working: State, event: Event): Trigger[] {
+  /** What runs after `event`, in order. The stocking trigger is that of the stocker of the event's map, or of the active map (ADR 0006). */
+  private answers(working: State, event: Event): Trigger[] {
+    if (pyGet(this.registry.events, event.type)?.kind === ONE_RESPONDER) {
+      return [this.registry.responder(event.type) ?? ((state) => unanswered(state, event))]
+    }
+    const engine = Object.hasOwn(this.engineTriggers, event.type) ? [this.engineTriggers[event.type]!] : []
     const mapId = event.map
-    const named = stocker(working, typeof mapId === 'string' ? mapId : null)
-    if (!named || !Object.hasOwn(this.registry.stockers, named)) return []
-    const triggers = this.registry.stockers[named]!
-    const trigger = Object.hasOwn(triggers, event.type) ? triggers[event.type] : undefined
-    return trigger ? [trigger] : []
+    const named = stocker(working, typeof mapId === 'string' ? mapId : null) || null
+    return [...engine, ...this.registry.triggersOf(event.type, named)]
   }
 
   /** The confirm level from the campaign settings, or the procedure's default. A hand-edited file can hold any value. */
@@ -234,20 +277,39 @@ export class Engine {
     return routes(this.current)
   }
 
-  /** The ruleset's part of the status line: its clock text or null, and the light sources it gives a burn time for. */
-  statusLine(): StatusLine {
-    const clock = this.registry.clock
-    return { clock: clock === null ? null : clock(this.current), light_sources: [...this.registry.lightSources] }
+  /** The browser copy of `state`, the engine state by default, with the player view of each plugin (`playerview.ts`). */
+  playerState(state: State = this.current): EngineState {
+    return playerCopy(state, this.registry.playerViews)
   }
 
-  /** The field specs of the campaign's plugins as JSON, under `member`, `party`, `campaign` and `combat`. */
+  private writeStateNote(): void {
+    const sections = Object.values(this.registry.stateNoteSections).flatMap((section) => section(this.current) ?? [])
+    writeStateNote(this.paths, this.current, this.statusLine().clock, this.lightUnit, sections)
+  }
+
+  /** The ruleset's part of the status line: its clock text or null, its light sources, the time and its time units. */
+  statusLine(): StatusLine {
+    const clock = this.registry.clock
+    const time = timeOf(this.current)
+    const unit = this.lightUnit
+    return {
+      clock: clock === null ? null : clock(time),
+      light_sources: [...this.registry.lightSources],
+      light_unit: unit === null ? null : { label: unit.label, plural: unit.plural, seconds: unit.seconds },
+      time,
+      time_units: this.registry.timeUnits.map((u) => ({ ...u })),
+    }
+  }
+
+  /** The field specs of the campaign's plugins as JSON, under `member`, `party`, `campaign` and `combat`, and the item kinds. */
   fieldSpecs(): FieldSpecs {
     const registry = this.registry
     return {
-      member: registry.memberFields.map((f) => f.asJson()),
+      member: this.memberFields.map((f) => f.asJson()),
       party: this.partyFields.map((f) => f.asJson()),
       campaign: registry.campaignFields.map((f) => f.asJson()),
       combat: registry.combatFields.map((f) => f.asJson()),
+      item_kinds: registry.itemKinds.asJson(),
     } as unknown as FieldSpecs
   }
 
@@ -289,6 +351,21 @@ export class Engine {
   /** Each `make` procedure of the generators, for `make_map` with source `generator` (`generators.makeProcedureRows`). */
   makeProcedures(): Record<string, unknown>[] {
     return makeProcedureRows(this.registry.makeProcedures)
+  }
+
+  /** Whether a plugin of the campaign answers the one-responder event `eventType`. */
+  hasResponder(eventType: string): boolean {
+    return this.registry.responder(eventType) !== null
+  }
+
+  /** The ruleset's time units, in the order it declared them. Empty when it declares none. */
+  timeUnits(): readonly TimeUnit[] {
+    return this.registry.timeUnits
+  }
+
+  /** The Referee tool of each plugin command that the Referee can start, as `[command type, tool]` pairs. */
+  commandTools(): [string, CommandTool][] {
+    return Object.entries(this.registry.commandTools)
   }
 
   /** The plugin name of each registered stocker, which `make_map` and `set_map` accept as a map's stocker. */
@@ -350,12 +427,19 @@ export class Engine {
   }
 
   /** Add a chat message, the player's text or the Referee's narration, to the raw log and to the chat history. */
-  logChat(speaker: string, text: string): void {
+  logChat(speaker: 'Player' | 'Referee', text: string): void {
     appendRawText(this.paths, this.current.session, speaker, text)
     const stripped = pyStrip(text)
     if (stripped) {
       recordHistory(this.paths, this.current.session, [{ type: speaker === 'Player' ? 'player' : 'narration', text: stripped }])
     }
+  }
+
+  /** Add an out-of-character message of the player to the raw log and to the chat history. */
+  logPlayerOoc(text: string): void {
+    appendRawText(this.paths, this.current.session, 'Player (out of character)', text)
+    const stripped = pyStrip(text)
+    if (stripped) recordHistory(this.paths, this.current.session, [{ type: 'player', text: stripped, ooc: true }])
   }
 
   /** Log an out-of-character Referee note to the raw log and return its `ooc_note` event. */
@@ -434,7 +518,7 @@ export class Engine {
     recordHistory(this.paths, session, [{ type: 'events', events }])
     this.current.session = session + 1
     writeJson(this.paths.state, this.current)
-    writeStateNote(this.paths, this.current)
+    this.writeStateNote()
     return events
   }
 
@@ -482,6 +566,21 @@ export class Engine {
 }
 
 
+/**
+ * The one-responder events that the engine keeps when no plugin answers them, by type. Each keeper returns what the
+ * wake asks of the Referee.
+ */
+const KEEPERS: Record<string, Keeper<never>> = { [CHECK_REQUESTED]: keepUnanswered }
+
+type Keeper<E = Event> = (state: State, event: E) => string
+
+/** The wake after a one-responder event that no plugin answers: its reason names the event, so the Referee answers it. */
+function unanswered(state: State, event: Event): Event[] {
+  const reason = event.text ? `no plugin answers ${event.type}: ${event.text}` : `no plugin answers ${event.type}`
+  const keep = Object.hasOwn(KEEPERS, event.type) ? (KEEPERS[event.type] as Keeper) : null
+  return [wake(keep === null ? reason : `${reason.replace(/\.$/, '')}. ${keep(state, event)}`)]
+}
+
 function sessionCardText(card: Omit<SessionCard, 'text'>): string {
   const parts = [`Session ${card.session} starts.`]
   if (card.map !== null) parts.push(`${card.map}, ${pyStr(card.area)}.`)
@@ -510,6 +609,7 @@ function inputRows(procedure: Procedure): PyDict<PyValue>[] {
       ['label', Object.hasOwn(spec, 'label') ? spec.label! : key],
     ])
     if (Object.hasOwn(spec, 'choices')) row.choices = [...(spec.choices as PyValue[])]
+    if (Object.hasOwn(spec, 'labels')) row.labels = pyCopy(spec.labels!)
     if (Object.hasOwn(spec, 'default')) row.default = spec.default!
     row.required = !Object.hasOwn(spec, 'default')
     return row
@@ -532,14 +632,14 @@ function checkRefereeSetting(key: string, value: unknown): void {
 
 /**
  * Load the campaign folder `root` and register the plugins its `campaign.json` names. `rulesDir` is the rules library;
- * with null, no book rule has local text. Throws `CampaignVersionError` for a state with no `version` or another
- * version, and `PluginError` for an unknown plugin.
+ * with null, no book rule has local text. `refereeRuns` is false when the campaign is served with no Referee. Throws
+ * `CampaignVersionError` for a state with no `version` or another version, and `PluginError` for an unknown plugin.
  */
 export function openCampaign(
-  root: string, dice: DiceSource, factories: Record<string, PluginFactory>, rulesDir: string | null = null,
+  root: string, dice: DiceSource, factories: Record<string, PluginFactory>, rulesDir: string | null = null, refereeRuns = true,
 ): Engine {
   const paths = new CampaignPaths(root)
   const settings = loadJson<{ plugins?: string[] }>(paths.settings)
   const registry = buildRegistry([...(settings.plugins ?? [])], factories)
-  return new Engine(paths, loadState(paths), registry, dice, rulesDir)
+  return new Engine(paths, loadState(paths), registry, dice, rulesDir, refereeRuns)
 }

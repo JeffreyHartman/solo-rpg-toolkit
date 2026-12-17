@@ -17,8 +17,8 @@ import { generatorMap } from '../generators.ts'
 import { box, layOut, LayoutError } from '../geometry.ts'
 import { addMap, DEFAULT_GRID, findMap, maps, placeParty as putParty, reachedAreas, type MapData } from '../mapstate.ts'
 import { checkHashable, pyDict, pyDictOf, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../python.ts'
-import type { CommandContext, MakeProcedure } from '../registry.ts'
-import type { Event, ShapePart, State } from '../state.ts'
+import type { CommandContext, Registry } from '../registry.ts'
+import { noRoll, type Event, type ShapePart, type State } from '../state.ts'
 
 export const FOGS = ['hidden', 'known', 'explored'] as const
 export const GRID_TYPES = ['square', 'none'] as const
@@ -49,13 +49,11 @@ function pyTypeOf(value: unknown): string {
 }
 
 /**
- * Store the map of a `make_map` command, from source `referee` or from a `make` procedure in `makers`. `stockers` names
- * each registered stocker. Throws `StockerError` for a map that names any other. The `map_made` event names the
- * entrance area of a generator map, and null for a map made by hand.
+ * Store the map of a `make_map` command, from source `referee` or from a `make` procedure of `registry`. A command with
+ * no `stocker` key gets `registry.defaultStocker`. Throws `StockerError` for a stocker that `registry` does not have.
+ * The `map_made` event names the entrance area of a generator map, and null for a map made by hand.
  */
-export function makeMap(
-  state: State, command: Dict, makers: Map<string, MakeProcedure> = new Map(), ctx: CommandContext | null = null, stockers: readonly string[] = [],
-): Event[] {
+export function makeMap(state: State, command: Dict, registry: Registry, ctx: CommandContext | null = null): Event[] {
   const reason = reasonOf(command, 'make_map')
   const source = command.source
   const mapId = pyStr(pyOr(command.map, ''))
@@ -65,11 +63,14 @@ export function makeMap(
   if (source === 'referee') {
     ;[mapData, problems] = refereeMap(command)
   } else if (source === 'generator' && ctx !== null) {
-    ;[mapData, entrance, problems] = generatorMap(command, makers, ctx, stockers)
+    ;[mapData, entrance, problems] = generatorMap(command, registry.makeProcedures, ctx)
   } else {
     throw new IllegalActionError(`make_map cannot make a map from source ${pyRepr(source)}; use source 'referee' or 'generator'`)
   }
-  checkStocker(mapData.stocker, stockers)
+  mapData.stocker = Object.hasOwn(command, 'stocker')
+    ? (command.stocker ?? null) as PyValue
+    : registry.defaultStocker(source === 'generator' ? pyStr(command.plugin) : null)
+  checkStocker(mapData.stocker, Object.keys(registry.stockers))
   const laidOut = storeMap(state, mapId, mapData, problems)
   const name = mapData.name
   const by = source === 'generator' ? ` with ${pyStr(command.plugin)}/${pyStr(command.procedure)}` : ''
@@ -86,7 +87,7 @@ export function makeMap(
   }]
 }
 
-/** The save-format map of a `make_map` command, and each repeated or missing area id. */
+/** The save-format map of a `make_map` command, with no stocker, and each repeated or missing area id. */
 export function refereeMap(command: Dict): [PyDict<PyValue>, string[]] {
   const problems: string[] = []
   const areas = pyDict<PyValue>()
@@ -111,7 +112,6 @@ export function refereeMap(command: Dict): [PyDict<PyValue>, string[]] {
     link.target = (pyGet(k, 'target') ?? null) as PyValue
     return link
   })
-  mapData.stocker = (pyGet(command, 'stocker') ?? null) as PyValue
   return [mapData, problems]
 }
 
@@ -289,7 +289,7 @@ export function placeParty(state: State, command: Dict): Event[] {
   const [, scenery] = putParty(state, mapId as string, areaId as string)
   const did = `The party is at ${target.areas[areaId as string]!.name}, on ${target.name}`
   return [{
-    type: 'mechanics', procedure: 'place_party', outcome: 'placed', dice: '', rolls: [], total: null,
+    type: 'mechanics', procedure: 'place_party', outcome: 'placed', ...noRoll(),
     reason, map: mapId, area: areaId, text: `${did}. Reason: ${reason}`,
   }, ...scenery]
 }
@@ -358,6 +358,6 @@ function partOk(part: unknown): boolean {
 }
 
 export const mapMakeCommands: CommandFamily = {
-  make_map: ({ state, command, registry, context }) => makeMap(state, command, registry.makeProcedures, context, Object.keys(registry.stockers)),
+  make_map: ({ state, command, registry, context }) => makeMap(state, command, registry, context),
   place_party: ({ state, command }) => placeParty(state, command),
 }

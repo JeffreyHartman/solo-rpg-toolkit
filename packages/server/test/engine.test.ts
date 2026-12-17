@@ -7,10 +7,12 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { CampaignPaths, loadJson, STATE_VERSION, writeJson } from '../src/campaign.ts'
+import * as combatFrame from '../src/combat.ts'
 import { openCampaign } from '../src/engine.ts'
 import { CampaignVersionError, IllegalActionError, PluginError, UnknownCommandError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
+import { PLAYER } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { State } from '../src/state.ts'
 import { bareEngine, BUILTIN_PLUGINS, lairEngine, lairPlugin, makeCampaign, oseEngine, reopen, tempFolder, testPlugin } from './fixtures.ts'
@@ -126,7 +128,7 @@ test('an unknown command type raises', (t) => {
 test('a campaign naming an unknown plugin fails to open', (t) => {
   const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['x'] })
 
-  assert.throws(() => reopen(root), { name: 'PluginError', message: "unknown plugin 'x' (known: fake, flextale, ose)" })
+  assert.throws(() => reopen(root), { name: 'PluginError', message: "unknown plugin 'x' (known: fake, flextale, mythic, ose)" })
 })
 
 test('two plugins cannot claim the same command', (t) => {
@@ -175,18 +177,19 @@ test('a refused command writes nothing to the vault', (t) => {
 })
 
 /** A plugin whose `roll` command reports one d6 from the engine's dice. */
-const dicePlugin = () => testPlugin('dice-test', 'generator', (registry) => {
-  registry.addCommand('roll', (_state, _command, ctx) => {
+const dicePlugin = () => testPlugin('dice_test', 'module', (registry) => {
+  registry.addEvent('dice_test.rolled', 'broadcast', 'The test plugin rolled a d6.')
+  registry.addCommand('dice_test.roll', (_state, _command, ctx) => {
     const value = ctx.dice.roll(1, 6)
-    return [{ type: 'rolled', value, text: `Rolled ${value}.` }]
-  })
+    return [{ type: 'dice_test.rolled', value, text: `Rolled ${value}.` }]
+  }, [PLAYER])
 })
 
 test('command handlers roll with the injected dice', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'dice-test'] })
-  const engine = reopen(root, new ScriptedDice([4]), { 'dice-test': dicePlugin })
+  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'dice_test'] })
+  const engine = reopen(root, new ScriptedDice([4]), { 'dice_test': dicePlugin })
 
-  assert.equal(engine.act({ type: 'roll' })[0]!.value, 4)
+  assert.equal(engine.act({ type: 'dice_test.roll' })[0]!.value, 4)
 })
 
 test('the engine collects the referee guides of its plugins', (t) => {
@@ -250,14 +253,14 @@ test('a chat message is stripped of the characters that Python strip() removes, 
 
 test('the settings rows keep a stored confirm level or judgment owner that is not a string', (t) => {
   const root = lairEngine(t).paths.root
-  writeJson(new CampaignPaths(root).campaignSettings, { confirm: { roar: 5, hide: null }, judgment: { lair: 3 } })
+  writeJson(new CampaignPaths(root).campaignSettings, { confirm: { 'lair.roar': 5, 'lair.hide': null }, judgment: { 'lair.questions': 3 } })
   const engine = reopen(root, new ScriptedDice([]), { lair: lairPlugin })
 
   const levels = Object.fromEntries(engine.settings().confirm.map((row) => [row.procedure, row.level as unknown]))
-  assert.equal(levels.roar, 5)
-  assert.equal(levels.hide, null)
+  assert.equal(levels['lair.roar'], 5)
+  assert.equal(levels['lair.hide'], null)
   assert.equal(engine.settings().judgment[0]!.owner, 3)
-  assert.equal(engine.procedures().find((p) => p.name === 'roar')!.confirm, 5)
+  assert.equal(engine.procedures().find((p) => p.name === 'lair.roar')!.confirm, 5)
 })
 
 test('a campaign whose version is true opens, as Python reads true as 1', (t) => {
@@ -268,4 +271,13 @@ test('a campaign whose version is true opens, as Python reads true as 1', (t) =>
   writeJson(paths.state, state)
 
   assert.equal(reopen(root).state().active_map, 'level-1')
+})
+
+test('rounds of a fight that start each other are refused', (t) => {
+  const engine = bareEngine(t, {}, (registry) => {
+    registry.addCommand('bare.fight', (state) => [combatFrame.beginRound(combatFrame.start(state))], [PLAYER])
+    registry.addTrigger('round_started', (state) => [combatFrame.beginRound(combatFrame.combatOf(state)!)])
+  })
+
+  assert.throws(() => engine.act({ type: 'bare.fight' }), { name: 'PluginError', message: 'triggers keep firing each other' })
 })

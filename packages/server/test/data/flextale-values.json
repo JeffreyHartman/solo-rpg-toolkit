@@ -2470,7 +2470,7 @@
         "count": 12
       },
       "facts": {
-        "difficulty_context": "W"
+        "flextale.difficulty_context": "W"
       },
       "made": {
         "map": {
@@ -3073,7 +3073,7 @@
         "count": 3
       },
       "facts": {
-        "difficulty_context": "W"
+        "flextale.difficulty_context": "W"
       },
       "made": {
         "map": {

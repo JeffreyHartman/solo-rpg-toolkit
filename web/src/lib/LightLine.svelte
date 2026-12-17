@@ -1,10 +1,13 @@
 <!-- The light status line, always in view, and the light editor that a click on it opens. Each change sends one `light` command.
-     The editor is placed against the nearest positioned parent, the status bar. `known` is the ruleset's light sources. -->
+     The editor is placed against the nearest positioned parent, the status bar. `known` is the ruleset's light sources, and
+     `unit` the time unit that the line and the editor show the time left in, rounded up. -->
 <script lang="ts">
-  import type { LightSource, Member } from '@solo-rpg/shared/protocol'
+  import type { LightSource, Member, StatusLine } from '@solo-rpg/shared/protocol'
   import { act, game } from './socket.svelte'
 
-  let { sources, members, known }: { sources: LightSource[]; members: Member[]; known: string[] } = $props()
+  let { sources, members, known, unit }: {
+    sources: LightSource[]; members: Member[]; known: string[]; unit: StatusLine['light_unit']
+  } = $props()
 
   let open = $state(false)
   let typed = $state<string | null>(null)
@@ -12,10 +15,16 @@
   let newBearer = $state('')
   let disabled = $derived(game.refereeBusy)
   let line = $derived(sources.map(label).join(', ') || 'darkness')
-  let bearer = $derived(newBearer || members[0]?.name || '')
+  let bearer = $derived(newBearer || members[0]?.id || '')
+  let plural = $derived(unit?.plural ?? 'seconds')
+
+  function inUnit(seconds: number): number {
+    return unit ? Math.ceil(seconds / unit.seconds) : seconds
+  }
 
   function label(s: LightSource): string {
-    return `${s.source} ${s.remaining.value}/${s.remaining.max}${s.bearer ? ` (${s.bearer})` : ''}`
+    const name = members.find((m) => m.id === s.bearer)?.name
+    return `${s.source} ${inUnit(s.remaining.value)}/${inUnit(s.remaining.max)}${name ? ` (${name})` : ''}`
   }
 
   function light(e: SubmitEvent): void {
@@ -44,13 +53,14 @@
           <select aria-label="{s.source} bearer" value={s.bearer ?? ''} {disabled}
             onchange={(e) => setBearer(s, e.currentTarget.value)}>
             {#if !s.bearer}<option value="" disabled>nobody</option>{/if}
-            {#each members as m (m.name)}<option>{m.name}</option>{/each}
+            {#each members as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
           </select>
-          <input type="number" aria-label="{s.source} turns left" min="0" max={s.remaining.max} value={s.remaining.value}
-            {disabled} onchange={(e) => correct(s, 'value', Number(e.currentTarget.value))} />
+          <input type="number" aria-label="{s.source} {plural} left" min="0" max={inUnit(s.remaining.max)}
+            value={inUnit(s.remaining.value)} {disabled} onchange={(e) => correct(s, 'value', Number(e.currentTarget.value))} />
           <span class="dim">of</span>
-          <input type="number" aria-label="{s.source} burn time" min="1" value={s.remaining.max} {disabled}
+          <input type="number" aria-label="{s.source} burn time" min="1" value={inUnit(s.remaining.max)} {disabled}
             onchange={(e) => correct(s, 'max', Number(e.currentTarget.value))} />
+          <span class="dim">{plural}</span>
           <button aria-label="Remove {s.source}" {disabled} onclick={() => act({ type: 'light', op: 'remove', id: s.id })}>
             Remove
           </button>
@@ -63,7 +73,7 @@
           oninput={(e) => (typed = e.currentTarget.value)} />
         <datalist id="light-sources">{#each known as name (name)}<option value={name}></option>{/each}</datalist>
         <select aria-label="New light bearer" value={bearer} {disabled} onchange={(e) => (newBearer = e.currentTarget.value)}>
-          {#each members as m (m.name)}<option>{m.name}</option>{/each}
+          {#each members as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
         </select>
         <button type="submit" disabled={disabled || !members.length}>Light</button>
       </form>
@@ -72,17 +82,18 @@
 </span>
 
 <style>
-  .line { background: none; border: none; padding: 0; font: inherit; color: var(--dim); cursor: pointer; }
+  .line { background: none; border: none; padding: 0; font: inherit; color: var(--dim); cursor: pointer; text-align: left; }
   .line:hover { text-decoration: underline; }
   .line.dark { color: var(--bad); }
   .editor {
-    position: absolute; top: calc(100% + 8px); left: 0; z-index: 3; width: min(380px, 90vw); box-sizing: border-box;
+    /* As wide as the status bar at most, so a narrow center column does not push it under the right dock. */
+    position: absolute; top: calc(100% + 8px); left: 0; z-index: 3; width: min(480px, 100%); box-sizing: border-box;
     display: flex; flex-direction: column; gap: 6px; padding: 8px 12px;
     background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow);
   }
-  .row { display: flex; align-items: center; gap: 6px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .name { flex: 1; min-width: 0; }
-  form input:not([type]) { flex: 1; min-width: 0; }
+  form input:not([type]) { flex: 1 1 6em; min-width: 0; }
   input[type='number'] { width: 3.5em; }
   p { margin: 0; }
 </style>

@@ -129,8 +129,8 @@ for (const message of MALFORMED) {
 
 test('two campaigns keep their own preferences', async (t) => {
   const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]))
-  const one = library.create('One', { ruleset: 'ose', generators: [] })
-  const two = library.create('Two', { ruleset: 'ose', generators: [] })
+  const one = library.create('One', { ruleset: 'ose', modules: [] })
+  const two = library.create('Two', { ruleset: 'ose', modules: [] })
   const client = await (await serveApp(t, null, null, null, library)).connect()
   await client.receive()
   const snapshot = async () => (await client.receive()) as Extract<ServerMessage, { type: 'snapshot' }>

@@ -6,10 +6,11 @@
  * Messages from the server:
  *
  * - `snapshot` {state, actions, routes, status, settings, fields, creation, procedures, context, campaign,
- *   referee_turn, preferences, rules, records}: sent on connect when a campaign is open, and to every connection
+ *   referee_runs, referee_turn, preferences, rules, records}: sent on connect when a campaign is open, and to every connection
  *   when a campaign is opened. `fields` is the field specs (`Engine.fieldSpecs`), `procedures` the menu of the
  *   player (`Engine.procedureMenu`), `context` the latest `context` message or null, and `campaign` the campaign
- *   screen (`campaignScreen` of `sessions.ts`), which the browser shows before the table. `referee_turn` is true while a
+ *   screen (`campaignScreen` of `sessions.ts`), which the browser shows before the table. `referee_runs` is false when
+ *   the server runs no Referee (`--referee none`). `referee_turn` is true while a
  *   Referee turn runs or waits to run. `preferences` is `TablePreferences.read()`, `rules` maps each key of the rule
  *   index to its citation, and `records` is the vault path of each record that the markdown panel may show
  *   (`Engine.recordPaths`).
@@ -20,7 +21,8 @@
  * - `events` {events, state, actions, routes, status}: sent to every connection after a command, also one that a
  *   Referee tool ran. `routes` is what a drop of the party token on each area would run (`Engine.routes`), for the
  *   map to show during a drag. `status` is the ruleset's part of the status line (`Engine.statusLine`).
- * - `player` {text}: sent to every connection: the player's free text.
+ * - `player` {text, ooc?}: sent to every connection: the player's free text. `ooc` is true for an out-of-character
+ *   message.
  * - `turn` {running, records?}: sent to every connection when the first Referee turn is queued (true) and when the
  *   last queued one ends (false). While it runs, the engine refuses every direct action. The end carries `records`,
  *   as in the snapshot, since the Referee may have written records.
@@ -60,7 +62,12 @@
  * - `act` {command}: run one engine command as the player. A Referee turn starts only when its events include a
  *   wake (ADR 0005).
  * - `say` {text}: free text for the Referee. The text and the Referee's narration go into the session's raw log.
- * - `ask` {}: "Ask the Referee": start a Referee turn with no text.
+ * - `say_ooc` {text}: an out-of-character message for the Referee, for example the player's interpretation of a
+ *   meaning roll. The Referee takes a stated interpretation as a fact of the fiction. The raw log marks it "Player (out
+ *   of character)".
+ * - `ask` {cards?}: "Ask the Referee": start a Referee turn. With `cards`, the mechanics cards of one chat entry (an
+ *   attack card and its damage card), the turn input names each card and its result, the raw log records the
+ *   question as the player's, and every connection gets it as a `player` message. With no cards the turn has no text.
  * - `answer` {id, answer, inputs?}: answer a proposal: confirm, change (with the changed inputs) or reject. The
  *   answer wakes the Referee.
  * - `answer_judgment` {id, answer}: answer a judgment call card. An answer to a call that the Referee raised wakes
@@ -89,8 +96,8 @@
  * - `close_without_writeup` {}: end the open session with no session note. The engine records that it owes a
  *   write-up, and the next session starts.
  * - `list_campaigns` {}: ask for the Main menu: the saved campaigns and the plugins.
- * - `new_campaign` {name, ruleset, generators, module?, premise?}: create a campaign and open it. `premise` goes
- *   into its campaign note.
+ * - `new_campaign` {name, ruleset, modules, premise?}: create a campaign with one ruleset and any number of modules,
+ *   and open it. `premise` goes into its campaign note.
  * - `open_campaign` {id}: open a saved campaign.
  * - `books` {}: ask for the Books screen. The reply is `books`.
  * - `browse` {path?}: list one folder for the browse dialog. With no path, the folder of the last pick, else the
@@ -101,7 +108,7 @@
  * - `import_books` {importer}: import the books that the latest check found, in the background.
  *
  * The server runs every browser command with the actor `player`, and no message can change it. Referee turns run
- * one at a time in the background. A `say` or `ask` during a turn waits for the turn before it, while `act` and the
+ * one at a time in the background. A `say`, `say_ooc` or `ask` during a turn waits for the turn before it, while `act` and the
  * answers are refused until the last turn ends. Referee setting changes, compact, and the session messages wait for
  * the turn too.
  *
@@ -184,22 +191,29 @@ export interface GameMap {
   tokens: Token[]
 }
 
-/** A party member: its `name`, and the values of the ruleset's member fields under their keys. */
+/** A party member: its `id`, which no screen shows (ADR 0012), its `name`, and the values of the ruleset's member fields under their keys. */
 export interface Member {
+  id: string
   name: string
+  /** Coin key to amount, with the coins that the ruleset names. A ruleset with no coins leaves it out. */
+  coins?: Record<string, number>
   [key: string]: unknown
 }
 
-/** One row of the party gear. */
-export interface GearRow {
+/** One item record of `state.items` (ADR 0011). No screen shows its `id`. */
+export interface Item {
+  id: string
   name: string
   quantity: number
+  /** A member id, or `party`. */
+  carrier: string
+  kind: string
+  data: Record<string, unknown>
 }
 
-/** `state.party`: the members, and the party gear and coins that the engine owns. */
+/** `state.party`: the members, and the party coins that the engine owns. */
 export interface Party {
   members: Member[]
-  gear?: GearRow[]
   /** Coin key to amount, with the coins that the ruleset names. */
   coins?: Record<string, number>
   [key: string]: unknown
@@ -221,7 +235,7 @@ export interface FieldSpec {
   parts?: { key: string; label: string }[]
   min?: number
   max_derived?: boolean
-  /** A list's sub-field that names a row; two rows cannot share it. */
+  /** A list's sub-field that names a row; two rows cannot share it. The engine's `items` list keys a row by its item id, which is no sub-field. */
   row_key?: string
   /** A list's sub-fields, in column order, each with the edit kind of the list. */
   fields?: FieldSpec[]
@@ -230,7 +244,7 @@ export interface FieldSpec {
   default?: number
 }
 
-/** A field's roll button: the procedure, the input that gets the member's name, and on a group the input that gets the part key. */
+/** A field's roll button: the procedure, the input that gets the member's id, and on a group the input that gets the part key. */
 export interface FieldRoll {
   procedure: string
   member?: string
@@ -250,15 +264,28 @@ export interface FieldSpecs {
   campaign: FieldSpec[]
   /** The ruleset's columns of a combat row, as list sub-fields. */
   combat: FieldSpec[]
+  /** The ruleset's item kinds, in the order the sheet offers them, or the one engine kind `item`. */
+  item_kinds: ItemKind[]
+}
+
+/** One item kind. Mirrors `ItemKind.asJson` in packages/server/src/item-kinds.ts. */
+export interface ItemKind {
+  key: string
+  label: string
+  /** The fields of the `data` of an item of this kind, as list sub-fields with the edit kind of the items section. */
+  fields: FieldSpec[]
 }
 
 /** One input of a procedure form. Mirrors `inputRows` in packages/server/src/engine.ts. */
 export interface CreationInput {
   name: string
-  type: 'string' | 'text' | 'integer'
+  /** A `member` input takes a member id. */
+  type: 'string' | 'text' | 'integer' | 'member'
   label: string
   required: boolean
   choices?: (string | number)[]
+  /** The label of each choice, by choice, where it differs from the choice itself. */
+  labels?: Record<string, string>
   default?: string | number
 }
 
@@ -307,18 +334,29 @@ export interface CampaignScreen {
 
 // Mirrors packages/server/src/history.ts.
 export type HistoryEntry = { session: number } & (
-  | { type: 'player' | 'narration'; text: string }
+  | { type: 'player'; text: string; ooc?: true }
+  | { type: 'narration'; text: string }
   | { type: 'events'; events: EngineEvent[] }
 )
 
-export type PluginsByKind = Record<'ruleset' | 'generator' | 'module', string[]>
+export type PluginsByKind = Record<'ruleset' | 'module', string[]>
 
 // One entry of the engine light list; mirrors packages/server/src/light.ts.
 export interface LightSource {
   id: string
   source: string
+  /** The member id of the bearer. */
   bearer: string | null
+  /** The time left and the burn time, in seconds. */
   remaining: Track
+}
+
+/** A ruleset time unit: its key, its label and plural, and its length in seconds. Mirrors `TimeUnit` of `time.ts`. */
+export interface TimeUnit {
+  key: string
+  label: string
+  plural: string
+  seconds: number
 }
 
 /** The ruleset's part of the status line. Mirrors `Engine.statusLine`. */
@@ -326,6 +364,12 @@ export interface StatusLine {
   clock: string | null
   /** The light sources the ruleset gives a burn time for, in the order the light editor offers them. */
   light_sources: string[]
+  /** The time unit the light editor shows the time left in, or null with no light sources. */
+  light_unit: { label: string; plural: string; seconds: number } | null
+  /** The engine time in seconds since the campaign started. */
+  time: number
+  /** The ruleset's time units, which the time editor offers. Empty when the ruleset declares none. */
+  time_units: TimeUnit[]
 }
 
 export interface Target {
@@ -413,10 +457,13 @@ export interface MechanicsCard {
   /** On an attack card: who attacks and who is attacked. */
   attacker?: string
   defender?: string
+  /** On a damage card: the chat shows it inside the attack card just before it. */
+  joins?: boolean
 }
 
 export interface InputSpec {
-  type: 'string' | 'integer'
+  /** A `member` input takes a member id. */
+  type: 'string' | 'integer' | 'member'
   label: string
   choices?: string[]
   default?: string | number
@@ -427,6 +474,8 @@ export interface Proposal {
   procedure: string
   label: string
   inputs: Record<string, string | number>
+  /** The type of each input, by input name. */
+  input_types: Record<string, InputSpec['type']>
   target: Target | null
   reason: string
 }
@@ -435,7 +484,8 @@ export interface JudgmentCall {
   id: string
   category: string
   question: string
-  suggestion: string
+  /** Null when no Referee runs to suggest an answer. */
+  suggestion: string | null
   reason: string
   options: string[]
 }
@@ -458,16 +508,40 @@ export interface Combat {
   rows: CombatRow[]
 }
 
+/** The difficulty steps of a check request, easiest first (ADR 0018). A ruleset changes each step to its own terms. */
+export const CHECK_STEPS = ['easy', 'normal', 'hard', 'very_hard', 'extreme'] as const
+export type CheckStep = (typeof CHECK_STEPS)[number]
+
+/** A check that a module asks the ruleset for: the member who rolls, how hard it is, why, and the procedure that asks. */
+export interface CheckRequest {
+  member: string
+  step: CheckStep
+  reason: string
+  source: string
+}
+
+/** The outcome of a check request, which `check_resolved` carries. */
+export const CHECK_OUTCOMES = ['success', 'failure'] as const
+export type CheckOutcome = (typeof CHECK_OUTCOMES)[number]
+
+/** A check request that no plugin answers. The engine keeps it, with its id, until the Referee resolves it. */
+export interface KeptCheck extends CheckRequest {
+  id: string
+}
+
 export interface EngineState {
   session: number
   version: number
   party: Party
+  /** Every item, each on its carrier. */
+  items: Item[]
   maps: Record<string, GameMap>
   active_map: string | null
   light?: LightSource[]
   combat?: Combat | null
   proposals?: { pending: Proposal[] }
   judgments?: { pending: JudgmentCall[] }
+  check_requests?: KeptCheck[]
 }
 
 export type ConfirmLevel = 'auto' | 'confirm'
@@ -591,6 +665,7 @@ export type ServerMessage =
       procedures: MenuProcedure[]
       context: ContextReading | null
       campaign: CampaignScreen
+      referee_runs: boolean
       referee_turn: boolean
       preferences: Preferences
       /** The citation of each rule in the rule index, by key. */
@@ -610,7 +685,7 @@ export type ServerMessage =
       status: StatusLine
     }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
-  | { type: 'player'; text: string }
+  | { type: 'player'; text: string; ooc?: true }
   // While a Referee turn runs or waits to run, the server refuses every direct action.
   // The end of the last turn carries `records`, since the Referee may have written some.
   | { type: 'turn'; running: boolean; records?: string[] }
@@ -682,7 +757,8 @@ export type ProposalAnswer = 'confirm' | 'change' | 'reject'
 export type ClientMessage =
   | { type: 'act'; command: Command }
   | { type: 'say'; text: string }
-  | { type: 'ask' }
+  | { type: 'say_ooc'; text: string }
+  | { type: 'ask'; cards?: MechanicsCard[] }
   | { type: 'answer'; id: string; answer: ProposalAnswer; inputs?: Record<string, string | number> }
   | { type: 'answer_judgment'; id: string; answer: string }
   | { type: 'set_setting'; section: string; key: string; value: unknown }
@@ -696,7 +772,7 @@ export type ClientMessage =
   | { type: 'close_without_writeup' }
   | { type: 'opening_turn' }
   | { type: 'list_campaigns' }
-  | { type: 'new_campaign'; name: string; ruleset: string; generators: string[]; module?: string; premise?: string }
+  | { type: 'new_campaign'; name: string; ruleset: string; modules: string[]; premise?: string }
   | { type: 'open_campaign'; id: string }
   | ({ type: 'open_page' } & PageRequest)
   | { type: 'books' }

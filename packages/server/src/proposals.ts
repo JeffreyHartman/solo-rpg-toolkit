@@ -4,7 +4,8 @@
  */
 import { IllegalActionError } from './errors.ts'
 import { byCodePoint, pyCopy, pyDict, pyEquals, pyGet, pyInt, pyRepr, pyStr, type PyDict, type PyValue } from './python.ts'
-import type { CommandContext, Procedure, Registry, Target } from './registry.ts'
+import { MEMBER_INPUT, type CommandContext, type Procedure, type Target } from './registry.ts'
+import { member } from './party.ts'
 import type { State } from './state.ts'
 
 export const ANSWERS = ['confirm', 'change', 'reject'] as const
@@ -24,7 +25,6 @@ export function emptyProposals(): { pending: unknown[]; next_id: number } {
  * a `target` input when plugin data gives the target, and for a missing target.
  */
 export function prepare(
-  registry: Registry,
   procedure: Procedure,
   state: State,
   raw: Record<string, PyValue>,
@@ -34,19 +34,17 @@ export function prepare(
 ): [PyDict<PyValue>, Target | null] {
   const rest = pyDict(Object.entries(raw).filter(([key]) => key !== 'target'))
   const given = pyGet(raw, 'target', null) ?? undefined
-  const inputs = checkInputs(procedure, rest)
+  const inputs = checkInputs(procedure, state, rest)
   if (!procedure.target) {
     if (given !== undefined) throw new IllegalActionError(`${procedure.name} rolls against no target number`)
     return [inputs, null]
   }
-  for (const source of pyGet(registry.targetSources, procedure.name) ?? []) {
-    const found = source(state, inputs, ctx)
-    if (found !== null) {
-      if (given !== undefined) {
-        throw new IllegalActionError(`the target number of ${procedure.name} comes from ${found.source}, not from an input`)
-      }
-      return [inputs, { value: found.value, source: found.source, editable: false }]
+  const found = procedure.targetSource?.(state, inputs, ctx) ?? null
+  if (found !== null) {
+    if (given !== undefined) {
+      throw new IllegalActionError(`the target number of ${procedure.name} comes from ${found.source}, not from an input`)
     }
+    return [inputs, { value: found.value, source: found.source, editable: false }]
   }
   if (given === undefined && fallback !== null) return [inputs, pyCopy(fallback)]
   if (given === undefined) {
@@ -56,20 +54,23 @@ export function prepare(
   return [inputs, { value, source: `proposal input, set by ${SET_BY[setBy]}`, editable: true }]
 }
 
+/** The log line of a proposal of `procedure`. A member input shows the member's name. */
 export function proposalText(proposal: {
   label: string
   inputs: Record<string, unknown>
   target: Target | null
   reason: string
-}): string {
-  const parts = Object.entries(proposal.inputs).map(([name, value]) => `${name} ${pyStr(value)}`).join(', ')
+}, procedure: Procedure, state: State): string {
+  const shown = (name: string, value: unknown) =>
+    pyGet(procedure.inputs, name)?.type === MEMBER_INPUT ? member(state, value).name : pyStr(value)
+  const parts = Object.entries(proposal.inputs).map(([name, value]) => `${name} ${shown(name, value)}`).join(', ')
   let text = `Proposal: ${proposal.label}`
   if (parts) text += ` (${parts})`
   if (proposal.target) text += `, target ${proposal.target.value} from ${proposal.target.source}`
   return `${text}. Reason: ${proposal.reason}`
 }
 
-function checkInputs(procedure: Procedure, raw: PyDict<PyValue>): PyDict<PyValue> {
+function checkInputs(procedure: Procedure, state: State, raw: PyDict<PyValue>): PyDict<PyValue> {
   const unknown = Object.keys(raw).filter((key) => !Object.hasOwn(procedure.inputs, key)).sort(byCodePoint)
   if (unknown.length) {
     const takes = Object.keys(procedure.inputs).length
@@ -85,6 +86,7 @@ function checkInputs(procedure: Procedure, raw: PyDict<PyValue>): PyDict<PyValue
     else throw new IllegalActionError(`${procedure.name} needs the input '${name}'`)
     if (spec.type === 'integer') value = asInt(name, value)
     else value = pyStr(value)
+    if (spec.type === MEMBER_INPUT) member(state, value)
     if (Object.hasOwn(spec, 'choices') && !(spec.choices as PyValue[]).some((c) => pyEquals(c, value))) {
       throw new IllegalActionError(
         `${procedure.name}: ${name} must be one of ${(spec.choices as PyValue[]).map((c) => pyStr(c)).join(', ')}`,
