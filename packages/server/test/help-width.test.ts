@@ -108,11 +108,11 @@ solo-harness demo: error: the following arguments are required: campaign`
 const OSE = `usage: solo-ose-import [-h] [--out OUT] path [path ...]
 
 Write the rules library text of your Old-School Essentials
-booklets from your PDFs.
+booklets and tomes from your PDFs.
 
 positional arguments:
-  path        a booklet PDF, or a folder that is searched
-              with its subfolders for booklet PDFs
+  path        a booklet or tome PDF, or a folder that is
+              searched with its subfolders for them
 
 options:
   -h, --help  show this help message and exit

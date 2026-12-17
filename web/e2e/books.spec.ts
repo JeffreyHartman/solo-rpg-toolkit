@@ -1,5 +1,5 @@
 // The Books screen: Choose, the check, Import and the report, against the hidden test importer and small fake PDFs.
-import { rmSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, goTo, test } from './fixtures.ts'
 import { fakeShelf } from './harness.ts'
@@ -31,6 +31,9 @@ test('the player chooses a folder, sees its check, imports it and reads the repo
   await expect(check).toContainText('Found 2 books')
   await expect(check).toContainText('Fake Extras (fake two.pdf)')
   await expect(check).toContainText('1 other PDF not recognised')
+  const skipped = check.getByText('Skipped: fake sequel.pdf: Fake Sequel: not supported yet: no test copy')
+  await expect(skipped).toBeVisible()
+  await expect(check.getByText(/Refused/)).toHaveCount(0)
   await expect(row).toContainText(shelf)
   await expect(row).toContainText('not imported')
 
@@ -57,6 +60,7 @@ test('the player picks single PDFs, and a pick that is gone says so', async ({ p
   await expect(row.getByLabel('Check of Fake Rules')).toContainText('Found 1 book:')
   await row.getByRole('button', { name: 'Import' }).click()
   await expect(row).toContainText('1 of 2 books')
+  await expect(row.getByLabel('Imported books of Fake Rules')).toHaveText('You have: Fake Rules')
 
   await row.getByRole('button', { name: 'Choose…' }).click()
   await goTo(dialog, join(shelf, 'unplugged'))
@@ -87,4 +91,26 @@ test('the browse dialog opens in the folder of the last pick', async ({ page, la
   await row.getByRole('button', { name: 'Choose…' }).click()
 
   await expect(dialog.getByLabel('Folder path')).toHaveValue(join(shelf, 'more'))
+})
+
+test('two PDFs with the same name and the same refusal each show their line', async ({ page, launch }) => {
+  const shelf = fakeShelf()
+  for (const folder of ['', 'more']) {
+    writeFileSync(join(shelf, folder, 'copy.pdf'), '%FAKE skipped\n')
+    writeFileSync(join(shelf, folder, 'old.pdf'), '%FAKE refused\n')
+  }
+  const harness = await launch({ testImporters: true })
+  await page.goto(harness.url)
+  await page.getByRole('button', { name: 'Main menu' }).click()
+  await page.getByRole('button', { name: 'Open Books' }).click()
+  const row = page.getByRole('article', { name: 'Fake Rules' })
+
+  await row.getByRole('button', { name: 'Choose…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Choose books for Fake Rules' })
+  await goTo(dialog, shelf)
+  await dialog.getByRole('button', { name: 'Choose this folder' }).click()
+
+  const check = row.getByLabel('Check of Fake Rules')
+  await expect(check.getByText('Skipped: copy.pdf: Fake Sequel: not supported yet: no test copy')).toHaveCount(2)
+  await expect(check.getByText('Refused: old.pdf: a fake book that this importer refuses')).toHaveCount(2)
 })

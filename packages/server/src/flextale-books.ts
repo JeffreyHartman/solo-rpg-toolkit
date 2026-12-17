@@ -41,7 +41,7 @@ export class FlextaleImporter implements BookImporter {
       else unrecognised.push(pdf)
       progress(index + 1, pdfs.length)
     }
-    return { found, unrecognised, refused: [] }
+    return { found, unrecognised, refused: [], skipped: [] }
   }
 
   async run(found: readonly Found[], progress: Progress): Promise<ImportReport> {

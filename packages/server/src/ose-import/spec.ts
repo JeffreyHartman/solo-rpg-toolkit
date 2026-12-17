@@ -16,9 +16,14 @@ export class UnrecognisedBookError extends Error {
   override name = 'UnrecognisedBookError'
 }
 
-/** Raised when a PDF is an OSE book that the importer will not convert: a one-volume tome, or another printing of a booklet. */
+/** Raised when a PDF is an OSE book that the importer will not convert: an unsupported tome, or another printing. */
 export class RefusedBookError extends UnrecognisedBookError {
   override name = 'RefusedBookError'
+}
+
+/** Raised for an OSE book that no release supports yet. The Books screen lists it as skipped, not as an error. */
+export class UnsupportedBookError extends RefusedBookError {
+  override name = 'UnsupportedBookError'
 }
 
 export interface BookSpec {
@@ -107,23 +112,46 @@ export const ADVANCED_MONSTERS = booklet('Advanced Fantasy', 'Monsters', 'advanc
 export const ADVANCED_TREASURES = booklet(
   'Advanced Fantasy', 'Treasures', 'advanced-treasures.md', 65, ADVANCED, range(54, 62))
 
-export const SPECS: readonly BookSpec[] = [
+/**
+ * A one-volume tome. Its front matter is the cover, a blank page, the credits, two pages of contents and the six pages
+ * of the Introduction, and the part divider of Player Characters starts on page 14. The back matter is the indexes,
+ * the licence and, in the Rules Tome, a reference sheet.
+ */
+function tome(setName: string, title: string, file: string, pageCount: number, marker: string, backMatter: number[]): BookSpec {
+  return bookSpec({
+    name: `Old-School Essentials ${setName}: ${title.replace('’', "'")}`,
+    file,
+    pageCount,
+    title: pyCasefold(title),
+    markers: ['table of contents', marker],
+    skipPages: [...range(1, 14), ...backMatter],
+    headingFonts: HEADINGS,
+    ignoreFonts: [...BANNER, ['CouncilOT', 36]],
+  })
+}
+
+export const PLAYERS_TOME = tome('Advanced Fantasy', 'Player’s Tome', 'players-tome.md', 257, 'advanced fantasy gaming', range(244, 258))
+export const CLASSIC_RULES_TOME = tome(
+  'Classic Fantasy', 'Rules Tome', 'rules-tome.md', 297, 'classic fantasy gaming', range(280, 298))
+
+export const BOOKLETS: readonly BookSpec[] = [
   ADVENTURES, CLASSIC_CHARACTERS, CLASSIC_MAGIC, CLASSIC_MONSTERS, CLASSIC_TREASURES,
   ADVANCED_CHARACTERS, ADVANCED_MAGIC, ADVANCED_MONSTERS, ADVANCED_TREASURES,
 ]
+export const TOMES: readonly BookSpec[] = [CLASSIC_RULES_TOME, PLAYERS_TOME]
+export const SPECS: readonly BookSpec[] = [...BOOKLETS, ...TOMES]
 
-/** Cover text of the one-volume books, and their names. Their page numbers differ from the booklets that the rule index cites. */
-const REFUSED_COVERS: readonly [string, string][] = [
-  ['rules tome', 'Classic Fantasy Rules Tome'],
-  ['player’s tome', "Advanced Player's Tome"],
+/** Cover text of the tomes that no release supports, and their names. Each needs a real copy to calibrate. */
+const UNSUPPORTED_COVERS: readonly [string, string][] = [
+  ['referee’s tome', "Advanced Referee's Tome"],
 ]
 
-/** What the front pages say before the page count is known: a tome, a booklet whose count is to check, or neither. */
+/** What the front pages say before the page count is known: an unsupported tome, a book whose count is to check, or neither. */
 type Candidate = { tome: string } | { spec: BookSpec } | { reasons: string[] }
 
 function candidate(frontPages: readonly Page[], specs: readonly BookSpec[]): Candidate {
-  const cover = frontPages.length ? pyCasefold(pySplit(frontPages[0]!.text).join(' ')) : ''
-  for (const [marker, name] of REFUSED_COVERS) if (cover.startsWith(marker)) return { tome: name }
+  const cover = frontPages.length ? pyCasefold(pySplit(frontPages[0]!.text).join(' ')).replaceAll("'", '’') : ''
+  for (const [marker, name] of UNSUPPORTED_COVERS) if (cover.startsWith(marker)) return { tome: name }
   const front = pyCasefold(frontPages.slice(0, FRONT_PAGES).map((page) => page.text).join(' '))
   const reasons: string[] = []
   for (const spec of specs) {
@@ -136,9 +164,7 @@ function candidate(frontPages: readonly Page[], specs: readonly BookSpec[]): Can
 }
 
 function decide(found: Candidate, count: () => number): BookSpec {
-  if ('tome' in found) {
-    throw new RefusedBookError(`${found.tome}, ${count()} pages: its page numbers differ from the booklets that the rule index cites`)
-  }
+  if ('tome' in found) throw new UnsupportedBookError(`${found.tome}: not supported yet: no test copy`)
   if ('spec' in found) {
     const pages = count()
     if (pages !== found.spec.pageCount) {

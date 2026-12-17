@@ -18,6 +18,7 @@ export function fakeShelf(): string {
   writeFileSync(join(folder, 'notes.pdf'), '%PDF-1.7\n')
   mkdirSync(join(folder, 'more'))
   writeFileSync(join(folder, 'more', 'fake two.pdf'), '%FAKE fake-extra.md\n')
+  writeFileSync(join(folder, 'more', 'fake sequel.pdf'), '%FAKE skipped\n')
   return folder
 }
 

@@ -107,7 +107,7 @@ export const FAKE_MARK = '%FAKE '
 
 /**
  * Imports "PDFs" that are small files starting `%FAKE <file>`, where `<file>` is a key of `FAKE_BOOKS`. A
- * `%FAKE refused` file is refused, and any other file is not recognised.
+ * `%FAKE refused` file is refused, a `%FAKE skipped` file is skipped, and any other file is not recognised.
  */
 export class FakeImporter implements BookImporter {
   readonly title = 'Fake Rules'
@@ -122,14 +122,16 @@ export class FakeImporter implements BookImporter {
     const found: Found[] = []
     const unrecognised: string[] = []
     const refused: string[] = []
+    const skipped: string[] = []
     for (const [i, pdf] of pdfs.entries()) {
       const mark = fakeMark(pdf)
       if (Object.hasOwn(FAKE_BOOKS, mark)) found.push({ book: FAKE_BOOKS[mark]![0], pdf })
       else if (mark === 'refused') refused.push(`${basename(pdf)}: a fake book that this importer refuses`)
+      else if (mark === 'skipped') skipped.push(`${basename(pdf)}: Fake Sequel: not supported yet: no test copy`)
       else unrecognised.push(pdf)
       progress(i + 1, pdfs.length)
     }
-    return Promise.resolve({ found, unrecognised, refused })
+    return Promise.resolve({ found, unrecognised, refused, skipped })
   }
 
   run(found: readonly Found[], progress: Progress): Promise<ImportReport> {
@@ -147,8 +149,9 @@ export class FakeImporter implements BookImporter {
   }
 
   status(): BookStatus {
-    const files = Object.keys(FAKE_BOOKS).map((f) => pyPath(this.folder, f)).filter(isFile)
-    return statusOfFiles(files, Object.keys(FAKE_BOOKS).length)
+    const held = Object.entries(FAKE_BOOKS).filter(([file]) => isFile(pyPath(this.folder, file)))
+    const status = statusOfFiles(held.map(([file]) => pyPath(this.folder, file)), Object.keys(FAKE_BOOKS).length)
+    return { ...status, books: held.map(([, [name]]) => name) }
   }
 }
 
