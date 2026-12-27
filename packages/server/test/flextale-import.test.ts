@@ -270,6 +270,19 @@ test('main refuses an output folder inside a git work tree', async (t) => {
   assert.ok(run.err.includes('git'))
 })
 
+for (const [argv, expected] of [
+  [[], 'name the FlexTale PDF'],
+  [['a.pdf', 'out', 'b.pdf'], "name one PDF and one output folder: remove 'b.pdf'"],
+  [['a.pdf', '--overrides'], "Option '--overrides <value>' argument missing"],
+] as const) {
+  test(`a wrong command line prints the usage and an error, and exits 2 [${argv.join(' ')}]`, async (t) => {
+    const run = await runMain([...argv], fakeExtractor(), tempFolder(t))
+
+    assert.deepEqual([run.code, run.out], [2, ''])
+    assert.equal(run.err, `usage: solo-flextale-import [-h] [--overrides FILE] pdf [out]\nerror: ${expected}\n`)
+  })
+}
+
 const GAP_RAW = 'Table 6: Simple AI Targeting\nD20 Outcome\n01-10 Near\n12-20 Far\n'
 const TARGET = 'quickstart/simple-ai-target'
 

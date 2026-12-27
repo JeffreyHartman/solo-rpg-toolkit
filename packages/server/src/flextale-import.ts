@@ -15,7 +15,7 @@ import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { isFile } from './books.ts'
 import { COIN_AMOUNTS, parseCoinSlot } from './coins.ts'
-import { ArgsExit, flextaleArgs } from './flextale-args.ts'
+import { CommandLineExit, readCommandLine, usageError } from './command-line.ts'
 import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
 import { specialRow } from '../../../plugins/flextale/server/treasure.ts'
 import {
@@ -469,24 +469,44 @@ export function checkOutsideGit(outDir: string): void {
 
 export interface MainDeps {
   extract?: Extractor
-  /** The environment, which can name the data folder (`XDG_DATA_HOME`) and the help width (`COLUMNS`). */
+  /** The environment, which can name the data folder (`XDG_DATA_HOME`). */
   env: Readonly<Record<string, string | undefined>>
   home: string
-  /** The width of the terminal on standard output, or undefined when it is no terminal. */
-  columns?: number
   stdout: (line: string) => void
   stderr: (line: string) => void
+}
+
+const HELP = `usage: solo-flextale-import [-h] [--overrides FILE] pdf [out]
+
+Write the FlexTale QuickStart tables from your PDF as table JSON.
+
+arguments:
+  pdf               path to the FlexTale Solo Adventuring Toolkit PDF
+  out               output data folder (default:
+                    $XDG_DATA_HOME/solo-rpg-toolkit/flextale)
+
+options:
+  -h, --help        show this help message and exit
+  --overrides FILE  JSON file of corrections for the book's range errors
+                    (default: overrides.json in the output folder, if present)`
+
+/** The PDF, the output folder and the overrides file that `argv` names. Throws `CommandLineExit`. */
+function importArgs(argv: string[]): { pdf: string; out: string | undefined; overrides: string | undefined } {
+  const { values, positionals } = readCommandLine(argv, { overrides: { type: 'string' } }, HELP)
+  const [pdf, out, extra] = positionals
+  if (pdf === undefined) throw usageError(HELP, 'name the FlexTale PDF')
+  if (extra !== undefined) throw usageError(HELP, `name one PDF and one output folder: remove '${extra}'`)
+  return { pdf, out, overrides: values.overrides }
 }
 
 /** Run `solo-flextale-import` with `argv`, and return the exit code. */
 export async function main(argv: string[], deps: MainDeps): Promise<number> {
   let args
   try {
-    args = flextaleArgs(argv, deps.env, deps.columns)
+    args = importArgs(argv)
   } catch (error) {
-    if (!(error instanceof ArgsExit)) throw error
-    ;(error.code === 0 ? deps.stdout : deps.stderr)(error.text)
-    return error.code
+    if (!(error instanceof CommandLineExit)) throw error
+    return error.print(deps)
   }
   const extract = deps.extract ?? pdftotextExtract
   const pdf = pyPath(args.pdf)

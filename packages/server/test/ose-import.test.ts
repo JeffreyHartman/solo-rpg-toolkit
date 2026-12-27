@@ -697,13 +697,16 @@ test('an override number written as a float is no row and prints as python print
     error instanceof OseImportError && error.message === 'override for Alpha: no row 1.0')
 })
 
-test('a help flag with an explicit value after = is a usage error, and -hx asks for the help, as argparse reads them', async () => {
-  for (const flag of ['-h=x', '--he=x']) {
-    const result = await run([flag], byName([]))
-    assert.equal(result.code, 2, flag)
-    assert.ok(result.err.endsWith("solo-ose-import: error: argument -h/--help: ignored explicit argument 'x'\n"), result.err)
+test('a wrong command line prints the usage and an error, and exits 2', async () => {
+  for (const [argv, expected] of [[[], 'name a PDF, or a folder that holds PDFs'], [['x.pdf', '--out'], "Option '--out <value>' argument missing"]] as const) {
+    const result = await run([...argv], byName([]))
+    assert.equal(result.code, 2)
+    assert.equal(result.err, `usage: solo-ose-import [-h] [--out DIR] path [path ...]\nerror: ${expected}\n`)
   }
-  const help = await run(['-hx'], byName([]))
-  assert.equal(help.code, 0)
-  assert.match(help.out, /^usage: solo-ose-import/)
+})
+
+test('-h prints the help and exits 0', async () => {
+  const result = await run(['-h'], byName([]))
+  assert.deepEqual([result.code, result.err], [0, ''])
+  assert.match(result.out, /^usage: solo-ose-import \[-h\] \[--out DIR\] path \[path \.\.\.\]\n\nWrite the rules library/)
 })

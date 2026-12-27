@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  byCodePoint, checkHashable, isJsonInteger, pyIntText, pyIsDigit, pyItem, pyList, pyStrerror, pyTypeName, PY_SPACE_CLASS,
+  byCodePoint, checkHashable, isJsonInteger, pyIsDigit, pyItem, pyList, pyStrerror, pyTypeName, PY_SPACE_CLASS,
   pyIntOf, isWholeNumber, pyDictOf, isFileSystemError, OSError, StopIteration,
   filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyJsonErrorText, pyLen, pyMin, pyOr, pyOSErrorText,
   pyCasefold, pyPath, pySigned, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pySumFloats, pyTupleRepr, SymlinkLoopError, truthy,
@@ -41,7 +41,6 @@ interface PythonValues {
   hashable: [unknown, Outcome][]
   type_name: [PyValue, string][]
   item: [Record<string, PyValue>, string, Outcome][]
-  int_text: [string, string | null][]
   is_digit: [string, boolean][]
   digit_code_points: number[]
   space_code_points: number[]
@@ -346,10 +345,6 @@ test('pyTypeName is the type name that Python gives', () => {
 
 test('pyItem is Python dict[key], with the KeyError that Python raises', () => {
   for (const [dict, key, want] of VALUES.item) assert.deepEqual(outcome(() => pyItem(dict, key)), want, key)
-})
-
-test('pyIntText gives the text of Python str(int(text)), or null where int raises', () => {
-  for (const [text, want] of VALUES.int_text) assert.equal(pyIntText(text), want, JSON.stringify(text))
 })
 
 test('pyIsDigit is Python str.isdigit() on strings', () => {

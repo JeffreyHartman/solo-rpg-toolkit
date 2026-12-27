@@ -6,8 +6,8 @@ import { execFile } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { promisify } from 'node:util'
-import { formatHelp, formatUsage, helpWidth, type ParserHelp } from '../argparse-help.ts'
 import { isDir, isFile, pickPdfs } from '../books.ts'
+import { CommandLineExit, readCommandLine, usageError } from '../command-line.ts'
 import { RULES } from '../../../../plugins/ose/server/rule-index.ts'
 import { byCodePoint, pyPath, pyStrip, type PyDict, type PyValue } from '../python.ts'
 import { defaultRulesDir, section } from '../rulebook.ts'
@@ -183,142 +183,26 @@ function summary(reports: readonly Report[], rules: PyDict<RuleSpecData>): strin
   return [`Found ${keys.length - missing.length} of ${keys.length} rule index sections in ${files.size} files; missing: ${missing.join(', ')}`]
 }
 
-const PARSER: ParserHelp = {
-  prog: 'solo-ose-import',
-  optionals: ['[-h]', '[--out OUT]'],
-  positionals: ['path', '[path ...]'],
-  description: 'Write the rules library text of your Old-School Essentials booklets and tomes from your PDFs.',
-  sections: [
-    {
-      title: 'positional arguments',
-      items: [{ invocation: 'path', help: 'a booklet or tome PDF, or a folder that is searched with its subfolders for them' }],
-    },
-    {
-      title: 'options',
-      items: [
-        { invocation: '-h, --help', help: 'show this help message and exit' },
-        { invocation: '--out OUT', help: 'rules library folder (default: $XDG_DATA_HOME/solo-rpg-toolkit/rules); the text goes to <out>/ose/' },
-      ],
-    },
-  ],
-}
+const HELP = `usage: solo-ose-import [-h] [--out DIR] path [path ...]
 
-/** A command line that argparse refuses, with its message. The exit code is 2. */
-class UsageError extends Error {}
+Write the rules library text of your Old-School Essentials booklets and tomes
+from your PDFs.
 
-const OPTIONS = ['-h', '--help', '--out'] as const
-type Option = (typeof OPTIONS)[number]
-/** `sep` is true when `=` gave the explicit value, as in `-h=x`. */
-type Optional = { option: Option | null; explicit: string | null; sep?: boolean }
+arguments:
+  path        a booklet or tome PDF, or a folder that is searched with its
+              subfolders for them
 
-const NEGATIVE_NUMBER = /^-\p{Nd}+$|^-\p{Nd}*\.\p{Nd}+$/u
+options:
+  -h, --help  show this help message and exit
+  --out DIR   rules library folder (default:
+              $XDG_DATA_HOME/solo-rpg-toolkit/rules); the text goes to
+              DIR/ose/`
 
-/** argparse's `_parse_optional`: the option that `arg` names, an unknown option, or null for a positional. */
-function parseOptional(arg: string): Optional | null {
-  if (!arg.startsWith('-')) return null
-  if ((OPTIONS as readonly string[]).includes(arg)) return { option: arg as Option, explicit: null }
-  if (arg.length === 1) return null
-  if (arg.includes('=')) {
-    const at = arg.indexOf('=')
-    const name = arg.slice(0, at)
-    if ((OPTIONS as readonly string[]).includes(name)) return { option: name as Option, explicit: arg.slice(at + 1), sep: true }
-  }
-  const matches: Optional[] = []
-  if (arg.startsWith('--')) {
-    const at = arg.indexOf('=')
-    const prefix = at < 0 ? arg : arg.slice(0, at)
-    const explicit = at < 0 ? null : arg.slice(at + 1)
-    for (const option of OPTIONS) if (option.startsWith(prefix)) matches.push({ option, explicit })
-  } else {
-    for (const option of OPTIONS) {
-      if (option === arg.slice(0, 2)) matches.push({ option, explicit: arg.slice(2) })
-      else if (option.startsWith(arg)) matches.push({ option, explicit: null })
-    }
-  }
-  if (matches.length > 1) {
-    throw new UsageError(`ambiguous option: ${arg} could match ${matches.map((m) => m.option).join(', ')}`)
-  }
-  if (matches.length === 1) return matches[0]!
-  if (NEGATIVE_NUMBER.test(arg) || arg.includes(' ')) return null
-  return { option: null, explicit: null }
-}
-
-/** The paths and the `--out` of `argv` as argparse reads them, or `help`. Throws `UsageError` where argparse exits with 2. */
-function parseArgs(argv: readonly string[]): { paths: string[]; out: string | null } | 'help' {
-  const optionals = new Map<number, Optional>()
-  let pattern = ''
-  for (const [i, arg] of argv.entries()) {
-    if (pattern.includes('-')) {
-      pattern += 'A'
-    } else if (arg === '--') {
-      pattern += '-'
-    } else {
-      const optional = parseOptional(arg)
-      if (optional === null) {
-        pattern += 'A'
-      } else {
-        optionals.set(i, optional)
-        pattern += 'O'
-      }
-    }
-  }
-  let paths: string[] | null = null
-  let out: string | null = null
-  const extras: string[] = []
-  const consumePositionals = (start: number): number => {
-    if (paths !== null) return start
-    const match = /^-*A[A-]*/.exec(pattern.slice(start))
-    if (match === null) return start
-    const values = argv.slice(start, start + match[0].length)
-    const dashes = values.indexOf('--')
-    if (dashes >= 0) values.splice(dashes, 1)
-    paths = values
-    return start + match[0].length
-  }
-  const consumeOptional = (start: number): number | 'help' => {
-    const { option, explicit, sep } = optionals.get(start)!
-    if (option === null) {
-      extras.push(argv[start]!)
-      return start + 1
-    }
-    if (option === '--out') {
-      if (explicit !== null) {
-        out = explicit
-        return start + 1
-      }
-      if (pattern[start + 1] !== 'A') throw new UsageError('argument --out: expected one argument')
-      out = argv[start + 1]!
-      return start + 2
-    }
-    if (explicit !== null && (option === '--help' || explicit === '' || sep)) {
-      throw new UsageError(`argument -h/--help: ignored explicit argument '${explicit}'`)
-    }
-    return 'help'
-  }
-  const indices = [...optionals.keys()]
-  let start = 0
-  while (indices.length && start <= Math.max(...indices)) {
-    const next = Math.min(...indices.filter((i) => i >= start))
-    if (start !== next) {
-      const end = consumePositionals(start)
-      if (end > start) {
-        start = end
-        continue
-      }
-    }
-    if (!optionals.has(start)) {
-      extras.push(...argv.slice(start, next))
-      start = next
-    }
-    const after = consumeOptional(start)
-    if (after === 'help') return 'help'
-    start = after
-  }
-  const stop = consumePositionals(start)
-  extras.push(...argv.slice(stop))
-  if (paths === null) throw new UsageError('the following arguments are required: path')
-  if (extras.length) throw new UsageError(`unrecognized arguments: ${extras.join(' ')}`)
-  return { paths, out }
+/** The paths and the `--out` folder that `argv` names. Throws `CommandLineExit`. */
+function importArgs(argv: readonly string[]): { paths: string[]; out: string | undefined } {
+  const { values, positionals } = readCommandLine(argv, { out: { type: 'string' } }, HELP)
+  if (!positionals.length) throw usageError(HELP, 'name a PDF, or a folder that holds PDFs')
+  return { paths: positionals, out: values.out }
 }
 
 export interface MainDeps {
@@ -330,8 +214,6 @@ export interface MainDeps {
   home: string
   stdout: (line: string) => void
   stderr: (line: string) => void
-  /** The width of the terminal on standard output, if any. argparse wraps its usage and help to it when `COLUMNS` is not set. */
-  columns?: number
   /** The booklets that the command recognises. The default is every shipped booklet. */
   specs?: readonly BookSpec[]
   /** The rule index whose sections the report counts. The default is the OSE rule index. */
@@ -340,24 +222,17 @@ export interface MainDeps {
 
 /** Run `solo-ose-import` with `argv`, and return the exit code. */
 export async function main(argv: readonly string[], deps: MainDeps): Promise<number> {
-  const width = helpWidth(deps.env, deps.columns)
   let args
   try {
-    args = parseArgs(argv)
+    args = importArgs(argv)
   } catch (error) {
-    if (!(error instanceof UsageError)) throw error
-    deps.stderr(formatUsage(PARSER, width))
-    deps.stderr(`solo-ose-import: error: ${error.message}`)
-    return 2
-  }
-  if (args === 'help') {
-    deps.stdout(formatHelp(PARSER, width))
-    return 0
+    if (!(error instanceof CommandLineExit)) throw error
+    return error.print(deps)
   }
   const extract = deps.extract ?? ((pdf: string) => pdftohtmlExtract(pdf))
   const specs = deps.specs ?? SPECS
   const rules = deps.rules ?? RULES
-  const library = args.out !== null ? pyPath(args.out) : defaultRulesDir(deps.env, deps.home)
+  const library = args.out === undefined ? defaultRulesDir(deps.env, deps.home) : pyPath(args.out)
   try {
     checkOutsideGit(library)
   } catch (error) {

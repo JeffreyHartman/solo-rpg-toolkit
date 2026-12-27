@@ -183,18 +183,9 @@ HASHABLE = [None, True, 1, 2.5, "a", [], [1], {}, {"a": 1}]
 TYPE_NAMES = [None, True, 0, 3, -1, 0.5, "", "a", [], [0], {}, {"a": None}]
 ITEM_DICT = {"a": 1, "b": None, "toString": 3}
 ITEM_KEYS = ["a", "b", "c", "toString", "constructor", "it's", ""]
-INT_TEXT = INT + ["+5", "-0", "  -1_\u0662  ", "1_000_000", "٣٣", "²", "\x1c1\x1c", "0x10"]
 DIGIT_STRINGS = ["", "12", "\u00b2", "\u0663", "a", "1.5", " 1", "\u2460", "\u2469", "\U00010a40", "1a"]
 JSON_NUMBERS = ["0", "-0", "7", "-12", "1.0", "1e0", "1E5", "2.50", "-0.0", "123456789012345678901234567890", "1e-2", "10"]
 CODE_POINT_STRINGS = ["a", "B", "", "ab", "abc", "\uffff", "\U00010000", "\ud7ff", "\ue000", "\U0001f600", "z", "Z", "é"]
-
-
-def _int_text(text: str) -> str | None:
-    """`str(int(text))`, or None where `int` raises."""
-    try:
-        return str(int(text))
-    except ValueError:
-        return None
 
 
 def _outcome(call):
@@ -244,7 +235,6 @@ def main() -> None:
         "hashable": [[v, _outcome(lambda v=v: hash(v) and None)] for v in HASHABLE],
         "type_name": [[v, type(v).__name__] for v in TYPE_NAMES],
         "item": [[ITEM_DICT, k, _outcome(lambda k=k: ITEM_DICT[k])] for k in ITEM_KEYS],
-        "int_text": [[text, _int_text(text)] for text in INT_TEXT],
         "is_digit": [[text, text.isdigit()] for text in DIGIT_STRINGS],
         "digit_code_points": _all_code_points(str.isdigit),
         "space_code_points": _all_code_points(lambda c: re.match(r"\s", c) is not None),
