@@ -397,7 +397,7 @@ const phaseTrigger: Trigger = (state, event) => {
 export const monsterAction: CommandHandler = (state, command) => {
   const combat = requireCombat(state)
   const monsterId = pyStr(pyOr(command.monster, ''))
-  if (!waitingOf(ose(combat)).includes(monsterId)) {
+  if (!ose(combat).waiting.includes(monsterId)) {
     throw new IllegalActionError(`monster '${monsterId}' is not waiting for the Referee to act`)
   }
   const monster = liveMonster(combat, monsterId)
@@ -426,14 +426,9 @@ export const monsterAction: CommandHandler = (state, command) => {
 function waitingDone(combat: Combat): Event[] {
   const data = ose(combat)
   const alive = new Set(frame.inFight(combat).map((m) => m.id))
-  data.waiting = waitingOf(data).filter((m) => alive.has(m))
+  data.waiting = data.waiting.filter((m) => alive.has(m))
   if (data.phase !== 'monsters' || data.waiting.length) return []
   return [monstersDone()]
-}
-
-/** Python's `data.get("waiting", [])`: a frame that another plugin or a test wrote can lack the key. */
-function waitingOf(data: OseData): string[] {
-  return Object.hasOwn(data, 'waiting') ? data.waiting : []
 }
 
 function monstersDone(): Event {
@@ -457,7 +452,7 @@ const hpTrigger: Trigger = (state, event, ctx) => {
 
 /** The end of the fight, or the end of the monsters' side once no monster waits, after a member or monster drops. */
 function afterDrop(state: State, combat: Combat, ctx: CommandContext): Event[] {
-  const waited = waitingOf(ose(combat)).length > 0
+  const waited = ose(combat).waiting.length > 0
   const ended = endIfOver(state, ctx)
   if (ended.length || !waited) return ended
   return waitingDone(combat)
@@ -794,7 +789,7 @@ const decisionResponder: Responder<EngineEvent<'monster_decision'>> = (state, ev
   if (combat === null) return []
   const monster = liveMonster(combat, event.monster)
   const data = ose(combat)
-  data.waiting = waitingOf(data).filter((id) => id !== monster.id)
+  data.waiting = data.waiting.filter((id) => id !== monster.id)
   const events = resolve(state, combat, monster, event, ctx)
   return frame.combatOf(state) === null ? events : [...events, ...waitingDone(combat)]
 }
@@ -878,17 +873,16 @@ function refereeAttack(monster: Row, attack: string | null, member: Member): Eve
 
 /** Roll the amount `notation` plus the modifier of `ability`, at least 1 damage, and drop the victim at 0 HP. */
 function damage(
-  state: State, victim: Record<string, unknown>, notation: string, ctx: CommandContext, side: 'monster' | 'member',
+  state: State, victim: Row | Member, notation: string, ctx: CommandContext, side: 'monster' | 'member',
   usedDefaultDie = false, ability: [string, number] | null = null,
 ): Event[] {
   const bonus = ability ? ability[1] : 0
   const rolled = rollAmount(notation, ctx.dice)
   const amount = Math.max(1, rolled.total + bonus)
   const hp = setHitPoints(victim, hitPoints(victim) - amount)
-  const name = Object.hasOwn(victim, 'name') ? victim.name : null
   const id = victim.id
   const fallback = usedDefaultDie ? ', default die, no equipped weapon' : ''
-  const label = side === 'monster' ? monsterLabel(victim) : pyStr(name)
+  const label = side === 'monster' ? monsterLabel(victim) : victim.name
   const named = modifierText(ability)
   const shown = rolled.dice ? ` (${notation}${ability && bonus ? `${pySigned(bonus)} ${ability[0]}` : ''}${fallback})` : ''
   const card = mechanicsCard(
@@ -905,8 +899,8 @@ function damage(
   if (hp === 0) {
     if (side === 'monster') {
       events.push(...slay(state, victim as Row))
-    } else if (!isDead(victim as Member)) {
-      events.push(...deathEvents(victim as Member, `${pyStr(name)} took ${amount} damage`))
+    } else if (!isDead(victim)) {
+      events.push(...deathEvents(victim, `${victim.name} took ${amount} damage`))
     }
   }
   return events
@@ -981,9 +975,9 @@ function resultText(result: FightResult): string {
 // Lookups
 
 function requireCombat(state: State): Combat {
-  const combat = Object.hasOwn(state, 'combat') ? state.combat : null
-  if (combat === null || combat === undefined) throw new IllegalActionError('there is no combat')
-  return combat as Combat
+  const combat = frame.combatOf(state)
+  if (combat === null) throw new IllegalActionError('there is no combat')
+  return combat
 }
 
 function requirePartyTurn(state: State): Combat {

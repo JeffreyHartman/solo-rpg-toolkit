@@ -9,9 +9,9 @@
  * table, and a locked door there locks the way in, with a hidden trap when the result names one.
  */
 import { FlextaleDataError, IllegalActionError } from '../../../packages/server/src/errors.ts'
-import { PY_SPACE_CLASS, pyDict, pyGet, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import { PY_SPACE_CLASS, pyDict, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { MakeRequest } from '../../../packages/server/src/registry.ts'
-import { CONTEXT_FACT, lowerText, roll, settingContext } from './tabledata.ts'
+import { CONTEXT_FACT, contextLetter, roll } from './tabledata.ts'
 
 /** The side of the square that one piece fills, in map units. */
 export const CELL = 60
@@ -56,7 +56,7 @@ export function pieceKind(result: string): string {
 export function makeDungeon(dataDir: string, request: MakeRequest): Record<string, unknown> {
   const count = request.params.count as number
   if (count < 1) throw new IllegalActionError(`the FlexTale dungeon needs a count of 1 or more areas, got ${count}`)
-  const letter = contextOf(request)
+  const letter = contextLetter(request.facts[CONTEXT_FACT], request.settings)
   const pieces = new Map<string, Piece>()
   const filled = new Map<string, string>()
   const connections: PyDict<PyValue>[] = []
@@ -191,10 +191,4 @@ function lockedDoor(dataDir: string, letter: string, request: MakeRequest): PyDi
     return door
   }
   throw new FlextaleDataError(`table obstacle-${letter} kept asking for a reroll`)
-}
-
-function contextOf(request: MakeRequest): string {
-  let value: unknown = pyGet(request.facts, CONTEXT_FACT)
-  if (value === null || value === undefined) value = settingContext(request.settings)
-  return lowerText(value)
 }

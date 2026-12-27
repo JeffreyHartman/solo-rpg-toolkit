@@ -8,12 +8,13 @@
  */
 import type { Action } from '@solo-rpg/shared/protocol'
 import { levelBand, parseCoinSlot, type LevelBand } from '../../../packages/server/src/coins.ts'
+import { combatOf } from '../../../packages/server/src/combat.ts'
 import { living } from '../../../packages/server/src/death.ts'
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
 import { gearFound } from '../../../packages/server/src/gear.ts'
 import { judgmentRequest } from '../../../packages/server/src/judgment.ts'
 import { memberLevel } from '../../../packages/server/src/party.ts'
-import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyStrip, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { CommandHandler, Registry } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import type { Event, State } from '../../../packages/server/src/state.ts'
@@ -21,7 +22,7 @@ import type { TableRoll } from '../../../packages/server/src/tables.ts'
 import { currentOutcomes, pendingCombat } from './encounters.ts'
 import { OUTCOMES } from './outcomes.ts'
 import { CARD_RULES } from './rule-index.ts'
-import { card, contextLetter, roll, rowName, tableFamily } from './tabledata.ts'
+import { activeContextLetter, card, roll, rowName, tableFamily } from './tabledata.ts'
 
 const ITEM_TABLES: [string, (c: string) => string][] = [
   ['potion', (c) => `potion-${c}`], ['mundane', (c) => `mundane-items-${c}`],
@@ -69,7 +70,7 @@ export function register(registry: Registry, dataDir: string): void {
 
 export function treasureActions(state: State): Action[] {
   const waiting = currentOutcomes(state).some((o) => o.kind === 'treasure' && o.status === 'pending')
-  if (!waiting || pendingCombat(state) || truthy(pyGet(state, 'combat', null) as PyValue)) return []
+  if (!waiting || pendingCombat(state) || combatOf(state)) return []
   return [{ id: TREASURE, label: 'Collect the treasure', command: { type: 'procedure', name: TREASURE } }]
 }
 
@@ -85,7 +86,7 @@ function treasureProcedure(registry: Registry, dataDir: string): CommandHandler 
     } else {
       const level = Math.max(...living(state).map(memberLevel))
       const rolls: Draw = {
-        dataDir, letter: contextLetter(state, ctx), family: tableFamily(ctx.settings), band: levelBand(level, registry.highestLevel), dice: ctx.dice,
+        dataDir, letter: activeContextLetter(state, ctx), family: tableFamily(ctx.settings), band: levelBand(level, registry.highestLevel), dice: ctx.dice,
         events, notes,
       }
       gain = draw(rolls, mainTable(rolls), 0)

@@ -76,16 +76,14 @@ export function tableFamilies(dataDir: string): string[] {
   return [...families].sort(byCodePoint)
 }
 
-/** Python's `str(value).lower()` of a fact or setting value: `True` becomes `"true"` and `None` becomes `"none"`. */
-export function lowerText(value: unknown): string {
-  return pyStr(value).toLowerCase()
+/** The difficulty context as a lowercase table suffix: `fact`, the value of `CONTEXT_FACT`, else the campaign setting. */
+export function contextLetter(fact: PyValue | undefined, settings: CampaignSettings | null): string {
+  return pyStr(fact ?? settingContext(settings)).toLowerCase()
 }
 
-/** The difficulty context as a lowercase table suffix: the map fact of the active map, else the campaign setting. */
-export function contextLetter(state: State, ctx: CommandContext): string {
-  let value: unknown = ctx.fact(state, CONTEXT_FACT)
-  if (value === null || value === undefined) value = settingContext(ctx.settings)
-  return lowerText(value)
+/** The table suffix of the active map. */
+export function activeContextLetter(state: State, ctx: CommandContext): string {
+  return contextLetter(ctx.fact(state, CONTEXT_FACT), ctx.settings)
 }
 
 /** The name of a table row: its text up to the first `:`, `(` or bullet, or through the first `...`. */

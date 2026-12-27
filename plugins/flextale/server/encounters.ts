@@ -16,14 +16,14 @@
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
 import { activeMapId, area, hasMap, partyArea, pluginData, tokensIn } from '../../../packages/server/src/mapstate.ts'
 import { visibleOutcomes, type Outcome as ShownOutcome } from '../../../packages/server/src/playerview.ts'
-import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyOr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { EngineEvent, EngineEventFields } from '../../../packages/server/src/events.ts'
 import type { CommandContext, StateNote, Trigger } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import type { TableRoll } from '../../../packages/server/src/tables.ts'
 import { REROLL } from './layout.ts'
-import { card, contextLetter, DEFAULT_FAMILY, resultAt, roll, rowName, tableFamily } from './tabledata.ts'
+import { activeContextLetter, card, DEFAULT_FAMILY, resultAt, roll, rowName, tableFamily } from './tabledata.ts'
 
 /** The cause of the `encounter` event of a combat outcome, by the source of the encounter roll. */
 const CAUSES: Readonly<Record<string, EngineEventFields['encounter']['cause']>> = {
@@ -132,11 +132,7 @@ export function refereeView(data: unknown, state: State): void {
 
 /** The `State.md` section of the party's area: each outcome of its roll that the player may see, with its status. */
 export function stateNoteSection(state: State): StateNote | null {
-  const lines = visibleOutcomes(currentOutcomes(state)).map((o) => {
-    const detail = pyOr(o.detail as PyValue, {}) as Partial<Detail>
-    const result = pyOr(Object.hasOwn(detail, 'result') ? detail.result! : null, o.result)
-    return `${pyStr(o.kind)} (${pyStr(o.status)}): ${rowName(pyStr(result))}`
-  })
+  const lines = visibleOutcomes(currentOutcomes(state)).map((o) => `${o.kind} (${o.status}): ${rowName(o.detail?.result || o.result)}`)
   if (!lines.length) return null
   return { heading: 'Encounter', body: lines.map((line) => `- ${line}`).join('\n') }
 }
@@ -240,7 +236,7 @@ function keepRoll(state: State, roll: AreaRoll): number {
 
 /** Roll the encounter table of the area's kind, store the outcomes, and return the events. */
 export function rollEncounter(state: State, areaId: string, dataDir: string, ctx: CommandContext, source: string): Event[] {
-  const letter = contextLetter(state, ctx)
+  const letter = activeContextLetter(state, ctx)
   const here = area(state, areaId)!
   const kind = areaKind(state, areaId)
   const table = areaTable(truthy(kind as PyValue) ? kind : 'hall', letter)
