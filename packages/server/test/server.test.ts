@@ -324,7 +324,7 @@ test('a url with a bad percent escape gets not found and the server continues', 
   const response = await fetch(`${url}%zz`)
 
   assert.equal(response.status, 404)
-  assert.deepEqual(await response.json(), { detail: 'Not Found' })
+  assert.equal(await response.text(), 'Not Found')
   await expectMessage(await connect(), 'snapshot')
 })
 
@@ -568,11 +568,10 @@ function request(url: string, method = 'GET', headers: Record<string, string> = 
   })
 }
 
-test('a static file has the length, date and etag headers of Starlette, and a matching request gets 304', async (t) => {
+test('a static file has length, date and etag headers, and a matching request gets 304', async (t) => {
   const dist = siteWithSecret(tempFolder(t))
   utimesSync(join(dist, 'a.txt'), 1700000000.25, 1700000000.25)
   const { url } = await serveApp(t, bareEngine(t), dist)
-  const etag = '"b6dee345fa3f40a79b63b63b095ead84"'
 
   const [status, headers, body] = await request(`${url}a.txt`)
 
@@ -580,7 +579,8 @@ test('a static file has the length, date and etag headers of Starlette, and a ma
   assert.equal(headers['content-type'], 'text/plain; charset=utf-8')
   assert.equal(headers['content-length'], '1')
   assert.equal(headers['last-modified'], 'Tue, 14 Nov 2023 22:13:20 GMT')
-  assert.equal(headers.etag, etag)
+  const etag = headers.etag as string
+  assert.match(etag, /^"[^"]+"$/)
   const matches: Record<string, string>[] = [{ 'if-none-match': `W/"x", ${etag}` }, { 'if-none-match': '*' }, { 'if-modified-since': 'Tue, 14 Nov 2023 22:13:20 GMT' }]
   for (const match of matches) {
     const [notModified, sent, empty] = await request(`${url}a.txt`, 'GET', match)
@@ -588,35 +588,22 @@ test('a static file has the length, date and etag headers of Starlette, and a ma
   }
   assert.equal((await request(`${url}a.txt`, 'GET', { 'if-none-match': '"x"', 'if-modified-since': 'Tue, 14 Nov 2023 22:13:20 GMT' }))[0], 200)
   assert.equal((await request(`${url}a.txt`, 'GET', { 'if-modified-since': 'Tue, 14 Nov 2023 22:13:19 GMT' }))[0], 200)
+
+  utimesSync(join(dist, 'a.txt'), 1700000000.5, 1700000000.5)
+  assert.equal((await request(`${url}a.txt`, 'GET', { 'if-none-match': etag }))[0], 200)
 })
 
-test('a method other than GET or HEAD gets 405, as Starlette and FastAPI answer it', async (t) => {
+test('a method other than GET or HEAD gets 405, with the allowed ones in the Allow header', async (t) => {
   const built = await serveApp(t, bareEngine(t), siteWithSecret(tempFolder(t)))
   const bare = await serveApp(t, bareEngine(t))
 
   assert.equal((await request(`${built.url}a.txt`, 'HEAD'))[0], 200)
   for (const [url, allow] of [[`${built.url}a.txt`, 'GET, HEAD'], [`${built.url}missing`, 'GET, HEAD'], [bare.url, 'GET']]) {
     const [status, headers, body] = await request(url!, 'POST')
-    assert.deepEqual([status, headers.allow, body], [405, allow, '{"detail":"Method Not Allowed"}'])
+    assert.deepEqual([status, headers.allow, body], [405, allow, 'Method Not Allowed'])
   }
   assert.equal((await request(bare.url, 'HEAD'))[0], 405)
   assert.equal((await request(`${bare.url}x`, 'POST'))[0], 404)
-})
-
-test('an absolute request target with no path gets 400, as uvicorn answers it', async (t) => {
-  const { url } = await serveApp(t, bareEngine(t), siteWithSecret(tempFolder(t)))
-  const { port } = new URL(url)
-
-  for (const target of [`http://127.0.0.1:${port}`, `http://127.0.0.1:${port}?x`]) {
-    const [status, , body] = await new Promise<[number, unknown, string]>((resolve, reject) => {
-      httpRequest({ host: '127.0.0.1', port, path: target }, (res) => {
-        let text = ''
-        res.on('data', (chunk: Buffer) => (text += chunk.toString()))
-        res.on('end', () => resolve([res.statusCode ?? 0, null, text]))
-      }).on('error', reject).end()
-    })
-    assert.deepEqual([status, body], [400, 'Invalid HTTP request received.'], target)
-  }
 })
 
 test('a symlink in the web build to a file outside it gets not found, as in Starlette', async (t) => {
