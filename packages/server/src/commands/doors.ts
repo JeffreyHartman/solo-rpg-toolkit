@@ -1,12 +1,13 @@
 /**
  * The `door` command and the door rules (ADR 0006), ported from `doors.py` and the `door` command of `engine.py`: the
- * step through a door and the door actions. The door shape and the door the player sees are in `doors.ts`.
+ * step through a door and the door actions. The door shape and the door the player sees are in `doorstate.ts`.
  *
  * A trap springs when the party passes a door whose trap is hidden, or sets off a found trap on purpose; it then
  * becomes `found` if it resets, else `spent`.
  */
 import type { Action } from '@solo-rpg/shared/protocol'
-import { carrierKey, carrierName, shownState, type Carrier } from '../doors.ts'
+import { carrierKey, carrierName, type Carrier } from '../doors.ts'
+import { shownState } from '../doorstate.ts'
 import { IllegalActionError, DoorLockedError, NoConnectionError } from '../errors.ts'
 import { activeMapId, hasMap, knownExits, knownLinks, partyArea } from '../mapstate.ts'
 import { pyStr } from '../python.ts'

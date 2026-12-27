@@ -1,41 +1,17 @@
 /**
- * Doors on connections and links (ADR 0006): the door shape, the door the player sees, the names of the ways out of an
- * area, and the search for hidden doors and traps. The `door` command and the door rules are in `commands/doors.ts`.
+ * Doors on connections and links (ADR 0006): the names of the ways out of an area, and the search for hidden doors and
+ * traps. The door shape and what the player sees of it are in `doorstate.ts`, and the `door` command and the door rules
+ * in `commands/doors.ts`.
  *
- * A door is `{state: "open" | "closed" | "locked", lock_known?, secret?: "hidden" | "found", trap?: {state: "hidden" |
- * "found" | "spent", text, resets?}}` under the key `door` of a connection or a link, its carrier. A carrier with no
- * `door` is an open gap. The functions here take the carrier itself, so a link door works like a connection door.
+ * The functions here take the carrier itself, so a link door works like a connection door.
  */
-import type { PlayerDoor } from '@solo-rpg/shared/protocol'
-import { activeMapId, area, areaBounds, findMap, knownExits, knownLinks, partyArea } from './mapstate.ts'
+import { secretUnfound } from './doorstate.ts'
+import { activeMapId, area, areaBounds, areaLinks, exits, findMap, hasMap, knownExits, knownLinks, partyArea } from './mapstate.ts'
 import { byCodePoint } from './python.ts'
-import type { Area, Connection, Door, Event, Link, State } from './state.ts'
+import type { Area, Connection, Event, Link, State } from './state.ts'
 
+/** A connection or a link, which can carry a `door`. */
 export type Carrier = Connection | Link
-
-/** The state the player sees: a locked door looks closed until the party knows of the lock. Null for no door. */
-export function shownState(door: Door | undefined): Door['state'] | null {
-  if (door === undefined) return null
-  if (door.state === 'locked' && !door.lock_known) return 'closed'
-  return door.state
-}
-
-/** True for a secret door that the party has not found: the player does not see its connection. */
-export function secretUnfound(door: Door | undefined): boolean {
-  return door !== undefined && door.secret === 'hidden'
-}
-
-/** True when a route may pass the carrier of `door`: no door, or an open door that is not an unfound secret. */
-export function openWay(door: Door | undefined): boolean {
-  return door === undefined || (door.state === 'open' && !secretUnfound(door))
-}
-
-/** The door as the player view carries it: its shown state, and its trap only when the trap is found. */
-export function playerDoor(door: Door): PlayerDoor {
-  const state = shownState(door)!
-  if (door.trap?.state === 'found') return { state, trap: { state: 'found', text: door.trap.text } }
-  return { state }
-}
 
 /**
  * The name of `carrier` as the party sees it from `areaId` on the active map: its label, else its side of the area with
@@ -91,15 +67,21 @@ export function carrierKey(carrier: Carrier): { link: string } | { connection: s
   return 'area' in carrier ? { link: carrier.id } : { connection: carrier.id }
 }
 
-/** Set each hidden secret door and hidden trap of `carriers`, ways out of the party area, to `found`, with an event for each. */
-export function find(state: State, carriers: Carrier[]): Event[] {
+/**
+ * Find each hidden secret door and hidden trap on the connections and links out of the party area, for a ruleset
+ * search. It returns one event for each find, and none with no active map.
+ */
+export function searchDoors(state: State): Event[] {
+  if (!hasMap(state)) return []
+  const here = partyArea(state)
+  const carriers = [...exits(state, here).map(([c]) => c), ...areaLinks(state, here)]
   // A found secret door can change the names of the other ways, so each one is found before any is named.
   const secrets = carriers.filter((carrier) => secretUnfound(carrier.door))
   for (const carrier of secrets) carrier.door!.secret = 'found'
   const events: Event[] = []
   for (const carrier of carriers) {
     const where = { map: activeMapId(state), ...carrierKey(carrier) }
-    const name = carrierName(state, carrier, partyArea(state))
+    const name = carrierName(state, carrier, here)
     if (secrets.includes(carrier)) {
       events.push({ type: 'secret_door_found', ...where, text: `The search finds a secret door: the ${name}.` })
     }

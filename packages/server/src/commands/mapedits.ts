@@ -22,7 +22,8 @@
  * returns a hidden event, so the player gets no card and the Referee log keeps it.
  */
 import type { CommandFamily } from './command.ts'
-import { carrierKey, carrierName, playerDoor, secretUnfound, type Carrier } from '../doors.ts'
+import { carrierKey, carrierName, type Carrier } from '../doors.ts'
+import { playerDoor, secretUnfound } from '../doorstate.ts'
 import { doorProblems } from './doors.ts'
 import { IllegalActionError } from '../errors.ts'
 import { layOut, LayoutError } from '../geometry.ts'

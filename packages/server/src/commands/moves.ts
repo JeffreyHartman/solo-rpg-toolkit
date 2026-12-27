@@ -11,7 +11,8 @@ import { pyGet, pyStr } from '../python.ts'
 import { wake, type Event, type Link, type State } from '../state.ts'
 import type { MoveBlock } from '../registry.ts'
 import type { CommandFamily } from './command.ts'
-import { carrierName, shownState } from '../doors.ts'
+import { carrierName } from '../doors.ts'
+import { shownState } from '../doorstate.ts'
 import { DoorRules } from './doors.ts'
 
 /** The door rules of a ruleset with no door procedure. */

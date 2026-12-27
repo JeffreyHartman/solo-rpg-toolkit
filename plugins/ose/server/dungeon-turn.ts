@@ -8,9 +8,9 @@
  * event, so it runs only on a map whose stocker is `ose` (ADR 0015). The dungeon level and the wandering settings are
  * map facts of the active map (`mapFacts`).
  */
+import { searchDoors } from '../../../packages/server/src/doors.ts'
 import { IllegalActionError, PluginError } from '../../../packages/server/src/errors.ts'
 import { LIGHT, LIGHT_LIT } from '../../../packages/server/src/light.ts'
-import { searchDoors } from '../../../packages/server/src/mapstate.ts'
 import { member } from '../../../packages/server/src/party.ts'
 import { pyDict, pyStr, pyTypeName, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { ActionProvider, CommandContext, CommandHandler, Responder, StartingLight, Trigger } from '../../../packages/server/src/registry.ts'
