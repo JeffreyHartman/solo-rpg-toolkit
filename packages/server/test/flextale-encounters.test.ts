@@ -8,10 +8,10 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
-import { FlextaleDataError, IllegalActionError, SettingError } from '../src/errors.ts'
+import { FlextaleDataError, SettingError } from '../src/errors.ts'
 import { activeMap, partyArea } from '../src/mapstate.ts'
 import { playerEvents, refereeLine } from '../src/playerview.ts'
-import type { Event, State } from '../src/state.ts'
+import type { Actor, Event, State } from '../src/state.ts'
 import { FlextalePlugin, REFEREE_GUIDE } from '../../../plugins/flextale/server/index.ts'
 import { PLAYER } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
@@ -100,9 +100,9 @@ function trapEngine(t: Parameters<typeof makeEngine>[0], rolls: number[], option
   return engine
 }
 
-/** Start the trap check for `c1`. */
-function trapCheck(engine: Engine): Event[] {
-  return engine.act({ type: 'procedure', name: 'flextale.trap_check', inputs: { member: 'c1' } })
+/** Start the trap check for `c1` as `actor`. */
+function trapCheck(engine: Engine, actor: Actor = 'referee'): Event[] {
+  return engine.act({ type: 'procedure', name: 'flextale.trap_check', inputs: { member: 'c1' } }, actor)
 }
 
 /** Pick `against` for the pending check of the ruleset. */
@@ -182,7 +182,7 @@ for (const [dcRolls, step] of [[[3], 'easy'], [[12], 'normal'], [[17], 'very_har
 test('a check that succeeds resolves the obstacle', (t) => {
   const { engine } = makeEngine(t, [11, 1, 3, 12]) // obstacle, DC +2 (easy, -4 in OSE), then the check die
   enter(engine)
-  trapCheck(engine)
+  trapCheck(engine, 'player')
 
   const events = pick(engine, 'STR') // 12 - 4 = 8 against STR 14
 
@@ -210,7 +210,7 @@ test('a check that fails springs the trap and wakes the Referee', (t) => {
   const events = pick(engine, 'save vs breath') // 10 against breath 15
 
   assert.equal(encounter(engine).outcomes[0]!.status, 'failed')
-  assert.equal(events.at(-1)!.reason, 'Brannoc fails the check against the trap')
+  assert.ok(events.some((e) => e.type === 'wake' && e.reason === 'Brannoc fails the check against the trap'))
 })
 
 test('a trap check that the Referee proposed wakes it only once the die rolls, also on a success', (t) => {
@@ -246,11 +246,13 @@ test('a check of another source leaves the trap open', (t) => {
   assert.equal(encounter(engine).outcomes[0]!.status, 'open')
 })
 
-test('the trap check is refused when no trap or obstacle waits for a check', (t) => {
+test('the trap check is refused when no trap or obstacle waits for a check, and to the player also for an unfound trap', (t) => {
   const { engine } = makeEngine(t, [3])
   enter(engine)
+  const nothing = { name: 'IllegalActionError', message: 'no trap or obstacle waits for a check' }
 
-  assert.throws(() => trapCheck(engine), IllegalActionError)
+  assert.throws(() => trapCheck(engine), nothing)
+  assert.throws(() => trapCheck(trapEngine(t, [12]), 'player'), nothing)
 })
 
 const MONSTER_TRAP = { ...DEFAULT_TABLES, 'trap-a-osr': [[1, 20, 'Monster: Change the threat to combat']] as [number, number, string][] }

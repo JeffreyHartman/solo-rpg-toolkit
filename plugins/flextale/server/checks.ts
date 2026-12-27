@@ -7,7 +7,7 @@ import { CHECK_STEPS, stepLabel, type CheckStep, type EngineEvent } from '../../
 import { member } from '../../../packages/server/src/party.ts'
 import { pyDict } from '../../../packages/server/src/python.ts'
 import { CONFIRM, type CommandHandler, type InputSpec, type Registry, type Trigger } from '../../../packages/server/src/registry.ts'
-import { wake, type State } from '../../../packages/server/src/state.ts'
+import { PLAYER, wake, type State } from '../../../packages/server/src/state.ts'
 import { checkedOutcome, currentOutcomes, type Outcome } from './encounters.ts'
 import { rowName } from './tabledata.ts'
 
@@ -37,10 +37,13 @@ export function checkStep(challenge: Outcome): CheckStep {
   return CHECK_STEPS[Math.max(0, Math.min(4, base - challenge.edge))]!
 }
 
-/** The player picks the ability or save from the reason, so the request shows the challenge to the player. */
-export const trapCheck: CommandHandler = (state, command) => {
+/**
+ * The player picks the ability or save from the reason, so the request shows the challenge to the player. A player who
+ * starts the check while a Referee runs gets the same refusal for a hidden trap as for no trap.
+ */
+export const trapCheck: CommandHandler = (state, command, ctx) => {
   const challenge = openChallenge(state)
-  if (challenge === null) throw new IllegalActionError('no trap or obstacle waits for a check')
+  if (challenge === null || (challenge.hidden && command.starter === PLAYER && ctx.refereeRuns)) throw new IllegalActionError('no trap or obstacle waits for a check')
   const who = member(state, (command.inputs as { member: string }).member)
   const step = checkStep(challenge)
   delete challenge.hidden
