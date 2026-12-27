@@ -60,6 +60,8 @@ interface StatBlock {
 
 type Bestiary = PyDict<StatBlock>
 
+type Side = 'party' | 'monsters'
+
 /** A monster group as a text names it: its bestiary key, or null for a generic one, its name and its count. */
 interface MonsterGroup {
   key: string | null
@@ -189,9 +191,10 @@ const START_FIGHT_TOOL: CommandTool = {
         type: 'array', items: { type: 'string' },
         description: "Ids of monster tokens in the party's area, from the token tool or the state.",
       },
+      attacker: { type: 'string', enum: ['party', 'monsters'], description: 'The side that attacks first in the story, which the log names.' },
       reason: { type: 'string', description: 'Why the fight starts.' },
     },
-    required: ['tokens', 'reason'],
+    required: ['tokens', 'attacker', 'reason'],
   },
   label: 'Starting a fight',
 }
@@ -200,16 +203,18 @@ const START_FIGHT_TOOL: CommandTool = {
 
 /**
  * `ose.start_fight`: the monster tokens of `tokens`, all in the party's area, start a fight or join it. The player gives
- * no `reason`, and the Referee's tool requires one.
+ * no `reason`, and the party attacks. The Referee's tool requires a `reason` and the side that attacks, `attacker`.
  */
 function startFight(dataDir: string): CommandHandler {
   return (state, command, ctx) => {
     const reason = command.reason === undefined ? null : pyStrip(pyStr(command.reason))
     if (reason === '') throw new IllegalActionError('start_fight needs a reason')
+    const attacker = reason === null ? 'party' : command.attacker
+    if (attacker !== 'party' && attacker !== 'monsters') throw new IllegalActionError('the attacker must be party or monsters')
     const tokens = pyList(pyOr(command.tokens, [])).map((tokenId) => fightToken(state, tokenId))
     if (!tokens.length) throw new IllegalActionError('start_fight needs at least one monster token id in tokens')
     const bestiary = loadBestiary(dataDir)
-    const events = tokens.flatMap((token) => joinFight(state, token, bestiary, ctx))
+    const events = tokens.flatMap((token) => joinFight(state, token, attacker, bestiary, ctx))
     if (reason === null) return events
     const first = events[0]!
     first.reason = reason
@@ -245,7 +250,7 @@ function startFightActions(state: State): Action[] {
  * The group of the monster token `token` starts a fight or joins it. The token's `ref` picks the stat block when it names
  * a bestiary key, and its label gives the count.
  */
-export function joinFight(state: State, token: Token, bestiary: Bestiary, ctx: CommandContext): Event[] {
+export function joinFight(state: State, token: Token, attacker: Side, bestiary: Bestiary, ctx: CommandContext): Event[] {
   const ref = token.ref.replaceAll('_', ' ')
   const labelled = monsterGroup(token.label!, bestiary)
   const group = Object.hasOwn(bestiary, ref) ? { ...labelled, key: ref, name: ref } : labelled
@@ -262,8 +267,9 @@ export function joinFight(state: State, token: Token, bestiary: Bestiary, ctx: C
   }
   const rows = monsters(combat, group, bestiary, token.id, ctx)
   const names = rows.map((m) => `${m.name} (${hitPoints(m)} HP)`).join(', ')
-  if (!started) return [{ type: 'combat_joined', rows, text: `${names} join the fight.` }]
-  return [{ type: 'combat_started', rows, text: `Combat begins against ${names}.` }, ...firstRound(state, token, ctx)]
+  const attack = attacker === 'party' ? 'The party attacks.' : 'The monsters attack.'
+  if (!started) return [{ type: 'combat_joined', rows, text: `${attack} The fight now includes ${names}.` }]
+  return [{ type: 'combat_started', rows, text: `${attack} Combat begins against ${names}.` }, ...firstRound(state, token, ctx)]
 }
 
 /** The `ref` and the label of the token of the monster group that `text` names. */
@@ -340,7 +346,7 @@ function firstRound(state: State, token: Token, ctx: CommandContext): Event[] {
  * The one side that is surprised in a fight that starts now against the token `tokenId`, or null. Surprise ends once
  * engine time passes.
  */
-function surprisedSide(state: State, tokenId: string): 'party' | 'monsters' | null {
+function surprisedSide(state: State, tokenId: string): Side | null {
   const record = encounterOf(state, tokenId)
   if (record === null || record.time !== timeOf(state) || record.surprise.party === record.surprise.monsters) return null
   return record.surprise.party ? 'party' : 'monsters'

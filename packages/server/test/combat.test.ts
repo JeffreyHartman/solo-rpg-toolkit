@@ -748,8 +748,8 @@ function place(engine: Engine, label = '2 goblins', ref = 'goblin', area = 'star
   return (event.token as Token).id
 }
 
-function startFight(engine: Engine, tokens: string[], reason = 'The goblins attack.'): Event[] {
-  return engine.act({ type: 'ose.start_fight', tokens, reason }, 'referee')
+function startFight(engine: Engine, tokens: string[], reason = 'The goblins attack.', attacker = 'monsters'): Event[] {
+  return engine.act({ type: 'ose.start_fight', tokens, attacker, reason }, 'referee')
 }
 
 test('start fight turns a placed monster token into a fight', (t) => {
@@ -765,7 +765,18 @@ test('start fight turns a placed monster token into a fight', (t) => {
   assert.deepEqual([fight.round, ose(engine).phase], [1, 'party'])
   assert.ok(types(events).includes('combat_started') && types(events).includes('ose.phase_changed'))
   assert.deepEqual(initiativeCards(events), [['Party first', [5, 2]]])
-  assert.ok((events[0]!.text as string).includes('The goblins attack.'))
+  assert.equal(events[0]!.text, 'The monsters attack. Combat begins against goblin (4 HP), goblin (3 HP). Reason: The goblins attack.')
+})
+
+test('the start of a fight says that the party attacks when the player starts it or the Referee says so', (t) => {
+  const engine = make(t, [4, ...PARTY_FIRST, 3])
+  const [first, second] = [place(engine, 'goblin'), place(engine, 'goblin')]
+
+  const started = engine.act({ type: 'ose.start_fight', tokens: [first] })
+  const joined = startFight(engine, [second], 'He turns on the other one.', 'party')
+
+  assert.equal(started[0]!.text, 'The party attacks. Combat begins against goblin (4 HP).')
+  assert.equal(joined[0]!.text, 'The party attacks. The fight now includes goblin (3 HP). Reason: He turns on the other one.')
 })
 
 test('start fight takes the stat block from the token ref', (t) => {
@@ -898,8 +909,9 @@ test('a surprised group that joins a fight changes nothing in the round', (t) =>
   assert.equal(played.filter((e) => e.type === 'monster_turn').length, 4)
 })
 
-const BAD_CALLS: [string, { reason?: string; tokens?: string[] }, RegExp][] = [
+const BAD_CALLS: [string, { reason?: string; tokens?: string[]; attacker?: string }, RegExp][] = [
   ['reason', { reason: ' ' }, /reason/],
+  ['attacker', { attacker: 'goblins' }, /attacker must be party or monsters/],
   ['token', { tokens: [] }, /token/],
   ['no token', { tokens: ['nope'] }, /no token/],
 ]
@@ -910,7 +922,7 @@ for (const [id, change, match] of BAD_CALLS) {
     const token = place(engine)
     const call = { tokens: [token], reason: 'x', ...change }
 
-    assert.throws(() => startFight(engine, call.tokens, call.reason), refused(IllegalActionError, match))
+    assert.throws(() => startFight(engine, call.tokens, call.reason, call.attacker), refused(IllegalActionError, match))
 
     assert.equal(engine.state().combat, null)
   })

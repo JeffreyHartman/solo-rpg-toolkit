@@ -53,7 +53,7 @@ function encounterResponder(dataDir: string): Responder<EngineEvent<'encounter'>
       time: timeOf(state),
     }
     oseData(state).encounters = { ...oseData(state).encounters, [token.id]: record }
-    const answer = record.reaction === 'hostile' ? joinFight(state, token, bestiary, ctx) : [wake(`the party meets ${met}`)]
+    const answer = record.reaction === 'hostile' ? joinFight(state, token, 'monsters', bestiary, ctx) : [wake(`the party meets ${met}`)]
     return [placed, card, ...answer]
   }
 }
