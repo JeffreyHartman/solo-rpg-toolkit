@@ -39,7 +39,7 @@ export const ITEMS = 'items'
  */
 export const ITEMS_SPEC = new FieldSpec(ITEMS, 'list', 'Items', 'correction', false, [], [], null, false, null, [
   new FieldSpec('name', 'string', 'Item', 'correction', false),
-  new FieldSpec('quantity', 'integer', 'Quantity', 'correction', false, [], [], null, false, null, [], null, [], 1),
+  new FieldSpec('quantity', 'integer', 'Quantity', 'correction', false, [], [], null, false, null, [], null, null, 1),
 ], 'id')
 
 /** The items of `state`, made empty when it has none. */

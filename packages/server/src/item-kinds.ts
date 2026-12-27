@@ -18,7 +18,7 @@ import { cellValue, emptyCell, isDict } from './cells.ts'
 import { DiceError, parseDice } from './dice.ts'
 import { IllegalActionError, PluginError } from './errors.ts'
 import { parseFields, type FieldSpec, type FieldSpecData } from './fields.ts'
-import type { MirroredField } from '@solo-rpg/shared/protocol'
+import type { ItemKind as SheetItemKind, MirroredField } from '@solo-rpg/shared/protocol'
 import { byCodePoint, pyDict, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
 
 /** A kind as a plugin writes it. */
@@ -70,15 +70,13 @@ export class ItemKind {
     this.mirrored = mirrored
   }
 
-  /** The kind as the browser gets it: `{key, label, fields}`. */
-  asJson(): PyDict<PyValue> {
+  /** The kind as the browser gets it. */
+  asJson(): SheetItemKind {
     const fields = this.fields.map((f) => {
-      const json = f.asJson()
       const mirrored = this.mirrored[f.key]
-      if (mirrored) json.mirrored = pyDict(Object.entries(mirrored))
-      return json
+      return { ...f.asJson(), ...(mirrored ? { mirrored } : {}) }
     })
-    return pyDict<PyValue>([['key', this.key], ['label', this.label], ['fields', fields]])
+    return { key: this.key, label: this.label, fields }
   }
 }
 
@@ -134,7 +132,7 @@ export class ItemKinds {
     return checked
   }
 
-  asJson(): PyValue[] {
+  asJson(): SheetItemKind[] {
     return this.kinds.map((k) => k.asJson())
   }
 }

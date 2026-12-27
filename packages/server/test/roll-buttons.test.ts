@@ -96,7 +96,7 @@ test('each part of a rolled group must be a choice of its input', () => {
 test('a valid roll builds', () => {
   const registry = buildRegistry(['rules'], plugin(scores(SCORES)))
 
-  assert.equal((registry.memberFields[0]!.asJson().roll as PyDict<PyValue>).procedure, 'rules.test')
+  assert.equal(registry.memberFields[0]!.asJson().roll!.procedure, 'rules.test')
 })
 
 test('the menu lists each procedure the player can start and none only the referee starts', (t) => {

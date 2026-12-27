@@ -346,7 +346,7 @@ export class Engine {
       campaign: registry.campaignFields.map((f) => f.asJson()),
       combat: registry.combatFields.map((f) => f.asJson()),
       item_kinds: registry.itemKinds.asJson(),
-    } as unknown as FieldSpecs
+    }
   }
 
   /** The creation procedure's name, label and inputs, in order, with what the ruleset adds from the state, or null when it marks none. */

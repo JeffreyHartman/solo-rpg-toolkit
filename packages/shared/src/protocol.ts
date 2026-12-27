@@ -234,10 +234,13 @@ export interface Party {
   [key: string]: unknown
 }
 
-export type FieldType = 'string' | 'text' | 'integer' | 'boolean' | 'choice' | 'group' | 'track' | 'list'
-export type EditKind = 'free' | 'correction' | 'derived'
+export const FIELD_TYPES = ['string', 'text', 'integer', 'boolean', 'choice', 'group', 'track', 'list'] as const
+export type FieldType = (typeof FIELD_TYPES)[number]
+/** Who may edit a field: `free` is logged with no card, `correction` gives a "Player edit" card, and nobody edits a `derived` field. */
+export const EDIT_KINDS = ['free', 'correction', 'derived'] as const
+export type EditKind = (typeof EDIT_KINDS)[number]
 
-/** Mirrors `FieldSpec.asJson` in packages/server/src/fields.ts. */
+/** One field of a sheet, with only the keys of its type. `fields.ts` of the server describes the types. */
 export interface FieldSpec {
   key: string
   type: FieldType
@@ -284,7 +287,7 @@ export interface Track {
   max: number
 }
 
-/** Mirrors `Engine.fieldSpecs`. */
+/** The field specs of the campaign's plugins. */
 export interface FieldSpecs {
   member: FieldSpec[]
   party: FieldSpec[]
@@ -295,7 +298,7 @@ export interface FieldSpecs {
   item_kinds: ItemKind[]
 }
 
-/** One item kind. Mirrors `ItemKind.asJson` in packages/server/src/item-kinds.ts. */
+/** One item kind of the ruleset. */
 export interface ItemKind {
   key: string
   label: string

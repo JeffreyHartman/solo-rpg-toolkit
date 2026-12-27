@@ -930,25 +930,25 @@ function withPlugin(rule: Rule, plugin: string): Rule {
 /** Check each field's roll button against the procedure it names, once every plugin has registered. */
 function checkRolls(registry: Registry): void {
   for (const spec of [...registry.memberFields, ...registry.partyFields, ...registry.campaignFields]) {
-    if (spec.roll.length === 0) continue
-    const roll = pyDict(spec.roll)
+    const { roll } = spec
+    if (roll === null) continue
     const procedure = pyGet(registry.procedures, roll.procedure)
     if (procedure === undefined) {
-      throw new PluginError(`field '${spec.key}': its roll names no procedure '${pyStr(roll.procedure)}'`)
+      throw new PluginError(`field '${spec.key}': its roll names no procedure '${roll.procedure}'`)
     }
     if (!(procedure.starters as readonly string[]).includes(PLAYER)) {
       throw new PluginError(`field '${spec.key}': the player cannot start '${procedure.name}', so it has no roll button`)
     }
     for (const role of ['member', 'part'] as const) {
-      if (Object.hasOwn(roll, role) && !Object.hasOwn(procedure.inputs, roll[role] as string)) {
-        throw new PluginError(`field '${spec.key}': '${procedure.name}' has no input '${pyStr(roll[role])}'`)
+      const input = roll[role]
+      if (input !== undefined && !Object.hasOwn(procedure.inputs, input)) {
+        throw new PluginError(`field '${spec.key}': '${procedure.name}' has no input '${input}'`)
       }
     }
-    const part = Object.hasOwn(roll, 'part') ? (roll.part as string) : ''
-    const choices = pyGet(procedure.inputs, part)?.choices
+    const choices = pyGet(procedure.inputs, roll.part)?.choices
     const missing = spec.parts.map(([key]) => key).filter((key) => choices !== undefined && !choices.includes(key))
     if (missing.length) {
-      throw new PluginError(`field '${spec.key}': part ${missing.join(', ')} is not a choice of the input '${pyStr(roll.part)}'`)
+      throw new PluginError(`field '${spec.key}': part ${missing.join(', ')} is not a choice of the input '${roll.part}'`)
     }
   }
 }
