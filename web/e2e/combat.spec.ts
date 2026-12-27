@@ -107,6 +107,29 @@ test('an initiative tie and the roll after it both show in the chat', async ({ p
   await expect(initiative.locator('.outcome')).toHaveText(['Tie', 'Party first'])
 })
 
+test('the card of an attack in the dark names the house rule', async ({ page, launch }) => {
+  const dice = [
+    13, //               Brannoc misses at 10, and would hit with a light
+    1, 1, 1, 1, 1, 1, // the goblin and the ogre: attack, closest foe, miss
+    5, 2, //             round 2 initiative: the party first
+  ]
+  const harness = await launch({
+    editState: (state) => {
+      brannocFights(state)
+      state.light = []
+    },
+    dice,
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+
+  await page.getByRole('button', { name: 'Brannoc attacks goblin m1 (4 HP)' }).click()
+
+  const card = page.locator('article.card', { hasText: 'Brannoc attacks goblin m1: Miss' })
+  await expect(card).toContainText('-4, darkness (house rule)')
+  await expect(page.locator('article.card', { hasText: 'attacks Brannoc' }).first()).not.toContainText('darkness')
+})
+
 test("End the party's turn holds the members who have not acted, and a party that withdraws then leaves", async ({ page, launch }) => {
   const dice = [
     1, 1, 1, 1, 1, 1, // the goblin and the ogre: attack, closest foe, miss

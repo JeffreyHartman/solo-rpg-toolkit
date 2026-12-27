@@ -90,7 +90,8 @@ export interface EngineEventFields {
   check_requested: CheckRequest
   check_resolved: { request: CheckRequest; outcome: CheckOutcome }
   light_lit: { source: string; bearer: string; amount: number; unit: string; id?: string }
-  light_out: { id: string; source: string; bearer: string | null }
+  /** `left` is the count of light sources that still burn. */
+  light_out: { id: string; source: string; bearer: string | null; left: number }
   light_passed: { from: string; to: string }
   time_passed: {
     from: number

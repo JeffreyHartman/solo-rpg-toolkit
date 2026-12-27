@@ -630,6 +630,64 @@ test('a monster attack card never names strength', (t) => {
   assert.ok(!thrown.text.includes('STR'))
 })
 
+const DARK_LINE = 'The party fights in darkness: -4 to hit (house rule).'
+const darkLines = (events: Event[]) => events.filter((e) => e.text === DARK_LINE)
+const removeTorch = (engine: Engine) => engine.act({ type: 'light', op: 'remove', id: 'l1' })
+const HITS_BY_ONE = [13, 4, 1, 1, 10, 5, 2] // Brannoc rolls 13 + 1 for STR against need 13 and kills m1, then m2 misses
+
+test('with no light a member attacks at -4, and the card names the house rule', (t) => {
+  const [engine] = start(t, [...PARTY_FIRST, 13, 1, 1, 10, 1, 1, 10, 5, 2])
+  removeTorch(engine)
+
+  const thrown = card(attack(engine), 'ose.attack')
+
+  assert.deepEqual([thrown.outcome, thrown.total, thrown.target.value], ['miss', 10, 13])
+  assert.equal(thrown.text, 'Brannoc attacks goblin m1: rolled 10 (13, STR +1, -4, darkness (house rule)), needs 13. Miss.')
+  assert.equal(thrown.target.source, 'OSE attack throw: THAC0 19, STR +1, -4, darkness (house rule) vs AC 6')
+  assert.equal(thrown.cite.rule, 'ose.attack_rolls')
+})
+
+test('by the light of a torch the same roll hits, and the card names no darkness', (t) => {
+  const [engine] = start(t, [...PARTY_FIRST, ...HITS_BY_ONE])
+
+  const thrown = card(attack(engine), 'ose.attack')
+
+  assert.deepEqual([thrown.outcome, thrown.total], ['hit', 14])
+  assert.ok(!thrown.text.includes('darkness') && !thrown.target.source.includes('darkness'))
+})
+
+test('on a settlement with no light the same roll hits', (t) => {
+  const [engine] = start(t, [...PARTY_FIRST, ...HITS_BY_ONE])
+  removeTorch(engine)
+  engine.act({ type: 'set_map', change: 'settlement', settlement: true, reason: 'A safe town.' }, REFEREE)
+
+  assert.equal(card(attack(engine), 'ose.attack').outcome, 'hit')
+})
+
+test('a monster attacks the same with and without light', (t) => {
+  const [lit, dark] = [true, false].map((light) => {
+    const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1, 1, 14, 1, 1, 1, 3])
+    if (!light) removeTorch(engine)
+    return card(enter(engine), 'ose.monster_attack')
+  })
+
+  assert.equal(dark!.outcome, 'hit')
+  assert.deepEqual([dark!.text, dark!.target], [lit!.text, lit!.target])
+})
+
+test('a fight that starts in the dark says so once', (t) => {
+  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, 2, 1, 1, 10, 1, 1, 10, 5, 2])
+  removeTorch(engine)
+
+  assert.equal(darkLines(enter(engine)).length, 1)
+  assert.equal(darkLines(attack(engine)).length, 0)
+})
+
+test('a fight that starts by the light of a torch says nothing of darkness', (t) => {
+  const [, events] = start(t, PARTY_FIRST)
+  assert.equal(darkLines(events).length, 0)
+})
+
 test('exploring a new area wakes the referee', (t) => {
   const [, events] = start(t, PARTY_FIRST)
 
