@@ -2,12 +2,13 @@
  * The Referee tools `make_map`, `place_party`, `token` and `set_map`, ported from `referee/tools.py`. `ENGINE_TOOLS`
  * lists them.
  */
+import type { EngineState } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../engine.ts'
 import { CHANGES as SET_MAP_CHANGES } from '../commands/mapedits.ts'
 import { findMap, maps } from '../mapstate.ts'
 import { isHidden } from '../playerview.ts'
 import { pyDict, pyGet, pyStr, truthy, type PyValue } from '../python.ts'
-import { REFEREE, type State } from '../state.ts'
+import { REFEREE } from '../state.ts'
 import type { EngineTool, ToolOutcome } from './tools.ts'
 
 const SHAPE = {
@@ -166,7 +167,7 @@ const SET_MAP_SCHEMA: Record<string, unknown> = {
 }
 
 /** The name of `areaId` on `mapId` of the player state `shown`, or "an area" when the player cannot see it. */
-export function mapAreaNameIn(shown: State, mapId: unknown, areaId: unknown): string {
+export function mapAreaNameIn(shown: EngineState, mapId: unknown, areaId: unknown): string {
   const areas = findMap(shown, mapId)?.areas ?? {}
   const found = pyGet<{ name: string }>(areas, pyStr(areaId))
   return typeof areaId === 'string' && truthy(found) ? found!.name : 'an area'
@@ -174,7 +175,7 @@ export function mapAreaNameIn(shown: State, mapId: unknown, areaId: unknown): st
 
 /** The name of `areaId` on `mapId` when the player can see it, since the chat shows tool labels. */
 function mapAreaName(engine: Engine, mapId: unknown, areaId: unknown): string {
-  return mapAreaNameIn(engine.playerState() as unknown as State, mapId, areaId)
+  return mapAreaNameIn(engine.playerState(), mapId, areaId)
 }
 
 /** The keys of `schema` that `args` holds, in schema order, as Python's `{key: args[key] for key in ... if key in args}`. */

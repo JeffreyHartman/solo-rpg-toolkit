@@ -193,7 +193,7 @@ function memberPosition(state: State, member: Member): string {
 /** Each dead character that left its body on a map, with the name of the area of the body. */
 function bodies(state: State): [Member, string][] {
   return Object.values(maps(state)).flatMap((map) => map.tokens.filter((token) => token.kind === 'body')
-    .map((token): [Member, string] => [token.member as Member, map.areas[token.area]!.name]))
+    .map((token): [Member, string] => [token.member!, map.areas[token.area]!.name]))
 }
 
 /** The items that the member `id` carries on one line, for example "Torch x6, Rope", or "none". */

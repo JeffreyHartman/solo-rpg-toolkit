@@ -12,11 +12,11 @@ import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
 import { activeMap, activeMapId, hasMap, partyArea } from '../mapstate.ts'
 import { pyDict, pyEquals, pyGet, pyOr, pyResolve, pyStr, pyStrip, truthy, type PyValue, pyPath } from '../python.ts'
-import { REFEREE, type Event, type State } from '../state.ts'
+import { REFEREE, type Event } from '../state.ts'
 import { checkTools } from './check-tools.ts'
 import { commandTools } from './command-tools.ts'
 import { CREATE_CHARACTER_TOOL, EDIT_TOOL } from './edit-tools.ts'
-import { getsPlayerView, type TurnKind } from './base.ts'
+import { getsPlayerView, type TurnKind, type TurnState } from './base.ts'
 import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
 import { MAP_TOOLS, mapAreaNameIn } from './map-tools.ts'
 import { READ_RULE } from './rule-tools.ts'
@@ -35,7 +35,7 @@ export interface ToolOutcome {
 /** The Referee turn that runs: its kind, and the state in its `<state>` block, or null before the first turn. */
 interface Turn {
   kind: TurnKind
-  block: State | null
+  block: TurnState | null
 }
 
 export interface EngineTool {
@@ -81,7 +81,7 @@ const MOVE_SCHEMA: Record<string, unknown> = {
 }
 
 function areaName(engine: Engine, areaId: unknown): string {
-  const shown = engine.playerState() as unknown as State
+  const shown = engine.playerState()
   return mapAreaNameIn(shown, activeMapId(shown), areaId)
 }
 
@@ -157,11 +157,11 @@ function outOfCharacterNote(engine: Engine, args: Record<string, unknown>, turn:
 }
 
 /** The state that the Referee gets in a turn of `kind`. */
-function turnState(engine: Engine, kind: TurnKind): State {
-  return getsPlayerView(kind) ? (engine.playerState() as unknown as State) : engine.refereeState()
+function turnState(engine: Engine, kind: TurnKind): TurnState {
+  return getsPlayerView(kind) ? engine.playerState() : engine.refereeState()
 }
 
-function changedState(engine: Engine, { kind, block }: Turn): State | string {
+function changedState(engine: Engine, { kind, block }: Turn): TurnState | string {
   const state = turnState(engine, kind)
   const same = pyEquals(state as unknown as PyValue, block as unknown as PyValue)
   return same ? 'Unchanged: the <state> block of this turn still holds.' : state
@@ -292,7 +292,7 @@ export class RefereeTools {
   }
 
   /** Start a turn of `kind`, and return the state for the `<state>` block of its prompt. */
-  startTurn(kind: TurnKind): State {
+  startTurn(kind: TurnKind): TurnState {
     const block = turnState(this.engine, kind)
     this.turn = { kind, block }
     return block

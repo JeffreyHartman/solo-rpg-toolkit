@@ -214,7 +214,7 @@ test('End session awards the XP once, before the write-up reads the raw log', as
   client.send({ type: 'end_session' })
   const shown: Event[] = []
   for (let message = await client.receive(); message.type !== 'session'; message = await client.receive()) {
-    if (message.type === 'events') shown.push(...(message.events as unknown as Event[]))
+    if (message.type === 'events') shown.push(...(message.events))
   }
 
   assert.match(referee.found, /XP: 0 for monsters, 10 for treasure/)

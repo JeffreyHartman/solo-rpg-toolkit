@@ -35,7 +35,7 @@ function takeGear(state: State, command: Record<string, unknown>, kinds: ItemKin
   const body = bodiesHere(state).find((t) => t.id === command.body)
   if (body === undefined) throw new IllegalActionError(`no body ${pyRepr(command.body ?? null)} is in the party's area`)
   const taker = livingMember(state, command.to ?? null)
-  const dead = body.member as Member
+  const dead = body.member!
   const { items, coins } = gearOf(state, dead)
   if (!items.length && !coins.length) throw new IllegalActionError(`${dead.name}'s body carries nothing`)
   for (const item of items) {
@@ -56,7 +56,7 @@ function takeGear(state: State, command: Record<string, unknown>, kinds: ItemKin
 /** One available action for each living member and each body in the party's area that carries something. */
 export function takeGearActions(state: State): Action[] {
   return bodiesHere(state).flatMap((body) => {
-    const dead = body.member as Member
+    const dead = body.member!
     const { items, coins } = gearOf(state, dead)
     if (!items.length && !coins.length) return []
     return living(state).map((m) => ({

@@ -129,7 +129,10 @@
  */
 import type { Layout } from './layout.ts'
 
-export type Fog = 'hidden' | 'known' | 'explored'
+/** The fog of an area. The fog of a map is one of `MAP_FOGS`. */
+export const FOGS = ['hidden', 'known', 'explored'] as const
+export type Fog = (typeof FOGS)[number]
+export const MAP_FOGS = ['hidden', 'known'] as const
 export type Point = [number, number]
 export type ShapePart = { rect: [number, number, number, number] } | { poly: Point[] }
 
@@ -147,14 +150,17 @@ export interface Connection {
   a: string
   b: string
   label?: string
-  /** Where the connection crosses the walls, set by the player view when both areas have shapes.
-   * `a` is on the side of area a and `b` on the side of area b; touching areas share one wall. */
+  /**
+   * Where the connection crosses the walls, set by the player view when both areas have shapes. `a` is on the side of
+   * area a and `b` on the side of area b; touching areas share one wall.
+   */
   gap?: { a: Point; b: Point; touching: boolean }
   /** A connection with a secret door that is not found is not sent. No door is an open gap. */
   door?: PlayerDoor
 }
 
-export type DoorState = 'open' | 'closed' | 'locked'
+export const DOOR_STATES = ['open', 'closed', 'locked'] as const
+export type DoorState = (typeof DOOR_STATES)[number]
 
 /** The door as the player sees it: a locked door shows as closed until the party tries it, and only a found trap is sent. */
 export interface PlayerDoor {
@@ -162,8 +168,10 @@ export interface PlayerDoor {
   trap?: { state: 'found'; text: string }
 }
 
-// A one-way way out of `area` to an area of another map. The player view drops `target` when its map is hidden,
-// and `target.area` when that area is hidden.
+/**
+ * A one-way way out of `area` to an area of another map. The player view drops `target` when its map is hidden, and
+ * `target.area` when that area is hidden.
+ */
 export interface Link {
   id: string
   area: string
@@ -176,7 +184,6 @@ export interface Link {
   door?: PlayerDoor
 }
 
-
 export interface Token {
   id: string
   kind: 'party' | 'monster' | 'npc' | 'body'
@@ -185,19 +192,29 @@ export interface Token {
   x: number | null
   y: number | null
   label?: string
+  /** The dead party member of a `body` token. */
+  member?: Member
 }
 
-// One map of the save format (packages/server/src/mapstate.ts), as the player view leaves it.
+export interface Grid {
+  type: 'square' | 'none'
+  size: number
+  distance: number
+  units: string
+  snap: boolean
+}
+
+/** One map of the save format, which `mapstate.ts` of the server describes, as the player view leaves it. */
 export interface GameMap {
   name: string
   source: { kind: 'generator' | 'module' | 'referee'; plugin?: string }
-  fog: 'hidden' | 'known'
+  fog: (typeof MAP_FOGS)[number]
   /** The name of the vault record of this map, or null when it has none. */
   record?: string | null
   /** True on a map where the party is safe, and absent on any other. */
   settlement?: true
   facts: Record<string, unknown>
-  grid: { type: 'square' | 'none'; size: number; distance: number; units: string; snap: boolean }
+  grid: Grid
   background: { kind: 'none' }
   ground?: string
   areas: Record<string, Area>
@@ -210,6 +227,8 @@ export interface GameMap {
 export interface Member {
   id: string
   name: string
+  hp?: { value: number; max: number }
+  conditions?: string[]
   /** Coin key to amount, with the coins that the ruleset names. A ruleset with no coins leaves it out. */
   coins?: Record<string, number>
   [key: string]: unknown
@@ -588,8 +607,8 @@ export interface EngineState {
   session: number
   version: number
   party: Party
-  /** Every item, each on its carrier. */
-  items: Item[]
+  /** Every item, each on its carrier. A campaign that never had one leaves it out. */
+  items?: Item[]
   maps: Record<string, GameMap>
   active_map: string | null
   light?: LightSource[]

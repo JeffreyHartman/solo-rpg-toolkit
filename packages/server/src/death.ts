@@ -16,7 +16,7 @@ import { IllegalActionError } from './errors.ts'
 import { passLight } from './light.ts'
 import { activeMapId, addToken, hasMap, partyArea } from './mapstate.ts'
 import { DEAD, isDead, member as partyMember } from './party.ts'
-import { pyCopy, type PyValue } from './python.ts'
+import { pyCopy } from './python.ts'
 import { wake, type Event, type Member, type State } from './state.ts'
 
 export const MEMBER_DIED = 'member_died'
@@ -89,7 +89,7 @@ export function leaveBehind(state: State, member: Member): Event {
   if (place === null) return { type: MEMBER_LEFT, member: member.id, token: null, text: `${member.name} is left behind.` }
   const [mapId, area] = place
   const body = addToken(state, mapId, { kind: 'body', ref: member.id, area, label: `${member.name}'s body` })
-  body.member = pyCopy(member as unknown as PyValue)
+  body.member = pyCopy(member)
   const where = state.maps[mapId]!.areas[area]!.name
   return { type: MEMBER_LEFT, member: member.id, token: { ...body }, text: `${member.name}'s body and gear stay in ${where}.` }
 }

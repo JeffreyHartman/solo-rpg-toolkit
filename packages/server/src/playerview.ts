@@ -41,8 +41,7 @@ export function viewed(state: State, views: Readonly<Record<string, RefereeView>
 /** A copy of `state` for the player, with the player view of each plugin applied to its data. */
 export function playerState(state: State, views: Readonly<Record<string, PlayerView>> = {}): EngineState {
   const shown = viewed(state, views)
-  playerMaps(shown)
-  return shown as unknown as EngineState
+  return { ...shown, maps: playerMaps(shown) }
 }
 
 export function isHidden(event: Event): boolean {

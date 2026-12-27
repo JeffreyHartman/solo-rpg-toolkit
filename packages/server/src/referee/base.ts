@@ -15,6 +15,9 @@ import type { RefereeEvent } from './events.ts'
 
 export const HIDDEN_PART = '(The player does not see this part.)'
 
+/** The state in the `<state>` block of a turn: a turn out of character gets the player's copy. */
+export type TurnState = State | EngineState
+
 export type ContextKind = 'system' | 'opening' | 'state' | 'digest' | 'input' | 'tool'
 
 /** One thing the Referee got in a turn, with the kind that decides what the browser gets of it. */
@@ -24,7 +27,7 @@ export interface ContextPart extends ShownPart {
 
 export interface TurnInput {
   playerInput: string
-  snapshot: State
+  snapshot: TurnState
   prompt: string
   conversation: number
   model: string
@@ -84,7 +87,7 @@ export function playerParts(
 /** The parts of `turnPrompt`, plus the system prompt when the adapter has one. */
 export function promptParts(
   playerInput: string,
-  snapshot: State,
+  snapshot: TurnState,
   opening: string | null,
   system: string | null = null,
   digest: string | null = null,
@@ -98,7 +101,7 @@ export function promptParts(
 }
 
 /** The user message for one turn: the session opening, the state snapshot, the digest, then the player's input. */
-export function turnPrompt(playerInput: string, snapshot: State, opening: string | null = null, digest: string | null = null): string {
+export function turnPrompt(playerInput: string, snapshot: TurnState, opening: string | null = null, digest: string | null = null): string {
   const head = opening ? `<session>\n${opening}\n</session>\n\n` : ''
   const changes = digest ? `<digest>\n${digest}\n</digest>\n\n` : ''
   return `${head}<state>\n${pyDumps(snapshot as unknown as PyValue)}\n</state>\n\n${changes}${playerInput}`
