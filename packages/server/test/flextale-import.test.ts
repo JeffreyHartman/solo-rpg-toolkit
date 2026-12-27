@@ -506,13 +506,13 @@ function fakeTool(t: TestContext, bytes: string, code = 0): string {
 test('pdftotext output that is not UTF-8 rejects with a UnicodeDecodeError', async (t) => {
   const extract = pdftotextExtractor(fakeTool(t, '\\377\\376'))
 
-  await assert.rejects(extract(PDF, 'layout', 1, 2), UnicodeDecodeError)
+  await assert.rejects(extract(PDF, 'layout', 1, 2), refused(UnicodeDecodeError, 'the output of pdftotext is not UTF-8 text'))
 })
 
 test('pdftotext errors that are not UTF-8 reject with a UnicodeDecodeError', async (t) => {
   const extract = pdftotextExtractor(fakeTool(t, '\\377\\376', 1))
 
-  await assert.rejects(extract(PDF, 'layout', 1, 2), UnicodeDecodeError)
+  await assert.rejects(extract(PDF, 'layout', 1, 2), refused(UnicodeDecodeError, 'the output of pdftotext is not UTF-8 text'))
 })
 
 test('pdftotext output reads with universal newlines', async (t) => {

@@ -432,7 +432,7 @@ function text(bytes: Buffer): string {
   try {
     decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch (error) {
-    throw new UnicodeDecodeError("'utf-8' codec can't decode the output of pdftotext", { cause: error })
+    throw new UnicodeDecodeError('the output of pdftotext is not UTF-8 text', { cause: error })
   }
   return decoded.replace(/\r\n?/g, '\n')
 }
