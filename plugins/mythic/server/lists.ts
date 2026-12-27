@@ -10,6 +10,7 @@ import { isWholeNumber, pyRepr } from '../../../packages/server/src/python.ts'
 import type { CommandContext, CommandHandler, CommandTool } from '../../../packages/server/src/registry.ts'
 import type { Event, State } from '../../../packages/server/src/state.ts'
 import { MYTHIC } from './chaos.ts'
+import { MAX_ENTRY_LINES, MAX_LINES } from './limits.ts'
 import type { ListEntry } from './list-entry.ts'
 
 export const THREADS = 'threads'
@@ -25,8 +26,6 @@ export const DRAW_CHARACTER = 'mythic.draw_character'
 export const LIST_CHANGED = 'mythic.list_changed'
 export const DRAW_OUTCOMES = [{ id: 'drawn', label: 'Drawn', tone: 'mixed' }]
 
-export const MAX_LINES = 25
-export const MAX_ENTRY_LINES = 3
 const SECTION_LINES = 5
 
 export type { ListEntry }
