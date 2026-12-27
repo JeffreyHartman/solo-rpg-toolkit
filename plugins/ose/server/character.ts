@@ -17,7 +17,6 @@ import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { noRoll, PLAYER, type Event, type Member, type State } from '../../../packages/server/src/state.ts'
 import { classLevels } from './classes.ts'
 import { oseData } from './data.ts'
-import { wornArmorClass } from './items.ts'
 
 /** Every class in `CLASS_HIT_DICE`, in the order the creation form lists them. */
 export const CLASSES = ['Fighter', 'Cleric', 'Magic-User', 'Thief', 'Dwarf', 'Elf', 'Halfling', 'Bard']
@@ -62,17 +61,6 @@ export const memberFields = (thiefSkills: FieldSpecData): PyDict<FieldSpecData> 
   ['hit_die', { type: 'string', label: 'Hit die', edit: 'derived' }],
   ['description', { type: 'text', label: 'Description', edit: 'free' }],
 ])
-
-/** The modifier of `ability` of `member`, or 0 for a member with no ability scores. */
-export function memberModifier(member: Member, ability: string): number {
-  const scores = (member.abilities ?? {}) as Scores
-  return Object.hasOwn(scores, ability) ? abilityModifier(scores[ability]!, ability) : 0
-}
-
-/** The armor class of `member`, in descending AC: worn gear, less the Dexterity modifier and the AC modifier. */
-export function armorClass(state: State, member: Member): number {
-  return wornArmorClass(state, member.id) - memberModifier(member, 'DEX') - ((member.ac_modifier ?? 0) as number)
-}
 
 /** Recalculate the `saves` and the `hit_die` of `member` from its class and level. */
 export function deriveMember(member: Member): void {

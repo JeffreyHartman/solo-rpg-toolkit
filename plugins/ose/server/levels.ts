@@ -1,5 +1,5 @@
 /** The level of an OSE member: its THAC0, the XP of the next level, and the player command `ose.level_up`, which gives it that level. */
-import { CLASS_HIT_DICE, rollHitPoints, type Scores } from '../../../packages/server/src/character.ts'
+import { CLASS_HIT_DICE, rollHitPoints } from '../../../packages/server/src/character.ts'
 import { combatOf } from '../../../packages/server/src/combat.ts'
 import { living } from '../../../packages/server/src/death.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
@@ -10,6 +10,7 @@ import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { noRoll, type Member } from '../../../packages/server/src/state.ts'
 import { deriveMember } from './character.ts'
 import { classLevels, type ClassLevel } from './classes.ts'
+import { oseMember } from './member.ts'
 
 const LEVEL_UP = 'ose.level_up'
 /** The THAC0 of a member with no class, such as the one of the demo campaign. Every class has it at level 1. */
@@ -23,10 +24,11 @@ export function register(registry: Registry, dataDir: string): void {
 
 /** The levels of the class of `member`, or none for a member with no class. */
 function levelsOf(dataDir: string, member: Member): ClassLevel[] {
-  return member.class === undefined ? [] : classLevels(dataDir, member.class as string)
+  const { class: characterClass } = oseMember(member)
+  return characterClass === undefined ? [] : classLevels(dataDir, characterClass)
 }
 
-const xpOf = (member: Member) => (member.xp ?? 0) as number
+const xpOf = (member: Member) => oseMember(member).xp ?? 0
 
 /** The level after the one of `member`, or undefined at the highest level of its class. */
 function nextLevel(dataDir: string, member: Member): ClassLevel | undefined {
@@ -71,9 +73,9 @@ function levelUp(dataDir: string): CommandHandler {
 /** The hit points that the level `next` gives `member`, how the card shows them, and the roll of the card. */
 function gainedHitPoints(member: Member, next: ClassLevel, dice: DiceSource) {
   if (next.hit_points !== undefined) return { gained: next.hit_points, shown: `+${next.hit_points}`, ...noRoll() }
-  const characterClass = member.class as string
-  const { roll, modifier, total } = rollHitPoints(dice, characterClass, (member.abilities as Scores).CON!)
-  const hitDie = CLASS_HIT_DICE[characterClass]!
+  const { class: characterClass, abilities } = oseMember(member)
+  const { roll, modifier, total } = rollHitPoints(dice, characterClass!, abilities!.CON!)
+  const hitDie = CLASS_HIT_DICE[characterClass!]!
   const added = modifier ? ` ${modifier < 0 ? '-' : '+'} ${Math.abs(modifier)}` : ''
   return {
     gained: total, shown: `1${hitDie}${added} = ${total}`, dice: hitDie, rolls: [roll], total,

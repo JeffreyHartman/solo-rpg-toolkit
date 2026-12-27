@@ -10,8 +10,8 @@ import type { ItemKindData } from '../../../packages/server/src/item-kinds.ts'
 import type { Item, State } from '../../../packages/server/src/state.ts'
 
 export const WEAPON = 'weapon'
-const ARMOUR = 'armour'
-const SHIELD = 'shield'
+export const ARMOUR = 'armour'
+export const SHIELD = 'shield'
 
 /** The kind of an item that names none. */
 export const DEFAULT_ITEM_KIND = 'item'
@@ -44,10 +44,4 @@ export const ITEM_KINDS = pyDict<ItemKindData>([
 /** The weapon that the member `memberId` carries and has equipped, or null. */
 export function equippedWeapon(state: State, memberId: string): Item | null {
   return itemsOf(state, memberId).find((i) => i.kind === WEAPON && i.data.equipped === true) ?? null
-}
-
-/** The armor class that the worn armour and the worn shield of the member `memberId` give, in descending AC. */
-export function wornArmorClass(state: State, memberId: string): number {
-  const worn = (kind: string) => itemsOf(state, memberId).find((i) => i.kind === kind && i.data.worn === true)?.data
-  return ((worn(ARMOUR)?.ac ?? UNARMORED_AC) as number) - ((worn(SHIELD)?.bonus ?? 0) as number)
 }

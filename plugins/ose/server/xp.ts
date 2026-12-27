@@ -8,6 +8,7 @@ import { isSettlement } from '../../../packages/server/src/mapstate.ts'
 import type { Registry, Trigger } from '../../../packages/server/src/registry.ts'
 import { noRoll, type Event, type State } from '../../../packages/server/src/state.ts'
 import { oseData, type EarnedXp } from './data.ts'
+import { oseMember } from './member.ts'
 
 /**
  * The value of each coin in cp (OSE Classic Fantasy: Characters, p70). The book gives it in gp, but a sum of parts of a gp has
@@ -55,7 +56,7 @@ function award(state: State): Event[] {
   const treasure = Math.floor(treasure_cp / COIN_VALUES.gp!)
   if (monsters + treasure === 0) return []
   const share = Math.floor((monsters + treasure) / members.length)
-  for (const member of members) member.xp = ((member.xp ?? 0) as number) + share
+  for (const member of members.map(oseMember)) member.xp = (member.xp ?? 0) + share
   delete data.earned_xp
   const shares = `${share}${members.length > 1 ? ' each' : ''} for ${NAMES.format(members.map((m) => m.name))}`
   const missing = unknown.length ? ` No XP value is known for: ${unknown.join(', ')}.` : ''

@@ -45,12 +45,13 @@ import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { noRoll, wake, type Event, type Member, type State, type Token } from '../../../packages/server/src/state.ts'
 import { timeOf } from '../../../packages/server/src/time.ts'
 import { plural } from '../../../packages/server/src/words.ts'
+import { armorClass, ASCENDING_AC, ascending } from './armour-class.ts'
 import { rollAmount, type Attack, type Bestiary, type MonsterGroup } from './bestiary.ts'
-import { armorClass, memberModifier } from './character.ts'
 import { encounterOf } from './data.ts'
 import { inDarkness, TIME_UNITS } from './dungeon-turn.ts'
 import { equippedWeapon } from './items.ts'
 import { keepHitPoints, takeHitPoints } from './kept-hp.ts'
+import { memberModifier, oseMember } from './member.ts'
 import { earnMonster } from './xp.ts'
 
 type Side = 'party' | 'monsters'
@@ -66,7 +67,6 @@ interface OseData {
   withdrawal?: { way: WayKey; round: number }
 }
 
-export const ASCENDING_AC = 'ascending_ac'
 export const VARIABLE_WEAPON_DAMAGE = 'variable_weapon_damage'
 /** The optional rules a campaign can choose. Each is a campaign setting in section `ose`, "on" or "off". */
 export const OPTIONAL_RULES = [ASCENDING_AC, VARIABLE_WEAPON_DAMAGE] as const
@@ -508,7 +508,7 @@ export const attack: CommandHandler = (state, command, ctx) => {
   const member = readyMember(state, combat, inputs.member!)
   const monster = liveMonster(combat, inputs.monster!)
   const modifiers = throwModifiers(state, member)
-  const thac0 = member.thac0 as number
+  const { thac0 } = oseMember(member)
   const rules = optionalRules(ctx)
   const throw_ = attackThrow(rules, thac0, stats(combat, monster).ac, modifiers.total, ctx)
   const { natural, total } = throw_
@@ -578,24 +578,13 @@ function readyMembers(state: State, combat: Combat): Member[] {
 function attackTargetSource(state: State, inputs: PyDict<PyValue>, ctx: CommandContext): Target | null {
   const combat = requireCombat(state)
   const ac = stats(combat, liveMonster(combat, inputs.monster as string)).ac
-  const member = partyMember(state, inputs.member)
-  return attackTarget(optionalRules(ctx), member.thac0 as number, ac, `AC ${ac}`, throwModifiers(state, member).named)
+  const member = oseMember(partyMember(state, inputs.member))
+  return attackTarget(optionalRules(ctx), member.thac0, ac, `AC ${ac}`, throwModifiers(state, member).named)
 }
 
 /** The optional rules the campaign settings turn on. A campaign with no setting uses none. */
 export function optionalRules(ctx: CommandContext): Set<string> {
   return new Set(OPTIONAL_RULES.filter((rule) => ctx.settings.get('ose', rule, 'off') === 'on'))
-}
-
-/** The armor class of `member` as the character sheet shows it: ascending when the campaign uses that rule. */
-export function shownArmorClass(state: State, member: Member, ctx: CommandContext): number {
-  const ac = armorClass(state, member)
-  return optionalRules(ctx).has(ASCENDING_AC) ? ascending(ac) : ac
-}
-
-/** The ascending AC of the descending `ac`. */
-function ascending(ac: number): number {
-  return 19 - ac
 }
 
 /** The ability that modifies a member's attack and its modifier. Only melee exists, so always STR. */
