@@ -201,6 +201,23 @@ test('the Referee is woken when the party takes a link away from a group that st
   assert.deepEqual(wakeReasons(left), ['the party leaves 2 goblins behind in Area 2, and the Referee decides whether the monsters follow'])
 })
 
+test('a group that follows the party through a link keeps its encounter and fights on the other map', (t) => {
+  const stairs = { id: 'down', area: 'area-2', label: 'stairs down', target: { map: 'below', area: 'landing' } }
+  const below = { name: 'Below', fog: 'known', areas: { landing: { name: 'Landing', fog: 'explored' } } }
+  const { engine } = makeEngine(t, [...TWO_GOBLINS, ...NEUTRAL, 4, 3, ...PARTY_FIRST], { links: [stairs], extraMaps: { below } as never })
+  const token = placedToken(enter(engine)).id
+  const from = engine.state().active_map
+  engine.act({ type: 'move', link: 'down' })
+
+  const followed = engine.act({ type: 'token', change: 'move', id: token, map: 'below', area: 'landing', reason: 'They follow.' }, 'referee')
+
+  assert.deepEqual(endings(followed), [])
+  engine.act({ type: 'ose.start_fight', tokens: [token], attacker: 'monsters', reason: 'They attack.' }, 'referee')
+  assert.deepEqual(fighters(engine), [token, token])
+  fell(engine, 'm1')
+  assert.deepEqual(endings(fell(engine, 'm2')).map((e) => [e.map, e.area, e.outcome, e.result]), [[from, 'area-2', 0, 'won']])
+})
+
 test('the party walks away from a group that is gone with no wake', (t) => {
   const { engine, events } = wander(t, [...NEUTRAL, 6])
   removeToken(engine, placedToken(events).id)

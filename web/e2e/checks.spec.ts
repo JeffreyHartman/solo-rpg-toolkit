@@ -17,7 +17,7 @@ test('a trap check asks the player for the ability or save, and the pick rolls t
     dice: [9],
     editState: (state) => {
       state.party.members = [BRANNOC]
-      state.flextale = { encounter: { current: { area: 'gate', table: 'quickstart/hallway-encounter-a', source: 'new area', outcomes: [DART] }, visited: {}, backtracks: 0 } }
+      state.flextale = { encounter: { rolls: [{ map: state.active_map, area: 'gate', table: 'quickstart/hallway-encounter-a', source: 'new area', outcomes: [DART] }], visited: {}, backtracks: 0 } }
     },
   })
   await page.goto(harness.url)

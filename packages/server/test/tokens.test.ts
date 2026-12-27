@@ -118,12 +118,49 @@ test('the referee removes a token', (t) => {
   engine.act({ type: 'token', change: 'remove', id: goblins, reason: 'They leave.' }, 'referee')
 
   assert.deepEqual(tokens(engine), [])
+  assert.ok(refereeLog(engine).includes('3 goblins leave Long Hall. Reason: They leave.'))
+})
+
+/** Make map `below`, whose one area shares its id and name with the area of the party. */
+function makeBelow(engine: Engine): void {
+  engine.act({
+    type: 'make_map', source: 'referee', map: 'below', name: 'Below', reason: 'r', size: [100, 100], areas: [{ id: 'gate', name: 'Gatehouse' }], connections: [],
+  }, 'referee')
+}
+
+test('a token that moves to another map keeps its id and label, and the player sees it only leave', (t) => {
+  const engine = engineAtGate(t)
+  makeBelow(engine)
+  const goblins = place(engine, { area: 'gate' })
+
+  const events = engine.act({ type: 'token', change: 'move', id: goblins, map: 'below', area: 'gate', reason: 'r' }, 'referee')
+
+  const token = one(tokens(engine, 'below'))
+  assert.deepEqual([token.id, token.label, token.area, tokens(engine)], [goblins, '3 goblins', 'gate', []])
+  assert.ok(token.x !== null)
+  const card = one(playerEvents(events))
+  assert.deepEqual([card.map, card.text], ['level-1', '3 goblins leave Gatehouse. Reason: r'])
+  assert.ok(refereeLog(engine).includes('3 goblins move from Gatehouse to Gatehouse, on Below. Reason: r'))
+})
+
+test('a token that comes from another map into the area of the party shows that it arrives', (t) => {
+  const engine = engineAtGate(t)
+  makeBelow(engine)
+  const goblins = place(engine, { map: 'below', area: 'gate' })
+
+  const events = engine.act({ type: 'token', change: 'move', id: goblins, map: 'level-1', area: 'gate', reason: 'r' }, 'referee')
+
+  const card = one(playerEvents(events))
+  assert.deepEqual([card.map, card.text], ['level-1', '3 goblins arrive in Gatehouse. Reason: r'])
+  assert.equal((card.token as Token).area, 'gate')
+  assert.deepEqual(events.map((e) => [e.hidden, e.map, e.from_map]), [[true, 'level-1', 'below'], [undefined, 'level-1', undefined]])
 })
 
 const BAD_MOVES: [Record<string, unknown>, string][] = [
   [{ change: 'move', area: 'crypt', reason: '' }, 'token move needs a reason'],
   [{ change: 'remove', reason: '' }, 'token remove needs a reason'],
   [{ change: 'move', area: 'nowhere', reason: 'r' }, "map 'level-1' has no area 'nowhere'"],
+  [{ change: 'move', map: 'nowhere', area: 'gate', reason: 'r' }, "no map 'nowhere'"],
   [{ change: 'teleport', reason: 'r' }, "token change must be one of place, move, remove, got 'teleport'"],
 ]
 for (const [command, message] of BAD_MOVES) {
@@ -199,7 +236,7 @@ test('the card of a token that leaves the area of the party names and places not
   assert.equal(card.text, '3 goblins leave Gatehouse. Reason: r')
   assert.equal((card.token as Token).area, 'gate')
   assert.ok(!('to' in card))
-  assert.ok(refereeLog(engine).includes('3 goblins moves from Gatehouse to Long Hall. Reason: r'))
+  assert.ok(refereeLog(engine).includes('3 goblins move from Gatehouse to Long Hall. Reason: r'))
 })
 
 test('the card of a token that enters the area of the party does not say where it was', (t) => {

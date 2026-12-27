@@ -104,7 +104,11 @@ const TOKEN_SCHEMA: Record<string, unknown> = {
       type: 'string',
       description: "place only. Required for a monster: one token stands for one group, for example '3 goblins'.",
     },
-    map: { type: 'string', description: 'place only. Default: the active map.' },
+    map: {
+      type: 'string',
+      description: 'place: default the active map. move: another map to go to, for example when monsters follow the ' +
+        "party through a link; default the token's own map.",
+    },
     area: { type: 'string', description: 'place and move: the area the token stands in.' },
     id: { type: 'string', description: 'move and remove: the token id.' },
   },
@@ -235,7 +239,8 @@ export const MAP_TOOLS: EngineTool[] = [
     name: 'token',
     description:
       'Place, move, or remove a monster or NPC token that you add to the world yourself; an encounter ' +
-      'procedure places its own monster tokens. A monster token stands for one group and needs a label. ' +
+      'procedure places its own monster tokens. A move, also to another map, keeps the id, label and ' +
+      'encounter of the token, and a removal ends the encounter. A monster token stands for one group and needs a label. ' +
       "The player sees a card only when the token is in the party's area or leaves it, and sees the token " +
       'only while the party stands in its area.',
     inputSchema: TOKEN_SCHEMA,

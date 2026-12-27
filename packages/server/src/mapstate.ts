@@ -230,11 +230,14 @@ export function addToken(state: State, mapId: string, token: Pick<Token, 'kind' 
   return stored
 }
 
-/** Put the token `tokenId` on a free spot in `areaId` of its own map. The token must exist. */
-export function moveToken(state: State, tokenId: string, areaId: string): void {
-  const [mapId, token] = findToken(state, tokenId)!
+/** Put the token `tokenId` on a free spot in `areaId` of map `mapId`. The token must exist, on any map. */
+export function moveToken(state: State, tokenId: string, mapId: string, areaId: string): void {
+  const [, token] = findToken(state, tokenId)!
+  const map = state.maps[mapId]!
+  removeToken(state, tokenId)
   token.area = areaId
-  ;[token.x, token.y] = freeSpot(state.maps[mapId]!, areaId, tokenId)
+  ;[token.x, token.y] = freeSpot(map, areaId, tokenId)
+  map.tokens.push(token)
 }
 
 export function removeToken(state: State, tokenId: string): void {

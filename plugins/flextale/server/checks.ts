@@ -8,7 +8,8 @@ import { member } from '../../../packages/server/src/party.ts'
 import { pyDict } from '../../../packages/server/src/python.ts'
 import { CONFIRM, type CommandHandler, type InputSpec, type Registry, type Trigger } from '../../../packages/server/src/registry.ts'
 import { wake, type State } from '../../../packages/server/src/state.ts'
-import { currentOutcomes, type Outcome } from './encounters.ts'
+import { checkedOutcome, currentOutcomes, type Outcome } from './encounters.ts'
+import { rowName } from './tabledata.ts'
 
 const TRAP_CHECK = 'flextale.trap_check'
 
@@ -20,9 +21,10 @@ export function register(registry: Registry): void {
   registry.addTrigger('check_resolved', resolveTrigger)
 }
 
-/** The first trap or obstacle of the current encounter that still waits for a check. */
+/** The first trap or obstacle of the party's area that still waits for a check, and a hidden trap only after all others. */
 export function openChallenge(state: State): Outcome | null {
-  return currentOutcomes(state).find((o) => (o.kind === 'trap' || o.kind === 'obstacle') && o.status === 'open') ?? null
+  const open = currentOutcomes(state).filter((o) => o.status === 'open')
+  return open.find((o) => !o.hidden) ?? open[0] ?? null
 }
 
 /**
@@ -42,16 +44,19 @@ export const trapCheck: CommandHandler = (state, command) => {
   const who = member(state, (command.inputs as { member: string }).member)
   const step = checkStep(challenge)
   delete challenge.hidden
+  challenge.checkers = [...(challenge.checkers ?? []), who.id]
+  const row = challenge.detail!.result
   return [{
-    type: 'check_requested', member: who.id, step, reason: `${who.name} faces the ${challenge.kind}: ${challenge.detail!.result.replace(/\.$/, '')}.`,
-    source: TRAP_CHECK, text: `${who.name} makes a ${stepLabel(step)} check against the ${challenge.kind}.`,
+    type: 'check_requested', member: who.id, step, reason: `${who.name} faces the ${challenge.kind}: ${rowName(row).replace(/\.$/, '')}.`,
+    source: TRAP_CHECK, table_text: row, text: `${who.name} makes a ${stepLabel(step)} check against the ${challenge.kind}.`,
   }]
 }
 
 const resolveTrigger: Trigger<EngineEvent<'check_resolved'>> = (state, event) => {
   if (event.request.source !== TRAP_CHECK) return []
-  const challenge = openChallenge(state)
-  if (challenge === null) return []
+  const challenge = checkedOutcome(state, event.request.member)
+  if (challenge === undefined) return []
+  delete challenge.checkers
   const success = event.outcome === 'success'
   challenge.status = success ? 'resolved' : 'failed'
   return success ? [] : [wake(`${member(state, event.request.member).name} fails the check against the ${challenge.kind}`)]

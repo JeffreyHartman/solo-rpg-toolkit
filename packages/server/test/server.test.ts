@@ -275,18 +275,17 @@ test('an unexpected error in a command returns an error and the socket stays ope
   assert.ok(error.message.includes('boom'))
 })
 
-test('the snapshot leaves out unknown areas and hidden outcomes', async (t) => {
+test('the snapshot leaves out unknown areas and what FlexTale rolled', async (t) => {
   const engine = bareEngine(t, { plugins: ['ose', 'flextale'] })
   const state = engine.state()
   const secret = { kind: 'secret', status: 'noted', hidden: true, result: 'x', detail: null }
-  state.flextale = { encounter: { current: { area: 'gate', outcomes: [secret] }, visited: [], backtracks: 0 } }
+  state.flextale = { encounter: { rolls: [{ map: state.active_map, area: 'gate', outcomes: [secret] }], visited: {}, backtracks: 0 } }
   writeJson(engine.paths.state, state)
 
   const { hello } = await connected(t, reopen(engine.paths.root))
 
   assert.ok(!('crypt' in areas(hello.state as unknown as State)))
-  const shown = hello.state as unknown as { flextale: { encounter: { current: { outcomes: unknown[] } } } }
-  assert.deepEqual(shown.flextale.encounter.current.outcomes, [])
+  assert.deepEqual((hello.state as unknown as State).flextale, {})
 })
 
 test('text that is not a JSON object drops the connection with no close frame, as the Python server does', async (t) => {
