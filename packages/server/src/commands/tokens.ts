@@ -31,7 +31,10 @@ export function token(state: State, command: Record<string, unknown>): Event[] {
   }
   const reason = text(command, 'reason')
   if (!reason) throw new IllegalActionError(`token ${pyStr(change)} needs a reason`)
-  if (change === 'place') return [place(state, command, reason)]
+  if (change === 'place') {
+    const placed = place(state, command, reason)
+    return [{ ...placed, text: `${placed.text} Reason: ${reason}` }]
+  }
   const [mapId, found] = placedToken(state, command.id)
   if (change === 'remove') {
     removeToken(state, found.id)
@@ -86,7 +89,7 @@ function place(state: State, command: Record<string, unknown>, reason: string): 
   if (label) fresh.label = label
   const placed = addToken(state, mapId, fresh)
   const verb = isPlural(placed) ? 'appear' : 'appears'
-  const said = `${who(placed)} ${verb} in ${areaName(state, mapId, placed.area)}. Reason: ${reason}`
+  const said = `${who(placed)} ${verb} in ${areaName(state, mapId, placed.area)}.`
   return tokenEvent(state, mapId, placed.area, 'placed', placed, said, reason)
 }
 

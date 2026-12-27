@@ -258,12 +258,15 @@ export function rollEncounter(state: State, areaId: string, dataDir: string, ctx
   const rolling: Rolling = { dataDir, letter, family: tableFamily(ctx.settings), dice: ctx.dice, events: [] }
   const outcomes: Outcome[] = []
   for (const [drawn, rolled] of draw(rolling, table)) outcomes.push(...outcomesOf(drawn, rolled, rolling))
-  const found = visibleOutcomes(outcomes).map((o) => o.kind).join(', ')
+  const kinds = visibleOutcomes(outcomes).map((o) => o.kind)
+  const found = kinds.join(', ')
   const map = activeMapId(state)!
   const events = rolling.events.map((event) => (event.hidden || !found ? { ...event, hidden: true, rolled_in: { map, area: areaId } } : event))
   const earlier = keepRoll(state, { map, area: areaId, table: `quickstart/${table}`, source, outcomes })
   const name = here.name
-  events.push({ type: 'flextale.encounter', area: areaId, source, outcomes, text: `Encounter in ${name} (${source}): ${found || 'nothing obvious'}.` })
+  // The line of the monsters comes from the `encounter` event or from its answer.
+  const told = found ? kinds.filter((shown) => shown !== 'combat').join(', ') : 'nothing obvious'
+  events.push({ type: 'flextale.encounter', area: areaId, source, outcomes, ...(told ? { text: `Encounter in ${name} (${source}): ${told}.` } : {}) })
   outcomes.forEach((outcome, index) => {
     if (outcome.kind !== 'combat') return
     const monsters = rowName(outcome.detail!.result)
