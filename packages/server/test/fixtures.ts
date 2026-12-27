@@ -64,8 +64,8 @@ export function copyOseTables(root: string): void {
 /** Two maps in the save format: `hand_made`, the map of `HAND_MADE_MAP` in `tests/harness_fixtures.py`, and `level_2`. */
 export const MAPS = data('maps.json') as Record<'hand_made' | 'level_2', GameMap>
 
-/** The values that the Python harness computed, in `test/data/python-geometry.json`. */
-export const PYTHON_GEOMETRY = data('python-geometry.json') as Record<string, unknown>
+/** What the functions of `src/geometry.ts` give for the maps of `maps.json` and for the `lay_out` cases. */
+export const GEOMETRY = data('geometry.json') as Record<string, unknown>
 
 export const HAND_MADE_MAP = MAPS.hand_made
 

@@ -9,7 +9,6 @@ import { test, type TestContext } from 'node:test'
 import { CampaignPaths, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
-import { pyHypot } from '../src/python.ts'
 import { ValueError } from '../src/rng.ts'
 import type { Event, ShapePart } from '../src/state.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, one } from './fixtures.ts'
@@ -275,7 +274,7 @@ test('the layout puts connected areas nearer than the ends of a long chain', (t)
   const gap = (one: string, other: string) => {
     const [ax, ay] = centre(made[one]!.shape!)
     const [bx, by] = centre(made[other]!.shape!)
-    return pyHypot(ax - bx, ay - by)
+    return Math.hypot(ax - bx, ay - by)
   }
   for (const [one, other] of [['inn', 'ferry'], ['ferry', 'abbey'], ['abbey', 'tree'], ['tree', 'stones'], ['stones', 'tower']] as const) {
     assert.ok(gap(one, other) < gap('inn', 'tower'), `${one} ${other}`)
