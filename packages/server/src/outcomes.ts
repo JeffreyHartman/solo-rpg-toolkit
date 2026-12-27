@@ -14,19 +14,20 @@
  *
  * The engine adds `outcome_label`, and a `label` to each range, so a card reads alone in the chat history.
  */
+import { TONES, type Tone } from '@solo-rpg/shared/protocol'
 import { PluginError } from './errors.ts'
+import { isOneOf } from './narrow.ts'
 import { pyDict, pyGet, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
 
 /** An outcome spec as a plugin writes it: `{id, label, tone}`. */
 export type OutcomeSpec = Record<string, PyValue>
 
-export const TONES = ['good', 'mixed', 'bad'] as const
 export const COMPARES = ['<=', '>=', '<', '>', '='] as const
 
 export interface Outcome {
   id: string
   label: string
-  tone: string
+  tone: Tone
 }
 
 /** Check the outcome specs of `name` and return them in order. Throws `PluginError` for a bad spec. */
@@ -40,13 +41,13 @@ export function parseOutcomes(name: string, specs: OutcomeSpec[]): Outcome[] {
     if (!truthy(outcomeId) || !truthy(label)) {
       throw new PluginError(`'${name}': an outcome needs an id and a label, got ${pyRepr(pyDict(Object.entries(spec)))}`)
     }
-    if (!(TONES as readonly unknown[]).includes(tone)) {
+    if (!isOneOf(TONES, tone)) {
       throw new PluginError(`'${name}' outcome '${pyStr(outcomeId)}': tone ${pyRepr(tone)} is not one of ${TONES.join(', ')}`)
     }
     if (outcomes.some((o) => o.id === outcomeId)) {
       throw new PluginError(`'${name}' registers outcome '${pyStr(outcomeId)}' twice`)
     }
-    outcomes.push({ id: pyStr(outcomeId), label: pyStr(label), tone: tone as string })
+    outcomes.push({ id: pyStr(outcomeId), label: pyStr(label), tone })
   }
   return outcomes
 }
@@ -76,12 +77,12 @@ function check(outcomes: PyDict<Outcome[]>, card: Record<string, PyValue>): void
     throw new PluginError(`'${pyStr(name)}' did not register outcome '${pyStr(card.outcome)}' (known: ${Object.keys(byId).join(', ')})`)
   }
   if (!Object.hasOwn(card, 'tone')) card.tone = outcome.tone
-  if (!(TONES as readonly unknown[]).includes(card.tone)) {
+  if (!isOneOf(TONES, card.tone)) {
     throw new PluginError(`the card of '${pyStr(name)}': tone ${pyRepr(card.tone)} is not one of ${TONES.join(', ')}`)
   }
   card.outcome_label = outcome.label
   const target = card.target
-  if (truthy(target) && Object.hasOwn(target as object, 'compare') && !(COMPARES as readonly unknown[]).includes((target as Record<string, PyValue>).compare)) {
+  if (truthy(target) && Object.hasOwn(target as object, 'compare') && !isOneOf(COMPARES, (target as Record<string, PyValue>).compare)) {
     throw new PluginError(`the card of '${pyStr(name)}': compare ${pyRepr((target as Record<string, PyValue>).compare)} is not one of ${COMPARES.join(', ')}`)
   }
   for (const rollRange of truthy(card.ranges) ? (card.ranges as Record<string, PyValue>[]) : []) {

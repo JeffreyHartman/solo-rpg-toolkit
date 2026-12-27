@@ -427,7 +427,9 @@ export interface Target {
   editable?: boolean
 }
 
-export type Tone = 'good' | 'mixed' | 'bad'
+/** What an outcome means for the party. */
+export const TONES = ['good', 'mixed', 'bad'] as const
+export type Tone = (typeof TONES)[number]
 
 // One outcome's totals on this roll; a missing end is open.
 export interface OutcomeRange {
