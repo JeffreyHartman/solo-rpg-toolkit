@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { doorProblems } from '../src/commands/doors.ts'
-import { carrierKey, searchDoors, type Carrier } from '../src/doors.ts'
+import { searchDoors, wayKey, type Way, type WayKey } from '../src/doors.ts'
 import type { Engine } from '../src/engine.ts'
 import { DoorLockedError, IllegalActionError, NoConnectionError, PluginError } from '../src/errors.ts'
 import { partyArea, type MapData } from '../src/mapstate.ts'
@@ -345,7 +345,7 @@ for (const trapState of ['hidden', 'spent'] as const) {
   })
 }
 
-const CARRIERS: [Carrier, ReturnType<typeof carrierKey>][] = [
+const WAYS: [Way, WayKey][] = [
   [{ id: 'down', area: 'gate', label: 'trapdoor' }, { link: 'down' }],
   [{ id: 'down', area: 'gate', label: 'trapdoor', target: null }, { link: 'down' }],
   [{ id: 'gate-hall', a: 'gate', b: 'hall' }, { connection: 'gate-hall' }],
@@ -386,8 +386,8 @@ test('a search finds nothing on a door out of another area', (t) => {
   assert.deepEqual(events.filter((e) => e.type === 'secret_door_found'), [])
 })
 
-test('carrier key tells a link from a connection by its shape', () => {
-  for (const [carrier, key] of CARRIERS) assert.deepEqual(carrierKey(carrier), key)
+test('way key tells a link from a connection by its shape', () => {
+  for (const [way, key] of WAYS) assert.deepEqual(wayKey(way), key)
 })
 
 test('a door with a null trap has no problems and a search finds no trap on it', (t) => {
@@ -432,6 +432,16 @@ test('of two doors on one side the one to an area that the player knows names th
   const engine = caveEngine(t, (map) => { map.areas!.hall!.fog = 'explored' })
 
   assert.deepEqual(wayLabels(engine).slice(0, 3), ['Open the west door', 'Go to Long Hall', 'Close the west door (to Long Hall)'])
+})
+
+test('two ways to known areas of one name are offered by the way, not by the area', (t) => {
+  const engine = caveEngine(t, (map) => {
+    for (const id of ['hall', 'loft']) Object.assign(map.areas![id]!, { name: 'Cell', fog: 'explored' })
+  })
+
+  assert.deepEqual(engine.availableActions().filter((a) => ['move:hall', 'move:loft'].includes(a.id)).map((a) => a.label), [
+    'Take the west door (to Cell)', 'Take the north passage',
+  ])
 })
 
 test('two doors on one side to hidden areas get numbers in the order of their ids', (t) => {

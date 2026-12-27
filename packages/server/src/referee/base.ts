@@ -34,10 +34,15 @@ export interface TurnInput {
 }
 
 /**
- * What a turn is for. A recap and a write-up get the player view of the state (ADR 0021). A write-up also runs in a new
- * conversation of its own, and the next turn goes on with the session's conversation.
+ * What a turn is for. All that the Referee says in an out-of-character turn is an answer to the player. A write-up runs
+ * in a new conversation of its own, and the next turn goes on with the session's conversation.
  */
-export type TurnKind = 'play' | 'recap' | 'write-up'
+export type TurnKind = 'play' | 'out-of-character' | 'recap' | 'write-up'
+
+/** True for a turn that gets the player view of the state and no Referee folder (ADR 0021). */
+export function getsPlayerView(kind: TurnKind): boolean {
+  return kind === 'recap' || kind === 'write-up'
+}
 
 export interface Referee {
   turn(playerInput: string, digest?: string | null, kind?: TurnKind): AsyncIterable<RefereeEvent>

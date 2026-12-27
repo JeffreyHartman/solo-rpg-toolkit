@@ -15,7 +15,7 @@ import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { PLAYER } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { areaRoll, DEFAULT_TABLES, encounterState, enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
-import { BUILTIN_PLUGINS, reopen, testPlugin } from './fixtures.ts'
+import { BUILTIN_PLUGINS, reopen, testPlugin, wakes } from './fixtures.ts'
 
 function encounter(engine: Engine) {
   return areaRoll(engine)!
@@ -755,10 +755,6 @@ test('a trap that is a monster shows a monsters card', (t) => {
 
   assert.ok(cards(events).some(([p, o, tone]) => p === 'flextale.encounter_detail' && o === 'combat' && tone === 'bad'))
 })
-
-function wakes(events: Event[]): Event[] {
-  return events.filter((e) => e.type === 'wake')
-}
 
 test('a backtrack roll that finds nothing raises no wake', (t) => {
   const { engine } = makeEngine(t, [1, 3])

@@ -15,7 +15,7 @@
 import { IllegalActionError } from './errors.ts'
 import { passLight } from './light.ts'
 import { activeMapId, addToken, hasMap, partyArea } from './mapstate.ts'
-import { member as partyMember } from './party.ts'
+import { DEAD, isDead, member as partyMember } from './party.ts'
 import { pyCopy, type PyValue } from './python.ts'
 import { wake, type Event, type Member, type State } from './state.ts'
 
@@ -23,15 +23,9 @@ export const MEMBER_DIED = 'member_died'
 export const PARTY_FALLEN = 'party_fallen'
 export const CHARACTER_CREATED = 'character_created'
 export const MEMBER_LEFT = 'member_left'
-/** The condition that marks a dead member. */
-export const DEAD = 'dead'
 /** The engine commands that the party takes as a whole, which a fallen party cannot take. */
 export const PARTY_COMMANDS: readonly unknown[] = ['move', 'drop', 'door', 'light', 'leave_behind']
 const NO_LIVING = 'no living character is in the party: make a new character, end the session, or play on with the Referee'
-
-export function isDead(member: Member): boolean {
-  return (member.conditions ?? []).includes(DEAD)
-}
 
 /** The party members who are not dead. */
 export function living(state: State): Member[] {
@@ -82,16 +76,14 @@ export function procedureRefusal(state: State, procedure: string, inputs: Record
 /** Answer `character_created`: each dead member leaves the party, and the new character takes up their light. */
 export function replaceDead(state: State, event: Event): Event[] {
   const created = partyMember(state, event.member)
-  return state.party.members.filter(isDead).map((dead) => leaveBehind(state, dead, created))
+  return state.party.members.filter(isDead).flatMap((dead) => [...passLight(state, dead, created), leaveBehind(state, dead)])
 }
 
 /**
- * Take the dead `member` out of the party, pass its light to `heir`, put its body as a `body` token where it died, and
- * return its `member_left` event. A member that died with no map, or on a map or area that is gone, leaves its body in
- * the party's area.
+ * Take the dead `member` out of the party, put its body as a `body` token where it died, and return its `member_left`
+ * event. A member that died with no map, or on a map or area that is gone, leaves its body in the party's area.
  */
-export function leaveBehind(state: State, member: Member, heir: Member): Event {
-  passLight(state, member, heir)
+export function leaveBehind(state: State, member: Member): Event {
   state.party.members = state.party.members.filter((m) => m !== member)
   const place = deathPlace(state, member)
   if (place === null) return { type: MEMBER_LEFT, member: member.id, token: null, text: `${member.name} is left behind.` }

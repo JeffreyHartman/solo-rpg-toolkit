@@ -9,18 +9,15 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { ActorError, RefereeTurnError } from '../src/errors.ts'
 import { Registry, type CommandHandler } from '../src/registry.ts'
-import { WAKE, type Event } from '../src/state.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { goblinFight, lairEngine, makeCampaign, oseEngine, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder, one } from './fixtures.ts'
-
-const wakes = (events: Event[]) => events.filter((e) => e.type === WAKE)
+import { goblinFight, lairEngine, makeCampaign, oseEngine, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder, one, wakes } from './fixtures.ts'
 
 test('a move into an area the party has not seen wakes the referee with a reason', (t) => {
   const events = oseEngine(t).act({ type: 'move', to: 'hall' }, 'player')
 
-  const wakes = events.filter((e) => e.type === WAKE)
-  assert.equal(wakes.length, 1)
-  assert.ok(String(wakes[0]!.reason).includes('Long Hall'), JSON.stringify(wakes))
+  const woken = wakes(events)
+  assert.equal(woken.length, 1)
+  assert.ok(String(woken[0]!.reason).includes('Long Hall'), JSON.stringify(woken))
 })
 
 test('a move to an explored area raises no wake', (t) => {

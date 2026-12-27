@@ -394,10 +394,10 @@ test('a door field set to null is cleared and a null door leaves an open way', a
   assert.ok(!('door' in mapOf(engine).connections[1]!))
 })
 
-test('the engine refuses a door with no state or a bad trap or no carrier', async (t) => {
+test('the engine refuses a door with no state or a bad trap or no way', async (t) => {
   const engine = makeEngine(t)
 
-  const [noState, badTrap, noCarrier] = await refereeTurn(
+  const [noState, badTrap, noWay] = await refereeTurn(
     engine,
     Call(SET_MAP, { change: 'door', connection: 'gate-hall', door: { secret: 'hidden' }, reason: 'x' }),
     Call(SET_MAP, { change: 'door', connection: 'gate-hall', door: { state: 'open', trap: { state: 'armed' } }, reason: 'x' }),
@@ -406,7 +406,7 @@ test('the engine refuses a door with no state or a bad trap or no carrier', asyn
 
   assert.ok(!noState!.ok && noState!.error!.includes('state'))
   assert.ok(!badTrap!.ok && badTrap!.error!.includes('trap'))
-  assert.ok(!noCarrier!.ok && noCarrier!.error!.includes("'moon-gate'"))
+  assert.ok(!noWay!.ok && noWay!.error!.includes("'moon-gate'"))
   assert.ok(!('door' in mapOf(engine).connections[0]!))
 })
 

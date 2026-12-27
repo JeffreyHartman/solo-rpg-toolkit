@@ -32,13 +32,13 @@ import * as frame from '../../../packages/server/src/combat.ts'
 import type { Combat, Row } from '../../../packages/server/src/combat.ts'
 import { editCard } from '../../../packages/server/src/commands/edits.ts'
 import { step, takeLink } from '../../../packages/server/src/commands/moves.ts'
-import { isDead, MEMBER_DIED } from '../../../packages/server/src/death.ts'
-import { carrierKey, destinationName, openWays, type Carrier } from '../../../packages/server/src/doors.ts'
+import { MEMBER_DIED } from '../../../packages/server/src/death.ts'
+import { destinationName, openWays, wayKey, type Way, type WayKey } from '../../../packages/server/src/doors.ts'
 import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { findToken, knownExits, partyArea, tokensIn } from '../../../packages/server/src/mapstate.ts'
-import { hitPoints, livingMember, member as partyMember, monsterLabel, setHitPoints, standing } from '../../../packages/server/src/party.ts'
+import { hitPoints, isDead, livingMember, member as partyMember, monsterLabel, setHitPoints, standing } from '../../../packages/server/src/party.ts'
 import { loads, pyDict, pyEquals, pyGet, pyList, pyOr, pyPath, pyReadTextStrict, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { BROADCAST, type EngineEvent } from '../../../packages/server/src/events.ts'
 import {
@@ -60,6 +60,13 @@ interface StatBlock {
 
 type Bestiary = PyDict<StatBlock>
 
+/** A monster group as a text names it: its bestiary key, or null for a generic one, its name and its count. */
+interface MonsterGroup {
+  key: string | null
+  name: string
+  count: number
+}
+
 /** What OSE keeps in `combat.plugins.ose`. */
 interface OseData {
   phase: string
@@ -68,10 +75,8 @@ interface OseData {
   waiting: string[]
   stats: PyDict<{ ac: number; thac0: number; damage: string; generic: boolean }>
   /** The way that a party that withdraws takes, at the end of round `round`. */
-  withdrawal?: { way: Way; round: number }
+  withdrawal?: { way: WayKey; round: number }
 }
-
-type Way = ReturnType<typeof carrierKey>
 
 const GENERIC: StatBlock = { hd: 1, ac: 9, thac0: 19, damage: '1d6' }
 const NUMBER_WORDS: Readonly<Record<string, number>> = {
@@ -203,7 +208,8 @@ function startFight(dataDir: string): CommandHandler {
     if (reason === '') throw new IllegalActionError('start_fight needs a reason')
     const tokens = pyList(pyOr(command.tokens, [])).map((tokenId) => fightToken(state, tokenId))
     if (!tokens.length) throw new IllegalActionError('start_fight needs at least one monster token id in tokens')
-    const events = tokens.flatMap((token) => joinFight(state, token, dataDir, ctx))
+    const bestiary = loadBestiary(dataDir)
+    const events = tokens.flatMap((token) => joinFight(state, token, bestiary, ctx))
     if (reason === null) return events
     const first = events[0]!
     first.reason = reason
@@ -239,10 +245,10 @@ function startFightActions(state: State): Action[] {
  * The group of the monster token `token` starts a fight or joins it. The token's `ref` picks the stat block when it names
  * a bestiary key, and its label gives the count.
  */
-export function joinFight(state: State, token: Token, dataDir: string, ctx: CommandContext): Event[] {
-  const bestiary = loadBestiary(dataDir)
+export function joinFight(state: State, token: Token, bestiary: Bestiary, ctx: CommandContext): Event[] {
   const ref = token.ref.replaceAll('_', ' ')
-  const text = Object.hasOwn(bestiary, ref) ? `${group(token.label!, bestiary)[2]} ${ref}` : token.label!
+  const labelled = monsterGroup(token.label!, bestiary)
+  const group = Object.hasOwn(bestiary, ref) ? { ...labelled, key: ref, name: ref } : labelled
   let combat = frame.combatOf(state)
   const started = combat === null
   if (combat === null) {
@@ -254,15 +260,15 @@ export function joinFight(state: State, token: Token, dataDir: string, ctx: Comm
     data.waiting = []
     data.stats = pyDict()
   }
-  const rows = monsters(combat, text, bestiary, token.id, ctx)
+  const rows = monsters(combat, group, bestiary, token.id, ctx)
   const names = rows.map((m) => `${m.name} (${hitPoints(m)} HP)`).join(', ')
   if (!started) return [{ type: 'combat_joined', rows, text: `${names} join the fight.` }]
   return [{ type: 'combat_started', rows, text: `Combat begins against ${names}.` }, ...firstRound(state, token, ctx)]
 }
 
 /** The `ref` and the label of the token of the monster group that `text` names. */
-export function groupToken(text: string, dataDir: string): { ref: string; label: string } {
-  const [, name, count] = group(text, loadBestiary(dataDir))
+export function groupToken(text: string, bestiary: Bestiary): { ref: string; label: string } {
+  const { name, count } = monsterGroup(text, bestiary)
   return { ref: name, label: groupLabel(name, count) }
 }
 
@@ -276,13 +282,12 @@ function ose(combat: Combat): OseData {
 }
 
 /** The bestiary of `dataDir`. A missing file reads as empty. */
-function loadBestiary(dataDir: string): Bestiary {
+export function loadBestiary(dataDir: string): Bestiary {
   const path = pyPath(dataDir, 'bestiary.json')
   return existsSync(path) ? (loads(pyReadTextStrict(path)) as unknown as Bestiary) : pyDict()
 }
 
-/** The bestiary key or null, the name, and the count of the monster group that `text` names. */
-function group(text: string, bestiary: Bestiary): [string | null, string, number] {
+function monsterGroup(text: string, bestiary: Bestiary): MonsterGroup {
   const lowered = text.toLowerCase()
   let words: string[] = lowered.match(/[a-z0-9']+/g) ?? []
   let count = 1
@@ -294,12 +299,11 @@ function group(text: string, bestiary: Bestiary): [string | null, string, number
     words = words.slice(1)
   }
   const key = Object.keys(bestiary).find((k) => lowered.includes(k)) ?? null
-  return [key, key ?? (words.join(' ') || 'monster'), count]
+  return { key, name: key ?? (words.join(' ') || 'monster'), count }
 }
 
-/** Add a row and a stat block for each monster that `text` names, all in the group of `token`. */
-function monsters(combat: Combat, text: string, bestiary: Bestiary, token: string, ctx: CommandContext): Row[] {
-  const [key, name, count] = group(text, bestiary)
+/** Add a row and a stat block for each monster of the group, all in the group of `token`. */
+function monsters(combat: Combat, { key, name, count }: MonsterGroup, bestiary: Bestiary, token: string, ctx: CommandContext): Row[] {
   const stats = key === null ? GENERIC : bestiary[key]!
   const rows: Row[] = []
   for (let n = 0; n < count; n++) {
@@ -666,7 +670,7 @@ export function combatActions(state: State): Action[] {
 
 /**
  * `ose.withdraw` `{way}`: the fight goes on until each monster has had one more turn, then the party leaves through `way`,
- * the `carrierKey` of an open way out.
+ * the `wayKey` of an open way out.
  */
 const withdraw: CommandHandler = (state, command) => {
   const combat = requirePartyTurn(state)
@@ -674,7 +678,7 @@ const withdraw: CommandHandler = (state, command) => {
   if (data.withdrawal) throw new IllegalActionError('the party already withdraws')
   const way = requireWay(state, command.way)
   const round = data.next === 'monsters' ? combat.round : combat.round + 1
-  data.withdrawal = { way: carrierKey(way), round }
+  data.withdrawal = { way: wayKey(way), round }
   return [leaveCard('withdraw', `The party withdraws to ${destinationName(state, way, partyArea(state))} at the end of round ${round}.`)]
 }
 
@@ -697,22 +701,22 @@ function leaveActions(state: State): Action[] {
   const combat = frame.combatOf(state)
   if (combat === null || ose(combat).phase !== 'party') return []
   const here = partyArea(state)
-  const offer = (type: string, verb: string) => openWays(state, here).map((carrier) => {
-    const way = carrierKey(carrier)
-    return { id: `${type}:${Object.entries(way).flat().join(':')}`, label: `${verb} to ${destinationName(state, carrier, here)}`, command: { type, way } }
+  const offer = (type: string, verb: string) => openWays(state, here).map((way) => {
+    const key = wayKey(way)
+    return { id: `${type}:${Object.entries(key).flat().join(':')}`, label: `${verb} to ${destinationName(state, way, here)}`, command: { type, way: key } }
   })
   return [...(ose(combat).withdrawal ? [] : offer('ose.withdraw', 'Withdraw')), ...offer('ose.run', 'Run')]
 }
 
-function requireWay(state: State, way: unknown): Carrier {
-  const carrier = openWayOut(state, way)
-  if (carrier === undefined) throw new IllegalActionError(`no open way ${pyRepr(way)} out of the party's area`)
-  return carrier
+function requireWay(state: State, key: unknown): Way {
+  const way = openWayOut(state, key)
+  if (way === undefined) throw new IllegalActionError(`no open way ${pyRepr(key)} out of the party's area`)
+  return way
 }
 
-/** The open way out of the party's area whose `carrierKey` is `way`. */
-function openWayOut(state: State, way: unknown): Carrier | undefined {
-  return openWays(state, partyArea(state)).find((carrier) => pyEquals(carrierKey(carrier), way as PyValue))
+/** The open way out of the party's area whose `wayKey` is `key`. */
+function openWayOut(state: State, key: unknown): Way | undefined {
+  return openWays(state, partyArea(state)).find((way) => pyEquals(wayKey(way), key as PyValue))
 }
 
 function leaveCard(outcome: 'withdraw' | 'run', text: string): Event {
@@ -873,9 +877,9 @@ function endIfOver(state: State, ctx: CommandContext): Event[] {
 type FightResult = EngineEvent<'combat_ended'>['result']
 
 /** End the fight. A party that fled then leaves through `way` (`fledTrigger`). */
-function endFight(state: State, result: FightResult, way?: Carrier): Event[] {
+function endFight(state: State, result: FightResult, way?: Way): Event[] {
   const removed = frame.end(state, `the fight ends in ${result}`)
-  return [...removed, { type: 'combat_ended', result, ...(way ? { way: carrierKey(way) } : {}), text: `Combat ends: ${result}.` }]
+  return [...removed, { type: 'combat_ended', result, ...(way ? { way: wayKey(way) } : {}), text: `Combat ends: ${result}.` }]
 }
 
 // Lookups
