@@ -20,13 +20,13 @@ const lastStand = (state: Record<string, any>) => {
     map: state.active_map, round: 1, phase_label: 'party acts',
     rows: [{ id: 'm1', name: 'goblin', token: 'monster-1', out: false, hp: { value: 4, max: 4 }, status: 'alive' }],
     plugins: { ose: { phase: 'party', next: 'monsters', acted: [], waiting: [], outcomes: [], stats: {
-      m1: { ac: 6, thac0: 19, damage: '1d6', generic: false },
+      m1: { ac: 6, thac0: 19, attacks: [{ count: 1, name: null, damage: '1d6' }], generic: false },
     } } },
   }
 }
 
-// Brannoc's attack d20 misses. The goblin's d20 hits and its d6 deals 6. Wren's 3d6 for each ability, then a d8 hit die.
-const DICE = [2, 20, 6, ...Array<number>(18).fill(4), 5]
+// Brannoc's attack d20 misses. The goblin's d20 hits and its d6 deals 6. Wren's 3d6 for each ability, a d8 hit die, then 3d6 for the gold.
+const DICE = [2, 20, 6, ...Array<number>(18).fill(4), 5, 3, 4, 4]
 
 const REFEREE = [
   [

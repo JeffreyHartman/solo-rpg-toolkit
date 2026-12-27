@@ -6,6 +6,7 @@ import {
   ABILITIES, abilityModifier, abilityScore, CLASS_HIT_DICE, CLASS_SAVES, classSaves, rollAbilities, rollHitPoints, SAVES, SCORE_METHODS,
   unmetRequirements, type ScoreMethod, type Scores,
 } from '../../../packages/server/src/character.ts'
+import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { pyCopy, pyDict, pyItem, pyOr, pyRepr, pySigned, pyStr, pyStrip, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
@@ -36,6 +37,7 @@ export const MEMBER_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
   ['name', { type: 'string', label: 'Name', edit: 'free' }],
   ['class', { type: 'choice', label: 'Class', edit: 'correction', card: true, choices: CLASSES }],
   ['level', { type: 'integer', label: 'Level', edit: 'correction', card: true }],
+  ['xp', { type: 'integer', label: 'XP', edit: 'correction' }],
   ['hp', { type: 'track', label: 'Hit points', edit: 'correction', card: true, min: 0 }],
   ['ac', { type: 'integer', label: 'Armor class', edit: 'derived', card: true }],
   ['ac_modifier', { type: 'integer', label: 'AC modifier', edit: 'correction' }],
@@ -119,7 +121,7 @@ function listed(scores: Scores): string {
 }
 
 /**
- * Make a character with the kept scores and a roll of the class hit die, and add it to the party.
+ * Make a character with the kept scores, a roll of the class hit die and 3d6 × 10 gp, and add it to the party.
  *
  * With no kept scores, the player is refused, and the Referee's call rolls 3d6 in order. When that roll misses the
  * class minimums, it stays in the log and is kept, and no character is made.
@@ -146,29 +148,33 @@ export const createCharacter: CommandHandler = (state, command, ctx) => {
 
   const hitDie = CLASS_HIT_DICE[characterClass]!
   const hp = rollHitPoints(ctx.dice, characterClass, abilities.CON!)
+  const gold = rollDice(parseDice('3d6'), ctx.dice)
+  const gp = gold.total * 10
   const created = pyDict<PyValue>([
     ['name', name],
     ['class', characterClass],
     ['level', 1],
+    ['xp', 0],
     ['description', pyStrip(pyStr(pyOr(inputs.description, '')))],
     ['abilities', abilities],
     ['saves', pyCopy(CLASS_SAVES[characterClass]!)],
     ['ac_modifier', 0],
     ['hit_die', hitDie],
     ['hp', pyDict([['value', hp.total], ['max', hp.total]])],
+    ['coins', pyDict([['gp', gp]])],
   ])
   const added = addMember(state, created)
   return [
     ...(card === null ? [] : [card]),
     {
       type: 'mechanics',
-      text: `${name} the ${characterClass}: ${listed(abilities)}; ${hp.total} HP.`,
+      text: `${name} the ${characterClass}: ${listed(abilities)}; ${hp.total} HP. Starting gold: ${gold.dice} × 10 = ${gp} gp.`,
       procedure: 'ose.create_character',
       dice: hitDie,
       rolls: [hp.roll],
       total: hp.total,
       outcome: 'created',
-      detail: `Hit points: ${hitDie} ${hp.roll}, CON ${pySigned(hp.modifier)}`,
+      detail: `Hit points: ${hitDie} ${hp.roll}, CON ${pySigned(hp.modifier)}; starting gold: ${gold.dice} ${gold.rolls.join(' ')}`,
     },
     { type: 'character_created', member: added.id, text: `${name} the ${characterClass} joins the party.` },
   ]

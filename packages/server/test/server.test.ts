@@ -177,7 +177,7 @@ test('free text with no referee returns an error', async (t) => {
   assert.ok(error.message.includes('Referee'))
 })
 
-const CREATION_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5]
+const CREATION_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5, 3, 4, 4]
 
 /** A server with no campaign open and a library in a temp folder of `t`, as the `library_client` fixture. */
 async function libraryClient(t: TestContext) {

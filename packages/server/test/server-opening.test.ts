@@ -52,7 +52,7 @@ function digger(): Plugin {
 /** A new campaign with no map and a scripted Referee, on the server, with the dice of one fighter. */
 async function unplaced(t: TestContext, turns: Step[][], party: Record<string, unknown>[] = [{ name: 'Brannoc' }]) {
   const root = createCampaign(join(tempFolder(t), 'campaign'), ['ose', 'digger'], { party: party as never, premise: 'Ring the bell' })
-  const engine = openCampaign(root, new ScriptedDice(Array<number>(19).fill(4)), { ...NO_WANDERING_PLUGINS, digger })
+  const engine = openCampaign(root, new ScriptedDice(Array<number>(22).fill(4)), { ...NO_WANDERING_PLUGINS, digger })
   const referee = new ScriptedReferee(engine, new CampaignPaths(root), turns)
   const app = await serveApp(t, engine, null, referee)
   return { app, referee, engine }

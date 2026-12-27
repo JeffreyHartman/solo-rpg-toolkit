@@ -7,21 +7,32 @@
  */
 import { existsSync, statSync } from 'node:fs'
 
-import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
+import { parseDice, rollDice, type DiceRoll } from '../../../packages/server/src/dice.ts'
 import { loads, pyDict, pyPath, pyReadTextStrict, type PyDict } from '../../../packages/server/src/python.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { readRules } from '../../../packages/server/src/rulebook.ts'
 import { singulars } from '../../../packages/server/src/words.ts'
+
+export interface Attack {
+  /** How many times the monster makes it in one turn. */
+  count: number
+  /** Null for the one attack of a monster that is not in the player's books. */
+  name: string | null
+  /** Its dice or its number, or null for an attack that the Referee rules on. */
+  damage: string | null
+}
 
 export interface StatBlock {
   /** The dice of its hit points, for example "3d8+1", or the number of a monster with no hit dice. */
   hitPoints: string
   ac: number
   thac0: number
-  /** The dice of its first attack that has any. */
-  damage: string | null
+  /** The routine of its turn, in the order of the book. */
+  attacks: Attack[]
   /** The dice or the number of a group with no count. The committed monsters have none. */
   appearing: string | null
+  /** The XP that it is worth, or null when no book gives it. */
+  xp: number | null
 }
 
 interface Monster {
@@ -40,7 +51,7 @@ export interface MonsterGroup extends Monster {
 
 /** The books of the rules library that hold monsters. When two hold the same monster, the first one wins. */
 const MONSTER_FILES = ['monsters.md', 'advanced-monsters.md', 'rules-tome.md']
-const GENERIC: StatBlock = { hitPoints: '1d8', ac: 9, thac0: 19, damage: '1d6', appearing: null }
+const GENERIC: StatBlock = { hitPoints: '1d8', ac: 9, thac0: 19, attacks: oneAttack('1d6'), appearing: null, xp: null }
 const NUMBER_WORDS = new Map([
   ['a', 1], ['an', 1], ['one', 1], ['two', 2], ['three', 3], ['four', 4], ['five', 5], ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9], ['ten', 10],
 ])
@@ -69,7 +80,7 @@ export class Bestiary {
       name: words.slice(number === null ? 0 : 1).join(' ') || 'monster', stats: GENERIC,
     }
     const rolled = number === null && named?.plural === true && stats.appearing !== null
-    const count = rolled ? Math.max(1, rollAmount(stats.appearing!, dice)) : number ?? 1
+    const count = rolled ? Math.max(1, rollAmount(stats.appearing!, dice).total) : number ?? 1
     return { name, stats, generic: stats === GENERIC, count, rolled }
   }
 
@@ -110,7 +121,9 @@ export class Bestiary {
       add([heading, name], { name: name.toLowerCase(), stats })
     }
     const committed = this.load<{ hd: number; ac: number; thac0: number; damage: string }>('bestiary.json')
-    for (const [name, { hd, ...stats }] of Object.entries(committed)) add([name], { name, stats: { ...stats, hitPoints: `${hd}d8`, appearing: null } })
+    for (const [name, { hd, damage, ...stats }] of Object.entries(committed)) {
+      add([name], { name, stats: { ...stats, hitPoints: `${hd}d8`, attacks: oneAttack(damage), appearing: null, xp: null } })
+    }
     for (const [alias, heading] of Object.entries(this.load<string>('monster-aliases.json'))) {
       const monster = monsters.get(keyOf(heading))
       if (monster !== undefined) add([alias], monster)
@@ -150,7 +163,7 @@ function readLibrary(rulesDir: string): { monsters: Map<string, StatBlock>; unre
 
 /** The text after each label that the bestiary reads. A label that comes again is part of the text, as in "By **HD** (17 to 15)". */
 function labelledValues(body: string): Map<string, string> {
-  const [, ...parts] = body.replaceAll(/[–−]/g, '-').split(/\*\*(AC|HD|Att|THAC0|NA)\*\*/)
+  const [, ...parts] = body.replaceAll(/[–−]/g, '-').split(/\*\*(AC|HD|Att|THAC0|XP|NA)\*\*/)
   const values = new Map<string, string>()
   let current = ''
   for (let i = 0; i < parts.length; i += 2) {
@@ -172,18 +185,42 @@ function statBlock(values: Map<string, string>): StatBlock | null {
   const thac0 = read('THAC0', /^(?:By\s+HD\s+\()?(\d+)/)
   const appearing = read('NA', /^\d+(?:d\d+(?:[+-]\d+)?)?/)
   if (ac === null || hd === null || thac0 === null || appearing === null) return null
+  const xp = read('XP', /^\d+(?:,\d{3})*/)
   const [, fixed, dice, modifier = ''] = hd
-  // The lookahead keeps the second dice of "1d10 + 1d6 heat" out of the modifier.
-  const damage = read('Att', /\d+d\d+(?: ?[+-] ?\d+(?![\dd]))?/)
   return {
     hitPoints: fixed ?? (dice === undefined ? '1d4' : `${dice}d8${modifier}`), ac: Number(ac[0]), thac0: Number(thac0[1]),
-    damage: damage?.[0].replaceAll(' ', '') ?? null, appearing: appearing[0],
+    attacks: routine((values.get('Att') ?? '').split('**')[0]!), appearing: appearing[0],
+    xp: xp === null ? null : Number(xp[0].replaceAll(',', '')),
   }
 }
 
-/** Roll the dice of `text`, or take the number that it is. */
-export function rollAmount(text: string, dice: DiceSource): number {
-  return text.includes('d') ? rollDice(parseDice(text), dice).total : Number(text)
+/**
+ * The first routine of an attacks value such as "[2 × claw (1d4), 1 × bite (1d8)] or 1 × breath (fire)". Without square
+ * brackets, an "or" offers a choice for one attack of the list. An "or" with no count after it and no bracket before it,
+ * as in "1 × touch or club (1d6)", joins two names of one attack.
+ */
+function routine(text: string): Attack[] {
+  return text.split(/,(?![^(]*\)|[^[]*\])/).flatMap((choice) => {
+    const first = choice.split(/(?<=[)\]]|\D(?= or [\d[])) or (?![^(]*\)|[^[]*\])/)[0]!.trim()
+    if (first.startsWith('[')) return routine(first.slice(1, -1))
+    const [, count = '1', name, damage = ''] = /^(?:[^×(]*: )?(?:(\d+)[^×(]*× ?)?([^(]*?)(?: or [^(]*)?\s*(?:\((.*)\))?$/s.exec(first) ?? []
+    return !name || name === 'None' ? [] : [{ count: Number(count), name, damage: damageOf(damage) }]
+  })
+}
+
+/** The dice or the number that the brackets of an attack start with, or null. */
+function damageOf(text: string): string | null {
+  // The first lookahead keeps the second dice of "1d10 + 1d6 heat" out of the modifier.
+  return /^(?:\d+d\d+(?: ?[+-] ?\d+(?![\dd]))?|\d+(?=hp|$| or ))/.exec(text)?.[0].replaceAll(' ', '') ?? null
+}
+
+function oneAttack(damage: string): Attack[] {
+  return [{ count: 1, name: null, damage }]
+}
+
+/** Roll the dice of `text`, or take the number that it is with no roll. */
+export function rollAmount(text: string, dice: DiceSource): DiceRoll {
+  return text.includes('d') ? rollDice(parseDice(text), dice) : { dice: '', rolls: [], modifier: 0, total: Number(text) }
 }
 
 function wordsOf(text: string): string[] {

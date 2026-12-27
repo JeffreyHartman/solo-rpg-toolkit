@@ -76,7 +76,7 @@ test('a campaign with no map shows the empty map state and no move actions', asy
 
 test('a campaign starts in a town with a temple to visit and a road that takes hours to the dungeon and back', async ({ page, launchScripted }) => {
   const harness = await launchScripted({
-    dice: [...Array(18).fill(4), 6],
+    dice: [...Array(18).fill(4), 6, 3, 4, 4],
     referee: [[...MAPS, PLACE, { say: 'Rain falls on the market.' }], [{ say: 'The priest lights a candle.' }], [{ say: 'Cold air rises from the cave.' }]],
   })
   await page.goto(harness.url)
@@ -107,7 +107,7 @@ test('a campaign starts in a town with a temple to visit and a road that takes h
 
 test('Try again after an opening turn that placed no party runs the opening turn again', async ({ page, launchScripted }) => {
   const harness = await launchScripted({
-    dice: [...Array(18).fill(4), 6],
+    dice: [...Array(18).fill(4), 6, 3, 4, 4],
     referee: [[...MAPS, { say: 'The road is long.' }], [PLACE]],
   })
   await page.goto(harness.url)

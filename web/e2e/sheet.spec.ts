@@ -4,7 +4,7 @@ import { enterTable, expect, giveItems, test } from './fixtures.ts'
 
 const WREN = { id: 'c1', name: 'Wren', grit: { value: 3, max: 5 }, pack: [{ name: 'Rope', count: 1, wear: { value: 0, max: 3 } }] }
 const BRANNOC = {
-  id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4, hit_die: 'd8',
+  id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, xp: 120, hp: { value: 6, max: 6 }, ac_modifier: 4, hit_die: 'd8',
   abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
   description: 'A scarred gate guard.',
@@ -49,6 +49,7 @@ test('the OSE card shows the card fields and the character sheet shows every fie
   const sheet = page.getByRole('dialog', { name: 'Brannoc' })
   await expect(sheet.locator('[data-field="saves"]')).toContainText('Paralysis')
   await expect(sheet.locator('[data-field="hit_die"]')).toContainText('d8')
+  await expect(sheet.getByLabel('XP')).toHaveValue('120')
   await expect(sheet.getByLabel('Description')).toHaveValue('A scarred gate guard.')
   const items = sheet.locator('section[data-field="items"]')
   await expect(items.getByRole('heading', { name: 'Items' })).toBeVisible()

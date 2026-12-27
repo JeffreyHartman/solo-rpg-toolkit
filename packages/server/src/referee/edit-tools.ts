@@ -80,10 +80,10 @@ export const EDIT_TOOL: EngineTool = {
     "`who` is a member's id from the state tool, a monster id, or `party` for the party's items and coins. `change` is " +
     'add_item (a new item on a member or the party), remove_item, ' +
     "light (a member lights a torch or lantern that joins the party's light), hp, max_hp (the maximum hit points of a member), " +
-    'ac_modifier (the AC modifier of a member, where a positive number makes the AC better), condition, clear_condition, or ' +
+    'ac_modifier (the AC modifier of a member, where a positive number makes the AC better), xp (the XP of a member), condition, clear_condition, or ' +
     'coins (on a member or the party). `value` is the name of a new item, the id of an item to remove from `state.items`, ' +
     'the condition, for coins a signed amount and coin such as +30 gp, ' +
-    'for max_hp and ac_modifier the new number, ' +
+    'for max_hp and ac_modifier the new number, for xp a whole number to add such as 50, ' +
     'or for hp a signed change such as -3 or -1d6: the engine rolls any dice. Never pass a die result.',
   inputSchema: EDIT_SCHEMA,
   label: (engine, args) => {

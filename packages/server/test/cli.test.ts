@@ -290,7 +290,7 @@ test('a script file sets the dice and the scripted referee turns', async (t) => 
   const root = tempFolder(t)
   const script = join(root, 'script.json')
   writeFileSync(script, JSON.stringify({
-    dice: [...Array<number>(18).fill(3), 4],
+    dice: [...Array<number>(18).fill(3), 4, 3, 4, 4],
     referee: [[{ say: 'Welcome.' }, { call: { tool: 'mcp__engine__state', input: {} } }]],
   }))
   const { apps } = await runMain(

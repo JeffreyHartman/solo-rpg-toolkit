@@ -27,7 +27,7 @@ export function lightCommand(state: State, command: Record<string, unknown>, uni
     const who = livingMember(state, command.who ?? null)
     const name = pyStrip(pyStr(pyOr(command.source, '')))
     if (!name) throw new IllegalActionError('name the light source to light, for example a torch')
-    return [{ type: LIGHT_REQUESTED, who: who.id, source: name, text: `${who.name} lights a ${name}.` }]
+    return [{ type: LIGHT_REQUESTED, who: who.id, source: name }]
   }
   const sources = sourcesOf(state)
   const source = sources.find((s) => s.id === command.id)

@@ -95,6 +95,17 @@ test('the damage card of an attack shows inside the attack card', async ({ page,
   await expect(cards.nth(1)).toContainText('Ralph takes 2 damage (1d4).')
 })
 
+test('the damage of a fixed number shows no dice', async ({ page, launch }) => {
+  await replay(page, launch, [
+    events(
+      card({ procedure: 'ose.monster_attack', outcome: 'hit', outcome_label: 'Hit', attacker: 'wasp m1, sting', defender: 'Ralph', dice: 'd20', rolls: [17], total: 17, text: 'wasp m1, sting attacks Ralph: rolled 17. Hit.' }),
+      card({ procedure: 'ose.damage', joins: true, outcome_label: 'Damage', dice: '', rolls: [], total: 1, text: 'Ralph takes 1 damage.' }),
+    ),
+  ])
+
+  await expect(page.locator('article.card .damage')).toHaveText(/^\s*1\s*damage\s*$/)
+})
+
 test('a new combat round starts with a divider in the chat', async ({ page, launch }) => {
   await replay(page, launch, [
     events(
