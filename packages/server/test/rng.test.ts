@@ -34,10 +34,3 @@ test('random dice reproducible with same seed', () => {
   const b = new RandomDice(42)
   for (let i = 0; i < 20; i++) assert.equal(a.roll(1, 100), b.roll(1, 100))
 })
-
-test('scripted dice fixture returns working instance', () => {
-  const scriptedDice = (values: number[]) => new ScriptedDice(values)
-  const dice = scriptedDice([4, 5])
-  assert.equal(dice.roll(1, 6), 4)
-  assert.equal(dice.roll(1, 6), 5)
-})

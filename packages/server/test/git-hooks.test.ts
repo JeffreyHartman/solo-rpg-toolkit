@@ -27,16 +27,11 @@ function commitMsg(t: TestContext, message: string | Buffer): SpawnSyncReturns<s
   return spawnSync(join(HOOKS, 'commit-msg'), [path], { encoding: 'utf8' })
 }
 
-function good(subject = 'fix(harness): stop the door from jamming'): string {
+function good(subject: string): string {
   return `${subject}\n\n${TRAILER}\n`
 }
 
-test('good message passes', (t) => {
-  const result = commitMsg(t, good())
-  assert.equal(result.status, 0, result.stderr)
-})
-
-for (const subject of ['feat: add x', 'feat!: drop x', 'refactor(web)!: move x', 'chore(a-b): y']) {
+for (const subject of ['fix(harness): stop the door from jamming', 'feat: add x', 'feat!: drop x', 'refactor(web)!: move x', 'chore(a-b): y']) {
   test(`conventional forms pass [${subject}]`, (t) => {
     const result = commitMsg(t, good(subject))
     assert.equal(result.status, 0, result.stderr)

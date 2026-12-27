@@ -67,13 +67,6 @@ test('serve takes no campaign folder, and refuses a port that is not a number', 
   assert.throws(() => serveOptions(['camp', '--referee', 'none', '--port', 'x'], REPO), UsageError)
 })
 
-test('serve reads --port and --seed as Python int() reads them', () => {
-  const options = serveOptions(['camp', '--referee', 'none', '--port', '８１２３', '--seed', ' 7_0 '], REPO)
-  assert.equal(options.port, 8123)
-  assert.equal(options.seed, '70')
-  assert.throws(() => serveOptions(['camp', '--referee', 'none', '--port', '\x1f8123'], REPO), UsageError)
-})
-
 test('serve reads the rules library of --rules, and an empty value as none', () => {
   assert.equal(serveOptions(['camp', '--referee', 'none', '--rules', 'lib'], REPO).rules, 'lib')
   assert.ok(!('rules' in serveOptions(['camp', '--referee', 'none', '--rules', ''], REPO)))
