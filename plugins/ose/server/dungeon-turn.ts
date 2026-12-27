@@ -173,7 +173,7 @@ export function wanderingTrigger(dataDir: string): Trigger {
   }
 }
 
-/** The events of the wandering check of dungeon turn `turn`, or none when the map has no table or the turn no check. */
+/** Check dungeon turn `turn` for a wandering monster. A map with no table has no check, nor has a turn that the interval does not divide. */
 function wanderingCheck(state: State, ctx: CommandContext, config: Wandering, turn: number, dataDir: string): Event[] {
   const { table, interval, die, chance } = config
   if (!truthy(table) || interval < 1 || turn % interval !== 0) return []
