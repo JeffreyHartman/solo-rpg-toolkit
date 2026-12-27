@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
-import { ActorError, CombatMoveError, DoorLockedError, DropError, IllegalActionError, MoveBlockedError, NoRouteError } from '../src/errors.ts'
+import { ActorError, CombatMoveError, DoorLockedError, DropError, IllegalActionError, NoRouteError } from '../src/errors.ts'
 import { fog, partyArea, partyToken, type MapData } from '../src/mapstate.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
@@ -82,8 +82,6 @@ function bare(t: TestContext, options: { mapData?: MapData; start?: string; chan
 function triggerEngine(t: TestContext, react: (state: State, event: Event) => Event[]): Engine {
   return bare(t, {}, (registry) => registry.addTrigger('moved', (state, event) => react(state, event)))
 }
-
-const narrow: Register = (registry) => registry.addMoveBlock((_state, step) => step.to === 'well' ? 'the way is too narrow' : null)
 
 function refused(fn: () => unknown, kind: new (...args: never[]) => Error, pattern?: string): string {
   let message = ''
@@ -201,24 +199,6 @@ for (const [kind, reason] of [['judgment_call', 'a judgment call waits for the p
     assert.deepEqual(events[0]!.stopped, { area: 'hall', reason })
   })
 }
-
-test('a route stops before a step that the ruleset blocks', (t) => {
-  const engine = bare(t, {}, narrow)
-
-  const events = engine.act({ type: 'drop', at: centre(120) })
-
-  assert.equal(partyArea(engine.state()), 'hall')
-  assert.deepEqual(events[0]!.stopped, { area: 'hall', reason: 'the way is too narrow' })
-})
-
-test('a route whose first step is refused is refused whole with no change', (t) => {
-  const engine = bare(t, { start: 'hall' }, narrow)
-  const before = engine.state()
-
-  refused(() => engine.act({ type: 'drop', at: centre(120) }), MoveBlockedError, 'too narrow')
-
-  assert.deepEqual(engine.state(), before)
-})
 
 const NOT_OPEN: [Door, string][] = [
   [{ state: 'closed' }, 'closed'],

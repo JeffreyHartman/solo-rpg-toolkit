@@ -4,11 +4,10 @@
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { buildRegistry, type MoveBlock } from '../src/registry.ts'
+import { buildRegistry } from '../src/registry.ts'
 import type { Engine } from '../src/engine.ts'
-import { CombatMoveError, MoveBlockedError, NoConnectionError } from '../src/errors.ts'
+import { CombatMoveError, NoConnectionError } from '../src/errors.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
-import type { Event } from '../src/state.ts'
 import { bareEngine, BUILTIN_PLUGINS, HAND_MADE_MAP, oseEngine } from './fixtures.ts'
 
 test('a ruleset with no move command still moves the party along a connection', (t) => {
@@ -56,31 +55,6 @@ test('a step when the party is on no map is refused', (t) => {
   const engine = bareEngine(t, { changes: { active_map: null } })
 
   assert.throws(() => engine.act({ type: 'move', to: 'hall' }), (e) => e instanceof NoConnectionError && e.message.includes('no map'))
-})
-
-test('a step that the ruleset blocks is refused with its reason and changes nothing', (t) => {
-  const narrow: MoveBlock = (_state, step) => (step.to === 'crypt' ? 'the crypt stair is too narrow' : null)
-  const engine = bareEngine(t, {}, (registry) => registry.addMoveBlock(narrow))
-  engine.act({ type: 'move', to: 'hall' })
-  const before = engine.state()
-
-  assert.throws(() => engine.act({ type: 'move', to: 'crypt' }), (e) => e instanceof MoveBlockedError && e.message.includes('too narrow'))
-
-  assert.deepEqual(engine.state(), before)
-})
-
-test('a ruleset block gets the step and lets other steps pass', (t) => {
-  const seen: Event[] = []
-  const watchful: MoveBlock = (_state, step) => {
-    seen.push(step)
-    return null
-  }
-  const engine = bareEngine(t, {}, (registry) => registry.addMoveBlock(watchful))
-
-  engine.act({ type: 'move', to: 'hall' })
-
-  assert.deepEqual(seen.map((s) => [s.map, s.from, s.to, s.connection]), [['level-1', 'gate', 'hall', 'gate-hall']])
-  assert.equal(partyArea(engine.state()), 'hall')
 })
 
 function moveActions(engine: Engine) {

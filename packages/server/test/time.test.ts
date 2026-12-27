@@ -124,20 +124,18 @@ for (const seconds of [0, -10, 2.5]) {
 }
 
 test('set time moves time back with one time_set', (t) => {
-  const engine = owlEngine(t, (r) => {
-    r.addCommand('owl.fix', (state, _command, ctx) => [ctx.setTime(state, 600)], [PLAYER])
-  }, 1800)
+  const engine = owlEngine(t, () => {}, 1800)
 
-  const events = engine.act({ type: 'owl.fix' })
+  const events = engine.act({ type: 'set_time', amount: 1, unit: 'turn' })
 
   assert.deepEqual(events, [{ type: 'time_set', from: 1800, to: 600, text: 'The time is set to 1 dungeon turn.' }])
   assert.equal(engine.state().time, 600)
 })
 
 test('set time refuses a time before 0', (t) => {
-  const engine = owlEngine(t, (r) => r.addCommand('owl.fix', (state, _command, ctx) => [ctx.setTime(state, -1)], [PLAYER]))
+  const engine = owlEngine(t)
 
-  assert.throws(() => engine.act({ type: 'owl.fix' }), (e) => e instanceof IllegalActionError && /whole number of seconds, 0 or more/.test(e.message))
+  assert.throws(() => engine.act({ type: 'set_time', amount: -1, unit: 'round' }), (e) => e instanceof IllegalActionError && /whole number of seconds, 0 or more/.test(e.message))
 })
 
 test('the registry refuses a trigger on time_set', () => {

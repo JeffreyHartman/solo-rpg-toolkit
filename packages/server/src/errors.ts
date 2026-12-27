@@ -44,9 +44,6 @@ export class NoConnectionError extends MoveError {}
 /** The party cannot step while combat runs. */
 export class CombatMoveError extends MoveError {}
 
-/** A block that a plugin registered refuses the step. */
-export class MoveBlockedError extends MoveError {}
-
 /** The step crosses a door that the party knows is locked. */
 export class DoorLockedError extends MoveError {}
 

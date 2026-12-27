@@ -17,7 +17,7 @@ import { Rule, parseRules, type RuleSpecData } from './rules.ts'
 import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type Member, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
 import type { CampaignSettings } from './settings.ts'
-import { parseTimeUnits, passTime, setTime, TIME_SET, type PassOptions, type TimeUnit, type TimeUnitData } from './time.ts'
+import { parseTimeUnits, passTime, TIME_SET, type PassOptions, type TimeUnit, type TimeUnitData } from './time.ts'
 
 export { ACTORS, PLAYER, REFEREE }
 export type { Actor }
@@ -80,11 +80,6 @@ export class CommandContext {
     return passTime(state, seconds, this.timeUnits, options)
   }
 
-  /** Put engine time at `time` seconds and return the `time_set` event, which the caller emits (`time.ts`). */
-  setTime(state: State, time: number): Event {
-    return setTime(state, time, this.timeUnits)
-  }
-
   /**
    * The value of map fact `key` on the active map, or its declared default when the map does not set it. A map with
    * a fact set to null keeps null. Throws `PluginError` for a key that no plugin declared.
@@ -141,10 +136,6 @@ interface Registered<H> {
   owner: string | null
   handler: H
 }
-
-/** Takes the state and the `moved` event that a step of the party token would emit, before the step, and returns
- *  the reason that the step cannot happen, or null to let it pass. */
-export type MoveBlock = (state: State, moved: Event) => string | null
 
 /** Takes the working state, the door try and the context, and returns whether the door gives way, and the events. */
 export type DoorHandler = (state: State, attempt: Record<string, unknown>, ctx: CommandContext) => [boolean, Event[]]
@@ -355,7 +346,6 @@ export class Registry {
   playerViews: PyDict<PlayerView> = pyDict()
   refereeViews: PyDict<RefereeView> = pyDict()
   stateNoteSections: PyDict<StateNoteSection> = pyDict()
-  moveBlocks: MoveBlock[] = []
   settings: SettingSpec[] = []
   judgmentCategories: PyDict<string> = pyDict()
   memberFields: FieldSpec[] = []
@@ -755,11 +745,6 @@ export class Registry {
   private runOrder(owner: string | null): number {
     if (owner === null) return -1
     return this.kinds.get(owner) === 'ruleset' ? 0 : 1 + this.plugins.indexOf(owner)
-  }
-
-  /** Let a ruleset refuse a step of the party token. The engine asks each block in registration order. */
-  addMoveBlock(block: MoveBlock): void {
-    this.moveBlocks.push(block)
   }
 
   /**

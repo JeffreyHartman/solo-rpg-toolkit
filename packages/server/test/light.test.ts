@@ -427,7 +427,7 @@ test('a light edit of the player answers each bad value as Python does', (t: Tes
   assert.equal(card.text, 'Player edit. Light: torch 6/6 (Brannoc) → torch 3/3 (Brannoc)')
 })
 
-/** The ruleset `bare` with the units round, turn and hour, whose torch burns for one hour, and commands that pass or set time. */
+/** The ruleset `bare` with the units round, turn and hour, whose torch burns for one hour, and a command that passes time. */
 function lampEngine(t: TestContext): Engine {
   return bareEngine(t, { party: [{ name: 'Wren' }] }, (registry, plugin) => {
     registry.addMemberFields(plugin, pyDict([['name', { type: 'string', label: 'Name', edit: 'free' }]]))
@@ -439,7 +439,6 @@ function lampEngine(t: TestContext): Engine {
       { type: 'light_lit', source: event.source, bearer: event.who, amount: 1, unit: 'hour', text: 'The torch burns for an hour.' },
     ])
     registry.addCommand('bare.wait', (state, command, ctx) => [ctx.passTime(state, command.seconds as number)], [PLAYER])
-    registry.addCommand('bare.reset', (state, command, ctx) => [ctx.setTime(state, command.time as number)], [PLAYER])
   })
 }
 
@@ -459,8 +458,8 @@ test('setting the time back or forward neither burns nor restores light', (t) =>
   engine.act({ type: 'light', op: 'light', who: 'c1', source: 'torch' })
   engine.act({ type: 'bare.wait', seconds: 1200 })
 
-  assert.deepEqual(engine.act({ type: 'bare.reset', time: 0 }).map((e) => e.type), ['time_set'])
-  assert.deepEqual(engine.act({ type: 'bare.reset', time: 86400 }).map((e) => e.type), ['time_set'])
+  assert.deepEqual(engine.act({ type: 'set_time', amount: 0, unit: 'hour' }).map((e) => e.type), ['time_set'])
+  assert.deepEqual(engine.act({ type: 'set_time', amount: 24, unit: 'hour' }).map((e) => e.type), ['time_set'])
 
   assert.deepEqual(light(engine)[0]!.remaining, { value: 2400, max: 3600 })
 })

@@ -783,7 +783,7 @@ const fledTrigger: Trigger<EngineEvent<'combat_ended'>> = (state, { way }, ctx) 
 
 function stepAlong(state: State, connection: string): Event[] {
   const [, far] = knownExits(state, partyArea(state)).find(([c]) => c.id === connection)!
-  return step(state, far, [], undefined, connection)
+  return step(state, far, undefined, connection)
 }
 
 // The monsters' actions

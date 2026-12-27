@@ -1,5 +1,5 @@
 /** The `drop` command of the player: a drop of the party token on the active map. */
-import { DropError, IllegalActionError, MoveBlockedError, NoConnectionError } from '../errors.ts'
+import { DropError, IllegalActionError, NoConnectionError } from '../errors.ts'
 import { hasMap, partyArea, setPartyPoint } from '../mapstate.ts'
 import { pyGet, pyRepr, truthy, type PyValue } from '../python.ts'
 import { dropArea, dropPoint, gapExit, route } from '../routes.ts'
@@ -16,15 +16,13 @@ import { routeCard, step } from './moves.ts'
  * through that exit (`gapExit`), so the party can enter an area it has not seen.
  *
  * A route runs its steps in order, each with its triggers. It stops after a step that wakes the Referee, starts
- * combat, or leaves a proposal or a judgment call waiting, or when the ruleset blocks the next step. A refusal of the
- * first step refuses the whole drop. Each `moved` event of a route carries `route: true`, so the web app and the
- * digest show only the route card.
+ * combat, or leaves a proposal or a judgment call waiting. Each `moved` event of a route carries `route: true`, so the
+ * web app and the digest show only the route card.
  */
 function drop(run: CommandRun): Event[] {
   const { state: working, command, doors } = run
   if (!hasMap(working)) throw new NoConnectionError('the party is on no map')
   const point = dropAt(command)
-  const blocks = run.registry.moveBlocks
   let to: string
   try {
     to = dropArea(working, point)
@@ -32,7 +30,7 @@ function drop(run: CommandRun): Event[] {
     const way = error instanceof DropError ? gapExit(working, point) : null
     if (way === null) throw error
     const [connection, far] = way
-    return run.withTriggers(step(working, far, blocks, doors, connection.id))
+    return run.withTriggers(step(working, far, doors, connection.id))
   }
   const at = dropPoint(working, to, point, pyGet(command, 'snap', null))
   const here = partyArea(working)
@@ -45,14 +43,7 @@ function drop(run: CommandRun): Event[] {
   const events: Event[] = []
   let stop: string | null = null
   for (const [n, [connection, far]] of legs.entries()) {
-    let stepped: Event[]
-    try {
-      stepped = step(working, far, blocks, doors, connection.id)
-    } catch (error) {
-      if (!(error instanceof MoveBlockedError) || n === 0) throw error
-      stop = error.message
-      break
-    }
+    let stepped = step(working, far, doors, connection.id)
     if (legs.length > 1) for (const event of stepped) if (event.type === 'moved') event.route = true
     stepped = run.withTriggers(stepped)
     events.push(...stepped)
