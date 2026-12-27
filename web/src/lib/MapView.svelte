@@ -32,6 +32,8 @@
 
   // Screen pixels per grid space at zoom 1.
   const CELL = 32
+  // Screen pixels at zoom 1.
+  const PARTY_RADIUS = 8
   const DRAG_THRESHOLD = 4
 
   let view = $state({ x: 0, y: 0, k: 1 })
@@ -208,7 +210,7 @@
     if (place !== null) void tick().then(followParty)
   })
 
-  /** Centres the party token, or the middle of the map, when a map opens. After that, centres the token when it is outside the free area. */
+  /** Centres the party token, or the middle of the map, when a map opens. After that, centres the token when part of it is outside the free area. */
   function followParty() {
     const opens = fittedFor !== shownId
     if (!opens && !token) return
@@ -217,7 +219,8 @@
     const zoom = opens ? 1 : view.k
     const dx = x * zoom * scale
     const dy = y * zoom * scale
-    const inside = view.x + dx >= left && view.x + dx <= right && view.y + dy >= top && view.y + dy <= bottom
+    const r = PARTY_RADIUS * zoom
+    const inside = view.x + dx - r >= left && view.x + dx + r <= right && view.y + dy - r >= top && view.y + dy + r <= bottom
     if (!opens && inside) return
     menu = null
     view = { k: zoom, x: (left + right) / 2 - dx, y: (top + bottom) / 2 - dy }
@@ -437,7 +440,7 @@
             aria-label="Party token"
             onpointerdown={pickUp}
           >
-            <circle cx={t.at[0]} cy={t.at[1]} r={8 * u} />
+            <circle cx={t.at[0]} cy={t.at[1]} r={PARTY_RADIUS * u} />
           </g>
         {:else if t.kind === 'npc'}
           <g
@@ -467,7 +470,7 @@
           </g>
         {/if}
       {/each}
-      {#if carry}<circle class="token-ghost" data-carry cx={carry.at[0]} cy={carry.at[1]} r={8 * u} />{/if}
+      {#if carry}<circle class="token-ghost" data-carry cx={carry.at[0]} cy={carry.at[1]} r={PARTY_RADIUS * u} />{/if}
     </g>
   </svg>
   {#if menu && menuDoor}
