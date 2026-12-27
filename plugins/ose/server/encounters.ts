@@ -56,6 +56,16 @@ export function encounterOf(state: State, tokenId: string): EncounterRecord | nu
   return oseData(state).encounters?.[tokenId] ?? null
 }
 
+/**
+ * The one side that is surprised in a fight that starts now against the token `tokenId`, or null. Surprise ends once
+ * engine time passes.
+ */
+export function surprisedSide(state: State, tokenId: string): 'party' | 'monsters' | null {
+  const record = encounterOf(state, tokenId)
+  if (record === null || record.time !== timeOf(state) || record.surprise.party === record.surprise.monsters) return null
+  return record.surprise.party ? 'party' : 'monsters'
+}
+
 function encounterResponder(dataDir: string): Responder<EngineEvent<'encounter'>> {
   return (state, event, ctx) => {
     const { cause, monsters, outcome } = event

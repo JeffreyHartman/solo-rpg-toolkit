@@ -107,7 +107,7 @@ for (const [name, reaction] of STANDS_BY) {
 
 for (const [actor, reason] of [['player', {}], ['referee', { reason: 'The goblin draws a knife.' }]] as const) {
   test(`the ${actor} starts the fight against a group that stands by`, (t) => {
-    const { engine, events } = wander(t, [...NEUTRAL, 4, ...PARTY_FIRST])
+    const { engine, events } = wander(t, [1, 3, 5, 5, 3, 4, 4, ...PARTY_FIRST])
     const attack = attackActions(engine)[0]!
 
     engine.act({ ...attack.command, ...reason }, actor)
