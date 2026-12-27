@@ -3,10 +3,10 @@
  * every change. Each built-in command is in a command family module under `commands/`, and the plugins of the
  * campaign add their commands through the registry.
  */
-import type {
-  Action, CampaignSettings as SettingsRows, Citation, CreationForm, EngineState, FieldSpecs, MenuProcedure, RecordList, RecordPage,
-  RefereeSettings, Route, RulePage,
-  SessionCard as SessionCardFields, StatusLine,
+import {
+  REFEREE_EFFORTS, REFEREE_MODELS, type Action, type CampaignSettings as SettingsRows, type Citation, type CreationForm,
+  type EngineState, type FieldSpecs, type MenuProcedure, type RecordList, type RecordPage, type RefereeSettings, type Route,
+  type RulePage, type SessionCard as SessionCardFields, type StatusLine,
 } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
@@ -54,7 +54,7 @@ import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
 import { TIME_PASSED, timeOf, type TimeUnit } from './time.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
-import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
+import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
 import { appendRawText, logEvents, renameCharacterNote, writeCharacterNotes, writeStateNote } from './vault.ts'
 

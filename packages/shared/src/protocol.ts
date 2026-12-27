@@ -603,12 +603,12 @@ export interface ConfirmRow {
   level: ConfirmLevel
 }
 
-export const MODELS = ['sonnet', 'opus', 'haiku'] as const
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export const REFEREE_MODELS = ['sonnet', 'opus', 'haiku'] as const
+export const REFEREE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
 export interface RefereeSettings {
-  model: (typeof MODELS)[number]
-  effort: (typeof EFFORTS)[number]
+  model: (typeof REFEREE_MODELS)[number]
+  effort: (typeof REFEREE_EFFORTS)[number]
   budget: number
 }
 

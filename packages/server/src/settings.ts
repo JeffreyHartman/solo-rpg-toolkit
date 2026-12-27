@@ -6,8 +6,6 @@ import { existsSync } from 'node:fs'
 import { loadJson, writeJson } from './campaign.ts'
 import { pyCopy, pyDict, pyGet, type PyValue } from './python.ts'
 
-export const REFEREE_MODELS = ['sonnet', 'opus', 'haiku'] as const
-export const REFEREE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 export const REFEREE_DEFAULTS = { model: 'sonnet', effort: 'low', budget: 60_000 } as const
 
 type Sections = Record<string, Record<string, PyValue>>

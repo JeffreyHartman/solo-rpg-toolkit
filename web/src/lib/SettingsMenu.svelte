@@ -1,6 +1,6 @@
 <!-- The campaign settings menu: the Referee model, effort and context budget, the confirm level of each procedure, and the owner of each judgment call category. -->
 <script lang="ts">
-  import { EFFORTS, MODELS, type ConfirmLevel, type JudgmentOwner, type RefereeSettings } from '@solo-rpg/shared/protocol'
+  import { REFEREE_EFFORTS, REFEREE_MODELS, type ConfirmLevel, type JudgmentOwner, type RefereeSettings } from '@solo-rpg/shared/protocol'
   import { game, setConfirmLevel, setJudgmentOwner, setOption, setRefereeSetting } from './socket.svelte'
 
   function setBudget(raw: string): void {
@@ -35,7 +35,7 @@
           value={game.settings.referee.model}
           onchange={(e) => setRefereeSetting('model', e.currentTarget.value as RefereeSettings['model'])}
         >
-          {#each MODELS as model (model)}<option value={model}>{model}</option>{/each}
+          {#each REFEREE_MODELS as model (model)}<option value={model}>{model}</option>{/each}
         </select>
       </label>
       <label>
@@ -44,7 +44,7 @@
           value={game.settings.referee.effort}
           onchange={(e) => setRefereeSetting('effort', e.currentTarget.value as RefereeSettings['effort'])}
         >
-          {#each EFFORTS as effort (effort)}<option value={effort}>{effort}</option>{/each}
+          {#each REFEREE_EFFORTS as effort (effort)}<option value={effort}>{effort}</option>{/each}
         </select>
       </label>
       <label>
