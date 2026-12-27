@@ -39,8 +39,9 @@ import {
   type Trigger,
 } from '../../../packages/server/src/registry.ts'
 import { wake, type Event, type Member, type State, type Token } from '../../../packages/server/src/state.ts'
+import { timeOf } from '../../../packages/server/src/time.ts'
+import { encounterOf } from './data.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
-import { surprisedSide } from './encounters.ts'
 import { equippedWeapon } from './items.ts'
 
 interface StatBlock {
@@ -306,6 +307,16 @@ function firstRound(state: State, token: Token, ctx: CommandContext): Event[] {
     ? ['monsters', 'The party is surprised. The monsters act first, alone.']
     : ['party', 'The monsters are surprised. The party acts first, alone.']
   return [frame.beginRound(combat), { ...startPhase(combat, alone, null), text }]
+}
+
+/**
+ * The one side that is surprised in a fight that starts now against the token `tokenId`, or null. Surprise ends once
+ * engine time passes.
+ */
+function surprisedSide(state: State, tokenId: string): 'party' | 'monsters' | null {
+  const record = encounterOf(state, tokenId)
+  if (record === null || record.time !== timeOf(state) || record.surprise.party === record.surprise.monsters) return null
+  return record.surprise.party ? 'party' : 'monsters'
 }
 
 function rollInitiative(state: State, ctx: CommandContext): Event[] {

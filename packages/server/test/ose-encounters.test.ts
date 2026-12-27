@@ -1,8 +1,7 @@
 /** Tests for the OSE encounter module through the engine: the rolls of an encounter, its card, its record and its end. */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { oseData } from '../../../plugins/ose/server/data.ts'
-import { encounterOf } from '../../../plugins/ose/server/encounters.ts'
+import { encounterOf, oseData } from '../../../plugins/ose/server/data.ts'
 import type { Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import { activeMap } from '../src/mapstate.ts'
