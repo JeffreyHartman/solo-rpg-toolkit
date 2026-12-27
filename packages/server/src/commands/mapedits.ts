@@ -16,6 +16,7 @@
  *     remove_link  link: link id
  *     door         connection or link: its id, door: the door fields to set, each null to clear, or null for no door
  *     stocker      stocker: a registered stocker, or null
+ *     settlement   settlement: true, which clears the stocker, or false, which leaves the map with none
  *
  * A card shows only what the player can see now: fog that becomes known on a known map, a new area that is not hidden
  * on a known map, and a door change in the visible area that changes the door the player sees. Every other change
@@ -28,7 +29,7 @@ import { doorProblems } from './doors.ts'
 import { IllegalActionError } from '../errors.ts'
 import { layOut, LayoutError } from '../geometry.ts'
 import { AREA_KEYS, areaProblems, checkStocker, connectionProblems, linkProblems } from './mapmake.ts'
-import { activeMapId, findMap, maps, partyArea, setFog, visibleArea } from '../mapstate.ts'
+import { activeMapId, findMap, isSettlement, maps, partyArea, setFog, visibleArea } from '../mapstate.ts'
 import { checkHashable, pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
 import type { Area, Connection, Door, Event, GameMap, Link, ShapePart, State } from '../state.ts'
 import { withArticle } from '../words.ts'
@@ -60,7 +61,9 @@ export function setMap(state: State, command: Dict, stockers: readonly string[] 
   if (map === undefined) {
     throw new IllegalActionError(`no map ${pyRepr(mapId)} (maps: ${Object.keys(maps(state)).join(', ') || 'none'})`)
   }
-  const event = change === 'stocker' ? stocker(map, command, stockers) : CHANGE_HANDLERS[change as string]!(state, mapId as string, map, command)
+  const event = change === 'stocker'
+    ? stocker(state, mapId as string, map, command, stockers)
+    : CHANGE_HANDLERS[change as string]!(state, mapId as string, map, command)
   const then = (event.then ?? []) as Event[]
   delete event.then
   const changed = pyDict<unknown>([['type', 'map_changed'], ['change', change], ['map', mapId], ...Object.entries(event)])
@@ -118,11 +121,23 @@ function record(_state: State, _mapId: string, map: GameMap, command: Dict): Dic
   return { record: map.record, text: `The record of ${map.name} ${told}.`, hidden: true }
 }
 
-function stocker(map: GameMap, command: Dict, stockers: readonly string[]): Dict {
+function stocker(state: State, mapId: string, map: GameMap, command: Dict, stockers: readonly string[]): Dict {
   const named = pyGet(command, 'stocker', null)
-  checkStocker(named, stockers)
+  checkStocker(named, stockers, isSettlement(state, mapId))
   map.stocker = named as string | null
   return { stocker: named, text: `The stocker of ${map.name} is now ${pyStr(pyOr(named, 'none'))}.`, hidden: true }
+}
+
+function settlement(_state: State, _mapId: string, map: GameMap, command: Dict): Dict {
+  const value = pyGet(command, 'settlement', null)
+  if (typeof value !== 'boolean') throw new IllegalActionError(`settlement must be true or false, got ${pyRepr(value)}`)
+  if (value) {
+    map.settlement = true
+    map.stocker = null
+  } else {
+    delete map.settlement
+  }
+  return { settlement: value, text: `${map.name} is ${value ? 'now' : 'no longer'} a settlement.`, hidden: true }
 }
 
 function addArea(_state: State, mapId: string, map: GameMap, command: Dict): Dict {
@@ -255,7 +270,7 @@ function seenDoor(way: Way): unknown {
 }
 
 const CHANGE_HANDLERS: Record<string, Change> = {
-  fog, fact, record, add_area: addArea, add_link: addLink, link_target: linkTarget, remove_link: removeLink, door,
+  fog, fact, record, add_area: addArea, add_link: addLink, link_target: linkTarget, remove_link: removeLink, door, settlement,
 }
 export const CHANGES = [...Object.keys(CHANGE_HANDLERS), 'stocker'] as const
 

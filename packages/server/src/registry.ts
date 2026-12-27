@@ -10,7 +10,7 @@ import {
   BROADCAST, ENGINE_EVENTS, ONE_RESPONDER, type BroadcastEventName, type EngineEvent, type EventKind, type OneResponderEventName,
   type PluginEventName,
 } from './events.ts'
-import { ENGINE_ITEM_KINDS, ItemKinds, type ItemKindData } from './item-kinds.ts'
+import { ENGINE_ITEM_KINDS, ItemKinds, type ItemCatalogue, type ItemKindData } from './item-kinds.ts'
 import { parseOutcomes, type Outcome, type OutcomeSpec } from './outcomes.ts'
 import { byCodePoint, isWholeNumber, pyCopy, pyDict, pyGet, pyRepr, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
@@ -622,13 +622,14 @@ export class Registry {
   }
 
   /**
-   * Declare the item kinds, `key -> {label, fields?}` in the order the sheet offers them, and the kind of an item that
-   * names none. `item-kinds.ts` describes a kind. Only the ruleset calls it, once.
+   * Declare the item kinds, `key -> {label, fields?}` in the order the sheet offers them, the kind of an item that
+   * names none, and the item catalogue, which gives such an item its kind and data by its name. `item-kinds.ts`
+   * describes a kind. Only the ruleset calls it, once.
    */
-  setItemKinds(plugin: Plugin, kinds: PyDict<ItemKindData>, defaultKind: string): void {
+  setItemKinds(plugin: Plugin, kinds: PyDict<ItemKindData>, defaultKind: string, catalogue?: ItemCatalogue): void {
     requireRuleset(plugin, 'the item kinds', 'declares')
     if (this.itemKinds !== ENGINE_ITEM_KINDS) throw new PluginError('the item kinds are already declared')
-    this.itemKinds = ItemKinds.parse(kinds, defaultKind)
+    this.itemKinds = ItemKinds.parse(kinds, defaultKind, catalogue)
   }
 
   /** Describe fields that `plugin` keeps under `state[plugin.name]`. Any plugin can call it. */

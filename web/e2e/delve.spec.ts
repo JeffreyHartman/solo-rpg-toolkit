@@ -105,10 +105,10 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   await page.screenshot({ path: `${shots}/delve-trap-check.png` })
 
   // Search passes a dungeon turn.
-  await expect(page.getByRole('button', { name: 'turn 2', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Day 1, turn 3', exact: true })).toBeVisible()
   await actions(page).getByRole('button', { name: 'Search', exact: true }).click()
   await expect(card(page, 'Search: rolled 4').locator('.outcome')).toHaveText('Nothing found')
-  await expect(page.getByRole('button', { name: 'turn 3', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Day 1, turn 4', exact: true })).toBeVisible()
 
   // A fate check from the Mythic panel.
   await page.locator('[data-dock="right"]').getByRole('button', { name: 'Mythic', exact: true }).click()
@@ -121,7 +121,7 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   await page.screenshot({ path: `${shots}/delve-fate-check.png` })
   await expect(said).toHaveCount(4)
 
-  // Tess adds a sword to her items and equips it as a weapon.
+  // Tess adds a sword to her items, which arrives as a weapon with its die, and equips it.
   await page.locator('[data-dock="right"]').getByRole('button', { name: 'Party', exact: true }).click()
   await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Tess/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Tess' })
@@ -130,9 +130,7 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   await items.getByRole('button', { name: 'Add to Items' }).click()
   await items.getByRole('button', { name: 'Open Sword' }).click()
   const details = items.getByRole('group', { name: 'Sword details' })
-  await details.getByLabel('Sword Kind').selectOption({ label: 'Weapon' })
-  await details.getByLabel('Sword Damage').fill('1d8')
-  await details.getByLabel('Sword Damage').press('Enter')
+  await expect(details.getByLabel('Sword Damage')).toHaveValue('1d8')
   await details.getByLabel('Sword Equipped').check()
   await expect(details.getByLabel('Sword Equipped')).toBeChecked()
   await page.keyboard.press('Escape')

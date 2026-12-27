@@ -4,7 +4,7 @@
  *
  *     {type: "make_map", source: "referee", map, name, reason, size: [width, height], facts?, grid?, ground?,
  *      areas: [area], connections: [{id, a, b, label?}], links?: [{id, area, label, target?: {map, area}, at?: [x, y]}],
- *      stocker?: str | null}
+ *      stocker?: str | null, settlement?: bool}
  *
  * where an area is `{id, name, fog?, shape?, terrain?, features?, description?}`. Source `generator` runs a registered
  * `make` procedure; `generators.ts` describes its command. The engine checks only the structure (ADR 0006) and lays out
@@ -50,7 +50,7 @@ function pyTypeOf(value: unknown): string {
 
 /**
  * Store the map of a `make_map` command, from source `referee` or from a `make` procedure of `registry`. A command with
- * no `stocker` key gets `registry.defaultStocker`. Throws `StockerError` for a stocker that `registry` does not have.
+ * no `stocker` key gets `registry.defaultStocker`, or none on a settlement. Throws `StockerError` as `checkStocker` does.
  * The `map_made` event names the entrance area of a generator map, and null for a map made by hand.
  */
 export function makeMap(state: State, command: Dict, registry: Registry, ctx: CommandContext | null = null): Event[] {
@@ -67,10 +67,10 @@ export function makeMap(state: State, command: Dict, registry: Registry, ctx: Co
   } else {
     throw new IllegalActionError(`make_map cannot make a map from source ${pyRepr(source)}; use source 'referee' or 'generator'`)
   }
-  mapData.stocker = Object.hasOwn(command, 'stocker')
-    ? (command.stocker ?? null) as PyValue
-    : registry.defaultStocker(source === 'generator' ? pyStr(command.plugin) : null)
-  checkStocker(mapData.stocker, Object.keys(registry.stockers))
+  const settlement = truthy(mapData.settlement)
+  if (Object.hasOwn(command, 'stocker')) mapData.stocker = (command.stocker ?? null) as PyValue
+  else mapData.stocker = settlement ? null : registry.defaultStocker(source === 'generator' ? pyStr(command.plugin) : null)
+  checkStocker(mapData.stocker, Object.keys(registry.stockers), settlement)
   const laidOut = storeMap(state, mapId, mapData, problems)
   const name = mapData.name
   const by = source === 'generator' ? ` with ${pyStr(command.plugin)}/${pyStr(command.procedure)}` : ''
@@ -105,6 +105,7 @@ export function refereeMap(command: Dict): [PyDict<PyValue>, string[]] {
     ['size', (command.size ?? null) as PyValue],
   ])
   if (truthy(command.ground as PyValue)) mapData.ground = command.ground as PyValue
+  if (truthy(command.settlement as PyValue)) mapData.settlement = true
   mapData.areas = areas
   mapData.connections = pyList(pyOr(command.connections, [])).filter(isDict).map((c) => pick(c, ['id', 'a', 'b', 'label', 'door']))
   mapData.links = pyList(pyOr(command.links, [])).filter(isDict).map((k) => {
@@ -125,9 +126,10 @@ function pick(raw: Dict, keys: readonly string[]): PyDict<PyValue> {
   return pyDict(keys.filter((key) => Object.hasOwn(raw, key)).map((key) => [key, raw[key] as PyValue]))
 }
 
-/** Throw `StockerError` unless `name` is null or a registered stocker in `stockers`. */
-export function checkStocker(name: unknown, stockers: readonly string[]): void {
+/** Throw `StockerError` unless `name` is null, or a registered stocker in `stockers` for a map that is not a settlement. */
+export function checkStocker(name: unknown, stockers: readonly string[], settlement: boolean): void {
   if (name === null || name === undefined) return
+  if (settlement) throw new StockerError(`a settlement has no stocker, because the party is safe there; got ${pyRepr(name)}`)
   checkHashable(name)
   if (typeof name === 'string' && stockers.includes(name)) return
   throw new StockerError(

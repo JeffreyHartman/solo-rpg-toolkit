@@ -60,10 +60,10 @@ test('each snapshot and events message holds the status line of the ruleset', as
   const moved = await expectMessage(client, 'events')
 
   assert.deepEqual({ ...hello.status, time_units: hello.status.time_units.map((u) => u.key) }, {
-    clock: 'turn 0', light_sources: ['torch', 'lantern'], light_unit: { label: 'dungeon turn', plural: 'dungeon turns', seconds: 600 },
+    clock: 'Day 1, turn 1', light_sources: ['torch', 'lantern'], light_unit: { label: 'dungeon turn', plural: 'dungeon turns', seconds: 600 },
     time: 0, time_units: ['round', 'turn', 'day'],
   })
-  assert.equal(moved.status.clock, 'turn 1')
+  assert.equal(moved.status.clock, 'Day 1, turn 2')
 })
 
 test('the snapshot holds the player view of the maps', async (t) => {

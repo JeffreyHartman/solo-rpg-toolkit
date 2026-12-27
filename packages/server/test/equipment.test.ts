@@ -1,0 +1,91 @@
+/**
+ * Tests for the OSE equipment list: the committed file, and the kind and data that an item with a listed name gets when
+ * the player, the Referee or found gear adds it.
+ */
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import type { EquipmentRow } from '../../../plugins/ose/server/equipment.ts'
+import type { Engine } from '../src/engine.ts'
+import { gearFound } from '../src/gear.ts'
+import type { PyValue } from '../src/python.ts'
+import { PLAYER, REFEREE, type Plugin } from '../src/registry.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, OSE_DATA_DIR, oseEngine, reopen, tempFolder, testPlugin } from './fixtures.ts'
+
+/** A module whose `finder.find` command finds the gear `items`. */
+const finder = (): Plugin => testPlugin('finder', 'module', (registry) => {
+  registry.addCommand('finder.find', (_state, command) => [gearFound(null, command.items as Record<string, PyValue>[])], [PLAYER])
+})
+
+function find(t: TestContext, ...items: Record<string, PyValue>[]): Engine {
+  const root = makeCampaign(join(tempFolder(t), 'finds'), { plugins: ['ose', 'finder'] })
+  const engine = reopen(root, undefined, { ...NO_WANDERING_PLUGINS, finder })
+  engine.act({ type: 'finder.find', items })
+  return engine
+}
+
+const refereeAdds = (engine: Engine, value: string) =>
+  engine.act({ type: 'edit', who: 'c1', change: 'add_item', value, reason: 'A gift.' }, REFEREE)
+
+const added = (engine: Engine) => engine.state().items!.map(({ name, carrier, kind, data }) => ({ name, carrier, kind, data }))
+
+const weapon = (damage: string) => ({ kind: 'weapon', data: { damage, equipped: false } })
+
+test('an item that the Referee adds by the name of a listed weapon is that weapon, in any case and in the plural', (t) => {
+  const engine = oseEngine(t)
+  for (const name of ['Sword', 'swords', 'TORCH', 'Battle Axes', 'staves']) refereeAdds(engine, name)
+
+  assert.deepEqual(added(engine), [
+    { name: 'Sword', carrier: 'c1', ...weapon('1d8') },
+    { name: 'swords', carrier: 'c1', ...weapon('1d8') },
+    { name: 'TORCH', carrier: 'c1', kind: 'item', data: {} },
+    { name: 'Battle Axes', carrier: 'c1', ...weapon('1d8') },
+    { name: 'staves', carrier: 'c1', ...weapon('1d4') },
+  ])
+})
+
+test('an item that the player adds on the sheet gets its kind from the list', (t) => {
+  const engine = oseEngine(t)
+  engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name: ' dagger ' } })
+
+  assert.deepEqual(added(engine), [{ name: 'dagger', carrier: 'c1', ...weapon('1d4') }])
+})
+
+test('an item whose name only holds a listed name is a plain item', (t) => {
+  const engine = oseEngine(t)
+  for (const name of ['Swordfish', 'Sword of dawn', 'Agate']) refereeAdds(engine, name)
+
+  assert.deepEqual(added(engine).map((i) => [i.kind, i.data]), [['item', {}], ['item', {}], ['item', {}]])
+})
+
+test('found gear with the name of a listed weapon is that weapon in the party gear', (t) => {
+  const engine = find(t, { name: 'Dagger', quantity: 2 }, { name: 'Agate' })
+
+  assert.deepEqual(added(engine), [
+    { name: 'Dagger', carrier: 'party', ...weapon('1d4') },
+    { name: 'Agate', carrier: 'party', kind: 'item', data: {} },
+  ])
+})
+
+test('an item that comes with a kind keeps its kind and its data', (t) => {
+  const engine = find(
+    t, { name: 'Sword', kind: 'weapon', data: { damage: '1d12' } }, { name: 'Sword', kind: 'weapon' }, { name: 'Sword', kind: 'item' },
+  )
+
+  assert.deepEqual(added(engine).map(({ kind, data }) => ({ kind, data })), [weapon('1d12'), weapon(''), { kind: 'item', data: {} }])
+})
+
+test('each row of the equipment list has a name, a kind, a price and a count, and a weapon has a damage die', () => {
+  const rows = JSON.parse(readFileSync(join(OSE_DATA_DIR, 'equipment.json'), 'utf8')) as EquipmentRow[]
+
+  assert.ok(rows.length > 0)
+  assert.equal(new Set(rows.map((r) => r.name.toLowerCase())).size, rows.length)
+  for (const row of rows) {
+    assert.ok(row.name.trim(), 'a row has no name')
+    assert.ok(Number.isInteger(row.price) && row.price > 0, `${row.name}: price`)
+    assert.ok(Number.isInteger(row.count) && row.count > 0, `${row.name}: count`)
+    if (row.kind === 'weapon') assert.match(row.data?.damage as string, /^1d\d+$/, `${row.name}: damage`)
+    else assert.deepEqual([row.kind, row.data], ['item', undefined], row.name)
+  }
+})

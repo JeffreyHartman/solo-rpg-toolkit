@@ -60,6 +60,10 @@ _Avoid_: gear (when it means one item), object, equipment
 The sort of an item, for example a weapon, which decides the fields that the ruleset gives it, for example a damage die and whether it is equipped. The ruleset declares its kinds and names one default kind.
 _Avoid_: item type, sub-type, category
 
+**Equipment list**:
+The ruleset's list of gear, with the kind, the price and the numbers of each piece.
+_Avoid_: price list, shop list, catalogue (the engine's function that reads the list)
+
 **Carrier**:
 The party member who holds an item, or the party when no one member holds it.
 _Avoid_: owner, holder, bearer (a bearer holds a light source)
@@ -187,6 +191,10 @@ _Avoid_: scene (Mythic GME uses Scene for a narrative unit), dungeon (when it me
 **Active map**:
 The map that the party is on now. The harness shows it, and the Referee or a link (for example a staircase) changes it.
 _Avoid_: current scene, current level
+
+**Settlement**:
+A map where the party is safe, for example a town or a village. No stocker runs on it, and the ruleset's dungeon rules do not apply there.
+_Avoid_: town (when it means any settlement), safe zone, base
 
 **Link**:
 A way from an area of one map to an area of another map, for example a staircase or a dungeon entrance. A link goes one way. Taking it moves the party to the other map, which becomes the active map.

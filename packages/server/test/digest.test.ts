@@ -31,8 +31,8 @@ test('the digest has one line for each direct action after the cursor', (t) => {
   quietMoves(engine)
 
   assert.deepEqual(lines(engine.unseenDigest().referee), [
-    '- The party moves from Long Hall to Gatehouse. Turn 2.',
-    '- The party moves from Gatehouse to Long Hall. Turn 3.',
+    '- The party moves from Long Hall to Gatehouse. Day 1, turn 3.',
+    '- The party moves from Gatehouse to Long Hall. Day 1, turn 4.',
   ])
 })
 
@@ -54,7 +54,7 @@ test('the cursor survives a restart', (t) => {
 
   const reopened = openOse(engine.paths.root)
 
-  assert.deepEqual(lines(reopened.unseenDigest().referee), ['- The party moves from Long Hall to Gatehouse. Turn 4.'])
+  assert.deepEqual(lines(reopened.unseenDigest().referee), ['- The party moves from Long Hall to Gatehouse. Day 1, turn 5.'])
 })
 
 test('events unseen at the end of a session reach the next session without the session end', (t) => {
@@ -72,7 +72,7 @@ test('skip latest leaves out the latest entry', (t) => {
   const engine = oseEngine(t)
   quietMoves(engine)
 
-  assert.deepEqual(lines(engine.unseenDigest(true).referee), ['- The party moves from Long Hall to Gatehouse. Turn 2.'])
+  assert.deepEqual(lines(engine.unseenDigest(true).referee), ['- The party moves from Long Hall to Gatehouse. Day 1, turn 3.'])
 })
 
 test('an edit gets one line with its reason', (t) => {
