@@ -15,7 +15,9 @@ const DICE = [
   16, //                      save vs breath against the dart: 16 against 15, a success
   4, //                       Search: nothing found, a dungeon turn passes
   37, //                      fate check: 37 on 50/50, a yes
-  1, 19, 1, 4, 3, 5, 2, //    Area 3: force the door, encounter (combat and treasure), foes (two goblins), their HP, initiative
+  1, 19, 1, //                Area 3: force the door, encounter (combat and treasure), foes (two goblins)
+  2, 2, 5, 5, 1, 1, //        distance 40 feet, no one surprised, a hostile reaction
+  4, 3, 5, 2, //              the goblins' HP, initiative
   15, 6, 1, 1, 5, //          sword hit and its d8 kill a goblin; the other goblin's AI action, target and miss
   2, 5, 1, 1, 5, //           round 2 initiative: the monsters first; the goblin's AI action, target and miss
   18, 6, //                   sword attack 2 kills the last goblin

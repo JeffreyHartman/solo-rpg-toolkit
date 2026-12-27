@@ -12,7 +12,7 @@ import { partyArea } from '../src/mapstate.ts'
 import { pendingCombat, type Encounter } from '../../../plugins/flextale/server/encounters.ts'
 import type { Event } from '../src/state.ts'
 import { PLAYER } from '../src/registry.ts'
-import { DEFAULT_TABLES, encounterState, enter, makeEngine } from './flextale-fakes.ts'
+import { DEFAULT_TABLES, encounterState, enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
 import { testPlugin } from './fixtures.ts'
 
 function encounter(engine: Engine) {
@@ -214,7 +214,7 @@ test('the trap check is refused when no trap or obstacle waits for a check', (t)
 const MONSTER_TRAP = { ...DEFAULT_TABLES, 'trap-a-osr': [[1, 20, 'Monster: Change the threat to combat']] as [number, number, string][] }
 
 test('a combat result leaves a pending combat and a combat event for ticket 12', (t) => {
-  const { engine } = makeEngine(t, [16, 1, 4, 3, 5, 2]) // combat, monsters roll 1, then goblin hit points and initiative
+  const { engine } = makeEngine(t, [16, 1, ...HOSTILE, 4, 3, 5, 2]) // combat, monsters roll 1, the encounter, then goblin hit points and initiative
   const events = enter(engine)
   assert.equal(pendingCombat(engine.state()), null) // the fight has started
   const outcome = encounter(engine).outcomes[0]!
@@ -240,14 +240,14 @@ test('the outcome of a fight is started and resolved by the engine combat events
 })
 
 test('a trap that is a monster becomes combat', (t) => {
-  const { engine } = makeEngine(t, [9, 1, 12, 4, 4, 4, 4, 5, 2], { tables: MONSTER_TRAP })
+  const { engine } = makeEngine(t, [9, 1, 12, ...HOSTILE, 4, 4, 4, 4, 5, 2], { tables: MONSTER_TRAP })
   enter(engine)
   const outcome = encounter(engine).outcomes[0]!
   assert.deepEqual([outcome.kind, outcome.via!.result.split(':')[0]], ['combat', 'Monster'])
 })
 
 test('combat and treasure keeps the treasure pending', (t) => {
-  const { engine } = makeEngine(t, [19, 11, 3, 3, 3, 3, 5, 2]) // monsters roll 11: an ogre
+  const { engine } = makeEngine(t, [19, 11, ...HOSTILE, 3, 3, 3, 3, 5, 2]) // monsters roll 11: an ogre
   enter(engine)
   assert.deepEqual(encounter(engine).outcomes.map((o) => [o.kind, o.status]), [['combat', 'started'], ['treasure', 'pending']])
 })
@@ -366,7 +366,7 @@ function shuttle(engine: Engine, times: number): Event[] {
 }
 
 test('pending treasure is taken once and not offered while combat is pending', (t) => {
-  const { engine } = makeEngine(t, [19, 11, 3, 3, 3, 3, 5, 2, 3, 1, 4])
+  const { engine } = makeEngine(t, [19, 11, ...HOSTILE, 3, 3, 3, 3, 5, 2, 3, 1, 4])
   enter(engine)
   assert.ok(!engine.availableActions().some((a) => (a.command as { name?: string }).name === 'flextale.treasure'))
   treasure(engine)
@@ -375,7 +375,7 @@ test('pending treasure is taken once and not offered while combat is pending', (
 })
 
 test('backtracking rolls a random encounter on every fourth known area', (t) => {
-  const { engine } = makeEngine(t, [1, 15, 1, 4, 3, 5, 2]) // no encounter; fourth move: combat, goblins
+  const { engine } = makeEngine(t, [1, 15, 1, ...HOSTILE, 4, 3, 5, 2]) // no encounter; fourth move: combat, goblins
   enter(engine)
   const quiet = shuttle(engine, 3) // exhausts ScriptedDice if any of these rolled
   assert.ok(!quiet.some((e) => e.type === 'flextale.encounter'))
@@ -600,7 +600,7 @@ test('each table roll card names the outcome the plugin read from the table', (t
 })
 
 test('a trap that is a monster shows a monsters card', (t) => {
-  const { engine } = makeEngine(t, [9, 1, 12, 4, 4, 4, 4, 5, 2], { tables: MONSTER_TRAP })
+  const { engine } = makeEngine(t, [9, 1, 12, ...HOSTILE, 4, 4, 4, 4, 5, 2], { tables: MONSTER_TRAP })
 
   const events = enter(engine)
 
@@ -622,7 +622,7 @@ test('a backtrack roll that finds nothing raises no wake', (t) => {
 })
 
 test('a backtrack roll that finds something wakes the referee', (t) => {
-  const { engine } = makeEngine(t, [1, 15, 1, 4, 3, 5, 2])
+  const { engine } = makeEngine(t, [1, 15, 1, ...HOSTILE, 4, 3, 5, 2])
   enter(engine)
   shuttle(engine, 3)
 
