@@ -117,8 +117,8 @@ export type TargetSource = (state: State, inputs: PyDict<PyValue>, ctx: CommandC
 /** Runs after a broadcast event of the type it was registered for, inside the same transaction as its command. */
 export type Trigger<E = Event> = (state: State, event: E, ctx: CommandContext) => Event[]
 
-/** Answers a one-responder event of the type it was registered for, inside the same transaction as its command. */
-export type Responder<E = Event> = (state: State, event: E, ctx: CommandContext) => Event[]
+/** Answers a one-responder event of the type it was registered for, in the same way. */
+export type Responder<E = Event> = Trigger<E>
 
 /** A declared event: its kind, one line of documentation, and the plugin that declared it, or null for the engine. */
 export interface EventDeclaration {
@@ -185,14 +185,8 @@ export type DerivedField = (state: State, member: Member, ctx: CommandContext) =
 /** Builds the start value of a state key that a campaign lacks. */
 export type StateDefault = () => unknown
 
-/**
- * Changes the browser copy of a plugin's data in place, to take out what the Referee keeps secret or to add what a
- * plugin panel shows. `state` is the whole copy.
- */
-export type PlayerView = (data: unknown, state: State) => void
-
-/** Changes the Referee's copy of a plugin's data in place, to take out what it must not know now. `state` is the whole copy. */
-export type RefereeView = (data: unknown, state: State) => void
+/** Changes a copy of a plugin's data in place, the copy for the browser or for the Referee. `state` is the whole copy. */
+export type StateView = (data: unknown, state: State) => void
 
 /** A section of `State.md`: the text of its `##` heading, and its Markdown body. */
 export interface StateNote {
@@ -341,8 +335,8 @@ export class Registry {
   refereeGuides: string[] = []
   procedures: PyDict<Procedure> = pyDict()
   stateDefaults: PyDict<StateDefault> = pyDict()
-  playerViews: PyDict<PlayerView> = pyDict()
-  refereeViews: PyDict<RefereeView> = pyDict()
+  playerViews: PyDict<StateView> = pyDict()
+  refereeViews: PyDict<StateView> = pyDict()
   stateNoteSections: PyDict<StateNoteSection> = pyDict()
   settings: SettingSpec[] = []
   judgmentCategories: PyDict<string> = pyDict()
@@ -842,15 +836,15 @@ export class Registry {
   }
 
   /**
-   * Change the browser copy of `state.<key>` (`playerview.ts`), as `PlayerView` says. A plugin's `key` is its own name,
-   * the key of its plugin data.
+   * Take what the Referee keeps secret out of the browser copy of `state.<key>` (`playerview.ts`), or add what a plugin
+   * panel shows. A plugin's `key` is its own name, the key of its plugin data.
    */
-  addPlayerView(key: string, view: PlayerView): void {
+  addPlayerView(key: string, view: StateView): void {
     this.addView('player view', this.playerViews, key, view)
   }
 
   /** Take what the Referee must not know now out of its copy of `state.<key>`, with the same `key` as `addPlayerView`. */
-  addRefereeView(key: string, view: RefereeView): void {
+  addRefereeView(key: string, view: StateView): void {
     this.addView('Referee view', this.refereeViews, key, view)
   }
 
