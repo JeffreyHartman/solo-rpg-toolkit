@@ -18,7 +18,7 @@ import { Registry, type Plugin } from '../src/registry.ts'
 import { RuntimeError } from '../src/rng.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { loadTable } from '../src/tables.ts'
-import { copyOseTables, HAND_MADE_MAP, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, wakes, writeTable } from './fixtures.ts'
+import { copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, OSE_DATA_DIR, reopen, tempFolder, wakes, writeTable } from './fixtures.ts'
 
 const WANDERING_TABLE = {
   name: 'ose/w', description: 'd', dice: 'd6', source: 'test',
@@ -50,7 +50,7 @@ function engineWith(t: TestContext, rolls: number[], options: EngineOptions = {}
   const wandering = options.wandering === undefined ? DEFAULT_WANDERING : options.wandering
   const mapData = { ...HAND_MADE_MAP, stocker: options.stocker === undefined ? 'ose' : options.stocker }
   const campaign = makeCampaign(join(root, 'campaign'), { plugins: ['ose'], mapData })
-  return reopen(campaign, new ScriptedDice(rolls), { ose: () => new OsePlugin(data, wandering) })
+  return reopen(campaign, new ScriptedDice(rolls), { ose: () => new OsePlugin(data, NO_RULES, wandering) })
 }
 
 const run = (engine: Engine, name: string) => engine.act({ type: 'procedure', name })

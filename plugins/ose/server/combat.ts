@@ -16,17 +16,14 @@
  * `fled`, and the party takes the step. The monsters that are left keep their token, its count and their encounter
  * record, but not their wounds: a later fight rolls new hit points.
  *
- * Stat blocks come from `<dataDir>/bestiary.json`, keyed by monster name. The combat table's result text names the
- * monsters: the first bestiary key found in it picks the stat block, and a leading number or number word gives the
- * count. Text with no bestiary key becomes a generic block (HD 1, AC 9, THAC0 19, 1d6) flagged `generic`.
+ * The bestiary (`bestiary.ts`) gives the stat block and the count of a group. Of a monster with no stat block it gives the
+ * generic one, and the hidden event `ose.generic_monster` tells the Referee.
  *
  * This module fires `monster_turn` for each living monster, which waits in `combat.plugins.ose.waiting` until its
  * `monster_decision` comes, and it answers `monster_decision`. A plugin that answers `monster_turn` (the FlexTale
  * Simple AI) decides. When none does, the engine wakes the Referee, which picks each one's action with the
  * `ose.monster_action` command (ADR 0004).
  */
-import { existsSync } from 'node:fs'
-
 import type { Action } from '@solo-rpg/shared/protocol'
 import { abilityModifier, UNARMORED_AC } from '../../../packages/server/src/character.ts'
 import * as frame from '../../../packages/server/src/combat.ts'
@@ -40,35 +37,22 @@ import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { findToken, knownExits, partyArea, tokensIn } from '../../../packages/server/src/mapstate.ts'
 import { hitPoints, isDead, livingMember, member as partyMember, monsterLabel, setHitPoints, standing } from '../../../packages/server/src/party.ts'
-import { loads, pyDict, pyEquals, pyGet, pyList, pyOr, pyPath, pyReadTextStrict, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import { pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { BROADCAST, type EngineEvent } from '../../../packages/server/src/events.ts'
 import {
   ACTORS, AUTO, CONFIRM, PLAYER, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type Responder, type Target,
   type Trigger,
 } from '../../../packages/server/src/registry.ts'
+import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { wake, type Event, type Member, type State, type Token } from '../../../packages/server/src/state.ts'
 import { timeOf } from '../../../packages/server/src/time.ts'
+import { plural } from '../../../packages/server/src/words.ts'
+import type { Bestiary, MonsterGroup } from './bestiary.ts'
 import { encounterOf } from './data.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
 import { equippedWeapon } from './items.ts'
 
-interface StatBlock {
-  hd: number
-  ac: number
-  thac0: number
-  damage: string
-}
-
-type Bestiary = PyDict<StatBlock>
-
 type Side = 'party' | 'monsters'
-
-/** A monster group as a text names it: its bestiary key, or null for a generic one, its name and its count. */
-interface MonsterGroup {
-  key: string | null
-  name: string
-  count: number
-}
 
 /** What OSE keeps in `combat.plugins.ose`. */
 interface OseData {
@@ -76,15 +60,11 @@ interface OseData {
   next: string | null
   acted: string[]
   waiting: string[]
-  stats: PyDict<{ ac: number; thac0: number; damage: string; generic: boolean }>
+  stats: PyDict<{ ac: number; thac0: number; damage: string | null; generic: boolean }>
   /** The way that a party that withdraws takes, at the end of round `round`. */
   withdrawal?: { way: WayKey; round: number }
 }
 
-const GENERIC: StatBlock = { hd: 1, ac: 9, thac0: 19, damage: '1d6' }
-const NUMBER_WORDS: Readonly<Record<string, number>> = {
-  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-}
 export const ASCENDING_AC = 'ascending_ac'
 export const VARIABLE_WEAPON_DAMAGE = 'variable_weapon_damage'
 /** The optional rules a campaign can choose. Each is a campaign setting in section `ose`, "on" or "off". */
@@ -93,6 +73,7 @@ export const RULE_LABELS: Readonly<Record<string, string>> = {
   [ASCENDING_AC]: 'Ascending Armour Class', [VARIABLE_WEAPON_DAMAGE]: 'Variable Weapon Damage',
 }
 export const DEFAULT_DAMAGE = '1d6'
+const GENERIC_MONSTER = 'ose.generic_monster'
 const MONSTERS_DONE = 'ose.monsters_done'
 const PHASE_CHANGED = 'ose.phase_changed'
 const WITHDRAWAL_BLOCKED = 'ose.withdrawal_blocked'
@@ -122,7 +103,7 @@ const RUN_OUTCOMES = [{ id: 'run', label: 'Run', tone: 'mixed' }]
 const RUN_BONUS = 2
 const PHASE_LABELS: Readonly<Record<string, string>> = { party: 'party acts', monsters: 'monsters act' }
 
-export function register(registry: Registry, dataDir: string): void {
+export function register(registry: Registry, bestiary: Bestiary): void {
   for (const rule of OPTIONAL_RULES) registry.addSetting('ose', rule, RULE_LABELS[rule]!, ['off', 'on'], 'off')
   registry.addProcedure('ose.initiative', initiative, AUTO, {
     label: 'Roll initiative', starters: [REFEREE], outcomes: INITIATIVE_OUTCOMES, rule: 'ose.initiative',
@@ -146,6 +127,7 @@ export function register(registry: Registry, dataDir: string): void {
   })
   registry.addEvent(PHASE_CHANGED, BROADCAST, 'The side that acts in the round changed.')
   registry.addEvent(MONSTERS_DONE, BROADCAST, 'Every monster in the fight has acted this round.')
+  registry.addEvent(GENERIC_MONSTER, BROADCAST, 'A monster with no stat block came into the fight with the generic one.')
   registry.addEvent('ose.monster_acted', BROADCAST, 'A monster did something with no mechanical effect.')
   registry.addEvent('ose.damage', BROADCAST, 'An attack dealt damage to a member or a monster.')
   registry.addEvent(WITHDRAWAL_BLOCKED, BROADCAST, 'The way of a withdrawal is no longer open, so the fight goes on.')
@@ -153,7 +135,7 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addEvent('ose.held', BROADCAST, "The party's turn ended before a member had acted.")
   registry.addTrigger(PHASE_CHANGED, phaseTrigger)
   registry.addCommand('ose.monster_action', monsterAction, [REFEREE], MONSTER_ACTION_TOOL)
-  registry.addCommand('ose.start_fight', startFight(dataDir), ACTORS, START_FIGHT_TOOL)
+  registry.addCommand('ose.start_fight', startFight(bestiary), ACTORS, START_FIGHT_TOOL)
   registry.addCommand('ose.hold', hold, [PLAYER])
   registry.addCommand('ose.withdraw', withdraw, [PLAYER])
   registry.addCommand('ose.run', run, [PLAYER])
@@ -208,7 +190,7 @@ const START_FIGHT_TOOL: CommandTool = {
  * `ose.start_fight`: the monster tokens of `tokens`, all in the party's area, start a fight or join it. The player gives
  * no `reason`, and the party attacks. The Referee's tool requires a `reason` and the side that attacks, `attacker`.
  */
-function startFight(dataDir: string): CommandHandler {
+function startFight(bestiary: Bestiary): CommandHandler {
   return (state, command, ctx) => {
     const reason = command.reason === undefined ? null : pyStrip(pyStr(command.reason))
     if (reason === '') throw new IllegalActionError('start_fight needs a reason')
@@ -216,7 +198,6 @@ function startFight(dataDir: string): CommandHandler {
     if (attacker !== 'party' && attacker !== 'monsters') throw new IllegalActionError('the attacker must be party or monsters')
     const tokens = pyList(pyOr(command.tokens, [])).map((tokenId) => fightToken(state, tokenId))
     if (!tokens.length) throw new IllegalActionError('start_fight needs at least one monster token id in tokens')
-    const bestiary = loadBestiary(dataDir)
     const events = tokens.flatMap((token) => joinFight(state, token, attacker, bestiary, ctx))
     if (reason === null) return events
     const first = events[0]!
@@ -251,12 +232,11 @@ function startFightActions(state: State): Action[] {
 
 /**
  * The group of the monster token `token` starts a fight or joins it. The token's `ref` picks the stat block when it names
- * a bestiary key, and its label gives the count.
+ * a monster of the bestiary, and its label gives the count. A count that is rolled here goes into the label, so that the
+ * group keeps it for a later fight.
  */
 export function joinFight(state: State, token: Token, attacker: Side, bestiary: Bestiary, ctx: CommandContext): Event[] {
-  const ref = token.ref.replaceAll('_', ' ')
-  const labelled = monsterGroup(token.label!, bestiary)
-  const group = Object.hasOwn(bestiary, ref) ? { ...labelled, key: ref, name: ref } : labelled
+  const group = bestiary.group(token.label!, ctx.dice, token.ref)
   let combat = frame.combatOf(state)
   const started = combat === null
   if (combat === null) {
@@ -268,62 +248,40 @@ export function joinFight(state: State, token: Token, attacker: Side, bestiary: 
     data.waiting = []
     data.stats = pyDict()
   }
-  const rows = monsters(combat, group, bestiary, token.id, ctx)
+  const rows = monsters(combat, group, token.id, ctx)
   const names = rows.map((m) => `${m.name} (${hitPoints(m)} HP)`).join(', ')
   const attack = attacker === 'party' ? 'The party attacks.' : 'The monsters attack.'
-  if (!started) return [{ type: 'combat_joined', rows, text: `${attack} The fight now includes ${names}.` }]
-  return [{ type: 'combat_started', rows, text: `${attack} Combat begins against ${names}.` }, ...firstRound(state, token, ctx)]
+  const told: Event[] = []
+  if (group.rolled) told.push(frame.tokenLabel(token.id, groupLabel(group.name, group.count), `Number appearing: ${group.count}.`))
+  if (group.generic) told.push({ type: GENERIC_MONSTER, name: group.name, hidden: true, text: `No stat block for "${group.name}": it fights with generic numbers.` })
+  if (!started) return [{ type: 'combat_joined', rows, text: `${attack} The fight now includes ${names}.` }, ...told]
+  return [{ type: 'combat_started', rows, text: `${attack} Combat begins against ${names}.` }, ...told, ...firstRound(state, token, ctx)]
 }
 
 /** The `ref` and the label of the token of the monster group that `text` names. */
-export function groupToken(text: string, bestiary: Bestiary): { ref: string; label: string } {
-  const { name, count } = monsterGroup(text, bestiary)
+export function groupToken(text: string, bestiary: Bestiary, dice: DiceSource): { ref: string; label: string } {
+  const { name, count } = bestiary.group(text, dice)
   return { ref: name, label: groupLabel(name, count) }
 }
 
 /** The label of a group token, for example "goblin" or "3 goblins". */
 function groupLabel(name: string, count: number): string {
-  return count === 1 ? name : `${count} ${name.endsWith('s') ? name : `${name}s`}`
+  return count === 1 ? name : `${count} ${plural(name)}`
 }
 
 function ose(combat: Combat): OseData {
   return frame.pluginData(combat, PLUGIN) as unknown as OseData
 }
 
-/** The bestiary of `dataDir`. A missing file reads as empty. */
-export function loadBestiary(dataDir: string): Bestiary {
-  const path = pyPath(dataDir, 'bestiary.json')
-  return existsSync(path) ? (loads(pyReadTextStrict(path)) as unknown as Bestiary) : pyDict()
-}
-
-function monsterGroup(text: string, bestiary: Bestiary): MonsterGroup {
-  const lowered = text.toLowerCase()
-  let words: string[] = lowered.match(/[a-z0-9']+/g) ?? []
-  let count = 1
-  if (words.length && /^[0-9]+$/.test(words[0]!)) {
-    count = Number.parseInt(words[0]!, 10)
-    words = words.slice(1)
-  } else if (words.length && Object.hasOwn(NUMBER_WORDS, words[0]!)) {
-    count = NUMBER_WORDS[words[0]!]!
-    words = words.slice(1)
-  }
-  const key = Object.keys(bestiary).find((k) => lowered.includes(k)) ?? null
-  return { key, name: key ?? (words.join(' ') || 'monster'), count }
-}
-
 /** Add a row and a stat block for each monster of the group, all in the group of `token`. */
-function monsters(combat: Combat, { key, name, count }: MonsterGroup, bestiary: Bestiary, token: string, ctx: CommandContext): Row[] {
-  const stats = key === null ? GENERIC : bestiary[key]!
-  const rows: Row[] = []
-  for (let n = 0; n < count; n++) {
-    let rolled = 0
-    for (let die = 0; die < stats.hd; die++) rolled += ctx.dice.roll(1, 8)
-    const hp = Math.max(1, rolled)
+function monsters(combat: Combat, { name, stats, generic, count }: MonsterGroup, token: string, ctx: CommandContext): Row[] {
+  const { hitDice, ac, thac0, damage } = stats
+  return Array.from({ length: count }, () => {
+    const hp = Math.max(1, rollDice(parseDice(hitDice), ctx.dice).total)
     const row = frame.addRow(combat, name, token, { hp: { value: hp, max: hp }, status: 'alive' })
-    ose(combat).stats[row.id] = { ac: stats.ac, thac0: stats.thac0, damage: stats.damage, generic: key === null }
-    rows.push(row)
-  }
-  return rows
+    ose(combat).stats[row.id] = { ac, thac0, damage, generic }
+    return row
+  })
 }
 
 // Initiative and phases
@@ -807,7 +765,7 @@ function monsterAttack(state: State, combat: Combat, monster: Row, member: Membe
   card.target = { value: target.value, source: target.source, compare: '>=' }
   if (natural === 1 || natural === 20) card.flags = [`natural ${natural}`]
   const events: Event[] = [card]
-  if (hit) events.push(...damage(state, member, block.damage, ctx, 'member'))
+  if (hit && block.damage !== null) events.push(...damage(state, member, block.damage, ctx, 'member'))
   return events
 }
 
@@ -876,7 +834,7 @@ function drop(state: State, monster: Row, status: string): Event[] {
   const left = frame.groupRows(combat, monster.token).filter((r) => !truthy(r.out as PyValue))
   if (left.length && truthy(monster.token)) {
     const label = groupLabel(monster.name, left.length)
-    events.push(frame.tokenLabel(monster.token!, label, `The group of ${monster.name}s is now ${label}.`))
+    events.push(frame.tokenLabel(monster.token!, label, `The group of ${plural(monster.name)} is now ${label}.`))
   }
   return events
 }

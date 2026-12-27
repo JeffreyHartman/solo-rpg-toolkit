@@ -1,3 +1,17 @@
 # The rules library and the markdown panel
 
 Most rule text is copyrighted, so it never ships (ADR 0008). A plugin whose book license allows it bundles its text in `plugins/<id>/rules/` and passes that folder to `registry.addRules(specs, textDir)` (ADR 0020); Mythic does, and its rules never read the rules library. Each bundled file starts with the license credit, and a test checks that every Mythic rule opens its section. The server reads all other rule text from the rules library, `$XDG_DATA_HOME/solo-rpg-toolkit/rules/<plugin>/` (default `~/.local/share/...`), and `solo-harness serve --rules DIR` overrides the path. `rulePage` of `packages/server/src/rulebook.ts` returns one section by the rule's `file` and `heading`, and never reads outside the plugin's folder. When `file` lacks the heading, it reads each book of the rule's `also_in` in order, from the same folder, and cites that book's title with the pages of the `<!-- page N -->` markers around the section; the booklet keeps its index pages. A rule's `parent` names the section that holds a heading the books repeat, for example "Wandering Monsters" under "Dungeon Adventuring". The browser asks with `open_page {source, key}`; `PAGE_SOURCES` in `server.ts` lists the sources: `rule` takes a rule key, `record` a wiki link target, and `search` a part of a record title. `records.ts` resolves a record inside the vault only, and refuses `Sessions/Raw/`, hidden folders, the Referee folder, and any path or symlink that resolves outside the vault. The snapshot, the end of a Referee turn, and the `session` message carry `records`, the vault paths the browser may link, so a link that no record matches shows as plain text. The Referee's `read_rule` tool returns the same page. Tests use synthetic rule files only: `web/e2e/data/rules` (`FAKE_RULES` in `e2e/harness.ts`) holds the fake ruleset's text, and `launch()` passes an empty library unless a test gives `rules`.
+
+## Monster stat blocks
+
+The OSE bestiary (`plugins/ose/server/bestiary.ts`) reads the stat blocks of the monsters from `ose/monsters.md`, `ose/advanced-monsters.md` and `ose/rules-tome.md` of the rules library. It reads them again when one of the files changes, keeps them in memory, and writes nothing. At its start, `solo-harness serve` prints how many stat blocks the bestiary read, and the headings of the monsters that it could not read.
+
+It needs this form:
+
+- A monster is a heading of level 2 or 3 with its name. "Wyrm, Bog" and "Imp (Lesser)" are also found as "bog wyrm" and "lesser imp".
+- Below the heading come the labels in bold, each with its value after it: `**AC** 6 [13], **HD** 3+1* (14hp), **Att** 2 × claw (1d4), **THAC0** 16 [+3], **NA** 1d6 (2d6)`. A heading with no AC, HD or THAC0 is not a monster.
+- AC, THAC0 and NA (number appearing) start with the number or the dice that count. A first number appearing of 0 counts as 1.
+- HD is a whole number, with an optional modifier, or `½`. A range such as "3 to 7" cannot be read.
+- Att gives the damage of its first attack that has dice. With no dice, the monster hits and does no damage.
+
+A monster with a value in another form is left out. `templates/ose/data/bestiary.json` holds five monsters for a player with no imported book, and `templates/ose/data/monster-aliases.json` maps a name of an encounter table to a heading of the library. The alias file holds names only. Never commit a stat block of a book: a test writes an invented monster file, as `bestiary.test.ts` does.

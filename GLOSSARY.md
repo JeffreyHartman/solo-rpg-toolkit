@@ -212,6 +212,10 @@ _Avoid_: piece, mini, avatar
 The time from when the party and a group of monsters meet until the monsters are beaten or gone. It has a distance, a reaction and surprise. A fight is one way that an encounter goes on.
 _Avoid_: combat (for an encounter with no fight)
 
+**Stat block**:
+The numbers that a monster fights with, for example its AC, hit dice, THAC0 and damage. They come from the player's own books. A monster with no stat block there fights with generic numbers.
+_Avoid_: monster stats, profile
+
 **Hold**:
 To do nothing in one round of a fight. When the player ends the party's turn, each member who has not acted holds.
 _Avoid_: pass, wait, skip

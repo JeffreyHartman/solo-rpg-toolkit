@@ -11,7 +11,7 @@ import { pyDict, type PyValue } from '../src/python.ts'
 import type { Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { BUILTIN_PLUGINS, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, type NewMember } from './fixtures.ts'
+import { BUILTIN_PLUGINS, makeCampaign, NO_RULES, OSE_DATA_DIR, reopen, tempFolder, type NewMember } from './fixtures.ts'
 
 /** A FlexTale map as `make` leaves it: the party in `start`, and a hall, a chamber and a dead end around it. */
 export const MAP = {
@@ -111,7 +111,7 @@ export function makeEngine(t: TestContext, rolls: number[], options: FlextaleOpt
     party: options.party ?? [{ name: 'Brannoc', abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 } }],
     extraMaps: options.extraMaps ?? {},
   })
-  const ruleset = options.ruleset ?? new OsePlugin(OSE_DATA_DIR, null)
+  const ruleset = options.ruleset ?? new OsePlugin(OSE_DATA_DIR, NO_RULES, null)
   const factories = { ...BUILTIN_PLUGINS, [ruleset.name]: () => ruleset, flextale: () => new FlextalePlugin(data) }
   return { engine: reopen(campaign, new ScriptedDice(rolls), factories), root }
 }
