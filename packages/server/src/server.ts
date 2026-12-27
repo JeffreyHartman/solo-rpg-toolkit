@@ -461,7 +461,7 @@ class Table {
     this.queueTurn()
     this.broadcastEvents(events)
     const shown = narrationRequest(lead, playerEvents(events).map(eventLine))
-    this.startTurn(() => this.runTurn(narrationRequest(lead, events.map(refereeLine)), digest, false, shown), true)
+    this.startTurn(() => this.runTurn(narrationRequest(lead, events.map(refereeLine)), 'play', digest, shown), true)
   }
 
   private say(ws: WebSocket, text: string): void {
@@ -477,7 +477,7 @@ class Table {
     this.engine.logPlayerOoc(text)
     this.queueTurn()
     this.broadcast({ type: 'player', text, ooc: true })
-    this.startTurn(() => this.runTurn(oocInput(text), null, true, null, true), true)
+    this.startTurn(() => this.runTurn(oocInput(text), 'out-of-character'), true)
   }
 
   /** Start a Referee turn on "Ask the Referee", about the mechanics cards of one chat entry when `cards` holds any. */
@@ -550,21 +550,17 @@ class Table {
   }
 
   /**
-   * Run one Referee turn with the digest, then mark the digest and the events of its own tool calls as seen. With
-   * `takeDigest`, the digest is taken when the turn starts, after any turn queued before it. After a turn that ends
-   * with an error the cursor stays, so the next turn gets the digest again. A turn that called `end_session` runs End
-   * session after it, and its errors go to every connection. With `ooc`, the input is an out-of-character message, so
-   * all that the Referee says in the turn is an answer.
+   * Run one Referee turn with the digest, then mark the digest and the events of its own tool calls as seen. With no
+   * `digest`, it is taken when the turn starts, after any turn queued before it. After a turn that ends with an error the
+   * cursor stays, so the next turn gets the digest again. A turn that called `end_session` runs End session after it, and
+   * its errors go to every connection.
    */
   private runTurn(
-    playerInput: string, digest: Digest | null = null, takeDigest = true, shownInput: string | null = null, ooc = false,
+    playerInput: string, kind: TurnKind = 'play', digest: Digest | null = null, shownInput: string | null = null,
   ): Promise<void> {
     const engine = this.engine
     return this.locked(async () => {
-      const taken = takeDigest ? engine.unseenDigest() : digest
-      engine.answeringOoc = ooc
-      if (await this.streamTurn(playerInput, 'play', taken, shownInput)) engine.moveCursor()
-      engine.answeringOoc = false
+      if (await this.streamTurn(playerInput, kind, digest ?? engine.unseenDigest(), shownInput)) engine.moveCursor()
       if (this.endRequested) await this.endSessionLocked((payload) => this.broadcast(payload))
     })
   }
@@ -580,7 +576,7 @@ class Table {
     const referee = this.referee!
     let ok = true
     this.endRequested = false
-    const ooc = this.engine.answeringOoc
+    const ooc = kind === 'out-of-character'
     const narration: string[] = []
     try {
       const events = referee.turn(playerInput, digest?.referee ?? null, kind)[Symbol.asyncIterator]()

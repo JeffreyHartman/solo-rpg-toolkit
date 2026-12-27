@@ -16,7 +16,7 @@ import { REFEREE, type Event, type State } from '../state.ts'
 import { checkTools } from './check-tools.ts'
 import { commandTools } from './command-tools.ts'
 import { CREATE_CHARACTER_TOOL, EDIT_TOOL } from './edit-tools.ts'
-import type { TurnKind } from './base.ts'
+import { getsPlayerView, type TurnKind } from './base.ts'
 import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
 import { MAP_TOOLS, mapAreaNameIn } from './map-tools.ts'
 import { READ_RULE } from './rule-tools.ts'
@@ -119,15 +119,15 @@ function procedureLabel(engine: Engine, name: unknown): string {
   return found ? (found.label as string) : pyStr(name)
 }
 
-function outOfCharacterNote(engine: Engine, args: Record<string, unknown>): ToolOutcome {
+function outOfCharacterNote(engine: Engine, args: Record<string, unknown>, turn: TurnKind): ToolOutcome {
   const text = pyStrip(pyStr(pyOr(args.text, '')))
   if (!text) throw new HarnessError('The note is empty.')
-  return { output: { status: 'noted' }, events: [engine.logNote(text)] }
+  return { output: { status: 'noted' }, events: [engine.logNote(text, turn === 'out-of-character')] }
 }
 
 /** The state that the Referee gets in a turn of `kind`. */
 export function turnState(engine: Engine, kind: TurnKind): State {
-  return kind === 'play' ? engine.state() : (engine.playerState() as unknown as State)
+  return getsPlayerView(kind) ? (engine.playerState() as unknown as State) : engine.state()
 }
 
 export const ENGINE_TOOLS: EngineTool[] = [
