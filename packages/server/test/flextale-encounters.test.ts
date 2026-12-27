@@ -64,6 +64,15 @@ test('the encounter is in state before the referee sees the events', (t) => {
   assert.deepEqual(card.outcomes, encounter(engine).outcomes)
 })
 
+test('the text after a bullet is not part of the name of a monster', (t) => {
+  const tables = { ...DEFAULT_TABLES, 'combat-encounter-a': [[1, 20, 'Goblin •   A hint: for the player']] } as typeof DEFAULT_TABLES
+  const { engine } = makeEngine(t, [16, 1, ...HOSTILE, 4, 5, 2], { tables })
+
+  const events = enter(engine)
+
+  assert.equal(events.find((e) => e.type === 'encounter')!.monsters, 'Goblin')
+})
+
 test('a missing encounter table raises the typed error and changes nothing', (t) => {
   const { engine } = makeEngine(t, [1], { drop: ['hallway-encounter-a'] })
   const before = engine.state()

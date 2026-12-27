@@ -306,6 +306,26 @@ test('a monster in no book fights with the generic numbers, and a line that only
   assert.deepEqual(foes(engine)[0], { name: 'gribling', hp: 5, ac: 9, thac0: 19, attacks: [[1, null, '1d6']] })
 })
 
+test('a monster that fights with the stat block of a shorter name has a line for the Referee that names the block', (t) => {
+  const { engine } = fens(t, [...HOSTILE, 4, ...PARTY_FIRST, ...HOSTILE, 4, 4, ...HOSTILE, 4, 4], GRIBS)
+
+  const told = (text: string) => ambush(engine, text).filter((e) => e.hidden).map((e) => e.text)
+
+  assert.deepEqual(told('Young Fen Grib'), ['No stat block for "young fen grib": it fights with that of "grib".'])
+  assert.deepEqual(told('2 young hob-gribs'), ['No stat block for "young hob gribs": it fights with that of "hobgrib".'])
+  assert.deepEqual(told('Two hob-gribs'), [])
+})
+
+test('a token of the Referee tells of a borrowed stat block only when its ref has a longer name', (t) => {
+  const { engine } = fens(t, [4, ...PARTY_FIRST, 4], GRIBS)
+  const told = (ref: string) => {
+    const placed = one(engine.act({ type: 'token', change: 'place', kind: 'monster', ref, label: 'old grib', area: 'gate', reason: 'It nests here.' }, 'referee'))
+    return engine.act({ type: 'ose.start_fight', tokens: [(placed.token as Token).id] }).filter((e) => e.hidden).length
+  }
+
+  assert.deepEqual([told('grib'), told('old grib')], [0, 1])
+})
+
 /** A monster of several sizes, or with no hit dice: its values, the rolls of its hit points, and the row that it gives. */
 const SIZES: [form: string, values: Parameters<typeof block>[0], rolls: number[], row: object][] = [
   ['a list of sizes', { ac: '4 [15] / 2 [17] / –1 [20]', hd: '2/4/6* (9/18/27hp)', attacks: '1 × slap (1d4/2d4/3d4)', thac0: '18 [+1] / 16 [+3] / 14 [+5]' },
