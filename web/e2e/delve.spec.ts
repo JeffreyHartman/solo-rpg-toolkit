@@ -52,7 +52,12 @@ const REFEREE = [
     { say: 'Rain falls on the dungeon mouth.' },
   ],
   [{ say: 'Stone steps lead down.' }],
-  [{ say: 'A hall opens ahead. Something clicks underfoot.' }],
+  [
+    { say: 'A hall opens ahead. Something clicks underfoot.' },
+    { call: { tool: 'mcp__engine__propose', input: { procedure: 'flextale.trap_check', inputs: { member: 'c1' }, reason: 'Tess steps on a plate.' } } },
+    { say: 'What does Tess do?' },
+  ],
+  [{ say: 'The dart hits the wall.' }],
   [{ say: 'Two goblins leap out.' }, { pause: 2 }],
   [{ say: 'The last goblin falls.' }],
 ]
@@ -85,10 +90,8 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   await expect(page.getByText('A hall opens ahead. Something clicks underfoot.')).toBeVisible()
   await expect(said).toHaveCount(3)
 
-  // The trap check sends check_requested, which OSE answers with a judgment call on the ability or save.
-  await page.getByRole('button', { name: 'Roll…' }).click()
-  await page.getByRole('menu', { name: 'Procedures' }).getByRole('menuitem', { name: 'Check against the trap or obstacle' }).click()
-  await page.getByRole('dialog', { name: 'Check against the trap or obstacle' }).getByRole('button', { name: 'Roll', exact: true }).click()
+  // The Referee proposes the trap check. It sends check_requested, which OSE answers with a judgment call on the ability or save.
+  await page.locator('article.proposal').getByRole('button', { name: 'Confirm' }).click()
   await expect(page.getByText('Tess makes a normal check against the trap.')).toBeVisible()
   const judgment = page.locator('article.judgment')
   await expect(judgment).toContainText('Tess faces the trap: Dart. Which ability or save does Tess roll for this normal check?')
@@ -97,8 +100,9 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   const save = card(page, 'Tess saves vs breath (normal)')
   await expect(save.locator('.outcome')).toHaveText('Success')
   await expect(save).toContainText('rolled 16, needs 15 or more')
-  // A success resolves the trap and wakes no one.
-  await expect(said).toHaveCount(3)
+  // The Referee proposed the check, so it narrates the result.
+  await expect(page.getByText('The dart hits the wall.')).toBeVisible()
+  await expect(said).toHaveCount(4)
   await page.screenshot({ path: `${shots}/delve-trap-check.png` })
 
   // Search passes a dungeon turn.
@@ -116,7 +120,7 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   await expect(answer.locator('.outcome')).toHaveText('Yes')
   await expect(answer).toContainText('50/50, chaos factor 5')
   await page.screenshot({ path: `${shots}/delve-fate-check.png` })
-  await expect(said).toHaveCount(3)
+  await expect(said).toHaveCount(4)
 
   // Tess adds a sword to her items and equips it as a weapon.
   await page.locator('[data-dock="right"]').getByRole('button', { name: 'Party', exact: true }).click()
@@ -179,5 +183,5 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   await expect(page.getByText(/The party rests\./)).toBeVisible()
   await expect(page.getByText('Encounter in Area 3 (rest): nothing obvious.')).toBeVisible()
   await page.screenshot({ path: `${shots}/delve-rest.png` })
-  await expect(said).toHaveCount(5)
+  await expect(said).toHaveCount(6)
 })
