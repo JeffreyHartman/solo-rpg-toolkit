@@ -237,7 +237,7 @@ test('the creation popup hides the table behind it', async ({ page, launch }) =>
   await page.getByRole('button', { name: 'Make a new character' }).click()
 
   for (const theme of ['lantern', 'survey', 'cyanotype']) {
-    await page.evaluate((id) => (document.documentElement.dataset.theme = id), theme)
+    await page.locator('html').evaluate((root, id) => root.setAttribute('data-theme', id), theme)
     await expect(page.locator('.creation')).toHaveCSS('background-color', /^rgb\(/)
   }
 })
