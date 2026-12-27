@@ -47,7 +47,7 @@ import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { wake, type Event, type Member, type State, type Token } from '../../../packages/server/src/state.ts'
 import { timeOf } from '../../../packages/server/src/time.ts'
 import { plural } from '../../../packages/server/src/words.ts'
-import type { Bestiary, MonsterGroup } from './bestiary.ts'
+import { rollAmount, type Bestiary, type MonsterGroup } from './bestiary.ts'
 import { encounterOf } from './data.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
 import { equippedWeapon } from './items.ts'
@@ -280,9 +280,9 @@ function ose(combat: Combat): OseData {
 
 /** Add a row and a stat block for each monster of the group, all in the group of `token`. */
 function monsters(combat: Combat, { name, stats, generic, count }: MonsterGroup, token: string, ctx: CommandContext): Row[] {
-  const { hitDice, ac, thac0, damage } = stats
+  const { hitPoints: amount, ac, thac0, damage } = stats
   return Array.from({ length: count }, () => {
-    const hp = Math.max(1, rollDice(parseDice(hitDice), ctx.dice).total)
+    const hp = Math.max(1, rollAmount(amount, ctx.dice))
     const row = frame.addRow(combat, name, token, { hp: { value: hp, max: hp }, status: 'alive' })
     ose(combat).stats[row.id] = { ac, thac0, damage, generic }
     return row

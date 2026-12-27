@@ -75,7 +75,7 @@ test('serve says once how many stat blocks the bestiary read, and names the head
   const rules = tempFolder(t)
   mkdirSync(join(rules, 'ose'))
   const grib = '**AC** 6 [13], **HD** 1 (4hp), **Att** 1 × nip (1d6), **THAC0** 19 [0], **NA** 2d4 (4d6)'
-  const monsters = { Grib: grib, 'Grib King': grib.replace('1 (4hp)', '3 to 5 (13/18/22hp)'), 'Grib Song': 'Gribs hum at dusk.' }
+  const monsters = { Grib: grib, 'Grib King': grib.replace('6 [13]', 'None'), 'Grib Song': 'Gribs hum at dusk.' }
   writeFileSync(join(rules, 'ose', 'monsters.md'), Object.entries(monsters).map(([name, text]) => `## ${name}\n\n${text}\n`).join('\n'))
 
   const { out } = await runMain(['serve', campaign(t), '--port', '8123', '--referee', 'none', '--rules', rules])

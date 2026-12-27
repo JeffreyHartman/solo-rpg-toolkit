@@ -11,7 +11,8 @@ It needs this form:
 - A monster is a heading of level 2 or 3 with its name. "Wyrm, Bog" and "Imp (Lesser)" are also found as "bog wyrm" and "lesser imp".
 - Below the heading come the labels in bold, each with its value after it: `**AC** 6 [13], **HD** 3+1* (14hp), **Att** 2 × claw (1d4), **THAC0** 16 [+3], **NA** 1d6 (2d6)`. A heading with no AC, HD or THAC0 is not a monster.
 - AC, THAC0 and NA (number appearing) start with the number or the dice that count. A first number appearing of 0 counts as 1.
-- HD is a whole number, with an optional modifier, or `½`. A range such as "3 to 7" cannot be read.
+- HD is a whole number, with an optional modifier, or `½`. Hit points in its place, such as `2hp`, are the fixed hit points of the monster.
+- A monster of several sizes, with values such as `8/12/16`, `3 to 7` or `By **HD** (17 [+2] to 13 [+6])`, gets the first of each value, which is its smallest size.
 - Att gives the damage of its first attack that has dice. With no dice, the monster hits and does no damage.
 
-A monster with a value in another form is left out. `templates/ose/data/bestiary.json` holds five monsters for a player with no imported book, and `templates/ose/data/monster-aliases.json` maps a name of an encounter table to a heading of the library. The alias file holds names only. Never commit a stat block of a book: a test writes an invented monster file, as `bestiary.test.ts` does.
+A monster with a value that starts in another way, such as an AC with no number, is left out. `templates/ose/data/bestiary.json` holds five monsters for a player with no imported book, and `templates/ose/data/monster-aliases.json` maps a name of an encounter table to a heading of the library. The alias file holds names only. Never commit a stat block of a book: a test writes an invented monster file, as `bestiary.test.ts` does.

@@ -168,10 +168,28 @@ test('a monster in no book fights with the generic numbers, and a line that only
   assert.deepEqual(foes(engine)[0], { name: 'gribling', hp: 5, ac: 9, thac0: 19, damage: '1d6' })
 })
 
-test('a stat block that cannot be read leaves its monster out', (t) => {
-  const { engine } = fens(t, [...HOSTILE, 5, ...PARTY_FIRST], { 'Many-Head': block({ hd: '3 to 7* (13/18/22hp)' }) })
+/** A monster of several sizes, or with no hit dice: its values, the rolls of its hit points, and the row that it gives. */
+const SIZES: [form: string, values: Parameters<typeof block>[0], rolls: number[], row: object][] = [
+  ['a list of sizes', { ac: '4 [15] / 2 [17] / –1 [20]', hd: '2/4/6* (9/18/27hp)', attacks: '1 × slap (1d4/2d4/3d4)', thac0: '18 [+1] / 16 [+3] / 14 [+5]' },
+    [3, 5], { hp: 8, ac: 4, thac0: 18, damage: '1d4' }],
+  ['a range of hit dice', { hd: '3* to 5** (13/18/ 22hp)', attacks: '3 to 5 × nip (1d8)', thac0: 'By **HD** (17 [+2] to 15 [+4])' },
+    [3, 5, 1], { hp: 9, ac: 6, thac0: 17, damage: '1d8' }],
+  ['hit points in place of hit dice', { hd: '2hp*' }, [], { hp: 2, ac: 6, thac0: 19, damage: '1d6' }],
+]
+for (const [form, values, rolls, row] of SIZES) {
+  test(`a stat block with ${form} gives the first of each value`, (t) => {
+    const { engine } = fens(t, [...HOSTILE, ...rolls, ...PARTY_FIRST], { 'Many-Head': block(values) })
 
-  ambush(engine, 'Many-Head')
+    ambush(engine, 'Many-Head')
+
+    assert.deepEqual(foes(engine), [{ name: 'many-head', ...row }])
+  })
+}
+
+test('a stat block that cannot be read leaves its monster out', (t) => {
+  const { engine } = fens(t, [...HOSTILE, 5, ...PARTY_FIRST], { Ooze: block({ ac: 'No hit roll required' }) })
+
+  ambush(engine, 'Ooze')
 
   assert.equal(foes(engine)[0]!.ac, 9)
 })

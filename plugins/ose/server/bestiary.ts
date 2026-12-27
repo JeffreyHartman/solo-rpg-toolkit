@@ -14,8 +14,8 @@ import { readRules } from '../../../packages/server/src/rulebook.ts'
 import { singulars } from '../../../packages/server/src/words.ts'
 
 export interface StatBlock {
-  /** The dice of its hit points, for example "3d8+1". */
-  hitDice: string
+  /** The dice of its hit points, for example "3d8+1", or the number of a monster with no hit dice. */
+  hitPoints: string
   ac: number
   thac0: number
   /** The dice of its first attack that has any. */
@@ -40,7 +40,7 @@ export interface MonsterGroup extends Monster {
 
 /** The books of the rules library that hold monsters. When two hold the same monster, the first one wins. */
 const MONSTER_FILES = ['monsters.md', 'advanced-monsters.md', 'rules-tome.md']
-const GENERIC: StatBlock = { hitDice: '1d8', ac: 9, thac0: 19, damage: '1d6', appearing: null }
+const GENERIC: StatBlock = { hitPoints: '1d8', ac: 9, thac0: 19, damage: '1d6', appearing: null }
 const NUMBER_WORDS = new Map([
   ['a', 1], ['an', 1], ['one', 1], ['two', 2], ['three', 3], ['four', 4], ['five', 5], ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9], ['ten', 10],
 ])
@@ -69,7 +69,7 @@ export class Bestiary {
       name: words.slice(number === null ? 0 : 1).join(' ') || 'monster', stats: GENERIC,
     }
     const rolled = number === null && named?.plural === true && stats.appearing !== null
-    const count = rolled ? Math.max(1, rollNumber(stats.appearing!, dice)) : number ?? 1
+    const count = rolled ? Math.max(1, rollAmount(stats.appearing!, dice)) : number ?? 1
     return { name, stats, generic: stats === GENERIC, count, rolled }
   }
 
@@ -110,7 +110,7 @@ export class Bestiary {
       add([heading, name], { name: name.toLowerCase(), stats })
     }
     const committed = this.load<{ hd: number; ac: number; thac0: number; damage: string }>('bestiary.json')
-    for (const [name, { hd, ...stats }] of Object.entries(committed)) add([name], { name, stats: { ...stats, hitDice: `${hd}d8`, appearing: null } })
+    for (const [name, { hd, ...stats }] of Object.entries(committed)) add([name], { name, stats: { ...stats, hitPoints: `${hd}d8`, appearing: null } })
     for (const [alias, heading] of Object.entries(this.load<string>('monster-aliases.json'))) {
       const monster = monsters.get(keyOf(heading))
       if (monster !== undefined) add([alias], monster)
@@ -148,32 +148,41 @@ function readLibrary(rulesDir: string): { monsters: Map<string, StatBlock>; unre
   return { monsters, unread: [...unread].filter((heading) => !monsters.has(heading)) }
 }
 
-/** The text after the first of each label that the bestiary reads. A later one is in running text, as in "8hp per **HD**". */
+/** The text after each label that the bestiary reads. A label that comes again is part of the text, as in "By **HD** (17 to 15)". */
 function labelledValues(body: string): Map<string, string> {
   const [, ...parts] = body.replaceAll(/[–−]/g, '-').split(/\*\*(AC|HD|Att|THAC0|NA)\*\*/)
   const values = new Map<string, string>()
-  for (let i = 0; i < parts.length; i += 2) if (!values.has(parts[i]!)) values.set(parts[i]!, parts[i + 1]!.trim())
+  let current = ''
+  for (let i = 0; i < parts.length; i += 2) {
+    const [label, text] = parts.slice(i, i + 2) as [string, string]
+    if (values.has(label)) values.set(current, `${values.get(current)!}${label}${text}`)
+    else values.set((current = label), text.trimStart())
+  }
   return values
 }
 
-/** The stat block of `values`, or null when one of them has another form, such as "3 to 7" hit dice. */
+/**
+ * The stat block of `values`, or null when one of them starts with no number. A monster of several sizes, with values
+ * such as "8/12/16" or "3 to 7", gets the first of each, which belong to its smallest size.
+ */
 function statBlock(values: Map<string, string>): StatBlock | null {
   const read = (label: string, form: RegExp) => form.exec(values.get(label) ?? '')
   const ac = read('AC', /^-?\d+/)
-  const hd = read('HD', /^(?:½|(\d+)([+-]\d+)?)\** *[(,]/)
-  const thac0 = read('THAC0', /^\d+/)
+  const hd = read('HD', /^(?:(\d+)hp|½|(\d+)([+-]\d+)?)/)
+  const thac0 = read('THAC0', /^(?:By\s+HD\s+\()?(\d+)/)
   const appearing = read('NA', /^\d+(?:d\d+(?:[+-]\d+)?)?/)
   if (ac === null || hd === null || thac0 === null || appearing === null) return null
+  const [, fixed, dice, modifier = ''] = hd
   // The lookahead keeps the second dice of "1d10 + 1d6 heat" out of the modifier.
   const damage = read('Att', /\d+d\d+(?: ?[+-] ?\d+(?![\dd]))?/)
   return {
-    hitDice: hd[1] === undefined ? '1d4' : `${hd[1]}d8${hd[2] ?? ''}`, ac: Number(ac[0]), thac0: Number(thac0[0]),
+    hitPoints: fixed ?? (dice === undefined ? '1d4' : `${dice}d8${modifier}`), ac: Number(ac[0]), thac0: Number(thac0[1]),
     damage: damage?.[0].replaceAll(' ', '') ?? null, appearing: appearing[0],
   }
 }
 
 /** Roll the dice of `text`, or take the number that it is. */
-function rollNumber(text: string, dice: DiceSource): number {
+export function rollAmount(text: string, dice: DiceSource): number {
   return text.includes('d') ? rollDice(parseDice(text), dice).total : Number(text)
 }
 
