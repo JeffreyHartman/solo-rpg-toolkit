@@ -1,4 +1,4 @@
-<!-- Markdown text of the Referee, for the chat and the campaign screen. Its wiki links open the rule or the record that they name. -->
+<!-- Markdown text of the Referee, for the chat and the campaign screen. At the table, its wiki links open the rule or the record that they name. The campaign screen has no reader, so there they are plain text. -->
 <script lang="ts">
   import { renderRecord } from './markdown'
   import { followLink } from './reader'
@@ -8,7 +8,7 @@
 
   // While text streams in, the first dash of a list looks like the underline of a heading, so it waits for the text after it.
   const HALF_LIST = /\n[-=]+\s*$/
-  let html = $derived(renderRecord(text.replace(HALF_LIST, ''), game.rules, game.records))
+  let html = $derived(renderRecord(text.replace(HALF_LIST, ''), game.rules, game.records, game.atTable))
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

@@ -88,6 +88,8 @@ test('an out-of-character message echoes as out of character and asks the Refere
   assert.ok(input.includes('The meaning roll reads as a betrayal.'))
   assert.match(input, /out of character/i)
   assert.match(input, /as a fact of the fiction/)
+  assert.match(input, /answer in plain words, with no narration/i)
+  assert.match(input, /the player reads the answer in the chat/i)
 })
 
 test('the raw log marks an out-of-character message and the history keeps it apart', async (t) => {
@@ -98,6 +100,47 @@ test('the raw log marks an out-of-character message and the history keeps it apa
 
   assert.ok(readFileSync(engine.paths.rawLog(1), 'utf8').includes('- Player (out of character): He lies.\n'))
   assert.deepEqual(readHistory(engine.paths).filter((e) => e.type === 'player'), [{ session: 1, type: 'player', text: 'He lies.', ooc: true }])
+})
+
+test('all that the Referee says to an out-of-character message is an answer, as text and as a note', async (t) => {
+  const note = Call('mcp__engine__out_of_character_note', { text: 'No tool searches for you.' })
+  const { client, engine } = await refereeClient(t, [[Say('Searching takes '), Say('a turn.'), note, Say('Ask me again.')]])
+
+  client.send({ type: 'say_ooc', text: 'How does searching work?' })
+  const messages = await receiveUntilDone(client)
+
+  const answers = [
+    { type: 'ooc_note', text: 'Searching takes a turn.', answer: true },
+    { type: 'ooc_note', text: 'No tool searches for you.', answer: true },
+    { type: 'ooc_note', text: 'Ask me again.', answer: true },
+  ]
+  assert.deepEqual(refereeEvents(messages).filter((e) => e.type === 'text'), [
+    { type: 'text', text: 'Searching takes ', ooc: true },
+    { type: 'text', text: 'a turn.', ooc: true },
+    { type: 'text', text: 'Ask me again.', ooc: true },
+  ])
+  assert.deepEqual(one(messages.filter((m) => m.type === 'events')).events, [answers[1]])
+  assert.deepEqual(readHistory(engine.paths).slice(1), answers.map((event) => ({ session: 1, type: 'events', events: [event] })))
+  const log = readFileSync(engine.paths.rawLog(1), 'utf8')
+  for (const { text } of answers) assert.ok(log.includes(`- Referee (out of character): ${text}\n`), text)
+})
+
+test('after an out-of-character answer, a turn of play has narration and plain notes again', async (t) => {
+  const note = Call('mcp__engine__out_of_character_note', { text: 'No tool adds a light.' })
+  const { client, engine } = await refereeClient(t, [[Say('A turn.')], [note, Say('It stays dark.')]])
+  client.send({ type: 'say_ooc', text: 'How long does a search take?' })
+  await receiveUntilDone(client)
+
+  client.send({ type: 'say', text: 'I light a lamp.' })
+  const messages = await receiveUntilDone(client)
+
+  const event = { type: 'ooc_note', text: 'No tool adds a light.' }
+  assert.deepEqual(one(messages.filter((m) => m.type === 'events')).events, [event])
+  assert.deepEqual(refereeEvents(messages).filter((e) => e.type === 'text'), [{ type: 'text', text: 'It stays dark.' }])
+  assert.deepEqual(readHistory(engine.paths).slice(-2), [
+    { session: 1, type: 'events', events: [event] },
+    { session: 1, type: 'narration', text: 'It stays dark.' },
+  ])
 })
 
 test('an engine tool in a turn also sends the engine events and new state', async (t) => {

@@ -142,6 +142,8 @@ export class Engine {
   readonly refereeRuns: boolean
   /** The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands. */
   refereeTurnRunning = false
+  /** The server sets this while the Referee answers an out-of-character message, so each of its notes is an answer. */
+  answeringOoc = false
 
   constructor(
     paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource, rulesDir: string | null = null, refereeRuns = true,
@@ -463,9 +465,15 @@ export class Engine {
   /** Log an out-of-character Referee note to the raw log and return its `ooc_note` event. */
   logNote(text: string): Event {
     appendRawText(this.paths, this.current.session, 'Referee (out of character)', text)
-    const event: Event = { type: 'ooc_note', text }
+    const event: Event = this.answeringOoc ? { type: 'ooc_note', text, answer: true } : { type: 'ooc_note', text }
     recordHistory(this.paths, this.current.session, [{ type: 'events', events: [event] }])
     return event
+  }
+
+  /** Log the text of an out-of-character answer as a note, or nothing when it is blank. */
+  logAnswer(text: string): void {
+    const stripped = pyStrip(text)
+    if (stripped) this.logNote(stripped)
   }
 
   /** The markdown that each plugin adds to the Referee's system prompt, in plugin order. */

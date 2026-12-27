@@ -146,9 +146,11 @@
           <div class="row turn player" class:ooc-player={block.entry.ooc}>
             <span class="speaker">You{#if block.entry.ooc}<span class="ooc-tag">out of character</span>{/if}</span><div class="said">{block.entry.text}</div>
           </div>
-        {:else if block.entry.kind === 'narration' || block.entry.kind === 'status'}
+        {:else if block.entry.kind === 'narration' || block.entry.kind === 'answer' || block.entry.kind === 'status'}
           {@const unknown = unknownRules(block.entry.text, game.rules)}
-          <div class="row turn {block.entry.kind}"><span class="speaker">Referee</span><div class="said"><RefereeText text={block.entry.text} /></div></div>
+          <div class="row turn {block.entry.kind}">
+            <span class="speaker">Referee{#if block.entry.kind === 'answer'}<span class="ooc-tag">out of character</span>{/if}</span><div class="said"><RefereeText text={block.entry.text} /></div>
+          </div>
           {#if unknown.length}
             <details class="row notes">
               <summary class="dim">Harness notes ({unknown.length})</summary>
@@ -232,7 +234,7 @@
   .narration .said { font-family: var(--font-story); font-size: var(--story-size); line-height: 1.5; }
   .player .said { color: var(--accent); font-style: italic; border-left: 2px solid var(--accent); padding-left: 8px; }
   .ooc-tag { display: block; font-size: 11px; line-height: 1.1; }
-  .ooc-player .said { color: var(--dim); font-style: normal; border-left-style: dashed; border-left-color: var(--dim); }
+  .ooc-player .said, .answer .said { color: var(--dim); font-style: normal; border-left: 2px dashed var(--dim); padding-left: 8px; }
   .status .said { color: var(--dim); font-style: italic; }
   .status, .tool, .event, .busy, .ooc, .notes { font-size: 13px; color: var(--dim); }
   .event, .error, .notes, .ooc, .cardrow { margin-left: calc(4.5rem + 8px); }
