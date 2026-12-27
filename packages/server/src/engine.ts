@@ -526,22 +526,21 @@ export class Engine {
   /** The campaign settings the engine owns, one list of rows per section, for the settings menu. */
   settings(): SettingsRows {
     const registry = this.registry
-    const referee = pyDict(
-      Object.entries(REFEREE_DEFAULTS).map(([key, fallback]) => [key, this.settingsStore.get('referee', key, fallback)]),
-    )
+    const referee = <K extends keyof RefereeSettings>(key: K) =>
+      this.settingsStore.get<RefereeSettings[K]>('referee', key, REFEREE_DEFAULTS[key])
     return {
       confirm: Object.values(registry.procedures).map((p) => ({
         procedure: p.name, label: p.label, default: p.confirm, level: this.confirmLevel(p.name),
       })),
       options: registry.settings.map((spec) => ({
         section: spec.section, key: spec.key, label: spec.label, choices: spec.choices, default: spec.default,
-        value: this.settingsStore.get(spec.section, spec.key, spec.default),
+        value: this.settingsStore.get<string>(spec.section, spec.key, spec.default),
       })),
       judgment: Object.entries(registry.judgmentCategories).map(([category, label]) => ({
         category, label, owner: this.judgmentOwner(category),
       })),
-      referee: referee as unknown as RefereeSettings,
-    } as unknown as SettingsRows
+      referee: { model: referee('model'), effort: referee('effort'), budget: referee('budget') },
+    }
   }
 
   /** The vault path of each record the markdown panel may show (`records.recordPaths`). */
@@ -659,10 +658,10 @@ function inputRows(procedure: Procedure): FormInput[] {
 
 /** `_check_referee_setting` of `engine.py`. A float with no fraction is a whole number here, as `loads` reads it. */
 function checkRefereeSetting(key: string, value: unknown): void {
-  if (key === 'model' && !(REFEREE_MODELS as readonly unknown[]).includes(value)) {
+  if (key === 'model' && !isOneOf(REFEREE_MODELS, value)) {
     throw new SettingError(`model must be one of ${REFEREE_MODELS.join(', ')}, got ${pyRepr(value)}`)
   }
-  if (key === 'effort' && !(REFEREE_EFFORTS as readonly unknown[]).includes(value)) {
+  if (key === 'effort' && !isOneOf(REFEREE_EFFORTS, value)) {
     throw new SettingError(`effort must be one of ${REFEREE_EFFORTS.join(', ')}, got ${pyRepr(value)}`)
   }
   if (key === 'budget' && !(isWholeNumber(value) && value > 0)) {

@@ -2,11 +2,12 @@
  * The campaign settings store, ported from `settings.py`: `section -> key -> value`, saved to `settings.json` on every
  * change. The store does not check values; the owner of each section does that before it calls `set`.
  */
+import type { RefereeSettings } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { loadJson, writeJson } from './campaign.ts'
 import { pyCopy, pyDict, pyGet, type PyValue } from './python.ts'
 
-export const REFEREE_DEFAULTS = { model: 'sonnet', effort: 'low', budget: 60_000 } as const
+export const REFEREE_DEFAULTS: RefereeSettings = { model: 'sonnet', effort: 'low', budget: 60_000 }
 
 type Sections = Record<string, Record<string, PyValue>>
 
