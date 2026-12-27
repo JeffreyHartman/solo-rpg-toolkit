@@ -1,25 +1,14 @@
 /** The proposal commands: `propose` of the Referee, and `answer_proposal` of the player. */
-import type { Target } from '@solo-rpg/shared/protocol'
+import { PROPOSAL_ANSWERS, type Proposal, type Target } from '@solo-rpg/shared/protocol'
 import { checkProcedure } from '../death.ts'
 import { IllegalActionError } from '../errors.ts'
-import { ANSWER_VERBS, ANSWERS, prepare, proposalText } from '../proposals.ts'
-import { pyDict, pyOr, pyRepr, pyStr, type PyDict, type PyValue } from '../python.ts'
+import { isOneOf } from '../narrow.ts'
+import { ANSWER_VERBS, prepare, proposalText } from '../proposals.ts'
+import { pyDict, pyOr, pyRepr, pyStr, type PyValue } from '../python.ts'
 import { AUTO, type Procedure } from '../registry.ts'
 import { PLAYER, REFEREE, wake, type Event, type State } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'
 import { confirmLevel, field, findProcedure, runProcedure } from './procedures.ts'
-
-/** A pending proposal card in `state.proposals.pending`. `target` is null for a procedure with no target number. */
-interface ProposalCard {
-  id: string
-  procedure: string
-  label: string
-  inputs: PyDict<PyValue>
-  /** The `type` of each input spec of the procedure, so the card knows a member input. */
-  input_types: PyDict<PyValue>
-  target: Target | null
-  reason: string
-}
 
 /** Run an Auto procedure at once, or keep a Confirm one as a pending proposal. */
 function propose(run: CommandRun): Event[] {
@@ -33,9 +22,9 @@ function propose(run: CommandRun): Event[] {
 }
 
 /** Keep `procedure` with its checked inputs and target as a pending proposal, for the player to answer. */
-export function keepProposal(state: State, procedure: Procedure, inputs: PyDict<PyValue>, target: Target | null, reason: string): Event[] {
+export function keepProposal(state: State, procedure: Procedure, inputs: Record<string, string | number>, target: Target | null, reason: string): Event[] {
   const proposals = state.proposals!
-  const proposal: ProposalCard = {
+  const proposal: Proposal = {
     id: `p${proposals.next_id}`,
     procedure: procedure.name,
     label: procedure.label,
@@ -51,16 +40,16 @@ export function keepProposal(state: State, procedure: Procedure, inputs: PyDict<
 
 function answer(run: CommandRun): Event[] {
   const { command } = run
-  const pending = run.state.proposals!.pending as ProposalCard[]
+  const pending = run.state.proposals!.pending
   const proposal = pending.find((p) => p.id === command.id)
   if (proposal === undefined) throw new IllegalActionError(`no pending proposal '${pyStr(command.id)}'`)
   const reply = command.answer
-  if (typeof reply !== 'string' || !(ANSWERS as readonly string[]).includes(reply)) {
-    throw new IllegalActionError(`answer must be one of ${ANSWERS.join(', ')}, got ${pyRepr(reply)}`)
+  if (!isOneOf(PROPOSAL_ANSWERS, reply)) {
+    throw new IllegalActionError(`answer must be one of ${PROPOSAL_ANSWERS.join(', ')}, got ${pyRepr(reply)}`)
   }
   pending.splice(pending.indexOf(proposal), 1)
   const procedure = findProcedure(run.registry, proposal.procedure)
-  const verb = ANSWER_VERBS[reply]!
+  const verb = ANSWER_VERBS[reply]
   const answered: Event = {
     type: 'proposal_answered',
     id: proposal.id,

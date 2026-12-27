@@ -518,6 +518,7 @@ export interface MechanicsCard {
   joins?: boolean
 }
 
+/** A pending proposal card in `state.proposals.pending`. `target` is null for a procedure with no target number. */
 export interface Proposal {
   id: string
   procedure: string
@@ -816,7 +817,8 @@ export interface ChatOffer {
   message: 'close_without_writeup' | 'opening_turn' | 'compact'
 }
 
-export type ProposalAnswer = 'confirm' | 'change' | 'reject'
+export const PROPOSAL_ANSWERS = ['confirm', 'change', 'reject'] as const
+export type ProposalAnswer = (typeof PROPOSAL_ANSWERS)[number]
 
 export type ClientMessage =
   | { type: 'act'; command: Command }

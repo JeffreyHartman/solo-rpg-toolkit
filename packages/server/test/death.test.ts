@@ -13,7 +13,7 @@ import { ActorError, IllegalActionError } from '../src/errors.ts'
 import type { JudgmentCard } from '../src/judgment.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Say, ScriptedReferee } from '../src/referee/scripted.ts'
-import { pyCopy, pyDict, type PyValue } from '../src/python.ts'
+import { pyCopy } from '../src/python.ts'
 import type { Event, Member } from '../src/state.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { characterNote } from '../src/vault.ts'
@@ -189,7 +189,7 @@ test('a judgment call that waits when its character dies lapses on the answer', 
   const card: JudgmentCard = {
     id: 'j1', category: 'rules', question: 'Does the poison count?', suggestion: 'yes', reason: 'It is old.', options: [],
     raised_by: 'player',
-    resume: { procedure: 'ose.saving_throw', inputs: pyDict<PyValue>([['member', 'c1'], ['save', 'death'], ['modifier', 0]]), target: { value: 12, source: 'save' }, data: null },
+    resume: { procedure: 'ose.saving_throw', inputs: { member: 'c1', save: 'death', modifier: 0 }, target: { value: 12, source: 'save' }, data: null },
   }
   const engine = oseEngine(t, [], { party: [BRANNOC], changes: { judgments: { pending: [card], next_id: 2 } } })
   engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '-5', reason: 'The poison.' }, 'referee')

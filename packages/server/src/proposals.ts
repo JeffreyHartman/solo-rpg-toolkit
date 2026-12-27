@@ -2,19 +2,18 @@
  * Proposals, ported from `proposals.py`: a procedure with its inputs and target number, waiting for the player to
  * answer. The engine keeps pending proposals in `state.proposals.pending`.
  */
-import type { Target } from '@solo-rpg/shared/protocol'
+import type { Proposal, ProposalAnswer, Target } from '@solo-rpg/shared/protocol'
 import { IllegalActionError } from './errors.ts'
 import { byCodePoint, pyCopy, pyDict, pyGet, pyInt, pyRepr, pyStr, type PyDict, type PyValue } from './python.ts'
 import { MEMBER_INPUT, type CommandContext, type Procedure } from './registry.ts'
 import { member } from './party.ts'
 import type { State } from './state.ts'
 
-export const ANSWERS = ['confirm', 'change', 'reject'] as const
-export const ANSWER_VERBS: Record<string, string> = { confirm: 'confirms', change: 'changes', reject: 'rejects' }
+export const ANSWER_VERBS: Record<ProposalAnswer, string> = { confirm: 'confirms', change: 'changes', reject: 'rejects' }
 
 const SET_BY: Record<string, string> = { referee: 'the Referee', player: 'the player' }
 
-export function emptyProposals(): { pending: unknown[]; next_id: number } {
+export function emptyProposals(): { pending: Proposal[]; next_id: number } {
   return { pending: [], next_id: 1 }
 }
 
@@ -56,12 +55,7 @@ export function prepare(
 }
 
 /** The log line of a proposal of `procedure`. A member input shows the member's name. */
-export function proposalText(proposal: {
-  label: string
-  inputs: Record<string, unknown>
-  target: Target | null
-  reason: string
-}, procedure: Procedure, state: State): string {
+export function proposalText(proposal: Proposal, procedure: Procedure, state: State): string {
   const shown = (name: string, value: unknown) =>
     pyGet(procedure.inputs, name)?.type === MEMBER_INPUT ? member(state, value).name : pyStr(value)
   const parts = Object.entries(proposal.inputs).map(([name, value]) => `${name} ${shown(name, value)}`).join(', ')

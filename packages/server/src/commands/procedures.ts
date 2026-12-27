@@ -51,7 +51,7 @@ export function judgmentOwner(settings: CampaignSettings, category: string): Jud
 export function runProcedure(
   run: JudgmentRun,
   procedure: Procedure,
-  inputs: PyDict<PyValue>,
+  inputs: Record<string, PyValue>,
   target: Target | null,
   starter: Actor,
   judgment: Record<string, unknown> | null = null,
@@ -142,7 +142,7 @@ export function resumeProcedure(run: JudgmentRun, resume: Resume | null, categor
 export function raiseAnswerJudgment(run: JudgmentRun, events: Event[], raisedBy: Actor): Event[] {
   if (events.at(-1)?.type !== 'judgment_request') return events
   const request = events.pop()!
-  const named = request.resume as { procedure?: unknown; inputs?: PyDict<PyValue> } | undefined
+  const named = request.resume as { procedure?: unknown; inputs?: Record<string, PyValue> } | undefined
   if (named === undefined || typeof named.procedure !== 'string') {
     throw new PluginError(`the judgment call '${field(request, 'question')}' of a trigger or responder names no procedure to resume`)
   }

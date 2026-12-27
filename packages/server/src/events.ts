@@ -5,7 +5,7 @@
  * Every trigger on a broadcast event runs. Exactly one responder answers a one-responder event, and with none the
  * engine emits a wake that names the event. A command that emits an undeclared event fails.
  */
-import type { CheckOutcome, CheckRequest, CheckStep, CombatRow, JudgmentCall, Proposal } from '@solo-rpg/shared/protocol'
+import type { CheckOutcome, CheckRequest, CheckStep, CombatRow, JudgmentCall, Proposal, ProposalAnswer } from '@solo-rpg/shared/protocol'
 import type { WayKey } from './doors.ts'
 import type { Token } from './state.ts'
 
@@ -106,7 +106,7 @@ export interface EngineEventFields {
   time_set: { from: number; to: number }
   mechanics: { procedure: string; outcome: string; dice: string; rolls: number[]; total: number | null }
   proposal: { proposal: Proposal }
-  proposal_answered: { id: string; answer: string }
+  proposal_answered: { id: string; answer: ProposalAnswer }
   judgment_request: {
     category: string
     question: string

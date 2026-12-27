@@ -3,7 +3,7 @@
  * trigger or responder raises one by returning `judgmentRequest(...)` as its last event.
  */
 import type { JudgmentCall, JudgmentOwner, Target } from '@solo-rpg/shared/protocol'
-import { pyDict, type PyDict, type PyValue } from './python.ts'
+import { pyDict, type PyValue } from './python.ts'
 import { REFEREE, type Actor, type Event } from './state.ts'
 
 /** Owner of a category where the player answers each judgment call. */
@@ -23,7 +23,7 @@ export interface JudgmentCard extends JudgmentCall {
 /** What a judgment call keeps so that its procedure goes on from the answer. */
 export interface Resume {
   procedure: string
-  inputs: PyDict<PyValue>
+  inputs: Record<string, PyValue>
   target: Target | null
   data: unknown
 }
