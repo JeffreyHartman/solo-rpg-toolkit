@@ -5,6 +5,7 @@
 import type { Engine } from '../engine.ts'
 import { CHANGES as SET_MAP_CHANGES } from '../commands/mapedits.ts'
 import { findMap, maps } from '../mapstate.ts'
+import { isHidden } from '../playerview.ts'
 import { checkHashable, pyDict, pyGet, pyStr, truthy, type PyValue } from '../python.ts'
 import { REFEREE, type State } from '../state.ts'
 import type { EngineTool, ToolOutcome } from './tools.ts'
@@ -14,7 +15,7 @@ const SHAPE = {
   description: 'Parts in map units: {"rect": [x, y, w, h]} or {"poly": [[x, y], ...]}. Leave it out to let the engine lay the area out.',
   items: { type: 'object' },
 }
-const REASON = { type: 'string', description: 'Why, in one line. The raw log keeps it.' }
+const REASON = { type: 'string', description: 'Why, in one line. The raw log keeps it, or the Referee log when the player sees no card.' }
 
 /** Source referee also needs name, size, areas and connections; the engine names what is missing. */
 const MAKE_MAP_SCHEMA: Record<string, unknown> = {
@@ -189,7 +190,7 @@ function placeParty(engine: Engine, args: Record<string, unknown>): ToolOutcome 
 function token(engine: Engine, args: Record<string, unknown>): ToolOutcome {
   const command = pyDict([['type', 'token'], ...picked(args, TOKEN_SCHEMA)] as [string, PyValue][])
   const events = engine.act(command, REFEREE)
-  const shown = events.some((e) => !truthy(e.hidden as PyValue))
+  const shown = events.some((e) => !isHidden(e))
   return { output: { token: events[0]!.token, shown }, events }
 }
 
@@ -202,7 +203,7 @@ function tokenLabel(_engine: Engine, args: Record<string, unknown>): string {
 function setMap(engine: Engine, args: Record<string, unknown>): ToolOutcome {
   const command = pyDict([['type', 'set_map'], ...picked(args, SET_MAP_SCHEMA)] as [string, PyValue][])
   const events = engine.act(command, REFEREE)
-  return { output: { events, shown: !truthy(events[0]!.hidden as PyValue) }, events }
+  return { output: { events, shown: !isHidden(events[0]!) }, events }
 }
 
 export const MAP_TOOLS: EngineTool[] = [
@@ -246,7 +247,7 @@ export const MAP_TOOLS: EngineTool[] = [
       'a new area, a new link, the target of a link, a removed link, a door, or the stocker. The engine checks ' +
       'the structure as make_map does, and refuses hidden fog for an explored area or for the map the party ' +
       "is on. The player sees a card only for fog that becomes known and for a door change in the party's area; " +
-      'the raw log keeps the rest.',
+      'the Referee log keeps the rest.',
     inputSchema: SET_MAP_SCHEMA,
     label: () => 'Changing the map',
     run: setMap,

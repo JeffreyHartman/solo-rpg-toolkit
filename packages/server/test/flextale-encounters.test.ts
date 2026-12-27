@@ -3,7 +3,7 @@
  * `tests/test_harness_flextale_encounters.py`.
  */
 import assert from 'node:assert/strict'
-import { readFileSync, rmSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Engine } from '../src/engine.ts'
@@ -505,6 +505,38 @@ test('an unfound trap and a secret stay out of state note and player view', (t) 
   enter(engine)
   assert.ok(!stateNote(engine).includes('hidden latch'))
   assert.deepEqual(visible(engine).current!.outcomes, [])
+})
+
+test('the vault holds only what the player saw, and the Referee log holds the hidden rolls', (t) => {
+  const { engine } = makeEngine(t, [13, 1, 9, 1, 3]) // a secret in the hall, then a trap with a DC in the chamber
+  enter(engine)
+  enter(engine, 'start')
+  enter(engine, 'chamber')
+  const { paths } = engine
+
+  assert.equal(readFileSync(paths.rawLog(1), 'utf8'), `# Session 001 raw log
+
+- New area: Area 2.
+- Encounter in Area 2 (new area): nothing obvious.
+- The party moves from Start to Area 2.
+- Turn 1.
+- The party moves from Area 2 to Start.
+- Turn 2.
+- New area: Chamber.
+- Encounter in Chamber (new area): nothing obvious.
+- The party moves from Start to Chamber.
+- Turn 3.
+`)
+  assert.equal(readFileSync(paths.refereeLog(1), 'utf8'), `# Session 001 Referee log
+
+- Encounter: rolled 13 on d20: Secret
+- Secret: rolled 1 on d20: A hidden latch
+- Encounter: rolled 9 on d20: Trap
+- Trap: rolled 1 on d20: Dart: Save vs breath
+- DC: rolled 3 on d20: +2 on roll
+`)
+  const notes = readdirSync(paths.vault, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.md'))
+  assert.deepEqual(notes.filter((name) => /rolled \d+ on d20/.test(readFileSync(join(paths.vault, name), 'utf8'))), [])
 })
 
 test('a trap shows once its check is requested', (t) => {

@@ -115,6 +115,7 @@ const ose = (engine: Engine) => combat(engine).plugins.ose as unknown as Record<
 const card = (events: Event[], procedure: string) => events.find((e) => e.procedure === procedure) as Event & {
   target: { value: number; source: string }; cite: { rule: string }; text: string; total: number; rolls: number[]
 }
+const initiativeCards = (events: Event[]) => events.filter((e) => e.procedure === 'ose.initiative').map((e) => [e.outcome_label, e.rolls])
 const members = (engine: Engine) => engine.state().party.members
 const outcomes = (engine: Engine) => encounterState(engine).current!.outcomes
 
@@ -138,7 +139,7 @@ test('a combat encounter starts a fight in the engine frame', (t) => {
   ])
   assert.deepEqual([ose(engine).phase, ose(engine).first, ose(engine).stats.m1!.ac], ['party', 'party', 6])
   assert.ok(types(events).includes('combat_started') && types(events).includes('ose.phase_changed'))
-  assert.deepEqual(card(events, 'ose.initiative').rolls, [5, 2])
+  assert.deepEqual(initiativeCards(events), [['Party first', [5, 2]]])
   assert.equal(outcomes(engine)[0]!.status, 'started')
 })
 
@@ -296,6 +297,23 @@ test('monsters that win initiative act first and hurt through the engine', (t) =
   assert.deepEqual(state.party.members[0]!.hp, { value: 2, max: 6 })
   assert.deepEqual([ose(engine).phase, combat(engine).phase_label], ['party', 'party acts'])
   assert.ok(events.some((e) => e.type === 'ose.damage' && e.target === 'c1' && e.hp === 2))
+})
+
+test('an initiative tie shows its card and the engine rolls again', (t) => {
+  const [engine, events] = start(t, [
+    3, 3, 2, 5, // a tie, then the monsters win
+    1, 1, 3, 1, 1, 3, // m1 and m2: attack, closest, miss
+  ])
+
+  assert.deepEqual(initiativeCards(events), [['Tie', [3, 3]], ['Monsters first', [2, 5]]])
+  assert.equal(ose(engine).first, 'monsters')
+  assert.equal(events.filter((e) => e.procedure === 'ose.monster_attack').length, 2)
+  assert.deepEqual(events.filter((e) => e.type === 'round_started').map((e) => e.round), [1])
+})
+
+test('two initiative ties in a row give three cards', (t) => {
+  const [, events] = start(t, [3, 3, 6, 6, 5, 2])
+  assert.deepEqual(initiativeCards(events), [['Tie', [3, 3]], ['Tie', [6, 6]], ['Party first', [5, 2]]])
 })
 
 test('the party loses when every member is down', (t) => {

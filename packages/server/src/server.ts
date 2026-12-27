@@ -20,7 +20,7 @@ import { playerHistory } from './history.ts'
 import { incoming, type Incoming, type MessageType } from './incoming.ts'
 import type { Library } from './library.ts'
 import { hasMap, maps } from './mapstate.ts'
-import { playerEvents } from './playerview.ts'
+import { eventLine, playerEvents, refereeLine } from './playerview.ts'
 import { TablePreferences } from './preferences.ts'
 import { loads, pyDict, pyGet, pyList, pyOr, pyOSErrorText, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
 import { endSessionRequest, openingRequest, playerParts, recapRequest, type Referee } from './referee/base.ts'
@@ -446,8 +446,8 @@ class Table {
     const digest = engine.unseenDigest(true)
     this.queueTurn()
     this.broadcastEvents(events)
-    const shown = narrationRequest(lead, playerEvents(events))
-    this.startTurn(() => this.runTurn(narrationRequest(lead, events), digest, false, shown), true)
+    const shown = narrationRequest(lead, playerEvents(events).map(eventLine))
+    this.startTurn(() => this.runTurn(narrationRequest(lead, events.map(refereeLine)), digest, false, shown), true)
   }
 
   private say(ws: WebSocket, text: string): void {
@@ -764,10 +764,9 @@ function playerRefereeEvent(event: RefereeEvent): PlayerRefereeEvent {
   return shown
 }
 
-/** The turn input of a waking command: `lead`, then one line for each event. */
-function narrationRequest(lead: string, events: Event[]): string {
-  const lines = events.map((e) => `- ${pyStr(pyOr(e.text, e.type))}`).join('\n')
-  return `${lead} The engine reports:\n${lines}\nNarrate the result.`
+/** The turn input of a waking command: `lead`, then the line of each event. */
+function narrationRequest(lead: string, lines: string[]): string {
+  return `${lead} The engine reports:\n${lines.map((line) => `- ${line}`).join('\n')}\nNarrate the result.`
 }
 
 type AskedCard = Pick<MechanicsCard, 'outcome_label' | 'text'> & Partial<MechanicsCard>
