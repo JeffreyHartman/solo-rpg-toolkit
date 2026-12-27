@@ -15,6 +15,7 @@ import { leaveBehind, living } from '../death.ts'
 import { IllegalActionError } from '../errors.ts'
 import type { ItemKinds } from '../item-kinds.ts'
 import { arriveCleared, itemsOf, itemText } from '../items.ts'
+import { passLight } from '../light.ts'
 import { activeMap, hasMap, partyArea } from '../mapstate.ts'
 import { isDead, livingMember, member } from '../party.ts'
 import { pyDict, pyRepr } from '../python.ts'
@@ -26,7 +27,8 @@ function leaveBody(state: State, id: unknown): Event[] {
   const dead = member(state, id)
   if (!isDead(dead)) throw new IllegalActionError(`${dead.name} is not dead`)
   if (state.combat) throw new IllegalActionError(`${dead.name}'s body cannot be left behind during a fight`)
-  return [leaveBehind(state, dead, living(state)[0]!)]
+  // The dead still bear light when the whole party fell and the Referee then cleared the `dead` condition of one member.
+  return [...passLight(state, dead, living(state)[0]!), leaveBehind(state, dead)]
 }
 
 function takeGear(state: State, command: Record<string, unknown>, kinds: ItemKinds): Event[] {

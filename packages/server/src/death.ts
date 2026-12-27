@@ -76,16 +76,14 @@ export function procedureRefusal(state: State, procedure: string, inputs: Record
 /** Answer `character_created`: each dead member leaves the party, and the new character takes up their light. */
 export function replaceDead(state: State, event: Event): Event[] {
   const created = partyMember(state, event.member)
-  return state.party.members.filter(isDead).map((dead) => leaveBehind(state, dead, created))
+  return state.party.members.filter(isDead).flatMap((dead) => [...passLight(state, dead, created), leaveBehind(state, dead)])
 }
 
 /**
- * Take the dead `member` out of the party, pass its light to `heir`, put its body as a `body` token where it died, and
- * return its `member_left` event. A member that died with no map, or on a map or area that is gone, leaves its body in
- * the party's area.
+ * Take the dead `member` out of the party, put its body as a `body` token where it died, and return its `member_left`
+ * event. A member that died with no map, or on a map or area that is gone, leaves its body in the party's area.
  */
-export function leaveBehind(state: State, member: Member, heir: Member): Event {
-  passLight(state, member, heir)
+export function leaveBehind(state: State, member: Member): Event {
   state.party.members = state.party.members.filter((m) => m !== member)
   const place = deathPlace(state, member)
   if (place === null) return { type: MEMBER_LEFT, member: member.id, token: null, text: `${member.name} is left behind.` }
