@@ -3,7 +3,7 @@ import { CLASS_HIT_DICE, rollHitPoints, type Scores } from '../../../packages/se
 import { combatOf } from '../../../packages/server/src/combat.ts'
 import { living } from '../../../packages/server/src/death.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
-import { livingMember } from '../../../packages/server/src/party.ts'
+import { livingMember, memberLevel } from '../../../packages/server/src/party.ts'
 import { pySigned } from '../../../packages/server/src/python.ts'
 import { PLAYER, type ActionProvider, type CommandHandler, type Registry } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
@@ -26,18 +26,17 @@ function levelsOf(dataDir: string, member: Member): ClassLevel[] {
   return member.class === undefined ? [] : classLevels(dataDir, member.class as string)
 }
 
-const levelOf = (member: Member) => (member.level ?? 1) as number
 const xpOf = (member: Member) => (member.xp ?? 0) as number
 
 /** The level after the one of `member`, or undefined at the highest level of its class. */
 function nextLevel(dataDir: string, member: Member): ClassLevel | undefined {
-  return levelsOf(dataDir, member)[levelOf(member)]
+  return levelsOf(dataDir, member)[memberLevel(member)]
 }
 
 /** The THAC0 of the class and the level of `member`. A level past the table keeps its last row. */
 export function thac0(dataDir: string, member: Member): number {
   const levels = levelsOf(dataDir, member)
-  return (levels[Math.max(levelOf(member), 1) - 1] ?? levels.at(-1))?.thac0 ?? CLASSLESS_THAC0
+  return (levels[Math.max(memberLevel(member), 1) - 1] ?? levels.at(-1))?.thac0 ?? CLASSLESS_THAC0
 }
 
 /** The XP of the next level of `member`, as the character sheet shows it, or null for a member with no class. */
@@ -52,7 +51,7 @@ function levelUp(dataDir: string): CommandHandler {
     const member = livingMember(state, command.member)
     const next = nextLevel(dataDir, member)
     if (next === undefined) throw new IllegalActionError(`${member.name} is at the highest level of the class`)
-    const level = levelOf(member) + 1
+    const level = memberLevel(member) + 1
     const missing = next.xp - xpOf(member)
     if (missing > 0) throw new IllegalActionError(`${member.name} needs ${missing} more XP for level ${level}`)
     const { gained, shown, ...roll } = gainedHitPoints(member, next, ctx.dice)
@@ -88,7 +87,7 @@ function levelActions(dataDir: string): ActionProvider {
     const next = nextLevel(dataDir, member)
     if (next === undefined || xpOf(member) < next.xp) return []
     return [{
-      id: `${LEVEL_UP}:${member.id}`, label: `Level up ${member.name} to level ${levelOf(member) + 1}`, command: { type: LEVEL_UP, member: member.id },
+      id: `${LEVEL_UP}:${member.id}`, label: `Level up ${member.name} to level ${memberLevel(member) + 1}`, command: { type: LEVEL_UP, member: member.id },
     }]
   })
 }

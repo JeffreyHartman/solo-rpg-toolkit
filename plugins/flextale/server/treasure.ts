@@ -2,23 +2,25 @@
  * FlexTale treasure, ported from `plugins/flextale/treasure.py`: rolls the treasure tables and reports what the party
  * finds with a `gear_found` event.
  *
- * Coin amounts come from the coin tables of the table family, one `NdM gp` slot per difficulty context. Gems and items become
- * rows of the party gear. An item row that holds a list of ranges is rolled on for the item.
+ * Coin amounts come from the coin tables of the table family, one amount for each level band. Gems and items become rows
+ * of the party gear. An item row that holds a list of ranges is rolled on for the item.
  */
 import type { Action } from '@solo-rpg/shared/protocol'
-import { parseCoinSlot } from '../../../packages/server/src/coins.ts'
+import { LEVEL_BANDS, parseCoinSlot } from '../../../packages/server/src/coins.ts'
+import { living } from '../../../packages/server/src/death.ts'
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
 import { gearFound } from '../../../packages/server/src/gear.ts'
 import { judgmentRequest } from '../../../packages/server/src/judgment.ts'
-import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyRepr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import { memberLevel } from '../../../packages/server/src/party.ts'
+import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { CommandHandler, Registry } from '../../../packages/server/src/registry.ts'
-import { ValueError, type DiceSource } from '../../../packages/server/src/rng.ts'
+import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import type { Event, State } from '../../../packages/server/src/state.ts'
 import type { TableRoll } from '../../../packages/server/src/tables.ts'
 import { currentOutcomes, pendingCombat } from './encounters.ts'
 import { OUTCOMES } from './outcomes.ts'
 import { CARD_RULES } from './rule-index.ts'
-import { card, CONTEXTS, contextLetter, roll, rowName, tableFamily } from './tabledata.ts'
+import { card, contextLetter, roll, rowName, tableFamily } from './tabledata.ts'
 
 const ITEM_TABLES: [string, (c: string) => string][] = [
   ['potion', (c) => `potion-${c}`], ['mundane', (c) => `mundane-items-${c}`],
@@ -45,6 +47,8 @@ interface Draw {
   dataDir: string
   letter: string
   family: string
+  /** The index in `LEVEL_BANDS` of the band of the party. */
+  band: number
   dice: DiceSource
   events: Event[]
   notes: string[]
@@ -76,7 +80,9 @@ function treasureProcedure(dataDir: string): CommandHandler {
       gain = judgment.data.gain
       settle(gain, judgment.answer)
     } else {
-      const rolls: Draw = { dataDir, letter: contextLetter(state, ctx), family: tableFamily(ctx.settings), dice: ctx.dice, events, notes }
+      const rolls: Draw = {
+        dataDir, letter: contextLetter(state, ctx), family: tableFamily(ctx.settings), band: levelBand(state), dice: ctx.dice, events, notes,
+      }
       gain = draw(rolls, mainTable(rolls), 0)
       const pending = currentOutcomes(state).find((o) => o.kind === 'treasure' && o.status === 'pending')
       if (pending !== undefined) pending.status = 'resolved'
@@ -144,6 +150,8 @@ interface TreasureTable {
   label: string
   /** The card outcome of a row that is none of `SPECIAL_ROWS`. */
   outcome: (low: string) => string
+  /** What the detail of its card adds for such a row. */
+  detail?: string
   /** What such a row gives. */
   gain: (rolled: TableRoll, item: RowItem) => Gain
 }
@@ -162,6 +170,7 @@ function draw(d: Draw, table: TreasureTable, depth: number): Gain {
     const item = rollList(rolled.result, d.dice) ?? { name: rowName(rolled.result), count: 1 }
     const event = card(TREASURE, rolled, table.label, special ?? table.outcome(low))
     if (item.roll) Object.assign(event, { text: `${table.label}: ${item.name}`, detail: `${event.detail as string}, then ${item.roll} on its row` })
+    if (special === undefined && table.detail) event.detail = `${event.detail as string}, ${table.detail}`
     d.events.push(event)
     if (special === 'poison') {
       d.notes.push('The treasure carries a contact poison.')
@@ -198,8 +207,8 @@ function subTable(low: string, d: Draw): TreasureTable | null {
   const coin = levelOf(low, 'coin')
   if (coin) {
     return {
-      name: `treasure-${coin}-coin-${d.letter}-${d.family}`, label: 'Coins', outcome: () => 'coins',
-      gain: (rolled) => ({ ...empty(), gp: coins(rolled.result, contextIndex(d.letter), d.dice, rolled.table) }),
+      name: `treasure-${coin}-coin-${d.letter}-${d.family}`, label: 'Coins', outcome: () => 'coins', detail: `levels ${LEVEL_BANDS[d.band]!.levels}`,
+      gain: (rolled) => ({ ...empty(), gp: coins(rolled.result, d.band, d.dice, rolled.table) }),
     }
   }
   const gem = levelOf(low, 'gem')
@@ -242,17 +251,15 @@ function levelOf(low: string, what: 'coin' | 'gem'): string | undefined {
   return LEVELS.find((level) => low.startsWith(`${level} ${what}`))
 }
 
-/** Python's `CONTEXTS.index(letter.upper())`, which raises `ValueError` for a letter that is no context. */
-function contextIndex(letter: string): number {
-  const upper = letter.toUpperCase()
-  const index = CONTEXTS.indexOf(upper)
-  if (index < 0) throw new ValueError(`${pyRepr(upper)} is not in list`)
-  return index
+/** The index in `LEVEL_BANDS` of the band that holds the highest level of a living member. */
+function levelBand(state: State): number {
+  const level = Math.max(...living(state).map(memberLevel))
+  return LEVEL_BANDS.findIndex((band) => level <= band.max)
 }
 
-function coins(result: string, index: number, dice: DiceSource, table: string): number {
-  const slot = parseCoinSlot(result, index)
-  if (slot === null) throw new FlextaleDataError(`cannot read the coin amount for this difficulty context in table ${table}`)
+function coins(result: string, band: number, dice: DiceSource, table: string): number {
+  const slot = parseCoinSlot(result, band)
+  if (slot === null) throw new FlextaleDataError(`cannot read the coin amount for levels ${LEVEL_BANDS[band]!.levels} in table ${table}`)
   const [count, sides, factor] = slot
   let total = 0
   for (let i = 0; i < count; i++) total += dice.roll(1, sides)

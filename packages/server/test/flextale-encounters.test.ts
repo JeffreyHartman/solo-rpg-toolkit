@@ -16,7 +16,7 @@ import { FlextalePlugin, REFEREE_GUIDE } from '../../../plugins/flextale/server/
 import { PLAYER } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { areaRoll, DEFAULT_TABLES, encounterState, enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
-import { BUILTIN_PLUGINS, reopen, testPlugin, wakes } from './fixtures.ts'
+import { BUILTIN_PLUGINS, reopen, testPlugin, wakes, type NewMember } from './fixtures.ts'
 
 function encounter(engine: Engine) {
   return areaRoll(engine)!
@@ -351,7 +351,7 @@ test('flextale keeps no inventory of its own', (t) => {
   assert.equal(gold(engine), 3)
 })
 
-test('coin treasure rolls the amount of the contexts column', (t) => {
+test('coin treasure rolls the amount of its row', (t) => {
   const { engine } = makeEngine(t, [3, 1, 3]) // low coin, sub-table, 1d4 = 3
   const events = treasure(engine)
   assert.equal(gold(engine), 3)
@@ -506,12 +506,38 @@ test('the referee owning treasure picks its suggestion', (t) => {
   assert.deepEqual(gear(engine), { Scroll: 1 })
 })
 
-test('the difficulty context picks the coin column and tables', (t) => {
-  const tables = renamed('-a', '-b', (n) => n.startsWith('treasure'))
-  const { engine } = makeEngine(t, [3, 1, 2, 4], { tables }) // 2d4 = 2 + 4
-  engine.changeSetting('flextale', 'difficulty_context', 'B')
-  treasure(engine)
-  assert.equal(gold(engine), 6)
+// A roll of 1 on the die shows which of the four amounts it read.
+const COINS_BY_BAND: [number, number, string][] = [[1, 20, '1d4 gp / 1d4 x 10 gp / 1d4 x 100 gp / 1d4 x 1k gp']]
+
+/** Collect a low coin treasure with a 1 on the die of its amount, for a party of `members`. */
+function coinTreasure(t: TestContext, members: Omit<NewMember, 'name'>[], context = 'A') {
+  const tables = renamed('-a', `-${context.toLowerCase()}`, (n) => n.startsWith('treasure'))
+  tables[`treasure-low-coin-${context.toLowerCase()}-osr`] = COINS_BY_BAND
+  const { engine } = makeEngine(t, [3, 1, 1], { tables, party: members.map((m, i) => ({ name: `Member ${i + 1}`, ...m })) })
+  engine.changeSetting('flextale', 'difficulty_context', context)
+  const card = treasure(engine).filter((e) => e.type === 'mechanics')[1]!
+  return { gp: gold(engine), detail: card.detail }
+}
+
+test('a level 1 party finds the first coin amount in each difficulty context, from the table of the context', (t) => {
+  for (const context of ['A', 'B', 'C', 'D']) {
+    assert.deepEqual(coinTreasure(t, [{ level: 1 }], context), { gp: 1, detail: `d20 1 on treasure-low-coin-${context.toLowerCase()}-osr, levels 1-4` })
+  }
+})
+
+test('the level of the party picks the coin amount, and the card names its levels', (t) => {
+  for (const [level, gp, levels] of [
+    [4, 1, '1-4'], [5, 10, '5-10'], [10, 10, '5-10'], [11, 100, '11-15'], [15, 100, '11-15'], [16, 1000, '16+'],
+  ] as const) {
+    assert.deepEqual(coinTreasure(t, [{ level }]), { gp, detail: `d20 1 on treasure-low-coin-a-osr, levels ${levels}` })
+  }
+})
+
+test('the highest level of a living member counts, and a member with no level counts as level 1', (t) => {
+  assert.equal(coinTreasure(t, [{ level: 2 }, { level: 5 }]).gp, 10)
+  assert.equal(coinTreasure(t, [{ level: 2 }, { level: 5, conditions: ['dead'] }]).gp, 1)
+  assert.equal(coinTreasure(t, [{}]).gp, 1)
+  assert.equal(coinTreasure(t, [{}, { level: 5 }]).gp, 10)
 })
 
 test('a missing treasure table raises the typed error and keeps the party gear', (t) => {
