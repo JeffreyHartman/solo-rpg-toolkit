@@ -39,7 +39,7 @@ test('tableResult reads the row of a total as a roll of that total does, on any 
   assert.deepEqual([4, 7, 13].map((total) => tableResult('banded', data, total)), ['low', 'high', 'high'])
 })
 
-test('a table name that is a list is a missing table named by its Python text', (t) => {
+test('a table name that is a list is a missing table, and the error shows the list', (t) => {
   const data = dataDir(t)
   writeTable(data, 'sample', { name: 'sample', dice: 'd4', source: 'test', entries: ['a', 'b', 'c', 'd'] })
   assert.throws(

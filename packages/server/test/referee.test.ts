@@ -366,7 +366,7 @@ for (const tool of ['Bash', 'WebFetch', 'Agent', 'Skill', 'NotebookEdit', 'mcp__
   })
 }
 
-test('a scripted read and edit read a file with \\r\\n or \\r line ends as Python read_text() does', async (t) => {
+test('a scripted read and edit read each \\r\\n and \\r line end of a file as \\n', async (t) => {
   const engine = oseEngine(t)
   const note = join(engine.paths.vault, 'NPCs', 'C.md')
   write(note, 'a\r\nb\rc\nd X X')
@@ -589,7 +589,7 @@ test('a note goes to the raw log marked out of character', async (t) => {
   assert.ok(readFileSync(engine.paths.rawLog(engine.state().session), 'utf8').includes(`- Referee (out of character): ${NOTE}`))
 })
 
-test('a note is stripped as Python strip() strips it', async (t) => {
+test('a note loses the spaces and control characters around it', async (t) => {
   const result = await onlyResult(oseEngine(t), Call('mcp__engine__out_of_character_note', { text: '\x1f x \x85' }))
 
   assert.deepEqual(result.events, [{ type: 'ooc_note', text: 'x' }])

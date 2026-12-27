@@ -130,7 +130,7 @@ test('the line of a command drops a text that an earlier one holds, and reads a 
   )
 })
 
-test('the line of a command strips each text as Python strip() strips it', (t) => {
+test('each text in the line of a command loses the spaces and control characters around it, but no byte order mark', (t) => {
   assert.deepEqual(
     linesOf(t, [
       { type: 'a', text: '\x1c\x85' },

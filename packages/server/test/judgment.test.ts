@@ -185,7 +185,7 @@ test('a procedure lists the judgment categories it can raise', (t) => {
   assert.deepEqual(rows['ose.search']!.judgment_categories, [])
 })
 
-test('a pending card keeps raised_by as the python state does', (t) => {
+test('a pending card holds who raised it and the procedure to resume', (t) => {
   const engine = campaign(t)([4])
 
   const card = runScout(engine)[1]!.judgment as Card
@@ -197,7 +197,7 @@ test('a pending card keeps raised_by as the python state does', (t) => {
   })
 })
 
-test('an answer is stripped as Python strip() strips it before it is checked against the options', (t) => {
+test('an answer loses the spaces and control characters around it, but no byte order mark, before the check against the options', (t) => {
   const engine = campaign(t)([4])
   const card = runScout(engine)[1]!.judgment as Card
 

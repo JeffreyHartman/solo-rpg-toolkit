@@ -65,7 +65,7 @@ test('a target or an integer input in any Unicode decimal digits reads as int() 
   }
 })
 
-test('an integer input is one of its choices when Python holds it equal to one', (t) => {
+test('an integer input matches its choices by value, where true is 1', (t) => {
   const engine = bareEngine(t, {}, (registry) => {
     registry.addEvent('bare.picked', 'broadcast', 'The picked number.')
     registry.addProcedure('bare.pick', (_state, command) => [{ type: 'bare.picked', text: String((command.inputs as { n: number }).n) }], 'auto', {

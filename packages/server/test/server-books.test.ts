@@ -185,7 +185,7 @@ for (const [name, make, want] of FAILURES) {
   })
 }
 
-test('bad input to the books messages gets the Python answers and the connection stays', async (t) => {
+test('bad input to the books messages gets an answer that says what is wrong, and the connection stays', async (t) => {
   const tmp = tempFolder(t)
   const ws = await client(t, tmp)
   const replies: ServerMessage[] = []

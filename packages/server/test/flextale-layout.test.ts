@@ -25,7 +25,7 @@ const VALUES = JSON.parse(readFileSync(new URL('./data/flextale-values.json', im
 }
 
 for (const [index, { rolls, params, facts, made }] of VALUES.cases.entries()) {
-  test(`make dungeon makes the map that python makes [${index}: ${rolls.join(' ')}]`, (t) => {
+  test(`make dungeon makes the saved map of the rolls [${index}: ${rolls.join(' ')}]`, (t) => {
     const data = tempFolder(t)
     writeTables(data, { ...DEFAULT_TABLES, 'map-generator-w': VALUES.words, 'obstacle-w': VALUES.obstacles })
     const request = {

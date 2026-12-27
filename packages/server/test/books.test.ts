@@ -202,7 +202,7 @@ test('a symlink loop in a picked folder does not hang the check', async (t) => {
   assert.equal((await books.check('fake', none)).found.length, 1)
 })
 
-test('isPdfName, parentOf and pyNormpath give what Python gives', () => {
+test('isPdfName takes no hidden file, parentOf a bare name is the current folder, and pyNormpath resolves each . and .. part', () => {
   for (const [name, want] of VALUES.pdf_names!) assert.equal(isPdfName(name), want, name)
   for (const [path, want] of VALUES.parents!) assert.equal(parentOf(path), want, path)
   for (const [path, want] of VALUES.normpath!) assert.equal(pyNormpath(path), want, path)

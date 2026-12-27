@@ -391,7 +391,7 @@ test('only the ruleset sets the clock and the light sources', () => {
   assert.throws(() => new Registry().setLightSources(extra, ['torch'], 'turn'), refused(PluginError, /only the ruleset/))
 })
 
-test('a light edit of the player answers each bad value as Python does', (t: TestContext) => {
+test('a bad light edit of the player is refused with its reason, and the text of a whole number is read as the number', (t: TestContext) => {
   const engine = oseEngine(t)
   const refusals: [Record<string, unknown>, string][] = [
     [{ op: 'light', who: 'c1', source: '  ' }, 'name the light source to light, for example a torch'],

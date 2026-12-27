@@ -24,7 +24,7 @@ test('whitespace and case', () => {
   assert.deepEqual(parseDice(' 2D6 + 1 '), new DiceSpec(2, 6, 1))
 })
 
-test('Unicode decimal digits parse as Python int parses them', () => {
+test('the decimal digits of any script parse', () => {
   assert.deepEqual(parseDice('٢d٦+١'), new DiceSpec(2, 6, 1))
   assert.deepEqual(parseDice('d𑛜'), new DiceSpec(1, 2, 0))
 })

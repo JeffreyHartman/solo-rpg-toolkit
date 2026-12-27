@@ -41,7 +41,7 @@ const BAD_PLUGIN_SETTINGS: [string, string, unknown, string][] = [
 ]
 
 for (const [section, key, given, message] of BAD_PLUGIN_SETTINGS) {
-  test(`a bad setting names the python error and saves nothing [${section}-${key}-${JSON.stringify(given)}]`, (t) => {
+  test(`a bad setting is refused with its reason and saves nothing [${section}-${key}-${JSON.stringify(given)}]`, (t) => {
     const engine = difficultyEngine(t)
     const before = engine.settings()
 

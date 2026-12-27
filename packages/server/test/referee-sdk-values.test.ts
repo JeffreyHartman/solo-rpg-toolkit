@@ -31,7 +31,7 @@ test('the system prompt joins the base prompt, the rule index, the guides and th
   assert.equal(prompt, [basePrompt(engine.paths.referee), VALUES.rule_index[1]![1], 'Guide one.', 'Guide two.', conventions].join('\n\n'))
 })
 
-test('the rule index lists each rule with its pages as the Python Referee does', () => {
+test('the rule index lists each rule with its pages', () => {
   for (const [entries, expected] of VALUES.rule_index) assert.equal(ruleIndexPrompt(pyDict(entries)), expected)
 })
 

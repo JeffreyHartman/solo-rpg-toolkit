@@ -24,6 +24,6 @@ test('the turn prompt prints the state on one line, and the drawer shows it inde
   assert.deepEqual(shown, { label: 'State snapshot', chars: line.length, text: indented })
 })
 
-test('a context part counts its characters as python len does', () => {
+test('a context part counts an emoji as one character', () => {
   assert.equal(contextPart('x', 'a\u{1F600}b').chars, 3)
 })

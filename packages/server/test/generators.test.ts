@@ -190,7 +190,7 @@ test('only a module registers a make procedure', () => {
   assert.throws(() => new Registry().addMakeProcedure(ruleset, 'warren', warren), refused(PluginError, 'only a module'))
 })
 
-test('make procedures whose plugin and name join to the same text are two procedures, as Python keys them by a tuple', () => {
+test('make procedures whose plugin and name join to the same text are two procedures', () => {
   const registry = new Registry()
   registry.addMakeProcedure(testPlugin('a/b', 'module'), 'c', warren)
   registry.addMakeProcedure(testPlugin('a', 'module'), 'b/c', warren)

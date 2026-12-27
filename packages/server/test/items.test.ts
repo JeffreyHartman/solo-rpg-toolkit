@@ -332,6 +332,6 @@ test('a ruleset member field or party field cannot take the key of the engine co
   assert.throws(() => reopen(root, undefined, { squat: onParty }), refused(PluginError, "engine owns the party field 'coins'"))
 })
 
-test('an item with no name raises a KeyError, as Python indexes the name', () => {
+test('gear_found refuses an item with no name', () => {
   assert.throws(() => gearFound(null, [{ quantity: 1 }]), new KeyError('name'))
 })

@@ -247,7 +247,7 @@ test('the next digest has one line for each edit', (t) => {
   ])
 })
 
-test('a whole number of 1e21 or more is refused as Python reads it as a float', (t) => {
+test('a number of 1e21 or more is refused where the field takes a whole number', (t) => {
   const engine = sheetEngine(t)
 
   assert.throws(

@@ -211,7 +211,7 @@ test('a command writes the state, a raw log line for each event the player saw, 
   assert.deepEqual(readHistory(engine.paths), [{ session: 1, type: 'events', events }])
 })
 
-test('a command with no type names None, as Python prints it', (t) => {
+test('a command with no type is refused', (t) => {
   assert.throws(() => bareEngine(t).act({}), { name: 'UnknownCommandError', message: "no plugin handles command 'None'" })
 })
 
@@ -239,7 +239,7 @@ test('a move reveals the areas it sees in the order of the saved state, also for
   assert.deepEqual(Object.keys(loadJson<State>(engine.paths.state).maps['level-1']!.areas), ['gate', 'hall', 'crypt', '10', '9'])
 })
 
-test('a chat message is stripped of the characters that Python strip() removes, in the history and the raw log', (t) => {
+test('a chat message loses the spaces and control characters around it, but no byte order mark, in the history and the raw log', (t) => {
   const engine = bareEngine(t)
 
   engine.logChat('Player', '\x1c fs text \x85')

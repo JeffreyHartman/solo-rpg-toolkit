@@ -35,7 +35,7 @@ for (const target of ['Nobody', 'NPCs/Nobody', 'Plot']) {
   })
 }
 
-test('a record page cuts the front matter once and every comment, as the Python patterns do', (t) => {
+test('a record page cuts the front matter once and every comment', (t) => {
   const temp = tempFolder(t)
   const vault = join(temp, 'vault')
   mkdirSync(vault)
@@ -45,7 +45,7 @@ test('a record page cuts the front matter once and every comment, as the Python 
   }
 })
 
-test('a record that links to a file named with a final dot keeps the dot in its path, as with_suffix does', (t) => {
+test('a record that links to a file named with a final dot keeps the dot in its path', (t) => {
   const temp = tempFolder(t)
   const vault = join(temp, 'vault')
   mkdirSync(vault)

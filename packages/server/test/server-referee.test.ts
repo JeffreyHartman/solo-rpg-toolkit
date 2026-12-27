@@ -870,7 +870,7 @@ test('a judgment answer reaches the engine and is narrated and an owner change i
 
 // Bad input: each message of this ticket with a missing field, a wrong type, null and a __proto__ key.
 
-test('bad say, ask, answer and answer_judgment messages get the python replies and the server goes on', async (t) => {
+test('bad say, ask, answer and answer_judgment messages get an error reply and the server goes on', async (t) => {
   const { client } = await refereeClient(t, [])
   const replies: [unknown, string][] = []
   const cases: Record<string, unknown>[] = [
@@ -900,7 +900,7 @@ test('bad say, ask, answer and answer_judgment messages get the python replies a
   assert.deepEqual(said[0], { type: 'player', text: '' })
 })
 
-test('bad set_setting messages get the python replies and the server goes on', async (t) => {
+test('bad set_setting messages get an error reply and the server goes on', async (t) => {
   const client = await (await serveApp(t, oseEngine(t))).connect()
   await client.receive()
   const cases: Record<string, unknown>[] = [

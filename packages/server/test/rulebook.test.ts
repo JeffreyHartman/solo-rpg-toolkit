@@ -21,7 +21,7 @@ import { makeCampaign, reopen, RULEBOOK_VALUES, tempFolder, testPlugin, refused 
 const SECTIONS = RULEBOOK_VALUES.sections as [string, string, string | null, string | null][]
 
 for (const [i, [text, heading, pages, want]] of SECTIONS.entries()) {
-  test(`section finds the text that Python finds [${i}]`, () => {
+  test(`section finds the text under the heading of a rule [${i}]`, () => {
     assert.equal(section(text, heading, pages), want, JSON.stringify([text, heading, pages]))
   })
 }
