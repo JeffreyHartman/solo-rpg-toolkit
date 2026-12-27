@@ -100,7 +100,7 @@ function move(engine: Engine, args: Record<string, unknown>): ToolOutcome {
 function moveLabel(engine: Engine, args: Record<string, unknown>): string {
   if (!truthy(args.link as PyValue)) return `Moving to ${areaName(engine, args.to)}`
   const state = engine.state()
-  const links = hasMap(state) ? (activeMap(state).links ?? []) : []
+  const links = hasMap(state) ? activeMap(state).links : []
   const link = links.find((k) => k.id === args.link)
   return `Taking the ${link ? wayName(state, link, link.area) : pyStr(args.link)}`
 }

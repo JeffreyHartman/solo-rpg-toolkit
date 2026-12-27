@@ -128,10 +128,9 @@ export function parseRules(specs: PyDict<RuleSpecData>, textDir: string | null =
     }
     const parent = spec.parent ?? null
     if (parent !== null && !text(parent)) throw new PluginError(`rule '${key}': parent must be a heading, got ${pyRepr(parent)}`)
-    const pages_ = spec.pages
     const heading = (spec.heading ?? null) as string | null
     rules[key] = new Rule(
-      key, spec.book as string, spec.section as string, text(pages_) ? pages_ : null,
+      key, spec.book as string, spec.section as string, text(pages) ? pages : null,
       (spec.file ?? null) as string | null, heading, (spec.about ?? null) as string | null,
       truthy(spec.uses) ? (spec.uses as PyValue[]).map((u) => pyStr(u)) : [],
       null, textDir, parent, otherBooks(key, spec.also_in ?? null, heading),

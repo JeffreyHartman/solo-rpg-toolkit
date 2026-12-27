@@ -42,8 +42,7 @@ export interface Combat {
 
 /** The fight of `state`, or null outside a fight. */
 export function combatOf(state: State): Combat | null {
-  const combat = Object.hasOwn(state, 'combat') ? state.combat : null
-  return truthy(combat as PyValue) ? (combat as Combat) : null
+  return (state.combat ?? null) as Combat | null
 }
 
 /** Open a fight on the active map with no rows, and return its frame. */
@@ -86,7 +85,6 @@ export function groupRows(combat: Combat, token: string | null): Row[] {
 
 /** The dict of `combat.plugins[plugin]`, made empty when it is missing. */
 export function pluginData(combat: Combat, plugin: string): PyDict<unknown> {
-  if (!Object.hasOwn(combat, 'plugins')) combat.plugins = pyDict()
   if (!Object.hasOwn(combat.plugins, plugin)) combat.plugins[plugin] = pyDict()
   return combat.plugins[plugin]!
 }

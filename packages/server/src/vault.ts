@@ -335,6 +335,6 @@ export function sessionNote(paths: CampaignPaths, session: number): string | nul
   const folder = pyPath(paths.vault, 'Sessions')
   if (!existsSync(folder)) return null
   const prefix = `Session ${pad3(session)}`
-  const notes = readdirSync(folder).filter((f) => f.startsWith(prefix) && f.endsWith('.md') && f.length >= prefix.length + 3).sort(byCodePoint)
+  const notes = readdirSync(folder).filter((f) => f.startsWith(prefix) && f.endsWith('.md')).sort(byCodePoint)
   return notes[0] !== undefined ? `Sessions/${notes[0]}` : null
 }

@@ -53,9 +53,9 @@ export function parseTimeUnits(data: PyDict<TimeUnitData>): TimeUnit[] {
   })
 }
 
-/** The engine time of `state`. A campaign saved before engine time reads as 0. */
+/** The engine time of `state`, which the `Engine` starts at 0. */
 export function timeOf(state: State): number {
-  return state.time ?? 0
+  return state.time!
 }
 
 /** The keys of `units`, each with its label when they differ: "round, turn (dungeon turn), day". */

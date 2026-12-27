@@ -52,9 +52,7 @@ export function addMap(state: State, mapId: string, mapData: MapData): void {
     links: data.links ?? [],
     tokens: data.tokens ?? [],
   }
-  state.maps ??= pyDict()
   state.maps[mapId] = stored
-  state.active_map ??= null
   const reached = reachedAreas(state, mapId)
   for (const [areaId, an] of Object.entries(stored.areas)) {
     if (an.fog === 'explored') revealScenery(stored, areaId, reached)
@@ -77,7 +75,7 @@ export function placeParty(state: State, mapId: string, areaId: string): [boolea
 
 /** Every map by id, empty before the first map. Change a map only through the helpers here. */
 export function maps(state: State): PyDict<GameMap> {
-  return state.maps ?? pyDict()
+  return state.maps
 }
 
 /** The map `mapId`, or undefined when there is no such map. */
@@ -87,7 +85,7 @@ export function findMap(state: State, mapId: unknown): GameMap | undefined {
 }
 
 export function activeMapId(state: State): string | null {
-  return state.active_map ?? null
+  return state.active_map
 }
 
 /** The map that the party is on. Call it only when `hasMap` is true. */
@@ -157,9 +155,9 @@ export function setFog(state: State, mapId: string, areaId: string, value: Area[
 export function reachedAreas(state: State, mapId: string): Set<string> {
   const map = state.maps[mapId]!
   const reached = new Set(map.connections.flatMap((c) => [c.a, c.b]))
-  for (const link of map.links ?? []) reached.add(link.area)
+  for (const link of map.links) reached.add(link.area)
   for (const other of Object.values(state.maps)) {
-    for (const link of other.links ?? []) if (link.target && link.target.map === mapId) reached.add(link.target.area)
+    for (const link of other.links) if (link.target && link.target.map === mapId) reached.add(link.target.area)
   }
   return reached
 }
@@ -295,7 +293,7 @@ export function exits(state: State, areaId: string): [Connection, string][] {
 
 /** Each link of the active map out of `areaId`. */
 export function areaLinks(state: State, areaId: string): Link[] {
-  return (activeMap(state).links ?? []).filter((link) => link.area === areaId)
+  return activeMap(state).links.filter((link) => link.area === areaId)
 }
 
 /** `exits` without the connections whose secret door is not found. The party steps only through these. */
@@ -347,12 +345,12 @@ export function playerMaps(state: State): void {
       .filter((c) => (explored.has(c.a) || explored.has(c.b)) && !secretUnfound(c.door))
       .map((c) => withGap(c, map))
     map.areas = pyDict(Object.entries(map.areas).filter(([, a]) => a.fog !== 'hidden').map(([k, a]) => [k, playerArea(a)]))
-    map.links = (map.links ?? [])
+    map.links = map.links
       .filter((link) => Object.hasOwn(map.areas, link.area) && !secretUnfound(link.door))
       .map((link) => playerLink(link, every))
     shown[mapId] = map
   }
-  if (state.maps !== undefined) state.maps = shown
+  state.maps = shown
 }
 
 function playerArea(an: Area): Area {

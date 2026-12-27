@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as mapstate from '../src/mapstate.ts'
 import type { State } from '../src/state.ts'
-import { pyCopy } from '../src/python.ts'
+import { pyCopy, pyDict } from '../src/python.ts'
 import { HAND_MADE_MAP } from './fixtures.ts'
 
 function emptyState(): State {
-  return { party: { members: [] } } as unknown as State
+  return { version: 1, session: 1, party: { members: [] }, maps: pyDict(), active_map: null }
 }
 
 function keepState(): State {

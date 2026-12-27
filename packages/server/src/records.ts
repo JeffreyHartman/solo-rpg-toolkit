@@ -41,7 +41,7 @@ export function recordPaths(vault: string, referee: string): string[] {
  * @throws PageNotFoundError for no match or a record the panel may not show, with one message for both.
  */
 export function recordPage(vault: string, referee: string, target: string): RecordPage | RecordList {
-  const name = removeSuffix(pyStrip(target.split('#')[0]!), '.md')
+  const name = pyStrip(target.split('#')[0]!).replace(/\.md$/, '')
   if (name.includes('/')) {
     const path = notePath(vault, referee, name)
     if (path === null) throw new PageNotFoundError(`no record '${target}'`)
@@ -104,8 +104,4 @@ function match(path: string): RecordMatch {
 
 function baseName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
-}
-
-function removeSuffix(text: string, suffix: string): string {
-  return suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text
 }
