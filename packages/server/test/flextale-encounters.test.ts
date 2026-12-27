@@ -10,7 +10,7 @@ import { writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { FlextaleDataError, SettingError } from '../src/errors.ts'
 import { activeMap, partyArea } from '../src/mapstate.ts'
-import { playerEvents, refereeLine } from '../src/playerview.ts'
+import { playerEvents, refereeLine, toldEvents } from '../src/playerview.ts'
 import type { Actor, Event, State } from '../src/state.ts'
 import { FlextalePlugin, REFEREE_GUIDE } from '../../../plugins/flextale/server/index.ts'
 import { PLAYER } from '../src/registry.ts'
@@ -301,8 +301,39 @@ test('the monsters of a combat outcome get the short name of the row', (t) => {
 
   const events = enter(engine)
 
-  assert.equal(events.find((e) => e.type === 'encounter')!.text, 'Monsters in Area 2: Fake wisp.')
+  assert.equal(events.find((e) => e.type === 'encounter')!.monsters, 'Fake wisp')
   assert.ok(engine.availableActions().some((action) => action.label === 'Attack the fake wisp'))
+})
+
+/** The lines beside the cards that the player gets on the first entry into Area 2, which are the same in the browser and in the raw log. */
+function linesOnEntry(t: TestContext, dice: number[], options = {}): (string | undefined)[] {
+  const { engine } = makeEngine(t, dice, options)
+  const told = toldEvents(playerEvents(enter(engine)))
+  assert.deepEqual(rawLog(engine).split('\n').slice(2, -1), told.map((e) => `- ${e.text}`))
+  return told.filter((e) => e.type !== 'mechanics').map((e) => e.text)
+}
+
+const NEUTRAL = [2, 2, 5, 5, 3, 4] // distance 40 feet, no one surprised, a neutral reaction
+const onEntry = (...found: string[]) => ['New area: Area 2.', ...found, 'The party moves from Start to Area 2.', 'Day 1, turn 2.']
+const ENTRIES: [name: string, dice: number[], found: string[]][] = [
+  ['monsters', [16, 1, ...NEUTRAL], ['2 goblins appear in Area 2.']],
+  ['monsters and an obstacle', [18, 16, 1, 11, 1, 3, ...NEUTRAL], ['Encounter in Area 2 (new area): obstacle.', '2 goblins appear in Area 2.']],
+  ['monsters and treasure', [19, 1, ...NEUTRAL], ['Encounter in Area 2 (new area): treasure.', '2 goblins appear in Area 2.']],
+  ['monsters and an unfound trap', [18, 9, 1, 3, 16, 1, ...NEUTRAL], ['2 goblins appear in Area 2.']],
+  ['nothing', [3], ['Encounter in Area 2 (new area): nothing obvious.']],
+  ['an unfound trap', [9, 1, 3], ['Encounter in Area 2 (new area): nothing obvious.']],
+  ['an unfound secret', [13, 1], ['Encounter in Area 2 (new area): nothing obvious.']],
+]
+for (const [name, dice, found] of ENTRIES) {
+  test(`the lines for an area with ${name}`, (t) => {
+    assert.deepEqual(linesOnEntry(t, dice), onEntry(...found))
+  })
+}
+
+test('with a ruleset that does not answer the encounter, the line names the monsters of the table', (t) => {
+  const lines = linesOnEntry(t, [16, 1], { ruleset: testPlugin('plain', 'ruleset') })
+
+  assert.deepEqual(lines, ['New area: Area 2.', 'Monsters in Area 2: Two fake goblins.', 'The party moves from Start to Area 2.'])
 })
 
 test('a trap that is a monster becomes combat', (t) => {
@@ -1015,3 +1046,18 @@ test('a rest roll that finds an obstacle wakes the referee', (t) => {
   assert.ok((woken!.reason as string).includes('obstacle'))
 })
 
+
+test('monsters that come after a hidden roll look to the player like monsters that come after nothing', (t) => {
+  const seen = (rolls: number[]) => {
+    const { engine } = makeEngine(t, [...rolls, 16, 1, 2, 2, 5, 5, 3, 4]) // then the rest brings two goblins, neutral
+    enter(engine)
+    const rested = playerEvents(engine.act({ type: 'procedure', name: 'ose.rest' }))
+    const met = engine.playerState()
+    const gone = playerEvents(engine.act({ type: 'token', change: 'remove', id: 'monster-1', reason: 'They leave.' }, 'referee'))
+    return { rested, met, gone, log: rawLog(engine) }
+  }
+
+  const nothing = seen([3])
+
+  for (const [, dice] of HIDDEN_ROLLS) assert.deepEqual(seen(dice), nothing)
+})

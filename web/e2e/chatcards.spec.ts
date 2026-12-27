@@ -52,6 +52,23 @@ test('the Details button shows only on a card that has details', async ({ page, 
   await expect(search.getByRole('button', { name: 'Hide details' })).toBeVisible()
 })
 
+test('a citation that does not fit beside the buttons gets its own line', async ({ page, launch }) => {
+  const details = { dice: 'd20', rolls: [12], total: 12, detail: 'd20 12' }
+  await replay(page, launch, [
+    events(
+      card({ ...details }),
+      card({ ...details, cite: { ...CITE, book: 'The Long Book of Invented Rules', section: 'Attacks With Thrown Lanterns' } }),
+    ),
+  ])
+
+  const below = (at: number) => page.locator('article.card').nth(at).locator('.actions').evaluate((row) => {
+    const [button, cite] = [row.querySelector('button')!, row.querySelector('cite')!].map((e) => e.getBoundingClientRect())
+    return cite.top >= button.bottom
+  })
+  expect(await below(0)).toBe(false)
+  expect(await below(1)).toBe(true)
+})
+
 test('a table card shows the name of its row, and Details shows the whole row above the dice', async ({ page, launch }) => {
   const row = 'Rubble: loose stones block the hall. A Strength check clears a way through.'
   await replay(page, launch, [

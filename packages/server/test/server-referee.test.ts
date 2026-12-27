@@ -255,6 +255,17 @@ Narrate the result.`)
 Narrate the result.`)
 })
 
+test('the input for an encounter holds the words of the table for the monsters', async (t) => {
+  const { engine } = makeEngine(t, [16, 1, 2, 2, 5, 5, 3, 4]) // two goblins, 40 feet away, neutral
+  const { client, referee } = await refereeClient(t, [[Say('They look up.')]], [], engine)
+
+  client.send({ type: 'act', command: { type: 'move', to: 'area-2' } })
+  await receiveTurn(client)
+
+  const input = referee.turnsSeen[0]!.playerInput
+  assert.ok(input.includes('Combat: Two fake goblins') && input.includes('2 goblins appear in Area 2.\n'), input)
+})
+
 /** An engine with the thief Wren, whose next die is 73: a failed attempt to move silently, by a roll that no other number holds. */
 const thiefEngine = (t: TestContext) => oseEngine(t, [73], { party: [{ name: 'Wren', class: 'Thief', level: 1 }] })
 const SNEAK = { member: 'c1', skill: 'Move silently' }

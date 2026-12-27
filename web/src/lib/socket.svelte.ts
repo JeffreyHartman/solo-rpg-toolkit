@@ -278,10 +278,6 @@ function pushEvents(events: EngineEvent[], live = false): void {
     if (event.type === 'member_died') continue
     // "Close the door" is logged with no card.
     if (event.type === 'door_closed') continue
-    // The check card before it shows the outcome.
-    if (event.type === 'check_resolved') continue
-    // The `light_lit` event after it says who lights what.
-    if (event.type === 'light_requested') continue
     // The route card names every area, so the steps of a route show no card of their own.
     if (event.type === 'moved' && event.route) continue
     if (event.type === 'mechanics' && event.procedure === 'set_field') continue
@@ -308,8 +304,8 @@ function pushEvents(events: EngineEvent[], live = false): void {
       game.chat.push({ kind: 'session', text: event.text ?? event.type, card: { session, map, area, members } })
     } else if (event.type === 'ooc_note') {
       game.chat.push({ kind: event.answer ? 'answer' : 'ooc', text: event.text ?? '' })
-    } else {
-      game.chat.push({ kind: 'event', text: event.text ?? event.type })
+    } else if (event.text) {
+      game.chat.push({ kind: 'event', text: event.text })
     }
   }
   if (live) void rollHeld()
