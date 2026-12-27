@@ -27,6 +27,7 @@ test('the player lights a source, changes its bearer and corrects its time, and 
   await editor.getByRole('button', { name: 'Light', exact: true }).click()
   await expect(line).toHaveText('light: torch 6/6 (Brannoc), lantern 24/24 (Aldo)')
   await expect(editor.getByLabel('Light source lantern l2')).toContainText('dungeon turns')
+  expect(await editor.getByText('lantern', { exact: true }).evaluate((name) => name.scrollWidth <= name.clientWidth)).toBe(true)
 
   await editor.getByLabel('torch bearer').selectOption('Aldo')
   await expect(line).toHaveText('light: torch 6/6 (Aldo), lantern 24/24 (Aldo)')
