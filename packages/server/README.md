@@ -65,6 +65,10 @@ Two limits stay:
 | A WebSocket message | Its type in `packages/shared/src/protocol.ts`, with a line in the doc comment there. Handle it in `Hub.handle` of `src/server.ts`. |
 | A dict keyed by ids | A `PyDict`. See "Dicts keep their key order" above. |
 | A Python behavior that JavaScript does not copy | A helper in `src/python.ts`, tested in `test/python.test.ts` against values that Python computed. |
+| A check that gives an unknown value a type | `src/narrow.ts`: `isDict`, `isOneOf`, and `dictAt` for the object at a key. Read a value of a file that a person can edit as unknown, and check it where you use it. |
+| A question about a path on disk | `src/files.ts`: `isDir`, `isFile`, their async forms, and `within`. |
+| The text of a caught value | `errorText` in `src/errors.ts`, beside the typed errors. |
+| The command line of a program in `bin/` | `readCommandLine` in `src/command-line.ts`. It throws `CommandLineExit` for the help and for a wrong command line, and `usageError` makes one for a wrong value. |
 | A unit test | `test/<module>.test.ts`. Shared helpers are in `test/fixtures.ts`: `bareEngine` takes a function that registers a test ruleset, and `testPlugin` makes a plugin. |
 | A server test | `test/server.test.ts`, or a test file for its feature. Use `serveApp` of `test/fixtures.ts`, which serves on a free port of 127.0.0.1 and stops at the end of the test. |
 | Saved values that a test checks against | A JSON file in `test/data/`. `python-values.json` and `books-values.json` are the output of the Python scripts beside them, and the docstring of each script gives the command that writes it. The other files have no script. |
