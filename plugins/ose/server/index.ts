@@ -19,6 +19,7 @@ import * as doors from './doors.ts'
 import * as dungeonTurn from './dungeon-turn.ts'
 import * as encounters from './encounters.ts'
 import { findEquipment } from './equipment.ts'
+import * as levels from './levels.ts'
 import { RULES } from './rule-index.ts'
 import * as services from './services.ts'
 import * as xp from './xp.ts'
@@ -59,7 +60,7 @@ export class OsePlugin implements Plugin {
   private readonly wandering: Record<string, PyValue> | null
 
   /**
-   * `dataDir` holds `tables/ose/`, the committed monsters and the equipment list, and `rulesDir` is the rules library.
+   * `dataDir` holds `tables/ose/`, the committed monsters, the equipment list and the class levels, and `rulesDir` is the rules library.
    * `wandering` gives the defaults of the wandering map facts, or null for no checks.
    */
   constructor(dataDir: string, rulesDir: string, wandering: Record<string, PyValue> | null = dungeonTurn.DEFAULT_WANDERING) {
@@ -72,7 +73,9 @@ export class OsePlugin implements Plugin {
     registry.addRefereeGuide(REFEREE_GUIDE)
     registry.addRules(RULES)
     registry.addJudgmentCategory('ose.rules', 'Rules the OSE book leaves open')
-    registry.addMemberFields(this, MEMBER_FIELDS, { ac: combat.shownArmorClass })
+    registry.addMemberFields(this, MEMBER_FIELDS, {
+      ac: combat.shownArmorClass, thac0: (_state, member) => levels.thac0(this.dataDir, member),
+    })
     registry.setCoins(this, COINS)
     registry.setItemKinds(this, ITEM_KINDS, DEFAULT_ITEM_KIND, (name) => findEquipment(this.dataDir, name))
     registry.addCombatFields(this, combat.COMBAT_FIELDS)

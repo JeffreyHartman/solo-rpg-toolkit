@@ -41,6 +41,7 @@ export const MEMBER_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
   ['hp', { type: 'track', label: 'Hit points', edit: 'correction', card: true, min: 0 }],
   ['ac', { type: 'integer', label: 'Armor class', edit: 'derived', card: true }],
   ['ac_modifier', { type: 'integer', label: 'AC modifier', edit: 'correction' }],
+  ['thac0', { type: 'integer', label: 'THAC0', edit: 'derived' }],
   ['abilities', {
     type: 'group', label: 'Ability scores', edit: 'correction', card: true, parts: pyDict(ABILITIES.map((a) => [a, a])),
     roll: { procedure: 'ose.ability_check', member: 'member', part: 'ability' },

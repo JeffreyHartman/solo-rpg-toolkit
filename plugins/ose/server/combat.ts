@@ -90,8 +90,6 @@ const INITIATIVE_OUTCOMES = [
 /** Damage has one outcome. The card's tone says which side took it. */
 const DAMAGE_OUTCOMES = [{ id: 'damage', label: 'Damage', tone: 'mixed' }]
 const DEATH_OUTCOMES = [{ id: 'dead', label: 'Dead', tone: 'bad' }]
-/** Attack value by level for every class, a simplification of the per-class OSE tables. */
-const MEMBER_THAC0 = [[3, 19], [6, 17], [9, 14], [12, 12], [99, 10]] as const
 const PLUGIN = 'ose'
 const STATUSES = ['alive', 'dead', 'fled']
 /** The columns OSE adds to each combat row. */
@@ -485,7 +483,7 @@ export const attack: CommandHandler = (state, command, ctx) => {
   const member = readyMember(state, combat, inputs.member!)
   const monster = liveMonster(combat, inputs.monster!)
   const ability = attackAbility(member)
-  const thac0 = memberThac0(member)
+  const thac0 = member.thac0 as number
   const rules = optionalRules(ctx)
   const throw_ = attackThrow(rules, thac0, stats(combat, monster).ac, ability[1], ctx)
   const { natural, total } = throw_
@@ -549,7 +547,7 @@ function attackTargetSource(state: State, inputs: PyDict<PyValue>, ctx: CommandC
   const combat = requireCombat(state)
   const ac = stats(combat, liveMonster(combat, inputs.monster as string)).ac
   const member = partyMember(state, inputs.member)
-  return attackTarget(optionalRules(ctx), memberThac0(member), ac, `AC ${ac}`, attackAbility(member))
+  return attackTarget(optionalRules(ctx), member.thac0 as number, ac, `AC ${ac}`, attackAbility(member))
 }
 
 /** The optional rules the campaign settings turn on. A campaign with no setting uses none. */
@@ -946,12 +944,6 @@ function liveMonster(combat: Combat, monsterId: string): Row {
 
 function stats(combat: Combat, monster: Row) {
   return ose(combat).stats[monster.id]!
-}
-
-function memberThac0(member: Member): number {
-  if (Object.hasOwn(member, 'thac0')) return member.thac0 as number
-  const level = (Object.hasOwn(member, 'level') ? member.level : 1) as number
-  return MEMBER_THAC0.find(([top]) => level <= top)![1]
 }
 
 function mechanicsCard(procedure: string, dice: string, rolls: number[], total: number, outcome: string, rule: string, detail: string, text: string): Event {

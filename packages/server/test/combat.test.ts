@@ -474,7 +474,7 @@ test('ascending ac misses one below the target', (t) => {
 })
 
 test('ascending attack bonus comes from thac0', (t) => {
-  const [engine] = start(t, [...PARTY_FIRST, 10, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, thac0: 17 }], rules: ASCENDING })
+  const [engine] = start(t, [...PARTY_FIRST, 10, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, level: 4 }], rules: ASCENDING })
   const thrown = card(attack(engine), 'ose.attack')
   assert.equal(thrown.total, 13)
   assert.equal(thrown.outcome, 'hit')
@@ -595,7 +595,7 @@ test('the cards name the strength modifier in ascending ac', (t) => {
 })
 
 test('the attack card shows the attack bonus beside the strength modifier', (t) => {
-  const [engine] = start(t, [...PARTY_FIRST, 12, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, thac0: 17 }], rules: ASCENDING })
+  const [engine] = start(t, [...PARTY_FIRST, 12, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, level: 4 }], rules: ASCENDING })
   const thrown = card(attack(engine), 'ose.attack')
   assert.equal(thrown.total, 15)
   assert.ok(thrown.text.includes('rolled 15 (12, attack bonus +2, STR +1)'))
