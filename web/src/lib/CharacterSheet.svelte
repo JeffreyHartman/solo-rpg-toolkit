@@ -24,7 +24,7 @@
     title?: string
   } = $props()
 
-  let single = $derived(fields.filter((f) => f.type !== 'list'))
+  let single = $derived(fields.filter((f) => f.type !== 'list' && !(f.edit === 'derived' && f.type === 'group' && member[f.key] == null)))
   let lists = $derived(fields.filter((f) => f.type === 'list'))
   let carried = $derived((game.state?.items ?? []).filter((i) => i.carrier === who))
 
@@ -49,7 +49,7 @@
   </header>
   <div class="fields">
     {#each single as spec (spec.key)}
-      <div class="field" data-field={spec.key} data-edit={spec.edit}>
+      <div class="field" class:stacked={spec.stacked} data-field={spec.key} data-edit={spec.edit}>
         <span class="label dim">{spec.label}</span>
         <FieldEditor {spec} value={member[spec.key]} {who} />
         {#if spec.roll && !isDead(member as Member)}<span class="roll-row"><RollButtons {spec} roll={spec.roll} {who} /></span>{/if}
@@ -90,4 +90,7 @@
   .give-row { grid-column: 2; margin-top: -4px; display: grid; grid-template-columns: repeat(var(--parts), minmax(0, 1fr)); gap: 2px 6px; }
   .give-row :global(> span > button) { width: 100%; padding-inline: 2px; font-size: 0.8em; }
   .field { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 12px; align-items: center; overflow-wrap: anywhere; }
+  .stacked { grid-template-columns: minmax(0, 11em) minmax(0, 1fr) auto; align-items: stretch; }
+  .stacked .label { align-self: start; }
+  .stacked .roll-row { grid-column: 3; margin-top: 0; }
 </style>

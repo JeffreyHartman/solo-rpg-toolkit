@@ -108,6 +108,7 @@ test('a field spec reads as json with only the keys of its type', () => {
     hp: HP,
     class: { type: 'choice', label: 'Class', edit: 'correction', choices: ['Knight', 'Sage'] },
     scores: { type: 'group', label: 'Scores', edit: 'correction', parts: specs({ STR: 'Strength', WIT: 'Wit' }) },
+    skills: { type: 'group', label: 'Skills', edit: 'derived', stacked: true, parts: specs({ climb: 'Climb' }) },
   }))
 
   assert.deepEqual(registry.memberFields.map((f) => f.asJson()), [
@@ -117,6 +118,7 @@ test('a field spec reads as json with only the keys of its type', () => {
       key: 'scores', type: 'group', label: 'Scores', edit: 'correction', card: false,
       parts: [{ key: 'STR', label: 'Strength' }, { key: 'WIT', label: 'Wit' }],
     },
+    { key: 'skills', type: 'group', label: 'Skills', edit: 'derived', card: false, parts: [{ key: 'climb', label: 'Climb' }], stacked: true },
   ])
 })
 

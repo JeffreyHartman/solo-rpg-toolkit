@@ -2,13 +2,11 @@
 export const roll = $state({
   procedure: null as string | null,
   filled: {} as Record<string, string | number>,
-  menuOpen: false,
 })
 
 export function openRoll(procedure: string, filled: Record<string, string | number> = {}): void {
   roll.procedure = procedure
   roll.filled = filled
-  roll.menuOpen = false
 }
 
 export function closeRoll(): void {

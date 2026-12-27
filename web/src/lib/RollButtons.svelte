@@ -18,7 +18,7 @@
 
 {#if procedure}
   {#if spec.type === 'group' && roll.part}
-    <span class="rolls" style="--parts:{spec.parts?.length ?? 1}">
+    <span class="rolls" class:stacked={spec.stacked} style="--parts:{spec.parts?.length ?? 1}">
       {#each spec.parts ?? [] as part (part.key)}
         <button aria-label="{procedure.label} {part.label}" title="{procedure.label}: {part.label}"
           disabled={game.refereeBusy} onclick={() => start(part.key)}>Roll</button>
@@ -34,6 +34,7 @@
 
 <style>
   .rolls { display: grid; grid-template-columns: repeat(var(--parts), minmax(0, 1fr)); gap: 2px 6px; }
+  .rolls.stacked { grid-template-columns: auto; grid-auto-rows: 1fr; height: 100%; }
   .rolls.single { display: flex; }
   button { font-size: 12px; padding: 1px 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

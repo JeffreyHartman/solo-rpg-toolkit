@@ -148,7 +148,17 @@ Fake summary.
 Fake healing summary.
 `
 
-const FAKE_CHARACTERS = `<!-- page 32 -->
+const FAKE_CHARACTERS = `<!-- page 30 -->
+
+# Thief
+
+Fake thief.
+
+## Thief Skills
+
+Fake skills.
+
+<!-- page 32 -->
 
 # Experience
 
@@ -167,6 +177,7 @@ const OPENED: [key: string, text: string, pages: string][] = [
   ['ose.monster_reactions', '### Monster Reaction Roll\n\nFake reactions.', '21'],
   ['ose.evasion', '# Evasion and Pursuit\n\nFake evasion.\n\nFake pursuit.', '22-23'],
   ['ose.awarding_xp', '# Awarding XP\n\nFake awards.', '44'],
+  ['ose.thief_skills', '## Thief Skills\n\nFake skills.', '30'],
   ['ose.gaining_levels', '## Levelling Up\n\nFake levels.', '32'],
 ]
 for (const [key, text, pages] of OPENED) {

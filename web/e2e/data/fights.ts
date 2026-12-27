@@ -22,3 +22,11 @@ export const twoGroupFight = (state: Record<string, any>) => {
     } } },
   }
 }
+
+/** Two more open ways out of the gatehouse, beside its east arch. Edits a demo campaign state in place. */
+export const threeWaysOut = (state: Record<string, any>) => {
+  state.maps[state.active_map].connections.push(
+    { id: 'gate-cells', a: 'gate', b: 'cells', label: 'narrow crawl' },
+    { id: 'gate-crypt', a: 'gate', b: 'crypt', label: 'broken stair' },
+  )
+}

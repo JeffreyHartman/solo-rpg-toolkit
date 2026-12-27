@@ -58,6 +58,45 @@ test('the OSE card shows the card fields and the character sheet shows every fie
   await expect(sheet).toHaveCount(0)
 })
 
+test('the sheet of a thief lists the thief skills with roll buttons, and the sheet of a fighter does not', async ({ page, launch }) => {
+  const thief = { ...BRANNOC, name: 'Wren', class: 'Thief' }
+  const harness = await launch({
+    editState: (state) => (state.party.members = [thief, { ...BRANNOC, id: 'c2' }]), dice: [12, 73], referee: [[{ say: 'The gravel is quiet.' }]],
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const party = page.locator('section.panel[data-panel="party"]')
+  await party.getByRole('button', { name: /Brannoc/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Brannoc' }).locator('[data-field="saves"]')).toBeVisible()
+  await expect(page.getByText('Thief skills')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  await party.getByRole('button', { name: /Wren/ }).click()
+  const skills = page.getByRole('dialog', { name: 'Wren' }).locator('[data-field="thief_skills"]')
+  await expect(skills.locator('.part')).toHaveText([
+    'Climb sheer surfaces 87%', 'Find or remove treasure traps 10%', 'Hear noise 2-in-6', 'Hide in shadows 10%', 'Move silently 20%',
+    'Open locks 15%', 'Pick pockets 20%',
+  ])
+  await expect(skills.getByRole('button')).toHaveCount(7)
+  const skillBox = (await skills.locator('.part', { hasText: 'Pick pockets' }).boundingBox())!
+  const buttonBox = (await skills.getByRole('button', { name: 'Thief skill Pick pockets' }).boundingBox())!
+  expect(Math.abs(skillBox.y + skillBox.height / 2 - buttonBox.y - buttonBox.height / 2)).toBeLessThan(2)
+
+  const form = page.getByRole('dialog', { name: 'Thief skill' })
+  await skills.getByRole('button', { name: 'Thief skill Open locks' }).click()
+  await form.getByRole('button', { name: 'Roll', exact: true }).click()
+  const chat = page.locator('section.panel[data-panel="chat"]')
+  await expect(chat.locator('.card', { hasText: 'Wren tries to open locks: rolled 12, needs 15 or less.' }).locator('.outcome')).toHaveText('Success')
+
+  await skills.getByRole('button', { name: 'Thief skill Move silently' }).click()
+  await form.getByRole('button', { name: 'Roll', exact: true }).click()
+  const hidden = chat.locator('.card', { hasText: 'Wren tries to move silently. Only the Referee knows how well.' })
+  await expect(hidden.locator('.outcome')).toHaveText('Hidden roll')
+  await expect(hidden.getByRole('button', { name: 'Details' })).toHaveCount(0)
+  await expect(chat).toContainText('The gravel is quiet.')
+  await expect(chat.locator('.card')).toHaveCount(2)
+})
+
 test('the sheet shows THAC0 and the XP of the next level, and the "Level up" button raises the level', async ({ page, launch }) => {
   const harness = await launch({ editState: (state) => (state.party.members = [{ ...BRANNOC, level: 3, xp: 8000 }]), dice: [5] })
   await page.goto(harness.url)

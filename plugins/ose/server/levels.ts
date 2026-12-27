@@ -26,7 +26,7 @@ function levelsOf(dataDir: string, member: Member): ClassLevel[] {
   return member.class === undefined ? [] : classLevels(dataDir, member.class as string)
 }
 
-const levelOf = (member: Member) => (member.level ?? 1) as number
+export const levelOf = (member: Member) => (member.level ?? 1) as number
 const xpOf = (member: Member) => (member.xp ?? 0) as number
 
 /** The level after the one of `member`, or undefined at the highest level of its class. */
