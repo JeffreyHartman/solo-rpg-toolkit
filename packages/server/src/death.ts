@@ -15,7 +15,7 @@
 import { IllegalActionError } from './errors.ts'
 import { passLight } from './light.ts'
 import { activeMapId, addToken, hasMap, partyArea } from './mapstate.ts'
-import { member as partyMember } from './party.ts'
+import { DEAD, isDead, member as partyMember } from './party.ts'
 import { pyCopy, type PyValue } from './python.ts'
 import { wake, type Event, type Member, type State } from './state.ts'
 
@@ -23,15 +23,9 @@ export const MEMBER_DIED = 'member_died'
 export const PARTY_FALLEN = 'party_fallen'
 export const CHARACTER_CREATED = 'character_created'
 export const MEMBER_LEFT = 'member_left'
-/** The condition that marks a dead member. */
-export const DEAD = 'dead'
 /** The engine commands that the party takes as a whole, which a fallen party cannot take. */
 export const PARTY_COMMANDS: readonly unknown[] = ['move', 'drop', 'door', 'light', 'leave_behind']
 const NO_LIVING = 'no living character is in the party: make a new character, end the session, or play on with the Referee'
-
-export function isDead(member: Member): boolean {
-  return (member.conditions ?? []).includes(DEAD)
-}
 
 /** The party members who are not dead. */
 export function living(state: State): Member[] {
