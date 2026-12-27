@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { enterTable, expect, giveItems, test } from './fixtures.ts'
+import { createCharacter, enterTable, expect, giveItems, test } from './fixtures.ts'
 
 const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
@@ -77,9 +77,7 @@ test('the last character dies, the player plays on as a ghost, and a new charact
 
   await page.getByRole('button', { name: 'Next steps' }).click()
   await page.getByTestId('fallen-offer').getByRole('button', { name: 'Make a new character' }).click()
-  const form = page.getByRole('form', { name: 'Create your character' })
-  await form.getByLabel('Name').fill('Wren')
-  await form.getByRole('button', { name: 'Create a character' }).click()
+  await createCharacter(page, 'Wren')
 
   await expect(page.locator('button.card', { hasText: 'Wren' })).toBeVisible()
   await expect(page.locator('button.card', { hasText: 'Brannoc' })).toHaveCount(0)

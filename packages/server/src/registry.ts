@@ -3,7 +3,7 @@
  * `buildRegistry` registers the named plugins in order; discovery is explicit, and an unknown name fails. Each name
  * that a plugin registers carries its plugin prefix, and no name is registered twice (ADR 0016).
  */
-import type { Action } from '@solo-rpg/shared/protocol'
+import type { Action, CreationForm } from '@solo-rpg/shared/protocol'
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { PluginError } from './errors.ts'
 import {
@@ -94,6 +94,9 @@ export class CommandContext {
 export type CommandHandler = (state: State, command: Record<string, unknown>, ctx: CommandContext) => Event[]
 
 export type ActionProvider = (state: State) => Action[]
+
+/** Gives the parts of the creation form that depend on the state. */
+export type CreationFormState = (state: State) => Pick<CreationForm, 'roll' | 'allowed'>
 
 /** Confirm level of a procedure that runs without asking the player. */
 export const AUTO = 'auto'
@@ -359,6 +362,7 @@ export class Registry {
   /** The ruleset's columns of a combat row. Each is `derived`: only the Referee changes a foe, with `edit`. */
   combatFields: FieldSpec[] = []
   creationProcedure: string | null = null
+  creationFormState: CreationFormState = () => ({})
   clock: Clock | null = null
   /** The ruleset's time units in the order it declared them, or none. */
   timeUnits: TimeUnit[] = []
@@ -511,8 +515,11 @@ export class Registry {
     this.outcomes[name] = outcomes
   }
 
-  /** Mark the registered procedure `name` as the one that makes a character. Only the ruleset calls it, once. */
-  setCreationProcedure(plugin: Plugin, name: string): void {
+  /**
+   * Mark the registered procedure `name` as the one that makes a character. `formState` adds the roll and the allowed
+   * choices to its form. Only the ruleset calls it, once.
+   */
+  setCreationProcedure(plugin: Plugin, name: string, formState?: CreationFormState): void {
     requireRuleset(plugin, 'the creation procedure', 'marks')
     if (this.creationProcedure !== null) {
       throw new PluginError(`the creation procedure is already '${this.creationProcedure}'`)
@@ -521,6 +528,7 @@ export class Registry {
       throw new PluginError(`no procedure '${name}' to mark as the creation procedure`)
     }
     this.creationProcedure = name
+    if (formState) this.creationFormState = formState
   }
 
   /** Give the clock text of the status line. Only the ruleset calls it, once. */

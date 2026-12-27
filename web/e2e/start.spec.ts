@@ -1,4 +1,4 @@
-import { expect, enterTable, test } from './fixtures.ts'
+import { createCharacter, enterTable, expect, test } from './fixtures.ts'
 
 const CAMP = {
   call: {
@@ -42,8 +42,7 @@ test('Try again after an opening turn that placed no party runs the opening turn
   await page.getByRole('button', { name: 'Create' }).click()
   const start = page.getByRole('button', { name: 'Start the campaign' })
   await expect(start).toBeDisabled()
-  await page.getByLabel('Name', { exact: true }).fill('Tess')
-  await page.getByRole('button', { name: 'Create a character' }).click()
+  await createCharacter(page, 'Tess')
   await start.click()
 
   await expect(page.getByText('The opening turn ended before the Referee put the party on a map.')).toBeVisible()

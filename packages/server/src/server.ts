@@ -279,6 +279,7 @@ class Table {
       actions: engine.availableActions(),
       routes: engine.routes(),
       status: engine.statusLine(),
+      creation: engine.creationForm(),
     }
   }
 
@@ -289,7 +290,6 @@ class Table {
       ...this.snapshot(),
       settings: engine.settings(),
       fields: engine.fieldSpecs(),
-      creation: engine.creationForm(),
       procedures: engine.procedureMenu(),
       context: this.context,
       campaign: this.campaignScreen(),
