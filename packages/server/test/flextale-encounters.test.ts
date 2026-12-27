@@ -404,11 +404,20 @@ test('a listed item with a dice count is found in that number', (t) => {
   assert.deepEqual(gear(engine), { 'mud pies': 7 })
 })
 
-test('an item row with no list, or with a list that has a gap or an overlap, gives its own name with one roll', (t) => {
+test('in a list with a gap or an overlap, a roll falls on the first item whose highest number reaches it', (t) => {
+  for (const [row, roll, name] of [
+    ['Fake Blades: 1=Dagger; 3=Mudhook; 4=Tin Fork', 2, 'Mudhook'],
+    ['Fake Blades: 1=Dagger; 2-3=Mudhook; 3-6=Tin Fork', 3, 'Mudhook'],
+    ['Fake Blades: 1=Dagger; 2-3=Mudhook; 3-6=Tin Fork', 4, 'Tin Fork'],
+  ] as const) {
+    assert.deepEqual(gear(findItem(t, row, [roll]).engine), { [name]: 1 })
+  }
+})
+
+test('an item row with no list, or with a list that does not parse or does not rise, gives its own name with one roll', (t) => {
   for (const row of [
     'Fake Blades', 'Fake Blades: roll 1d2 for the hilt (1=red, 2=blue)',
-    'Fake Blades: 1-2=Dagger; 4=Mudhook', 'Fake Blades: 2=Dagger; 3=Mudhook', 'Fake Blades: 1-3=Dagger; 3-4=Mudhook',
-    'Fake Blades: 1-2=Dagger; Mudhook',
+    'Fake Blades: 1-2=Dagger; Mudhook', 'Fake Blades: 1-3=Dagger; 2-3=Mudhook', 'Fake Blades: 4-6=Dagger; 1-3=Mudhook',
   ]) {
     const { engine, card } = findItem(t, row)
 

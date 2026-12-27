@@ -27,7 +27,7 @@ const ITEM_TABLES: [string, (c: string) => string][] = [
 const LEVELS = ['low', 'medium', 'high']
 const MAX_DEPTH = 2
 const MAX_REROLLS = 10
-const LIST_ENTRY = /^\s*(\d+)(?:-(\d+))?=(.+)$/su
+const LIST_ENTRY = /^\s*(?:\d+-)?(\d+)=(.+)$/su
 // The weapon and armour rows end in one bonus for each difficulty context, and the first of them is "Normal".
 const ENTRY_NAME_END = /\(|\sNormal\s+\+1/u
 const DICE_COUNT = new RegExp(`(\\p{Nd}+)d(\\p{Nd}+)${PY_SPACE_CLASS}*x`, 'u')
@@ -219,21 +219,22 @@ function subTable(low: string, d: Draw): TreasureTable | null {
 }
 
 /**
- * Roll on the list that `row` holds after its name, such as "Blades: 1-3=Dagger; 4=2d4x darts". Null for a row with no
- * list, or with a list whose ranges leave a gap or overlap.
+ * Roll on the list that `row` holds after its name, such as "Blades: 1-3=Dagger; 4=2d4x darts". The roll falls on the first
+ * entry whose highest number is at least the roll, because lists in the book skip or repeat a number. Null for a row
+ * with no list, or with a list whose highest numbers do not rise.
  */
 function rollList(row: string, dice: DiceSource): RowItem | null {
   const entries: { max: number; text: string }[] = []
-  let next = 1
+  let highest = 0
   for (const part of row.slice(row.indexOf(':') + 1).split(';')) {
-    const [, min, max = min, text] = LIST_ENTRY.exec(part) ?? []
-    if (Number(min) !== next || Number(max) < next) return null
-    entries.push({ max: Number(max), text: text! })
-    next = Number(max) + 1
+    const [, max, text] = LIST_ENTRY.exec(part) ?? []
+    if (max === undefined || Number(max) <= highest) return null
+    highest = Number(max)
+    entries.push({ max: highest, text: text! })
   }
-  const roll = dice.roll(1, next - 1)
+  const roll = dice.roll(1, highest)
   const name = entries.find((entry) => roll <= entry.max)!.text.split(ENTRY_NAME_END)[0]!
-  return { name: pyStrip(name.replace(DICE_COUNT, '')), count: rollCount(name, dice), roll: `d${next - 1} ${roll}` }
+  return { name: pyStrip(name.replace(DICE_COUNT, '')), count: rollCount(name, dice), roll: `d${highest} ${roll}` }
 }
 
 /** The level that a row such as "Low Coin" names for `what`, or undefined. */
