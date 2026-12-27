@@ -8,18 +8,21 @@
  * token is on a map: the engine removes the token of a group that is all out of a fight. When the token goes, the module
  * emits `encounter_ended`.
  */
+import { PluginError } from '../../../packages/server/src/errors.ts'
 import type { EngineEvent } from '../../../packages/server/src/events.ts'
 import { maps, partyArea } from '../../../packages/server/src/mapstate.ts'
 import type { Registry, Responder, Trigger } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { wake, type Event, type Token } from '../../../packages/server/src/state.ts'
-import { rollTable } from '../../../packages/server/src/tables.ts'
+import { rollTable, type TableRoll } from '../../../packages/server/src/tables.ts'
 import { timeOf } from '../../../packages/server/src/time.ts'
 import { placeGroup } from '../../../packages/server/src/commands/tokens.ts'
 import { groupToken, joinFight, loadBestiary } from './combat.ts'
 import { encounterOf, oseData, type EncounterRecord } from './data.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
 
+/** The two results of the surprise table. A result text starts with its label. */
+const SURPRISES = [{ label: 'Surprised', surprised: true }, { label: 'Not surprised', surprised: false }]
 /** The five results of the reaction table. A result text starts with its label. */
 const REACTIONS: { id: EncounterRecord['reaction']; label: string; tone: string }[] = [
   { id: 'hostile', label: 'Hostile', tone: 'bad' },
@@ -63,8 +66,8 @@ function rollEncounter(
   const party = rollTable('ose/surprise', dataDir, dice)
   const monsters = rollTable('ose/surprise', dataDir, dice)
   const reacted = rollTable('ose/reaction', dataDir, dice)
-  const surprise = { party: party.result.startsWith('Surprised'), monsters: monsters.result.startsWith('Surprised') }
-  const reaction = REACTIONS.find((r) => reacted.result.startsWith(r.label))!
+  const surprise = { party: resultOf(party, SURPRISES).surprised, monsters: resultOf(monsters, SURPRISES).surprised }
+  const reaction = resultOf(reacted, REACTIONS)
   const feet = distance.roll * 10
   const met = `${label}, ${feet} feet away. ${reaction.label}. ${surpriseText(surprise)}`
   const card: Event = {
@@ -74,6 +77,13 @@ function rollEncounter(
     text: `${met[0]!.toUpperCase()}${met.slice(1)}.`,
   }
   return { card, met, distance_feet: feet, surprise, reaction: reaction.id }
+}
+
+/** The one of `results` whose label the rolled row starts with. */
+function resultOf<T extends { label: string }>(rolled: TableRoll, results: readonly T[]): T {
+  const found = results.find((r) => rolled.result.startsWith(r.label))
+  if (found !== undefined) return found
+  throw new PluginError(`table '${rolled.table}': the row '${rolled.result}' starts with none of ${results.map((r) => r.label).join(', ')}`)
 }
 
 function surpriseText({ party, monsters }: EncounterRecord['surprise']): string {

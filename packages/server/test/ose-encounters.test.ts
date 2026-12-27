@@ -2,11 +2,14 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { encounterOf, oseData } from '../../../plugins/ose/server/data.ts'
+import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import type { Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
+import { PluginError } from '../src/errors.ts'
 import { activeMap } from '../src/mapstate.ts'
 import type { Event, Token } from '../src/state.ts'
 import { enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
+import { copyOseTables, tempFolder, writeTable } from './fixtures.ts'
 
 // The wandering check hits, and the table gives Goblins.
 const WANDERING_GOBLINS = [1, 3]
@@ -17,9 +20,9 @@ const PARTY_FIRST = [5, 2]
 const TWO_GOBLINS = [16, 1]
 
 /** The party enters the hall of a map that OSE stocks, with a wandering check on every dungeon turn. */
-function wander(t: TestContext, rolls: number[]): { engine: Engine; events: Event[] } {
+function wander(t: TestContext, rolls: number[], ruleset?: OsePlugin): { engine: Engine; events: Event[] } {
   const facts = { 'ose.wandering_table': 'ose/wandering-generic', 'ose.wandering_interval': 1 }
-  const { engine } = makeEngine(t, [...WANDERING_GOBLINS, ...rolls], { stocker: 'ose', facts })
+  const { engine } = makeEngine(t, [...WANDERING_GOBLINS, ...rolls], { stocker: 'ose', facts, ruleset })
   return { engine, events: enter(engine) }
 }
 
@@ -80,6 +83,17 @@ for (const [party, monsters, text] of SURPRISES) {
     const { events } = wander(t, [2, 2, party, monsters, 6, 6])
 
     assert.equal(encounterCards(events)[0]!.text, `Goblin, 40 feet away. Friendly. ${text}`)
+  })
+}
+
+for (const [name, dice] of [['ose/surprise', 'd6'], ['ose/reaction', '2d6']] as const) {
+  test(`a row that the encounter cannot read is refused with its table and text [${name}]`, (t) => {
+    const data = tempFolder(t)
+    copyOseTables(data)
+    writeTable(data, name, { name, dice, ranges: [{ min: 1, max: 12, result: 'Startled' }] })
+
+    assert.throws(() => wander(t, NEUTRAL, new OsePlugin(data, null)), (error: unknown) =>
+      error instanceof PluginError && error.message.includes(name) && error.message.includes("'Startled'"))
   })
 }
 
