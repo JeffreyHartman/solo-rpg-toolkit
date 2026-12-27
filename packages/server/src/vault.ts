@@ -1,7 +1,7 @@
 /**
  * The campaign vault, ported from `vault.py`: its layout, and the files the engine writes into it. The engine writes the
- * raw session logs, the read-only `State.md`, and the mechanical block of each character note. Beside the vault it writes
- * the Referee logs.
+ * raw session logs, the read-only `State.md`, and the mechanical block and the status of each character note. Beside the
+ * vault it writes the Referee logs.
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
@@ -10,12 +10,12 @@ import { rowText, type FieldSpec } from './fields.ts'
 import { itemsOf, itemText } from './items.ts'
 import { status, type LightSource } from './light.ts'
 import type { TimeUnit } from './time.ts'
-import { PARTY } from './party.ts'
-import { eventLine, isHidden, playerEvents, refereeLine } from './playerview.ts'
-import { area, hasMap, partyArea } from './mapstate.ts'
+import { isDead, PARTY } from './party.ts'
+import { eventLine, isHidden, playerEvents, refereeLine, toldEvents } from './playerview.ts'
+import { area, hasMap, maps, partyArea } from './mapstate.ts'
 import { byCodePoint, pad3, pyDumps, pyReadTextStrict, pyReplace, pySplitlines, pyStr, pyStrip, truthy, type PyValue, pyPath } from './python.ts'
 import type { StateNote } from './registry.ts'
-import type { Event, State } from './state.ts'
+import type { Event, Member, State } from './state.ts'
 
 export const BLOCK_BEGIN = '%% engine:begin %%'
 export const BLOCK_END = '%% engine:end %%'
@@ -24,6 +24,9 @@ export const NO_PREMISE = 'None yet. The Referee writes one line here at the sta
 const UNSAFE_NAME = /[\\/:*?"<>|#^[\]]/g
 /** Python's `[\w][\w .'-]*`: a `\w` is a letter, a number or `_`, and Python's `\w` takes non-ASCII letters too. */
 const PLAIN_YAML = /^[\p{L}\p{N}_][\p{L}\p{N}_ .'-]*$/u
+
+/** The status in the frontmatter of a character note. The engine changes only its own two words, not one that the owner wrote. */
+const ENGINE_STATUS = /^(---\n(?:(?!---\n).*\n)*?status: )(?:active|dead)(?=\n)/
 
 export const FOLDERS: [string, string][] = [
   ['Characters', 'The party. One note per character: who they are, what they want.'],
@@ -42,8 +45,9 @@ type Dict = Record<string, PyValue>
  * Referee log. The raw log is made even with no line for it, because it marks the session as open (ADR 0007).
  */
 export function logEvents(paths: CampaignPaths, session: number, events: Event[]): void {
-  appendFileSync(openRawLog(paths, session), logLines(playerEvents(events).map(eventLine)))
-  const hidden = events.filter(isHidden)
+  const told = toldEvents(events)
+  appendFileSync(openRawLog(paths, session), logLines(playerEvents(told).map(eventLine)))
+  const hidden = told.filter(isHidden)
   if (hidden.length) appendFileSync(openRefereeLog(paths, session), logLines(hidden.map(refereeLine)))
 }
 
@@ -152,19 +156,23 @@ export function findBlock(text: string): [number, number] | null {
 }
 
 /**
- * Rewrite the mechanical block in each party member's note and keep the rest of the note. The block prints the member
- * fields of `fields` with their labels, in order, the items that the member carries, then each other key of the member
- * but its id under its raw key. A missing note is created and linked from `Characters/_index.md`.
+ * Rewrite the mechanical block and the status in the note of each party member, and of each dead character whose body is
+ * on a map, and keep the rest of the note. The block prints the member fields of `fields` with their labels, in order, the
+ * items that the member carries, then each other key of the member but its id under its raw key. A missing note is created
+ * and linked from `Characters/_index.md`.
  */
 export function writeCharacterNotes(paths: CampaignPaths, state: State, fields: readonly FieldSpec[] = []): void {
-  const areaName = position(state)
-  for (const member of state.party.members as unknown as Dict[]) {
-    const name = member.name as string
+  const here = position(state)
+  const party = state.party.members.map((member): [Member, string] => [member, here])
+  // The party comes last, so its member keeps the note that it shares with a body of the same name.
+  for (const [member, areaName] of [...bodies(state), ...party]) {
+    const { name } = member
     const note = characterNote(paths, name)
-    const block = mechanicalBlock(member, areaName, fields, carriedText(state, member.id as string))
+    const block = mechanicalBlock(member as unknown as Dict, areaName, fields, carriedText(state, member.id))
+    const life = isDead(member) ? 'dead' : 'active'
     if (!existsSync(note)) {
       mkdirSync(dirname(note), { recursive: true })
-      writeFileSync(note, newCharacterNote(name, block))
+      writeFileSync(note, newCharacterNote(name, life, block))
       appendFileSync(pyPath(paths.vault, 'Characters', '_index.md'), `- [[${noteStem(name)}]]\n`)
       continue
     }
@@ -172,8 +180,14 @@ export function writeCharacterNotes(paths: CampaignPaths, state: State, fields: 
     const span = findBlock(text)
     if (span === null) text = text.replace(/\n+$/, '') + '\n\n' + block + '\n'
     else text = text.slice(0, span[0]) + block + text.slice(span[1])
-    writeFileSync(note, text)
+    writeFileSync(note, text.replace(ENGINE_STATUS, `$1${life}`))
   }
+}
+
+/** Each dead character that left its body on a map, with the name of the area of the body. */
+function bodies(state: State): [Member, string][] {
+  return Object.values(maps(state)).flatMap((map) => map.tokens.filter((token) => token.kind === 'body')
+    .map((token): [Member, string] => [token.member as Member, map.areas[token.area]!.name]))
 }
 
 /** The items that the member `id` carries on one line, for example "Torch x6, Rope", or "none". */
@@ -224,9 +238,9 @@ function yamlText(text: string): string {
   return PLAIN_YAML.test(text) ? text : pyDumps(text)
 }
 
-function newCharacterNote(name: string, block: string): string {
+function newCharacterNote(name: string, life: string, block: string): string {
   return (
-    `---\nname: ${yamlText(name)}\ntype: character\nstatus: active\n---\n` +
+    `---\nname: ${yamlText(name)}\ntype: character\nstatus: ${life}\n---\n` +
     `# ${name}\n\n${block}\n\n` +
     '## Backstory\n\n## Appearance\n\n## Goals\n'
   )
@@ -288,7 +302,7 @@ How the records in this vault are written. The Referee follows these rules, and 
 
 ## Folders
 
-- \`Characters/\`: the party. \`type: character\`.
+- \`Characters/\`: the party, and its dead. \`type: character\`, \`status\` (active, dead), which the engine writes.
 - \`NPCs/\`: one note per person. \`type: npc\`, \`status\` (alive, dead, missing, unknown), \`met\` (the session, for example \`Session 001\`), \`location\` (a wikilink), \`disposition\` (friendly, neutral, hostile, unknown).
 - \`Locations/\`: one note per place. \`type: location\`, \`status\` (visited, heard-of), \`region\`, \`first-visit\`.
 - \`Threads/\`: one note per lead, quest or mystery. \`type: thread\`, \`status\` (open, resolved, abandoned), \`started\`.

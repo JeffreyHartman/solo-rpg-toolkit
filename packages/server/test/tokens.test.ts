@@ -157,6 +157,20 @@ test('a token placed in the area of the party shows a card', (t) => {
   assert.ok((event.text as string).startsWith('3 goblins appear in Gatehouse.'))
 })
 
+test('the card of a group of one speaks of one monster', (t) => {
+  const engine = engineAtGate(t)
+  const said = (change: Record<string, unknown>) => one(playerEvents(engine.act({ type: 'token', reason: 'r', ...change }, 'referee')))
+
+  const placed = said({ change: 'place', kind: 'monster', ref: 'zombie', label: 'zombie', area: 'gate' })
+  const { id } = placed.token as Token
+  const left = said({ change: 'move', id, area: 'hall' })
+  const back = said({ change: 'move', id, area: 'gate' })
+
+  assert.deepEqual([placed, left, back].map((e) => e.text), [
+    'zombie appears in Gatehouse. Reason: r', 'zombie leaves Gatehouse. Reason: r', 'zombie arrives in Gatehouse. Reason: r',
+  ])
+})
+
 test('a token placed in another area shows no card and the Referee log keeps it', (t) => {
   const engine = engineAtGate(t)
 

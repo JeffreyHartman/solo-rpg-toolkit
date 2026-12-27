@@ -75,7 +75,7 @@ test('the referee starts a fight against a token it placed', async (t) => {
   engine.act({ type: 'move', to: 'hall' })
   const placed = one(await refereeTurn(engine, Call(TOKEN, PLACE)))
 
-  const fight = one(await refereeTurn(engine, Call('mcp__engine__ose-start_fight', { tokens: [tokenOf(placed).id], reason: 'The goblins charge.' })))
+  const fight = one(await refereeTurn(engine, Call('mcp__engine__ose-start_fight', { tokens: [tokenOf(placed).id], attacker: 'monsters', reason: 'The goblins charge.' })))
 
   assert.ok(fight.ok, fight.error)
   assert.deepEqual((engine.state().combat as Combat).rows.map((r) => r.name), ['goblin', 'goblin', 'goblin'])

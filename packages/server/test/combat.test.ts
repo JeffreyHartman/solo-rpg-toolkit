@@ -146,11 +146,11 @@ test('a combat encounter starts a fight in the engine frame', (t) => {
   assert.equal(outcomes(engine)[0]!.status, 'pending')
 })
 
-test('a fight offers the attacks and the ways to leave, and no search, listen, rest or move', (t) => {
+test("a fight offers the attacks, the end of the party's turn and the ways to leave, and no search, listen, rest or move", (t) => {
   const [engine] = start(t, PARTY_FIRST)
 
   assert.deepEqual(engine.availableActions().map((a) => a.label), [
-    'Brannoc attacks goblin m1 (4 HP)', 'Brannoc attacks goblin m2 (3 HP)', 'Withdraw to Start', 'Run to Start',
+    'Brannoc attacks goblin m1 (4 HP)', 'Brannoc attacks goblin m2 (3 HP)', "End the party's turn", 'Withdraw to Start', 'Run to Start',
   ])
 })
 
@@ -748,8 +748,8 @@ function place(engine: Engine, label = '2 goblins', ref = 'goblin', area = 'star
   return (event.token as Token).id
 }
 
-function startFight(engine: Engine, tokens: string[], reason = 'The goblins attack.'): Event[] {
-  return engine.act({ type: 'ose.start_fight', tokens, reason }, 'referee')
+function startFight(engine: Engine, tokens: string[], reason = 'The goblins attack.', attacker = 'monsters'): Event[] {
+  return engine.act({ type: 'ose.start_fight', tokens, attacker, reason }, 'referee')
 }
 
 test('start fight turns a placed monster token into a fight', (t) => {
@@ -765,7 +765,18 @@ test('start fight turns a placed monster token into a fight', (t) => {
   assert.deepEqual([fight.round, ose(engine).phase], [1, 'party'])
   assert.ok(types(events).includes('combat_started') && types(events).includes('ose.phase_changed'))
   assert.deepEqual(initiativeCards(events), [['Party first', [5, 2]]])
-  assert.ok((events[0]!.text as string).includes('The goblins attack.'))
+  assert.equal(events[0]!.text, 'The monsters attack. Combat begins against goblin (4 HP), goblin (3 HP). Reason: The goblins attack.')
+})
+
+test('the start of a fight says that the party attacks when the player starts it or the Referee says so', (t) => {
+  const engine = make(t, [4, ...PARTY_FIRST, 3])
+  const [first, second] = [place(engine, 'goblin'), place(engine, 'goblin')]
+
+  const started = engine.act({ type: 'ose.start_fight', tokens: [first] })
+  const joined = startFight(engine, [second], 'He turns on the other one.', 'party')
+
+  assert.equal(started[0]!.text, 'The party attacks. Combat begins against goblin (4 HP).')
+  assert.equal(joined[0]!.text, 'The party attacks. The fight now includes goblin (3 HP). Reason: He turns on the other one.')
 })
 
 test('start fight takes the stat block from the token ref', (t) => {
@@ -898,8 +909,9 @@ test('a surprised group that joins a fight changes nothing in the round', (t) =>
   assert.equal(played.filter((e) => e.type === 'monster_turn').length, 4)
 })
 
-const BAD_CALLS: [string, { reason?: string; tokens?: string[] }, RegExp][] = [
+const BAD_CALLS: [string, { reason?: string; tokens?: string[]; attacker?: string }, RegExp][] = [
   ['reason', { reason: ' ' }, /reason/],
+  ['attacker', { attacker: 'goblins' }, /attacker must be party or monsters/],
   ['token', { tokens: [] }, /token/],
   ['no token', { tokens: ['nope'] }, /no token/],
 ]
@@ -910,7 +922,7 @@ for (const [id, change, match] of BAD_CALLS) {
     const token = place(engine)
     const call = { tokens: [token], reason: 'x', ...change }
 
-    assert.throws(() => startFight(engine, call.tokens, call.reason), refused(IllegalActionError, match))
+    assert.throws(() => startFight(engine, call.tokens, call.reason, call.attacker), refused(IllegalActionError, match))
 
     assert.equal(engine.state().combat, null)
   })
@@ -1067,6 +1079,51 @@ for (const command of [run, withdraw]) {
     assert.throws(() => engine.act({ type: `ose.${command.name}`, way: { connection: 'start-chamber' } }, 'referee'), refused(IllegalActionError, /only the player/))
   })
 }
+
+const hold = (engine: Engine) => engine.act({ type: 'ose.hold' })
+const held = (events: Event[]) => events.filter((e) => e.type === 'ose.held').map((e) => e.text)
+const holdActions = (engine: Engine) => engine.availableActions().filter((a) => a.label === "End the party's turn").map((a) => a.command)
+
+test("the end of the party's turn holds each member who has not acted, and the monsters act", (t) => {
+  const [engine] = start(t, [...PARTY_FIRST, 2, ...MISS, ...MISS, ...PARTY_FIRST], { party: [BRANNOC, ALDO, { ...BRANNOC, name: 'Wren' }] })
+  attack(engine)
+  assert.deepEqual(holdActions(engine), [{ type: 'ose.hold' }])
+
+  const events = hold(engine)
+
+  assert.deepEqual(held(events), ['Aldo holds.', 'Wren holds.'])
+  assert.deepEqual([monsterAttacks(events).length, combat(engine).round, ose(engine).phase], [2, 2, 'party'])
+})
+
+test("the end of the party's turn in a round that the party has alone ends the round", (t) => {
+  const engine = make(t, [...encounterRolls('monsters'), ...GOBLIN_HP, ...PARTY_FIRST])
+  engine.act(AMBUSHED)
+
+  const events = hold(engine)
+
+  assert.deepEqual([held(events), monsterAttacks(events)], [['Brannoc holds.'], []])
+  assert.deepEqual([initiativeCards(events), combat(engine).round], [[['Party first', [5, 2]]], 2])
+})
+
+test('a party that withdraws leaves after it ends its turns with no attack', (t) => {
+  const [engine] = start(t, [...MONSTERS_FIRST, ...MISS, ...MISS, ...PARTY_FIRST, ...MISS, ...MISS])
+  withdraw(engine)
+
+  const first = hold(engine)
+  const second = hold(engine)
+
+  assert.deepEqual([results(first), results(second), partyAt(engine)], [[], ['fled'], 'start'])
+})
+
+test("the end of the party's turn is refused outside a fight and the party's phase, and for the Referee", (t) => {
+  const engine = make(t, [...encounterRolls('party'), ...GOBLIN_HP], { plugins: ['ose', 'ambush'], stocker: 'ose' })
+  assert.throws(() => hold(engine), refused(IllegalActionError, /no combat/))
+  engine.act(AMBUSHED) // the monsters act first, and wait for the Referee
+
+  assert.throws(() => hold(engine), refused(IllegalActionError, /not the party's turn/))
+  assert.deepEqual(holdActions(engine), [])
+  assert.throws(() => engine.act({ type: 'ose.hold' }, 'referee'), refused(IllegalActionError, /only the player/))
+})
 
 test('monsters that the party fled from keep their token, record and count for the next fight', (t) => {
   const tail = [4, 3, 2, ...PARTY_FIRST, 15, 4, ...MISS, ...MISS, ...PARTY_FIRST, 1, 3, 1, 3, 5, 5, ...PARTY_FIRST]

@@ -4,8 +4,8 @@
  * of the chat history, so the events have no second log.
  */
 import type { StoredEntry } from './history.ts'
-import { eventLine, isHidden, playerEvents, refereeLine } from './playerview.ts'
-import { pyCopy, pyOr, pyStr, pyStrip, truthy, type PyValue } from './python.ts'
+import { eventLine, isHidden, playerEvents, refereeLine, toldEvents } from './playerview.ts'
+import { pyCopy, pyStrip, truthy, type PyValue } from './python.ts'
 import type { Event } from './state.ts'
 
 export const DIGEST_HEAD = 'What changed after your last turn, without you:'
@@ -24,9 +24,10 @@ function digest(entries: StoredEntry[], line: EventLine): string | null {
   const lines: string[] = []
   for (const entry of entries) {
     if (entry.type !== 'events') continue
-    const shown = groupLine(entry.events.filter((e) => !isHidden(e)), line)
+    const told = toldEvents(entry.events)
+    const shown = groupLine(told.filter((e) => !isHidden(e)), line)
     if (shown) lines.push(shown)
-    lines.push(...entry.events.filter(isHidden).map(line))
+    lines.push(...told.filter(isHidden).map(line))
   }
   if (lines.length === 0) return null
   return [DIGEST_HEAD, ...lines.map((text) => `- ${text}`)].join('\n')
@@ -47,7 +48,7 @@ export function digests(entries: StoredEntry[]): Digest {
 function groupLine(events: Event[], line: EventLine): string {
   const lines: string[] = []
   for (const event of events) {
-    if (SKIPPED.has(event.type) || truthy(event.route as PyValue) || !pyStrip(pyStr(pyOr(event.text, '')))) continue
+    if (SKIPPED.has(event.type) || truthy(event.route as PyValue)) continue
     const text = pyStrip(line(event))
     if (!lines.some((kept) => kept.includes(text.replace(/\.+$/, '')))) lines.push(text)
   }

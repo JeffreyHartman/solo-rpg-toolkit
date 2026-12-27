@@ -21,7 +21,7 @@ import { playerHistory } from './history.ts'
 import { incoming, type Incoming, type MessageType } from './incoming.ts'
 import type { Library } from './library.ts'
 import { hasMap, maps } from './mapstate.ts'
-import { eventLine, playerEvents, refereeLine } from './playerview.ts'
+import { eventLine, playerEvents, refereeLine, toldEvents } from './playerview.ts'
 import { TablePreferences } from './preferences.ts'
 import { loads, pyDict, pyGet, pyList, pyOr, pyOSErrorText, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
 import { endSessionRequest, openingRequest, playerParts, recapRequest, type Referee, type TurnKind } from './referee/base.ts'
@@ -460,8 +460,9 @@ class Table {
     const digest = engine.unseenDigest(true)
     this.queueTurn()
     this.broadcastEvents(events)
-    const shown = narrationRequest(lead, playerEvents(events).map(eventLine))
-    this.startTurn(() => this.runTurn(narrationRequest(lead, events.map(refereeLine)), 'play', digest, shown), true)
+    const told = toldEvents(events)
+    const shown = narrationRequest(lead, playerEvents(told).map(eventLine))
+    this.startTurn(() => this.runTurn(narrationRequest(lead, told.map(refereeLine)), 'play', digest, shown), true)
   }
 
   private say(ws: WebSocket, text: string): void {
