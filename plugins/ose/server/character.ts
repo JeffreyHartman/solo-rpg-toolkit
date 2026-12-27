@@ -32,6 +32,7 @@ export const MEMBER_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
   ['name', { type: 'string', label: 'Name', edit: 'free' }],
   ['class', { type: 'choice', label: 'Class', edit: 'correction', card: true, choices: CLASSES }],
   ['level', { type: 'integer', label: 'Level', edit: 'correction', card: true }],
+  ['xp', { type: 'integer', label: 'XP', edit: 'correction' }],
   ['hp', { type: 'track', label: 'Hit points', edit: 'correction', card: true, min: 0 }],
   ['ac', { type: 'integer', label: 'Armor class', edit: 'correction', card: true }],
   ['abilities', {
@@ -106,6 +107,7 @@ export const createCharacter: CommandHandler = (state, command, ctx) => {
     ['name', name],
     ['class', characterClass],
     ['level', 1],
+    ['xp', 0],
     ['description', pyStrip(pyStr(pyOr(inputs.description, '')))],
     ['abilities', abilities],
     ['saves', pyCopy(CLASS_SAVES[characterClass as string]!)],

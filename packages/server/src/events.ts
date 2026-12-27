@@ -67,6 +67,7 @@ export interface EngineEventFields {
   member_renamed: { member: string; old: string; new: string }
   character_created: { member: string }
   hp_changed: Edited & { change: number; hp: number }
+  xp_changed: Edited & { change: number }
   condition_set: Edited & { condition: string }
   condition_cleared: Edited & { condition: string }
   coins_changed: Edited & { coin: string; change: number }
@@ -184,6 +185,7 @@ export const ENGINE_EVENTS = {
   member_renamed: { kind: BROADCAST, doc: 'A party member got a new name.' },
   character_created: { kind: BROADCAST, doc: 'The creation procedure added a member to the party.' },
   hp_changed: { kind: BROADCAST, doc: 'The Referee changed the hit points of a member or a foe.' },
+  xp_changed: { kind: BROADCAST, doc: 'The Referee changed the experience points of a member.' },
   condition_set: { kind: BROADCAST, doc: 'The Referee gave a member or a foe a condition.' },
   condition_cleared: { kind: BROADCAST, doc: 'The Referee took a condition off a member or a foe.' },
   coins_changed: { kind: BROADCAST, doc: 'The Referee changed the coins of the party or a member.' },

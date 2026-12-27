@@ -45,6 +45,7 @@ test('creating a character rolls 3d6 in order and adds a party member', (t) => {
   assert.equal(member!.class, 'Fighter')
   assert.equal(member!.description, 'A scarred gate guard.')
   assert.deepEqual(Object.entries(member!.abilities as object), [['STR', 9], ['INT', 12], ['WIS', 7], ['DEX', 14], ['CON', 16], ['CHA', 10]])
+  assert.equal(member!.xp, 0)
   assert.deepEqual(member!.hp, { value: 7, max: 7 }) // d8 roll 5 + CON modifier 2
   assert.deepEqual(events.map((e) => e.type), ['mechanics', 'character_created'])
   assert.equal(events[0]!.text, 'Rolled Brannoc the Fighter: STR 9, INT 12, WIS 7, DEX 14, CON 16, CHA 10; d8 hit die gave 7 HP.')

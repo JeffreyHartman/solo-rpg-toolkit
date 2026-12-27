@@ -66,9 +66,9 @@ export const EDIT_TOOL: EngineTool = {
     "Change a party member, a monster, or the party's items and coins when no procedure fits, with a one-line reason the player sees. " +
     "`who` is a member's id from the state tool, a monster id, or `party` for the party's items and coins. `change` is " +
     'add_item (a new item on a member or the party), remove_item, ' +
-    "light (a member lights a torch or lantern that joins the party's light), hp, condition, clear_condition, or " +
+    "light (a member lights a torch or lantern that joins the party's light), hp, xp (on a member), condition, clear_condition, or " +
     'coins (on a member or the party). `value` is the name of a new item, the id of an item to remove from `state.items`, ' +
-    'the condition, for coins a signed amount and coin such as +30 gp, ' +
+    'the condition, for coins a signed amount and coin such as +30 gp, for xp a whole number to add such as 50, ' +
     'or for hp a signed change such as -3 or -1d6: the engine rolls any dice. Never pass a die result.',
   inputSchema: EDIT_SCHEMA,
   label: (engine, args) => {

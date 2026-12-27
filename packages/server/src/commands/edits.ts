@@ -12,12 +12,13 @@
  * - `light`: a party member lights the light source `value`. The ruleset answers the `light_requested` event with its
  *   burn time. Refused for a monster.
  * - `hp`: a change to `hp` such as "-3", "+2" or "-1d6". The engine rolls any dice.
+ * - `xp`: a whole number to add to the experience points of a party member, such as "50" or "-10".
  * - `condition`: add the condition `value` to `conditions`, a list of names.
  * - `clear_condition`: remove the condition `value`.
  *
  * Each edit returns a mechanics card with the change and the reason, then one event that names the change, for
- * plugin triggers and responders: `item_added`, `item_removed`, `light_requested`, `hp_changed`, `condition_set`,
- * `condition_cleared` or `coins_changed`.
+ * plugin triggers and responders: `item_added`, `item_removed`, `light_requested`, `hp_changed`, `xp_changed`,
+ * `condition_set`, `condition_cleared` or `coins_changed`.
  */
 import { DiceError, parseDice, rollDice, type DiceRoll } from '../dice.ts'
 import { IllegalActionError } from '../errors.ts'
@@ -32,7 +33,7 @@ import { noRoll, type Event, type State } from '../state.ts'
 import type { CommandFamily } from './command.ts'
 import { checkPlayerEdits } from './fieldedits.ts'
 
-export const CHANGES = ['add_item', 'remove_item', 'light', 'hp', 'condition', 'clear_condition', 'coins']
+export const CHANGES = ['add_item', 'remove_item', 'light', 'hp', 'xp', 'condition', 'clear_condition', 'coins']
 const PARTY_CHANGES = ['add_item', 'remove_item', 'coins']
 /** The one outcome of an edit card, which the engine registers under the card procedure `edit`. */
 export const EDIT_OUTCOMES = [{ id: 'edit', label: 'Referee edit', tone: 'mixed' }]
@@ -40,6 +41,7 @@ export const EDIT_OUTCOMES = [{ id: 'edit', label: 'Referee edit', tone: 'mixed'
 const NOT_SPACE = `[^${PY_SPACE_CLASS.slice(1)}`
 const HP_CHANGE = new RegExp(`^([+-])${PY_SPACE_CLASS}*(${NOT_SPACE}+)$`, 'u')
 const COIN_CHANGE = new RegExp(`^([+-])${PY_SPACE_CLASS}*(\\p{Nd}+)${PY_SPACE_CLASS}*(${NOT_SPACE}+)$`, 'u')
+const XP_CHANGE = /^[+-]?\d+$/
 type Creature = Record<string, unknown>
 
 /** One edit after its checks: the creature it changes, the name the cards give it, its value and reason. */
@@ -72,6 +74,7 @@ export function edit(state: State, command: Record<string, unknown>, ctx: Comman
     return coins(checked)
   }
   if (change === 'hp') return hp(checked, ctx)
+  if (change === 'xp') return xp(checked)
   if (change === 'light') {
     if (side !== 'member') throw new IllegalActionError(`only a party member can light a light source, not ${label}`)
     livingMember(state, command.who)
@@ -193,6 +196,17 @@ function hp({ creature: who, label, value, reason, base }: CheckedEdit, ctx: Com
   return [card, { type: 'hp_changed', ...base, change: sign * amount, hp: left, text: `${label} has ${left} HP.` }]
 }
 
+function xp({ creature, label, value, reason, base }: CheckedEdit): Event[] {
+  if (base.side !== 'member') throw new IllegalActionError(`only a party member has XP, not ${label}`)
+  if (!XP_CHANGE.test(value)) throw new IllegalActionError(`an xp change is a whole number, such as 50, got ${pyRepr(value)}`)
+  const amount = Number(value)
+  const old = (creature.xp ?? 0) as number
+  if (old + amount < 0) throw new IllegalActionError(`${label} has only ${old} XP`)
+  creature.xp = old + amount
+  const did = `${label} ${amount < 0 ? 'loses' : 'gains'} ${Math.abs(amount)} XP`
+  return [editCard(did, reason, amount < 0 ? 'bad' : 'good'), { type: 'xp_changed', ...base, change: amount, text: `${did}.` }]
+}
+
 /** The mechanics card of a Referee edit with no roll: what changed and why, with its `tone` for the party. */
 export function editCard(did: string, reason: string, tone = 'mixed'): Event {
   return {
@@ -205,6 +219,7 @@ export const editCommands: CommandFamily = {
   edit: (run) => {
     checkPlayerEdits(run)
     if (run.command.change === 'light') checkLightAnswer(run.registry)
+    if (run.command.change === 'xp' && !run.memberFields.some((field) => field.key === 'xp')) throw new IllegalActionError('this ruleset has no XP')
     return edit(run.state, run.command, run.context, run.registry.itemKinds)
   },
 }
