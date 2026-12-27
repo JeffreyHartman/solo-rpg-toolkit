@@ -30,7 +30,7 @@ export const REST_DUE = 'ose.rest_due'
 
 /** OSE: a round is 10 seconds and a dungeon turn is 10 minutes. */
 const TURN_SECONDS = 600
-const DAY_SECONDS = 86400
+export const DAY_SECONDS = 86400
 export const TIME_UNITS: Readonly<Record<string, TimeUnitData>> = {
   round: { label: 'round', seconds: 10 },
   turn: { label: 'dungeon turn', seconds: TURN_SECONDS },
@@ -98,7 +98,7 @@ export function clock(time: number): string {
 }
 
 export const dungeonActions: ActionProvider = (state) =>
-  combatOf(state) ? [] : Object.entries(PROCEDURE_LABELS).map(([name, label]) => ({ id: name, label, command: { type: 'procedure', name } }))
+  combatOf(state) || isSettlement(state) ? [] : Object.entries(PROCEDURE_LABELS).map(([name, label]) => ({ id: name, label, command: { type: 'procedure', name } }))
 
 export function search(dataDir: string): CommandHandler {
   return (state, _command, ctx) => rollThenTurn('ose.search', 'ose/searching', dataDir, state, ctx)
