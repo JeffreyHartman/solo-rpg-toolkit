@@ -100,3 +100,16 @@ test('the ideas of the Referee render their markdown', async ({ page, launch }) 
   await expect(ideas.locator('ul > li')).toHaveText(['Ilse, a ferry keeper', 'Wren, a thief'])
   await expect(ideas.locator('li strong')).toHaveText(['Ilse', 'Wren'])
 })
+
+test('a rule link in the ideas of the Referee is plain text, since the campaign screen has no reader', async ({ page, launch }) => {
+  const harness = await launch({
+    ruleset: 'fake', editState: (state) => (state.party.members = []),
+    dice: [], referee: [[{ say: 'A thief who relies on [[rule:fake.push]].' }]],
+  })
+  await page.goto(harness.url)
+  await page.getByRole('button', { name: 'Ask the Referee for ideas' }).click()
+
+  const screen = page.getByRole('main')
+  await expect(screen).toContainText('A thief who relies on Pushing On.')
+  await expect(screen.getByRole('link')).toHaveCount(0)
+})

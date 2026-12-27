@@ -31,9 +31,10 @@ const escape = (text: string) =>
 
 /**
  * Renders a record like `renderMarkdown`, with its wiki links as links that carry `data-record` (the link target)
- * or `data-rule` (the rule key). A link that nothing matches is plain text. Links in code stay as written.
+ * or `data-rule` (the rule key). A link that nothing matches is plain text, and with `links` false each link is.
+ * Links in code stay as written.
  */
-export function renderRecord(text: string, rules: Record<string, Citation>, records: string[]): string {
+export function renderRecord(text: string, rules: Record<string, Citation>, records: string[], links = true): string {
   const parser = new Marked({ gfm: true }).use({
     extensions: [{
       name: 'wikilink',
@@ -45,6 +46,7 @@ export function renderRecord(text: string, rules: Record<string, Citation>, reco
       },
       renderer(token) {
         const link = wikiLink(token.inner as string, rules, records)
+        if (!links) return escape('rule' in link ? link.rule.section : 'record' in link ? link.label : link.text)
         if ('rule' in link) return `<a href="#" data-rule="${escape(link.rule.rule)}" title="${escape(`${link.rule.book}, ${link.rule.section}`)}">${escape(link.rule.section)}</a>`
         if ('record' in link) return `<a href="#" data-record="${escape(link.record)}">${escape(link.label)}</a>`
         return escape(link.text)
