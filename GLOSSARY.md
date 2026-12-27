@@ -232,6 +232,10 @@ _Avoid_: monster stats, profile
 The moment when the experience points (XP) that the party has earned are shared among the living members: when the party comes to a settlement, and when a session ends.
 _Avoid_: XP gain, payout, reward
 
+**House rule**:
+A rule of the harness that the book of the ruleset does not give, such as the -4 to hit in darkness. The card or the line that applies it says "house rule".
+_Avoid_: homebrew, custom rule, optional rule (the book gives an optional rule)
+
 **Hold**:
 To do nothing in one round of a fight. When the player ends the party's turn, each member who has not acted holds.
 _Avoid_: pass, wait, skip

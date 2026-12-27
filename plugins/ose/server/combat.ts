@@ -48,7 +48,7 @@ import { plural } from '../../../packages/server/src/words.ts'
 import { rollAmount, type Attack, type Bestiary, type MonsterGroup } from './bestiary.ts'
 import { armorClass, memberModifier } from './character.ts'
 import { encounterOf } from './data.ts'
-import { TIME_UNITS } from './dungeon-turn.ts'
+import { inDarkness, TIME_UNITS } from './dungeon-turn.ts'
 import { equippedWeapon } from './items.ts'
 import { earnMonster } from './xp.ts'
 
@@ -77,6 +77,7 @@ const GENERIC_MONSTER = 'ose.generic_monster'
 const MONSTERS_DONE = 'ose.monsters_done'
 const PHASE_CHANGED = 'ose.phase_changed'
 const WITHDRAWAL_BLOCKED = 'ose.withdrawal_blocked'
+const FIGHT_IN_DARKNESS = 'ose.fight_in_darkness'
 const ROUND_SECONDS = TIME_UNITS.round!.seconds
 /** The outcomes of an attack throw, from the attacker's side. A monster's card turns the tone round for the party. */
 const ATTACK_OUTCOMES = [{ id: 'hit', label: 'Hit', tone: 'good' }, { id: 'miss', label: 'Miss', tone: 'bad' }]
@@ -103,6 +104,8 @@ const WITHDRAW_OUTCOMES = [{ id: 'withdraw', label: 'Withdraw', tone: 'mixed' }]
 const RUN_OUTCOMES = [{ id: 'run', label: 'Run', tone: 'mixed' }]
 /** What a monster adds to its attack throw against a party that runs. */
 const RUN_BONUS = 2
+/** What a member adds to its attack throw in the dark. A house rule: the OSE books give no number. */
+const DARKNESS_PENALTY = -4
 const PHASE_LABELS: Readonly<Record<string, string>> = { party: 'party acts', monsters: 'monsters act' }
 
 export function register(registry: Registry, bestiary: Bestiary): void {
@@ -133,6 +136,7 @@ export function register(registry: Registry, bestiary: Bestiary): void {
   registry.addEvent('ose.monster_acted', BROADCAST, 'A monster did something with no mechanical effect.')
   registry.addEvent('ose.damage', BROADCAST, 'An attack dealt damage to a member or a monster.')
   registry.addEvent(WITHDRAWAL_BLOCKED, BROADCAST, 'The way of a withdrawal is no longer open, so the fight goes on.')
+  registry.addEvent(FIGHT_IN_DARKNESS, BROADCAST, 'The members attack at a penalty from now on, because no light source burns.')
   registry.addEvent('ose.special_action', BROADCAST, 'A member tried an action that the Referee rules on.')
   registry.addEvent('ose.held', BROADCAST, "The party's turn ended before a member had acted.")
   registry.addTrigger(PHASE_CHANGED, phaseTrigger)
@@ -141,6 +145,8 @@ export function register(registry: Registry, bestiary: Bestiary): void {
   registry.addCommand('ose.hold', hold, [PLAYER])
   registry.addCommand('ose.withdraw', withdraw, [PLAYER])
   registry.addCommand('ose.run', run, [PLAYER])
+  registry.addTrigger('combat_started', darkFight)
+  registry.addTrigger('light_out', lastLightTrigger)
   registry.addTrigger('combat_ended', fledTrigger)
   registry.addTrigger('hp_changed', hpTrigger)
   registry.addTrigger(MONSTERS_DONE, monstersDoneTrigger)
@@ -291,6 +297,14 @@ function monsters(combat: Combat, { name, stats, generic, count }: MonsterGroup,
     return row
   })
 }
+
+/** The line that names the darkness penalty, when the party is in a fight in the dark. */
+const darkFight = (state: State): Event[] =>
+  frame.combatOf(state) !== null && inDarkness(state)
+    ? [{ type: FIGHT_IN_DARKNESS, text: `The party fights in darkness: ${pySigned(DARKNESS_PENALTY)} to hit (house rule).` }]
+    : []
+
+const lastLightTrigger: Trigger<EngineEvent<'light_out'>> = (state, { left }) => (left === 0 ? darkFight(state) : [])
 
 // Initiative and phases
 
@@ -475,7 +489,7 @@ function roundEnded(combat: Combat): Event {
 // The party's actions
 
 /**
- * A melee attack throw: d20 plus the STR modifier at or over THAC0 minus the target's AC. A natural 20 hits and a 1
+ * A melee attack throw: d20 plus the `throwModifiers` at or over THAC0 minus the target's AC. A natural 20 hits and a 1
  * misses.
  */
 export const attack: CommandHandler = (state, command, ctx) => {
@@ -484,17 +498,16 @@ export const attack: CommandHandler = (state, command, ctx) => {
   const target = command.target as Target
   const member = readyMember(state, combat, inputs.member!)
   const monster = liveMonster(combat, inputs.monster!)
-  const ability = attackAbility(member)
+  const modifiers = throwModifiers(state, member)
   const thac0 = memberThac0(member)
   const rules = optionalRules(ctx)
-  const throw_ = attackThrow(rules, thac0, stats(combat, monster).ac, ability[1], ctx)
+  const throw_ = attackThrow(rules, thac0, stats(combat, monster).ac, modifiers.total, ctx)
   const { natural, total } = throw_
   const result = throw_.hit ? 'Hit' : 'Miss'
   const bonus = attackBonus(rules, thac0)
   const parts = [String(natural)]
   if (bonus) parts.push(`attack bonus ${pySigned(bonus)}`)
-  const named = modifierText(ability)
-  if (named) parts.push(named)
+  parts.push(...modifiers.named)
   const shown = parts.length > 1 ? ` (${parts.join(', ')})` : ''
   const card = mechanicsCard(
     'ose.attack', 'd20', [natural], total, throw_.hit ? 'hit' : 'miss', attackRule(rules),
@@ -509,7 +522,7 @@ export const attack: CommandHandler = (state, command, ctx) => {
   const events: Event[] = [card]
   if (throw_.hit) {
     const [notation, usedDefaultDie] = weaponDamage(rules, state, member)
-    events.push(...damage(state, monster, notation, ctx, 'monster', usedDefaultDie, ability))
+    events.push(...damage(state, monster, notation, ctx, 'monster', usedDefaultDie, attackAbility(member)))
   }
   events.push(...finishPartyAction(state, combat, member, ctx))
   return events
@@ -557,7 +570,7 @@ function attackTargetSource(state: State, inputs: PyDict<PyValue>, ctx: CommandC
   const combat = requireCombat(state)
   const ac = stats(combat, liveMonster(combat, inputs.monster as string)).ac
   const member = partyMember(state, inputs.member)
-  return attackTarget(optionalRules(ctx), memberThac0(member), ac, `AC ${ac}`, attackAbility(member))
+  return attackTarget(optionalRules(ctx), memberThac0(member), ac, `AC ${ac}`, throwModifiers(state, member).named)
 }
 
 /** The optional rules the campaign settings turn on. A campaign with no setting uses none. */
@@ -581,6 +594,14 @@ export function attackAbility(member: Member): [string, number] {
   return ['STR', memberModifier(member, 'STR')]
 }
 
+/** What `member` adds to its attack throw: the sum, and the card text of each modifier that is not 0. */
+function throwModifiers(state: State, member: Member): { total: number; named: string[] } {
+  const ability = attackAbility(member)
+  const named = [modifierText(ability)].filter(Boolean)
+  if (!inDarkness(state)) return { total: ability[1], named }
+  return { total: ability[1] + DARKNESS_PENALTY, named: [...named, `${pySigned(DARKNESS_PENALTY)}, darkness (house rule)`] }
+}
+
 /** `ability` as card text, for example "STR +1", or "" when there is no modifier. */
 function modifierText(ability: [string, number] | null): string {
   return ability && ability[1] ? `${ability[0]} ${pySigned(ability[1])}` : ''
@@ -601,12 +622,11 @@ export function attackRule(rules: Set<string>): string {
  *
  * `ac` is the defender's descending AC, as a stat block and `armorClass` give it. Any attacker can use
  * it, so a Referee-driven monster attack shares the rule. `defender` names the defender in the descending source text.
- * The ascending source names the bonus and the AC. `ability` is the (name, modifier) added to the roll. The source
- * names it when the modifier is not 0. The target value never includes it.
+ * The ascending source names the bonus and the AC. `modifiers` is the card text of each modifier added to the roll,
+ * which the source names. The target value never includes them.
  */
-export function attackTarget(rules: Set<string>, thac0: number, ac: number, defender: string | null = null, ability: [string, number] | null = null): Target {
-  const text = modifierText(ability)
-  const named = text ? `, ${text}` : ''
+export function attackTarget(rules: Set<string>, thac0: number, ac: number, defender: string | null = null, modifiers: string[] = []): Target {
+  const named = modifiers.map((text) => `, ${text}`).join('')
   if (rules.has(ASCENDING_AC)) {
     const bonus = attackBonus(rules, thac0)
     return { value: ascending(ac), source: `OSE attack throw, ascending AC: attack bonus ${pySigned(bonus)}${named} vs ascending AC ${ascending(ac)}` }
@@ -622,7 +642,7 @@ export interface AttackThrow {
 }
 
 /**
- * Roll a d20 attack throw. `modifier` is the ability modifier. A natural 20 hits and a natural 1 misses. `total`
+ * Roll a d20 attack throw. `modifier` is the sum of the modifiers. A natural 20 hits and a natural 1 misses. `total`
  * includes the attack bonus under ascending AC.
  */
 export function attackThrow(rules: Set<string>, thac0: number, ac: number, modifier: number, ctx: CommandContext): AttackThrow {
