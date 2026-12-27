@@ -5,7 +5,7 @@
   import { act, game, say } from './socket.svelte'
 
   // `inline` sits in the flow of the campaign screen; otherwise the form floats over the table. With `oncancel`, a
-  // Back button closes the form, for a party whose characters died.
+  // Back button closes the form, for a party that has characters.
   let { form, inline = false, oncancel }: { form: CreationForm | null; inline?: boolean; oncancel?: () => void } = $props()
 
   let values = $state<Record<string, string>>({})
@@ -136,8 +136,8 @@
 {/if}
 
 <style>
-  .creation { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 8px 12px; z-index: 2; }
-  .creation.inline { position: static; transform: none; width: auto; }
+  .creation { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 6px; background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px 12px; z-index: 2; }
+  .creation.inline { position: static; transform: none; width: auto; background: var(--panel); box-shadow: none; }
   label { display: flex; flex-direction: column; }
   fieldset { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
   fieldset:disabled, button:disabled { opacity: 0.5; }

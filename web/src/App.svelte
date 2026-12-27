@@ -17,7 +17,7 @@
   import SettingsMenu from './lib/SettingsMenu.svelte'
   import TopBar from './lib/TopBar.svelte'
   import FallenOffer from './lib/FallenOffer.svelte'
-  import { fallen, nextSteps } from './lib/death.svelte'
+  import { fallen, living, nextSteps } from './lib/death.svelte'
   import { backToParty, viewedMapId } from './lib/mapView.svelte'
   import { SIDES, TAB_COLUMN, closePanel, conceal, drag, layout, loadLayout, reveal } from './lib/layout.svelte'
   import type { Side } from '@solo-rpg/shared/layout'
@@ -43,7 +43,7 @@
   let judgments = $derived(game.state?.judgments?.pending ?? [])
 
   let rolling = $derived(game.procedures.find((p) => p.name === roll.procedure))
-  let procedures = $derived(game.procedures.map((p) => ({ id: p.name, label: p.label, run: () => openRoll(p.name) })))
+  let procedures = $derived(game.procedures.map((p) => ({ id: p.name, label: p.label, run: () => start(p.name) })))
   // Each action with no group is alone under its id.
   let actionGroups = $derived([...Map.groupBy(game.actions, (a) => a.group?.label ?? a.id)])
   let sheetMember = $derived(game.state?.party.members.find((m) => m.id === sheet.member))
@@ -51,12 +51,19 @@
   let floating = $derived(layout.floating.filter((f) => isAvailable(f.id)))
   let members = $derived(game.state?.party.members ?? [])
   let fell = $derived(fallen(members))
-  let creating = $derived(members.length === 0 || (fell && nextSteps.choice === 'create'))
+  let creating = $derived(members.length === 0 || nextSteps.choice === 'create')
 
-  // A new character ends the fall, so the next fall asks again.
+  // A new character joins at the end of the party. It closes the creation form and ends a fall, so the next fall asks again.
+  let latest = $derived(living(members).at(-1)?.id)
   $effect(() => {
-    if (!fell) untrack(() => (nextSteps.choice = null))
+    latest
+    untrack(() => (nextSteps.choice = null))
   })
+
+  function start(procedure: string): void {
+    if (procedure === game.creation?.procedure) nextSteps.choice = 'create'
+    else openRoll(procedure)
+  }
 
   /** How far a dock reaches into the screen, so the bars over the map stay clear of it. */
   function inset(side: Side): number {

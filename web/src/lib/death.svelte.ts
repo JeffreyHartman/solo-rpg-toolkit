@@ -3,7 +3,7 @@ import type { Member } from '@solo-rpg/shared/protocol'
 /** The condition that the engine gives a dead member (`DEAD` of `party.ts`). */
 export const DEAD = 'dead'
 
-/** Which step the player took after the party fell: none yet, play on with the Referee, or make a new character. */
+/** The step the player took: none, play on with the Referee after the party fell, or make a new character. */
 export const nextSteps = $state({ choice: null as null | 'play_on' | 'create' })
 
 export function conditionsOf(member: Member): string[] {
