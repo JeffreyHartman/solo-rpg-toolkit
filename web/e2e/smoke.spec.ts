@@ -1,11 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, menuAction, test } from './fixtures.ts'
+import { createCharacter, expect, menuAction, test } from './fixtures.ts'
 
 // Fixed dice, in the order the engine asks for them.
 const DICE = [
   ...Array(18).fill(4), 6, // Tess: 3d6 x6 (all 12s), d8 hit points
+  3, 4, 4, //                 starting gold: 110 gp
   1, 1, 6, //                 make: straight hall, straight hall, straight chamber
   1, //                       first entry to Area 1 down the stair: encounter table (no encounter)
   1, //                       first entry to Area 2: encounter table (no encounter); FlexTale stocks level 1, so OSE makes no wandering check
@@ -157,8 +158,7 @@ test('a delve over two sessions, from a new campaign to the recap', async ({ pag
   await page.getByRole('button', { name: 'Create' }).click()
   const start = page.getByRole('button', { name: 'Start the campaign' })
   await expect(start).toBeDisabled()
-  await page.getByLabel('Name', { exact: true }).fill('Tess')
-  await page.getByRole('button', { name: 'Create a character' }).click()
+  await createCharacter(page, 'Tess')
   await expect(start).toBeEnabled()
   const vault = join(harness.campaigns, readdirSync(harness.campaigns)[0], 'vault')
   expect(readFileSync(join(vault, '_Campaign.md'), 'utf8')).toContain('Find the lost bell under the hill')

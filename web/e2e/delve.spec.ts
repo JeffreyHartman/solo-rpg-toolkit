@@ -1,7 +1,7 @@
 // The exit test of phase 3 (#198): one scripted delve in a campaign with OSE, FlexTale and Mythic.
 import { mkdirSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { expect, test } from './fixtures.ts'
+import { createCharacter, expect, test } from './fixtures.ts'
 
 const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
@@ -9,6 +9,7 @@ mkdirSync(shots, { recursive: true })
 // Fixed dice, in the order the engine asks for them.
 const DICE = [
   ...Array(18).fill(4), 6, // Tess: 3d6 x6 (all 12s), d8 hit points
+  3, 4, 4, //                 starting gold: 110 gp
   1, 1, 6, //                 make: straight hall, straight hall, straight chamber
   1, //                       first entry to Area 1 down the stair: encounter table (no encounter)
   9, 3, 12, //                first entry to Area 2: a trap, the dart trap, DC Normal
@@ -78,8 +79,7 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   await page.getByRole('button', { name: 'Create' }).click()
   const start = page.getByRole('button', { name: 'Start the campaign' })
   await expect(start).toBeDisabled()
-  await page.getByLabel('Name', { exact: true }).fill('Tess')
-  await page.getByRole('button', { name: 'Create a character' }).click()
+  await createCharacter(page, 'Tess')
   await start.click()
   await expect(page.getByText('Rain falls on the dungeon mouth.')).toBeVisible()
 

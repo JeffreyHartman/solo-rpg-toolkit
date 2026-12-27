@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { enterTable, expect, giveItems, test } from './fixtures.ts'
+import { createCharacter, enterTable, expect, giveItems, test } from './fixtures.ts'
 
 const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
@@ -25,8 +25,8 @@ const lastStand = (state: Record<string, any>) => {
   }
 }
 
-// Brannoc's attack d20 misses. The goblin's d20 hits and its d6 deals 6. Wren's 3d6 for each ability, then a d8 hit die.
-const DICE = [2, 20, 6, ...Array<number>(18).fill(4), 5]
+// Brannoc's attack d20 misses. The goblin's d20 hits and its d6 deals 6. Wren's 3d6 for each ability, a d8 hit die, then 3d6 for the gold.
+const DICE = [2, 20, 6, ...Array<number>(18).fill(4), 5, 3, 4, 4]
 
 const REFEREE = [
   [
@@ -77,9 +77,7 @@ test('the last character dies, the player plays on as a ghost, and a new charact
 
   await page.getByRole('button', { name: 'Next steps' }).click()
   await page.getByTestId('fallen-offer').getByRole('button', { name: 'Make a new character' }).click()
-  const form = page.getByRole('form', { name: 'Create your character' })
-  await form.getByLabel('Name').fill('Wren')
-  await form.getByRole('button', { name: 'Create a character' }).click()
+  await createCharacter(page, 'Wren')
 
   await expect(page.locator('button.card', { hasText: 'Wren' })).toBeVisible()
   await expect(page.locator('button.card', { hasText: 'Brannoc' })).toHaveCount(0)

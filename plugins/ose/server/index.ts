@@ -1,13 +1,16 @@
 /**
  * The OSE ruleset plugin, ported from `plugins/ose/__init__.py`: the dungeon turn, the turn cost of a step, ability
- * checks, saving throws, stuck doors, character creation, encounters and combat.
+ * checks, saving throws, stuck doors, character creation, encounters, combat and the services of a settlement.
  */
 import { BROADCAST } from '../../../packages/server/src/events.ts'
 import { LIGHT_REQUESTED } from '../../../packages/server/src/light.ts'
 import { pyDict, type PyValue } from '../../../packages/server/src/python.ts'
-import type { Plugin, Registry } from '../../../packages/server/src/registry.ts'
+import { PLAYER, type Plugin, type Registry } from '../../../packages/server/src/registry.ts'
 import { Bestiary } from './bestiary.ts'
-import { CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, createCharacter, deriveMember, MEMBER_FIELDS } from './character.ts'
+import {
+  CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, createCharacter, creationFormState, deriveMember, MEMBER_FIELDS, ROLL_SCORES,
+  ROLL_SCORES_OUTCOMES, rollScoresCommand,
+} from './character.ts'
 import * as checks from './checks.ts'
 import { initialData } from './data.ts'
 import { DEFAULT_ITEM_KIND, ITEM_KINDS } from './items.ts'
@@ -18,6 +21,7 @@ import * as encounters from './encounters.ts'
 import { findEquipment } from './equipment.ts'
 import * as light from './light.ts'
 import { RULES } from './rule-index.ts'
+import * as services from './services.ts'
 
 export const COINS = pyDict([['cp', 'Copper'], ['sp', 'Silver'], ['ep', 'Electrum'], ['gp', 'Gold'], ['pp', 'Platinum']])
 
@@ -27,6 +31,7 @@ export const REFEREE_GUIDE = `## Ruleset: Old-School Essentials (OSE)
 - Move the party between areas only with the \`move\` engine tool, by area id, or through a link, such as a staircase, by link id.
 - The dungeon level and the wandering check settings are map facts of each map: \`ose.dungeon_level\`, \`ose.wandering_table\`, \`ose.wandering_interval\`, \`ose.wandering_die\`, and \`ose.wandering_chance\`. The wandering check runs only on a map whose stocker is \`ose\`.
 - Mark a town or another safe place as a settlement, with \`settlement\` of \`make_map\` or \`set_map\`. No dungeon turn and no wandering check runs there.
+- In a settlement with a feature of the kind \`inn\`, the player rests for days with the rest buttons, and the engine passes the time and heals the party. You can take coins for the stay with \`edit\`. Outside a settlement, pass the time of a long rest with \`pass_time\` and heal with \`edit\`.
 - A step through a closed door rolls to force it on its own, so do not propose a roll for a stuck door. A door the party knows is locked needs your ruling.
 - A successful Search finds the hidden secret doors and door traps of the party area on its own. A step through a door with a hidden trap springs it on its own, and you narrate the result.
 - For each encounter the engine rolls the distance, surprise and the reaction, and shows them on a card. A hostile group attacks by itself. Any other group stands in the area, and you play it from its reaction: it can talk, wait, bargain or leave. Read the encounter rules with \`read_rule\` (\`ose.encounters\`, \`ose.monster_reactions\`) before you rule on an evasion or a parley. Surprise lasts one round, so when the party talks or waits before a fight, pass one round with \`pass_time\` first.
@@ -38,7 +43,7 @@ export const REFEREE_GUIDE = `## Ruleset: Old-School Essentials (OSE)
 - A character's AC comes from the worn armour, the worn shield and Dexterity. Change it with a worn item or with the AC modifier of the character sheet.
 - The item kinds are \`item\`, \`weapon\` (\`damage\`, \`equipped\`), \`armour\` (\`ac\`, \`worn\`) and \`shield\` (\`bonus\`, \`worn\`).
 - The player lights a torch or a lantern with the light line, which uses a torch or an oil flask of the character or the party gear, and the character's turn in a fight. Use \`edit\` with change \`light\` only to correct the light: it uses no item and no turn. A torch burns 6 turns, a lantern 24. Mention the light source only when it goes out next turn or goes out, not every turn.
-- When the party is empty, help the player pick a class, a name and a short description. Then call \`create_character\` with the inputs \`class\`, \`character_name\` and \`description\`; the engine rolls the 3d6 abilities in order. Scores that miss the class minimums are kept, the card lists the classes they qualify for, and the next call uses those scores.
+- When the party is empty, help the player pick a class, a name and a short description. The player can roll the ability scores in the creation form, as often as they like: \`creation.roll.kept\` in the state holds the last roll, and \`creation.allowed\` the classes that it allows. Then call \`create_character\` with the inputs \`class\`, \`character_name\` and \`description\`. It uses the kept scores, or rolls 3d6 in order when there are none. When that roll misses the class minimums, no character is made: the card lists the classes that the scores allow, and the next call uses those scores. The engine also rolls the starting gold into the coins of the new character, so never add it yourself. The character starts with no gear.
 - OSE has no dying rule in play: a character at 0 HP is dead, and the engine shows a death card and refuses procedures for the dead. When no living character is left, the player sees an offer: a new character, or the end of the session. Neither is forced. Narrate the death, and play on if the player wants to, for example as the character's ghost, with narration and \`edit\`. When a new character joins, or when the player leaves the body behind, the dead one leaves the party, and the body and its gear stay as a body token where the character died. Where and how the new character enters the story is open: work it out with the player, and if it is somewhere other than where the party stands, put the party there with \`place_party\`.
 `
 
@@ -79,7 +84,9 @@ export class OsePlugin implements Plugin {
     registry.addProcedure('ose.create_character', createCharacter, undefined, {
       label: 'Create a character', inputs: CREATE_CHARACTER_INPUTS, outcomes: CREATE_CHARACTER_OUTCOMES, rule: 'ose.creating_a_character',
     })
-    registry.setCreationProcedure(this, 'ose.create_character')
+    registry.setCreationProcedure(this, 'ose.create_character', creationFormState)
+    registry.addCommand(ROLL_SCORES, rollScoresCommand, [PLAYER])
+    registry.addOutcomes(ROLL_SCORES, ROLL_SCORES_OUTCOMES, 'ose.creating_a_character')
     registry.addTrigger('mechanics', deriveMember)
     for (const name of ['ose.search', 'ose.listen']) {
       registry.addProcedure(name, dungeonTurn.ROLLS[name]!(this.dataDir), undefined, {
@@ -100,5 +107,6 @@ export class OsePlugin implements Plugin {
     combat.register(registry, this.bestiary)
     encounters.register(registry, this.dataDir, this.bestiary)
     registry.addActionProvider(dungeonTurn.dungeonActions)
+    services.register(registry)
   }
 }
