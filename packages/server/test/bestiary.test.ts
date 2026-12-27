@@ -161,6 +161,35 @@ test('an attack with no damage dice gives a card with no roll, and wakes the Ref
   assert.deepEqual(wakes(events).map((e) => e.reason), ['bog wyrm m1 attacks Brannoc with gaze, which the Referee rules on'])
 })
 
+test('several attacks with no damage dice give one card and one wake, with their count', (t) => {
+  const { engine } = fens(t, [...HOSTILE, 4, ...MONSTERS_FIRST, 2], wyrm('8 × tentacle (sleep), 1 × bite (2d8)'))
+  ambush(engine, 'Bog Wyrm')
+
+  const events = strike(engine)
+
+  assert.deepEqual(attackCards(events).map(([who]) => who), ['bog wyrm m1, 8 × tentacle', 'bog wyrm m1, bite'])
+  assert.deepEqual(wakes(events).map((e) => e.reason), ['bog wyrm m1 attacks Brannoc with 8 × tentacle, which the Referee rules on'])
+})
+
+test('a monster with no listed attack that is told to attack gives one card with no roll, and wakes the Referee', (t) => {
+  const { engine } = fens(t, [...HOSTILE, 4, ...MONSTERS_FIRST], wyrm('None'))
+  ambush(engine, 'Bog Wyrm')
+
+  const events = strike(engine)
+
+  assert.deepEqual(attackCards(events), [['bog wyrm m1', 'referee', '', []]])
+  assert.equal(events.find((e) => e.outcome === 'referee')!.text, 'bog wyrm m1 has no listed attack: the Referee rules on it.')
+  assert.deepEqual(wakes(events).map((e) => e.reason), ['bog wyrm m1 attacks Brannoc with no listed attack, which the Referee rules on'])
+})
+
+test('a monster with no listed attack does nothing to a party that runs', (t) => {
+  const { engine } = fens(t, [...HOSTILE, 4, ...PARTY_FIRST, 1], wyrm('None'))
+  ambush(engine, 'Bog Wyrm')
+  const run = engine.availableActions().find((action) => action.command.type === 'ose.run')!
+
+  assert.deepEqual(attackCards(engine.act(run.command)), [])
+})
+
 test('an attack with a fixed number of damage takes that number with no roll', (t) => {
   const { engine } = fens(t, [...HOSTILE, 4, ...MONSTERS_FIRST, 19], wyrm('1 × peck (2hp)'))
   ambush(engine, 'Bog Wyrm')
@@ -181,14 +210,19 @@ test('a party that runs gets the first attack of the routine, once and at +2', (
   assert.deepEqual(cards.map((e) => [e.attacker, e.total]), [['bog wyrm m1, claw', 4]])
 })
 
-test('the FlexTale Simple AI makes the full routine', (t) => {
-  const data = tempFolder(t)
-  copyOseTables(data)
-  writeTables(data, { 'simple-ai-action': [[1, 20, 'Attack the nearest']], 'simple-ai-target': [[1, 20, 'Closest foe']] })
-  const { engine } = fens(t, [...HOSTILE, 4, ...MONSTERS_FIRST, 1, 1, 2, 2, 2], CLAWS_AND_BITE, data, ['ose', 'flextale', 'ambush'])
+for (const [monster, rolls, attackers] of [
+  [CLAWS_AND_BITE, [2, 2, 2], ['bog wyrm m1, claw', 'bog wyrm m1, claw', 'bog wyrm m1, bite']],
+  [wyrm('None'), [], ['bog wyrm m1']],
+] as const) {
+  test(`the FlexTale Simple AI makes the full routine: ${attackers.join('; ')}`, (t) => {
+    const data = tempFolder(t)
+    copyOseTables(data)
+    writeTables(data, { 'simple-ai-action': [[1, 20, 'Attack the nearest']], 'simple-ai-target': [[1, 20, 'Closest foe']] })
+    const { engine } = fens(t, [...HOSTILE, 4, ...MONSTERS_FIRST, 1, 1, ...rolls], monster, data, ['ose', 'flextale', 'ambush'])
 
-  assert.deepEqual(attackCards(ambush(engine, 'Bog Wyrm')).map(([who]) => who), ['bog wyrm m1, claw', 'bog wyrm m1, claw', 'bog wyrm m1, bite'])
-})
+    assert.deepEqual(attackCards(ambush(engine, 'Bog Wyrm')).map(([who]) => who), attackers)
+  })
+}
 
 const GRIBS = { Grib: block({ appearing: '1d4+1 (0)' }), Hobgrib: block({ ac: '3 [16]', appearing: '1 (1d6)' }), Fenling: block({ appearing: '0 (2d6)' }) }
 /** What each text means: the monster, the roll of its number appearing, and the count. */

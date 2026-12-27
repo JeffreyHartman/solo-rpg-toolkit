@@ -762,8 +762,14 @@ function resolve(state: State, combat: Combat, monster: Row, event: EngineEvent<
 
 /** Each attack of the routine of `monster` on `member`, until the member drops. */
 function monsterTurn(state: State, combat: Combat, monster: Row, member: Member, ctx: CommandContext): Event[] {
+  const { attacks } = stats(combat, monster)
+  if (!attacks.length) return refereeAttack(monster, null, member)
   const events: Event[] = []
-  for (const attack of stats(combat, monster).attacks) {
+  for (const attack of attacks) {
+    if (attack.damage === null) {
+      if (standing(state).includes(member)) events.push(...refereeAttack(monster, attack.count === 1 ? attack.name : `${attack.count} × ${attack.name}`, member))
+      continue
+    }
     for (let made = 0; made < attack.count && standing(state).includes(member); made++) {
       events.push(...monsterAttack(state, combat, monster, attack, member, ctx))
     }
@@ -773,8 +779,8 @@ function monsterTurn(state: State, combat: Combat, monster: Row, member: Member,
 
 /** One `attack` of `monster` on `member`, at `RUN_BONUS` when the party is `running`. With no damage dice, the Referee rules on it. */
 function monsterAttack(state: State, combat: Combat, monster: Row, attack: Attack, member: Member, ctx: CommandContext, running = false): Event[] {
-  const attacker = [monsterLabel(monster), attack.name].filter(Boolean).join(', ')
-  if (attack.damage === null) return refereeAttack(monster, attack, attacker, member)
+  if (attack.damage === null) return refereeAttack(monster, attack.name, member)
+  const attacker = attackerName(monster, attack.name)
   const ac = armorClass(state, member)
   const rules = optionalRules(ctx)
   const block = stats(combat, monster)
@@ -799,13 +805,20 @@ function monsterAttack(state: State, combat: Combat, monster: Row, attack: Attac
   return events
 }
 
-function refereeAttack(monster: Row, attack: Attack, attacker: string, member: Member): Event[] {
+function attackerName(monster: Row, attack: string | null): string {
+  return attack === null ? monsterLabel(monster) : `${monsterLabel(monster)}, ${attack}`
+}
+
+/** The card and the wake for `attack`, which has no damage dice, or is null for a monster with no attack in its stat block. */
+function refereeAttack(monster: Row, attack: string | null, member: Member): Event[] {
+  const attacker = attackerName(monster, attack)
+  const what = attack === null ? `${attacker} has no listed attack` : `${attacker}, against ${member.name}`
   return [
     {
       type: 'mechanics', procedure: 'ose.monster_attack', outcome: 'referee', ...noRoll(), rule: 'ose.attack_rolls',
-      attacker, defender: member.name, text: `${attacker}, against ${member.name}: the Referee rules on it.`,
+      attacker, defender: member.name, text: `${what}: the Referee rules on it.`,
     },
-    wake(`${monsterLabel(monster)} attacks ${member.name} with ${attack.name}, which the Referee rules on`),
+    wake(`${monsterLabel(monster)} attacks ${member.name} with ${attack ?? 'no listed attack'}, which the Referee rules on`),
   ]
 }
 
