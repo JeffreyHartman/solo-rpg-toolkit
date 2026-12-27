@@ -38,6 +38,7 @@ export const MEMBER_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
   ['class', { type: 'choice', label: 'Class', edit: 'correction', card: true, choices: CLASSES }],
   ['level', { type: 'integer', label: 'Level', edit: 'correction', card: true }],
   ['xp', { type: 'integer', label: 'XP', edit: 'correction' }],
+  ['next_level', { type: 'string', label: 'Next level at', edit: 'derived' }],
   ['hp', { type: 'track', label: 'Hit points', edit: 'correction', card: true, min: 0 }],
   ['ac', { type: 'integer', label: 'Armor class', edit: 'derived', card: true }],
   ['ac_modifier', { type: 'integer', label: 'AC modifier', edit: 'correction' }],
@@ -66,14 +67,18 @@ export function armorClass(state: State, member: Member): number {
   return wornArmorClass(state, member.id) - memberModifier(member, 'DEX') - ((member.ac_modifier ?? 0) as number)
 }
 
-/** Recalculate `saves` and `hit_die` of the member whose class or level a `set_field` card changed. */
-export const deriveMember: Trigger = (state, event) => {
+/** Recalculate the `saves` and the `hit_die` of `member` from its class and level. */
+export function deriveMember(member: Member): void {
+  const characterClass = pyItem(member, 'class') as string
+  member.saves = classSaves(characterClass, pyItem(member, 'level') as number)
+  member.hit_die = CLASS_HIT_DICE[characterClass]!
+}
+
+/** Derive the member whose class or level a `set_field` card changed. */
+export const deriveTrigger: Trigger = (state, event) => {
   if (event.procedure !== 'set_field' || (event.field !== 'class' && event.field !== 'level')) return []
   const found = state.party.members.find((m) => m.id === event.who)
-  if (found === undefined) return []
-  const characterClass = pyItem(found, 'class') as string
-  found.saves = classSaves(characterClass, pyItem(found, 'level') as number)
-  found.hit_die = CLASS_HIT_DICE[characterClass]!
+  if (found !== undefined) deriveMember(found)
   return []
 }
 

@@ -1,6 +1,6 @@
 /**
  * The OSE ruleset plugin, ported from `plugins/ose/__init__.py`: the dungeon turn, the turn cost of a step, ability
- * checks, saving throws, stuck doors, character creation, encounters, combat and the services of a settlement.
+ * checks, saving throws, stuck doors, character creation, levels, encounters, combat and the services of a settlement.
  */
 import { BROADCAST } from '../../../packages/server/src/events.ts'
 import { LIGHT_REQUESTED } from '../../../packages/server/src/light.ts'
@@ -8,7 +8,7 @@ import { pyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { PLAYER, type Plugin, type Registry } from '../../../packages/server/src/registry.ts'
 import { Bestiary } from './bestiary.ts'
 import {
-  CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, createCharacter, creationFormState, deriveMember, MEMBER_FIELDS, ROLL_SCORES,
+  CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, createCharacter, creationFormState, deriveTrigger, MEMBER_FIELDS, ROLL_SCORES,
   ROLL_SCORES_OUTCOMES, rollScoresCommand,
 } from './character.ts'
 import * as checks from './checks.ts'
@@ -43,6 +43,7 @@ export const REFEREE_GUIDE = `## Ruleset: Old-School Essentials (OSE)
 - In its phase of a fight the player can end the party's turn with a button: each member who has not acted holds. The player can also withdraw or run through an open way out, with a button. The engine rolls the attacks, ends the fight and moves the party. After the party flees, decide whether the monsters follow: move their token after the party and call \`ose-start_fight\`, or leave them where they are. Read \`ose.evasion\` before you rule on a pursuit.
 - In combat, propose the owner's \`ose.attack\` and \`ose.special_action\` for the character the player describes. The engine rolls initiative and attacks and applies all damage. A plugin such as the FlexTale Simple AI runs the monsters; with none, the monsters in \`combat.plugins.ose.waiting\` wait for you to pick each action with \`ose-monster_action\`. Read \`combat\` in the state (each foe is a row of \`combat.rows\`) and narrate its events; never invent damage or hit points.
 - The engine awards XP. It adds up the XP of each monster that dies in a fight and the value of the coins that a treasure roll finds, and shares the sum among the living characters when the party comes to a settlement from another map and at the end of a session. Never award these yourself. For anything else, such as a monster that was outwitted, a gem that was sold, or treasure that you gave with \`edit\`, rule on the XP and give each character its share with \`edit\` and change \`xp\`.
+- The player confirms each new level with the button "Level up", outside a fight. The engine rolls the hit points and sets the saving throws and THAC0, so never raise a level or its hit points yourself.
 - A character's AC comes from the worn armour, the worn shield and Dexterity. Change it with a worn item or with the AC modifier of the character sheet.
 - The item kinds are \`item\`, \`weapon\` (\`damage\`, \`equipped\`), \`armour\` (\`ac\`, \`worn\`) and \`shield\` (\`bonus\`, \`worn\`).
 - A torch or lantern the party lights goes into the light with \`edit\` and change \`light\`: a torch burns 6 turns, a lantern 24. Mention the light source only when it goes out next turn or goes out, not every turn.
@@ -74,7 +75,9 @@ export class OsePlugin implements Plugin {
     registry.addRules(RULES)
     registry.addJudgmentCategory('ose.rules', 'Rules the OSE book leaves open')
     registry.addMemberFields(this, MEMBER_FIELDS, {
-      ac: combat.shownArmorClass, thac0: (_state, member) => levels.thac0(this.dataDir, member),
+      ac: combat.shownArmorClass,
+      thac0: (_state, member) => levels.thac0(this.dataDir, member),
+      next_level: (_state, member) => levels.nextLevelAt(this.dataDir, member),
     })
     registry.setCoins(this, COINS)
     registry.setItemKinds(this, ITEM_KINDS, DEFAULT_ITEM_KIND, (name) => findEquipment(this.dataDir, name))
@@ -92,7 +95,7 @@ export class OsePlugin implements Plugin {
     registry.setCreationProcedure(this, 'ose.create_character', creationFormState)
     registry.addCommand(ROLL_SCORES, rollScoresCommand, [PLAYER])
     registry.addOutcomes(ROLL_SCORES, ROLL_SCORES_OUTCOMES, 'ose.creating_a_character')
-    registry.addTrigger('mechanics', deriveMember)
+    registry.addTrigger('mechanics', deriveTrigger)
     for (const name of ['ose.search', 'ose.listen']) {
       registry.addProcedure(name, dungeonTurn.ROLLS[name]!(this.dataDir), undefined, {
         label: dungeonTurn.PROCEDURE_LABELS[name], outcomes: dungeonTurn.OUTCOMES[name], rule: dungeonTurn.RULES[name],
@@ -112,6 +115,7 @@ export class OsePlugin implements Plugin {
     combat.register(registry, this.bestiary)
     encounters.register(registry, this.dataDir, this.bestiary)
     xp.register(registry)
+    levels.register(registry, this.dataDir)
     registry.addActionProvider(dungeonTurn.dungeonActions)
     services.register(registry)
   }

@@ -58,6 +58,29 @@ test('the OSE card shows the card fields and the character sheet shows every fie
   await expect(sheet).toHaveCount(0)
 })
 
+test('the sheet shows THAC0 and the XP of the next level, and the "Level up" button raises the level', async ({ page, launch }) => {
+  const harness = await launch({ editState: (state) => (state.party.members = [{ ...BRANNOC, level: 3, xp: 8000 }]), dice: [5] })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const card = page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ })
+  await card.click()
+  const sheet = page.getByRole('dialog', { name: 'Brannoc' })
+  await expect(sheet.locator('[data-field="thac0"]')).toHaveText(/THAC0\s*19/)
+  await expect(sheet.locator('[data-field="next_level"]')).toHaveText(/Next level at\s*8000/)
+  await page.keyboard.press('Escape')
+
+  const levelUp = page.getByRole('button', { name: 'Level up Brannoc to level 4' })
+  await levelUp.click()
+
+  await expect(page.locator('.card', { hasText: 'Brannoc is now level 4. Hit points: 1d8 = 5. 6/6 becomes 11/11.' })).toBeVisible()
+  await expect(levelUp).toHaveCount(0)
+  await card.click()
+  await expect(sheet.getByLabel('Level', { exact: true })).toHaveValue('4')
+  await expect(sheet.getByLabel('Hit points maximum')).toHaveValue('11')
+  await expect(sheet.locator('[data-field="thac0"]')).toHaveText(/THAC0\s*17/)
+  await expect(sheet.locator('[data-field="next_level"]')).toHaveText(/Next level at\s*16000/)
+})
+
 test('the character sheet opens below the top bar when the bar wraps onto several lines', async ({ page, launch }) => {
   await page.setViewportSize({ width: 1000, height: 800 })
   const harness = await launch({ editState: withBrannoc })
