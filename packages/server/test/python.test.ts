@@ -4,9 +4,9 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  byCodePoint, checkHashable, isJsonInteger, pyIsDigit, pyItem, pyList, pyStrerror, pyTypeName, PY_SPACE_CLASS,
-  pyIntOf, isWholeNumber, pyDictOf, isFileSystemError, OSError, StopIteration,
-  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyJsonErrorText, pyLen, pyMin, pyOr, pyOSErrorText,
+  byCodePoint, checkHashable, isJsonInteger, pyIsDigit, pyItem, pyList, pyTypeName, PY_SPACE_CLASS,
+  pyIntOf, isWholeNumber, pyDictOf, StopIteration,
+  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyJsonErrorText, pyLen, pyMin, pyOr,
   pyCasefold, pyPath, pySigned, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pySumFloats, pyTupleRepr, SymlinkLoopError, truthy,
   type PyValue,
 } from '../src/python.ts'
@@ -34,7 +34,6 @@ interface PythonValues {
   or: [PyValue, PyValue][]
   get: [Record<string, PyValue>, unknown, PyValue][]
   splitlines: [string, string[]][]
-  os_error: [string, number, string, string, string][]
   index: [string[], number, Outcome][]
   int_of: [unknown, Outcome][]
   list_of: [unknown, Outcome][]
@@ -313,14 +312,6 @@ test('pySplitlines splits as Python str.splitlines()', () => {
   for (const [text, want] of VALUES.splitlines) assert.deepEqual(pySplitlines(text), want, JSON.stringify(text))
 })
 
-test('pyStrerror and pyOSErrorText print a file error as Python OSError does', () => {
-  for (const [code, errno, strerror, path, text] of VALUES.os_error) {
-    const error = Object.assign(new Error(`${code}: node text`), { code })
-    assert.equal(pyStrerror(error), strerror, `${code} (${errno})`)
-    assert.equal(pyOSErrorText(error, path), text, `${code} ${path}`)
-  }
-})
-
 test('pyIndex reads a negative index from the end and throws IndexError past either end, as a list index does', () => {
   for (const [items, at, want] of VALUES.index) assert.deepEqual(outcome(() => pyIndex(items, at)), want, `${at}`)
 })
@@ -388,22 +379,8 @@ test('byCodePoint sorts strings as Python sorted() does', () => {
   assert.deepEqual(shuffled.sort(byCodePoint), VALUES.by_code_point)
 })
 
-test('OSError and StopIteration are typed errors that carry the Python class name', () => {
-  for (const [error, name] of [[new OSError('x'), 'OSError'], [new StopIteration(''), 'StopIteration']] as const) {
-    assert.ok(error instanceof Error)
-    assert.equal(error.name, name)
-  }
-})
-
-test('isFileSystemError is true for a Node file error and false for a bug', () => {
-  let missing: unknown
-  try {
-    readFileSync('/nonexist/x.md')
-  } catch (error) {
-    missing = error
-  }
-
-  assert.deepEqual([isFileSystemError(missing), isFileSystemError(new TypeError('x')), isFileSystemError('ENOENT')], [true, false, false])
+test('StopIteration is a typed error that carries the Python class name', () => {
+  assert.equal(new StopIteration('').name, 'StopIteration')
 })
 
 test('pyDictOf gives what Python dict() gives for a dict, a list of pairs and a bad value', () => {

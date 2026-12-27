@@ -11,7 +11,7 @@ import type { MapData } from './mapstate.ts'
 import { openCampaign, type Engine } from './engine.ts'
 import { HarnessError, UserConfigError } from './errors.ts'
 import { Library, type RefereeFactory } from './library.ts'
-import { pyCopy, pyDict, pyOSErrorText, pyPath, pyStrip, type PyDict } from './python.ts'
+import { pyCopy, pyDict, pyPath, pyStrip, type PyDict } from './python.ts'
 import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
 import { libraryReport } from '../../../plugins/ose/server/bestiary.ts'
 import { BookShelf } from './books.ts'
@@ -188,7 +188,7 @@ function makeFolder(folder: string): void {
   try {
     mkdirSync(folder, { recursive: true })
   } catch (error) {
-    throw new UserConfigError(`cannot use ${folder} as the campaigns folder: ${pyOSErrorText(error, folder)}`, { cause: error })
+    throw new UserConfigError(`cannot use ${folder} as the campaigns folder: ${(error as Error).message}`, { cause: error })
   }
 }
 

@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { UserConfigError } from './errors.ts'
-import { loads, pyDict, pyDumps, pyOSErrorText, pyPath, type PyDict, type PyValue } from './python.ts'
+import { loads, pyDict, pyDumps, pyPath, type PyDict, type PyValue } from './python.ts'
 
 /** `$XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json`, which is `~/.config/solo-rpg-toolkit/harness.json` by default. */
 export function configFile(env: Readonly<Record<string, string | undefined>>, home: string): string {
@@ -53,7 +53,7 @@ export function saveValue(file: string, key: string, value: PyValue): void {
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, pyDumps(config, 2) + '\n')
   } catch (error) {
-    throw new UserConfigError(`cannot write the harness config ${file}: ${osError(error, file)}`, { cause: error })
+    throw new UserConfigError(`cannot write the harness config ${file}: ${(error as Error).message}`, { cause: error })
   }
 }
 
@@ -70,16 +70,10 @@ function read(file: string): PyDict {
   try {
     config = loads(readFileSync(file, 'utf8'))
   } catch (error) {
-    throw new UserConfigError(`cannot read the harness config ${file}: ${osError(error, file)}`, { cause: error })
+    throw new UserConfigError(`cannot read the harness config ${file}: ${(error as Error).message}`, { cause: error })
   }
   if (config === null || typeof config !== 'object' || Array.isArray(config)) {
     throw new UserConfigError(`the harness config ${file} must be a JSON object`)
   }
   return config as PyDict
-}
-
-/** The text of an `OSError` as Python prints it, or the message of any other error, such as a JSON syntax error. */
-function osError(error: unknown, file: string): string {
-  const failed = error as NodeJS.ErrnoException
-  return failed.code === undefined ? failed.message : pyOSErrorText(error, failed.path ?? file)
 }

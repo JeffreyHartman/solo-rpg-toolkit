@@ -8,7 +8,7 @@
  * count from 1; row 1 is the first row under the header.
  */
 import {
-  JsonFloats, loadsWithFloats, pyDict, pyJsonErrorText, pyOSErrorText, pyReadTextStrict, pyRepr, pyReprAt, pyStr, pyStrAt,
+  JsonFloats, loadsWithFloats, pyDict, pyJsonErrorText, pyReadTextStrict, pyRepr, pyReprAt, pyStr, pyStrAt,
   UnicodeDecodeError, type PyDict, type PyValue,
 } from '../python.ts'
 import { stat } from '../books.ts'
@@ -89,7 +89,7 @@ export function loadOverrides(path: string): Overrides {
     text = pyReadTextStrict(path)
   } catch (error) {
     if (error instanceof UnicodeDecodeError) throw new OverridesError(`cannot read ${path}: it is not UTF-8 text`, { cause: error })
-    if (error instanceof Error && 'code' in error) throw new OverridesError(`cannot read ${path}: ${pyOSErrorText(error, path)}`, { cause: error })
+    if (error instanceof Error && 'code' in error) throw new OverridesError(`cannot read ${path}: ${error.message}`, { cause: error })
     throw error
   }
   try {

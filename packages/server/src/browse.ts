@@ -8,7 +8,7 @@
 import { opendir, stat } from 'node:fs/promises'
 import { isPdfName, parentOf } from './books.ts'
 import { BookError } from './errors.ts'
-import { byCodePoint, pyCasefold, pyNormpath, pyPath, pyStrerror, pyStrip } from './python.ts'
+import { byCodePoint, pyCasefold, pyNormpath, pyPath, pyStrip } from './python.ts'
 
 /** The most entries that one listing sends. A larger folder is cut, and the listing says so. */
 export const LIST_LIMIT = 2000
@@ -49,7 +49,7 @@ export async function listFolder(path: string, home: string, limit = LIST_LIMIT)
     }
   } catch (error) {
     if (error instanceof BookError) throw error
-    throw new BookError(`Cannot read ${folder}: ${pyStrerror(error)}.`, { cause: error })
+    throw new BookError(`Cannot read ${folder}: ${(error as Error).message}.`, { cause: error })
   }
   const parent = parentOf(folder)
   return {

@@ -20,7 +20,7 @@ import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
 import { specialRow } from '../../../plugins/flextale/server/treasure.ts'
 import {
   JsonFloats, loadsWithFloats, PY_SPACE_CLASS, pyDict, pyDumps, pyEquals, pyInt, pyJsonErrorText, pyLen, pyMin,
-  pyOSErrorText, pyPath, pyReadTextStrict, pyRepr, pyReprAt, pySplitlines, pyStr, pyStrAt, pyStrip, type PyDict,
+  pyPath, pyReadTextStrict, pyRepr, pyReprAt, pySplitlines, pyStr, pyStrAt, pyStrip, type PyDict,
   type PyValue, UnicodeDecodeError,
 } from './python.ts'
 import { loadTable, TableError } from './tables.ts'
@@ -270,7 +270,7 @@ export function loadOverrides(path: string): Overrides {
       throw new FlextaleImportError(`cannot read overrides file ${path}: it is not UTF-8 text`, { cause: error })
     }
     if (!(error as NodeJS.ErrnoException).code) throw error
-    throw new FlextaleImportError(`cannot read overrides file ${path}: ${pyOSErrorText(error, path)}`, { cause: error })
+    throw new FlextaleImportError(`cannot read overrides file ${path}: ${(error as Error).message}`, { cause: error })
   }
   return parseOverrides(text, path)
 }

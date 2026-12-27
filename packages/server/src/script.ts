@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { HarnessError } from './errors.ts'
-import { isWholeNumber, isJsonInteger, loads, pyOSErrorText } from './python.ts'
+import { isWholeNumber, isJsonInteger, loads } from './python.ts'
 import { turnsFromJson, type Step } from './referee/scripted.ts'
 import { ScriptedDice } from './rng.ts'
 
@@ -18,7 +18,7 @@ export function loadScript(path: string): Script {
   try {
     source = readFileSync(path, 'utf8')
   } catch (error) {
-    throw new HarnessError(`cannot read script file ${path}: ${pyOSErrorText(error, path)}`, { cause: error })
+    throw new HarnessError(`cannot read script file ${path}: ${(error as Error).message}`, { cause: error })
   }
   const integerDice = new Map<number, boolean>()
   let payload

@@ -72,7 +72,9 @@ test('an unreadable folder is refused', { skip: process.geteuid?.() === 0 ? 'roo
   mkdirSync(locked)
   chmodSync(locked, 0)
   try {
-    await assert.rejects(listFolder(locked, tmp), new BookError(`Cannot read ${locked}: Permission denied.`))
+    await assert.rejects(listFolder(locked, tmp), {
+      name: 'BookError', message: `Cannot read ${locked}: EACCES: permission denied, opendir '${locked}'.`,
+    })
   } finally {
     chmodSync(locked, 0o755)
   }

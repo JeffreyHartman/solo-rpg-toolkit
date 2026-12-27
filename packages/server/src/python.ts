@@ -294,49 +294,9 @@ export function pySplitlines(text: string): string[] {
 
 const LINE_BREAKS = new Set(['\n', '\r', '\v', '\f', '\x1c', '\x1d', '\x1e', '\x85', '\u2028', '\u2029'])
 
-const ERRNO: Record<string, [number, string]> = {
-  ENOENT: [2, 'No such file or directory'],
-  EACCES: [13, 'Permission denied'],
-  EEXIST: [17, 'File exists'],
-  ENOTDIR: [20, 'Not a directory'],
-  EISDIR: [21, 'Is a directory'],
-  EIO: [5, 'Input/output error'],
-  ELOOP: [40, 'Too many levels of symbolic links'],
-  ENAMETOOLONG: [36, 'File name too long'],
-  EADDRINUSE: [98, 'Address already in use'],
-  EADDRNOTAVAIL: [99, 'Cannot assign requested address'],
-}
-
-/** The `strerror` of the `OSError` that Python raises for a file error of Node, such as `Permission denied`. */
-export function pyStrerror(error: unknown): string {
-  const known = ERRNO[(error as NodeJS.ErrnoException).code ?? '']
-  if (known !== undefined) return known[1]
-  return error instanceof Error ? error.message : pyStr(error)
-}
-
-/** True for an error of Node's file system, which has a POSIX code such as `ENOENT`. */
-export function isFileSystemError(error: unknown): boolean {
-  return error instanceof Error && ERRNO[(error as NodeJS.ErrnoException).code ?? ''] !== undefined
-}
-
-/** Python's `OSError`: a file operation failed. The message is the text that Python prints for it. */
-export class OSError extends Error {
-  override name = 'OSError'
-}
-
 /** Python's `StopIteration`: `next()` found no item and had no default. */
 export class StopIteration extends Error {
   override name = 'StopIteration'
-}
-
-/**
- * A file error of Node as Python's `OSError` prints it, for example `[Errno 2] No such file or directory: '/a.md'`.
- * `path` is the file that Python names. An error with no known code keeps Node's message.
- */
-export function pyOSErrorText(error: unknown, path: string): string {
-  const known = ERRNO[(error as NodeJS.ErrnoException).code ?? '']
-  if (known === undefined) return error instanceof Error ? error.message : pyStr(error)
-  return `[Errno ${known[0]}] ${known[1]}: ${pyRepr(path)}`
 }
 
 // Python's str.isspace() is true for the categories Zs, Zl and Zp, the characters with bidirectional class WS, B or

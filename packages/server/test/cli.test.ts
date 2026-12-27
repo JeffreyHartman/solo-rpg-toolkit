@@ -180,7 +180,7 @@ test('the demo maps get the ruleset as their stocker when it is one', async (t) 
   assert.deepEqual(stockers(fake), [null, null])
 })
 
-test('the demo prints the campaign folder as python prints the path', async (t) => {
+test('the demo prints the campaign folder with no . part and no slash at its end', async (t) => {
   const folder = join(tempFolder(t), 'demo')
 
   const { out } = await runMain(['demo', `${folder}/./`])
@@ -310,12 +310,12 @@ test('a script file sets the dice and the scripted referee turns', async (t) => 
   assert.deepEqual(texts, ['Welcome.'])
 })
 
-test('a missing script file names it as python does', async (t) => {
+test('a missing script file is an error that names it', async (t) => {
   const script = join(tempFolder(t), 'nothing.json')
 
   const { err } = await runMain(['serve', campaign(t), '--referee', 'scripted', '--script', script])
 
-  assert.equal(err, `solo-harness: cannot read script file ${script}: [Errno 2] No such file or directory: '${script}'`)
+  assert.equal(err, `solo-harness: cannot read script file ${script}: ENOENT: no such file or directory, open '${script}'`)
 })
 
 test('serve prints the campaign folder as it was given', async (t) => {

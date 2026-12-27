@@ -9,7 +9,6 @@ JavaScript has no float with no fraction, so no case holds one. The `walk` and `
 of `TREE`, which the test makes again in a temp folder.
 """
 import copy
-import errno
 import json
 import os
 import re
@@ -173,8 +172,6 @@ GET_KEYS = ["a", "b", "c", "toString", "constructor", "__proto__", "1", 3, None]
 SPLITLINES = [
     "", "a", "a\n", "a\n\nb", "a\r\nb", "a\rb\vc\x1cd\x1de\x1ef\x85g\u2028h\u2029i\fj", "\n", "\r\n\r\n", "a\n\r", "é\nü",
 ]
-OS_PATHS = ["/nonexist/x.md", "/tmp", "it's", "a b\\c"]
-OS_ERRNOS = ["ENOENT", "EACCES", "EEXIST", "ENOTDIR", "EISDIR", "EIO", "ELOOP", "ENAMETOOLONG"]
 INDEX_ITEMS = ["a", "b", "c"]
 INDEX_AT = [0, 1, 2, -1, -2, -3, 3, -4, 10]
 INT_OF = [True, False, 2.9, -2.9, 0.5, -0.5, " 3 ", "\u0663", "1_0", 7, -7, "x", "2.5", "", "1__0", "_1", None, [], {}, [1], {"a": 1}]
@@ -224,11 +221,6 @@ def main() -> None:
         "or": [[v, v or OR_FALLBACK] for v in TRUTHY],
         "get": [[GET_DICT, k, GET_DICT.get(k, "x") if isinstance(k, str) else "x"] for k in GET_KEYS],
         "splitlines": [[text, text.splitlines()] for text in SPLITLINES],
-        "os_error": [
-            [name, getattr(errno, name), os.strerror(getattr(errno, name)), path,
-             str(OSError(getattr(errno, name), os.strerror(getattr(errno, name)), path))]
-            for name in OS_ERRNOS for path in OS_PATHS
-        ],
         "index": [[INDEX_ITEMS, i, _outcome(lambda i=i: INDEX_ITEMS[i])] for i in INDEX_AT],
         "int_of": [[v, _outcome(lambda v=v: int(v))] for v in INT_OF],
         "list_of": [[v, _outcome(lambda v=v: list(v))] for v in LIST_OF],
