@@ -74,6 +74,18 @@ test('detect finds the set s booklets and reads no whole pdf', async (t) => {
   assert.ok(!calls.counts.includes('module.pdf'))
 })
 
+test('detect skips an unsupported tome without a count of its pages', async (t) => {
+  const tmp = tempFolder(t)
+  const tome = bookletOf(ADVENTURES, [], { cover: "Referee's Tome" })
+  const count = () => Promise.reject(new OseImportError('pdfinfo failed'))
+  const shelf = new OseImporter('OSE Advanced Fantasy', [ADVANCED_MAGIC], join(tmp, 'rules'), () => tome, () => tome, count)
+
+  const detection = await shelf.detect(pdfs(tmp, 'tome.pdf'), ignore)
+
+  assert.deepEqual(detection.skipped, ["tome.pdf: Advanced Referee's Tome: not supported yet: no test copy"])
+  assert.deepEqual(detection.unrecognised, [])
+})
+
 test('run writes each booklet and reports its rule index sections', async (t) => {
   const tmp = tempFolder(t)
   const shelfImporter = importer(tmp, new Calls())

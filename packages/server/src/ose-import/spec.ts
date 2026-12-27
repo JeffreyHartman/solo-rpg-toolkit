@@ -186,6 +186,6 @@ export async function recogniseFront(
   frontPages: readonly Page[], pageCount: () => number | Promise<number>, specs: readonly BookSpec[] = SPECS,
 ): Promise<BookSpec> {
   const found = candidate(frontPages, specs)
-  const count = 'reasons' in found ? 0 : await pageCount()
+  const count = 'spec' in found ? await pageCount() : 0
   return decide(found, () => count)
 }
