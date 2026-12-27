@@ -227,13 +227,14 @@ const PRE_COMMIT_STEPS = [
   'run --silent lint',
   'run --silent check --workspace @solo-rpg/shared',
   'run --silent check --workspace @solo-rpg/server',
+  'run --silent check --workspace web',
 ]
 
 function preCommit(path: string): SpawnSyncReturns<string> {
   return spawnSync(join(HOOKS, 'pre-commit'), [], { cwd: ROOT, env: { ...process.env, PATH: path }, encoding: 'utf8' })
 }
 
-test('the pre-commit hook runs eslint, then the shared and the server checks', (t) => {
+test('the pre-commit hook runs eslint, then the shared, the server and the web checks', (t) => {
   const npm = fakeNpm(t)
   assert.equal(preCommit(npm.path).status, 0)
   assert.equal(readFileSync(join(npm.dir, 'calls.txt'), 'utf8'), PRE_COMMIT_STEPS.map((s) => `${s}\n`).join(''))
