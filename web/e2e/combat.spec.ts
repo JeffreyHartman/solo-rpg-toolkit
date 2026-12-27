@@ -5,10 +5,37 @@ import { twoGroupFight } from './data/fights.ts'
 const panel = (page: Page) => page.locator('.panel.combat')
 const token = (page: Page, id: string) => page.getByRole('application', { name: /^Map/ }).locator(`[data-token="${id}"]`)
 
+const BRANNOC = { id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14 } }
+
 const brannocFights = (state: Record<string, any>) => {
   twoGroupFight(state)
-  state.party.members = [{ id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14 } }]
+  state.party.members = [BRANNOC]
 }
+
+test('a group that is not hostile stands by until the player attacks it', async ({ page, launch }) => {
+  const dice = [
+    16, 1, //           first entry to the hall: a combat encounter, two goblins
+    2, 2, 5, 5, 3, 4, // distance 40 feet, no one surprised, a neutral reaction
+    4, 3, 5, 2, //      the goblins' HP, initiative
+  ]
+  const stockedByFlextale = (state: Record<string, any>) => {
+    state.maps[state.active_map].stocker = 'flextale'
+    state.party.members = [BRANNOC]
+  }
+  const harness = await launch({ editState: stockedByFlextale, dice })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByRole('button', { name: 'Take the east arch' }).click()
+
+  await expect(page.locator('article.card', { hasText: '2 goblins, 40 feet away' }).locator('.outcome')).toHaveText('Neutral')
+  await expect(token(page, 'monster-1')).toBeVisible()
+  await expect(panel(page)).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Attack the 2 goblins' }).click()
+
+  await expect(panel(page)).toContainText('goblin m1 · HP 4/4')
+  await expect(page.getByRole('button', { name: 'Attack the 2 goblins' })).toHaveCount(0)
+})
 
 test('the combat panel draws each row from the engine frame and the ruleset columns', async ({ page, launch }) => {
   const harness = await launch({ editState: twoGroupFight })
