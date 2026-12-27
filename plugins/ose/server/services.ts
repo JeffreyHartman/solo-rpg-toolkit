@@ -133,7 +133,7 @@ function pay(state: State, buyer: Member, price: number): void {
   shared.gp! -= price - paid
 }
 
-/** Put the price list in the player's copy of the plugin data while a shop is open. */
+/** Put the equipment list in the player's copy of the plugin data while a shop is open. */
 export const shopView = (dataDir: string): PlayerView => (data, state) => {
   if (combatOf(state) || !openService(state, 'shop')) return
   const shown = data as ShopView
