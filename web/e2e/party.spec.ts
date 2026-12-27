@@ -1,3 +1,4 @@
+import { BRANNOC } from './data/brannoc.ts'
 import { enterTable, expect, giveItems, litTorch, test } from './fixtures.ts'
 
 const withGear = (state: Record<string, any>) => {
@@ -40,16 +41,10 @@ test('the player edits a coin and an item on the party sheet, and none shows a c
   await expect(page.locator('article.card')).toHaveCount(0)
 })
 
-const BRANNOC = {
-  class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4, hit_die: 'd8',
-  abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 },
-  saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
-}
-
 test('no screen shows a member id: the cards, the character sheet, the roll form, the proposal and the light editor show names', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state) => {
-      state.party.members = [{ id: 'c1', name: 'Brannoc', ...BRANNOC }, { id: 'c2', name: 'Aldo', ...BRANNOC }]
+      state.party.members = [BRANNOC, { ...BRANNOC, id: 'c2', name: 'Aldo' }]
       litTorch(state)
       state.proposals = {
         next_id: 2,
@@ -80,7 +75,7 @@ test('no screen shows a member id: the cards, the character sheet, the roll form
 test('each character sheet shows the items its member carries, the party sheet the rest, and no screen shows an item id', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state) => {
-      state.party.members = [{ id: 'c1', name: 'Brannoc', ...BRANNOC }, { id: 'c2', name: 'Aldo', ...BRANNOC }]
+      state.party.members = [BRANNOC, { ...BRANNOC, id: 'c2', name: 'Aldo' }]
       giveItems(state, 'c1', [['Torch', 6]])
       giveItems(state, 'c2', [['Rope', 1], ['Torch', 2]])
       giveItems(state, 'party', [['Agate', 3]])
@@ -117,7 +112,7 @@ test('each character sheet shows the items its member carries, the party sheet t
 test('the proposal card picks a member input by its type, so a string input that holds a member id stays text', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state) => {
-      state.party.members = [{ id: 'c1', name: 'Brannoc', ...BRANNOC }, { id: 'c2', name: 'Aldo', ...BRANNOC }]
+      state.party.members = [BRANNOC, { ...BRANNOC, id: 'c2', name: 'Aldo' }]
       state.proposals = {
         next_id: 2,
         pending: [{

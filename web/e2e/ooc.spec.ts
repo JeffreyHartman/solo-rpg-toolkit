@@ -2,25 +2,11 @@
 import type { Page } from '@playwright/test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { TESS_AT_THE_GATE, TESS_DICE } from './data/gate.ts'
 import { createCharacter, expect, test } from './fixtures.ts'
 
-const DICE = [...Array(18).fill(4), 6, 3, 4, 4] // Tess: 3d6 x6, d8 hit points, 3d6 gold
-
-const GATE = {
-  source: 'referee', map: 'approach', name: 'The Gate', reason: 'Where the campaign starts.', size: [100, 30],
-  areas: [
-    { id: 'road', name: 'Road', shape: [{ rect: [0, 0, 40, 30] }] },
-    { id: 'gate', name: 'Gate', shape: [{ rect: [60, 0, 40, 30] }] },
-  ],
-  connections: [{ id: 'lane', a: 'road', b: 'gate', label: 'lane' }],
-}
-
 const REFEREE = [
-  [
-    { call: { tool: 'mcp__engine__make_map', input: GATE } },
-    { call: { tool: 'mcp__engine__place_party', input: { map: 'approach', area: 'gate', reason: 'Tess arrives.' } } },
-    { say: 'Tess waits at the gate.' },
-  ],
+  TESS_AT_THE_GATE,
   [{ say: 'Then **he will not** help.' }],
   [{ call: { tool: 'mcp__engine__out_of_character_note', input: { text: 'He lies, then.' } } }],
   [
@@ -39,7 +25,7 @@ async function expectAnswers(page: Page): Promise<void> {
 }
 
 test('the toggle and the // prefix send out-of-character messages', async ({ page, launchScripted }) => {
-  const harness = await launchScripted({ dice: DICE, referee: REFEREE })
+  const harness = await launchScripted({ dice: TESS_DICE, referee: REFEREE })
   await page.goto(harness.url)
   await page.getByLabel('Name', { exact: true }).fill('Table Talk')
   await page.getByRole('button', { name: 'Create' }).click()
