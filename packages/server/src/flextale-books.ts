@@ -2,7 +2,7 @@
 import { readdirSync } from 'node:fs'
 import { isFile, statusOfFiles, type BookImporter, type BookStatus, type Detection, type Found, type ImportReport, type Progress } from './books.ts'
 import {
-  checkOutsideGit, FlextaleImportError, importFlextale, isQuickstart, loadOverrides, pdftotextExtract, type Extractor,
+  checkOutsideGit, coinWarnings, FlextaleImportError, importFlextale, isQuickstart, loadOverrides, pdftotextExtract, type Extractor,
 } from './flextale-import.ts'
 import { byCodePoint, pyPath } from './python.ts'
 
@@ -57,9 +57,7 @@ export class FlextaleImporter implements BookImporter {
     }
     const lines = [`${BOOK}: ${result.written.length} tables written to ${this.outDir}`]
     for (const [name, reason] of Object.entries(result.skipped)) lines.push(`skipped ${name}: ${reason}`)
-    for (const [name, bands] of Object.entries(result.flagged)) {
-      lines.push(`${name}: bands ${bands.join(', ')} cannot be rolled for every context; add a 'set' override`)
-    }
+    lines.push(...coinWarnings(result))
     progress(1, 1)
     return { lines, ok: !Object.keys(result.skipped).length }
   }

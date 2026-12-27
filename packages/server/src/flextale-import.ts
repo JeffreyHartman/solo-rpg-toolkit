@@ -415,6 +415,13 @@ export async function importFlextale(
   return result
 }
 
+/** A report line for each coin table of `result` with rows that lack an amount for a level band. */
+export function coinWarnings(result: ImportResult): string[] {
+  return Object.entries(result.flagged).map(
+    ([name, rows]) => `${name}: rows ${rows.join(', ')} do not hold a coin amount for each level band; add a 'set' override to fix the result`,
+  )
+}
+
 /** An extractor that runs `tool`, poppler's `pdftotext` or a stand-in, on pages `first` to `last` of `pdf`. */
 export const pdftotextExtractor = (tool: string): Extractor => (pdf, mode, first, last) =>
   new Promise((resolve, reject) => {
@@ -498,8 +505,6 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
   }
   deps.stdout(`${result.written.length} tables written to ${outDir}`)
   for (const [name, reason] of Object.entries(result.skipped)) deps.stderr(`skipped ${name}: ${reason}`)
-  for (const [name, rows] of Object.entries(result.flagged)) {
-    deps.stderr(`warning ${name}: rows ${rows.join(', ')} do not hold a coin amount for each level band; add a 'set' override to fix the result`)
-  }
+  for (const line of coinWarnings(result)) deps.stderr(`warning ${line}`)
   return Object.keys(result.skipped).length ? 1 : 0
 }

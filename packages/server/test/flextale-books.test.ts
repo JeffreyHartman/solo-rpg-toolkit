@@ -60,6 +60,17 @@ test('run writes the tables and status reads them back', async (t) => {
   assert.ok(status.date)
 })
 
+test('run reports a coin row with a missing amount in the words of the import command', async (t) => {
+  const dir = tempFolder(t)
+  const coins = QUICKSTART.replace('Test Hall', 'Treasure Low Coin').replace('Alpha', '1d4 gp / 2d4 gp / 3d4 gp')
+  const importer = new FlextaleImporter(join(dir, 'out'), (_pdf, mode) => Promise.resolve(mode === 'layout' ? coins : ''))
+
+  const report = await importer.run([{ book: 'FlexTale QuickStart', pdf: 'quick.pdf' }], () => {})
+
+  const flagged = report.lines.find((line) => line.startsWith('quickstart/treasure-low-coin-a'))
+  assert.match(flagged!, /: rows 1-10, 11-20 do not hold a coin amount for each level band; add a 'set' override to fix the result$/)
+})
+
 test('run refuses an output folder inside a git work tree', async (t) => {
   const dir = tempFolder(t)
   mkdirSync(join(dir, '.git'))
