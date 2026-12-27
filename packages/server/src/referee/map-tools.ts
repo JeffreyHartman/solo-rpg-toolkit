@@ -43,6 +43,11 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
       description: 'The plugin that makes every encounter roll on the map, from the stockers that the state tool lists, or null ' +
         'for none. Default: the generator plugin for source generator when it is a stocker, else the ruleset when it is one, else none.',
     },
+    settlement: {
+      type: 'boolean',
+      description: 'Source referee: true for a town, a village or another place where the party is safe. A settlement has no ' +
+        "stocker, and the ruleset's dungeon rules do not apply there.",
+    },
     areas: {
       type: 'array',
       items: {
@@ -55,7 +60,7 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
           terrain: { type: 'string', description: 'An open tag, for example cavern, water, chasm, road, deck.' },
           features: {
             type: 'array',
-            description: 'Labeled points inside the area: {label, at: [x, y], kind?}, kind an icon name such as tree, well or mast.',
+            description: 'Labeled points inside the area: {label, at: [x, y], kind?}, kind an icon name such as tree, well, shop, inn or temple.',
             items: { type: 'object' },
           },
           description: { type: 'string' },
@@ -148,6 +153,11 @@ const SET_MAP_SCHEMA: Record<string, unknown> = {
         'or null for no door. A door needs a state.',
     },
     stocker: { type: ['string', 'null'], description: 'stocker only: a registered stocker plugin, or null for none.' },
+    settlement: {
+      type: 'boolean',
+      description: 'settlement only: true for a map where the party is safe, which clears its stocker. False leaves it with no ' +
+        'stocker, so set one after it for a map with encounters.',
+    },
   },
   required: ['change', 'reason'],
 }
@@ -251,8 +261,8 @@ export const MAP_TOOLS: EngineTool[] = [
     name: 'set_map',
     description:
       'Change one map or one of its areas as the world changes: fog, a map fact, the vault record of the map, ' +
-      'a new area, a new link, the target of a link, a removed link, a door, or the stocker. The engine checks ' +
-      'the structure as make_map does, and refuses hidden fog for an explored area or for the map the party ' +
+      'a new area, a new link, the target of a link, a removed link, a door, the stocker, ' +
+      'or whether it is a settlement. The engine checks the structure as make_map does, and refuses hidden fog for an explored area or for the map the party ' +
       "is on. The player sees a card only for fog that becomes known and for a door change in the party's area; " +
       'the Referee log keeps the rest.',
     inputSchema: SET_MAP_SCHEMA,
