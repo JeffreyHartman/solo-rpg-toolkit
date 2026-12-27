@@ -17,7 +17,7 @@ import { ScriptedDice } from '../src/rng.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { ServedReferee } from '../src/server.ts'
-import { makeEngine } from './flextale-fakes.ts'
+import { encounterState, makeEngine } from './flextale-fakes.ts'
 import { BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry, one } from './fixtures.ts'
 
 type Message = ServerMessage & Record<string, unknown>
@@ -253,6 +253,41 @@ Narrate the result.`)
 - The party moves from Start to Area 2.
 - Turn 1.
 Narrate the result.`)
+})
+
+test('a play turn gives the Referee the hidden roll of the party\'s area and of no other area', async (t) => {
+  const { engine } = makeEngine(t, [9, 1, 3, 13, 1]) // a trap in the hall, then a secret in the chamber
+  for (const to of ['area-2', 'start', 'chamber']) engine.act({ type: 'move', to })
+  const readState = [Call('mcp__engine__state', {}), Say('Dust.')]
+  const { client, referee } = await refereeClient(t, [readState, readState], [], engine)
+  const turn = async () => {
+    client.send({ type: 'say', text: 'I look around.' })
+    const context = one((await receiveTurn(client)).filter((m) => m.type === 'context'))
+    const tool = referee.turnContext().find((part) => part.kind === 'tool')!.text
+    return { got: `${referee.turnsSeen.at(-1)!.prompt}\n${tool}`, tool, drawer: JSON.stringify(context) }
+  }
+
+  const chamber = await turn()
+
+  assert.ok(chamber.tool.includes('A hidden latch') && !chamber.got.includes('Save vs breath'), chamber.got)
+  assert.ok(!chamber.drawer.includes('A hidden latch'))
+  for (const to of ['start', 'area-2']) engine.act({ type: 'move', to })
+  const hall = await turn()
+  assert.ok(hall.tool.includes('Dart: Save vs breath') && !hall.got.includes('A hidden latch'), hall.got)
+})
+
+test('the input of a waking route leaves out the hidden roll of an area that the party only passed', async (t) => {
+  const { engine } = makeEngine(t, [1, 15, 11, 2, 2, 5, 5, 3, 4, 9, 1, 3]) // nothing in the hall, a neutral ogre in the chamber, then a trap at the start
+  for (const to of ['area-2', 'start', 'chamber', 'start', 'area-2']) engine.act({ type: 'move', to })
+  const { client, referee } = await refereeClient(t, [[Say('The ogre looks up.')]], [], engine)
+
+  client.send({ type: 'act', command: { type: 'drop', at: [20, 65] } }) // through the start, the fourth backtrack
+  await receiveTurn(client)
+
+  assert.equal(encounterState(engine).rolls!.find((roll) => roll.area === 'start')!.outcomes[0]!.kind, 'trap')
+  const { playerInput, prompt } = referee.turnsSeen[0]!
+  assert.match(playerInput, /the party enters Chamber, where it meets/)
+  assert.ok(!prompt.includes('Dart') && !prompt.includes('Encounter: Trap'), prompt)
 })
 
 test('the input of a failed check has the line of its card and no bare event type', async (t) => {

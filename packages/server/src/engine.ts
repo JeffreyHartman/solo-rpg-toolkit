@@ -40,7 +40,7 @@ import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
 import { engineTriggers, startingLight } from './light.ts'
 import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
-import { playerState as playerCopy } from './playerview.ts'
+import { playerState as playerCopy, viewed } from './playerview.ts'
 import { emptyProposals } from './proposals.ts'
 import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
@@ -300,6 +300,11 @@ export class Engine {
     return playerCopy(state, this.registry.playerViews)
   }
 
+  /** The Referee's copy of the engine state, with the Referee view of each plugin (`playerview.ts`). */
+  refereeState(): State {
+    return viewed(this.current, this.registry.refereeViews)
+  }
+
   private writeStateNote(): void {
     const sections = Object.values(this.registry.stateNoteSections).flatMap((section) => section(this.current) ?? [])
     writeStateNote(this.paths, this.current, this.statusLine().clock, this.lightUnit, sections)
@@ -435,7 +440,7 @@ export class Engine {
    */
   unseenDigest(skipLatest = false): Digest {
     const unseen = readHistory(this.paths).slice(this.current[REFEREE_CURSOR])
-    return digests(skipLatest ? unseen.slice(0, -1) : unseen)
+    return digests(skipLatest ? unseen.slice(0, -1) : unseen, this.current)
   }
 
   /** Mark every event so far as seen by the Referee, for example its own tool calls after its turn. */

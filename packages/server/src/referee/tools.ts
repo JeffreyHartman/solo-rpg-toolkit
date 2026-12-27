@@ -127,7 +127,7 @@ function outOfCharacterNote(engine: Engine, args: Record<string, unknown>, turn:
 
 /** The state that the Referee gets in a turn of `kind`. */
 export function turnState(engine: Engine, kind: TurnKind): State {
-  return getsPlayerView(kind) ? (engine.playerState() as unknown as State) : engine.state()
+  return getsPlayerView(kind) ? (engine.playerState() as unknown as State) : engine.refereeState()
 }
 
 export const ENGINE_TOOLS: EngineTool[] = [

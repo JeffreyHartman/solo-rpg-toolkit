@@ -126,6 +126,14 @@ export function playerView(data: unknown): void {
   delete (data as { encounter?: Encounter }).encounter
 }
 
+/** The Referee view of `state.flextale`: of the rolls, only the one of the party's area. */
+export function refereeView(data: unknown, state: State): void {
+  const { encounter } = data as { encounter: Encounter }
+  const here = currentRoll(state)
+  encounter.rolls = here ? [here] : []
+  delete encounter.current
+}
+
 /** The `State.md` section of the party's area: each outcome of its roll that the player may see, with its status. */
 export function stateNoteSection(state: State): StateNote | null {
   const lines = visibleOutcomes(currentOutcomes(state)).map((o) => {
@@ -147,10 +155,13 @@ function rollIn(rolls: AreaRoll[], mapId: string, areaId: string): AreaRoll | un
   return rolls.find((r) => r.map === mapId && r.area === areaId)
 }
 
+function currentRoll(state: State): AreaRoll | undefined {
+  return hasMap(state) ? rollIn(rollsOf(state), activeMapId(state)!, partyArea(state)) : undefined
+}
+
 /** The outcomes of the roll of the party's area, or none. */
 export function currentOutcomes(state: State): Outcome[] {
-  if (!hasMap(state)) return []
-  return rollIn(rollsOf(state), activeMapId(state)!, partyArea(state))?.outcomes ?? []
+  return currentRoll(state)?.outcomes ?? []
 }
 
 /** The open trap or obstacle, in any area, that asked member `memberId` for a check, or undefined. */
@@ -247,10 +258,11 @@ export function rollEncounter(state: State, areaId: string, dataDir: string, ctx
   const rolling: Rolling = { dataDir, letter, family: tableFamily(ctx.settings), dice: ctx.dice, events: [] }
   const outcomes: Outcome[] = []
   for (const [drawn, rolled] of draw(rolling, table)) outcomes.push(...outcomesOf(drawn, rolled, rolling))
-  const events = rolling.events
-  const earlier = keepRoll(state, { map: activeMapId(state)!, area: areaId, table: `quickstart/${table}`, source, outcomes })
-  const name = here.name
   const found = visibleOutcomes(outcomes).map((o) => o.kind).join(', ')
+  const map = activeMapId(state)!
+  const events = rolling.events.map((event) => (event.hidden ? { ...event, rolled_in: { map, area: areaId } } : event))
+  const earlier = keepRoll(state, { map, area: areaId, table: `quickstart/${table}`, source, outcomes })
+  const name = here.name
   events.push({ type: 'flextale.encounter', area: areaId, source, outcomes, text: `Encounter in ${name} (${source}): ${found || 'nothing obvious'}.` })
   outcomes.forEach((outcome, index) => {
     if (outcome.kind !== 'combat') return
