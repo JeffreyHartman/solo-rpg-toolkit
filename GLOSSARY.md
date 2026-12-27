@@ -221,7 +221,7 @@ The time from when the party and a group of monsters meet until the monsters are
 _Avoid_: combat (for an encounter with no fight)
 
 **Stat block**:
-The numbers that a monster fights with, for example its AC, hit dice, THAC0 and damage. They come from the player's own books. A monster with no stat block there fights with generic numbers.
+The numbers that a monster fights with, for example its AC, hit dice, THAC0 and attacks. They come from the player's own books. A monster with no stat block there fights with generic numbers.
 _Avoid_: monster stats, profile
 
 **Hold**:

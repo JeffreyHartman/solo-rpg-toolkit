@@ -188,7 +188,7 @@ test('an unlisted monster gets a generic stat block', (t) => {
   enter(engine)
   const [monster] = rows(engine)
   const stats = ose(engine).stats.m1!
-  assert.deepEqual([monster!.name, stats.ac, stats.damage, stats.generic], ['fake wisp', 9, '1d6', true])
+  assert.deepEqual([monster!.name, stats.ac, stats.attacks, stats.generic], ['fake wisp', 9, [{ count: 1, name: null, damage: '1d6' }], true])
 })
 
 test('the end of each combat round passes one round of engine time', (t) => {
@@ -796,7 +796,7 @@ test('start fight takes the stat block from the token ref', (t) => {
   startFight(engine, [token])
 
   assert.deepEqual(rows(engine).map((r) => r.name), ['ogre', 'ogre', 'ogre'])
-  assert.equal(ose(engine).stats.m1!.damage, '1d10')
+  assert.deepEqual(ose(engine).stats.m1!.attacks, [{ count: 1, name: null, damage: '1d10' }])
 })
 
 test('a token ref that holds the name of another monster picks its own stat block', (t) => {
@@ -805,7 +805,7 @@ test('a token ref that holds the name of another monster picks its own stat bloc
 
   startFight(engine, [token])
 
-  assert.deepEqual([rows(engine)[0]!.name, ose(engine).stats.m1!.damage], ['ogre mage', '1d12'])
+  assert.deepEqual([rows(engine)[0]!.name, ose(engine).stats.m1!.ac], ['ogre mage', 4])
 })
 
 test('a second token joins a running fight', (t) => {

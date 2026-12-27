@@ -3,13 +3,16 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
+import type { Attack } from '../../../plugins/ose/server/bestiary.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import type { Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import { PLAYER, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import type { Token } from '../src/state.ts'
-import { copyOseTables, makeCampaign, one, OSE_DATA_DIR, reopen, tempFolder } from './fixtures.ts'
+import type { Event, Token } from '../src/state.ts'
+import { copyOseTables, makeCampaign, one, OSE_DATA_DIR, reopen, tempFolder, wakes } from './fixtures.ts'
+import { writeTables } from './flextale-fakes.ts'
 
 /** The rolls of an encounter with a hostile group, distance, surprise and reaction, and of an initiative that the party wins. */
 const HOSTILE = [2, 2, 5, 5, 1, 1]
@@ -40,7 +43,7 @@ interface Fens {
   write: (monsters: Record<string, string>) => void
 }
 
-function fens(t: TestContext, rolls: number[], monsters: Record<string, string>, dataDir = OSE_DATA_DIR): Fens {
+function fens(t: TestContext, rolls: number[], monsters: Record<string, string>, dataDir = OSE_DATA_DIR, plugins = ['ose', 'ambush']): Fens {
   const root = tempFolder(t)
   const rules = join(root, 'rules')
   mkdirSync(join(rules, 'ose'), { recursive: true })
@@ -49,16 +52,19 @@ function fens(t: TestContext, rolls: number[], monsters: Record<string, string>,
     writeFileSync(join(rules, 'ose', 'monsters.md'), ['# Monsters\n', ...sections].join('\n'))
   }
   write(monsters)
-  const campaign = makeCampaign(join(root, 'campaign'), { plugins: ['ose', 'ambush'] })
-  const factories = { ose: () => new OsePlugin(dataDir, rules, null), ambush: () => AMBUSH }
+  const campaign = makeCampaign(join(root, 'campaign'), { plugins, party: [{ name: 'Brannoc', hp: { value: 8, max: 8 } }] })
+  const factories = { ose: () => new OsePlugin(dataDir, rules, null), flextale: () => new FlextalePlugin(dataDir), ambush: () => AMBUSH }
   return { engine: reopen(campaign, new ScriptedDice(rolls), factories), write }
 }
 
 const ambush = (engine: Engine, monsters: string) => engine.act({ type: 'ambush.ambush', monsters })
 const foes = (engine: Engine) => {
   const { rows, plugins } = engine.state().combat as Combat
-  const { stats } = plugins.ose as unknown as { stats: Record<string, { ac: number; thac0: number; damage: string | null }> }
-  return rows.map(({ id, name, hp }) => ({ name, hp: (hp as { max: number }).max, ac: stats[id]!.ac, thac0: stats[id]!.thac0, damage: stats[id]!.damage }))
+  const { stats } = plugins.ose as unknown as { stats: Record<string, { ac: number; thac0: number; attacks: Attack[] }> }
+  return rows.map(({ id, name, hp }) => {
+    const { ac, thac0, attacks } = stats[id]!
+    return { name, hp: (hp as { max: number }).max, ac, thac0, attacks: attacks.map((attack) => [attack.count, attack.name, attack.damage]) }
+  })
 }
 const names = (engine: Engine) => foes(engine).map((foe) => foe.name)
 const labels = (engine: Engine) => {
@@ -66,13 +72,13 @@ const labels = (engine: Engine) => {
   return state.maps[state.active_map!]!.tokens.filter((token) => token.kind === 'monster').map((token) => token.label)
 }
 
-test("a monster fights with the armour class, hit dice, THAC0 and damage of the player's book", (t) => {
+test("a monster fights with the armour class, hit dice, THAC0 and attacks of the player's book", (t) => {
   const bog = block({ ac: '–1 [20]', hd: '3+2** (15hp)', attacks: '1 × gaze (sleep), 2 × claw (1d4 + 1), 1 × bite (2d8)', thac0: '16 [+3]' })
   const { engine } = fens(t, [...HOSTILE, 5, 1, 8, ...PARTY_FIRST], { Bogwight: bog })
 
   ambush(engine, 'Bogwight')
 
-  assert.deepEqual(foes(engine), [{ name: 'bogwight', hp: 16, ac: -1, thac0: 16, damage: '1d4+1' }])
+  assert.deepEqual(foes(engine), [{ name: 'bogwight', hp: 16, ac: -1, thac0: 16, attacks: [[1, 'gaze', null], [2, 'claw', '1d4+1'], [1, 'bite', '2d8']] }])
 })
 
 test('half a hit die rolls 1d4, and a modifier never takes the hit points below 1', (t) => {
@@ -86,14 +92,102 @@ test('half a hit die rolls 1d4, and a modifier never takes the hit points below 
   assert.throws(() => ambush(fens(t, [...HOSTILE, 5], monsters).engine, 'Mote'), /out of bounds \[1, 4\]/)
 })
 
-test('a monster with no damage dice hits and does no damage', (t) => {
-  const { engine } = fens(t, [...HOSTILE, 4, 2, 5, 20], { Shrill: block({ attacks: '1 × wail (fear)' }) })
-  ambush(engine, 'Shrill')
+/** The first of the routines of an attacks value: its count, name and damage. */
+const ROUTINES: [attacks: string, routine: [number, string | null, string | null][]][] = [
+  ['[2 × claw (1d4), 1 × bite (1d8)] or spells', [[2, 'claw', '1d4'], [1, 'bite', '1d8']]],
+  ['1 × club (1d6 or by weapon + 1) or [2 × fist (1d3), 1 × kick (1d4)]', [[1, 'club', '1d6']]],
+  ['1 × wail (fear) or 1 × bite (1d6)', [[1, 'wail', null]]],
+  ['1 × wail or 1 × bite (1d6)', [[1, 'wail', null]]],
+  ['1 × bite (1d6), [2 × claw (1d3) or 1 × tail]', [[1, 'bite', '1d6'], [2, 'claw', '1d3']]],
+  ['1 × gaze (sleep) or breath, 1 × tail (1d6)', [[1, 'gaze', null], [1, 'tail', '1d6']]],
+  ['1 × touch or club (1d6)', [[1, 'touch', '1d6']]],
+  ['1 or 2 × club (1d6)', [[1, 'club', '1d6']]],
+  ['1 × bite (1d6 + poison), spells', [[1, 'bite', '1d6'], [1, 'spells', null]]],
+  ['1 × spit (1d10 + 1d6 heat)', [[1, 'spit', '1d10']]],
+  ['1 × gaze (sleep, for 2d4 turns), 1 × peck (1hp + itch)', [[1, 'gaze', null], [1, 'peck', '1']]],
+  ['2 × peck (1 or 1hp)', [[2, 'peck', '1']]],
+  ['None', []],
+]
+for (const [attacks, routine] of ROUTINES) {
+  test(`"${attacks}" is read as its first routine`, (t) => {
+    const { engine } = fens(t, [...HOSTILE, 4, ...PARTY_FIRST], { Bogwight: block({ attacks }) })
 
-  const events = engine.act({ type: 'ose.monster_action', monster: 'm1', kind: 'attack', target: 'c1', action: 'wails', reason: 'It is hungry.' }, 'referee')
+    ambush(engine, 'Bogwight')
 
-  assert.equal(events.find((e) => e.procedure === 'ose.monster_attack')!.outcome, 'hit')
-  assert.ok(!events.some((e) => e.procedure === 'ose.damage'))
+    assert.deepEqual(foes(engine)[0]!.attacks, routine)
+  })
+}
+
+const MONSTERS_FIRST = [2, 5]
+const wyrm = (attacks: string) => ({ 'Wyrm, Bog': block({ attacks }) })
+const CLAWS_AND_BITE = wyrm('2 × claw (1d4), 1 × bite (2d8)')
+const strike = (engine: Engine) => engine.act({
+  type: 'ose.monster_action', monster: 'm1', kind: 'attack', target: 'c1', action: 'strikes', reason: 'It is hungry.',
+}, 'referee')
+/** The cards of the monsters' attacks and of their damage. */
+const attackCards = (events: Event[]) => events
+  .filter((e) => e.procedure === 'ose.monster_attack' || e.procedure === 'ose.damage')
+  .map((e) => [e.attacker ?? 'damage', e.outcome, e.dice, e.rolls])
+
+test('a monster makes each attack of its routine, in the order of the stat block', (t) => {
+  const { engine } = fens(t, [...HOSTILE, 4, ...MONSTERS_FIRST, 19, 2, 2, 18, 1, 1], CLAWS_AND_BITE)
+  ambush(engine, 'Bog Wyrm')
+
+  const events = strike(engine)
+
+  assert.deepEqual(attackCards(events), [
+    ['bog wyrm m1, claw', 'hit', 'd20', [19]], ['damage', 'damage', '1d4', [2]],
+    ['bog wyrm m1, claw', 'miss', 'd20', [2]],
+    ['bog wyrm m1, bite', 'hit', 'd20', [18]], ['damage', 'damage', '2d8', [1, 1]],
+  ])
+  assert.deepEqual(wakes(events), [])
+})
+
+test('a target that drops to 0 hit points gets no more attacks', (t) => {
+  const { engine } = fens(t, [...HOSTILE, 4, ...MONSTERS_FIRST, 19, 4, 19, 4], CLAWS_AND_BITE)
+  ambush(engine, 'Bog Wyrm')
+
+  assert.deepEqual(attackCards(strike(engine)).filter(([who]) => who !== 'damage').map(([who]) => who), ['bog wyrm m1, claw', 'bog wyrm m1, claw'])
+})
+
+test('an attack with no damage dice gives a card with no roll, and wakes the Referee', (t) => {
+  const { engine } = fens(t, [...HOSTILE, 4, ...MONSTERS_FIRST, 2], wyrm('1 × gaze (sleep), 1 × bite (2d8)'))
+  ambush(engine, 'Bog Wyrm')
+
+  const events = strike(engine)
+
+  assert.deepEqual(attackCards(events), [['bog wyrm m1, gaze', 'referee', '', []], ['bog wyrm m1, bite', 'miss', 'd20', [2]]])
+  assert.equal(events.find((e) => e.outcome === 'referee')!.text, 'bog wyrm m1, gaze, against Brannoc: the Referee rules on it.')
+  assert.deepEqual(wakes(events).map((e) => e.reason), ['bog wyrm m1 attacks Brannoc with gaze, which the Referee rules on'])
+})
+
+test('an attack with a fixed number of damage takes that number with no roll', (t) => {
+  const { engine } = fens(t, [...HOSTILE, 4, ...MONSTERS_FIRST, 19], wyrm('1 × peck (2hp)'))
+  ambush(engine, 'Bog Wyrm')
+
+  const events = strike(engine)
+
+  assert.deepEqual(attackCards(events), [['bog wyrm m1, peck', 'hit', 'd20', [19]], ['damage', 'damage', '', []]])
+  assert.equal(events.find((e) => e.procedure === 'ose.damage')!.text, 'Brannoc takes 2 damage.')
+})
+
+test('a party that runs gets the first attack of the routine, once and at +2', (t) => {
+  const { engine } = fens(t, [...HOSTILE, 4, ...PARTY_FIRST, 1, 2], CLAWS_AND_BITE)
+  ambush(engine, 'Bog Wyrm')
+  const run = engine.availableActions().find((action) => action.command.type === 'ose.run')!
+
+  const cards = engine.act(run.command).filter((e) => e.procedure === 'ose.monster_attack')
+
+  assert.deepEqual(cards.map((e) => [e.attacker, e.total]), [['bog wyrm m1, claw', 4]])
+})
+
+test('the FlexTale Simple AI makes the full routine', (t) => {
+  const data = tempFolder(t)
+  copyOseTables(data)
+  writeTables(data, { 'simple-ai-action': [[1, 20, 'Attack the nearest']], 'simple-ai-target': [[1, 20, 'Closest foe']] })
+  const { engine } = fens(t, [...HOSTILE, 4, ...MONSTERS_FIRST, 1, 1, 2, 2, 2], CLAWS_AND_BITE, data, ['ose', 'flextale', 'ambush'])
+
+  assert.deepEqual(attackCards(ambush(engine, 'Bog Wyrm')).map(([who]) => who), ['bog wyrm m1, claw', 'bog wyrm m1, claw', 'bog wyrm m1, bite'])
 })
 
 const GRIBS = { Grib: block({ appearing: '1d4+1 (0)' }), Hobgrib: block({ ac: '3 [16]', appearing: '1 (1d6)' }), Fenling: block({ appearing: '0 (2d6)' }) }
@@ -165,16 +259,16 @@ test('a monster in no book fights with the generic numbers, and a line that only
 
   const line = [[true, 'No stat block for "gribling": it fights with generic numbers.']]
   assert.deepEqual([told('A gribling'), told('Gribling'), told('Grib')], [line, line, []])
-  assert.deepEqual(foes(engine)[0], { name: 'gribling', hp: 5, ac: 9, thac0: 19, damage: '1d6' })
+  assert.deepEqual(foes(engine)[0], { name: 'gribling', hp: 5, ac: 9, thac0: 19, attacks: [[1, null, '1d6']] })
 })
 
 /** A monster of several sizes, or with no hit dice: its values, the rolls of its hit points, and the row that it gives. */
 const SIZES: [form: string, values: Parameters<typeof block>[0], rolls: number[], row: object][] = [
   ['a list of sizes', { ac: '4 [15] / 2 [17] / –1 [20]', hd: '2/4/6* (9/18/27hp)', attacks: '1 × slap (1d4/2d4/3d4)', thac0: '18 [+1] / 16 [+3] / 14 [+5]' },
-    [3, 5], { hp: 8, ac: 4, thac0: 18, damage: '1d4' }],
+    [3, 5], { hp: 8, ac: 4, thac0: 18, attacks: [[1, 'slap', '1d4']] }],
   ['a range of hit dice', { hd: '3* to 5** (13/18/ 22hp)', attacks: '3 to 5 × nip (1d8)', thac0: 'By **HD** (17 [+2] to 15 [+4])' },
-    [3, 5, 1], { hp: 9, ac: 6, thac0: 17, damage: '1d8' }],
-  ['hit points in place of hit dice', { hd: '2hp*' }, [], { hp: 2, ac: 6, thac0: 19, damage: '1d6' }],
+    [3, 5, 1], { hp: 9, ac: 6, thac0: 17, attacks: [[3, 'nip', '1d8']] }],
+  ['hit points in place of hit dice', { hd: '2hp*' }, [], { hp: 2, ac: 6, thac0: 19, attacks: [[1, 'nip', '1d6']] }],
 ]
 for (const [form, values, rolls, row] of SIZES) {
   test(`a stat block with ${form} gives the first of each value`, (t) => {
