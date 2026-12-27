@@ -27,9 +27,10 @@
  *   last queued one ends (false). While it runs, the engine refuses every direct action. The end carries `records`,
  *   as in the snapshot, since the Referee may have written records.
  * - `referee` {event}: sent to every connection: one Referee event. A `notice` event is a harness note, for example
- *   that the saved Referee conversation could not resume. A `tool_start` has no input and a `tool_result` has no
- *   output: the server strips both for the player. The notice that a session write-up is still owed goes only to the
- *   connection that sent `start_session`.
+ *   that the saved Referee conversation could not resume, or what a compact did. When a turn takes the context over
+ *   the budget, a `notice` has `offer` {label, message}: "Compact now". A `tool_start` has no input and a `tool_result`
+ *   has no output: the server strips both for the player. The notice that a session write-up is still owed goes only to
+ *   the connection that sent `start_session`.
  * - `settings` {settings}: sent to every connection after a setting changes.
  * - `context` {tokens, budget, over, parts}: sent to every connection after each Referee turn, each compact and each
  *   change of the Referee budget: the context reading, the budget, whether the reading passed it (a warning only), and the player copy of what the
@@ -79,7 +80,8 @@
  *   state.
  * - `open_page` {source, key}: ask for a page of the markdown panel. `source` is "rule" (a rule key), "record" (a
  *   wiki link target), or "search" (a part of a record title).
- * - `compact` {}: compact the Referee conversation now.
+ * - `compact` {}: compact the Referee conversation now. Every connection gets the new `context`, then a `referee` notice
+ *   that says how far the context shrank, that it did not, or that no conversation is open.
  * - `resume_session` {}: open the table on the open session. The reply is `history`. The Referee continues the
  *   session's saved conversation.
  * - `start_session` {}: open the table when no session is open. First each owed write-up runs, oldest first, until
@@ -639,7 +641,7 @@ export type RefereeEvent =
       error?: string
       events: EngineEvent[]
     }
-  | { type: 'notice'; text: string }
+  | { type: 'notice'; text: string; offer?: ChatOffer }
   | { type: 'done'; error?: string }
 
 /** The table preferences of a campaign, as the server saves them. A value never saved is null, or `{}` for the options. */
@@ -695,7 +697,7 @@ export type ServerMessage =
   // The browser shows `campaign`, the campaign screen, next: the next session starts there.
   | { type: 'session'; session: number; note: string | null; campaign: CampaignScreen; records: string[] }
   // A failed End session write-up offers "Close without write-up"; an opening turn that places no party offers "Try again".
-  | { type: 'error'; message: string; offer?: ErrorOffer }
+  | { type: 'error'; message: string; offer?: ChatOffer }
   | { type: 'books'; importers: BookRow[]; busy: Record<string, BookStep> }
   | ({ type: 'book_progress' } & BookProgress)
   // The reply to browse, sent only to the connection that asked: names only, never file content.
@@ -752,9 +754,10 @@ export type FolderListing =
   | { path: string; parent: string | null; folders: string[]; pdfs: string[]; truncated: boolean; error?: undefined }
   | { path: string; error: string }
 
-export interface ErrorOffer {
+/** The one button of a chat line, and the message that it sends. */
+export interface ChatOffer {
   label: string
-  message: 'close_without_writeup' | 'opening_turn'
+  message: 'close_without_writeup' | 'opening_turn' | 'compact'
 }
 
 export type ProposalAnswer = 'confirm' | 'change' | 'reject'
