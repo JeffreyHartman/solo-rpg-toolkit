@@ -55,7 +55,7 @@ function useService(state: State, kind: Service): Feature {
 
 const isHurt = ({ hp }: Member) => hp !== undefined && hp.value < hp.max
 
-/** `ose.rest_days`: the party rests at the inn for a day, or with `until_healed` until no living member is hurt. */
+/** `ose.rest_days`: the party rests at the inn for a day, or with `until_healed` until no living member is hurt, for at most `MAX_REST_DAYS` days. */
 const restDays: CommandHandler = (state, command, ctx) => {
   useService(state, 'inn')
   const patients = living(state).filter(isHurt).map((who) => ({ who, before: hitPoints(who), rolls: [] as number[] }))
