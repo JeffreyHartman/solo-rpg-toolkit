@@ -31,7 +31,7 @@ import type { Combat, Row } from '../../../packages/server/src/combat.ts'
 import { editCard } from '../../../packages/server/src/commands/edits.ts'
 import { step, takeLink } from '../../../packages/server/src/commands/moves.ts'
 import { MEMBER_DIED } from '../../../packages/server/src/death.ts'
-import { destinationName, openWays, wayKey, type Way, type WayKey } from '../../../packages/server/src/doors.ts'
+import { destinationName, openWays, travelNote, wayKey, type Way, type WayKey } from '../../../packages/server/src/doors.ts'
 import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
@@ -686,7 +686,7 @@ function leaveActions(state: State): Action[] {
   const here = partyArea(state)
   const offer = (type: string, verb: string) => openWays(state, here).map((way) => {
     const key = wayKey(way)
-    return { id: `${type}:${Object.entries(key).flat().join(':')}`, label: `${verb} to ${destinationName(state, way, here)}`, command: { type, way: key } }
+    return { id: `${type}:${Object.entries(key).flat().join(':')}`, label: `${verb} to ${destinationName(state, way, here)}${travelNote(way)}`, command: { type, way: key } }
   })
   return [...(ose(combat).withdrawal ? [] : offer('ose.withdraw', 'Withdraw')), ...offer('ose.run', 'Run')]
 }
@@ -713,7 +713,7 @@ function leaveCard(outcome: 'withdraw' | 'run', text: string): Event {
 const fledTrigger: Trigger<EngineEvent<'combat_ended'>> = (state, { way }, ctx) => {
   if (way === undefined) return []
   const passed = ctx.passTime(state, ROUND_SECONDS)
-  const stepped = 'link' in way ? takeLink(state, way.link) : stepAlong(state, way.connection)
+  const stepped = 'link' in way ? takeLink(state, way.link, ctx.timeUnits) : stepAlong(state, way.connection)
   return [passed, ...stepped.map((event) => (event.type === 'moved' ? { ...event, fled: true } : event))]
 }
 

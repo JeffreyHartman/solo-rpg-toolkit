@@ -10,8 +10,8 @@ import type { EngineTool } from './tools.ts'
 
 /** The Referee guide's time rules, which the system prompt holds when the ruleset declares time units. */
 export const TIME_GUIDE = `Time:
-- Pass time with \`mcp__engine__pass_time\` only for story time that no procedure counted, such as a ride to town or a night at the inn.
-- A procedure that passes time (a move, a search, a rest) already passed it. Never pass that time again.
+- Pass time with \`mcp__engine__pass_time\` only for story time that no procedure counted, such as a long talk or a night at the inn.
+- A procedure that passes time (a move, a link with a \`time\`, a search, a rest) already passed it. Never pass that time again.
 - A long pass that something can stop part-way, such as a night of rest in the dungeon, is a plugin procedure: propose it, and do not use \`mcp__engine__pass_time\`.
 - Use \`mcp__engine__set_time\` only to fix a mistake in the time. It burns no light and wakes no monster.`
 

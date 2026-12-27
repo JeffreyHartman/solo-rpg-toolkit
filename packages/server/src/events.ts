@@ -39,7 +39,7 @@ export function stepLabel(step: CheckStep): string {
 
 /** The fields of each engine event, by event type. */
 export interface EngineEventFields {
-  moved: { map: string | null; from: string; to: string; connection?: string; link?: string; from_map?: string | null; route?: true; fled?: true }
+  moved: { map: string | null; from: string; to: string; connection?: string; link?: string; from_map?: string | null; route?: true; fled?: true; travel?: true }
   route: { map: string | null; areas: string[]; to: string; stopped?: { area: string; reason: string } }
   area_revealed: { area: string }
   area_known: { map: string; area: string; hidden?: true }
@@ -90,6 +90,8 @@ export interface EngineEventFields {
     crossed: Record<string, number>
     /** The party rested through the pass. */
     rested?: true
+    /** The party took a link with a `time`. It is on no map through the pass, so no stocking trigger runs. */
+    travel?: true
   }
   time_set: { from: number; to: number }
   mechanics: { procedure: string; outcome: string; dice: string; rolls: number[]; total: number | null }
@@ -199,7 +201,7 @@ export const ENGINE_EVENTS = {
   light_lit: { kind: BROADCAST, doc: 'A light source starts to burn, and the engine adds it to the light list.' },
   light_out: { kind: BROADCAST, doc: 'A light source burned out, or the player put it out.' },
   light_passed: { kind: BROADCAST, doc: 'The light of a member who died went to a living member.' },
-  time_passed: { kind: BROADCAST, doc: 'Engine time moved forward because the fiction moved on (ADR 0013).' },
+  time_passed: { kind: BROADCAST, doc: 'Engine time moved forward because the fiction moved on (ADR 0013). A pass with `travel` is a trip through a link.' },
   time_set: { kind: BROADCAST, doc: 'Engine time was put at a new value to fix a mistake; no trigger acts on it.' },
   mechanics: { kind: BROADCAST, doc: 'The mechanics card of a roll or an edit.' },
   proposal: { kind: BROADCAST, doc: 'The Referee proposed a procedure, which waits for the player.' },
