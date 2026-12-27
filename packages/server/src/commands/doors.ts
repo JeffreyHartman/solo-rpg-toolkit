@@ -6,7 +6,7 @@
  * becomes `found` if it resets, else `spent`.
  */
 import type { Action } from '@solo-rpg/shared/protocol'
-import { carrierKey, carrierName, type Carrier } from '../doors.ts'
+import { wayKey, wayName, type Way } from '../doors.ts'
 import { shownState } from '../doorstate.ts'
 import { IllegalActionError, DoorLockedError, NoConnectionError } from '../errors.ts'
 import { activeMapId, hasMap, knownExits, knownLinks, partyArea } from '../mapstate.ts'
@@ -64,18 +64,18 @@ export class DoorRules {
   }
 
   /**
-   * Try the door of `carrier` before a step. Return whether the party passes, and the door events. `attempt` is the
+   * Try the door of `way` before a step. Return whether the party passes, and the door events. `attempt` is the
    * `moved` event that the step would emit. A closed door runs the closed-door procedure, or opens with no roll when
    * the ruleset has none. A locked door that the party does not know of sets `lock_known` and holds the party. A door
    * that the party knows is locked refuses the step.
    */
-  cross(state: State, carrier: Carrier, attempt: Event): [boolean, Event[]] {
-    const door = carrier.door
+  cross(state: State, way: Way, attempt: Event): [boolean, Event[]] {
+    const door = way.door
     if (door === undefined) return [true, []]
-    const name = carrierName(state, carrier, partyArea(state))
-    const where = { map: attempt.map, ...carrierKey(carrier) }
+    const name = wayName(state, way, partyArea(state))
+    const where = { map: attempt.map, ...wayKey(way) }
     const hiddenTrap = door.trap?.state === 'hidden'
-    if (door.state === 'open') return [true, hiddenTrap ? spring(carrier, name, where) : []]
+    if (door.state === 'open') return [true, hiddenTrap ? spring(way, name, where) : []]
     if (door.state === 'locked') {
       if (door.lock_known) throw new DoorLockedError(`the ${name} is locked`)
       door.lock_known = true
@@ -90,15 +90,15 @@ export class DoorRules {
     }
     door.state = 'open'
     events.push({ type: 'door_opened', ...where, text: `The party opens the ${name}.` })
-    return [true, [...events, ...(hiddenTrap ? spring(carrier, name, where) : [])]]
+    return [true, [...events, ...(hiddenTrap ? spring(way, name, where) : [])]]
   }
 
-  /** Run the door action `action` on the door of `carrier`: `close`, `spring` for a found trap, or a locked-door procedure by name. */
-  act(state: State, carrier: Carrier, action: unknown, mapId: string | null): Event[] {
-    const door = carrier.door
-    const name = carrierName(state, carrier, partyArea(state))
+  /** Run the door action `action` on the door of `way`: `close`, `spring` for a found trap, or a locked-door procedure by name. */
+  act(state: State, way: Way, action: unknown, mapId: string | null): Event[] {
+    const door = way.door
+    const name = wayName(state, way, partyArea(state))
     if (door === undefined) throw new IllegalActionError(`the ${name} has no door`)
-    const where = { map: mapId, ...carrierKey(carrier) }
+    const where = { map: mapId, ...wayKey(way) }
     const shown = shownState(door)
     if (action === CLOSE) {
       if (shown !== 'open') throw new IllegalActionError(`the ${name} is not open`)
@@ -107,7 +107,7 @@ export class DoorRules {
     }
     if (action === SPRING) {
       if (door.trap?.state !== 'found') throw new IllegalActionError(`the party knows of no trap on the ${name}`)
-      return spring(carrier, name, where)
+      return spring(way, name, where)
     }
     const locked = this.procedures.locked ?? {}
     const procedure = typeof action === 'string' && Object.hasOwn(locked, action) ? locked[action] : undefined
@@ -120,25 +120,25 @@ export class DoorRules {
   }
 
   /**
-   * The door actions of `carrier` other than the step: `close` for an open door, each locked-door procedure for a door
-   * that the party knows is locked, and `spring` for a found trap. `name` is its `carrierName`,
+   * The door actions of `way` other than the step: `close` for an open door, each locked-door procedure for a door
+   * that the party knows is locked, and `spring` for a found trap. `name` is its `wayName`,
    * and `command` names it in the door command.
    */
-  actions(carrier: Carrier, name: string, command: DoorCommand): Action[] {
-    const shown = shownState(carrier.door)
+  actions(way: Way, name: string, command: DoorCommand): Action[] {
+    const shown = shownState(way.door)
     const found: Action[] = []
     if (shown === 'open') found.push(doorAction(CLOSE, `Close the ${name}`, command))
     else if (shown === 'locked') {
       for (const [action, p] of Object.entries(this.procedures.locked ?? {})) found.push(doorAction(action, p.label, command))
     }
-    if (carrier.door?.trap?.state === 'found') found.push(doorAction(SPRING, `Set off the trap on the ${name}`, command))
+    if (way.door?.trap?.state === 'found') found.push(doorAction(SPRING, `Set off the trap on the ${name}`, command))
     return found
   }
 }
 
-/** Spring the trap on the door of `carrier`: it becomes `found` if it resets, else `spent`, and it wakes the Referee. */
-function spring(carrier: Carrier, name: string, where: Record<string, unknown>): Event[] {
-  const trap = carrier.door!.trap!
+/** Spring the trap on the door of `way`: it becomes `found` if it resets, else `spent`, and it wakes the Referee. */
+function spring(way: Way, name: string, where: Record<string, unknown>): Event[] {
+  const trap = way.door!.trap!
   trap.state = trap.resets ? 'found' : 'spent'
   return [
     { type: 'trap_sprung', ...where, text: `A trap springs on the ${name}: ${trap.text}` },
@@ -161,15 +161,15 @@ function doorAction(action: string, label: string, command: DoorCommand): Action
 function door(state: State, command: Record<string, unknown>, doors: DoorRules): Event[] {
   if (!hasMap(state)) throw new NoConnectionError('the party is on no map')
   const here = partyArea(state)
-  let carrier: Carrier | undefined
+  let way: Way | undefined
   if ('link' in command) {
-    carrier = knownLinks(state, here).find((k) => k.id === command.link)
-    if (carrier === undefined) throw new NoConnectionError(`no link '${pyStr(command.link)}' out of '${here}'`)
+    way = knownLinks(state, here).find((k) => k.id === command.link)
+    if (way === undefined) throw new NoConnectionError(`no link '${pyStr(command.link)}' out of '${here}'`)
   } else {
-    carrier = knownExits(state, here).map(([c]) => c).find((c) => c.id === command.connection)
-    if (carrier === undefined) throw new NoConnectionError(`no connection '${pyStr(command.connection)}' out of '${here}'`)
+    way = knownExits(state, here).map(([c]) => c).find((c) => c.id === command.connection)
+    if (way === undefined) throw new NoConnectionError(`no connection '${pyStr(command.connection)}' out of '${here}'`)
   }
-  return doors.act(state, carrier, command.action, activeMapId(state))
+  return doors.act(state, way, command.action, activeMapId(state))
 }
 
 export const doorCommands: CommandFamily = {

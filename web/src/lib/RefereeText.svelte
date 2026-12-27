@@ -24,9 +24,6 @@
   .markdown :global(:is(h1, h2, h3, h4, h5, h6)) { margin: 10px 0 2px; font: 600 13px var(--font-ui); }
   .markdown > :global(:first-child) { margin-top: 0; }
   .markdown :global(blockquote) { border-left: 2px solid var(--edge); padding-left: 8px; }
-  .markdown :global(table) { display: block; overflow-x: auto; border-collapse: collapse; font-family: var(--font-ui); font-size: 13px; }
-  .markdown :global(:is(th, td)) { border: 1px solid var(--edge); padding: 2px 6px; }
-  .markdown :global(pre) { white-space: pre-wrap; background: var(--raise); padding: 6px; border-radius: var(--radius-s); }
   .markdown :global(a) { color: var(--accent); text-underline-offset: 3px; }
   .markdown :global(a[data-rule]) { text-decoration-style: dotted; }
 </style>

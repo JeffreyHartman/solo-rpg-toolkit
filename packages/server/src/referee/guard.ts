@@ -7,7 +7,7 @@ import { isAbsolute, sep } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
 import { pyReadText, pyReplace, pyResolve, truthy, type PyValue, pyPath } from '../python.ts'
 import { BLOCK_BEGIN, BLOCK_END, findBlock } from '../vault.ts'
-import type { TurnKind } from './base.ts'
+import { getsPlayerView, type TurnKind } from './base.ts'
 
 export const FILE_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep'] as const
 export const ENGINE_TOOL_PREFIX = 'mcp__engine__'
@@ -46,7 +46,7 @@ export class PathGuard {
     this.conversations = pyResolve(paths.conversations)
   }
 
-  /** The reason to deny this call in a turn of `kind`, or null to allow it. Only a turn of play reaches the referee folder. */
+  /** The reason to deny this call in a turn of `kind`, or null to allow it. */
   check(tool: string, toolInput: ToolInput, kind: TurnKind = 'play'): string | null {
     if (tool.startsWith(ENGINE_TOOL_PREFIX)) return null
     if (!(FILE_TOOLS as readonly string[]).includes(tool)) return `The Referee has no ${tool} tool.`
@@ -56,7 +56,7 @@ export class PathGuard {
       if (raw.includes('\0')) throw new NulPathError()
       const resolved = this.resolve(raw)
       if (resolved === null) return OUTSIDE
-      if (kind !== 'play' && within(this.referee, resolved)) return PLAYER_VIEW
+      if (getsPlayerView(kind) && within(this.referee, resolved)) return PLAYER_VIEW
       if (within(this.conversations, resolved)) return CONVERSATIONS
       if (WRITE_TOOLS.has(tool) && this.paths.isEngineWritten(resolved)) return ENGINE_FILE
       if (WRITE_TOOLS.has(tool) && changesBlock(tool, resolved, toolInput)) return ENGINE_BLOCK
@@ -80,7 +80,7 @@ export class PathGuard {
       if (typeof raw === 'string' && raw.includes('\0')) throw new NulPathError()
       const resolved = typeof raw === 'string' ? this.resolve(raw) : null
       if (resolved === null) return OUTSIDE
-      if (kind !== 'play' && within(this.referee, resolved)) return PLAYER_VIEW
+      if (getsPlayerView(kind) && within(this.referee, resolved)) return PLAYER_VIEW
       if (within(this.conversations, resolved)) return CONVERSATIONS
       if (within(resolved, this.conversations) && !notesOnly) return SEARCH_CONVERSATIONS
     }

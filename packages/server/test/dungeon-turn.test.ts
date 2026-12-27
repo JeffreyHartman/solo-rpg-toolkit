@@ -18,7 +18,7 @@ import { Registry, type Plugin } from '../src/registry.ts'
 import { RuntimeError } from '../src/rng.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { loadTable } from '../src/tables.ts'
-import { copyOseTables, HAND_MADE_MAP, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, writeTable } from './fixtures.ts'
+import { copyOseTables, HAND_MADE_MAP, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, wakes, writeTable } from './fixtures.ts'
 
 const WANDERING_TABLE = {
   name: 'ose/w', description: 'd', dice: 'd6', source: 'test',
@@ -328,8 +328,6 @@ test('a wandering encounter starts combat with the rolled monsters', (t) => {
   assert.deepEqual(combat.rows.map((m) => [m.name, (m.hp as { value: number }).value, m.token]), [['goblins', 4, tokens[0]!.id]])
   assert.ok(!Object.hasOwn(events.find((e) => e.type === 'combat_started')!, 'outcome'))
 })
-
-const wakes = (events: { type: string; reason?: unknown }[]) => events.filter((e) => e.type === 'wake')
 
 test('a wandering check that finds no monster raises no wake', (t) => {
   const engine = engineWith(t, [2, 2, 4])

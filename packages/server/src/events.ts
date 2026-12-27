@@ -7,6 +7,7 @@
  */
 import type { CheckOutcome, CheckRequest, CheckStep, JudgmentCall, Proposal } from '@solo-rpg/shared/protocol'
 import type { Row } from './combat.ts'
+import type { WayKey } from './doors.ts'
 import type { Token } from './state.ts'
 
 /** Every trigger on the event runs, in the order engine, ruleset, then modules in campaign plugin order. */
@@ -113,7 +114,7 @@ export interface EngineEventFields {
   combat_ended: {
     result: 'victory' | 'defeat' | 'fled'
     /** The way out of the area that a party that fled takes. */
-    way?: { connection: string } | { link: string }
+    way?: WayKey
   }
   round_started: { round: number }
   round_ended: { round: number }

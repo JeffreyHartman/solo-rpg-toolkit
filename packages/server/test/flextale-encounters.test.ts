@@ -13,7 +13,7 @@ import type { Encounter } from '../../../plugins/flextale/server/encounters.ts'
 import type { Event } from '../src/state.ts'
 import { PLAYER } from '../src/registry.ts'
 import { DEFAULT_TABLES, encounterState, enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
-import { testPlugin } from './fixtures.ts'
+import { testPlugin, wakes } from './fixtures.ts'
 
 function encounter(engine: Engine) {
   return encounterState(engine).current!
@@ -677,10 +677,6 @@ test('a trap that is a monster shows a monsters card', (t) => {
 
   assert.ok(cards(events).some(([p, o, tone]) => p === 'flextale.encounter_detail' && o === 'combat' && tone === 'bad'))
 })
-
-function wakes(events: Event[]): Event[] {
-  return events.filter((e) => e.type === 'wake')
-}
 
 test('a backtrack roll that finds nothing raises no wake', (t) => {
   const { engine } = makeEngine(t, [1, 3])

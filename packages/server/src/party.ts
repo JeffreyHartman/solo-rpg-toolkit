@@ -1,11 +1,13 @@
 /** Lookups on `state.party.members` and the fight's monsters, shared by every plugin, ported from `party.py`. */
-import { isDead } from './death.ts'
 import { IllegalActionError } from './errors.ts'
 import { pyStr } from './python.ts'
 import { nextId, type Member, type State } from './state.ts'
 
 /** The `who` of a command, or the carrier of an item, that is the party, not one member. */
 export const PARTY = 'party'
+
+/** The condition that marks a dead member. */
+export const DEAD = 'dead'
 
 /** The prefix of a member id. Monster rows of a fight take `m`. */
 const MEMBER_ID_PREFIX = 'c'
@@ -16,6 +18,10 @@ export function addMember(state: State, data: Record<string, unknown>): Member {
   added.id = nextId(state, MEMBER_ID_PREFIX)
   state.party.members.push(added)
   return added
+}
+
+export function isDead(member: Member): boolean {
+  return (member.conditions ?? []).includes(DEAD)
 }
 
 /** True when `id` is the id of a party member. */

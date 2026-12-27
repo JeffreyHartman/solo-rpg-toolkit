@@ -128,7 +128,8 @@ test('a new character replaces the dead one, whose body and gear stay in the are
   assert.deepEqual([body.ref, body.label, body.area], ['c1', "Brannoc's body", area])
   assert.deepEqual([(body.member as Member).id, (body.member as Member).conditions], ['c1', ['dead']])
   assert.deepEqual(state.items!.filter((i) => i.name === 'sword').map((i) => i.carrier), ['c1'])
-  assert.deepEqual(types(events).slice(-2), ['character_created', 'member_left'])
+  assert.deepEqual(types(events).slice(-3), ['character_created', 'light_passed', 'member_left'])
+  assert.equal(events.at(-2)!.text, 'Wren takes the torch from Brannoc.')
   assert.deepEqual((state.light as { bearer: string }[]).map((l) => l.bearer), ['c2'])
   assert.ok(replaced.availableActions().some((a) => a.id === 'ose.search'))
 })
@@ -250,6 +251,17 @@ test('each light source of a member who dies passes to the first living member',
 })
 
 const LEAVE_BRANNOC = { type: 'leave_behind', member: 'c1' }
+
+test('a light that a fallen party left on a dead member passes on when a revived member leaves the body behind', (t) => {
+  const engine = oseEngine(t, [], { party: [BRANNOC, { ...BRANNOC, name: 'Aldo' }] })
+  for (const who of ['c2', 'c1']) engine.act({ type: 'edit', who, change: 'hp', value: '-5', reason: 'The ceiling falls.' }, 'referee')
+  engine.act({ type: 'edit', who: 'c2', change: 'clear_condition', value: 'dead', reason: 'He still breathes.' }, 'referee')
+
+  const events = engine.act(LEAVE_BRANNOC)
+
+  assert.deepEqual(events.map((e) => e.text), ['Aldo takes the torch from Brannoc.', "Brannoc's body and gear stay in Gatehouse."])
+  assert.deepEqual((engine.state().light as { bearer: string }[]).map((l) => l.bearer), ['c2'])
+})
 
 test('the player leaves a body behind where the member died, with no Referee turn', (t) => {
   const engine = halfFallenEngine(t)

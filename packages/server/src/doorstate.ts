@@ -2,8 +2,8 @@
  * The door shape, and what the player sees of a door (ADR 0006). It imports no map helper, so that `mapstate.ts` can use it.
  *
  * A door is `{state: "open" | "closed" | "locked", lock_known?, secret?: "hidden" | "found", trap?: {state: "hidden" |
- * "found" | "spent", text, resets?}}` under the key `door` of a connection or a link, its carrier. A carrier with no
- * `door` is an open gap.
+ * "found" | "spent", text, resets?}}` under the key `door` of a connection or a link. A way with no `door` is an
+ * open gap.
  */
 import type { PlayerDoor } from '@solo-rpg/shared/protocol'
 import type { Door } from './state.ts'
@@ -20,7 +20,7 @@ export function secretUnfound(door: Door | undefined): boolean {
   return door !== undefined && door.secret === 'hidden'
 }
 
-/** True when a route may pass the carrier of `door`: no door, or an open door that is not an unfound secret. */
+/** True when a route may pass the way of `door`: no door, or an open door that is not an unfound secret. */
 export function openWay(door: Door | undefined): boolean {
   return door === undefined || (door.state === 'open' && !secretUnfound(door))
 }

@@ -6,18 +6,14 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { Call } from '../src/referee/scripted.ts'
-import { WAKE, type Event } from '../src/state.ts'
-import { mythicEngine, one, refereeTurn } from './fixtures.ts'
+import type { Event } from '../src/state.ts'
+import { mythicEngine, one, refereeTurn, wakes } from './fixtures.ts'
 
 /** `mythicEngine` with the setting `mythic.interpretation`, after the Referee has seen every event so far. */
 function interpretingEngine(t: TestContext, rolls: number[], interpretation?: string): Engine {
   const engine = mythicEngine(t, rolls, { interpretation })
   engine.moveCursor()
   return engine
-}
-
-function wakes(events: Event[]): Event[] {
-  return events.filter((e) => e.type === WAKE)
 }
 
 function fateCheck(engine: Engine): Event[] {

@@ -3,11 +3,11 @@
  * `tests/test_harness_digest.py` on an OSE campaign, so a move ends in `Turn N.`.
  */
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import { groupLine } from '../src/digest.ts'
+import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
-import { eventLine } from '../src/playerview.ts'
-import { oseEngine, openOse } from './fixtures.ts'
+import { recordHistory } from '../src/history.ts'
+import type { Event } from '../src/state.ts'
+import { bareEngine, oseEngine, openOse } from './fixtures.ts'
 
 /** Two quiet direct actions: into the hall wakes, back to the gate and into the hall again do not. */
 function quietMoves(engine: Engine): void {
@@ -18,6 +18,13 @@ function quietMoves(engine: Engine): void {
 }
 
 const lines = (digest: string | null) => digest!.split('\n').slice(1)
+
+/** The digest lines after one command whose events are `events`. */
+function linesOf(t: TestContext, events: Event[]): string[] {
+  const engine = bareEngine(t)
+  recordHistory(engine.paths, 1, [{ type: 'events', events }])
+  return lines(engine.unseenDigest().referee)
+}
 
 test('the digest has one line for each direct action after the cursor', (t) => {
   const engine = oseEngine(t)
@@ -109,27 +116,27 @@ test('a hidden event of a command gets its own marked line in the digest of the 
   assert.deepEqual(lines(digest.player), [seen])
 })
 
-test('a group line drops a text that an earlier one holds, and reads a text as str() of it', () => {
-  assert.equal(
-    groupLine([
+test('the line of a command drops a text that an earlier one holds, and reads a text as str() of it', (t) => {
+  assert.deepEqual(
+    linesOf(t, [
       { type: 'mechanics', text: 'Brannoc gains rope. Reason: bought it' },
       { type: 'item_gained', text: 'Brannoc gains rope.' },
       { type: 'odd', text: 5 as unknown as string },
       { type: 'session_started', text: 'Session 2 starts.' },
       { type: 'moved', route: 'r1', text: 'Along the route.' },
       { type: 'blank', text: '  ' },
-    ], eventLine),
-    'Brannoc gains rope. Reason: bought it 5',
+    ]),
+    ['- Brannoc gains rope. Reason: bought it 5'],
   )
 })
 
-test('a group line strips each text as Python strip() strips it', () => {
-  assert.equal(
-    groupLine([
+test('the line of a command strips each text as Python strip() strips it', (t) => {
+  assert.deepEqual(
+    linesOf(t, [
       { type: 'a', text: '\x1c\x85' },
       { type: 'b', text: '\x1dDoor opens.\x1e' },
       { type: 'c', text: '﻿Bom stays.' },
-    ], eventLine),
-    'Door opens. ﻿Bom stays.',
+    ]),
+    ['- Door opens. ﻿Bom stays.'],
   )
 })

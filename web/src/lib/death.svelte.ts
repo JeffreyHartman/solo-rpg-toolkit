@@ -1,6 +1,6 @@
 import type { Member } from '@solo-rpg/shared/protocol'
 
-/** The condition that the engine gives a dead member (`DEAD` of `death.ts`). */
+/** The condition that the engine gives a dead member (`DEAD` of `party.ts`). */
 export const DEAD = 'dead'
 
 /** Which step the player took after the party fell: none yet, play on with the Referee, or make a new character. */

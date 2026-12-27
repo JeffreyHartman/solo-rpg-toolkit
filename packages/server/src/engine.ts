@@ -142,8 +142,6 @@ export class Engine {
   readonly refereeRuns: boolean
   /** The server sets this while a Referee turn runs or waits to run. The engine then refuses player commands. */
   refereeTurnRunning = false
-  /** The server sets this while the Referee answers an out-of-character message, so each of its notes is an answer. */
-  answeringOoc = false
 
   constructor(
     paths: CampaignPaths, state: State, registry: Registry, dice: DiceSource, rulesDir: string | null = null, refereeRuns = true,
@@ -462,10 +460,10 @@ export class Engine {
     if (stripped) recordHistory(this.paths, this.current.session, [{ type: 'player', text: stripped, ooc: true }])
   }
 
-  /** Log an out-of-character Referee note to the raw log and return its `ooc_note` event. */
-  logNote(text: string): Event {
+  /** Log an out-of-character Referee note, or with `answer` an answer to the player, to the raw log and return its `ooc_note` event. */
+  logNote(text: string, answer = false): Event {
     appendRawText(this.paths, this.current.session, 'Referee (out of character)', text)
-    const event: Event = this.answeringOoc ? { type: 'ooc_note', text, answer: true } : { type: 'ooc_note', text }
+    const event: Event = answer ? { type: 'ooc_note', text, answer: true } : { type: 'ooc_note', text }
     recordHistory(this.paths, this.current.session, [{ type: 'events', events: [event] }])
     return event
   }
@@ -473,7 +471,7 @@ export class Engine {
   /** Log the text of an out-of-character answer as a note, or nothing when it is blank. */
   logAnswer(text: string): void {
     const stripped = pyStrip(text)
-    if (stripped) this.logNote(stripped)
+    if (stripped) this.logNote(stripped, true)
   }
 
   /** The markdown that each plugin adds to the Referee's system prompt, in plugin order. */
