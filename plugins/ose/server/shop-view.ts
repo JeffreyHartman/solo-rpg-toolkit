@@ -5,6 +5,8 @@ export interface ShopRow {
   /** The name in the singular. */
   name: string
   kind: string
+  /** The fields of its kind that are not empty, such as the damage of a weapon. */
+  data?: Record<string, unknown>
   /** What one purchase costs, in gp. */
   price: number
   /** How many one purchase gives. */

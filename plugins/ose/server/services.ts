@@ -5,15 +5,16 @@ import { living } from '../../../packages/server/src/death.ts'
 import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { BROADCAST } from '../../../packages/server/src/events.ts'
-import { addCheckedItem } from '../../../packages/server/src/items.ts'
+import { addCheckedItem, itemsOf } from '../../../packages/server/src/items.ts'
 import { areas, isSettlement } from '../../../packages/server/src/mapstate.ts'
 import { hitPoints, livingMember, PARTY, setHitPoints } from '../../../packages/server/src/party.ts'
 import { isWholeNumber, pyRepr, pyStr } from '../../../packages/server/src/python.ts'
 import { PLAYER, type ActionProvider, type CommandHandler, type PlayerView, type Registry } from '../../../packages/server/src/registry.ts'
-import { noRoll, wake, type Area, type Member, type State } from '../../../packages/server/src/state.ts'
+import { noRoll, wake, type Area, type Item, type Member, type State } from '../../../packages/server/src/state.ts'
 import { describeSeconds, timeOf } from '../../../packages/server/src/time.ts'
 import { clock, DAY_SECONDS } from './dungeon-turn.ts'
 import { findEquipment, type EquipmentRow } from './equipment.ts'
+import { ARMOUR, SHIELD, WEAPON } from './items.ts'
 import type { ShopView } from './shop-view.ts'
 
 const REST_DAYS = 'ose.rest_days'
@@ -114,11 +115,27 @@ const buy = (registry: Registry, equipment: readonly EquipmentRow[]): CommandHan
   const count = row.count * quantity
   const price = row.price * quantity
   pay(state, buyer, price)
-  addCheckedItem(state, registry.itemKinds, buyer.id, row.name, count)
+  const bought = addCheckedItem(state, registry.itemKinds, buyer.id, row.name, count)
+  const verb = useAtOnce(state, bought)
   return [{
     type: 'mechanics', procedure: BUY, outcome: 'bought', ...noRoll(),
-    text: `${buyer.name} buys ${count} × ${row.name.toLowerCase()} for ${price} gp.`,
+    text: `${buyer.name} buys ${count} × ${row.name.toLowerCase()} for ${price} gp.${verb && ` ${buyer.name} ${verb} ${count > 1 ? 'one' : 'it'}.`}`,
   }]
+}
+
+/** What a member does with an item of each kind that it can use, and the field that says so. */
+const USES: Readonly<Record<string, { field: string; verb: string }>> = {
+  [WEAPON]: { field: 'equipped', verb: 'equips' },
+  [ARMOUR]: { field: 'worn', verb: 'wears' },
+  [SHIELD]: { field: 'worn', verb: 'wears' },
+}
+
+/** Mark `item` as equipped or worn when its carrier uses no other item of the kind, and return the verb for it, or "". */
+function useAtOnce(state: State, item: Item): string {
+  const use = USES[item.kind]
+  if (use === undefined || itemsOf(state, item.carrier).some((i) => i.kind === item.kind && i.data[use.field] === true)) return ''
+  item.data[use.field] = true
+  return use.verb
 }
 
 /** Take `price` gp from the coins of `buyer`, then from those of the party. */
@@ -136,5 +153,5 @@ function pay(state: State, buyer: Member, price: number): void {
 export const shopView = (equipment: readonly EquipmentRow[]): PlayerView => (data, state) => {
   if (combatOf(state) || !openService(state, 'shop')) return
   const shown = data as ShopView
-  shown.shop = equipment.map(({ name, kind, price, count }) => ({ name, kind, price, count }))
+  shown.shop = equipment.map(({ name, kind, data, price, count }) => ({ name, kind, ...(data && { data }), price, count }))
 }

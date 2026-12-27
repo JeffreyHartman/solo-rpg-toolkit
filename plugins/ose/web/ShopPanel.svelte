@@ -1,8 +1,22 @@
-<!-- The shop dock panel: the buyer, the gp at hand, and the equipment list in three groups with a "Buy" button on each row. It reads `state.ose.shop` and sends `ose.buy`. -->
+<!-- The shop dock panel: the buyer, the gp at hand, and the equipment list in three groups, each row with its damage, AC or AC bonus and a "Buy" button. It reads `state.ose.shop` and sends `ose.buy`. -->
 <script lang="ts">
   import { living } from '../../../web/src/lib/death.svelte'
   import { act, game } from '../../../web/src/lib/socket.svelte'
-  import { shopOf } from '../server/shop-view'
+  import { shownField } from '../../../web/src/lib/itemFields'
+  import { shopOf, type ShopRow } from '../server/shop-view'
+
+  /** The field of each kind that a row shows, and how. */
+  const STATS: Record<string, { field: string; text: (value: unknown) => string }> = {
+    weapon: { field: 'damage', text: (damage) => String(damage) },
+    armour: { field: 'ac', text: (ac) => `AC ${String(ac)}` },
+    shield: { field: 'bonus', text: (bonus) => `+${String(bonus)} AC` },
+  }
+
+  function statOf(row: ShopRow): string {
+    const stat = STATS[row.kind]
+    const field = stat && game.fields.item_kinds.find((k) => k.key === row.kind)?.fields.find((f) => f.key === stat.field)
+    return field ? stat.text(shownField(field).turn(row.data?.[field.key])) : ''
+  }
 
   const GROUPS = [
     { title: 'Weapons', kinds: ['weapon'] },
@@ -37,6 +51,7 @@
           {#each rows.filter((r) => kinds.includes(r.kind)) as row (row.name)}
             <tr aria-label={row.name}>
               <td>{row.name}{#if row.count > 1}{' '}<span class="dim">×{row.count}</span>{/if}</td>
+              <td class="stat dim">{statOf(row)}</td>
               <td class="price">{row.price} gp</td>
               <td>
                 <button type="button" aria-label="Buy {row.name}" disabled={game.refereeBusy || !buyer || row.price > own + shared}
@@ -61,7 +76,8 @@
   td { padding: 2px 4px; vertical-align: middle; }
   tbody tr { border-top: 1px solid var(--edge); }
   td:not(:first-child) { width: 1%; white-space: nowrap; }
-  .price { text-align: right; font-variant-numeric: tabular-nums; }
+  .stat, .price { font-variant-numeric: tabular-nums; }
+  .price { text-align: right; }
   button { padding: 0 8px; }
   button:disabled { opacity: 0.5; cursor: default; }
 </style>

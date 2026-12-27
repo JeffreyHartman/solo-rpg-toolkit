@@ -160,9 +160,9 @@ test('a purchase takes the price from the buyer, adds the item of the equipment 
   const events = buy(engine, 'Sword')
 
   assert.deepEqual(gold(engine), { buyer: 20, party: 0 })
-  assert.deepEqual(carried(engine), [{ name: 'Sword', quantity: 1, carrier: 'c1', kind: 'weapon', data: { damage: '1d8', equipped: false } }])
+  assert.deepEqual(carried(engine), [{ name: 'Sword', quantity: 1, carrier: 'c1', kind: 'weapon', data: { damage: '1d8', equipped: true } }])
   assert.deepEqual(events.map((e) => e.type), ['mechanics'])
-  assert.equal(cardOf(events).text, 'Hob buys 1 × sword for 10 gp.')
+  assert.equal(cardOf(events).text, 'Hob buys 1 × sword for 10 gp. Hob equips it.')
   assert.equal(cardOf(events).cite.rule, 'ose.buying_equipment')
 })
 
@@ -182,6 +182,20 @@ for (const [item, quantity, count, paid, text] of PACKS) {
     assert.equal(cardOf(events).text, text)
   })
 }
+
+test('a member puts on or equips a bought item only when it uses no other of the kind', (t) => {
+  const engine = shopEngine(t, 300)
+  const shown = (item: string, quantity = 1) => cardOf(buy(engine, item, quantity)).text
+
+  assert.equal(shown('Plate mail'), 'Hob buys 1 × plate mail for 60 gp. Hob wears it.')
+  assert.equal(shown('Shield'), 'Hob buys 1 × shield for 10 gp. Hob wears it.')
+  assert.equal(shown('Dagger', 3), 'Hob buys 3 × dagger for 9 gp. Hob equips one.')
+  assert.equal(shown('Chainmail'), 'Hob buys 1 × chainmail for 40 gp.')
+  assert.equal(shown('Sword'), 'Hob buys 1 × sword for 10 gp.')
+
+  assert.deepEqual(carried(engine).filter((i) => i.data.worn || i.data.equipped).map((i) => i.name), ['Plate mail', 'Shield', 'Dagger'])
+  assert.equal(engine.state().party.members[0]!.ac, 2)
+})
 
 test('the party pays the gold that the buyer lacks', (t) => {
   const engine = shopEngine(t, 4, 10)
@@ -228,7 +242,7 @@ test('the player gets the rows of the equipment list while the shop is open, and
   const rows = shopRows(engine)!
 
   assert.deepEqual(rows.find((r) => r.name === 'Torch'), { name: 'Torch', kind: 'item', price: 1, count: 6 })
-  assert.deepEqual(rows.find((r) => r.name === 'Sword'), { name: 'Sword', kind: 'weapon', price: 10, count: 1 })
+  assert.deepEqual(rows.find((r) => r.name === 'Sword'), { name: 'Sword', kind: 'weapon', data: { damage: '1d8' }, price: 10, count: 1 })
   assert.ok(!('shop' in (engine.state().ose as object)))
 })
 

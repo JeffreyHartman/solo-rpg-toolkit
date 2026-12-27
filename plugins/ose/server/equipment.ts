@@ -3,7 +3,7 @@ import type { CatalogueItem } from '../../../packages/server/src/item-kinds.ts'
 import { plural } from '../../../packages/server/src/words.ts'
 import type { ShopRow } from './shop-view.ts'
 
-export interface EquipmentRow extends CatalogueItem, ShopRow {
+export interface EquipmentRow extends CatalogueItem, Omit<ShopRow, 'data'> {
   /** Other names that people write for it. */
   aliases?: string[]
   /** The dungeon turns that it burns, for a light source. */

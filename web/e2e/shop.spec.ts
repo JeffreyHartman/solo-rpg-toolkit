@@ -33,13 +33,17 @@ test('the shop panel sells to the chosen buyer in a town with a shop, and it is 
   const gold = shop.getByLabel('Gold at hand')
   await expect(gold).toHaveText(/Buyer\s*12 gp\s*Party\s*3 gp/)
   await expect(shop.getByRole('table', { name: 'Gear' }).getByRole('row', { name: 'Torch' })).toContainText('×6')
+  // A demo campaign uses the ascending AC rule.
+  for (const [name, stat] of [['Sword', '1d8'], ['Chainmail', 'AC 14'], ['Shield', '+1 AC']]) {
+    await expect(shop.getByRole('row', { name, exact: true })).toContainText(stat!)
+  }
   await expect(shop.getByRole('button', { name: 'Buy Two-handed sword' })).toBeEnabled()
   await expect(shop.getByRole('button', { name: 'Buy Leather armour' })).toBeDisabled()
 
   await shop.getByRole('button', { name: 'Buy Sword', exact: true }).click()
 
   await expect(gold).toHaveText(/Buyer\s*2 gp\s*Party\s*3 gp/)
-  await expect(page.locator('.card', { hasText: 'Brannoc buys 1 × sword for 10 gp.' })).toBeVisible()
+  await expect(page.locator('.card', { hasText: 'Brannoc buys 1 × sword for 10 gp. Brannoc equips it.' })).toBeVisible()
   await expect(shop.getByRole('button', { name: 'Buy Two-handed sword' })).toBeDisabled()
 
   await shop.getByRole('combobox', { name: 'Buyer' }).selectOption('Aldo')
