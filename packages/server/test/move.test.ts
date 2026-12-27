@@ -8,7 +8,7 @@ import { buildRegistry } from '../src/registry.ts'
 import type { Engine } from '../src/engine.ts'
 import { CombatMoveError, NoConnectionError } from '../src/errors.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
-import { bareEngine, BUILTIN_PLUGINS, HAND_MADE_MAP, oseEngine } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, goblinFight, HAND_MADE_MAP, oseEngine } from './fixtures.ts'
 
 test('a ruleset with no move command still moves the party along a connection', (t) => {
   const engine = bareEngine(t)
@@ -43,7 +43,7 @@ for (const to of ['crypt', 'nowhere', null]) {
 }
 
 test('a step during combat is refused and changes nothing', (t) => {
-  const engine = bareEngine(t, { changes: { combat: { round: 1 } } })
+  const engine = bareEngine(t, { changes: { combat: goblinFight('level-1') } })
   const before = engine.state()
 
   assert.throws(() => engine.act({ type: 'move', to: 'hall' }), CombatMoveError)

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { start } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, CombatMoveError, DoorLockedError, DropError, IllegalActionError, NoRouteError } from '../src/errors.ts'
 import { fog, partyArea, partyToken, type MapData } from '../src/mapstate.ts'
@@ -15,7 +16,7 @@ import { pyCopy } from '../src/python.ts'
 import type { Registry } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { wake, type Door, type Event, type State } from '../src/state.ts'
-import { bareEngine, BUILTIN_PLUGINS, makeCampaign, NO_RULES, NO_WANDERING_PLUGINS, OSE_DATA_DIR, reopen, tempFolder, testRules } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, goblinFight, makeCampaign, NO_RULES, NO_WANDERING_PLUGINS, OSE_DATA_DIR, reopen, tempFolder, testRules } from './fixtures.ts'
 import { encounterState, writeTables } from './flextale-fakes.ts'
 
 /** Five 30 by 30 areas in a row, 10 apart, on a 10-unit grid. Every area but `end` starts explored. */
@@ -60,7 +61,7 @@ test('the engine lists what a drop on each known area would run for the map to s
 })
 
 test('the engine lists no routes during combat', (t) => {
-  const engine = bareEngine(t, { mapData: ROW_MAP, changes: { combat: { round: 1 } } })
+  const engine = bareEngine(t, { mapData: ROW_MAP, changes: { combat: goblinFight('level-1') } })
 
   assert.deepEqual(engine.routes(), {})
 })
@@ -180,7 +181,7 @@ test('a route stops where a trigger of a step raises a wake', (t) => {
 test('a route stops where combat starts', (t) => {
   const engine = triggerEngine(t, (state, event) => {
     if (event.to !== 'hall') return []
-    state.combat = { round: 0, rows: [] }
+    start(state)
     return [{ type: 'combat_started', text: 'Combat begins.' }]
   })
 
@@ -425,7 +426,7 @@ test('a route into visited areas counts each step for the flextale backtrack tri
 })
 
 test('a drop on another area during combat is refused', (t) => {
-  const engine = bare(t, { changes: { combat: { round: 1 } } })
+  const engine = bare(t, { changes: { combat: goblinFight('level-1') } })
 
   refused(() => engine.act({ type: 'drop', at: centre(80) }), CombatMoveError)
 })

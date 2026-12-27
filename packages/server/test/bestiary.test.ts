@@ -74,7 +74,7 @@ test("the player's copy of a fight holds no stat block", (t) => {
 
   ambush(engine, 'Grib')
 
-  const { rows, plugins } = engine.playerState().combat as unknown as Combat
+  const { rows, plugins } = engine.playerState().combat as Combat
   assert.deepEqual(rows, (engine.state().combat as Combat).rows)
   assert.deepEqual({ ...plugins.ose as object }, { phase: 'party', next: 'monsters', acted: [], waiting: [] })
 })

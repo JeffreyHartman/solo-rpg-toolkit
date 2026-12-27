@@ -1,7 +1,7 @@
 /** The `drop` command of the player: a drop of the party token on the active map. */
 import { DropError, IllegalActionError, NoConnectionError } from '../errors.ts'
 import { hasMap, partyArea, setPartyPoint } from '../mapstate.ts'
-import { pyGet, pyRepr, truthy, type PyValue } from '../python.ts'
+import { pyGet, pyRepr } from '../python.ts'
 import { dropArea, dropPoint, gapExit, route } from '../routes.ts'
 import { WAKE, type Event, type Point, type State } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'
@@ -68,7 +68,7 @@ function dropAt(command: Record<string, unknown>): Point {
 
 /** Why a route stops after a step with `events`, or null when it goes on. */
 function stopReason(working: State, events: Event[]): string | null {
-  if (truthy(working.combat as PyValue)) return 'combat started'
+  if (working.combat) return 'combat started'
   if (events.some((e) => e.type === 'judgment_call')) return 'a judgment call waits for the player'
   if (events.some((e) => e.type === 'proposal')) return 'a proposal waits for the player'
   return (events.find((e) => e.type === WAKE)?.reason as string | undefined) ?? null

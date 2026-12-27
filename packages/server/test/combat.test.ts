@@ -9,7 +9,8 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { createCampaign } from '../src/campaign.ts'
-import type { Combat, Row } from '../src/combat.ts'
+import type { CombatRow } from '@solo-rpg/shared/protocol'
+import type { Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import { DerivedFieldError, FlextaleDataError, IllegalActionError } from '../src/errors.ts'
 import type { GameMap } from '../src/state.ts'
@@ -110,7 +111,7 @@ function attack(engine: Engine, target = 'm1', member = 'c1'): Event[] {
 
 const types = (events: Event[]) => events.map((e) => e.type)
 const combat = (engine: Engine) => engine.state().combat as Combat
-const rows = (engine: Engine): Row[] => combat(engine).rows
+const rows = (engine: Engine): CombatRow[] => combat(engine).rows
 const ose = (engine: Engine) => combat(engine).plugins.ose as unknown as Record<string, unknown> & { stats: Record<string, Record<string, unknown>> }
 const card = (events: Event[], procedure: string) => events.find((e) => e.procedure === procedure) as Event & {
   target: { value: number; source: string }; cite: { rule: string }; text: string; total: number; rolls: number[]

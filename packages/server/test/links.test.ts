@@ -17,7 +17,7 @@ import type { PyValue } from '../src/python.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { bareEngine, copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, reopen, tempFolder, writeTable, one } from './fixtures.ts'
+import { bareEngine, copyOseTables, goblinFight, HAND_MADE_MAP, makeCampaign, NO_RULES, reopen, tempFolder, writeTable, one } from './fixtures.ts'
 
 const LEVEL_1: MapData = {
   ...HAND_MADE_MAP,
@@ -116,7 +116,7 @@ test('a link whose target map is named constructor leads to a map that does not 
 })
 
 test('the engine refuses a link during combat and changes nothing', (t) => {
-  const engine = twoMapEngine(t, { combat: { round: 1 } })
+  const engine = twoMapEngine(t, { combat: goblinFight('level-1') })
   const before = engine.state()
 
   assert.throws(() => engine.act({ type: 'move', link: 'stairs-down' }), CombatMoveError)

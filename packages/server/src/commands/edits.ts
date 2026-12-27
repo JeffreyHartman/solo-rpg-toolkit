@@ -115,10 +115,8 @@ function edit(run: CommandRun): Event[] {
 
 function findSubject(state: State, who: string): [Creature, string, string] | null {
   if (who === PARTY) return [state.party, PARTY, 'The party']
-  const combat = pyOr(state.combat, {}) as { rows?: Creature[] }
-  for (const monster of combat.rows ?? []) {
-    if (monster.id === who) return [monster, 'monster', monsterLabel(monster)]
-  }
+  const monster = state.combat?.rows.find((r) => r.id === who)
+  if (monster !== undefined) return [monster, 'monster', monsterLabel(monster)]
   const found = state.party.members.find((m) => m.id === who)
   return found === undefined ? null : [found, 'member', found.name]
 }

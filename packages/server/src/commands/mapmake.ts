@@ -261,7 +261,7 @@ export function storeMap(state: State, mapId: string, mapData: PyDict<PyValue>, 
 
 export function placeParty(state: State, command: Dict): Event[] {
   const reason = reasonOf(command, 'place_party')
-  if (truthy(state.combat as PyValue)) throw new IllegalActionError('the party cannot be placed during combat; end the combat first')
+  if (state.combat) throw new IllegalActionError('the party cannot be placed during combat; end the combat first')
   const mapId = command.map
   const known = maps(state)
   if (!hasKey(known, mapId)) {

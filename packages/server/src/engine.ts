@@ -44,7 +44,7 @@ import { checkCards } from './outcomes.ts'
 import { PARTY } from './party.ts'
 import { playerState as playerCopy, viewed } from './playerview.ts'
 import { emptyProposals } from './proposals.ts'
-import { isWholeNumber, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import { isWholeNumber, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
@@ -296,7 +296,7 @@ export class Engine {
     if (!hasMap(snapshot) || fallen(snapshot)) return []
     const provided = this.registry.actionProviders.flatMap((provider) => provider(snapshot))
     const own = [...moveActions(snapshot, this.doors), ...takeGearActions(snapshot)]
-    return truthy(snapshot.combat as PyValue) ? [...provided, ...own] : [...own, ...provided]
+    return snapshot.combat ? [...provided, ...own] : [...own, ...provided]
   }
 
   /** What a drop of the party token on each known or explored area of the active map would run (`routes.routes`). */

@@ -551,12 +551,14 @@ export interface CombatRow {
   [column: string]: unknown
 }
 
-/** Mirrors the combat frame in packages/server/src/combat.ts. */
+/** The fight in `state.combat`, which `combat.ts` of the server describes. */
 export interface Combat {
-  map: string
+  map: string | null
   round: number
   phase_label: string
   rows: CombatRow[]
+  /** The data of each plugin, by plugin name. */
+  plugins: Record<string, Record<string, unknown>>
 }
 
 /** The difficulty steps of a check request, easiest first (ADR 0018). A ruleset changes each step to its own terms. */
