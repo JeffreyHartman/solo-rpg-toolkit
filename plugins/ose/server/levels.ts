@@ -1,14 +1,13 @@
-/** The level of an OSE member: its THAC0, the XP of the next level, and the player command `ose.level_up`, which gives it that level. */
-import { CLASS_HIT_DICE, rollHitPoints } from '../../../packages/server/src/character.ts'
+/** The level of an OSE member: its THAC0, its saves, its hit die, the XP of the next level, and the player command `ose.level_up`, which gives it that level. */
+import { CLASS_HIT_DICE, classSaves, rollHitPoints } from '../../../packages/server/src/character.ts'
 import { combatOf } from '../../../packages/server/src/combat.ts'
 import { living } from '../../../packages/server/src/death.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { livingMember, memberLevel } from '../../../packages/server/src/party.ts'
-import { pySigned } from '../../../packages/server/src/python.ts'
+import { pySigned, type PyDict } from '../../../packages/server/src/python.ts'
 import { PLAYER, type ActionProvider, type CommandHandler, type Registry } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { noRoll, type Member } from '../../../packages/server/src/state.ts'
-import { deriveMember } from './character.ts'
 import { classLevels, type ClassLevel } from './classes.ts'
 import { oseMember } from './member.ts'
 
@@ -41,6 +40,18 @@ export function thac0(dataDir: string, member: Member): number {
   return (levels[Math.max(memberLevel(member), 1) - 1] ?? levels.at(-1))?.thac0 ?? CLASSLESS_THAC0
 }
 
+/** The saving throw targets of the class and the level of `member`, or null for a member with no class. */
+export function saves(member: Member): PyDict<number> | null {
+  const { class: characterClass } = oseMember(member)
+  return characterClass === undefined ? null : classSaves(characterClass, memberLevel(member))
+}
+
+/** The hit die of the class of `member`, or null for a member with no class. */
+export function hitDie(member: Member): string | null {
+  const { class: characterClass } = oseMember(member)
+  return characterClass === undefined ? null : CLASS_HIT_DICE[characterClass]!
+}
+
 /** The XP of the next level of `member`, as the character sheet shows it, or null for a member with no class. */
 export function nextLevelAt(dataDir: string, member: Member): string | null {
   return member.class === undefined ? null : String(nextLevel(dataDir, member)?.xp ?? 'highest level')
@@ -62,7 +73,6 @@ function levelUp(dataDir: string): CommandHandler {
     hp.max += gained
     hp.value += gained
     member.level = level
-    deriveMember(member)
     return [{
       type: 'mechanics', procedure: LEVEL_UP, outcome: 'gained', ...roll,
       text: `${member.name} is now level ${level}. Hit points: ${shown}. ${before} becomes ${hp.value}/${hp.max}.`,

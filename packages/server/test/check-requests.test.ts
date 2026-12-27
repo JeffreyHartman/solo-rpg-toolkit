@@ -15,7 +15,7 @@ import type { Event } from '../src/state.ts'
 import { RefereeTools } from '../src/referee/tools.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, type NewMember } from './fixtures.ts'
 
-const BRANNOC: NewMember = { name: 'Brannoc', abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 } }
+const BRANNOC: NewMember = { name: 'Brannoc', class: 'Fighter', abilities: { STR: 14, DEX: 12 } }
 
 /**
  * A module `asker` whose command `asker.ask` requests a check of `c1` at `step`, whose procedure `asker.cross` requests
@@ -59,7 +59,9 @@ test('OSE answers a check request with a judgment call for the ability or save, 
   const card = pending(engine)
   assert.equal(card.category, 'ose.check_against')
   assert.equal(card.question, 'A rope bridge sways. Which ability or save does Brannoc roll for this hard check?')
-  assert.deepEqual(card.options, ['STR', 'DEX', 'save vs death', 'save vs breath'])
+  assert.deepEqual(card.options, [
+    'STR', 'DEX', 'save vs death', 'save vs wands', 'save vs paralysis', 'save vs breath', 'save vs spells',
+  ])
   assert.equal(card.suggestion, 'DEX')
 })
 

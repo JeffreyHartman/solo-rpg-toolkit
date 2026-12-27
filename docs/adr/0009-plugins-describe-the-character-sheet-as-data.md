@@ -24,5 +24,5 @@ A plugin describes its character sheet, its creation form, and its result cards 
 
 ## Amendments
 
-- Amended 2026-12-27: the ruleset can give a function for a `derived` member field. The engine puts its value on each member when the campaign opens, after every command, and after a change of a plugin setting. OSE calculates `ac` in this way, from worn gear, Dexterity and the AC modifier.
+- Amended 2026-12-27: the ruleset can give a function for a `derived` member field. The engine puts its value on each member when the campaign opens, after every command, and after a change of a plugin setting. OSE derives every `derived` field in this way, such as `ac` from worn gear, Dexterity and the AC modifier.
 - Amended 2026-12-27: a `group` spec with `stacked: true` draws each part on its own row, for parts with long names. A `derived` group can hold text, and one with no value is not drawn. OSE lists the thief skills in this way.

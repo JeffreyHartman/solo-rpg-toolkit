@@ -36,7 +36,7 @@ const AI_TARGET: Ranges = [[1, 10, 'Closest foe'], [11, 20, 'Weakest foe']]
 const TABLES: Record<string, Ranges> = { ...DEFAULT_TABLES, 'simple-ai-action': AI_ACTION, 'simple-ai-target': AI_TARGET }
 const BRANNOC: NewMember = {
   name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4,
-  abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 },
+  abilities: { STR: 14, DEX: 12 },
 }
 
 // The first entry to a hall: encounter d20 (combat), combat table d20 (goblins), then the rolls of the encounter.

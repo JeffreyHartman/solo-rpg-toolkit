@@ -42,7 +42,7 @@ function campaign(t: TestContext, party = [{ name: 'Brannoc' }]) {
   return (rolls: number[] = [], registry: Registry = oseRegistry()) => openTestCampaign(root, registry, new ScriptedDice(rolls))
 }
 
-const SCORED = [{ name: 'Brannoc', abilities: { STR: 14, DEX: 8 }, saves: { breath: 15 } }]
+const SCORED = [{ name: 'Brannoc', class: 'Fighter', abilities: { STR: 14, DEX: 8 } }]
 
 test('a proposal names its member input by name in the log and refuses a name as the input', (t) => {
   const engine = oseEngine(t, [])

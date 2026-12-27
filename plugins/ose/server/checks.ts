@@ -96,11 +96,9 @@ function rollOver(ctx: CommandContext, procedure: string, modifier: number, scor
 function scoreTarget(field: string, inputName: string, source: (name: string, key: string) => string): TargetSource {
   return (state, inputs) => {
     const found = member(state, inputs.member)
-    const key = inputs[inputName]
-    const scores = (Object.hasOwn(found, field) ? found[field] : pyDict()) as PyDict<PyValue>
-    const value = pyGet(scores, key)
-    if (value === undefined || value === null) return null
-    return { value: value as number, source: source(found.name, key as string) }
+    const key = inputs[inputName] as string
+    const value = scoreOf(found, field, key)
+    return value === null ? null : { value, source: source(found.name, key) }
   }
 }
 

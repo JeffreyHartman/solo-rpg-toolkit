@@ -10,7 +10,7 @@ import { PLAYER, type Plugin, type Registry } from '../../../packages/server/src
 import { shownArmorClass } from './armour-class.ts'
 import { Bestiary } from './bestiary.ts'
 import {
-  CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, createCharacter, creationFormState, deriveTrigger, memberFields, ROLL_SCORES,
+  CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, createCharacter, creationFormState, memberFields, ROLL_SCORES,
   ROLL_SCORES_OUTCOMES, rollScoresCommand,
 } from './character.ts'
 import * as checks from './checks.ts'
@@ -87,6 +87,8 @@ export class OsePlugin implements Plugin {
     registry.addMemberFields(this, memberFields(thief.thiefSkillsField(thiefSkills)), {
       ac: (state, member, ctx) => shownArmorClass(combat.optionalRules(ctx), state, member),
       thac0: (_state, member) => levels.thac0(this.dataDir, member),
+      saves: (_state, member) => levels.saves(member),
+      hit_die: (_state, member) => levels.hitDie(member),
       next_level: (_state, member) => levels.nextLevelAt(this.dataDir, member),
       thief_skills: (_state, member) => thief.shownChances(thiefSkills, member),
     })
@@ -113,7 +115,6 @@ export class OsePlugin implements Plugin {
     registry.setCreationProcedure(this, 'ose.create_character', creationFormState)
     registry.addCommand(ROLL_SCORES, rollScoresCommand, [PLAYER])
     registry.addOutcomes(ROLL_SCORES, ROLL_SCORES_OUTCOMES, 'ose.creating_a_character')
-    registry.addTrigger('mechanics', deriveTrigger)
     for (const name of ['ose.search', 'ose.listen']) {
       registry.addProcedure(name, dungeonTurn.ROLLS[name]!(this.dataDir), undefined, {
         label: dungeonTurn.PROCEDURE_LABELS[name], outcomes: dungeonTurn.OUTCOMES[name], rule: dungeonTurn.RULES[name],

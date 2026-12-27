@@ -139,6 +139,8 @@ test("the mechanical block prints each field from the ruleset's field specs", (t
     'AC modifier: 5',
     'THAC0: 19',
     'Ability scores: STR 14, INT 9',
+    'Saving throw targets: Death 12, Wands 13, Paralysis 14, Breath 15, Spells 16',
+    'Hit die: d8',
     'Coins: 0 cp, 0 sp, 0 ep, 0 gp, 0 pp',
     'Items: none',
     'oath: the gate',
