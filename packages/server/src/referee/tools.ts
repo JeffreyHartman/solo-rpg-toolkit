@@ -144,7 +144,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
     run: (engine, _args, turn) => ({
       output: {
         state: turnState(engine, turn),
-        actions: engine.availableActions(),
+        actions: engine.availableActions().map(({ group: _group, ...action }) => action),
         procedures: engine.procedures(),
         creation: engine.creationForm(),
         judgment_categories: engine.settings().judgment,

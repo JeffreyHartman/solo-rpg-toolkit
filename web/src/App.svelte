@@ -1,6 +1,7 @@
 <!-- The table: the map fills the screen, a tab dock sits at each side, and the bars float over the map between the docks. -->
 <script lang="ts">
   import { untrack } from 'svelte'
+  import BarMenu from './lib/BarMenu.svelte'
   import BooksScreen from './lib/BooksScreen.svelte'
   import CampaignScreen from './lib/CampaignScreen.svelte'
   import CharacterCreation from './lib/CharacterCreation.svelte'
@@ -13,7 +14,6 @@
   import PanelFrame from './lib/PanelFrame.svelte'
   import ProposalCard from './lib/ProposalCard.svelte'
   import RollForm from './lib/RollForm.svelte'
-  import RollMenu from './lib/RollMenu.svelte'
   import SettingsMenu from './lib/SettingsMenu.svelte'
   import TopBar from './lib/TopBar.svelte'
   import FallenOffer from './lib/FallenOffer.svelte'
@@ -23,7 +23,7 @@
   import type { Side } from '@solo-rpg/shared/layout'
   import { PANELS, isAvailable, panelById } from './lib/panels'
   import { adoptPreferences, watchPreferences } from './lib/preferences.svelte'
-  import { roll } from './lib/roll.svelte'
+  import { openRoll, roll } from './lib/roll.svelte'
   import { sheet } from './lib/sheet.svelte'
   import { act, askReferee, game } from './lib/socket.svelte'
 
@@ -43,6 +43,9 @@
   let judgments = $derived(game.state?.judgments?.pending ?? [])
 
   let rolling = $derived(game.procedures.find((p) => p.name === roll.procedure))
+  let procedures = $derived(game.procedures.map((p) => ({ id: p.name, label: p.label, run: () => openRoll(p.name) })))
+  // Each action with no group is alone under its id.
+  let actionGroups = $derived([...Map.groupBy(game.actions, (a) => a.group?.label ?? a.id)])
   let sheetMember = $derived(game.state?.party.members.find((m) => m.id === sheet.member))
   let viewed = $derived(game.state ? viewedMapId(game.state) : null)
   let floating = $derived(layout.floating.filter((f) => isAvailable(f.id)))
@@ -121,12 +124,16 @@
       {/if}
       <nav class="bar actions" bind:this={actionBar}>
         {#if game.refereeRuns}<button onclick={() => askReferee()}>Ask the Referee</button>{/if}
-        {#if !fell}<RollMenu />{/if}
+        {#if !fell}<BarMenu label="Roll" name="Procedures" entries={procedures} />{/if}
         {#if fell && nextSteps.choice !== null}
           <button class="next-steps" onclick={() => (nextSteps.choice = null)}>Next steps</button>
         {/if}
-        {#each game.actions as a (a.id)}
-          <button disabled={game.refereeBusy} onclick={() => act(a.command)}>{a.label}</button>
+        {#each actionGroups as [key, actions] (key)}
+          {#if actions.length > 1}
+            <BarMenu label={key} name={key} entries={actions.map((a) => ({ id: a.id, label: a.group!.entry, run: () => act(a.command) }))} />
+          {:else}
+            <button disabled={game.refereeBusy} onclick={() => act(actions[0].command)}>{actions[0].label}</button>
+          {/if}
         {/each}
       </nav>
     </div>

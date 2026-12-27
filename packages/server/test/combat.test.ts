@@ -17,11 +17,12 @@ import { encounterOf } from '../../../plugins/ose/server/data.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
+import { Call } from '../src/referee/scripted.ts'
 import { PLAYER, REFEREE, type CommandHandler, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { areaRoll, DEFAULT_TABLES, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
-import { copyOseTables, NO_RULES, reopen, tempFolder, one, wakes, writeTable, type NewMember } from './fixtures.ts'
+import { copyOseTables, NO_RULES, reopen, tempFolder, one, refereeTurn, wakes, writeTable, type NewMember } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -1112,11 +1113,23 @@ test('each open way out offers Withdraw and Run, by the name of an area that the
     'Withdraw to the east passage', 'Withdraw to Chamber', 'Withdraw to the stairs down',
     'Run to the east passage', 'Run to Chamber', 'Run to the stairs down',
   ])
+  assert.deepEqual(leaveActions(engine).map((a) => a.group), ['Withdraw', 'Run'].flatMap((label) => [
+    { label, entry: 'the east passage' }, { label, entry: 'Chamber' }, { label, entry: 'the stairs down' },
+  ]))
 
   engine.act(leaveActions(engine)[0]!.command)
 
   assert.deepEqual(leaveLabels(engine), ['Run to the east passage', 'Run to Chamber', 'Run to the stairs down'])
   assert.throws(() => withdraw(engine), refused(IllegalActionError, /already withdraws/))
+})
+
+test("the Referee's list of actions names no group", async (t) => {
+  const [engine] = start(t, PARTY_FIRST)
+
+  const { output } = one(await refereeTurn(engine, Call('mcp__engine__state')))
+
+  const { actions } = output as { actions: object[] }
+  assert.deepEqual(actions.at(-1), { id: 'ose.run:connection:start-area-2', label: 'Run to Start', command: { type: 'ose.run', way: TO_START } })
 })
 
 test('a link that leads to no map yet is no way out of a fight, and stays a way out of the room', (t) => {

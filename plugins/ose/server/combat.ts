@@ -724,7 +724,13 @@ function leaveActions(state: State): Action[] {
   const here = partyArea(state)
   const offer = (type: string, verb: string) => openWays(state, here).map((way) => {
     const key = wayKey(way)
-    return { id: `${type}:${Object.entries(key).flat().join(':')}`, label: `${verb} to ${destinationName(state, way, here)}${travelNote(way)}`, command: { type, way: key } }
+    const exit = `${destinationName(state, way, here)}${travelNote(way)}`
+    return {
+      id: `${type}:${Object.entries(key).flat().join(':')}`,
+      label: `${verb} to ${exit}`,
+      command: { type, way: key },
+      group: { label: verb, entry: exit },
+    }
   })
   return [...(ose(combat).withdrawal ? [] : offer('ose.withdraw', 'Withdraw')), ...offer('ose.run', 'Run')]
 }
