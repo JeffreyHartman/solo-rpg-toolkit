@@ -165,18 +165,14 @@ test('roll table flat edge positions', (t) => {
   assert.equal(rollTable('sample', data, new ScriptedDice([4])).result, 'd')
 })
 
-test('a flat table with a negative modifier reads a total below 1 from the end, as a Python list index', (t) => {
+test('a flat table reads a total below 1 as its first entry', (t) => {
   const data = dataDir(t)
-  writeTable(data, 'minus1', { name: 'x', dice: '1d6-1', entries: ['a', 'b', 'c', 'd', 'e'] })
   writeTable(data, 'minus3', { name: 'x', dice: '1d6-3', entries: ['a', 'b', 'c'] })
-  writeTable(data, 'minus6', { name: 'x', dice: '1d6-6', entries: [] })
-  assert.deepEqual(rollTable('minus1', data, new ScriptedDice([1])), {
-    table: 'minus1', display_name: 'x', dice: '1d6-1', rolls: [1], natural: 0, modifier: 0, roll: 0, result: 'e',
-  })
-  const minus3 = rollTable('minus3', data, new ScriptedDice([1]))
-  assert.equal(minus3.roll, -2)
-  assert.equal(minus3.result, 'a')
-  assert.throws(() => rollTable('minus6', data, new ScriptedDice([1])), { name: 'IndexError', message: 'list index out of range' })
+
+  const rolled = rollTable('minus3', data, new ScriptedDice([1]))
+
+  assert.deepEqual([rolled.roll, rolled.result], [-2, 'a'])
+  assert.equal(rollTable('minus3', data, new ScriptedDice([3])).result, 'a')
 })
 
 test('dice faces is complete', () => {

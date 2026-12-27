@@ -201,10 +201,10 @@ export function tableResult(name: string, dataDir: string, roll: number): string
   return resultOf(table, parseDice(table.dice), roll)
 }
 
-/** An entries table clamps `total` to the range of its dice; a ranges table reads its band, else its lowest or highest. */
+/** An entries table clamps `total` to the range of its dice, from 1 up; a ranges table reads its band, else its lowest or highest. */
 function resultOf(table: Table, spec: ReturnType<typeof parseDice>, total: number): string {
   if (!Object.hasOwn(table, 'entries')) return lookupRange(table.ranges!, total)
-  return pyIndex(table.entries!, Math.min(Math.max(total, spec.minimum), spec.maximum) - 1)
+  return pyIndex(table.entries!, Math.min(Math.max(total, spec.minimum, 1), spec.maximum) - 1)
 }
 
 function lookupRange(ranges: RangeBand[], roll: number): string {
