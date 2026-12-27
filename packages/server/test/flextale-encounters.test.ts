@@ -394,6 +394,49 @@ test('favorable treasure asks the player to pick a draw', (t) => {
   assert.deepEqual(engine.state().judgments!.pending, [])
 })
 
+// Coin, gem and item tables with the special rows of the main treasure table.
+const COINS_WITH_REROLLS: [number, number, string][] = [
+  [1, 1, 'Contact Poison'], [2, 2, 'No treasure'], [3, 18, '1d4 gp / 2d4 gp / 3d4 gp / 4d4 gp'],
+  [19, 19, 'Additional Treasure'], [20, 20, 'Favorable Treasure'],
+]
+const GEMS_WITH_REROLLS: [number, number, string][] = [[1, 10, 'Agate: 1d4x; 2 gp'], [11, 19, 'Onyx: 1d4x; 2 gp'], [20, 20, 'Favorable Treasure']]
+const POTIONS_WITH_REROLLS: [number, number, string][] = [[1, 19, 'Fake Healing: heals'], [20, 20, 'Additional Treasure']]
+const REROLL_TABLES = {
+  ...DEFAULT_TABLES, 'treasure-low-coin-a-osr': COINS_WITH_REROLLS, 'treasure-low-gem-a-osr': GEMS_WITH_REROLLS, 'potion-a': POTIONS_WITH_REROLLS,
+}
+
+test('a favorable row of a coin or gem table lets the player pick between two rolls of that table', (t) => {
+  for (const [rolls, options, found] of [
+    [[3, 20, 3, 1, 4, 2], ['First draw: 1 gp', 'Second draw: 2 gp'], { gp: 2, gear: {} }],
+    [[5, 20, 1, 3, 11, 2], ['First draw: 3 x Agate', 'Second draw: 2 x Onyx'], { gp: 0, gear: { Onyx: 2 } }],
+  ] as const) {
+    const { engine } = makeEngine(t, [...rolls], { tables: REROLL_TABLES })
+    treasure(engine)
+    const choice = engine.state().judgments!.pending[0] as { id: string; options: string[] }
+    assert.deepEqual(choice.options, options)
+
+    engine.act({ type: 'answer_judgment', id: choice.id, answer: options[1] })
+
+    assert.deepEqual({ gp: gold(engine), gear: gear(engine) }, found)
+  }
+})
+
+test('the other special rows of a sub-table act as they do on the treasure table', (t) => {
+  for (const [rolls, gp, items, text] of [
+    [[3, 19, 3, 1, 3, 2], 3, {}, /3 gp/],
+    [[3, 2], 0, {}, /nothing/],
+    [[3, 1, 3, 4], 4, {}, /contact poison/],
+    [[7, 20, 1, 1], 0, { 'Potion of Fake Healing': 2 }, /2 x Potion of Fake Healing/],
+  ] as const) {
+    const { engine } = makeEngine(t, [...rolls], { tables: REROLL_TABLES })
+
+    const events = treasure(engine)
+
+    assert.deepEqual([gold(engine), gear(engine)], [gp, items])
+    assert.match(events.find((e) => e.type === 'gear_found')!.text as string, text)
+  }
+})
+
 test('the referee owning treasure picks its suggestion', (t) => {
   const { engine } = makeEngine(t, [13, 9, 7, 1])
   engine.changeSetting('judgment', 'flextale.treasure', 'referee')
