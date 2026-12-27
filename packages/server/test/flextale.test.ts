@@ -224,7 +224,7 @@ test('make needs a count of one or more', (t) => {
   assert.throws(() => make(engine, { count: 0 }), refused(IllegalActionError, /count/))
 })
 
-test('missing tables raise an error naming the import command', (t) => {
+test('a map with no imported tables is refused with an error that names the import command', (t) => {
   const { engine } = makeEngine(t, [1], { drop: ['map-generator-a'] })
 
   assert.throws(() => make(engine), refused(FlextaleDataError, /solo-flextale-import/))

@@ -51,7 +51,7 @@ test('add map stores a hidden map with the save format defaults', () => {
   assert.equal(mapstate.activeMapId(state), 'keep')
 })
 
-test('add map keeps shape terrain features and ground', () => {
+test('a map that is added keeps its shapes, terrain, features and ground', () => {
   const state = emptyState()
   const cave: mapstate.MapData = {
     name: 'Cave',

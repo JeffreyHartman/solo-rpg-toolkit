@@ -377,7 +377,7 @@ test('a non attack action changes nothing but is reported', (t) => {
   assert.equal(members(engine)[0]!.hp!.value, 6)
 })
 
-test('a missing ai target table raises the typed error and changes nothing', (t) => {
+test('a fight with no AI target table is refused and changes nothing', (t) => {
   const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1], { drop: ['simple-ai-target'] })
   // The move itself fails: the fight cannot start without the table.
   const before = engine.state()

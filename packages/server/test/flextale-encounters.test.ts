@@ -68,7 +68,7 @@ test('the text after a bullet is not part of the name of a monster', (t) => {
   assert.equal(events.find((e) => e.type === 'encounter')!.monsters, 'Goblin')
 })
 
-test('a missing encounter table raises the typed error and changes nothing', (t) => {
+test('an encounter with no encounter table is refused and changes nothing', (t) => {
   const { engine } = makeEngine(t, [1], { drop: ['hallway-encounter-a'] })
   const before = engine.state()
   assert.throws(() => enter(engine), refused(FlextaleDataError, /hallway-encounter-a/))
@@ -608,7 +608,7 @@ test('the highest level of a living member counts, and a member with no level co
   assert.equal(coinTreasure(t, [{}, { level: 5 }]).gp, 10)
 })
 
-test('a missing treasure table raises the typed error and keeps the party gear', (t) => {
+test('a treasure with no treasure table is refused and keeps the party gear', (t) => {
   const { engine } = makeEngine(t, [3], { drop: ['treasure-low-coin-a-osr'] })
   assert.throws(() => treasure(engine), refused(FlextaleDataError, /treasure-low-coin-a-osr/))
   assert.equal(gold(engine), 0)

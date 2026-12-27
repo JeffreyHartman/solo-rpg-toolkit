@@ -22,7 +22,7 @@ const CASES: [string, number, [number, number, number] | null][] = [
 ]
 
 for (const [result, index, expected] of CASES) {
-  test(`parse coin slot [${result}-${index}]`, () => {
+  test(`the coin dice of a treasure text are read by their place in it [${result}-${index}]`, () => {
     assert.deepEqual(parseCoinSlot(result, index), expected)
   })
 }

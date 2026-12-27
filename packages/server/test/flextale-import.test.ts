@@ -188,12 +188,12 @@ test('table with a gap is skipped and reported without a file', async (t) => {
   assert.ok(result.written.includes('quickstart/test-hall-a'))
 })
 
-test('default output dir honors xdg data home', (t) => {
+test('the default output folder is in XDG_DATA_HOME', (t) => {
   const dir = tempFolder(t)
   assert.equal(defaultDataDir({ XDG_DATA_HOME: join(dir, 'xdg') }, join(dir, 'home')), join(dir, 'xdg', 'solo-rpg-toolkit', 'flextale'))
 })
 
-test('default output dir falls back to local share', (t) => {
+test('with no XDG_DATA_HOME the default output folder is in ~/.local/share', (t) => {
   const dir = tempFolder(t)
   assert.equal(defaultDataDir({}, join(dir, 'home')), join(dir, 'home', '.local', 'share', 'solo-rpg-toolkit', 'flextale'))
 })
@@ -341,7 +341,7 @@ test('override that leaves a table broken still reports it skipped', async (t) =
   assert.ok(Object.hasOwn(result.skipped, TARGET))
 })
 
-test('set that matches no band raises', async (t) => {
+test('a set override that matches no band is refused', async (t) => {
   const dir = tempFolder(t)
   await assert.rejects(
     importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), fix([{ op: 'set', match: [3, 4], result: 'x' }])),
@@ -349,7 +349,7 @@ test('set that matches no band raises', async (t) => {
   )
 })
 
-test('override for a table the import did not produce raises', async (t) => {
+test('an override for a table that the import did not make is refused', async (t) => {
   const dir = tempFolder(t)
   const overrides = fix([{ op: 'add', min: 1, max: 1, result: 'x' }], 'quickstart/nope')
   await assert.rejects(
@@ -358,7 +358,7 @@ test('override for a table the import did not produce raises', async (t) => {
   )
 })
 
-test('unknown op raises', async (t) => {
+test('an override with an unknown op is refused', async (t) => {
   const dir = tempFolder(t)
   await assert.rejects(
     importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), fix([{ op: 'frob' }])),
@@ -366,7 +366,7 @@ test('unknown op raises', async (t) => {
   )
 })
 
-test('load overrides rejects bad json and wrong shape', (t) => {
+test('an overrides file that is not JSON or not an object is refused', (t) => {
   const bad = join(tempFolder(t), 'o.json')
   writeFileSync(bad, '{nope')
   assert.throws(() => loadOverrides(bad), refused(FlextaleImportError, 'not valid JSON'))

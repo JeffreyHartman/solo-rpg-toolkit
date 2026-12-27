@@ -200,7 +200,7 @@ const DOT_DOT_CALLS: [string, Record<string, unknown>][] = [
 ]
 
 for (const [tool, toolInput] of DOT_DOT_CALLS) {
-  test(`dot dot paths are denied [${tool}-${JSON.stringify(toolInput)}]`, async (t) => {
+  test(`a path with .. is denied [${tool}-${JSON.stringify(toolInput)}]`, async (t) => {
     const engine = oseEngine(t)
 
     const result = await onlyResult(engine, Call(tool, toolInput))

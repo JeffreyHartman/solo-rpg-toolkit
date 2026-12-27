@@ -117,7 +117,7 @@ test('state survives reopening the campaign', (t) => {
   assert.equal(partyArea(reopen(root).state()), 'hall')
 })
 
-test('an unknown command type raises', (t) => {
+test('an unknown command type is refused', (t) => {
   assert.throws(() => bareEngine(t).act({ type: 'dance' }), UnknownCommandError)
 })
 

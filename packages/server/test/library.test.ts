@@ -131,7 +131,7 @@ test('the fake test ruleset is not listed but a campaign can use it by name', (t
   assert.deepEqual(engine.fieldSpecs().member.map((f) => f.key), ['name', 'grit', 'pack', 'items'])
 })
 
-test('campaign.json that is not UTF-8 raises a campaign file error that names the file', (t) => {
+test('a campaign.json that is not UTF-8 is refused with an error that names the file', (t) => {
   const file = join(tempFolder(t), 'campaign.json')
   writeFileSync(file, Buffer.from('{"name": "caf\xe9"}', 'latin1'))
 

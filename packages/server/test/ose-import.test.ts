@@ -107,7 +107,7 @@ test('a split word joins across columns', () => {
   assert.equal(out, 'ends midword here.\n')
 })
 
-test('italic and bold italic markup', () => {
+test('italic and bold italic text keep their style in Markdown', () => {
   const out = md(text(100, 36, 'see <i><b>Help</b></i> and <i>text</i> now'))
   assert.equal(out, 'see ***Help*** and *text* now\n')
 })
@@ -179,7 +179,7 @@ function emptyPdf(tmp: string, name = 'x.pdf'): string {
   return pdf
 }
 
-test('main refuses other pdfs with exit 2', async (t) => {
+test('a PDF of another book ends the import with exit code 2', async (t) => {
   const tmp = tempFolder(t)
   const result = await run([emptyPdf(tmp), '--out', join(tmp, 'lib')], () => booklet([], 7))
   assert.equal(result.code, 2)
@@ -187,7 +187,7 @@ test('main refuses other pdfs with exit 2', async (t) => {
   assert.throws(() => readdirSync(join(tmp, 'lib', 'ose')))
 })
 
-test('main reports found and missing', async (t) => {
+test('the import reports the rule sections that it found and those that are missing', async (t) => {
   const tmp = tempFolder(t)
   const xml = booklet([text(30, 36, '<b>Alpha</b>', H1)])
   const result = await run([emptyPdf(tmp), '--out', join(tmp, 'lib')], () => xml, {
