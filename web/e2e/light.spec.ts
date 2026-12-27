@@ -12,7 +12,7 @@ test('the player lights a source, changes its bearer and corrects its time, and 
   await enterTable(page)
   const line = page.getByRole('button', { name: /^light:/ })
   await expect(line).toHaveText('light: torch 6/6 (Brannoc)')
-  await expect(page.locator('.status')).toContainText('turn 0')
+  await expect(page.locator('.status')).toContainText('Day 1, turn 1')
 
   await line.click()
   const editor = page.getByRole('dialog', { name: 'Light' })
@@ -36,4 +36,17 @@ test('the player lights a source, changes its bearer and corrects its time, and 
   await editor.getByRole('button', { name: 'Remove lantern' }).click()
   await expect(line).toHaveText('light: darkness')
   await expect(page.locator('.card', { hasText: 'Player edit' })).toHaveCount(0)
+})
+
+test('on a settlement with no light the light line warns of no darkness', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      state.light = []
+      state.maps[state.active_map].settlement = true
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+
+  await expect(page.getByRole('button', { name: /^light:/ })).toHaveText('light: none')
 })

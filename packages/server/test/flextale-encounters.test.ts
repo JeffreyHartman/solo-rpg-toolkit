@@ -769,13 +769,13 @@ test('the vault holds only what the player saw, and the Referee log holds the hi
 - New area: Area 2.
 - Encounter in Area 2 (new area): nothing obvious.
 - The party moves from Start to Area 2.
-- Turn 1.
+- Day 1, turn 2.
 - The party moves from Area 2 to Start.
-- Turn 2.
+- Day 1, turn 3.
 - New area: Chamber.
 - Encounter in Chamber (new area): nothing obvious.
 - The party moves from Start to Chamber.
-- Turn 3.
+- Day 1, turn 4.
 `)
   assert.equal(readFileSync(paths.refereeLog(1), 'utf8'), `# Session 001 Referee log
 

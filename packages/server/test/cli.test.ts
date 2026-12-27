@@ -71,6 +71,20 @@ test('serve binds all interfaces and prints the lan url', async (t) => {
   assert.ok(out.includes('http://192.168.1.40:8123/'), out)
 })
 
+test('serve says once how many stat blocks the bestiary read, and names the headings that it could not read', async (t) => {
+  const rules = tempFolder(t)
+  mkdirSync(join(rules, 'ose'))
+  const grib = '**AC** 6 [13], **HD** 1 (4hp), **Att** 1 × nip (1d6), **THAC0** 19 [0], **NA** 2d4 (4d6)'
+  const monsters = { Grib: grib, 'Grib King': grib.replace('6 [13]', 'None'), 'Grib Song': 'Gribs hum at dusk.' }
+  writeFileSync(join(rules, 'ose', 'monsters.md'), Object.entries(monsters).map(([name, text]) => `## ${name}\n\n${text}\n`).join('\n'))
+
+  const { out } = await runMain(['serve', campaign(t), '--port', '8123', '--referee', 'none', '--rules', rules])
+
+  assert.deepEqual(out.split('\n').filter((line) => line.startsWith('OSE bestiary')), [
+    'OSE bestiary: 1 monster stat blocks read from the rules library. Not read: Grib King.',
+  ])
+})
+
 test('demo creates a campaign the engine can walk', async (t) => {
   const folder = join(tempFolder(t), 'demo')
 
@@ -310,7 +324,7 @@ test('serve prints the campaign folder as it was given', async (t) => {
   const folder = campaign(t)
   const { out } = await runMain(['serve', folder, '--referee', 'none'])
 
-  assert.ok(out.startsWith(`Harness for ${folder}: `), out)
+  assert.ok(out.split('\n').at(-1)!.startsWith(`Harness for ${folder}: `), out)
 })
 
 test('with no subcommand the arguments are those of serve', async (t) => {

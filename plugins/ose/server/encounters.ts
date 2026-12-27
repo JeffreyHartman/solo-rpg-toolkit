@@ -17,7 +17,8 @@ import { wake, type Event, type Token } from '../../../packages/server/src/state
 import { rollTable, type TableRoll } from '../../../packages/server/src/tables.ts'
 import { timeOf } from '../../../packages/server/src/time.ts'
 import { placeGroup } from '../../../packages/server/src/commands/tokens.ts'
-import { groupToken, joinFight, loadBestiary } from './combat.ts'
+import type { Bestiary } from './bestiary.ts'
+import { groupToken, joinFight } from './combat.ts'
 import { encounterOf, oseData, type EncounterRecord } from './data.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
 
@@ -32,19 +33,18 @@ const REACTIONS: { id: EncounterRecord['reaction']; label: string; tone: string 
   { id: 'friendly', label: 'Friendly', tone: 'good' },
 ]
 
-export function register(registry: Registry, dataDir: string): void {
+export function register(registry: Registry, dataDir: string, bestiary: Bestiary): void {
   registry.addOutcomes('ose.encounter', REACTIONS, 'ose.encounters')
-  registry.addResponder('encounter', encounterResponder(dataDir))
+  registry.addResponder('encounter', encounterResponder(dataDir, bestiary))
   registry.addTrigger('token', encounterEndTrigger)
   registry.addTrigger('moved', metOnEntryTrigger)
   registry.addTrigger('moved', leftBehindTrigger)
 }
 
-function encounterResponder(dataDir: string): Responder<EngineEvent<'encounter'>> {
+function encounterResponder(dataDir: string, bestiary: Bestiary): Responder<EngineEvent<'encounter'>> {
   return (state, event, ctx) => {
     const { cause, monsters, outcome } = event
-    const bestiary = loadBestiary(dataDir)
-    const { ref, label } = groupToken(monsters, bestiary)
+    const { ref, label } = groupToken(monsters, bestiary, ctx.dice)
     const { card, met, ...rolled } = rollEncounter(label, dataDir, ctx.dice)
     const placed = placeGroup(state, event.area ?? partyArea(state), ref, label, `the encounter roll: ${monsters}`)
     const token = placed.token as Token

@@ -21,7 +21,7 @@ import { PLAYER, REFEREE, type CommandHandler, type Plugin } from '../src/regist
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { areaRoll, DEFAULT_TABLES, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
-import { copyOseTables, reopen, tempFolder, one, wakes, writeTable, type NewMember } from './fixtures.ts'
+import { copyOseTables, NO_RULES, reopen, tempFolder, one, wakes, writeTable, type NewMember } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -94,7 +94,7 @@ function make(
     mapData: { ...MAP, stocker } as unknown as GameMap, start: 'start', party: structuredCopy(party ?? [BRANNOC]) as never,
     settings: pyDict([['ose', pyDict(rules.map((rule) => [rule, 'on'] as const))]]),
   })
-  const factories = { ose: () => new OsePlugin(data, wandering), flextale: () => new FlextalePlugin(data), ambush: () => AMBUSH }
+  const factories = { ose: () => new OsePlugin(data, NO_RULES, wandering), flextale: () => new FlextalePlugin(data), ambush: () => AMBUSH }
   return reopen(join(root, 'campaign'), new ScriptedDice(rolls), factories)
 }
 
@@ -183,7 +183,7 @@ test('an unlisted monster gets a generic stat block', (t) => {
   writeTables(data, tables)
   copyOseTables(data)
   createCampaign(join(root, 'c'), ['ose', 'flextale'], { mapData: MAP as unknown as GameMap, start: 'start', party: [BRANNOC] as never })
-  const factories = { ose: () => new OsePlugin(data, null), flextale: () => new FlextalePlugin(data) }
+  const factories = { ose: () => new OsePlugin(data, NO_RULES, null), flextale: () => new FlextalePlugin(data) }
   const engine = reopen(join(root, 'c'), new ScriptedDice([...TO_COMBAT, 4, ...PARTY_FIRST]), factories)
   enter(engine)
   const [monster] = rows(engine)

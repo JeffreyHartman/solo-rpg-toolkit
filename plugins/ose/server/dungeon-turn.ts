@@ -4,14 +4,16 @@
  *
  * Search, Listen and Rest each pass one dungeon turn of engine time (ADR 0013), so a fight refuses them. The dungeon turn
  * number is engine time divided by 600 seconds. The engine burns its light list on the `time_passed` event, and the rest
- * counter and darkness checks are triggers on that event, so any pass of time gets them. The wandering check is the
+ * counter and darkness checks are triggers on that event, so any pass of time gets them, except on a settlement, where
+ * the party is safe and a move passes no time either. The wandering check is the
  * stocking trigger of OSE on that event, so it runs only on a map whose stocker is `ose` (ADR 0015). The dungeon level and
  * the wandering settings are map facts of the active map (`mapFacts`).
  */
 import { combatOf } from '../../../packages/server/src/combat.ts'
 import { searchDoors } from '../../../packages/server/src/doors.ts'
 import { IllegalActionError, PluginError } from '../../../packages/server/src/errors.ts'
-import { LIGHT, LIGHT_LIT } from '../../../packages/server/src/light.ts'
+import { LIGHT_LIT, sourcesOf } from '../../../packages/server/src/light.ts'
+import { isSettlement } from '../../../packages/server/src/mapstate.ts'
 import { member } from '../../../packages/server/src/party.ts'
 import { pyDict, pyStr, pyTypeName, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { ActionProvider, CommandContext, CommandHandler, Responder, StartingLight, Trigger } from '../../../packages/server/src/registry.ts'
@@ -28,10 +30,11 @@ export const REST_DUE = 'ose.rest_due'
 
 /** OSE: a round is 10 seconds and a dungeon turn is 10 minutes. */
 const TURN_SECONDS = 600
+const DAY_SECONDS = 86400
 export const TIME_UNITS: Readonly<Record<string, TimeUnitData>> = {
   round: { label: 'round', seconds: 10 },
   turn: { label: 'dungeon turn', seconds: TURN_SECONDS },
-  day: { label: 'day', seconds: 86400 },
+  day: { label: 'day', seconds: DAY_SECONDS },
 }
 const TURNS_BETWEEN_RESTS = 6 // one turn of rest every hour
 
@@ -84,16 +87,15 @@ export function mapFacts(wandering: Record<string, PyValue> | null): [string, Py
   ]
 }
 
-/** The dungeon turn number at engine time `time`. */
-export function turnAt(time: number): number {
+/** The count of dungeon turns that have passed at engine time `time`. */
+function turnAt(time: number): number {
   return Math.floor(time / TURN_SECONDS)
 }
 
-/** The status-line text, for example "turn 14". */
+/** The day of the campaign and the dungeon turn of that day, each from 1, for example "Day 2, turn 14". */
 export function clock(time: number): string {
-  return `turn ${turnAt(time)}`
+  return `Day ${Math.floor(time / DAY_SECONDS) + 1}, turn ${turnAt(time % DAY_SECONDS) + 1}`
 }
-
 
 export const dungeonActions: ActionProvider = (state) =>
   combatOf(state) ? [] : Object.entries(PROCEDURE_LABELS).map(([name, label]) => ({ id: name, label, command: { type: 'procedure', name } }))
@@ -117,22 +119,23 @@ function refuseInFight(state: State, name: string): void {
   if (combatOf(state)) throw new IllegalActionError(`${PROCEDURE_LABELS[name]!} is not possible during a fight`)
 }
 
-/** A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn. */
-export const moveTrigger: Trigger = (state, _event, ctx) => takeTurn(state, ctx, false)
+/** A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn, but not on a settlement. */
+export const moveTrigger: Trigger = (state, _event, ctx) => (isSettlement(state) ? [] : takeTurn(state, ctx, false))
 
 /** The dungeon turns that a `time_passed` event crossed. */
 function turnsCrossed(event: Event): number {
   return (event.crossed as Record<string, number>).turn ?? 0
 }
 
-/** Count the turns since the last rest: a rest puts it at 0, any other pass adds its dungeon turns. */
+/** Count the turns since the last rest: a rest puts it at 0, any other pass adds its dungeon turns, but not on a settlement. */
 export const restCounterTrigger: Trigger = (state, event) => {
   const data = oseData(state)
-  const turns = turnsCrossed(event)
   if (event.rested === true) {
     data.turns_since_rest = 0
     return []
   }
+  if (isSettlement(state)) return []
+  const turns = turnsCrossed(event)
   data.turns_since_rest = (data.turns_since_rest ?? 0) + turns
   return turns > 0 && data.turns_since_rest >= TURNS_BETWEEN_RESTS ? [{ type: REST_DUE, text: 'The party must rest.' }] : []
 }
@@ -216,11 +219,14 @@ export const lightResponder: Responder = (state, event) => {
   return [{ type: LIGHT_LIT, source: kind, bearer: bearer.id, amount: turns, unit: 'turn', text: `${bearer.name}'s ${kind} burns for ${turns} turns.` }]
 }
 
-/** After the engine burns the light on a pass that crossed a dungeon turn, say so when no source burns. */
-export const darknessTrigger: Trigger = (state, event) => {
-  if (turnsCrossed(event) === 0 || truthy((Object.hasOwn(state, LIGHT) ? state.light : null) as PyValue)) return []
-  return [{ type: DARKNESS, text: 'The party is in darkness.' }]
+/** True when no light source burns and the active map is not a settlement. */
+export function inDarkness(state: State): boolean {
+  return !sourcesOf(state).length && !isSettlement(state)
 }
+
+/** After the engine burns the light on a pass that crossed a dungeon turn, say so when the party is in the dark. */
+export const darknessTrigger: Trigger = (state, event) =>
+  turnsCrossed(event) > 0 && inDarkness(state) ? [{ type: DARKNESS, text: 'The party is in darkness.' }] : []
 
 function rollThenTurn(name: string, table: string, dataDir: string, state: State, ctx: CommandContext): Event[] {
   refuseInFight(state, name)
@@ -253,6 +259,6 @@ function rollThenTurn(name: string, table: string, dataDir: string, state: State
 
 /** Pass one dungeon turn of engine time. */
 function takeTurn(state: State, ctx: CommandContext, resting: boolean): Event[] {
-  const text = `Turn ${turnAt(timeOf(state) + TURN_SECONDS)}.${resting ? ' The party rests.' : ''}`
+  const text = `${clock(timeOf(state) + TURN_SECONDS)}.${resting ? ' The party rests.' : ''}`
   return [ctx.passTime(state, TURN_SECONDS, { text, rested: resting })]
 }

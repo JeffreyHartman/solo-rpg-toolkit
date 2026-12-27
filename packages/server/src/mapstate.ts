@@ -41,6 +41,7 @@ export function addMap(state: State, mapId: string, mapData: MapData): void {
     facts: data.facts ?? {},
     record: data.record ?? null,
     stocker: data.stocker ?? null,
+    ...(data.settlement ? { settlement: true } : {}),
     plugins: pyDict(Object.entries(data.plugins ?? {})),
     grid: { ...DEFAULT_GRID, ...data.grid },
     background: data.background ?? { kind: 'none' },
@@ -97,6 +98,11 @@ export function activeMap(state: State): GameMap {
 /** The stocker of map `mapId`, or of the active map when it is null. Null for no stocker or no such map. */
 export function stocker(state: State, mapId: string | null = null): string | null {
   return findMap(state, mapId ?? state.active_map)?.stocker ?? null
+}
+
+/** True when map `mapId`, or the active map when it is null, is a settlement: a map where the party is safe. */
+export function isSettlement(state: State, mapId: string | null = null): boolean {
+  return findMap(state, mapId ?? state.active_map)?.settlement === true
 }
 
 /** True when the party stands on a map. */

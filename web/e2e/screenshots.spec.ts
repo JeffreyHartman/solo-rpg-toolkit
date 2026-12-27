@@ -548,7 +548,7 @@ test('time editor', async ({ page, launch }) => {
   const harness = await launch({ editState: (state) => { withBrannoc(state); state.time = 8400 } })
   await page.goto(harness.url)
   await enterTable(page)
-  await page.getByRole('button', { name: 'turn 14' }).click()
+  await page.getByRole('button', { name: 'Day 1, turn 15' }).click()
   await page.getByRole('dialog', { name: 'Time' }).waitFor()
   await page.screenshot({ path: `${shots}/time.png` })
 })

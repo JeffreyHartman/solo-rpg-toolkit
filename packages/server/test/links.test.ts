@@ -17,7 +17,7 @@ import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { LightSource } from '../src/light.ts'
-import { bareEngine, HAND_MADE_MAP, makeCampaign, reopen, tempFolder, writeTable, one } from './fixtures.ts'
+import { bareEngine, HAND_MADE_MAP, makeCampaign, NO_RULES, reopen, tempFolder, writeTable, one } from './fixtures.ts'
 
 const LEVEL_1: MapData = {
   ...HAND_MADE_MAP,
@@ -151,7 +151,7 @@ function oseTwoLevelEngine(t: TestContext, rolls: number[], level2Facts: Record<
     plugins: ['ose'], mapData: { ...LEVEL_1, stocker: 'ose' }, start: 'crypt',
     extraMaps: { 'level-2': { ...LEVEL_2, facts: level2Facts, stocker: 'ose' } },
   })
-  return reopen(campaign, new ScriptedDice(rolls), { ose: () => new OsePlugin(`${root}/data`, { table: 'ose/w', interval: 2 }) })
+  return reopen(campaign, new ScriptedDice(rolls), { ose: () => new OsePlugin(`${root}/data`, NO_RULES, { table: 'ose/w', interval: 2 }) })
 }
 
 const wanderingCards = (events: readonly Record<string, unknown>[]) => events.filter((e) => e.procedure === 'ose.wandering_check')

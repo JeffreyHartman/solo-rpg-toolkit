@@ -193,7 +193,7 @@ function bookText(rule: Rule, root: string | null): { text: string; book: string
 }
 
 /** The text of the rules file `file` in `folder`, or null when it is missing, outside the folder or not UTF-8. */
-function readRules(folder: string, file: string): string | null {
+export function readRules(folder: string, file: string): string | null {
   const path = inside(folder, file)
   if (path === null) return null
   try {

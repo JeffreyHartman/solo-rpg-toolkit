@@ -156,10 +156,13 @@ export const MYTHIC_DATA_DIR = fileURLToPath(new URL('../../../data', import.met
 /** The Mythic bundled rule text of the checkout (ADR 0020). */
 export const MYTHIC_TEXT_DIR = fileURLToPath(new URL('../../../plugins/mythic/rules', import.meta.url))
 
-/** The shipped plugins, with a FlexTale data folder that does not exist, as `BUILTIN_PLUGINS` of `harness_fixtures.py`. */
-export const BUILTIN_PLUGINS = builtinPlugins('/nonexistent/flextale-data', OSE_DATA_DIR, MYTHIC_DATA_DIR, MYTHIC_TEXT_DIR)
+/** A rules library that does not exist. */
+export const NO_RULES = '/nonexistent/rules'
 
-export const NO_WANDERING_PLUGINS: Record<string, PluginFactory> = { ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, null) }
+/** The shipped plugins, with a FlexTale data folder and a rules library that do not exist, as `BUILTIN_PLUGINS` of `harness_fixtures.py`. */
+export const BUILTIN_PLUGINS = builtinPlugins('/nonexistent/flextale-data', OSE_DATA_DIR, MYTHIC_DATA_DIR, MYTHIC_TEXT_DIR, NO_RULES)
+
+export const NO_WANDERING_PLUGINS: Record<string, PluginFactory> = { ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, NO_RULES, null) }
 
 /** Runs one turn of a scripted Referee that takes `steps` on `engine`, and returns the tool results of the turn. */
 export async function refereeTurn(engine: Engine, ...steps: Step[]): Promise<ToolResultEvent[]> {
