@@ -3,14 +3,14 @@
   import PanelFrame from './PanelFrame.svelte'
   import { TAB_COLUMN, dockPanel, drag, floatPanel, layout, setCollapsed, setWidth, sideOf, toggleTab } from './layout.svelte'
   import type { Side } from '@solo-rpg/shared/layout'
-  import { isAvailable, panelById } from './panels'
+  import { isAvailable, panelById, shownPanel } from './panels'
 
   let { side }: { side: Side } = $props()
 
   const EDGE = 48
   let dock = $derived(layout.docks[side])
   let tabs = $derived(dock.tabs.filter(isAvailable))
-  let open = $derived(dock.open !== null && isAvailable(dock.open) ? panelById(dock.open) : undefined)
+  let open = $derived(shownPanel(side))
   let target = $derived(drag.tab?.to?.side === side ? drag.tab.to : null)
   let rest = $derived(drag.tab ? dock.tabs.filter((t) => t !== drag.tab!.id) : dock.tabs)
   let swallowClick = false
@@ -61,7 +61,7 @@
   }
 
   function click(id: string): void {
-    if (!swallowClick) toggleTab(id)
+    if (!swallowClick) toggleTab(id, open?.id)
   }
 
   function resizeDown(e: PointerEvent): void {
@@ -94,13 +94,13 @@
         {@const spec = panelById(id)!}
         <button
           class="tab"
-          class:on={dock.open === id}
+          class:on={open?.id === id}
           class:dragging={drag.tab?.id === id}
           class:drop-before={target && drag.tab?.id !== id && rest[target.index] === id}
           data-tab={id}
           data-side={side}
-          aria-pressed={dock.open === id}
-          title="{spec.title}. Click to {dock.open === id ? 'close' : 'show'}, drag to move."
+          aria-pressed={open?.id === id}
+          title="{spec.title}. Click to {open?.id === id ? 'close' : 'show'}, drag to move."
           onpointerdown={(e) => tabDown(e, id)}
           onclick={() => click(id)}
         >{spec.title}</button>
