@@ -12,9 +12,9 @@
  * [x, y], kind?}`. The visible area, the one with the party token, is not stored.
  *
  * A link is a one-way way out of its `area` to the area `target.area` of the map `target.map`. Its `id` is unique
- * inside its map. A link with a null `target` leads to no map yet. `commands/doors.ts` describes a `door`.
+ * inside its map. A link with a null `target` leads to no map yet. `doorstate.ts` describes a `door`.
  */
-import { find, playerDoor, secretUnfound } from './doors.ts'
+import { playerDoor, secretUnfound } from './doorstate.ts'
 import { gap, inShape, innerPoint, touches, toward, type Gap } from './geometry.ts'
 import { pyCopy, pyDict, pyGet, type PyDict } from './python.ts'
 import type { Area, Connection, Event, GameMap, Grid, Link, Point, State, Token } from './state.ts'
@@ -297,17 +297,6 @@ export function knownExits(state: State, areaId: string): [Connection, string][]
 /** `areaLinks` without the links whose secret door is not found. The party takes only these. */
 export function knownLinks(state: State, areaId: string): Link[] {
   return areaLinks(state, areaId).filter((link) => !secretUnfound(link.door))
-}
-
-/**
- * Find each hidden secret door and hidden trap on the connections and links out of the party area, for a ruleset
- * search. It returns one event for each find, and none with no active map.
- */
-export function searchDoors(state: State): Event[] {
-  if (!hasMap(state)) return []
-  const here = partyArea(state)
-  const carriers = [...exits(state, here).map(([c]) => c), ...areaLinks(state, here)]
-  return carriers.flatMap((carrier) => find(carrier, activeMapId(state)))
 }
 
 /** Add `newArea` to the active map. With no `fog` it is hidden. */
