@@ -97,3 +97,13 @@ test('a rest until healed is offered and allowed only while a living member is h
   assert.deepEqual(offers(engine), [['Rest for a day', false]])
   assert.throws(() => rest(engine, true), /nobody in the party is hurt/)
 })
+
+test('the action bar offers Search, Listen and Rest on a dungeon map and not on a settlement', (t) => {
+  const engine = townEngine(t, [], { mapData: mapWith('inn') })
+  const dungeonTurns = () => engine.availableActions().filter((a) => a.command.type === 'procedure').map((a) => a.command.name)
+  assert.deepEqual(dungeonTurns(), ['ose.search', 'ose.listen', 'ose.rest'])
+
+  engine.act({ type: 'set_map', change: 'settlement', settlement: true, reason: 'the keep is safe' }, 'referee')
+
+  assert.deepEqual(dungeonTurns(), [])
+})

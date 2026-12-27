@@ -98,7 +98,7 @@ export function clock(time: number): string {
 }
 
 export const dungeonActions: ActionProvider = (state) =>
-  combatOf(state) ? [] : Object.entries(PROCEDURE_LABELS).map(([name, label]) => ({ id: name, label, command: { type: 'procedure', name } }))
+  combatOf(state) || isSettlement(state) ? [] : Object.entries(PROCEDURE_LABELS).map(([name, label]) => ({ id: name, label, command: { type: 'procedure', name } }))
 
 export function search(dataDir: string): CommandHandler {
   return (state, _command, ctx) => rollThenTurn('ose.search', 'ose/searching', dataDir, state, ctx)
