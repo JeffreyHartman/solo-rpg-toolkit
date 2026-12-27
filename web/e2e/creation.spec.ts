@@ -41,9 +41,9 @@ test('the class, name and description wait for the scores', async ({ page, launc
 })
 
 test('the player rolls, rolls again by the other method, and makes a character with the last scores', async ({ page, launch }) => {
-  // 3d6: every score 12. 4d6: INT 5 and CON 16, the others 13, so no Bard and no Elf. Then the d8 hit die.
+  // 3d6: every score 12. 4d6: INT 5 and CON 16, the others 13, so no Bard and no Elf. Then the d8 hit die and 3d6 for the gold.
   const again = [6, 4, 3, 1, 2, 2, 1, 1, 6, 4, 3, 2, 6, 4, 3, 3, 6, 5, 5, 5, 6, 4, 3, 1]
-  const harness = await launch({ editState: newCampaign, dice: [...Array<number>(18).fill(4), ...again, 5] })
+  const harness = await launch({ editState: newCampaign, dice: [...Array<number>(18).fill(4), ...again, 5, 3, 4, 4] })
   await page.goto(harness.url)
 
   const form = creationForm(page)
@@ -71,6 +71,13 @@ test('the player rolls, rolls again by the other method, and makes a character w
   for (const [ability, score] of [['STR', '13'], ['INT', '5'], ['WIS', '13'], ['DEX', '13'], ['CON', '16'], ['CHA', '13']]) {
     await expect(sheet.getByLabel(`Ability scores ${ability}`)).toHaveValue(score)
   }
+  await expect(sheet.getByLabel('Coins Gold')).toHaveValue('110')
+  await sheet.getByRole('button', { name: 'Close' }).click()
+
+  const card = page.locator('article.card[data-outcome="created"]')
+  await expect(card).toContainText('Starting gold: 3d6 × 10 = 110 gp.')
+  await card.getByRole('button', { name: 'Details' }).click()
+  await expect(card).toContainText('starting gold: 3d6 3 4 4')
 })
 
 test('the form shows the reason the engine refuses a name', async ({ page, launch }) => {

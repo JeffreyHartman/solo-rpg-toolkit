@@ -112,7 +112,7 @@ test('a procedure for a dead member is refused while another member lives', (t) 
   assert.ok(engine.availableActions().some((a) => a.id === 'ose.search'))
 })
 
-const WREN_ROLLS = [...Array<number>(18).fill(4), 5] // 3d6 of 12 for each ability, then a d8 hit die of 5
+const WREN_ROLLS = [...Array<number>(18).fill(4), 5, 3, 4, 4] // 3d6 of 12 for each ability, a d8 hit die of 5, then 3d6 for the gold
 
 const ROLL_SCORES = { type: 'ose.roll_scores', method: '3d6' }
 const CREATE_WREN = { type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Wren' } }
@@ -129,6 +129,7 @@ test('a new character replaces the dead one, whose body and gear stay in the are
 
   const state = replaced.state()
   assert.deepEqual(state.party.members.map((m) => [m.id, m.name]), [['c2', 'Wren']])
+  assert.equal(state.party.members[0]!.coins!.gp, 110)
   const body = state.maps['level-1']!.tokens.find((tk) => tk.kind === 'body')!
   assert.deepEqual([body.ref, body.label, body.area], ['c1', "Brannoc's body", area])
   assert.deepEqual([(body.member as Member).id, (body.member as Member).conditions], ['c1', ['dead']])
