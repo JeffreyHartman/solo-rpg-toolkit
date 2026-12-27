@@ -26,7 +26,7 @@ export const ITEM_KINDS = pyDict<ItemKindData>([
     ]),
   }],
   [ARMOUR, {
-    label: 'Armor',
+    label: 'Armour',
     fields: pyDict([
       ['ac', { type: 'integer', label: 'Descending AC', default: UNARMORED_AC }],
       ['worn', { type: 'boolean', label: 'Worn', one_per_carrier: true }],

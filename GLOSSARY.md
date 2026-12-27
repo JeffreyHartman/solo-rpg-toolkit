@@ -65,7 +65,7 @@ The ruleset's list of gear, with the kind, the price and the numbers of each pie
 _Avoid_: price list, shop list, catalogue (the engine's function that reads the list)
 
 **AC modifier**:
-A number on the character sheet that makes the armor class of one member better, for example for a magic ring, or worse when it is negative, for a curse.
+A number on the character sheet that makes the armour class of one member better, for example for a magic ring, or worse when it is negative, for a curse.
 _Avoid_: AC bonus (the bonus of a shield)
 
 **Carrier**:

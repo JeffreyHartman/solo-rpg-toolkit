@@ -135,7 +135,7 @@ test("the mechanical block prints each field from the ruleset's field specs", (t
     'Class: Fighter',
     'Next level at: 2000',
     'Hit points: 7/9',
-    'Armor class: 4',
+    'Armour class: 4',
     'AC modifier: 5',
     'THAC0: 19',
     'Ability scores: STR 14, INT 9',

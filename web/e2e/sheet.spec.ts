@@ -40,7 +40,7 @@ test('the OSE card shows the card fields and the character sheet shows every fie
   await enterTable(page)
 
   const card = page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ })
-  for (const text of ['Fighter', 'Level', 'Hit points', '6/6', 'Armor class', 'STR', '14', 'CHA']) {
+  for (const text of ['Fighter', 'Level', 'Hit points', '6/6', 'Armour class', 'STR', '14', 'CHA']) {
     await expect(card).toContainText(text)
   }
   await expect(card).not.toContainText('Saving throw targets')
@@ -167,7 +167,7 @@ test('worn armor changes the AC on the character sheet and on the character card
   await enterTable(page)
   const card = page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ })
   // A demo campaign uses the ascending AC rule.
-  await expect(card).toContainText(/Armor class\s*14/)
+  await expect(card).toContainText(/Armour class\s*14/)
   await card.click()
   const sheet = page.getByRole('dialog', { name: 'Brannoc' })
   const ac = sheet.locator('[data-field="ac"]')
@@ -185,7 +185,7 @@ test('worn armor changes the AC on the character sheet and on the character card
   await items.getByLabel('Leather armor Worn').check()
 
   await expect(ac).toContainText('12')
-  await expect(card).toContainText(/Armor class\s*12/)
+  await expect(card).toContainText(/Armour class\s*12/)
 })
 
 test('the player edits the fake ruleset track on the character sheet and shows no card in the chat', async ({ page, launch }) => {

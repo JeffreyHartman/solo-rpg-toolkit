@@ -46,7 +46,7 @@ export const memberFields = (thiefSkills: FieldSpecData): PyDict<FieldSpecData> 
   ['xp', { type: 'integer', label: 'XP', edit: 'correction' }],
   ['next_level', { type: 'string', label: 'Next level at', edit: 'derived' }],
   ['hp', { type: 'track', label: 'Hit points', edit: 'correction', card: true, min: 0 }],
-  ['ac', { type: 'integer', label: 'Armor class', edit: 'derived', card: true }],
+  ['ac', { type: 'integer', label: 'Armour class', edit: 'derived', card: true }],
   ['ac_modifier', { type: 'integer', label: 'AC modifier', edit: 'correction' }],
   ['thac0', { type: 'integer', label: 'THAC0', edit: 'derived' }],
   ['abilities', {
