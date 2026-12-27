@@ -15,6 +15,15 @@ export function openRecord(target: string): void {
   reveal(READER)
 }
 
+/** Opens the record or the rule of a clicked link in the HTML of `renderRecord`. */
+export function followLink(event: MouseEvent): void {
+  const link = (event.target as Element).closest('a[data-record], a[data-rule]')
+  if (!(link instanceof HTMLElement)) return
+  event.preventDefault()
+  if (link.dataset.record !== undefined) openRecord(link.dataset.record)
+  else if (link.dataset.rule !== undefined) openRule(link.dataset.rule)
+}
+
 export function searchRecords(query: string): void {
   if (query.trim()) openPage({ source: 'search', key: query })
 }

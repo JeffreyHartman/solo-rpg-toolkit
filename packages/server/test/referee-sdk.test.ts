@@ -11,11 +11,12 @@ import { test, type TestContext } from 'node:test'
 import type { HookCallback, Options, SDKMessage, SessionStore } from '@anthropic-ai/claude-agent-sdk'
 import type { Engine } from '../src/engine.ts'
 import { partyArea } from '../src/mapstate.ts'
+import type { TurnKind } from '../src/referee/base.ts'
 import { Conversations } from '../src/referee/conversations.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { serverTools } from '../src/referee/mcp.ts'
 import { AgentSdkReferee, RefereeClosedError, RefereeConfigError, type ContextUsage, type RefereeClient } from '../src/referee/sdk.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder } from './fixtures.ts'
+import { HAND_MADE_MAP, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder } from './fixtures.ts'
 
 const ENV = { PATH: '/usr/bin', HOME: '/home/player' }
 
@@ -163,9 +164,9 @@ function makeReferee(engine: Engine, turns: ScriptItem[][], options: { memoryFil
   return { referee, clients }
 }
 
-async function runTurn(referee: AgentSdkReferee, text = 'I look around.'): Promise<RefereeEvent[]> {
+async function runTurn(referee: AgentSdkReferee, text = 'I look around.', kind?: TurnKind): Promise<RefereeEvent[]> {
   const events: RefereeEvent[] = []
-  for await (const event of referee.turn(text)) events.push(event)
+  for await (const event of referee.turn(text, null, kind)) events.push(event)
   return events
 }
 
@@ -597,6 +598,32 @@ test('a new session starts a new conversation and the closed one stays on disk',
   assert.equal(clients[1]!.options.resume, undefined)
   assert.notEqual(clients[1]!.options.sessionId, closed)
   assert.ok(existsSync(join(engine.paths.conversations, `${closed}.jsonl`)))
+})
+
+test('a write up runs in its own conversation with the player view, and play resumes the session conversation', async (t) => {
+  const [arch, stair] = HAND_MADE_MAP.connections
+  const mapData = { ...HAND_MADE_MAP, connections: [arch!, { ...stair!, door: { state: 'closed' as const, secret: 'hidden' as const } }] }
+  const engine = openEngine(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'], mapData, start: 'hall' }))
+  const { referee, clients } = makeReferee(engine, [[result()], [result()], [result()]])
+  await play(engine, referee)
+  await runTurn(referee, 'Write the note.', 'write-up')
+  await play(engine, referee, 'I go on.')
+
+  const [session, writeUp, after] = clients.map((c) => c.options)
+  assert.deepEqual([writeUp!.resume, after!.resume], [undefined, session!.sessionId])
+  assert.notEqual(writeUp!.sessionId, session!.sessionId)
+  assert.ok(clients[0]!.disconnected && clients[1]!.disconnected)
+  assert.deepEqual(clients.map((c) => c.queries[0]!.includes('north stair')), [true, false, true])
+})
+
+test('play resumes the session conversation after the write up process ended', async (t) => {
+  const engine = openEngine(campaign(t))
+  const { referee, clients } = makeReferee(engine, [[result()], [() => Promise.reject(new Error('the process ended'))], [result()]])
+  await play(engine, referee)
+  await assert.rejects(runTurn(referee, 'Write the note.', 'write-up'), /the process ended/)
+  await play(engine, referee, 'I go on.')
+
+  assert.equal(clients[2]!.options.resume, clients[0]!.options.sessionId)
 })
 
 test('a restart in a session with no play yet starts a new conversation', async (t) => {
