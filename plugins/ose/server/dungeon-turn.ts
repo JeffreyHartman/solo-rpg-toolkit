@@ -2,12 +2,13 @@
  * The OSE dungeon turn for the harness, ported from `plugins/ose/dungeon_turn.py`: the time units, Search, Listen,
  * Rest, the burn time of a light source, and the wandering check.
  *
- * Each of them passes one dungeon turn of engine time (ADR 0013), and the dungeon turn number is engine time divided by
- * 600 seconds. The engine burns its light list on the `time_passed` event, and the rest counter and darkness checks are
- * triggers on that event, so any pass of time gets them. The wandering check is the stocking trigger of OSE on that
- * event, so it runs only on a map whose stocker is `ose` (ADR 0015). The dungeon level and the wandering settings are
- * map facts of the active map (`mapFacts`).
+ * Search, Listen and Rest each pass one dungeon turn of engine time (ADR 0013), so a fight refuses them. The dungeon turn
+ * number is engine time divided by 600 seconds. The engine burns its light list on the `time_passed` event, and the rest
+ * counter and darkness checks are triggers on that event, so any pass of time gets them. The wandering check is the
+ * stocking trigger of OSE on that event, so it runs only on a map whose stocker is `ose` (ADR 0015). The dungeon level and
+ * the wandering settings are map facts of the active map (`mapFacts`).
  */
+import { combatOf } from '../../../packages/server/src/combat.ts'
 import { searchDoors } from '../../../packages/server/src/doors.ts'
 import { IllegalActionError, PluginError } from '../../../packages/server/src/errors.ts'
 import { LIGHT, LIGHT_LIT } from '../../../packages/server/src/light.ts'
@@ -94,8 +95,8 @@ export function clock(time: number): string {
 }
 
 
-export const dungeonActions: ActionProvider = () =>
-  Object.entries(PROCEDURE_LABELS).map(([name, label]) => ({ id: name, label, command: { type: 'procedure', name } }))
+export const dungeonActions: ActionProvider = (state) =>
+  combatOf(state) ? [] : Object.entries(PROCEDURE_LABELS).map(([name, label]) => ({ id: name, label, command: { type: 'procedure', name } }))
 
 export function search(dataDir: string): CommandHandler {
   return (state, _command, ctx) => rollThenTurn('ose.search', 'ose/searching', dataDir, state, ctx)
@@ -107,7 +108,14 @@ export function listen(dataDir: string): CommandHandler {
 
 export const ROLLS: Readonly<Record<string, (dataDir: string) => CommandHandler>> = { 'ose.search': search, 'ose.listen': listen }
 
-export const rest: CommandHandler = (state, _command, ctx) => takeTurn(state, ctx, true)
+export const rest: CommandHandler = (state, _command, ctx) => {
+  refuseInFight(state, 'ose.rest')
+  return takeTurn(state, ctx, true)
+}
+
+function refuseInFight(state: State, name: string): void {
+  if (combatOf(state)) throw new IllegalActionError(`${PROCEDURE_LABELS[name]!} is not possible during a fight`)
+}
 
 /** A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn. */
 export const moveTrigger: Trigger = (state, _event, ctx) => takeTurn(state, ctx, false)
@@ -215,6 +223,7 @@ export const darknessTrigger: Trigger = (state, event) => {
 }
 
 function rollThenTurn(name: string, table: string, dataDir: string, state: State, ctx: CommandContext): Event[] {
+  refuseInFight(state, name)
   let rolled
   try {
     rolled = rollTable(table, dataDir, ctx.dice)

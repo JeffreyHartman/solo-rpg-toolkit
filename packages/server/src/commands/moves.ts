@@ -153,9 +153,9 @@ export function routeCard(state: State, walked: string[], to: string, stop: stri
  * One available action for each connection and each link out of the party area, also one into a hidden area, and the
  * door actions.
  *
- * A door that the party knows is locked offers no move. When two connections join the party area to the same area,
- * each move action names its connection in its label, its id and its command. Each action of a connection door names its
- * connection in `door`, and each action of a link door names its link in `link`.
+ * A door that the party knows is locked offers no move, and a fight offers none. When two connections join the party area
+ * to the same area, each move action names its connection in its label, its id and its command. Each action of a
+ * connection door names its connection in `door`, and each action of a link door names its link in `link`.
  */
 export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
   if (!hasMap(state)) return []
@@ -167,7 +167,7 @@ export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
     const shown = shownState(connection.door)
     const name = carrierName(state, connection, here)
     const onDoor = shown ? { door: connection.id } : {}
-    if (shown !== 'locked') {
+    if (!state.combat && shown !== 'locked') {
       let label: string
       if (shown === 'closed') label = `Open the ${name}`
       else if (shared || fog(state, far) === 'hidden') label = `Take the ${name}`
@@ -181,7 +181,7 @@ export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
   for (const link of knownLinks(state, here)) {
     const shown = shownState(link.door)
     const name = carrierName(state, link, here)
-    if (shown !== 'locked') {
+    if (!state.combat && shown !== 'locked') {
       const verb = shown === 'closed' ? 'Open' : 'Take'
       const onDoor = shown ? { link: link.id } : {}
       actions.push({ id: `link:${link.id}`, label: `${verb} the ${name}`, ...onDoor, command: { type: 'move', link: link.id } })

@@ -144,15 +144,33 @@ test('a combat encounter starts a fight in the engine frame', (t) => {
   assert.equal(outcomes(engine)[0]!.status, 'pending')
 })
 
-test('attack actions come before move actions in a fight', (t) => {
+test('a fight offers the attacks, and no search, listen, rest or move', (t) => {
   const [engine] = start(t, PARTY_FIRST)
-  const ids = engine.availableActions().map((a) => a.id)
-  const attacks = ids.flatMap((id, n) => (id.startsWith('attack:') ? [n] : []))
-  const moves = ids.flatMap((id, n) => (id.startsWith('move:') ? [n] : []))
-  assert.ok(attacks.length && moves.length)
-  assert.deepEqual(attacks, attacks.map((_, n) => attacks[0]! + n))
-  assert.ok(attacks[0] === 0 && attacks.at(-1)! < moves[0]!)
+
+  assert.deepEqual(engine.availableActions().map((a) => a.label), ['Brannoc attacks goblin m1 (4 HP)', 'Brannoc attacks goblin m2 (3 HP)'])
 })
+
+test('a fight keeps the door actions, but not the step through the door', (t) => {
+  const [engine] = start(t, PARTY_FIRST)
+  engine.act({ type: 'set_map', change: 'door', connection: 'start-area-2', door: { state: 'open' }, reason: 'A door.' }, 'referee')
+  const doorActions = () => engine.availableActions().filter((a) => a.door).map((a) => a.label)
+
+  assert.deepEqual(doorActions(), ['Close the east passage'])
+  engine.act({ type: 'door', connection: 'start-area-2', action: 'close' })
+  assert.deepEqual(doorActions(), [])
+})
+
+for (const [name, dice] of [['ose.search', [1]], ['ose.listen', [1]], ['ose.rest', []]] as const) {
+  for (const actor of ['player', 'referee']) {
+    test(`the ${actor} cannot start ${name} in a fight`, (t) => {
+      const [engine] = start(t, [...PARTY_FIRST, ...dice])
+      const before = engine.state()
+
+      assert.throws(() => engine.act({ type: 'procedure', name }, actor), refused(IllegalActionError, /during a fight/))
+      assert.deepEqual(engine.state(), before)
+    })
+  }
+}
 
 test('an unlisted monster gets a generic stat block', (t) => {
   const tables = { ...TABLES, 'combat-encounter-a': [[1, 20, 'A fake wisp']] as Ranges }
