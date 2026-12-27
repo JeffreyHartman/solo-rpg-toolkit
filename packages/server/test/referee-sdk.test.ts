@@ -115,9 +115,9 @@ function result(isError = false): SDKMessage {
   return { type: 'result', subtype: 'success', duration_ms: 1, duration_api_ms: 1, is_error: isError, num_turns: 1, session_id: 's' } as unknown as SDKMessage
 }
 
-function runEngineTool(name: string, args: Record<string, unknown>): ScriptItem {
+function runEngineTool(id: string, name: string, args: Record<string, unknown>): ScriptItem {
   return async (options) => {
-    await serverTools(options.mcpServers!.engine!).find((t) => t.name === name)!.handler(args)
+    await serverTools(options.mcpServers!.engine!).find((t) => t.name === name)!.handler(args, id)
     return null
   }
 }
@@ -289,7 +289,7 @@ test('streamed text and a tool call become referee events', async (t) => {
   const { referee, clients } = makeReferee(engine, [[
     delta('Checking the door.'),
     toolUse('t1', 'mcp__engine__move', { to: 'hall' }),
-    runEngineTool('move', { to: 'hall' }),
+    runEngineTool('t1', 'move', { to: 'hall' }),
     toolResultMessage('t1'),
     delta('You enter the hall.'),
     assistant({ type: 'text', text: 'You enter the hall.' }),
@@ -325,7 +325,7 @@ test('a failed engine tool is a failed result with the engine message', async (t
   const engine = openEngine(campaign(t))
   const { referee } = makeReferee(engine, [[
     toolUse('t1', 'mcp__engine__move', { to: 'crypt' }),
-    runEngineTool('move', { to: 'crypt' }),
+    runEngineTool('t1', 'move', { to: 'crypt' }),
     toolResultMessage('t1', true),
     result(),
   ]])
@@ -339,13 +339,13 @@ test('a failed engine tool is a failed result with the engine message', async (t
 for (const late of [false, true]) {
   test(`an outcome with no result ${late ? 'that arrives after its turn ended' : 'in its turn'} does not answer a call of the next turn`, async (t) => {
     const engine = openEngine(campaign(t))
-    const move = runEngineTool('move', { to: 'hall' })
+    const move = runEngineTool('t1', 'move', { to: 'hall' })
     const { referee, clients } = makeReferee(engine, [
       [toolUse('t1', 'mcp__engine__move', { to: 'hall' }), ...(late ? [] : [move]), result()],
       [toolUse('t2', 'mcp__engine__move', {}), toolResultMessage('t2', true, "'to' is a required property"), result()],
     ])
     await runTurn(referee)
-    if (late) await engineTools(clients[0]!.options).find((tool) => tool.name === 'move')!.handler({ to: 'hall' })
+    if (late) await engineTools(clients[0]!.options).find((tool) => tool.name === 'move')!.handler({ to: 'hall' }, 't1')
 
     const events = await runTurn(referee)
 
@@ -354,6 +354,22 @@ for (const late of [false, true]) {
     assert.deepEqual([refused.ok, refused.error, refused.events], [false, "'to' is a required property", []])
   })
 }
+
+test('two calls of one tool each get their own outcome, whichever result comes first', async (t) => {
+  const { referee } = makeReferee(openEngine(campaign(t)), [[
+    toolUse('t1', 'mcp__engine__move', { to: 'crypt' }),
+    toolUse('t2', 'mcp__engine__move', { to: 'hall' }),
+    runEngineTool('t1', 'move', { to: 'crypt' }),
+    runEngineTool('t2', 'move', { to: 'hall' }),
+    toolResultMessage('t2'),
+    toolResultMessage('t1', true),
+    result(),
+  ]])
+
+  const results = (await runTurn(referee)).filter((e) => e.type === 'tool_result')
+
+  assert.deepEqual(results.map((e) => [e.id, e.ok]), [['t2', true], ['t1', false]])
+})
 
 test('the client connects once per session and closes', async (t) => {
   const engine = openEngine(campaign(t))
@@ -435,7 +451,7 @@ test('compact asks for a summary with no hidden fact and waits for it', async (t
 
 test('after a compact, the state tool of the next turn says that the state block of that turn holds', async (t) => {
   const readState = [
-    toolUse('t1', 'mcp__engine__state', {}), runEngineTool('state', {}), toolResultMessage('t1'), result(),
+    toolUse('t1', 'mcp__engine__state', {}), runEngineTool('t1', 'state', {}), toolResultMessage('t1'), result(),
   ]
   const { referee } = makeReferee(openEngine(campaign(t)), [[result()], [result()], readState])
   await runTurn(referee)
@@ -517,7 +533,7 @@ test('the turn context lists what the referee got with sizes', async (t) => {
   const { referee, clients } = makeReferee(engine, [
     [
       toolUse('t1', 'mcp__engine__move', { to: 'hall' }),
-      runEngineTool('move', { to: 'hall' }),
+      runEngineTool('t1', 'move', { to: 'hall' }),
       toolResultMessage('t1', false, [{ type: 'text', text: 'moved to hall' }]),
       result(),
     ],
@@ -749,7 +765,7 @@ test('an expired login after a tool ran does not send the turn again', async (t)
   const engine = openEngine(campaign(t))
   const { referee, clients } = makeReferee(engine, [[
     toolUse('t1', 'mcp__engine__move', { to: 'hall' }),
-    runEngineTool('move', { to: 'hall' }),
+    runEngineTool('t1', 'move', { to: 'hall' }),
     toolResultMessage('t1'),
     ...authFailure(),
   ]])

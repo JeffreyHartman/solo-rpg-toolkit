@@ -122,7 +122,8 @@ export class AgentSdkReferee implements Referee {
   private client: RefereeClient | null = null
   private closes = 0
   private readonly denied = new Map<string, string>()
-  private readonly outcomes = new Map<string, (ToolOutcome | HarnessError)[]>()
+  /** What each engine tool call of the turn gave, by its tool use id. */
+  private readonly outcomes = new Map<string, ToolOutcome | HarnessError>()
   private readonly started = new Map<string, string>()
   private readonly labels = new Map<string, string>()
   private fresh = true
@@ -393,38 +394,29 @@ export class AgentSdkReferee implements Referee {
       this.denied.delete(toolUseId)
       return toolResult(toolUseId, toolName, { ok: false, denied: true, error: reason })
     }
-    const queued = this.outcomes.get(toolName) ?? []
-    if (toolName.startsWith(ENGINE_TOOL_PREFIX) && queued.length > 0) {
-      const outcome = queued.shift()!
-      if (outcome instanceof HarnessError) return toolResult(toolUseId, toolName, { ok: false, error: outcome.message })
-      return toolResult(toolUseId, toolName, { ok: true, output: outcome.output, events: outcome.events })
-    }
+    const outcome = this.outcomes.get(toolUseId)
+    if (outcome instanceof HarnessError) return toolResult(toolUseId, toolName, { ok: false, error: outcome.message })
+    if (outcome !== undefined) return toolResult(toolUseId, toolName, { ok: true, output: outcome.output, events: outcome.events })
     const isError = block.is_error === true
     return toolResult(toolUseId, toolName, { ok: !isError, ...(isError ? { error: contentText(block.content) } : {}) })
   }
 
   private mcpTool(engineTool: EngineTool): WireTool {
     const fullName = ENGINE_TOOL_PREFIX + engineTool.name
-    const handler = (args: Record<string, unknown>): Promise<ToolReply> => {
+    const handler = (args: Record<string, unknown>, toolUseId: string): Promise<ToolReply> => {
       let outcome: ToolOutcome
       try {
         outcome = this.tools.runEngine(fullName, args)
       } catch (caught) {
         if (!(caught instanceof HarnessError)) throw caught
         // The tool result block does not carry this text back, so keep it for `toolResultEvent`.
-        this.queue(fullName, caught)
+        this.outcomes.set(toolUseId, caught)
         return Promise.resolve({ content: [{ type: 'text', text: caught.message }], isError: true })
       }
-      this.queue(fullName, outcome)
+      this.outcomes.set(toolUseId, outcome)
       return Promise.resolve({ content: [{ type: 'text', text: pyDumps(outcome.output as PyValue) }] })
     }
     return { name: engineTool.name, description: engineTool.description, inputSchema: wireSchema(engineTool.inputSchema), handler }
-  }
-
-  private queue(fullName: string, outcome: ToolOutcome | HarnessError): void {
-    const queued = this.outcomes.get(fullName)
-    if (queued === undefined) this.outcomes.set(fullName, [outcome])
-    else queued.push(outcome)
   }
 
   private preToolUse(input: HookInput, toolUseId: string | undefined): HookReply {

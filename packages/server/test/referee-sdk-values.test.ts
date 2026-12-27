@@ -106,7 +106,7 @@ test('the engine server lists the engine tools, the time tools and the plugin co
   const client = await mcpClient(t, options.mcpServers!.engine as McpSdkServerConfigWithInstance)
 
   const listed = await client.listTools()
-  const moved = await client.callTool({ name: 'move', arguments: { to: 'hall' } })
+  const moved = await client.callTool({ name: 'move', arguments: { to: 'hall' }, _meta: { 'claudecode/toolUseId': 't1' } })
 
   const python = new Map(VALUES.wire_schemas)
   assert.deepEqual(listed.tools.map((tool) => tool.name), [...ENGINE_TOOLS.map((tool) => tool.name), 'pass_time', 'set_time', 'ose-monster_action', 'ose-start_fight', 'ose-monster_hp'])
@@ -123,8 +123,8 @@ test('the engine server answers an unknown tool, bad arguments and a refused too
   const client = await mcpClient(t, options.mcpServers!.engine as McpSdkServerConfigWithInstance)
 
   const unknown = await client.callTool({ name: 'fly', arguments: {} })
-  const bad = await client.callTool({ name: 'out_of_character_note', arguments: { text: 3 } })
-  const refused = await client.callTool({ name: 'move', arguments: { to: 'crypt' } })
+  const bad = await client.callTool({ name: 'out_of_character_note', arguments: { text: 3 }, _meta: { 'claudecode/toolUseId': 't1' } })
+  const refused = await client.callTool({ name: 'move', arguments: { to: 'crypt' }, _meta: { 'claudecode/toolUseId': 't2' } })
 
   const textOf = (reply: typeof unknown) => [reply.isError, (reply.content as { text: string }[])[0]!.text]
   assert.deepEqual(textOf(unknown), [true, "Tool 'fly' not found"])

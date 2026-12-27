@@ -22,7 +22,8 @@ export interface WireTool {
   description: string
   /** The JSON Schema that `tools/list` sends. */
   inputSchema: Schema
-  handler: (args: Record<string, unknown>) => Promise<ToolReply>
+  /** `toolUseId` is the id of the call in the conversation, which its tool result block carries too. */
+  handler: (args: Record<string, unknown>, toolUseId: string) => Promise<ToolReply>
 }
 
 /** The JSON Schema of each shorthand type name of the engine tools, as `_python_type_to_json_schema` gives it. */
@@ -50,6 +51,9 @@ export function wireSchema(declared: Schema): Schema {
   return { type: 'object', properties, required: Object.keys(properties) }
 }
 
+/** The key of the tool use id in the `_meta` that the CLI sends with each `tools/call`. */
+const TOOL_USE_ID = 'claudecode/toolUseId'
+
 const servedTools = new WeakMap<object, WireTool[]>()
 
 /** The tools of a server that `engineServer` made, for tests that call a handler as the CLI would. */
@@ -64,7 +68,8 @@ export function engineServer(name: string, tools: WireTool[]): McpSdkServerConfi
   instance.server.setRequestHandler(ListToolsRequestSchema, () => ({
     tools: tools.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema as CallToolInput })),
   }))
-  instance.server.setRequestHandler(CallToolRequestSchema, async (request) => runTool(byName, request.params.name, request.params.arguments ?? {}))
+  instance.server.setRequestHandler(CallToolRequestSchema, async ({ params }) =>
+    runTool(byName, params.name, params.arguments ?? {}, params._meta?.[TOOL_USE_ID]))
   const config: McpSdkServerConfigWithInstance = { type: 'sdk', name, instance }
   servedTools.set(config, tools)
   return config
@@ -76,13 +81,14 @@ type CallToolInput = { type: 'object'; properties?: Record<string, object>; requ
  * Run the tool `name`, as `run_tool` of the Python SDK does: an unknown tool, invalid arguments, and an exception of
  * the handler each come back as an error result the model reads.
  */
-export async function runTool(tools: Map<string, WireTool>, name: string, args: Record<string, unknown>): Promise<CallToolResult> {
+export async function runTool(tools: Map<string, WireTool>, name: string, args: Record<string, unknown>, toolUseId: unknown): Promise<CallToolResult> {
   const tool = tools.get(name)
   if (tool === undefined) return errorResult(`Tool '${name}' not found`)
+  if (typeof toolUseId !== 'string') return errorResult(`The call of '${name}' has no tool use id`)
   try {
     const invalid = validationError(tool.inputSchema, args)
     if (invalid !== null) return errorResult(`Input validation error: ${invalid}`)
-    const reply = await tool.handler(args)
+    const reply = await tool.handler(args, toolUseId)
     return { content: reply.content, isError: reply.isError ?? false }
   } catch (caught) {
     return errorResult(caught instanceof Error ? caught.message : String(caught))
