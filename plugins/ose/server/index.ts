@@ -90,7 +90,7 @@ export class OsePlugin implements Plugin {
       registry.addMapFact(this, key, fallback, description)
     }
     registry.addStateDefault('ose', initialData)
-    registry.addProcedure('ose.create_character', createCharacter, undefined, {
+    registry.addProcedure('ose.create_character', createCharacter(this.dataDir), undefined, {
       label: 'Create a character', inputs: CREATE_CHARACTER_INPUTS, outcomes: CREATE_CHARACTER_OUTCOMES, rule: 'ose.creating_a_character',
     })
     registry.setCreationProcedure(this, 'ose.create_character', creationFormState)

@@ -1,27 +1,17 @@
-/**
- * The levels of the OSE classes (ADR 0023): the XP, the THAC0 and the hit points of each level, in
- * `<dataDir>/classes.json`, and the player command `ose.level_up`, which gives a member the next level.
- */
+/** The level of an OSE member: its THAC0, the XP of the next level, and the player command `ose.level_up`, which gives it that level. */
 import { CLASS_HIT_DICE, rollHitPoints, type Scores } from '../../../packages/server/src/character.ts'
 import { combatOf } from '../../../packages/server/src/combat.ts'
 import { living } from '../../../packages/server/src/death.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { livingMember } from '../../../packages/server/src/party.ts'
-import { loads, pyPath, pyReadTextStrict, pySigned } from '../../../packages/server/src/python.ts'
+import { pySigned } from '../../../packages/server/src/python.ts'
 import { PLAYER, type ActionProvider, type CommandHandler, type Registry } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { noRoll, type Member } from '../../../packages/server/src/state.ts'
 import { deriveMember } from './character.ts'
+import { classLevels, type ClassLevel } from './classes.ts'
 
 const LEVEL_UP = 'ose.level_up'
-
-export interface ClassLevel {
-  /** The XP that the level needs. */
-  xp: number
-  thac0: number
-  /** The hit points that a high level adds, in place of a roll of the hit die with the CON modifier. */
-  hit_points?: number
-}
 
 export function register(registry: Registry, dataDir: string): void {
   registry.addCommand(LEVEL_UP, levelUp(dataDir), [PLAYER])
@@ -29,11 +19,9 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addActionProvider(levelActions(dataDir))
 }
 
-/** The levels of the class of `member`, from level 1, or none with no class. */
-function classLevels(dataDir: string, member: Member): ClassLevel[] {
-  if (member.class === undefined) return []
-  const classes = loads(pyReadTextStrict(pyPath(dataDir, 'classes.json'))) as unknown as Record<string, ClassLevel[]>
-  return classes[member.class as string]!
+/** The levels of the class of `member`, or none for a member with no class. */
+function levelsOf(dataDir: string, member: Member): ClassLevel[] {
+  return member.class === undefined ? [] : classLevels(dataDir, member.class as string)
 }
 
 const levelOf = (member: Member) => (member.level ?? 1) as number
@@ -41,12 +29,12 @@ const xpOf = (member: Member) => (member.xp ?? 0) as number
 
 /** The level after the one of `member`, or undefined at the highest level of its class. */
 function nextLevel(dataDir: string, member: Member): ClassLevel | undefined {
-  return classLevels(dataDir, member)[levelOf(member)]
+  return levelsOf(dataDir, member)[levelOf(member)]
 }
 
 /** The THAC0 of the class and the level of `member`, or null with no class. A level past the table keeps its last row. */
 export function thac0(dataDir: string, member: Member): number | null {
-  const levels = classLevels(dataDir, member)
+  const levels = levelsOf(dataDir, member)
   return (levels[Math.max(levelOf(member), 1) - 1] ?? levels.at(-1))?.thac0 ?? null
 }
 
