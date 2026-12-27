@@ -188,7 +188,6 @@ function receive(message: ServerMessage): void {
       return
     case 'context':
       game.context = message
-      if (game.control === 'compact') game.control = null
       return
     case 'session':
       game.control = null
@@ -339,6 +338,8 @@ function onReferee(event: RefereeEvent): void {
     }
   } else if (event.type === 'notice') {
     openText = -1
+    // The report of a compact is the one notice with no offer. A context reading can also come from a turn before it.
+    if (!event.offer && game.control === 'compact') game.control = null
     game.chat.push({ kind: 'event', text: event.text, offer: event.offer })
   } else {
     openText = -1
