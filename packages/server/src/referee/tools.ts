@@ -210,7 +210,8 @@ export const ENGINE_TOOLS: EngineTool[] = [
   },
 ]
 
-function endSession(engine: Engine): ToolOutcome {
+function endSession(engine: Engine, _args: Record<string, unknown>, turn: TurnKind): ToolOutcome {
+  if (turn === 'write-up') return { output: { status: 'The session is already ending. Write the session note now.' }, events: [] }
   const session = engine.state().session
   if (!existsSync(engine.paths.rawLog(session))) throw new HarnessError(`Session ${session} has no play to write up yet.`)
   return {

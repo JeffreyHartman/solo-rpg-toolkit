@@ -67,6 +67,8 @@ function oocInput(text: string): string {
   )
 }
 
+const NO_NOTE_WRITTEN = 'An earlier try at this write-up ended with no session note. Write the note this time.'
+
 const ENGINE_REFUSED = 'The engine refused this call.'
 const TOOL_FAILED = 'The call failed.'
 
@@ -422,9 +424,16 @@ class Table {
     }
   }
 
-  /** Run the write-up turn of `session`. Call with the turn lock held. Returns false if it ended with an error. */
-  private writeUp(session: number): Promise<boolean> {
-    return this.streamTurn(endSessionRequest(this.engine.paths, session, this.engine.state()), 'write-up')
+  /**
+   * Run the write-up turn of `session`, and once more when it ends with no error and no session note. Call with the turn
+   * lock held. Returns false if the last turn ended with an error.
+   */
+  private async writeUp(session: number): Promise<boolean> {
+    const paths = this.engine.paths
+    const request = endSessionRequest(paths, session, this.engine.state())
+    const ok = await this.streamTurn(request, 'write-up')
+    if (!ok || sessionNote(paths, session) !== null) return ok
+    return this.streamTurn(`${request}\n${NO_NOTE_WRITTEN}`, 'write-up')
   }
 
   /**

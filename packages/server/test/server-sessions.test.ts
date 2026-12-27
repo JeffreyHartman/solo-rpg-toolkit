@@ -341,6 +341,39 @@ test('the recap request names where the party stands', async (t) => {
   assert.ok(request.includes('Long Hall') && request.includes('Hand-made keep'), request)
 })
 
+test('a write up that only calls end session runs once more', async (t) => {
+  const { served, referee, engine } = await refereeClient(t, [Say('The hall.')], [END_SESSION, Say('Goodbye.')], [WRITE_NOTE])
+  const client = await connect(served)
+  await moveIntoTheHall(client)
+  client.send({ type: 'end_session' })
+  const messages = await receiveTurn(client)
+
+  const [, first, second] = referee.turnsSeen
+  assert.ok(second!.playerInput.startsWith(first!.playerInput) && second!.playerInput.includes('no session note'))
+  assert.equal(referee.turnsSeen.length, 3)
+  assert.ok(!messages.some((m) => m.type === 'error'))
+  assert.equal(messages.find((m) => m.type === 'session')!.note, NOTE)
+  assert.equal(engine.state().session, 2)
+})
+
+test('two write ups without a note keep the session open, and play goes on in its conversation', async (t) => {
+  const { served, referee, engine } = await refereeClient(t, [Say('The hall.')], [Say('I forgot.')], [Say('Again.')], [Say('Dust.')])
+  const client = await connect(served)
+  await moveIntoTheHall(client)
+  client.send({ type: 'end_session' })
+  const error = (await receiveTurn(client)).find((m) => m.type === 'error')!
+  client.send({ type: 'say', text: 'I look around.' })
+  await receiveTurn(client)
+
+  assert.ok((error.message).includes('did not write the session note'))
+  assert.deepEqual(error.offer, CLOSE)
+  assert.equal(engine.state().session, 1)
+  const conversations = referee.turnsSeen.map((turn) => turn.conversation)
+  assert.equal(new Set(conversations.slice(0, 3)).size, 3)
+  assert.equal(conversations[3], conversations[0])
+  assert.ok(!referee.turnsSeen[3]!.prompt.includes('<session>'))
+})
+
 test('end session before any play returns an error', async (t) => {
   const { served, referee } = await refereeClient(t)
   const client = await connect(served)
@@ -412,6 +445,12 @@ test('the end session tool refuses a session with no play', async (t) => {
 
   assert.ok(refused.ok === false && refused.error!.includes('no play'))
   assert.equal(engine.state().session, 1)
+})
+
+test('in a write up the end session tool says to write the note, also when the session that starts has no play', async (t) => {
+  const answered = one(await toolResults(campaignEngine(t), 'write-up', END_SESSION))
+
+  assert.deepEqual(answered.output, { status: 'The session is already ending. Write the session note now.' })
 })
 
 for (const kind of ['recap', 'write-up'] as const) {
@@ -616,6 +655,17 @@ test('the next start runs the owed write up before the session card and the reca
   assert.deepEqual(engine.owedWriteups(), [])
 })
 
+test('an owed write up that only calls end session runs once more', async (t) => {
+  const { served, referee, engine } = await owing(t, [[END_SESSION, Say('Goodbye.')], [writeNote(NOTE, 1)]])
+  const client = await connect(served)
+  client.send({ type: 'start_without_recap' })
+  await receiveUntil(client, 'history')
+
+  assert.equal(referee.turnsSeen.length, 2)
+  assert.ok(referee.turnsSeen[1]!.playerInput.includes('no session note'))
+  assert.deepEqual(engine.owedWriteups(), [])
+})
+
 test('start without recap runs the owed write up too', async (t) => {
   const { served, referee, engine } = await owing(t, [[writeNote(NOTE, 1)]])
   const client = await connect(served)
@@ -657,15 +707,16 @@ test('an owed write up that fails again stays owed and the recap reads its raw l
 })
 
 test('a failed owed write up leaves the newer ones owed and the recap reads each raw log', async (t) => {
-  const { served, referee, engine } = await owing(t, [[Say('I forgot.')], [Say('Last time...')]], 2)
+  const { served, referee, engine } = await owing(t, [[Say('I forgot.')], [Say('Again.')], [Say('Last time...')]], 2)
   const client = await connect(served)
   client.send({ type: 'start_session' })
   await receiveUntil(client, 'history')
   await receiveTurn(client)
 
-  assert.equal(referee.turnsSeen.length, 2)
-  const [writeUp, recap] = referee.turnsSeen
+  assert.equal(referee.turnsSeen.length, 3)
+  const [writeUp, retry, recap] = referee.turnsSeen
   assert.ok(writeUp!.playerInput.includes('Sessions/Raw/Session 001.md'))
+  assert.ok(retry!.playerInput.includes('Sessions/Raw/Session 001.md'))
   assert.ok(recap!.playerInput.includes('Sessions/Raw/Session 001.md'))
   assert.ok(recap!.playerInput.includes('Sessions/Raw/Session 002.md'))
   assert.deepEqual(engine.owedWriteups(), [1, 2])
