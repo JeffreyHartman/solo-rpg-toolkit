@@ -38,6 +38,8 @@ const BRANNOC: NewMember = {
 
 // The first entry to a hall: encounter d20 (combat), combat table d20 (goblins), then the rolls of the encounter.
 const TO_COMBAT = [16, 1, ...HOSTILE]
+// The rolls of an encounter with a neutral group.
+const NEUTRAL = [2, 2, 5, 5, 3, 4]
 // Goblin hit points (1d8 each), then initiative d6: party, monsters.
 const GOBLIN_HP = [4, 3]
 const PARTY_FIRST = [5, 2]
@@ -56,8 +58,7 @@ const AMBUSH: Plugin = {
   register(registry) {
     registry.addEvent('ambush.routed', 'broadcast', 'Every foe of the fight is set out.')
     registry.addCommand('ambush.ambush', (_state, command) => [{
-      type: 'encounter', cause: 'area', area: 'start', monsters: command.monsters, text: 'An ambush.',
-      ...(command.outcome === undefined ? {} : { outcome: command.outcome }),
+      type: 'encounter', cause: 'area', monsters: command.monsters, text: 'An ambush.',
     }], [PLAYER])
     registry.addCommand('ambush.rout', rout, [PLAYER])
   },
@@ -140,7 +141,7 @@ test('a combat encounter starts a fight in the engine frame', (t) => {
   assert.deepEqual([ose(engine).phase, ose(engine).first, ose(engine).stats.m1!.ac], ['party', 'party', 6])
   assert.ok(types(events).includes('combat_started') && types(events).includes('ose.phase_changed'))
   assert.deepEqual(initiativeCards(events), [['Party first', [5, 2]]])
-  assert.equal(outcomes(engine)[0]!.status, 'started')
+  assert.equal(outcomes(engine)[0]!.status, 'pending')
 })
 
 test('attack actions come before move actions in a fight', (t) => {
@@ -683,17 +684,19 @@ test('a group that is all out loses its token while the fight goes on', (t) => {
   assert.equal(combat(engine).rows[2]!.out, true)
 })
 
-test('an encounter outcome rides on the combat events and OSE writes no plugin data of another plugin', (t) => {
-  const engine = make(t, [...HOSTILE, ...GOBLIN_HP, ...PARTY_FIRST, 15, 4], { plugins: ['ose', 'ambush'] })
+test('a group that is not hostile stands by during a fight until the player attacks it', (t) => {
+  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, ...NEUTRAL, 5, 5, 5, 5])
+  enter(engine)
 
-  const started = engine.act({ type: 'ambush.ambush', monsters: 'Two fake goblins', outcome: 3 })
-  attack(engine)
-  const fled = { type: 'ose.monster_action', monster: 'm2', kind: 'flee', action: 'runs', target: '', reason: 'Alone.' }
-  const ended = engine.act(fled, 'referee')
+  const met = engine.act({ type: 'ambush.ambush', monsters: 'One fake ogre' })
 
-  assert.equal(started.find((e) => e.type === 'combat_started')!.outcome, 3)
-  assert.ok(ended.some((e) => e.type === 'combat_ended'))
-  assert.equal(engine.state().flextale, undefined)
+  assert.deepEqual(groupTokens(engine).map((token) => token.label), ['2 goblins', 'ogre'])
+  assert.deepEqual(rows(engine).map((r) => r.name), ['goblin', 'goblin'])
+  assert.equal(wakes(met).length, 1)
+
+  engine.act(engine.availableActions().find((action) => action.label === 'Attack the ogre')!.command)
+
+  assert.deepEqual(rows(engine).map((r) => r.name), ['goblin', 'goblin', 'ogre'])
 })
 
 test('the engine refuses a player edit of a combat field', (t) => {
@@ -725,8 +728,8 @@ function place(engine: Engine, label = '2 goblins', ref = 'goblin', area = 'star
   return (event.token as Token).id
 }
 
-function startFight(engine: Engine, tokens: string[], reason = 'The goblins attack.', actor = 'referee'): Event[] {
-  return engine.act({ type: 'ose.start_fight', tokens, reason }, actor)
+function startFight(engine: Engine, tokens: string[], reason = 'The goblins attack.'): Event[] {
+  return engine.act({ type: 'ose.start_fight', tokens, reason }, 'referee')
 }
 
 test('start fight turns a placed monster token into a fight', (t) => {
@@ -766,20 +769,19 @@ test('a second token joins a running fight', (t) => {
   assert.deepEqual(rows(engine).map((r) => r.token), [first, first, second])
 })
 
-const BAD_CALLS: [string, { actor?: string; reason?: string; tokens?: string[] }, RegExp][] = [
-  ['change0-referee', { actor: 'player' }, /referee/],
-  ['change1-reason', { reason: ' ' }, /reason/],
-  ['change2-token', { tokens: [] }, /token/],
-  ['change3-no token', { tokens: ['nope'] }, /no token/],
+const BAD_CALLS: [string, { reason?: string; tokens?: string[] }, RegExp][] = [
+  ['reason', { reason: ' ' }, /reason/],
+  ['token', { tokens: [] }, /token/],
+  ['no token', { tokens: ['nope'] }, /no token/],
 ]
 
 for (const [id, change, match] of BAD_CALLS) {
   test(`start fight refuses a bad call and changes nothing [${id}]`, (t) => {
     const engine = make(t, [...GOBLIN_HP, ...PARTY_FIRST])
     const token = place(engine)
-    const call = { tokens: [token], reason: 'x', actor: 'referee', ...change }
+    const call = { tokens: [token], reason: 'x', ...change }
 
-    assert.throws(() => startFight(engine, call.tokens, call.reason, call.actor), refused(IllegalActionError, match))
+    assert.throws(() => startFight(engine, call.tokens, call.reason), refused(IllegalActionError, match))
 
     assert.equal(engine.state().combat, null)
   })

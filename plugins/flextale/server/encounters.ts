@@ -2,34 +2,37 @@
  * FlexTale encounters, ported from `plugins/flextale/encounters.py`: what a new area holds, the DC for its traps and
  * obstacles, and backtracking.
  *
- * State lives in `state.flextale.encounter`: `current` is `{area, table, source, outcomes}` for the latest encounter
- * roll or null. Each outcome is `{kind, roll, result, status, detail, dc, edge}`. `kind` is none, trap, obstacle,
- * secret, combat or treasure. `status` is "noted" (nothing to resolve), "open" (a trap or obstacle waiting for a check),
- * "resolved", "failed", "pending" (a combat or treasure that another procedure starts), or "started" (a combat whose
- * fight goes on). `visited` lists, by map id, the areas the party has left or entered, and `backtracks` counts moves
- * into them.
+ * State lives in `state.flextale.encounter`: `current` is `{map, area, table, source, outcomes}` for the latest
+ * encounter roll or null. Each outcome is `{kind, roll, result, status, detail, dc, edge}`. `kind` is none, trap,
+ * obstacle, secret, combat or treasure. `status` is "noted" (nothing to resolve), "open" (a trap or obstacle waiting
+ * for a check), "resolved", "failed", or "pending" (monsters that are neither beaten nor gone, or treasure to
+ * collect). `visited` lists, by map id, the areas the party has left or entered, and `backtracks` counts moves into
+ * them.
  *
- * The ruleset answers the `encounter` of a combat outcome. The engine's `combat_started` or `combat_joined` event of
- * that fight carries the outcome index, which marks the outcome started, and `combat_ended` marks it resolved.
+ * The ruleset answers the `encounter` of a combat outcome. Its `encounter_ended` event carries the outcome index, which
+ * marks the outcome resolved.
  */
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
-import { area, partyArea, pluginData } from '../../../packages/server/src/mapstate.ts'
+import { activeMapId, area, partyArea, pluginData, tokensIn } from '../../../packages/server/src/mapstate.ts'
 import { visibleOutcomes, type Outcome as ShownOutcome } from '../../../packages/server/src/playerview.ts'
 import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyOr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
-import type { EngineEventFields } from '../../../packages/server/src/events.ts'
+import type { EngineEvent, EngineEventFields } from '../../../packages/server/src/events.ts'
 import type { CommandContext, StateNote, Trigger } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import type { TableRoll } from '../../../packages/server/src/tables.ts'
 import { REROLL } from './layout.ts'
-import { card, contextLetter, DEFAULT_FAMILY, resultAt, roll, tableFamily } from './tabledata.ts'
+import { card, contextLetter, DEFAULT_FAMILY, resultAt, roll, rowName, tableFamily } from './tabledata.ts'
 
 /** The cause of the `encounter` event of a combat outcome, by the source of the encounter roll. */
 const CAUSES: Readonly<Record<string, EngineEventFields['encounter']['cause']>> = {
   'new area': 'area', backtracking: 'backtrack', rest: 'rest',
 }
 
-/** FlexTale re-rolls a random encounter on every fourth move into an area the party already knows. */
+/**
+ * FlexTale re-rolls a random encounter on every fourth move into an area the party already knows. An area that holds
+ * monsters rolls none.
+ */
 export const BACKTRACK_INTERVAL = 4
 
 const DETAIL_TABLES: Record<string, (c: string, family: string) => string> = {
@@ -68,7 +71,7 @@ export interface Outcome extends ShownOutcome {
 }
 
 export interface Encounter {
-  current: { area: string; table: string; source: string; outcomes: Outcome[] } | null
+  current: { map: string; area: string; table: string; source: string; outcomes: Outcome[] } | null
   visited: PyDict<string[]>
   backtracks: number
 }
@@ -122,22 +125,22 @@ export function currentOutcomes(state: State): Outcome[] {
   return encounterOf(state)?.current?.outcomes ?? []
 }
 
-/** The first combat outcome of the current encounter that no combat has started from, or null. */
+/** The first combat outcome of the current encounter whose monsters are neither beaten nor gone, or null. */
 export function pendingCombat(state: State): Outcome | null {
   return currentOutcomes(state).find((o) => o.kind === 'combat' && o.status === 'pending') ?? null
 }
 
-/** The combat outcome of the current encounter that the rows of a fight came from is started. */
-export function fightStartTrigger(state: State, event: { outcome?: number }): Event[] {
-  const brought = event.outcome === undefined ? undefined : currentOutcomes(state)[event.outcome]
-  if (brought?.kind === 'combat') brought.status = 'started'
+/** The combat outcome that brought an encounter is resolved when the encounter ends. */
+export const encounterEndTrigger: Trigger<EngineEvent<'encounter_ended'>> = (state, event) => {
+  const current = encounterOf(state)!.current
+  if (event.outcome === undefined || current?.map !== event.map || current.area !== event.area) return []
+  const brought = current.outcomes[event.outcome]
+  if (brought?.kind === 'combat') brought.status = 'resolved'
   return []
 }
 
-/** Each started combat outcome of the current encounter is resolved when the fight ends. */
-export const fightEndTrigger: Trigger = (state) => {
-  for (const outcome of currentOutcomes(state)) if (outcome.kind === 'combat' && outcome.status === 'started') outcome.status = 'resolved'
-  return []
+function holdsMonsters(state: State, areaId: string): boolean {
+  return tokensIn(state, areaId).some((token) => token.kind === 'monster')
 }
 
 /** The FlexTale kind of `areaId` on the active map, or null for an area that FlexTale did not make. */
@@ -167,7 +170,7 @@ export function backtrackTrigger(dataDir: string): Trigger {
       return []
     }
     enc.backtracks += 1
-    if (enc.backtracks % BACKTRACK_INTERVAL) return []
+    if (enc.backtracks % BACKTRACK_INTERVAL || holdsMonsters(state, event.to as string)) return []
     return rollEncounter(state, event.to as string, dataDir, ctx, 'backtracking')
   }
 }
@@ -175,7 +178,7 @@ export function backtrackTrigger(dataDir: string): Trigger {
 /** The QuickStart rest rule: a pass of time that the party rests through rolls the encounter table of the area the party is in. */
 export function restTrigger(dataDir: string): Trigger {
   return (state, event, ctx) => {
-    if (!truthy(event.rested as PyValue)) return []
+    if (!truthy(event.rested as PyValue) || holdsMonsters(state, partyArea(state))) return []
     return rollEncounter(state, partyArea(state), dataDir, ctx, 'rest')
   }
 }
@@ -190,15 +193,15 @@ export function rollEncounter(state: State, areaId: string, dataDir: string, ctx
   const outcomes: Outcome[] = []
   for (const [drawn, rolled] of draw(rolling, table)) outcomes.push(...outcomesOf(drawn, rolled, rolling))
   const events = rolling.events
-  encounterOf(state)!.current = { area: areaId, table: `quickstart/${table}`, source, outcomes }
+  encounterOf(state)!.current = { map: activeMapId(state)!, area: areaId, table: `quickstart/${table}`, source, outcomes }
   const name = here.name
   const summary = visibleOutcomes(outcomes).map((o) => o.kind).join(', ') || 'nothing obvious'
   events.push({ type: 'flextale.encounter', area: areaId, source, outcomes, text: `Encounter in ${name} (${source}): ${summary}.` })
   outcomes.forEach((outcome, index) => {
     if (outcome.kind !== 'combat') return
+    const monsters = rowName(outcome.detail!.result)
     events.push({
-      type: 'encounter', cause: CAUSES[source], area: areaId, outcome: index, monsters: outcome.detail!.result,
-      text: `Combat in ${name}: ${outcome.detail!.result}`,
+      type: 'encounter', cause: CAUSES[source], area: areaId, outcome: index, monsters, text: `Monsters in ${name}: ${monsters}.`,
     })
   })
   const found = outcomes.filter((o) => o.kind !== 'none').map((o) => o.kind)

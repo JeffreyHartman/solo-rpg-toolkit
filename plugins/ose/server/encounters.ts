@@ -3,14 +3,16 @@
  * record of an encounter by the id of its monster token.
  *
  * The answer rolls the distance, the surprise of the party, the surprise of the monsters and the reaction, in that
- * order, places the monster token, shows the encounter card, and starts a fight or joins it. The record is in
+ * order, places the monster token and shows the encounter card. A hostile group starts a fight or joins it. Any other
+ * group stands by, and a wake asks the Referee to play it. The record is in
  * `state.ose.encounters` while the token is on a map: the engine removes the token of a group that is all out of a fight.
+ * When the token goes, the module emits `encounter_ended`.
  */
 import type { EngineEvent, EngineEventFields } from '../../../packages/server/src/events.ts'
-import { partyArea } from '../../../packages/server/src/mapstate.ts'
+import { maps, partyArea } from '../../../packages/server/src/mapstate.ts'
 import type { Registry, Responder, Trigger } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
-import type { Event, State, Token } from '../../../packages/server/src/state.ts'
+import { wake, type Event, type State, type Token } from '../../../packages/server/src/state.ts'
 import { rollTable } from '../../../packages/server/src/tables.ts'
 import { timeOf } from '../../../packages/server/src/time.ts'
 import { placeGroup } from '../../../packages/server/src/commands/tokens.ts'
@@ -27,6 +29,9 @@ const REACTIONS = [
 ] as const
 
 export interface EncounterRecord {
+  /** The map and the area where the encounter began. */
+  map: string
+  area: string
   cause: EngineEventFields['encounter']['cause']
   /** The text of the stocker that names the monsters. */
   monsters: string
@@ -42,7 +47,8 @@ export interface EncounterRecord {
 export function register(registry: Registry, dataDir: string): void {
   registry.addOutcomes('ose.encounter', [...REACTIONS], 'ose.encounters')
   registry.addResponder('encounter', encounterResponder(dataDir))
-  registry.addTrigger('token', removedTokenTrigger)
+  registry.addTrigger('token', encounterEndTrigger)
+  registry.addTrigger('moved', leftBehindTrigger)
 }
 
 /** The record of the encounter whose monster token is `tokenId`, or null for a token that no encounter placed. */
@@ -54,19 +60,23 @@ function encounterResponder(dataDir: string): Responder<EngineEvent<'encounter'>
   return (state, event, ctx) => {
     const { cause, monsters, outcome } = event
     const { ref, label } = groupToken(monsters, dataDir)
-    const { card, ...rolled } = rollEncounter(label, dataDir, ctx.dice)
+    const { card, met, ...rolled } = rollEncounter(label, dataDir, ctx.dice)
     const placed = placeGroup(state, event.area ?? partyArea(state), ref, label, `the encounter roll: ${monsters}`)
     const token = placed.token as Token
-    const record: EncounterRecord = { cause, monsters, ...(outcome === undefined ? {} : { outcome }), ...rolled, time: timeOf(state) }
+    const record: EncounterRecord = {
+      map: placed.map as string, area: token.area, cause, monsters, ...(outcome === undefined ? {} : { outcome }), ...rolled,
+      time: timeOf(state),
+    }
     oseData(state).encounters = { ...oseData(state).encounters, [token.id]: record }
-    return [placed, card, ...joinFight(state, token, outcome ?? null, dataDir, ctx)]
+    const answer = record.reaction === 'hostile' ? joinFight(state, token, dataDir, ctx) : [wake(`the party meets ${met}`)]
+    return [placed, card, ...answer]
   }
 }
 
-/** Roll the encounter with the group `label`, and return its part of the record and its card. */
+/** Roll the encounter with the group `label`, and return its part of the record, its card and, in `met`, the card's text for a wake. */
 function rollEncounter(
   label: string, dataDir: string, dice: DiceSource,
-): Pick<EncounterRecord, 'distance_feet' | 'surprise' | 'reaction'> & { card: Event } {
+): Pick<EncounterRecord, 'distance_feet' | 'surprise' | 'reaction'> & { card: Event; met: string } {
   const distance = rollTable('ose/encounter-distance', dataDir, dice)
   const party = rollTable('ose/surprise', dataDir, dice)
   const monsters = rollTable('ose/surprise', dataDir, dice)
@@ -74,22 +84,41 @@ function rollEncounter(
   const surprise = { party: party.result.startsWith('Surprised'), monsters: monsters.result.startsWith('Surprised') }
   const reaction = REACTIONS.find((r) => reacted.result.startsWith(r.label))!
   const feet = distance.roll * 10
+  const met = `${label}, ${feet} feet away. ${reaction.label}. ${surpriseText(surprise)}`
   const card: Event = {
     type: 'mechanics', procedure: 'ose.encounter', outcome: reaction.id,
     dice: reacted.dice, rolls: reacted.rolls, total: reacted.roll,
     detail: `distance ${distance.dice}: ${distance.roll}, times 10 feet; surprised on a d6 of 1 or 2: party ${party.roll}, monsters ${monsters.roll}`,
-    text: `${label[0]!.toUpperCase()}${label.slice(1)}, ${feet} feet away. ${reaction.label}. ${surpriseText(surprise)}`,
+    text: `${met[0]!.toUpperCase()}${met.slice(1)}.`,
   }
-  return { card, distance_feet: feet, surprise, reaction: reaction.id }
+  return { card, met, distance_feet: feet, surprise, reaction: reaction.id }
 }
 
 function surpriseText({ party, monsters }: EncounterRecord['surprise']): string {
-  if (party && monsters) return 'Both sides are surprised.'
-  if (party) return 'The party is surprised.'
-  return monsters ? 'The monsters are surprised.' : 'No one is surprised.'
+  if (party && monsters) return 'Both sides are surprised'
+  if (party) return 'The party is surprised'
+  return monsters ? 'The monsters are surprised' : 'No one is surprised'
 }
 
-const removedTokenTrigger: Trigger = (state, event) => {
-  if (event.change === 'removed') delete oseData(state).encounters?.[(event.token as Token).id]
-  return []
+/** The encounter of a token that leaves the map is over: won when its whole group is out of a fight, else parted. */
+const encounterEndTrigger: Trigger<EngineEvent<'token'>> = (state, event) => {
+  const token = event.token.id
+  const record = encounterOf(state, token)
+  if (event.change !== 'removed' || record === null) return []
+  delete oseData(state).encounters![token]
+  const { map, area, cause, outcome } = record
+  return [{
+    type: 'encounter_ended', map, area, token, cause, ...(outcome === undefined ? {} : { outcome }), result: event.out ? 'won' : 'parted',
+    text: `The encounter is over: the monsters are ${event.out ? 'beaten' : 'gone'}.`,
+    ...(event.hidden ? { hidden: true } : {}),
+  }]
+}
+
+/** Wake the Referee when the party steps out of an area where the monsters of an encounter stand. */
+const leftBehindTrigger: Trigger<EngineEvent<'moved'>> = (state, event) => {
+  const map = maps(state)[(event.from_map ?? event.map)!]!
+  const left = map.tokens.filter((token) => token.area === event.from && encounterOf(state, token.id))
+  if (!left.length) return []
+  const groups = left.map((token) => token.label).join(' and ')
+  return [wake(`the party leaves ${groups} behind in ${map.areas[event.from]!.name}, and the Referee decides whether the monsters follow`)]
 }
