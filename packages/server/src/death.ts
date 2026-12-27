@@ -94,7 +94,8 @@ export function leaveBehind(state: State, member: Member): Event {
   return { type: MEMBER_LEFT, member: member.id, token: { ...body }, text: `${member.name}'s body and gear stay in ${where}.` }
 }
 
-function deathPlace(state: State, member: Member): [string, string] | null {
+/** The map id and the area id where the dead `member` leaves its body, or null when the party is on no map. */
+export function deathPlace(state: State, member: Member): [string, string] | null {
   const died = member.died_in as { map: string; area: string } | undefined
   if (died !== undefined && Object.hasOwn(state.maps, died.map) && Object.hasOwn(state.maps[died.map]!.areas, died.area)) {
     return [died.map, died.area]

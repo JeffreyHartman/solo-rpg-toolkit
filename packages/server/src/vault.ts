@@ -6,6 +6,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import type { CampaignPaths } from './campaign.ts'
+import { deathPlace } from './death.ts'
 import { rowText, type FieldSpec } from './fields.ts'
 import { itemsOf, itemText } from './items.ts'
 import { status, type LightSource } from './light.ts'
@@ -162,8 +163,7 @@ export function findBlock(text: string): [number, number] | null {
  * and linked from `Characters/_index.md`.
  */
 export function writeCharacterNotes(paths: CampaignPaths, state: State, fields: readonly FieldSpec[] = []): void {
-  const here = position(state)
-  const party = state.party.members.map((member): [Member, string] => [member, here])
+  const party = state.party.members.map((member): [Member, string] => [member, memberPosition(state, member)])
   // The party comes last, so its member keeps the note that it shares with a body of the same name.
   for (const [member, areaName] of [...bodies(state), ...party]) {
     const { name } = member
@@ -182,6 +182,12 @@ export function writeCharacterNotes(paths: CampaignPaths, state: State, fields: 
     else text = text.slice(0, span[0]) + block + text.slice(span[1])
     writeFileSync(note, text.replace(ENGINE_STATUS, `$1${life}`))
   }
+}
+
+/** The name of the area of the party, or for a dead member of the area where it died. */
+function memberPosition(state: State, member: Member): string {
+  const died = isDead(member) ? deathPlace(state, member) : null
+  return died === null ? position(state) : state.maps[died[0]]!.areas[died[1]]!.name
 }
 
 /** Each dead character that left its body on a map, with the name of the area of the body. */

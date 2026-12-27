@@ -6,6 +6,7 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
@@ -279,6 +280,17 @@ test('the player leaves a body behind where the member died, with no Referee tur
   const body = state.maps['level-1']!.tokens.find((tk) => tk.kind === 'body')!
   assert.deepEqual([body.ref, body.area, (body.member as Member).coins!.gp], ['c1', 'gate', 5])
   assert.equal(state.items![0]!.carrier, 'c1')
+})
+
+test('the note of a dead member keeps the area where it died while the party moves on', (t) => {
+  const engine = halfFallenEngine(t)
+  const position = (name: string) => /> - Position: (.*)/.exec(readFileSync(join(engine.paths.vault, 'Characters', `${name}.md`), 'utf8'))![1]
+
+  engine.act({ type: 'move', to: 'hall' })
+
+  assert.deepEqual([position('Brannoc'), position('Aldo')], ['Gatehouse', 'Long Hall'])
+  engine.act(LEAVE_BRANNOC)
+  assert.equal(position('Brannoc'), 'Gatehouse')
 })
 
 test('a body is left behind only for a dead member, beside a living one, and outside a fight', (t) => {
