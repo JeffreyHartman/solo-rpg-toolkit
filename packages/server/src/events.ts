@@ -36,9 +36,6 @@ export function stepLabel(step: CheckStep): string {
   return step.replace('_', ' ')
 }
 
-/** The rows that start or join a fight, and the `outcome` of the `encounter` that brought them, when one did. */
-type FightRows = { rows: Row[]; outcome?: number }
-
 /** The fields of each engine event, by event type. */
 export interface EngineEventFields {
   moved: { map: string | null; from: string; to: string; connection?: string; link?: string; from_map?: string | null; route?: true }
@@ -47,7 +44,15 @@ export interface EngineEventFields {
   area_known: { map: string; area: string; hidden?: true }
   map_made: { map: string; name: string; source: string; entrance: string | null; reason: string; hidden: true }
   map_changed: { change: string; map: string; reason: string }
-  token: { change: string; map: string; token: Token; reason: string; hidden?: true }
+  token: {
+    change: string
+    map: string
+    token: Token
+    reason: string
+    /** The engine removed the token because its whole group is out of the fight. */
+    out?: true
+    hidden?: true
+  }
   token_label: { token: string; label: string }
   door_opened: DoorPlace
   door_closed: DoorPlace
@@ -102,8 +107,8 @@ export interface EngineEventFields {
   judgment_decided: { category: string; question: string; answer: string; reason: string }
   judgment_answered: { id: string; category: string; answer: string }
   judgment_lapsed: { id: string; reason: string }
-  combat_started: FightRows
-  combat_joined: FightRows
+  combat_started: { rows: Row[] }
+  combat_joined: { rows: Row[] }
   combat_ended: { result: string }
   round_started: { round: number }
   round_ended: { round: number }
@@ -123,6 +128,19 @@ export interface EngineEventFields {
     area?: string
     /** The index of the outcome of the generator's encounter roll that holds these monsters. */
     outcome?: number
+  }
+  encounter_ended: {
+    /** The map and the area where the encounter began, which the monsters can have left since. */
+    map: string
+    area: string
+    /** The id of the monster token. */
+    token: string
+    cause: EngineEventFields['encounter']['cause']
+    /** The `outcome` of the `encounter` event, when it had one. */
+    outcome?: number
+    /** `won` when the monsters are out of a fight, `parted` when their token was removed. */
+    result: 'won' | 'parted'
+    hidden?: true
   }
   wake: { reason: string }
   session_started: { session: number }
@@ -195,7 +213,8 @@ export const ENGINE_EVENTS = {
   monster_fled: { kind: BROADCAST, doc: 'A foe of the fight fled and is out.' },
   monster_turn: { kind: ONE_RESPONDER, doc: 'A foe of the fight acts; the answer is a monster_decision event.' },
   monster_decision: { kind: ONE_RESPONDER, doc: 'A foe of the fight chose its action; the answer resolves it.' },
-  encounter: { kind: ONE_RESPONDER, doc: 'An encounter roll found monsters; the answer places them and starts or joins a fight.' },
+  encounter: { kind: ONE_RESPONDER, doc: 'An encounter roll found monsters; the answer places them and can start a fight.' },
+  encounter_ended: { kind: BROADCAST, doc: 'The monsters of an encounter are beaten or gone.' },
   wake: { kind: BROADCAST, doc: 'The Referee must answer, so a Referee turn starts (ADR 0005).' },
   session_started: { kind: BROADCAST, doc: 'A session started; the chat shows its card.' },
   session_ended: { kind: BROADCAST, doc: 'The player ended a session.' },
