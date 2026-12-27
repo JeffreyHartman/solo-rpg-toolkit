@@ -117,6 +117,13 @@ export function writeMonsters(rules: string, monsters: Record<string, string>): 
   writeFileSync(join(rules, 'ose', 'monsters.md'), ['# Monsters\n', ...sections].join('\n'))
 }
 
+/** Write the book of the hidden fake ruleset into the rules library `rules`, and return `rules`. */
+export function writeFakeBook(rules: string): string {
+  mkdirSync(join(rules, 'fake'), { recursive: true })
+  writeFileSync(join(rules, 'fake', 'fake.md'), '# Fake Rules\n\n## Pushing On\n\nA synthetic rule: roll a d6.\n\n## Resting\n\nAnother rule.\n')
+  return rules
+}
+
 /** A party member before `createCampaign` gives it an id. */
 export interface NewMember {
   name: string

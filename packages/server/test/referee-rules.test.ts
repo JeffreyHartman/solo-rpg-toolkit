@@ -12,11 +12,9 @@ import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { systemPrompt } from '../src/referee/sdk.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { makeCampaign, one, refereeTurn, reopen, tempFolder, runTurn } from './fixtures.ts'
+import { makeCampaign, one, refereeTurn, reopen, tempFolder, runTurn, writeFakeBook } from './fixtures.ts'
 
 type ToolStartEvent = Extract<RefereeEvent, { type: 'tool_start' }>
-
-const FAKE_BOOK = '# Fake Rules\n\n## Pushing On\n\nA synthetic rule: roll a d6.\n\n## Resting\n\nAnother rule.\n'
 
 function fakeEngine(temp: string, rulesDir: string | null): Engine {
   const root = makeCampaign(join(temp, 'c'), { plugins: ['fake'], party: [{ name: 'Wren' }] })
@@ -33,9 +31,7 @@ async function readRule(temp: string, rulesDir: string | null, key: string): Pro
 
 test('read rule returns the page that the panel shows', async (t) => {
   const temp = tempFolder(t)
-  const library = join(temp, 'rules')
-  mkdirSync(join(library, 'fake'), { recursive: true })
-  writeFileSync(join(library, 'fake', 'fake.md'), FAKE_BOOK)
+  const library = writeFakeBook(join(temp, 'rules'))
 
   const [engine, start, result] = await readRule(temp, library, 'fake.push')
 

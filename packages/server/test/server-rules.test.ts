@@ -5,26 +5,19 @@
  * Every rule file here is synthetic text that the test writes.
  */
 import assert from 'node:assert/strict'
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { App } from '../src/server.ts'
 import { Library } from '../src/library.ts'
 import { main } from '../src/main.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { BUILTIN_PLUGINS, connectTo, makeCampaign, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
+import { BUILTIN_PLUGINS, connectTo, makeCampaign, reopen, serveApp, tempFolder, type Client, writeFakeBook } from './fixtures.ts'
 
-const FAKE_BOOK = '# Fake Rules\n\n## Pushing On\n\nA synthetic rule: roll a d6.\n\n## Resting\n\nAnother rule.\n'
 const PUSHING_ON = '## Pushing On\n\nA synthetic rule: roll a d6.'
 
 function fakeCampaign(temp: string): string {
   return makeCampaign(join(temp, 'c'), { plugins: ['fake'], party: [{ name: 'Wren' }] })
-}
-
-function writeLibrary(root: string): string {
-  mkdirSync(join(root, 'fake'), { recursive: true })
-  writeFileSync(join(root, 'fake', 'fake.md'), FAKE_BOOK)
-  return root
 }
 
 async function clientFor(t: TestContext, temp: string, rulesDir: string | null): Promise<Client> {
@@ -39,7 +32,7 @@ async function openRule(client: Client, key: unknown) {
 
 test('open page sends the rule section to the connection that asked', async (t) => {
   const temp = tempFolder(t)
-  const client = await clientFor(t, temp, writeLibrary(join(temp, 'rules')))
+  const client = await clientFor(t, temp, writeFakeBook(join(temp, 'rules')))
   await client.receive()
 
   const reply = await openRule(client, 'fake.push')
@@ -71,7 +64,7 @@ const CANNOT_SHOW: [Record<string, unknown>, string][] = [
 for (const [i, [message, expected]] of CANNOT_SHOW.entries()) {
   test(`a page the panel cannot show returns an error and the socket stays open [message${i}]`, async (t) => {
     const temp = tempFolder(t)
-    const client = await clientFor(t, temp, writeLibrary(join(temp, 'rules')))
+    const client = await clientFor(t, temp, writeFakeBook(join(temp, 'rules')))
     await client.receive()
 
     client.send(message)
@@ -106,7 +99,7 @@ test('open page with no campaign open returns an error', async (t) => {
 test('a campaign that the library opens reads the rules library it was given', async (t) => {
   const temp = tempFolder(t)
   fakeCampaign(join(temp, 'campaigns'))
-  const library = new Library(join(temp, 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]), null, writeLibrary(join(temp, 'rules')))
+  const library = new Library(join(temp, 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]), null, writeFakeBook(join(temp, 'rules')))
   const client = await (await serveApp(t, null, null, null, library)).connect()
   await client.receive()
   client.send({ type: 'open_campaign', id: 'c' })
@@ -145,7 +138,7 @@ async function serveAndOpen(t: TestContext, temp: string, flags: string[], env: 
 
 test('serve reads the default rules library under the data folder', async (t) => {
   const temp = tempFolder(t)
-  writeLibrary(join(temp, 'xdg', 'solo-rpg-toolkit', 'rules'))
+  writeFakeBook(join(temp, 'xdg', 'solo-rpg-toolkit', 'rules'))
 
   const page = await serveAndOpen(t, temp, [], { XDG_DATA_HOME: join(temp, 'xdg') })
 
@@ -154,14 +147,14 @@ test('serve reads the default rules library under the data folder', async (t) =>
 
 test('serve with no data folder reads the rules library under local share', async (t) => {
   const temp = tempFolder(t)
-  writeLibrary(join(temp, 'home', '.local', 'share', 'solo-rpg-toolkit', 'rules'))
+  writeFakeBook(join(temp, 'home', '.local', 'share', 'solo-rpg-toolkit', 'rules'))
 
   assert.equal((await serveAndOpen(t, temp, [], {})).text, PUSHING_ON)
 })
 
 test('the serve rules option changes the rules library path', async (t) => {
   const temp = tempFolder(t)
-  writeLibrary(join(temp, 'xdg', 'solo-rpg-toolkit', 'rules'))
+  writeFakeBook(join(temp, 'xdg', 'solo-rpg-toolkit', 'rules'))
   const other = join(temp, 'other')
   mkdirSync(other)
 
@@ -170,7 +163,7 @@ test('the serve rules option changes the rules library path', async (t) => {
   assert.equal(page.text, null)
   const second = join(temp, 'second')
   mkdirSync(second)
-  assert.equal((await serveAndOpen(t, second, ['--rules', writeLibrary(join(temp, 'mine'))], {})).text, PUSHING_ON)
+  assert.equal((await serveAndOpen(t, second, ['--rules', writeFakeBook(join(temp, 'mine'))], {})).text, PUSHING_ON)
 })
 
 test('a rule file in a symlink loop reads as no local text', async (t) => {
