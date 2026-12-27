@@ -14,6 +14,7 @@ import * as combat from './combat.ts'
 import * as doors from './doors.ts'
 import * as dungeonTurn from './dungeon-turn.ts'
 import * as encounters from './encounters.ts'
+import { findEquipment } from './equipment.ts'
 import { RULES } from './rule-index.ts'
 
 export const COINS = pyDict([['cp', 'Copper'], ['sp', 'Silver'], ['ep', 'Electrum'], ['gp', 'Gold'], ['pp', 'Platinum']])
@@ -43,7 +44,7 @@ export class OsePlugin implements Plugin {
   private readonly dataDir: string
   private readonly wandering: Record<string, PyValue> | null
 
-  /** `dataDir` holds `tables/ose/`. `wandering` gives the defaults of the wandering map facts, or null for no checks. */
+  /** `dataDir` holds `tables/ose/`, the bestiary and the equipment list. `wandering` gives the defaults of the wandering map facts, or null for no checks. */
   constructor(dataDir: string, wandering: Record<string, PyValue> | null = dungeonTurn.DEFAULT_WANDERING) {
     this.dataDir = dataDir
     this.wandering = wandering
@@ -55,7 +56,7 @@ export class OsePlugin implements Plugin {
     registry.addJudgmentCategory('ose.rules', 'Rules the OSE book leaves open')
     registry.addMemberFields(this, MEMBER_FIELDS)
     registry.setCoins(this, COINS)
-    registry.setItemKinds(this, ITEM_KINDS, DEFAULT_ITEM_KIND)
+    registry.setItemKinds(this, ITEM_KINDS, DEFAULT_ITEM_KIND, (name) => findEquipment(this.dataDir, name))
     registry.addCombatFields(this, combat.COMBAT_FIELDS)
     registry.setTimeUnits(this, pyDict(Object.entries(dungeonTurn.TIME_UNITS)))
     registry.setClock(this, dungeonTurn.clock)
