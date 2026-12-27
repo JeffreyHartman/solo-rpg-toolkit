@@ -152,7 +152,7 @@ function get(rule: RuleSpecData, key: string): PyValue {
 }
 
 /** A report line for each key of the overrides file that names no booklet file of `specs`, so its overrides never apply. */
-export function strayOverrides(library: string, specs: readonly BookSpec[] = SPECS): string[] {
+export function strayOverrides(library: string, specs: readonly BookSpec[]): string[] {
   let overrides: Overrides
   try {
     overrides = loadOverrides(pyPath(library, PLUGIN, OVERRIDES_FILE))

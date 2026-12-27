@@ -15,6 +15,10 @@ export const BULLET = '▶'
 // Python's `$` also matches before a newline at the end.
 const BROKEN = /(?<!-)-(\*{0,3})(?=\n?$)/
 const WIDE_TABLE = 0.6
+/** A line of digits below this part of the page height is the page number. */
+const PAGE_NUMBER_ZONE = 0.95
+/** The PDF pages before page 1 of the booklet: the cover and the blank page behind it. */
+const PAGE_OFFSET = 2
 const LEADING_SPACES = new RegExp(`^${PY_SPACE_CLASS}+`, 'u')
 const TRAILING_SPACES = new RegExp(`${PY_SPACE_CLASS}+$`, 'u')
 const LOWERCASE = /^\p{Lowercase}$/u
@@ -67,9 +71,9 @@ export function pageLines(page: Page, spec: BookSpec): (Line | Table)[] {
     const key = JSON.stringify([frag.top, frag.left, frag.text])
     if (!pyStrip(frag.text) || spec.ignoreFonts.has(frag.font) || seen.has(key)) continue
     seen.add(key)
-    if (!isPageNumber(frag, page, spec)) candidates.push(frag)
+    if (!isPageNumber(frag, page)) candidates.push(frag)
   }
-  const middle = page.width * spec.columnSplit
+  const middle = page.width / 2
   const levels = [...spec.headingFonts.values()]
   const deepest = levels.length ? Math.max(...levels) : 0
   const headerFonts = new Set([...spec.headingFonts].filter(([, level]) => level === deepest).map(([font]) => font))
@@ -121,7 +125,7 @@ export function render(pages: Iterable<Page>, spec: BookSpec, overrides: Booklet
   let previous: Line | null = null
   for (const page of pages) {
     if (spec.skipPages.has(page.number)) continue
-    marks.set(blocks.length, page.number - spec.pageOffset)
+    marks.set(blocks.length, page.number - PAGE_OFFSET)
     for (const line of pageLines(page, spec)) {
       if (line instanceof Table) {
         const heading = blocks.findLast(([kind]) => kind.startsWith('h'))
@@ -192,8 +196,8 @@ function continues(previous: Line | null, line: Line): boolean {
   return previous !== null && previous.column === line.column && previous.page === line.page
 }
 
-function isPageNumber(frag: Frag, page: Page, spec: BookSpec): boolean {
-  return pyIsDigit(pyStrip(frag.text)) && frag.top > page.height * spec.pageNumberZone
+function isPageNumber(frag: Frag, page: Page): boolean {
+  return pyIsDigit(pyStrip(frag.text)) && frag.top > page.height * PAGE_NUMBER_ZONE
 }
 
 function join(frags: readonly Frag[], plain: boolean): string {

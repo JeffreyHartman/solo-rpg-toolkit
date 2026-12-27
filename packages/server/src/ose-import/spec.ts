@@ -37,12 +37,9 @@ export interface BookSpec {
   readonly headingFonts: ReadonlyMap<string, number>
   /** The fonts whose text is dropped, as `fontKey`s. */
   readonly ignoreFonts: ReadonlySet<string>
-  readonly columnSplit: number
-  readonly pageNumberZone: number
-  readonly pageOffset: number
 }
 
-/** A `BookSpec` with the defaults of the Python dataclass. The fonts are given as `Font` tuples. */
+/** A `BookSpec` from plain lists, with each font as a `Font` tuple. */
 export function bookSpec(fields: {
   name: string
   file: string
@@ -52,9 +49,6 @@ export function bookSpec(fields: {
   skipPages: Iterable<number>
   headingFonts: Iterable<readonly [Font, number]>
   ignoreFonts?: Iterable<Font>
-  columnSplit?: number
-  pageNumberZone?: number
-  pageOffset?: number
 }): BookSpec {
   return {
     name: fields.name,
@@ -65,9 +59,6 @@ export function bookSpec(fields: {
     skipPages: new Set(fields.skipPages),
     headingFonts: new Map([...fields.headingFonts].map(([font, level]) => [fontKey(font), level])),
     ignoreFonts: new Set([...(fields.ignoreFonts ?? [])].map(fontKey)),
-    columnSplit: fields.columnSplit ?? 0.5,
-    pageNumberZone: fields.pageNumberZone ?? 0.95,
-    pageOffset: fields.pageOffset ?? 2,
   }
 }
 

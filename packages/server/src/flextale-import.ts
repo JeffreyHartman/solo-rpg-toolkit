@@ -31,6 +31,9 @@ export type Extractor = (pdf: string, mode: 'layout' | 'raw', first: number, las
 
 export const SOURCE = 'FlexTale Solo Adventuring Toolkit, QuickStart (imported by the owner)'
 export const CONTEXTS = ['a', 'b', 'c', 'd'] as const
+/** The first and the last PDF page of the QuickStart. */
+export const FIRST_PAGE = 23
+export const LAST_PAGE = 65
 
 const S = PY_SPACE_CLASS
 const NS = `[^${PY_SPACE_CLASS.slice(1)}`
@@ -376,21 +379,19 @@ export function isQuickstart(layoutText: string): boolean {
 }
 
 /**
- * Parse the text of pages `firstPage` to `lastPage` of `pdf`, apply `overrides`, and write each table under
- * `<outDir>/tables/`. A table that `loadTable` refuses is deleted and listed as skipped.
+ * Parse the text of the QuickStart pages of `pdf`, apply `overrides`, and write each table under `<outDir>/tables/`.
+ * A table that `loadTable` refuses is deleted and listed as skipped.
  */
 export async function importFlextale(
   pdf: string,
   outDir: string,
   extract: Extractor,
-  firstPage = 23,
-  lastPage = 65,
   overrides: Overrides | null = null,
 ): Promise<ImportResult> {
-  const layout = await extract(pdf, 'layout', firstPage, lastPage)
+  const layout = await extract(pdf, 'layout', FIRST_PAGE, LAST_PAGE)
   const payloads = pyDict<Payload>()
   for (const table of parseLayout(layout)) for (const [name, payload] of Object.entries(contextTables(table))) payloads[name] = payload
-  const raw = await extract(pdf, 'raw', firstPage, lastPage)
+  const raw = await extract(pdf, 'raw', FIRST_PAGE, LAST_PAGE)
   for (const [name, payload] of Object.entries(simpleAiTables(raw))) payloads[name] = payload
   const { floats } = overrides ?? NO_OVERRIDES
   applyOverrides(payloads, overrides ?? NO_OVERRIDES)
@@ -517,7 +518,7 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     checkOutsideGit(outDir)
     const overridesPath = args.overrides === undefined ? pyPath(outDir, 'overrides.json') : pyPath(args.overrides)
     const overrides = args.overrides === undefined && !isFile(overridesPath) ? null : loadOverrides(overridesPath)
-    result = await importFlextale(pdf, outDir, extract, 23, 65, overrides)
+    result = await importFlextale(pdf, outDir, extract, overrides)
   } catch (error) {
     if (!(error instanceof FlextaleImportError)) throw error
     deps.stderr(`error: ${error.message}`)

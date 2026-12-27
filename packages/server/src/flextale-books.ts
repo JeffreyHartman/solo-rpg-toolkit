@@ -2,13 +2,12 @@
 import { readdirSync } from 'node:fs'
 import { isFile, statusOfFiles, type BookImporter, type BookStatus, type Detection, type Found, type ImportReport, type Progress } from './books.ts'
 import {
-  checkOutsideGit, coinWarnings, FlextaleImportError, importFlextale, isQuickstart, loadOverrides, pdftotextExtract, type Extractor,
+  checkOutsideGit, coinWarnings, FIRST_PAGE, FlextaleImportError, importFlextale, isQuickstart, LAST_PAGE, loadOverrides,
+  pdftotextExtract, type Extractor,
 } from './flextale-import.ts'
 import { byCodePoint, pyPath } from './python.ts'
 
 export const BOOK = 'FlexTale QuickStart'
-const FIRST_PAGE = 23
-const LAST_PAGE = 65
 
 /**
  * Imports the QuickStart tables into `<outDir>/tables/quickstart/`.
@@ -50,7 +49,7 @@ export class FlextaleImporter implements BookImporter {
       checkOutsideGit(this.outDir)
       const overridesPath = pyPath(this.outDir, 'overrides.json')
       const overrides = isFile(overridesPath) ? loadOverrides(overridesPath) : null
-      result = await importFlextale(found[0]!.pdf, this.outDir, this.extract, FIRST_PAGE, LAST_PAGE, overrides)
+      result = await importFlextale(found[0]!.pdf, this.outDir, this.extract, overrides)
     } catch (error) {
       if (!(error instanceof FlextaleImportError)) throw error
       return { lines: [error.message], ok: false }

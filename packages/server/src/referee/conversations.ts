@@ -10,7 +10,7 @@ import type { SessionKey, SessionStore, SessionStoreEntry } from '@anthropic-ai/
 import { appendFileSync, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { loadJson, writeJson, type CampaignPaths } from '../campaign.ts'
-import { loads, pyCopy, pyDict, pyDumps, pyReadTextStrict, pySplitlines, pyStrip, type PyDict, type PyValue, pyPath } from '../python.ts'
+import { loads, pyDict, pyDumps, pyReadTextStrict, pySplitlines, pyStrip, type PyDict, type PyValue, pyPath } from '../python.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -87,7 +87,7 @@ export class Conversations implements SessionStore {
 
   /** Make `conversation` the one that a resume of `session` continues. The file of an earlier one stays. */
   begin(session: number, conversation: string): void {
-    const index = isFile(this.index) ? pyCopy(loadJson<PyDict<string>>(this.index)) : pyDict<string>()
+    const index = isFile(this.index) ? loadJson<PyDict<string>>(this.index) : pyDict<string>()
     index[String(session)] = conversation
     writeJson(this.index, index)
   }

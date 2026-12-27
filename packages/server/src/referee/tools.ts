@@ -242,16 +242,13 @@ export class RefereeTools {
   private readonly engineTools: Record<string, EngineTool>
   private turn: Turn = { kind: 'play', block: null }
 
-  /**
-   * `tools` are the engine tools. The time tools of `engine`, its `resolve_check` tool, then the tools of its plugin
-   * commands follow them.
-   */
-  constructor(engine: Engine, paths: CampaignPaths, tools: EngineTool[] = ENGINE_TOOLS) {
+  /** The tools are `ENGINE_TOOLS`, then the time tools of `engine`, its `resolve_check` tool and the tools of its plugin commands. */
+  constructor(engine: Engine, paths: CampaignPaths) {
     this.engine = engine
     this.paths = paths
     this.guard = new PathGuard(paths)
     const engineTools: Record<string, EngineTool> = {}
-    for (const tool of [...tools, ...timeTools(engine), ...checkTools(engine), ...commandTools(engine)]) engineTools[tool.name] = tool
+    for (const tool of [...ENGINE_TOOLS, ...timeTools(engine), ...checkTools(engine), ...commandTools(engine)]) engineTools[tool.name] = tool
     this.engineTools = engineTools
   }
 
