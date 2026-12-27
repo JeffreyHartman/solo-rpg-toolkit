@@ -119,7 +119,7 @@ test('with no Referee, a call in a category the Referee owns waits for the playe
   const events = runScout(engine)
 
   assert.deepEqual(events.map((e) => e.type), ['mechanics', 'judgment_call'])
-  assert.equal((engine.state().judgments!.pending[0] as Card).suggestion, 'yes')
+  assert.equal(engine.state().judgments!.pending[0]!.suggestion, 'yes')
 })
 
 test('a plugin call with no suggestion is refused while a Referee runs', (t) => {

@@ -628,7 +628,9 @@ export interface OptionRow {
   value: string
 }
 
-export type JudgmentOwner = 'ask' | 'referee'
+/** Who answers the judgment calls of a category: the player, or the Referee, whose reason goes into the log. */
+export const JUDGMENT_OWNERS = ['ask', 'referee'] as const
+export type JudgmentOwner = (typeof JUDGMENT_OWNERS)[number]
 
 export interface JudgmentRow {
   category: string

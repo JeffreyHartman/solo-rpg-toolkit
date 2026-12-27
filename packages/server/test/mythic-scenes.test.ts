@@ -105,7 +105,7 @@ type Judgment = { id: string; question: string; suggestion: string | null; reaso
 const mythic = (engine: Engine) => engine.state().mythic as Mythic
 
 function pending(engine: Engine): Judgment[] {
-  return engine.state().judgments!.pending as Judgment[]
+  return engine.state().judgments!.pending
 }
 
 function answer(engine: Engine, value: string): Event[] {

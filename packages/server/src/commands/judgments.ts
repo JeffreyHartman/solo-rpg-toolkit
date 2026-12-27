@@ -1,14 +1,15 @@
 /** The judgment call commands: `judgment`, which the Referee raises on its own, and `answer_judgment` of the player. */
 import { procedureRefusal } from '../death.ts'
 import { IllegalActionError } from '../errors.ts'
+import type { JudgmentCard } from '../judgment.ts'
 import { pyGet, pyRepr, pyStr, pyStrip } from '../python.ts'
 import { REFEREE, wake, type Event } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'
-import { field, raiseJudgment, resumeProcedure, type JudgmentCard } from './procedures.ts'
+import { field, raiseJudgment, resumeProcedure } from './procedures.ts'
 
 function answerJudgment(run: CommandRun): Event[] {
   const { command } = run
-  const pending = run.state.judgments!.pending as JudgmentCard[]
+  const pending = run.state.judgments!.pending
   const card = pending.find((c) => c.id === command.id)
   if (card === undefined) throw new IllegalActionError(`no pending judgment call '${pyStr(command.id)}'`)
   const answer = pyStrip(field(command, 'answer'))

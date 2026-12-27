@@ -2,18 +2,33 @@
  * Judgment calls, ported from `judgment.py`: a step in a procedure that needs a human decision. A procedure handler,
  * trigger or responder raises one by returning `judgmentRequest(...)` as its last event.
  */
-import { pyDict, type PyValue } from './python.ts'
-import { REFEREE, type Event } from './state.ts'
+import type { JudgmentCall, JudgmentOwner, Target } from '@solo-rpg/shared/protocol'
+import { pyDict, type PyDict, type PyValue } from './python.ts'
+import { REFEREE, type Actor, type Event } from './state.ts'
 
 /** Owner of a category where the player answers each judgment call. */
 export const ASK = 'ask'
 
-/** The owners of a category: the player answers, or the Referee decides and the log records its reason. */
-export const JUDGMENT_OWNERS = [ASK, REFEREE] as const
+export const OWNER_LABELS: Record<JudgmentOwner, string> = { [ASK]: 'ask me', [REFEREE]: 'Referee decides' }
 
-export const OWNER_LABELS: Record<string, string> = { [ASK]: 'ask me', [REFEREE]: 'Referee decides' }
+/**
+ * A pending judgment call card in `state.judgments.pending`. `resume` is null for a call the Referee raised on its
+ * own, and `raised_by` is the actor that started the procedure.
+ */
+export interface JudgmentCard extends JudgmentCall {
+  resume: Resume | null
+  raised_by: Actor
+}
 
-export function emptyJudgments(): { pending: unknown[]; next_id: number } {
+/** What a judgment call keeps so that its procedure goes on from the answer. */
+export interface Resume {
+  procedure: string
+  inputs: PyDict<PyValue>
+  target: Target | null
+  data: unknown
+}
+
+export function emptyJudgments(): { pending: JudgmentCard[]; next_id: number } {
   return { pending: [], next_id: 1 }
 }
 

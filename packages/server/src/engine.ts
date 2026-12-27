@@ -4,10 +4,10 @@
  * campaign add their commands through the registry.
  */
 import {
-  CONFIRM_LEVELS, REFEREE_EFFORTS, REFEREE_MODELS, type Action, type CampaignSettings as SettingsRows, type Citation,
-  type ConfirmLevel, type CreationForm, type EngineState, type FieldSpecs, type MenuProcedure, type RecordList,
-  type RecordPage, type RefereeSettings, type Route, type RulePage, type SessionCard as SessionCardFields,
-  type StatusLine, type TimeUnit,
+  CONFIRM_LEVELS, JUDGMENT_OWNERS, REFEREE_EFFORTS, REFEREE_MODELS, type Action,
+  type CampaignSettings as SettingsRows, type Citation, type ConfirmLevel, type CreationForm, type EngineState,
+  type FieldSpecs, type JudgmentOwner, type MenuProcedure, type RecordList, type RecordPage, type RefereeSettings, type Route,
+  type RulePage, type SessionCard as SessionCardFields, type StatusLine, type TimeUnit,
 } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
@@ -38,7 +38,7 @@ import { makeProcedureRows } from './generators.ts'
 import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startCoins } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { addCheckedItem } from './items.ts'
-import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
+import { OWNER_LABELS, emptyJudgments } from './judgment.ts'
 import { engineTriggers } from './light.ts'
 import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
 import { isOneOf } from './narrow.ts'
@@ -442,11 +442,11 @@ export class Engine {
     if (!Object.hasOwn(this.registry.judgmentCategories, category)) {
       throw new SettingError(`no judgment call category '${category}'`)
     }
-    if (!(JUDGMENT_OWNERS as readonly unknown[]).includes(owner)) {
+    if (!isOneOf(JUDGMENT_OWNERS, owner)) {
       const options = JUDGMENT_OWNERS.map((o) => `${o} (${OWNER_LABELS[o]})`).join(', ')
       throw new SettingError(`a judgment call owner must be one of ${options}, got ${pyRepr(owner)}`)
     }
-    this.settingsStore.set('judgment', category, owner as string)
+    this.settingsStore.set('judgment', category, owner)
   }
 
   /**
@@ -520,7 +520,7 @@ export class Engine {
   }
 
   /** Who decides a judgment call category, from the campaign settings: "ask" (the player, the default) or "referee". */
-  judgmentOwner(category: string): PyValue {
+  judgmentOwner(category: string): JudgmentOwner {
     return judgmentOwner(this.settingsStore, category)
   }
 
