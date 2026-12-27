@@ -19,6 +19,7 @@ import * as doors from './doors.ts'
 import * as dungeonTurn from './dungeon-turn.ts'
 import * as encounters from './encounters.ts'
 import { findEquipment } from './equipment.ts'
+import * as keptHp from './kept-hp.ts'
 import * as light from './light.ts'
 import { RULES } from './rule-index.ts'
 import * as services from './services.ts'
@@ -109,6 +110,7 @@ export class OsePlugin implements Plugin {
     checks.register(registry)
     doors.register(registry, this)
     combat.register(registry, this.bestiary)
+    keptHp.register(registry)
     encounters.register(registry, this.dataDir, this.bestiary)
     xp.register(registry)
     registry.addActionProvider(dungeonTurn.dungeonActions)
