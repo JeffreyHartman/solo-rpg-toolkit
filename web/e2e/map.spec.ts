@@ -300,6 +300,21 @@ test('the map moves only when a step takes the party token out of the free area,
   await expectAtFreeCentre(page)
 })
 
+test('the map follows a step that puts half the party token under a dock', async ({ page, launch }) => {
+  const harness = await openLongWay(page, launch)
+  const start = await partyCentre(page)
+  const step = 60 * 3.2 // the way to the next room, at 3.2 pixels for each map unit
+  const pan = (await freeArea(page)).right - 4 - step - start.x
+  await page.mouse.move(start.x, start.y + 120)
+  await page.mouse.down()
+  await page.mouse.move(start.x + pan, start.y + 120, { steps: 5 })
+  await page.mouse.up()
+  expect((await partyCentre(page)).x).toBeCloseTo(start.x + pan, 0)
+
+  await stepTo(page, harness, 1)
+  await expectAtFreeCentre(page)
+})
+
 test('a step of the party does not move the view of another map', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state: Record<string, any>) => {
