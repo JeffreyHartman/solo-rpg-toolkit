@@ -2383,64 +2383,6 @@
       ]
     ]
   ],
-  "hashable": [
-    [
-      null,
-      null
-    ],
-    [
-      true,
-      null
-    ],
-    [
-      1,
-      null
-    ],
-    [
-      2.5,
-      null
-    ],
-    [
-      "a",
-      null
-    ],
-    [
-      [],
-      [
-        "raises",
-        "TypeError",
-        "unhashable type: 'list'"
-      ]
-    ],
-    [
-      [
-        1
-      ],
-      [
-        "raises",
-        "TypeError",
-        "unhashable type: 'list'"
-      ]
-    ],
-    [
-      {},
-      [
-        "raises",
-        "TypeError",
-        "unhashable type: 'dict'"
-      ]
-    ],
-    [
-      {
-        "a": 1
-      },
-      [
-        "raises",
-        "TypeError",
-        "unhashable type: 'dict'"
-      ]
-    ]
-  ],
   "type_name": [
     [
       null,

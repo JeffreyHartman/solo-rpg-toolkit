@@ -7,9 +7,10 @@
  *
  * `name` replaces the name that the procedure gives the map. `makeMap` gives the map its stocker.
  */
+import { isDict } from './cells.ts'
 import { IllegalActionError } from './errors.ts'
 import { DEFAULT_GRID } from './mapstate.ts'
-import { isWholeNumber, byCodePoint, checkHashable, pyCopy, pyDict, pyDictOf, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
+import { isWholeNumber, byCodePoint, pyCopy, pyDict, pyEquals, pyGet, pyList, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
 import type { CommandContext, MakeProcedure } from './registry.ts'
 
 /**
@@ -19,15 +20,13 @@ import type { CommandContext, MakeProcedure } from './registry.ts'
 export function generatorMap(
   command: Record<string, unknown>, makers: Map<string, MakeProcedure>, ctx: CommandContext,
 ): [PyDict<PyValue>, unknown, string[]] {
-  checkHashable(command.plugin)
-  checkHashable(command.procedure)
   const maker = [...makers.values()].find((m) => m.plugin === command.plugin && m.name === command.procedure)
   if (maker === undefined) {
     const known = [...makers.values()].map((m) => `${m.plugin}/${m.name}`).join(', ') || 'none'
     throw new IllegalActionError(`no make procedure '${pyStr(command.plugin)}/${pyStr(command.procedure)}' (make procedures: ${known})`)
   }
-  const params = checkParams(maker, pyOr(command.params, pyDict()))
-  const asked = pyDictOf(pyOr(command.facts, pyDict()))
+  const params = checkParams(maker, (command.params ?? {}) as Record<string, PyValue>)
+  const asked = commandFacts(command)
   const facts = pyDict<PyValue>(Object.entries(ctx.mapFacts).map(([key, fact]) => [key, pyCopy(fact.default)]))
   for (const [key, value] of Object.entries(asked)) facts[key] = value
   const made = maker.handler({ params, facts, settings: ctx.settings, dice: ctx.dice }) as { map: Record<string, PyValue>; entrance?: unknown }
@@ -50,6 +49,13 @@ export function generatorMap(
   return [mapData, entrance, problems]
 }
 
+/** A copy of the map facts that a `make_map` command sets. */
+export function commandFacts(command: Record<string, unknown>): PyDict<PyValue> {
+  const facts = command.facts ?? {}
+  if (!isDict(facts)) throw new IllegalActionError(`facts must be an object of map facts, such as {"ose.dungeon_level": 2}, got ${pyRepr(facts)}`)
+  return pyDict(Object.entries(facts))
+}
+
 /**
  * Each make procedure as `{plugin, procedure, label, params}`, with each parameter as `{name, type, label, required}`
  * plus `choices` and `default` when it has them.
@@ -67,22 +73,14 @@ export function makeProcedureRows(makers: Map<string, MakeProcedure>): PyDict<Py
   })
 }
 
-function checkParams(maker: MakeProcedure, raw: unknown): PyDict<PyValue> {
+function checkParams(maker: MakeProcedure, given: Record<string, PyValue>): PyDict<PyValue> {
   const where = `${maker.plugin}/${maker.name}`
-  const given = pyList(raw).map((key) => {
-    checkHashable(key)
-    return key
-  })
-  const unknown = [...new Set(given.filter((key) => typeof key !== 'string' || !Object.hasOwn(maker.params, key)))]
-  if (unknown.length) {
-    const sorted = unknown.every((key) => typeof key === 'string') ? (unknown).sort(byCodePoint) : unknown
-    throw new IllegalActionError(`${where} has no parameter ${sorted.map((u) => pyRepr(u)).join(', ')}`)
-  }
-  const dict = raw as Record<string, PyValue>
+  const unknown = Object.keys(given).filter((name) => !Object.hasOwn(maker.params, name)).sort(byCodePoint)
+  if (unknown.length) throw new IllegalActionError(`${where} has no parameter ${unknown.map((name) => pyRepr(name)).join(', ')}`)
   const params = pyDict<PyValue>()
   for (const [name, spec] of Object.entries(maker.params)) {
     let value: PyValue
-    if (Object.hasOwn(dict, name)) value = typed(name, spec.type as string, dict[name])
+    if (Object.hasOwn(given, name)) value = typed(name, spec.type as string, given[name])
     else if (Object.hasOwn(spec, 'default')) value = spec.default!
     else throw new IllegalActionError(`${where} needs the parameter '${name}'`)
     if (Object.hasOwn(spec, 'choices') && !pyList(spec.choices).some((choice) => pyEquals(choice as PyValue, value))) {

@@ -174,7 +174,6 @@ INDEX_ITEMS = ["a", "b", "c"]
 INDEX_AT = [0, 1, 2, -1, -2, -3, 3, -4, 10]
 INT_OF = [True, False, 2.9, -2.9, 0.5, -0.5, " 3 ", "\u0663", "1_0", 7, -7, "x", "2.5", "", "1__0", "_1", None, [], {}, [1], {"a": 1}]
 LIST_OF = ["abc", "", "é\U0001f600", [1, "a"], [], {"a": 1, "b": 2}, {}, 3, None, True, 2.5]
-HASHABLE = [None, True, 1, 2.5, "a", [], [1], {}, {"a": 1}]
 TYPE_NAMES = [None, True, 0, 3, -1, 0.5, "", "a", [], [0], {}, {"a": None}]
 ITEM_DICT = {"a": 1, "b": None, "toString": 3}
 ITEM_KEYS = ["a", "b", "c", "toString", "constructor", "it's", ""]
@@ -235,7 +234,6 @@ def main() -> None:
         "index": [[INDEX_ITEMS, i, _outcome(lambda i=i: INDEX_ITEMS[i])] for i in INDEX_AT],
         "int_of": [[v, _outcome(lambda v=v: int(v))] for v in INT_OF],
         "list_of": [[v, _outcome(lambda v=v: list(v))] for v in LIST_OF],
-        "hashable": [[v, _outcome(lambda v=v: hash(v) and None)] for v in HASHABLE],
         "type_name": [[v, type(v).__name__] for v in TYPE_NAMES],
         "item": [[ITEM_DICT, k, _outcome(lambda k=k: ITEM_DICT[k])] for k in ITEM_KEYS],
         "int_text": [[text, _int_text(text)] for text in INT_TEXT],

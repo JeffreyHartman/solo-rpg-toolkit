@@ -308,6 +308,17 @@ test('an hp change for a member with no hit points is refused', (t) => {
   )
 })
 
+test('an hp change that is not a number or dice is refused', async (t) => {
+  for (const value of ['+²', '+x']) {
+    const engine = fighterEngine(t)
+
+    const result = one(await refereeTurn(engine, Call(EDIT, { who: 'c1', change: 'hp', value, reason: 'A dart.' })))
+
+    assert.equal(result.error, `invalid dice '${value.slice(1)}' — expected NdN, NdN+M, or dN`)
+    assert.deepEqual(members(engine)[0]!.hp, { value: 6, max: 6 })
+  }
+})
+
 const MONSTER_ACTION = 'mcp__engine__ose-monster_action'
 const MONSTERS_FIRST = [2, 5]
 const PARTY_FIRST = [5, 2]

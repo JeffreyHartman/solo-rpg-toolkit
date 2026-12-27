@@ -9,7 +9,6 @@ import { test, type TestContext } from 'node:test'
 import { CampaignPaths, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
-import { ValueError } from '../src/rng.ts'
 import type { Event, ShapePart } from '../src/state.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, one } from './fixtures.ts'
 
@@ -88,14 +87,6 @@ function refusal(engine: RefereeEngine, command: Record<string, unknown>): strin
   })
   return message
 }
-
-test('make map with facts that are text fails as a ValueError, as Python dict() does', (t) => {
-  const engine = engineFor(t)
-  assert.throws(
-    () => engine.act(grotto({ facts: 'x' })),
-    (e) => e instanceof ValueError && e.message === 'dictionary update sequence element #0 has length 1; 2 is required',
-  )
-})
 
 test('make map refuses a wandering chance that is not a whole number', (t) => {
   const engine = engineFor(t)

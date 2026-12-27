@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { ActorError, RefereeTurnError } from '../src/errors.ts'
+import { ActorError, RefereeTurnError, UnknownCommandError } from '../src/errors.ts'
 import { Registry, type CommandHandler } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { goblinFight, lairEngine, makeCampaign, oseEngine, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder, one, wakes } from './fixtures.ts'
@@ -187,12 +187,11 @@ for (const name of ['valueOf', 'constructor', 'toString']) {
 }
 
 for (const name of [['wait'], { a: 1 }]) {
-  test(`a list or dict as a procedure name or a command type is a TypeError, as in Python [${JSON.stringify(name)}]`, (t) => {
+  test(`a procedure name or a command type that is not text is refused as unknown [${JSON.stringify(name)}]`, (t) => {
     const engine = lairEngine(t)
-    const type = Array.isArray(name) ? 'list' : 'dict'
 
     for (const command of [{ type: 'procedure', name }, { type: 'propose', procedure: name, reason: 'r' }, { type: name }]) {
-      assert.throws(() => engine.act(command, 'referee'), { name: 'TypeError', message: `unhashable type: '${type}'` })
+      assert.throws(() => engine.act(command, 'referee'), UnknownCommandError)
     }
   })
 }

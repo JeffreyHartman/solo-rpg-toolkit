@@ -13,10 +13,10 @@
 import type { CommandFamily } from './command.ts'
 import { doorProblems } from './doors.ts'
 import { IllegalActionError, StockerError } from '../errors.ts'
-import { generatorMap } from '../generators.ts'
+import { commandFacts, generatorMap } from '../generators.ts'
 import { box, layOut, LayoutError } from '../geometry.ts'
 import { activeMapId, addMap, DEFAULT_GRID, findMap, maps, placeParty as putParty, reachedAreas, type MapData } from '../mapstate.ts'
-import { checkHashable, pyDict, pyDictOf, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../python.ts'
+import { pyDict, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../python.ts'
 import type { CommandContext, Registry } from '../registry.ts'
 import { noRoll, type Event, type ShapePart, type State } from '../state.ts'
 import { amountSeconds, type TimeUnit } from '../time.ts'
@@ -32,21 +32,6 @@ type Dict = Record<string, unknown>
 
 function isDict(value: unknown): value is Dict {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** Python's `dict.get(key)` on a value that must be a dict. */
-function get(dict: unknown, key: string): unknown {
-  if (!isDict(dict)) throw new TypeError(`'${pyTypeOf(dict)}' object has no attribute 'get'`)
-  return pyGet(dict, key)
-}
-
-function pyTypeOf(value: unknown): string {
-  if (value === null || value === undefined) return 'NoneType'
-  if (Array.isArray(value)) return 'list'
-  if (typeof value === 'string') return 'str'
-  if (typeof value === 'boolean') return 'bool'
-  if (typeof value === 'number') return Number.isInteger(value) ? 'int' : 'float'
-  return 'dict'
 }
 
 /**
@@ -102,8 +87,8 @@ export function refereeMap(command: Dict, units: readonly TimeUnit[]): [PyDict<P
   const mapData = pyDict<PyValue>([
     ['name', pyStr(pyOr(command.name, ''))],
     ['source', pyDict([['kind', 'referee']])],
-    ['facts', pyDictOf(pyOr(command.facts, pyDict()))],
-    ['grid', pyDict([...Object.entries(DEFAULT_GRID), ...mapping(pyOr(command.grid, pyDict()))])],
+    ['facts', commandFacts(command)],
+    ['grid', pyDict([...Object.entries(DEFAULT_GRID), ...Object.entries((command.grid ?? {}) as Record<string, PyValue>)])],
     ['size', (command.size ?? null) as PyValue],
   ])
   if (truthy(command.ground as PyValue)) mapData.ground = command.ground as PyValue
@@ -131,12 +116,6 @@ export function linkTime(time: unknown, units: readonly TimeUnit[]): number {
   return seconds
 }
 
-/** The entries of `value` for a `{**value}` spread, which Python refuses for anything but a dict. */
-function mapping(value: unknown): [string, PyValue][] {
-  if (!isDict(value)) throw new TypeError(`'${pyTypeOf(value)}' object is not a mapping`)
-  return Object.entries(value as Record<string, PyValue>)
-}
-
 function pick(raw: Dict, keys: readonly string[]): PyDict<PyValue> {
   return pyDict(keys.filter((key) => Object.hasOwn(raw, key)).map((key) => [key, raw[key] as PyValue]))
 }
@@ -145,7 +124,6 @@ function pick(raw: Dict, keys: readonly string[]): PyDict<PyValue> {
 export function checkStocker(name: unknown, stockers: readonly string[], settlement: boolean): void {
   if (name === null || name === undefined) return
   if (settlement) throw new StockerError(`a settlement has no stocker, because the party is safe there; got ${pyRepr(name)}`)
-  checkHashable(name)
   if (typeof name === 'string' && stockers.includes(name)) return
   throw new StockerError(
     `${pyRepr(name)} is not a registered stocker (stockers: ${stockers.join(', ') || 'none'}); name one, or null for none`,
@@ -161,19 +139,19 @@ export function checkMap(state: State, mapId: string, mapData: Dict): string[] {
   const problems: string[] = []
   if (!mapId) problems.push('the map needs an id')
   else if (Object.hasOwn(maps(state), mapId)) problems.push(`map id '${mapId}' is taken; pick another id`)
-  if (!truthy(get(mapData, 'name') as PyValue)) problems.push('the map needs a name')
-  const grid = pyOr(get(mapData, 'grid'), pyDict())
-  const gridType = get(grid, 'type')
+  if (!truthy(mapData.name as PyValue)) problems.push('the map needs a name')
+  const grid = mapData.grid as Dict
+  const gridType = grid.type
   if (!(GRID_TYPES as readonly unknown[]).includes(gridType)) {
     problems.push(`grid type must be one of ${GRID_TYPES.join(', ')}, got ${pyRepr(gridType)}`)
   }
-  if (!positive(get(grid, 'size'))) problems.push('grid size must be a positive number of map units per grid space')
-  let size = get(mapData, 'size') as [number, number] | null
+  if (!positive(grid.size)) problems.push('grid size must be a positive number of map units per grid space')
+  let size = mapData.size as [number, number] | null
   if (!(Array.isArray(size) && size.length === 2 && size.every(positive))) {
     problems.push('the map needs a size: [width, height] in map units, both positive')
     size = null
   }
-  const areas = pyOr(get(mapData, 'areas'), pyDict()) as Dict
+  const areas = pyOr(mapData.areas, pyDict()) as Dict
   if (!truthy(areas as PyValue)) problems.push('the map needs at least one area')
   for (const [areaId, an] of Object.entries(areas)) problems.push(...areaProblems(areaId, an as Dict, size))
   return [...problems, ...connectionProblems(mapData), ...linkProblems(state, mapId, mapData)]
@@ -182,10 +160,10 @@ export function checkMap(state: State, mapId: string, mapData: Dict): string[] {
 /** Each problem of the connections of `mapData`: a missing or repeated id, an area it does not have, a bad door. */
 export function connectionProblems(mapData: Dict): string[] {
   const problems: string[] = []
-  const areas = pyOr(get(mapData, 'areas'), pyDict()) as Dict
+  const areas = pyOr(mapData.areas, pyDict()) as Dict
   const seen = new Set<string>()
-  for (const connection of pyList(pyOr(get(mapData, 'connections'), [])) as Dict[]) {
-    const connectionId = pyStr(pyOr(get(connection, 'id'), ''))
+  for (const connection of pyList(pyOr(mapData.connections, [])) as Dict[]) {
+    const connectionId = pyStr(pyOr(connection.id, ''))
     if (!connectionId) {
       problems.push(`a connection between ${pyRepr(connection.a)} and ${pyRepr(connection.b)} has no id`)
     } else if (seen.has(connectionId)) {
@@ -205,19 +183,17 @@ export function connectionProblems(mapData: Dict): string[] {
   return problems
 }
 
-/** Python's `key in dict`, which throws `TypeError` for a list or a dict. */
 function hasKey(dict: Dict, key: unknown): boolean {
-  checkHashable(key)
   return typeof key === 'string' && Object.hasOwn(dict, key)
 }
 
 /** Each problem of the links of `mapData`, the map `mapId`. A target names an area of a stored map or of `mapData`. */
 export function linkProblems(state: State, mapId: string, mapData: Dict): string[] {
   const problems: string[] = []
-  const areas = pyOr(get(mapData, 'areas'), pyDict()) as Dict
+  const areas = pyOr(mapData.areas, pyDict()) as Dict
   const seen = new Set<string>()
-  for (const link of pyList(pyOr(get(mapData, 'links'), [])) as Dict[]) {
-    const linkId = pyStr(pyOr(get(link, 'id'), ''))
+  for (const link of pyList(pyOr(mapData.links, [])) as Dict[]) {
+    const linkId = pyStr(pyOr(link.id, ''))
     if (!linkId) problems.push(`a link in area ${pyRepr(link.area)} has no id`)
     else if (seen.has(linkId)) problems.push(`link id '${linkId}' is used twice; give each link its own id`)
     seen.add(linkId)
@@ -236,10 +212,7 @@ export function linkProblems(state: State, mapId: string, mapData: Dict): string
     const targetMap = target.map
     let targetAreas: Dict | undefined
     if (pyEquals(targetMap as PyValue, mapId)) targetAreas = areas
-    else {
-      checkHashable(targetMap)
-      targetAreas = findMap(state, targetMap)?.areas
-    }
+    else targetAreas = findMap(state, targetMap)?.areas
     if (targetAreas === undefined) {
       problems.push(`link '${linkId}' leads to map ${pyRepr(targetMap)}, which does not exist`)
     } else if (!hasKey(targetAreas, target.area)) {
@@ -332,7 +305,7 @@ function numberPair(value: unknown): boolean {
  */
 export function areaProblems(areaId: string, an: Dict, size: [number, number] | null): string[] {
   const problems: string[] = []
-  if (!truthy(get(an, 'name') as PyValue)) problems.push(`area '${areaId}' needs a name`)
+  if (!truthy(an.name as PyValue)) problems.push(`area '${areaId}' needs a name`)
   const fog = Object.hasOwn(an, 'fog') ? an.fog : 'hidden'
   if (!FOGS.some((f) => pyEquals(f, fog as PyValue))) {
     problems.push(`area '${areaId}' fog must be one of ${FOGS.join(', ')}, got ${pyRepr(pyGet(an, 'fog'))}`)

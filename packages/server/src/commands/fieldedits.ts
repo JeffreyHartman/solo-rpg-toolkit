@@ -31,7 +31,7 @@ import { cellValue, checkValue, emptyCell, given, isDict, setTrack, shownValue, 
 import { rowText, type FieldSpec } from '../fields.ts'
 import { itemEdit, ITEMS } from '../items.ts'
 import { isMember, member, PARTY } from '../party.ts'
-import { checkHashable, pyDict, pyGet, pyOr, pyRepr, pyStr, pyStrip, type PyDict, type PyValue } from '../python.ts'
+import { pyDict, pyGet, pyOr, pyRepr, pyStr, pyStrip, type PyDict, type PyValue } from '../python.ts'
 import { PLAYER } from '../registry.ts'
 import { noRoll, type Event, type State } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'
@@ -192,7 +192,6 @@ function newName(state: State, who: string, value: string): string {
 }
 
 function setGroup(subject: Subject, spec: FieldSpec, part: unknown, value: unknown): [unknown, number, string] {
-  checkHashable(part)
   const named = spec.parts.find(([key]) => key === part)
   if (named === undefined) {
     throw new IllegalActionError(`${spec.label} has no part ${pyRepr(part)}; its parts are ${spec.parts.map(([key]) => key).join(', ')}`)
@@ -215,13 +214,11 @@ function checkNothingWaits(state: State): void {
 
 /**
  * Refuse an `edit` or a `set_field` of the player whose `who` is a foe of the fight with `ActorError`, and one whose
- * `who` is neither the party nor a member id with the error of `member`. A list or a dict as `who` raises Python's
- * `TypeError`, as the set lookup of `engine.py` does.
+ * `who` is neither the party nor a member id with the error of `member`.
  */
 export function checkPlayerEdits(run: CommandRun): void {
   const who = given(run.command, 'who')
   if (run.actor !== PLAYER) return
-  checkHashable(who)
   if (who === PARTY || isMember(run.state, who)) return
   if (inFight(run.state, pyStr(who))) throw new ActorError(`the player can edit only a party member, not '${pyStr(who)}'`)
   member(run.state, who)

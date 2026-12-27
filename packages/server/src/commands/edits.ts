@@ -36,7 +36,6 @@ import { checkLightAnswer, LIGHT_REQUESTED } from '../light.ts'
 import { hitPoints, livingMember, monsterLabel, notAMember, PARTY, setHitPoints } from '../party.ts'
 import { pyInt, pyIsDigit, pyOr, pyRepr, pyStr, pyStrip, PY_SPACE_CLASS } from '../python.ts'
 import { PLAYER, type CommandContext } from '../registry.ts'
-import { ValueError } from '../rng.ts'
 import { noRoll, type Event, type State } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'
 import { checkPlayerEdits, setField } from './fieldedits.ts'
@@ -187,12 +186,8 @@ function hp({ creature: who, label, value, reason, base }: CheckedEdit, ctx: Com
   const sign = match[1] === '-' ? -1 : 1
   const amountText = match[2]!
   let rolled: DiceRoll | null = null
-  let amount: number
-  if (pyIsDigit(amountText)) {
-    const number = pyInt(amountText)
-    if (number === null) throw new ValueError(`invalid literal for int() with base 10: ${pyRepr(amountText)}`)
-    amount = number
-  } else {
+  let amount = pyIsDigit(amountText) ? pyInt(amountText) : null
+  if (amount === null) {
     try {
       rolled = rollDice(parseDice(amountText), ctx.dice)
     } catch (caught) {

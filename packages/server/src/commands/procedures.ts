@@ -6,7 +6,7 @@ import { checkProcedure } from '../death.ts'
 import { ActorError, IllegalActionError, PluginError, UnknownCommandError } from '../errors.ts'
 import { ASK, judgmentText } from '../judgment.ts'
 import { prepare } from '../proposals.ts'
-import { checkHashable, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, type PyDict, type PyValue } from '../python.ts'
+import { pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, type PyDict, type PyValue } from '../python.ts'
 import type { Procedure, Registry, Target } from '../registry.ts'
 import type { CampaignSettings } from '../settings.ts'
 import { PLAYER, REFEREE, type Actor, type Event } from '../state.ts'
@@ -47,7 +47,6 @@ export function field(dict: Record<string, unknown>, key: string): string {
 /** The registered procedure `name`. With `actor`, refuse it unless the actor is one of its starters. */
 export function findProcedure(registry: Registry, name: unknown, actor: Actor | null = null): Procedure {
   const key = pyOr(name, '')
-  checkHashable(key)
   const procedure = typeof key === 'string' && Object.hasOwn(registry.procedures, key) ? registry.procedures[key] : undefined
   if (procedure === undefined) throw new UnknownCommandError(`no plugin registers procedure '${pyStr(name)}'`)
   if (actor !== null && !procedure.starters.includes(actor)) {

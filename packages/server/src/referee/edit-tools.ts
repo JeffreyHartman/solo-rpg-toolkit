@@ -2,8 +2,7 @@
 import { subjectName } from '../commands/edits.ts'
 import type { Engine } from '../engine.ts'
 import { IllegalActionError } from '../errors.ts'
-import { pyDict, pyGet, pyOr, pyStr, pyTypeName, type PyDict, type PyValue } from '../python.ts'
-import { ValueError } from '../rng.ts'
+import { pyDict, pyGet, pyOr, pyStr } from '../python.ts'
 import { REFEREE, type Event } from '../state.ts'
 import type { EngineTool, ToolOutcome } from './tools.ts'
 
@@ -29,24 +28,10 @@ const EDIT_SCHEMA: Record<string, unknown> = {
   required: ['who', 'change', 'value', 'reason'],
 }
 
-/** Python's `dict(value)` of a JSON value: a copy of a dict, or a dict of a list of key and value pairs. */
-function dictOf(value: unknown): PyDict<PyValue> {
-  if (value !== null && typeof value === 'object' && !Array.isArray(value)) return pyDict(Object.entries(value as Record<string, PyValue>))
-  if (!Array.isArray(value) && typeof value !== 'string') throw new TypeError(`'${pyTypeName(value)}' object is not iterable`)
-  const pairs = [...value].map((pair: unknown, n) => {
-    if (typeof pair !== 'string' && !Array.isArray(pair)) {
-      throw new TypeError(`cannot convert dictionary update sequence element #${n} to a sequence`)
-    }
-    if (pair.length !== 2) throw new ValueError(`dictionary update sequence element #${n} has length ${pair.length}; 2 is required`)
-    return [pyStr(pair[0]), pair[1] as PyValue] as const
-  })
-  return pyDict(pairs)
-}
-
 function createCharacter(engine: Engine, args: Record<string, unknown>): ToolOutcome {
   const form = engine.creationForm()
   if (form === null) throw new IllegalActionError("this campaign's ruleset has no creation procedure")
-  const command = { type: 'procedure', name: form.procedure, inputs: dictOf(pyOr(args.inputs, pyDict())) }
+  const command = { type: 'procedure', name: form.procedure, inputs: pyOr(args.inputs, pyDict()) }
   const events = engine.act(command, REFEREE)
   return { output: { events, party: engine.state().party.members }, events }
 }

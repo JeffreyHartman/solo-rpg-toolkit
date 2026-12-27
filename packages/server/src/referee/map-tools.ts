@@ -6,7 +6,7 @@ import type { Engine } from '../engine.ts'
 import { CHANGES as SET_MAP_CHANGES } from '../commands/mapedits.ts'
 import { findMap, maps } from '../mapstate.ts'
 import { isHidden } from '../playerview.ts'
-import { checkHashable, pyDict, pyGet, pyStr, truthy, type PyValue } from '../python.ts'
+import { pyDict, pyGet, pyStr, truthy, type PyValue } from '../python.ts'
 import { REFEREE, type State } from '../state.ts'
 import type { EngineTool, ToolOutcome } from './tools.ts'
 
@@ -167,7 +167,6 @@ const SET_MAP_SCHEMA: Record<string, unknown> = {
 
 /** The name of `areaId` on `mapId` of the player state `shown`, or "an area" when the player cannot see it. */
 export function mapAreaNameIn(shown: State, mapId: unknown, areaId: unknown): string {
-  checkHashable(areaId)
   const areas = findMap(shown, mapId)?.areas ?? {}
   const found = pyGet<{ name: string }>(areas, pyStr(areaId))
   return typeof areaId === 'string' && truthy(found) ? found!.name : 'an area'

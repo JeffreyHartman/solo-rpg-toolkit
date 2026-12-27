@@ -32,7 +32,7 @@ import { IllegalActionError } from '../errors.ts'
 import { layOut, LayoutError } from '../geometry.ts'
 import { AREA_KEYS, areaProblems, checkStocker, connectionProblems, linkData, linkProblems, linkTime } from './mapmake.ts'
 import { activeMapId, findMap, isSettlement, maps, partyArea, setFog, visibleArea } from '../mapstate.ts'
-import { checkHashable, pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
+import { pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
 import type { Registry } from '../registry.ts'
 import type { Area, Connection, Door, Event, GameMap, Link, ShapePart, State } from '../state.ts'
 import { withArticle } from '../words.ts'
@@ -59,7 +59,6 @@ function setMap(state: State, command: Dict, registry: Registry): Event[] {
   const reason = pyStrip(pyStr(pyOr(command.reason, '')))
   if (!reason) throw new IllegalActionError(`set_map ${change as string} needs a reason`)
   const mapId = pyOr(command.map, activeMapId(state))
-  checkHashable(mapId)
   const map = findMap(state, mapId)
   if (map === undefined) {
     throw new IllegalActionError(`no map ${pyRepr(mapId)} (maps: ${Object.keys(maps(state)).join(', ') || 'none'})`)
@@ -308,7 +307,6 @@ function refuse(what: string, problems: string[]): void {
 }
 
 function areaOf(map: GameMap, mapId: string, areaId: unknown): Area {
-  checkHashable(areaId)
   if (typeof areaId !== 'string' || !Object.hasOwn(map.areas, areaId)) {
     throw new IllegalActionError(`map '${mapId}' has no area ${pyRepr(areaId)} (areas: ${Object.keys(map.areas).join(', ')})`)
   }

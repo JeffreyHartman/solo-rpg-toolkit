@@ -8,7 +8,7 @@ import { CampaignPaths, createCampaign, loadJson, loadState } from './campaign.t
 import type { Engine } from './engine.ts'
 import { openCampaign } from './engine.ts'
 import { CampaignFileError, PluginError } from './errors.ts'
-import { byCodePoint, checkHashable, pyDict, pyGet, pyPath, pyStr, pyStrip, type PyDict, type PyValue } from './python.ts'
+import { byCodePoint, pyDict, pyGet, pyPath, pyStr, pyStrip, type PyDict, type PyValue } from './python.ts'
 import type { Referee } from './referee/base.ts'
 import type { PluginFactory } from './registry.ts'
 import type { DiceSource } from './rng.ts'
@@ -90,7 +90,6 @@ export class Library {
     const installed = this.installed() as unknown as Record<string, string[]>
     const chosen: [unknown, string][] = [[form.ruleset, 'ruleset'], ...form.modules.map((m): [unknown, string] => [m, 'module'])]
     for (const [plugin, kind] of chosen) {
-      checkHashable(plugin)
       const factory = typeof plugin === 'string' ? pyGet(this.factories, plugin) : undefined
       if (factory === undefined || factory().kind !== kind) {
         const offered = (Object.hasOwn(installed, kind) ? installed[kind]! : []).join(', ') || 'none'

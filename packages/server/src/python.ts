@@ -152,31 +152,6 @@ export function pyList(value: unknown): unknown[] {
   throw new TypeError(`'${pyTypeName(value)}' object is not iterable`)
 }
 
-/**
- * Python's `dict(value)` for a JSON value: a dict is copied, a list or string of pairs gives its pairs, and anything
- * else raises Python's `TypeError` or `ValueError`. A key that is not text becomes its `pyStr`, because a `PyDict`
- * holds text keys only.
- */
-export function pyDictOf(value: unknown): PyDict<PyValue> {
-  if (value !== null && typeof value === 'object' && !Array.isArray(value)) return pyDict(Object.entries(value as Record<string, PyValue>))
-  const out = pyDict<PyValue>()
-  pyList(value).forEach((item, index) => {
-    if (item === null || typeof item !== 'object' && typeof item !== 'string') {
-      throw new TypeError(`cannot convert dictionary update sequence element #${index} to a sequence`)
-    }
-    const pair = pyList(item)
-    if (pair.length !== 2) throw new ValueError(`dictionary update sequence element #${index} has length ${pair.length}; 2 is required`)
-    checkHashable(pair[0])
-    out[pyStr(pair[0])] = pair[1] as PyValue
-  })
-  return out
-}
-
-/** Throw Python's `TypeError` for a list or dict used as a dict key, as `key in dict` and `dict.get(key)` do. */
-export function checkHashable(key: unknown): void {
-  if (key !== null && typeof key === 'object') throw new TypeError(`unhashable type: '${pyTypeName(key)}'`)
-}
-
 /** Python's `type(value).__name__` for a JSON value. */
 export function pyTypeName(value: unknown): string {
   if (value === null || value === undefined) return 'NoneType'
@@ -220,16 +195,6 @@ export function pyStrerror(error: unknown): string {
   const known = ERRNO[(error as NodeJS.ErrnoException).code ?? '']
   if (known !== undefined) return known[1]
   return error instanceof Error ? error.message : pyStr(error)
-}
-
-/** True for an error of Node's file system, which has a POSIX code such as `ENOENT`. */
-export function isFileSystemError(error: unknown): boolean {
-  return error instanceof Error && ERRNO[(error as NodeJS.ErrnoException).code ?? ''] !== undefined
-}
-
-/** Python's `OSError`: a file operation failed. The message is the text that Python prints for it. */
-export class OSError extends Error {
-  override name = 'OSError'
 }
 
 /** Python's `StopIteration`: `next()` found no item and had no default. */

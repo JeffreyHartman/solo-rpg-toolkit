@@ -44,7 +44,7 @@ import { checkCards } from './outcomes.ts'
 import { PARTY } from './party.ts'
 import { playerState as playerCopy, viewed } from './playerview.ts'
 import { emptyProposals } from './proposals.ts'
-import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import { isWholeNumber, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
@@ -220,7 +220,6 @@ export class Engine {
   /** The events of `command` with the events of their triggers. A drop runs the triggers of each step itself. */
   private run(working: State, command: Record<string, unknown>, actor: Actor): Event[] {
     const kind = command.type
-    checkHashable(kind)
     if (typeof kind === 'string' && Object.hasOwn(ACTOR_COMMANDS, kind) && ACTOR_COMMANDS[kind] !== actor) {
       throw new ActorError(`only the ${ACTOR_COMMANDS[kind]} can send '${kind}'`)
     }
