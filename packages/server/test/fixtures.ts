@@ -10,6 +10,7 @@ import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { WebSocket } from 'ws'
 import { CampaignPaths, createCampaign, loadState, writeJson } from '../src/campaign.ts'
 import { Engine, openCampaign } from '../src/engine.ts'
+import { buildRegistry } from '../src/registry.ts'
 import { builtinPlugins } from '../src/plugins/index.ts'
 import { startData, type MythicData } from '../../../plugins/mythic/server/chaos.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
@@ -147,6 +148,11 @@ export function testPlugin(
 ): Plugin {
   const plugin: Plugin = { name, kind, register: (registry) => register(registry, plugin) }
   return plugin
+}
+
+/** A registry whose one plugin is the ruleset `owl`, whose registration runs `register`. */
+export function owl(register: (registry: Registry, plugin: Plugin) => void): Registry {
+  return buildRegistry(['owl'], { owl: () => testPlugin('owl', 'ruleset', register) })
 }
 
 /** Open the campaign folder `root` with the shipped plugins and `factories` over them, and the rules library `rulesDir`. */

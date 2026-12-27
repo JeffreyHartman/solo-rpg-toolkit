@@ -7,12 +7,7 @@ import { test } from 'node:test'
 import { PluginError } from '../src/errors.ts'
 import { pyDict } from '../src/python.ts'
 import { buildRegistry, PLAYER, type Plugin, type Registry } from '../src/registry.ts'
-import { testPlugin, refused } from './fixtures.ts'
-
-/** Build a registry of one ruleset `owl` whose registration runs `register`. */
-function owl(register: (registry: Registry, plugin: Plugin) => void): Registry {
-  return buildRegistry(['owl'], { owl: () => testPlugin('owl', 'ruleset', register) })
-}
+import { testPlugin, refused, owl } from './fixtures.ts'
 
 test('a procedure name with the wrong prefix fails registration', () => {
   assert.throws(() => owl((r) => r.addProcedure('hoot', () => [])), refused(PluginError, "'hoot'", "'owl.'"))

@@ -11,12 +11,7 @@ import { ENGINE_EVENTS, ONE_RESPONDER } from '../src/events.ts'
 import { judgmentRequest } from '../src/judgment.ts'
 import { pyDict } from '../src/python.ts'
 import { buildRegistry, PLAYER, type Plugin, type PluginFactory, type Registry } from '../src/registry.ts'
-import { BUILTIN_PLUGINS, reopen, testPlugin, type CampaignOptions, refused, newCampaign, types } from './fixtures.ts'
-
-/** Build a registry of one ruleset `owl` whose registration runs `register`. */
-function owl(register: (registry: Registry, plugin: Plugin) => void): Registry {
-  return buildRegistry(['owl'], { owl: () => testPlugin('owl', 'ruleset', register) })
-}
+import { BUILTIN_PLUGINS, reopen, testPlugin, type CampaignOptions, refused, newCampaign, types, owl } from './fixtures.ts'
 
 /** An engine on a campaign whose plugins are `factories`, in that order. */
 function engineOf(t: TestContext, factories: Record<string, PluginFactory>, options: CampaignOptions = {}): Engine {
