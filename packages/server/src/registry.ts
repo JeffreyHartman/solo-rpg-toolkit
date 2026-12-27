@@ -3,7 +3,7 @@
  * `buildRegistry` registers the named plugins in order; discovery is explicit, and an unknown name fails. Each name
  * that a plugin registers carries its plugin prefix, and no name is registered twice (ADR 0016).
  */
-import type { Action, CreationForm, TimeUnit } from '@solo-rpg/shared/protocol'
+import type { Action, CreationForm, Target, TimeUnit } from '@solo-rpg/shared/protocol'
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { PluginError } from './errors.ts'
 import {
@@ -106,13 +106,6 @@ export const AUTO = 'auto'
 /** Confirm level of a procedure that the Referee must propose for the player to answer. */
 export const CONFIRM = 'confirm'
 export const CONFIRM_LEVELS = [AUTO, CONFIRM] as const
-
-/** A target number: `{value, source}`, where `source` names where it came from. */
-export interface Target {
-  value: number
-  source: string
-  editable?: boolean
-}
 
 /** Takes the state, the checked inputs of a procedure and the context, and returns a target from plugin data or null. */
 export type TargetSource = (state: State, inputs: PyDict<PyValue>, ctx: CommandContext) => Target | null

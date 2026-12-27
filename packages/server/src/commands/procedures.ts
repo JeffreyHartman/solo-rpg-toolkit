@@ -2,12 +2,13 @@
  * The `procedure` command, and the run of a registered procedure that the proposal and judgment call families share.
  * A procedure run can raise a judgment call, and the answer to that call runs the procedure again from the answer.
  */
+import type { Target } from '@solo-rpg/shared/protocol'
 import { checkProcedure } from '../death.ts'
 import { ActorError, IllegalActionError, PluginError, UnknownCommandError } from '../errors.ts'
 import { ASK, judgmentText } from '../judgment.ts'
 import { prepare } from '../proposals.ts'
 import { pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, type PyDict, type PyValue } from '../python.ts'
-import type { Procedure, Registry, Target } from '../registry.ts'
+import type { Procedure, Registry } from '../registry.ts'
 import type { CampaignSettings } from '../settings.ts'
 import { PLAYER, REFEREE, type Actor, type Event } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'

@@ -420,6 +420,7 @@ export interface StatusLine {
   time_units: TimeUnit[]
 }
 
+/** The target number of a roll. `source` names where it came from, and `editable` says whether the player may change it. */
 export interface Target {
   value: number
   source: string

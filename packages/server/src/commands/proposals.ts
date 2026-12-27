@@ -1,9 +1,10 @@
 /** The proposal commands: `propose` of the Referee, and `answer_proposal` of the player. */
+import type { Target } from '@solo-rpg/shared/protocol'
 import { checkProcedure } from '../death.ts'
 import { IllegalActionError } from '../errors.ts'
 import { ANSWER_VERBS, ANSWERS, prepare, proposalText } from '../proposals.ts'
 import { pyDict, pyOr, pyRepr, pyStr, type PyDict, type PyValue } from '../python.ts'
-import { AUTO, type Procedure, type Target } from '../registry.ts'
+import { AUTO, type Procedure } from '../registry.ts'
 import { PLAYER, REFEREE, wake, type Event, type State } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'
 import { confirmLevel, field, findProcedure, runProcedure } from './procedures.ts'

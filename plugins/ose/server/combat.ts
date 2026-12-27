@@ -24,7 +24,7 @@
  * Simple AI) decides. When none does, the engine wakes the Referee, which picks each one's action with the
  * `ose.monster_action` command (ADR 0004).
  */
-import type { Action, Track } from '@solo-rpg/shared/protocol'
+import type { Action, Target, Track } from '@solo-rpg/shared/protocol'
 import * as frame from '../../../packages/server/src/combat.ts'
 import type { Combat, Row } from '../../../packages/server/src/combat.ts'
 import { editCard } from '../../../packages/server/src/commands/edits.ts'
@@ -39,7 +39,7 @@ import { hitPoints, isDead, livingMember, member as partyMember, monsterLabel, s
 import { pyDict, pyEquals, pyList, pyOr, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { BROADCAST, type EngineEvent } from '../../../packages/server/src/events.ts'
 import {
-  ACTORS, AUTO, CONFIRM, PLAYER, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type DerivedField, type Responder, type Target,
+  ACTORS, AUTO, CONFIRM, PLAYER, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type DerivedField, type Responder,
   type TargetSource, type Trigger,
 } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'

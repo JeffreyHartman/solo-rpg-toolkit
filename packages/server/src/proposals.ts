@@ -2,9 +2,10 @@
  * Proposals, ported from `proposals.py`: a procedure with its inputs and target number, waiting for the player to
  * answer. The engine keeps pending proposals in `state.proposals.pending`.
  */
+import type { Target } from '@solo-rpg/shared/protocol'
 import { IllegalActionError } from './errors.ts'
 import { byCodePoint, pyCopy, pyDict, pyEquals, pyGet, pyInt, pyRepr, pyStr, type PyDict, type PyValue } from './python.ts'
-import { MEMBER_INPUT, type CommandContext, type Procedure, type Target } from './registry.ts'
+import { MEMBER_INPUT, type CommandContext, type Procedure } from './registry.ts'
 import { member } from './party.ts'
 import type { State } from './state.ts'
 
