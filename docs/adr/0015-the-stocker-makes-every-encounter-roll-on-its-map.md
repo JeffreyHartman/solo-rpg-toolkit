@@ -19,6 +19,7 @@ The provider setting is a campaign setting with one choice for each one-responde
 
 - **Default stocker.** A map that a generator `make` procedure makes gets that generator as its stocker if it is a registered stocker, as ADR 0006 says. Any other map, from the Referee or from a module, gets the ruleset as its stocker if the ruleset is a registered stocker, else none. The Referee changes the stocker of any map with `set_map`, also to none.
 - **No stocker.** On a map with no stocker, no plugin rolls an encounter. The Referee decides when monsters come.
+- **Settlement.** A settlement (ADR 0006) has no stocker, and the engine refuses one.
 - **OSE.** OSE registers a stocker. Its stocking trigger on `time_passed` makes the wandering check, with the wandering map facts of ADR 0006. The darkness trigger stays a trigger on every map. This changes the wandering trigger of ADR 0013.
 - **Provider setting.** A new campaign saves the first responder of each such event, in the run order of ADR 0014: engine, ruleset, generators, module, then the campaign plugin list. The new-campaign form shows that choice, and the player changes it in the settings menu at any time. The Referee does not change it.
 - **Two responders with no saved choice.** The campaign stops opening, as ADR 0014 says. Only a plugin added to a campaign after it was made can cause this, which needs plugin discovery (phase 6).

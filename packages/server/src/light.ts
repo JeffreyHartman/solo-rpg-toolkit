@@ -17,6 +17,7 @@
  * The `light` command is in `commands/light.ts`.
  */
 import { IllegalActionError } from './errors.ts'
+import { isSettlement } from './mapstate.ts'
 import { member } from './party.ts'
 import { isWholeNumber, pyGet, pyIntOf, pyIsDigit, pyRepr, pyStr } from './python.ts'
 import type { Registry } from './registry.ts'
@@ -107,9 +108,9 @@ export function inUnit(seconds: number, unit: TimeUnit | null): number {
   return unit === null ? seconds : Math.ceil(seconds / unit.seconds)
 }
 
-/** Each source as "torch 4/6 (Aldo)" in the light unit `unit`, joined with commas, or "darkness" when none burns. */
+/** Each source as "torch 4/6 (Aldo)" in the light unit `unit`, joined with commas. When none burns it says "darkness", or "none" on a settlement. */
 export function status(state: State, sources: readonly LightSource[], unit: TimeUnit | null): string {
-  return sources.map((s) => label(state, s, unit)).join(', ') || 'darkness'
+  return sources.map((s) => label(state, s, unit)).join(', ') || (isSettlement(state) ? 'none' : 'darkness')
 }
 
 /** Refuse to light a source when no plugin answers `light_requested` with a burn time. */

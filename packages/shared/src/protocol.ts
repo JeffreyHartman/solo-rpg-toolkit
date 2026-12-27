@@ -186,6 +186,8 @@ export interface GameMap {
   fog: 'hidden' | 'known'
   /** The name of the vault record of this map, or null when it has none. */
   record?: string | null
+  /** True on a map where the party is safe, and absent on any other. */
+  settlement?: true
   facts: Record<string, unknown>
   grid: { type: 'square' | 'none'; size: number; distance: number; units: string; snap: boolean }
   background: { kind: 'none' }

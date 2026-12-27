@@ -416,7 +416,7 @@ test('the digest gives a route one line that does not repeat each step', (t) => 
   engine.act({ type: 'drop', at: centre(120) })
 
   assert.deepEqual(engine.unseenDigest().referee!.split('\n').slice(1), [
-    '- The party goes from Gatehouse to Crypt by way of Long Hall, Well Room. Turn 1. Turn 2. Turn 3.',
+    '- The party goes from Gatehouse to Crypt by way of Long Hall, Well Room. Day 1, turn 2. Day 1, turn 3. Day 1, turn 4.',
   ])
 })
 

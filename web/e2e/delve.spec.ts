@@ -106,10 +106,10 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   await page.screenshot({ path: `${shots}/delve-trap-check.png` })
 
   // Search passes a dungeon turn.
-  await expect(page.getByRole('button', { name: 'turn 2', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Day 1, turn 3', exact: true })).toBeVisible()
   await actions(page).getByRole('button', { name: 'Search', exact: true }).click()
   await expect(card(page, 'Search: rolled 4').locator('.outcome')).toHaveText('Nothing found')
-  await expect(page.getByRole('button', { name: 'turn 3', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Day 1, turn 4', exact: true })).toBeVisible()
 
   // A fate check from the Mythic panel.
   await page.locator('[data-dock="right"]').getByRole('button', { name: 'Mythic', exact: true }).click()
