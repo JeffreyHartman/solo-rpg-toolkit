@@ -16,8 +16,10 @@
  * A card cites a rule by key: its own `rule`, else the rule that its `procedure` registered. The engine replaces
  * the key with `cite: {rule, book, section, pages}`. The rules library that `file` names is #159.
  */
+import type { Citation } from '@solo-rpg/shared/protocol'
 import { PluginError } from './errors.ts'
 import { byCodePoint, pyDict, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import type { Event } from './state.ts'
 
 /** A rule spec as a plugin writes it. */
 export type RuleSpecData = Record<string, PyValue>
@@ -99,8 +101,8 @@ export class Rule {
   }
 
   /** The citation a card carries. */
-  cite(): PyDict<PyValue> {
-    return pyDict([['rule', this.key], ['book', this.book], ['section', this.section], ['pages', this.pages]])
+  cite(): Citation {
+    return { rule: this.key, book: this.book, section: this.section, pages: this.pages }
   }
 }
 
@@ -140,20 +142,16 @@ export function parseRules(specs: PyDict<RuleSpecData>, textDir: string | null =
 }
 
 /** Give each mechanics card in `events` its citation in place. Throws `PluginError` for a card that cannot cite. */
-export function citeCards(rules: PyDict<Rule>, cardRules: PyDict<string>, events: Record<string, PyValue>[]): void {
+export function citeCards(rules: PyDict<Rule>, cardRules: PyDict<string>, events: Event[]): void {
   for (const card of events) {
     if (card.type !== 'mechanics') continue
     const name = card.procedure
     if (Object.hasOwn(card, 'source')) {
       throw new PluginError(`the card of '${pyStr(name)}' carries a free source string; cite a rule key`)
     }
-    let given: PyValue = null
-    if (Object.hasOwn(card, 'rule')) {
-      given = card.rule!
-      delete card.rule
-    }
-    const key = truthy(given) ? given : pyGet(cardRules, typeof name === 'string' && name !== '' ? name : '')
-    if (key === null || key === undefined) {
+    const key = card.rule || pyGet(cardRules, name)
+    delete card.rule
+    if (key === undefined) {
       throw new PluginError(`the card of '${pyStr(name)}' cites no rule, and '${pyStr(name)}' registers none`)
     }
     const rule = pyGet(rules, key)

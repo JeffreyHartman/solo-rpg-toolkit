@@ -201,8 +201,8 @@ export class Engine {
     events.push(...combatFrame.sweep(working))
     this.deriveFields(working)
     this.registry.checkEmitted(events)
-    checkCards(this.registry.outcomes, events as Record<string, PyValue>[])
-    citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
+    checkCards(this.registry.outcomes, events)
+    citeCards(this.registry.rules, this.registry.cardRules, events)
     this.current = working
     writeJson(this.paths.state, this.current)
     logEvents(this.paths, this.current.session, events)
@@ -500,7 +500,7 @@ export class Engine {
 
   /** The citation of every rule in the rule index, by key. */
   ruleCitations(): Record<string, Citation> {
-    return pyDict(Object.entries(this.registry.rules).map(([key, rule]) => [key, rule.cite()])) as unknown as Record<string, Citation>
+    return pyDict(Object.entries(this.registry.rules).map(([key, rule]) => [key, rule.cite()]))
   }
 
   /** The page of rule `key` that the markdown panel shows and `read_rule` returns (`rulebook.rulePage`). */

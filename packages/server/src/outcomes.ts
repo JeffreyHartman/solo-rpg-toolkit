@@ -18,6 +18,7 @@ import { TONES, type Tone } from '@solo-rpg/shared/protocol'
 import { PluginError } from './errors.ts'
 import { isOneOf } from './narrow.ts'
 import { pyDict, pyGet, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
+import type { Event } from './state.ts'
 
 /** An outcome spec as a plugin writes it: `{id, label, tone}`. */
 export type OutcomeSpec = Record<string, PyValue>
@@ -53,18 +54,18 @@ export function parseOutcomes(name: string, specs: OutcomeSpec[]): Outcome[] {
 }
 
 /** Check each mechanics card in `events` and fill its tone and labels in place. Throws `PluginError` for a bad card. */
-export function checkCards(outcomes: PyDict<Outcome[]>, events: Record<string, PyValue>[]): void {
+export function checkCards(outcomes: PyDict<Outcome[]>, events: Event[]): void {
   for (const card of events) {
     if (card.type === 'mechanics') check(outcomes, card)
   }
 }
 
-function check(outcomes: PyDict<Outcome[]>, card: Record<string, PyValue>): void {
+function check(outcomes: PyDict<Outcome[]>, card: Event): void {
   const name = card.procedure
   if (Object.hasOwn(card, 'result')) {
     throw new PluginError(`the card of '${pyStr(name)}' carries a free result string; give it an outcome`)
   }
-  const registered = pyGet(outcomes, typeof name === 'string' && name !== '' ? name : '')
+  const registered = pyGet(outcomes, name)
   if (registered === undefined) {
     throw new PluginError(`'${pyStr(name)}' registers no outcomes, so its card cannot name one`)
   }
@@ -81,15 +82,15 @@ function check(outcomes: PyDict<Outcome[]>, card: Record<string, PyValue>): void
     throw new PluginError(`the card of '${pyStr(name)}': tone ${pyRepr(card.tone)} is not one of ${TONES.join(', ')}`)
   }
   card.outcome_label = outcome.label
-  const target = card.target
-  if (truthy(target) && Object.hasOwn(target as object, 'compare') && !isOneOf(COMPARES, (target as Record<string, PyValue>).compare)) {
-    throw new PluginError(`the card of '${pyStr(name)}': compare ${pyRepr((target as Record<string, PyValue>).compare)} is not one of ${COMPARES.join(', ')}`)
+  const target = card.target as { compare?: unknown } | null | undefined
+  if (target?.compare !== undefined && !isOneOf(COMPARES, target.compare)) {
+    throw new PluginError(`the card of '${pyStr(name)}': compare ${pyRepr(target.compare)} is not one of ${COMPARES.join(', ')}`)
   }
-  for (const rollRange of truthy(card.ranges) ? (card.ranges as Record<string, PyValue>[]) : []) {
-    const rangeOutcome = rollRange.outcome
-    if (typeof rangeOutcome !== 'string' || !Object.hasOwn(byId, rangeOutcome)) {
-      throw new PluginError(`the card of '${pyStr(name)}' gives a range for outcome '${pyStr(rangeOutcome)}' that it did not register`)
+  for (const range of (card.ranges ?? []) as Record<string, unknown>[]) {
+    const ranged = pyGet(byId, range.outcome)
+    if (ranged === undefined) {
+      throw new PluginError(`the card of '${pyStr(name)}' gives a range for outcome '${pyStr(range.outcome)}' that it did not register`)
     }
-    rollRange.label = byId[rangeOutcome]!.label
+    range.label = ranged.label
   }
 }

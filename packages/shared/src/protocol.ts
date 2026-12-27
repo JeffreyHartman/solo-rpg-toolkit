@@ -446,7 +446,7 @@ export interface OutcomeRange {
   max?: number
 }
 
-// The rule a card cites (packages/server/src/rules.ts). `pages` is null for a procedure that the toolkit builds.
+/** The rule that a card cites. `pages` is null for a procedure that the toolkit builds. */
 export interface Citation {
   rule: string
   book: string
@@ -454,7 +454,7 @@ export interface Citation {
   pages: string | null
 }
 
-// A page of the markdown panel for one rule (`rulePage` of `rulebook.ts`). With no local text, `text` is null and `message` says so.
+/** A page of the markdown panel for one rule (`rulePage` of `rulebook.ts`). With no local text, `text` is null and `message` says so. */
 export interface RulePage {
   source: 'rule'
   key: string

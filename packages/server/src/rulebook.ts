@@ -11,8 +11,8 @@ import { statSync } from 'node:fs'
 import { isAbsolute, sep } from 'node:path'
 import { PageNotFoundError } from './errors.ts'
 import {
-  PY_SPACE_CLASS, pyCasefold, pyDict, pyGet, pyInt, pyPath, pyReadTextStrict, pyResolve, pySplit, pySplitlines, pyStrip,
-  SymlinkLoopError, UnicodeDecodeError, type PyDict, type PyValue,
+  PY_SPACE_CLASS, pyCasefold, pyGet, pyInt, pyPath, pyReadTextStrict, pyResolve, pySplit, pySplitlines, pyStrip,
+  SymlinkLoopError, UnicodeDecodeError, type PyDict,
 } from './python.ts'
 import type { Rule } from './rules.ts'
 
@@ -148,11 +148,10 @@ function pageRange(pages: string | null): [number, number] {
 /**
  * What the markdown panel shows for rule `key`, and what `read_rule` returns.
  *
- * `{source: "rule", book, section, pages, key, text, uses}`: `text` is the section from the plugin's bundled rule text
- * or from the rules library under `root`, or the `about` text of a toolkit procedure. With no local text, `text` is null
- * and `message` says to see the book; a book rule in the rules library also has `folder`, the plugin's folder there,
- * when the toolkit knows the library. `uses`
- * holds the citations of the rules a toolkit procedure uses.
+ * `text` is the section from the plugin's bundled rule text or from the rules library under `root`, or the `about`
+ * text of a toolkit procedure. With no local text, `text` is null and `message` says to see the book; a book rule in
+ * the rules library also has `folder`, the plugin's folder there, when the toolkit knows the library. `uses` holds the
+ * citations of the rules a toolkit procedure uses.
  *
  * @throws PageNotFoundError for a key that no rule index holds.
  */
@@ -161,22 +160,16 @@ export function rulePage(rules: PyDict<Rule>, key: string, root: string | null):
   if (rule === undefined) throw new PageNotFoundError(`no rule '${key}' in the rule index`)
   const found = rule.pages === null ? null : bookText(rule, root)
   const text = rule.pages === null ? rule.about : found?.text ?? null
-  const page = pyDict<PyValue>([['source', 'rule']])
-  for (const [name, value] of Object.entries(rule.cite())) if (name !== 'rule') page[name] = value
-  if (found !== null) {
-    page.book = found.book
-    page.pages = found.pages
-  }
-  page.key = key
-  page.text = text
-  page.uses = rule.uses.filter((used) => Object.hasOwn(rules, used)).map((used) => rules[used]!.cite())
+  const { book, pages } = found ?? rule
+  const uses = rule.uses.filter((used) => Object.hasOwn(rules, used)).map((used) => rules[used]!.cite())
+  const page: RulePage = { source: 'rule', key, book, section: rule.section, pages, text, uses }
   if (text === null) {
     page.message = NO_LOCAL_TEXT
     if (rule.pages !== null && rule.textDir === null && root !== null && rule.plugin !== null) {
       page.folder = pyPath(root, rule.plugin)
     }
   }
-  return page as unknown as RulePage
+  return page
 }
 
 /**
