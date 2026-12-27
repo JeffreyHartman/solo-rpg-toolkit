@@ -186,7 +186,9 @@
           <div class="row {block.entry.kind}">
             <div class="said">{block.entry.text}</div>
             {#if offer}
-              <button class="offer" disabled={game.control !== null} onclick={() => control(offer.message)}>{offer.label}</button>
+              <button class="offer" disabled={game.control !== null} onclick={() => control(offer.message)}>
+                {offer.message === 'compact' && game.control === 'compact' ? 'Compacting…' : offer.label}
+              </button>
             {/if}
           </div>
         {/if}
@@ -248,6 +250,7 @@
   .session .bad { color: var(--bad); }
   .tag { margin-left: 6px; font-variant: small-caps; }
   .offer { margin-top: 4px; }
+  .offer:disabled { opacity: 0.5; cursor: default; }
   .error .offer { border-color: var(--bad); }
   .jump { position: absolute; right: 12px; bottom: 56px; border-color: var(--accent); }
   form { display: flex; gap: 6px; align-items: flex-end; }

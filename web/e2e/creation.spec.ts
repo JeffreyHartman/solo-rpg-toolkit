@@ -197,3 +197,47 @@ test('a rule link in the ideas of the Referee is plain text, since the campaign 
   await expect(screen).toContainText('A thief who relies on Pushing On.')
   await expect(screen.getByRole('link')).toHaveCount(0)
 })
+
+const alive = (state: Record<string, any>) => {
+  state.party.members = [{ id: 'c1', name: 'Hob', class: 'Fighter', level: 1, hp: { value: 6, max: 6 } }]
+  state.next_ids = { ...state.next_ids, c: 1 }
+}
+
+test('Roll > Create a character opens the creation form while the party lives, and the new character closes it', async ({ page, launch }) => {
+  // 3d6 six times, the d8 hit die and 3d6 for the gold.
+  const harness = await launch({ editState: alive, dice: [...Array<number>(18).fill(4), 5, 3, 4, 4] })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const openForm = async () => {
+    await page.getByRole('button', { name: 'Roll…' }).click()
+    await page.getByRole('menuitem', { name: 'Create a character' }).click()
+  }
+  const form = creationForm(page)
+
+  await openForm()
+  await expect(form.getByRole('button', { name: 'Type in a character' })).toBeVisible()
+  await form.getByRole('button', { name: 'Back' }).click()
+  await expect(form).toHaveCount(0)
+
+  await openForm()
+  await createCharacter(page, 'Wren')
+
+  await expect(page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Wren/ })).toBeVisible()
+  await expect(page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Hob/ })).toBeVisible()
+  await expect(form).toHaveCount(0)
+})
+
+test('the creation popup hides the table behind it', async ({ page, launch }) => {
+  const harness = await launch({ editState: (state) => {
+    alive(state)
+    Object.assign(state.party.members[0], { conditions: ['dead'], hp: { value: 0, max: 6 } })
+  } })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.getByRole('button', { name: 'Make a new character' }).click()
+
+  for (const theme of ['lantern', 'survey', 'cyanotype']) {
+    await page.locator('html').evaluate((root, id) => root.setAttribute('data-theme', id), theme)
+    await expect(page.locator('.creation')).toHaveCSS('background-color', /^rgb\(/)
+  }
+})

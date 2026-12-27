@@ -11,6 +11,7 @@
   } = $props()
 
   let open = $state(false)
+  let opener = $state<HTMLElement>()
   let typed = $state<string | null>(null)
   let newSource = $derived(typed ?? known[0] ?? '')
   let newBearer = $state('')
@@ -42,10 +43,20 @@
   function correct(s: LightSource, part: 'value' | 'max', value: number): void {
     act({ type: 'light', op: 'set', id: s.id, cell: 'remaining', part, value })
   }
+
+  // Stopped here, so one Escape closes the editor and not also a character sheet, whose listener is on the window.
+  function onkeydown(e: KeyboardEvent): void {
+    if (!open || e.key !== 'Escape') return
+    e.stopPropagation()
+    open = false
+    opener?.focus()
+  }
 </script>
 
+<svelte:document {onkeydown} />
+
 <span class="light">
-  <button class="line" class:dark aria-expanded={open} onclick={() => (open = !open)}>
+  <button bind:this={opener} class="line" class:dark aria-expanded={open} onclick={() => (open = !open)}>
     light: {line}
   </button>
   {#if open}

@@ -83,3 +83,20 @@ test('on a settlement with no light the light line warns of no darkness', async 
 
   await expect(page.getByRole('button', { name: /^light:/ })).toHaveText('light: none')
 })
+
+test('Escape closes the light editor, and leaves an open character sheet', async ({ page, launch }) => {
+  const harness = await launch({ editState: (state) => (state.party.members = [member('c1', 'Brannoc')]) })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  const line = page.getByRole('button', { name: /^light:/ })
+  await line.click()
+  const editor = page.getByRole('dialog', { name: 'Light' })
+  await editor.getByLabel('New light source').focus()
+
+  await page.keyboard.press('Escape')
+
+  await expect(editor).toHaveCount(0)
+  await expect(line).toBeFocused()
+  await expect(page.getByRole('dialog', { name: 'Brannoc' })).toBeVisible()
+})
