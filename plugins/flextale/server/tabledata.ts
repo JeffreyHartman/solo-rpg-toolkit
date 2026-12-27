@@ -49,7 +49,8 @@ function quickstart<T>(dataDir: string, name: string, read: (table: string) => T
 
 /** The table family setting, the suffix of the per-family tables. */
 export function tableFamily(settings: CampaignSettings): string {
-  return settings.get<string>(SETTINGS, 'table_family', DEFAULT_FAMILY)
+  const family = settings.get(SETTINGS, 'table_family')
+  return typeof family === 'string' ? family : DEFAULT_FAMILY
 }
 
 /** The table families that the importer wrote to `dataDir`, with `DEFAULT_FAMILY` always among them, in code point order. */
@@ -70,7 +71,8 @@ export function tableFamilies(dataDir: string): string[] {
 
 /** The difficulty context as a lowercase table suffix: `fact`, the value of `CONTEXT_FACT`, else the campaign setting. */
 export function contextLetter(fact: PyValue | undefined, settings: CampaignSettings): string {
-  return pyStr(fact ?? settings.get(SETTINGS, 'difficulty_context', 'A')).toLowerCase()
+  const context = settings.get(SETTINGS, 'difficulty_context')
+  return pyStr(fact ?? (typeof context === 'string' ? context : 'A')).toLowerCase()
 }
 
 /** The table suffix of the active map. */

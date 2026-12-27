@@ -4,7 +4,7 @@
  * wakes the Referee.
  */
 import { pyStr } from '../../../packages/server/src/python.ts'
-import type { CommandContext, CommandHandler } from '../../../packages/server/src/registry.ts'
+import type { CommandHandler } from '../../../packages/server/src/registry.ts'
 import { wake, type Event } from '../../../packages/server/src/state.ts'
 import { MYTHIC } from './chaos.ts'
 import { RANDOM_EVENT } from './random-event.ts'
@@ -13,10 +13,6 @@ import { START_SCENE } from './scenes.ts'
 export const INTERPRETATION = 'interpretation'
 export const PLAYER_READS = 'player'
 export const REFEREE_READS = 'referee'
-
-function interpretation(ctx: CommandContext): string {
-  return ctx.settings.get<string>(MYTHIC, INTERPRETATION, PLAYER_READS)
-}
 
 function needsReferee(card: Event): boolean {
   if (card.type !== 'mechanics') return false
@@ -31,7 +27,7 @@ function needsReferee(card: Event): boolean {
 export function interpreted(handler: CommandHandler): CommandHandler {
   return (state, command, ctx) => {
     const events = handler(state, command, ctx)
-    if (interpretation(ctx) !== REFEREE_READS || !events.some(needsReferee)) return events
+    if (ctx.settings.get(MYTHIC, INTERPRETATION) !== REFEREE_READS || !events.some(needsReferee)) return events
     const texts = events.filter((e) => e.type === 'mechanics').map((e) => pyStr(e.text))
     return [...events, wake(`interpret the Mythic result: ${texts.join(' ')}`)]
   }

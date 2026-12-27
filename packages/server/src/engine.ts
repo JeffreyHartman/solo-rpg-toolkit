@@ -51,7 +51,7 @@ import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
   buildRegistry, CommandContext, type CommandTool, type DoorProcedure, type PluginFactory, type Procedure,
-  type Registry, type Trigger,
+  type Registry, type SettingSpec, type Trigger,
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
@@ -526,20 +526,34 @@ export class Engine {
   /** The campaign settings the engine owns, one list of rows per section, for the settings menu. */
   settings(): SettingsRows {
     const registry = this.registry
-    const referee = <K extends keyof RefereeSettings>(key: K) =>
-      this.settingsStore.get<RefereeSettings[K]>('referee', key, REFEREE_DEFAULTS[key])
     return {
       confirm: Object.values(registry.procedures).map((p) => ({
         procedure: p.name, label: p.label, default: p.confirm, level: this.confirmLevel(p.name),
       })),
       options: registry.settings.map((spec) => ({
         section: spec.section, key: spec.key, label: spec.label, choices: spec.choices, default: spec.default,
-        value: this.settingsStore.get<string>(spec.section, spec.key, spec.default),
+        value: this.optionValue(spec),
       })),
       judgment: Object.entries(registry.judgmentCategories).map(([category, label]) => ({
         category, label, owner: this.judgmentOwner(category),
       })),
-      referee: { model: referee('model'), effort: referee('effort'), budget: referee('budget') },
+      referee: this.refereeSettings(),
+    }
+  }
+
+  private optionValue(spec: SettingSpec): string {
+    const value = this.settingsStore.get(spec.section, spec.key)
+    return typeof value === 'string' ? value : spec.default
+  }
+
+  private refereeSettings(): RefereeSettings {
+    const model = this.settingsStore.get('referee', 'model')
+    const effort = this.settingsStore.get('referee', 'effort')
+    const budget = this.settingsStore.get('referee', 'budget')
+    return {
+      model: isOneOf(REFEREE_MODELS, model) ? model : REFEREE_DEFAULTS.model,
+      effort: isOneOf(REFEREE_EFFORTS, effort) ? effort : REFEREE_DEFAULTS.effort,
+      budget: isBudget(budget) ? budget : REFEREE_DEFAULTS.budget,
     }
   }
 
@@ -650,6 +664,10 @@ function inputRows(procedure: Procedure): FormInput[] {
   return Object.entries(procedure.inputs).map(([name, spec]) => ({ ...spec, name, required: spec.default === undefined }))
 }
 
+function isBudget(value: unknown): value is number {
+  return isWholeNumber(value) && value > 0
+}
+
 /** Refuse a value that the Referee setting `key` cannot take. */
 function checkRefereeSetting(key: string, value: unknown): void {
   if (key === 'model' && !isOneOf(REFEREE_MODELS, value)) {
@@ -658,7 +676,7 @@ function checkRefereeSetting(key: string, value: unknown): void {
   if (key === 'effort' && !isOneOf(REFEREE_EFFORTS, value)) {
     throw new SettingError(`effort must be one of ${REFEREE_EFFORTS.join(', ')}, got ${pyRepr(value)}`)
   }
-  if (key === 'budget' && !(isWholeNumber(value) && value > 0)) {
+  if (key === 'budget' && !isBudget(value)) {
     throw new SettingError(`budget must be a positive whole number of tokens, got ${pyRepr(value)}`)
   }
   if (!Object.hasOwn(REFEREE_DEFAULTS, key)) throw new SettingError(`no Referee setting '${key}'`)

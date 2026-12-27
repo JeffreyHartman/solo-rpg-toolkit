@@ -53,3 +53,31 @@ test('a settings file that is not json stops the campaign from opening', (t) => 
 
   assert.throws(() => reopen(engine.paths.root), CampaignFileError)
 })
+
+const DAMAGED_SECTIONS: [string, string][] = [
+  ['null', '{"bare": null, "confirm": null, "judgment": null, "referee": null}'],
+  ['a text', '{"bare": "x", "confirm": "x", "judgment": "x", "referee": "x"}'],
+  ['a list', '{"bare": [], "confirm": [1], "judgment": [], "referee": []}'],
+  ['values of the wrong kind', '{"bare": {"difficulty": 5}, "confirm": {"bare.search": "maybe"}, "judgment": {"bare.doubt": null}, "referee": {"model": "x", "effort": null, "budget": "5"}}'],
+  ['no object at all', '[]'],
+]
+
+for (const [damage, content] of DAMAGED_SECTIONS) {
+  test(`settings that hold ${damage} read as the defaults, and a change replaces them`, (t) => {
+    const register = (registry: Registry) => {
+      addDifficulty(registry)
+      registry.addProcedure('bare.search', () => [], 'auto', { label: 'Search' })
+      registry.addJudgmentCategory('bare.doubt', 'Doubt')
+    }
+    const plugins = { bare: () => testPlugin('bare', 'ruleset', register) }
+    const engine = bareEngine(t, {}, register)
+    const defaults = engine.settings()
+    writeFileSync(engine.paths.campaignSettings, content)
+
+    const damaged = reopen(engine.paths.root, undefined, plugins)
+    assert.deepEqual(damaged.settings(), defaults)
+    damaged.changeSetting('bare', 'difficulty', 'hard')
+
+    assert.equal(value(reopen(engine.paths.root, undefined, plugins)), 'hard')
+  })
+}

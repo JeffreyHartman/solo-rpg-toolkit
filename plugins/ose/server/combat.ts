@@ -590,7 +590,7 @@ const attackTargetSource = (classes: ClassLevels): TargetSource => (state, input
 
 /** The optional rules the campaign settings turn on. A campaign with no setting uses none. */
 export function optionalRules(ctx: CommandContext): Set<string> {
-  return new Set(OPTIONAL_RULES.filter((rule) => ctx.settings.get('ose', rule, 'off') === 'on'))
+  return new Set(OPTIONAL_RULES.filter((rule) => ctx.settings.get('ose', rule) === 'on'))
 }
 
 /** The ability that modifies a member's attack and its modifier. Only melee exists, so always STR. */

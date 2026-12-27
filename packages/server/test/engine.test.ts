@@ -11,7 +11,7 @@ import { fog, partyArea } from '../src/mapstate.ts'
 import { PLAYER } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { State } from '../src/state.ts'
-import { bareEngine, BUILTIN_PLUGINS, lairEngine, lairPlugin, oseEngine, reopen, testPlugin, newCampaign } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, oseEngine, reopen, testPlugin, newCampaign } from './fixtures.ts'
 
 test('open campaign keeps the dice it is given', (t) => {
   const root = newCampaign(t)
@@ -244,18 +244,6 @@ test('a chat message loses the spaces and control characters around it, but no b
 
   assert.deepEqual(readHistory(engine.paths).map((e) => ('text' in e ? e.text : null)), ['fs text', '﻿ bom text ﻿'])
   assert.ok(readFileSync(engine.paths.rawLog(1), 'utf8').endsWith('- Player: fs text\n- Player: ﻿ bom text ﻿\n'))
-})
-
-test('the settings rows keep a stored confirm level or judgment owner that is not a string', (t) => {
-  const root = lairEngine(t).paths.root
-  writeJson(new CampaignPaths(root).campaignSettings, { confirm: { 'lair.roar': 5, 'lair.hide': null }, judgment: { 'lair.questions': 3 } })
-  const engine = reopen(root, new ScriptedDice([]), { lair: lairPlugin })
-
-  const levels = Object.fromEntries(engine.settings().confirm.map((row) => [row.procedure, row.level as unknown]))
-  assert.equal(levels['lair.roar'], 5)
-  assert.equal(levels['lair.hide'], null)
-  assert.equal(engine.settings().judgment[0]!.owner, 3)
-  assert.equal(engine.procedures().find((p) => p.name === 'lair.roar')!.confirm, 5)
 })
 
 test('rounds of a fight that start each other are refused', (t) => {

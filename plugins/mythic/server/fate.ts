@@ -112,10 +112,6 @@ function yesChance(dataDir: string, odds: Odds, chaos: number): number {
   return chance
 }
 
-function fateMethod(ctx: CommandContext): string {
-  return ctx.settings.get<string>(MYTHIC, FATE_METHOD, CHART)
-}
-
 function chartCard(dataDir: string, inputs: FateInputs, chaos: number, ctx: CommandContext): Event {
   const cell = chartCell(yesChance(dataDir, inputs.odds, chaos))
   const roll = ctx.dice.roll(1, 100)
@@ -179,7 +175,7 @@ export function fateCheck(dataDir: string, tables: MeaningTable[]): CommandHandl
   return (state, command, ctx) => {
     const inputs = command.inputs as FateInputs
     const chaos = mythicData(state).chaos_factor
-    const card = fateMethod(ctx) === CHECK ? checkCard(inputs, chaos, ctx) : chartCard(dataDir, inputs, chaos, ctx)
+    const card = ctx.settings.get(MYTHIC, FATE_METHOD) === CHECK ? checkCard(inputs, chaos, ctx) : chartCard(dataDir, inputs, chaos, ctx)
     const digit = doublesDigit(card)
     if (digit === null || digit > chaos) return [card]
     card.flags = ['random event']

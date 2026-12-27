@@ -263,7 +263,7 @@ type Clock = (time: number) => string
 export type PluginFactory = () => Plugin
 
 /** One campaign setting of the settings menu, as `addSetting` registered it. */
-interface SettingSpec {
+export interface SettingSpec {
   section: string
   key: string
   label: string

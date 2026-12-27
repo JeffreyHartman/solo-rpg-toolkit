@@ -31,7 +31,7 @@ function warren(request: MakeRequest): Record<string, unknown> {
       size: [20 * rooms + 20, 40],
       areas,
       connections,
-      plugins: { burrow: { depth, facts: request.facts, dug_by: request.settings.get('burrow', 'digger', 'nobody') } },
+      plugins: { burrow: { depth, facts: request.facts, dug_by: request.settings.get('burrow', 'digger') ?? 'nobody' } },
     },
     entrance: request.params.entrance || 'den-1',
   }

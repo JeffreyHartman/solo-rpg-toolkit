@@ -2,10 +2,11 @@
  * The `procedure` command, and the run of a registered procedure that the proposal and judgment call families share.
  * A procedure run can raise a judgment call, and the answer to that call runs the procedure again from the answer.
  */
-import type { ConfirmLevel, JudgmentOwner, Target } from '@solo-rpg/shared/protocol'
+import { CONFIRM_LEVELS, JUDGMENT_OWNERS, type ConfirmLevel, type JudgmentOwner, type Target } from '@solo-rpg/shared/protocol'
 import { checkProcedure } from '../death.ts'
 import { ActorError, IllegalActionError, PluginError, UnknownCommandError } from '../errors.ts'
 import { ASK, judgmentText, type JudgmentCard, type Resume } from '../judgment.ts'
+import { isOneOf } from '../narrow.ts'
 import { prepare } from '../proposals.ts'
 import { pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, type PyDict, type PyValue } from '../python.ts'
 import type { Procedure, Registry } from '../registry.ts'
@@ -34,12 +35,15 @@ export function findProcedure(registry: Registry, name: unknown, actor: Actor | 
 
 /** The confirm level from the campaign settings, or the procedure's default. */
 export function confirmLevel(registry: Registry, settings: CampaignSettings, procedure: string): ConfirmLevel {
-  return settings.get<ConfirmLevel>('confirm', procedure, findProcedure(registry, procedure).confirm)
+  const { confirm } = findProcedure(registry, procedure)
+  const level = settings.get('confirm', procedure)
+  return isOneOf(CONFIRM_LEVELS, level) ? level : confirm
 }
 
 /** Who decides a judgment call category, from the campaign settings: "ask" (the player, the default) or "referee". */
 export function judgmentOwner(settings: CampaignSettings, category: string): JudgmentOwner {
-  return settings.get<JudgmentOwner>('judgment', category, ASK)
+  const owner = settings.get('judgment', category)
+  return isOneOf(JUDGMENT_OWNERS, owner) ? owner : ASK
 }
 
 /**
