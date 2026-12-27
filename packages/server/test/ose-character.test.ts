@@ -8,15 +8,15 @@ import { test, type TestContext } from 'node:test'
 import { CampaignPaths } from '../src/campaign.ts'
 import { CLASS_HIT_DICE, CLASS_SAVES, classSaves, SAVES } from '../src/character.ts'
 import type { Engine } from '../src/engine.ts'
-import { IllegalActionError } from '../src/errors.ts'
+import { ActorError, IllegalActionError } from '../src/errors.ts'
+import { readHistory } from '../src/history.ts'
 import type { LightSource } from '../src/light.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder } from './fixtures.ts'
 
-// STR 9, INT 12, WIS 7, DEX 14, CON 16, CHA 10: three dice each, then the d8 hit die.
-const FIGHTER_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5]
+const SCORE_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4] // STR 9, INT 12, WIS 7, DEX 14, CON 16, CHA 10
 const LOW_INT_SCORES = [3, 3, 3, 1, 1, 1, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4] // INT 3, below the Elf minimum of 9
 
 function emptyPartyCampaign(t: TestContext): string {
@@ -31,11 +31,62 @@ function create(name = 'Brannoc', characterClass = 'Fighter', extra: Record<stri
   return { type: 'procedure', name: 'ose.create_character', inputs: { class: characterClass, character_name: name, ...extra } }
 }
 
-type Kept = { abilities: Record<string, number>; qualifies_for: string[] }
-const kept = (engine: Engine) => (engine.state().ose as { kept_roll: Kept | null }).kept_roll!
+const rollScores = (method: unknown) => ({ type: 'ose.roll_scores', method })
 
-test('creating a character rolls 3d6 in order and adds a party member', (t) => {
-  const engine = openEngine(emptyPartyCampaign(t), FIGHTER_ROLLS)
+/** An engine whose player rolled `rolls` by 3d6 in order. `more` is what the dice give after them. */
+function rolledEngine(t: TestContext, rolls: number[], more: number[] = []): Engine {
+  const engine = openEngine(emptyPartyCampaign(t), [...rolls, ...more])
+  engine.act(rollScores('3d6'))
+  return engine
+}
+
+const keptScores = (engine: Engine) => engine.creationForm()!.roll!.kept?.scores.map((s) => [s.label, s.score])
+const FIGHTER_SCORES = [['STR', 9], ['INT', 12], ['WIS', 7], ['DEX', 14], ['CON', 16], ['CHA', 10]]
+
+test('3d6 in order gives the six scores and one card', (t) => {
+  const engine = openEngine(emptyPartyCampaign(t), SCORE_ROLLS)
+
+  const [card, ...others] = engine.act(rollScores('3d6'))
+
+  assert.deepEqual(others, [])
+  assert.equal(card!.text, 'Ability scores (3d6 in order): STR 9, INT 12, WIS 7, DEX 14, CON 16, CHA 10.')
+  assert.equal(card!.detail, 'STR 3 3 3, INT 4 4 4, WIS 2 2 3, DEX 5 5 4, CON 6 5 5, CHA 3 3 4')
+  assert.deepEqual(keptScores(engine), FIGHTER_SCORES)
+})
+
+test('4d6 drops the lowest die of each score', (t) => {
+  const engine = openEngine(emptyPartyCampaign(t), [1, 6, 5, 4, 3, 3, 3, 3, 6, 6, 6, 6, 2, 1, 1, 1, 5, 2, 5, 5, 4, 4, 1, 1])
+
+  const [card] = engine.act(rollScores('4d6'))
+
+  assert.equal(card!.text, 'Ability scores (4d6, drop the lowest): STR 15, INT 9, WIS 18, DEX 4, CON 15, CHA 9.')
+  assert.equal(card!.detail, 'STR 1 6 5 4, INT 3 3 3 3, WIS 6 6 6 6, DEX 2 1 1 1, CON 5 2 5 5, CHA 4 4 1 1')
+})
+
+test('a second roll replaces the first, and both cards are in the log', (t) => {
+  const root = emptyPartyCampaign(t)
+  const engine = openEngine(root, [...SCORE_ROLLS, ...Array<number>(24).fill(6)])
+
+  engine.act(rollScores('3d6'))
+  engine.act(rollScores('4d6'))
+
+  assert.deepEqual(keptScores(engine)!.map(([, score]) => score), [18, 18, 18, 18, 18, 18])
+  const cards = readHistory(new CampaignPaths(root)).flatMap((e) => (e.type === 'events' ? e.events : []))
+  assert.deepEqual(cards.map((c) => (c.text as string).split(':')[0]), ['Ability scores (3d6 in order)', 'Ability scores (4d6, drop the lowest)'])
+})
+
+for (const method of ['2d6', null, 'toString']) {
+  test(`a roll by the method ${method} is refused with no dice used`, (t) => {
+    assert.throws(() => openEngine(emptyPartyCampaign(t)).act(rollScores(method)), IllegalActionError)
+  })
+}
+
+test('only the player rolls the scores by command', (t) => {
+  assert.throws(() => openEngine(emptyPartyCampaign(t)).act(rollScores('3d6'), 'referee'), ActorError)
+})
+
+test('creation uses the kept scores, rolls only the hit points and clears the scores', (t) => {
+  const engine = rolledEngine(t, SCORE_ROLLS, [5]) // the one extra value is the Fighter hit die
 
   const events = engine.act(create('Brannoc', 'Fighter', { description: 'A scarred gate guard.' }))
 
@@ -44,73 +95,56 @@ test('creating a character rolls 3d6 in order and adds a party member', (t) => {
   assert.equal(member!.name, 'Brannoc')
   assert.equal(member!.class, 'Fighter')
   assert.equal(member!.description, 'A scarred gate guard.')
-  assert.deepEqual(Object.entries(member!.abilities as object), [['STR', 9], ['INT', 12], ['WIS', 7], ['DEX', 14], ['CON', 16], ['CHA', 10]])
+  assert.deepEqual(Object.entries(member!.abilities as object), FIGHTER_SCORES)
   assert.deepEqual(member!.hp, { value: 7, max: 7 }) // d8 roll 5 + CON modifier 2
   assert.deepEqual(events.map((e) => e.type), ['mechanics', 'character_created'])
-  assert.equal(events[0]!.text, 'Rolled Brannoc the Fighter: STR 9, INT 12, WIS 7, DEX 14, CON 16, CHA 10; d8 hit die gave 7 HP.')
+  assert.equal(events[0]!.text, 'Brannoc the Fighter: STR 9, INT 12, WIS 7, DEX 14, CON 16, CHA 10; 7 HP.')
+  assert.deepEqual([events[0]!.dice, events[0]!.rolls, events[0]!.detail], ['d8', [5], 'Hit points: d8 5, CON +2'])
+  assert.equal(engine.creationForm()!.roll!.kept, null)
+})
+
+test('a low Constitution leaves at least 1 hit point', (t) => {
+  const engine = rolledEngine(t, Array<number>(18).fill(1), [1])
+
+  engine.act(create('Brannoc', 'Magic-User'))
+
+  assert.deepEqual(engine.state().party.members[0]!.hp, { value: 1, max: 1 })
+})
+
+test('the player cannot make a character before the scores are rolled', (t) => {
+  const engine = openEngine(emptyPartyCampaign(t))
+
+  assert.throws(() => engine.act(create()), new IllegalActionError('roll the ability scores first'))
 })
 
 test('the new character has a note with a mechanical block', (t) => {
-  const root = emptyPartyCampaign(t)
-  const engine = openEngine(root, FIGHTER_ROLLS)
+  const engine = rolledEngine(t, SCORE_ROLLS, [5])
 
   engine.act(create())
 
-  const note = readFileSync(join(new CampaignPaths(root).vault, 'Characters', 'Brannoc.md'), 'utf8')
+  const note = readFileSync(join(engine.paths.vault, 'Characters', 'Brannoc.md'), 'utf8')
   assert.ok(note.includes('Class: Fighter'), note)
 })
 
 for (const [id, bad] of [['bad0', { character_name: '  ' }], ['bad1', { class: 'Wizard' }]] as const) {
   test(`a nameless character or unknown class is refused with no dice used[${id}]`, (t) => {
-    const engine = openEngine(emptyPartyCampaign(t))
+    const engine = rolledEngine(t, SCORE_ROLLS)
     const command = create()
     assert.throws(() => engine.act({ ...command, inputs: { ...command.inputs, ...bad } }), IllegalActionError)
     assert.deepEqual(engine.state().party.members, [])
   })
 }
 
-test('a roll that misses the class is kept and lists the classes it qualifies for', (t) => {
-  const engine = openEngine(emptyPartyCampaign(t), LOW_INT_SCORES)
-
-  const events = engine.act(create('Brannoc', 'Elf'))
-
-  const state = engine.state()
-  assert.deepEqual(state.party.members, [])
-  assert.deepEqual(kept(engine).abilities, { STR: 9, INT: 3, WIS: 7, DEX: 14, CON: 16, CHA: 10 })
-  assert.deepEqual(kept(engine).qualifies_for, ['Cleric', 'Dwarf', 'Fighter', 'Halfling', 'Magic-User', 'Thief'])
-  assert.deepEqual(events.map((e) => e.type), ['mechanics'])
-  assert.equal(
-    events[0]!.text,
-    'Rolled STR 9, INT 3, WIS 7, DEX 14, CON 16, CHA 10. Cannot be an Elf: needs INT 9 (rolled 3). ' +
-      'These scores are kept; choose one of: Cleric, Dwarf, Fighter, Halfling, Magic-User, Thief.',
-  )
-})
-
-test('a second command uses the kept scores instead of rolling again', (t) => {
-  const engine = openEngine(emptyPartyCampaign(t), [...LOW_INT_SCORES, 5]) // the one extra value is the Fighter hit die
-  engine.act(create('Brannoc', 'Elf'))
-
-  engine.act(create('Brannoc', 'Fighter'))
-
-  const [member] = engine.state().party.members
-  assert.equal((member!.abilities as Record<string, number>).INT, 3)
-  assert.equal(member!.hp!.max, 7)
-  assert.equal((engine.state().ose as { kept_roll: Kept | null }).kept_roll, null)
-})
-
 test('a class the kept scores do not allow is refused with the reason', (t) => {
-  const engine = openEngine(emptyPartyCampaign(t), LOW_INT_SCORES)
-  engine.act(create('Brannoc', 'Elf'))
+  const engine = rolledEngine(t, LOW_INT_SCORES)
 
   assert.throws(() => engine.act(create('Brannoc', 'Elf')), new IllegalActionError(
-    'Elf needs INT 9 (rolled 3). The kept scores are STR 9, INT 3, WIS 7, DEX 14, CON 16, CHA 10; ' +
-      'choose one of: Cleric, Dwarf, Fighter, Halfling, Magic-User, Thief.',
+    'Elf needs INT 9 (rolled 3). Choose one of: Fighter, Cleric, Magic-User, Thief, Dwarf, Halfling.',
   ))
-  assert.equal(kept(engine).abilities.INT, 3)
   assert.deepEqual(engine.state().party.members, [])
 })
 
-test('the creation form offers every class with fighter first and an optional description', (t) => {
+test('the creation form offers the two methods, every class with fighter first and an optional description', (t) => {
   const form = openEngine(emptyPartyCampaign(t)).creationForm()!
 
   assert.equal(form.procedure, 'ose.create_character')
@@ -120,17 +154,41 @@ test('the creation form offers every class with fighter first and an optional de
   const choices = form.inputs[0]!.choices!
   assert.equal(choices[0], 'Fighter')
   assert.deepEqual([...choices].sort(), Object.keys(CLASS_HIT_DICE).sort())
+  assert.deepEqual(form.roll, {
+    command: 'ose.roll_scores',
+    methods: [{ id: '3d6', label: '3d6 in order' }, { id: '4d6', label: '4d6, drop the lowest' }],
+    kept: null,
+  })
+  assert.equal(form.allowed, undefined)
 })
 
-test('the kept roll survives a restart', (t) => {
-  const root = emptyPartyCampaign(t)
-  openEngine(root, LOW_INT_SCORES).act(create('Brannoc', 'Elf'))
+test('the creation form holds the kept scores and the classes that they allow', (t) => {
+  const form = rolledEngine(t, LOW_INT_SCORES).creationForm()!
 
-  assert.equal(kept(openEngine(root)).abilities.INT, 3)
+  assert.deepEqual(form.roll!.kept, {
+    method: '3d6',
+    scores: [
+      { label: 'STR', score: 9, modifier: 0 }, { label: 'INT', score: 3 }, { label: 'WIS', score: 7, modifier: -1 },
+      { label: 'DEX', score: 14, modifier: 1 }, { label: 'CON', score: 16, modifier: 2 }, { label: 'CHA', score: 10, modifier: 0 },
+    ],
+  })
+  assert.deepEqual(form.allowed, { class: ['Fighter', 'Cleric', 'Magic-User', 'Thief', 'Dwarf', 'Halfling'] })
+})
+
+test('a halfling needs both Constitution and Dexterity', (t) => {
+  const lowDex = [...Array<number>(9).fill(4), 2, 2, 2, 4, 4, 4, 4, 4, 4]
+
+  assert.deepEqual(rolledEngine(t, lowDex).creationForm()!.allowed!.class, ['Fighter', 'Cleric', 'Magic-User', 'Thief', 'Dwarf', 'Elf'])
+})
+
+test('the kept scores survive a restart', (t) => {
+  const engine = rolledEngine(t, SCORE_ROLLS)
+
+  assert.deepEqual(keptScores(openEngine(engine.paths.root)), FIGHTER_SCORES)
 })
 
 test('the first character carries the unclaimed torch', (t) => {
-  const engine = openEngine(emptyPartyCampaign(t), FIGHTER_ROLLS)
+  const engine = rolledEngine(t, SCORE_ROLLS, [5])
 
   engine.act(create())
 
@@ -144,31 +202,44 @@ async function refereeResult(engine: Engine, args: Record<string, unknown>, text
   return events.find((e): e is ToolResultEvent => e.type === 'tool_result')!
 }
 
-test('the referee can create the character the player agreed on', async (t) => {
-  const engine = openEngine(emptyPartyCampaign(t), FIGHTER_ROLLS)
+test('the referee tool rolls 3d6 in order when no scores are kept', async (t) => {
+  const engine = openEngine(emptyPartyCampaign(t), [...SCORE_ROLLS, 5])
   const args = { inputs: { class: 'Fighter', character_name: 'Brannoc', description: 'A scarred gate guard.' } }
 
   const result = await refereeResult(engine, args, 'Brannoc it is.')
 
   assert.ok(result.ok)
-  assert.equal(engine.state().party.members[0]!.description, 'A scarred gate guard.')
+  const [member] = engine.state().party.members
+  assert.equal(member!.description, 'A scarred gate guard.')
+  assert.deepEqual(Object.entries(member!.abilities as object), FIGHTER_SCORES)
+  const { events } = result.output as { events: { text: string }[] }
+  assert.match(events[0]!.text, /^Ability scores \(3d6 in order\)/)
 })
 
-test('the referee tool result shows the classes the kept scores qualify for', async (t) => {
-  const engine = openEngine(emptyPartyCampaign(t), LOW_INT_SCORES)
-  const args = { inputs: { class: 'Elf', character_name: 'Brannoc', description: '' } }
+test('the referee tool uses the scores that the player rolled', async (t) => {
+  const engine = rolledEngine(t, SCORE_ROLLS, [5])
 
-  const result = await refereeResult(engine, args, 'An elf, please.')
+  const result = await refereeResult(engine, { inputs: { class: 'Fighter', character_name: 'Brannoc' } }, 'Brannoc it is.')
+
+  assert.ok(result.ok)
+  assert.deepEqual(Object.entries(engine.state().party.members[0]!.abilities as object), FIGHTER_SCORES)
+})
+
+test('scores that the referee tool rolls and that miss the class are kept, and the card lists the classes they allow', async (t) => {
+  const engine = openEngine(emptyPartyCampaign(t), LOW_INT_SCORES)
+
+  const result = await refereeResult(engine, { inputs: { class: 'Elf', character_name: 'Brannoc' } }, 'An elf, please.')
 
   assert.ok(result.ok)
   const [card, ...others] = (result.output as { events: { text: string }[] }).events
   assert.deepEqual(others, [])
-  const qualifies = card!.text.split('choose one of: ')[1]!
-  assert.ok(qualifies.includes('Fighter') && !qualifies.includes('Elf'))
+  assert.match(card!.text, /Elf needs INT 9 \(rolled 3\)\. Choose one of: Fighter, Cleric, Magic-User, Thief, Dwarf, Halfling\.$/)
+  assert.deepEqual(engine.state().party.members, [])
+  assert.deepEqual(keptScores(engine)![1], ['INT', 3])
 })
 
 test('a new character has the saves of its class, no AC modifier, and the AC of its Dexterity', (t) => {
-  const engine = openEngine(emptyPartyCampaign(t), FIGHTER_ROLLS)
+  const engine = rolledEngine(t, SCORE_ROLLS, [5])
 
   engine.act(create())
 
@@ -187,7 +258,7 @@ function correct(engine: Engine, field: string, value: unknown) {
 }
 
 test('a level correction recalculates the saves from the class table', (t) => {
-  const engine = openEngine(emptyPartyCampaign(t), FIGHTER_ROLLS)
+  const engine = rolledEngine(t, SCORE_ROLLS, [5])
   engine.act(create())
 
   correct(engine, 'level', 4)
@@ -196,7 +267,7 @@ test('a level correction recalculates the saves from the class table', (t) => {
 })
 
 test('a class correction recalculates the saves and the hit die', (t) => {
-  const engine = openEngine(emptyPartyCampaign(t), FIGHTER_ROLLS)
+  const engine = rolledEngine(t, SCORE_ROLLS, [5])
   engine.act(create())
 
   correct(engine, 'class', 'Magic-User')

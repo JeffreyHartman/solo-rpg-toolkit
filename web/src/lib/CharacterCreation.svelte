@@ -1,6 +1,7 @@
-<!-- The creation form: one field per input of the ruleset's creation procedure; the engine checks the values. -->
+<!-- The creation form: the roll of the ability scores when the ruleset has one, then one field per input of the ruleset's creation procedure. The engine checks the values. -->
 <script lang="ts">
-  import type { CreationForm } from '@solo-rpg/shared/protocol'
+  import { untrack } from 'svelte'
+  import type { CreationForm, CreationInput } from '@solo-rpg/shared/protocol'
   import { act, game, say } from './socket.svelte'
 
   // `inline` sits in the flow of the campaign screen; otherwise the form floats over the table. With `oncancel`, a
@@ -11,14 +12,37 @@
   // The server's error count when the form was sent; a later error is the engine's answer to it.
   let sentAt = $state<number | null>(null)
 
+  const kept = $derived(form?.roll?.kept)
+  const locked = $derived(form?.roll !== undefined && !kept)
+  let method = $derived(kept?.method ?? form?.roll?.methods[0]?.id)
+
+  function choices(input: CreationInput): string[] | undefined {
+    return form?.allowed?.[input.name] ?? input.choices?.map(String)
+  }
+
+  // A roll brings a new form, which keeps what the player typed and a class that the new scores still allow.
   $effect(() => {
+    const before = untrack(() => values)
     const fresh: Record<string, string> = {}
-    for (const input of form?.inputs ?? []) fresh[input.name] = String(input.choices?.[0] ?? '')
+    for (const input of form?.inputs ?? []) {
+      const value = before[input.name] ?? ''
+      const offered = choices(input)
+      fresh[input.name] = offered && !offered.includes(value) ? offered[0] ?? '' : value
+    }
     values = fresh
   })
 
-  const ready = $derived(form?.inputs.every((i) => !i.required || values[i.name]?.trim()) ?? false)
+  const ready = $derived(!locked && (form?.inputs.every((i) => !i.required || values[i.name]?.trim()) ?? false))
   const refusal = $derived(sentAt !== null && game.errorCount > sentAt ? game.lastError : '')
+
+  function rollScores(): void {
+    sentAt = game.errorCount
+    act({ type: form!.roll!.command, method })
+  }
+
+  function signed(modifier: number): string {
+    return modifier < 0 ? `${modifier}` : `+${modifier}`
+  }
 
   function submit(event: SubmitEvent): void {
     event.preventDefault()
@@ -41,22 +65,43 @@
 {#if form}
   <form class="panel creation" class:inline aria-labelledby="creation-title" onsubmit={submit}>
     <h3 id="creation-title">Create your character</h3>
-    {#each form.inputs as input (input.name)}
-      <label>
-        {input.label}
-        {#if input.choices}
-          <select bind:value={values[input.name]}>
-            {#each input.choices as choice (choice)}<option value={String(choice)}>{choice}</option>{/each}
+    {#if form.roll}
+      <div class="row roll">
+        <label>
+          Ability scores
+          <select bind:value={method}>
+            {#each form.roll.methods as { id, label } (id)}<option value={id}>{label}</option>{/each}
           </select>
-        {:else if input.type === 'text'}
-          <textarea rows="3" bind:value={values[input.name]}></textarea>
-        {:else if input.type === 'integer'}
-          <input type="number" step="1" bind:value={values[input.name]} />
-        {:else}
-          <input bind:value={values[input.name]} />
-        {/if}
-      </label>
-    {/each}
+        </label>
+        <button type="button" class:primary={locked} disabled={game.refereeBusy} onclick={rollScores}>{kept ? 'Roll again' : 'Roll scores'}</button>
+      </div>
+      {#if kept}
+        <ul class="scores" aria-label="Rolled scores">
+          {#each kept.scores as { label, score, modifier } (label)}
+            <li><span class="dim">{label}</span> <b>{score}</b> <span class="dim">{modifier === undefined ? '' : signed(modifier)}</span></li>
+          {/each}
+        </ul>
+      {/if}
+    {/if}
+    <fieldset disabled={locked}>
+      {#each form.inputs as input (input.name)}
+        {@const offered = choices(input)}
+        <label>
+          {input.label}
+          {#if offered}
+            <select bind:value={values[input.name]}>
+              {#each offered as choice (choice)}<option value={choice}>{choice}</option>{/each}
+            </select>
+          {:else if input.type === 'text'}
+            <textarea rows="3" bind:value={values[input.name]}></textarea>
+          {:else if input.type === 'integer'}
+            <input type="number" step="1" bind:value={values[input.name]} />
+          {:else}
+            <input bind:value={values[input.name]} />
+          {/if}
+        </label>
+      {/each}
+    </fieldset>
     {#if refusal}<p class="refusal" role="alert">{refusal}</p>{/if}
     <div class="row">
       {#if oncancel}<button type="button" onclick={oncancel}>Back</button>{/if}
@@ -78,6 +123,13 @@
   .creation { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 8px 12px; z-index: 2; }
   .creation.inline { position: static; transform: none; width: auto; }
   label { display: flex; flex-direction: column; }
+  fieldset { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+  fieldset:disabled, button:disabled { opacity: 0.5; }
+  .roll { align-items: flex-end; }
+  .roll label { flex: 1; min-width: 0; }
+  .scores { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px 6px; }
+  .scores li { display: flex; flex-direction: column; align-items: center; }
+  .scores .dim { font-size: 0.8em; min-height: 1.5em; }
   .row { display: flex; gap: 6px; justify-content: space-between; }
   .refusal { margin: 0; color: var(--bad); }
   h3, p { margin: 0; }

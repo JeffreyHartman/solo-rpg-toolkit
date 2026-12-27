@@ -36,6 +36,14 @@ export async function enterTable(page: Page): Promise<void> {
   await page.getByRole('button', { name: /^(Resume session \d+|Start a new session|Start the campaign)$/ }).click()
 }
 
+/** Rolls the scores by 3d6 in order in the OSE creation form and makes a Fighter called `name`. */
+export async function createCharacter(page: Page, name: string): Promise<void> {
+  const form = page.getByRole('form', { name: 'Create your character' })
+  await form.getByRole('button', { name: 'Roll scores' }).click()
+  await form.getByLabel('Name').fill(name)
+  await form.getByRole('button', { name: 'Create a character' }).click()
+}
+
 /** Opens the top bar menu and clicks one item, for example `End session`. */
 export async function menuAction(page: Page, name: string): Promise<void> {
   const menu = page.getByRole('menu', { name: 'Menu' })
