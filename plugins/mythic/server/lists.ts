@@ -8,8 +8,8 @@
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { isWholeNumber, pyRepr } from '../../../packages/server/src/python.ts'
 import type { CommandContext, CommandHandler, CommandTool } from '../../../packages/server/src/registry.ts'
-import type { Event, State } from '../../../packages/server/src/state.ts'
-import { MYTHIC } from './chaos.ts'
+import type { Event } from '../../../packages/server/src/state.ts'
+import { mythicData } from './chaos.ts'
 import type { ListEntry } from './list-entry.ts'
 
 export const THREADS = 'threads'
@@ -44,15 +44,6 @@ export function startLists(): ListData {
 }
 
 const NOUNS: Record<ListName, string> = { threads: 'Thread', characters: 'Character' }
-
-/** The list keys of `state.mythic`, which a campaign saved before the lists existed lacks until this fills them in. */
-export function listData(state: State): ListData {
-  const data = state[MYTHIC] as Partial<ListData>
-  data.threads ??= []
-  data.characters ??= []
-  data.next_entry ??= 1
-  return data as ListData
-}
 
 function listName(value: unknown): ListName {
   if (value === THREADS || value === CHARACTERS) return value
@@ -101,7 +92,7 @@ function changed(name: ListName, action: string, entry: ListEntry, withLines = t
 /** `{type: "mythic.add_entry", list, text, lines?, record?}`: add an entry at the end of a list, on 1 line by default. */
 export const addEntry: CommandHandler = (state, command) => {
   const name = listName(command.list)
-  const data = listData(state)
+  const data = mythicData(state)
   const entry: ListEntry = {
     id: `e${data.next_entry}`, text: entryText(command.text), lines: entryLines(command.lines ?? 1), record: entryRecord(command.record),
   }
@@ -114,7 +105,7 @@ export const addEntry: CommandHandler = (state, command) => {
 /** `{type: "mythic.edit_entry", list, id, text?, lines?, record?}`: change the given fields; a null record unlinks it. */
 export const editEntry: CommandHandler = (state, command) => {
   const name = listName(command.list)
-  const entries = listData(state)[name]
+  const entries = mythicData(state)[name]
   const old = findEntry(name, entries, command.id)
   const entry: ListEntry = {
     ...old,
@@ -130,7 +121,7 @@ export const editEntry: CommandHandler = (state, command) => {
 /** `{type: "mythic.remove_entry", list, id}`: take an entry off a list; the entries below it move up. */
 export const removeEntry: CommandHandler = (state, command) => {
   const name = listName(command.list)
-  const entries = listData(state)[name]
+  const entries = mythicData(state)[name]
   const entry = findEntry(name, entries, command.id)
   entries.splice(entries.indexOf(entry), 1)
   return [changed(name, 'removed', entry, false)]
@@ -166,7 +157,7 @@ function entryOnLine(entries: ListEntry[], line: number): ListEntry | null {
  */
 export function drawEntry(name: ListName, procedure: string, rule: string): CommandHandler {
   return (state, _command, ctx) => {
-    const entries = listData(state)[name]
+    const entries = mythicData(state)[name]
     const used = usedLines(entries)
     if (used === 0) throw new IllegalActionError(`the ${name} list is empty, so there is nothing to draw`)
     const sections = Math.ceil(used / SECTION_LINES)

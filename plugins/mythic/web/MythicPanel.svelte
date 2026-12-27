@@ -10,7 +10,7 @@
   const RANDOM_EVENT = 'mythic.random_event'
   const CHAOS = [1, 2, 3, 4, 5, 6, 7, 8, 9]
 
-  let mythic = $derived((game.state as unknown as { mythic?: { chaos_factor: number; scene_count?: number } } | null)?.mythic)
+  let mythic = $derived((game.state as unknown as { mythic?: { chaos_factor: number; scene_count: number } } | null)?.mythic)
   let busy = $derived(game.refereeBusy)
   let lists = $derived((game.state as unknown as { mythic?: { threads?: ListEntry[]; characters?: ListEntry[] } } | null)?.mythic)
   // The odds come from the procedure menu, so the panel offers what the engine checks.
@@ -66,7 +66,7 @@
 
   <form aria-label="Scene" onsubmit={startScene}>
     <h3>Scene</h3>
-    <p class="count"><span class="dim">Scene count</span> <output aria-label="Scene count">{mythic?.scene_count ?? 0}</output></p>
+    <p class="count"><span class="dim">Scene count</span> <output aria-label="Scene count">{mythic?.scene_count}</output></p>
     <label>
       <span class="dim">Expected</span>
       <textarea rows="2" bind:value={expected} placeholder="The party reaches the ferry."></textarea>

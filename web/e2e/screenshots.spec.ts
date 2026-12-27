@@ -286,7 +286,7 @@ test('mythic panel', async ({ page, launch }) => {
   const withLists = (state: Record<string, any>) => {
     withBrannoc(state)
     state.mythic = {
-      chaos_factor: 5, next_entry: 6,
+      chaos_factor: 5, scene_count: 0, next_entry: 6,
       threads: [entry('e1', 'Find the drowned bell', 2), entry('e2', 'Pay the ferry toll')],
       characters: [entry('e3', 'Old Maud', 3, 'NPCs/Old Maud'), entry('e4', 'The ferryman'), entry('e5', 'Brother Ansel')],
     }

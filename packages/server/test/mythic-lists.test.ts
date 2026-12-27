@@ -122,16 +122,6 @@ test('only the player edits the lists', (t) => {
   assert.throws(() => engine.act({ type: 'mythic.add_entry', list: 'threads', text: 'Escape' }, REFEREE), ActorError)
 })
 
-test('a campaign saved before the lists existed gets empty lists on its first edit', (t) => {
-  const engine = mythicEngine(t, [], { chaos: 4 })
-
-  add(engine, 'threads', 'Get off the island')
-
-  assert.deepEqual(engine.state().mythic, {
-    chaos_factor: 4, threads: [{ id: 'e1', text: 'Get off the island', lines: 1, record: null }], characters: [], next_entry: 2,
-  })
-})
-
 test('a list of 6 to 10 lines rolls a d4 for the section: the book example draws line 6 of 7 by d4 3 and d10 1', (t) => {
   // The book example on p. 44: a characters list of 7 lines, d4 3 picks section 2, d10 1 picks its line 1, line 6.
   const engine = mythicEngine(t, [3, 1])
