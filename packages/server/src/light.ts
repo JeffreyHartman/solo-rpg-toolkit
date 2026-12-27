@@ -30,7 +30,7 @@ const LIGHT_PASSED = 'light_passed'
 
 /** A source with a full track of `seconds` and an id that no source in `sources` holds. */
 export function newSource(sources: readonly LightSource[], source: string, bearer: string, seconds: number): LightSource {
-  const taken = sources.map((s) => Number(s.id.slice(1)))
+  const taken = sources.filter((s) => /^l\d+$/.test(s.id)).map((s) => Number(s.id.slice(1)))
   return { id: `l${Math.max(0, ...taken) + 1}`, source, bearer, remaining: { value: seconds, max: seconds } }
 }
 

@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError, PluginError } from '../src/errors.ts'
+import { newSource } from '../src/light.ts'
 import { pyDict } from '../src/python.ts'
 import { PLAYER, REFEREE, Registry } from '../src/registry.ts'
 import type { Event, State } from '../src/state.ts'
@@ -68,6 +69,15 @@ test('a bearer lights one of the torches it carries, with no card, and the torch
   assert.deepEqual(light(engine)[1], { id: 'l2', source: 'torch', bearer: 'c1', remaining: { value: 3600, max: 3600 } })
   rest(engine)
   assert.deepEqual(light(engine)[1]!.remaining, { value: 3000, max: 3600 })
+})
+
+test('a new light source gets the next free number, and an id that is not l and a number counts as none', () => {
+  const next = (...ids: string[]) => {
+    const source = newSource([], 'torch', 'c1', 60)
+    return newSource(ids.map((id) => ({ ...source, id })), 'torch', 'c1', 60).id
+  }
+
+  assert.deepEqual([next(), next('l1', 'l3'), next('torch'), next('torch', 'l2', 'x9', 'l', 'l1e3', 'l-5')], ['l1', 'l4', 'l1', 'l3'])
 })
 
 test('the last torch leaves the items when it is lit', (t) => {
