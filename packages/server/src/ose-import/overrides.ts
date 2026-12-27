@@ -8,7 +8,7 @@
  * count from 1; row 1 is the first row under the header.
  */
 import {
-  JsonFloats, loadsWithFloats, pyDict, pyJsonErrorText, pyReadTextStrict, pyRepr, pyReprAt, pyStr, pyStrAt,
+  JsonFloats, loadsWithFloats, pyDict, pyReadTextStrict, pyRepr, pyReprAt, pyStr, pyStrAt,
   UnicodeDecodeError, type PyDict, type PyValue,
 } from '../python.ts'
 import { stat } from '../books.ts'
@@ -96,7 +96,7 @@ export function loadOverrides(path: string): Overrides {
     loaded = loadsWithFloats(text)
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error
-    throw new OverridesError(`cannot read ${path}: ${pyJsonErrorText(text) ?? error.message}`, { cause: error })
+    throw new OverridesError(`${path} is not valid JSON: ${error.message}`, { cause: error })
   }
   const { value, floats } = loaded
   if (!isDict(value) || !Object.values(value).every(Array.isArray)) {

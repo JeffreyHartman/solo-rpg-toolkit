@@ -671,12 +671,12 @@ test('text that is not pdftohtml XML is a layout error that says what is wrong',
   }
 })
 
-test('a bad overrides file gives the json error of python', async (t) => {
+test('an overrides file that is not JSON is an error that names the file and the line', async (t) => {
   const tmp = tempFolder(t)
   mkdirSync(join(tmp, 'ose'))
   writeFileSync(join(tmp, 'ose', 'overrides.json'), '{"fake.md": [\n  {"heading": "Alpha"}\n  {"heading": "Beta"}\n]}')
   await assert.rejects(importBook(PDF, tmp, () => TABLE_XML, [SPEC]), (error) => error instanceof OseImportError &&
-    error.message === `cannot read ${join(tmp, 'ose', 'overrides.json')}: Expecting ',' delimiter: line 3 column 3 (char 39)`)
+    error.message === `${join(tmp, 'ose', 'overrides.json')} is not valid JSON: expected ',' or ']' at line 3, column 3`)
 })
 
 test('an override number written as a float is no row and prints as python prints it', async (t) => {

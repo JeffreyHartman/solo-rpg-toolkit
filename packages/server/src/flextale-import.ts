@@ -19,7 +19,7 @@ import { CommandLineExit, readCommandLine, usageError } from './command-line.ts'
 import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
 import { specialRow } from '../../../plugins/flextale/server/treasure.ts'
 import {
-  JsonFloats, loadsWithFloats, PY_SPACE_CLASS, pyDict, pyDumps, pyEquals, pyInt, pyJsonErrorText, pyLen, pyMin,
+  JsonFloats, loadsWithFloats, PY_SPACE_CLASS, pyDict, pyDumps, pyEquals, pyInt, pyLen, pyMin,
   pyPath, pyReadTextStrict, pyRepr, pyReprAt, pySplitlines, pyStr, pyStrAt, pyStrip, type PyDict,
   type PyValue, UnicodeDecodeError,
 } from './python.ts'
@@ -282,8 +282,7 @@ export function parseOverrides(text: string, path: string): Overrides {
     data = loadsWithFloats(text)
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error
-    const message = pyJsonErrorText(text) ?? error.message
-    throw new FlextaleImportError(`overrides file ${path} is not valid JSON: ${message}`, { cause: error })
+    throw new FlextaleImportError(`overrides file ${path} is not valid JSON: ${error.message}`, { cause: error })
   }
   if (!isDict(data.value)) throw new FlextaleImportError(`overrides file ${path} must be a JSON object keyed by table name`)
   return { tables: data.value, floats: data.floats }
