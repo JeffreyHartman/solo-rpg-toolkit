@@ -5,7 +5,9 @@ import { test, type TestContext } from 'node:test'
 import { oseData } from '../../../plugins/ose/server/data.ts'
 import { tokenLabel, type Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
+import { ActorError, IllegalActionError } from '../src/errors.ts'
 import type { MapData } from '../src/mapstate.ts'
+import { playerEvents } from '../src/playerview.ts'
 import { PLAYER } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { State, Token } from '../src/state.ts'
@@ -45,6 +47,7 @@ const fight = (engine: Engine, token: string) => engine.act({ type: 'ose.start_f
 const lose = (engine: Engine, who: string, amount: number) => referee(engine, { type: 'edit', who, change: 'hp', value: `-${amount}` })
 const run = (engine: Engine) => engine.act({ type: 'ose.run', way: { connection: 'arch' } })
 const goTo = (engine: Engine, token: string, to: string, map = 'level-1') => referee(engine, { type: 'token', change: 'move', id: token, map, area: to })
+const setHp = (engine: Engine, token: string, hp: unknown, reason = 'A day of rest.') => referee(engine, { type: 'ose.monster_hp', token, hp, reason })
 const foes = (engine: Engine) => (engine.state().combat as Combat).rows.map((row) => row.hp)
 const track = (value: number, max: number) => ({ value, max })
 
@@ -151,6 +154,44 @@ test('the Referee sees the kept hit points and the player does not', (t) => {
 
   assert.deepEqual(oseData(engine.refereeState()).kept_hp, { [token]: { time: 0, hp: WOUNDED } })
   assert.ok(!JSON.stringify(engine.playerState()).includes('kept_hp'))
+})
+
+test('the Referee sets the kept hit points, and the player learns nothing of it', (t) => {
+  const { engine, token } = wounded(t, PARTY_FIRST)
+
+  const events = setHp(engine, token, [6, 4, 4])
+
+  assert.equal(one(events).text, '3 goblins: 6, 4, 4 HP. Reason: A day of rest.')
+  assert.deepEqual(playerEvents(events), [])
+  goTo(engine, token, 'hall')
+  fight(engine, token)
+  assert.deepEqual(foes(engine), [track(6, 6), track(4, 5), track(4, 4)])
+})
+
+const BAD_HP: [id: string, hp: unknown, reason: string, message: RegExp][] = [
+  ['below 1', [0, 3, 4], 'r', /from 1 to 6, got 0/], ['above the maximum', [6, 6, 4], 'r', /from 1 to 5, got 6/],
+  ['not whole', [1.5, 3, 4], 'r', /from 1 to 6, got 1.5/], ['too few', [6, 5], 'r', /3 numbers/], ['too many', [6, 5, 4, 4], 'r', /3 numbers/],
+  ['no reason', [6, 5, 4], ' ', /needs a reason/],
+]
+for (const [id, hp, reason, message] of BAD_HP) {
+  test(`the Referee cannot set kept hit points with a bad call, and it changes nothing [${id}]`, (t) => {
+    const { engine, token } = wounded(t)
+    const before = engine.state()
+
+    assert.throws(() => setHp(engine, token, hp, reason), (error: unknown) => error instanceof IllegalActionError && message.test(error.message))
+    assert.deepEqual(engine.state(), before)
+  })
+}
+
+test('kept hit points are refused during a fight, for a group that has none, and to the player', (t) => {
+  const { engine, token } = wounded(t, PARTY_FIRST)
+  const fresh = place(engine, 'goblin')
+
+  assert.throws(() => setHp(engine, fresh, [4]), { name: IllegalActionError.name, message: /no kept hit points/ })
+  assert.throws(() => engine.act({ type: 'ose.monster_hp', token, hp: [6, 5, 4], reason: 'r' }), ActorError)
+  goTo(engine, token, 'hall')
+  fight(engine, token)
+  assert.throws(() => setHp(engine, token, [6, 5, 4]), { name: IllegalActionError.name, message: /during a fight/ })
 })
 
 test('a campaign saved with no kept hit points opens, and its groups roll them at the next fight', (t) => {
