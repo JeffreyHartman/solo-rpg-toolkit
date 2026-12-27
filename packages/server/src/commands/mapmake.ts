@@ -68,6 +68,7 @@ export function makeMap(state: State, command: Dict, registry: Registry, ctx: Co
   } else {
     throw new IllegalActionError(`make_map cannot make a map from source ${pyRepr(source)}; use source 'referee' or 'generator'`)
   }
+  problems.push(...registry.factProblems(mapData.facts as PyDict<PyValue>))
   const settlement = truthy(mapData.settlement)
   if (Object.hasOwn(command, 'stocker')) mapData.stocker = (command.stocker ?? null) as PyValue
   else mapData.stocker = settlement ? null : registry.defaultStocker(source === 'generator' ? pyStr(command.plugin) : null)

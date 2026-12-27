@@ -104,10 +104,12 @@ function fog(state: State, mapId: string, map: GameMap, command: Dict): Dict {
   }
 }
 
-function fact(_state: State, _mapId: string, map: GameMap, command: Dict): Dict {
+function fact(_state: State, _mapId: string, map: GameMap, command: Dict, registry: Registry): Dict {
   const key = pyStrip(pyStr(pyOr(command.key, '')))
   if (!key) throw new IllegalActionError('a fact change needs a key, for example ose.dungeon_level')
   const value = pyGet(command, 'value', null)
+  const [problem] = registry.factProblems({ [key]: value })
+  if (problem !== undefined) throw new IllegalActionError(problem)
   map.facts[key] = value
   return { key, value, text: `The fact ${key} of ${map.name} is now ${pyRepr(value)}.`, hidden: true }
 }

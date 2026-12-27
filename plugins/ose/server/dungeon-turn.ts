@@ -14,7 +14,7 @@ import { searchDoors } from '../../../packages/server/src/doors.ts'
 import { IllegalActionError, PluginError } from '../../../packages/server/src/errors.ts'
 import { inDarkness } from '../../../packages/server/src/light.ts'
 import { isSettlement } from '../../../packages/server/src/mapstate.ts'
-import { pyDict, pyStr, pyTypeName, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import { pyDict, pyStr, truthy, type PyValue } from '../../../packages/server/src/python.ts'
 import type { ActionProvider, CommandContext, CommandHandler, Trigger } from '../../../packages/server/src/registry.ts'
 import { rollTable, TableError } from '../../../packages/server/src/tables.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
@@ -59,25 +59,29 @@ const FOUND_REASONS: Readonly<Record<string, string>> = {
   'ose.search': 'the search finds something', 'ose.listen': 'the party hears a sound beyond the door',
 }
 
-/** The map fact of each key of a wandering config. */
-const WANDERING_FACTS: Readonly<Record<string, string>> = {
-  table: 'ose.wandering_table', interval: 'ose.wandering_interval', die: 'ose.wandering_die', chance: 'ose.wandering_chance',
+/** The wandering config of a map, from its map facts. */
+type Wandering = {
+  table: PyValue
+  interval: number
+  die: number
+  chance: number
 }
 
 /**
- * The map facts that OSE reads, `key -> [default, description]`, with defaults from the wandering config. With
- * `wandering` null, the default `ose.wandering_table` is null, which means no wandering checks.
+ * The map facts that OSE reads, as `[key, default, description, min]`, with defaults from the wandering config. A fact
+ * with a `min` holds a whole number of `min` or more. With `wandering` null, the default `ose.wandering_table` is null,
+ * which means no wandering checks.
  */
-export function mapFacts(wandering: Record<string, PyValue> | null): [string, PyValue, string][] {
+export function mapFacts(wandering: Record<string, PyValue> | null): [string, PyValue, string, number | null][] {
   const given = truthy(wandering)
   const config = pyDict<PyValue>([...Object.entries(DEFAULT_WANDERING), ...Object.entries(given ? wandering! : {})])
   if (!given) config.table = null
   return [
-    ['ose.dungeon_level', 1, 'The dungeon level of the map.'],
-    ['ose.wandering_table', config.table, 'The wandering monster table, or null for no wandering checks.'],
-    ['ose.wandering_interval', config.interval, 'Turns between two wandering checks.'],
-    ['ose.wandering_die', config.die, 'The die of the wandering check.'],
-    ['ose.wandering_chance', config.chance, 'A wandering monster comes on this roll or lower.'],
+    ['ose.dungeon_level', 1, 'The dungeon level of the map.', null],
+    ['ose.wandering_table', config.table, 'The wandering monster table, or null for no wandering checks.', null],
+    ['ose.wandering_interval', config.interval, 'Turns between two wandering checks.', 0],
+    ['ose.wandering_die', config.die, 'The die of the wandering check.', 1],
+    ['ose.wandering_chance', config.chance, 'A wandering monster comes on this roll or lower.', 0],
   ]
 }
 
@@ -140,18 +144,16 @@ export const restCounterTrigger: Trigger = (state, event) => {
   return turns > 0 && data.turns_since_rest >= TURNS_BETWEEN_RESTS ? [{ type: REST_DUE, text: 'The party must rest.' }] : []
 }
 
-/** Python's `value + 1` for a JSON value: a number or a bool adds, anything else raises Python's `TypeError`. */
-function pyAddOne(value: unknown): number {
-  if (typeof value === 'number') return value + 1
-  if (typeof value === 'boolean') return Number(value) + 1
-  const type = pyTypeName(value)
-  if (type === 'str' || type === 'list') throw new TypeError(`can only concatenate ${type} (not "int") to ${type}`)
-  throw new TypeError(`unsupported operand type(s) for +: '${type}' and 'int'`)
-}
-
 /** The message of a Python exception in an f-string. */
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+/** The whole number of map fact `key`, or its default when the map holds a value that `set_map` now refuses. */
+function numberFact(state: State, ctx: CommandContext, key: string): number {
+  const declared = ctx.mapFacts[key]!
+  const value = Number.parseInt(pyStr(ctx.fact(state, key)), 10)
+  return declared.allows(value) ? value : (declared.default as number)
 }
 
 /**
@@ -160,7 +162,12 @@ function messageOf(error: unknown): string {
  */
 export function wanderingTrigger(dataDir: string): Trigger {
   return (state, event, ctx) => {
-    const config = pyDict<PyValue>(Object.entries(WANDERING_FACTS).map(([key, fact]) => [key, ctx.fact(state, fact)]))
+    const config: Wandering = {
+      table: ctx.fact(state, 'ose.wandering_table'),
+      interval: numberFact(state, ctx, 'ose.wandering_interval'),
+      die: numberFact(state, ctx, 'ose.wandering_die'),
+      chance: numberFact(state, ctx, 'ose.wandering_chance'),
+    }
     const events: Event[] = []
     const last = turnAt(event.to as number)
     for (let turn = last - turnsCrossed(event) + 1; turn <= last; turn++) {
@@ -172,7 +179,7 @@ export function wanderingTrigger(dataDir: string): Trigger {
   }
 }
 
-function wanderingCheck(state: State, ctx: CommandContext, config: PyDict<PyValue>, turn: number, dataDir: string): Event[] {
+function wanderingCheck(state: State, ctx: CommandContext, config: Wandering, turn: number, dataDir: string): Event[] {
   let report: WanderingReport
   try {
     report = checkWandering({ turn, wandering: truthy(config.table) ? config : null }, dataDir, ctx.dice)
@@ -184,20 +191,19 @@ function wanderingCheck(state: State, ctx: CommandContext, config: PyDict<PyValu
   }
   if (!report.checked) return []
   const { roll, needs } = report.check!
-  const interval = config.interval
+  const { interval, die, chance } = config
   const level = ctx.fact(state, 'ose.dungeon_level')
   const result = report.encounter ? 'Wandering monster' : 'No encounter'
-  const chance = config.chance
   const events: Event[] = [{
     type: 'mechanics',
     procedure: 'ose.wandering_check',
     outcome: report.encounter ? 'encounter' : 'none',
-    dice: `d${pyStr(config.die)}`,
+    dice: `d${die}`,
     rolls: [roll],
     total: roll,
-    target: { value: chance, compare: '<=', source: `${needs}, every ${pyStr(interval)} turns, dungeon level ${pyStr(level)}` },
-    ranges: [{ outcome: 'encounter', max: chance }, { outcome: 'none', min: pyAddOne(chance) }],
-    detail: `d${pyStr(config.die)} ${roll}, ${needs}, every ${pyStr(interval)} turns`,
+    target: { value: chance, compare: '<=', source: `${needs}, every ${interval} turns, dungeon level ${pyStr(level)}` },
+    ranges: [{ outcome: 'encounter', max: chance }, { outcome: 'none', min: chance + 1 }],
+    detail: `d${die} ${roll}, ${needs}, every ${interval} turns`,
     text: `Wandering monster check: rolled ${roll}, needs ${needs}. ${result}.`,
   }]
   if (report.encounter) {

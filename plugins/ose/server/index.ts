@@ -126,8 +126,8 @@ export class OsePlugin implements Plugin {
     registry.setTimeUnits(this, pyDict(Object.entries(dungeonTurn.TIME_UNITS)))
     registry.setClock(this, dungeonTurn.clock)
     registry.setLightSources(this, [...light.lightSources(equipment).keys()], 'turn')
-    for (const [key, fallback, description] of dungeonTurn.mapFacts(this.wandering)) {
-      registry.addMapFact(this, key, fallback, description)
+    for (const [key, fallback, description, min] of dungeonTurn.mapFacts(this.wandering)) {
+      registry.addMapFact(this, key, fallback, description, min)
     }
     registry.addStateDefault('ose', initialData)
     const showShop = services.shopView(equipment)

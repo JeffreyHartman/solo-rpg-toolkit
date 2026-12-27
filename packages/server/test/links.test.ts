@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
 import { searchDoors } from '../src/doors.ts'
 import type { Engine } from '../src/engine.ts'
-import { CombatMoveError, DoorLockedError, NoConnectionError } from '../src/errors.ts'
+import { CombatMoveError, DoorLockedError, IllegalActionError, NoConnectionError } from '../src/errors.ts'
 import { activeMapId, fog, partyArea, type MapData } from '../src/mapstate.ts'
 import { playerState } from '../src/playerview.ts'
 import type { Door, State } from '../src/state.ts'
@@ -182,10 +182,50 @@ test('the wandering check on a map with no facts uses the declared defaults', (t
   assert.ok((card!.target as { source: string }).source.includes('level 1'))
 })
 
-test('a wandering chance that is text fails as a TypeError, as Python adds 1 to it', (t) => {
-  const engine = oseTwoLevelEngine(t, [4], { 'ose.wandering_interval': 1, 'ose.wandering_chance': '2' })
+const SAVED_WANDERING: [Record<string, PyValue>, string][] = [
+  [{ 'ose.wandering_chance': '2' }, '2-in-6, every 1 turns, dungeon level 1'],
+  [{ 'ose.wandering_chance': 'often' }, '1-in-6, every 1 turns, dungeon level 1'],
+  [{ 'ose.wandering_chance': null }, '1-in-6, every 1 turns, dungeon level 1'],
+  [{ 'ose.wandering_die': 0 }, '1-in-6, every 1 turns, dungeon level 1'],
+]
 
-  assert.throws(() => engine.act({ type: 'move', link: 'stairs-down' }), TypeError)
+for (const [facts, source] of SAVED_WANDERING) {
+  test(`a saved wandering fact that is not a whole number does not stop a move [${JSON.stringify(facts)}]`, (t) => {
+    const engine = oseTwoLevelEngine(t, [4], { 'ose.wandering_interval': 1, ...facts })
+
+    const [card] = wanderingCards(engine.act({ type: 'move', link: 'stairs-down' }))
+
+    assert.equal((card!.target as { source: string }).source, source)
+    assert.equal(partyArea(engine.state()), 'landing')
+  })
+}
+
+const REFUSED_WANDERING: [string, PyValue, string][] = [
+  ['ose.wandering_chance', '2', '0 or more, got "2"'],
+  ['ose.wandering_chance', 1.5, '0 or more, got 1.5'],
+  ['ose.wandering_interval', null, '0 or more, got null'],
+  ['ose.wandering_die', 0, '1 or more, got 0'],
+]
+
+for (const [key, value, message] of REFUSED_WANDERING) {
+  test(`set_map refuses a wandering fact that is not a whole number [${key} ${JSON.stringify(value)}]`, (t) => {
+    const engine = oseTwoLevelEngine(t, [], {})
+
+    assert.throws(
+      () => engine.act({ type: 'set_map', change: 'fact', key, value, reason: 'x' }, 'referee'),
+      (e) => e instanceof IllegalActionError && e.message === `the map fact ${key} must be a whole number of ${message}`,
+    )
+
+    assert.deepEqual(engine.state().maps['level-1']!.facts, {})
+  })
+}
+
+test('a saved wandering interval that is not a number reads as the default', (t) => {
+  const engine = oseTwoLevelEngine(t, [], { 'ose.wandering_interval': 'often' })
+
+  engine.act({ type: 'move', link: 'stairs-down' })
+
+  assert.equal(partyArea(engine.state()), 'landing')
 })
 
 test('the turn clock and the light continue across the change of map', (t) => {

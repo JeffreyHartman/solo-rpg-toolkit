@@ -98,6 +98,15 @@ test('make map with facts that are text fails as a ValueError, as Python dict() 
   )
 })
 
+test('make map refuses a wandering chance that is not a whole number', (t) => {
+  const engine = engineFor(t)
+
+  const message = refusal(engine, grotto({ facts: { 'ose.wandering_chance': '2' } }))
+
+  assert.equal(message, `the map 'grotto' was not made: the map fact ose.wandering_chance must be a whole number of 0 or more, got "2"`)
+  assert.ok(!('grotto' in engine.state().maps))
+})
+
 test('make map stores a hidden map with shapes terrain and features and keeps the active map', (t) => {
   const engine = engineFor(t)
   engine.act(grotto())

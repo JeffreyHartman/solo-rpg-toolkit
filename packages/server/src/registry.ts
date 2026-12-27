@@ -12,7 +12,7 @@ import {
 } from './events.ts'
 import { ENGINE_ITEM_KINDS, ItemKinds, type ItemCatalogue, type ItemKindData } from './item-kinds.ts'
 import { parseOutcomes, type Outcome, type OutcomeSpec } from './outcomes.ts'
-import { byCodePoint, pyCopy, pyDict, pyGet, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
+import { byCodePoint, isWholeNumber, pyCopy, pyDict, pyGet, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
 import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type Member, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
@@ -32,12 +32,20 @@ export class MapFact {
   readonly key: string
   readonly plugin: string
   readonly description: string
+  /** The least value of a fact that holds a whole number, or null for a fact that takes any value. */
+  readonly min: number | null
 
-  constructor(key: string, default_: PyValue, plugin: string, description = '') {
+  constructor(key: string, default_: PyValue, plugin: string, description = '', min: number | null = null) {
     this.key = key
     this.default = default_
     this.plugin = plugin
     this.description = description
+    this.min = min
+  }
+
+  /** Whether the fact can hold `value`. */
+  allows(value: unknown): boolean {
+    return this.min === null || (isWholeNumber(value) && value >= this.min)
   }
 }
 
@@ -651,13 +659,20 @@ export class Registry {
 
   /**
    * Declare map fact `key`, which `plugin` reads with `CommandContext.fact`, and its value on a map that does not
-   * set it.
+   * set it. With `min`, the engine refuses to set the fact to anything but a whole number of `min` or more.
    */
-  addMapFact(plugin: Plugin, key: string, default_: PyValue, description = ''): void {
+  addMapFact(plugin: Plugin, key: string, default_: PyValue, description = '', min: number | null = null): void {
     this.checkPrefix('map fact', key)
     const known = pyGet(this.mapFacts, key)
     if (known !== undefined) throw new PluginError(`map fact '${key}' is already declared by '${known.plugin}'`)
-    this.mapFacts[key] = new MapFact(key, pyCopy(default_), plugin.name, description)
+    this.mapFacts[key] = new MapFact(key, pyCopy(default_), plugin.name, description, min)
+  }
+
+  /** Each value of `facts` that its declared map fact cannot hold, in words the Referee can act on. */
+  factProblems(facts: Readonly<Record<string, unknown>>): string[] {
+    return Object.values(this.mapFacts)
+      .filter((fact) => Object.hasOwn(facts, fact.key) && !fact.allows(facts[fact.key]))
+      .map((fact) => `the map fact ${fact.key} must be a whole number of ${fact.min} or more, got ${JSON.stringify(facts[fact.key])}`)
   }
 
   /**
