@@ -159,17 +159,33 @@ test('a monster of several sizes is worth the first XP value of its stat block',
   assert.deepEqual(xp(engine), [1250])
 })
 
-test('the award names each kind of dead monster with no known XP value once, also when it died long before', (t) => {
-  const engine = keep(t, [...fightRolls(2), ...fightRolls(1), ...fightRolls(1)], [HOB])
+/** Kill two mudlings, a mote and a goblin, whose XP value no book gives. */
+function slayUnknowns(engine: Engine): void {
   for (const [label, count] of [['2 mudlings', 2], ['mote', 1], ['goblin', 1]] as const) {
     fight(engine, label, label.replace(/2 |s$/g, ''))
     for (let i = 1; i <= count; i++) slay(engine, `m${i}`)
   }
-  assert.deepEqual(awards(toTown(engine)), [])
+}
+const UNKNOWN_ROLLS = [...fightRolls(2), ...fightRolls(1), ...fightRolls(1)]
+
+test('the award names each kind of dead monster with no known XP value once', (t) => {
+  const engine = keep(t, UNKNOWN_ROLLS, [HOB])
+  slayUnknowns(engine)
   find(engine, { gp: 5 })
-  engine.act({ type: 'move', link: 'back' })
 
   assert.deepEqual(awards(toTown(engine)), ['XP: 0 for monsters, 5 for treasure. 5 for Hob. No XP value is known for: mudlings, mote, goblin.'])
+})
+
+test('with only dead monsters of no known XP value, a card names them once, and the coins wait', (t) => {
+  const engine = keep(t, UNKNOWN_ROLLS, [HOB])
+  slayUnknowns(engine)
+  find(engine, { sp: 9 })
+
+  assert.deepEqual(awards(toTown(engine)), ['XP: none. No XP value is known for: mudlings, mote, goblin.'])
+
+  find(engine, { sp: 1 })
+  engine.act({ type: 'move', link: 'back' })
+  assert.deepEqual(awards(toTown(engine)), ['XP: 0 for monsters, 1 for treasure. 1 for Hob.'])
 })
 
 test('the end of a session on a dungeon map awards the XP into its raw log, and the next arrival awards nothing', (t) => {
