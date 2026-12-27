@@ -13,6 +13,7 @@ import type { Combat, Row } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import { DerivedFieldError, FlextaleDataError, IllegalActionError } from '../src/errors.ts'
 import type { GameMap } from '../src/state.ts'
+import { encounterOf } from '../../../plugins/ose/server/data.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
@@ -144,10 +145,12 @@ test('a combat encounter starts a fight in the engine frame', (t) => {
   assert.equal(outcomes(engine)[0]!.status, 'pending')
 })
 
-test('a fight offers the attacks, and no search, listen, rest or move', (t) => {
+test('a fight offers the attacks and the ways to leave, and no search, listen, rest or move', (t) => {
   const [engine] = start(t, PARTY_FIRST)
 
-  assert.deepEqual(engine.availableActions().map((a) => a.label), ['Brannoc attacks goblin m1 (4 HP)', 'Brannoc attacks goblin m2 (3 HP)'])
+  assert.deepEqual(engine.availableActions().map((a) => a.label), [
+    'Brannoc attacks goblin m1 (4 HP)', 'Brannoc attacks goblin m2 (3 HP)', 'Withdraw to Start', 'Run to Start',
+  ])
 })
 
 test('a fight keeps the door actions, but not the step through the door', (t) => {
@@ -913,4 +916,188 @@ test('start fight refuses a token outside the party area or already fighting', (
   assert.throws(() => startFight(engine, [away]), refused(IllegalActionError, /party's area/))
   startFight(engine, [here])
   assert.throws(() => startFight(engine, [here]), refused(IllegalActionError, /already/))
+})
+
+const TO_START = { connection: 'start-area-2' }
+const run = (engine: Engine, way: object = TO_START) => engine.act({ type: 'ose.run', way })
+const withdraw = (engine: Engine, way: object = TO_START) => engine.act({ type: 'ose.withdraw', way })
+const monsterAttacks = (events: Event[]) => events.filter((e) => e.procedure === 'ose.monster_attack')
+const results = (events: Event[]) => events.filter((e) => e.type === 'combat_ended').map((e) => e.result)
+const partyAt = (engine: Engine) => engine.state().maps[engine.state().active_map!]!.tokens.find((token) => token.kind === 'party')!.area
+
+test('running gives each monster one attack at +2, ends the fight as fled, then takes the step', (t) => {
+  const [engine] = start(t, [...PARTY_FIRST, 1, 12, 4, 1, 11]) // each goblin: its target, d20 against need 14, damage on a hit
+
+  const events = run(engine)
+
+  assert.deepEqual(monsterAttacks(events).map((e) => [e.outcome, e.text]), [
+    ['hit', 'goblin m1 attacks Brannoc: rolled 14 (12, +2, running away), needs 14. Hit.'],
+    ['miss', 'goblin m2 attacks Brannoc: rolled 13 (11, +2, running away), needs 14. Miss.'],
+  ])
+  assert.deepEqual(results(events), ['fled'])
+  const order = types(events).filter((type) => ['mechanics', 'combat_ended', 'moved', 'wake'].includes(type))
+  assert.deepEqual(order.slice(-3), ['combat_ended', 'moved', 'wake'])
+  assert.equal(wakes(events).at(-1)!.reason, 'the party flees from 2 goblins in Area 2, and the Referee decides whether the monsters follow')
+  assert.deepEqual([engine.state().combat, partyAt(engine)], [null, 'start'])
+})
+
+test('a member who dies as the party runs falls in the area of the fight, and the living leave', (t) => {
+  const [engine] = start(t, [...PARTY_FIRST, 2, 15, 6, 1, 3], { party: [BRANNOC, ALDO] })
+
+  const events = run(engine)
+
+  assert.deepEqual(monsterAttacks(events).map((e) => e.defender), ['Aldo', 'Brannoc'])
+  assert.deepEqual([results(events), partyAt(engine)], [['fled'], 'start'])
+  engine.act({ type: 'leave_behind', member: 'c2' })
+  const body = engine.state().maps[engine.state().active_map!]!.tokens.find((token) => token.kind === 'body')!
+  assert.deepEqual([body.label, body.area], ["Aldo's body", 'area-2'])
+})
+
+test('when the last member dies as the party runs, the fight ends in defeat and no step follows', (t) => {
+  const [engine] = start(t, [...PARTY_FIRST, 1, 15, 6])
+
+  const events = run(engine)
+
+  assert.equal(monsterAttacks(events).length, 1)
+  assert.deepEqual([results(events), partyAt(engine)], [['defeat'], 'area-2'])
+})
+
+test('a party that withdraws after it acted first leaves at the end of the round, with no attack at +2', (t) => {
+  const [engine] = start(t, [...PARTY_FIRST, 2, ...MISS, ...MISS])
+
+  const said = withdraw(engine)
+  assert.equal(card(said, 'ose.withdraw').text, 'The party withdraws to Start at the end of round 1.')
+  assert.equal(combat(engine).round, 1)
+  const events = attack(engine)
+
+  assert.deepEqual(monsterAttacks(events).map((e) => e.total), [10, 10])
+  assert.deepEqual(types(events).filter((type) => ['round_ended', 'combat_ended', 'moved'].includes(type)), ['round_ended', 'combat_ended', 'moved'])
+  assert.deepEqual([results(events), partyAt(engine)], [['fled'], 'start'])
+})
+
+test('a party that withdraws after the monsters acted plays the next round in full, then leaves', (t) => {
+  const [engine] = start(t, [...MONSTERS_FIRST, ...MISS, ...MISS, 2, ...PARTY_FIRST, 2, ...MISS, ...MISS])
+
+  withdraw(engine)
+  const first = attack(engine)
+  const second = attack(engine)
+
+  assert.deepEqual([results(first), monsterAttacks(first).length], [[], 0])
+  assert.deepEqual([results(second), monsterAttacks(second).map((e) => e.total)], [['fled'], [10, 10]])
+  assert.equal(partyAt(engine), 'start')
+})
+
+test('a victory during a withdrawal ends the fight with no step', (t) => {
+  const [engine] = start(t, PARTY_FIRST)
+  withdraw(engine)
+
+  const events = ['m1', 'm2'].flatMap((who) => engine.act({ type: 'edit', who, change: 'hp', value: '-9', reason: 'A rockfall.' }, 'referee'))
+
+  assert.deepEqual([results(events), partyAt(engine)], [['victory'], 'area-2'])
+})
+
+test('a withdrawal whose way is closed at its end keeps the party in the fight', (t) => {
+  const [engine] = start(t, [...PARTY_FIRST, 2, ...MISS, ...MISS, ...PARTY_FIRST])
+  engine.act({ type: 'set_map', change: 'door', connection: 'start-area-2', door: { state: 'open' }, reason: 'A door.' }, 'referee')
+  withdraw(engine)
+  engine.act({ type: 'door', connection: 'start-area-2', action: 'close' })
+
+  const events = attack(engine)
+
+  assert.ok(texts(events).includes('The way out is no longer open. The fight goes on.'))
+  assert.deepEqual([results(events), combat(engine).round, partyAt(engine)], [[], 2, 'area-2'])
+})
+
+const leaveActions = (engine: Engine) => engine.availableActions().filter((a) => /^(Withdraw|Run) /.test(a.label))
+const leaveLabels = (engine: Engine) => leaveActions(engine).map((a) => a.label)
+
+test('each open way out offers Withdraw and Run, by the name of an area that the player knows or of the way', (t) => {
+  const engine = make(t, [...HOSTILE, ...GOBLIN_HP, ...PARTY_FIRST])
+  const setMap = (change: object) => engine.act({ type: 'set_map', reason: 'The map.', ...change }, 'referee')
+  setMap({ change: 'fog', area: 'chamber', fog: 'known' })
+  setMap({ change: 'door', connection: 'start-dead-end', door: { state: 'closed' } })
+  setMap({ change: 'add_link', link: { id: 'down', area: 'start', label: 'stairs down' } })
+  engine.act(AMBUSHED)
+
+  assert.deepEqual(leaveLabels(engine), [
+    'Withdraw to the east passage', 'Withdraw to Chamber', 'Withdraw to the stairs down',
+    'Run to the east passage', 'Run to Chamber', 'Run to the stairs down',
+  ])
+
+  engine.act(leaveActions(engine)[0]!.command)
+
+  assert.deepEqual(leaveLabels(engine), ['Run to the east passage', 'Run to Chamber', 'Run to the stairs down'])
+  assert.throws(() => withdraw(engine), refused(IllegalActionError, /already withdraws/))
+})
+
+test('two ways out to one known area are told apart by their names', (t) => {
+  const engine = make(t, [...HOSTILE, ...GOBLIN_HP, ...PARTY_FIRST])
+  const setMap = (change: object) => engine.act({ type: 'set_map', reason: 'The map.', ...change }, 'referee')
+  setMap({ change: 'fog', area: 'chamber', fog: 'known' })
+  setMap({ change: 'add_link', link: { id: 'hatch', area: 'start', label: 'hatch', target: { map: engine.state().active_map, area: 'chamber' } } })
+  engine.act(AMBUSHED)
+
+  assert.deepEqual(leaveLabels(engine).filter((label) => label.startsWith('Run')).slice(1), [
+    'Run to the south passage', 'Run to the crawl', 'Run to the hatch',
+  ])
+})
+
+for (const command of [run, withdraw]) {
+  test(`${command.name} is refused outside a fight, outside the party's phase, for the Referee, and through a closed door`, (t) => {
+    const engine = make(t, [...encounterRolls('party'), ...GOBLIN_HP, ...PARTY_FIRST], { plugins: ['ose', 'ambush'], stocker: 'ose' })
+    assert.throws(() => command(engine), refused(IllegalActionError, /no combat/))
+    engine.act(AMBUSHED) // the monsters act first, and wait for the Referee
+
+    assert.throws(() => command(engine), refused(IllegalActionError, /not the party's turn/))
+    assert.deepEqual(leaveActions(engine), [])
+
+    for (const monster of ['m1', 'm2']) {
+      engine.act({ type: 'ose.monster_action', monster, kind: 'other', action: 'howls', target: '', reason: 'It is bold.' }, 'referee')
+    }
+    engine.act({ type: 'set_map', change: 'door', connection: 'start-area-2', door: { state: 'closed' }, reason: 'A door.' }, 'referee')
+    assert.throws(() => command(engine), refused(IllegalActionError, /no open way/))
+    assert.throws(() => engine.act({ type: `ose.${command.name}`, way: { connection: 'start-chamber' } }, 'referee'), refused(IllegalActionError, /only the player/))
+  })
+}
+
+test('monsters that the party fled from keep their token, record and count for the next fight', (t) => {
+  const tail = [4, 3, 2, ...PARTY_FIRST, 15, 4, ...MISS, ...MISS, ...PARTY_FIRST, 1, 3, 1, 3, 5, 5, ...PARTY_FIRST]
+  const engine = make(t, [...TO_COMBAT, ...tail], { tables: THREE_GOBLINS })
+  enter(engine)
+  const [token] = groupTokens(engine)
+  const record = encounterOf(engine.state(), token!.id)
+  attack(engine) // kills m1
+
+  const fled = run(engine)
+
+  assert.ok(!types(fled).includes('encounter_ended'))
+  assert.deepEqual(groupTokens(engine).map((left) => [left.id, left.label]), [[token!.id, '2 goblins']])
+  assert.deepEqual(encounterOf(engine.state(), token!.id), record)
+
+  engine.act({ type: 'move', to: 'area-2' })
+  attackGroup(engine)
+
+  assert.deepEqual(rows(engine).map((r) => [r.name, r.hp]), [['goblin', { value: 5, max: 5 }], ['goblin', { value: 5, max: 5 }]])
+})
+
+test('the Referee is woken when the party flees from monsters that no encounter placed', (t) => {
+  const engine = make(t, [...GOBLIN_HP, ...PARTY_FIRST, 1, 3, 1, 3, 1])
+  startFight(engine, [place(engine)])
+
+  const fled = run(engine, { connection: 'start-area-2' })
+
+  assert.ok(wakes(fled).some((e) => /flees from 2 goblins in Start/.test(e.reason as string)))
+})
+
+test('a withdrawal into a room that holds hostile monsters starts the fight there', (t) => {
+  const surprised = [16, 1, ...encounterRolls('party'), ...GOBLIN_HP, ...MISS, ...MISS, ...PARTY_FIRST]
+  const engine = make(t, [...HOSTILE, ...GOBLIN_HP, ...PARTY_FIRST, 2, ...MISS, ...MISS, ...surprised])
+  engine.act(AMBUSHED)
+  withdraw(engine, { connection: 'start-chamber' })
+
+  const events = attack(engine)
+
+  assert.ok(types(events).includes('area_revealed'))
+  assert.deepEqual([results(events), partyAt(engine), combat(engine).round], [['fled'], 'chamber', 2])
+  assert.equal(new Set(rows(engine).map((row) => row.token)).size, 1)
 })

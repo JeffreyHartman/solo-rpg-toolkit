@@ -106,3 +106,22 @@ test('an initiative tie and the roll after it both show in the chat', async ({ p
   const initiative = page.locator('article.card', { hasText: 'Round 2 initiative' })
   await expect(initiative.locator('.outcome')).toHaveText(['Tie', 'Party first'])
 })
+
+test('Run ends the fight and moves the party on the map', async ({ page, launch }) => {
+  const dice = [1, 2, 1, 2] // the goblin and the ogre: their target, a miss
+  const harness = await launch({ editState: brannocFights, dice })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const bar = page.locator('nav.actions')
+
+  await expect(bar.getByRole('button', { name: 'Withdraw to the east arch' })).toBeVisible()
+  await bar.getByRole('button', { name: 'Run to the east arch' }).click()
+
+  await expect(page.locator('article.card', { hasText: '+2, running away' })).toHaveCount(2)
+  await expect(panel(page)).toHaveCount(0)
+  await expect(bar.getByRole('button', { name: /^(Withdraw|Run) to/ })).toHaveCount(0)
+  await expect.poll(async () => {
+    const [party, hall] = [await token(page, 'party').boundingBox(), await page.locator('[data-area="hall"]').first().boundingBox()]
+    return party!.x > hall!.x && party!.x < hall!.x + hall!.width
+  }).toBe(true)
+})

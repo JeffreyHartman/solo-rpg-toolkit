@@ -107,11 +107,13 @@ const metOnEntryTrigger: Trigger<EngineEvent<'moved'>> = (state, event) => {
   return []
 }
 
-/** Wake the Referee when the party steps out of an area where the monsters of an encounter stand. */
+/** Wake the Referee when the party steps out of an area where the monsters of an encounter stand, or flees from any monsters. */
 const leftBehindTrigger: Trigger<EngineEvent<'moved'>> = (state, event) => {
   const map = maps(state)[(event.from_map ?? event.map)!]!
-  const left = map.tokens.filter((token) => token.area === event.from && encounterOf(state, token.id))
+  const left = map.tokens.filter((token) => token.area === event.from && (event.fled ? token.kind === 'monster' : encounterOf(state, token.id)))
   if (!left.length) return []
   const groups = left.map((token) => token.label).join(' and ')
-  return [wake(`the party leaves ${groups} behind in ${map.areas[event.from]!.name}, and the Referee decides whether the monsters follow`)]
+  const where = map.areas[event.from]!.name
+  const parting = event.fled ? `flees from ${groups} in ${where}` : `leaves ${groups} behind in ${where}`
+  return [wake(`the party ${parting}, and the Referee decides whether the monsters follow`)]
 }
