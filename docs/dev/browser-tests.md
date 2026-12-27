@@ -12,4 +12,6 @@
 
 `web/e2e/data/` holds what more than one spec sets up: `BRANNOC`, a level 1 Fighter (`brannoc.ts`), the fights (`fights.ts`), the fog looks of the demo map (`fog.ts`), and the dice and the opening turn of Tess at the gate (`gate.ts`).
 
-The specs run `packages/server/bin/solo-harness`. `npm run e2e --workspace web` builds the app and runs every spec. To run one file, run `npx playwright test e2e/<name>.spec.ts` in `web/` after a build.
+The specs run `packages/server/bin/solo-harness`. `npm run e2e --workspace web` builds the app and runs every spec. To run one file, run `npx playwright test e2e/<name>.spec.ts` in `web/` after a build. Both use one worker; `--workers=<n>` runs that many spec files at the same time.
+
+`scripts/check` runs no spec. The `browser` job of `.github/workflows/check.yml` runs every spec on each pull request and each push to `main`, with three workers. When a spec fails, the job uploads `web/e2e-output/` as the artifact `playwright-output`: `gh run download <run id> -n playwright-output`.
