@@ -48,7 +48,9 @@ export async function lightTorch(page: Page): Promise<void> {
 
 /** Clicks the one offer on the campaign screen: Resume session N, Start a new session, or Start the campaign. */
 export async function enterTable(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /^(Resume session \d+|Start a new session|Start the campaign)$/ }).click()
+  const enter = page.getByRole('button', { name: /^(Resume session \d+|Start a new session|Start the campaign)$/ })
+  await enter.click()
+  await enter.waitFor({ state: 'hidden' })
 }
 
 /** Rolls the scores by 3d6 in order in the OSE creation form and makes a Fighter called `name`. */
