@@ -117,16 +117,17 @@ function refuseInFight(state: State, name: string): void {
   if (combatOf(state)) throw new IllegalActionError(`${PROCEDURE_LABELS[name]!} is not possible during a fight`)
 }
 
-/** A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn. */
-export const moveTrigger: Trigger = (state, _event, ctx) => takeTurn(state, ctx, false)
+/** A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn. A trip has passed its own time. */
+export const moveTrigger: Trigger = (state, event, ctx) => (event.travel ? [] : takeTurn(state, ctx, false))
 
 /** The dungeon turns that a `time_passed` event crossed. */
 function turnsCrossed(event: Event): number {
   return (event.crossed as Record<string, number>).turn ?? 0
 }
 
-/** Count the turns since the last rest: a rest puts it at 0, any other pass adds its dungeon turns. */
+/** Count the turns since the last rest: a rest puts it at 0, any other pass but travel adds its dungeon turns. */
 export const restCounterTrigger: Trigger = (state, event) => {
+  if (event.travel) return []
   const data = oseData(state)
   const turns = turnsCrossed(event)
   if (event.rested === true) {
@@ -216,9 +217,9 @@ export const lightResponder: Responder = (state, event) => {
   return [{ type: LIGHT_LIT, source: kind, bearer: bearer.id, amount: turns, unit: 'turn', text: `${bearer.name}'s ${kind} burns for ${turns} turns.` }]
 }
 
-/** After the engine burns the light on a pass that crossed a dungeon turn, say so when no source burns. */
+/** After the engine burns the light on a pass that crossed a dungeon turn, and is not travel, say so when no source burns. */
 export const darknessTrigger: Trigger = (state, event) => {
-  if (turnsCrossed(event) === 0 || truthy((Object.hasOwn(state, LIGHT) ? state.light : null) as PyValue)) return []
+  if (event.travel || turnsCrossed(event) === 0 || truthy((Object.hasOwn(state, LIGHT) ? state.light : null) as PyValue)) return []
   return [{ type: DARKNESS, text: 'The party is in darkness.' }]
 }
 

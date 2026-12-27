@@ -11,8 +11,9 @@
  *     record       record: the name of the vault record of the map, or null
  *     add_area     area: {id, name, fog?, shape?, terrain?, features?, description?},
  *                  connections?: [{id, a, b, label?, door?}] that join the new area to the map
- *     add_link     link: {id, area, label, target?: {map, area}, at?, door?}
+ *     add_link     link: {id, area, label, target?: {map, area}, at?, door?, time?: {amount, unit}}
  *     link_target  link: link id, target: {map, area} or null
+ *     link_time    link: link id, time: {amount, unit} in a time unit of the ruleset, or null for an instant link
  *     remove_link  link: link id
  *     door         connection or link: its id, door: the door fields to set, each null to clear, or null for no door
  *     stocker      stocker: a registered stocker, or null
@@ -21,15 +22,17 @@
  * on a known map, and a door change in the visible area that changes the door the player sees. Every other change
  * returns a hidden event, so the player gets no card and the Referee log keeps it.
  */
+import { duration } from '@solo-rpg/shared/duration'
 import type { CommandFamily } from './command.ts'
 import { wayKey, wayName, type Way } from '../doors.ts'
 import { playerDoor, secretUnfound } from '../doorstate.ts'
 import { doorProblems } from './doors.ts'
 import { IllegalActionError } from '../errors.ts'
 import { layOut, LayoutError } from '../geometry.ts'
-import { AREA_KEYS, areaProblems, checkStocker, connectionProblems, linkProblems } from './mapmake.ts'
+import { AREA_KEYS, areaProblems, checkStocker, connectionProblems, linkData, linkProblems, linkTime } from './mapmake.ts'
 import { activeMapId, findMap, maps, partyArea, setFog, visibleArea } from '../mapstate.ts'
 import { checkHashable, pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
+import type { Registry } from '../registry.ts'
 import type { Area, Connection, Door, Event, GameMap, Link, ShapePart, State } from '../state.ts'
 import { withArticle } from '../words.ts'
 
@@ -37,7 +40,7 @@ const MAP_FOGS = ['hidden', 'known'] as const
 const AREA_FOGS = ['hidden', 'known', 'explored'] as const
 
 type Dict = Record<string, unknown>
-type Change = (state: State, mapId: string, map: GameMap, command: Dict) => Dict
+type Change = (state: State, mapId: string, map: GameMap, command: Dict, registry: Registry) => Dict
 
 function isDict(value: unknown): value is Dict {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -45,11 +48,11 @@ function isDict(value: unknown): value is Dict {
 
 /**
  * Apply one `set_map` change and return its `map_changed` event, then the `area_known` event of each area of scenery
- * that an explored area makes known. `stockers` names each registered stocker.
+ * that an explored area makes known.
  */
-export function setMap(state: State, command: Dict, stockers: readonly string[] = []): Event[] {
+function setMap(state: State, command: Dict, registry: Registry): Event[] {
   const change = command.change
-  if (!(CHANGES as readonly unknown[]).includes(change)) {
+  if (!(CHANGES as unknown[]).includes(change)) {
     throw new IllegalActionError(`set_map change must be one of ${CHANGES.join(', ')}, got ${pyRepr(change)}`)
   }
   const reason = pyStrip(pyStr(pyOr(command.reason, '')))
@@ -60,7 +63,7 @@ export function setMap(state: State, command: Dict, stockers: readonly string[] 
   if (map === undefined) {
     throw new IllegalActionError(`no map ${pyRepr(mapId)} (maps: ${Object.keys(maps(state)).join(', ') || 'none'})`)
   }
-  const event = change === 'stocker' ? stocker(map, command, stockers) : CHANGE_HANDLERS[change as string]!(state, mapId as string, map, command)
+  const event = CHANGE_HANDLERS[change as string]!(state, mapId as string, map, command, registry)
   const then = (event.then ?? []) as Event[]
   delete event.then
   const changed = pyDict<unknown>([['type', 'map_changed'], ['change', change], ['map', mapId], ...Object.entries(event)])
@@ -118,9 +121,9 @@ function record(_state: State, _mapId: string, map: GameMap, command: Dict): Dic
   return { record: map.record, text: `The record of ${map.name} ${told}.`, hidden: true }
 }
 
-function stocker(map: GameMap, command: Dict, stockers: readonly string[]): Dict {
+function stocker(_state: State, _mapId: string, map: GameMap, command: Dict, registry: Registry): Dict {
   const named = pyGet(command, 'stocker', null)
-  checkStocker(named, stockers)
+  checkStocker(named, Object.keys(registry.stockers))
   map.stocker = named as string | null
   return { stocker: named, text: `The stocker of ${map.name} is now ${pyStr(pyOr(named, 'none'))}.`, hidden: true }
 }
@@ -175,11 +178,10 @@ function addArea(_state: State, mapId: string, map: GameMap, command: Dict): Dic
   }
 }
 
-function addLink(state: State, mapId: string, map: GameMap, command: Dict): Dict {
+function addLink(state: State, mapId: string, map: GameMap, command: Dict, registry: Registry): Dict {
   const raw = command.link
-  if (!isDict(raw)) throw new IllegalActionError('add_link needs a link {id, area, label, target?, at?, door?}')
-  const link = pyDict<unknown>(['id', 'area', 'label', 'at', 'door'].filter((key) => Object.hasOwn(raw, key)).map((key) => [key, raw[key]]))
-  link.target = pyGet(raw, 'target', null)
+  if (!isDict(raw)) throw new IllegalActionError('add_link needs a link {id, area, label, target?, at?, door?, time?}')
+  const link = linkData(raw, registry.timeUnits)
   checkLinks(state, mapId, map, [...map.links, link], `link ${pyRepr(pyGet(link, 'id', null))} was not added`)
   map.links.push(link as unknown as Link)
   return { link: link.id, text: `In ${map.areas[link.area as string]!.name}, ${withArticle(pyStr(link.label))} appears.`, hidden: true }
@@ -198,6 +200,15 @@ function linkTarget(state: State, mapId: string, map: GameMap, command: Dict): D
   link.target = truthy(target as PyValue) ? pyDict(Object.entries(target as Dict)) as unknown as Link['target'] : null
   const where = truthy(target as PyValue) ? `${pyStr((target as Dict).map)}/${pyStr((target as Dict).area)}` : 'no map'
   return { link: link.id, target: link.target, text: `The ${link.label} now leads to ${where}.`, hidden: true }
+}
+
+function setLinkTime(_state: State, mapId: string, map: GameMap, command: Dict, registry: Registry): Dict {
+  const link = linkOf(map, mapId, pyGet(command, 'link', null))
+  const given = pyGet(command, 'time', null)
+  if (given === null) delete link.time
+  else link.time = linkTime(given, registry.timeUnits)
+  const time = link.time ?? null
+  return { link: link.id, time, text: `The ${link.label} now takes ${time === null ? 'no time' : duration(time)}.`, hidden: true }
 }
 
 function removeLink(_state: State, mapId: string, map: GameMap, command: Dict): Dict {
@@ -255,9 +266,10 @@ function seenDoor(way: Way): unknown {
 }
 
 const CHANGE_HANDLERS: Record<string, Change> = {
-  fog, fact, record, add_area: addArea, add_link: addLink, link_target: linkTarget, remove_link: removeLink, door,
+  fog, fact, record, add_area: addArea, add_link: addLink, link_target: linkTarget, link_time: setLinkTime,
+  remove_link: removeLink, door, stocker,
 }
-export const CHANGES = [...Object.keys(CHANGE_HANDLERS), 'stocker'] as const
+export const CHANGES = Object.keys(CHANGE_HANDLERS)
 
 function linkOf(map: GameMap, mapId: string, linkId: unknown): Link {
   const found = map.links.find((k) => pyEquals(k.id, linkId as PyValue))
@@ -289,5 +301,5 @@ function areaOf(map: GameMap, mapId: string, areaId: unknown): Area {
 }
 
 export const mapEditCommands: CommandFamily = {
-  set_map: ({ state, command, registry }) => setMap(state, command, Object.keys(registry.stockers)),
+  set_map: ({ state, command, registry }) => setMap(state, command, registry),
 }

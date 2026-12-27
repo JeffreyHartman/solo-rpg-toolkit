@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import type { MapData } from '../src/mapstate.ts'
+import { pyDict } from '../src/python.ts'
 import { Call } from '../src/referee/scripted.ts'
 import type { Registry, Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
@@ -306,6 +307,46 @@ test('a scripted referee adds a link and a return link and the party takes both'
   assert.match(readFileSync(engine.paths.refereeLog(1), 'utf8'), /In Gatehouse, an iron trapdoor appears\./)
   assert.equal(engine.state().active_map, 'level-1')
   assert.equal(mapOf(engine, 'level-2').areas.vault!.fog, 'explored')
+})
+
+const withHours: Register = (registry, plugin) => registry.setTimeUnits(plugin, pyDict([['hour', { label: 'hour', seconds: 3600 }]]))
+
+test('a scripted referee adds a link with a time, changes the time and clears it', async (t) => {
+  const engine = makeEngine(t, withHours)
+  const road = { id: 'road', area: 'gate', label: 'road', target: { map: 'level-2', area: 'vault' } }
+  const label = () => engine.availableActions().find((a) => a.id === 'link:road')!.label
+  const change = async (args: object) => assert.ok(one(await refereeTurn(engine, Call(SET_MAP, { reason: 'The road.', ...args }))).ok)
+
+  await change({ change: 'add_link', link: { ...road, time: { amount: 4, unit: 'hour' } } })
+  assert.equal(label(), 'Take the road (4 hours)')
+
+  await change({ change: 'link_time', link: 'road', time: { amount: 48, unit: 'hour' } })
+  assert.equal(label(), 'Take the road (2 days)')
+
+  await change({ change: 'link_time', link: 'road', time: null })
+  assert.equal(label(), 'Take the road')
+  assert.deepEqual(mapOf(engine).links[1], road)
+  assert.match(readFileSync(engine.paths.refereeLog(1), 'utf8'), /The road now takes 2 days\.[^]*The road now takes no time\./)
+})
+
+test('the engine refuses a link time that is not a positive amount of a time unit', async (t) => {
+  const engine = makeEngine(t, withHours)
+  const refusals: [unknown, string][] = [
+    [{ amount: -4, unit: 'hour' }, 'positive'], [{ amount: 0, unit: 'hour' }, 'positive'], [{ amount: 1.5, unit: 'hour' }, 'whole number'],
+    [{ amount: 1, unit: 'moon' }, "no time unit 'moon'"], [4, '{amount, unit}'],
+  ]
+
+  for (const [time, words] of refusals) {
+    for (const change of [
+      { change: 'link_time', link: 'stairs-down', time },
+      { change: 'add_link', link: { id: 'road', area: 'gate', label: 'road', time } },
+    ]) {
+      const result = one(await refereeTurn(engine, Call(SET_MAP, { ...change, reason: 'x' })))
+      assert.ok(!result.ok && result.error!.includes(words), result.error ?? 'accepted')
+    }
+  }
+
+  assert.deepEqual(mapOf(engine).links, LEVEL_1.links)
 })
 
 test('the engine refuses a new link that breaks the structure', async (t) => {

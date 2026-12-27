@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./protocol": "./src/protocol.ts",
+    "./duration": "./src/duration.ts",
     "./layout": "./src/layout.ts",
     "./tokens": "./src/tokens.ts"
   },

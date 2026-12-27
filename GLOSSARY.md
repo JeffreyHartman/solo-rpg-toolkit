@@ -189,7 +189,7 @@ The map that the party is on now. The harness shows it, and the Referee or a lin
 _Avoid_: current scene, current level
 
 **Link**:
-A way from an area of one map to an area of another map, for example a staircase or a dungeon entrance. A link goes one way. Taking it moves the party to the other map, which becomes the active map.
+A way from an area of one map to an area of another map, for example a staircase or a dungeon entrance. A link goes one way. Taking it moves the party to the other map, which becomes the active map. A link can take time, such as a road of 4 hours, and that engine time passes before the party arrives.
 _Avoid_: portal, exit (when it means a way to another map), teleport
 
 **Way**:
