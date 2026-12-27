@@ -7,23 +7,17 @@
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { BookShelf, isPdfName, parentOf, type BookRow } from '../src/books.ts'
 import { BookError } from '../src/errors.ts'
 import { FakeImporter } from '../src/plugins/fake.ts'
 import { pyNormpath, type PyValue } from '../src/python.ts'
-import { tempFolder, refused } from './fixtures.ts'
+import { tempFolder, refused, fakePdf } from './fixtures.ts'
 
 const VALUES = JSON.parse(readFileSync(new URL('data/books-values.json', import.meta.url), 'utf8')) as Record<string, [string, PyValue][]>
 
 const none = () => {}
-
-function fakePdf(path: string, book?: string): string {
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, book ? `%FAKE ${book}\n` : '%PDF-1.7\nnot a fake book\n')
-  return path
-}
 
 function shelf(temp: string, showHidden = true): BookShelf {
   return new BookShelf(new Map([['fake', new FakeImporter(join(temp, 'rules'))]]), join(temp, 'config', 'harness.json'), showHidden)

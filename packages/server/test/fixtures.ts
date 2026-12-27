@@ -61,6 +61,13 @@ export function tempFolder(t: TestContext): string {
   return dir
 }
 
+/** Write a file at `path` that the hidden `FakeImporter` reads as the PDF of `book`, or as a PDF of no known book. */
+export function fakePdf(path: string, book?: string): string {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, book ? `%FAKE ${book}\n` : '%PDF-1.7\nnot a fake book\n')
+  return path
+}
+
 /** Write one table payload under the `tables` folder of `root`. */
 export function writeTable(root: string, name: string, payload: unknown): void {
   const path = join(root, 'tables', `${name}.json`)

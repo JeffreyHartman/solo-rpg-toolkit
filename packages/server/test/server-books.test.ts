@@ -5,21 +5,15 @@
  * The importer is the hidden `FakeImporter` or a slower stand-in, and every PDF is a small file that the test writes.
  */
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, rmdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { BookShelf, type BookImporter, type Detection, type Progress } from '../src/books.ts'
 import { FakeImporter } from '../src/plugins/fake.ts'
-import { serveApp, tempFolder, type Client, receiveUntil } from './fixtures.ts'
+import { serveApp, tempFolder, type Client, receiveUntil, fakePdf } from './fixtures.ts'
 
 type Of<K extends ServerMessage['type']> = Extract<ServerMessage, { type: K }>
-
-function fakePdf(path: string, book?: string): string {
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, book ? `%FAKE ${book}\n` : '%PDF-1.7\n')
-  return path
-}
 
 async function client(t: TestContext, tmp: string, importer?: BookImporter): Promise<Client> {
   const books = new BookShelf(new Map([['fake', importer ?? new FakeImporter(join(tmp, 'rules'))]]), join(tmp, 'harness.json'), true)
