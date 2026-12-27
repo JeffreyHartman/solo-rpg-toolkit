@@ -13,7 +13,7 @@ import { PLAYER, type ActionProvider, type CommandHandler, type PlayerView, type
 import { noRoll, wake, type Area, type Member, type State } from '../../../packages/server/src/state.ts'
 import { describeSeconds, timeOf } from '../../../packages/server/src/time.ts'
 import { clock, DAY_SECONDS } from './dungeon-turn.ts'
-import { equipment, findEquipment } from './equipment.ts'
+import { findEquipment, type EquipmentRow } from './equipment.ts'
 import type { ShopView } from './shop-view.ts'
 
 const REST_DAYS = 'ose.rest_days'
@@ -27,15 +27,15 @@ const TEMPLE_VISITED = 'ose.temple_visited'
 type Service = 'inn' | 'shop' | 'temple'
 type Feature = NonNullable<Area['features']>[number]
 
-/** `dataDir` holds the equipment list, which the shop sells. */
-export function register(registry: Registry, dataDir: string): void {
+/** The shop sells the gear of `equipment`. */
+export function register(registry: Registry, equipment: readonly EquipmentRow[]): void {
   registry.addCommand(REST_DAYS, restDays, [PLAYER])
   registry.addOutcomes(REST_DAYS, [{ id: 'rested', label: 'Rested', tone: 'good' }], 'ose.natural_healing')
   registry.addCommand(VISIT_TEMPLE, visitTemple, [PLAYER])
   registry.addEvent(TEMPLE_VISITED, BROADCAST, 'The party went to the temple of a settlement.')
   registry.addActionProvider(restActions)
   registry.addActionProvider(templeActions)
-  registry.addCommand(BUY, buy(registry, dataDir), [PLAYER])
+  registry.addCommand(BUY, buy(registry, equipment), [PLAYER])
   registry.addOutcomes(BUY, [{ id: 'bought', label: 'Bought', tone: 'good' }], 'ose.buying_equipment')
 }
 
@@ -104,10 +104,10 @@ const templeActions: ActionProvider = (state) =>
     : [{ id: VISIT_TEMPLE, label: 'Visit the temple', command: { type: VISIT_TEMPLE } }]
 
 /** `ose.buy`: the living member `buyer` buys `quantity` times the `item` of the equipment list, and the party pays the gp that the buyer lacks. */
-const buy = (registry: Registry, dataDir: string): CommandHandler => (state, command) => {
+const buy = (registry: Registry, equipment: readonly EquipmentRow[]): CommandHandler => (state, command) => {
   useService(state, 'shop')
   const buyer = livingMember(state, command.buyer)
-  const row = findEquipment(dataDir, pyStr(command.item))
+  const row = findEquipment(equipment, pyStr(command.item))
   if (row === null) throw new IllegalActionError(`the shop does not sell '${pyStr(command.item)}'`)
   const { quantity } = command
   if (!isWholeNumber(quantity) || quantity < 1) throw new IllegalActionError(`a purchase needs a quantity of 1 or more, got ${pyRepr(quantity)}`)
@@ -133,8 +133,8 @@ function pay(state: State, buyer: Member, price: number): void {
 }
 
 /** Put the price list in the player's copy of the plugin data while a shop is open. */
-export const shopView = (dataDir: string): PlayerView => (data, state) => {
+export const shopView = (equipment: readonly EquipmentRow[]): PlayerView => (data, state) => {
   if (combatOf(state) || !openService(state, 'shop')) return
   const shown = data as ShopView
-  shown.shop = equipment(dataDir).map(({ name, kind, price, count }) => ({ name, kind, price, count }))
+  shown.shop = equipment.map(({ name, kind, price, count }) => ({ name, kind, price, count }))
 }

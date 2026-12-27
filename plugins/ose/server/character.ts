@@ -15,8 +15,8 @@ import type { CommandHandler, CreationFormState, InputSpec } from '../../../pack
 import { addMember } from '../../../packages/server/src/party.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { noRoll, PLAYER, type Event, type State } from '../../../packages/server/src/state.ts'
-import { classLevels } from './classes.ts'
 import { oseData } from './data.ts'
+import type { ClassLevels } from './levels.ts'
 
 /** Every class in `CLASS_HIT_DICE`, in the order the creation form lists them. */
 export const CLASSES = ['Fighter', 'Cleric', 'Magic-User', 'Thief', 'Dwarf', 'Elf', 'Halfling', 'Bard']
@@ -146,11 +146,11 @@ function joinParty(state: State, { name, characterClass, description, level, xp,
  * the character is the player's own.
  */
 function typeInCharacter(
-  dataDir: string, state: State, who: Pick<NewCharacter, 'name' | 'characterClass' | 'description'>, typed: Record<string, unknown>,
+  classes: ClassLevels, state: State, who: Pick<NewCharacter, 'name' | 'characterClass' | 'description'>, typed: Record<string, unknown>,
 ): Event[] {
   const { name, characterClass } = who
   const abilities = pyDict(ABILITIES.map((ability) => [ability, typedNumber(typed, ability, 3, 18)]))
-  const levels = classLevels(dataDir, characterClass)
+  const levels = classes[characterClass]!
   const level = typedNumber(typed, 'level', 1, levels.length)
   const hp = typedNumber(typed, 'hp', 1)
   const gp = typedNumber(typed, 'gp', 0)
@@ -173,7 +173,7 @@ function typeInCharacter(
  * With no kept scores, the player is refused, and the Referee's call rolls 3d6 in order. When that roll misses the
  * class minimums, it stays in the log and is kept, and no character is made.
  */
-export const createCharacter = (dataDir: string): CommandHandler => (state, command, ctx) => {
+export const createCharacter = (classes: ClassLevels): CommandHandler => (state, command, ctx) => {
   const inputs = command.inputs as PyDict<PyValue>
   const name = pyStrip(pyStr(pyOr(inputs.character_name, '')))
   const characterClass = inputs.class as string
@@ -183,7 +183,7 @@ export const createCharacter = (dataDir: string): CommandHandler => (state, comm
   if (members.some((m) => m.name === name)) throw new IllegalActionError(`the party already has a character named '${name}'`)
 
   if (command.typed !== undefined) {
-    return typeInCharacter(dataDir, state, { name, characterClass, description }, command.typed as Record<string, unknown>)
+    return typeInCharacter(classes, state, { name, characterClass, description }, command.typed as Record<string, unknown>)
   }
 
   const data = oseData(state)

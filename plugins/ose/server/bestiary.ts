@@ -5,13 +5,14 @@
  * `<dataDir>/bestiary.json`. A monster in neither has the generic block. `docs/dev/rules-library.md` describes the form
  * of a monster file.
  */
-import { existsSync, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
 
 import { parseDice, rollDice, type DiceRoll } from '../../../packages/server/src/dice.ts'
-import { loads, pyDict, pyPath, pyReadTextStrict, type PyDict } from '../../../packages/server/src/python.ts'
+import { pyPath } from '../../../packages/server/src/python.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { readRules } from '../../../packages/server/src/rulebook.ts'
 import { singulars } from '../../../packages/server/src/words.ts'
+import { readTable } from './tables.ts'
 
 export interface Attack {
   /** How many times the monster makes it in one turn. */
@@ -22,7 +23,7 @@ export interface Attack {
   damage: string | null
 }
 
-export interface StatBlock {
+interface StatBlock {
   /** The dice of its hit points, for example "3d8+1", or the number of a monster with no hit dice. */
   hitPoints: string
   ac: number
@@ -57,14 +58,16 @@ const NUMBER_WORDS = new Map([
 ])
 
 export class Bestiary {
-  private readonly dataDir: string
+  private readonly committed: Record<string, { hd: number; ac: number; thac0: number; damage: string }>
+  private readonly aliases: Record<string, string>
   private readonly rulesDir: string
   private readAt: string | null = null
   private monsters = new Map<string, Monster>()
 
   /** `dataDir` holds `bestiary.json` and `monster-aliases.json`, and `rulesDir` is the rules library. */
   constructor(dataDir: string, rulesDir: string) {
-    this.dataDir = dataDir
+    this.committed = readTable(dataDir, 'bestiary.json')
+    this.aliases = readTable(dataDir, 'monster-aliases.json')
     this.rulesDir = rulesDir
   }
 
@@ -120,20 +123,14 @@ export class Bestiary {
       const name = heading.replace(/^([^,(]+)(?:, | \()([^)]+)\)?$/, '$2 $1')
       add([heading, name], { name: name.toLowerCase(), stats })
     }
-    const committed = this.load<{ hd: number; ac: number; thac0: number; damage: string }>('bestiary.json')
-    for (const [name, { hd, damage, ...stats }] of Object.entries(committed)) {
+    for (const [name, { hd, damage, ...stats }] of Object.entries(this.committed)) {
       add([name], { name, stats: { ...stats, hitPoints: `${hd}d8`, attacks: oneAttack(damage), appearing: null, xp: null } })
     }
-    for (const [alias, heading] of Object.entries(this.load<string>('monster-aliases.json'))) {
+    for (const [alias, heading] of Object.entries(this.aliases)) {
       const monster = monsters.get(keyOf(heading))
       if (monster !== undefined) add([alias], monster)
     }
     return monsters
-  }
-
-  private load<T>(file: string): PyDict<T> {
-    const path = pyPath(this.dataDir, file)
-    return existsSync(path) ? (loads(pyReadTextStrict(path)) as unknown as PyDict<T>) : pyDict()
   }
 }
 

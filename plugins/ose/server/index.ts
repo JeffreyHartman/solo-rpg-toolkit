@@ -20,12 +20,13 @@ import * as combat from './combat.ts'
 import * as doors from './doors.ts'
 import * as dungeonTurn from './dungeon-turn.ts'
 import * as encounters from './encounters.ts'
-import { findEquipment } from './equipment.ts'
+import { findEquipment, type EquipmentRow } from './equipment.ts'
 import * as keptHp from './kept-hp.ts'
 import * as levels from './levels.ts'
 import * as light from './light.ts'
 import { RULES } from './rule-index.ts'
 import * as services from './services.ts'
+import { readTable } from './tables.ts'
 import * as thief from './thief-skills.ts'
 import * as xp from './xp.ts'
 
@@ -66,7 +67,7 @@ export class OsePlugin implements Plugin {
   /** The settings a new campaign starts with: both optional combat rules on. */
   readonly campaignSettings = { ose: pyDict(combat.OPTIONAL_RULES.map((rule) => [rule, 'on'] as const)) }
   private readonly dataDir: string
-  private readonly bestiary: Bestiary
+  private readonly rulesDir: string
   private readonly wandering: Record<string, PyValue> | null
 
   /**
@@ -75,41 +76,44 @@ export class OsePlugin implements Plugin {
    */
   constructor(dataDir: string, rulesDir: string, wandering: Record<string, PyValue> | null = dungeonTurn.DEFAULT_WANDERING) {
     this.dataDir = dataDir
-    this.bestiary = new Bestiary(dataDir, rulesDir)
+    this.rulesDir = rulesDir
     this.wandering = wandering
   }
 
   register(registry: Registry): void {
-    const thiefSkills = thief.thiefSkills(this.dataDir)
+    const classes = readTable<levels.ClassLevels>(this.dataDir, 'classes.json')
+    const equipment = readTable<EquipmentRow[]>(this.dataDir, 'equipment.json')
+    const thiefSkills = readTable<thief.ThiefSkill[]>(this.dataDir, 'thief-skills.json')
+    const bestiary = new Bestiary(this.dataDir, this.rulesDir)
     registry.addRefereeGuide(REFEREE_GUIDE)
     registry.addRules(RULES)
     registry.addJudgmentCategory('ose.rules', 'Rules the OSE book leaves open')
     registry.addMemberFields(this, memberFields(thief.thiefSkillsField(thiefSkills)), {
       ac: (state, member, ctx) => shownArmorClass(combat.optionalRules(ctx), state, member),
-      thac0: (_state, member) => levels.thac0(this.dataDir, member),
+      thac0: (_state, member) => levels.thac0(classes, member),
       saves: (_state, member) => levels.saves(member),
       hit_die: (_state, member) => levels.hitDie(member),
-      next_level: (_state, member) => levels.nextLevelAt(this.dataDir, member),
+      next_level: (_state, member) => levels.nextLevelAt(classes, member),
       thief_skills: (_state, member) => thief.shownChances(thiefSkills, member),
     })
     registry.setCoins(this, COINS)
-    registry.setItemKinds(this, ITEM_KINDS, DEFAULT_ITEM_KIND, (name) => findEquipment(this.dataDir, name))
+    registry.setItemKinds(this, ITEM_KINDS, DEFAULT_ITEM_KIND, (name) => findEquipment(equipment, name))
     registry.setStartingGear(this, ['Torch'])
     registry.addCombatFields(this, combat.COMBAT_FIELDS)
     registry.setTimeUnits(this, pyDict(Object.entries(dungeonTurn.TIME_UNITS)))
     registry.setClock(this, dungeonTurn.clock)
-    registry.setLightSources(this, Object.keys(light.LIGHT_TURNS), 'turn')
+    registry.setLightSources(this, [...light.lightSources(equipment).keys()], 'turn')
     for (const [key, fallback, description] of dungeonTurn.mapFacts(this.wandering)) {
       registry.addMapFact(this, key, fallback, description)
     }
     registry.addStateDefault('ose', initialData)
-    const showShop = services.shopView(this.dataDir)
+    const showShop = services.shopView(equipment)
     registry.addPlayerView('ose', (data, state) => {
       keptHp.hideHitPoints(data as OseData)
       encounters.hideOutcomeIndex(data as OseData)
       showShop(data, state)
     })
-    registry.addProcedure('ose.create_character', createCharacter(this.dataDir), undefined, {
+    registry.addProcedure('ose.create_character', createCharacter(classes), undefined, {
       label: 'Create a character', inputs: CREATE_CHARACTER_INPUTS, outcomes: CREATE_CHARACTER_OUTCOMES, rule: 'ose.creating_a_character',
     })
     registry.setCreationProcedure(this, 'ose.create_character', creationFormState)
@@ -128,16 +132,16 @@ export class OsePlugin implements Plugin {
     registry.addTrigger('time_passed', dungeonTurn.darknessTrigger)
     registry.addTrigger('moved', dungeonTurn.moveTrigger)
     registry.addStocker(this, { time_passed: dungeonTurn.wanderingTrigger(this.dataDir) })
-    registry.addResponder(LIGHT_REQUESTED, light.lightResponder(this.dataDir))
+    registry.addResponder(LIGHT_REQUESTED, light.lightResponder(equipment))
     checks.register(registry)
     thief.register(registry, thiefSkills)
     doors.register(registry, this)
-    combat.register(registry, this.bestiary)
+    combat.register(registry, bestiary)
     keptHp.register(registry)
-    encounters.register(registry, this.dataDir, this.bestiary)
+    encounters.register(registry, this.dataDir, bestiary)
     xp.register(registry)
-    levels.register(registry, this.dataDir)
+    levels.register(registry, classes)
     registry.addActionProvider(dungeonTurn.dungeonActions)
-    services.register(registry, this.dataDir)
+    services.register(registry, equipment)
   }
 }

@@ -440,7 +440,7 @@ test('a wandering encounter starts combat with the rolled monsters', (t) => {
   const tokens = engine.state().maps[combat.map!]!.tokens.filter((token) => token.kind === 'monster')
   assert.equal(tokens.length, 1)
   assert.equal(tokens[0]!.area, 'gate')
-  assert.deepEqual(combat.rows.map((m) => [m.name, (m.hp as { value: number }).value, m.token]), [['goblins', 4, tokens[0]!.id]])
+  assert.deepEqual(combat.rows.map((m) => [m.name, (m.hp as { value: number }).value, m.token]), [['goblin', 4, tokens[0]!.id]])
   assert.ok(!Object.hasOwn(events.find((e) => e.type === 'combat_started')!, 'outcome'))
 })
 
@@ -479,5 +479,5 @@ test('a wandering encounter places one group token in the party area', (t) => {
   const state = engine.state()
   const tokens = state.maps[state.active_map!]!.tokens.filter((token) => token.kind === 'monster')
   assert.equal(tokens.length, 1)
-  assert.deepEqual([tokens[0]!.ref, tokens[0]!.label, tokens[0]!.area], ['goblins', 'goblins', 'gate'])
+  assert.deepEqual([tokens[0]!.ref, tokens[0]!.label, tokens[0]!.area], ['goblin', 'goblin', 'gate'])
 })
