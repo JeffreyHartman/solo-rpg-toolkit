@@ -14,7 +14,7 @@ import { section } from '../src/rulebook.ts'
 import type { RuleSpecData } from '../src/rules.ts'
 import { importBook, main, OseImportError, RefusedPdfError, type Extractor, type MainDeps } from '../src/ose-import/cli.ts'
 import { LayoutError, parsePdftohtml } from '../src/ose-import/layout.ts'
-import { convert } from '../src/ose-import/markdown.ts'
+import { render } from '../src/ose-import/markdown.ts'
 import { BOOKLETS, RefusedBookError, recognise, SPECS, UnrecognisedBookError } from '../src/ose-import/spec.ts'
 import { BANNER, booklet, bookletOf, document, FOLIO, H1, H2, H3, page, SPEC, text } from './ose-fakes.ts'
 import { tempFolder } from './fixtures.ts'
@@ -22,7 +22,7 @@ import { tempFolder } from './fixtures.ts'
 const PDF = 'unused.pdf'
 
 function md(...items: string[]): string {
-  return convert(parsePdftohtml(booklet(items)), SPEC).replace(/<!-- page \d+ -->\n\n/g, '')
+  return render(parsePdftohtml(booklet(items)), SPEC)[0].replace(/<!-- page \d+ -->\n\n/g, '')
 }
 
 function rules(entries: [string, string, string][]): PyDict<RuleSpecData> {
@@ -136,7 +136,7 @@ test('skipped pages are left out', () => {
     page(1, text(30, 36, 'Cover')), page(2, text(30, 36, 'Credits')),
     page(3, text(30, 36, 'Kept.')),
   )
-  assert.equal(convert(parsePdftohtml(xml), SPEC), '<!-- page 1 -->\n\nKept.\n')
+  assert.equal(render(parsePdftohtml(xml), SPEC)[0], '<!-- page 1 -->\n\nKept.\n')
 })
 
 test('output resolves rule headings', () => {
@@ -496,7 +496,7 @@ test('convert marks each book page before its first block', () => {
     page(1), page(2), page(3, text(30, 36, '<b>Alpha</b>', H1)),
     page(4, text(30, 36, '<b>Beta</b>', H1)),
   )
-  assert.equal(convert(parsePdftohtml(xml), SPEC), '<!-- page 1 -->\n\n# Alpha\n\n<!-- page 2 -->\n\n# Beta\n')
+  assert.equal(render(parsePdftohtml(xml), SPEC)[0], '<!-- page 1 -->\n\n# Alpha\n\n<!-- page 2 -->\n\n# Beta\n')
 })
 
 test('a repeated heading resolves by the rule page after import', async (t) => {

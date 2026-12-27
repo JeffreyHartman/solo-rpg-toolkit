@@ -13,10 +13,10 @@ import { readHistory } from '../src/history.ts'
 import { partyArea } from '../src/mapstate.ts'
 import { Library, type RefereeFactory } from '../src/library.ts'
 import type { ContextPart } from '../src/referee/base.ts'
+import { type Referee } from '../src/referee/base.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
-import type { ServedReferee } from '../src/server.ts'
 import { encounterState, makeEngine } from './flextale-fakes.ts'
 import { BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry, one } from './fixtures.ts'
 
@@ -184,7 +184,7 @@ test('the referee stream reaches every open connection', async (t) => {
 function heldReferee(first: RefereeEvent[] = [{ type: 'text', text: 'Hm.' }], failure: Error | null = null) {
   let release = () => {}
   const released = new Promise<void>((resolve) => (release = resolve))
-  const referee: ServedReferee = {
+  const referee: Referee = {
     async *turn() {
       yield* first
       if (failure !== null) throw failure

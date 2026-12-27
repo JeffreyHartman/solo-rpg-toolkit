@@ -111,10 +111,6 @@ function band(top: number, bands: readonly number[]): number {
   return bands.filter((b) => b < top).length
 }
 
-export function convert(pages: Iterable<Page>, spec: BookSpec): string {
-  return render(pages, spec)[0]
-}
-
 type Block = [kind: string, text: string]
 
 /** The markdown of the booklet with `overrides` applied to its tables, and the overrides that matched no table. */

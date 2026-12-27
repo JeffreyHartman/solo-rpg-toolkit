@@ -5,7 +5,7 @@
 import type { RefereeSettings } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { loadJson, writeJson } from './campaign.ts'
-import { pyCopy, pyDict, pyGet, type PyValue } from './python.ts'
+import { pyDict, pyGet, type PyValue } from './python.ts'
 
 export const REFEREE_DEFAULTS: RefereeSettings = { model: 'sonnet', effort: 'low', budget: 60_000 }
 
@@ -23,10 +23,6 @@ export class CampaignSettings {
   /** The stored value, or `fallback` with none stored. `T` is the type that the owner of the section checks. */
   get<T extends PyValue = PyValue>(section: string, key: string, fallback: NoInfer<T>): T {
     return pyGet(pyGet(this.data, section, {}), key, fallback) as T
-  }
-
-  section(section: string): Record<string, PyValue> {
-    return pyCopy(pyGet(this.data, section) ?? pyDict())
   }
 
   set(section: string, key: string, value: PyValue): void {

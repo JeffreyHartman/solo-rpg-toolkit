@@ -41,7 +41,6 @@ const BROWSE_TIMEOUT = 10_000
 /** The fewest milliseconds between two `book_progress` messages of one step, apart from its first and last. */
 const PROGRESS_INTERVAL = 250
 
-
 /**
  * What the read-only markdown panel can show, by `open_page` source. A source takes a name or a key, never a path, and
  * throws `PageNotFoundError` for one it does not know. No source reads the Referee folder or the raw log. A `record`
@@ -92,9 +91,6 @@ type Command = Record<string, unknown>
 type Snapshot = Extract<ServerMessage, { type: 'snapshot' }>
 type Reply = (payload: ServerMessage) => void
 
-/** The Referee methods that the server calls. */
-export type ServedReferee = Referee
-
 /** Thrown into the work of a campaign that another campaign replaced, as asyncio cancels a task. */
 class Cancelled extends Error {}
 
@@ -109,7 +105,7 @@ class Hub {
   private readonly bookSteps = new Map<string, BookStep>()
   private readonly bookErrors = new Map<string, string>()
 
-  constructor(engine: Engine | null, referee: ServedReferee | null, library: Library | null, books: BookShelf | null, home: string) {
+  constructor(engine: Engine | null, referee: Referee | null, library: Library | null, books: BookShelf | null, home: string) {
     this.table = engine === null ? null : new Table(this, engine, referee)
     this.library = library
     this.books = books
@@ -142,7 +138,7 @@ class Hub {
   /** Create a campaign from `create`, or open the campaign `id`, and show it on every connection. */
   private async switch(ws: WebSocket, create: Incoming<'new_campaign'> | null, id: unknown): Promise<void> {
     if (this.library === null) return send(ws, error('This server has no campaign folder.'))
-    let opened: [Engine, ServedReferee | null]
+    let opened: [Engine, Referee | null]
     try {
       if (create !== null) {
         id = this.library.create(pyStr(pyOr(create.name, '')), {
@@ -251,7 +247,7 @@ class Hub {
 class Table {
   private readonly hub: Hub
   private readonly engine: Engine
-  private readonly referee: ServedReferee | null
+  private readonly referee: Referee | null
   private context: ContextReading | null = null
   /** The Referee turns that run or wait to run. From the first one on, the engine refuses player commands. */
   private queuedTurns = 0
@@ -265,7 +261,7 @@ class Table {
   private readonly cancelled: Promise<never>
   private cancel: () => void = () => {}
 
-  constructor(hub: Hub, engine: Engine, referee: ServedReferee | null) {
+  constructor(hub: Hub, engine: Engine, referee: Referee | null) {
     this.hub = hub
     this.engine = engine
     this.referee = referee
@@ -919,7 +915,7 @@ export interface App {
  * gets a ping every `pingMs`, and a connection that answers no ping before the next one is dropped.
  */
 export function createApp(
-  engine: Engine | null, webDist: string | null = null, referee: ServedReferee | null = null, library: Library | null = null,
+  engine: Engine | null, webDist: string | null = null, referee: Referee | null = null, library: Library | null = null,
   books: BookShelf | null = null, home = '/', pingMs = PING_MS,
 ): App {
   const hub = new Hub(engine, referee, library, books, home)

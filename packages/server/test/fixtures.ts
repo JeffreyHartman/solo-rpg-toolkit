@@ -13,6 +13,7 @@ import { Engine, openCampaign } from '../src/engine.ts'
 import { builtinPlugins } from '../src/plugins/index.ts'
 import { startData, type MythicData } from '../../../plugins/mythic/server/chaos.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
+import { type Referee } from '../src/referee/base.ts'
 import { CONFIRM, PLAYER, REFEREE, type Actor, type CommandHandler, type Plugin, type PluginFactory, Registry } from '../src/registry.ts'
 import { ScriptedDice, type DiceSource } from '../src/rng.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
@@ -21,7 +22,7 @@ import type { RuleSpecData } from '../src/rules.ts'
 import { judgmentRequest } from '../src/judgment.ts'
 import type { MapData } from '../src/mapstate.ts'
 import type { Library } from '../src/library.ts'
-import { createApp, type ServedReferee } from '../src/server.ts'
+import { createApp } from '../src/server.ts'
 import { WAKE, type Event, type GameMap, type Member, type State } from '../src/state.ts'
 import { loads, pyCopy, pyDict, type PyDict, type PyValue } from '../src/python.ts'
 
@@ -326,7 +327,7 @@ const RECEIVE_TIMEOUT = 10_000
  * WebSocket client to it, which the server's `stop` closes.
  */
 export async function serveApp(
-  t: TestContext, engine: Engine | null, webDist: string | null = null, referee: ServedReferee | null = null, library: Library | null = null,
+  t: TestContext, engine: Engine | null, webDist: string | null = null, referee: Referee | null = null, library: Library | null = null,
   books: BookShelf | null = null, home = '/',
 ) {
   const app = createApp(engine, webDist, referee, library, books, home)

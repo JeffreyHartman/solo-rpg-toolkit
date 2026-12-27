@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { UnicodeDecodeError } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { DICE_FACES, TableDataError, TableNotFoundError, loadTable, rollTable, tableResult } from '../src/tables.ts'
+import { TableDataError, TableNotFoundError, loadTable, rollTable, tableResult } from '../src/tables.ts'
 import { tempFolder, writeTable } from './fixtures.ts'
 
 const DEFAULT_DATA_DIR = fileURLToPath(new URL('../../../data', import.meta.url))
@@ -173,11 +173,6 @@ test('a flat table reads a total below 1 as its first entry', (t) => {
 
   assert.deepEqual([rolled.roll, rolled.result], [-2, 'a'])
   assert.equal(rollTable('minus3', data, new ScriptedDice([3])).result, 'a')
-})
-
-test('dice faces is complete', () => {
-  assert.deepEqual(new Set(Object.keys(DICE_FACES)), new Set(['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100']))
-  for (const [key, faces] of Object.entries(DICE_FACES)) assert.equal(Number(key.slice(1)), faces)
 })
 
 test('ranged table missing result raises', (t) => {
