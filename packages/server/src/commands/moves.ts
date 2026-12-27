@@ -153,7 +153,7 @@ export function routeCard(state: State, walked: string[], to: string, stop: stri
  * door actions.
  *
  * A door that the party knows is locked offers no move. When two connections join the party area to the same area,
- * each move action names its connection in its id and its command. Each action of a connection door names its
+ * each move action names its connection in its label, its id and its command. Each action of a connection door names its
  * connection in `door`, and each action of a link door names its link in `link`.
  */
 export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
@@ -169,7 +169,7 @@ export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
     if (shown !== 'locked') {
       let label: string
       if (shown === 'closed') label = `Open the ${name}`
-      else if (fog(state, far) === 'hidden') label = `Take the ${name}`
+      else if (shared || fog(state, far) === 'hidden') label = `Take the ${name}`
       else label = `Go to ${area(state, far)!.name}`
       const command = { type: 'move', to: far, ...(shared ? { connection: connection.id } : {}) }
       const id = shared ? `move:${far}:${connection.id}` : `move:${far}`
