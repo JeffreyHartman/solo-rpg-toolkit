@@ -15,6 +15,10 @@ import { nextId, noRoll, type Event, type State } from '../state.ts'
 export const CHECK_REQUESTED = 'check_requested'
 export const RESOLVE_CHECK = 'resolve_check'
 
+export function isCheckRequest(event: Event): event is Event & EngineEvent<'check_requested'> {
+  return event.type === CHECK_REQUESTED
+}
+
 /** Keep a `check_requested` event that no plugin answers until the Referee resolves it, and return what the wake asks of it. */
 export function keepUnanswered(state: State, event: EngineEvent<'check_requested'>): string {
   const { member: who, step, reason, source } = event

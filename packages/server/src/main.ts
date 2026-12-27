@@ -90,7 +90,7 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     const { cwd } = deps
     const config = configFile(deps.env, deps.home)
     const saveTo = options.campaigns ? config : null
-    if (!options.campaigns && !options.campaign) options.campaigns = await campaignsFolder(config, deps, cwd)
+    if (!options.campaigns && !options.campaign) options.campaigns = await campaignsFolder(config, deps)
     checkReferee(options)
     const script = options.referee === 'scripted' ? loadScript(options.script!) : null
     const scriptedDice = script === null ? undefined : diceFromScript(script)
@@ -169,7 +169,7 @@ function demo(options: DemoOptions, plugins: Record<string, PluginFactory>, deps
 }
 
 /** The saved campaigns folder. With none saved, ask with `deps.prompt`, make the folder, and save it in `config`. */
-async function campaignsFolder(config: string, deps: MainDeps, cwd: string): Promise<string> {
+async function campaignsFolder(config: string, deps: MainDeps): Promise<string> {
   const saved = savedCampaigns(config)
   if (saved !== null) return saved
   if (deps.prompt === undefined) {
@@ -177,7 +177,7 @@ async function campaignsFolder(config: string, deps: MainDeps, cwd: string): Pro
   }
   const answer = await deps.prompt(`Where do you want to keep your campaigns? [${DEFAULT_CAMPAIGNS}] `)
   if (answer === null) throw new HarnessError('no campaigns folder chosen: run solo-harness serve --campaigns DIR')
-  const folder = userPath(pyStrip(answer) || DEFAULT_CAMPAIGNS, deps.home, cwd)
+  const folder = userPath(pyStrip(answer) || DEFAULT_CAMPAIGNS, deps.home, deps.cwd)
   makeFolder(folder)
   saveCampaigns(config, folder)
   deps.stdout(`Saved ${folder} as your campaigns folder in ${config}.`)

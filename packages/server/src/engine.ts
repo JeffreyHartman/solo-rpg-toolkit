@@ -13,7 +13,7 @@ import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import * as combatFrame from './combat.ts'
 import { bodyCommands, takeGearActions } from './commands/bodies.ts'
-import { CHECK_REQUESTED, checkCommands, keepUnanswered, RESOLVE_CHECK } from './commands/checks.ts'
+import { checkCommands, isCheckRequest, keepUnanswered, RESOLVE_CHECK } from './commands/checks.ts'
 import type { CommandFamily } from './commands/command.ts'
 import { checkPartyActs, deathTriggers, fallen, PARTY_COMMANDS } from './death.ts'
 import { DoorRules, doorCommands, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
@@ -616,20 +616,14 @@ export class Engine {
   }
 }
 
-
 /**
- * The one-responder events that the engine keeps when no plugin answers them, by type. Each keeper returns what the
- * wake asks of the Referee.
+ * The wake after a one-responder event that no plugin answers: its reason names the event, so the Referee answers it.
+ * The engine keeps a check request until then, and the reason names the kept request.
  */
-const KEEPERS: Record<string, Keeper<never>> = { [CHECK_REQUESTED]: keepUnanswered }
-
-type Keeper<E = Event> = (state: State, event: E) => string
-
-/** The wake after a one-responder event that no plugin answers: its reason names the event, so the Referee answers it. */
 function unanswered(state: State, event: Event): Event[] {
   const reason = event.text ? `no plugin answers ${event.type}: ${event.text}` : `no plugin answers ${event.type}`
-  const keep = Object.hasOwn(KEEPERS, event.type) ? (KEEPERS[event.type] as Keeper) : null
-  return [wake(keep === null ? reason : `${reason.replace(/\.$/, '')}. ${keep(state, event)}`)]
+  if (!isCheckRequest(event)) return [wake(reason)]
+  return [wake(`${reason.replace(/\.$/, '')}. ${keepUnanswered(state, event)}`)]
 }
 
 function sessionCardText(card: Omit<SessionCard, 'text'>): string {
