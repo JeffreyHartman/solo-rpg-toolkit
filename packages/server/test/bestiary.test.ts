@@ -1,6 +1,6 @@
 /** Tests for the OSE bestiary through the engine: a fight against the monsters of an invented file in a temp rules library. */
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
@@ -11,20 +11,12 @@ import type { Engine } from '../src/engine.ts'
 import { PLAYER, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
-import { copyOseTables, makeCampaign, one, OSE_DATA_DIR, reopen, tempFolder, wakes } from './fixtures.ts'
+import { copyOseTables, makeCampaign, one, OSE_DATA_DIR, reopen, statBlock, tempFolder, wakes, writeMonsters } from './fixtures.ts'
 import { writeTables } from './flextale-fakes.ts'
 
 /** The rolls of an encounter with a hostile group, distance, surprise and reaction, and of an initiative that the party wins. */
 const HOSTILE = [2, 2, 5, 5, 1, 1]
 const PARTY_FIRST = [5, 2]
-
-/** A stat block in the form of an imported monster file. */
-function block({ ac = '6 [13]', hd = '1 (4hp)', attacks = '1 × nip (1d6)', thac0 = '19 [0]', appearing = '2d4 (4d6)' } = {}): string {
-  return [
-    'Pests of the fens.', `**AC** ${ac}, **HD** ${hd}, **Att** ${attacks},`,
-    `**THAC0** ${thac0}, **MV** 90’ (30’), **ML** 7, **NA** ${appearing}, **TT** None`, '- **Smell:** Of old eggs.',
-  ].join('\n\n')
-}
 
 /** `AMBUSH` sends an encounter of `monsters`, which OSE answers. */
 const AMBUSH: Plugin = {
@@ -46,11 +38,7 @@ interface Fens {
 function fens(t: TestContext, rolls: number[], monsters: Record<string, string>, dataDir = OSE_DATA_DIR, plugins = ['ose', 'ambush']): Fens {
   const root = tempFolder(t)
   const rules = join(root, 'rules')
-  mkdirSync(join(rules, 'ose'), { recursive: true })
-  const write: Fens['write'] = (blocks) => {
-    const sections = Object.entries(blocks).map(([heading, text]) => `## ${heading}\n\n${text}\n`)
-    writeFileSync(join(rules, 'ose', 'monsters.md'), ['# Monsters\n', ...sections].join('\n'))
-  }
+  const write: Fens['write'] = (blocks) => writeMonsters(rules, blocks)
   write(monsters)
   const campaign = makeCampaign(join(root, 'campaign'), { plugins, party: [{ name: 'Brannoc', hp: { value: 8, max: 8 } }] })
   const factories = { ose: () => new OsePlugin(dataDir, rules, null), flextale: () => new FlextalePlugin(dataDir), ambush: () => AMBUSH }
@@ -73,7 +61,7 @@ const labels = (engine: Engine) => {
 }
 
 test("a monster fights with the armour class, hit dice, THAC0 and attacks of the player's book", (t) => {
-  const bog = block({ ac: '–1 [20]', hd: '3+2** (15hp)', attacks: '1 × gaze (sleep), 2 × claw (1d4 + 1), 1 × bite (2d8)', thac0: '16 [+3]' })
+  const bog = statBlock({ ac: '–1 [20]', hd: '3+2** (15hp)', attacks: '1 × gaze (sleep), 2 × claw (1d4 + 1), 1 × bite (2d8)', thac0: '16 [+3]' })
   const { engine } = fens(t, [...HOSTILE, 5, 1, 8, ...PARTY_FIRST], { Bogwight: bog })
 
   ambush(engine, 'Bogwight')
@@ -82,7 +70,7 @@ test("a monster fights with the armour class, hit dice, THAC0 and attacks of the
 })
 
 test("the player's copy of a fight holds no stat block", (t) => {
-  const { engine } = fens(t, [...HOSTILE, 4, ...PARTY_FIRST], { Grib: block() })
+  const { engine } = fens(t, [...HOSTILE, 4, ...PARTY_FIRST], { Grib: statBlock() })
 
   ambush(engine, 'Grib')
 
@@ -92,7 +80,7 @@ test("the player's copy of a fight holds no stat block", (t) => {
 })
 
 test('half a hit die rolls 1d4, and a modifier never takes the hit points below 1', (t) => {
-  const monsters = { Mote: block({ hd: '½ (2hp)' }), Wisp: block({ hd: '1–1 (3hp)' }) }
+  const monsters = { Mote: statBlock({ hd: '½ (2hp)' }), Wisp: statBlock({ hd: '1–1 (3hp)' }) }
   const { engine } = fens(t, [...HOSTILE, 4, ...PARTY_FIRST, ...HOSTILE, 1], monsters)
 
   ambush(engine, 'Mote')
@@ -120,7 +108,7 @@ const ROUTINES: [attacks: string, routine: [number, string | null, string | null
 ]
 for (const [attacks, routine] of ROUTINES) {
   test(`"${attacks}" is read as its first routine`, (t) => {
-    const { engine } = fens(t, [...HOSTILE, 4, ...PARTY_FIRST], { Bogwight: block({ attacks }) })
+    const { engine } = fens(t, [...HOSTILE, 4, ...PARTY_FIRST], { Bogwight: statBlock({ attacks }) })
 
     ambush(engine, 'Bogwight')
 
@@ -129,7 +117,7 @@ for (const [attacks, routine] of ROUTINES) {
 }
 
 const MONSTERS_FIRST = [2, 5]
-const wyrm = (attacks: string) => ({ 'Wyrm, Bog': block({ attacks }) })
+const wyrm = (attacks: string) => ({ 'Wyrm, Bog': statBlock({ attacks }) })
 const CLAWS_AND_BITE = wyrm('2 × claw (1d4), 1 × bite (2d8)')
 const strike = (engine: Engine) => engine.act({
   type: 'ose.monster_action', monster: 'm1', kind: 'attack', target: 'c1', action: 'strikes', reason: 'It is hungry.',
@@ -234,7 +222,7 @@ for (const [monster, rolls, attackers] of [
   })
 }
 
-const GRIBS = { Grib: block({ appearing: '1d4+1 (0)' }), Hobgrib: block({ ac: '3 [16]', appearing: '1 (1d6)' }), Fenling: block({ appearing: '0 (2d6)' }) }
+const GRIBS = { Grib: statBlock({ appearing: '1d4+1 (0)' }), Hobgrib: statBlock({ ac: '3 [16]', appearing: '1 (1d6)' }), Fenling: statBlock({ appearing: '0 (2d6)' }) }
 /** What each text means: the monster, the roll of its number appearing, and the count. */
 const TEXTS: [text: string, name: string, rolls: number[], count: number][] = [
   ['Grib', 'grib', [], 1],
@@ -259,7 +247,7 @@ for (const [text, name, rolls, count] of TEXTS) {
 }
 
 test('the names of the book are found inverted, joined and in the plural', (t) => {
-  const monsters = { 'Wyrm, Bog': block(), 'Mud Man': block(), 'Marsh Wolf': block(), 'Fen Harpy': block(), 'Imp (Lesser)': block() }
+  const monsters = { 'Wyrm, Bog': statBlock(), 'Mud Man': statBlock(), 'Marsh Wolf': statBlock(), 'Fen Harpy': statBlock(), 'Imp (Lesser)': statBlock() }
   const texts = ['1 bog wyrm', '1 Wyrm, Bog', '1 Mudman', '2 marsh wolves', '2 fen harpies', '2 lesser imps']
   const fight = [...HOSTILE, 4, 4]
   const { engine } = fens(t, [...HOSTILE, 4, ...PARTY_FIRST, ...HOSTILE, 4, ...HOSTILE, 4, ...fight, ...fight, ...fight], monsters)
@@ -273,7 +261,7 @@ test('the names of the book are found inverted, joined and in the plural', (t) =
 test('an irregular name finds its monster only through an alias', (t) => {
   const data = tempFolder(t)
   copyOseTables(data)
-  const monsters = { 'Mud Man': block({ appearing: '1d4 (0)' }) }
+  const monsters = { 'Mud Man': statBlock({ appearing: '1d4 (0)' }) }
   const { engine: without } = fens(t, [...HOSTILE, 4, ...PARTY_FIRST], monsters, data)
   ambush(without, 'Mudmen')
   assert.deepEqual(names(without), ['mudmen'])
@@ -327,7 +315,7 @@ test('a token of the Referee tells of a borrowed stat block only when its ref ha
 })
 
 /** A monster of several sizes, or with no hit dice: its values, the rolls of its hit points, and the row that it gives. */
-const SIZES: [form: string, values: Parameters<typeof block>[0], rolls: number[], row: object][] = [
+const SIZES: [form: string, values: Parameters<typeof statBlock>[0], rolls: number[], row: object][] = [
   ['a list of sizes', { ac: '4 [15] / 2 [17] / –1 [20]', hd: '2/4/6* (9/18/27hp)', attacks: '1 × slap (1d4/2d4/3d4)', thac0: '18 [+1] / 16 [+3] / 14 [+5]' },
     [3, 5], { hp: 8, ac: 4, thac0: 18, attacks: [[1, 'slap', '1d4']] }],
   ['a range of hit dice', { hd: '3* to 5** (13/18/ 22hp)', attacks: '3 to 5 × nip (1d8)', thac0: 'By **HD** (17 [+2] to 15 [+4])' },
@@ -336,7 +324,7 @@ const SIZES: [form: string, values: Parameters<typeof block>[0], rolls: number[]
 ]
 for (const [form, values, rolls, row] of SIZES) {
   test(`a stat block with ${form} gives the first of each value`, (t) => {
-    const { engine } = fens(t, [...HOSTILE, ...rolls, ...PARTY_FIRST], { 'Many-Head': block(values) })
+    const { engine } = fens(t, [...HOSTILE, ...rolls, ...PARTY_FIRST], { 'Many-Head': statBlock(values) })
 
     ambush(engine, 'Many-Head')
 
@@ -345,7 +333,7 @@ for (const [form, values, rolls, row] of SIZES) {
 }
 
 test('a stat block that cannot be read leaves its monster out', (t) => {
-  const { engine } = fens(t, [...HOSTILE, 5, ...PARTY_FIRST], { Ooze: block({ ac: 'No hit roll required' }) })
+  const { engine } = fens(t, [...HOSTILE, 5, ...PARTY_FIRST], { Ooze: statBlock({ ac: 'No hit roll required' }) })
 
   ambush(engine, 'Ooze')
 
@@ -356,7 +344,7 @@ test('a stat block of the library wins over the committed one, and a change of t
   const { engine, write } = fens(t, [...HOSTILE, 4, ...PARTY_FIRST, ...HOSTILE, 4], {})
 
   ambush(engine, 'Goblin')
-  write({ Goblin: block({ ac: '1 [18]' }) })
+  write({ Goblin: statBlock({ ac: '1 [18]' }) })
   ambush(engine, 'Goblin')
 
   assert.deepEqual(foes(engine).map((foe) => foe.ac), [6, 1])

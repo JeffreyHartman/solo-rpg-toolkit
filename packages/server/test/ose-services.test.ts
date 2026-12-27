@@ -5,20 +5,12 @@ import { test, type TestContext } from 'node:test'
 import { oseData } from '../../../plugins/ose/server/data.ts'
 import type { ShopView } from '../../../plugins/ose/server/shop-view.ts'
 import type { Engine } from '../src/engine.ts'
-import type { MapData } from '../src/mapstate.ts'
-import { pyCopy } from '../src/python.ts'
 import { PLAYER, REFEREE, type Actor } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import type { Event, GameMap } from '../src/state.ts'
-import { goblinFight, HAND_MADE_MAP, makeCampaign, one, reopen, tempFolder, type CampaignOptions, type NewMember } from './fixtures.ts'
+import type { Event } from '../src/state.ts'
+import { goblinFight, makeCampaign, mapWith, one, reopen, settlement, tempFolder, type CampaignOptions, type NewMember } from './fixtures.ts'
 
-/** The map of the party in the gate, with a feature of `kind` in the hall. */
-function mapWith(kind: string): GameMap {
-  const map = pyCopy(HAND_MADE_MAP)
-  map.areas.hall!.features = [{ label: 'The Fox', at: [5, 5], kind }]
-  return map
-}
-const settlementWith = (kind: string): MapData => ({ ...mapWith(kind), settlement: true, stocker: null })
+const settlementWith = (kind: string) => settlement(mapWith(kind))
 
 const hurt = (name: string, value: number, max: number, more: Partial<NewMember> = {}): NewMember => ({ name, hp: { value, max }, ...more })
 

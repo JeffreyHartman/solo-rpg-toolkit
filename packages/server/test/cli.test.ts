@@ -17,7 +17,7 @@ import { ScriptedReferee } from '../src/referee/scripted.ts'
 import type { RefereeClient } from '../src/referee/sdk.ts'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { DEFAULT_TABLES, MAP, writeTables } from './flextale-fakes.ts'
-import { connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder, type Client, one } from './fixtures.ts'
+import { connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen, statBlock, tempFolder, writeMonsters, type Client, one } from './fixtures.ts'
 import { CampaignPaths, loadState, STATE_VERSION } from '../src/campaign.ts'
 import { activeMap, activeMapId, partyArea } from '../src/mapstate.ts'
 
@@ -77,10 +77,7 @@ test('serve binds all interfaces and prints the lan url', async (t) => {
 
 test('serve says once how many stat blocks the bestiary read, and names the headings that it could not read', async (t) => {
   const rules = tempFolder(t)
-  mkdirSync(join(rules, 'ose'))
-  const grib = '**AC** 6 [13], **HD** 1 (4hp), **Att** 1 × nip (1d6), **THAC0** 19 [0], **NA** 2d4 (4d6)'
-  const monsters = { Grib: grib, 'Grib King': grib.replace('6 [13]', 'None'), 'Grib Song': 'Gribs hum at dusk.' }
-  writeFileSync(join(rules, 'ose', 'monsters.md'), Object.entries(monsters).map(([name, text]) => `## ${name}\n\n${text}\n`).join('\n'))
+  writeMonsters(rules, { Grib: statBlock(), 'Grib King': statBlock({ ac: 'None' }), 'Grib Song': 'Gribs hum at dusk.' })
 
   const { out } = await runMain(['serve', campaign(t), '--port', '8123', '--referee', 'none', '--rules', rules])
 

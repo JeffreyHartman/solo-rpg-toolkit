@@ -4,7 +4,7 @@ import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { DerivedFieldError } from '../src/errors.ts'
 import { PLAYER, REFEREE } from '../src/registry.ts'
-import { goblinFight, one, oseEngine, serveApp, type CampaignOptions, type NewMember } from './fixtures.ts'
+import { carry, goblinFight, one, oseEngine, serveApp, type CampaignOptions, type NewMember } from './fixtures.ts'
 
 const BRANNOC: NewMember = {
   name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 },
@@ -20,16 +20,10 @@ const ac = (engine: Engine) => engine.state().party.members[0]!.ac
 
 const set = (engine: Engine, command: Record<string, unknown>) => engine.act({ type: 'set_field', who: 'c1', ...command })
 
-/** Add the listed item `name` on the sheet, and return its id. */
-function carry(engine: Engine, name: string): string {
-  set(engine, { field: 'items', op: 'add', value: { name } })
-  return engine.state().items!.at(-1)!.id
-}
-
 const mark = (engine: Engine, row: string, worn: boolean) => set(engine, { field: 'items', row, cell: 'worn', value: worn })
 
 function wear(engine: Engine, name: string): string {
-  const row = carry(engine, name)
+  const row = carry(engine, 'c1', name)
   mark(engine, row, true)
   return row
 }
@@ -48,7 +42,7 @@ test('a member with no armour has AC 9, and worn armour and a worn shield lower 
 for (const [name, expected] of [['Leather armour', 7], ['Chainmail', 5], ['Plate mail', 3], ['Shield', 8]] as const) {
   test(`${name} arrives not worn, and gives AC ${expected} when it is worn`, (t) => {
     const engine = fighter(t)
-    const row = carry(engine, name)
+    const row = carry(engine, 'c1', name)
     assert.equal(ac(engine), 9)
 
     mark(engine, row, true)
@@ -78,7 +72,7 @@ test('armour that a member gives away no longer counts', (t) => {
 
 test('an item that the player makes armour gives no protection before it has an AC', (t) => {
   const engine = fighter(t)
-  const row = carry(engine, 'Bone coat')
+  const row = carry(engine, 'c1', 'Bone coat')
   set(engine, { field: 'items', row, cell: 'kind', value: 'armour' })
   mark(engine, row, true)
   assert.equal(ac(engine), 9)
