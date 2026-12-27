@@ -56,10 +56,9 @@ export function writeTable(root: string, name: string, payload: unknown): void {
   writeFileSync(path, JSON.stringify(payload))
 }
 
-/** Copy the committed OSE tables, class levels, equipment list and thief skills into the data folder `root`, for a test that writes its own data there. */
+/** Copy every committed OSE table into the data folder `root`, for a test that writes its own data there. */
 export function copyOseTables(root: string): void {
-  cpSync(join(OSE_DATA_DIR, 'tables', 'ose'), join(root, 'tables', 'ose'), { recursive: true })
-  for (const file of ['classes.json', 'equipment.json', 'thief-skills.json']) cpSync(join(OSE_DATA_DIR, file), join(root, file))
+  cpSync(OSE_DATA_DIR, root, { recursive: true })
 }
 
 /** Two maps in the save format: `hand_made`, the map of `HAND_MADE_MAP` in `tests/harness_fixtures.py`, and `level_2`. */
@@ -69,6 +68,35 @@ export const MAPS = data('maps.json') as Record<'hand_made' | 'level_2', GameMap
 export const PYTHON_GEOMETRY = data('python-geometry.json') as Record<string, unknown>
 
 export const HAND_MADE_MAP = MAPS.hand_made
+
+/** `HAND_MADE_MAP` with a feature of `kind` in the hall. */
+export function mapWith(kind: string): GameMap {
+  const map = pyCopy(HAND_MADE_MAP)
+  map.areas.hall!.features = [{ label: 'The Fox', at: [5, 5], kind }]
+  return map
+}
+
+/** `map` as a settlement named Fenwick, which no stocker fills. */
+export function settlement(map: MapData = HAND_MADE_MAP): MapData {
+  return { ...map, name: 'Fenwick', settlement: true, stocker: null }
+}
+
+/** The stat block of an invented monster in the form of an imported monster file. */
+export function statBlock({
+  ac = '6 [13]', hd = '1 (4hp)', attacks = '1 × nip (1d6)', thac0 = '19 [0]', xp = 'none', appearing = '2d4 (4d6)',
+} = {}): string {
+  return [
+    'Pests of the fens.', `**AC** ${ac}, **HD** ${hd}, **Att** ${attacks},`,
+    `**THAC0** ${thac0}, **MV** 90’ (30’), **ML** 7, **XP** ${xp}, **NA** ${appearing}, **TT** None`, '- **Smell:** Of old eggs.',
+  ].join('\n\n')
+}
+
+/** Write the OSE monster file of the rules library `rules`, with the text of each of `monsters` under its heading. */
+export function writeMonsters(rules: string, monsters: Record<string, string>): void {
+  mkdirSync(join(rules, 'ose'), { recursive: true })
+  const sections = Object.entries(monsters).map(([heading, text]) => `## ${heading}\n\n${text}\n`)
+  writeFileSync(join(rules, 'ose', 'monsters.md'), ['# Monsters\n', ...sections].join('\n'))
+}
 
 /** A party member before `createCampaign` gives it an id. */
 export interface NewMember {
@@ -177,6 +205,12 @@ export async function refereeTurn(engine: Engine, ...steps: Step[]): Promise<Too
   const events: RefereeEvent[] = []
   for await (const event of referee.turn('Go on.')) events.push(event)
   return events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
+}
+
+/** Add `quantity` of the item `name` to `who`, a member id or `party`, on the sheet, and return the id of the item. */
+export function carry(engine: Engine, who: string, name: string, quantity = 1): string {
+  engine.act({ type: 'set_field', who, field: 'items', op: 'add', value: { name, quantity } })
+  return engine.state().items!.at(-1)!.id
 }
 
 export interface MythicOptions {

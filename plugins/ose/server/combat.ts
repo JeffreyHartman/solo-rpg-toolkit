@@ -16,8 +16,8 @@
  * `fled`, and the party takes the step. The monsters that are left keep their token, its count, their encounter record
  * and their hit points (`kept-hp.ts`), so a later fight rolls hit points only for a monster that is new in the group.
  *
- * The bestiary (`bestiary.ts`) gives the stat block and the count of a group. Of a monster with no stat block it gives the
- * generic one, and the hidden event `ose.generic_monster` tells the Referee.
+ * The bestiary (`bestiary.ts`) gives the stat block and the count of a group. Of a monster with no stat block it gives that
+ * of a shorter name in its name, or else the generic one, and a hidden event tells the Referee.
  *
  * This module fires `monster_turn` for each living monster, which waits in `combat.plugins.ose.waiting` until its
  * `monster_decision` comes, and it answers `monster_decision`. A plugin that answers `monster_turn` (the FlexTale
@@ -30,9 +30,10 @@ import type { Combat, Row } from '../../../packages/server/src/combat.ts'
 import { editCard } from '../../../packages/server/src/commands/edits.ts'
 import { step, takeLink } from '../../../packages/server/src/commands/moves.ts'
 import { MEMBER_DIED } from '../../../packages/server/src/death.ts'
-import { destinationName, openWays, travelNote, wayKey, type Way, type WayKey } from '../../../packages/server/src/doors.ts'
+import { destinationName, linkTimeNote, openWays, wayKey, type Way, type WayKey } from '../../../packages/server/src/doors.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
+import { inDarkness } from '../../../packages/server/src/light.ts'
 import { findToken, knownExits, partyArea, tokensIn } from '../../../packages/server/src/mapstate.ts'
 import { hitPoints, isDead, livingMember, member as partyMember, monsterLabel, setHitPoints, standing } from '../../../packages/server/src/party.ts'
 import { pyDict, pyEquals, pyList, pyOr, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
@@ -45,12 +46,13 @@ import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { noRoll, wake, type Event, type Member, type State, type Token } from '../../../packages/server/src/state.ts'
 import { timeOf } from '../../../packages/server/src/time.ts'
 import { plural } from '../../../packages/server/src/words.ts'
+import { armourClass, ASCENDING_AC, ascending } from './armour-class.ts'
 import { rollAmount, type Attack, type Bestiary, type MonsterGroup } from './bestiary.ts'
-import { armorClass, memberModifier } from './character.ts'
 import { encounterOf } from './data.ts'
-import { inDarkness, TIME_UNITS } from './dungeon-turn.ts'
+import { TIME_UNITS } from './dungeon-turn.ts'
 import { equippedWeapon } from './items.ts'
 import { keepHitPoints, takeHitPoints } from './kept-hp.ts'
+import { memberModifier, oseMember } from './member.ts'
 import { earnMonster } from './xp.ts'
 
 type Side = 'party' | 'monsters'
@@ -66,7 +68,6 @@ interface OseData {
   withdrawal?: { way: WayKey; round: number }
 }
 
-export const ASCENDING_AC = 'ascending_ac'
 export const VARIABLE_WEAPON_DAMAGE = 'variable_weapon_damage'
 /** The optional rules a campaign can choose. Each is a campaign setting in section `ose`, "on" or "off". */
 export const OPTIONAL_RULES = [ASCENDING_AC, VARIABLE_WEAPON_DAMAGE] as const
@@ -75,6 +76,7 @@ export const RULE_LABELS: Readonly<Record<string, string>> = {
 }
 export const DEFAULT_DAMAGE = '1d6'
 const GENERIC_MONSTER = 'ose.generic_monster'
+const BORROWED_STATS = 'ose.borrowed_stats'
 const MONSTERS_DONE = 'ose.monsters_done'
 const PHASE_CHANGED = 'ose.phase_changed'
 const WITHDRAWAL_BLOCKED = 'ose.withdrawal_blocked'
@@ -104,7 +106,7 @@ const RUN_OUTCOMES = [{ id: 'run', label: 'Run', tone: 'mixed' }]
 /** What a monster adds to its attack throw against a party that runs. */
 const RUN_BONUS = 2
 /** What a member adds to its attack throw in the dark. A house rule: the OSE books give no number. */
-const DARKNESS_PENALTY = -4
+export const DARKNESS_PENALTY = -4
 const PHASE_LABELS: Readonly<Record<string, string>> = { party: 'party acts', monsters: 'monsters act' }
 
 export function register(registry: Registry, bestiary: Bestiary): void {
@@ -132,6 +134,7 @@ export function register(registry: Registry, bestiary: Bestiary): void {
   registry.addEvent(PHASE_CHANGED, BROADCAST, 'The side that acts in the round changed.')
   registry.addEvent(MONSTERS_DONE, BROADCAST, 'Every monster in the fight has acted this round.')
   registry.addEvent(GENERIC_MONSTER, BROADCAST, 'A monster with no stat block came into the fight with the generic one.')
+  registry.addEvent(BORROWED_STATS, BROADCAST, 'A monster with no stat block came into the fight with that of a shorter name.')
   registry.addEvent('ose.monster_acted', BROADCAST, 'A monster did something with no mechanical effect.')
   registry.addEvent('ose.damage', BROADCAST, 'An attack dealt damage to a member or a monster.')
   registry.addEvent(WITHDRAWAL_BLOCKED, BROADCAST, 'The way of a withdrawal is no longer open, so the fight goes on.')
@@ -239,12 +242,12 @@ function startFightActions(state: State): Action[] {
 }
 
 /**
- * The group of the monster token `token` starts a fight or joins it. The token's `ref` picks the stat block when it names
- * a monster of the bestiary, and its label gives the count. A count that is rolled here goes into the label, so that the
+ * The group of the monster token `token` starts a fight or joins it. The text of its encounter, or else the token's `ref`,
+ * picks the stat block when it names a monster of the bestiary, and the token's label gives the count. A count that is rolled here goes into the label, so that the
  * group keeps it for a later fight.
  */
 export function joinFight(state: State, token: Token, attacker: Side, bestiary: Bestiary, ctx: CommandContext): Event[] {
-  const group = bestiary.group(token.label!, ctx.dice, token.ref)
+  const group = bestiary.group(token.label!, ctx.dice, encounterOf(state, token.id)?.monsters ?? token.ref)
   let combat = frame.combatOf(state)
   const started = combat === null
   if (combat === null) {
@@ -262,6 +265,7 @@ export function joinFight(state: State, token: Token, attacker: Side, bestiary: 
   const told: Event[] = []
   if (group.rolled) told.push(frame.tokenLabel(token.id, groupLabel(group.name, group.count), `Number appearing: ${group.count}.`))
   if (group.generic) told.push({ type: GENERIC_MONSTER, name: group.name, hidden: true, text: `No stat block for "${group.name}": it fights with generic numbers.` })
+  if (group.longerName !== null) told.push({ type: BORROWED_STATS, name: group.longerName, hidden: true, text: `No stat block for "${group.longerName}": it fights with that of "${group.name}".` })
   if (!started) return [{ type: 'combat_joined', rows, text: `${attack} The fight now includes ${names}.` }, ...told]
   return [{ type: 'combat_started', rows, text: `${attack} Combat begins against ${names}.` }, ...told, ...firstRound(state, token, ctx)]
 }
@@ -286,6 +290,12 @@ function ose(combat: Combat): OseData {
   return frame.pluginData(combat, PLUGIN) as unknown as OseData
 }
 
+/** Take the stat blocks out of the player's copy of the fight. */
+export function hideStatBlocks(shown: State): void {
+  const combat = frame.combatOf(shown)
+  if (combat !== null) delete frame.pluginData(combat, PLUGIN).stats
+}
+
 /**
  * Add a row and a stat block for each monster of the group, all in the group of `token`. The first ones have the hit
  * points of `kept`, and the engine rolls those of the rest.
@@ -295,14 +305,14 @@ function monsters(
 ): Row[] {
   const { hitPoints: amount, ac, thac0, attacks, xp } = stats
   return Array.from({ length: count }, (_, i) => {
-    const hp = kept[i] ?? rollHitPoints(amount, ctx.dice)
+    const hp = kept[i] ?? monsterHitPoints(amount, ctx.dice)
     const row = frame.addRow(combat, name, token, { hp, status: 'alive' })
     ose(combat).stats[row.id] = { ac, thac0, attacks, generic, xp }
     return row
   })
 }
 
-function rollHitPoints(amount: string, dice: DiceSource): Track {
+function monsterHitPoints(amount: string, dice: DiceSource): Track {
   const hp = Math.max(1, rollAmount(amount, dice).total)
   return { value: hp, max: hp }
 }
@@ -508,7 +518,7 @@ export const attack: CommandHandler = (state, command, ctx) => {
   const member = readyMember(state, combat, inputs.member!)
   const monster = liveMonster(combat, inputs.monster!)
   const modifiers = throwModifiers(state, member)
-  const thac0 = member.thac0 as number
+  const { thac0 } = oseMember(member)
   const rules = optionalRules(ctx)
   const throw_ = attackThrow(rules, thac0, stats(combat, monster).ac, modifiers.total, ctx)
   const { natural, total } = throw_
@@ -578,24 +588,13 @@ function readyMembers(state: State, combat: Combat): Member[] {
 function attackTargetSource(state: State, inputs: PyDict<PyValue>, ctx: CommandContext): Target | null {
   const combat = requireCombat(state)
   const ac = stats(combat, liveMonster(combat, inputs.monster as string)).ac
-  const member = partyMember(state, inputs.member)
-  return attackTarget(optionalRules(ctx), member.thac0 as number, ac, `AC ${ac}`, throwModifiers(state, member).named)
+  const member = oseMember(partyMember(state, inputs.member))
+  return attackTarget(optionalRules(ctx), member.thac0, ac, `AC ${ac}`, throwModifiers(state, member).named)
 }
 
 /** The optional rules the campaign settings turn on. A campaign with no setting uses none. */
 export function optionalRules(ctx: CommandContext): Set<string> {
   return new Set(OPTIONAL_RULES.filter((rule) => ctx.settings.get('ose', rule, 'off') === 'on'))
-}
-
-/** The armor class of `member` as the character sheet shows it: ascending when the campaign uses that rule. */
-export function shownArmorClass(state: State, member: Member, ctx: CommandContext): number {
-  const ac = armorClass(state, member)
-  return optionalRules(ctx).has(ASCENDING_AC) ? ascending(ac) : ac
-}
-
-/** The ascending AC of the descending `ac`. */
-function ascending(ac: number): number {
-  return 19 - ac
 }
 
 /** The ability that modifies a member's attack and its modifier. Only melee exists, so always STR. */
@@ -629,7 +628,7 @@ export function attackRule(rules: Set<string>): string {
 /**
  * The number an attack throw must reach. Descending AC: THAC0 minus AC. Ascending AC: the ascending AC.
  *
- * `ac` is the defender's descending AC, as a stat block and `armorClass` give it. Any attacker can use
+ * `ac` is the defender's descending AC, as a stat block and `armourClass` give it. Any attacker can use
  * it, so a Referee-driven monster attack shares the rule. `defender` names the defender in the descending source text.
  * The ascending source names the bonus and the AC. `modifiers` is the card text of each modifier added to the roll,
  * which the source names. The target value never includes them.
@@ -733,7 +732,7 @@ function leaveActions(state: State): Action[] {
   const here = partyArea(state)
   const offer = (type: string, verb: string) => openWays(state, here).map((way) => {
     const key = wayKey(way)
-    const exit = `${destinationName(state, way, here)}${travelNote(way)}`
+    const exit = `${destinationName(state, way, here)}${linkTimeNote(way)}`
     return {
       id: `${type}:${Object.entries(key).flat().join(':')}`,
       label: `${verb} to ${exit}`,
@@ -822,7 +821,7 @@ function monsterTurn(state: State, combat: Combat, monster: Row, member: Member,
 function monsterAttack(state: State, combat: Combat, monster: Row, attack: Attack, member: Member, ctx: CommandContext, running = false): Event[] {
   if (attack.damage === null) return refereeAttack(monster, attack.name, member)
   const attacker = attackerName(monster, attack.name)
-  const ac = armorClass(state, member)
+  const ac = armourClass(state, member)
   const rules = optionalRules(ctx)
   const block = stats(combat, monster)
   const throw_ = attackThrow(rules, block.thac0, ac, running ? RUN_BONUS : 0, ctx)

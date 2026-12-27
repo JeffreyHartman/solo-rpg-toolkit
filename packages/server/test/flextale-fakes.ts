@@ -108,7 +108,7 @@ export function makeEngine(t: TestContext, rolls: number[], options: FlextaleOpt
   } as unknown as MapData
   const campaign = makeCampaign(join(root, 'campaign'), {
     plugins: [options.ruleset?.name ?? 'ose', 'flextale'], mapData, start: 'start',
-    party: options.party ?? [{ name: 'Brannoc', abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 } }],
+    party: options.party ?? [{ name: 'Brannoc', class: 'Fighter', abilities: { STR: 14, DEX: 12 } }],
     extraMaps: options.extraMaps ?? {},
   })
   const ruleset = options.ruleset ?? new OsePlugin(OSE_DATA_DIR, NO_RULES, null)

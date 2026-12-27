@@ -4,15 +4,15 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { CLASSES } from '../../../plugins/ose/server/character.ts'
-import type { ClassLevel } from '../../../plugins/ose/server/classes.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
+import type { ClassLevels } from '../../../plugins/ose/server/levels.ts'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { copyOseTables, makeCampaign, NO_RULES, one, OSE_DATA_DIR, reopen, tempFolder, type NewMember } from './fixtures.ts'
 
 /** Invented levels, which no book holds. */
-const LEVELS: Record<string, ClassLevel[]> = {
+const LEVELS: ClassLevels = {
   Fighter: [{ xp: 0, thac0: 18 }, { xp: 100, thac0: 15 }, { xp: 250, thac0: 11 }, { xp: 700, thac0: 11, hit_points: 3 }],
   Thief: [{ xp: 0, thac0: 20 }, { xp: 80, thac0: 16 }],
 }
@@ -47,7 +47,7 @@ test('an attack uses the THAC0 of the class and the level of the member', (t) =>
 
   const targets = ['c1', 'c2'].map((id) => (attack(engine, id).target as { source: string }).source)
 
-  assert.deepEqual(targets, ['OSE attack throw: THAC0 15 vs AC 9', 'OSE attack throw: THAC0 16 vs AC 9'])
+  assert.deepEqual(targets, ['OSE attack throw: THAC0 15 vs AC 6', 'OSE attack throw: THAC0 16 vs AC 6'])
 })
 
 test('a level past the table keeps the THAC0 of its last level', (t) => {
@@ -147,7 +147,7 @@ test('the sheet gives the XP of the next level, or says that there is none', (t)
 })
 
 test('the committed table has every level of each class, and the XP rises with the level', () => {
-  const committed = JSON.parse(readFileSync(join(OSE_DATA_DIR, 'classes.json'), 'utf8')) as Record<string, ClassLevel[]>
+  const committed = JSON.parse(readFileSync(join(OSE_DATA_DIR, 'classes.json'), 'utf8')) as ClassLevels
 
   assert.deepEqual(Object.keys(committed).sort(), [...CLASSES].sort())
   assert.deepEqual(Object.entries(committed).map(([name, levels]) => [name, levels.length]), [

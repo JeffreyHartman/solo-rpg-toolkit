@@ -204,20 +204,20 @@ const HOUR = 3600
 const EVERY_TURN = { 'ose.wandering_interval': 1 }
 const linkLabel = (engine: Engine) => engine.availableActions().find((a) => a.command.link)!.label
 
-test('a link with a time passes it as travel before the party arrives, and no wandering check or OSE warning follows', (t) => {
+test('a link passes its link time before the party arrives, and no wandering check or OSE warning follows', (t) => {
   const engine = oseTwoLevelEngine(t, [], EVERY_TURN, 4 * HOUR)
 
   const events = engine.act({ type: 'move', link: 'stairs-down' })
 
   assert.deepEqual(events.map((e) => e.type), ['time_passed', 'light_out', 'area_revealed', 'wake', 'moved'])
-  assert.deepEqual([events[0]!.travel, events[0]!.seconds, events[0]!.text], [true, 24 * 600, 'The party travels for 4 hours.'])
+  assert.deepEqual([events[0]!.link_time, events[0]!.seconds, events[0]!.text], [true, 24 * 600, 'The party travels for 4 hours.'])
   const state = engine.state()
   assert.equal(state.time, 24 * 600)
   assert.deepEqual([activeMapId(state), partyArea(state)], ['level-2', 'landing'])
   assert.deepEqual(state.light, [])
 })
 
-test('the dungeon turns and the wandering checks go on after a trip', (t) => {
+test('the dungeon turns and the wandering checks go on after a link time', (t) => {
   const engine = oseTwoLevelEngine(t, [6], EVERY_TURN, 4 * HOUR)
   engine.act({ type: 'move', link: 'stairs-down' })
 
@@ -229,7 +229,7 @@ test('the dungeon turns and the wandering checks go on after a trip', (t) => {
   assert.ok(!events.some((e) => e.type === 'ose.rest_due'))
 })
 
-test('a door that holds a link with a time costs a dungeon turn and no travel', (t) => {
+test('a door that holds a link with a link time costs a dungeon turn and not the link time', (t) => {
   const engine = oseTwoLevelEngine(t, [6], {}, 4 * HOUR)
   engine.act({ type: 'set_map', change: 'door', link: 'stairs-down', door: { state: 'closed' }, reason: 'A gate.' }, 'referee')
 

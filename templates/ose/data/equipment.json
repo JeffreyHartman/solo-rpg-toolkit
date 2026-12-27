@@ -33,7 +33,7 @@
   {"name": "Holy symbol", "kind": "item", "price": 25, "count": 1},
   {"name": "Holy water", "kind": "item", "price": 25, "count": 1},
   {"name": "Iron spike", "kind": "item", "price": 1, "count": 12},
-  {"name": "Lantern", "kind": "item", "price": 10, "count": 1, "light_source": "lantern"},
+  {"name": "Lantern", "kind": "item", "price": 10, "count": 1, "burn_turns": 24},
   {"name": "Mirror", "kind": "item", "price": 5, "count": 1},
   {"name": "Oil flask", "kind": "item", "price": 2, "count": 1, "aliases": ["Oil", "Flask of oil", "Flasks of oil"], "feeds": "lantern"},
   {"name": "10' pole", "kind": "item", "price": 1, "count": 1},
@@ -45,7 +45,7 @@
   {"name": "Stakes and mallet", "kind": "item", "price": 3, "count": 1},
   {"name": "Thieves' tools", "kind": "item", "price": 25, "count": 1},
   {"name": "Tinder box", "kind": "item", "price": 3, "count": 1},
-  {"name": "Torch", "kind": "item", "price": 1, "count": 6, "light_source": "torch"},
+  {"name": "Torch", "kind": "item", "price": 1, "count": 6, "burn_turns": 6},
   {"name": "Waterskin", "kind": "item", "price": 1, "count": 1},
   {"name": "Wine", "kind": "item", "price": 1, "count": 1},
   {"name": "Wolfsbane", "kind": "item", "price": 10, "count": 1}

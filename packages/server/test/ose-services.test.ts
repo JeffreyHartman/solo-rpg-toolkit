@@ -2,22 +2,15 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import type { ShopView } from '../../../plugins/ose/server/shop-view.ts'
+import { oseData } from '../../../plugins/ose/server/data.ts'
+import { shopOf } from '../../../plugins/ose/server/shop-view.ts'
 import type { Engine } from '../src/engine.ts'
-import type { MapData } from '../src/mapstate.ts'
-import { pyCopy } from '../src/python.ts'
 import { PLAYER, REFEREE, type Actor } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import type { Event, GameMap } from '../src/state.ts'
-import { goblinFight, HAND_MADE_MAP, makeCampaign, one, reopen, tempFolder, type CampaignOptions, type NewMember } from './fixtures.ts'
+import type { Event } from '../src/state.ts'
+import { goblinFight, makeCampaign, mapWith, one, reopen, settlement, tempFolder, type CampaignOptions, type NewMember } from './fixtures.ts'
 
-/** The map of the party in the gate, with a feature of `kind` in the hall. */
-function mapWith(kind: string): GameMap {
-  const map = pyCopy(HAND_MADE_MAP)
-  map.areas.hall!.features = [{ label: 'The Fox', at: [5, 5], kind }]
-  return map
-}
-const settlementWith = (kind: string): MapData => ({ ...mapWith(kind), settlement: true, stocker: null })
+const settlementWith = (kind: string) => settlement(mapWith(kind))
 
 const hurt = (name: string, value: number, max: number, more: Partial<NewMember> = {}): NewMember => ({ name, hp: { value, max }, ...more })
 
@@ -43,7 +36,7 @@ test('a day of rest heals each hurt living member by the roll, not above the max
   const card = cardOf(events)
   assert.equal(card.text, 'The party rests for 1 day. HP: Brannoc 1 to 3, Ysolde 5 to 6.')
   assert.equal(card.detail, '1d3 for each day: Brannoc 2; Ysolde 3')
-  assert.equal(card.cite.rule, 'ose.natural_healing')
+  assert.deepEqual([card.procedure, card.cite.rule], ['ose.rest_days', 'ose.natural_healing'])
 })
 
 test('a rest until healed ends with the last hurt member, and a healed member rolls no more', (t) => {
@@ -56,6 +49,14 @@ test('a rest until healed ends with the last hurt member, and a healed member ro
   const card = cardOf(events)
   assert.equal(card.text, 'The party rests for 3 days. HP: Brannoc 1 to 5, Ysolde 1 to 6.')
   assert.equal(card.detail, '1d3 for each day: Brannoc 1, 3; Ysolde 2, 2, 1')
+})
+
+test('a rest at the inn puts the rest counter at 0', (t) => {
+  const engine = townEngine(t, [], { changes: { ose: { turns_since_rest: 5 } } })
+
+  rest(engine, false)
+
+  assert.equal(oseData(engine.state()).turns_since_rest, 0)
 })
 
 test('a rest until healed stops after 30 days', (t) => {
@@ -151,7 +152,7 @@ const gold = (engine: Engine) => {
   return { buyer: party.members[0]!.coins!.gp, party: party.coins!.gp }
 }
 const carried = (engine: Engine) => (engine.state().items ?? []).map(({ id: _, ...item }) => item)
-const shopRows = (engine: Engine) => (engine.playerState() as unknown as { ose: ShopView }).ose.shop
+const shopRows = (engine: Engine) => shopOf(engine.playerState())
 
 test('a purchase takes the price from the buyer, adds the item of the equipment list and shows one card', (t) => {
   const engine = shopEngine(t, 30)
@@ -161,14 +162,14 @@ test('a purchase takes the price from the buyer, adds the item of the equipment 
   assert.deepEqual(gold(engine), { buyer: 20, party: 0 })
   assert.deepEqual(carried(engine), [{ name: 'Sword', quantity: 1, carrier: 'c1', kind: 'weapon', data: { damage: '1d8', equipped: false } }])
   assert.deepEqual(events.map((e) => e.type), ['mechanics'])
-  assert.equal(cardOf(events).text, 'Hob buys a sword for 10 gp.')
+  assert.equal(cardOf(events).text, 'Hob buys 1 × sword for 10 gp.')
   assert.equal(cardOf(events).cite.rule, 'ose.buying_equipment')
 })
 
 const PACKS: [item: string, quantity: number, count: number, paid: number, text: string][] = [
-  ['Torch', 1, 6, 1, 'Hob buys 6 torches for 1 gp.'],
-  ['Torch', 2, 12, 2, 'Hob buys 12 torches for 2 gp.'],
-  ["Thieves' tools", 2, 2, 50, "Hob buys 2 thieves' tools for 50 gp."],
+  ['Torch', 1, 6, 1, 'Hob buys 6 × torch for 1 gp.'],
+  ['Torch', 2, 12, 2, 'Hob buys 12 × torch for 2 gp.'],
+  ["Thieves' tools", 2, 2, 50, "Hob buys 2 × thieves' tools for 50 gp."],
 ]
 for (const [item, quantity, count, paid, text] of PACKS) {
   test(`a purchase of ${quantity} x ${item} gives ${count} for ${paid} gp`, (t) => {

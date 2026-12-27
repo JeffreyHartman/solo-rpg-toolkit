@@ -1,9 +1,8 @@
 import { enterTable, expect, test } from './fixtures.ts'
 
 const BRANNOC = {
-  id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 },
+  id: 'c1', name: 'Brannoc', class: 'Fighter', hp: { value: 6, max: 6 },
   abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 },
-  saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
 }
 
 const RUBBLE = {

@@ -10,7 +10,7 @@ import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { gearFound } from '../src/gear.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
 import { PLAYER, REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
-import { makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { carry, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
 const KINDS = pyDict([
   ['gear', { label: 'Gear' }],
@@ -139,8 +139,7 @@ test('a dice field takes dice notation or nothing, and an item with other text i
 
 /** Add a weapon named `name` to `who` and equip it, and return its id. */
 function equip(engine: Engine, name: string, who = 'c1'): string {
-  engine.act({ type: 'set_field', who, field: 'items', op: 'add', value: { name } })
-  const row = engine.state().items!.at(-1)!.id
+  const row = carry(engine, who, name)
   engine.act({ type: 'set_field', who, field: 'items', row, cell: 'kind', value: 'weapon' })
   engine.act({ type: 'set_field', who, field: 'items', row, cell: 'equipped', value: true })
   return row

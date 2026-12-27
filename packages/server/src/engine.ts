@@ -168,7 +168,7 @@ export class Engine {
     this.registry = registry
     this.settingsStore = new CampaignSettings(paths.campaignSettings)
     this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)), registry.timeUnits, refereeRuns)
-    this.calculateFields(state)
+    this.deriveFields(state)
     this.engineTriggers = { ...engineTriggers(registry.timeUnits), ...deathTriggers }
     this.lightUnit = registry.lightUnit
     this.doors = new DoorRules({
@@ -196,7 +196,7 @@ export class Engine {
     const events = change(working)
     startCoins(working, this.registry.coins)
     events.push(...combatFrame.sweep(working))
-    this.calculateFields(working)
+    this.deriveFields(working)
     this.registry.checkEmitted(events)
     checkCards(this.registry.outcomes, events as Record<string, PyValue>[])
     citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
@@ -210,10 +210,10 @@ export class Engine {
     return events
   }
 
-  /** Put the value of each calculated field of the ruleset on each member of `state`. */
-  private calculateFields(state: State): void {
+  /** Put the value of each derived field of the ruleset on each member of `state`. */
+  private deriveFields(state: State): void {
     for (const member of state.party.members) {
-      for (const [key, calculate] of Object.entries(this.registry.calculatedFields)) member[key] = calculate(state, member, this.context)
+      for (const [key, derive] of Object.entries(this.registry.derivedFields)) member[key] = derive(state, member, this.context)
     }
   }
 
@@ -269,15 +269,15 @@ export class Engine {
     return out
   }
 
-  /** What runs after `event`, in order. The stocking trigger is that of the stocker of the event's map, or of the active map (ADR 0006), and none for travel, which is on no map. */
+  /** What runs after `event`, in order. The stocking trigger is that of the stocker of the event's map, or of the active map (ADR 0006), and none for a link time, when the party is on no map. */
   private answers(working: State, event: Event): Trigger[] {
     if (pyGet(this.registry.events, event.type)?.kind === ONE_RESPONDER) {
       return [this.registry.responder(event.type) ?? ((state) => unanswered(state, event))]
     }
     const engine = Object.hasOwn(this.engineTriggers, event.type) ? [this.engineTriggers[event.type]!] : []
     const mapId = event.map
-    const travels = event.type === TIME_PASSED && event.travel === true
-    const named = travels ? null : stocker(working, typeof mapId === 'string' ? mapId : null) || null
+    const onNoMap = event.type === TIME_PASSED && event.link_time === true
+    const named = onNoMap ? null : stocker(working, typeof mapId === 'string' ? mapId : null) || null
     return [...engine, ...this.registry.triggersOf(event.type, named)]
   }
 
@@ -416,7 +416,7 @@ export class Engine {
         throw new SettingError(`${section}.${key} must be one of ${spec.choices.join(', ')}, got ${pyRepr(value)}`)
       }
       this.settingsStore.set(section, key, value as PyValue)
-      this.calculateFields(this.current)
+      this.deriveFields(this.current)
       return
     }
     if (section === 'judgment') {

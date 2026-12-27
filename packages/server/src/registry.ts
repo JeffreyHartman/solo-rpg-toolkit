@@ -177,7 +177,7 @@ export interface MakeProcedure {
 }
 
 /** Gives the value of a derived member field. The engine puts it on each member when the campaign opens, after every command and after a change of a plugin setting. */
-export type CalculatedField = (state: State, member: Member, ctx: CommandContext) => PyValue
+export type DerivedField = (state: State, member: Member, ctx: CommandContext) => PyValue
 
 /** Builds the value of a state key that is missing, from the state loaded so far. */
 export type StateDefault = (state: State) => unknown
@@ -351,8 +351,8 @@ export class Registry {
   settings: SettingSpec[] = []
   judgmentCategories: PyDict<string> = pyDict()
   memberFields: FieldSpec[] = []
-  /** The member fields that the engine calculates, by key. */
-  calculatedFields: Record<string, CalculatedField> = {}
+  /** How the ruleset derives each of its derived member fields, by key. */
+  derivedFields: Record<string, DerivedField> = {}
   partyFields: FieldSpec[] = []
   campaignFields: FieldSpec[] = []
   /** The ruleset's coins as `[key, label]` pairs, in order: the parts of `state.party.coins`. */
@@ -361,6 +361,8 @@ export class Registry {
   itemKinds: ItemKinds = ENGINE_ITEM_KINDS
   /** The names of the items that a new campaign holds in the party gear. */
   startingGear: readonly string[] = []
+  /** The highest character level of the ruleset, or null when it states none. */
+  highestLevel: number | null = null
   /** The ruleset's columns of a combat row. Each is `derived`: only the Referee changes a foe, with `edit`. */
   combatFields: FieldSpec[] = []
   creationProcedure: string | null = null
@@ -596,12 +598,12 @@ export class Registry {
     this.judgmentCategories[name] = label
   }
 
-  /** Describe the fields of a party member, the character sheet, and how the engine calculates some of them. Only the ruleset calls it, once. */
-  addMemberFields(plugin: Plugin, specs: PyDict<FieldSpecData>, calculated: Record<string, CalculatedField> = {}): void {
+  /** Describe the fields of a party member, the character sheet, and how the ruleset derives some of them. Only the ruleset calls it, once. */
+  addMemberFields(plugin: Plugin, specs: PyDict<FieldSpecData>, derived: Record<string, DerivedField> = {}): void {
     requireRuleset(plugin, 'member fields')
     if (this.memberFields.length) throw new PluginError('member fields are already registered')
     this.memberFields = parseFields(specs)
-    this.calculatedFields = calculated
+    this.derivedFields = derived
   }
 
   /** Describe the fields of `state.party`. Only the ruleset calls it, once. */
@@ -634,6 +636,12 @@ export class Registry {
   setStartingGear(plugin: Plugin, names: readonly string[]): void {
     requireRuleset(plugin, 'the starting gear', 'names')
     this.startingGear = names
+  }
+
+  /** State the highest character level of the rules. Only the ruleset calls it. */
+  setHighestLevel(plugin: Plugin, level: number): void {
+    requireRuleset(plugin, 'the highest level', 'states')
+    this.highestLevel = level
   }
 
   /** Describe fields that `plugin` keeps under `state[plugin.name]`. Any plugin can call it. */

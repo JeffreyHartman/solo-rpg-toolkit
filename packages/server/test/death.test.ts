@@ -20,7 +20,7 @@ import { goblinFight, HAND_MADE_MAP, openOse, oseEngine, type CampaignOptions, t
 
 /** Brannoc, who gets the id `c1` as the first member of a test campaign. */
 const BRANNOC: NewMember = {
-  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 3, max: 6 }, ac_modifier: 4, abilities: { STR: 14 }, saves: {},
+  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 3, max: 6 }, ac_modifier: 4, abilities: { STR: 14 },
 }
 
 /** A goblin fight on the default map in the monsters' phase, with goblin m1 waiting for the Referee. */

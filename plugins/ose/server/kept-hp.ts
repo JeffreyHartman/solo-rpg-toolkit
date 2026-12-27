@@ -53,6 +53,7 @@ export function takeHitPoints(state: State, token: string): Track[] {
   return hp
 }
 
+/** `ose.monster_hp` `{token, hp, reason}`: outside a fight, set the hit points that the group of `token` keeps, one number from 1 to the maximum for each monster. The event is hidden. */
 const monsterHp: CommandHandler = (state, command) => {
   if (combatOf(state) !== null) throw new IllegalActionError('kept hit points cannot change during a fight')
   const reason = pyStrip(pyStr(pyOr(command.reason, '')))

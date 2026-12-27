@@ -13,7 +13,8 @@ import { activeMap, partyArea } from '../src/mapstate.ts'
 import { playerEvents, refereeLine, toldEvents } from '../src/playerview.ts'
 import type { Actor, Event, State } from '../src/state.ts'
 import { FlextalePlugin, REFEREE_GUIDE } from '../../../plugins/flextale/server/index.ts'
-import { PLAYER } from '../src/registry.ts'
+import { pyDict } from '../src/python.ts'
+import { PLAYER, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { areaRoll, DEFAULT_TABLES, encounterState, enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
 import { BUILTIN_PLUGINS, reopen, testPlugin, wakes, type NewMember } from './fixtures.ts'
@@ -61,6 +62,15 @@ test('the encounter is in state before the referee sees the events', (t) => {
   const events = enter(engine)
   const card = events.find((e) => e.type === 'flextale.encounter')!
   assert.deepEqual(card.outcomes, encounter(engine).outcomes)
+})
+
+test('the text after a bullet is not part of the name of a monster', (t) => {
+  const tables = { ...DEFAULT_TABLES, 'combat-encounter-a': [[1, 20, 'Goblin •   A hint: for the player']] } as typeof DEFAULT_TABLES
+  const { engine } = makeEngine(t, [16, 1, ...HOSTILE, 4, 5, 2], { tables })
+
+  const events = enter(engine)
+
+  assert.equal(events.find((e) => e.type === 'encounter')!.monsters, 'Goblin')
 })
 
 test('a missing encounter table raises the typed error and changes nothing', (t) => {
@@ -457,6 +467,29 @@ test('an item row with no list, or with a list that does not parse or does not r
   }
 })
 
+const ROLL_AGAIN_ROWS: [number, number, string][] = [
+  [1, 10, 'Fake Blades: 1=Dagger; 2=Mudhook'], [11, 11, 'Additional Treasure: both'], [12, 20, 'Gilded: Roll again. Result shines.'],
+]
+
+test('an item row that says to roll again gives the item of the next roll, and the card names both', (t) => {
+  const tables = { ...DEFAULT_TABLES, 'treasure-a': [[1, 20, 'Weapons']], 'weapon-a': ROLL_AGAIN_ROWS } as typeof DEFAULT_TABLES
+  const { engine } = makeEngine(t, [1, 12, 20, 3, 1], { tables })
+
+  const cards = treasure(engine).filter((e) => e.type === 'mechanics').slice(1)
+
+  assert.deepEqual(cards.map((c) => [c.text, c.outcome]), [['Item: Gilded', 'again'], ['Item: Gilded', 'again'], ['Item: Dagger (Gilded)', 'item']])
+  assert.deepEqual(gear(engine), { Dagger: 1 })
+})
+
+test('a row that says to roll again counts for each draw of an additional treasure', (t) => {
+  const tables = { ...DEFAULT_TABLES, 'treasure-a': [[1, 20, 'Weapons']], 'weapon-a': ROLL_AGAIN_ROWS } as typeof DEFAULT_TABLES
+  const { engine } = makeEngine(t, [1, 12, 11, 3, 1, 3, 2], { tables })
+
+  const items = treasure(engine).filter((e) => e.outcome === 'item').map((e) => e.text)
+
+  assert.deepEqual(items.slice(1), ['Item: Dagger (Gilded)', 'Item: Mudhook (Gilded)'])
+})
+
 test('no treasure and contact poison reroll', (t) => {
   let { engine } = makeEngine(t, [2])
   treasure(engine)
@@ -541,10 +574,10 @@ test('the referee owning treasure picks its suggestion', (t) => {
 const COINS_BY_BAND: [number, number, string][] = [[1, 20, '1d4 gp / 1d4 x 10 gp / 1d4 x 100 gp / 1d4 x 1k gp']]
 
 /** Collect a low coin treasure with a 1 on the die of its amount, for a party of `members`. */
-function coinTreasure(t: TestContext, members: Omit<NewMember, 'name'>[], context = 'A') {
+function coinTreasure(t: TestContext, members: Omit<NewMember, 'name'>[], context = 'A', ruleset?: Plugin) {
   const tables = renamed('-a', `-${context.toLowerCase()}`, (n) => n.startsWith('treasure'))
   tables[`treasure-low-coin-${context.toLowerCase()}-osr`] = COINS_BY_BAND
-  const { engine } = makeEngine(t, [3, 1, 1], { tables, party: members.map((m, i) => ({ name: `Member ${i + 1}`, ...m })) })
+  const { engine } = makeEngine(t, [3, 1, 1], { tables, party: members.map((m, i) => ({ name: `Member ${i + 1}`, ...m })), ...(ruleset ? { ruleset } : {}) })
   engine.changeSetting('flextale', 'difficulty_context', context)
   const card = treasure(engine).filter((e) => e.type === 'mechanics')[1]!
   return { gp: gold(engine), detail: card.detail }
@@ -552,15 +585,24 @@ function coinTreasure(t: TestContext, members: Omit<NewMember, 'name'>[], contex
 
 test('a level 1 party finds the first coin amount in each difficulty context, from the table of the context', (t) => {
   for (const context of ['A', 'B', 'C', 'D']) {
-    assert.deepEqual(coinTreasure(t, [{ level: 1 }], context), { gp: 1, detail: `d20 1 on treasure-low-coin-${context.toLowerCase()}-osr, levels 1-4` })
+    assert.deepEqual(coinTreasure(t, [{ level: 1 }], context), { gp: 1, detail: `d20 1 on treasure-low-coin-${context.toLowerCase()}-osr, levels 1-3` })
   }
 })
 
-test('the level of the party picks the coin amount, and the card names its levels', (t) => {
+test('the level of an OSE party picks the coin amount from the quarters of 14 levels, and the card names its levels', (t) => {
+  for (const [level, gp, levels] of [
+    [3, 1, '1-3'], [4, 10, '4-7'], [7, 10, '4-7'], [8, 100, '8-10'], [10, 100, '8-10'], [11, 1000, '11-14'], [14, 1000, '11-14'],
+  ] as const) {
+    assert.deepEqual(coinTreasure(t, [{ level }]), { gp, detail: `d20 1 on treasure-low-coin-a-osr, levels ${levels}` })
+  }
+})
+
+test('with a ruleset that states no highest level, the coin amounts have the level bands of the book', (t) => {
+  const bare = testPlugin('bare', 'ruleset', (registry, plugin) => registry.setCoins(plugin, pyDict([['gp', 'Gold']])))
   for (const [level, gp, levels] of [
     [4, 1, '1-4'], [5, 10, '5-10'], [10, 10, '5-10'], [11, 100, '11-15'], [15, 100, '11-15'], [16, 1000, '16+'],
   ] as const) {
-    assert.deepEqual(coinTreasure(t, [{ level }]), { gp, detail: `d20 1 on treasure-low-coin-a-osr, levels ${levels}` })
+    assert.deepEqual(coinTreasure(t, [{ level }], 'A', bare), { gp, detail: `d20 1 on treasure-low-coin-a-osr, levels ${levels}` })
   }
 })
 

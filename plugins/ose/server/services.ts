@@ -12,35 +12,35 @@ import { isWholeNumber, pyRepr, pyStr } from '../../../packages/server/src/pytho
 import { PLAYER, type ActionProvider, type CommandHandler, type PlayerView, type Registry } from '../../../packages/server/src/registry.ts'
 import { noRoll, wake, type Area, type Member, type State } from '../../../packages/server/src/state.ts'
 import { describeSeconds, timeOf } from '../../../packages/server/src/time.ts'
-import { plural, withArticle } from '../../../packages/server/src/words.ts'
 import { clock, DAY_SECONDS } from './dungeon-turn.ts'
-import { equipment, findEquipment } from './equipment.ts'
+import { findEquipment, type EquipmentRow } from './equipment.ts'
 import type { ShopView } from './shop-view.ts'
 
-const NATURAL_HEALING = 'ose.natural_healing'
+const REST_DAYS = 'ose.rest_days'
 /** OSE: the hit points that natural healing gives back for each full day of rest. */
 const HEALING_DICE = '1d3'
 const MAX_REST_DAYS = 30
 const BUY = 'ose.buy'
+const VISIT_TEMPLE = 'ose.visit_temple'
 const TEMPLE_VISITED = 'ose.temple_visited'
 
 type Service = 'inn' | 'shop' | 'temple'
 type Feature = NonNullable<Area['features']>[number]
 
-/** `dataDir` holds the equipment list, which the shop sells. */
-export function register(registry: Registry, dataDir: string): void {
-  registry.addCommand('ose.rest_days', restDays, [PLAYER])
-  registry.addOutcomes(NATURAL_HEALING, [{ id: 'rested', label: 'Rested', tone: 'good' }], NATURAL_HEALING)
-  registry.addCommand('ose.visit_temple', visitTemple, [PLAYER])
+/** The shop sells the gear of `equipment`. */
+export function register(registry: Registry, equipment: readonly EquipmentRow[]): void {
+  registry.addCommand(REST_DAYS, restDays, [PLAYER])
+  registry.addOutcomes(REST_DAYS, [{ id: 'rested', label: 'Rested', tone: 'good' }], 'ose.natural_healing')
+  registry.addCommand(VISIT_TEMPLE, visitTemple, [PLAYER])
   registry.addEvent(TEMPLE_VISITED, BROADCAST, 'The party went to the temple of a settlement.')
   registry.addActionProvider(restActions)
   registry.addActionProvider(templeActions)
-  registry.addCommand(BUY, buy(registry, dataDir), [PLAYER])
+  registry.addCommand(BUY, buy(registry, equipment), [PLAYER])
   registry.addOutcomes(BUY, [{ id: 'bought', label: 'Bought', tone: 'good' }], 'ose.buying_equipment')
 }
 
 /** The feature that opens the service `kind` to the party, in any area of the settlement it is on, or undefined when the service is closed. */
-export function openService(state: State, kind: Service): Feature | undefined {
+function openService(state: State, kind: Service): Feature | undefined {
   if (!isSettlement(state)) return undefined
   return Object.values(areas(state)).flatMap((area) => area.features ?? []).find((feature) => feature.kind === kind)
 }
@@ -55,7 +55,7 @@ function useService(state: State, kind: Service): Feature {
 
 const isHurt = ({ hp }: Member) => hp !== undefined && hp.value < hp.max
 
-/** `ose.rest_days`: the party rests at the inn for a day, or with `until_healed` until no living member is hurt. */
+/** `ose.rest_days`: the party rests at the inn for a day, or with `until_healed` until no living member is hurt, for at most `MAX_REST_DAYS` days. */
 const restDays: CommandHandler = (state, command, ctx) => {
   useService(state, 'inn')
   const patients = living(state).filter(isHurt).map((who) => ({ who, before: hitPoints(who), rolls: [] as number[] }))
@@ -75,11 +75,9 @@ const restDays: CommandHandler = (state, command, ctx) => {
   return [
     {
       type: 'mechanics',
-      procedure: NATURAL_HEALING,
+      procedure: REST_DAYS,
       outcome: 'rested',
-      dice: '',
-      rolls: [],
-      total: null,
+      ...noRoll(),
       detail: rolled && `${HEALING_DICE} for each day: ${rolled}`,
       text: `The party rests for ${describeSeconds(seconds, ctx.timeUnits)}. ${healed ? `HP: ${healed}` : 'Nobody is hurt'}.`,
     },
@@ -89,8 +87,8 @@ const restDays: CommandHandler = (state, command, ctx) => {
 
 const restActions: ActionProvider = (state) => {
   if (combatOf(state) || !openService(state, 'inn')) return []
-  const day = { id: 'ose.rest_days:day', label: 'Rest for a day', command: { type: 'ose.rest_days', until_healed: false } }
-  const healed = { id: 'ose.rest_days:healed', label: 'Rest until healed', command: { type: 'ose.rest_days', until_healed: true } }
+  const day = { id: `${REST_DAYS}:day`, label: 'Rest for a day', command: { type: REST_DAYS, until_healed: false } }
+  const healed = { id: `${REST_DAYS}:healed`, label: 'Rest until healed', command: { type: REST_DAYS, until_healed: true } }
   return living(state).some(isHurt) ? [day, healed] : [day]
 }
 
@@ -103,13 +101,13 @@ const visitTemple: CommandHandler = (state) => {
 const templeActions: ActionProvider = (state) =>
   combatOf(state) || !openService(state, 'temple')
     ? []
-    : [{ id: 'ose.visit_temple', label: 'Visit the temple', command: { type: 'ose.visit_temple' } }]
+    : [{ id: VISIT_TEMPLE, label: 'Visit the temple', command: { type: VISIT_TEMPLE } }]
 
 /** `ose.buy`: the living member `buyer` buys `quantity` times the `item` of the equipment list, and the party pays the gp that the buyer lacks. */
-const buy = (registry: Registry, dataDir: string): CommandHandler => (state, command) => {
+const buy = (registry: Registry, equipment: readonly EquipmentRow[]): CommandHandler => (state, command) => {
   useService(state, 'shop')
   const buyer = livingMember(state, command.buyer)
-  const row = findEquipment(dataDir, pyStr(command.item))
+  const row = findEquipment(equipment, pyStr(command.item))
   if (row === null) throw new IllegalActionError(`the shop does not sell '${pyStr(command.item)}'`)
   const { quantity } = command
   if (!isWholeNumber(quantity) || quantity < 1) throw new IllegalActionError(`a purchase needs a quantity of 1 or more, got ${pyRepr(quantity)}`)
@@ -117,9 +115,10 @@ const buy = (registry: Registry, dataDir: string): CommandHandler => (state, com
   const price = row.price * quantity
   pay(state, buyer, price)
   addCheckedItem(state, registry.itemKinds, buyer.id, row.name, count)
-  const name = row.name.toLowerCase()
-  const goods = count === 1 ? withArticle(name) : `${count} ${plural(name)}`
-  return [{ type: 'mechanics', procedure: BUY, outcome: 'bought', ...noRoll(), text: `${buyer.name} buys ${goods} for ${price} gp.` }]
+  return [{
+    type: 'mechanics', procedure: BUY, outcome: 'bought', ...noRoll(),
+    text: `${buyer.name} buys ${count} × ${row.name.toLowerCase()} for ${price} gp.`,
+  }]
 }
 
 /** Take `price` gp from the coins of `buyer`, then from those of the party. */
@@ -133,9 +132,9 @@ function pay(state: State, buyer: Member, price: number): void {
   shared.gp! -= price - paid
 }
 
-/** Put the price list in the player's copy of the plugin data while a shop is open. */
-export const shopView = (dataDir: string): PlayerView => (data, state) => {
+/** Put the equipment list in the player's copy of the plugin data while a shop is open. */
+export const shopView = (equipment: readonly EquipmentRow[]): PlayerView => (data, state) => {
   if (combatOf(state) || !openService(state, 'shop')) return
   const shown = data as ShopView
-  shown.shop = equipment(dataDir).map(({ name, kind, price, count }) => ({ name, kind, price, count }))
+  shown.shop = equipment.map(({ name, kind, price, count }) => ({ name, kind, price, count }))
 }

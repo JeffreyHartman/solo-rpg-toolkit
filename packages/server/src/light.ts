@@ -93,9 +93,14 @@ export function inUnit(seconds: number, unit: TimeUnit | null): number {
   return unit === null ? seconds : Math.ceil(seconds / unit.seconds)
 }
 
+/** Whether no light source burns and the active map is not a settlement, where no light is no darkness. */
+export function inDarkness(state: State): boolean {
+  return !sourcesOf(state).length && !isSettlement(state)
+}
+
 /** Each source as "torch 4/6 (Aldo)" in the light unit `unit`, joined with commas. When none burns it says "darkness", or "none" on a settlement. */
 export function status(state: State, sources: readonly LightSource[], unit: TimeUnit | null): string {
-  return sources.map((s) => label(state, s, unit)).join(', ') || (isSettlement(state) ? 'none' : 'darkness')
+  return sources.map((s) => label(state, s, unit)).join(', ') || (inDarkness(state) ? 'darkness' : 'none')
 }
 
 /** Refuse to light a source when no plugin answers `light_requested` with a burn time. */
