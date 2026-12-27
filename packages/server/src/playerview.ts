@@ -1,6 +1,6 @@
 /**
  * What the player may see, in the browser and in the vault (ADR 0021), ported from `playerview.py`: the engine state and
- * events without the secrets the Referee keeps.
+ * events without the secrets the Referee keeps. The Referee's line of an event marks those secrets.
  *
  * A plugin takes the secrets out of its own data with `Registry.addPlayerView`. An event with `hidden: true`, and an
  * outcome with `hidden: true` in the `outcomes` of an event, stay in engine state and in what the Referee reads. A wake
@@ -11,6 +11,9 @@ import { playerMaps } from './mapstate.ts'
 import { pyCopy, pyOr, pyStr, truthy, type PyValue } from './python.ts'
 import type { PlayerView } from './registry.ts'
 import { WAKE, type Event, type State } from './state.ts'
+
+/** The end of each line that the Referee gets for a hidden event. */
+export const HIDDEN_MARK = '(hidden from the player)'
 
 /** An outcome in the `outcomes` of an event or of plugin data. The player does not see it while `hidden` is truthy. */
 export interface Outcome {
@@ -48,4 +51,9 @@ export function playerEvents(events: Event[]): Event[] {
 /** The line of `event`: its text, or its type when it has none. */
 export function eventLine(event: Event): string {
   return pyStr(pyOr(event.text, event.type))
+}
+
+/** The line of `event` for the Referee. */
+export function refereeLine(event: Event): string {
+  return isHidden(event) ? `${eventLine(event)} ${HIDDEN_MARK}` : eventLine(event)
 }

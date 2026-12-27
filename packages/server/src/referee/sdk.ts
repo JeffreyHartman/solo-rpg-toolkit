@@ -11,6 +11,7 @@ import type { CampaignPaths } from '../campaign.ts'
 import type { Citation } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
+import { HIDDEN_MARK } from '../playerview.ts'
 import { pyDumps, pyReadTextStrict, pyStr, type PyValue, pyPath } from '../python.ts'
 import { isOpen } from '../sessions.ts'
 import { REFEREE_DEFAULTS } from '../settings.ts'
@@ -90,6 +91,7 @@ export function basePrompt(referee: string): string {
 - The engine writes \`State.md\` and everything in \`Sessions/Raw/\`. Read them, but never write or edit them.
 - Keep secrets the player must not see yet (unfound traps, hidden plans) in the referee folder: ${referee}
 - The engine writes the Referee log of each session in the referee folder, \`logs/Session NNN.md\`: one line for each hidden event, which the raw log leaves out. Read it, but never write or edit it.
+- A line that ends with "${HIDDEN_MARK}" is a secret. Keep it out of narration, out of every record in the vault and out of the session note, until the party finds it.
 - You can reach only the vault and the referee folder. You have no shell and no web.
 `
 }
