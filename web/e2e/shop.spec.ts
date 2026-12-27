@@ -1,24 +1,33 @@
+import type { Page } from '@playwright/test'
 import { enterTable, expect, test } from './fixtures.ts'
+
+/** Edits the demo state so that the party stands in a town with a shop, with a road to the dungeon map and back. */
+function town(state: Record<string, any>): void {
+  const map = state.maps[state.active_map]
+  map.settlement = true
+  map.stocker = null
+  map.areas.gate.features = [{ label: "Marta's store", at: [10, 70], kind: 'shop' }]
+  Object.assign(map.links[0], { area: 'gate', at: [10, 80], label: 'road' })
+  Object.assign(state.maps['level-2'].links[0], { label: 'road home', target: { map: 'level-1', area: 'gate' } })
+}
+
+const dockOf = (page: Page) => page.locator('[data-dock="right"]')
+const tabOf = (page: Page, title: string) => dockOf(page).getByRole('button', { name: title, exact: true })
 
 test('the shop panel sells to the chosen buyer in a town with a shop, and it is gone on a dungeon map', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state) => {
-      const town = state.maps[state.active_map]
-      town.settlement = true
-      town.stocker = null
-      town.areas.gate.features = [{ label: "Marta's store", at: [10, 70], kind: 'shop' }]
+      town(state)
       const [brannoc] = state.party.members
       brannoc.coins = { gp: 12 }
       state.party.members.push({ ...brannoc, id: 'c2', name: 'Aldo', coins: { gp: 1 } })
       state.party.coins = { gp: 3 }
-      Object.assign(town.links[0], { area: 'gate', at: [10, 80], label: 'road' })
     },
   })
   await page.goto(harness.url)
   await enterTable(page)
-  const dock = page.locator('[data-dock="right"]')
 
-  await dock.getByRole('button', { name: 'Shop', exact: true }).click()
+  await tabOf(page, 'Shop').click()
 
   const shop = page.locator('section.panel[data-panel="ose.shop"]')
   const gold = shop.getByLabel('Gold at hand')
@@ -38,7 +47,7 @@ test('the shop panel sells to the chosen buyer in a town with a shop, and it is 
   await shop.getByRole('button', { name: 'Buy Torch' }).click()
   await expect(page.locator('.card', { hasText: 'Aldo buys 6 torches for 1 gp.' })).toBeVisible()
 
-  await dock.getByRole('button', { name: 'Party', exact: true }).click()
+  await tabOf(page, 'Party').click()
   await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
   await expect(page.getByRole('dialog', { name: 'Brannoc' }).getByLabel('Sword Quantity')).toHaveValue('1')
   await page.keyboard.press('Escape')
@@ -46,5 +55,41 @@ test('the shop panel sells to the chosen buyer in a town with a shop, and it is 
   await page.getByRole('button', { name: 'Take the road' }).click()
 
   await expect(page.locator('.status')).toContainText('The Undercroft')
-  await expect(dock.getByRole('button', { name: 'Shop', exact: true })).toHaveCount(0)
+  await expect(tabOf(page, 'Shop')).toHaveCount(0)
+})
+
+test('while the shop is closed the dock shows its first panel, and the Shop panel comes back unless the player chose another', async ({ page, launch }) => {
+  const harness = await launch({ editState: town })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const panel = dockOf(page).locator('section.panel')
+  const leave = () => page.getByRole('button', { name: 'Take the road', exact: true }).click()
+  const comeBack = () => page.getByRole('button', { name: 'Take the road home' }).click()
+  await tabOf(page, 'Shop').click()
+
+  await leave()
+  await expect(panel).toHaveAttribute('data-panel', 'party')
+  await expect(tabOf(page, 'Party')).toHaveAttribute('aria-pressed', 'true')
+  await comeBack()
+  await expect(panel).toHaveAttribute('data-panel', 'ose.shop')
+
+  await dockOf(page).getByRole('button', { name: 'Hide the right dock' }).click()
+  await leave()
+  await expect(page.locator('.status')).toContainText('The Undercroft')
+  await expect(dockOf(page)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Show the right dock' }).click()
+  await expect(panel).toHaveAttribute('data-panel', 'party')
+
+  await panel.getByRole('button', { name: 'Close Party' }).click()
+  await expect(panel).toHaveCount(0)
+  await comeBack()
+  await expect(tabOf(page, 'Shop')).toHaveAttribute('aria-pressed', 'false')
+  await expect(panel).toHaveCount(0)
+
+  await tabOf(page, 'Shop').click()
+  await leave()
+  await tabOf(page, 'Maps').click()
+  await comeBack()
+  await expect(tabOf(page, 'Shop')).toBeVisible()
+  await expect(panel).toHaveAttribute('data-panel', 'maps')
 })

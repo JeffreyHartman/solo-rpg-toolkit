@@ -10,7 +10,8 @@ import ContextDrawer from './ContextDrawer.svelte'
 import MapsPanel from './MapsPanel.svelte'
 import ReaderPanel from './ReaderPanel.svelte'
 import { openRecord, READER } from './reader'
-import type { PanelPlace } from './layout.svelte'
+import type { Side } from '@solo-rpg/shared/layout'
+import { layout, type PanelPlace } from './layout.svelte'
 import { pluginPanels } from './pluginPanels'
 import { game } from './socket.svelte'
 
@@ -55,4 +56,15 @@ export const panelById = (id: string): PanelSpec | undefined => PANELS.find((p) 
 export const isAvailable = (id: string): boolean => {
   const spec = panelById(id)
   return !!spec && (spec.available?.() ?? true)
+}
+
+/**
+ * The panel that the dock of `side` shows: its open panel, or its first available one while the open panel is not
+ * available. The layout keeps the open panel, which shows again when it is back.
+ */
+export function shownPanel(side: Side): PanelSpec | undefined {
+  const { open, tabs } = layout.docks[side]
+  if (open === null) return undefined
+  const id = isAvailable(open) ? open : tabs.find(isAvailable)
+  return id === undefined ? undefined : panelById(id)
 }
