@@ -17,7 +17,7 @@ import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { LightSource } from '../src/light.ts'
-import { bareEngine, HAND_MADE_MAP, makeCampaign, NO_RULES, reopen, tempFolder, writeTable, one } from './fixtures.ts'
+import { bareEngine, copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, reopen, tempFolder, writeTable, one } from './fixtures.ts'
 
 const LEVEL_1: MapData = {
   ...HAND_MADE_MAP,
@@ -149,6 +149,7 @@ function doorEngine(t: TestContext, door: Door): Engine {
  */
 function oseTwoLevelEngine(t: TestContext, rolls: number[], level2Facts: Record<string, PyValue>, time?: number): Engine {
   const root = tempFolder(t)
+  copyOseTables(`${root}/data`)
   writeTable(`${root}/data`, 'ose/w', { name: 'ose/w', description: 'd', dice: 'd6', source: 'test', entries: Array<string>(6).fill('bats') })
   const links = [{ ...LEVEL_1.links![0]!, ...(time === undefined ? {} : { time }) }]
   const campaign = makeCampaign(`${root}/ose`, {
