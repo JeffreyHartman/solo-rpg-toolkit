@@ -109,7 +109,7 @@ test('rest takes a turn without a roll and resets the rest clock', (t) => {
   const events = run(engine, 'ose.rest')
 
   assert.deepEqual(types(events), ['time_passed'])
-  assert.deepEqual([events[0]!.seconds, events[0]!.rested, events[0]!.text], [600, true, 'Turn 2. The party rests.'])
+  assert.deepEqual([events[0]!.seconds, events[0]!.rested, events[0]!.text], [600, true, 'Day 1, turn 3. The party rests.'])
   assert.equal(dungeon(engine).turns_since_rest, 0)
 })
 
@@ -120,8 +120,18 @@ test('a dungeon turn passes engine time and the clock reads the turn from it, wi
 
   assert.ok(!Object.hasOwn(engine.state(), 'dungeon'))
   assert.deepEqual([passed!.from, passed!.to, passed!.crossed], [0, 600, { round: 60, turn: 1, day: 0 }])
-  assert.equal(passed!.text, 'Turn 1.')
-  assert.equal(engine.statusLine().clock, 'turn 1')
+  assert.equal(passed!.text, 'Day 1, turn 2.')
+  assert.equal(engine.statusLine().clock, 'Day 1, turn 2')
+})
+
+test('the clock reads the day of the campaign and the dungeon turn of that day', (t) => {
+  const engine = engineWith(t, [])
+  const clocks = [[0, 'turn'], [143, 'turn'], [144, 'turn'], [3, 'day']].map(([amount, unit]) => {
+    engine.act({ type: 'set_time', amount, unit })
+    return engine.statusLine().clock
+  })
+
+  assert.deepEqual(clocks, ['Day 1, turn 1', 'Day 1, turn 144', 'Day 2, turn 1', 'Day 4, turn 1'])
 })
 
 test('the rest counter grows by the dungeon turns of each time_passed and says when a rest is due', (t) => {
@@ -227,7 +237,7 @@ test('the state note shows the turn and the light', (t) => {
 
   const note = readFileSync(engine.paths.stateNote, 'utf8')
 
-  assert.ok(note.includes('Time: turn 1'), note)
+  assert.ok(note.includes('Time: Day 1, turn 2'), note)
   assert.ok(note.includes('Light: torch 5/6 (Brannoc)'), note)
 })
 

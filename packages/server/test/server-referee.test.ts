@@ -243,7 +243,7 @@ test('the input of a waking command marks the hidden events, and the context dra
 - Encounter in Area 2 (new area): nothing obvious.
 - The Referee must answer: the party enters Area 2, an area it has not explored
 - The party moves from Start to Area 2.
-- Turn 1.
+- Day 1, turn 2.
 Narrate the result.`)
   const context = one(messages.filter((m) => m.type === 'context'))
   const input = (context.parts as { label: string; text: string }[]).find((p) => p.label === 'Player input')!.text
@@ -251,7 +251,7 @@ Narrate the result.`)
 - New area: Area 2.
 - Encounter in Area 2 (new area): nothing obvious.
 - The party moves from Start to Area 2.
-- Turn 1.
+- Day 1, turn 2.
 Narrate the result.`)
 })
 
@@ -534,7 +534,7 @@ test('a check the player starts shows its card and starts no referee turn', asyn
 
 const NOTE = 'Sessions/Session 001 - The Gate.md'
 
-const QUIET_LINES = ['- The party moves from Long Hall to Gatehouse. Turn 2.', '- The party moves from Gatehouse to Long Hall. Turn 3.']
+const QUIET_LINES = ['- The party moves from Long Hall to Gatehouse. Day 1, turn 3.', '- The party moves from Gatehouse to Long Hall. Day 1, turn 4.']
 
 /** Wake the Referee with a move into the hall, then make two quiet moves. */
 async function playTwoQuietMoves(client: Client): Promise<void> {

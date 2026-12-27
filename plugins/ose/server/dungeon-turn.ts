@@ -28,10 +28,11 @@ export const REST_DUE = 'ose.rest_due'
 
 /** OSE: a round is 10 seconds and a dungeon turn is 10 minutes. */
 const TURN_SECONDS = 600
+const DAY_SECONDS = 86400
 export const TIME_UNITS: Readonly<Record<string, TimeUnitData>> = {
   round: { label: 'round', seconds: 10 },
   turn: { label: 'dungeon turn', seconds: TURN_SECONDS },
-  day: { label: 'day', seconds: 86400 },
+  day: { label: 'day', seconds: DAY_SECONDS },
 }
 const TURNS_BETWEEN_RESTS = 6 // one turn of rest every hour
 
@@ -84,16 +85,15 @@ export function mapFacts(wandering: Record<string, PyValue> | null): [string, Py
   ]
 }
 
-/** The dungeon turn number at engine time `time`. */
-export function turnAt(time: number): number {
+/** The count of dungeon turns that have passed at engine time `time`. */
+function turnAt(time: number): number {
   return Math.floor(time / TURN_SECONDS)
 }
 
-/** The status-line text, for example "turn 14". */
+/** The day of the campaign and the dungeon turn of that day, each from 1, for example "Day 2, turn 14". */
 export function clock(time: number): string {
-  return `turn ${turnAt(time)}`
+  return `Day ${Math.floor(time / DAY_SECONDS) + 1}, turn ${turnAt(time % DAY_SECONDS) + 1}`
 }
-
 
 export const dungeonActions: ActionProvider = (state) =>
   combatOf(state) ? [] : Object.entries(PROCEDURE_LABELS).map(([name, label]) => ({ id: name, label, command: { type: 'procedure', name } }))
@@ -253,6 +253,6 @@ function rollThenTurn(name: string, table: string, dataDir: string, state: State
 
 /** Pass one dungeon turn of engine time. */
 function takeTurn(state: State, ctx: CommandContext, resting: boolean): Event[] {
-  const text = `Turn ${turnAt(timeOf(state) + TURN_SECONDS)}.${resting ? ' The party rests.' : ''}`
+  const text = `${clock(timeOf(state) + TURN_SECONDS)}.${resting ? ' The party rests.' : ''}`
   return [ctx.passTime(state, TURN_SECONDS, { text, rested: resting })]
 }

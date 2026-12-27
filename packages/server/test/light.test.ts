@@ -195,13 +195,13 @@ test('the light continues when the party changes maps', (t) => {
   assert.deepEqual(light(engine)[0]!.remaining, { value: 3000, max: 3600 })
 })
 
-test('the ose status line gives the turn clock and the light source names', (t) => {
+test('the ose status line gives the clock and the light source names', (t) => {
   const engine = oseEngine(t)
   rest(engine, 2)
 
   const { clock, light_sources, light_unit } = engine.statusLine()
   assert.deepEqual({ clock, light_sources, light_unit }, {
-    clock: 'turn 2', light_sources: ['torch', 'lantern'], light_unit: { label: 'dungeon turn', plural: 'dungeon turns', seconds: 600 },
+    clock: 'Day 1, turn 3', light_sources: ['torch', 'lantern'], light_unit: { label: 'dungeon turn', plural: 'dungeon turns', seconds: 600 },
   })
 })
 
