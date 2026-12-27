@@ -42,7 +42,7 @@ export type ChatEntry =
   /** `ooc` is true for an out-of-character message of the player. */
   | { kind: 'player'; text: string; ooc?: boolean }
   | { kind: 'event' | 'error'; text: string; offer?: ChatOffer }
-  /** `held` is true until the 3D dice of a live card have rolled. */
+  /** `held` is true while a live card waits for its 3D dice. */
   | { kind: 'mechanics'; card: MechanicsCard; damage?: MechanicsCard; held?: boolean }
   | { kind: 'session'; text: string; card: SessionCard }
   | { kind: 'round'; round: number }
@@ -149,7 +149,7 @@ function receive(message: ServerMessage): void {
       game.library = { campaigns: message.campaigns, plugins: message.plugins }
       return
     case 'snapshot':
-      holds.length = 0
+      settle()
       game.chat = []
       openText = -1
       game.atTable = false
@@ -169,7 +169,7 @@ function receive(message: ServerMessage): void {
       if (!unsaved) game.preferences = message.preferences
       break
     case 'history':
-      holds.length = 0
+      settle()
       game.chat = []
       for (const entry of message.entries) {
         if (entry.type === 'events') pushEvents(entry.events)
@@ -216,6 +216,7 @@ function receive(message: ServerMessage): void {
       game.folder = message
       return
     case 'player':
+      settle()
       game.chat.push({ kind: 'player', text: message.text, ooc: message.ooc })
       return
     case 'page':
@@ -236,6 +237,7 @@ function receive(message: ServerMessage): void {
       game.state = message.state
       return
     case 'events':
+      settle()
       pushEvents(message.events, true)
       openText = -1
       break
@@ -247,24 +249,25 @@ function receive(message: ServerMessage): void {
   game.creation = message.creation
 }
 
-// The held chat entries whose 3D dice have not rolled yet, oldest first.
-const holds: Extract<ChatEntry, { kind: 'mechanics' }>[] = []
-let rolling = false
+// The cards of the latest live events, which wait in the chat for the throw of their 3D dice.
+let held: Extract<ChatEntry, { kind: 'mechanics' }>[] = []
+let thrown = new AbortController()
+
+/** Shows the cards that wait and takes their dice off the table. */
+function settle(): void {
+  thrown.abort()
+  for (const entry of held) entry.held = false
+  held = []
+}
 
 async function rollHeld(): Promise<void> {
-  if (rolling) return
-  rolling = true
-  while (holds.length) {
-    const entry = holds[0]!
-    // A hidden tab draws no frames, so its dice would never land.
-    if (look.dice !== 'off' && !document.hidden && game.chat.includes(entry)) {
-      await roll3d(entry.damage ? [entry.card, entry.damage] : [entry.card], look.dice)
-    }
-    entry.held = false
-    // A snapshot or a history while the dice rolled has emptied the list.
-    if (holds[0] === entry) holds.shift()
+  const waiting = held
+  thrown = new AbortController()
+  // A hidden tab draws no frames, so its dice would never land.
+  if (look.dice !== 'off' && !document.hidden) {
+    await roll3d(waiting.flatMap((e) => (e.damage ? [e.card, e.damage] : [e.card])), look.dice, thrown.signal)
   }
-  rolling = false
+  if (held === waiting) settle()
 }
 
 /** Adds the cards of `events` to the chat. The 3D dice roll only for `live` events, not for a history. */
@@ -298,7 +301,7 @@ function pushEvents(events: EngineEvent[], live = false): void {
         continue
       }
       game.chat.push({ kind: 'mechanics', card, held: live })
-      if (live) holds.push(game.chat.at(-1) as Extract<ChatEntry, { kind: 'mechanics' }>)
+      if (live) held.push(game.chat.at(-1) as Extract<ChatEntry, { kind: 'mechanics' }>)
     } else if (event.type === 'session_started') {
       const { session, map, area, members } = event as unknown as SessionCard
       game.chat.push({ kind: 'session', text: event.text ?? event.type, card: { session, map, area, members } })
@@ -313,6 +316,7 @@ function pushEvents(events: EngineEvent[], live = false): void {
 
 function onReferee(event: RefereeEvent): void {
   if (event.type === 'text') {
+    settle()
     if (openText < 0) {
       game.chat.push({ kind: event.ooc ? 'answer' : 'narration', text: '' })
       openText = game.chat.length - 1
