@@ -45,8 +45,8 @@ export const PANELS: PanelSpec[] = [
   },
   { id: READER, title: 'Rules & notes', side: 'right', component: ReaderPanel, props: () => ({ page: game.page }) },
   { id: 'context', title: 'Context', side: 'right', component: ContextDrawer },
-  ...Object.entries(pluginPanels).map(([id, { title, component }]): PanelSpec => ({
-    id, title, side: 'right', component, available: () => game.state !== null && Object.hasOwn(game.state, id),
+  ...Object.entries(pluginPanels).map(([id, { title, component, available }]): PanelSpec => ({
+    id, title, side: 'right', component, available: () => game.state !== null && available(game.state),
   })),
 ]
 
