@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { enterTable, expect, mapOption, sendMessage, test } from './fixtures.ts'
+import type { Harness } from './harness.ts'
 
 const map = (page: Page) => page.getByRole('application', { name: /^Map/ })
 const area = (page: Page, id: string) => map(page).locator(`[data-area="${id}"]`)
@@ -191,4 +192,115 @@ test('the map draws each token that the player can see, with its label', async (
   await expect(token('monster-1')).toContainText('3 goblins')
   await expect(token('npc-1')).toContainText('Old Maud')
   await expect(token('monster-2')).toHaveCount(0)
+})
+
+/** A map of a row of six areas, then a column of five down from its end. The party starts at the first one, `gate`. */
+const longWay = (state: Record<string, any>) => {
+  const active = state.maps[state.active_map]
+  const { gate } = active.areas
+  const at = (n: number) => (n < 6 ? [n * 60, 60] : [300, 60 + (n - 5) * 50])
+  const ids = ['gate', ...Array.from({ length: 10 }, (_, i) => `room-${i + 1}`)]
+  active.areas = Object.fromEntries(ids.map((id, n) => [id, { ...structuredClone(gate), name: id, shape: [{ rect: [...at(n), 40, 30] }] }]))
+  active.connections = ids.slice(1).map((id, n) => ({ id: `way-${n + 1}`, a: ids[n], b: id, label: `way ${n + 1}` }))
+  active.links = []
+}
+
+const viewTransform = (page: Page) => map(page).locator('[data-view]').getAttribute('transform')
+
+async function partyCentre(page: Page) {
+  const box = (await map(page).locator('[data-token="party"] circle').first().boundingBox())!
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
+/** The part of the screen between the docks, under the top bar and above the action bar. */
+async function freeArea(page: Page) {
+  const box = async (selector: string) => (await page.locator(selector).boundingBox())!
+  const left = await box('[data-dock="left"]')
+  const top = await box('.top > .bar')
+  return { left: left.x + left.width, right: (await box('[data-dock="right"]')).x, top: top.y + top.height, bottom: (await box('nav.actions')).y }
+}
+
+async function expectInFreeArea(page: Page) {
+  const token = await partyCentre(page)
+  const free = await freeArea(page)
+  expect(token.x).toBeGreaterThanOrEqual(free.left)
+  expect(token.x).toBeLessThanOrEqual(free.right)
+  expect(token.y).toBeGreaterThanOrEqual(free.top)
+  expect(token.y).toBeLessThanOrEqual(free.bottom)
+}
+
+async function expectAtFreeCentre(page: Page) {
+  const token = await partyCentre(page)
+  const free = await freeArea(page)
+  expect(Math.abs(token.x - (free.left + free.right) / 2)).toBeLessThan(2)
+  expect(Math.abs(token.y - (free.top + free.bottom) / 2)).toBeLessThan(2)
+}
+
+async function openLongWay(page: Page, launch: any): Promise<Harness> {
+  const harness = await launch({ editState: longWay })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await area(page, 'gate').waitFor()
+  return harness
+}
+
+async function stepTo(page: Page, harness: Harness, room: number) {
+  await sendMessage(harness, { type: 'act', command: { type: 'move', to: `room-${room}` } })
+  await expect(page.locator('.status')).toContainText(`room-${room}`)
+}
+
+test('the map opens with the party token at the centre of the free area', async ({ page, launch }) => {
+  await openLongWay(page, launch)
+  await expectAtFreeCentre(page)
+})
+
+test('the map follows the party along a long way, and keeps the zoom', async ({ page, launch }) => {
+  const harness = await openLongWay(page, launch)
+  const start = await partyCentre(page)
+  const scale = async () => /scale\((.+)\)/.exec((await viewTransform(page))!)![1]
+  const opened = await scale()
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.wheel(0, -200)
+  await expect.poll(scale).not.toEqual(opened)
+  const zoomed = await scale()
+  for (let room = 1; room <= 10; room++) {
+    await stepTo(page, harness, room)
+    await expectInFreeArea(page)
+  }
+  expect(await scale()).toEqual(zoomed)
+})
+
+test('the map moves only when a step takes the party token out of the free area, not when a dock covers it', async ({ page, launch }) => {
+  const harness = await openLongWay(page, launch)
+  const party = page.locator('[data-dock="right"]').getByRole('button', { name: 'Party', exact: true })
+  await party.click()
+  const before = await viewTransform(page)
+  await stepTo(page, harness, 1)
+  await stepTo(page, harness, 2)
+  expect(await viewTransform(page)).toEqual(before)
+
+  await party.click()
+  expect((await partyCentre(page)).x).toBeGreaterThan((await freeArea(page)).right)
+  expect(await viewTransform(page)).toEqual(before)
+
+  await stepTo(page, harness, 3)
+  await expectAtFreeCentre(page)
+})
+
+test('a step of the party does not move the view of another map', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state: Record<string, any>) => {
+      longWay(state)
+      state.maps['level-2'].fog = 'known'
+      state.maps['level-2'].areas.landing.fog = 'known'
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('[data-dock="right"]').getByRole('button', { name: 'Maps', exact: true }).click()
+  await page.getByRole('button', { name: /The Undercroft/ }).click()
+  await expect(map(page)).toHaveAttribute('aria-label', 'Map The Undercroft')
+  const before = await viewTransform(page)
+  for (const room of [1, 2, 3]) await stepTo(page, harness, room)
+  expect(await viewTransform(page)).toEqual(before)
 })
