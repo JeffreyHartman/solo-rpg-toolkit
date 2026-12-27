@@ -306,8 +306,7 @@ export function knownLinks(state: State, areaId: string): Link[] {
 export function searchDoors(state: State): Event[] {
   if (!hasMap(state)) return []
   const here = partyArea(state)
-  const carriers = [...exits(state, here).map(([c]) => c), ...areaLinks(state, here)]
-  return carriers.flatMap((carrier) => find(carrier, activeMapId(state)))
+  return find(state, [...exits(state, here).map(([c]) => c), ...areaLinks(state, here)])
 }
 
 /** Add `newArea` to the active map. With no `fog` it is hidden. */

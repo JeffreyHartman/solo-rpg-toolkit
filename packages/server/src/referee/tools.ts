@@ -7,6 +7,7 @@
 import { existsSync } from 'node:fs'
 import { basename, isAbsolute, relative, sep } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
+import { carrierName } from '../doors.ts'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
 import { activeMap, activeMapId, hasMap, partyArea } from '../mapstate.ts'
@@ -69,7 +70,7 @@ function moveLabel(engine: Engine, args: Record<string, unknown>): string {
   const state = engine.state()
   const links = hasMap(state) ? (activeMap(state).links ?? []) : []
   const link = links.find((k) => k.id === args.link)
-  return `Taking the ${link ? link.label : pyStr(args.link)}`
+  return `Taking the ${link ? carrierName(state, link, link.area) : pyStr(args.link)}`
 }
 
 function propose(engine: Engine, args: Record<string, unknown>): ToolOutcome {

@@ -22,12 +22,12 @@
  * returns a hidden event, so the player gets no card and the raw log keeps it.
  */
 import type { CommandFamily } from './command.ts'
-import { carrierKey, playerDoor, secretUnfound, type Carrier } from '../doors.ts'
+import { carrierKey, carrierName, playerDoor, secretUnfound, type Carrier } from '../doors.ts'
 import { doorProblems } from './doors.ts'
 import { IllegalActionError } from '../errors.ts'
 import { layOut, LayoutError } from '../geometry.ts'
 import { AREA_KEYS, areaProblems, checkStocker, connectionProblems, linkProblems } from './mapmake.ts'
-import { activeMapId, findMap, maps, setFog, visibleArea } from '../mapstate.ts'
+import { activeMapId, findMap, maps, partyArea, setFog, visibleArea } from '../mapstate.ts'
 import { checkHashable, pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
 import type { Area, Connection, Door, Event, GameMap, Link, ShapePart, State } from '../state.ts'
 
@@ -238,11 +238,11 @@ function door(state: State, mapId: string, map: GameMap, command: Dict): Dict {
     delete carrier.door
   }
   const seen = areas.includes(visibleArea(state, mapId) as string) && !pyEquals(seenDoor(carrier) as PyValue, before as PyValue)
-  const name = carrier.label || 'door'
+  const name = seen ? `The ${carrierName(state, carrier, partyArea(state))}` : `The door of ${owner}`
   const told = changed ? `is now ${playerDoor(changed).state}` : 'is now an open way with no door'
   // A card goes to the browser, so it carries only the door the player sees; the raw log keeps the whole door.
   const shown = seen && changed ? playerDoor(changed) : changed
-  return { ...carrierKey(carrier), door: shown, text: `The ${name} ${told}.`, ...unless(seen) }
+  return { ...carrierKey(carrier), door: shown, text: `${name} ${told}.`, ...unless(seen) }
 }
 
 /** What the player sees of the door of `carrier`: null for an unfound secret door, else its player door, or "none". */

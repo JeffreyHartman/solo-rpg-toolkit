@@ -1,13 +1,15 @@
 /**
- * Doors on connections and links (ADR 0006): the door shape, the door the player sees, and the search for hidden
- * doors and traps. The `door` command and the door rules are in `commands/doors.ts`.
+ * Doors on connections and links (ADR 0006): the door shape, the door the player sees, the names of the ways out of an
+ * area, and the search for hidden doors and traps. The `door` command and the door rules are in `commands/doors.ts`.
  *
  * A door is `{state: "open" | "closed" | "locked", lock_known?, secret?: "hidden" | "found", trap?: {state: "hidden" |
  * "found" | "spent", text, resets?}}` under the key `door` of a connection or a link, its carrier. A carrier with no
  * `door` is an open gap. The functions here take the carrier itself, so a link door works like a connection door.
  */
 import type { PlayerDoor } from '@solo-rpg/shared/protocol'
-import type { Connection, Door, Event, Link } from './state.ts'
+import { activeMapId, area, areaBounds, findMap, knownExits, knownLinks, partyArea } from './mapstate.ts'
+import { byCodePoint } from './python.ts'
+import type { Area, Connection, Door, Event, Link, State } from './state.ts'
 
 export type Carrier = Connection | Link
 
@@ -35,9 +37,53 @@ export function playerDoor(door: Door): PlayerDoor {
   return { state }
 }
 
-/** The label of `carrier`, or `door` when it has none. */
-export function carrierName(carrier: Carrier): string {
-  return carrier.label || 'door'
+/**
+ * The name of `carrier` as the party sees it from `areaId` on the active map: its label, else its side of the area with
+ * "door" or "passage". Of the known ways out with one name, each to an area that the player knows adds "(to <area>)",
+ * and those that still share a name get a number in the order of their ids.
+ */
+export function carrierName(state: State, carrier: Carrier, areaId: string): string {
+  // `carrier` is no known way when `set_map` has just hidden its secret door.
+  const ways = new Set([carrier, ...knownExits(state, areaId).map(([c]) => c), ...knownLinks(state, areaId)])
+  const name = plainName(state, carrier, areaId)
+  const alike = [...ways].filter((way) => plainName(state, way, areaId) === name)
+  if (alike.length === 1) return name
+  const longName = nameWithArea(state, carrier, areaId)
+  const same = alike.filter((way) => nameWithArea(state, way, areaId) === longName)
+  if (same.length === 1) return longName
+  return `${longName} ${same.sort((a, b) => byCodePoint(a.id, b.id)).indexOf(carrier) + 1}`
+}
+
+function plainName(state: State, carrier: Carrier, areaId: string): string {
+  if (carrier.label) return carrier.label
+  const side = sideOf(area(state, areaId)!, farArea(state, carrier, areaId)!)
+  const kind = carrier.door ? 'door' : 'passage'
+  return side ? `${side} ${kind}` : kind
+}
+
+function nameWithArea(state: State, carrier: Carrier, areaId: string): string {
+  const name = plainName(state, carrier, areaId)
+  const far = farArea(state, carrier, areaId)
+  return far && far.fog !== 'hidden' ? `${name} (to ${far.name})` : name
+}
+
+/** The area that `carrier` leads to from `areaId`, or undefined for a link that leads to no map yet or to a hidden map. */
+function farArea(state: State, carrier: Carrier, areaId: string): Area | undefined {
+  if (!('area' in carrier)) return area(state, carrier.a === areaId ? carrier.b : carrier.a)
+  if (!carrier.target) return undefined
+  const map = findMap(state, carrier.target.map)
+  return map?.fog === 'hidden' ? undefined : map?.areas[carrier.target.area]
+}
+
+/** The main direction from the centre of `here` to the centre of `far`, or null when one of them has no shape. */
+function sideOf(here: Area, far: Area): string | null {
+  const from = areaBounds(here)
+  const to = areaBounds(far)
+  if (!from || !to) return null
+  const dx = to[0] + to[2] / 2 - (from[0] + from[2] / 2)
+  const dy = to[1] + to[3] / 2 - (from[1] + from[3] / 2)
+  if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 'east' : 'west'
+  return dy > 0 ? 'south' : 'north'
 }
 
 /** `{link: id}` for a link, which has an `area`, else `{connection: id}` for a connection, which has `a` and `b`. */
@@ -45,19 +91,23 @@ export function carrierKey(carrier: Carrier): { link: string } | { connection: s
   return 'area' in carrier ? { link: carrier.id } : { connection: carrier.id }
 }
 
-/** Set the hidden secret door and the hidden trap of `carrier` to `found`, and return one event for each find. */
-export function find(carrier: Carrier, mapId: string | null): Event[] {
-  const door = carrier.door
-  if (door === undefined) return []
-  const where = { map: mapId, ...carrierKey(carrier) }
+/** Set each hidden secret door and hidden trap of `carriers`, ways out of the party area, to `found`, with an event for each. */
+export function find(state: State, carriers: Carrier[]): Event[] {
+  // A found secret door can change the names of the other ways, so each one is found before any is named.
+  const secrets = carriers.filter((carrier) => secretUnfound(carrier.door))
+  for (const carrier of secrets) carrier.door!.secret = 'found'
   const events: Event[] = []
-  if (door.secret === 'hidden') {
-    door.secret = 'found'
-    events.push({ type: 'secret_door_found', ...where, text: `The search finds a secret door: the ${carrierName(carrier)}.` })
-  }
-  if (door.trap !== undefined && door.trap !== null && door.trap.state === 'hidden') {
-    door.trap.state = 'found'
-    events.push({ type: 'trap_found', ...where, text: `The search finds a trap on the ${carrierName(carrier)}: ${door.trap.text}` })
+  for (const carrier of carriers) {
+    const where = { map: activeMapId(state), ...carrierKey(carrier) }
+    const name = carrierName(state, carrier, partyArea(state))
+    if (secrets.includes(carrier)) {
+      events.push({ type: 'secret_door_found', ...where, text: `The search finds a secret door: the ${name}.` })
+    }
+    const trap = carrier.door?.trap
+    if (trap?.state === 'hidden') {
+      trap.state = 'found'
+      events.push({ type: 'trap_found', ...where, text: `The search finds a trap on the ${name}: ${trap.text}` })
+    }
   }
   return events
 }

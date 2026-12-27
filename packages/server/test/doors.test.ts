@@ -8,7 +8,7 @@ import { doorProblems } from '../src/commands/doors.ts'
 import { carrierKey, type Carrier } from '../src/doors.ts'
 import type { Engine } from '../src/engine.ts'
 import { DoorLockedError, IllegalActionError, NoConnectionError, PluginError } from '../src/errors.ts'
-import { partyArea, searchDoors } from '../src/mapstate.ts'
+import { partyArea, searchDoors, type MapData } from '../src/mapstate.ts'
 import type { Door, Event } from '../src/state.ts'
 import { pyCopy } from '../src/python.ts'
 import { Registry, type Plugin } from '../src/registry.ts'
@@ -396,4 +396,84 @@ test('a door with a null trap has no problems and a search finds no trap on it',
   const state = engine.state()
 
   assert.deepEqual(searchDoors(state), [])
+})
+
+/** The party in `cave`, with two ways west to `hall` and `pit`, one way north to `loft` and a stair down. */
+function caveMap(): MapData {
+  const room = (name: string, x: number, y: number) => ({ name, shape: [{ rect: [x, y, 30, 30] as [number, number, number, number] }] })
+  return {
+    name: 'Cave',
+    areas: { cave: room('Cave', 100, 100), hall: room('Long Hall', 0, 80), pit: room('Pit', 0, 120), loft: room('Loft', 100, 0) },
+    connections: [
+      { id: 'w2', a: 'cave', b: 'pit', door: { state: 'closed' } },
+      { id: 'w1', a: 'hall', b: 'cave', door: { state: 'open' } },
+      { id: 'n1', a: 'cave', b: 'loft' },
+    ],
+    links: [{ id: 'down', area: 'cave', label: 'stairs down', target: null }],
+  }
+}
+
+function caveEngine(t: TestContext, edit: (map: MapData) => void = () => {}): Engine {
+  const mapData = caveMap()
+  edit(mapData)
+  return oseEngine(t, [1], { mapData, start: 'cave' })
+}
+
+const wayLabels = (engine: Engine) =>
+  engine.availableActions().filter((a) => a.command.type === 'move' || a.command.type === 'door').map((a) => a.label)
+
+test('a way with no label is named by its side and by what it is', (t) => {
+  const engine = caveEngine(t, (map) => { map.connections!.shift() })
+
+  assert.deepEqual(wayLabels(engine), ['Take the west door', 'Close the west door', 'Take the north passage', 'Take the stairs down'])
+})
+
+test('of two doors on one side the one to an area that the player knows names that area', (t) => {
+  const engine = caveEngine(t, (map) => { map.areas!.hall!.fog = 'explored' })
+
+  assert.deepEqual(wayLabels(engine).slice(0, 3), ['Open the west door', 'Go to Long Hall', 'Close the west door (to Long Hall)'])
+})
+
+test('two doors on one side to hidden areas get numbers in the order of their ids', (t) => {
+  const engine = caveEngine(t)
+
+  assert.deepEqual(wayLabels(engine).slice(0, 3), ['Open the west door 2', 'Take the west door 1', 'Close the west door 1'])
+  assert.equal(engine.act({ type: 'door', connection: 'w1', action: 'close' })[0]!.text, 'The party closes the west door 1.')
+})
+
+test('a link and a connection with one label are told apart', (t) => {
+  const engine = caveEngine(t, (map) => { map.connections![2]!.label = 'stairs down' })
+
+  assert.deepEqual(wayLabels(engine).slice(3), ['Take the stairs down 2', 'Take the stairs down 1'])
+})
+
+test('an area with no shape gives a door and a passage with no side', (t) => {
+  const engine = caveEngine(t, (map) => { delete map.areas!.cave!.shape })
+
+  assert.deepEqual(wayLabels(engine), [
+    'Open the door 2', 'Take the door 1', 'Close the door 1', 'Take the passage', 'Take the stairs down',
+  ])
+})
+
+test('an authored label shows from both ends', (t) => {
+  const engine = caveEngine(t, (map) => { Object.assign(map.connections![0]!, { label: 'rope bridge' }) })
+  assert.ok(wayLabels(engine).includes('Open the rope bridge'))
+
+  const events = engine.act({ type: 'move', to: 'pit' })
+
+  assert.ok(events.some((e) => e.text === 'The party opens the rope bridge.'))
+  assert.ok(wayLabels(engine).includes('Close the rope bridge'))
+})
+
+test('a search names each secret door that it finds as the actions then name it', (t) => {
+  const engine = caveEngine(t, (map) => {
+    for (const connection of map.connections!.slice(0, 2)) connection.door = { state: 'closed', secret: 'hidden' }
+  })
+
+  const events = engine.act({ type: 'procedure', name: 'ose.search' })
+
+  assert.deepEqual(events.filter((e) => e.type === 'secret_door_found').map((e) => e.text), [
+    'The search finds a secret door: the west door 2.', 'The search finds a secret door: the west door 1.',
+  ])
+  assert.deepEqual(wayLabels(engine).slice(0, 2), ['Open the west door 2', 'Open the west door 1'])
 })
