@@ -122,7 +122,7 @@ test('the mechanical block follows the engine and the story around it stays', (t
 
 test("the mechanical block prints each field from the ruleset's field specs", (t) => {
   const campaign = makeCampaign(t, [{
-    name: 'Brannoc', class: 'Fighter', hp: { value: 7, max: 9 }, ac: 4, abilities: { STR: 14, INT: 9 }, oath: 'the gate',
+    name: 'Brannoc', class: 'Fighter', hp: { value: 7, max: 9 }, ac_modifier: 5, abilities: { STR: 14, INT: 9 }, oath: 'the gate',
   }])
   const note = join(new CampaignPaths(campaign).vault, 'Characters', 'Brannoc.md')
 
@@ -135,6 +135,7 @@ test("the mechanical block prints each field from the ruleset's field specs", (t
     'Class: Fighter',
     'Hit points: 7/9',
     'Armor class: 4',
+    'AC modifier: 5',
     'Ability scores: STR 14, INT 9',
     'Coins: 0 cp, 0 sp, 0 ep, 0 gp, 0 pp',
     'Items: none',

@@ -34,7 +34,7 @@ const AI_ACTION: Ranges = [[1, 10, 'Attack the nearest'], [11, 15, 'Maneuver for
 const AI_TARGET: Ranges = [[1, 10, 'Closest foe'], [11, 20, 'Weakest foe']]
 const TABLES: Record<string, Ranges> = { ...DEFAULT_TABLES, 'simple-ai-action': AI_ACTION, 'simple-ai-target': AI_TARGET }
 const BRANNOC: NewMember = {
-  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5,
+  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4,
   abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 },
 }
 
@@ -445,7 +445,7 @@ test('exploring takes a dungeon turn', (t) => {
 })
 
 test('a monster attack uses the targets armor class and names it', (t) => {
-  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1, 1, 20, 1, 1, 1, 3], { party: [{ ...BRANNOC, ac: 3 }] })
+  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1, 1, 20, 1, 1, 1, 3], { party: [{ ...BRANNOC, ac_modifier: 6 }] })
   const thrown = card(enter(engine), 'ose.monster_attack')
   assert.equal(thrown.target.value, 16)
   assert.ok(thrown.target.source.includes("Brannoc's AC 3"))
@@ -483,7 +483,7 @@ test('ascending attack bonus comes from thac0', (t) => {
 
 test('a monster attack uses the ascending ac of the target', (t) => {
   const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1, 1, 16, 1, 1, 1, 3], {
-    party: [{ ...BRANNOC, ac: 3 }], rules: ASCENDING,
+    party: [{ ...BRANNOC, ac_modifier: 6 }], rules: ASCENDING,
   })
   const thrown = card(enter(engine), 'ose.monster_attack')
   assert.equal(thrown.target.value, 16)

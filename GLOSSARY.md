@@ -64,6 +64,10 @@ _Avoid_: item type, sub-type, category
 The ruleset's list of gear, with the kind, the price and the numbers of each piece.
 _Avoid_: price list, shop list, catalogue (the engine's function that reads the list)
 
+**AC modifier**:
+A number on the character sheet that makes the armor class of one member better, for example for a magic ring, or worse when it is negative, for a curse.
+_Avoid_: AC bonus (the bonus of a shield)
+
 **Carrier**:
 The party member who holds an item, or the party when no one member holds it.
 _Avoid_: owner, holder, bearer (a bearer holds a light source)
