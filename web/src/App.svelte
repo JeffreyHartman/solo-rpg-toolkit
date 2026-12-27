@@ -21,7 +21,7 @@
   import { backToParty, viewedMapId } from './lib/mapView.svelte'
   import { SIDES, TAB_COLUMN, closePanel, conceal, drag, layout, loadLayout, reveal } from './lib/layout.svelte'
   import type { Side } from '@solo-rpg/shared/layout'
-  import { PANELS, isAvailable, panelById } from './lib/panels'
+  import { PANELS, isAvailable, panelById, shownPanel } from './lib/panels'
   import { adoptPreferences, watchPreferences } from './lib/preferences.svelte'
   import { openRoll, roll } from './lib/roll.svelte'
   import { sheet } from './lib/sheet.svelte'
@@ -63,7 +63,7 @@
     const d = layout.docks[side]
     if (d.collapsed) return 0
     const tabs = d.tabs.some(isAvailable) ? TAB_COLUMN : 0
-    return tabs + (d.open !== null && isAvailable(d.open) ? d.width : 0)
+    return tabs + (shownPanel(side) ? d.width : 0)
   }
 
   let topBar = $state<HTMLElement>()
@@ -91,7 +91,7 @@
   })
 
   function toggleContext(): void {
-    const open = SIDES.some((s) => layout.docks[s].open === 'context')
+    const open = SIDES.some((s) => shownPanel(s)?.id === 'context')
     if (open) closePanel('context')
     else reveal('context')
   }

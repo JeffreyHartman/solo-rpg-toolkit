@@ -50,9 +50,11 @@ test('the referee lights a torch for a character and the light burns', async (t)
 test('the state tool shows the id of each party member', async (t) => {
   const engine = oseEngine(t, { party: [{ ...BRANNOC }, { ...BRANNOC, name: 'Aldo' }] })
 
-  const result = one(await refereeTurn(engine, Call('mcp__engine__state', {})))
+  const [, result] = await refereeTurn(
+    engine, Call(EDIT, { who: 'c2', change: 'hp', value: '-1', reason: 'A dart.' }), Call('mcp__engine__state', {}),
+  )
 
-  const members = (result.output as { state: { party: { members: { id: string; name: string }[] } } }).state.party.members
+  const members = (result!.output as { state: { party: { members: { id: string; name: string }[] } } }).state.party.members
   assert.deepEqual(members.map((m) => [m.id, m.name]), [['c1', 'Brannoc'], ['c2', 'Aldo']])
 })
 
