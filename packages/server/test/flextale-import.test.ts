@@ -418,27 +418,27 @@ function coinImport(dir: string, overrides: Overrides | null = null) {
   return importFlextale(PDF, dir, fakeExtractor({ layout: COIN_LAYOUT }), 23, 65, overrides)
 }
 
-test('coin band that fails for some context is kept and flagged', async (t) => {
+test('a coin row with no amount for some level band is kept and flagged', async (t) => {
   const result = await coinImport(tempFolder(t))
 
   assert.ok(result.written.includes(COIN_TABLE))
   assert.deepEqual(result.flagged[COIN_TABLE], ['1-10'])
 })
 
-test('coin band every context can read is not flagged', async (t) => {
+test('a coin row with an amount for each level band is not flagged', async (t) => {
   const ok = '1d4 gp / 2d4 gp / 3d4 gp / 4d4 gp'
   const overrides = fix([{ op: 'set', match: [1, 10], result: ok }], COIN_TABLE)
 
   assert.ok(!Object.hasOwn((await coinImport(tempFolder(t), overrides)).flagged, COIN_TABLE))
 })
 
-test('main warns about a flagged coin band but exits zero', async (t) => {
+test('main warns about a flagged coin row but exits zero', async (t) => {
   const dir = tempFolder(t)
 
   const run = await runMain([emptyPdf(dir), join(dir, 'out')], fakeExtractor({ layout: COIN_LAYOUT }), dir)
 
   assert.equal(run.code, 0)
-  assert.ok(run.err.includes(COIN_TABLE) && run.err.includes('1-10'))
+  assert.equal(run.err.split('\n')[0], `warning ${COIN_TABLE}: rows 1-10 do not hold a coin amount for each level band; add a 'set' override to fix the result`)
 })
 
 test('main skips a table whose override gives a float max, as Python does', async (t) => {
