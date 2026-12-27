@@ -70,7 +70,7 @@ test('a script file sets fixed dice in order', (t) => {
 
 test('the last duplicate dice key sets the script dice', (t) => {
   const path = join(tempFolder(t), 'script.json')
-  writeFileSync(path, '{"dice":[1.0],"dice":[3]}')
+  writeFileSync(path, '{"dice":[1],"dice":[3]}')
   assert.equal(diceFromScript(loadScript(path))!.roll(1, 6), 3)
 })
 

@@ -108,7 +108,7 @@ export async function importBook(
   let unmatched
   try {
     const overrides = loadOverrides(pyPath(library, PLUGIN, OVERRIDES_FILE))
-    ;[text, unmatched] = render(pages, spec, overrides.for(spec.file))
+    ;[text, unmatched] = render(pages, spec, overrides)
   } catch (error) {
     if (error instanceof OverridesError) throw new OseImportError(error.message, { cause: error })
     throw error
@@ -161,7 +161,7 @@ export function strayOverrides(library: string, specs: readonly BookSpec[]): str
     throw error
   }
   const files = new Set(specs.map((spec) => spec.file))
-  return Object.keys(overrides.data).sort(byCodePoint).filter((key) => !files.has(key)).map((key) => `overrides for ${key} match no booklet file`)
+  return Object.keys(overrides).sort(byCodePoint).filter((key) => !files.has(key)).map((key) => `overrides for ${key} match no booklet file`)
 }
 
 /** Throws `OseImportError` when `folder` is inside a git work tree, so book text never lands in a repository. */

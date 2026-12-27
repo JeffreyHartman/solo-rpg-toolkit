@@ -192,16 +192,19 @@ test('non dict json raises', (t) => {
   assert.throws(() => loadTable('array', data), TableDataError)
 })
 
-test('JSON floats are not Python ints', (t) => {
+test('a value of the wrong type is an error that says what it must be', (t) => {
   const data = dataDir(t)
-  writeFileSync(join(data, 'tables', 'float.json'), '{"name":"float","dice":"d2","ranges":[{"min":1.0,"max":2,"result":"x"}]}')
-  assert.throws(() => loadTable('float', data), TableDataError)
-  writeFileSync(join(data, 'tables', 'number.json'), '1.0')
-  assert.throws(() => loadTable('number', data), { name: 'TableDataError', message: /expected a JSON object, got float/ })
-  writeFileSync(join(data, 'tables', 'floatDice.json'), '{"name":"floatDice","dice":1.0,"entries":[]}')
-  assert.throws(() => loadTable('floatDice', data), { name: 'TableDataError', message: /'dice' must be a string, got float/ })
-  writeFileSync(join(data, 'tables', 'floatEntries.json'), '{"name":"floatEntries","dice":"d2","entries":1.0}')
-  assert.throws(() => loadTable('floatEntries', data), { name: 'TableDataError', message: /expected 2 entries for d2, got float/ })
+  for (const [text, message] of [
+    ['7', 'expected a JSON object'],
+    ['{"name": "wrong", "dice": 1, "entries": []}', "'dice' must be a string"],
+    ['{"name": "wrong", "dice": "d2", "entries": 1}', "'entries' must be a list of 2 results"],
+    ['{"name": "wrong", "dice": "d2", "ranges": [{"min": 1, "max": 1.5, "result": "x"}]}', "the 'min' and 'max' of a range must be whole numbers"],
+    ['{"name": "wrong", "dice": "d2", "ranges": [{"min": true, "max": 2, "result": "x"}]}', "the 'min' and 'max' of a range must be whole numbers"],
+  ] as const) {
+    const path = join(data, 'tables', 'wrong.json')
+    writeFileSync(path, text)
+    assert.throws(() => loadTable('wrong', data), { name: 'TableDataError', message: `${path}: ${message}` })
+  }
 })
 
 test('table missing name raises', (t) => {

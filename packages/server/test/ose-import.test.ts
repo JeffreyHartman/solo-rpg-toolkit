@@ -679,14 +679,6 @@ test('an overrides file that is not JSON is an error that names the file and the
     error.message === `${join(tmp, 'ose', 'overrides.json')} is not valid JSON: expected ',' or ']' at line 3, column 3`)
 })
 
-test('an override number written as a float is no row and prints as python prints it', async (t) => {
-  const tmp = tempFolder(t)
-  mkdirSync(join(tmp, 'ose'))
-  writeFileSync(join(tmp, 'ose', 'overrides.json'), '{"fake.md": [{"heading": "Alpha", "ops": [{"op": "cell", "row": 1.0, "column": 1, "text": "x"}]}]}')
-  await assert.rejects(importBook(PDF, tmp, () => TABLE_XML, [SPEC]), (error) =>
-    error instanceof OseImportError && error.message === 'override for Alpha: no row 1.0')
-})
-
 test('a wrong command line prints the usage and an error, and exits 2', async () => {
   for (const [argv, expected] of [[[], 'name a PDF, or a folder that holds PDFs'], [['x.pdf', '--out'], "Option '--out <value>' argument missing"]] as const) {
     const result = await run([...argv], byName([]))

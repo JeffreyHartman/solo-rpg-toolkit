@@ -165,7 +165,6 @@ TYPE_NAMES = [None, True, 0, 3, -1, 0.5, "", "a", [], [0], {}, {"a": None}]
 ITEM_DICT = {"a": 1, "b": None, "toString": 3}
 ITEM_KEYS = ["a", "b", "c", "toString", "constructor", "it's", ""]
 DIGIT_STRINGS = ["", "12", "\u00b2", "\u0663", "a", "1.5", " 1", "\u2460", "\u2469", "\U00010a40", "1a"]
-JSON_NUMBERS = ["0", "-0", "7", "-12", "1.0", "1e0", "1E5", "2.50", "-0.0", "123456789012345678901234567890", "1e-2", "10"]
 CODE_POINT_STRINGS = ["a", "B", "", "ab", "abc", "\uffff", "\U00010000", "\ud7ff", "\ue000", "\U0001f600", "z", "Z", "é"]
 
 
@@ -213,7 +212,6 @@ def main() -> None:
         "is_digit": [[text, text.isdigit()] for text in DIGIT_STRINGS],
         "digit_code_points": _all_code_points(str.isdigit),
         "space_code_points": _all_code_points(lambda c: re.match(r"\s", c) is not None),
-        "json_integer": [[text, isinstance(json.loads(text), int)] for text in JSON_NUMBERS],
         "by_code_point": sorted(CODE_POINT_STRINGS),
         **_tree_values(),
     }

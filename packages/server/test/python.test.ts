@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  byCodePoint, checkHashable, isJsonInteger, pyIsDigit, pyItem, pyList, pyTypeName, PY_SPACE_CLASS,
+  byCodePoint, checkHashable, pyIsDigit, pyItem, pyList, pyTypeName, PY_SPACE_CLASS,
   pyIntOf, isWholeNumber, pyDictOf, StopIteration,
   filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyLen, pyMin, pyOr,
   pyCasefold, pyPath, pySigned, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pySumFloats, pyTupleRepr, SymlinkLoopError, truthy,
@@ -42,7 +42,6 @@ interface PythonValues {
   is_digit: [string, boolean][]
   digit_code_points: number[]
   space_code_points: number[]
-  json_integer: [string, boolean][]
   by_code_point: string[]
 }
 
@@ -379,10 +378,6 @@ test('PY_SPACE_CLASS matches the code points where the Python pattern \\s matche
     if (code >= 0xd800 && code <= 0xdfff) continue
     assert.equal(space.test(String.fromCodePoint(code)), spaces.has(code), `U+${code.toString(16)}`)
   }
-})
-
-test('isJsonInteger tells the token of an integer from the token of a float as json.loads does', () => {
-  for (const [token, want] of VALUES.json_integer) assert.equal(isJsonInteger(token), want, token)
 })
 
 test('byCodePoint sorts strings as Python sorted() does', () => {

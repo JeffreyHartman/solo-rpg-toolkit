@@ -5,9 +5,9 @@
  * each column into lines, then read left column before right. A table as wide as the page splits the page into bands,
  * read top to bottom. Heading fonts become `#` levels, and a bold label that opens a line starts a new paragraph.
  */
-import { PY_SPACE_CLASS, pyIsDigit, pyStrip } from '../python.ts'
+import { PY_SPACE_CLASS, pyDict, pyIsDigit, pyStrip } from '../python.ts'
 import type { Frag, Page, Segment } from './layout.ts'
-import { applyOverrides, Overrides, type BookletOverrides } from './overrides.ts'
+import { applyOverrides, type Overrides } from './overrides.ts'
 import type { BookSpec } from './spec.ts'
 import { findTables, LINE_TOLERANCE, squash, Table } from './tables.ts'
 
@@ -118,7 +118,7 @@ export function convert(pages: Iterable<Page>, spec: BookSpec): string {
 type Block = [kind: string, text: string]
 
 /** The markdown of the booklet with `overrides` applied to its tables, and the overrides that matched no table. */
-export function render(pages: Iterable<Page>, spec: BookSpec, overrides: BookletOverrides = new Overrides().for('')): [string, string[]] {
+export function render(pages: Iterable<Page>, spec: BookSpec, overrides: Overrides = pyDict()): [string, string[]] {
   const blocks: Block[] = []
   const tables: Table[] = []
   const marks = new Map<number, number>()
@@ -141,7 +141,7 @@ export function render(pages: Iterable<Page>, spec: BookSpec, overrides: Booklet
       previous = line
     }
   }
-  const unmatched = applyOverrides(tables, overrides)
+  const unmatched = applyOverrides(tables, spec.file, overrides)
   const parts: string[] = []
   for (const [index, [kind, text]] of blocks.entries()) {
     if (marks.has(index)) parts.push(`<!-- page ${marks.get(index)!} -->`)

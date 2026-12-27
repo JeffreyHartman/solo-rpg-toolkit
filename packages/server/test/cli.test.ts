@@ -361,7 +361,7 @@ for (const [content, expected] of [
   ['{"dice": "abc"}', 'dice'],
   ['{"dice": [1, "x"]}', 'dice'],
   ['{"dice": [true]}', 'dice'],
-  ['{"dice": [1.0]}', 'dice'],
+  ['{"dice": [1.5]}', 'dice'],
   ['{"referee": {}}', 'referee'],
 ] as const) {
   test(`a bad script file exits one with a message [${content}]`, async (t) => {
