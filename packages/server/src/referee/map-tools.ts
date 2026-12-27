@@ -2,7 +2,7 @@
  * The Referee tools `make_map`, `place_party`, `token` and `set_map`, ported from `referee/tools.py`. `ENGINE_TOOLS`
  * lists them.
  */
-import type { EngineState } from '@solo-rpg/shared/protocol'
+import { FOGS, type EngineState } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../engine.ts'
 import { CHANGES as SET_MAP_CHANGES } from '../commands/mapedits.ts'
 import { findMap, maps } from '../mapstate.ts'
@@ -56,7 +56,7 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
         properties: {
           id: { type: 'string' },
           name: { type: 'string' },
-          fog: { type: 'string', enum: ['hidden', 'known', 'explored'], description: 'Starting fog. Default hidden.' },
+          fog: { type: 'string', enum: FOGS, description: 'Starting fog. Default hidden.' },
           shape: SHAPE,
           terrain: { type: 'string', description: 'An open tag, for example cavern, water, chasm, road, deck.' },
           features: {
@@ -134,7 +134,7 @@ const SET_MAP_SCHEMA: Record<string, unknown> = {
         '{id, name, fog?, shape?, terrain?, features?, description?}, as in make_map.',
     },
     fog: {
-      type: 'string', enum: ['hidden', 'known', 'explored'],
+      type: 'string', enum: FOGS,
       description: 'fog only. A map is hidden or known. An explored area cannot become hidden.',
     },
     key: { type: 'string', description: 'fact only: the map fact key. The state tool lists the facts plugins read.' },

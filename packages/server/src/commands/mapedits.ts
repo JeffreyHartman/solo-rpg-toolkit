@@ -24,6 +24,7 @@
  * returns a hidden event, so the player gets no card and the Referee log keeps it.
  */
 import { duration } from '@solo-rpg/shared/duration'
+import { FOGS, MAP_FOGS } from '@solo-rpg/shared/protocol'
 import type { CommandFamily } from './command.ts'
 import { wayKey, wayName, type Way } from '../doors.ts'
 import { playerDoor, secretUnfound } from '../doorstate.ts'
@@ -32,13 +33,11 @@ import { IllegalActionError } from '../errors.ts'
 import { layOut, LayoutError } from '../geometry.ts'
 import { AREA_KEYS, areaProblems, checkStocker, connectionProblems, linkData, linkProblems, linkTime } from './mapmake.ts'
 import { activeMapId, findMap, isSettlement, maps, partyArea, setFog, visibleArea } from '../mapstate.ts'
+import { isOneOf } from '../narrow.ts'
 import { pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
 import type { Registry } from '../registry.ts'
 import type { Area, Connection, Door, Event, GameMap, Link, ShapePart, State } from '../state.ts'
 import { withArticle } from '../words.ts'
-
-const MAP_FOGS = ['hidden', 'known'] as const
-const AREA_FOGS = ['hidden', 'known', 'explored'] as const
 
 type Dict = Record<string, unknown>
 type Change = (state: State, mapId: string, map: GameMap, command: Dict, registry: Registry) => Dict
@@ -80,26 +79,26 @@ function fog(state: State, mapId: string, map: GameMap, command: Dict): Dict {
   const value = command.fog
   const areaId = pyGet(command, 'area', null)
   if (areaId === null) {
-    if (!(MAP_FOGS as readonly unknown[]).includes(value)) {
+    if (!isOneOf(MAP_FOGS, value)) {
       throw new IllegalActionError(`the fog of a map must be one of ${MAP_FOGS.join(', ')}, got ${pyRepr(value)}`)
     }
     if (value === 'hidden' && mapId === activeMapId(state)) {
       throw new IllegalActionError(`map '${mapId}' cannot become hidden while the party is on it`)
     }
-    map.fog = value as GameMap['fog']
-    return { fog: value, text: `${map.name} is now ${value as string}.`, ...unless(value === 'known') }
+    map.fog = value
+    return { fog: value, text: `${map.name} is now ${value}.`, ...unless(value === 'known') }
   }
   const an = areaOf(map, mapId, areaId)
-  if (!(AREA_FOGS as readonly unknown[]).includes(value)) {
-    throw new IllegalActionError(`the fog of an area must be one of ${AREA_FOGS.join(', ')}, got ${pyRepr(value)}`)
+  if (!isOneOf(FOGS, value)) {
+    throw new IllegalActionError(`the fog of an area must be one of ${FOGS.join(', ')}, got ${pyRepr(value)}`)
   }
   if (value === 'hidden' && an.fog === 'explored') {
     throw new IllegalActionError(`area '${areaId as string}' is explored, so it cannot become hidden`)
   }
-  const scenery = setFog(state, mapId, areaId as string, value as Area['fog'])
+  const scenery = setFog(state, mapId, areaId as string, value)
   const seen = value === 'known' && map.fog !== 'hidden'
   return {
-    area: areaId, fog: value, text: `${an.name}, on ${map.name}, is now ${value as string}.`, then: scenery, ...unless(seen),
+    area: areaId, fog: value, text: `${an.name}, on ${map.name}, is now ${value}.`, then: scenery, ...unless(seen),
   }
 }
 

@@ -196,8 +196,10 @@ export interface Token {
   member?: Member
 }
 
+export const GRID_TYPES = ['square', 'none'] as const
+
 export interface Grid {
-  type: 'square' | 'none'
+  type: (typeof GRID_TYPES)[number]
   size: number
   distance: number
   units: string

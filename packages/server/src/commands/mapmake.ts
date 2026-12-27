@@ -10,20 +10,19 @@
  * `make` procedure; `generators.ts` describes its command. The engine checks only the structure (ADR 0006) and lays out
  * each area that has no shape.
  */
-import type { TimeUnit } from '@solo-rpg/shared/protocol'
+import { FOGS, GRID_TYPES, type TimeUnit } from '@solo-rpg/shared/protocol'
 import type { CommandFamily } from './command.ts'
 import { doorProblems } from './doors.ts'
 import { IllegalActionError, StockerError } from '../errors.ts'
 import { commandFacts, generatorMap } from '../generators.ts'
 import { box, layOut, LayoutError } from '../geometry.ts'
 import { activeMapId, addMap, DEFAULT_GRID, findMap, maps, placeParty as putParty, reachedAreas, type MapData } from '../mapstate.ts'
+import { isOneOf } from '../narrow.ts'
 import { pyDict, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../python.ts'
 import type { CommandContext, Registry } from '../registry.ts'
 import { noRoll, type Event, type ShapePart, type State } from '../state.ts'
 import { amountSeconds } from '../time.ts'
 
-export const FOGS = ['hidden', 'known', 'explored'] as const
-export const GRID_TYPES = ['square', 'none'] as const
 export const AREA_KEYS = ['name', 'fog', 'shape', 'terrain', 'features', 'description'] as const
 
 /** The one outcome of a `place_party` card, which the engine registers. */
@@ -143,7 +142,7 @@ export function checkMap(state: State, mapId: string, mapData: Dict): string[] {
   if (!truthy(mapData.name as PyValue)) problems.push('the map needs a name')
   const grid = mapData.grid as Dict
   const gridType = grid.type
-  if (!(GRID_TYPES as readonly unknown[]).includes(gridType)) {
+  if (!isOneOf(GRID_TYPES, gridType)) {
     problems.push(`grid type must be one of ${GRID_TYPES.join(', ')}, got ${pyRepr(gridType)}`)
   }
   if (!positive(grid.size)) problems.push('grid size must be a positive number of map units per grid space')
@@ -308,7 +307,7 @@ export function areaProblems(areaId: string, an: Dict, size: [number, number] | 
   const problems: string[] = []
   if (!truthy(an.name as PyValue)) problems.push(`area '${areaId}' needs a name`)
   const fog = Object.hasOwn(an, 'fog') ? an.fog : 'hidden'
-  if (!FOGS.some((f) => pyEquals(f, fog as PyValue))) {
+  if (!isOneOf(FOGS, fog)) {
     problems.push(`area '${areaId}' fog must be one of ${FOGS.join(', ')}, got ${pyRepr(pyGet(an, 'fog'))}`)
   }
   const shape = pyList(pyOr(an.shape, []))
