@@ -161,14 +161,19 @@ const SPECIAL_ROWS: [prefix: string, outcome: 'poison' | 'nothing' | 'more' | 'f
   ['contact poison', 'poison'], ['no treasure', 'nothing'], ['additional treasure', 'more'], ['favorable treasure', 'favorable'],
 ]
 
+/** The card outcome of `row` when it is one of `SPECIAL_ROWS`, else undefined. */
+export function specialRow(row: string) {
+  const low = pyStrip(row).toLowerCase()
+  return SPECIAL_ROWS.find(([prefix]) => low.startsWith(prefix))?.[1]
+}
+
 /** Roll `table` until a result gives something, and return what it gives. */
 function draw(d: Draw, table: TreasureTable, depth: number): Gain {
   for (let attempt = 0; attempt < MAX_REROLLS; attempt++) {
     const rolled = roll(d.dataDir, table.name, d.dice)
-    const low = pyStrip(rolled.result).toLowerCase()
-    const special = SPECIAL_ROWS.find(([prefix]) => low.startsWith(prefix))?.[1]
+    const special = specialRow(rolled.result)
     const item = rollList(rolled.result, d.dice) ?? { name: rowName(rolled.result), count: 1 }
-    const event = card(TREASURE, rolled, table.label, special ?? table.outcome(low))
+    const event = card(TREASURE, rolled, table.label, special ?? table.outcome(pyStrip(rolled.result).toLowerCase()))
     if (item.roll) Object.assign(event, { text: `${table.label}: ${item.name}`, detail: `${event.detail as string}, then ${item.roll} on its row` })
     if (special === undefined && table.detail) event.detail = `${event.detail as string}, ${table.detail}`
     d.events.push(event)

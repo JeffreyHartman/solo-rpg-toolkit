@@ -17,6 +17,7 @@ import { isFile } from './books.ts'
 import { LEVEL_BANDS, parseCoinSlot } from './coins.ts'
 import { ArgsExit, flextaleArgs } from './flextale-args.ts'
 import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
+import { specialRow } from '../../../plugins/flextale/server/treasure.ts'
 import {
   JsonFloats, loadsWithFloats, PY_SPACE_CLASS, pyDict, pyDumps, pyEquals, pyInt, pyJsonErrorText, pyLen, pyMin,
   pyOSErrorText, pyPath, pyReadTextStrict, pyRepr, pyReprAt, pySplitlines, pyStr, pyStrAt, pyStrip, type PyDict,
@@ -242,11 +243,11 @@ function simpleAiTables(raw: string): PyDict<Payload> {
 
 const COIN_TABLE = /^quickstart\/treasure-[a-z]+-coin-/
 
-/** The rows of a coin table that do not hold an amount for each level band, as `min-max`. */
+/** The rows of a coin table that should hold an amount for each level band and do not, as `min-max`. */
 function shortCoinRows(name: string, payload: Payload): string[] {
   if (!COIN_TABLE.test(name)) return []
   return (payload.ranges as PyDict[])
-    .filter((row) => LEVEL_BANDS.some((_, i) => parseCoinSlot(pyStr(row.result), i) === null))
+    .filter((row) => specialRow(pyStr(row.result)) === undefined && LEVEL_BANDS.some((_, i) => parseCoinSlot(pyStr(row.result), i) === null))
     .map((row) => `${pyStr(row.min)}-${pyStr(row.max)}`)
 }
 

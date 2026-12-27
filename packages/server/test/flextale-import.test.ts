@@ -432,6 +432,15 @@ test('a coin row with an amount for each level band is not flagged', async (t) =
   assert.ok(!Object.hasOwn((await coinImport(tempFolder(t), overrides)).flagged, COIN_TABLE))
 })
 
+test('a coin row that every treasure table can hold needs no amount', async (t) => {
+  const special = ['Contact Poison: reroll', 'No treasure', 'Additional Treasure: reroll twice', 'Favorable Treasure: reroll twice']
+  for (const result of special) {
+    const overrides = fix([{ op: 'set', match: [1, 10], result }], COIN_TABLE)
+
+    assert.ok(!Object.hasOwn((await coinImport(tempFolder(t), overrides)).flagged, COIN_TABLE), result)
+  }
+})
+
 test('main warns about a flagged coin row but exits zero', async (t) => {
   const dir = tempFolder(t)
 
