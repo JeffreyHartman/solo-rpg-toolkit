@@ -431,10 +431,9 @@ test('the referee proposal of an attack waits for the player', (t) => {
   assert.equal((rows(engine)[0]!.hp as { value: number }).value, 0)
 })
 
-test('a monster ai procedure runs as auto', (t) => {
+test('initiative runs as auto, and an attack waits for the player', (t) => {
   const [engine] = start(t, PARTY_FIRST)
   const levels = new Map(engine.procedures().map((p) => [p.name, p.confirm]))
-  assert.equal(levels.get('flextale.simple_ai'), 'auto')
   assert.equal(levels.get('ose.initiative'), 'auto')
   assert.equal(levels.get('ose.attack'), 'confirm')
 })

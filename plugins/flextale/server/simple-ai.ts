@@ -6,12 +6,11 @@
  * target text with "weak" or "lowest" picks the member with the fewest HP, "strong" or "highest" the most, and anything
  * else the first member still standing.
  */
-import type { InputSpec } from '@solo-rpg/shared/protocol'
 import { combatOf, findRow } from '../../../packages/server/src/combat.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { hitPoints, monsterLabel, standing } from '../../../packages/server/src/party.ts'
-import { pyDict, pyMin, truthy } from '../../../packages/server/src/python.ts'
-import { AUTO, REFEREE, type CommandContext, type Registry } from '../../../packages/server/src/registry.ts'
+import { pyMin, truthy } from '../../../packages/server/src/python.ts'
+import type { CommandContext, Registry } from '../../../packages/server/src/registry.ts'
 import type { Event, State } from '../../../packages/server/src/state.ts'
 import { card, roll } from './tabledata.ts'
 
@@ -19,14 +18,10 @@ const ACTION_TABLE = 'simple-ai-action'
 const TARGET_TABLE = 'simple-ai-target'
 
 export function register(registry: Registry, dataDir: string): void {
-  const run = (state: State, monsterId: string, ctx: CommandContext) => decide(state, monsterId, dataDir, ctx)
-  registry.addProcedure('flextale.simple_ai', (state, command, ctx) => run(state, (command.inputs as { monster: string }).monster, ctx), AUTO, {
-    label: 'Monster action', inputs: pyDict<InputSpec>([['monster', { type: 'string', label: 'Monster id' }]]), starters: [REFEREE],
-  })
-  registry.addResponder('monster_turn', (state, event, ctx) => run(state, event.monster, ctx))
+  registry.addResponder('monster_turn', (state, event, ctx) => decide(state, event.monster, dataDir, ctx))
 }
 
-export function decide(state: State, monsterId: string, dataDir: string, ctx: CommandContext): Event[] {
+function decide(state: State, monsterId: string, dataDir: string, ctx: CommandContext): Event[] {
   const combat = combatOf(state)
   const monster = combat === null ? null : findRow(combat, monsterId)
   if (monster === null || truthy(monster.out)) return []
