@@ -31,7 +31,7 @@ export class OseImportError extends Error {
 }
 
 /** Raised when a PDF is not one of the supported booklets. */
-export class UnrecognisedPdfError extends OseImportError {
+class UnrecognisedPdfError extends OseImportError {
   override name = 'UnrecognisedPdfError'
 }
 
@@ -41,11 +41,11 @@ export class RefusedPdfError extends UnrecognisedPdfError {
 }
 
 /** Raised when a PDF is an OSE book that no release supports yet. A folder lists it as skipped. */
-export class SkippedPdfError extends RefusedPdfError {
+class SkippedPdfError extends RefusedPdfError {
   override name = 'SkippedPdfError'
 }
 
-export interface Report {
+interface Report {
   spec: BookSpec
   /** The written file, as `str(Path)` prints it. */
   path: string

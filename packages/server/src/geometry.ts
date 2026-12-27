@@ -16,8 +16,8 @@ export interface Gap {
 
 const GAP_SAMPLES_PER_UNIT = 4
 
-export const LAYOUT_ROUNDS = 500
-export const SEPARATION_ROUNDS = 400
+const LAYOUT_ROUNDS = 500
+const SEPARATION_ROUNDS = 400
 
 /** The areas with no shape do not fit in the map bounds. The message names them. */
 export class LayoutError extends Error {}

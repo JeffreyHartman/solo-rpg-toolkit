@@ -36,7 +36,7 @@ export class DerivedFieldError extends IllegalActionError {}
 export class StockerError extends IllegalActionError {}
 
 /** The engine refuses a step of the party token. */
-export class MoveError extends IllegalActionError {}
+class MoveError extends IllegalActionError {}
 
 /** No connection leads from the area of the party to the target, or the party is on no map. */
 export class NoConnectionError extends MoveError {}

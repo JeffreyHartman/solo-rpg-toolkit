@@ -5,7 +5,7 @@ import { REFEREE } from '../state.ts'
 import type { EngineTool } from './tools.ts'
 
 /** The Referee tool of the plugin command `commandType`, named with `-` for the dot, such as `ose-monster_action`. */
-export function commandTool(commandType: string, tool: CommandTool): EngineTool {
+function commandTool(commandType: string, tool: CommandTool): EngineTool {
   return {
     name: commandType.replace('.', '-'),
     description: tool.description,

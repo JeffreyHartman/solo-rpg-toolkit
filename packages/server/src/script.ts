@@ -9,7 +9,7 @@ import { isWholeNumber, loads } from './python.ts'
 import { turnsFromJson, type Step } from './referee/scripted.ts'
 import { ScriptedDice } from './rng.ts'
 
-export interface Script {
+interface Script {
   dice?: number[] | null
   referee?: unknown[]
 }

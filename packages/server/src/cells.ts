@@ -8,7 +8,7 @@ import { isDict } from './narrow.ts'
 import { isWholeNumber, pyDict, pyGet, pyInt, pyRepr, pyStr, pyStrip, type PyValue } from './python.ts'
 
 /** The parts of a track value. */
-export const TRACK_PARTS = ['value', 'max']
+const TRACK_PARTS = ['value', 'max']
 
 export function cellValue(sub: FieldSpec, label: string, value: unknown): unknown {
   if (sub.type !== 'track') {

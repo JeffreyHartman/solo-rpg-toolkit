@@ -14,10 +14,10 @@ import { pyDict, pyRepr, pyStr, truthy } from './python.ts'
 import type { Connection, Point, State } from './state.ts'
 
 /** The refusal of a drop on rock and of a drop on a hidden area: the same words, so a refusal never tells of a hidden area. */
-export const NOTHING_THERE = 'the party knows of no area there'
+const NOTHING_THERE = 'the party knows of no area there'
 
 /** One step of a route: the connection, and the area on its far side. */
-export type Leg = [Connection, string]
+type Leg = [Connection, string]
 
 /** The id of the known or explored area under `point` on the active map. Throws `DropError` on rock or a hidden area. */
 export function dropArea(state: State, point: Point): string {

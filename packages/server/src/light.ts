@@ -26,8 +26,8 @@ import { TIME_PASSED, toSeconds } from './time.ts'
 export const LIGHT = 'light'
 export const LIGHT_REQUESTED = 'light_requested'
 export const LIGHT_LIT = 'light_lit'
-export const LIGHT_OUT = 'light_out'
-export const LIGHT_PASSED = 'light_passed'
+const LIGHT_OUT = 'light_out'
+const LIGHT_PASSED = 'light_passed'
 
 /** A source with a full track of `seconds` and an id that no source in `sources` holds. */
 export function newSource(sources: readonly LightSource[], source: string, bearer: string, seconds: number): LightSource {

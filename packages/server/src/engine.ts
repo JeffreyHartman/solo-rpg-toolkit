@@ -61,15 +61,15 @@ import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
 import { appendRawText, logEvents, renameCharacterNote, writeCharacterNotes, writeStateNote } from './vault.ts'
 
-export const SESSION_STARTED = 'session_started'
+const SESSION_STARTED = 'session_started'
 
 /** The state key of the Referee cursor: the number of chat history entries that the Referee has seen. */
-export const REFEREE_CURSOR = 'referee_cursor'
+const REFEREE_CURSOR = 'referee_cursor'
 
-export const OWED_WRITEUPS = 'owed_writeups'
+const OWED_WRITEUPS = 'owed_writeups'
 
 /** The engine commands that only one actor can send. */
-export const ACTOR_COMMANDS: Record<string, Actor> = {
+const ACTOR_COMMANDS: Record<string, Actor> = {
   propose: REFEREE,
   judgment: REFEREE,
   make_map: REFEREE,

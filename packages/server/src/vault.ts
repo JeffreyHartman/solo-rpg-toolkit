@@ -21,8 +21,8 @@ import type { Event, Member, State } from './state.ts'
 
 export const BLOCK_BEGIN = '%% engine:begin %%'
 export const BLOCK_END = '%% engine:end %%'
-export const PREMISE_HEADING = '## Premise'
-export const NO_PREMISE = 'None yet. The Referee writes one line here at the start of the campaign.'
+const PREMISE_HEADING = '## Premise'
+const NO_PREMISE = 'None yet. The Referee writes one line here at the start of the campaign.'
 const UNSAFE_NAME = /[\\/:*?"<>|#^[\]]/g
 /** Python's `[\w][\w .'-]*`: a `\w` is a letter, a number or `_`, and Python's `\w` takes non-ASCII letters too. */
 const PLAIN_YAML = /^[\p{L}\p{N}_][\p{L}\p{N}_ .'-]*$/u
@@ -296,7 +296,7 @@ function campaignNote(name: string, plugins: readonly string[], premise: string)
   )
 }
 
-export const CONVENTIONS = `---
+const CONVENTIONS = `---
 type: conventions
 ---
 # Conventions

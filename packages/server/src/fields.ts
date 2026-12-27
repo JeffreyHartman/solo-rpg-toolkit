@@ -33,7 +33,7 @@ import { isWholeNumber, byCodePoint, pyRepr, pyStr, truthy, type PyDict, type Py
 /** A spec dict as a plugin writes it. Its keys are the ones this module lists. */
 export type FieldSpecData = Record<string, PyValue>
 
-export const ROW_TYPES = ['string', 'integer', 'boolean', 'choice', 'track'] as const
+const ROW_TYPES = ['string', 'integer', 'boolean', 'choice', 'track'] as const
 const KEYS = ['type', 'label', 'edit', 'card', 'choices', 'parts', 'stacked', 'min', 'max_derived', 'fields', 'row_key', 'roll']
 const ROLL_KEYS = ['procedure', 'member', 'part']
 const ROW_KEYS = ['type', 'label', 'choices', 'min', 'max_derived', 'default']

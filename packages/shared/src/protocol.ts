@@ -354,7 +354,7 @@ export interface MenuProcedure {
 }
 
 /** The roll of the ability scores that comes before the inputs of a creation form. The player sends `{type: command, method}`. */
-export interface ScoreRoll {
+interface ScoreRoll {
   command: string
   methods: { id: string; label: string }[]
   /** The scores of the last roll, which the creation procedure uses, or null before one. A score with no modifier has none. */
@@ -625,7 +625,7 @@ export interface EngineState {
 export const CONFIRM_LEVELS = ['auto', 'confirm'] as const
 export type ConfirmLevel = (typeof CONFIRM_LEVELS)[number]
 
-export interface ConfirmRow {
+interface ConfirmRow {
   procedure: string
   label: string
   default: ConfirmLevel
@@ -641,7 +641,7 @@ export interface RefereeSettings {
   budget: number
 }
 
-export interface OptionRow {
+interface OptionRow {
   section: string
   key: string
   label: string
@@ -654,7 +654,7 @@ export interface OptionRow {
 export const JUDGMENT_OWNERS = ['ask', 'referee'] as const
 export type JudgmentOwner = (typeof JUDGMENT_OWNERS)[number]
 
-export interface JudgmentRow {
+interface JudgmentRow {
   category: string
   label: string
   owner: JudgmentOwner

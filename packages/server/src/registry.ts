@@ -28,10 +28,10 @@ export { ACTORS, PLAYER, REFEREE }
 export type { Actor }
 
 /** The keys the engine owns on every combat row (`combat.ts`). */
-export const COMBAT_FRAME_COLUMNS = ['id', 'name', 'token', 'out'] as const
+const COMBAT_FRAME_COLUMNS = ['id', 'name', 'token', 'out'] as const
 
 /** A map fact that a plugin reads, with the value it has on a map that does not set it. */
-export class MapFact {
+class MapFact {
   /** The value of the fact on a map that does not set it. */
   readonly default: PyValue
   readonly key: string
@@ -121,7 +121,7 @@ export type Trigger<E = Event> = (state: State, event: E, ctx: CommandContext) =
 export type Responder<E = Event> = Trigger<E>
 
 /** A declared event: its kind, one line of documentation, and the plugin that declared it, or null for the engine. */
-export interface EventDeclaration {
+interface EventDeclaration {
   kind: EventKind
   doc: string
   plugin: string | null
@@ -137,7 +137,7 @@ interface Registered<H> {
 /** Takes the working state, the door try and the context, and returns whether the door gives way, and the events. */
 export type DoorHandler = (state: State, attempt: Record<string, unknown>, ctx: CommandContext) => [boolean, Event[]]
 
-export const DOOR_PROCEDURE_STATES = ['closed', 'locked'] as const
+const DOOR_PROCEDURE_STATES = ['closed', 'locked'] as const
 
 /** A rule of the ruleset for a closed or a locked door (ADR 0006). */
 export interface DoorProcedure {
@@ -157,9 +157,9 @@ export interface MakeRequest {
 }
 
 /** Returns `{"map": a whole map in the save format of `mapstate`, "entrance": area id}`, which the engine stores hidden. */
-export type MakeHandler = (request: MakeRequest) => Record<string, unknown>
+type MakeHandler = (request: MakeRequest) => Record<string, unknown>
 
-export const MAKE_PARAM_TYPES = ['integer', 'boolean', 'string'] as const
+const MAKE_PARAM_TYPES = ['integer', 'boolean', 'string'] as const
 
 /** The spec of one parameter of a `make` procedure. A parameter with no `default` is required. */
 export interface MakeParam {
@@ -183,7 +183,7 @@ export interface MakeProcedure {
 export type DerivedField = (state: State, member: Member, ctx: CommandContext) => PyValue
 
 /** Builds the start value of a state key that a campaign lacks. */
-export type StateDefault = () => unknown
+type StateDefault = () => unknown
 
 /** Changes a copy of a plugin's data in place, the copy for the browser or for the Referee. `state` is the whole copy. */
 export type StateView = (data: unknown, state: State) => void
@@ -195,7 +195,7 @@ export interface StateNote {
 }
 
 /** Builds a plugin's section of `State.md` from the engine state, or null for none. */
-export type StateNoteSection = (state: State) => StateNote | null
+type StateNoteSection = (state: State) => StateNote | null
 
 /** The `type` of a procedure input that takes a member id. */
 export const MEMBER_INPUT = 'member'
@@ -257,13 +257,13 @@ export interface Plugin {
 }
 
 /** Gives the ruleset's clock text for the status line, for example "turn 3", from the engine time in seconds. */
-export type Clock = (time: number) => string
+type Clock = (time: number) => string
 
 /** Builds a plugin. Bind any paths the plugin needs (a data folder) when you make the factory. */
 export type PluginFactory = () => Plugin
 
 /** One campaign setting of the settings menu, as `addSetting` registered it. */
-export interface SettingSpec {
+interface SettingSpec {
   section: string
   key: string
   label: string
@@ -293,13 +293,13 @@ export interface CommandTool {
   label?: string
 }
 
-export interface DoorProcedureOptions {
+interface DoorProcedureOptions {
   label?: string
   outcomes?: OutcomeSpec[]
   rule?: string
 }
 
-export interface MakeProcedureOptions {
+interface MakeProcedureOptions {
   label?: string
   params?: PyDict<MakeParam>
 }

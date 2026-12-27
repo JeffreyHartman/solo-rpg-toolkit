@@ -71,7 +71,7 @@ export function makeMap(state: State, command: Dict, registry: Registry, ctx: Co
 }
 
 /** The save-format map of a `make_map` command, with no stocker, and each repeated or missing area id. */
-export function refereeMap(command: Dict, units: readonly TimeUnit[]): [PyDict<PyValue>, string[]] {
+function refereeMap(command: Dict, units: readonly TimeUnit[]): [PyDict<PyValue>, string[]] {
   const problems: string[] = []
   const areas = pyDict<PyValue>()
   pyList(pyOr(command.areas, [])).forEach((raw, index) => {
@@ -131,7 +131,7 @@ export function checkStocker(name: unknown, stockers: readonly string[], settlem
  * unique ids, connections and links that name real areas, door states, and shapes inside the map bounds. A link target
  * names an area of a stored map or of `mapData` itself.
  */
-export function checkMap(state: State, mapId: string, mapData: Dict): string[] {
+function checkMap(state: State, mapId: string, mapData: Dict): string[] {
   const problems: string[] = []
   if (!mapId) problems.push('the map needs an id')
   else if (Object.hasOwn(maps(state), mapId)) problems.push(`map id '${mapId}' is taken; pick another id`)
@@ -222,7 +222,7 @@ export function linkProblems(state: State, mapId: string, mapData: Dict): string
  * Check `mapData`, lay out each area with no shape, and store it as hidden map `mapId`. Throws `IllegalActionError`
  * that lists every problem, `problems` first, and stores nothing. Returns the ids of the areas that the engine laid out.
  */
-export function storeMap(state: State, mapId: string, mapData: PyDict<PyValue>, problems: string[]): string[] {
+function storeMap(state: State, mapId: string, mapData: PyDict<PyValue>, problems: string[]): string[] {
   const found = [...problems, ...checkMap(state, mapId, mapData)]
   if (found.length) {
     throw new IllegalActionError(`the map ${pyRepr(mapId || pyGet(mapData, 'name'))} was not made: ${found.join('; ')}`)

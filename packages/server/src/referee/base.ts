@@ -13,12 +13,12 @@ import type { State } from '../state.ts'
 import { sessionNote } from '../vault.ts'
 import type { RefereeEvent } from './events.ts'
 
-export const HIDDEN_PART = '(The player does not see this part.)'
+const HIDDEN_PART = '(The player does not see this part.)'
 
 /** The state in the `<state>` block of a turn: a turn out of character gets the player's copy. */
 export type TurnState = State | EngineState
 
-export type ContextKind = 'system' | 'opening' | 'state' | 'digest' | 'input' | 'tool'
+type ContextKind = 'system' | 'opening' | 'state' | 'digest' | 'input' | 'tool'
 
 /** One thing the Referee got in a turn, with the kind that decides what the browser gets of it. */
 export interface ContextPart extends ShownPart {

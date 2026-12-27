@@ -34,10 +34,10 @@ export class RefereeClosedError extends HarnessError {}
 export class RefereeProcessError extends HarnessError {}
 
 /** The SDK reported that a compact failed. */
-export class CompactError extends HarnessError {}
+class CompactError extends HarnessError {}
 
 /** A saved Referee conversation has no file to resume from. */
-export class ConversationMissingError extends HarnessError {}
+class ConversationMissingError extends HarnessError {}
 
 /**
  * The variables that a parent Claude Code session sets. The Python SDK removed `CLAUDECODE` and set its own entry

@@ -15,12 +15,12 @@ import { pyStr } from '../python.ts'
 import { wake, type Event, type State } from '../state.ts'
 import type { CommandFamily } from './command.ts'
 
-export const SECRET_STATES = ['hidden', 'found'] as const
-export const TRAP_STATES = ['hidden', 'found', 'spent'] as const
+const SECRET_STATES = ['hidden', 'found'] as const
+const TRAP_STATES = ['hidden', 'found', 'spent'] as const
 /** The door action that closes an open door, with no roll and no card. */
 export const CLOSE = 'close'
 /** The door action that sets off a found trap on purpose. */
-export const SPRING = 'spring'
+const SPRING = 'spring'
 
 /** The door command of a door action: it names its connection or its link. */
 type DoorCommand = { type: 'door'; connection: string } | { type: 'door'; link: string }

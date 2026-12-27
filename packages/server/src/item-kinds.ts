@@ -139,7 +139,7 @@ export class ItemKinds {
 }
 
 /** The key of the one engine kind, in a campaign whose ruleset declares no item kinds. */
-export const ENGINE_KIND = 'item'
+const ENGINE_KIND = 'item'
 
 /** The item kinds of a campaign whose ruleset declares none. */
 export const ENGINE_ITEM_KINDS = new ItemKinds([new ItemKind(ENGINE_KIND, 'Item')], ENGINE_KIND)

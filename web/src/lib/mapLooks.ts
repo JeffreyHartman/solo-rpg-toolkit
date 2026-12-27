@@ -1,6 +1,6 @@
 // The look of each terrain tag and the icon of each feature kind that the styled map render knows.
 
-export type Pattern = 'flag' | 'speckle' | 'ripple' | 'tuft' | 'hatch' | 'plank'
+type Pattern = 'flag' | 'speckle' | 'ripple' | 'tuft' | 'hatch' | 'plank'
 
 /** `wall`: the area draws a wall along its outline. The fill comes from `--map-<look>` in the theme. */
 export interface Look {
@@ -28,7 +28,7 @@ export function lookOf(terrain: string | undefined): Look {
   return name in LOOKS ? { look: name, ...LOOKS[name] } : { look: 'floor', ...LOOKS.floor }
 }
 
-export const FEATURE_KINDS = ['pillar', 'statue', 'altar', 'chest', 'well', 'fire', 'tree', 'pit', 'stairs', 'shop', 'inn', 'temple'] as const
+const FEATURE_KINDS = ['pillar', 'statue', 'altar', 'chest', 'well', 'fire', 'tree', 'pit', 'stairs', 'shop', 'inn', 'temple'] as const
 export type FeatureIcon = (typeof FEATURE_KINDS)[number] | 'mark'
 
 /** The icon of a feature kind; an unknown kind or no kind draws as a plain mark. */

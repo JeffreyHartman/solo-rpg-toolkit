@@ -16,10 +16,10 @@ export const THEMES = [
   { id: 'survey', name: 'Survey ink' },
   { id: 'cyanotype', name: 'Cyanotype' },
 ]
-export const DEFAULT_THEME = 'lantern'
+const DEFAULT_THEME = 'lantern'
 
 // Playwright sets `navigator.webdriver`, so a browser test sees each card at once, with no 3D roll first.
-export const DEFAULT_DICE = navigator.webdriver ? 'off' : 'bronze'
+const DEFAULT_DICE = navigator.webdriver ? 'off' : 'bronze'
 
 /** `dice` is a color set id of `DICE_SETS`, or "off". */
 export const look = $state({ theme: DEFAULT_THEME, dice: DEFAULT_DICE })

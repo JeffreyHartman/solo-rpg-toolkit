@@ -9,8 +9,8 @@ export const SIDES: Side[] = ['left', 'right']
 
 /** The width in pixels of the column of tabs at the screen edge. */
 export const TAB_COLUMN = 34
-export const MIN_WIDTH = 240
-export const MAX_WIDTH = 760
+const MIN_WIDTH = 240
+const MAX_WIDTH = 760
 
 /** What the layout needs to know of each panel. panels.ts holds the full registry. */
 export interface PanelPlace {
@@ -23,7 +23,7 @@ export interface PanelPlace {
 /** The width in pixels of each dock in a new layout. */
 const DEFAULT_WIDTH: Record<Side, number> = { left: 380, right: 320 }
 
-export function defaultLayout(places: PanelPlace[]): Layout {
+function defaultLayout(places: PanelPlace[]): Layout {
   const dock = (side: Side): DockState => {
     const here = places.filter((p) => p.side === side)
     return { tabs: here.map((p) => p.id), open: here.find((p) => p.open)?.id ?? null, before: null, width: DEFAULT_WIDTH[side], collapsed: false }
@@ -35,7 +35,7 @@ export function defaultLayout(places: PanelPlace[]): Layout {
  * Fits a saved layout to the current panels: it drops ids that no panel has any more,
  * and puts each new panel at the end of its default side.
  */
-export function fitLayout(saved: Layout, places: PanelPlace[]): Layout {
+function fitLayout(saved: Layout, places: PanelPlace[]): Layout {
   const known = new Set(places.map((p) => p.id))
   const seen = new Set<string>()
   const keep = (id: string | null) => (id !== null && known.has(id) ? id : null)
@@ -59,7 +59,7 @@ export function fitLayout(saved: Layout, places: PanelPlace[]): Layout {
   return out
 }
 
-export function clampWidth(width: number): number {
+function clampWidth(width: number): number {
   return Math.round(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, width || MIN_WIDTH)))
 }
 

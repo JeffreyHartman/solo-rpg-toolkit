@@ -50,7 +50,7 @@ export const TOOLKIT_RULES: PyDict<RuleSpecData> = pyDict([
 const KEYS = ['book', 'section', 'pages', 'file', 'heading', 'about', 'uses', 'parent', 'also_in']
 
 /** Another book that holds a rule, with the file and the heading of its text there. */
-export interface OtherBook {
+interface OtherBook {
   readonly book: string
   readonly file: string
   readonly heading: string

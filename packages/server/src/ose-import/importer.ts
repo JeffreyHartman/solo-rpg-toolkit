@@ -20,9 +20,9 @@ export const ADVANCED: readonly BookSpec[] = [ADVANCED_CHARACTERS, ADVANCED_MAGI
 export const TOMES_ROW = 'OSE Tomes'
 
 /** Reads the pdftohtml XML of pages 1 to `last` of a PDF. */
-export type FrontReader = (pdf: string, last: number) => string | Promise<string>
+type FrontReader = (pdf: string, last: number) => string | Promise<string>
 /** Reads the page count of a PDF. */
-export type PageCounter = (pdf: string) => number | Promise<number>
+type PageCounter = (pdf: string) => number | Promise<number>
 
 /** The page count that `pdfinfo` reads from the PDF. `tool` is the program to run in place of the `pdfinfo` that the PATH names. */
 export async function pdfinfoPages(pdf: string, tool = 'pdfinfo'): Promise<number> {

@@ -23,7 +23,7 @@ export interface Call {
   tool: string
   input: Record<string, unknown>
 }
-export interface Pause {
+interface Pause {
   kind: 'pause'
   seconds: number
 }
@@ -46,7 +46,7 @@ export function Call(tool: string, input: Record<string, unknown> = {}): Call {
   return { kind: 'call', tool, input }
 }
 
-export function Pause(seconds: number): Pause {
+function Pause(seconds: number): Pause {
   return { kind: 'pause', seconds }
 }
 

@@ -44,7 +44,7 @@ export const ITEMS_SPEC = new FieldSpec(ITEMS, 'list', 'Items', 'correction', fa
 ], 'id')
 
 /** The items of `state`, made empty when it has none. */
-export function allItems(state: State): Item[] {
+function allItems(state: State): Item[] {
   return (state.items ??= [])
 }
 
@@ -144,7 +144,7 @@ export function item(state: State, id: unknown): Item {
 }
 
 /** Set the quantity of `target` to `quantity`, and remove the record at 0. */
-export function setQuantity(state: State, target: Item, quantity: number): void {
+function setQuantity(state: State, target: Item, quantity: number): void {
   if (!isWholeNumber(quantity) || quantity < 0) throw new IllegalActionError(`a quantity is a whole number of 0 or more, got ${pyRepr(quantity)}`)
   target.quantity = quantity
   if (quantity === 0) allItems(state).splice(allItems(state).indexOf(target), 1)

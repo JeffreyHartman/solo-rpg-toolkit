@@ -132,7 +132,7 @@ export function writeJson(path: string, payload: unknown): void {
   renameSync(tmp, path)
 }
 
-export interface NewCampaign {
+interface NewCampaign {
   /** One map in the save format of `mapstate`, the active map `mapId`. With null the campaign holds no map. */
   mapData?: MapData | null
   /** The area of `mapData` where the party token starts. It becomes explored. */

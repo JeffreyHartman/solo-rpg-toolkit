@@ -22,7 +22,7 @@ import type { Area, Connection, Event, GameMap, Grid, Link, Point, State, Token 
 
 export const DEFAULT_GRID: Grid = { type: 'square', size: 10, distance: 10, units: 'ft', snap: true }
 /** The id and the `ref` of the one token of the whole party. */
-export const PARTY_TOKEN = 'party'
+const PARTY_TOKEN = 'party'
 
 /** The part of a state that holds the maps: `State`, or the player's copy of it. */
 interface MapState<M> {

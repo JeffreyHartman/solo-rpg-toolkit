@@ -23,7 +23,7 @@ import { MAP_TOOLS, mapAreaNameIn } from './map-tools.ts'
 import { READ_RULE } from './rule-tools.ts'
 import { TIME_GUIDE, timeTools } from './time-tools.ts'
 
-export const SECRET_NOTES = "the Referee's secret notes"
+const SECRET_NOTES = "the Referee's secret notes"
 
 /** The full name of the `end_session` tool, after which the server runs End session. */
 export const END_SESSION_TOOL = `${ENGINE_TOOL_PREFIX}end_session`

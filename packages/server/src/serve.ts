@@ -80,7 +80,7 @@ export const SERVE_OPTIONS = {
   'test-importers': { type: 'boolean' },
 } as const satisfies ParseArgsOptionsConfig
 
-export interface ServeOptions {
+interface ServeOptions {
   /** The campaign folder as the command line gives it. */
   campaign?: string
   /** The folder of campaigns of `--campaigns`, as the command line gives it. */

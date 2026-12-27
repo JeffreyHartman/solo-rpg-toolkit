@@ -28,7 +28,7 @@ export class TableDataError extends TableError {
   }
 }
 
-export interface RangeBand {
+interface RangeBand {
   min: number
   max: number
   result: string

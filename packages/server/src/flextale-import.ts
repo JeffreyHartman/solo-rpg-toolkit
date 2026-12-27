@@ -29,7 +29,7 @@ import { gitWorkTree } from './worktree.ts'
 /** Reads the text of pages `first` to `last` of `pdf`, in `layout` or `raw` mode, as `pdftotext` prints it. */
 export type Extractor = (pdf: string, mode: 'layout' | 'raw', first: number, last: number) => Promise<string>
 
-export const SOURCE = 'FlexTale Solo Adventuring Toolkit, QuickStart (imported by the owner)'
+const SOURCE = 'FlexTale Solo Adventuring Toolkit, QuickStart (imported by the owner)'
 export const CONTEXTS = ['a', 'b', 'c', 'd'] as const
 /** The first and the last PDF page of the QuickStart. */
 export const FIRST_PAGE = 23
@@ -56,7 +56,7 @@ export class FlextaleImportError extends Error {
 }
 
 /** The tables an import wrote, those it skipped with the reason, and the rows of each coin table that lack an amount for a level band. */
-export interface ImportResult {
+interface ImportResult {
   written: string[]
   skipped: PyDict<string>
   flagged: PyDict<string[]>

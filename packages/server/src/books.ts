@@ -18,8 +18,8 @@ import { saveValue, savedValue } from './userconfig.ts'
 /** Called with (done, total) as a check or an import works through the PDFs. */
 export type Progress = (done: number, total: number) => void
 
-export const BOOKS_KEY = 'books'
-export const BROWSE_KEY = 'browse'
+const BOOKS_KEY = 'books'
+const BROWSE_KEY = 'browse'
 
 /** What an import gives: the lines of its report, and whether every book went in. */
 export type ImportReport = Omit<BookReport, 'date'>
@@ -53,7 +53,7 @@ export function statusOfFiles(files: readonly string[], total: number): BookStat
 }
 
 /** `date.isoformat()` of the local date of `when`. */
-export function localDate(when: Date): string {
+function localDate(when: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${String(when.getFullYear()).padStart(4, '0')}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}`
 }

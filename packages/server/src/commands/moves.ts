@@ -107,7 +107,7 @@ export function takeLink(state: State, linkId: unknown, units: readonly TimeUnit
  * The `moved` event of taking `link` out of `here` on the active map. `map` is the map the party arrives on,
  * `from_map` the map it leaves, and `link` the link id.
  */
-export function linkMovedEvent(state: State, here: string, link: Link): Event {
+function linkMovedEvent(state: State, here: string, link: Link): Event {
   const target = link.target ?? { map: null, area: null }
   const toMap = pyGet(maps(state), target.map)
   const toName = (toMap === undefined ? undefined : pyGet(toMap.areas, target.area)?.name) ?? target.area
@@ -123,7 +123,7 @@ export function linkMovedEvent(state: State, here: string, link: Link): Event {
 }
 
 /** The `moved` event of one step from `here` to `to` through `connection` on the active map. */
-export function movedEvent(state: State, here: string, to: string, connection: string): Event {
+function movedEvent(state: State, here: string, to: string, connection: string): Event {
   return {
     type: 'moved',
     map: activeMapId(state),

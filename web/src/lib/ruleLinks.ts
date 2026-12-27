@@ -30,7 +30,7 @@ export function recordMatches(target: string, records: string[]): string[] {
 }
 
 /** The name of a record: the last part of its path, with no `#heading`. */
-export function recordName(target: string): string {
+function recordName(target: string): string {
   return target.split('#', 1)[0].trim().split('/').pop() ?? ''
 }
 

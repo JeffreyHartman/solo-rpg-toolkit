@@ -12,7 +12,7 @@ import { isFile, within } from './files.ts'
 import { byCodePoint, filesUnder, pyCasefold, pyReadTextStrict, pyResolve, pySplit, pyStrip, UnicodeDecodeError } from './python.ts'
 import { inside } from './rulebook.ts'
 
-export const SEARCH_LIMIT = 50
+const SEARCH_LIMIT = 50
 
 const FRONT_MATTER = /^---\n[\s\S]*?\n---\n/
 const COMMENT = /%%[\s\S]*?%%\n?/g

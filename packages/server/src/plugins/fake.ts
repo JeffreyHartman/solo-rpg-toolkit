@@ -100,12 +100,12 @@ function push(state: State, command: Record<string, unknown>, ctx: CommandContex
 }
 
 /** The books of the fake importer by the file each writes: the name and the synthetic text. */
-export const FAKE_BOOKS: PyDict<readonly [string, string]> = pyDict([
+const FAKE_BOOKS: PyDict<readonly [string, string]> = pyDict([
   ['fake.md', ['Fake Rules', '# Fake Rules\n\n## Pushing On\n\nWhen a character presses forward, roll a d6.\n']],
   ['fake-extra.md', ['Fake Extras', '# Fake Extras\n\n## Resting\n\nA synthetic section.\n']],
 ])
 
-export const FAKE_MARK = '%FAKE '
+const FAKE_MARK = '%FAKE '
 
 /**
  * Imports "PDFs" that are small files starting `%FAKE <file>`, where `<file>` is a key of `FAKE_BOOKS`. A

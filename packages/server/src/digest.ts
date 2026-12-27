@@ -8,7 +8,7 @@ import { eventLine, isHidden, playerEvents, refereeEvents, refereeLine, toldEven
 import { pyStrip, truthy, type PyValue } from './python.ts'
 import type { Event, State } from './state.ts'
 
-export const DIGEST_HEAD = 'What changed after your last turn, without you:'
+const DIGEST_HEAD = 'What changed after your last turn, without you:'
 
 const SKIPPED = new Set(['session_ended', 'session_started'])
 

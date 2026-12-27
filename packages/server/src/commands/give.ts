@@ -19,8 +19,8 @@ import { isWholeNumber, pyCopy, pyRepr, type PyValue } from '../python.ts'
 import { isMember, livingMember, member, PARTY } from '../party.ts'
 import type { Event, State } from '../state.ts'
 
-export const ITEM_GIVEN = 'item_given'
-export const COINS_GIVEN = 'coins_given'
+const ITEM_GIVEN = 'item_given'
+const COINS_GIVEN = 'coins_given'
 
 export function give(state: State, command: Record<string, unknown>, kinds: ItemKinds): Event[] {
   if (Object.hasOwn(command, 'coin')) return giveCoins(state, command)

@@ -12,9 +12,9 @@ import { isDirAsync, isFileAsync } from './files.ts'
 import { byCodePoint, pyCasefold, pyNormpath, pyPath, pyStrip } from './python.ts'
 
 /** The most entries that one listing sends. A larger folder is cut, and the listing says so. */
-export const LIST_LIMIT = 2000
+const LIST_LIMIT = 2000
 
-export interface Listing {
+interface Listing {
   path: string
   parent: string | null
   folders: string[]

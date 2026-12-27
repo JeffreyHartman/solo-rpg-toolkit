@@ -38,7 +38,7 @@ import { noRoll, type Event, type State } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'
 
 export const FIELD_EDITED = 'field_edited'
-export const MEMBER_RENAMED = 'member_renamed'
+const MEMBER_RENAMED = 'member_renamed'
 export const PLAYER_EDIT = 'Player edit'
 /** The one outcome of a correction card, which the engine registers under the card procedure `set_field`. */
 export const SET_FIELD_OUTCOMES = [{ id: 'edit', label: PLAYER_EDIT, tone: 'mixed' }]

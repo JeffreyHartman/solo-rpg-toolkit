@@ -11,7 +11,7 @@ import { applyOverrides, type Overrides } from './overrides.ts'
 import type { BookSpec } from './spec.ts'
 import { findTables, LINE_TOLERANCE, squash, Table } from './tables.ts'
 
-export const BULLET = '▶'
+const BULLET = '▶'
 // Python's `$` also matches before a newline at the end.
 const BROKEN = /(?<!-)-(\*{0,3})(?=\n?$)/
 const WIDE_TABLE = 0.6
@@ -64,7 +64,7 @@ export class Line {
 }
 
 /** The lines and tables of one page in reading order: by band, then the left column top to bottom, then the right. */
-export function pageLines(page: Page, spec: BookSpec): (Line | Table)[] {
+function pageLines(page: Page, spec: BookSpec): (Line | Table)[] {
   const seen = new Set<string>()
   const candidates: Frag[] = []
   for (const frag of page.frags) {

@@ -171,7 +171,7 @@ export interface EngineEventFields {
   }
 }
 
-export type EngineEventName = keyof EngineEventFields
+type EngineEventName = keyof EngineEventFields
 
 /** What a trigger or a responder of the engine event `K` gets. */
 export type EngineEvent<K extends EngineEventName> = EngineEventFields[K] & { type: K; text?: string }

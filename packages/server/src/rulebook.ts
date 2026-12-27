@@ -16,7 +16,7 @@ import {
 } from './python.ts'
 import type { Rule } from './rules.ts'
 
-export const NO_LOCAL_TEXT = 'No local text. See the book.'
+const NO_LOCAL_TEXT = 'No local text. See the book.'
 
 const S = PY_SPACE_CLASS
 const HEADING = new RegExp(`^(#{1,6})${S}+(.*?)(?:${S}+#+)?${S}*$`, 'u')
@@ -55,7 +55,7 @@ interface Heading {
 }
 
 /** A section of a rules file, and the book pages its text is on: "16", "16-17", or null for a file with no page markers. */
-export interface Located {
+interface Located {
   text: string
   pages: string | null
 }
@@ -73,7 +73,7 @@ export function section(text: string, heading: string, pages: string | null = nu
 }
 
 /** `section`, with the pages of the book that its lines are on. */
-export function locate(text: string, heading: string, pages: string | null = null, parent: string | null = null): Located | null {
+function locate(text: string, heading: string, pages: string | null = null, parent: string | null = null): Located | null {
   const wanted = normal(heading)
   const lines = pySplitlines(text)
   const headings: Heading[] = []

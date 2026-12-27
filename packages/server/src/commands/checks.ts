@@ -33,7 +33,7 @@ export function findKeptCheck(state: State, id: unknown): KeptCheck | undefined 
 }
 
 /** The kept check request `id`. An unknown id throws `IllegalActionError` that lists the ids. */
-export function keptCheck(state: State, id: unknown): KeptCheck {
+function keptCheck(state: State, id: unknown): KeptCheck {
   const found = findKeptCheck(state, id)
   if (found !== undefined) return found
   const ids = state.check_requests!.map((c) => c.id).join(', ') || 'none'

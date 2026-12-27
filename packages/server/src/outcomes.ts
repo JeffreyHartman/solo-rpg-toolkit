@@ -23,7 +23,7 @@ import type { Event } from './state.ts'
 /** An outcome spec as a plugin writes it: `{id, label, tone}`. */
 export type OutcomeSpec = Record<string, PyValue>
 
-export const COMPARES = ['<=', '>=', '<', '>', '='] as const
+const COMPARES = ['<=', '>=', '<', '>', '='] as const
 
 export interface Outcome {
   id: string

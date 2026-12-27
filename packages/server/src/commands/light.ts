@@ -21,7 +21,7 @@ import { noRoll, type Event, type State } from '../state.ts'
 
 const REMAINING_PARTS = ['value', 'max']
 
-export function lightCommand(state: State, command: Record<string, unknown>, unit: TimeUnit | null): Event[] {
+function lightCommand(state: State, command: Record<string, unknown>, unit: TimeUnit | null): Event[] {
   const op = command.op
   if (op === 'light') {
     const who = livingMember(state, command.who ?? null)
