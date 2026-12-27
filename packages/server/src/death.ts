@@ -9,7 +9,8 @@
  * When a creation procedure sends `character_created`, each dead member leaves the party, and with the player's
  * `leave_behind` command one does. It becomes a `body` token in the area where it died, which the member's `died_in`
  * `{map, area}` records. The token's `ref` is the member id, and its `member` holds the member as it died. The items that
- * the member carried stay in `state.items`, with the member id as their carrier.
+ * the member carried stay in `state.items`, with the member id as their carrier, until a living member
+ * takes them (`take_gear` of `commands/bodies.ts`).
  */
 import { IllegalActionError } from './errors.ts'
 import { passLight } from './light.ts'

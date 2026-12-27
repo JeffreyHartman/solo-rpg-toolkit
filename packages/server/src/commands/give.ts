@@ -68,7 +68,8 @@ function receiver(state: State, to: unknown): string {
   return to === PARTY ? PARTY : livingMember(state, to).id
 }
 
-function coinsOf(state: State, carrier: string): Record<string, number> {
+/** The coins that `carrier`, a member id or `party`, holds, which the caller may change. */
+export function coinsOf(state: State, carrier: string): Record<string, number> {
   const holder = carrier === PARTY ? state.party : member(state, carrier)
   return (holder.coins ??= {})
 }
