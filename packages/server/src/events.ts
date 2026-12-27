@@ -74,6 +74,7 @@ export interface EngineEventFields {
   check_resolved: { request: CheckRequest; outcome: CheckOutcome }
   light_lit: { source: string; bearer: string; amount: number; unit: string; id?: string }
   light_out: { id: string; source: string; bearer: string | null }
+  light_passed: { from: string; to: string }
   time_passed: {
     from: number
     to: number
@@ -169,6 +170,7 @@ export const ENGINE_EVENTS = {
   check_resolved: { kind: BROADCAST, doc: 'The ruleset rolled a requested check, with the request and the outcome.' },
   light_lit: { kind: BROADCAST, doc: 'A light source starts to burn, and the engine adds it to the light list.' },
   light_out: { kind: BROADCAST, doc: 'A light source burned out, or the player put it out.' },
+  light_passed: { kind: BROADCAST, doc: 'The light of a member who died went to a living member.' },
   time_passed: { kind: BROADCAST, doc: 'Engine time moved forward because the fiction moved on (ADR 0013).' },
   time_set: { kind: BROADCAST, doc: 'Engine time was put at a new value to fix a mistake; no trigger acts on it.' },
   mechanics: { kind: BROADCAST, doc: 'The mechanics card of a roll or an edit.' },
@@ -188,7 +190,7 @@ export const ENGINE_EVENTS = {
   round_ended: { kind: BROADCAST, doc: 'A round of the fight ended.' },
   member_died: { kind: BROADCAST, doc: 'The ruleset ruled that a party member died; the engine gives the member the dead condition.' },
   party_fallen: { kind: BROADCAST, doc: 'Every member of the party is dead.' },
-  member_left: { kind: BROADCAST, doc: 'A dead member left the party for a new character, and left a body token where it died.' },
+  member_left: { kind: BROADCAST, doc: 'A dead member left the party, and left a body token where it died.' },
   monster_down: { kind: BROADCAST, doc: 'A foe of the fight fell to 0 hit points and is out.' },
   monster_fled: { kind: BROADCAST, doc: 'A foe of the fight fled and is out.' },
   monster_turn: { kind: ONE_RESPONDER, doc: 'A foe of the fight acts; the answer is a monster_decision event.' },

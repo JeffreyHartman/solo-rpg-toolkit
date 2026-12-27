@@ -80,7 +80,7 @@ export function promptParts(
 ): ContextPart[] {
   const parts: ContextPart[] = system !== null ? [contextPart('System prompt', system, 'system')] : []
   if (opening) parts.push(contextPart('Session opening', opening, 'opening'))
-  parts.push(contextPart('State snapshot', pyDumps(snapshot as unknown as PyValue, 2), 'state'))
+  parts.push(contextPart('State snapshot', pyDumps(snapshot as unknown as PyValue), 'state'))
   if (digest) parts.push(contextPart('Digest', digest, 'digest'))
   parts.push(contextPart('Player input', playerInput, 'input'))
   return parts
@@ -90,7 +90,7 @@ export function promptParts(
 export function turnPrompt(playerInput: string, snapshot: State, opening: string | null = null, digest: string | null = null): string {
   const head = opening ? `<session>\n${opening}\n</session>\n\n` : ''
   const changes = digest ? `<digest>\n${digest}\n</digest>\n\n` : ''
-  return `${head}<state>\n${pyDumps(snapshot as unknown as PyValue, 2)}\n</state>\n\n${changes}${playerInput}`
+  return `${head}<state>\n${pyDumps(snapshot as unknown as PyValue)}\n</state>\n\n${changes}${playerInput}`
 }
 
 /** What the first turn of a conversation tells the Referee: it remembers nothing, so it reads the vault. */

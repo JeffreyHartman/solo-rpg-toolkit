@@ -28,8 +28,8 @@ function raises(fn: () => unknown, kind: new (...args: never[]) => Error, patter
   assert.throws(fn, (e) => e instanceof kind && new RegExp(pattern).test(e.message))
 }
 
-function rawLog(engine: Engine): string {
-  return readFileSync(engine.paths.rawLog(engine.state().session), 'utf8')
+function refereeLog(engine: Engine): string {
+  return readFileSync(engine.paths.refereeLog(engine.state().session), 'utf8')
 }
 
 function place(engine: Engine, change: Record<string, unknown> = {}): string {
@@ -157,13 +157,13 @@ test('a token placed in the area of the party shows a card', (t) => {
   assert.ok((event.text as string).startsWith('3 goblins appear in Gatehouse.'))
 })
 
-test('a token placed in another area shows no card and the raw log keeps it', (t) => {
+test('a token placed in another area shows no card and the Referee log keeps it', (t) => {
   const engine = engineAtGate(t)
 
   const events = engine.act(GOBLINS, 'referee')
 
   assert.deepEqual(playerEvents(events), [])
-  assert.ok(rawLog(engine).includes('3 goblins appear in Long Hall. Reason: Goblins guard the hall.'))
+  assert.ok(refereeLog(engine).includes('3 goblins appear in Long Hall. Reason: Goblins guard the hall.'))
 })
 
 test('a token that leaves the area of the party shows a card', (t) => {
@@ -185,7 +185,7 @@ test('the card of a token that leaves the area of the party names and places not
   assert.equal(card.text, '3 goblins leave Gatehouse. Reason: r')
   assert.equal((card.token as Token).area, 'gate')
   assert.ok(!('to' in card))
-  assert.ok(rawLog(engine).includes('3 goblins moves from Gatehouse to Long Hall. Reason: r'))
+  assert.ok(refereeLog(engine).includes('3 goblins moves from Gatehouse to Long Hall. Reason: r'))
 })
 
 test('the card of a token that enters the area of the party does not say where it was', (t) => {

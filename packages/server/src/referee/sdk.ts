@@ -11,6 +11,7 @@ import type { CampaignPaths } from '../campaign.ts'
 import type { Citation } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
+import { HIDDEN_MARK } from '../playerview.ts'
 import { pyDumps, pyReadTextStrict, pyStr, type PyValue, pyPath } from '../python.ts'
 import { isOpen } from '../sessions.ts'
 import { REFEREE_DEFAULTS } from '../settings.ts'
@@ -29,6 +30,9 @@ export class RefereeClosedError extends HarnessError {}
 
 /** The CLI process of the Referee ended in the middle of a response. */
 export class RefereeProcessError extends HarnessError {}
+
+/** The SDK reported that a compact failed. */
+export class CompactError extends HarnessError {}
 
 /** A saved Referee conversation has no file to resume from. */
 export class ConversationMissingError extends HarnessError {}
@@ -89,6 +93,8 @@ export function basePrompt(referee: string): string {
 - Your working directory is the campaign vault, an Obsidian folder of markdown records with YAML frontmatter and [[wikilinks]]. Read records to learn the story, and write records for new NPCs, places, threads, and clues.
 - The engine writes \`State.md\` and everything in \`Sessions/Raw/\`. Read them, but never write or edit them.
 - Keep secrets the player must not see yet (unfound traps, hidden plans) in the referee folder: ${referee}
+- The engine writes the Referee log of each session in the referee folder, \`logs/Session NNN.md\`: one line for each hidden event, which the raw log leaves out. Read it, but never write or edit it.
+- A line that ends with "${HIDDEN_MARK}" is a secret. Keep it out of narration, out of every record in the vault and out of the session note, until the party finds it.
 - You can reach only the vault and the referee folder. You have no shell and no web.
 `
 }
@@ -245,7 +251,12 @@ export class AgentSdkReferee implements Referee {
   }
 
   async compact(): Promise<void> {
-    if (this.client !== null) await this.command('/compact')
+    if (this.client === null) return
+    for (const reply of await this.command('/compact')) {
+      if (reply.type === 'system' && reply.subtype === 'status' && reply.compact_result === 'failed') {
+        throw new CompactError(reply.compact_error ?? 'the SDK gave no reason')
+      }
+    }
   }
 
   /** Tokens in the open conversation, or null before the first turn of a session. */
@@ -258,9 +269,12 @@ export class AgentSdkReferee implements Referee {
     return [...this.turnContextParts]
   }
 
-  private async command(slashCommand: string): Promise<void> {
+  /** Send `slashCommand` and return every reply to it, so that none is left for the next turn. */
+  private async command(slashCommand: string): Promise<SDKMessage[]> {
     await this.client!.query(slashCommand)
-    for await (const _ of this.client!.receiveResponse());
+    const replies: SDKMessage[] = []
+    for await (const reply of this.client!.receiveResponse()) replies.push(reply)
+    return replies
   }
 
   /**

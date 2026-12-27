@@ -1,13 +1,13 @@
 /**
  * The player's `give` command (ADR 0011). `{type: "give", item, quantity?, to}` moves the item with the id `item` to
- * `to`, a member id or `party`. With no quantity the whole record moves; a part moves as a new record at `to`, with the
- * same kind and data. The given record arrives with each `one_per_carrier` field of its kind false, so an equipped
+ * `to`, the id of a living member or `party`. With no quantity the whole record moves; a part moves as a new record at
+ * `to`, with the same kind and data. The given record arrives with each `one_per_carrier` field of its kind false, so an equipped
  * weapon arrives unequipped. It emits one `item_given` event: `{type, from, to, item, name, quantity, text}`, where
  * `item` is the id of the record that `to` now carries.
  *
  * `{type: "give", coin, amount, from, to}` moves `amount` of the coin `coin` from the coins of `from` to those of `to`,
- * each a member id or `party`. A coin has no record that names its holder, so the command names the giver. It emits one
- * `coins_given` event: `{type, from, to, coin, amount, text}`.
+ * each a member id or `party`; the member `to` is living. A coin has no record that names its holder, so the command
+ * names the giver. It emits one `coins_given` event: `{type, from, to, coin, amount, text}`.
  *
  * A give is a quiet direct action.
  */
@@ -16,7 +16,7 @@ import { IllegalActionError } from '../errors.ts'
 import type { ItemKinds } from '../item-kinds.ts'
 import { addItem, arriveCleared, carrierName, checkCarrier, item, itemText, takeItem } from '../items.ts'
 import { isWholeNumber, pyCopy, pyRepr, type PyValue } from '../python.ts'
-import { member, PARTY } from '../party.ts'
+import { livingMember, member, PARTY } from '../party.ts'
 import type { Event, State } from '../state.ts'
 
 export const ITEM_GIVEN = 'item_given'
@@ -25,7 +25,7 @@ export const COINS_GIVEN = 'coins_given'
 export function give(state: State, command: Record<string, unknown>, kinds: ItemKinds): Event[] {
   if (Object.hasOwn(command, 'coin')) return giveCoins(state, command)
   const target = item(state, command.item ?? null)
-  const to = checkCarrier(state, command.to ?? null)
+  const to = receiver(state, command.to ?? null)
   const from = target.carrier
   if (to === from) throw new IllegalActionError(`${carrierName(state, to)} already carries ${target.name}`)
   const quantity = command.quantity ?? null
@@ -44,7 +44,7 @@ export function give(state: State, command: Record<string, unknown>, kinds: Item
 
 function giveCoins(state: State, command: Record<string, unknown>): Event[] {
   const from = checkCarrier(state, command.from ?? null)
-  const to = checkCarrier(state, command.to ?? null)
+  const to = receiver(state, command.to ?? null)
   const coin = command.coin
   const held = coinsOf(state, from)
   if (typeof coin !== 'string' || !Object.hasOwn(held, coin)) {
@@ -58,6 +58,11 @@ function giveCoins(state: State, command: Record<string, unknown>): Event[] {
   const received = coinsOf(state, to)
   received[coin] = (received[coin] ?? 0) + amount
   return [{ type: COINS_GIVEN, from, to, coin, amount, text: gaveText(state, from, `${amount} ${coin}`, to) }]
+}
+
+/** The id of the living member `to`, or `party`. */
+function receiver(state: State, to: unknown): string {
+  return to === PARTY ? PARTY : livingMember(state, to).id
 }
 
 function coinsOf(state: State, carrier: string): Record<string, number> {

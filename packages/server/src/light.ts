@@ -20,13 +20,14 @@ import { IllegalActionError } from './errors.ts'
 import { member } from './party.ts'
 import { isWholeNumber, pyGet, pyIntOf, pyIsDigit, pyRepr, pyStr } from './python.ts'
 import type { Registry } from './registry.ts'
-import type { Event, State } from './state.ts'
+import type { Event, Member, State } from './state.ts'
 import { TIME_PASSED, toSeconds, type TimeUnit } from './time.ts'
 
 export const LIGHT = 'light'
 export const LIGHT_REQUESTED = 'light_requested'
 export const LIGHT_LIT = 'light_lit'
 export const LIGHT_OUT = 'light_out'
+export const LIGHT_PASSED = 'light_passed'
 
 export interface LightSource {
   id: string
@@ -54,6 +55,15 @@ export function startingLight(state: State, registry: Registry): LightSource[] {
 function bearUnheld(state: State, event: Event): Event[] {
   for (const source of sourcesOf(state)) source.bearer ||= event.member as string
   return []
+}
+
+/** Each source that `from` bears goes to `to`, told in one `light_passed` event. */
+export function passLight(state: State, from: Member, to: Member): Event[] {
+  const passed = sourcesOf(state).filter((s) => s.bearer === from.id)
+  if (!passed.length) return []
+  for (const source of passed) source.bearer = to.id
+  const names = passed.map((s) => `the ${s.source}`).join(' and ')
+  return [{ type: LIGHT_PASSED, from: from.id, to: to.id, text: `${to.name} takes ${names} from ${from.name}.` }]
 }
 
 /** Python's `state.setdefault("light", [])`. */
