@@ -76,8 +76,18 @@ test('the system prompt lists each rule key with its title and the link form', (
   assert.ok(prompt.includes('mcp__engine__read_rule'))
 })
 
-/** Invented text under the headings of the Adventures booklet, which repeats three of the four. */
-const FAKE_ADVENTURES = `<!-- page 17 -->
+/** Invented text under the headings of the Adventures booklet, which repeats four of them. */
+const FAKE_ADVENTURES = `<!-- page 8 -->
+
+# Damage, Healing, and Death
+
+Fake damage.
+
+## Healing
+
+Fake healing.
+
+<!-- page 17 -->
 
 # Wilderness Adventuring
 
@@ -130,9 +140,16 @@ Fake awards.
 ## Encounter Distance
 
 Fake summary.
+
+# Referee Reference
+
+## Healing
+
+Fake healing summary.
 `
 
 const OPENED: [key: string, text: string, pages: string][] = [
+  ['ose.natural_healing', '## Healing\n\nFake healing.', '8'],
   ['ose.encounters', '# Encounters\n\nFake sequence.', '20-21'],
   ['ose.surprise', '## Surprise\n\nFake surprise.', '20'],
   ['ose.encounter_distance', '## Encounter Distance\n\nFake distance.', '20'],

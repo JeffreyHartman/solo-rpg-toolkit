@@ -1,12 +1,12 @@
 /** The OSE plugin data in `state.ose` (ADR 0016). */
-import type { Scores } from '../../../packages/server/src/character.ts'
+import type { ScoreMethod, Scores } from '../../../packages/server/src/character.ts'
 import type { EngineEventFields } from '../../../packages/server/src/events.ts'
 import type { State } from '../../../packages/server/src/state.ts'
 
-/** The kept scores of a roll that missed the class minimums. */
-export interface KeptRoll {
+/** The latest roll of the ability scores, until a character is made with it. */
+export interface KeptScores {
+  method: ScoreMethod
   abilities: Scores
-  qualifies_for: string[]
 }
 
 export interface EncounterRecord {
@@ -35,7 +35,7 @@ export interface EarnedXp {
 }
 
 export interface OseData {
-  kept_roll: KeptRoll | null
+  scores?: KeptScores
   /** Dungeon turns since the party last rested. A campaign saved before it lacks the key, which reads as 0. */
   turns_since_rest?: number
   /** The record of each encounter, by the id of its monster token. A campaign saved before it lacks the key. */
@@ -45,7 +45,7 @@ export interface OseData {
 }
 
 export function initialData(): OseData {
-  return { kept_roll: null, turns_since_rest: 0, encounters: {} }
+  return { turns_since_rest: 0, encounters: {} }
 }
 
 /** The OSE plugin data of `state`, which the engine seeds with `initialData` when the campaign opens. */
