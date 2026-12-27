@@ -80,9 +80,9 @@ export function checkValue(spec: FieldSpec, label: string, value: unknown): unkn
   return value
 }
 
-/** `command.get(key)`: a missing key reads as null. */
+/** The value of `key` in `command`, or null when the command does not hold it. */
 export function given(command: Record<string, unknown>, key: string): unknown {
-  return Object.hasOwn(command, key) ? command[key] : null
+  return pyGet(command, key, null)
 }
 
 /** `value` as a whole number, also from text such as " 12 ". Throws `IllegalActionError`, also for a boolean. */

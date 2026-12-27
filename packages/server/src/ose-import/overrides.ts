@@ -8,7 +8,7 @@
  */
 import { existsSync } from 'node:fs'
 import { isDict } from '../narrow.ts'
-import { isWholeNumber, loads, pyDict, pyReadTextStrict, pyStr, UnicodeDecodeError, type PyDict, type PyValue } from '../python.ts'
+import { isWholeNumber, loads, pyDict, pyGet, pyReadTextStrict, pyStr, UnicodeDecodeError, type PyDict, type PyValue } from '../python.ts'
 import type { Table } from './tables.ts'
 
 export const FILE = 'overrides.json'
@@ -50,8 +50,8 @@ export function applyOverrides(tables: readonly Table[], file: string, overrides
   const unmatched: string[] = []
   for (const override of Object.hasOwn(overrides, file) ? overrides[file]! : []) {
     if (!isDict(override)) throw new OverridesError(`overrides for ${file}: ${JSON.stringify(override)} is not an object`)
-    const heading = pyStr(get(override, 'heading', ''))
-    const number = get(override, 'table', 1)
+    const heading = pyStr(pyGet(override, 'heading', ''))
+    const number = pyGet(override, 'table', 1)
     const matches = tables.filter((t) => t.heading === heading)
     const table = isWholeNumber(number) ? matches[number - 1] : undefined
     if (table === undefined) {
@@ -67,19 +67,19 @@ export function applyOverrides(tables: readonly Table[], file: string, overrides
 }
 
 function applyOp(table: Table, op: Record<string, PyValue>, heading: string): void {
-  const kind = get(op, 'op')
+  const kind = pyGet(op, 'op', null)
   if (kind === 'replace') {
-    table.header = cellsOf(get(op, 'header'), heading)
+    table.header = cellsOf(pyGet(op, 'header'), heading)
     table.rows = listOf(op, 'rows', heading).map((row) => cellsOf(row, heading))
     table.caption = []
   } else if (kind === 'header') {
-    table.header = cellsOf(get(op, 'cells'), heading)
+    table.header = cellsOf(pyGet(op, 'cells'), heading)
   } else if (kind === 'row') {
-    const cells = cellsOf(get(op, 'cells'), heading)
+    const cells = cellsOf(pyGet(op, 'cells'), heading)
     table.rows[indexOf(op, 'row', table.rows.length, heading)] = cells
   } else if (kind === 'cell') {
     const row = table.rows[indexOf(op, 'row', table.rows.length, heading)]!
-    row[indexOf(op, 'column', row.length, heading)] = pyStr(get(op, 'text', ''))
+    row[indexOf(op, 'column', row.length, heading)] = pyStr(pyGet(op, 'text', ''))
   } else {
     throw new OverridesError(`override for ${heading}: unknown op ${JSON.stringify(kind)}`)
   }
@@ -87,7 +87,7 @@ function applyOp(table: Table, op: Record<string, PyValue>, heading: string): vo
 
 /** The index from 0 of the row or column that `op[key]` counts from 1, of `count` in the table. */
 function indexOf(op: Record<string, PyValue>, key: 'row' | 'column', count: number, heading: string): number {
-  const number = get(op, key)
+  const number = pyGet(op, key, null)
   if (!isWholeNumber(number) || number < 1 || number > count) {
     throw new OverridesError(`override for ${heading}: no ${key} ${JSON.stringify(number)}`)
   }
@@ -96,7 +96,7 @@ function indexOf(op: Record<string, PyValue>, key: 'row' | 'column', count: numb
 
 /** The list at `key` of `item`, or an empty one when `item` has no `key`. */
 function listOf(item: Record<string, PyValue>, key: string, heading: string): PyValue[] {
-  const value = get(item, key, [])
+  const value = pyGet(item, key, [])
   if (!Array.isArray(value)) throw new OverridesError(`override for ${heading}: ${key} must be a list`)
   return value
 }
@@ -104,9 +104,4 @@ function listOf(item: Record<string, PyValue>, key: string, heading: string): Py
 function cellsOf(value: PyValue, heading: string): string[] {
   if (!Array.isArray(value)) throw new OverridesError(`override for ${heading}: cells must be a list`)
   return value.map(pyStr)
-}
-
-/** Python's `dict.get(key, fallback)`. */
-function get(item: Record<string, PyValue>, key: string, fallback: PyValue = null): PyValue {
-  return Object.hasOwn(item, key) ? item[key] : fallback
 }

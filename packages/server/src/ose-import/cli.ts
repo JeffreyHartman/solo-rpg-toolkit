@@ -11,7 +11,7 @@ import { CommandLineExit, readCommandLine, usageError } from '../command-line.ts
 import { RULES } from '../../../../plugins/ose/server/rule-index.ts'
 import { isDir, isFile } from '../files.ts'
 import { isDict } from '../narrow.ts'
-import { byCodePoint, pyPath, pyStrip, type PyDict, type PyValue } from '../python.ts'
+import { byCodePoint, pyGet, pyPath, pyStrip, type PyDict } from '../python.ts'
 import { defaultRulesDir, section } from '../rulebook.ts'
 import type { RuleSpecData } from '../rules.ts'
 import { gitWorkTree } from '../worktree.ts'
@@ -133,24 +133,20 @@ export async function importBook(
  * books with no pages. Null when it names no section of `file`.
  */
 function placeIn(rule: RuleSpecData, file: string): { heading: string; pages: string | null; parent: string | null } | null {
-  const heading = get(rule, 'heading')
-  const parentValue = get(rule, 'parent')
+  const heading = pyGet(rule, 'heading')
+  const parentValue = pyGet(rule, 'parent')
   const parent = typeof parentValue === 'string' ? parentValue : null
   if (typeof heading !== 'string') return null
-  if (get(rule, 'file') === file) {
-    const pages = get(rule, 'pages')
+  if (pyGet(rule, 'file') === file) {
+    const pages = pyGet(rule, 'pages')
     return { heading, pages: typeof pages === 'string' ? pages : null, parent }
   }
-  const others = get(rule, 'also_in')
+  const others = pyGet(rule, 'also_in')
   for (const other of Array.isArray(others) ? others : []) {
     if (!isDict(other) || other.file !== file) continue
     return { heading: typeof other.heading === 'string' ? other.heading : heading, pages: null, parent }
   }
   return null
-}
-
-function get(rule: RuleSpecData, key: string): PyValue {
-  return Object.hasOwn(rule, key) ? rule[key] : null
 }
 
 /** A report line for each key of the overrides file that names no booklet file of `specs`, so its overrides never apply. */
@@ -179,7 +175,7 @@ export function checkOutsideGit(folder: string): void {
 function summary(reports: readonly Report[], rules: PyDict<RuleSpecData>): string[] {
   const files = new Set(reports.map((report) => report.spec.file))
   const resolved = new Set(reports.flatMap((report) => report.found))
-  const keys = Object.entries(rules).filter(([, rule]) => typeof get(rule, 'file') === 'string' && get(rule, 'file')).map(([key]) => key)
+  const keys = Object.entries(rules).filter(([, rule]) => typeof pyGet(rule, 'file') === 'string' && pyGet(rule, 'file')).map(([key]) => key)
   const missing = keys.filter((key) => !resolved.has(key))
   if (!missing.length) return [`All ${keys.length} rule index sections resolve, in ${files.size} files.`]
   return [`Found ${keys.length - missing.length} of ${keys.length} rule index sections in ${files.size} files; missing: ${missing.join(', ')}`]
