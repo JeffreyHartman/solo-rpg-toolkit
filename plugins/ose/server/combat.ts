@@ -6,9 +6,8 @@
  * `combat.plugins.ose`: `{phase, first, acted, waiting, stats}`. `phase` is "party" or "monsters". `stats` maps a row
  * id to `{ac, thac0, damage, generic}`.
  *
- * A fight starts against a monster token: the token of an encounter (`encounters.ts`), or the tokens that the Referee
- * names in `ose.start_fight`. During a fight, the group of the token joins it. The `combat_started` or `combat_joined`
- * event of an encounter carries its `outcome`, so the plugin that rolled the encounter can track it.
+ * A fight starts against a monster token: the token of a hostile encounter (`encounters.ts`), or the tokens that the
+ * player or the Referee names in `ose.start_fight`. During a fight, the group of the token joins it.
  *
  * Stat blocks come from `<dataDir>/bestiary.json`, keyed by monster name. The combat table's result text names the
  * monsters: the first bestiary key found in it picks the stat block, and a leading number or number word gives the
@@ -30,12 +29,12 @@ import { isDead, MEMBER_DIED } from '../../../packages/server/src/death.ts'
 import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
-import { findToken, partyArea } from '../../../packages/server/src/mapstate.ts'
+import { findToken, partyArea, tokensIn } from '../../../packages/server/src/mapstate.ts'
 import { hitPoints, livingMember, member as partyMember, monsterLabel, setHitPoints, standing } from '../../../packages/server/src/party.ts'
 import { loads, pyDict, pyGet, pyList, pyOr, pyPath, pyReadTextStrict, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { BROADCAST, type EngineEvent } from '../../../packages/server/src/events.ts'
 import {
-  AUTO, CONFIRM, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type Responder, type Target,
+  ACTORS, AUTO, CONFIRM, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type Responder, type Target,
   type Trigger,
 } from '../../../packages/server/src/registry.ts'
 import { wake, type Event, type Member, type State, type Token } from '../../../packages/server/src/state.ts'
@@ -123,12 +122,13 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addEvent('ose.special_action', BROADCAST, 'A member tried an action that the Referee rules on.')
   registry.addTrigger(PHASE_CHANGED, phaseTrigger)
   registry.addCommand('ose.monster_action', monsterAction, [REFEREE], MONSTER_ACTION_TOOL)
-  registry.addCommand('ose.start_fight', startFight(dataDir), [REFEREE], START_FIGHT_TOOL)
+  registry.addCommand('ose.start_fight', startFight(dataDir), ACTORS, START_FIGHT_TOOL)
   registry.addTrigger('hp_changed', hpTrigger)
   registry.addTrigger(MONSTERS_DONE, monstersDoneTrigger)
   registry.addTrigger('round_ended', roundTrigger)
   registry.addResponder('monster_decision', decisionResponder)
   registry.addActionProvider(combatActions)
+  registry.addActionProvider(startFightActions)
 }
 
 const MONSTER_ACTION_TOOL: CommandTool = {
@@ -167,14 +167,18 @@ const START_FIGHT_TOOL: CommandTool = {
 
 // Starting a fight
 
-/** The Referee's `ose.start_fight`: the monster tokens of `tokens`, all in the party's area, start a fight or join it. */
+/**
+ * `ose.start_fight`: the monster tokens of `tokens`, all in the party's area, start a fight or join it. The player gives
+ * no `reason`, and the Referee's tool requires one.
+ */
 function startFight(dataDir: string): CommandHandler {
   return (state, command, ctx) => {
-    const reason = pyStrip(pyStr(pyOr(command.reason, '')))
-    if (!reason) throw new IllegalActionError('start_fight needs a reason')
+    const reason = command.reason === undefined ? null : pyStrip(pyStr(command.reason))
+    if (reason === '') throw new IllegalActionError('start_fight needs a reason')
     const tokens = pyList(pyOr(command.tokens, [])).map((tokenId) => fightToken(state, tokenId))
     if (!tokens.length) throw new IllegalActionError('start_fight needs at least one monster token id in tokens')
-    const events = tokens.flatMap((token) => joinFight(state, token, null, dataDir, ctx))
+    const events = tokens.flatMap((token) => joinFight(state, token, dataDir, ctx))
+    if (reason === null) return events
     const first = events[0]!
     first.reason = reason
     first.text = `${pyStr(first.text)} Reason: ${reason}`
@@ -187,18 +191,29 @@ function fightToken(state: State, tokenId: unknown) {
   if (found === null || found[1].kind !== 'monster') throw new IllegalActionError(`no token ${pyRepr(tokenId)} is a monster token`)
   const token = found[1]
   if (token.area !== partyArea(state)) throw new IllegalActionError(`token ${pyRepr(token.id)} is not in the party's area`)
-  const combat = frame.combatOf(state)
-  if (combat !== null && frame.groupRows(combat, token.id).length) {
-    throw new IllegalActionError(`token ${pyRepr(token.id)} is already in the fight`)
-  }
+  if (fights(state, token)) throw new IllegalActionError(`token ${pyRepr(token.id)} is already in the fight`)
   return token
+}
+
+function fights(state: State, token: Token): boolean {
+  const combat = frame.combatOf(state)
+  return combat !== null && frame.groupRows(combat, token.id).length > 0
+}
+
+/** The attack on each monster token in the party's area that is not in a fight. */
+function startFightActions(state: State): Action[] {
+  return tokensIn(state, partyArea(state)).filter((token) => token.kind === 'monster' && !fights(state, token)).map((token) => ({
+    id: `start_fight:${token.id}`,
+    label: `Attack the ${token.label}`,
+    command: { type: 'ose.start_fight', tokens: [token.id] },
+  }))
 }
 
 /**
  * The group of the monster token `token` starts a fight or joins it. The token's `ref` picks the stat block when it names
  * a bestiary key, and its label gives the count.
  */
-export function joinFight(state: State, token: Token, outcome: number | null, dataDir: string, ctx: CommandContext): Event[] {
+export function joinFight(state: State, token: Token, dataDir: string, ctx: CommandContext): Event[] {
   const bestiary = loadBestiary(dataDir)
   const ref = token.ref.replaceAll('_', ' ')
   const text = Object.hasOwn(bestiary, ref) ? `${group(token.label!, bestiary)[2]} ${ref}` : token.label!
@@ -215,9 +230,8 @@ export function joinFight(state: State, token: Token, outcome: number | null, da
   }
   const rows = monsters(combat, text, bestiary, token.id, ctx)
   const names = rows.map((m) => `${m.name} (${hitPoints(m)} HP)`).join(', ')
-  const brought = outcome === null ? {} : { outcome }
-  if (!started) return [{ type: 'combat_joined', rows, ...brought, text: `${names} join the fight.` }]
-  return [{ type: 'combat_started', rows, ...brought, text: `Combat begins against ${names}.` }, ...rollInitiative(state, ctx)]
+  if (!started) return [{ type: 'combat_joined', rows, text: `${names} join the fight.` }]
+  return [{ type: 'combat_started', rows, text: `Combat begins against ${names}.` }, ...rollInitiative(state, ctx)]
 }
 
 /** The `ref` and the label of the token of the monster group that `text` names. */

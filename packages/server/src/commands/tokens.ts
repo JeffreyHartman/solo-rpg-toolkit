@@ -58,7 +58,7 @@ export function removeGroup(state: State, tokenId: string, why: string): Event {
   const [mapId, found] = placedToken(state, tokenId)
   removeToken(state, tokenId)
   const where = areaName(state, mapId, found.area)
-  return tokenEvent(state, mapId, [found.area], 'removed', found, `The token of ${who(found)} leaves ${where}: ${why}.`, why)
+  return tokenEvent(state, mapId, [found.area], 'removed', found, `The token of ${who(found)} leaves ${where}: ${why}.`, why, { out: true })
 }
 
 function place(state: State, command: Record<string, unknown>, reason: string): Event {
