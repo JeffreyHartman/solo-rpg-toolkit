@@ -6,9 +6,9 @@
  * `combat.plugins.ose`: `{phase, first, acted, waiting, stats}`. `phase` is "party" or "monsters". `stats` maps a row
  * id to `{ac, thac0, damage, generic}`.
  *
- * A rolled combat encounter starts a fight. The Referee's `ose.start_fight` starts one against monster tokens that it
- * placed. An encounter or an `ose.start_fight` during a fight adds its group to the fight. The `combat_started` or
- * `combat_joined` event of an encounter carries its `outcome`, so the plugin that rolled the encounter can track it.
+ * A fight starts against a monster token: the token of an encounter (`encounters.ts`), or the tokens that the Referee
+ * names in `ose.start_fight`. During a fight, the group of the token joins it. The `combat_started` or `combat_joined`
+ * event of an encounter carries its `outcome`, so the plugin that rolled the encounter can track it.
  *
  * Stat blocks come from `<dataDir>/bestiary.json`, keyed by monster name. The combat table's result text names the
  * monsters: the first bestiary key found in it picks the stat block, and a leading number or number word gives the
@@ -38,8 +38,7 @@ import {
   AUTO, CONFIRM, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type Responder, type Target,
   type Trigger,
 } from '../../../packages/server/src/registry.ts'
-import { wake, type Event, type Member, type State } from '../../../packages/server/src/state.ts'
-import { placeGroup } from '../../../packages/server/src/commands/tokens.ts'
+import { wake, type Event, type Member, type State, type Token } from '../../../packages/server/src/state.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
 import { equippedWeapon } from './items.ts'
 
@@ -121,7 +120,6 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addEvent('ose.monster_acted', BROADCAST, 'A monster did something with no mechanical effect.')
   registry.addEvent('ose.damage', BROADCAST, 'An attack dealt damage to a member or a monster.')
   registry.addEvent('ose.special_action', BROADCAST, 'A member tried an action that the Referee rules on.')
-  registry.addResponder('encounter', encounterResponder(dataDir))
   registry.addTrigger(PHASE_CHANGED, phaseTrigger)
   registry.addCommand('ose.monster_action', monsterAction, [REFEREE], MONSTER_ACTION_TOOL)
   registry.addCommand('ose.start_fight', startFight(dataDir), [REFEREE], START_FIGHT_TOOL)
@@ -168,36 +166,14 @@ const START_FIGHT_TOOL: CommandTool = {
 
 // Starting a fight
 
-/** An encounter places one monster token for its group, in its area or the party's, and starts a fight or joins it. */
-function encounterResponder(dataDir: string): Responder<EngineEvent<'encounter'>> {
-  return (state, event, ctx) => {
-    const text = event.monsters
-    const bestiary = loadBestiary(dataDir)
-    const [key, name, count] = group(text, bestiary)
-    const areaId = event.area ?? partyArea(state)
-    const placed = placeGroup(state, areaId, key ?? name, groupLabel(name, count), `the encounter roll: ${text}`)
-    const tokenId = (placed.token as { id: string }).id
-    return [placed, ...join_(state, text, tokenId, event.outcome ?? null, bestiary, ctx)]
-  }
-}
-
-/**
- * The Referee's `ose.start_fight`: the monster tokens of `tokens`, all in the party's area, start a fight or join it. A
- * token's `ref` picks the stat block when it names a bestiary key, and its label gives the count.
- */
+/** The Referee's `ose.start_fight`: the monster tokens of `tokens`, all in the party's area, start a fight or join it. */
 function startFight(dataDir: string): CommandHandler {
   return (state, command, ctx) => {
     const reason = pyStrip(pyStr(pyOr(command.reason, '')))
     if (!reason) throw new IllegalActionError('start_fight needs a reason')
     const tokens = pyList(pyOr(command.tokens, [])).map((tokenId) => fightToken(state, tokenId))
     if (!tokens.length) throw new IllegalActionError('start_fight needs at least one monster token id in tokens')
-    const bestiary = loadBestiary(dataDir)
-    const events: Event[] = []
-    for (const token of tokens) {
-      const ref = token.ref.replaceAll('_', ' ')
-      const text = Object.hasOwn(bestiary, ref) ? `${group(token.label!, bestiary)[2]} ${ref}` : token.label!
-      events.push(...join_(state, text, token.id, null, bestiary, ctx))
-    }
+    const events = tokens.flatMap((token) => joinFight(state, token, null, dataDir, ctx))
     const first = events[0]!
     first.reason = reason
     first.text = `${pyStr(first.text)} Reason: ${reason}`
@@ -217,7 +193,14 @@ function fightToken(state: State, tokenId: unknown) {
   return token
 }
 
-function join_(state: State, text: string, token: string, outcome: number | null, bestiary: Bestiary, ctx: CommandContext): Event[] {
+/**
+ * The group of the monster token `token` starts a fight or joins it. The token's `ref` picks the stat block when it names
+ * a bestiary key, and its label gives the count.
+ */
+export function joinFight(state: State, token: Token, outcome: number | null, dataDir: string, ctx: CommandContext): Event[] {
+  const bestiary = loadBestiary(dataDir)
+  const ref = token.ref.replaceAll('_', ' ')
+  const text = Object.hasOwn(bestiary, ref) ? `${group(token.label!, bestiary)[2]} ${ref}` : token.label!
   let combat = frame.combatOf(state)
   const started = combat === null
   if (combat === null) {
@@ -229,11 +212,17 @@ function join_(state: State, text: string, token: string, outcome: number | null
     data.waiting = []
     data.stats = pyDict()
   }
-  const rows = monsters(combat, text, bestiary, token, ctx)
+  const rows = monsters(combat, text, bestiary, token.id, ctx)
   const names = rows.map((m) => `${m.name} (${hitPoints(m)} HP)`).join(', ')
   const brought = outcome === null ? {} : { outcome }
   if (!started) return [{ type: 'combat_joined', rows, ...brought, text: `${names} join the fight.` }]
   return [{ type: 'combat_started', rows, ...brought, text: `Combat begins against ${names}.` }, ...rollInitiative(state, ctx)]
+}
+
+/** The `ref` and the label of the token of the monster group that `text` names. */
+export function groupToken(text: string, dataDir: string): { ref: string; label: string } {
+  const [, name, count] = group(text, loadBestiary(dataDir))
+  return { ref: name, label: groupLabel(name, count) }
 }
 
 /** The label of a group token, for example "goblin" or "3 goblins". */

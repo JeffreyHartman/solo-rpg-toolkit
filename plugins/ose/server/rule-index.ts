@@ -53,7 +53,7 @@ export const RULES: PyDict<RuleSpecData> = pyDict([
   ['ose.wandering_check', pyDict<PyValue>([
     ['book', TOOLKIT_BOOK], ['section', 'Wandering check'], ['pages', null],
     ['about', 'Every few dungeon turns the toolkit rolls a die against the chance of the map. ' +
-      "On a hit it rolls the monster, the distance, surprise and the reaction from the campaign's tables."],
+      "On a hit it rolls the monster from the campaign's table."],
     ['uses', ['ose.wandering_monsters']],
   ])],
 ])

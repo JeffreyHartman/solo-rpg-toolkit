@@ -1,6 +1,6 @@
 /**
  * The OSE ruleset plugin, ported from `plugins/ose/__init__.py`: the dungeon turn, the turn cost of a step, ability
- * checks, saving throws, stuck doors, character creation and combat.
+ * checks, saving throws, stuck doors, character creation, encounters and combat.
  */
 import { BROADCAST } from '../../../packages/server/src/events.ts'
 import { LIGHT_REQUESTED } from '../../../packages/server/src/light.ts'
@@ -13,6 +13,7 @@ import { DEFAULT_ITEM_KIND, ITEM_KINDS } from './items.ts'
 import * as combat from './combat.ts'
 import * as doors from './doors.ts'
 import * as dungeonTurn from './dungeon-turn.ts'
+import * as encounters from './encounters.ts'
 import { RULES } from './rule-index.ts'
 
 export const COINS = pyDict([['cp', 'Copper'], ['sp', 'Silver'], ['ep', 'Electrum'], ['gp', 'Gold'], ['pp', 'Platinum']])
@@ -82,6 +83,7 @@ export class OsePlugin implements Plugin {
     checks.register(registry)
     doors.register(registry, this)
     combat.register(registry, this.dataDir)
+    encounters.register(registry, this.dataDir)
     registry.addActionProvider(dungeonTurn.dungeonActions)
   }
 }

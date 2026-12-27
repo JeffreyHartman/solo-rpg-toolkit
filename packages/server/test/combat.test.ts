@@ -19,8 +19,8 @@ import { pyDict, type PyValue } from '../src/python.ts'
 import { PLAYER, type CommandHandler, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
-import { DEFAULT_TABLES, encounterState, enter, MAP, writeTables } from './flextale-fakes.ts'
-import { reopen, tempFolder, one, writeTable, type NewMember } from './fixtures.ts'
+import { DEFAULT_TABLES, encounterState, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
+import { copyOseTables, reopen, tempFolder, one, writeTable, type NewMember } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -36,8 +36,8 @@ const BRANNOC: NewMember = {
   abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 },
 }
 
-// The first entry to a hall: encounter d20 (combat), combat table d20 (goblins).
-const TO_COMBAT = [16, 1]
+// The first entry to a hall: encounter d20 (combat), combat table d20 (goblins), then the rolls of the encounter.
+const TO_COMBAT = [16, 1, ...HOSTILE]
 // Goblin hit points (1d8 each), then initiative d6: party, monsters.
 const GOBLIN_HP = [4, 3]
 const PARTY_FIRST = [5, 2]
@@ -71,12 +71,11 @@ interface MakeOptions {
   tables?: Record<string, Ranges>
   /** The stocker of the map. Default: `flextale`. */
   stocker?: string
-  /** The OSE wandering config, with the test tables `ose/w` and `ose/reaction` written. Default: no wandering checks. */
+  /** The OSE wandering config, with the test table `ose/w` written. Default: no wandering checks. */
   wandering?: Record<string, PyValue> | null
 }
 
 const WANDERING_GOBLIN = { name: 'ose/w', dice: 'd6', source: 'test', entries: Array<string>(6).fill('goblin') }
-const NEUTRAL = { name: 'ose/reaction', dice: '2d6', source: 'test', ranges: [{ min: 2, max: 12, result: 'Neutral' }] }
 
 function make(
   t: TestContext, rolls: number[],
@@ -85,7 +84,8 @@ function make(
   const root = tempFolder(t)
   const data = join(root, 'data')
   writeTables(data, tables, drop)
-  for (const table of [WANDERING_GOBLIN, NEUTRAL]) writeTable(data, table.name, table)
+  copyOseTables(data)
+  writeTable(data, WANDERING_GOBLIN.name, WANDERING_GOBLIN)
   writeFileSync(join(data, 'bestiary.json'), JSON.stringify(BESTIARY))
   createCampaign(join(root, 'campaign'), plugins, {
     mapData: { ...MAP, stocker } as unknown as GameMap, start: 'start', party: structuredCopy(party ?? [BRANNOC]) as never,
@@ -157,6 +157,7 @@ test('an unlisted monster gets a generic stat block', (t) => {
   const root = tempFolder(t)
   const data = join(root, 'data')
   writeTables(data, tables)
+  copyOseTables(data)
   createCampaign(join(root, 'c'), ['ose', 'flextale'], { mapData: MAP as unknown as GameMap, start: 'start', party: [BRANNOC] as never })
   const factories = { ose: () => new OsePlugin(data, null), flextale: () => new FlextalePlugin(data) }
   const engine = reopen(join(root, 'c'), new ScriptedDice([...TO_COMBAT, 4, ...PARTY_FIRST]), factories)
@@ -198,10 +199,10 @@ test('the round that ends a fight ends before the fight, and one round of engine
 
 test('a wandering hit on the closing round of a fight starts a new fight after the old one ends', (t) => {
   const tail = [
-    4, ...PARTY_FIRST, // the ambush goblin's hit points, initiative
+    ...HOSTILE, 4, ...PARTY_FIRST, // the ambush goblin's encounter, hit points, initiative
     15, 4, // attack m1: needs 13, rolls 15, damage 4+1 kills it
-    1, 3, 3, 4, 5, 5, 3, 4, // wandering check hit, table, distance 2d6, surprise of each side, reaction 2d6
-    3, ...PARTY_FIRST, // the wandering goblin's hit points, initiative
+    1, 3, // wandering check hit, table
+    ...HOSTILE, 3, ...PARTY_FIRST, // the wandering goblin's encounter, hit points, initiative
   ]
   const engine = make(t, tail, { plugins: ['ose', 'ambush'], stocker: 'ose', wandering: { table: 'ose/w', interval: 2 } })
   engine.act({ type: 'set_time', amount: 119, unit: 'round' }) // one round before dungeon turn 2
@@ -639,7 +640,7 @@ test('when one of three goblins dies the token label changes and when all are ou
 })
 
 test('a fight with two groups keeps two tokens and each row names its token', (t) => {
-  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, 5, 5, 5, 5])
+  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, ...HOSTILE, 5, 5, 5, 5])
   enter(engine)
   const joined = engine.act({ type: 'ambush.ambush', monsters: 'One fake ogre' })
 
@@ -653,7 +654,7 @@ test('a fight with two groups keeps two tokens and each row names its token', (t
 })
 
 test('a group that is all out loses its token while the fight goes on', (t) => {
-  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, 5, 5, 5, 5])
+  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, ...HOSTILE, 5, 5, 5, 5])
   enter(engine)
   engine.act({ type: 'ambush.ambush', monsters: 'One fake ogre' })
   engine.act({ type: 'edit', who: 'm3', change: 'hp', value: '-20', reason: 'A falling stone' }, 'referee')
@@ -665,7 +666,7 @@ test('a group that is all out loses its token while the fight goes on', (t) => {
 })
 
 test('an encounter outcome rides on the combat events and OSE writes no plugin data of another plugin', (t) => {
-  const engine = make(t, [...GOBLIN_HP, ...PARTY_FIRST, 15, 4], { plugins: ['ose', 'ambush'] })
+  const engine = make(t, [...HOSTILE, ...GOBLIN_HP, ...PARTY_FIRST, 15, 4], { plugins: ['ose', 'ambush'] })
 
   const started = engine.act({ type: 'ambush.ambush', monsters: 'Two fake goblins', outcome: 3 })
   attack(engine)
