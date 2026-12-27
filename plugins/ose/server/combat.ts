@@ -81,6 +81,7 @@ const ATTACK_OUTCOMES = [{ id: 'hit', label: 'Hit', tone: 'good' }, { id: 'miss'
 const INITIATIVE_OUTCOMES = [
   { id: 'party', label: 'Party first', tone: 'good' },
   { id: 'monsters', label: 'Monsters first', tone: 'bad' },
+  { id: 'tie', label: 'Tie', tone: 'mixed' },
 ]
 /** Damage has one outcome. The card's tone says which side took it. */
 const DAMAGE_OUTCOMES = [{ id: 'damage', label: 'Damage', tone: 'mixed' }]
@@ -285,7 +286,7 @@ function monsters(combat: Combat, text: string, bestiary: Bestiary, token: strin
 
 // Initiative and phases
 
-/** Roll a d6 for each side. The higher side acts first. On a tie the party acts first. */
+/** Roll a d6 for each side. The higher side acts first. A tie is rolled again. */
 export const initiative: CommandHandler = (state, _command, ctx) => {
   requireCombat(state)
   return rollInitiative(state, ctx)
@@ -293,22 +294,29 @@ export const initiative: CommandHandler = (state, _command, ctx) => {
 
 function rollInitiative(state: State, ctx: CommandContext): Event[] {
   const combat = state.combat as Combat
-  const party = ctx.dice.roll(1, 6)
-  const monsters = ctx.dice.roll(1, 6)
-  const first = monsters > party ? 'monsters' : 'party'
-  const started = frame.beginRound(combat)
+  const events = [frame.beginRound(combat)]
+  let card: Event
+  do {
+    card = initiativeCard(combat.round, ctx)
+    events.push(card)
+  } while (card.outcome === 'tie')
+  const first = card.outcome as string
   ose(combat).first = first
   setPhase(combat, first)
-  const side = first === 'monsters' ? 'The monsters' : 'The party'
-  return [
-    started,
-    {
-      type: 'mechanics', procedure: 'ose.initiative', dice: 'd6', rolls: [party, monsters], total: party, outcome: first,
-      detail: `d6 for each side: party ${party}, monsters ${monsters}`,
-      text: `Round ${combat.round} initiative: party ${party}, monsters ${monsters}. ${side} act first.`,
-    },
-    { type: PHASE_CHANGED, phase: first, round: combat.round, text: `Round ${combat.round}: ${first} act.` },
-  ]
+  return [...events, { type: PHASE_CHANGED, phase: first, round: combat.round, text: `Round ${combat.round}: ${first} act.` }]
+}
+
+function initiativeCard(round: number, ctx: CommandContext): Event {
+  const party = ctx.dice.roll(1, 6)
+  const monsters = ctx.dice.roll(1, 6)
+  let [outcome, result] = ['tie', 'Tie.']
+  if (party > monsters) [outcome, result] = ['party', 'The party act first.']
+  if (monsters > party) [outcome, result] = ['monsters', 'The monsters act first.']
+  return {
+    type: 'mechanics', procedure: 'ose.initiative', dice: 'd6', rolls: [party, monsters], total: party, outcome,
+    detail: `d6 for each side: party ${party}, monsters ${monsters}`,
+    text: `Round ${round} initiative: party ${party}, monsters ${monsters}. ${result}`,
+  }
 }
 
 /** The monsters' side: each living monster waits for its `monster_decision`. */
