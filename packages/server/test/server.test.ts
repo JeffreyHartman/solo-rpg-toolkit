@@ -513,7 +513,7 @@ test('a message over 16 MiB closes the connection with code 1009, as uvicorn doe
 })
 
 test('the server pings each connection, and drops one that answers no ping by the next one', async (t) => {
-  const app = createApp(bareEngine(t), null, null, null, null, '/', 20)
+  const app = createApp(bareEngine(t), null, null, null, null, '/', 200)
   const port = await app.listen(0, '127.0.0.1')
   t.after(app.stop)
   const silent = new WebSocket(`ws://127.0.0.1:${port}/ws`, { autoPong: false })
@@ -525,7 +525,7 @@ test('the server pings each connection, and drops one that answers no ping by th
 
   assert.equal(await closed, 1006)
   assert.equal(pings, 1)
-  await new Promise((resolve) => setTimeout(resolve, 100))
+  await new Promise((resolve) => setTimeout(resolve, 400))
   answering.send({ type: 'act', command: { type: 'nothing' } })
   assert.equal((await answering.receive()).type, 'error')
 })

@@ -119,11 +119,12 @@ export function checkLightAnswer(registry: Registry): void {
   if (registry.responder(LIGHT_REQUESTED) === null) throw new IllegalActionError('no plugin in this campaign gives the burn time of a light source')
 }
 
+/** The event of `source`, which has left the list. */
 export function outEvent(state: State, source: LightSource): Event {
   const name = bearerName(state, source)
   const holder = name ? `${name}'s` : 'The'
   return {
-    type: LIGHT_OUT, id: source.id, source: source.source, bearer: source.bearer,
+    type: LIGHT_OUT, id: source.id, source: source.source, bearer: source.bearer, left: sourcesOf(state).length,
     text: `${holder} ${source.source} burns out.`,
   }
 }
