@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { groupLine } from '../src/digest.ts'
 import type { Engine } from '../src/engine.ts'
+import { eventLine } from '../src/playerview.ts'
 import { oseEngine, openOse } from './fixtures.ts'
 
 /** Two quiet direct actions: into the hall wakes, back to the gate and into the hall again do not. */
@@ -95,6 +96,19 @@ test('the player copy of the digest leaves out hidden events', (t) => {
   assert.ok(!digest.player!.includes('Old Tam') && digest.player!.includes('Long Hall'))
 })
 
+test('a hidden event of a command gets its own marked line in the digest of the Referee', (t) => {
+  const engine = oseEngine(t)
+  engine.act({ type: 'token', change: 'place', kind: 'npc', ref: 'Old Tam', area: 'gate', reason: 'waits' }, 'referee')
+  engine.moveCursor()
+  engine.act({ type: 'token', change: 'move', id: 'npc-1', area: 'crypt', reason: 'hides' }, 'referee')
+
+  const digest = engine.unseenDigest()
+
+  const seen = '- Old Tam leaves Gatehouse. Reason: hides'
+  assert.deepEqual(lines(digest.referee), [seen, '- Old Tam moves from Gatehouse to Crypt. Reason: hides (hidden from the player)'])
+  assert.deepEqual(lines(digest.player), [seen])
+})
+
 test('a group line drops a text that an earlier one holds, and reads a text as str() of it', () => {
   assert.equal(
     groupLine([
@@ -104,7 +118,7 @@ test('a group line drops a text that an earlier one holds, and reads a text as s
       { type: 'session_started', text: 'Session 2 starts.' },
       { type: 'moved', route: 'r1', text: 'Along the route.' },
       { type: 'blank', text: '  ' },
-    ]),
+    ], eventLine),
     'Brannoc gains rope. Reason: bought it 5',
   )
 })
@@ -115,7 +129,7 @@ test('a group line strips each text as Python strip() strips it', () => {
       { type: 'a', text: '\x1c\x85' },
       { type: 'b', text: '\x1dDoor opens.\x1e' },
       { type: 'c', text: '﻿Bom stays.' },
-    ]),
+    ], eventLine),
     'Door opens. ﻿Bom stays.',
   )
 })

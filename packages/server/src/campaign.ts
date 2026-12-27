@@ -11,7 +11,7 @@
  * - `vault/`: the Obsidian vault. `vault/State.md` is the read-only state note, and `vault/Sessions/Raw/` holds one
  *   raw log per session.
  * - `referee/`: the Referee's secret notes, outside the vault. `referee/conversations/` holds the saved Referee
- *   conversations, one JSONL file each (ADR 0007).
+ *   conversations, one JSONL file each (ADR 0007). `referee/logs/` holds one Referee log per session (ADR 0021).
  */
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, sep } from 'node:path'
@@ -77,11 +77,15 @@ export class CampaignPaths {
     return pyPath(this.vault, 'Sessions', 'Raw', `Session ${pad3(session)}.md`)
   }
 
-  /** True for a vault file that only the engine writes. `resolved` must be a resolved path. */
+  refereeLog(session: number): string {
+    return pyPath(this.referee, 'logs', `Session ${pad3(session)}.md`)
+  }
+
+  /** True for a file of the vault or the referee folder that only the engine writes. `resolved` must be a resolved path. */
   isEngineWritten(resolved: string): boolean {
     const vault = pyResolve(this.vault)
-    const raw = pyPath(vault, 'Sessions', 'Raw')
-    return resolved === pyPath(vault, 'State.md') || resolved === raw || resolved.startsWith(raw + sep)
+    const logs = [pyPath(vault, 'Sessions', 'Raw'), pyPath(pyResolve(this.referee), 'logs')]
+    return resolved === pyPath(vault, 'State.md') || logs.some((folder) => resolved === folder || resolved.startsWith(folder + sep))
   }
 }
 

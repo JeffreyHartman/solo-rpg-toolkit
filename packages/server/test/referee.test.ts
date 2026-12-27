@@ -330,11 +330,12 @@ test('engine written files are denied by absolute path', async (t) => {
     Call('Write', { file_path: paths.rawLog(1), content: 'rewritten' }),
     Call('Edit', { file_path: paths.rawLog(1), old_string: '-', new_string: '+' }),
     Call('Write', { file_path: join(paths.vault, 'Sessions', 'Raw', 'Session 002.md'), content: 'x' }),
+    Call('Write', { file_path: paths.refereeLog(1), content: 'x' }),
   ])
 
   const results = toolResults(await runTurn(referee))
 
-  assert.deepEqual(results.map((r) => r.denied), [true, true, true, true])
+  assert.deepEqual(results.map((r) => r.denied), [true, true, true, true, true])
   assert.equal(readFileSync(paths.stateNote, 'utf8'), stateNote)
   assert.equal(readFileSync(paths.rawLog(1), 'utf8'), rawLog)
   assert.ok(!existsSync(paths.rawLog(2)))
