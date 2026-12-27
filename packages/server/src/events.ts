@@ -68,6 +68,7 @@ export interface EngineEventFields {
   item_removed: ItemChange
   item_given: { from: string; to: string; item: string; name: string; quantity: number }
   coins_given: { from: string; to: string; coin: string; amount: number }
+  gear_taken: { body: string; to: string; items: { item: string; name: string; quantity: number }[]; coins: Record<string, number> }
   gear_found: { coins: Record<string, number>; items: Record<string, unknown>[] }
   light_requested: { who: string; source: string }
   check_requested: CheckRequest
@@ -164,6 +165,7 @@ export const ENGINE_EVENTS = {
   item_removed: { kind: BROADCAST, doc: 'The Referee took an item, or part of it, away.' },
   item_given: { kind: BROADCAST, doc: 'The player gave an item, or part of it, to another carrier.' },
   coins_given: { kind: BROADCAST, doc: 'The player gave an amount of one coin to another carrier.' },
+  gear_taken: { kind: BROADCAST, doc: 'A living member took all the items and coins of a body.' },
   gear_found: { kind: BROADCAST, doc: 'A procedure found coins and items, which the engine gives to the party.' },
   light_requested: { kind: ONE_RESPONDER, doc: 'A member lights a light source; the answer is a light_lit event with its burn time.' },
   check_requested: { kind: ONE_RESPONDER, doc: 'A module asks the ruleset for a check; the answer rolls it and ends with check_resolved.' },

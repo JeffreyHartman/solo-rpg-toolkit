@@ -283,3 +283,102 @@ test('the Referee cannot leave a body behind', (t) => {
 
   assert.throws(() => engine.act(LEAVE_BRANNOC, 'referee'), ActorError)
 })
+
+test('an item list names the body that carries an item, and no give reaches it', (t) => {
+  const engine = halfFallenEngine(t)
+  engine.act(LEAVE_BRANNOC)
+  const drop = (item: string) => () => engine.act({ type: 'edit', who: 'c2', change: 'remove_item', value: item, reason: 'It breaks.' }, 'referee')
+
+  assert.throws(drop('i9'), refusedDead(/^no item has the id 'i9'; name an item by id: i1 \(sword, Brannoc's body\)$/))
+  assert.throws(drop('i1'), refusedDead(/^Aldo does not carry sword; Brannoc's body does$/))
+  assert.throws(() => engine.act({ type: 'give', item: 'i1', to: 'c2' }), refusedDead(/^no party member carries sword; Brannoc's body does$/))
+})
+
+test('an item of a dead member who left no body is listed as carried by nobody', (t) => {
+  const engine = halfFallenEngine(t)
+  engine.act(LEAVE_BRANNOC)
+  const body = engine.state().maps['level-1']!.tokens.find((tk) => tk.kind === 'body')!
+  engine.act({ type: 'token', change: 'remove', id: body.id, reason: 'Ghouls drag it off.' }, 'referee')
+
+  assert.throws(() => engine.act({ type: 'give', item: 'i9', to: 'c2' }), refusedDead(/i1 \(sword, nobody\)$/))
+})
+
+/** The take actions that the action bar offers, as `[label, command]` pairs. */
+const takeActions = (engine: Engine) =>
+  engine.availableActions().filter((a) => a.command.type === 'take_gear').map((a) => [a.label, a.command])
+
+const TAKE_BRANNOCS = { type: 'take_gear', body: 'body-1', to: 'c2' }
+
+test('a new character takes all the items and coins of the body in the area, and the Referee reads one line', (t) => {
+  const engine = oseEngine(t, [], { party: [BRANNOC] })
+  const sheet = (edit: Record<string, unknown>) => engine.act({ type: 'set_field', who: 'c1', field: 'items', ...edit })
+  sheet({ op: 'add', value: { name: 'Sword' } })
+  sheet({ row: 'i1', cell: 'kind', value: 'weapon' })
+  sheet({ row: 'i1', cell: 'equipped', value: true })
+  sheet({ op: 'add', value: { name: 'Torch', quantity: 2 } })
+  sheet({ op: 'add', value: { name: 'Rope' } })
+  for (const value of ['+14 gp', '+3 sp']) engine.act({ type: 'edit', who: 'c1', change: 'coins', value, reason: 'His pay.' }, 'referee')
+  engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '-5', reason: 'The ceiling falls.' }, 'referee')
+  const replaced = openOse(engine.paths.root, new ScriptedDice(WREN_ROLLS))
+  replaced.act(CREATE_WREN)
+  const before = replaced.state().party.members[0]!.coins!
+  replaced.moveCursor()
+  assert.deepEqual(takeActions(replaced), [["Wren takes Brannoc's gear", TAKE_BRANNOCS]])
+
+  const events = replaced.act(TAKE_BRANNOCS)
+
+  const line = "Wren takes Brannoc's gear: Sword, Torch x2, Rope, 3 sp, 14 gp."
+  assert.deepEqual(events, [{
+    type: 'gear_taken', body: 'body-1', to: 'c2', coins: { sp: 3, gp: 14 }, text: line,
+    items: [{ item: 'i1', name: 'Sword', quantity: 1 }, { item: 'i2', name: 'Torch', quantity: 2 }, { item: 'i3', name: 'Rope', quantity: 1 }],
+  }])
+  assert.deepEqual(replaced.unseenDigest().referee!.split('\n').slice(1), [`- ${line}`])
+  const state = replaced.state()
+  assert.deepEqual(state.items!.filter((i) => i.carrier === 'c2').map((i) => i.name), ['Sword', 'Torch', 'Rope'])
+  assert.equal(state.items![0]!.data.equipped, false)
+  const coins = state.party.members[0]!.coins!
+  assert.deepEqual([coins.gp! - before.gp!, coins.sp! - before.sp!], [14, 3])
+  const body = state.maps['level-1']!.tokens.find((tk) => tk.kind === 'body')!
+  assert.deepEqual((body.member as Member).coins, {})
+  assert.deepEqual(takeActions(replaced), [])
+  assert.throws(() => replaced.act(TAKE_BRANNOCS), refusedDead(/^Brannoc's body carries nothing$/))
+})
+
+test('each living member gets an action for the body, and a dead one cannot take the gear', (t) => {
+  const aldo = { ...BRANNOC, name: 'Aldo' }
+  const engine = oseEngine(t, [], { party: [BRANNOC, aldo, { ...BRANNOC, name: 'Wren' }, { ...BRANNOC, name: 'Hob', conditions: ['dead'] }] })
+  engine.act({ type: 'edit', who: 'c1', change: 'coins', value: '+5 gp', reason: 'His pay.' }, 'referee')
+  engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '-5', reason: 'The ceiling falls.' }, 'referee')
+  engine.act(LEAVE_BRANNOC)
+
+  assert.deepEqual(takeActions(engine), [
+    ["Aldo takes Brannoc's gear", TAKE_BRANNOCS],
+    ["Wren takes Brannoc's gear", { ...TAKE_BRANNOCS, to: 'c3' }],
+  ])
+  assert.throws(() => engine.act({ ...TAKE_BRANNOCS, to: 'c4' }), refusedDead(/^Hob is dead$/))
+})
+
+test('the gear of a body in another area or on another map is out of reach', (t) => {
+  const engine = halfFallenEngine(t)
+  engine.act(LEAVE_BRANNOC)
+  const place = (map: string, area: string) => engine.act({ type: 'place_party', map, area, reason: 'They walk on.' }, 'referee')
+
+  place('level-1', 'hall')
+  assert.deepEqual(takeActions(engine), [])
+  assert.throws(() => engine.act(TAKE_BRANNOCS), refusedDead(/^no body 'body-1' is in the party's area$/))
+
+  engine.act({
+    type: 'make_map', source: 'referee', map: 'level-2', name: 'Level 2', size: [100, 100],
+    areas: [{ id: 'gate', name: 'Lower gate' }, { id: 'pit', name: 'Pit' }], connections: [{ id: 'c1', a: 'gate', b: 'pit' }], reason: 'The stairs go down.',
+  }, 'referee')
+  place('level-2', 'gate')
+  assert.deepEqual(takeActions(engine), [])
+  assert.throws(() => engine.act(TAKE_BRANNOCS), refusedDead(/^no body 'body-1' is in the party's area$/))
+})
+
+test('the Referee cannot take the gear from a body', (t) => {
+  const engine = halfFallenEngine(t)
+  engine.act(LEAVE_BRANNOC)
+
+  assert.throws(() => engine.act(TAKE_BRANNOCS, 'referee'), ActorError)
+})

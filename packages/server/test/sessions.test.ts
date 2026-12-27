@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { CampaignPaths, writeJson } from '../src/campaign.ts'
+import { writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { SessionError, SettingError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
@@ -199,17 +199,22 @@ test('owed write ups list oldest first and a settled one leaves the list', (t) =
 })
 
 test('the write up request of an owed session warns against overwriting later sessions', (t) => {
-  const paths = new CampaignPaths(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] }))
+  const e = engine(t)
+  e.act({ type: 'move', to: 'hall' })
+  const request = (session: number) => endSessionRequest(e.paths, 1, { ...e.state(), session })
 
-  assert.ok(!endSessionRequest(paths, 1).includes('later session'))
-  assert.ok(!endSessionRequest(paths, 1, 2).includes('later session'))
-  assert.ok(endSessionRequest(paths, 1, 3).includes('later session'))
+  for (const session of [1, 2]) {
+    assert.ok(!request(session).includes('later session'))
+    assert.ok(request(session).includes('The party stands in Long Hall'))
+  }
+  assert.ok(request(3).includes('later session'))
+  assert.ok(!request(3).includes('Long Hall'))
 })
 
 test('the recap names the raw log of each owed session', (t) => {
-  const paths = new CampaignPaths(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] }))
+  const e = engine(t)
 
-  const request = recapRequest(paths, 4, [1])
+  const request = recapRequest(e.paths, { ...e.state(), session: 4 }, [1])
 
   assert.ok(request.includes('Sessions/Raw/Session 001.md'))
   assert.ok(request.includes('Sessions/Raw/Session 003.md'))

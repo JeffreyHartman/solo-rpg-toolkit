@@ -1,6 +1,7 @@
 <!-- The campaign screen between the main menu and the table (ADR 0007): the title and the offers on the left, the sessions on the right. -->
 <script lang="ts">
   import CharacterCreation from './CharacterCreation.svelte'
+  import RefereeText from './RefereeText.svelte'
   import { game, listCampaigns, openTable } from './socket.svelte'
 
   let members = $derived(game.state?.party.members.map((m) => m.name).join(', ') || 'No character yet')
@@ -39,7 +40,11 @@
         {/if}
       </p>
       {#if game.refereeBusy}<p class="dim">The Referee is working…</p>{/if}
-      {#if lastLine}<p class:err={lastLine.kind === 'error'}>{lastLine.text}</p>{/if}
+      {#if lastLine?.kind === 'narration'}
+        <RefereeText text={lastLine.text} />
+      {:else if lastLine}
+        <p class:err={lastLine.kind === 'error'}>{lastLine.text}</p>
+      {/if}
       <button class="linkish" onclick={listCampaigns}>Main menu</button>
     </section>
     <section class="sessions">

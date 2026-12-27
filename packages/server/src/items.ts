@@ -22,6 +22,7 @@ import { given, setTrack, shownValue, wholeNumber } from './cells.ts'
 import { FieldSpec } from './fields.ts'
 import { IllegalActionError } from './errors.ts'
 import type { ItemKinds } from './item-kinds.ts'
+import { maps } from './mapstate.ts'
 import { member, PARTY } from './party.ts'
 import { isWholeNumber, pyDict, pyOr, pyRepr, pyStr, pyStrip, type PyValue } from './python.ts'
 import { nextId, noRoll, type Event, type Item, type State } from './state.ts'
@@ -59,9 +60,13 @@ export function checkCarrier(state: State, carrier: unknown): string {
   return member(state, carrier).id
 }
 
-/** How a text names `carrier`: "the party", or the member's name. */
+/** How a text names `carrier`: "the party", the member's name, the body of a member who left the party, or "nobody" with no body. */
 export function carrierName(state: State, carrier: string): string {
-  return carrier === PARTY ? 'the party' : member(state, carrier).name
+  if (carrier === PARTY) return 'the party'
+  const found = state.party.members.find((m) => m.id === carrier)
+  if (found !== undefined) return found.name
+  const tokens = Object.values(maps(state)).flatMap((map) => map.tokens)
+  return tokens.find((t) => t.kind === 'body' && t.ref === carrier)?.label ?? 'nobody'
 }
 
 /** An item as a text names it: its name, with ` xN` when it is a stack, for example "Torch x6". */
