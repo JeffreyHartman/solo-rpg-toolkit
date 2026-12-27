@@ -204,6 +204,10 @@ _Avoid_: map setting, map property, tag
 The mark of the party, a group of monsters, an NPC, or a body on a map. A token stands in one area. The player moves only the party token.
 _Avoid_: piece, mini, avatar
 
+**Encounter**:
+The time from when the party and a group of monsters meet until the monsters are beaten or gone. It has a distance, a reaction and surprise. A fight is one way that an encounter goes on.
+_Avoid_: combat (for an encounter with no fight)
+
 **Step**:
 One move of the party token along one connection, or through one link, from the area of the party. Each step emits one `moved` event.
 _Avoid_: hop, single move

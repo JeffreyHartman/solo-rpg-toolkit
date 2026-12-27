@@ -11,21 +11,10 @@ const WANDERING = {
   name: 'ose/w', description: 'd', dice: 'd6',
   entries: ['bat', 'spider', 'goblins', 'jelly', 'basilisk omen', 'goblin raid'],
 }
-const REACTION = {
-  name: 'ose/reaction', description: 'd', dice: '2d6',
-  ranges: [
-    { min: -10, max: 2, result: 'Hostile, attacks' },
-    { min: 3, max: 5, result: 'Unfriendly, may attack' },
-    { min: 6, max: 8, result: 'Neutral, uncertain' },
-    { min: 9, max: 11, result: 'Indifferent, uninterested' },
-    { min: 12, max: 30, result: 'Friendly, helpful' },
-  ],
-}
 
 function dataDir(t: TestContext): string {
   const root = join(tempFolder(t), 'data')
   writeTable(root, 'ose/w', WANDERING)
-  writeTable(root, 'ose/reaction', REACTION)
   return root
 }
 
@@ -51,15 +40,10 @@ describe('TestWandering', () => {
     assert.equal(wandering.encounter, false)
   })
 
-  test('encounter rolls the full chain', (t) => {
-    // d6 check, table d6, 2d6 distance, 2 surprise d6, 2d6 reaction
-    const w = checkWandering(setupWandering(), dataDir(t), new ScriptedDice([1, 3, 4, 2, 5, 2, 4, 4]))
+  test('a hit rolls the monster table', (t) => {
+    const w = checkWandering(setupWandering(), dataDir(t), new ScriptedDice([1, 3]))
     assert.equal(w.encounter, true)
     assert.equal(w.monster!.result, 'goblins')
-    assert.equal(w.distance_feet, 60)
-    assert.equal(w.surprise!.party, false)
-    assert.equal(w.surprise!.monsters, true)
-    assert.equal(w.reaction!.result, 'Neutral, uncertain')
   })
 
   test('no wandering config means no check', (t) => {
