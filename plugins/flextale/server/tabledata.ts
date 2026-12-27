@@ -25,7 +25,7 @@ export const SETTINGS = 'flextale'
 export const DEFAULT_FAMILY = 'osr'
 
 // The importer writes a per-family table as `<slug>-<context>-<family>.json`, for example `trap-a-osr.json`.
-const FAMILY_TABLE = /^.+-[a-d]-([a-z0-9]+)\.json$/u
+const FAMILY_TABLE = /^.+-[a-d]-([a-z0-9-]+)\.json$/u
 
 /** Roll `quickstart/<name>`. A table the importer did not write throws `FlextaleDataError`. */
 export function roll(dataDir: string, name: string, dice: DiceSource): TableRoll {

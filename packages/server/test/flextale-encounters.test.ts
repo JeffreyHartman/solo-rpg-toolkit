@@ -770,12 +770,12 @@ test('the settings list the difficulty context as an option', (t) => {
 })
 
 test('the table family offers each imported family with osr as the default', (t) => {
-  const tables = { ...DEFAULT_TABLES, ...renamed('-osr', '-5e', (n) => n.endsWith('-osr')) }
+  const tables = { ...DEFAULT_TABLES, ...renamed('-osr', '-5e', (n) => n.endsWith('-osr')), ...renamed('-osr', '-pf-2e', (n) => n.endsWith('-osr')) }
   const { engine } = makeEngine(t, [], { tables })
 
   const row = engine.settings().options!.find((r) => r.key === 'table_family')!
 
-  assert.deepEqual([row.section, row.label, row.choices, row.value, row.default], ['flextale', 'Table family', ['5e', 'osr'], 'osr', 'osr'])
+  assert.deepEqual([row.section, row.label, row.choices, row.value, row.default], ['flextale', 'Table family', ['5e', 'osr', 'pf-2e'], 'osr', 'osr'])
 })
 
 test('the table family picks the trap and dc tables', (t) => {
