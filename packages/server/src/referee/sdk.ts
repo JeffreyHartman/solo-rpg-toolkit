@@ -20,7 +20,7 @@ import { done, notice, text, toolResult, toolStart, type RefereeEvent } from './
 import { ENGINE_TOOL_PREFIX, FILE_TOOLS } from './guard.ts'
 import { engineServer, wireSchema, type ToolReply, type WireTool } from './mcp.ts'
 import { Conversations } from './conversations.ts'
-import { RefereeTools, turnState, type EngineTool, type ToolOutcome } from './tools.ts'
+import { RefereeTools, type EngineTool, type ToolOutcome } from './tools.ts'
 
 /** The Agent SDK Referee session loaded something the Referee must not have. */
 export class RefereeConfigError extends HarnessError {}
@@ -197,7 +197,6 @@ export class AgentSdkReferee implements Referee {
    * prompt of the failed attempt to the conversation, so the retry first drops what that attempt saved.
    */
   private async *run(playerInput: string, digest: string | null, kind: TurnKind): AsyncGenerator<RefereeEvent> {
-    this.tools.turn = kind
     let opening: string | null = null
     let resume = kind !== 'write-up'
     for (const retry of [false, true]) {
@@ -206,7 +205,7 @@ export class AgentSdkReferee implements Referee {
         yield notice(this.pendingNotice)
         this.pendingNotice = null
       }
-      const snapshot = turnState(this.tools.engine, kind)
+      const snapshot = this.tools.startTurn(kind)
       const fresh = this.fresh
       if (fresh || opening !== null) opening = sessionOpening(this.tools.paths, snapshot.session)
       this.fresh = false

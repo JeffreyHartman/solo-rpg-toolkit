@@ -247,7 +247,7 @@
  "tools": [
   [
    "state",
-   "Return the engine state snapshot, with the id of each party member, which every command that names a member takes, the id and carrier of each item in `state.items`, the available actions, the procedures you can propose, the creation procedure and its inputs, the map facts that the plugins read, with the default of each on a map that does not set it, and the make procedures of the generators, with their parameters, for make_map with source generator, and the stockers, for the stocker of make_map and set_map."
+   "Return the available actions, the procedures you can propose, the creation procedure and its inputs, the map facts that the plugins read, with the default of each on a map that does not set it, and the make procedures of the generators, with their parameters, for make_map with source generator, and the stockers, for the stocker of make_map and set_map. Its `state` is the new engine state snapshot when something changed since the <state> block of this turn, and else a line that says that the block still holds. The snapshot has the id of each party member, which every command that names a member takes, and the id and carrier of each item in `state.items`."
   ],
   [
    "propose",
