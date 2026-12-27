@@ -1,6 +1,7 @@
 /**
  * The campaign vault, ported from `vault.py`: its layout, and the files the engine writes into it. The engine writes the
- * raw session logs, the read-only `State.md`, and the mechanical block of each character note.
+ * raw session logs, the read-only `State.md`, and the mechanical block of each character note. Beside the vault it writes
+ * the Referee logs.
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
@@ -10,6 +11,7 @@ import { itemsOf, itemText } from './items.ts'
 import { status, type LightSource } from './light.ts'
 import type { TimeUnit } from './time.ts'
 import { PARTY } from './party.ts'
+import { eventLine, isHidden, playerEvents } from './playerview.ts'
 import { area, hasMap, partyArea } from './mapstate.ts'
 import { byCodePoint, pad3, pyDumps, pyReadTextStrict, pyReplace, pySplitlines, pyStr, pyStrip, truthy, type PyValue, pyPath } from './python.ts'
 import type { StateNote } from './registry.ts'
@@ -35,10 +37,18 @@ export const FOLDERS: [string, string][] = [
 
 type Dict = Record<string, PyValue>
 
-/** Add one line to the raw log of `session` for each event: its text, or its type when it has none. */
-export function appendRawLog(paths: CampaignPaths, session: number, events: Event[]): void {
-  const path = openRawLog(paths, session)
-  appendFileSync(path, events.map((e) => `- ${pyStr(e.text || e.type)}\n`).join(''))
+/**
+ * Log the `events` of one command of `session`: each one that the player saw in the raw log, and each hidden one in the
+ * Referee log. The raw log is made even with no line for it, because it marks the session as open (ADR 0007).
+ */
+export function logEvents(paths: CampaignPaths, session: number, events: Event[]): void {
+  appendFileSync(openRawLog(paths, session), logLines(playerEvents(events)))
+  const hidden = events.filter(isHidden)
+  if (hidden.length) appendFileSync(openRefereeLog(paths, session), logLines(hidden))
+}
+
+function logLines(events: Event[]): string {
+  return events.map((e) => `- ${eventLine(e)}\n`).join('')
 }
 
 /** The raw log of `session`, made with its heading and listed in `_index.md` when it does not exist yet. */
@@ -50,6 +60,14 @@ function openRawLog(paths: CampaignPaths, session: number): string {
     const stem = basename(path, '.md')
     appendFileSync(pyPath(dirname(path), '_index.md'), `- [[Sessions/Raw/${stem}|${stem}]]\n`)
   }
+  return path
+}
+
+/** The Referee log of `session`, made with its heading when it does not exist yet. */
+function openRefereeLog(paths: CampaignPaths, session: number): string {
+  const path = paths.refereeLog(session)
+  mkdirSync(dirname(path), { recursive: true })
+  if (!existsSync(path)) writeFileSync(path, `# Session ${pad3(session)} Referee log\n\n`)
   return path
 }
 
