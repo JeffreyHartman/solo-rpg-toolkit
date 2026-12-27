@@ -21,7 +21,10 @@ import { PLAYER, REFEREE, type CommandHandler, type Plugin } from '../src/regist
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { areaRoll, DEFAULT_TABLES, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
-import { carry, copyOseTables, makeCampaign, NO_RULES, reopen, tempFolder, one, wakes, writeTable, type NewMember, refused, refereeCalls } from './fixtures.ts'
+import {
+  carry, copyOseTables, makeCampaign, NO_RULES, reopen, tempFolder, one, wakes, writeTable, type NewMember, refused,
+  refereeCalls, types,
+} from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -107,7 +110,6 @@ function attack(engine: Engine, target = 'm1', member = 'c1'): Event[] {
   return engine.act({ type: 'procedure', name: 'ose.attack', inputs: { member, monster: target } })
 }
 
-const types = (events: Event[]) => events.map((e) => e.type)
 const combat = (engine: Engine) => engine.state().combat as Combat
 const rows = (engine: Engine): Row[] => combat(engine).rows
 const ose = (engine: Engine) => combat(engine).plugins.ose as unknown as Record<string, unknown> & { stats: Record<string, Record<string, unknown>> }

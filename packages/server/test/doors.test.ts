@@ -13,7 +13,7 @@ import type { Door, Event } from '../src/state.ts'
 import { pyCopy } from '../src/python.ts'
 import { Registry, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { bareEngine, HAND_MADE_MAP, oseEngine, testPlugin, testRules, refused } from './fixtures.ts'
+import { bareEngine, HAND_MADE_MAP, oseEngine, testPlugin, testRules, refused, types } from './fixtures.ts'
 
 type Register = (registry: Registry, plugin: Plugin) => void
 
@@ -52,7 +52,6 @@ const lockpick: Register = (registry, plugin) => {
   }, { label: 'Pick the lock', outcomes: OUTCOMES, rule: 'bare.rule' })
 }
 
-const types = (events: Event[]) => events.map((e) => e.type)
 
 test('with no door procedure a closed door opens with no roll and the party moves', (t) => {
   const engine = doorEngine(t, { state: 'closed' })

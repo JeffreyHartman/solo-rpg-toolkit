@@ -48,6 +48,8 @@ export function refused(kind: new (...args: never[]) => Error, ...parts: (string
     parts.every((part) => (typeof part === 'string' ? error.message.includes(part) : part.test(error.message)))
 }
 
+export const types = (events: readonly { type: string }[]) => events.map((e) => e.type)
+
 export const wakes = (events: Event[]): Event[] => events.filter((e) => e.type === WAKE)
 
 /** A new temp folder that is removed when the test `t` ends. */

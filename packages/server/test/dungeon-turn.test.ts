@@ -21,7 +21,7 @@ import { ScriptedDice } from '../src/rng.ts'
 import { loadTable } from '../src/tables.ts'
 import {
   copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, OSE_DATA_DIR, reopen, settlement, tempFolder, wakes, writeTable,
-  newCampaign,
+  newCampaign, types,
 } from './fixtures.ts'
 
 const WANDERING_TABLE = {
@@ -60,7 +60,6 @@ function engineWith(t: TestContext, rolls: number[], options: EngineOptions = {}
 }
 
 const run = (engine: Engine, name: string) => engine.act({ type: 'procedure', name })
-const types = (events: { type: string }[]) => events.map((e) => e.type)
 /** The dungeon turn number from engine time, and the OSE rest counter. */
 const dungeon = (engine: Engine) => {
   const state = engine.state()

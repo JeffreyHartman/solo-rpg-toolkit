@@ -15,7 +15,7 @@ import { pyCopy } from '../src/python.ts'
 import type { Event, Member } from '../src/state.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { characterNote } from '../src/vault.ts'
-import { goblinFight, HAND_MADE_MAP, openOse, oseEngine, type CampaignOptions, type NewMember, refused, runTurn, toolResults } from './fixtures.ts'
+import { goblinFight, HAND_MADE_MAP, openOse, oseEngine, type CampaignOptions, type NewMember, refused, runTurn, toolResults, types } from './fixtures.ts'
 
 /** Brannoc, who gets the id `c1` as the first member of a test campaign. */
 const BRANNOC: NewMember = {
@@ -38,7 +38,6 @@ function goblinAttacks(engine: Engine, target = 'c1'): Event[] {
   return engine.act({ type: 'ose.monster_action', monster: 'm1', kind: 'attack', target, reason: 'It hates him.' }, 'referee')
 }
 
-const types = (events: Event[]) => events.map((e) => e.type)
 
 test('the last character drops to 0 HP and dies under the OSE rule, on a death card', (t) => {
   const engine = fightEngine(t, [20, 6]) // a natural 20 hits, then 6 damage
