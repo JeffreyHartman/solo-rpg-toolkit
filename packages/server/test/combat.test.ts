@@ -21,7 +21,7 @@ import { PLAYER, REFEREE, type CommandHandler, type Plugin } from '../src/regist
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { areaRoll, DEFAULT_TABLES, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
-import { copyOseTables, reopen, tempFolder, one, wakes, writeTable, type NewMember } from './fixtures.ts'
+import { copyOseTables, NO_RULES, reopen, tempFolder, one, wakes, writeTable, type NewMember } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -94,7 +94,7 @@ function make(
     mapData: { ...MAP, stocker } as unknown as GameMap, start: 'start', party: structuredCopy(party ?? [BRANNOC]) as never,
     settings: pyDict([['ose', pyDict(rules.map((rule) => [rule, 'on'] as const))]]),
   })
-  const factories = { ose: () => new OsePlugin(data, wandering), flextale: () => new FlextalePlugin(data), ambush: () => AMBUSH }
+  const factories = { ose: () => new OsePlugin(data, NO_RULES, wandering), flextale: () => new FlextalePlugin(data), ambush: () => AMBUSH }
   return reopen(join(root, 'campaign'), new ScriptedDice(rolls), factories)
 }
 
@@ -183,7 +183,7 @@ test('an unlisted monster gets a generic stat block', (t) => {
   writeTables(data, tables)
   copyOseTables(data)
   createCampaign(join(root, 'c'), ['ose', 'flextale'], { mapData: MAP as unknown as GameMap, start: 'start', party: [BRANNOC] as never })
-  const factories = { ose: () => new OsePlugin(data, null), flextale: () => new FlextalePlugin(data) }
+  const factories = { ose: () => new OsePlugin(data, NO_RULES, null), flextale: () => new FlextalePlugin(data) }
   const engine = reopen(join(root, 'c'), new ScriptedDice([...TO_COMBAT, 4, ...PARTY_FIRST]), factories)
   enter(engine)
   const [monster] = rows(engine)
@@ -1071,6 +1071,23 @@ test('a link that leads to no map yet is no way out of a fight, and stays a way 
   for (const command of [run, withdraw]) {
     assert.throws(() => command(engine, { link: 'down' }), refused(IllegalActionError, /no open way/))
   }
+})
+
+test('a flight through a link with a time shows the time, and passes it as travel after the round', (t) => {
+  const engine = make(t, [...HOSTILE, ...GOBLIN_HP, ...PARTY_FIRST, 1, 1, 1, 1])
+  engine.act({ type: 'make_map', source: 'referee', map: 'town', name: 'Town', reason: 'r', size: [100, 100], areas: [{ id: 'gate', name: 'Gate' }], connections: [] }, 'referee')
+  engine.act({
+    type: 'set_map', reason: 'The road.', change: 'add_link',
+    link: { id: 'road', area: 'start', label: 'road', target: { map: 'town', area: 'gate' }, time: { amount: 24, unit: 'turn' } },
+  }, 'referee')
+  engine.act(AMBUSHED)
+  assert.deepEqual(leaveLabels(engine).filter((label) => label.includes('road')), ['Withdraw to the road (4 hours)', 'Run to the road (4 hours)'])
+
+  const events = run(engine, { link: 'road' })
+
+  assert.deepEqual(events.filter((e) => e.type === 'time_passed').map((e) => [e.seconds, e.travel]), [[10, undefined], [24 * 600, true]])
+  assert.equal(engine.state().time, 24 * 600 + 10)
+  assert.equal(engine.state().active_map, 'town')
 })
 
 test('two ways out to one known area are told apart by their names', (t) => {

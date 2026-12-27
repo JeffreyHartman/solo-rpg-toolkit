@@ -2,6 +2,7 @@
  * The `move` command, ported from `moves.py`: one step of the party token along a connection, or through a link, from
  * the area of the party (ADR 0005), and the move actions of the table.
  */
+import { duration } from '@solo-rpg/shared/duration'
 import type { Action } from '@solo-rpg/shared/protocol'
 import { CombatMoveError, MoveBlockedError, NoConnectionError } from '../errors.ts'
 import {
@@ -11,8 +12,9 @@ import { pyGet, pyStr } from '../python.ts'
 import { wake, type Event, type Link, type State } from '../state.ts'
 import type { MoveBlock } from '../registry.ts'
 import type { CommandFamily } from './command.ts'
-import { farAreaName, wayName } from '../doors.ts'
+import { farAreaName, travelNote, wayName } from '../doors.ts'
 import { shownState } from '../doorstate.ts'
+import { passTime, type TimeUnit } from '../time.ts'
 import { DoorRules } from './doors.ts'
 
 /** The door rules of a ruleset with no door procedure. */
@@ -75,9 +77,10 @@ function arrival(state: State, to: string, firstEntry: boolean, scenery: Event[]
  * A door on the link goes first (`DoorRules.cross`); when it holds, the party stays and only the door events return.
  * A link with no target changes nothing else and emits a wake, so that the Referee makes the map. Otherwise the target
  * map becomes the active map and known, and the party token stands in the target area. The arrival emits
- * `area_revealed` and a wake as a step does, before `moved`.
+ * `area_revealed` and a wake as a step does, before `moved`. A link with a `time` passes it first, and marks
+ * `time_passed` and `moved` with `travel`.
  */
-export function takeLink(state: State, linkId: unknown, blocks: readonly MoveBlock[] = [], doors = NO_DOOR_RULES): Event[] {
+export function takeLink(state: State, linkId: unknown, units: readonly TimeUnit[], blocks: readonly MoveBlock[] = [], doors = NO_DOOR_RULES): Event[] {
   if (state.combat) throw new CombatMoveError('the party cannot take a link during combat')
   if (!hasMap(state)) throw new NoConnectionError('the party is on no map')
   const here = partyArea(state)
@@ -101,7 +104,12 @@ export function takeLink(state: State, linkId: unknown, blocks: readonly MoveBlo
   if (targetMap === undefined || !Object.hasOwn(targetMap.areas, target.area)) {
     throw new NoConnectionError(`link '${link.id}' leads to ${target.map}/${target.area}, which does not exist`)
   }
-  return [...doorEvents, ...arrival(state, target.area, ...placeParty(state, target.map, target.area)), moved]
+  const trip: Event[] = []
+  if (link.time) {
+    trip.push(passTime(state, link.time, units, { travel: true, text: `The party travels for ${duration(link.time)}.` }))
+    moved.travel = true
+  }
+  return [...doorEvents, ...trip, ...arrival(state, target.area, ...placeParty(state, target.map, target.area)), moved]
 }
 
 /**
@@ -185,7 +193,7 @@ export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
     if (!state.combat && shown !== 'locked') {
       const verb = shown === 'closed' ? 'Open' : 'Take'
       const onDoor = shown ? { link: link.id } : {}
-      actions.push({ id: `link:${link.id}`, label: `${verb} the ${name}`, ...onDoor, command: { type: 'move', link: link.id } })
+      actions.push({ id: `link:${link.id}`, label: `${verb} the ${name}${travelNote(link)}`, ...onDoor, command: { type: 'move', link: link.id } })
     }
     actions.push(...doors.actions(link, name, { type: 'door', link: link.id }))
   }
@@ -194,7 +202,7 @@ export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
 
 export const moveCommands: CommandFamily = {
   move: ({ state, command, registry, doors }) => {
-    if ('link' in command) return takeLink(state, command.link, registry.moveBlocks, doors)
+    if ('link' in command) return takeLink(state, command.link, registry.timeUnits, registry.moveBlocks, doors)
     return step(state, command.to, registry.moveBlocks, doors, command.connection ?? null)
   },
 }

@@ -12,15 +12,15 @@ import { OsePlugin } from '../../../../plugins/ose/server/index.ts'
 /**
  * The shipped plugin factories. `flextaleData` is the folder the FlexTale importer wrote, `oseData` the folder
  * that holds `tables/ose/`, `templates/ose/data` of the checkout, `mythicData` the folder that holds
- * `charts/mythic-fate.json`, `data` of the checkout, and `mythicText` the Mythic bundled rule text,
- * `plugins/mythic/rules` of the checkout. A plugin with `hidden`, such as the fake test ruleset, is left out of the
+ * `charts/mythic-fate.json`, `data` of the checkout, `mythicText` the Mythic bundled rule text, `plugins/mythic/rules` of
+ * the checkout, and `rulesDir` the rules library. A plugin with `hidden`, such as the fake test ruleset, is left out of the
  * plugin lists of the Main menu.
  */
 export function builtinPlugins(
-  flextaleData: string, oseData: string, mythicData: string, mythicText: string,
+  flextaleData: string, oseData: string, mythicData: string, mythicText: string, rulesDir: string,
 ): Record<string, PluginFactory> {
   return {
-    ose: () => new OsePlugin(oseData),
+    ose: () => new OsePlugin(oseData, rulesDir),
     flextale: () => new FlextalePlugin(flextaleData),
     mythic: () => new MythicPlugin(mythicData, mythicText),
     fake: () => new FakeRuleset(),

@@ -5,6 +5,7 @@
  *
  * The functions here take the way itself, so a link door works like a connection door.
  */
+import { duration } from '@solo-rpg/shared/duration'
 import { openWay, secretUnfound } from './doorstate.ts'
 import { activeMapId, area, areaBounds, areaLinks, exits, findMap, hasMap, knownExits, knownLinks, partyArea } from './mapstate.ts'
 import { byCodePoint } from './python.ts'
@@ -54,6 +55,11 @@ export function farAreaName(state: State, way: Way, areaId: string): string | nu
 /** Where `way` leads from `areaId`: its `farAreaName`, else "the" and the `wayName`. */
 export function destinationName(state: State, way: Way, areaId: string): string {
   return farAreaName(state, way, areaId) ?? `the ${wayName(state, way, areaId)}`
+}
+
+/** The travel time of `way` at the end of an action label, such as " (4 hours)", or "" for a way that takes none. */
+export function travelNote(way: Way): string {
+  return 'area' in way && way.time ? ` (${duration(way.time)})` : ''
 }
 
 function knownWays(state: State, areaId: string): Way[] {

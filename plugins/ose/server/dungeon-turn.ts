@@ -119,16 +119,20 @@ function refuseInFight(state: State, name: string): void {
   if (combatOf(state)) throw new IllegalActionError(`${PROCEDURE_LABELS[name]!} is not possible during a fight`)
 }
 
-/** A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn, but not on a settlement. */
-export const moveTrigger: Trigger = (state, _event, ctx) => (isSettlement(state) ? [] : takeTurn(state, ctx, false))
+/**
+ * A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn, but not on a settlement. A trip
+ * has passed its own time.
+ */
+export const moveTrigger: Trigger = (state, event, ctx) => (event.travel || isSettlement(state) ? [] : takeTurn(state, ctx, false))
 
 /** The dungeon turns that a `time_passed` event crossed. */
 function turnsCrossed(event: Event): number {
   return (event.crossed as Record<string, number>).turn ?? 0
 }
 
-/** Count the turns since the last rest: a rest puts it at 0, any other pass adds its dungeon turns, but not on a settlement. */
+/** Count the turns since the last rest: a rest puts it at 0, any other pass adds its dungeon turns, but not travel or time on a settlement. */
 export const restCounterTrigger: Trigger = (state, event) => {
+  if (event.travel) return []
   const data = oseData(state)
   if (event.rested === true) {
     data.turns_since_rest = 0
@@ -224,9 +228,9 @@ export function inDarkness(state: State): boolean {
   return !sourcesOf(state).length && !isSettlement(state)
 }
 
-/** After the engine burns the light on a pass that crossed a dungeon turn, say so when the party is in the dark. */
+/** After the engine burns the light on a pass that crossed a dungeon turn, and is not travel, say so when the party is in the dark. */
 export const darknessTrigger: Trigger = (state, event) =>
-  turnsCrossed(event) > 0 && inDarkness(state) ? [{ type: DARKNESS, text: 'The party is in darkness.' }] : []
+  !event.travel && turnsCrossed(event) > 0 && inDarkness(state) ? [{ type: DARKNESS, text: 'The party is in darkness.' }] : []
 
 function rollThenTurn(name: string, table: string, dataDir: string, state: State, ctx: CommandContext): Event[] {
   refuseInFight(state, name)
