@@ -63,13 +63,17 @@ function encounterResponder(dataDir: string): Responder<EngineEvent<'encounter'>
     const { card, met, ...rolled } = rollEncounter(label, dataDir, ctx.dice)
     const placed = placeGroup(state, event.area ?? partyArea(state), ref, label, `the encounter roll: ${monsters}`)
     const token = placed.token as Token
-    const record: EncounterRecord = { map: placed.map as string, area: token.area, cause, monsters, ...(outcome === undefined ? {} : { outcome }), ...rolled, time: timeOf(state) }
+    const record: EncounterRecord = {
+      map: placed.map as string, area: token.area, cause, monsters, ...(outcome === undefined ? {} : { outcome }), ...rolled,
+      time: timeOf(state),
+    }
     oseData(state).encounters = { ...oseData(state).encounters, [token.id]: record }
-    return [placed, card, ...(record.reaction === 'hostile' ? joinFight(state, token, dataDir, ctx) : [wake(`the party meets ${met}`)])]
+    const answer = record.reaction === 'hostile' ? joinFight(state, token, dataDir, ctx) : [wake(`the party meets ${met}`)]
+    return [placed, card, ...answer]
   }
 }
 
-/** Roll the encounter with the group `label`, and return its part of the record, its card, and in `met` what the party meets. */
+/** Roll the encounter with the group `label`, and return its part of the record, its card and, in `met`, the card's text for a wake. */
 function rollEncounter(
   label: string, dataDir: string, dice: DiceSource,
 ): Pick<EncounterRecord, 'distance_feet' | 'surprise' | 'reaction'> & { card: Event; met: string } {

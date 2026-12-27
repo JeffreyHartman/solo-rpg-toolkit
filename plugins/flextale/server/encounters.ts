@@ -3,10 +3,11 @@
  * obstacles, and backtracking.
  *
  * State lives in `state.flextale.encounter`: `current` is `{map, area, table, source, outcomes}` for the latest
- * encounter roll or null. Each outcome is `{kind, roll, result, status, detail, dc, edge}`. `kind` is none, trap, obstacle,
- * secret, combat or treasure. `status` is "noted" (nothing to resolve), "open" (a trap or obstacle waiting for a check),
- * "resolved", "failed", or "pending" (monsters that are neither beaten nor gone, or treasure to collect). `visited` lists, by map id, the areas the party has left or entered, and `backtracks` counts moves
- * into them.
+ * encounter roll or null. Each outcome is `{kind, roll, result, status, detail, dc, edge}`. `kind` is none, trap,
+ * obstacle, secret, combat or treasure. `status` is "noted" (nothing to resolve), "open" (a trap or obstacle waiting
+ * for a check), "resolved", "failed", or "pending" (monsters that are neither beaten nor gone, or treasure to
+ * collect). `visited` lists, by map id, the areas the party has left or entered, and `backtracks` counts moves into
+ * them.
  *
  * The ruleset answers the `encounter` of a combat outcome. Its `encounter_ended` event carries the outcome index, which
  * marks the outcome resolved.
@@ -28,7 +29,10 @@ const CAUSES: Readonly<Record<string, EngineEventFields['encounter']['cause']>> 
   'new area': 'area', backtracking: 'backtrack', rest: 'rest',
 }
 
-/** FlexTale re-rolls a random encounter on every fourth move into an area the party already knows. An area that holds monsters rolls none. */
+/**
+ * FlexTale re-rolls a random encounter on every fourth move into an area the party already knows. An area that holds
+ * monsters rolls none.
+ */
 export const BACKTRACK_INTERVAL = 4
 
 const DETAIL_TABLES: Record<string, (c: string, family: string) => string> = {

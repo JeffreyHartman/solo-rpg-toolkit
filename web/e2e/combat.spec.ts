@@ -25,7 +25,7 @@ test('a group that is not hostile stands by until the player attacks it', async 
   const harness = await launch({ editState: stockedByFlextale, dice })
   await page.goto(harness.url)
   await enterTable(page)
-  await page.getByRole('button', { name: 'Take the east arch' }).click()
+  await page.locator('nav.actions').getByRole('button', { name: 'Take the east arch' }).click()
 
   await expect(page.locator('article.card', { hasText: '2 goblins, 40 feet away' }).locator('.outcome')).toHaveText('Neutral')
   await expect(token(page, 'monster-1')).toBeVisible()
