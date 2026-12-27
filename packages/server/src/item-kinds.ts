@@ -100,19 +100,20 @@ export class ItemKinds {
   }
 
   /**
-   * The data of an item of kind `key`: each field of `data` checked against the kind, and the empty value of its
-   * type for each field that `data` leaves out. Throws `IllegalActionError` for an unknown kind, a key that the kind
-   * has no field for, or a value that its field does not take.
+   * The data of an item of kind `key`: each field of `data` over those of `listed`, checked against the kind, and the
+   * empty value of its type for each field that both leave out. Throws `IllegalActionError` for an unknown kind, a key
+   * that the kind has no field for, or a value that its field does not take.
    */
-  checkData(key: unknown, data: unknown = {}): PyDict<PyValue> {
+  checkData(key: unknown, data: unknown = {}, listed: PyDict<PyValue> = pyDict()): PyDict<PyValue> {
     const kind = this.kind(key)
     if (!isDict(data)) throw new IllegalActionError(`the data of an item is a set of fields, got ${pyRepr(data)}`)
-    const unknown = Object.keys(data).filter((k) => !kind.fields.some((f) => f.key === k))
+    const given = pyDict([...Object.entries(listed), ...Object.entries(data)])
+    const unknown = Object.keys(given).filter((k) => !kind.fields.some((f) => f.key === k))
     if (unknown.length) {
       throw new IllegalActionError(`the item kind '${kind.key}' has no field ${unknown.slice().sort(byCodePoint).map((k) => pyRepr(k)).join(', ')}`)
     }
     const checked = pyDict<PyValue>(kind.fields.map((f) => [
-      f.key, (Object.hasOwn(data, f.key) ? cellValue(f, f.label, data[f.key]) : emptyCell(f)) as PyValue,
+      f.key, (Object.hasOwn(given, f.key) ? cellValue(f, f.label, given[f.key]) : emptyCell(f)) as PyValue,
     ]))
     for (const f of kind.fields.filter((field) => kind.dice.includes(field.key))) checkDice(f.label, checked[f.key])
     return checked

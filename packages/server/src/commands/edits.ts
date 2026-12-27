@@ -7,7 +7,8 @@
  * `CHANGES`:
  *
  * - `add_item`: a new item record named `value` on `who`, with `quantity` (default 1). It never joins an item.
- *   `kind` and `data` are checked against the item kinds. With no `kind`, the item catalogue decides (ADR 0011).
+ *   `kind` and `data` are checked against the item kinds. With no `kind`, the item catalogue gives the kind and
+ *   each field that `data` leaves out (ADR 0011).
  * - `remove_item`: take `quantity` of the item whose id is `value` from `who`, or all of it with no `quantity`.
  *   Refused for a monster, as `add_item` is, since a monster carries no items.
  * - `coins`: a signed amount of a coin that `who` holds, such as "+30 gp" or "-5 sp". Refused for a monster.

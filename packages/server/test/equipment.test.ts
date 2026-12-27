@@ -99,6 +99,18 @@ test('found gear with the name of a listed weapon is that weapon in the party ge
   ])
 })
 
+test('the data that the Referee gives a listed item goes over the data of the list, field by field', (t) => {
+  const engine = oseEngine(t)
+  const add = (value: string, data: unknown) =>
+    engine.act({ type: 'edit', who: 'c1', change: 'add_item', value, data, reason: 'A gift.' }, REFEREE)
+
+  add('Chainmail', { worn: true })
+  add('Sword', { damage: '1d10' })
+
+  assert.deepEqual(added(engine).map(({ kind, data }) => ({ kind, data })), [{ kind: 'armour', data: { ac: 5, worn: true } }, weapon('1d10')])
+  assert.throws(() => add('Sword', 'sharp'), /the data of an item is a set of fields, got 'sharp'/)
+})
+
 test('an item that comes with a kind keeps its kind and its data', (t) => {
   const engine = find(
     t, { name: 'Sword', kind: 'weapon', data: { damage: '1d12' } }, { name: 'Sword', kind: 'weapon' }, { name: 'Sword', kind: 'item' },
