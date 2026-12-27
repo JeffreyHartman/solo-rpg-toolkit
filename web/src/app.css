@@ -20,3 +20,7 @@ select, input, textarea {
 .smallcaps { font-variant: small-caps; letter-spacing: 0.06em; }
 .dim { color: var(--dim); }
 .scroll { overflow-y: auto; min-height: 0; }
+/* The tables and code blocks of rendered markdown. A block table scrolls sideways when it is wider than its panel. */
+.markdown table { display: block; overflow-x: auto; border-collapse: collapse; font-family: var(--font-ui); font-size: 13px; }
+.markdown :is(th, td) { border: 1px solid var(--edge); padding: 2px 6px; }
+.markdown pre { white-space: pre-wrap; background: var(--raise); padding: 6px; border-radius: var(--radius-s); }

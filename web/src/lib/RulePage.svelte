@@ -41,13 +41,9 @@
   .missing { border: 1px dashed var(--edge); border-radius: var(--radius-s); padding: 8px; color: var(--dim); }
   .markdown { font-family: var(--font-story); line-height: 1.5; }
   .markdown :global(h1), .markdown :global(h2), .markdown :global(h3), .markdown :global(h4) { font-family: var(--font-ui); margin: 12px 0 4px; font-size: 15px; }
-  /* A block table scrolls sideways inside the panel when it is wider than the panel. */
-  .markdown :global(table) { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-family: var(--font-ui); font-size: 13px; }
-  .markdown :global(th), .markdown :global(td) { border: 1px solid var(--edge); padding: 2px 6px; }
   .markdown :global(th) { white-space: nowrap; }
   /* The header above already names the section that the text starts with. */
   .markdown > :global(:first-child:is(h1, h2, h3, h4, h5, h6)) { display: none; }
-  .markdown :global(pre) { white-space: pre-wrap; background: var(--raise); padding: 6px; border-radius: var(--radius-s); }
   .uses { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: 13px; }
   .link { border: none; background: none; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
 </style>
