@@ -10,6 +10,7 @@ import { writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { FlextaleDataError, IllegalActionError, SettingError } from '../src/errors.ts'
 import { activeMap, partyArea } from '../src/mapstate.ts'
+import { playerEvents } from '../src/playerview.ts'
 import type { Event, State } from '../src/state.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { PLAYER } from '../src/registry.ts'
@@ -564,6 +565,10 @@ test('a missing table on the backtrack roll rolls the move back', (t) => {
   assert.equal(partyArea(engine.state()), 'start')
 })
 
+function rawLog(engine: Engine): string {
+  return readFileSync(engine.paths.rawLog(1), 'utf8')
+}
+
 function stateNote(engine: Engine): string {
   return readFileSync(engine.paths.stateNote, 'utf8')
 }
@@ -710,6 +715,38 @@ test('the digest of the Referee keeps two rows that share a name', (t) => {
 
   const { referee } = engine.unseenDigest()
   assert.ok(referee!.includes('Fake Brew: heals') && referee!.includes('Fake Brew: burns'), referee!)
+})
+
+const INTO_AREA: [string, (engine: Engine) => Event[]][] = [
+  ['a rest', (engine) => engine.act({ type: 'procedure', name: 'ose.rest' })],
+  ['a backtrack', (engine) => shuttle(engine, 4)],
+]
+const HIDDEN_ROLLS: [string, number[]][] = [['a secret', [13, 1]], ['a trap', [9, 1, 3]]]
+for (const [how, roll] of INTO_AREA) {
+  for (const [what, dice] of HIDDEN_ROLLS) {
+    test(`${how} that finds only ${what} looks to the player like one that finds nothing`, (t) => {
+      const seen = (rolls: number[]) => {
+        const { engine } = makeEngine(t, [3, ...rolls]) // no encounter on the entry
+        enter(engine)
+        const events = roll(engine)
+        return { events: playerEvents(events), wakes: wakes(events), log: rawLog(engine), note: stateNote(engine), state: engine.playerState() }
+      }
+
+      const nothing = seen([3])
+
+      assert.deepEqual(seen(dice), nothing)
+      assert.deepEqual(nothing.wakes, [])
+      assert.ok(nothing.log.includes('nothing obvious.') && !/No Encounter/i.test(nothing.log))
+    })
+  }
+}
+
+test('the wake of an encounter roll names only what the player may see', (t) => {
+  const { engine } = makeEngine(t, [18, 11, 1, 3, 13, 1]) // roll twice: an obstacle and a secret
+
+  const events = enter(engine)
+
+  assert.equal(wakes(events)[0]!.reason, 'the encounter roll in Area 2 (new area) finds: obstacle')
 })
 
 test('a trap shows once its check is requested', (t) => {

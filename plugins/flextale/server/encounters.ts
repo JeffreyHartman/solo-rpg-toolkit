@@ -44,8 +44,11 @@ const DETAIL_TABLES: Record<string, (c: string, family: string) => string> = {
 }
 const KIND_PREFIXES = ['trap', 'obstacle', 'secret', 'combat']
 const MAX_REROLLS = 10
-/** Outcome kinds the player has not found when they are rolled. */
-const HIDDEN_KINDS = ['trap', 'secret']
+/**
+ * Outcome kinds that the player does not see when they are rolled. `none` is one, so that an area with nothing looks
+ * like one with an unfound trap or secret.
+ */
+const HIDDEN_KINDS = ['none', 'trap', 'secret']
 const DC_MODIFIER = new RegExp(`([+-])${PY_SPACE_CLASS}*(\\p{Nd}+)${PY_SPACE_CLASS}+on roll`, 'u')
 
 export interface Detail {
@@ -238,8 +241,8 @@ export function rollEncounter(state: State, areaId: string, dataDir: string, ctx
   const events = rolling.events
   const earlier = keepRoll(state, { map: activeMapId(state)!, area: areaId, table: `quickstart/${table}`, source, outcomes })
   const name = here.name
-  const summary = visibleOutcomes(outcomes).map((o) => o.kind).join(', ') || 'nothing obvious'
-  events.push({ type: 'flextale.encounter', area: areaId, source, outcomes, text: `Encounter in ${name} (${source}): ${summary}.` })
+  const found = visibleOutcomes(outcomes).map((o) => o.kind).join(', ')
+  events.push({ type: 'flextale.encounter', area: areaId, source, outcomes, text: `Encounter in ${name} (${source}): ${found || 'nothing obvious'}.` })
   outcomes.forEach((outcome, index) => {
     if (outcome.kind !== 'combat') return
     const monsters = rowName(outcome.detail!.result)
@@ -247,8 +250,7 @@ export function rollEncounter(state: State, areaId: string, dataDir: string, ctx
       type: 'encounter', cause: CAUSES[source], area: areaId, outcome: earlier + index, monsters, text: `Monsters in ${name}: ${monsters}.`,
     })
   })
-  const found = outcomes.filter((o) => o.kind !== 'none').map((o) => o.kind)
-  if (found.length) events.push(wake(`the encounter roll in ${name} (${source}) finds: ${found.join(', ')}`))
+  if (found) events.push(wake(`the encounter roll in ${name} (${source}) finds: ${found}`))
   return events
 }
 
@@ -294,7 +296,7 @@ function* draw(rolling: Rolling, table: string): Generator<[string, TableRoll]> 
 
 function outcomesOf(kind: string, rolled: TableRoll, rolling: Rolling): Outcome[] {
   const base = { roll: rolled.roll, result: rolled.result, detail: null, dc: null, edge: 0 }
-  if (kind === 'none') return [{ ...base, kind: 'none', status: 'noted' }]
+  if (kind === 'none') return [{ ...base, kind: 'none', status: 'noted', hidden: true }]
   if (kind === 'combat+treasure') {
     const combat = detailed('combat', base, rolling)
     return [combat, { ...base, kind: 'treasure', status: 'pending' }]
@@ -302,7 +304,7 @@ function outcomesOf(kind: string, rolled: TableRoll, rolling: Rolling): Outcome[
   return [detailed(kind, base, rolling)]
 }
 
-/** Flag a card of a trap or secret so the browser does not show it. */
+/** Flag a card of one of `HIDDEN_KINDS` so the browser does not show it. */
 function cardFor(kind: string, event: Event): Event {
   return HIDDEN_KINDS.includes(kind) ? { ...event, hidden: true } : event
 }

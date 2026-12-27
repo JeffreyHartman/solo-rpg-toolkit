@@ -240,7 +240,6 @@ test('the input of a waking command marks the hidden events, and the context dra
 - Encounter: Secret [table row: Secret] (hidden from the player)
 - Secret: A hidden latch [table row: A hidden latch] (hidden from the player)
 - Encounter in Area 2 (new area): nothing obvious.
-- The Referee must answer: the encounter roll in Area 2 (new area) finds: secret
 - The Referee must answer: the party enters Area 2, an area it has not explored
 - The party moves from Start to Area 2.
 - Turn 1.

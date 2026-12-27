@@ -177,7 +177,7 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   // A rest passes a dungeon turn, and FlexTale rolls the chamber's encounter table.
   await actions(page).getByRole('button', { name: 'Rest', exact: true }).click()
   await expect(page.getByText(/The party rests\./)).toBeVisible()
-  await expect(page.getByText('Encounter in Area 3 (rest): none.')).toBeVisible()
+  await expect(page.getByText('Encounter in Area 3 (rest): nothing obvious.')).toBeVisible()
   await page.screenshot({ path: `${shots}/delve-rest.png` })
   await expect(said).toHaveCount(5)
 })
