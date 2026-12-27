@@ -113,9 +113,13 @@ interface ToolArguments {
   optional?: Record<string, unknown>
   /** The arguments that take more than one type. */
   anyType?: string[]
-  /** The arguments that take one of a fixed set of texts. */
-  choices?: string[]
+  /** The arguments that take one of a fixed set of texts, each with all its texts. */
+  choices?: Record<string, string[]>
+  /** Values that are wrong only in a part or a detail, as `[argument, value]` pairs. */
+  wrong?: [string, unknown][]
 }
+
+const AREA_FOGS = ['hidden', 'known', 'explored']
 
 /** A value of the right type for each argument of each engine tool. */
 const ARGUMENTS: Record<string, ToolArguments> = {
@@ -127,15 +131,16 @@ const ARGUMENTS: Record<string, ToolArguments> = {
     required: { source: 'referee', map: 'cave', reason: 'r' },
     optional: {
       name: 'Cave', plugin: 'flextale', procedure: 'p', params: {}, size: [100, 100], grid: {}, ground: 'rock', facts: {}, stocker: 'ose',
-      settlement: true, areas: [{ id: 'a', name: 'A' }], connections: [{}], links: [{}],
+      settlement: true, areas: AREA_FOGS.map((fog) => ({ id: fog, name: 'A', fog })), connections: [{}], links: [{}],
     },
-    choices: ['source'],
+    choices: { source: ['referee', 'generator'] },
+    wrong: [['areas', [{ id: 'a', name: 'A', fog: 'other' }]], ['areas', [{ id: 'a', name: 'A', fog: 1 }]], ['areas', [{ id: 'a' }]], ['areas', [{ name: 'A' }]]],
   },
   place_party: { required: { map: 'cave', area: 'a', reason: 'r' } },
   token: {
     required: { change: 'place', reason: 'r' },
     optional: { kind: 'npc', ref: 'Odo', label: 'Odo', map: 'cave', area: 'a', id: 'npc-1' },
-    choices: ['change', 'kind'],
+    choices: { change: ['place', 'move', 'remove'], kind: ['monster', 'npc'] },
   },
   set_map: {
     required: { change: 'fog', reason: 'r' },
@@ -144,12 +149,18 @@ const ARGUMENTS: Record<string, ToolArguments> = {
       connection: 'gate-hall', door: {}, stocker: 'ose', settlement: true,
     },
     anyType: ['area', 'value', 'link'],
-    choices: ['change', 'fog'],
+    choices: {
+      change: [
+        'fog', 'fact', 'record', 'add_area', 'add_link', 'link_target', 'link_time', 'remove_link', 'door', 'settlement', 'stocker',
+      ],
+      fog: AREA_FOGS,
+    },
   },
   create_character: { required: { inputs: {} } },
   edit: {
     required: { who: 'c1', change: 'hp', value: '-1', reason: 'r' },
     optional: { quantity: 1, kind: 'weapon', data: {}, correction: true },
+    wrong: [['quantity', 1.5]],
   },
   out_of_character_note: { required: { text: 'x' } },
   read_rule: { required: { key: 'k' } },
@@ -166,7 +177,7 @@ test('each engine tool has its arguments in the table of this file', () => {
   assert.deepEqual(listed, table)
 })
 
-for (const [name, { required, optional = {}, anyType = [], choices = [] }] of Object.entries(ARGUMENTS)) {
+for (const [name, { required, optional = {}, anyType = [], choices = {}, wrong = [] }] of Object.entries(ARGUMENTS)) {
   test(`the engine server checks the arguments of the tool ${name}`, async (t) => {
     const engine = oseEngine(t)
     const options = new AgentSdkReferee(engine, engine.paths, { env: {} }).options()
@@ -185,8 +196,12 @@ for (const [name, { required, optional = {}, anyType = [], choices = [] }] of Ob
     }
     for (const [key, value] of Object.entries(all)) {
       assert.equal(await refused({ ...all, [key]: wrongType(value) }), !anyType.includes(key), `a wrong ${key}`)
-      if (typeof value === 'string') assert.equal(await refused({ ...all, [key]: 'other' }), choices.includes(key), `another ${key}`)
+      if (typeof value === 'string') assert.equal(await refused({ ...all, [key]: 'other' }), Object.hasOwn(choices, key), `another ${key}`)
     }
+    for (const [key, texts] of Object.entries(choices)) {
+      for (const text of texts) assert.equal(await refused({ ...all, [key]: text }), false, `${key} ${text}`)
+    }
+    for (const [key, value] of wrong) assert.equal(await refused({ ...all, [key]: value }), true, `${key} ${JSON.stringify(value)}`)
   })
 }
 

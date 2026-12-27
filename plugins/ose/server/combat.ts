@@ -35,6 +35,7 @@ import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { inDarkness } from '../../../packages/server/src/light.ts'
 import { findToken, knownExits, partyArea, tokensIn } from '../../../packages/server/src/mapstate.ts'
+import { isOneOf } from '../../../packages/server/src/narrow.ts'
 import { hitPoints, isDead, livingMember, member as partyMember, monsterLabel, setHitPoints, standing } from '../../../packages/server/src/party.ts'
 import { pyDict, pyEquals, pyList, pyOr, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { BROADCAST, type EngineEvent } from '../../../packages/server/src/events.ts'
@@ -56,7 +57,8 @@ import { thac0Of, type ClassLevels } from './levels.ts'
 import { memberModifier } from './member.ts'
 import { earnMonster } from './xp.ts'
 
-type Side = 'party' | 'monsters'
+const SIDES = ['party', 'monsters'] as const
+type Side = (typeof SIDES)[number]
 
 /** What OSE keeps in `combat.plugins.ose`. */
 interface OseData {
@@ -188,7 +190,7 @@ const START_FIGHT_TOOL: CommandTool = {
         type: 'array', items: { type: 'string' },
         description: "Ids of monster tokens in the party's area, from the token tool or the state.",
       },
-      attacker: { type: 'string', enum: ['party', 'monsters'], description: 'The side that attacks first in the story, which the log names.' },
+      attacker: { type: 'string', enum: SIDES, description: 'The side that attacks first in the story, which the log names.' },
       reason: { type: 'string', description: 'Why the fight starts.' },
     },
     required: ['tokens', 'attacker', 'reason'],
@@ -207,7 +209,7 @@ function startFight(bestiary: Bestiary): CommandHandler {
     const reason = command.reason === undefined ? null : pyStrip(pyStr(command.reason))
     if (reason === '') throw new IllegalActionError('start_fight needs a reason')
     const attacker = reason === null ? 'party' : command.attacker
-    if (attacker !== 'party' && attacker !== 'monsters') throw new IllegalActionError('the attacker must be party or monsters')
+    if (!isOneOf(SIDES, attacker)) throw new IllegalActionError(`the attacker must be ${SIDES.join(' or ')}`)
     const tokens = pyList(pyOr(command.tokens, [])).map((tokenId) => fightToken(state, tokenId))
     if (!tokens.length) throw new IllegalActionError('start_fight needs at least one monster token id in tokens')
     const events = tokens.flatMap((token) => joinFight(state, token, attacker, bestiary, ctx))

@@ -23,6 +23,8 @@ import type { CommandContext, Registry } from '../registry.ts'
 import { noRoll, type Event, type ShapePart, type State } from '../state.ts'
 import { amountSeconds } from '../time.ts'
 
+/** What can make the map of a `make_map` command. */
+export const MAP_SOURCES = ['referee', 'generator'] as const
 export const AREA_KEYS = ['name', 'fog', 'shape', 'terrain', 'features', 'description'] as const
 
 /** The one outcome of a `place_party` card, which the engine registers. */
@@ -38,16 +40,17 @@ type Dict = Record<string, unknown>
 export function makeMap(state: State, command: Dict, registry: Registry, ctx: CommandContext): Event[] {
   const reason = reasonOf(command, 'make_map')
   const source = command.source
+  if (!isOneOf(MAP_SOURCES, source)) {
+    throw new IllegalActionError(`make_map cannot make a map from source ${pyRepr(source)}; use source 'referee' or 'generator'`)
+  }
   const mapId = pyStr(pyOr(command.map, ''))
   let entrance: unknown = null
   let mapData: PyDict<PyValue>
   let problems: string[]
   if (source === 'referee') {
     ;[mapData, problems] = refereeMap(command, registry.timeUnits)
-  } else if (source === 'generator') {
-    ;[mapData, entrance, problems] = generatorMap(command, registry.makeProcedures, ctx)
   } else {
-    throw new IllegalActionError(`make_map cannot make a map from source ${pyRepr(source)}; use source 'referee' or 'generator'`)
+    ;[mapData, entrance, problems] = generatorMap(command, registry.makeProcedures, ctx)
   }
   problems.push(...registry.factProblems(mapData.facts as PyDict<PyValue>))
   const settlement = truthy(mapData.settlement)

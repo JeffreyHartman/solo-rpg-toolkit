@@ -18,7 +18,7 @@ import { pyOr, pyRepr, pyStr } from '../python.ts'
 import type { Event, State, Token } from '../state.ts'
 
 export const CHANGES = ['place', 'move', 'remove'] as const
-const PLACED_KINDS = ['monster', 'npc'] as const
+export const PLACED_KINDS = ['monster', 'npc'] as const
 
 export function token(state: State, command: Record<string, unknown>): Event[] {
   const change = command.change

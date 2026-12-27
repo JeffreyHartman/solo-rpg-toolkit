@@ -2,6 +2,8 @@
 import { FOGS, type EngineState } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../engine.ts'
 import { CHANGES as SET_MAP_CHANGES } from '../commands/mapedits.ts'
+import { MAP_SOURCES } from '../commands/mapmake.ts'
+import { CHANGES as TOKEN_CHANGES, PLACED_KINDS } from '../commands/tokens.ts'
 import { findMap, maps } from '../mapstate.ts'
 import { isHidden } from '../playerview.ts'
 import { pyDict, pyGet, pyStr, truthy, type PyValue } from '../python.ts'
@@ -20,7 +22,7 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
   type: 'object',
   properties: {
     source: {
-      type: 'string', enum: ['referee', 'generator'],
+      type: 'string', enum: MAP_SOURCES,
       description: 'referee: you give the areas and connections. generator: a make procedure of a plugin rolls the whole map.',
     },
     map: { type: 'string', description: 'A new map id, unique in the campaign.' },
@@ -101,9 +103,9 @@ const PLACE_PARTY_SCHEMA: Record<string, unknown> = {
 const TOKEN_SCHEMA: Record<string, unknown> = {
   type: 'object',
   properties: {
-    change: { type: 'string', enum: ['place', 'move', 'remove'] },
+    change: { type: 'string', enum: TOKEN_CHANGES },
     reason: REASON,
-    kind: { type: 'string', enum: ['monster', 'npc'], description: 'place only.' },
+    kind: { type: 'string', enum: PLACED_KINDS, description: 'place only.' },
     ref: { type: 'string', description: 'place only. A monster: its name, which the ruleset looks up as its guide says. An NPC: the name of its vault record.' },
     label: {
       type: 'string',
@@ -123,7 +125,7 @@ const TOKEN_SCHEMA: Record<string, unknown> = {
 const SET_MAP_SCHEMA: Record<string, unknown> = {
   type: 'object',
   properties: {
-    change: { type: 'string', enum: [...SET_MAP_CHANGES] },
+    change: { type: 'string', enum: SET_MAP_CHANGES },
     reason: { type: 'string', description: 'Why, in one line. The player sees it when the change shows a card.' },
     map: { type: 'string', description: 'The map to change. Default: the active map.' },
     area: {
