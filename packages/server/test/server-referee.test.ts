@@ -17,6 +17,7 @@ import { ScriptedDice } from '../src/rng.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { ServedReferee } from '../src/server.ts'
+import { makeEngine } from './flextale-fakes.ts'
 import { BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry, one } from './fixtures.ts'
 
 type Message = ServerMessage & Record<string, unknown>
@@ -182,6 +183,33 @@ test('a move into an unseen area starts one referee turn with the wake reason', 
   assert.deepEqual(messages[1], { type: 'turn', running: true })
   assert.equal(referee.turnsSeen.length, 1)
   assert.ok(referee.turnsSeen[0]!.playerInput.includes('Long Hall, an area it has not explored'), referee.turnsSeen[0]!.playerInput)
+})
+
+test('the input of a waking command marks the hidden events, and the context drawer leaves them out', async (t) => {
+  const { engine } = makeEngine(t, [13, 1]) // a secret in the hall
+  const { client, referee } = await refereeClient(t, [[Say('A long hall.')]], [], engine)
+
+  client.send({ type: 'act', command: { type: 'move', to: 'area-2' } })
+  const messages = await receiveTurn(client)
+
+  assert.equal(referee.turnsSeen[0]!.playerInput, `The player clicked an action. The engine reports:
+- New area: Area 2.
+- Encounter: rolled 13 on d20: Secret (hidden from the player)
+- Secret: rolled 1 on d20: A hidden latch (hidden from the player)
+- Encounter in Area 2 (new area): nothing obvious.
+- The Referee must answer: the encounter roll in Area 2 (new area) finds: secret
+- The Referee must answer: the party enters Area 2, an area it has not explored
+- The party moves from Start to Area 2.
+- Turn 1.
+Narrate the result.`)
+  const context = one(messages.filter((m) => m.type === 'context'))
+  const input = (context.parts as { label: string; text: string }[]).find((p) => p.label === 'Player input')!.text
+  assert.equal(input, `The player clicked an action. The engine reports:
+- New area: Area 2.
+- Encounter in Area 2 (new area): nothing obvious.
+- The party moves from Start to Area 2.
+- Turn 1.
+Narrate the result.`)
 })
 
 test('a quiet move shows its events and starts no referee turn', async (t) => {

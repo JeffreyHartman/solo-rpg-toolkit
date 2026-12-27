@@ -149,7 +149,6 @@ test('a move appends its event text to the session raw log', (t) => {
   const log = readFileSync(engine.paths.rawLog(1), 'utf8')
   assert.deepEqual(log.split('\n').filter((line) => line.startsWith('- ')), [
     '- New area: Long Hall.',
-    '- The Referee must answer: the party enters Long Hall, an area it has not explored',
     '- The party moves from Gatehouse to Long Hall.',
     '- Turn 1.',
     '- The party moves from Long Hall to Gatehouse.',
@@ -203,13 +202,13 @@ test('the engine collects the referee guides of its plugins', (t) => {
   assert.deepEqual(reopen(root, new ScriptedDice([]), { one: guide('one'), two: guide('two') }).refereeGuides(), ['one guide', 'two guide'])
 })
 
-test('a command writes the state, a raw log line for each event, and one chat history entry', (t) => {
+test('a command writes the state, a raw log line for each event the player saw, and one chat history entry', (t) => {
   const engine = bareEngine(t)
 
   const events = engine.act({ type: 'move', to: 'hall' })
 
   assert.deepEqual(JSON.parse(readFileSync(engine.paths.state, 'utf8')), engine.state())
-  assert.equal(readFileSync(engine.paths.rawLog(1), 'utf8'), `# Session 001 raw log\n\n${events.map((e) => `- ${e.text}\n`).join('')}`)
+  assert.equal(readFileSync(engine.paths.rawLog(1), 'utf8'), '# Session 001 raw log\n\n- New area: Long Hall.\n- The party moves from Gatehouse to Long Hall.\n')
   assert.deepEqual(readHistory(engine.paths), [{ session: 1, type: 'events', events }])
 })
 

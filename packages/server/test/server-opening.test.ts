@@ -125,9 +125,8 @@ test('start the campaign runs the opening turn that puts the party on the approa
   const shown = (messages.filter((m) => m.type === 'events').at(-1) as Extract<ServerMessage, { type: 'events' }>).state
   assert.deepEqual(Object.keys(shown.maps), ['approach'])
   assert.deepEqual(shown.maps.approach!.links.map((link) => link.label), ['Collapsed stair into the hill'])
-  const raw = readFileSync(engine.paths.rawLog(1), 'utf8')
-  assert.ok(raw.includes('Rain falls on the hill road.'))
-  assert.ok(raw.includes('The Referee made the hidden map The Pit'))
+  assert.ok(readFileSync(engine.paths.rawLog(1), 'utf8').includes('Rain falls on the hill road.'))
+  assert.ok(readFileSync(engine.paths.refereeLog(1), 'utf8').includes('The Referee made the hidden map The Pit'))
 })
 
 const FAILED_OPENINGS: [string, Step[]][] = [

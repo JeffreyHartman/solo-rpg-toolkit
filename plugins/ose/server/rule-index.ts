@@ -43,13 +43,17 @@ export const RULES: PyDict<RuleSpecData> = pyDict([
   ['ose.doors', adventures('Doors', '12')],
   ['ose.searching', adventures('Searching', '13')],
   ['ose.wandering_monsters', adventures('Wandering Monsters', '13', 'Dungeon Adventuring')],
+  ['ose.encounters', adventures('Encounters', '20-21')],
+  ['ose.surprise', adventures('Surprise', '20', 'Encounters')],
+  ['ose.encounter_distance', adventures('Encounter Distance', '20')],
+  ['ose.monster_reactions', adventures('Monster Reaction Roll', '21')],
   ['ose.initiative', adventures('Initiative', '26', 'Combat')],
   ['ose.attack_rolls', adventures('Attack Rolls', '27')],
   ['ose.ascending_ac', adventures('Ascending Armour Class (Optional Rule)', '27')],
   ['ose.wandering_check', pyDict<PyValue>([
     ['book', TOOLKIT_BOOK], ['section', 'Wandering check'], ['pages', null],
     ['about', 'Every few dungeon turns the toolkit rolls a die against the chance of the map. ' +
-      "On a hit it rolls the monster, the distance, surprise and the reaction from the campaign's tables."],
+      "On a hit it rolls the monster from the campaign's table."],
     ['uses', ['ose.wandering_monsters']],
   ])],
 ])

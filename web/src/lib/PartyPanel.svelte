@@ -11,7 +11,7 @@
 
 <div class="cards">
   {#each members as member (member.id)}
-    <CharacterCard {member} {fields} />
+    <div><CharacterCard {member} {fields} /></div>
   {:else}
     <p class="dim">No character yet.</p>
   {/each}

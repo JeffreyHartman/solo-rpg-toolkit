@@ -31,7 +31,12 @@ export interface Fail {
   kind: 'fail'
   error: string
 }
-export type Step = Say | Call | Pause | Fail
+/** The turn ends with `tokens` in the context, and later turns keep that reading. */
+export interface Tokens {
+  kind: 'tokens'
+  tokens: number
+}
+export type Step = Say | Call | Pause | Fail | Tokens
 
 export function Say(text: string): Say {
   return { kind: 'say', text }
@@ -49,7 +54,10 @@ export function Fail(error: string): Fail {
   return { kind: 'fail', error }
 }
 
-/** Build turns from JSON: each step is `{"say": text}`, `{"pause": seconds}`, `{"fail": error}`, or `{"call": ...}`. */
+/**
+ * Build turns from JSON: each step is `{"say": text}`, `{"pause": seconds}`, `{"fail": error}`, `{"tokens": n}`, or
+ * `{"call": ...}`.
+ */
 export function turnsFromJson(turns: Record<string, unknown>[][]): Step[][] {
   return turns.map((turn) => turn.map(stepFromJson))
 }
@@ -58,6 +66,7 @@ function stepFromJson(step: Record<string, unknown>): Step {
   if ('say' in step) return Say(step.say as string)
   if ('pause' in step) return Pause(Number(step.pause))
   if ('fail' in step) return Fail(pyStr(step.fail))
+  if ('tokens' in step) return { kind: 'tokens', tokens: step.tokens as number }
   const call = step.call as Record<string, unknown>
   return Call(call.tool as string, pyGet(call, 'input', pyDict()) as Record<string, unknown>)
 }
@@ -105,6 +114,7 @@ export class ScriptedReferee implements Referee {
     for (const step of steps) {
       if (step.kind === 'say') yield text(step.text)
       else if (step.kind === 'pause') await sleep(step.seconds)
+      else if (step.kind === 'tokens') this.contextTokens = step.tokens
       else if (step.kind === 'fail') {
         yield done(step.error)
         return

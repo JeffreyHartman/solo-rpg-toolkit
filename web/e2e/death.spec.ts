@@ -88,3 +88,50 @@ test('the last character dies, the player plays on as a ghost, and a new charact
   await expect(page.getByTestId('fallen-offer')).toHaveCount(0)
   await shot(page, 'death-new-character')
 })
+
+const HERO = {
+  class: 'Fighter', level: 1, ac: 5, hit_die: 'd8', abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
+  saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
+}
+
+/** Brannoc dead in the gatehouse, and Aldo alive beside him with the torch. */
+const oneDead = (state: Record<string, any>) => {
+  state.party.members = [
+    { id: 'c1', name: 'Brannoc', ...HERO, hp: { value: 0, max: 6 }, conditions: ['dead'], died_in: { map: state.active_map, area: 'gate' } },
+    { id: 'c2', name: 'Aldo', ...HERO, hp: { value: 6, max: 6 } },
+  ]
+  state.light = [{ id: 'l1', source: 'torch', bearer: 'c2', remaining: { value: 3600, max: 3600 } }]
+  giveItems(state, 'c2', [['Rope', 1]])
+}
+
+test('only the living are offered as actors, and the player leaves a body behind', async ({ page, launch }) => {
+  const harness = await launch({ editState: oneDead })
+  await page.goto(harness.url)
+  await enterTable(page)
+
+  await page.getByRole('button', { name: /^light:/ }).click()
+  const editor = page.getByRole('dialog', { name: 'Light' })
+  await expect(editor.getByLabel('torch bearer').getByRole('option')).toHaveText(['Aldo'])
+  await expect(editor.getByLabel('New light bearer').getByRole('option')).toHaveText(['Aldo'])
+  await page.getByRole('button', { name: /^light:/ }).click()
+
+  await page.getByRole('button', { name: 'Roll…' }).click()
+  await page.getByRole('menuitem', { name: 'Ability check' }).click()
+  const form = page.getByRole('dialog', { name: 'Ability check' })
+  await expect(form.getByRole('combobox').first().getByRole('option')).toHaveText(['Aldo'])
+  await form.getByRole('button', { name: 'Cancel' }).click()
+
+  const party = page.locator('section.panel[data-panel="party"]')
+  await party.getByRole('button', { name: /Brannoc/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Brannoc' }).getByRole('button', { name: /^Ability check/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Close the character sheet' }).click()
+  await party.getByRole('button', { name: /Aldo/ }).click()
+  await page.getByRole('button', { name: 'Give Rope to…' }).click()
+  await expect(page.getByRole('menu', { name: 'Give Rope to' }).getByRole('menuitem')).toHaveText(['The party'])
+  await page.getByRole('button', { name: 'Close the character sheet' }).click()
+
+  await party.getByRole('button', { name: 'Leave the body behind' }).click()
+  await expect(party.getByRole('button', { name: /Brannoc/ })).toHaveCount(0)
+  await expect(page.locator('[data-token-kind="body"]')).toHaveAttribute('aria-label', "Brannoc's body")
+  await expect(party.getByRole('button', { name: 'Leave the body behind' })).toHaveCount(0)
+})

@@ -1,5 +1,6 @@
-<!-- The "Give to..." button of one row: it opens the list of the other carriers, the party and each member but `who`, and asks how many when `max` is above 1. A pick calls `ongive` with the carrier id and the count, or null for all of it. -->
+<!-- The "Give to..." button of one row: it opens the list of the other carriers, the party and each living member but `who`, and asks how many when `max` is above 1. A pick calls `ongive` with the carrier id and the count, or null for all of it. -->
 <script lang="ts">
+  import { living } from './death.svelte'
   import { game } from './socket.svelte'
 
   let { label, max, who, ongive }: { label: string; max: number; who: string; ongive: (to: string, count: number | null) => void } = $props()
@@ -12,7 +13,7 @@
 
   let carriers = $derived([
     { id: 'party', name: 'The party' },
-    ...(game.state?.party.members ?? []).map((m) => ({ id: m.id, name: m.name })),
+    ...living(game.state?.party.members ?? []).map((m) => ({ id: m.id, name: m.name })),
   ].filter((c) => c.id !== who))
 
   // The menu is a popover in the top layer, so the scroll box and the transform of the sheet do not clip it.
