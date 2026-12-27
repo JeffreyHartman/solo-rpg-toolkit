@@ -49,12 +49,20 @@ export function isHidden(event: Event): boolean {
   return truthy(event.hidden as PyValue)
 }
 
-/** `events` without the hidden ones and the wakes, and without hidden outcomes inside the rest. */
+/**
+ * `events` without the hidden ones and the wakes, and without hidden outcomes inside the rest. An encounter loses its
+ * outcome index, because the index counts the hidden outcomes too.
+ */
 export function playerEvents(events: Event[]): Event[] {
   const shown: Event[] = []
   for (const event of events) {
     if (isHidden(event) || event.type === WAKE) continue
-    shown.push('outcomes' in event ? { ...event, outcomes: visibleOutcomes(event.outcomes as Outcome[]) } : event)
+    if (event.type === 'encounter' || event.type === 'encounter_ended') {
+      const { outcome: _outcome, ...rest } = event
+      shown.push(rest)
+    } else {
+      shown.push('outcomes' in event ? { ...event, outcomes: visibleOutcomes(event.outcomes as Outcome[]) } : event)
+    }
   }
   return shown
 }

@@ -14,9 +14,10 @@ import { execFile } from 'node:child_process'
 import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { isFile } from './books.ts'
-import { parseCoinSlot } from './coins.ts'
+import { LEVEL_BANDS, parseCoinSlot } from './coins.ts'
 import { ArgsExit, flextaleArgs } from './flextale-args.ts'
 import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
+import { specialRow } from '../../../plugins/flextale/server/treasure.ts'
 import {
   JsonFloats, loadsWithFloats, PY_SPACE_CLASS, pyDict, pyDumps, pyEquals, pyInt, pyJsonErrorText, pyLen, pyMin,
   pyOSErrorText, pyPath, pyReadTextStrict, pyRepr, pyReprAt, pySplitlines, pyStr, pyStrAt, pyStrip, type PyDict,
@@ -51,7 +52,7 @@ export class FlextaleImportError extends Error {
   }
 }
 
-/** The tables an import wrote, those it skipped with the reason, and the coin bands of each that some context cannot roll. */
+/** The tables an import wrote, those it skipped with the reason, and the rows of each coin table that lack an amount for a level band. */
 export interface ImportResult {
   written: string[]
   skipped: PyDict<string>
@@ -242,12 +243,12 @@ function simpleAiTables(raw: string): PyDict<Payload> {
 
 const COIN_TABLE = /^quickstart\/treasure-[a-z]+-coin-/
 
-/** The bands of a coin table that fail to roll for at least one context, as `min-max`. */
-function shortCoinBands(name: string, payload: Payload): string[] {
+/** The rows of a coin table that should hold an amount for each level band and do not, as `min-max`. */
+function shortCoinRows(name: string, payload: Payload): string[] {
   if (!COIN_TABLE.test(name)) return []
   return (payload.ranges as PyDict[])
-    .filter((b) => CONTEXTS.some((_, i) => parseCoinSlot(pyStr(b.result), i) === null))
-    .map((b) => `${pyStr(b.min)}-${pyStr(b.max)}`)
+    .filter((row) => specialRow(pyStr(row.result)) === undefined && LEVEL_BANDS.some((_, i) => parseCoinSlot(pyStr(row.result), i) === null))
+    .map((row) => `${pyStr(row.min)}-${pyStr(row.max)}`)
 }
 
 /** The ops of each table that an overrides file names, and the numbers of the file that Python reads as a float. */
@@ -412,7 +413,7 @@ export async function importFlextale(
       continue
     }
     result.written.push(name)
-    const short = shortCoinBands(name, payload)
+    const short = shortCoinRows(name, payload)
     if (short.length) result.flagged[name] = short
   }
   return result
@@ -501,8 +502,8 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
   }
   deps.stdout(`${result.written.length} tables written to ${outDir}`)
   for (const [name, reason] of Object.entries(result.skipped)) deps.stderr(`skipped ${name}: ${reason}`)
-  for (const [name, bands] of Object.entries(result.flagged)) {
-    deps.stderr(`warning ${name}: bands ${bands.join(', ')} cannot be rolled for every context; add a 'set' override to fix the result`)
+  for (const [name, rows] of Object.entries(result.flagged)) {
+    deps.stderr(`warning ${name}: rows ${rows.join(', ')} do not hold a coin amount for each level band; add a 'set' override to fix the result`)
   }
   return Object.keys(result.skipped).length ? 1 : 0
 }

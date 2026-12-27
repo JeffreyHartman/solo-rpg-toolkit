@@ -7,6 +7,7 @@ import type { Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import { PluginError } from '../src/errors.ts'
 import { activeMap } from '../src/mapstate.ts'
+import { playerEvents } from '../src/playerview.ts'
 import type { Event, Token } from '../src/state.ts'
 import { enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
 import { copyOseTables, NO_RULES, tempFolder, wakes, writeTable } from './fixtures.ts'
@@ -59,8 +60,15 @@ test('the encounter event of a wandering check holds only which monsters come', 
   const { events } = wander(t, NEUTRAL)
 
   assert.deepEqual(events.find((e) => e.type === 'encounter'), {
-    type: 'encounter', cause: 'wandering', monsters: 'Goblins', text: 'A wandering encounter: Goblins.',
+    type: 'encounter', cause: 'wandering', monsters: 'Goblins',
   })
+})
+
+test('one line beside the cards names the monsters of a wandering encounter', (t) => {
+  const { events } = wander(t, NEUTRAL)
+
+  const lines = playerEvents(events).filter((e) => e.type !== 'mechanics' && e.text).map((e) => e.text)
+  assert.deepEqual(lines.filter((line) => /goblin/i.test(line!)), ['goblin appears in Area 2.'])
 })
 
 test('an encounter in a room that FlexTale stocks gets the same card and keeps the outcome index', (t) => {
