@@ -161,14 +161,14 @@ test('a purchase takes the price from the buyer, adds the item of the equipment 
   assert.deepEqual(gold(engine), { buyer: 20, party: 0 })
   assert.deepEqual(carried(engine), [{ name: 'Sword', quantity: 1, carrier: 'c1', kind: 'weapon', data: { damage: '1d8', equipped: false } }])
   assert.deepEqual(events.map((e) => e.type), ['mechanics'])
-  assert.equal(cardOf(events).text, 'Hob buys a sword for 10 gp.')
+  assert.equal(cardOf(events).text, 'Hob buys 1 × sword for 10 gp.')
   assert.equal(cardOf(events).cite.rule, 'ose.buying_equipment')
 })
 
 const PACKS: [item: string, quantity: number, count: number, paid: number, text: string][] = [
-  ['Torch', 1, 6, 1, 'Hob buys 6 torches for 1 gp.'],
-  ['Torch', 2, 12, 2, 'Hob buys 12 torches for 2 gp.'],
-  ["Thieves' tools", 2, 2, 50, "Hob buys 2 thieves' tools for 50 gp."],
+  ['Torch', 1, 6, 1, 'Hob buys 6 × torch for 1 gp.'],
+  ['Torch', 2, 12, 2, 'Hob buys 12 × torch for 2 gp.'],
+  ["Thieves' tools", 2, 2, 50, "Hob buys 2 × thieves' tools for 50 gp."],
 ]
 for (const [item, quantity, count, paid, text] of PACKS) {
   test(`a purchase of ${quantity} x ${item} gives ${count} for ${paid} gp`, (t) => {

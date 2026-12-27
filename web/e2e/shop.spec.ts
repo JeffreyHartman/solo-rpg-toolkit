@@ -39,13 +39,13 @@ test('the shop panel sells to the chosen buyer in a town with a shop, and it is 
   await shop.getByRole('button', { name: 'Buy Sword', exact: true }).click()
 
   await expect(gold).toHaveText(/Buyer\s*2 gp\s*Party\s*3 gp/)
-  await expect(page.locator('.card', { hasText: 'Brannoc buys a sword for 10 gp.' })).toBeVisible()
+  await expect(page.locator('.card', { hasText: 'Brannoc buys 1 × sword for 10 gp.' })).toBeVisible()
   await expect(shop.getByRole('button', { name: 'Buy Two-handed sword' })).toBeDisabled()
 
   await shop.getByRole('combobox', { name: 'Buyer' }).selectOption('Aldo')
   await expect(gold).toHaveText(/Buyer\s*1 gp\s*Party\s*3 gp/)
   await shop.getByRole('button', { name: 'Buy Torch' }).click()
-  await expect(page.locator('.card', { hasText: 'Aldo buys 6 torches for 1 gp.' })).toBeVisible()
+  await expect(page.locator('.card', { hasText: 'Aldo buys 6 × torch for 1 gp.' })).toBeVisible()
 
   await tabOf(page, 'Party').click()
   await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()

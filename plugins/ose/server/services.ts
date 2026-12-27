@@ -12,7 +12,6 @@ import { isWholeNumber, pyRepr, pyStr } from '../../../packages/server/src/pytho
 import { PLAYER, type ActionProvider, type CommandHandler, type PlayerView, type Registry } from '../../../packages/server/src/registry.ts'
 import { noRoll, wake, type Area, type Member, type State } from '../../../packages/server/src/state.ts'
 import { describeSeconds, timeOf } from '../../../packages/server/src/time.ts'
-import { plural, withArticle } from '../../../packages/server/src/words.ts'
 import { clock, DAY_SECONDS } from './dungeon-turn.ts'
 import { equipment, findEquipment } from './equipment.ts'
 import type { ShopView } from './shop-view.ts'
@@ -117,9 +116,10 @@ const buy = (registry: Registry, dataDir: string): CommandHandler => (state, com
   const price = row.price * quantity
   pay(state, buyer, price)
   addCheckedItem(state, registry.itemKinds, buyer.id, row.name, count)
-  const name = row.name.toLowerCase()
-  const goods = count === 1 ? withArticle(name) : `${count} ${plural(name)}`
-  return [{ type: 'mechanics', procedure: BUY, outcome: 'bought', ...noRoll(), text: `${buyer.name} buys ${goods} for ${price} gp.` }]
+  return [{
+    type: 'mechanics', procedure: BUY, outcome: 'bought', ...noRoll(),
+    text: `${buyer.name} buys ${count} × ${row.name.toLowerCase()} for ${price} gp.`,
+  }]
 }
 
 /** Take `price` gp from the coins of `buyer`, then from those of the party. */

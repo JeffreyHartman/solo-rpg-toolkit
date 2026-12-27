@@ -4,7 +4,7 @@ export function withArticle(words: string): string {
 }
 
 const PLURAL_ENDINGS: readonly [ending: RegExp, plural: string][] = [
-  [/(?<= tools)$/i, ''], [/(?<=a)ff$/i, 'ves'], [/(?<=[lr])f$/i, 'ves'], [/(?<=[^aeiou])y$/i, 'ies'], [/(?<=(?<!hu)m)an$/i, 'en'], [/(?<=s|x|ch|sh)$/i, 'es'], [/$/, 's'],
+  [/(?<=a)ff$/i, 'ves'], [/(?<=[lr])f$/i, 'ves'], [/(?<=[^aeiou])y$/i, 'ies'], [/(?<=(?<!hu)m)an$/i, 'en'], [/(?<=s|x|ch|sh)$/i, 'es'], [/$/, 's'],
 ]
 
 /** `plural` gives the plural of a name, for example "torches" for "torch" and "staves" for "staff". */
