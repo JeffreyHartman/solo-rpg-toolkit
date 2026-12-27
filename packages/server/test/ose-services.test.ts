@@ -43,7 +43,7 @@ test('a day of rest heals each hurt living member by the roll, not above the max
   const card = cardOf(events)
   assert.equal(card.text, 'The party rests for 1 day. HP: Brannoc 1 to 3, Ysolde 5 to 6.')
   assert.equal(card.detail, '1d3 for each day: Brannoc 2; Ysolde 3')
-  assert.equal(card.cite.rule, 'ose.natural_healing')
+  assert.deepEqual([card.procedure, card.cite.rule], ['ose.rest_days', 'ose.natural_healing'])
 })
 
 test('a rest until healed ends with the last hurt member, and a healed member rolls no more', (t) => {

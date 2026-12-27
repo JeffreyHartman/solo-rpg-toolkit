@@ -16,11 +16,12 @@ import { clock, DAY_SECONDS } from './dungeon-turn.ts'
 import { equipment, findEquipment } from './equipment.ts'
 import type { ShopView } from './shop-view.ts'
 
-const NATURAL_HEALING = 'ose.natural_healing'
+const REST_DAYS = 'ose.rest_days'
 /** OSE: the hit points that natural healing gives back for each full day of rest. */
 const HEALING_DICE = '1d3'
 const MAX_REST_DAYS = 30
 const BUY = 'ose.buy'
+const VISIT_TEMPLE = 'ose.visit_temple'
 const TEMPLE_VISITED = 'ose.temple_visited'
 
 type Service = 'inn' | 'shop' | 'temple'
@@ -28,9 +29,9 @@ type Feature = NonNullable<Area['features']>[number]
 
 /** `dataDir` holds the equipment list, which the shop sells. */
 export function register(registry: Registry, dataDir: string): void {
-  registry.addCommand('ose.rest_days', restDays, [PLAYER])
-  registry.addOutcomes(NATURAL_HEALING, [{ id: 'rested', label: 'Rested', tone: 'good' }], NATURAL_HEALING)
-  registry.addCommand('ose.visit_temple', visitTemple, [PLAYER])
+  registry.addCommand(REST_DAYS, restDays, [PLAYER])
+  registry.addOutcomes(REST_DAYS, [{ id: 'rested', label: 'Rested', tone: 'good' }], 'ose.natural_healing')
+  registry.addCommand(VISIT_TEMPLE, visitTemple, [PLAYER])
   registry.addEvent(TEMPLE_VISITED, BROADCAST, 'The party went to the temple of a settlement.')
   registry.addActionProvider(restActions)
   registry.addActionProvider(templeActions)
@@ -39,7 +40,7 @@ export function register(registry: Registry, dataDir: string): void {
 }
 
 /** The feature that opens the service `kind` to the party, in any area of the settlement it is on, or undefined when the service is closed. */
-export function openService(state: State, kind: Service): Feature | undefined {
+function openService(state: State, kind: Service): Feature | undefined {
   if (!isSettlement(state)) return undefined
   return Object.values(areas(state)).flatMap((area) => area.features ?? []).find((feature) => feature.kind === kind)
 }
@@ -74,11 +75,9 @@ const restDays: CommandHandler = (state, command, ctx) => {
   return [
     {
       type: 'mechanics',
-      procedure: NATURAL_HEALING,
+      procedure: REST_DAYS,
       outcome: 'rested',
-      dice: '',
-      rolls: [],
-      total: null,
+      ...noRoll(),
       detail: rolled && `${HEALING_DICE} for each day: ${rolled}`,
       text: `The party rests for ${describeSeconds(seconds, ctx.timeUnits)}. ${healed ? `HP: ${healed}` : 'Nobody is hurt'}.`,
     },
@@ -88,8 +87,8 @@ const restDays: CommandHandler = (state, command, ctx) => {
 
 const restActions: ActionProvider = (state) => {
   if (combatOf(state) || !openService(state, 'inn')) return []
-  const day = { id: 'ose.rest_days:day', label: 'Rest for a day', command: { type: 'ose.rest_days', until_healed: false } }
-  const healed = { id: 'ose.rest_days:healed', label: 'Rest until healed', command: { type: 'ose.rest_days', until_healed: true } }
+  const day = { id: `${REST_DAYS}:day`, label: 'Rest for a day', command: { type: REST_DAYS, until_healed: false } }
+  const healed = { id: `${REST_DAYS}:healed`, label: 'Rest until healed', command: { type: REST_DAYS, until_healed: true } }
   return living(state).some(isHurt) ? [day, healed] : [day]
 }
 
@@ -102,7 +101,7 @@ const visitTemple: CommandHandler = (state) => {
 const templeActions: ActionProvider = (state) =>
   combatOf(state) || !openService(state, 'temple')
     ? []
-    : [{ id: 'ose.visit_temple', label: 'Visit the temple', command: { type: 'ose.visit_temple' } }]
+    : [{ id: VISIT_TEMPLE, label: 'Visit the temple', command: { type: VISIT_TEMPLE } }]
 
 /** `ose.buy`: the living member `buyer` buys `quantity` times the `item` of the equipment list, and the party pays the gp that the buyer lacks. */
 const buy = (registry: Registry, dataDir: string): CommandHandler => (state, command) => {
