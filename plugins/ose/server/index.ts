@@ -102,6 +102,7 @@ export class OsePlugin implements Plugin {
     registry.addStateDefault('ose', initialData)
     const showShop = services.shopView(this.dataDir)
     registry.addPlayerView('ose', (data, state) => {
+      combat.hideStatBlocks(state)
       keptHp.hideHitPoints(data as OseData)
       encounters.hideOutcomeIndex(data as OseData)
       showShop(data, state)

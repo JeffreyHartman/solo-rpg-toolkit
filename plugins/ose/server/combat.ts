@@ -287,6 +287,12 @@ function ose(combat: Combat): OseData {
   return frame.pluginData(combat, PLUGIN) as unknown as OseData
 }
 
+/** Take the stat blocks out of the player's copy of the fight. */
+export function hideStatBlocks(shown: State): void {
+  const combat = frame.combatOf(shown)
+  if (combat !== null) delete frame.pluginData(combat, PLUGIN).stats
+}
+
 /**
  * Add a row and a stat block for each monster of the group, all in the group of `token`. The first ones have the hit
  * points of `kept`, and the engine rolls those of the rest.

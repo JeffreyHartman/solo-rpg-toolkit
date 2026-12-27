@@ -81,6 +81,16 @@ test("a monster fights with the armour class, hit dice, THAC0 and attacks of the
   assert.deepEqual(foes(engine), [{ name: 'bogwight', hp: 16, ac: -1, thac0: 16, attacks: [[1, 'gaze', null], [2, 'claw', '1d4+1'], [1, 'bite', '2d8']] }])
 })
 
+test("the player's copy of a fight holds no stat block", (t) => {
+  const { engine } = fens(t, [...HOSTILE, 4, ...PARTY_FIRST], { Grib: block() })
+
+  ambush(engine, 'Grib')
+
+  const { rows, plugins } = engine.playerState().combat as unknown as Combat
+  assert.deepEqual(rows, (engine.state().combat as Combat).rows)
+  assert.deepEqual({ ...plugins.ose as object }, { phase: 'party', next: 'monsters', acted: [], waiting: [] })
+})
+
 test('half a hit die rolls 1d4, and a modifier never takes the hit points below 1', (t) => {
   const monsters = { Mote: block({ hd: '½ (2hp)' }), Wisp: block({ hd: '1–1 (3hp)' }) }
   const { engine } = fens(t, [...HOSTILE, 4, ...PARTY_FIRST, ...HOSTILE, 1], monsters)
