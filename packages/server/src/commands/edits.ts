@@ -24,7 +24,7 @@ import { IllegalActionError } from '../errors.ts'
 import type { ItemKinds } from '../item-kinds.ts'
 import { addCheckedItem, carried, itemText, takeItem } from '../items.ts'
 import { checkLightAnswer, LIGHT_REQUESTED } from '../light.ts'
-import { hitPoints, monsterLabel, notAMember, PARTY, setHitPoints } from '../party.ts'
+import { hitPoints, livingMember, monsterLabel, notAMember, PARTY, setHitPoints } from '../party.ts'
 import { pyInt, pyIsDigit, pyOr, pyRepr, pyStr, pyStrip, PY_SPACE_CLASS } from '../python.ts'
 import type { CommandContext } from '../registry.ts'
 import { ValueError } from '../rng.ts'
@@ -74,6 +74,7 @@ export function edit(state: State, command: Record<string, unknown>, ctx: Comman
   if (change === 'hp') return hp(checked, ctx)
   if (change === 'light') {
     if (side !== 'member') throw new IllegalActionError(`only a party member can light a light source, not ${label}`)
+    livingMember(state, command.who)
     const did = `${label} lights a ${value}`
     return [editCard(did, reason), { type: LIGHT_REQUESTED, ...base, source: value, text: `${did}.` }]
   }

@@ -3,6 +3,7 @@
      `unit` the time unit that the line and the editor show the time left in, rounded up. -->
 <script lang="ts">
   import type { LightSource, Member, StatusLine } from '@solo-rpg/shared/protocol'
+  import { living } from './death.svelte'
   import { act, game } from './socket.svelte'
 
   let { sources, members, known, unit }: {
@@ -15,7 +16,8 @@
   let newBearer = $state('')
   let disabled = $derived(game.refereeBusy)
   let line = $derived(sources.map(label).join(', ') || 'darkness')
-  let bearer = $derived(newBearer || members[0]?.id || '')
+  let bearers = $derived(living(members))
+  let bearer = $derived((bearers.find((m) => m.id === newBearer) ?? bearers[0])?.id ?? '')
   let plural = $derived(unit?.plural ?? 'seconds')
 
   function inUnit(seconds: number): number {
@@ -53,7 +55,7 @@
           <select aria-label="{s.source} bearer" value={s.bearer ?? ''} {disabled}
             onchange={(e) => setBearer(s, e.currentTarget.value)}>
             {#if !s.bearer}<option value="" disabled>nobody</option>{/if}
-            {#each members as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+            {#each bearers as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
           </select>
           <input type="number" aria-label="{s.source} {plural} left" min="0" max={inUnit(s.remaining.max)}
             value={inUnit(s.remaining.value)} {disabled} onchange={(e) => correct(s, 'value', Number(e.currentTarget.value))} />
@@ -73,9 +75,9 @@
           oninput={(e) => (typed = e.currentTarget.value)} />
         <datalist id="light-sources">{#each known as name (name)}<option value={name}></option>{/each}</datalist>
         <select aria-label="New light bearer" value={bearer} {disabled} onchange={(e) => (newBearer = e.currentTarget.value)}>
-          {#each members as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+          {#each bearers as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
         </select>
-        <button type="submit" disabled={disabled || !members.length}>Light</button>
+        <button type="submit" disabled={disabled || !bearers.length}>Light</button>
       </form>
     </div>
   {/if}

@@ -1,6 +1,7 @@
 <!-- The form of a procedure that the player starts: its inputs, filled from the roll button, for the player to confirm before the engine rolls. -->
 <script lang="ts">
   import type { MenuProcedure } from '@solo-rpg/shared/protocol'
+  import { living } from './death.svelte'
   import { closeRoll } from './roll.svelte'
   import { act, game } from './socket.svelte'
 
@@ -8,7 +9,7 @@
 
   let values = $state<Record<string, string>>({})
   let target = $state('')
-  let members = $derived(game.state?.party.members ?? [])
+  let members = $derived(living(game.state?.party.members ?? []))
 
   $effect(() => {
     const fresh: Record<string, string> = {}

@@ -33,6 +33,13 @@ export function member(state: State, id: unknown): Member {
   throw notAMember(state, id)
 }
 
+/** The party member with the id `id`, as `member` finds it, who must not be dead. */
+export function livingMember(state: State, id: unknown): Member {
+  const found = member(state, id)
+  if (isDead(found)) throw new IllegalActionError(`${found.name} is dead`)
+  return found
+}
+
 /** The error for an `id` that no member has, which lists each member and id. */
 export function notAMember(state: State, id: unknown): IllegalActionError {
   const members = state.party.members.map((m) => `${m.id} (${m.name})`).join(', ')
