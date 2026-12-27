@@ -144,7 +144,7 @@ export class Bestiary {
 /** One line on the rules library `rulesDir`: how many stat blocks its monster files give, and the headings of those that cannot be read. */
 export function libraryReport(rulesDir: string): string {
   const { monsters, unread } = readLibrary(rulesDir)
-  return `OSE bestiary: ${monsters.size} monster stat blocks read from the rules library.${unread.length ? ` Not read: ${unread.join(', ')}.` : ''}`
+  return `OSE bestiary: ${monsters.size} monster stat block${monsters.size === 1 ? '' : 's'} read from the rules library.${unread.length ? ` Not read: ${unread.join(', ')}.` : ''}`
 }
 
 /** The stat blocks of the monster files by heading, and the headings of those that cannot be read in any of the files. */
@@ -198,16 +198,23 @@ function statBlock(values: Map<string, string>): StatBlock | null {
   }
 }
 
+/** The commas between the attacks of a routine, outside round and square brackets. */
+const BETWEEN_ATTACKS = /,(?![^(]*\)|[^[]*\])/
+/** The "or" before another choice for an attack: after a bracket, or before a count or a square bracket. */
+const BEFORE_CHOICE = /(?<=[)\]]|\D(?= or [\d[])) or (?![^(]*\)|[^[]*\])/
+/** One attack, as "2 × claw (1d4)": its count, its name and the text in its brackets. */
+const ATTACK = /^(?:[^×(]*: )?(?:(\d+)[^×(]*× ?)?([^(]*?)(?: or [^(]*)?\s*(?:\((.*)\))?$/s
+
 /**
  * The first routine of an attacks value such as "[2 × claw (1d4), 1 × bite (1d8)] or 1 × breath (fire)". Without square
  * brackets, an "or" offers a choice for one attack of the list. An "or" with no count after it and no bracket before it,
  * as in "1 × touch or club (1d6)", joins two names of one attack.
  */
 function routine(text: string): Attack[] {
-  return text.split(/,(?![^(]*\)|[^[]*\])/).flatMap((choice) => {
-    const first = choice.split(/(?<=[)\]]|\D(?= or [\d[])) or (?![^(]*\)|[^[]*\])/)[0]!.trim()
+  return text.split(BETWEEN_ATTACKS).flatMap((choice) => {
+    const first = choice.split(BEFORE_CHOICE)[0]!.trim()
     if (first.startsWith('[')) return routine(first.slice(1, -1))
-    const [, count = '1', name, damage = ''] = /^(?:[^×(]*: )?(?:(\d+)[^×(]*× ?)?([^(]*?)(?: or [^(]*)?\s*(?:\((.*)\))?$/s.exec(first) ?? []
+    const [, count = '1', name, damage = ''] = ATTACK.exec(first) ?? []
     return !name || name === 'None' ? [] : [{ count: Number(count), name, damage: damageOf(damage) }]
   })
 }

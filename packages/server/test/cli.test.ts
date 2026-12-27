@@ -85,7 +85,7 @@ test('serve says once how many stat blocks the bestiary read, and names the head
   const { out } = await runMain(['serve', campaign(t), '--port', '8123', '--referee', 'none', '--rules', rules])
 
   assert.deepEqual(out.split('\n').filter((line) => line.startsWith('OSE bestiary')), [
-    'OSE bestiary: 1 monster stat blocks read from the rules library. Not read: Grib King.',
+    'OSE bestiary: 1 monster stat block read from the rules library. Not read: Grib King.',
   ])
 })
 

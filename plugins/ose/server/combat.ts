@@ -305,14 +305,14 @@ function monsters(
 ): Row[] {
   const { hitPoints: amount, ac, thac0, attacks, xp } = stats
   return Array.from({ length: count }, (_, i) => {
-    const hp = kept[i] ?? rollHitPoints(amount, ctx.dice)
+    const hp = kept[i] ?? monsterHitPoints(amount, ctx.dice)
     const row = frame.addRow(combat, name, token, { hp, status: 'alive' })
     ose(combat).stats[row.id] = { ac, thac0, attacks, generic, xp }
     return row
   })
 }
 
-function rollHitPoints(amount: string, dice: DiceSource): Track {
+function monsterHitPoints(amount: string, dice: DiceSource): Track {
   const hp = Math.max(1, rollAmount(amount, dice).total)
   return { value: hp, max: hp }
 }

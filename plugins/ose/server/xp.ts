@@ -23,8 +23,7 @@ export function register(registry: Registry): void {
   registry.addOutcomes('ose.xp_award', XP_OUTCOMES, 'ose.awarding_xp')
   registry.addTrigger('gear_found', treasureTrigger)
   registry.addTrigger('moved', arrivalTrigger)
-  // The card of the Referee's place_party.
-  registry.addTrigger('mechanics', arrivalTrigger)
+  registry.addTrigger('mechanics', (state, event, ctx) => (event.procedure === 'place_party' ? arrivalTrigger(state, event, ctx) : []))
   registry.addTrigger('session_ending', award)
 }
 
