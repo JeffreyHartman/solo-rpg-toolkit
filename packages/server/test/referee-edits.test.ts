@@ -177,6 +177,27 @@ test('the referee edits the coins of a member, and a coins edit on a monster is 
   assert.ok(results[2]!.error!.includes('a monster holds no coins'), results[2]!.error)
 })
 
+test('the referee adds to the XP of a member and takes from it, but never below 0', async (t) => {
+  const engine = oseEngine(t, { party: [{ ...BRANNOC, xp: 30 }], changes: { combat: goblinFight('level-1') } })
+  const xp = (value: string, who = 'c1') => Call(EDIT, { who, change: 'xp', value, reason: 'He talked the ogre round.' })
+
+  const results = await refereeTurn(engine, xp('50'), xp('-10'), xp('-71'), xp('1d6'), xp('5', 'm1'))
+
+  assert.deepEqual(results.map((r) => r.ok), [true, true, false, false, false])
+  assert.equal(engine.state().party.members[0]!.xp, 70)
+  assert.equal(results[0]!.events[0]!.text, 'Brannoc: XP 30 → 80. Reason: He talked the ogre round.')
+  assert.ok(results[2]!.error!.includes('Brannoc has only 70 XP'), results[2]!.error)
+})
+
+test('an xp edit is refused with a ruleset that has no XP', (t) => {
+  const engine = bareEngine(t, { party: [{ ...BRANNOC }] })
+
+  assert.throws(
+    () => engine.act({ type: 'edit', who: 'c1', change: 'xp', value: '5', reason: 'A good idea.' }, 'referee'),
+    (e) => e instanceof IllegalActionError && e.message.includes("no field 'xp'"),
+  )
+})
+
 test('an hp change in dice is rolled with the engine dice and heals no higher than the maximum', async (t) => {
   const engine = fighterEngine(t, 3, [4])
   engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '+10', reason: 'Healed at the shrine.' })
@@ -261,11 +282,12 @@ test('the referee adds an item with its kind and data, checked against the item 
   assert.deepEqual(engine.state().items!.map((i) => [i.name, i.kind, i.data]), [['Moonblade', 'weapon', { damage: '1d10', equipped: false }]])
 })
 
-test('the player cannot send max_hp, ac_modifier, or an add_item with a kind or data', (t) => {
+test('the player cannot send max_hp, ac_modifier, xp, or an add_item with a kind or data', (t) => {
   const engine = fighterEngine(t)
   const refused = [
     { change: 'max_hp', value: '10' },
     { change: 'ac_modifier', value: '1' },
+    { change: 'xp', value: '100' },
     { change: 'add_item', value: 'Moonblade', kind: 'weapon' },
     { change: 'add_item', value: 'sword', data: { damage: '1d10' } },
   ]

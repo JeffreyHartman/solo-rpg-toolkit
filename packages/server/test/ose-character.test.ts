@@ -97,6 +97,7 @@ test('creation uses the kept scores, rolls the hit points and the gold, and clea
   assert.equal(member!.class, 'Fighter')
   assert.equal(member!.description, 'A scarred gate guard.')
   assert.deepEqual(Object.entries(member!.abilities as object), FIGHTER_SCORES)
+  assert.equal(member!.xp, 0)
   assert.deepEqual(member!.hp, { value: 7, max: 7 }) // d8 roll 5 + CON modifier 2
   assert.deepEqual(member!.coins, { cp: 0, sp: 0, ep: 0, gp: 110, pp: 0 })
   assert.deepEqual(events.map((e) => e.type), ['mechanics', 'character_created'])

@@ -20,7 +20,7 @@ const lastStand = (state: Record<string, any>) => {
     map: state.active_map, round: 1, phase_label: 'party acts',
     rows: [{ id: 'm1', name: 'goblin', token: 'monster-1', out: false, hp: { value: 4, max: 4 }, status: 'alive' }],
     plugins: { ose: { phase: 'party', next: 'monsters', acted: [], waiting: [], outcomes: [], stats: {
-      m1: { ac: 6, thac0: 19, damage: '1d6', generic: false },
+      m1: { ac: 6, thac0: 19, attacks: [{ count: 1, name: null, damage: '1d6' }], generic: false },
     } } },
   }
 }

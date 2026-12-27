@@ -16,14 +16,15 @@
  * - `hp`: a change to `hp` such as "-3", "+2" or "-1d6". The engine rolls any dice.
  * - `max_hp`: set the maximum of a member's hit points, 1 or more. The hit points drop to it when they are above it.
  * - `ac_modifier`: set the AC modifier of a member.
+ * - `xp`: a whole number to add to a member's XP, such as "50" or "-10".
  * - `condition`: add the condition `value` to `conditions`, a list of names.
  * - `clear_condition`: remove the condition `value`.
  *
- * Each edit returns a mechanics card with the change and the reason. After the card of each change but `max_hp` and
- * `ac_modifier` comes one event that names the change, for plugin triggers and responders: `item_added`,
+ * Each edit returns a mechanics card with the change and the reason. After the card of each change but `max_hp`,
+ * `ac_modifier` and `xp` comes one event that names the change, for plugin triggers and responders: `item_added`,
  * `item_removed`, `light_requested`, `hp_changed`, `condition_set`, `condition_cleared` or `coins_changed`.
  *
- * Only the Referee can send `max_hp`, `ac_modifier`, or an `add_item` with a `kind` or `data`.
+ * Only the Referee can send `max_hp`, `ac_modifier`, `xp`, or an `add_item` with a `kind` or `data`.
  */
 import { shownValue, wholeNumber } from '../cells.ts'
 import { DiceError, parseDice, rollDice, type DiceRoll } from '../dice.ts'
@@ -38,7 +39,9 @@ import { noRoll, type Event, type State } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'
 import { checkPlayerEdits, setField } from './fieldedits.ts'
 
-export const CHANGES = ['add_item', 'remove_item', 'light', 'hp', 'max_hp', 'ac_modifier', 'condition', 'clear_condition', 'coins']
+/** The changes of one field of a character sheet, which only the Referee can send. */
+const SHEET_CHANGES = ['max_hp', 'ac_modifier', 'xp']
+export const CHANGES = ['add_item', 'remove_item', 'light', 'hp', ...SHEET_CHANGES, 'condition', 'clear_condition', 'coins']
 const PARTY_CHANGES = ['add_item', 'remove_item', 'coins']
 /** The one outcome of an edit card, which the engine registers under the card procedure `edit`. */
 export const EDIT_OUTCOMES = [{ id: 'edit', label: 'Referee edit', tone: 'mixed' }]
@@ -79,9 +82,11 @@ function edit(run: CommandRun): Event[] {
     return coins(checked)
   }
   if (change === 'hp') return hp(checked, run.context)
-  if (change === 'max_hp' || change === 'ac_modifier') {
+  if (SHEET_CHANGES.includes(change)) {
     if (side !== 'member') throw new IllegalActionError(`${label} has no character sheet, so it takes no ${change}`)
-    return change === 'max_hp' ? maxHp(run, checked) : sheetEdit(run, checked, 'AC modifier', { field: 'ac_modifier' })
+    if (change === 'max_hp') return maxHp(run, checked)
+    if (change === 'xp') return addXp(run, checked)
+    return sheetEdit(run, checked, 'AC modifier', { field: 'ac_modifier' })
   }
   if (change === 'light') {
     if (side !== 'member') throw new IllegalActionError(`only a party member can light a light source, not ${label}`)
@@ -220,6 +225,14 @@ function sheetEdit(run: CommandRun, { label, value, reason, base }: CheckedEdit,
   return [editCard(`${label}: ${name} ${shownValue(set.old)} → ${shownValue(set.new)}`, reason)]
 }
 
+/** `xp`: add the edit's value to the member's XP. */
+function addXp(run: CommandRun, checked: CheckedEdit): Event[] {
+  const held = (checked.creature.xp ?? 0) as number
+  const total = held + wholeNumber('the XP to add', checked.value)
+  if (total < 0) throw new IllegalActionError(`${checked.label} has only ${held} XP`)
+  return sheetEdit(run, { ...checked, value: String(total) }, 'XP', { field: 'xp' })
+}
+
 /** The mechanics card of a Referee edit with no roll: what changed and why, with its `tone` for the party. */
 export function editCard(did: string, reason: string, tone = 'mixed'): Event {
   return {
@@ -231,8 +244,8 @@ export function editCard(did: string, reason: string, tone = 'mixed'): Event {
 /** Refuse a change of the player that only the Referee can send. */
 function checkRefereeEdit({ command, actor }: CommandRun): void {
   if (actor !== PLAYER) return
-  const { change } = command
-  if (change === 'max_hp' || change === 'ac_modifier') throw new ActorError(`only the referee can send the change ${change}`)
+  const change = command.change as string
+  if (SHEET_CHANGES.includes(change)) throw new ActorError(`only the referee can send the change ${change}`)
   if (command.kind !== undefined || command.data !== undefined) throw new ActorError('only the referee can add an item with a kind or data')
 }
 

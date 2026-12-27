@@ -157,6 +157,7 @@ export interface EngineEventFields {
   }
   wake: { reason: string }
   session_started: { session: number }
+  session_ending: { session: number }
   session_ended: { session: number }
   ooc_note: {
     /** True when the note answers an out-of-character message of the player. */
@@ -234,6 +235,7 @@ export const ENGINE_EVENTS = {
   encounter_ended: { kind: BROADCAST, doc: 'The monsters of an encounter are beaten or gone.' },
   wake: { kind: BROADCAST, doc: 'The Referee must answer, so a Referee turn starts (ADR 0005).' },
   session_started: { kind: BROADCAST, doc: 'A session started; the chat shows its card.' },
+  session_ending: { kind: BROADCAST, doc: 'A session is about to end: it comes before the write-up, and again when the session closes. The log holds only what the triggers answer.' },
   session_ended: { kind: BROADCAST, doc: 'The player ended a session.' },
   ooc_note: { kind: BROADCAST, doc: 'The Referee wrote an out-of-character note.' },
 } as const satisfies { readonly [K in EngineEventName]: { kind: EventKind; doc: string } }

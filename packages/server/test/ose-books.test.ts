@@ -82,7 +82,7 @@ test('run writes each booklet and reports its rule index sections', async (t) =>
   const report = await shelfImporter.run(detection.found, ignore)
 
   assert.ok(existsSync(join(tmp, 'rules', 'ose', 'adventures.md')))
-  assert.ok(report.lines[0]!.startsWith(`${ADVENTURES.name}: found 1 of 15 rule index sections`))
+  assert.ok(report.lines[0]!.startsWith(`${ADVENTURES.name}: found 1 of 16 rule index sections`))
   assert.equal(report.ok, false)
 })
 
