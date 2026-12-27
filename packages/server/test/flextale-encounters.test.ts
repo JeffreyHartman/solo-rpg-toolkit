@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { FlextaleDataError, SettingError } from '../src/errors.ts'
@@ -372,6 +372,49 @@ test('item treasure rolls its table and counts the item', (t) => {
   ;({ engine } = makeEngine(t, [9])) // a scroll has no sub-table here
   treasure(engine)
   assert.deepEqual(gear(engine), { Scroll: 1 })
+})
+
+/** A treasure that rolls once on an item table whose only row is `row`, with `rolls` after the roll of that row. */
+function findItem(t: TestContext, row: string, rolls: number[] = []): { engine: Engine; card: Event } {
+  const tables = { ...DEFAULT_TABLES, 'treasure-a': [[1, 20, 'Weapons']], 'weapon-a': [[1, 20, row]] } as typeof DEFAULT_TABLES
+  const { engine } = makeEngine(t, [1, 9, ...rolls], { tables })
+  return { engine, card: treasure(engine).filter((e) => e.type === 'mechanics')[1]! }
+}
+
+test('an item row with a list of ranges gives the item that a second roll falls on, and the card shows both rolls', (t) => {
+  const row = 'Fake Blades: 1-3=Dagger (sharp); 4-5=Mudhook (1d6, heavy); 6=Tin Fork Normal\t\t +1 \t +1d3 \t +1d4'
+  for (const [roll, name] of [[3, 'Dagger'], [4, 'Mudhook'], [6, 'Tin Fork']] as const) {
+    const { engine, card } = findItem(t, row, [roll])
+
+    assert.deepEqual(gear(engine), { [name]: 1 })
+    assert.deepEqual([card.text, card.table_text, card.detail], [`Item: ${name}`, row, `d20 9 on weapon-a, then d6 ${roll} on its row`])
+  }
+})
+
+test('a found item on the equipment list arrives with the kind and data of the list', (t) => {
+  const { engine } = findItem(t, 'Fake Blades: 1=Dagger; 2=Mudhook', [1])
+
+  const [found] = engine.state().items!
+  assert.deepEqual([found!.name, found!.carrier, found!.kind, found!.data], ['Dagger', 'party', 'weapon', { damage: '1d4', equipped: false }])
+})
+
+test('a listed item with a dice count is found in that number', (t) => {
+  const { engine } = findItem(t, 'Fake Supplies: 1=2d4x mud pies (2 sp each); 2=Tin Fork', [1, 3, 4])
+
+  assert.deepEqual(gear(engine), { 'mud pies': 7 })
+})
+
+test('an item row with no list, or with a list that has a gap or an overlap, gives its own name with one roll', (t) => {
+  for (const row of [
+    'Fake Blades', 'Fake Blades: roll 1d2 for the hilt (1=red, 2=blue)',
+    'Fake Blades: 1-2=Dagger; 4=Mudhook', 'Fake Blades: 2=Dagger; 3=Mudhook', 'Fake Blades: 1-3=Dagger; 3-4=Mudhook',
+    'Fake Blades: 1-2=Dagger; Mudhook',
+  ]) {
+    const { engine, card } = findItem(t, row)
+
+    assert.deepEqual(gear(engine), { 'Fake Blades': 1 })
+    assert.deepEqual([card.text, card.detail], ['Item: Fake Blades', 'd20 9 on weapon-a'])
+  }
 })
 
 test('no treasure and contact poison reroll', (t) => {
