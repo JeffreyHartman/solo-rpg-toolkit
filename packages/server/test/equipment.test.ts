@@ -52,6 +52,18 @@ test('an item that the player adds on the sheet gets its kind from the list', (t
   assert.deepEqual(added(engine), [{ name: 'dagger', carrier: 'c1', ...weapon('1d4') }])
 })
 
+test('the American spelling of a name finds the armour of the book', (t) => {
+  const engine = oseEngine(t)
+  refereeAdds(engine, 'Leather armor')
+  engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name: 'leather armor' } })
+  refereeAdds(engine, 'Leather')
+
+  const armour = { carrier: 'c1', kind: 'armour', data: { ac: 7, worn: false } }
+  assert.deepEqual(added(engine), [
+    { name: 'Leather armor', ...armour }, { name: 'leather armor', ...armour }, { name: 'Leather', carrier: 'c1', kind: 'item', data: {} },
+  ])
+})
+
 test('an item whose name only holds a listed name is a plain item', (t) => {
   const engine = oseEngine(t)
   for (const name of ['Swordfish', 'Sword of dawn', 'Agate']) refereeAdds(engine, name)
