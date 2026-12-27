@@ -242,14 +242,20 @@ test('a try at a door that holds passes no engine time on a settlement', (t) => 
   assert.equal(engine.state().time, 0)
 })
 
-test('a rest on a settlement puts the rest counter at 0', (t) => {
-  const engine = engineWith(t, [2], NO_WANDERING)
-  run(engine, 'ose.search')
-  engine.act({ type: 'set_map', change: 'settlement', settlement: true, reason: 'the keep is safe' }, 'referee')
+test('search and listen roll on a settlement and pass no engine time', (t) => {
+  const engine = engineInTown(t, [2, 1])
 
-  run(engine, 'ose.rest')
+  const events = ['ose.search', 'ose.listen'].map((name) => run(engine, name))
 
-  assert.equal(dungeon(engine).turns_since_rest, 0)
+  assert.deepEqual(events.map((e) => [types(e), e[0]!.outcome]), [[['mechanics'], 'nothing'], [['mechanics', 'wake'], 'heard']])
+  assert.equal(engine.state().time, 0)
+  assert.equal(light(engine)[0]!.remaining.value, 3600)
+})
+
+test('the rest of one turn is refused on a settlement and points to the inn', (t) => {
+  const engine = engineInTown(t, [])
+
+  assert.throws(() => run(engine, 'ose.rest'), /no dungeon turn runs on a settlement: rest there for a day at the inn/)
 })
 
 test('the dungeon rules run again when the party leaves the settlement for a dungeon', (t) => {
