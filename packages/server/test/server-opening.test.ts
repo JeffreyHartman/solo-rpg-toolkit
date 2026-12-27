@@ -129,6 +129,7 @@ test('start the campaign runs the opening turn that puts the party in the town',
   const opening = one(referee.turnsSeen)
   assert.ok(opening.playerInput.includes('_Campaign.md'))
   assert.ok(opening.playerInput.includes('digger/digger.pit') && opening.playerInput.includes('`down`'))
+  assert.ok(opening.playerInput.includes('`{amount: 18, unit: "turn"}` is 3 hours'))
   const shown = (messages.filter((m) => m.type === 'events').at(-1) as Extract<ServerMessage, { type: 'events' }>).state
   assert.deepEqual(Object.keys(shown.maps), ['town'])
   assert.deepEqual(shown.maps.town!.links.map((link) => link.label), ['hill road'])
@@ -203,22 +204,34 @@ test('the opening request lists the generator parameters and says map not level'
     params: [{ name: 'deep', type: 'boolean', label: 'Stairs down', required: false }],
   }]
 
-  const request = openingRequest(rows, {})
+  const request = openingRequest(rows, {}, [])
 
   assert.ok(request.includes('`digger/digger.pit` takes `deep` (Stairs down)'))
   assert.ok(!request.toLowerCase().includes('level 1'))
 })
 
 test('the opening request asks for a town with its services and a road that takes time both ways', () => {
-  const request = openingRequest([], {})
+  const request = openingRequest([], {}, [{ key: 'watch', label: 'watch', plural: 'watches', seconds: 4 * 3600 }, { key: 'day', label: 'day', plural: 'days', seconds: 86400 }])
 
   const [, town, back, place] = [2, 3, 4, 5].map((step) => request.split('\n').find((line) => line.startsWith(`${step}. `))!)
   for (const asked of ['`town`', '`settlement: true`', '`explored`', '`shop`', '`inn`', '`temple`', 'link to the entrance area of the dungeon map', '`time`']) {
     assert.ok(town!.includes(asked), asked)
   }
+  assert.ok(town!.includes('`{amount: 1, unit: "watch"}` is 4 hours'))
   assert.match(back!, /return link, from the entrance area of the dungeon map .* same `time`/)
   assert.match(place!, /town.*`place_party`/)
   assert.doesNotMatch(request, /approach|\bose\b|old-school|flextale/i)
+})
+
+test('a campaign with no ruleset gets an opening request that asks for no time on the road', async (t) => {
+  const root = createCampaign(join(tempFolder(t), 'campaign'), [], { party: [{ name: 'Brannoc' }] as never })
+  const engine = openCampaign(root, new ScriptedDice([]), NO_WANDERING_PLUGINS)
+  const referee = new ScriptedReferee(engine, new CampaignPaths(root), [[Say('The road is long.')]])
+  await start(await (await serveApp(t, engine, null, referee)).connect())
+
+  const request = one(referee.turnsSeen).playerInput
+  assert.match(request, /link to the entrance area of the dungeon map/)
+  assert.doesNotMatch(request, /\btime\b/)
 })
 
 test('a character made before the start leaves start the campaign on the screen', async (t) => {

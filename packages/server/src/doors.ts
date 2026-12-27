@@ -57,8 +57,8 @@ export function destinationName(state: State, way: Way, areaId: string): string 
   return farAreaName(state, way, areaId) ?? `the ${wayName(state, way, areaId)}`
 }
 
-/** The travel time of `way` at the end of an action label, such as " (4 hours)", or "" for a way that takes none. */
-export function travelNote(way: Way): string {
+/** The link time of `way` at the end of an action label, such as " (4 hours)", or "" for a way that has none. */
+export function linkTimeNote(way: Way): string {
   return 'area' in way && way.time ? ` (${duration(way.time)})` : ''
 }
 

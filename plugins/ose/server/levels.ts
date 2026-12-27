@@ -22,6 +22,8 @@ interface ClassLevel {
 /** Every level of each class, from level 1. */
 export type ClassLevels = Record<string, ClassLevel[]>
 
+/** The highest level that a class of the book reaches. */
+export const HIGHEST_LEVEL = 14
 const LEVEL_UP = 'ose.level_up'
 /** The THAC0 of a member with no class, such as the one of the demo campaign. Every class has it at level 1. */
 const CLASSLESS_THAC0 = 19

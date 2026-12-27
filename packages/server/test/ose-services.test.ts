@@ -2,22 +2,15 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { oseData } from '../../../plugins/ose/server/data.ts'
 import { shopOf } from '../../../plugins/ose/server/shop-view.ts'
 import type { Engine } from '../src/engine.ts'
-import type { MapData } from '../src/mapstate.ts'
-import { pyCopy } from '../src/python.ts'
 import { PLAYER, REFEREE, type Actor } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import type { Event, GameMap } from '../src/state.ts'
-import { goblinFight, HAND_MADE_MAP, makeCampaign, one, reopen, tempFolder, type CampaignOptions, type NewMember } from './fixtures.ts'
+import type { Event } from '../src/state.ts'
+import { goblinFight, makeCampaign, mapWith, one, reopen, settlement, tempFolder, type CampaignOptions, type NewMember } from './fixtures.ts'
 
-/** The map of the party in the gate, with a feature of `kind` in the hall. */
-function mapWith(kind: string): GameMap {
-  const map = pyCopy(HAND_MADE_MAP)
-  map.areas.hall!.features = [{ label: 'The Fox', at: [5, 5], kind }]
-  return map
-}
-const settlementWith = (kind: string): MapData => ({ ...mapWith(kind), settlement: true, stocker: null })
+const settlementWith = (kind: string) => settlement(mapWith(kind))
 
 const hurt = (name: string, value: number, max: number, more: Partial<NewMember> = {}): NewMember => ({ name, hp: { value, max }, ...more })
 
@@ -56,6 +49,14 @@ test('a rest until healed ends with the last hurt member, and a healed member ro
   const card = cardOf(events)
   assert.equal(card.text, 'The party rests for 3 days. HP: Brannoc 1 to 5, Ysolde 1 to 6.')
   assert.equal(card.detail, '1d3 for each day: Brannoc 1, 3; Ysolde 2, 2, 1')
+})
+
+test('a rest at the inn puts the rest counter at 0', (t) => {
+  const engine = townEngine(t, [], { changes: { ose: { turns_since_rest: 5 } } })
+
+  rest(engine, false)
+
+  assert.equal(oseData(engine.state()).turns_since_rest, 0)
 })
 
 test('a rest until healed stops after 30 days', (t) => {

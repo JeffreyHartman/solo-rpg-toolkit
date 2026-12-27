@@ -6,7 +6,7 @@
  *     {type: "token", change: "remove", id, reason}
  *
  * A monster token needs a `label`. `map` defaults to the active map for a new token, and to the token's own map for a
- * move. The event of a change that the party cannot see is hidden, so the player gets no card and the Referee log keeps
+ * move. A move, also to another map, keeps the id and the label of the token. The event of a change that the party cannot see is hidden, so the player gets no card and the Referee log keeps
  * it. A move into or out of the visible area gives a hidden event with both areas and a card that names only the visible
  * one.
  */

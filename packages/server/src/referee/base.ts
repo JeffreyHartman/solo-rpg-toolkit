@@ -2,12 +2,14 @@
  * The Referee adapter interface and the parts every adapter shares, ported from `referee/base.py`, with the turn
  * inputs of the session flow: End session, the recap and the opening turn.
  */
+import { duration } from '@solo-rpg/shared/duration'
 import type { EngineState } from '@solo-rpg/shared/protocol'
 import type { CampaignPaths } from '../campaign.ts'
 import { relative, sep } from 'node:path'
 import { loads, pad3, pyDumps, pyLen, pyReadTextStrict, pySplitlines, pyStr, type PyValue } from '../python.ts'
 import { activeMap, area, hasMap, partyArea } from '../mapstate.ts'
 import type { GameMap, State } from '../state.ts'
+import type { TimeUnit } from '../time.ts'
 import { sessionNote } from '../vault.ts'
 import type { RefereeEvent } from './events.ts'
 
@@ -185,12 +187,25 @@ interface MakeProcedureRow {
   params: { name: string; label: string }[]
 }
 
+const FEW_HOURS = 3 * 3600
+
+/** A link time of about three hours as `make_map` takes it, in the longest of `units` that fits, with its length for the reader. */
+function exampleLinkTime(units: readonly TimeUnit[]): string {
+  const longestFirst = [...units].sort((a, b) => b.seconds - a.seconds)
+  const unit = longestFirst.find((u) => u.seconds <= FEW_HOURS) ?? longestFirst.at(-1)!
+  const amount = Math.max(1, Math.round(FEW_HOURS / unit.seconds))
+  return `\`{amount: ${amount}, unit: "${unit.key}"}\` is ${duration(amount * unit.seconds)}`
+}
+
 /**
  * The turn input of the opening turn of a campaign, which makes the first maps and places the party. `makeProcedures`
  * are the rows of `Engine.makeProcedures`. `maps` are the maps that exist already, by id, which a failed opening turn
- * left, so the Referee goes on from them and does not make them again.
+ * left, so the Referee goes on from them and does not make them again. `units` are the time units of the ruleset: with
+ * none, the request asks for no link time.
  */
-export function openingRequest(makeProcedures: readonly Record<string, unknown>[], maps: Readonly<Record<string, GameMap>>): string {
+export function openingRequest(
+  makeProcedures: readonly Record<string, unknown>[], maps: Readonly<Record<string, GameMap>>, units: readonly TimeUnit[],
+): string {
   const rows = makeProcedures as unknown as MakeProcedureRow[]
   let first: string
   if (rows.length) {
@@ -214,6 +229,7 @@ export function openingRequest(makeProcedures: readonly Record<string, unknown>[
     const list = entries.map(([id, data]) => `- \`${id}\`: ${pyStr(data.name)}`).join('\n')
     existing = `\nThese maps exist already, from an earlier try at this turn. Go on from them, and do not make them again:\n${list}\n`
   }
+  const time = units.length ? `, and with a \`time\` of a few hours in a time unit of the ruleset: ${exampleLinkTime(units)}` : ''
   return (
     'The player starts the campaign. This is the opening turn, and it is play. Do these steps in order:\n' +
     '1. Read the premise in `_Campaign.md`. If it has none, write one line there under `## Premise`, ' +
@@ -224,9 +240,8 @@ export function openingRequest(makeProcedures: readonly Record<string, unknown>[
     'Make the map about 200 by 140 map units, and draw a street or a road long and narrow. ' +
     'Put one feature of each of the kinds `shop`, `inn` and `temple` in it, each with a name of its own as its label, ' +
     'and none in the middle of an area, where the party token stands. ' +
-    'One area holds a link to the entrance area of the dungeon map, with a noun for a road or a path that fits the premise as its label, ' +
-    'and with a `time` of a few hours in a time unit of the ruleset: 3 hours are 18 units of 10 minutes.\n' +
-    '4. Add the return link, from the entrance area of the dungeon map to that area of the town, with the same `time`, with `set_map`.\n' +
+    `One area holds a link to the entrance area of the dungeon map, with a noun for a road or a path that fits the premise as its label${time}.\n` +
+    `4. Add the return link, from the entrance area of the dungeon map to that area of the town, ${units.length ? 'with the same `time`, ' : ''}with \`set_map\`.\n` +
     '5. Put the party in the town with `place_party`, then narrate the arrival.\n' +
     'The dungeon map stays hidden until the party takes the link.' +
     existing

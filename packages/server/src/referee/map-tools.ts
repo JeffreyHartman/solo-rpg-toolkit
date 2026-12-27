@@ -106,7 +106,7 @@ const TOKEN_SCHEMA: Record<string, unknown> = {
     change: { type: 'string', enum: ['place', 'move', 'remove'] },
     reason: REASON,
     kind: { type: 'string', enum: ['monster', 'npc'], description: 'place only.' },
-    ref: { type: 'string', description: 'place only. A monster: its bestiary key. An NPC: the name of its vault record.' },
+    ref: { type: 'string', description: 'place only. A monster: its name, which the ruleset looks up as its guide says. An NPC: the name of its vault record.' },
     label: {
       type: 'string',
       description: "place only. Required for a monster: one token stands for one group, for example '3 goblins'.",
@@ -253,7 +253,7 @@ export const MAP_TOOLS: EngineTool[] = [
     description:
       'Place, move, or remove a monster or NPC token that you add to the world yourself; an encounter ' +
       'procedure places its own monster tokens. A move, also to another map, keeps the id, label and ' +
-      'encounter of the token, and a removal ends the encounter. A monster token stands for one group and needs a label. ' +
+      'encounter of the token, and a removal ends the encounter. ' +
       "The player sees a card only when the token is in the party's area or leaves it, and sees the token " +
       'only while the party stands in its area.',
     inputSchema: TOKEN_SCHEMA,

@@ -22,7 +22,7 @@ import { PLAYER, REFEREE, type CommandHandler, type Plugin } from '../src/regist
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { areaRoll, DEFAULT_TABLES, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
-import { copyOseTables, makeCampaign, NO_RULES, reopen, tempFolder, one, refereeTurn, wakes, writeTable, type NewMember } from './fixtures.ts'
+import { carry, copyOseTables, makeCampaign, NO_RULES, reopen, tempFolder, one, refereeTurn, wakes, writeTable, type NewMember } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -491,8 +491,7 @@ test('a monster attack uses the ascending ac of the target', (t) => {
 
 /** Give Brannoc an OSE weapon item through the character sheet, as the player does. */
 function wield(engine: Engine, name: string, damage: string, equipped: boolean): void {
-  engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name } })
-  const row = engine.state().items!.at(-1)!.id
+  const row = carry(engine, 'c1', name)
   const set = (cell: string, value: unknown) => engine.act({ type: 'set_field', who: 'c1', field: 'items', row, cell, value })
   set('kind', 'weapon')
   set('damage', damage)
@@ -1140,7 +1139,7 @@ test('a link that leads to no map yet is no way out of a fight, and stays a way 
   }
 })
 
-test('a flight through a link with a time shows the time, and passes it as travel after the round', (t) => {
+test('a flight through a link with a link time shows it, and passes it after the round', (t) => {
   const engine = make(t, [...HOSTILE, ...GOBLIN_HP, ...PARTY_FIRST, 1, 1, 1, 1])
   engine.act({ type: 'make_map', source: 'referee', map: 'town', name: 'Town', reason: 'r', size: [100, 100], areas: [{ id: 'gate', name: 'Gate' }], connections: [] }, 'referee')
   engine.act({
@@ -1152,7 +1151,7 @@ test('a flight through a link with a time shows the time, and passes it as trave
 
   const events = run(engine, { link: 'road' })
 
-  assert.deepEqual(events.filter((e) => e.type === 'time_passed').map((e) => [e.seconds, e.travel]), [[10, undefined], [24 * 600, true]])
+  assert.deepEqual(events.filter((e) => e.type === 'time_passed').map((e) => [e.seconds, e.link_time]), [[10, undefined], [24 * 600, true]])
   assert.equal(engine.state().time, 24 * 600 + 10)
   assert.equal(engine.state().active_map, 'town')
 })

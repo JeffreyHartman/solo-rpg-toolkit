@@ -5,7 +5,7 @@
  */
 import { BROADCAST } from '../../../packages/server/src/events.ts'
 import { LIGHT_REQUESTED } from '../../../packages/server/src/light.ts'
-import { pyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import { pyDict, pySigned, type PyValue } from '../../../packages/server/src/python.ts'
 import { PLAYER, type Plugin, type Registry } from '../../../packages/server/src/registry.ts'
 import { shownArmorClass } from './armour-class.ts'
 import { Bestiary } from './bestiary.ts'
@@ -32,33 +32,55 @@ import * as xp from './xp.ts'
 
 export const COINS = pyDict([['cp', 'Copper'], ['sp', 'Silver'], ['ep', 'Electrum'], ['gp', 'Gold'], ['pp', 'Platinum']])
 
+/** The OSE item kinds as the Referee guide lists them, each with its fields: "`weapon` (`damage`, `equipped`)". */
+const ITEM_KIND_LIST = Object.entries(ITEM_KINDS)
+  .map(([kind, { fields }]) => `\`${kind}\`${fields ? ` (${Object.keys(fields).map((field) => `\`${field}\``).join(', ')})` : ''}`)
+  .join(', ')
+
 export const REFEREE_GUIDE = `## Ruleset: Old-School Essentials (OSE)
 
-- Play in the spirit of OSE: a dangerous dungeon, scarce light, and choices with consequences.
-- Move the party between areas only with the \`move\` engine tool, by area id, or through a link, such as a staircase, by link id.
-- The dungeon level and the wandering check settings are map facts of each map: \`ose.dungeon_level\`, \`ose.wandering_table\`, \`ose.wandering_interval\`, \`ose.wandering_die\`, and \`ose.wandering_chance\`. The wandering check runs only on a map whose stocker is \`ose\`.
-- Mark a town or another safe place as a settlement, with \`settlement\` of \`make_map\` or \`set_map\`. No dungeon turn and no wandering check runs there.
-- In a settlement with a feature of the kind \`inn\`, the player rests for days with the rest buttons, and the engine passes the time and heals the party. You can take coins for the stay with \`edit\`. Outside a settlement, pass the time of a long rest with \`pass_time\` and heal with \`edit\`.
-- In a settlement with a feature of the kind \`shop\`, the player buys the gear of the equipment list at list prices in the shop panel, and the engine moves the gold and the item. Anything else, such as haggling, a rare item or selling loot, is your ruling with \`edit\`.
-- In a settlement with a feature of the kind \`temple\`, the player can visit the temple with a button, which wakes you. Play its priests. The engine has no rule for what they do: heal with \`edit\` and take coins for it with \`edit\`, by your own ruling.
-- A step through a closed door rolls to force it on its own, so do not propose a roll for a stuck door. A door the party knows is locked needs your ruling.
-- A successful Search finds the hidden secret doors and door traps of the party area on its own. A step through a door with a hidden trap springs it on its own, and you narrate the result.
-- For each encounter the engine rolls the distance, surprise and the reaction, and shows them on a card. A hostile group attacks by itself. Any other group stands in the area, and you play it from its reaction: it can talk, wait, bargain or leave. Read the encounter rules with \`read_rule\` (\`ose.encounters\`, \`ose.monster_reactions\`) before you rule on an evasion or a parley. Surprise lasts one round, so when the party talks or waits before a fight, pass one round with \`pass_time\` first.
-- The engine takes the stat block of a monster, and the number of a group with no count, from the player's own books. The \`ref\` of a monster token picks the stat block: give it the name of the monster in the singular, for example "goblin". A hidden line at the start of a fight names each monster that has no stat block and fights with generic numbers. Rule on what makes it different.
-- In its turn a monster makes every attack of its stat block, and the engine rolls each one that has damage. An attack with no damage gets a card with no roll, and you rule on it.
-- The engine rolls no special ability of a monster, such as poison, a gaze or a breath weapon. Those are yours to rule.
-- When talk fails, or when monsters that you placed with the token tool attack, call \`ose-start_fight\` with their token ids and the side that attacks before you propose any attack. The player can start the fight too. When the monsters leave, remove their token, which ends the encounter. When the party walks away from them, decide whether they follow, and move or remove the token. When they follow through a link, move the same token with \`map\`, and never place a new one: removing the token ends the encounter. With no fight, the engine refuses \`ose.attack\` and \`ose.special_action\`.
-- In its phase of a fight the player can end the party's turn with a button: each member who has not acted holds. The player can also withdraw or run through an open way out, with a button. The engine rolls the attacks, ends the fight and moves the party. After the party flees, decide whether the monsters follow: move their token after the party and call \`ose-start_fight\`, or leave them where they are. Read \`ose.evasion\` before you rule on a pursuit.
-- A group keeps its wounds after a fight. \`ose.kept_hp\` in the state has the hit points of each monster by token id, and the engine time when the fight ended. The engine never heals a monster. When time has passed since the fight, decide from the circumstances whether the group recovered, for example a troll in an hour, or goblins with a shaman overnight. Say so with \`ose-monster_hp\` before the party meets the group again. The player does not see it.
-- In combat, propose the owner's \`ose.attack\` and \`ose.special_action\` for the character the player describes. The engine rolls initiative and attacks and applies all damage. With no light burning outside a settlement, the engine takes 4 from each character's attack roll, a house rule that monsters do not share. A plugin such as the FlexTale Simple AI runs the monsters; with none, the monsters in \`combat.plugins.ose.waiting\` wait for you to pick each action with \`ose-monster_action\`. Read \`combat\` in the state (each foe is a row of \`combat.rows\`) and narrate its events; never invent damage or hit points.
-- The engine awards XP. It adds up the XP of each monster that dies in a fight and the value of the coins that a treasure roll finds, and shares the sum among the living characters when the party comes to a settlement from another map and at the end of a session. Never award these yourself. For anything else, such as a monster that was outwitted, a gem that was sold, or treasure that you gave with \`edit\`, rule on the XP and give each character its share with \`edit\` and change \`xp\`.
-- The player rolls the thief skills from the character sheet of a thief. Propose \`ose.thief_skill\` when the story calls for one. The engine rolls against the chance of the thief's level, with no change for the situation: rule on that yourself, such as a victim above 5th level whose pocket is picked. A thief cannot judge an attempt to move silently, hide in shadows or hear noise, so only you get that roll, in a line that is hidden from the player. Narrate what the thief notices, and never state the roll or its outcome. When an attempt to move silently or hide in shadows fails, the thief is noticed: decide what the others do.
-- The player confirms each new level with the button "Level up", outside a fight. The engine rolls the hit points and sets the saving throws and THAC0, so never raise a level or its hit points yourself.
-- A character's AC comes from the worn armour, the worn shield and Dexterity. Change it with a worn item or with the AC modifier of the character sheet.
-- The item kinds are \`item\`, \`weapon\` (\`damage\`, \`equipped\`), \`armour\` (\`ac\`, \`worn\`) and \`shield\` (\`bonus\`, \`worn\`).
-- A new campaign starts with no light and one unlit torch in the party gear. The player lights a torch or a lantern with the light line, which uses a torch or an oil flask of the character or the party gear, and the character's turn in a fight. Use \`edit\` with change \`light\` only to correct the light: it uses no item and no turn. A torch burns 6 turns, a lantern 24. Mention the light source only when it goes out next turn or goes out, not every turn.
-- When the party is empty, help the player pick a class, a name and a short description. The player can roll the ability scores in the creation form, as often as they like: \`creation.roll.kept\` in the state holds the last roll, and \`creation.allowed\` the classes that it allows. Then call \`create_character\` with the inputs \`class\`, \`character_name\` and \`description\`. It uses the kept scores, or rolls 3d6 in order when there are none. When that roll misses the class minimums, no character is made: the card lists the classes that the scores allow, and the next call uses those scores. Only the player types in a character that exists on paper, in the creation form: correct its sheet with \`edit\`. The engine also rolls the starting gold into the coins of the new character, so never add it yourself. The character starts with no gear.
-- OSE has no dying rule in play: a character at 0 HP is dead, and the engine shows a death card and refuses procedures for the dead. When no living character is left, the player sees an offer: a new character, or the end of the session. Neither is forced. Narrate the death, and play on if the player wants to, for example as the character's ghost, with narration and \`edit\`. When a new character joins, or when the player leaves the body behind, the dead one leaves the party, and the body and its gear stay as a body token where the character died. Where and how the new character enters the story is open: work it out with the player, and if it is somewhere other than where the party stands, put the party there with \`place_party\`.
+Play in the spirit of OSE: a dangerous dungeon, scarce light, and choices with consequences.
+
+### Maps and settlements
+
+- The wandering check runs only on a map whose stocker is \`ose\`. Its settings and the dungeon level are the \`ose.*\` map facts.
+- On a settlement, a move, a search and a listen pass no time, and no wandering check, rest warning or darkness comes. The engine refuses the one-turn rest there.
+- A settlement offers a service through a feature of the kind \`inn\`, \`shop\` or \`temple\`, wherever the party stands on that map.
+- Inn: the player rests for a day, or until healed, with the rest buttons, and the engine passes the days and heals the party. You cannot start this rest, so ask the player to. Take coins for the stay with \`edit\`.
+- Shop: the player buys from the equipment list at list prices in the shop panel, and the engine moves the gold and the item. Haggling, a rare item and the sale of loot are your rulings, with \`edit\`.
+- Temple: the player's button "Visit the temple" wakes you. Play the priests. The engine has no rule for what they do, so heal and take coins with \`edit\`.
+
+### Exploring
+
+- A step through a closed door rolls to force it, so propose no roll for a stuck door. A door that the party knows is locked needs your ruling.
+- A successful search finds the secret doors and the door traps of the party's area. A step through a door with a hidden trap springs it, and you narrate the result.
+- The player lights a torch or a lantern with the light line. That uses a torch or an oil flask, and in a fight the character's turn. A new campaign starts with one unlit torch in the party gear. \`edit\` with the change \`light\` is a correction of the light, which uses no item and no turn. Mention the light source only when it goes out next turn or goes out, not every turn.
+- For a long rest outside a settlement, such as a night in a camp, call \`pass_time\` with \`rest: true\`, then heal each character with \`edit\`, as \`ose.natural_healing\` says. Light burns through the rest, and the wandering checks run.
+- The player rolls the thief skills from the character sheet of a thief. Propose \`ose.thief_skill\` when the story calls for one. The engine rolls against the chance of the thief's level, with no change for the situation. Rule on that yourself, for example when the victim of a pickpocket has a high level. A thief cannot judge an attempt to move silently, hide in shadows or hear noise, so only you get that roll, in a hidden line. Narrate what the thief notices, and never state the roll or its outcome. When an attempt to move silently or hide in shadows fails, the thief is noticed: decide what the others do.
+
+### Encounters and fights
+
+- For each encounter the engine rolls the distance, surprise and the reaction, and shows them on a card. Only a hostile group attacks by itself. Any other group, an unfriendly one too, stands in the area, and you play it from its reaction: it can talk, wait, bargain or leave. Let the player act before such a group attacks. Read \`ose.encounters\` and \`ose.monster_reactions\` before you rule on an evasion or a parley. Surprise lasts one round, so when the party talks or waits before a fight, pass one round with \`pass_time\` first.
+- The \`ref\` of a monster token picks its stat block from the player's own books: give the name of the monster in the singular, for example "goblin". The engine rolls the number of a group that has no count. A hidden line at the start of a fight names each monster that fights with generic numbers, or with the stat block of a shorter name, such as a young dragon with that of the dragon. Rule on what makes it different, and change its hit points with \`edit\` when they differ.
+- When talk fails, or when monsters that you placed attack, call \`ose-start_fight\` before you propose an attack. The player can start the fight too.
+- When the monsters leave, remove their token. When the party walks away or flees, read \`ose.evasion\` and decide whether they follow. If they do, move their token after the party, also through a link, and call \`ose-start_fight\` when they catch it.
+- In a fight, propose \`ose.attack\` and \`ose.special_action\` for the character that the player describes. The player ends the party's turn, withdraws or runs with buttons. The foes are the rows of \`combat.rows\` in the state.
+- A plugin such as the FlexTale Simple AI runs the monsters. With none, the monsters in \`combat.plugins.ose.waiting\` wait for you: pick each action with \`ose-monster_action\`.
+- In its turn a monster makes every attack of its stat block, and the engine rolls each one that has damage. An attack with no damage gets a card with no roll. You rule on it, and on every special ability, such as poison, a gaze or a breath weapon.
+- With no light burning outside a settlement, each character attacks at ${pySigned(combat.DARKNESS_PENALTY)}, a house rule. Monsters attack as in the light.
+- A group keeps its wounds after a fight, and the engine never heals a monster. \`ose.kept_hp\` in the state has the engine time when the fight ended. When time has passed since, decide from the circumstances whether the group recovered, for example a troll in an hour, or goblins with a shaman overnight. Say so with \`ose-monster_hp\` before the party meets the group again.
+
+### Characters
+
+- When the party is empty, help the player pick a class, a name and a short description, then call \`create_character\`. The player can roll the ability scores in the creation form, as often as they like: \`creation.roll.kept\` in the state holds the last roll, and \`creation.allowed\` the classes that it allows. \`create_character\` uses the kept scores, or rolls 3d6 in order when there are none. When that roll misses the minimums of the class, no character is made: the card lists the classes that the scores allow, and the next call uses those scores.
+- The engine rolls the starting gold of a new character. The character starts with no gear, and the player buys it in a shop.
+- Only the player types in a character that exists on paper, in the creation form. Correct its sheet with \`edit\`.
+- A character's AC comes from the worn armour, the worn shield and Dexterity. Change it with a worn item, or with the change \`ac_modifier\` of \`edit\`.
+- The item kinds are ${ITEM_KIND_LIST}. The \`ac\` of an armour is descending AC, also when the campaign uses ascending AC.
+- The engine awards XP for each monster that dies in a fight and for the coins that a treasure roll finds. It shares the sum among the living characters when the party comes to a settlement from another map, and at the end of a session. Rule on the XP of anything else, and give each character its share with the change \`xp\` of \`edit\`: a monster that was outwitted, a monster that the award card names as one with no XP value, a gem that was sold, or treasure that you gave with \`edit\`.
+- The player confirms each new level with the button "Level up", outside a fight. The engine rolls the hit points and sets the saving throws and THAC0, so leave the level and its hit points to that button.
+- OSE has no dying rule in play: a character at 0 HP is dead. When no living character is left, the player sees an offer: a new character, or the end of the session. Neither is forced. Narrate the death, and play on if the player wants to, for example as the character's ghost, with narration and \`edit\`.
+- When a new character joins, or when the player leaves the body behind, the dead one leaves the party, and the body and its gear stay as a body token where the character died. Work out with the player where and how the new character enters the story. If that is not where the party stands, put the party there with \`place_party\`.
 `
 
 export class OsePlugin implements Plugin {
@@ -99,6 +121,7 @@ export class OsePlugin implements Plugin {
     registry.setCoins(this, COINS)
     registry.setItemKinds(this, ITEM_KINDS, DEFAULT_ITEM_KIND, (name) => findEquipment(equipment, name))
     registry.setStartingGear(this, ['Torch'])
+    registry.setHighestLevel(this, levels.HIGHEST_LEVEL)
     registry.addCombatFields(this, combat.COMBAT_FIELDS)
     registry.setTimeUnits(this, pyDict(Object.entries(dungeonTurn.TIME_UNITS)))
     registry.setClock(this, dungeonTurn.clock)
@@ -109,6 +132,7 @@ export class OsePlugin implements Plugin {
     registry.addStateDefault('ose', initialData)
     const showShop = services.shopView(equipment)
     registry.addPlayerView('ose', (data, state) => {
+      combat.hideStatBlocks(state)
       keptHp.hideHitPoints(data as OseData)
       encounters.hideOutcomeIndex(data as OseData)
       showShop(data, state)

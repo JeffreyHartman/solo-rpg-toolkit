@@ -12,7 +12,7 @@ import { pyGet, pyStr } from '../python.ts'
 import { wake, type Event, type Link, type State } from '../state.ts'
 import type { MoveBlock } from '../registry.ts'
 import type { CommandFamily } from './command.ts'
-import { farAreaName, travelNote, wayName } from '../doors.ts'
+import { farAreaName, linkTimeNote, wayName } from '../doors.ts'
 import { shownState } from '../doorstate.ts'
 import { passTime, type TimeUnit } from '../time.ts'
 import { DoorRules } from './doors.ts'
@@ -77,8 +77,8 @@ function arrival(state: State, to: string, firstEntry: boolean, scenery: Event[]
  * A door on the link goes first (`DoorRules.cross`); when it holds, the party stays and only the door events return.
  * A link with no target changes nothing else and emits a wake, so that the Referee makes the map. Otherwise the target
  * map becomes the active map and known, and the party token stands in the target area. The arrival emits
- * `area_revealed` and a wake as a step does, before `moved`. A link with a `time` passes it first, and marks
- * `time_passed` and `moved` with `travel`.
+ * `area_revealed` and a wake as a step does, before `moved`. A link with a link time passes it first, and marks
+ * `time_passed` and `moved` with `link_time`.
  */
 export function takeLink(state: State, linkId: unknown, units: readonly TimeUnit[], blocks: readonly MoveBlock[] = [], doors = NO_DOOR_RULES): Event[] {
   if (state.combat) throw new CombatMoveError('the party cannot take a link during combat')
@@ -104,12 +104,12 @@ export function takeLink(state: State, linkId: unknown, units: readonly TimeUnit
   if (targetMap === undefined || !Object.hasOwn(targetMap.areas, target.area)) {
     throw new NoConnectionError(`link '${link.id}' leads to ${target.map}/${target.area}, which does not exist`)
   }
-  const trip: Event[] = []
+  const linkTime: Event[] = []
   if (link.time) {
-    trip.push(passTime(state, link.time, units, { travel: true, text: `The party travels for ${duration(link.time)}.` }))
-    moved.travel = true
+    linkTime.push(passTime(state, link.time, units, { linkTime: true, text: `The party travels for ${duration(link.time)}.` }))
+    moved.link_time = true
   }
-  return [...doorEvents, ...trip, ...arrival(state, target.area, ...placeParty(state, target.map, target.area)), moved]
+  return [...doorEvents, ...linkTime, ...arrival(state, target.area, ...placeParty(state, target.map, target.area)), moved]
 }
 
 /**
@@ -193,7 +193,7 @@ export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
     if (!state.combat && shown !== 'locked') {
       const verb = shown === 'closed' ? 'Open' : 'Take'
       const onDoor = shown ? { link: link.id } : {}
-      actions.push({ id: `link:${link.id}`, label: `${verb} the ${name}${travelNote(link)}`, ...onDoor, command: { type: 'move', link: link.id } })
+      actions.push({ id: `link:${link.id}`, label: `${verb} the ${name}${linkTimeNote(link)}`, ...onDoor, command: { type: 'move', link: link.id } })
     }
     actions.push(...doors.actions(link, name, { type: 'door', link: link.id }))
   }

@@ -18,3 +18,7 @@ A plugin is a folder `plugins/<id>/` in the toolkit, with a server part in `serv
 - **ADR 0018.** Phase 3 builds only the contract events that FlexTale needs: `check_requested` and the item kind with data in `gear_found`. A new contract event comes when a module needs it.
 - **Referee tools.** Each plugin command with the Referee in its starters is a Referee tool, generated from the registry, named with `-` for the dot (ADR 0016). Such a command must give a description and its inputs, and the registry throws when it registers without them.
 - **Ironsworn.** An Ironsworn ruleset is one more folder. It declares no time units, so the Referee gets no time tools.
+
+## Amendments
+
+- Amended 2026-12-27: OSE has a panel too, the shop (`plugins/ose/web/ShopPanel.svelte`), so Mythic is no longer the only plugin with one. Each panel is still its own Svelte component, because the two share nothing that data could describe. An entry of `pluginPanels` now also says from the state when its panel is available: the Mythic panel in a campaign with Mythic, and the shop panel while a shop is open to the party.

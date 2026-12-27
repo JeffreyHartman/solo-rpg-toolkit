@@ -37,6 +37,15 @@ test("the Referee's pass_time sends one time_passed", async (t) => {
   assert.equal(engine.state().time, 1790)
 })
 
+test("the Referee's pass_time with rest marks the pass as a rest", async (t) => {
+  const engine = timedEngine(t)
+
+  const result = one(await refereeTurn(engine, Call(PASS_TIME, { amount: 48, unit: 'turn', rest: true })))
+
+  assert.ok(result.ok, result.error)
+  assert.deepEqual(one(result.events).rested, true)
+})
+
 test("the Referee's set_time sends one time_set and moves time back", async (t) => {
   const engine = timedEngine(t, 1800)
 
@@ -79,7 +88,7 @@ test('the Referee guide holds the time rules when the ruleset declares units', (
   const guide = tools.guides.join('\n')
   assert.match(guide, /only for story time that no procedure counted/)
   assert.match(guide, /Never pass that time again/)
-  assert.match(guide, /long pass .* is a plugin procedure/)
+  assert.match(guide, /Set `rest` when the party rests through it/)
   assert.match(guide, /`mcp__engine__set_time` only to fix a mistake/)
 })
 

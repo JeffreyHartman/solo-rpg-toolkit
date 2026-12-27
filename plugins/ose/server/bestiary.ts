@@ -45,6 +45,8 @@ interface Monster {
 export interface MonsterGroup extends Monster {
   /** True when the monster has no stat block of its own. */
   generic: boolean
+  /** The name in the text when the stat block is that of a shorter name in it, such as "young dragon" for the dragon, else null. */
+  longerName: string | null
   count: number
   /** True when `count` is a roll of the number appearing. */
   rolled: boolean
@@ -79,26 +81,28 @@ export class Bestiary {
     const words = wordsOf(text)
     const number = countOf(words[0])
     const named = this.find(words)
-    const { name, stats } = this.find(wordsOf(ref)) ?? named ?? {
-      name: words.slice(number === null ? 0 : 1).join(' ') || 'monster', stats: GENERIC,
-    }
+    const picked = this.find(wordsOf(ref)) ?? named
+    const { name, stats } = picked ?? { name: withoutCount(words).join(' ') || 'monster', stats: GENERIC }
     const rolled = number === null && named?.plural === true && stats.appearing !== null
     const count = rolled ? Math.max(1, rollAmount(stats.appearing!, dice).total) : number ?? 1
-    return { name, stats, generic: stats === GENERIC, count, rolled }
+    return { name, stats, generic: stats === GENERIC, longerName: picked?.longerName ?? null, count, rolled }
   }
 
-  /** The monster with the longest name among `words`, and whether the name is in the plural. */
-  private find(words: string[]): (Monster & { plural: boolean }) | null {
+  /** The monster with the longest name among `words`, whether the name is in the plural, and its `longerName`. */
+  private find(words: string[]): (Monster & Pick<MonsterGroup, 'longerName'> & { plural: boolean }) | null {
     const monsters = this.current()
+    const whole = withoutCount(words)
     let longest = 0
-    let found: (Monster & { plural: boolean }) | null = null
+    let found: ReturnType<Bestiary['find']> = null
     for (let start = 0; start < words.length; start++) {
       for (let end = start + 1; end <= words.length; end++) {
         const run = words.slice(start, end).join('').replaceAll(/['’]/g, '')
         const name = [run, ...singulars(run)].find((form) => monsters.has(form))
         if (name === undefined || name.length <= longest) continue
         longest = name.length
-        found = { ...monsters.get(name)!, plural: name !== run || run.endsWith('men') }
+        found = {
+          ...monsters.get(name)!, plural: name !== run || run.endsWith('men'), longerName: end - start < whole.length ? whole.join(' ') : null,
+        }
       }
     }
     return found
@@ -137,7 +141,7 @@ export class Bestiary {
 /** One line on the rules library `rulesDir`: how many stat blocks its monster files give, and the headings of those that cannot be read. */
 export function libraryReport(rulesDir: string): string {
   const { monsters, unread } = readLibrary(rulesDir)
-  return `OSE bestiary: ${monsters.size} monster stat blocks read from the rules library.${unread.length ? ` Not read: ${unread.join(', ')}.` : ''}`
+  return `OSE bestiary: ${monsters.size} monster stat block${monsters.size === 1 ? '' : 's'} read from the rules library.${unread.length ? ` Not read: ${unread.join(', ')}.` : ''}`
 }
 
 /** The stat blocks of the monster files by heading, and the headings of those that cannot be read in any of the files. */
@@ -191,16 +195,23 @@ function statBlock(values: Map<string, string>): StatBlock | null {
   }
 }
 
+/** The commas between the attacks of a routine, outside round and square brackets. */
+const BETWEEN_ATTACKS = /,(?![^(]*\)|[^[]*\])/
+/** The "or" before another choice for an attack: after a bracket, or before a count or a square bracket. */
+const BEFORE_CHOICE = /(?<=[)\]]|\D(?= or [\d[])) or (?![^(]*\)|[^[]*\])/
+/** One attack, as "2 × claw (1d4)": its count, its name and the text in its brackets. */
+const ATTACK = /^(?:[^×(]*: )?(?:(\d+)[^×(]*× ?)?([^(]*?)(?: or [^(]*)?\s*(?:\((.*)\))?$/s
+
 /**
  * The first routine of an attacks value such as "[2 × claw (1d4), 1 × bite (1d8)] or 1 × breath (fire)". Without square
  * brackets, an "or" offers a choice for one attack of the list. An "or" with no count after it and no bracket before it,
  * as in "1 × touch or club (1d6)", joins two names of one attack.
  */
 function routine(text: string): Attack[] {
-  return text.split(/,(?![^(]*\)|[^[]*\])/).flatMap((choice) => {
-    const first = choice.split(/(?<=[)\]]|\D(?= or [\d[])) or (?![^(]*\)|[^[]*\])/)[0]!.trim()
+  return text.split(BETWEEN_ATTACKS).flatMap((choice) => {
+    const first = choice.split(BEFORE_CHOICE)[0]!.trim()
     if (first.startsWith('[')) return routine(first.slice(1, -1))
-    const [, count = '1', name, damage = ''] = /^(?:[^×(]*: )?(?:(\d+)[^×(]*× ?)?([^(]*?)(?: or [^(]*)?\s*(?:\((.*)\))?$/s.exec(first) ?? []
+    const [, count = '1', name, damage = ''] = ATTACK.exec(first) ?? []
     return !name || name === 'None' ? [] : [{ count: Number(count), name, damage: damageOf(damage) }]
   })
 }
@@ -227,6 +238,11 @@ function wordsOf(text: string): string[] {
 /** The words of a name with nothing between them, so that spaces and hyphens do not count. */
 function keyOf(name: string): string {
   return wordsOf(name).join('').replaceAll(/['’]/g, '')
+}
+
+/** `words` without the count that they can start with. */
+function withoutCount(words: string[]): string[] {
+  return countOf(words[0]) === null ? words : words.slice(1)
 }
 
 /** The count that a leading `word` gives, or null. */

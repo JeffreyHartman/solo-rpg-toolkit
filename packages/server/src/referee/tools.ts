@@ -206,8 +206,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
   {
     name: 'out_of_character_note',
     description:
-      'Tell the player something about the harness, not the story: a tool you lack or a rule the engine cannot run. ' +
-      'In a turn of play the chat shows it collapsed. The raw log keeps it. Never put it in narration.',
+      'Tell the player something about the harness, not the story. The raw log keeps it.',
     inputSchema: { text: 'str' },
     label: () => 'Noting a harness gap',
     run: outOfCharacterNote,

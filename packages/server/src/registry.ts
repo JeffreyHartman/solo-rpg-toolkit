@@ -361,6 +361,8 @@ export class Registry {
   itemKinds: ItemKinds = ENGINE_ITEM_KINDS
   /** The names of the items that a new campaign holds in the party gear. */
   startingGear: readonly string[] = []
+  /** The highest character level of the ruleset, or null when it states none. */
+  highestLevel: number | null = null
   /** The ruleset's columns of a combat row. Each is `derived`: only the Referee changes a foe, with `edit`. */
   combatFields: FieldSpec[] = []
   creationProcedure: string | null = null
@@ -634,6 +636,12 @@ export class Registry {
   setStartingGear(plugin: Plugin, names: readonly string[]): void {
     requireRuleset(plugin, 'the starting gear', 'names')
     this.startingGear = names
+  }
+
+  /** State the highest character level of the rules. Only the ruleset calls it. */
+  setHighestLevel(plugin: Plugin, level: number): void {
+    requireRuleset(plugin, 'the highest level', 'states')
+    this.highestLevel = level
   }
 
   /** Describe fields that `plugin` keeps under `state[plugin.name]`. Any plugin can call it. */

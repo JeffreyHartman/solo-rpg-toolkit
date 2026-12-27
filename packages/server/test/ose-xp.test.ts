@@ -1,6 +1,6 @@
 /** Tests for the OSE XP through the engine: what a monster and found coins earn, and the award that shares it. */
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
@@ -13,23 +13,15 @@ import { PLAYER } from '../src/registry.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { HAND_MADE_MAP, makeCampaign, OSE_DATA_DIR, reopen, serveApp, tempFolder, testPlugin, type NewMember } from './fixtures.ts'
+import {
+  HAND_MADE_MAP, makeCampaign, OSE_DATA_DIR, reopen, serveApp, settlement, statBlock, tempFolder, testPlugin, writeMonsters, type NewMember,
+} from './fixtures.ts'
 
 const HOB: NewMember = { name: 'Hob', class: 'Fighter', level: 1, xp: 0, hp: { value: 6, max: 6 } }
 const WREN: NewMember = { ...HOB, name: 'Wren', xp: 10 }
 
-const KEEP: MapData = { ...HAND_MADE_MAP, links: [{ id: 'road', area: 'gate', label: 'road', target: { map: 'town', area: 'square' } }] }
-const TOWN: MapData = {
-  name: 'Fenwick',
-  settlement: true,
-  areas: { square: { name: 'Square', shape: [{ rect: [0, 0, 30, 30] }] } },
-  connections: [],
-  links: [{ id: 'back', area: 'square', label: 'road', target: { map: 'level-1', area: 'gate' } }],
-}
-
-/** An invented monster in the form of an imported monster file. */
-const monster = (name: string, xp: string) =>
-  `## ${name}\n\n**AC** 6 [13], **HD** 1 (4hp), **Att** 1 × nip (1d6), **THAC0** 19 [0], **XP** ${xp}, **NA** 1 (1)\n\n`
+const KEEP: MapData = { ...HAND_MADE_MAP, links: [{ id: 'road', area: 'gate', label: 'road', target: { map: 'town', area: 'gate' } }] }
+const TOWN: MapData = { ...settlement(), links: [{ id: 'back', area: 'gate', label: 'road', target: { map: 'level-1', area: 'gate' } }] }
 
 /** `HOARD` finds the coins of its command. */
 const HOARD = testPlugin('hoard', 'module', (registry) => {
@@ -40,8 +32,7 @@ const HOARD = testPlugin('hoard', 'module', (registry) => {
 function keep(t: TestContext, rolls: number[] = [], party: NewMember[] = [HOB, WREN]): Engine {
   const root = tempFolder(t)
   const library = join(root, 'rules')
-  mkdirSync(join(library, 'ose'), { recursive: true })
-  writeFileSync(join(library, 'ose', 'monsters.md'), monster('Grib', '25') + monster('Bogwight', '1,250/2,300') + monster('Mote', 'none'))
+  writeMonsters(library, { Grib: statBlock({ xp: '25' }), Bogwight: statBlock({ xp: '1,250/2,300' }), Mote: statBlock() })
   const campaign = makeCampaign(join(root, 'campaign'), { plugins: ['ose', 'hoard'], party, mapData: KEEP, extraMaps: { town: TOWN } })
   return reopen(campaign, new ScriptedDice(rolls), { ose: () => new OsePlugin(OSE_DATA_DIR, library, null), hoard: () => HOARD })
 }
@@ -115,7 +106,7 @@ test('each coin counts for its value in gp, and coins worth less than 1 gp wait 
 
 test('a party that the Referee puts on a settlement gets the award, and a new place there gives none', (t) => {
   const engine = keep(t)
-  const arrive = () => engine.act({ type: 'place_party', map: 'town', area: 'square', reason: 'They walk home.' }, 'referee')
+  const arrive = () => engine.act({ type: 'place_party', map: 'town', area: 'gate', reason: 'They walk home.' }, 'referee')
   find(engine, { gp: 10 })
 
   assert.equal(awards(arrive()).length, 1)
@@ -159,17 +150,33 @@ test('a monster of several sizes is worth the first XP value of its stat block',
   assert.deepEqual(xp(engine), [1250])
 })
 
-test('the award names each kind of dead monster with no known XP value once, also when it died long before', (t) => {
-  const engine = keep(t, [...fightRolls(2), ...fightRolls(1), ...fightRolls(1)], [HOB])
+/** Kill two mudlings, a mote and a goblin, whose XP value no book gives. */
+function slayUnknowns(engine: Engine): void {
   for (const [label, count] of [['2 mudlings', 2], ['mote', 1], ['goblin', 1]] as const) {
     fight(engine, label, label.replace(/2 |s$/g, ''))
     for (let i = 1; i <= count; i++) slay(engine, `m${i}`)
   }
-  assert.deepEqual(awards(toTown(engine)), [])
+}
+const UNKNOWN_ROLLS = [...fightRolls(2), ...fightRolls(1), ...fightRolls(1)]
+
+test('the award names each kind of dead monster with no known XP value once', (t) => {
+  const engine = keep(t, UNKNOWN_ROLLS, [HOB])
+  slayUnknowns(engine)
   find(engine, { gp: 5 })
-  engine.act({ type: 'move', link: 'back' })
 
   assert.deepEqual(awards(toTown(engine)), ['XP: 0 for monsters, 5 for treasure. 5 for Hob. No XP value is known for: mudlings, mote, goblin.'])
+})
+
+test('with only dead monsters of no known XP value, a card names them once, and the coins wait', (t) => {
+  const engine = keep(t, UNKNOWN_ROLLS, [HOB])
+  slayUnknowns(engine)
+  find(engine, { sp: 9 })
+
+  assert.deepEqual(awards(toTown(engine)), ['XP: none. No XP value is known for: mudlings, mote, goblin.'])
+
+  find(engine, { sp: 1 })
+  engine.act({ type: 'move', link: 'back' })
+  assert.deepEqual(awards(toTown(engine)), ['XP: 0 for monsters, 1 for treasure. 1 for Hob.'])
 })
 
 test('the end of a session on a dungeon map awards the XP into its raw log, and the next arrival awards nothing', (t) => {

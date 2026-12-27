@@ -55,7 +55,7 @@ function useService(state: State, kind: Service): Feature {
 
 const isHurt = ({ hp }: Member) => hp !== undefined && hp.value < hp.max
 
-/** `ose.rest_days`: the party rests at the inn for a day, or with `until_healed` until no living member is hurt. */
+/** `ose.rest_days`: the party rests at the inn for a day, or with `until_healed` until no living member is hurt, for at most `MAX_REST_DAYS` days. */
 const restDays: CommandHandler = (state, command, ctx) => {
   useService(state, 'inn')
   const patients = living(state).filter(isHurt).map((who) => ({ who, before: hitPoints(who), rolls: [] as number[] }))
@@ -132,7 +132,7 @@ function pay(state: State, buyer: Member, price: number): void {
   shared.gp! -= price - paid
 }
 
-/** Put the price list in the player's copy of the plugin data while a shop is open. */
+/** Put the equipment list in the player's copy of the plugin data while a shop is open. */
 export const shopView = (equipment: readonly EquipmentRow[]): PlayerView => (data, state) => {
   if (combatOf(state) || !openService(state, 'shop')) return
   const shown = data as ShopView
