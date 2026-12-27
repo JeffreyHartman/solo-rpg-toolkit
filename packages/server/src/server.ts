@@ -779,7 +779,7 @@ function playerRefereeEvent(event: RefereeEvent): PlayerRefereeEvent {
 
 /** The chat line after a compact, from the token counts before and after it, which are null with no open conversation. */
 function compactReport(before: number | null, after: number | null): string {
-  if (before === null || after === null) return 'Nothing to compact yet. The Referee has had no turn since the harness started.'
+  if (before === null || after === null) return "Nothing to compact yet. The next turn opens the Referee's conversation."
   if (after < before) return `Compacted: ${kilo(before)} to ${kilo(after)} tokens.`
   return `The compact did not shrink the context (${kilo(after)} tokens).`
 }

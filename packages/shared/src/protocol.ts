@@ -81,7 +81,8 @@
  * - `open_page` {source, key}: ask for a page of the markdown panel. `source` is "rule" (a rule key), "record" (a
  *   wiki link target), or "search" (a part of a record title).
  * - `compact` {}: compact the Referee conversation now. Every connection gets the new `context`, then a `referee` notice
- *   that says how far the context shrank, that it did not, or that no conversation is open.
+ *   that says how far the context shrank, that it did not, or that no conversation is open. A compact that failed
+ *   sends only an `error` with the reason.
  * - `resume_session` {}: open the table on the open session. The reply is `history`. The Referee continues the
  *   session's saved conversation.
  * - `start_session` {}: open the table when no session is open. First each owed write-up runs, oldest first, until
