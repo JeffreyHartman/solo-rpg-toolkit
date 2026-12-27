@@ -11,7 +11,7 @@ import { playerEvents } from '../src/playerview.ts'
 import { PLAYER } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { State, Token } from '../src/state.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, one, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, one, reopen, tempFolder, testPlugin, refused } from './fixtures.ts'
 
 const area = (name: string, x: number) => ({ name, shape: [{ rect: [x, 0, 30, 30] }] })
 const KEEP = {
@@ -178,7 +178,7 @@ for (const [id, hp, reason, message] of BAD_HP) {
     const { engine, token } = wounded(t)
     const before = engine.state()
 
-    assert.throws(() => setHp(engine, token, hp, reason), (error: unknown) => error instanceof IllegalActionError && message.test(error.message))
+    assert.throws(() => setHp(engine, token, hp, reason), refused(IllegalActionError, message))
     assert.deepEqual(engine.state(), before)
   })
 }

@@ -10,7 +10,7 @@ import { pyDict } from '../src/python.ts'
 import { Call } from '../src/referee/scripted.ts'
 import { RefereeTools } from '../src/referee/tools.ts'
 import { REFEREE } from '../src/state.ts'
-import { bareEngine, one, refereeTurn } from './fixtures.ts'
+import { bareEngine, one, refereeTurn, refused } from './fixtures.ts'
 
 const PASS_TIME = 'mcp__engine__pass_time'
 const SET_TIME = 'mcp__engine__set_time'
@@ -70,7 +70,7 @@ test('an amount that is not whole is refused', (t) => {
   const engine = timedEngine(t)
 
   assert.throws(() => engine.act({ type: 'pass_time', amount: 1.5, unit: 'turn' }, REFEREE),
-    (e) => e instanceof IllegalActionError && /whole number/.test(e.message))
+    refused(IllegalActionError, /whole number/))
 })
 
 test('with a ruleset that declares no units, the Referee has no time tools and no time rules', (t) => {

@@ -12,7 +12,7 @@ import { gearFound } from '../src/gear.ts'
 import { addMember } from '../src/party.ts'
 import { KeyError, pyDict, type PyValue } from '../src/python.ts'
 import { PLAYER, REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
-import { makeCampaign, oseEngine, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { makeCampaign, oseEngine, reopen, tempFolder, testPlugin, refused } from './fixtures.ts'
 
 function coinRuleset(): Plugin {
   return testPlugin('coins', 'ruleset', (registry, self) => {
@@ -44,9 +44,6 @@ function gearEngine(t: TestContext, plugins = ['coins', 'finder'], factories = F
 function party(engine: Engine) {
   return engine.state().party
 }
-
-const refused = (kind: new (...args: never[]) => Error, text: string | RegExp) => (e: unknown) =>
-  e instanceof kind && (typeof text === 'string' ? e.message.includes(text) : text.test(e.message))
 
 function items(engine: Engine) {
   return engine.state().items!.map(({ id, name, quantity, carrier }) => ({ id, name, quantity, carrier }))

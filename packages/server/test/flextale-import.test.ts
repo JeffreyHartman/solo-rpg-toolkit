@@ -15,7 +15,7 @@ import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
 import { pyDict, pyDumps, UnicodeDecodeError, type PyDict, type PyValue } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { loadTable, rollTable } from '../src/tables.ts'
-import { tempFolder } from './fixtures.ts'
+import { tempFolder, refused } from './fixtures.ts'
 
 const PDF = 'unused.pdf'
 
@@ -346,7 +346,7 @@ test('set that matches no band raises', async (t) => {
   const dir = tempFolder(t)
   await assert.rejects(
     importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), fix([{ op: 'set', match: [3, 4], result: 'x' }])),
-    (error) => error instanceof FlextaleImportError && error.message.includes('no band 3-4'),
+    refused(FlextaleImportError, 'no band 3-4'),
   )
 })
 
@@ -355,7 +355,7 @@ test('override for a table the import did not produce raises', async (t) => {
   const overrides = fix([{ op: 'add', min: 1, max: 1, result: 'x' }], 'quickstart/nope')
   await assert.rejects(
     importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), overrides),
-    (error) => error instanceof FlextaleImportError && error.message.includes('quickstart/nope'),
+    refused(FlextaleImportError, 'quickstart/nope'),
   )
 })
 
@@ -363,16 +363,16 @@ test('unknown op raises', async (t) => {
   const dir = tempFolder(t)
   await assert.rejects(
     importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), fix([{ op: 'frob' }])),
-    (error) => error instanceof FlextaleImportError && error.message.includes('unknown op'),
+    refused(FlextaleImportError, 'unknown op'),
   )
 })
 
 test('load overrides rejects bad json and wrong shape', (t) => {
   const bad = join(tempFolder(t), 'o.json')
   writeFileSync(bad, '{nope')
-  assert.throws(() => loadOverrides(bad), (error) => error instanceof FlextaleImportError && error.message.includes('not valid JSON'))
+  assert.throws(() => loadOverrides(bad), refused(FlextaleImportError, 'not valid JSON'))
   writeFileSync(bad, '[]')
-  assert.throws(() => loadOverrides(bad), (error) => error instanceof FlextaleImportError && error.message.includes('object'))
+  assert.throws(() => loadOverrides(bad), refused(FlextaleImportError, 'object'))
 })
 
 async function runWithOverrides(t: TestContext, extra: string[], overridesText?: string): Promise<Run & { outDir: string; dir: string }> {

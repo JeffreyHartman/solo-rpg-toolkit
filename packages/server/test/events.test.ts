@@ -13,7 +13,7 @@ import { judgmentRequest } from '../src/judgment.ts'
 import { pyDict } from '../src/python.ts'
 import { buildRegistry, PLAYER, type Plugin, type PluginFactory, type Registry } from '../src/registry.ts'
 import type { Event } from '../src/state.ts'
-import { BUILTIN_PLUGINS, makeCampaign, reopen, tempFolder, testPlugin, type CampaignOptions } from './fixtures.ts'
+import { BUILTIN_PLUGINS, makeCampaign, reopen, tempFolder, testPlugin, type CampaignOptions, refused } from './fixtures.ts'
 
 /** Build a registry of one ruleset `owl` whose registration runs `register`. */
 function owl(register: (registry: Registry, plugin: Plugin) => void): Registry {
@@ -30,13 +30,9 @@ function types(events: Event[]): string[] {
   return events.map((e) => e.type)
 }
 
-function refused(...parts: string[]): (e: unknown) => boolean {
-  return (e) => e instanceof PluginError && parts.every((part) => e.message.includes(part))
-}
-
 test('a trigger on an undeclared event stops the campaign from opening', () => {
-  assert.throws(() => owl((r) => r.addTrigger('owl.night', () => [])), refused("a trigger of 'owl'", "'owl.night'", 'not declared'))
-  assert.throws(() => owl((r) => r.addTrigger('bat.night', () => [])), refused("a trigger of 'owl'", "'bat.night'", 'not declared'))
+  assert.throws(() => owl((r) => r.addTrigger('owl.night', () => [])), refused(PluginError, "a trigger of 'owl'", "'owl.night'", 'not declared'))
+  assert.throws(() => owl((r) => r.addTrigger('bat.night', () => [])), refused(PluginError, "a trigger of 'owl'", "'bat.night'", 'not declared'))
   assert.doesNotThrow(() => owl((r) => {
     r.addEvent('owl.night', 'broadcast', 'Night falls.')
     r.addTrigger('owl.night', () => [])
@@ -50,17 +46,17 @@ test('a trigger on an engine event gets its declared fields, so a misspelled eve
     return event.form === event.from ? [] : []
   })))
   // @ts-expect-error The engine declares `moved`, not `movd`, and a plugin event carries a prefix.
-  assert.throws(() => owl((r) => r.addTrigger('movd', () => [])), refused("'movd'", 'not declared'))
+  assert.throws(() => owl((r) => r.addTrigger('movd', () => [])), refused(PluginError, "'movd'", 'not declared'))
 })
 
 test('a stocking trigger on an undeclared event stops the campaign from opening', () => {
   const burrow = () => testPlugin('burrow', 'module', (r, p) => r.addStocker(p, { 'burrow.night': () => [] }))
 
-  assert.throws(() => buildRegistry(['burrow'], { burrow }), refused("a trigger of 'burrow'", "'burrow.night'", 'not declared'))
+  assert.throws(() => buildRegistry(['burrow'], { burrow }), refused(PluginError, "a trigger of 'burrow'", "'burrow.night'", 'not declared'))
 })
 
 test('a responder on an undeclared event stops the campaign from opening', () => {
-  assert.throws(() => owl((r) => r.addResponder('owl.question', () => [])), refused("a responder of 'owl'", "'owl.question'", 'not declared'))
+  assert.throws(() => owl((r) => r.addResponder('owl.question', () => [])), refused(PluginError, "a responder of 'owl'", "'owl.question'", 'not declared'))
   assert.doesNotThrow(() => owl((r) => {
     r.addEvent('owl.question', 'one-responder', 'Who asks?')
     r.addResponder('owl.question', () => [])
@@ -72,11 +68,11 @@ test('a trigger on a one-responder event and a responder on a broadcast event st
   assert.throws(() => owl((r) => {
     r.addEvent('owl.question', 'one-responder', 'Who asks?')
     r.addTrigger('owl.question', () => [])
-  }), refused("a trigger of 'owl'", "one-responder event 'owl.question'", 'addResponder'))
+  }), refused(PluginError, "a trigger of 'owl'", "one-responder event 'owl.question'", 'addResponder'))
   assert.throws(() => owl((r) => {
     r.addEvent('owl.night', 'broadcast', 'Night falls.')
     r.addResponder('owl.night', () => [])
-  }), refused("a responder of 'owl'", "broadcast event 'owl.night'", 'addTrigger'))
+  }), refused(PluginError, "a responder of 'owl'", "broadcast event 'owl.night'", 'addTrigger'))
 })
 
 test('two responders on one event stop the campaign from opening, and the error names both plugins', () => {
@@ -84,7 +80,7 @@ test('two responders on one event stop the campaign from opening, and the error 
 
   assert.throws(
     () => buildRegistry(['owl', 'bat'], { owl: answering('owl'), bat: answering('bat') }),
-    refused("'encounter'", 'two responders', "'owl'", "'bat'"),
+    refused(PluginError, "'encounter'", 'two responders', "'owl'", "'bat'"),
   )
 })
 
@@ -98,7 +94,7 @@ test('a command that emits an undeclared event fails, and the state does not cha
     }),
   })
 
-  assert.throws(() => engine.act({ type: 'owl.hoot' }), refused("'owl.hoot'", 'not declared'))
+  assert.throws(() => engine.act({ type: 'owl.hoot' }), refused(PluginError, "'owl.hoot'", 'not declared'))
   assert.equal(engine.state().party.members[0]!.name, 'Brannoc')
 })
 
@@ -111,7 +107,7 @@ test('a trigger that emits an undeclared event fails the command', (t) => {
     }),
   })
 
-  assert.throws(() => engine.act({ type: 'owl.hoot' }), refused("'owl.echo'", 'not declared'))
+  assert.throws(() => engine.act({ type: 'owl.hoot' }), refused(PluginError, "'owl.echo'", 'not declared'))
 })
 
 test('broadcast triggers run engine, then ruleset, then modules in campaign plugin order', (t) => {
@@ -188,7 +184,7 @@ test("FlexTale's Simple AI answers monster_turn, so a second monster AI stops th
 
   assert.throws(
     () => buildRegistry(['ose', 'flextale', 'brute'], { ...BUILTIN_PLUGINS, brute }),
-    refused("'monster_turn' has two responders: 'flextale' and 'brute'"),
+    refused(PluginError, "'monster_turn' has two responders: 'flextale' and 'brute'"),
   )
 })
 

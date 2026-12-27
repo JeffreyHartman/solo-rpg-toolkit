@@ -12,7 +12,7 @@ import { SessionError, SettingError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
 import { endSessionRequest, recapRequest } from '../src/referee/base.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
-import { bareEngine, makeCampaign, NO_WANDERING_PLUGINS, reopen as reopenWith, tempFolder } from './fixtures.ts'
+import { bareEngine, makeCampaign, NO_WANDERING_PLUGINS, reopen as reopenWith, tempFolder, refused } from './fixtures.ts'
 
 /** `open_engine` of `harness_fixtures.py`: the shipped plugins, OSE with no wandering checks, and no dice. */
 const reopen = (root: string) => reopenWith(root, undefined, NO_WANDERING_PLUGINS)
@@ -180,7 +180,7 @@ test('close without write up starts the next session and records the owed write 
 test('close without write up refuses a session with no play', (t) => {
   const e = engine(t)
 
-  assert.throws(() => e.closeWithoutWriteup(), (error: Error) => error instanceof SessionError && error.message.includes('no play'))
+  assert.throws(() => e.closeWithoutWriteup(), refused(SessionError, 'no play'))
 
   assert.equal(e.state().session, 1)
   assert.deepEqual(e.owedWriteups(), [])

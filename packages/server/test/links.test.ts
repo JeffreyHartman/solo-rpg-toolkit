@@ -17,7 +17,7 @@ import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { LightSource } from '../src/light.ts'
-import { bareEngine, copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, reopen, tempFolder, writeTable, one } from './fixtures.ts'
+import { bareEngine, copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, reopen, tempFolder, writeTable, one, refused } from './fixtures.ts'
 
 const LEVEL_1: MapData = {
   ...HAND_MADE_MAP,
@@ -128,7 +128,7 @@ for (const link of ['stairs-up', 'nowhere', null]) {
   test(`a link that is not in the party area is refused [${link}]`, (t) => {
     const engine = twoMapEngine(t)
 
-    assert.throws(() => engine.act({ type: 'move', link }), (e) => e instanceof NoConnectionError && e.message.includes('crypt'))
+    assert.throws(() => engine.act({ type: 'move', link }), refused(NoConnectionError, 'crypt'))
   })
 }
 

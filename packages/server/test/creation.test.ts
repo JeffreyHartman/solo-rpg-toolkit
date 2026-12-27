@@ -9,7 +9,7 @@ import type { Engine } from '../src/engine.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { Registry } from '../src/registry.ts'
-import { bareEngine, testPlugin } from './fixtures.ts'
+import { bareEngine, testPlugin, refused } from './fixtures.ts'
 
 const RULESET = testPlugin('rules', 'ruleset')
 const MODULE = testPlugin('oracle', 'module')
@@ -32,7 +32,7 @@ test('only the ruleset marks a creation procedure and only once', () => {
   const registry = new Registry()
   registry.addProcedure('make', () => [])
 
-  assert.throws(() => registry.setCreationProcedure(MODULE, 'make'), (e) => e instanceof PluginError && e.message.includes('ruleset'))
+  assert.throws(() => registry.setCreationProcedure(MODULE, 'make'), refused(PluginError, 'ruleset'))
   registry.setCreationProcedure(RULESET, 'make')
   assert.throws(() => registry.setCreationProcedure(RULESET, 'make'), PluginError)
 })
@@ -40,7 +40,7 @@ test('only the ruleset marks a creation procedure and only once', () => {
 test('the creation procedure must be registered', () => {
   assert.throws(
     () => new Registry().setCreationProcedure(RULESET, 'make'),
-    (e) => e instanceof PluginError && e.message.includes('no procedure'),
+    refused(PluginError, 'no procedure'),
   )
 })
 

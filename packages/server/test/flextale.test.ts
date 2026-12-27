@@ -14,7 +14,7 @@ import { Registry } from '../src/registry.ts'
 import type { Event, GameMap } from '../src/state.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { areaRoll, DEFAULT_TABLES, makeEngine, writeTables } from './flextale-fakes.ts'
-import { tempFolder } from './fixtures.ts'
+import { tempFolder, refused } from './fixtures.ts'
 
 /** The side of the square that one FlexTale piece fills, in map units. */
 const CELL = 60
@@ -224,13 +224,13 @@ test('the difficulty context fact picks the map table', (t) => {
 test('make needs a count of one or more', (t) => {
   const { engine } = makeEngine(t, [1])
 
-  assert.throws(() => make(engine, { count: 0 }), (e) => e instanceof IllegalActionError && /count/.test(e.message))
+  assert.throws(() => make(engine, { count: 0 }), refused(IllegalActionError, /count/))
 })
 
 test('missing tables raise an error naming the import command', (t) => {
   const { engine } = makeEngine(t, [1], { drop: ['map-generator-a'] })
 
-  assert.throws(() => make(engine), (e) => e instanceof FlextaleDataError && /solo-flextale-import/.test(e.message))
+  assert.throws(() => make(engine), refused(FlextaleDataError, /solo-flextale-import/))
   assert.ok(!('dungeon' in engine.state().maps))
 })
 

@@ -13,7 +13,7 @@ import { BookShelf, isPdfName, parentOf, type BookRow } from '../src/books.ts'
 import { BookError } from '../src/errors.ts'
 import { FakeImporter } from '../src/plugins/fake.ts'
 import { pyNormpath, type PyValue } from '../src/python.ts'
-import { tempFolder } from './fixtures.ts'
+import { tempFolder, refused } from './fixtures.ts'
 
 const VALUES = JSON.parse(readFileSync(new URL('data/books-values.json', import.meta.url), 'utf8')) as Record<string, [string, PyValue][]>
 
@@ -123,7 +123,7 @@ test('a missing pick shows on the row and its check says so', async (t) => {
   rmdirSync(gone)
 
   assert.deepEqual((await row(books)).missing, [gone])
-  await assert.rejects(books.check('fake', none), (error: Error) => error instanceof BookError && /is not there/.test(error.message))
+  await assert.rejects(books.check('fake', none), refused(BookError, /is not there/))
 })
 
 test('import of a pick with no book is refused', async (t) => {
@@ -132,7 +132,7 @@ test('import of a pick with no book is refused', async (t) => {
   const books = shelf(tmp)
   await books.choose('fake', [join(tmp, 'pdfs')])
 
-  await assert.rejects(books.runImport('fake', none), (error: Error) => error instanceof BookError && /none of these books/.test(error.message))
+  await assert.rejects(books.runImport('fake', none), refused(BookError, /none of these books/))
 })
 
 for (const paths of [[], ['relative/folder'], [3]] as PyValue[][]) {
@@ -177,7 +177,7 @@ const MAKERS: [string, (tmp: string) => string][] = [
 for (const [name, make] of MAKERS) {
   test(`a pick must be folders or pdfs that exist [${name}]`, async (t) => {
     const tmp = temp(t)
-    await assert.rejects(shelf(tmp).choose('fake', [make(tmp)]), (error: Error) => error instanceof BookError && /folders or PDFs/.test(error.message))
+    await assert.rejects(shelf(tmp).choose('fake', [make(tmp)]), refused(BookError, /folders or PDFs/))
     assert.equal((await row(shelf(tmp))).pick, null)
   })
 }

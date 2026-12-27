@@ -16,7 +16,7 @@ import { Conversations } from '../src/referee/conversations.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { serverTools } from '../src/referee/mcp.ts'
 import { AgentSdkReferee, RefereeClosedError, RefereeConfigError, type ContextUsage, type RefereeClient } from '../src/referee/sdk.ts'
-import { HAND_MADE_MAP, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder } from './fixtures.ts'
+import { HAND_MADE_MAP, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, refused } from './fixtures.ts'
 
 const ENV = { PATH: '/usr/bin', HOME: '/home/player' }
 
@@ -266,7 +266,7 @@ test('loaded memory files stop the referee', async (t) => {
   const engine = openEngine(campaign(t))
   const { referee, clients } = makeReferee(engine, [[result()]], { memoryFiles: [{ path: 'MEMORY.md', type: 'AutoMem' }] })
 
-  await assert.rejects(runTurn(referee), (error: Error) => error instanceof RefereeConfigError && error.message.includes('MEMORY.md'))
+  await assert.rejects(runTurn(referee), refused(RefereeConfigError, 'MEMORY.md'))
   assert.ok(clients[0]!.disconnected)
 })
 

@@ -12,7 +12,7 @@ import type { LightSource } from '../src/light.ts'
 import { pyDict } from '../src/python.ts'
 import { PLAYER, REFEREE, Registry } from '../src/registry.ts'
 import type { Event, State } from '../src/state.ts'
-import { bareEngine, carry, goblinFight, NO_WANDERING_PLUGINS, openOse, oseEngine, oseRegistry, reopen, one, settlement } from './fixtures.ts'
+import { bareEngine, carry, goblinFight, NO_WANDERING_PLUGINS, openOse, oseEngine, oseRegistry, reopen, one, settlement, refused } from './fixtures.ts'
 
 function rest(engine: Engine, times = 1) {
   let events = engine.act({ type: 'procedure', name: 'ose.rest' })
@@ -27,10 +27,6 @@ const CREATE = {
   type: 'procedure', name: 'ose.create_character',
   inputs: { character_name: 'Brannoc', class: 'Fighter' },
   typed: { STR: 9, INT: 12, WIS: 7, DEX: 14, CON: 16, CHA: 10, level: 1, hp: 6, gp: 35 },
-}
-
-function throwsMatching(run: () => unknown, kind: new (...args: never[]) => Error, pattern: RegExp): void {
-  assert.throws(run, (error) => error instanceof kind && pattern.test(error.message))
 }
 
 test('a lit torch burns one turn on the engine list', (t) => {
@@ -152,16 +148,16 @@ test('in a fight a member lights a torch in place of an attack', (t) => {
   lights(engine, 'torch')
 
   assert.equal(light(engine).length, 2)
-  throwsMatching(() => attacks(engine, 'c1'), IllegalActionError, /Brannoc has already acted/)
+  assert.throws(() => attacks(engine, 'c1'), refused(IllegalActionError, /Brannoc has already acted/))
   attacks(engine, 'c2')
-  throwsMatching(() => lights(engine, 'torch', 'c2'), IllegalActionError, /not the party's turn/)
+  assert.throws(() => lights(engine, 'torch', 'c2'), refused(IllegalActionError, /not the party's turn/))
 })
 
 test('in a fight a member who has attacked cannot light a torch', (t) => {
   const engine = torchFight(t, [2])
   attacks(engine, 'c1')
 
-  throwsMatching(() => lights(engine, 'torch'), IllegalActionError, /Brannoc has already acted/)
+  assert.throws(() => lights(engine, 'torch'), refused(IllegalActionError, /Brannoc has already acted/))
   assert.deepEqual(items(engine), [['c1', 'Torch', 1], ['c2', 'Torch', 1]])
 })
 
@@ -249,13 +245,13 @@ test('a correction of the light by the Referee uses no torch and no turn in a fi
 
 test('the ruleset refuses a source it has no burn time for', (t) => {
   const engine = oseEngine(t)
-  throwsMatching(() => engine.act({ type: 'light', op: 'light', who: 'c1', source: 'glowworm' }), IllegalActionError, /burn time/)
+  assert.throws(() => engine.act({ type: 'light', op: 'light', who: 'c1', source: 'glowworm' }), refused(IllegalActionError, /burn time/))
   assert.equal(light(engine).length, 1)
 })
 
 test('only a party member lights a source', (t) => {
   const engine = oseEngine(t)
-  throwsMatching(() => engine.act({ type: 'light', op: 'light', who: 'Nobody', source: 'torch' }), IllegalActionError, /party member/)
+  assert.throws(() => engine.act({ type: 'light', op: 'light', who: 'Nobody', source: 'torch' }), refused(IllegalActionError, /party member/))
 })
 
 function reopenWith(engine: Engine, state: State): Engine {
@@ -279,9 +275,7 @@ test('the player changes the bearer with a free edit', (t) => {
 
 test('the bearer is a party member', (t) => {
   const engine = oseEngine(t)
-  throwsMatching(
-    () => engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'bearer', value: 'Ghost' }), IllegalActionError, /party member/,
-  )
+  assert.throws(() => engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'bearer', value: 'Ghost' }), refused(IllegalActionError, /party member/))
 })
 
 test('a correction of the remaining time shows a player edit card', (t) => {
@@ -304,9 +298,7 @@ test('a correction to zero puts the source out', (t) => {
 
 test('a correction past the maximum is refused', (t) => {
   const engine = oseEngine(t)
-  throwsMatching(
-    () => engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: 9 }), IllegalActionError, /from 0 to 6/,
-  )
+  assert.throws(() => engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'remaining', part: 'value', value: 9 }), refused(IllegalActionError, /from 0 to 6/))
 })
 
 test('the player removes a source with a free edit', (t) => {
@@ -339,9 +331,7 @@ test('a rename waits until no proposal waits for the player', (t) => {
     inputs: { member: 'c1', save: 'death', target: 12 },
   }, 'referee')
 
-  throwsMatching(
-    () => engine.act({ type: 'set_field', who: 'c1', field: 'name', value: 'Bran' }), IllegalActionError, /proposal or judgment call/,
-  )
+  assert.throws(() => engine.act({ type: 'set_field', who: 'c1', field: 'name', value: 'Bran' }), refused(IllegalActionError, /proposal or judgment call/))
   assert.equal(engine.state().party.members[0]!.name, 'Brannoc')
 })
 
@@ -349,9 +339,7 @@ test('a rename waits until no judgment call waits for the player', (t) => {
   const engine = oseEngine(t)
   engine.act({ type: 'judgment', category: 'ose.rules', question: 'Does the rope hold?', suggestion: 'yes', reason: 'Old rope.' }, 'referee')
 
-  throwsMatching(
-    () => engine.act({ type: 'set_field', who: 'c1', field: 'name', value: 'Bran' }), IllegalActionError, /proposal or judgment call/,
-  )
+  assert.throws(() => engine.act({ type: 'set_field', who: 'c1', field: 'name', value: 'Bran' }), refused(IllegalActionError, /proposal or judgment call/))
 })
 
 test('a rename emits one member renamed event after the edit', (t) => {
@@ -399,8 +387,8 @@ test('a ruleset with no clock, light sources or time units gives none and empty 
 
 test('only the ruleset sets the clock and the light sources', () => {
   const extra = { name: 'gen', kind: 'module' as const, register: () => {} }
-  throwsMatching(() => new Registry().setClock(extra, () => 'turn 1'), PluginError, /only the ruleset/)
-  throwsMatching(() => new Registry().setLightSources(extra, ['torch'], 'turn'), PluginError, /only the ruleset/)
+  assert.throws(() => new Registry().setClock(extra, () => 'turn 1'), refused(PluginError, /only the ruleset/))
+  assert.throws(() => new Registry().setLightSources(extra, ['torch'], 'turn'), refused(PluginError, /only the ruleset/))
 })
 
 test('a light edit of the player answers each bad value as Python does', (t: TestContext) => {
@@ -494,22 +482,22 @@ test('a burn time in a unit the ruleset does not declare is refused', (t) => {
     ])
   })
 
-  throwsMatching(() => engine.act({ type: 'light', op: 'light', who: 'c1', source: 'torch' }), IllegalActionError, /no time unit 'hour'/)
+  assert.throws(() => engine.act({ type: 'light', op: 'light', who: 'c1', source: 'torch' }), refused(IllegalActionError, /no time unit 'hour'/))
 })
 
 test('a campaign whose ruleset does not answer refuses to light a source', (t) => {
   const engine = bareEngine(t)
   carry(engine, 'c1', 'Torch')
 
-  throwsMatching(() => lights(engine, 'torch'), IllegalActionError, /no plugin in this campaign/)
+  assert.throws(() => lights(engine, 'torch'), refused(IllegalActionError, /no plugin in this campaign/))
   assert.deepEqual(items(engine), [['c1', 'Torch', 1]])
 })
 
 test('a light unit that is not a time unit of the ruleset stops the campaign from opening', (t) => {
-  throwsMatching(() => bareEngine(t, {}, (registry, plugin) => {
+  assert.throws(() => bareEngine(t, {}, (registry, plugin) => {
     registry.setTimeUnits(plugin, pyDict([['turn', { label: 'turn', seconds: 600 }]]))
     registry.setLightSources(plugin, ['torch'], 'hour')
-  }), PluginError, /'hour', which is not a time unit/)
+  }), refused(PluginError, /'hour', which is not a time unit/))
 })
 
 test('a new OSE campaign has no light and one torch in the party gear, which the first character lights', (t) => {

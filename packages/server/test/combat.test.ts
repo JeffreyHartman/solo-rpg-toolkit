@@ -22,7 +22,7 @@ import { PLAYER, REFEREE, type CommandHandler, type Plugin } from '../src/regist
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { areaRoll, DEFAULT_TABLES, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
-import { carry, copyOseTables, makeCampaign, NO_RULES, reopen, tempFolder, one, refereeTurn, wakes, writeTable, type NewMember } from './fixtures.ts'
+import { carry, copyOseTables, makeCampaign, NO_RULES, reopen, tempFolder, one, refereeTurn, wakes, writeTable, type NewMember, refused } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -118,10 +118,6 @@ const card = (events: Event[], procedure: string) => events.find((e) => e.proced
 const initiativeCards = (events: Event[]) => events.filter((e) => e.procedure === 'ose.initiative').map((e) => [e.outcome_label, e.rolls])
 const members = (engine: Engine) => engine.state().party.members
 const outcomes = (engine: Engine) => areaRoll(engine)!.outcomes
-
-function refused(type: new (...args: never[]) => Error, pattern: RegExp) {
-  return (error: unknown) => error instanceof type && pattern.test(error.message)
-}
 
 function groupTokens(engine: Engine): Token[] {
   const state = engine.state()

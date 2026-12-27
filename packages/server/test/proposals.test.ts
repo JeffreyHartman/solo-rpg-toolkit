@@ -12,7 +12,7 @@ import { HarnessError, IllegalActionError, PluginError } from '../src/errors.ts'
 import { Registry } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry } from './fixtures.ts'
+import { makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry, refused } from './fixtures.ts'
 
 const VALUES = JSON.parse(readFileSync(new URL('./data/referee-values.json', import.meta.url), 'utf8')) as {
   as_int: [unknown, { value?: number; error?: string }][]
@@ -53,7 +53,7 @@ test('a proposal names its member input by name in the log and refuses a name as
     'set by the Referee. Reason: Brannoc forces the door.')
   assert.throws(
     () => propose(engine, 'ose.ability_check', { ...STR_12, member: 'Brannoc' }),
-    (e) => e instanceof IllegalActionError && e.message.includes("'Brannoc' is a name, not an id; name a member by id: c1 (Brannoc)"),
+    refused(IllegalActionError, "'Brannoc' is a name, not an id; name a member by id: c1 (Brannoc)"),
   )
 })
 

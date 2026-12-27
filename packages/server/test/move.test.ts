@@ -8,7 +8,7 @@ import { buildRegistry } from '../src/registry.ts'
 import type { Engine } from '../src/engine.ts'
 import { CombatMoveError, NoConnectionError } from '../src/errors.ts'
 import { fog, partyArea } from '../src/mapstate.ts'
-import { bareEngine, BUILTIN_PLUGINS, HAND_MADE_MAP, oseEngine } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, HAND_MADE_MAP, oseEngine, refused } from './fixtures.ts'
 
 test('a ruleset with no move command still moves the party along a connection', (t) => {
   const engine = bareEngine(t)
@@ -36,7 +36,7 @@ for (const to of ['crypt', 'nowhere', null]) {
     const engine = bareEngine(t)
     const before = engine.state()
 
-    assert.throws(() => engine.act({ type: 'move', to }), (e) => e instanceof NoConnectionError && e.message.includes('gate'))
+    assert.throws(() => engine.act({ type: 'move', to }), refused(NoConnectionError, 'gate'))
 
     assert.deepEqual(engine.state(), before)
   })
@@ -54,7 +54,7 @@ test('a step during combat is refused and changes nothing', (t) => {
 test('a step when the party is on no map is refused', (t) => {
   const engine = bareEngine(t, { changes: { active_map: null } })
 
-  assert.throws(() => engine.act({ type: 'move', to: 'hall' }), (e) => e instanceof NoConnectionError && e.message.includes('no map'))
+  assert.throws(() => engine.act({ type: 'move', to: 'hall' }), refused(NoConnectionError, 'no map'))
 })
 
 function moveActions(engine: Engine) {

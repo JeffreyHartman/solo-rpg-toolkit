@@ -41,6 +41,12 @@ export function one<T>(items: readonly T[]): T {
   return items[0] as T
 }
 
+/** A check for `assert.throws`: an error of `kind` whose message holds each text and matches each pattern of `parts`. */
+export function refused(kind: new (...args: never[]) => Error, ...parts: (string | RegExp)[]): (error: unknown) => boolean {
+  return (error) => error instanceof kind &&
+    parts.every((part) => (typeof part === 'string' ? error.message.includes(part) : part.test(error.message)))
+}
+
 export const wakes = (events: Event[]): Event[] => events.filter((e) => e.type === WAKE)
 
 /** A new temp folder that is removed when the test `t` ends. */

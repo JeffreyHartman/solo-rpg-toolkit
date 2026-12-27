@@ -15,7 +15,7 @@ import { REFEREE_GUIDE } from '../../../plugins/flextale/server/index.ts'
 import { pyDict } from '../src/python.ts'
 import { PLAYER, type Plugin } from '../src/registry.ts'
 import { areaRoll, DEFAULT_TABLES, encounterState, enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
-import { testPlugin, wakes, type NewMember } from './fixtures.ts'
+import { testPlugin, wakes, type NewMember, refused } from './fixtures.ts'
 
 function encounter(engine: Engine) {
   return areaRoll(engine)!
@@ -74,7 +74,7 @@ test('the text after a bullet is not part of the name of a monster', (t) => {
 test('a missing encounter table raises the typed error and changes nothing', (t) => {
   const { engine } = makeEngine(t, [1], { drop: ['hallway-encounter-a'] })
   const before = engine.state()
-  assert.throws(() => enter(engine), (e: Error) => e instanceof FlextaleDataError && /hallway-encounter-a/.test(e.message))
+  assert.throws(() => enter(engine), refused(FlextaleDataError, /hallway-encounter-a/))
   assert.deepEqual(engine.state(), before)
 })
 
@@ -613,7 +613,7 @@ test('the highest level of a living member counts, and a member with no level co
 
 test('a missing treasure table raises the typed error and keeps the party gear', (t) => {
   const { engine } = makeEngine(t, [3], { drop: ['treasure-low-coin-a-osr'] })
-  assert.throws(() => treasure(engine), (e: Error) => e instanceof FlextaleDataError && /treasure-low-coin-a-osr/.test(e.message))
+  assert.throws(() => treasure(engine), refused(FlextaleDataError, /treasure-low-coin-a-osr/))
   assert.equal(gold(engine), 0)
 })
 

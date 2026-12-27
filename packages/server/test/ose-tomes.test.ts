@@ -14,7 +14,7 @@ import { OseImporter, TOMES_ROW } from '../src/ose-import/importer.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { parsePdftohtml } from '../src/ose-import/layout.ts'
 import { ADVENTURES as ADVENTURES_SPEC, CLASSIC_RULES_TOME, PLAYERS_TOME, recognise, RefusedBookError, UnsupportedBookError } from '../src/ose-import/spec.ts'
-import { makeCampaign, reopen, tempFolder } from './fixtures.ts'
+import { makeCampaign, reopen, tempFolder, refused } from './fixtures.ts'
 import { bookletOf, document, H1, H2, text, tomeOf } from './ose-fakes.ts'
 
 const RULES_TOME = 'Old-School Essentials Classic Fantasy: Rules Tome'
@@ -48,8 +48,8 @@ for (const spec of [PLAYERS_TOME, CLASSIC_RULES_TOME]) {
 
   test(`a tome with another page count is refused as another printing [${spec.file}]`, () => {
     const count = spec.pageCount + 1
-    assert.throws(() => recognise(parsePdftohtml(bookletOf(spec, [], { count }))), (error) =>
-      error instanceof RefusedBookError && error.message.includes(`${count} pages, expected ${spec.pageCount}: another printing`))
+    assert.throws(() => recognise(parsePdftohtml(bookletOf(spec, [], { count }))),
+      refused(RefusedBookError, `${count} pages, expected ${spec.pageCount}: another printing`))
   })
 }
 

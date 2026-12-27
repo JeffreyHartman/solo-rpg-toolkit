@@ -10,7 +10,7 @@ import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { pyDict } from '../src/python.ts'
 import { buildRegistry, PLAYER, Registry, type Plugin, type Registry as RegistryType } from '../src/registry.ts'
 import { describeSeconds, parseTimeUnits, toSeconds } from '../src/time.ts'
-import { makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { makeCampaign, reopen, tempFolder, testPlugin, refused } from './fixtures.ts'
 
 const UNITS = pyDict([
   ['round', { label: 'round', seconds: 10 }],
@@ -47,7 +47,7 @@ test('the time units are declared once', () => {
   const owl = testPlugin('owl', 'ruleset')
   registry.setTimeUnits(owl, UNITS)
 
-  assert.throws(() => registry.setTimeUnits(owl, UNITS), (e) => e instanceof PluginError && /already declared/.test(e.message))
+  assert.throws(() => registry.setTimeUnits(owl, UNITS), refused(PluginError, /already declared/))
 })
 
 for (const [name, units, pattern] of [
@@ -58,7 +58,7 @@ for (const [name, units, pattern] of [
   ['a blank label', { turn: { label: ' ', seconds: 600 } }, /label/],
 ] as const) {
   test(`time units with ${name} are refused`, () => {
-    assert.throws(() => parseTimeUnits(pyDict(Object.entries(units))), (e) => e instanceof PluginError && pattern.test(e.message))
+    assert.throws(() => parseTimeUnits(pyDict(Object.entries(units))), refused(PluginError, pattern))
   })
 }
 
@@ -118,7 +118,7 @@ for (const seconds of [0, -10, 2.5]) {
   test(`a pass of ${seconds} seconds is refused`, (t) => {
     const engine = owlEngine(t, (r) => r.addCommand('owl.wait', (state, _command, ctx) => [ctx.passTime(state, seconds)], [PLAYER]))
 
-    assert.throws(() => engine.act({ type: 'owl.wait' }), (e) => e instanceof IllegalActionError && /positive whole number/.test(e.message))
+    assert.throws(() => engine.act({ type: 'owl.wait' }), refused(IllegalActionError, /positive whole number/))
     assert.equal(engine.state().time, 0)
   })
 }
@@ -135,13 +135,13 @@ test('set time moves time back with one time_set', (t) => {
 test('set time refuses a time before 0', (t) => {
   const engine = owlEngine(t)
 
-  assert.throws(() => engine.act({ type: 'set_time', amount: -1, unit: 'round' }), (e) => e instanceof IllegalActionError && /whole number of seconds, 0 or more/.test(e.message))
+  assert.throws(() => engine.act({ type: 'set_time', amount: -1, unit: 'round' }), refused(IllegalActionError, /whole number of seconds, 0 or more/))
 })
 
 test('the registry refuses a trigger on time_set', () => {
   assert.throws(
     () => buildRegistry(['owl'], { owl: () => testPlugin('owl', 'ruleset', (r) => r.addTrigger('time_set', () => [])) }),
-    (e) => e instanceof PluginError && /no trigger acts on time_set/.test(e.message),
+    refused(PluginError, /no trigger acts on time_set/),
   )
 })
 

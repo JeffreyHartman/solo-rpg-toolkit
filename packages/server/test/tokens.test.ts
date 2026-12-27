@@ -8,7 +8,7 @@ import { areaBounds } from '../src/mapstate.ts'
 import { playerEvents, playerState } from '../src/playerview.ts'
 import type { Token } from '../src/state.ts'
 import { join } from 'node:path'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, one } from './fixtures.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, one, refused } from './fixtures.ts'
 import type { TestContext } from 'node:test'
 
 const GOBLINS = {
@@ -22,10 +22,6 @@ function engineAtGate(t: TestContext): Engine {
 
 function tokens(engine: Engine, mapId = 'level-1'): Token[] {
   return engine.state().maps[mapId]!.tokens.filter((t) => t.kind !== 'party')
-}
-
-function raises(fn: () => unknown, kind: new (...args: never[]) => Error, pattern: string): void {
-  assert.throws(fn, (e) => e instanceof kind && new RegExp(pattern).test(e.message))
 }
 
 function refereeLog(engine: Engine): string {
@@ -88,7 +84,7 @@ for (const [change, message] of BAD_PLACES) {
     const engine = engineAtGate(t)
     const before = engine.state()
 
-    raises(() => engine.act({ ...GOBLINS, ...change }, 'referee'), IllegalActionError, message)
+    assert.throws(() => engine.act({ ...GOBLINS, ...change }, 'referee'), refused(IllegalActionError, new RegExp(message)))
 
     assert.deepEqual(engine.state(), before)
   })
@@ -97,7 +93,7 @@ for (const [change, message] of BAD_PLACES) {
 test('the player cannot send a token command', (t) => {
   const engine = engineAtGate(t)
 
-  raises(() => engine.act(GOBLINS), ActorError, "only the referee can send 'token'")
+  assert.throws(() => engine.act(GOBLINS), refused(ActorError, "only the referee can send 'token'"))
 })
 
 test('the referee moves a token to another area', (t) => {
@@ -170,7 +166,7 @@ for (const [command, message] of BAD_MOVES) {
     const goblins = place(engine)
     const before = engine.state()
 
-    raises(() => engine.act({ type: 'token', id: goblins, ...command }, 'referee'), IllegalActionError, message)
+    assert.throws(() => engine.act({ type: 'token', id: goblins, ...command }, 'referee'), refused(IllegalActionError, new RegExp(message)))
 
     assert.deepEqual(engine.state(), before)
   })
@@ -181,7 +177,7 @@ for (const change of ['move', 'remove']) {
     const engine = engineAtGate(t)
 
     for (const [tokenId, message] of [['party', 'the party token moves only with move or place_party'], ['ghost', "no token 'ghost'"]] as const) {
-      raises(() => engine.act({ type: 'token', change, id: tokenId, area: 'hall', reason: 'r' }, 'referee'), IllegalActionError, message)
+      assert.throws(() => engine.act({ type: 'token', change, id: tokenId, area: 'hall', reason: 'r' }, 'referee'), refused(IllegalActionError, new RegExp(message)))
     }
   })
 }

@@ -12,7 +12,7 @@ import { ScriptedDice } from '../src/rng.ts'
 import type { Engine } from '../src/engine.ts'
 import type { Event } from '../src/state.ts'
 import { areaRoll, encounterState, enter, makeEngine } from './flextale-fakes.ts'
-import { HAND_MADE_MAP, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { HAND_MADE_MAP, makeCampaign, reopen, tempFolder, testPlugin, refused } from './fixtures.ts'
 
 function encounters(events: Event[]): Event[] {
   return events.filter((e) => e.type === 'flextale.encounter')
@@ -111,7 +111,7 @@ for (const command of UNREGISTERED) {
     const { engine } = makeEngine(t, [11]) // a make rolls one dead end
     const before = engine.state()
 
-    assert.throws(() => engine.act(command, 'referee'), (e) => e instanceof StockerError && /nobody/.test(e.message))
+    assert.throws(() => engine.act(command, 'referee'), refused(StockerError, /nobody/))
 
     assert.deepEqual(engine.state(), before)
   })
@@ -161,7 +161,7 @@ for (const command of STOCKED_SETTLEMENTS) {
     engine.act({ ...TOWN, settlement: true }, 'referee')
     const before = engine.state()
 
-    assert.throws(() => engine.act(command, 'referee'), (e) => e instanceof StockerError && /a settlement has no stocker/.test(e.message))
+    assert.throws(() => engine.act(command, 'referee'), refused(StockerError, /a settlement has no stocker/))
 
     assert.deepEqual(engine.state(), before)
   })
@@ -172,7 +172,7 @@ test('the engine refuses a settlement change that is not true or false', (t) => 
 
   assert.throws(
     () => engine.act({ type: 'set_map', change: 'settlement', reason: 'x' }, 'referee'),
-    (e) => e instanceof IllegalActionError && /true or false/.test(e.message),
+    refused(IllegalActionError, /true or false/),
   )
 })
 
@@ -218,5 +218,5 @@ test('a plugin registers as a stocker only once', () => {
   const plugin = testPlugin('counter', 'ruleset')
   registry.addStocker(plugin, {})
 
-  assert.throws(() => registry.addStocker(plugin, {}), (e: Error) => e instanceof PluginError && /counter/.test(e.message))
+  assert.throws(() => registry.addStocker(plugin, {}), refused(PluginError, /counter/))
 })

@@ -16,7 +16,7 @@ import { pyCopy } from '../src/python.ts'
 import type { Event, Member } from '../src/state.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { characterNote } from '../src/vault.ts'
-import { goblinFight, HAND_MADE_MAP, openOse, oseEngine, type CampaignOptions, type NewMember } from './fixtures.ts'
+import { goblinFight, HAND_MADE_MAP, openOse, oseEngine, type CampaignOptions, type NewMember, refused } from './fixtures.ts'
 
 /** Brannoc, who gets the id `c1` as the first member of a test campaign. */
 const BRANNOC: NewMember = {
@@ -94,7 +94,7 @@ function fallenEngine(t: TestContext, party: NewMember[] = [BRANNOC]): Engine {
   return engine
 }
 
-const refusedDead = (pattern: RegExp) => (error: unknown) => error instanceof IllegalActionError && pattern.test(error.message)
+const refusedDead = (pattern: RegExp) => refused(IllegalActionError, pattern)
 
 test('a fallen party is offered no procedure or move as if it were alive', (t) => {
   const engine = fallenEngine(t)

@@ -8,11 +8,9 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { byCasefold, listFolder } from '../src/browse.ts'
 import { BookError } from '../src/errors.ts'
-import { tempFolder } from './fixtures.ts'
+import { tempFolder, refused } from './fixtures.ts'
 
 const VALUES = JSON.parse(readFileSync(new URL('data/books-values.json', import.meta.url), 'utf8')) as { sorted: [string[], string[]][] }
-
-const refused = (pattern: RegExp) => (error: Error) => error instanceof BookError && pattern.test(error.message)
 
 test('a listing names folders and pdfs only in name order', async (t) => {
   const tmp = tempFolder(t)
@@ -63,7 +61,7 @@ for (const [make, path] of NO_FOLDERS) {
 }
 
 test('a relative path is refused', async (t) => {
-  await assert.rejects(listFolder('some/folder', tempFolder(t)), refused(/full path/))
+  await assert.rejects(listFolder('some/folder', tempFolder(t)), refused(BookError, /full path/))
 })
 
 test('an unreadable folder is refused', { skip: process.geteuid?.() === 0 ? 'root reads every folder' : false }, async (t) => {

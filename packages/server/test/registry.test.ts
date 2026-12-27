@@ -7,7 +7,7 @@ import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { pyDict, pyGet, pyRepr, pyStr } from '../src/python.ts'
 import { buildRegistry, PLAYER, Registry, type Plugin } from '../src/registry.ts'
 import { join } from 'node:path'
-import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin, refused } from './fixtures.ts'
 
 test('a map fact, a roll, a procedure and an event named constructor read only what a plugin registered', (t) => {
   const facts = new Registry()
@@ -109,8 +109,7 @@ for (const [slot, register] of RULESET_SLOTS) {
   test(`the registry refuses ${slot} to a module`, () => {
     const registry = new Registry()
 
-    assert.throws(() => register(registry, testPlugin('oracle', 'module')), (e) =>
-      e instanceof PluginError && e.message.includes("only the ruleset") && e.message.includes("the module 'oracle'"))
+    assert.throws(() => register(registry, testPlugin('oracle', 'module')), refused(PluginError, "only the ruleset", "the module 'oracle'"))
     assert.doesNotThrow(() => register(new Registry(), testPlugin('rules', 'ruleset')))
   })
 }

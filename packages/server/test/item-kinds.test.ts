@@ -10,7 +10,7 @@ import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { gearFound } from '../src/gear.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
 import { PLAYER, REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
-import { carry, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { carry, makeCampaign, reopen, tempFolder, testPlugin, refused } from './fixtures.ts'
 
 const KINDS = pyDict([
   ['gear', { label: 'Gear' }],
@@ -53,8 +53,6 @@ function addSword(engine: Engine): string {
   engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name: 'Sword' } })
   return engine.state().items!.at(-1)!.id
 }
-
-const refused = (kind: new (...args: never[]) => Error, text: string) => (e: unknown) => e instanceof kind && e.message.includes(text)
 
 test('an item that the player or the Referee adds gets the default kind of the ruleset and its data', (t) => {
   const engine = kindEngine(t)

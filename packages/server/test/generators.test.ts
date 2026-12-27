@@ -13,7 +13,7 @@ import { pyDict, type PyValue } from '../src/python.ts'
 import { Registry, type MakeRequest } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, one } from './fixtures.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, one, refused } from './fixtures.ts'
 
 function warren(request: MakeRequest): Record<string, unknown> {
   const rooms = request.params.rooms as number
@@ -188,7 +188,7 @@ test('the engine lists each make procedure with its parameters', (t) => {
 test('only a module registers a make procedure', () => {
   const ruleset = testPlugin('rules', 'ruleset')
 
-  assert.throws(() => new Registry().addMakeProcedure(ruleset, 'warren', warren), (e) => e instanceof PluginError && e.message.includes('only a module'))
+  assert.throws(() => new Registry().addMakeProcedure(ruleset, 'warren', warren), refused(PluginError, 'only a module'))
 })
 
 test('make procedures whose plugin and name join to the same text are two procedures, as Python keys them by a tuple', () => {

@@ -13,7 +13,7 @@ import { pyDict, type PyDict, type PyValue } from '../src/python.ts'
 import { PLAYER, Registry, type CommandHandler } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin, testRules, oseEngine, one } from './fixtures.ts'
+import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin, testRules, oseEngine, one, refused } from './fixtures.ts'
 
 const WREN = { name: 'Wren', grit: { value: 3, max: 5 } }
 
@@ -117,7 +117,7 @@ for (const [id, inputs, message] of BAD_CARDS) {
 
     assert.throws(
       () => engine.act({ type: 'procedure', name: 'loose.toss', inputs }),
-      (e) => e instanceof PluginError && e.message.includes(message),
+      refused(PluginError, message),
     )
 
     assert.deepEqual(engine.state(), before)
@@ -152,7 +152,7 @@ const BAD_LISTS: [string, OutcomeSpec[], string][] = [
 
 for (const [id, outcomes, message] of BAD_LISTS) {
   test(`the registry refuses a bad outcome list [${id}]`, () => {
-    assert.throws(() => new Registry().addOutcomes('roll', outcomes), (e) => e instanceof PluginError && e.message.includes(message))
+    assert.throws(() => new Registry().addOutcomes('roll', outcomes), refused(PluginError, message))
   })
 }
 

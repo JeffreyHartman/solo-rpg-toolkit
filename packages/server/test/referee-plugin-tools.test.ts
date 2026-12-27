@@ -10,7 +10,7 @@ import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { RefereeTools } from '../src/referee/tools.ts'
 import { PLAYER, REFEREE, type Registry } from '../src/registry.ts'
-import { bareEngine, one } from './fixtures.ts'
+import { bareEngine, one, refused } from './fixtures.ts'
 
 const HOOT_INPUTS = {
   type: 'object',
@@ -78,27 +78,23 @@ function register(t: TestContext, add: (registry: Registry) => void): () => Engi
   return () => bareEngine(t, {}, add)
 }
 
-function refused(...parts: string[]): (e: unknown) => boolean {
-  return (e) => e instanceof PluginError && parts.every((part) => e.message.includes(part))
-}
-
 test('a referee command with no description or inputs fails registration', (t) => {
   const hoot = (tool?: unknown) => register(t, (r) => r.addCommand('bare.hoot', () => [], [REFEREE], tool as never))
 
-  assert.throws(hoot(), refused("command 'bare.hoot'", 'needs a description'))
-  assert.throws(hoot({ description: '  ', inputs: HOOT_INPUTS }), refused('needs a description'))
-  assert.throws(hoot({ description: HOOT.description }), refused('needs inputs'))
-  assert.throws(hoot({ description: HOOT.description, inputs: { loudness: 'str' } }), refused('needs inputs'))
-  assert.throws(hoot({ description: HOOT.description, inputs: { type: 'object', properties: { type: {} } } }), refused("input named 'type'"))
+  assert.throws(hoot(), refused(PluginError, "command 'bare.hoot'", 'needs a description'))
+  assert.throws(hoot({ description: '  ', inputs: HOOT_INPUTS }), refused(PluginError, 'needs a description'))
+  assert.throws(hoot({ description: HOOT.description }), refused(PluginError, 'needs inputs'))
+  assert.throws(hoot({ description: HOOT.description, inputs: { loudness: 'str' } }), refused(PluginError, 'needs inputs'))
+  assert.throws(hoot({ description: HOOT.description, inputs: { type: 'object', properties: { type: {} } } }), refused(PluginError, "input named 'type'"))
 })
 
 test('a command that both actors start needs a description and inputs too', (t) => {
-  assert.throws(register(t, (r) => r.addCommand('bare.hoot', () => [])), refused("command 'bare.hoot'", 'needs a description'))
+  assert.throws(register(t, (r) => r.addCommand('bare.hoot', () => [])), refused(PluginError, "command 'bare.hoot'", 'needs a description'))
 })
 
 test('a referee command name has only lower-case letters, digits and _ after the prefix', (t) => {
-  assert.throws(register(t, (r) => r.addCommand('bare.loud.hoot', () => [], [REFEREE], HOOT)), refused("command 'bare.loud.hoot'", 'only lower-case'))
-  assert.throws(register(t, (r) => r.addCommand('bare.Hoot', () => [], [REFEREE], HOOT)), refused('only lower-case'))
+  assert.throws(register(t, (r) => r.addCommand('bare.loud.hoot', () => [], [REFEREE], HOOT)), refused(PluginError, "command 'bare.loud.hoot'", 'only lower-case'))
+  assert.throws(register(t, (r) => r.addCommand('bare.Hoot', () => [], [REFEREE], HOOT)), refused(PluginError, 'only lower-case'))
 })
 
 test('a player command needs no description', (t) => {

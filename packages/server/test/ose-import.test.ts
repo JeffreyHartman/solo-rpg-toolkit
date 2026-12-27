@@ -17,7 +17,7 @@ import { LayoutError, parsePdftohtml } from '../src/ose-import/layout.ts'
 import { convert } from '../src/ose-import/markdown.ts'
 import { BOOKLETS, RefusedBookError, recognise, SPECS, UnrecognisedBookError } from '../src/ose-import/spec.ts'
 import { BANNER, booklet, bookletOf, document, FOLIO, H1, H2, H3, page, SPEC, text } from './ose-fakes.ts'
-import { tempFolder } from './fixtures.ts'
+import { tempFolder, refused } from './fixtures.ts'
 
 const PDF = 'unused.pdf'
 
@@ -44,14 +44,9 @@ async function run(argv: string[], extract: Extractor, deps: Partial<MainDeps> =
   return { code, out: out.join(''), err: err.join('') }
 }
 
-function throwsLike(fn: () => unknown, type: new (...args: never[]) => Error, pattern: RegExp): Error {
-  let caught: unknown
-  assert.throws(fn, (error) => {
-    caught = error
-    return error instanceof type && pattern.test(error.message)
-  })
-  return caught as Error
-}
+/** A check for `assert.throws`: a book that is not known at all, not one that is known and refused. */
+const unrecognised = (pattern: RegExp) => (error: unknown) =>
+  refused(UnrecognisedBookError, pattern)(error) && !(error instanceof RefusedBookError)
 
 test('heading fonts map to levels', () => {
   const out = md(
@@ -149,19 +144,17 @@ test('recognise accepts the page count and markers', () => {
 })
 
 test('recognise refuses a wrong page count with the reason', () => {
-  throwsLike(() => recognise(parsePdftohtml(booklet([], 7)), [SPEC]), RefusedBookError, /7 pages, expected 6: another printing/)
+  assert.throws(() => recognise(parsePdftohtml(booklet([], 7)), [SPEC]), refused(RefusedBookError, /7 pages, expected 6: another printing/))
 })
 
 test('recognise refuses missing markers with the reason', () => {
   const xml = document(page(1, text(10, 10, 'Fake Title')), ...[2, 3, 4, 5, 6].map((n) => page(n, text(10, 10, 'Other'))))
-  const caught = throwsLike(() => recognise(parsePdftohtml(xml), [SPEC]), UnrecognisedBookError, /fake contents/)
-  assert.ok(!(caught instanceof RefusedBookError))
+  assert.throws(() => recognise(parsePdftohtml(xml), [SPEC]), unrecognised(/fake contents/))
 })
 
 test('recognise does not recognise a foreign cover', () => {
   const xml = document(...[1, 2, 3, 4, 5, 6].map((n) => page(n, text(10, 10, 'Other'))))
-  const caught = throwsLike(() => recognise(parsePdftohtml(xml), [SPEC]), UnrecognisedBookError, /not a supported OSE booklet/)
-  assert.ok(!(caught instanceof RefusedBookError))
+  assert.throws(() => recognise(parsePdftohtml(xml), [SPEC]), unrecognised(/not a supported OSE booklet/))
 })
 
 test('shipped specs are distinct files', () => {
@@ -179,8 +172,7 @@ test('import book writes the file and reports the index', async (t) => {
 
 test('import book wraps a refusal', async (t) => {
   const tmp = tempFolder(t)
-  await assert.rejects(importBook(PDF, tmp, () => booklet([], 7), [SPEC]), (error) =>
-    error instanceof RefusedPdfError && /unused.pdf: .*7 pages, expected 6/.test(error.message))
+  await assert.rejects(importBook(PDF, tmp, () => booklet([], 7), [SPEC]), refused(RefusedPdfError, /unused.pdf: .*7 pages, expected 6/))
 })
 
 function emptyPdf(tmp: string, name = 'x.pdf'): string {
@@ -472,11 +464,9 @@ test('a bad overrides file is an import error', async (t) => {
   const tmp = tempFolder(t)
   mkdirSync(join(tmp, 'ose'))
   writeFileSync(join(tmp, 'ose', 'overrides.json'), '{not json')
-  await assert.rejects(importBook(PDF, tmp, () => TABLE_XML, [SPEC]), (error) =>
-    error instanceof OseImportError && error.message.includes('overrides.json'))
+  await assert.rejects(importBook(PDF, tmp, () => TABLE_XML, [SPEC]), refused(OseImportError, 'overrides.json'))
   writeOverrides(tmp, { 'fake.md': [{ heading: 'Alpha', ops: [{ op: 'cell', row: 9, column: 1, text: 'x' }] }] })
-  await assert.rejects(importBook(PDF, tmp, () => TABLE_XML, [SPEC]), (error) =>
-    error instanceof OseImportError && error.message.includes('Alpha: no row 9'))
+  await assert.rejects(importBook(PDF, tmp, () => TABLE_XML, [SPEC]), refused(OseImportError, 'Alpha: no row 9'))
 })
 
 test('the title row not an upper header row splits side by side tables', () => {
@@ -536,15 +526,14 @@ test('advanced booklets write their own file names beside the classic ones', asy
 for (const spec of SPECS) {
   test(`a booklet with another page count is refused with the reason [${spec.file}]`, () => {
     const count = spec.pageCount + 1
-    throwsLike(() => recognise(parsePdftohtml(bookletOf(spec, [], { count }))), RefusedBookError,
-      new RegExp(`${count} pages, expected ${spec.pageCount}: another printing`))
+    assert.throws(() => recognise(parsePdftohtml(bookletOf(spec, [], { count }))),
+      refused(RefusedBookError, new RegExp(`${count} pages, expected ${spec.pageCount}: another printing`)))
   })
 }
 
 test('a cover title alone does not make a booklet', () => {
   const xml = document(page(1, text(10, 40, 'Adventures')), ...Array.from({ length: 56 }, (_, i) => page(i + 2, text(10, 10, 'Other'))))
-  const caught = throwsLike(() => recognise(parsePdftohtml(xml)), UnrecognisedBookError, /the first pages lack/)
-  assert.ok(!(caught instanceof RefusedBookError))
+  assert.throws(() => recognise(parsePdftohtml(xml)), unrecognised(/the first pages lack/))
 })
 
 function folderOf(tmp: string, names: string[]): string {

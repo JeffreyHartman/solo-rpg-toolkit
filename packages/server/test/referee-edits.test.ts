@@ -17,7 +17,7 @@ import type { Event } from '../src/state.ts'
 import type { LightSource } from '../src/light.ts'
 import { basePrompt, systemPrompt } from '../src/referee/sdk.ts'
 import { ENGINE_TOOLS } from '../src/referee/tools.ts'
-import { bareEngine, type CampaignOptions, goblinFight, makeCampaign, type NewMember, NO_WANDERING_PLUGINS, one, refereeTurn, reopen, tempFolder } from './fixtures.ts'
+import { bareEngine, type CampaignOptions, goblinFight, makeCampaign, type NewMember, NO_WANDERING_PLUGINS, one, refereeTurn, reopen, tempFolder, refused } from './fixtures.ts'
 
 const EDIT = 'mcp__engine__edit'
 const BRANNOC: NewMember = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4, abilities: { STR: 14 } }
@@ -83,7 +83,7 @@ test('a light edit is refused when no plugin keeps the light', (t) => {
 
   assert.throws(
     () => engine.act({ type: 'edit', who: 'c1', change: 'light', value: 'torch', reason: 'Found one.' }),
-    (e) => e instanceof IllegalActionError && e.message.includes('light'),
+    refused(IllegalActionError, 'light'),
   )
 })
 
@@ -196,7 +196,7 @@ test('an xp edit is refused with a ruleset that has no XP', (t) => {
 
   assert.throws(
     () => engine.act({ type: 'edit', who: 'c1', change: 'xp', value: '5', reason: 'A good idea.' }, 'referee'),
-    (e) => e instanceof IllegalActionError && e.message.includes("no field 'xp'"),
+    refused(IllegalActionError, "no field 'xp'"),
   )
 })
 
@@ -304,7 +304,7 @@ test('an hp change for a member with no hit points is refused', (t) => {
 
   assert.throws(
     () => engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '+1', reason: 'A potion.' }),
-    (e) => e instanceof IllegalActionError && e.message.includes('no hit points'),
+    refused(IllegalActionError, 'no hit points'),
   )
 })
 

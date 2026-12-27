@@ -16,7 +16,7 @@ import type { PluginFactory } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { section } from '../src/rulebook.ts'
 import type { RuleSpecData } from '../src/rules.ts'
-import { makeCampaign, reopen, RULEBOOK_VALUES, tempFolder, testPlugin } from './fixtures.ts'
+import { makeCampaign, reopen, RULEBOOK_VALUES, tempFolder, testPlugin, refused } from './fixtures.ts'
 
 const SECTIONS = RULEBOOK_VALUES.sections as [string, string, string | null, string | null][]
 
@@ -210,7 +210,7 @@ test('a toolkit procedure shows its about text and the book rules that it uses',
 test('an unknown rule key is refused', (t) => {
   assert.throws(
     () => engineWith(tempFolder(t), null).rulePage('fake.nothing'),
-    (e: unknown) => e instanceof PageNotFoundError && e.message.includes("no rule 'fake.nothing'"),
+    refused(PageNotFoundError, "no rule 'fake.nothing'"),
   )
 })
 
