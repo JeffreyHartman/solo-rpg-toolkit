@@ -11,7 +11,7 @@ import { pyGet, pyStr } from '../python.ts'
 import { wake, type Event, type Link, type State } from '../state.ts'
 import type { MoveBlock } from '../registry.ts'
 import type { CommandFamily } from './command.ts'
-import { carrierName, farAreaName } from '../doors.ts'
+import { farAreaName, wayName } from '../doors.ts'
 import { shownState } from '../doorstate.ts'
 import { DoorRules } from './doors.ts'
 
@@ -93,7 +93,7 @@ export function takeLink(state: State, linkId: unknown, blocks: readonly MoveBlo
   if (!passed) return doorEvents
   if (target === null) {
     return [...doorEvents, wake(
-      `the party takes the ${carrierName(state, link, here)} in ${area(state, here)!.name}, which leads to no map yet; ` +
+      `the party takes the ${wayName(state, link, here)} in ${area(state, here)!.name}, which leads to no map yet; ` +
       `make the map and set the target of link '${link.id}' on map '${pyStr(activeMapId(state))}'`,
     )]
   }
@@ -119,7 +119,7 @@ export function linkMovedEvent(state: State, here: string, link: Link): Event {
     from: here,
     to: target.area,
     link: link.id,
-    text: `The party takes the ${carrierName(state, link, here)} from ${area(state, here)!.name} to ${pyStr(toName)}${toMap ? `, on ${toMap.name}` : ''}.`,
+    text: `The party takes the ${wayName(state, link, here)} from ${area(state, here)!.name} to ${pyStr(toName)}${toMap ? `, on ${toMap.name}` : ''}.`,
   }
 }
 
@@ -165,7 +165,7 @@ export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
   for (const [connection, far] of ways) {
     const shared = ways.filter(([, f]) => f === far).length > 1
     const shown = shownState(connection.door)
-    const name = carrierName(state, connection, here)
+    const name = wayName(state, connection, here)
     const onDoor = shown ? { door: connection.id } : {}
     if (!state.combat && shown !== 'locked') {
       const farName = farAreaName(state, connection, here)
@@ -181,7 +181,7 @@ export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
   }
   for (const link of knownLinks(state, here)) {
     const shown = shownState(link.door)
-    const name = carrierName(state, link, here)
+    const name = wayName(state, link, here)
     if (!state.combat && shown !== 'locked') {
       const verb = shown === 'closed' ? 'Open' : 'Take'
       const onDoor = shown ? { link: link.id } : {}

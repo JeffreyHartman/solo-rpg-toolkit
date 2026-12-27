@@ -33,7 +33,7 @@ import type { Combat, Row } from '../../../packages/server/src/combat.ts'
 import { editCard } from '../../../packages/server/src/commands/edits.ts'
 import { step, takeLink } from '../../../packages/server/src/commands/moves.ts'
 import { MEMBER_DIED } from '../../../packages/server/src/death.ts'
-import { carrierKey, destinationName, openWays, type Carrier } from '../../../packages/server/src/doors.ts'
+import { destinationName, openWays, wayKey, type Way, type WayKey } from '../../../packages/server/src/doors.ts'
 import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
@@ -75,10 +75,8 @@ interface OseData {
   waiting: string[]
   stats: PyDict<{ ac: number; thac0: number; damage: string; generic: boolean }>
   /** The way that a party that withdraws takes, at the end of round `round`. */
-  withdrawal?: { way: Way; round: number }
+  withdrawal?: { way: WayKey; round: number }
 }
-
-type Way = ReturnType<typeof carrierKey>
 
 const GENERIC: StatBlock = { hd: 1, ac: 9, thac0: 19, damage: '1d6' }
 const NUMBER_WORDS: Readonly<Record<string, number>> = {
@@ -672,7 +670,7 @@ export function combatActions(state: State): Action[] {
 
 /**
  * `ose.withdraw` `{way}`: the fight goes on until each monster has had one more turn, then the party leaves through `way`,
- * the `carrierKey` of an open way out.
+ * the `wayKey` of an open way out.
  */
 const withdraw: CommandHandler = (state, command) => {
   const combat = requirePartyTurn(state)
@@ -680,7 +678,7 @@ const withdraw: CommandHandler = (state, command) => {
   if (data.withdrawal) throw new IllegalActionError('the party already withdraws')
   const way = requireWay(state, command.way)
   const round = data.next === 'monsters' ? combat.round : combat.round + 1
-  data.withdrawal = { way: carrierKey(way), round }
+  data.withdrawal = { way: wayKey(way), round }
   return [leaveCard('withdraw', `The party withdraws to ${destinationName(state, way, partyArea(state))} at the end of round ${round}.`)]
 }
 
@@ -703,22 +701,22 @@ function leaveActions(state: State): Action[] {
   const combat = frame.combatOf(state)
   if (combat === null || ose(combat).phase !== 'party') return []
   const here = partyArea(state)
-  const offer = (type: string, verb: string) => openWays(state, here).map((carrier) => {
-    const way = carrierKey(carrier)
-    return { id: `${type}:${Object.entries(way).flat().join(':')}`, label: `${verb} to ${destinationName(state, carrier, here)}`, command: { type, way } }
+  const offer = (type: string, verb: string) => openWays(state, here).map((way) => {
+    const key = wayKey(way)
+    return { id: `${type}:${Object.entries(key).flat().join(':')}`, label: `${verb} to ${destinationName(state, way, here)}`, command: { type, way: key } }
   })
   return [...(ose(combat).withdrawal ? [] : offer('ose.withdraw', 'Withdraw')), ...offer('ose.run', 'Run')]
 }
 
-function requireWay(state: State, way: unknown): Carrier {
-  const carrier = openWayOut(state, way)
-  if (carrier === undefined) throw new IllegalActionError(`no open way ${pyRepr(way)} out of the party's area`)
-  return carrier
+function requireWay(state: State, key: unknown): Way {
+  const way = openWayOut(state, key)
+  if (way === undefined) throw new IllegalActionError(`no open way ${pyRepr(key)} out of the party's area`)
+  return way
 }
 
-/** The open way out of the party's area whose `carrierKey` is `way`. */
-function openWayOut(state: State, way: unknown): Carrier | undefined {
-  return openWays(state, partyArea(state)).find((carrier) => pyEquals(carrierKey(carrier), way as PyValue))
+/** The open way out of the party's area whose `wayKey` is `key`. */
+function openWayOut(state: State, key: unknown): Way | undefined {
+  return openWays(state, partyArea(state)).find((way) => pyEquals(wayKey(way), key as PyValue))
 }
 
 function leaveCard(outcome: 'withdraw' | 'run', text: string): Event {
@@ -879,9 +877,9 @@ function endIfOver(state: State, ctx: CommandContext): Event[] {
 type FightResult = EngineEvent<'combat_ended'>['result']
 
 /** End the fight. A party that fled then leaves through `way` (`fledTrigger`). */
-function endFight(state: State, result: FightResult, way?: Carrier): Event[] {
+function endFight(state: State, result: FightResult, way?: Way): Event[] {
   const removed = frame.end(state, `the fight ends in ${result}`)
-  return [...removed, { type: 'combat_ended', result, ...(way ? { way: carrierKey(way) } : {}), text: `Combat ends: ${result}.` }]
+  return [...removed, { type: 'combat_ended', result, ...(way ? { way: wayKey(way) } : {}), text: `Combat ends: ${result}.` }]
 }
 
 // Lookups
