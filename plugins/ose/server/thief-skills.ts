@@ -2,11 +2,12 @@
  * The OSE thief skills (ADR 0023): the table `thief-skills.json`, the group of the character sheet, and
  * the procedure `ose.thief_skill`, which keeps from the player the result that the thief cannot judge (ADR 0021).
  */
+import type { InputSpec } from '@solo-rpg/shared/protocol'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { member } from '../../../packages/server/src/party.ts'
 import { pyDict, type PyDict } from '../../../packages/server/src/python.ts'
-import { MEMBER_INPUT, type CommandHandler, type InputSpec, type Registry } from '../../../packages/server/src/registry.ts'
+import { MEMBER_INPUT, type CommandHandler, type Registry } from '../../../packages/server/src/registry.ts'
 import { noRoll, wake, type Event, type Member } from '../../../packages/server/src/state.ts'
 import { atLevel } from './tables.ts'
 

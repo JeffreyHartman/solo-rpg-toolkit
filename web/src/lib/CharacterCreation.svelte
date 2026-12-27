@@ -1,7 +1,7 @@
 <!-- The creation form: the roll of the ability scores or the numbers to type in, when the ruleset has them, then one field per input of the ruleset's creation procedure. The engine checks the values. -->
 <script lang="ts">
   import { untrack } from 'svelte'
-  import type { CreationForm, CreationInput } from '@solo-rpg/shared/protocol'
+  import type { CreationForm, FormInput } from '@solo-rpg/shared/protocol'
   import ProcedureInput from './ProcedureInput.svelte'
   import { commandInputs, filledIn, type InputValues } from './procedureInputs'
   import { act, game, say } from './socket.svelte'
@@ -21,7 +21,7 @@
   const locked = $derived(!typing && form?.roll !== undefined && !kept)
   let method = $derived(kept?.method ?? form?.roll?.methods[0]?.id)
 
-  function choices(input: CreationInput): string[] | undefined {
+  function choices(input: FormInput): string[] | undefined {
     return (typing ? undefined : form?.allowed?.[input.name]) ?? input.choices?.map(String)
   }
 

@@ -12,7 +12,7 @@ import { buildRegistry, PLAYER, Registry, type CommandHandler } from '../src/reg
 import { ScriptedDice } from '../src/rng.ts'
 import type { RuleSpecData } from '../src/rules.ts'
 import type { Event } from '../src/state.ts'
-import type { Citation } from '@solo-rpg/shared/protocol'
+import type { Citation, InputSpec } from '@solo-rpg/shared/protocol'
 import { bareEngine, BUILTIN_PLUGINS, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, testPlugin, testRules, one } from './fixtures.ts'
 
 const TOSS: RuleSpecData = { book: 'Test Book', section: 'Tossing', pages: '7-8', file: 'test.md', heading: 'Tossing' }
@@ -30,7 +30,7 @@ test('the fake ruleset card cites its rule with book section and pages', (t) => 
   assert.ok(!('source' in card))
 })
 
-const OPTIONAL = { type: 'string', label: 'Test input', default: '' }
+const OPTIONAL: InputSpec = { type: 'string', label: 'Test input', default: '' }
 
 const CITING_RULES = pyDict<RuleSpecData>([
   ['citing.toss', { book: 'Test Book', section: 'Tossing', pages: '7-8', file: 'test.md', heading: 'Tossing' }],

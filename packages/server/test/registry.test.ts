@@ -66,24 +66,16 @@ test('a target or an integer input in any Unicode decimal digits reads as int() 
   }
 })
 
-test('an integer input is one of its choices when Python holds it equal to one', (t) => {
+test('an integer input is one of its choices', (t) => {
   const engine = bareEngine(t, {}, (registry) => {
     registry.addEvent('bare.picked', 'broadcast', 'The picked number.')
     registry.addProcedure('bare.pick', (_state, command) => [{ type: 'bare.picked', text: String((command.inputs as { n: number }).n) }], 'auto', {
-      inputs: pyDict([['n', { type: 'integer', label: 'N', choices: [true, 2] }]]),
+      inputs: pyDict([['n', { type: 'integer', label: 'N', choices: [1, 2] }]]),
     })
   })
 
   assert.equal(engine.act({ type: 'procedure', name: 'bare.pick', inputs: { n: 1 } })[0]!.text, '1')
-  assert.throws(() => engine.act({ type: 'procedure', name: 'bare.pick', inputs: { n: 3 } }), new IllegalActionError('bare.pick: n must be one of True, 2'))
-})
-
-test('a roll whose input has choices of null is not checked against the choices', () => {
-  const rolling = (): Plugin => testPlugin('r', 'ruleset', (registry, plugin) => {
-    registry.addProcedure('r.strike', () => [], 'auto', { inputs: { part: { type: 'string', label: 'Part', choices: null } } } as never)
-    registry.addMemberFields(plugin, pyDict([['x', { type: 'group', label: 'X', edit: 'free', parts: pyDict([['a', 'A']]), roll: { procedure: 'r.strike', part: 'part' } }]]))
-  })
-  buildRegistry(['r'], { r: rolling })
+  assert.throws(() => engine.act({ type: 'procedure', name: 'bare.pick', inputs: { n: 3 } }), new IllegalActionError('bare.pick: n must be one of 1, 2'))
 })
 
 const RULESET_SLOTS: [string, (registry: Registry, module: Plugin) => void][] = [

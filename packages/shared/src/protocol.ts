@@ -303,26 +303,30 @@ export interface ItemKind {
   fields: FieldSpec[]
 }
 
-/** One input of a procedure form. Mirrors `inputRows` in packages/server/src/engine.ts. */
-export interface CreationInput {
-  name: string
+/** The spec of one input of a procedure, as the plugin writes it. An input with no `default` is required. */
+export interface InputSpec {
   /** A `member` input takes a member id. */
   type: 'string' | 'text' | 'integer' | 'member'
   label: string
-  required: boolean
   choices?: (string | number)[]
   /** The label of each choice, by choice, where it differs from the choice itself. */
   labels?: Record<string, string>
   default?: string | number
 }
 
-/** A procedure that the player can start, with its inputs in order. Mirrors `Engine.procedureMenu`. */
+/** One input of a procedure form. */
+export interface FormInput extends InputSpec {
+  name: string
+  required: boolean
+}
+
+/** A procedure that the player can start, with its inputs in order. */
 export interface MenuProcedure {
   name: string
   label: string
   /** True when it rolls against a target number; plugin data may give it, or the player types it. */
   target: boolean
-  inputs: CreationInput[]
+  inputs: FormInput[]
 }
 
 /** The roll of the ability scores that comes before the inputs of a creation form. The player sends `{type: command, method}`. */
@@ -333,11 +337,11 @@ export interface ScoreRoll {
   kept: { method: string; scores: { label: string; score: number; modifier?: number }[] } | null
 }
 
-/** The ruleset's creation procedure and its inputs in order. Mirrors `Engine.creationForm`. */
+/** The ruleset's creation procedure and its inputs in order. */
 export interface CreationForm {
   procedure: string
   label: string
-  inputs: CreationInput[]
+  inputs: FormInput[]
   /** Set when the ruleset rolls the scores first. The inputs then wait for `kept`. */
   roll?: ScoreRoll
   /** The choices that are allowed now, by input name. An input that is not here allows all its choices. */
@@ -512,14 +516,6 @@ export interface MechanicsCard {
   defender?: string
   /** On a damage card: the chat shows it inside the attack card just before it. */
   joins?: boolean
-}
-
-export interface InputSpec {
-  /** A `member` input takes a member id. */
-  type: 'string' | 'integer' | 'member'
-  label: string
-  choices?: string[]
-  default?: string | number
 }
 
 export interface Proposal {

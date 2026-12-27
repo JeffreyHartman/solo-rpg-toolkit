@@ -5,10 +5,11 @@
  * The player starts it as the procedure `mythic.fate_check`. The Referee starts it as the command of the same name
  * (`referee.ts`), which is its tool `mythic-fate_check`.
  */
+import type { InputSpec } from '@solo-rpg/shared/protocol'
 import { readFileSync } from 'node:fs'
 import { PluginError } from '../../../packages/server/src/errors.ts'
 import { loads, pyDict, pyPath, pySigned, type PyValue } from '../../../packages/server/src/python.ts'
-import type { CommandContext, CommandHandler, CommandTool, InputSpec } from '../../../packages/server/src/registry.ts'
+import type { CommandContext, CommandHandler, CommandTool } from '../../../packages/server/src/registry.ts'
 import type { Event } from '../../../packages/server/src/state.ts'
 import { MYTHIC, mythicData } from './chaos.ts'
 import { ACTIONS, type MeaningTable } from './meaning.ts'

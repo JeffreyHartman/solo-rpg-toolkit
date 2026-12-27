@@ -5,6 +5,7 @@
  * The target comes from the character's `abilities` or `saves` in the engine state when the character has them.
  * Otherwise it is a proposal input.
  */
+import type { InputSpec } from '@solo-rpg/shared/protocol'
 import { ABILITIES, SAVES } from '../../../packages/server/src/character.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { CHECK_OUTCOME_CARDS, CHECK_STEPS, stepLabel, type CheckRequest, type CheckStep, type EngineEvent } from '../../../packages/server/src/events.ts'
@@ -12,12 +13,12 @@ import { judgmentRequest } from '../../../packages/server/src/judgment.ts'
 import { member } from '../../../packages/server/src/party.ts'
 import { pyDict, pyGet, pySigned, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import {
-  CONFIRM, REFEREE, type CommandContext, type CommandHandler, type InputSpec, type Registry, type Responder, type TargetSource,
+  CONFIRM, REFEREE, type CommandContext, type CommandHandler, type Registry, type Responder, type TargetSource,
 } from '../../../packages/server/src/registry.ts'
 import type { Event, Member, State } from '../../../packages/server/src/state.ts'
 
-const MEMBER = { type: 'member', label: 'Character' }
-const MODIFIER = { type: 'integer', label: 'Modifier added to the d20', default: 0 }
+const MEMBER: InputSpec = { type: 'member', label: 'Character' }
+const MODIFIER: InputSpec = { type: 'integer', label: 'Modifier added to the d20', default: 0 }
 
 const CHECK = 'ose.check'
 const CHECK_AGAINST = 'ose.check_against'

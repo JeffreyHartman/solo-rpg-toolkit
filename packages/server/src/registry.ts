@@ -4,7 +4,7 @@
  * that a plugin registers carries its plugin prefix, and no name is registered twice (ADR 0016).
  */
 import {
-  CONFIRM_LEVELS, type Action, type ConfirmLevel, type CreationForm, type Target, type TimeUnit,
+  CONFIRM_LEVELS, type Action, type ConfirmLevel, type CreationForm, type InputSpec, type Target, type TimeUnit,
 } from '@solo-rpg/shared/protocol'
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { PluginError } from './errors.ts'
@@ -194,12 +194,6 @@ export interface StateNote {
 
 /** Builds a plugin's section of `State.md` from the engine state, or null for none. */
 export type StateNoteSection = (state: State) => StateNote | null
-
-/**
- * The spec of one input of a procedure: `type`, `label`, and optional `choices` and `default`. `type` is `string`,
- * `text`, `integer` or `member`. A `member` input takes a member id, and the engine refuses any other value.
- */
-export type InputSpec = Record<string, PyValue>
 
 /** The `type` of a procedure input that takes a member id. */
 export const MEMBER_INPUT = 'member'
@@ -952,7 +946,7 @@ function checkRolls(registry: Registry): void {
     }
     const part = Object.hasOwn(roll, 'part') ? (roll.part as string) : ''
     const choices = pyGet(procedure.inputs, part)?.choices
-    const missing = spec.parts.map(([key]) => key).filter((key) => choices != null && !(choices as PyValue[]).includes(key))
+    const missing = spec.parts.map(([key]) => key).filter((key) => choices !== undefined && !choices.includes(key))
     if (missing.length) {
       throw new PluginError(`field '${spec.key}': part ${missing.join(', ')} is not a choice of the input '${pyStr(roll.part)}'`)
     }

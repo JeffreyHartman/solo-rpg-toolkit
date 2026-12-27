@@ -2,8 +2,9 @@
  * Mythic scenes: Start scene, which tests the expected scene against the chaos factor, and the scene count in
  * `state.mythic`. An altered scene rolls the Scene Adjustment Table, and an interrupt scene raises a random event.
  */
+import type { InputSpec } from '@solo-rpg/shared/protocol'
 import { pyDict, pyStr } from '../../../packages/server/src/python.ts'
-import type { CommandHandler, CommandTool, InputSpec } from '../../../packages/server/src/registry.ts'
+import type { CommandHandler, CommandTool } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import type { Event } from '../../../packages/server/src/state.ts'
 import { rollTable } from '../../../packages/server/src/tables.ts'

@@ -4,10 +4,10 @@
  * campaign add their commands through the registry.
  */
 import {
-  CONFIRM_LEVELS, JUDGMENT_OWNERS, REFEREE_EFFORTS, REFEREE_MODELS, type Action,
-  type CampaignSettings as SettingsRows, type Citation, type ConfirmLevel, type CreationForm, type EngineState,
-  type FieldSpecs, type JudgmentOwner, type MenuProcedure, type RecordList, type RecordPage, type RefereeSettings, type Route,
-  type RulePage, type SessionCard as SessionCardFields, type StatusLine, type TimeUnit,
+  CONFIRM_LEVELS, JUDGMENT_OWNERS, REFEREE_EFFORTS, REFEREE_MODELS, type Action, type CampaignSettings as SettingsRows,
+  type Citation, type ConfirmLevel, type CreationForm, type EngineState, type FieldSpecs, type JudgmentOwner,
+  type MenuProcedure, type FormInput, type RecordList, type RecordPage, type RefereeSettings, type Route, type RulePage,
+  type SessionCard as SessionCardFields, type StatusLine, type TimeUnit,
 } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
@@ -354,15 +354,14 @@ export class Engine {
     const name = this.registry.creationProcedure
     if (name === null) return null
     const procedure = this.registry.procedures[name]!
-    const form = { procedure: name, label: procedure.label, inputs: inputRows(procedure) } as unknown as CreationForm
-    return { ...form, ...this.registry.creationFormState(this.state()) }
+    return { procedure: name, label: procedure.label, inputs: inputRows(procedure), ...this.registry.creationFormState(this.state()) }
   }
 
   /** Each procedure that the player can start, as `{name, label, target, inputs}` in registration order. */
   procedureMenu(): MenuProcedure[] {
     return Object.values(this.registry.procedures)
       .filter((p) => p.starters.includes(PLAYER))
-      .map((p) => ({ name: p.name, label: p.label, target: p.target, inputs: inputRows(p) }) as unknown as MenuProcedure)
+      .map((p) => ({ name: p.name, label: p.label, target: p.target, inputs: inputRows(p) }))
   }
 
   /** Each procedure with its label, inputs, whether it needs a target, its current confirm level, and its starters. */
@@ -653,20 +652,9 @@ function bindDoors(procedures: PyDict<DoorProcedure> | undefined, ctx: CommandCo
   }]))
 }
 
-/** Each input of `procedure` in order as `{name, type, label, required}`, plus `choices` and `default` when it has them. */
-function inputRows(procedure: Procedure): PyDict<PyValue>[] {
-  return Object.entries(procedure.inputs).map(([key, spec]) => {
-    const row = pyDict<PyValue>([
-      ['name', key],
-      ['type', Object.hasOwn(spec, 'type') ? spec.type! : 'string'],
-      ['label', Object.hasOwn(spec, 'label') ? spec.label! : key],
-    ])
-    if (Object.hasOwn(spec, 'choices')) row.choices = [...(spec.choices as PyValue[])]
-    if (Object.hasOwn(spec, 'labels')) row.labels = pyCopy(spec.labels!)
-    if (Object.hasOwn(spec, 'default')) row.default = spec.default!
-    row.required = !Object.hasOwn(spec, 'default')
-    return row
-  })
+/** Each input of `procedure`, in order. */
+function inputRows(procedure: Procedure): FormInput[] {
+  return Object.entries(procedure.inputs).map(([name, spec]) => ({ ...spec, name, required: spec.default === undefined }))
 }
 
 /** `_check_referee_setting` of `engine.py`. A float with no fraction is a whole number here, as `loads` reads it. */

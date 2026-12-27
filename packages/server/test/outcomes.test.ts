@@ -2,6 +2,7 @@
  * Tests for `parseOutcomes` and `checkCards` through `Registry.addOutcomes` and `Engine.act`, ported from
  * `tests/test_harness_outcomes.py`.
  */
+import type { InputSpec } from '@solo-rpg/shared/protocol'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -52,7 +53,7 @@ test('the fake ruleset card names the range of each outcome', (t) => {
   ])
 })
 
-const OPTIONAL = { type: 'string', label: 'Test input', default: '' }
+const OPTIONAL: InputSpec = { type: 'string', label: 'Test input', default: '' }
 
 /** The `toss` card takes its procedure, outcome, tone and result from the command. */
 const tossCard: CommandHandler = (_state, command) => {

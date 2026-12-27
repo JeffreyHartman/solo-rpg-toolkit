@@ -2,11 +2,12 @@
  * The `flextale.trap_check` procedure: it asks the ruleset for a check against the open trap or obstacle with
  * `check_requested` (ADR 0018), and its trigger on `check_resolved` marks the trap resolved or failed.
  */
+import type { InputSpec } from '@solo-rpg/shared/protocol'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { CHECK_STEPS, stepLabel, type CheckStep, type EngineEvent } from '../../../packages/server/src/events.ts'
 import { member } from '../../../packages/server/src/party.ts'
 import { pyDict } from '../../../packages/server/src/python.ts'
-import { CONFIRM, type CommandHandler, type InputSpec, type Registry, type Trigger } from '../../../packages/server/src/registry.ts'
+import { CONFIRM, type CommandHandler, type Registry, type Trigger } from '../../../packages/server/src/registry.ts'
 import { PLAYER, wake, type State } from '../../../packages/server/src/state.ts'
 import { withArticle } from '../../../packages/server/src/words.ts'
 import { checkedOutcome, currentOutcomes, type Outcome } from './encounters.ts'

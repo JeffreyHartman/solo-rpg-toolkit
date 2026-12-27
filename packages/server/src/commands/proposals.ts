@@ -40,7 +40,7 @@ export function keepProposal(state: State, procedure: Procedure, inputs: PyDict<
     procedure: procedure.name,
     label: procedure.label,
     inputs,
-    input_types: pyDict(Object.entries(procedure.inputs).map(([name, spec]) => [name, spec.type!])),
+    input_types: pyDict(Object.entries(procedure.inputs).map(([name, spec]) => [name, spec.type])),
     target,
     reason,
   }

@@ -7,11 +7,12 @@
  * target text with "weak" or "lowest" picks the member with the fewest HP, "strong" or "highest" the most, and
  * anything else the first member still standing.
  */
+import type { InputSpec } from '@solo-rpg/shared/protocol'
 import { combatOf, findRow } from '../../../packages/server/src/combat.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { hitPoints, monsterLabel, standing } from '../../../packages/server/src/party.ts'
 import { pyDict, pyMin, truthy } from '../../../packages/server/src/python.ts'
-import { AUTO, REFEREE, type CommandContext, type InputSpec, type Registry } from '../../../packages/server/src/registry.ts'
+import { AUTO, REFEREE, type CommandContext, type Registry } from '../../../packages/server/src/registry.ts'
 import type { Event, Member, State } from '../../../packages/server/src/state.ts'
 import { card, roll } from './tabledata.ts'
 
