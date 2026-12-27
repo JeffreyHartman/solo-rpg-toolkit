@@ -11,6 +11,7 @@ import { WebSocket } from 'ws'
 import { CampaignPaths, createCampaign, loadState, writeJson } from '../src/campaign.ts'
 import { Engine, openCampaign } from '../src/engine.ts'
 import { builtinPlugins } from '../src/plugins/index.ts'
+import { startData, type MythicData } from '../../../plugins/mythic/server/chaos.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { CONFIRM, PLAYER, REFEREE, type Actor, type CommandHandler, type Plugin, type PluginFactory, Registry } from '../src/registry.ts'
 import { ScriptedDice, type DiceSource } from '../src/rng.ts'
@@ -216,8 +217,8 @@ export function carry(engine: Engine, who: string, name: string, quantity = 1): 
 export interface MythicOptions {
   /** The chaos factor saved into `state.mythic`. */
   chaos?: number
-  /** More plugin data saved into `state.mythic`, over `chaos`. */
-  mythic?: Record<string, unknown>
+  /** More plugin data saved into `state.mythic`, over the start data. */
+  mythic?: Partial<MythicData>
   plugins?: string[]
   /** The setting `mythic.interpretation`. */
   interpretation?: string
@@ -228,8 +229,8 @@ export interface MythicOptions {
 /** A campaign of the fake ruleset and Mythic, or `plugins`, with the dice `rolls`. */
 export function mythicEngine(t: TestContext, rolls: number[] = [], options: MythicOptions = {}): Engine {
   const { chaos, mythic = {}, plugins = ['fake', 'mythic'], interpretation, refereeRuns = true } = options
-  const data = { ...(chaos === undefined ? {} : { chaos_factor: chaos }), ...mythic }
-  const changes = Object.keys(data).length ? { mythic: data } : {}
+  const saved = { ...(chaos === undefined ? {} : { chaos_factor: chaos }), ...mythic }
+  const changes = Object.keys(saved).length ? { mythic: { ...startData(), ...saved } } : {}
   const engine = reopen(makeCampaign(join(tempFolder(t), 'mythic'), { plugins, changes }), new ScriptedDice(rolls), {}, null, refereeRuns)
   if (interpretation !== undefined) engine.changeSetting('mythic', 'interpretation', interpretation)
   return engine

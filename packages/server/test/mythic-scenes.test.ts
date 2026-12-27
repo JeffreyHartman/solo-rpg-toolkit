@@ -244,16 +244,6 @@ test('only the last answer of an end scene wakes the referee', async (t) => {
   assert.equal(last.filter((e) => e.type === 'wake').length, 1)
 })
 
-test('a campaign saved before the scene count existed counts its first ended scene as 1', async (t) => {
-  // The `mythic` state of `mythicEngine` holds only the keys it is given, as a campaign saved before #192 does.
-  const engine = mythicEngine(t, [], { chaos: 5 })
-  await refereeCalls(engine, 'mythic-end_scene', { suggestion: 'up', reason: 'r' })
-
-  answer(engine, 'up')
-
-  assert.equal(mythic(engine).scene_count, 1)
-})
-
 test('only the referee sends the end scene command that carries a suggestion', (t) => {
   const engine = mythicEngine(t, [], { chaos: 5 })
 

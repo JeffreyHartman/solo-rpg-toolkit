@@ -3,12 +3,11 @@
  * which rolls the focus and then a meaning table. A fate check raises a random event on doubles (`fate.ts`).
  */
 import { PluginError } from '../../../packages/server/src/errors.ts'
-import { pyDict, type PyDict } from '../../../packages/server/src/python.ts'
-import type { CommandHandler, CommandTool, InputSpec } from '../../../packages/server/src/registry.ts'
+import type { CommandHandler, CommandTool } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import type { Event } from '../../../packages/server/src/state.ts'
 import { rollTable } from '../../../packages/server/src/tables.ts'
-import { ACTIONS, meaningText, rollMeaning, tableInput, tableSchema, type MeaningTable } from './meaning.ts'
+import { meaningText, rollMeaning, tableSchema, type MeaningTable } from './meaning.ts'
 import { EVENT_FOCUS_RULE, RANDOM_EVENTS_RULE } from './rule-index.ts'
 
 export const EVENT_FOCUS = 'mythic.event_focus'
@@ -59,11 +58,11 @@ export function eventFocus(dataDir: string): CommandHandler {
 }
 
 /**
- * Roll a random event: the focus, then the meaning table `table` of `tables` (Actions by default). `cause` says what
+ * Roll a random event: the focus, then the meaning table `table` of `tables`. `cause` says what
  * raised it, such as `fate check doubles 44`, and goes on the card and in its text. Throws `IllegalActionError` for a
  * table that is not a meaning table.
  */
-export function randomEventCard(dataDir: string, dice: DiceSource, tables: MeaningTable[], table: unknown = ACTIONS, cause = ''): Event {
+export function randomEventCard(dataDir: string, dice: DiceSource, tables: MeaningTable[], table: unknown, cause = ''): Event {
   const focus = rollFocus(dataDir, dice)
   const meaning = rollMeaning(dataDir, dice, tables, table)
   const card: Event = {
@@ -74,10 +73,6 @@ export function randomEventCard(dataDir: string, dice: DiceSource, tables: Meani
   }
   if (cause) card.cause = cause
   return card
-}
-
-export function randomEventInputs(tables: MeaningTable[]): PyDict<InputSpec> {
-  return pyDict([['table', tableInput(tables)]])
 }
 
 export function randomEventTool(tables: MeaningTable[]): CommandTool {

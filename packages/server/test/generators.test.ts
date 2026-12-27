@@ -12,7 +12,6 @@ import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
 import { Registry, type MakeRequest } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import type { CampaignSettings } from '../src/settings.ts'
 import type { Event } from '../src/state.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, one } from './fixtures.ts'
 
@@ -26,7 +25,6 @@ function warren(request: MakeRequest): Record<string, unknown> {
   for (let i = 1; i < rooms; i++) connections.push({ id: `tunnel-${i}`, a: `den-${i}`, b: `den-${i + 1}` })
   if (request.params.broken) connections.push({ id: 'tunnel-x', a: 'den-1', b: 'nowhere' })
   const links = request.params.hatch ? [{ id: 'hatch', area: 'den-1', label: 'hatch' }] : []
-  const settings = request.settings as CampaignSettings
   return {
     map: {
       name: 'The Warren',
@@ -34,7 +32,7 @@ function warren(request: MakeRequest): Record<string, unknown> {
       size: [20 * rooms + 20, 40],
       areas,
       connections,
-      plugins: { burrow: { depth, facts: request.facts, dug_by: settings.get('burrow', 'digger', 'nobody') } },
+      plugins: { burrow: { depth, facts: request.facts, dug_by: request.settings.get('burrow', 'digger', 'nobody') } },
     },
     entrance: request.params.entrance || 'den-1',
   }

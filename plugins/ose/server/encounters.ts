@@ -43,7 +43,7 @@ export function register(registry: Registry, dataDir: string, bestiary: Bestiary
 
 /** Take the outcome index out of the player's copy of each record, because it counts the hidden outcomes too. */
 export function hideOutcomeIndex(data: OseData): void {
-  for (const record of Object.values(data.encounters ?? {})) delete record.outcome
+  for (const record of Object.values(data.encounters)) delete record.outcome
 }
 
 function encounterResponder(dataDir: string, bestiary: Bestiary): Responder<EngineEvent<'encounter'>> {
@@ -58,7 +58,7 @@ function encounterResponder(dataDir: string, bestiary: Bestiary): Responder<Engi
       map: placed.map as string, area: token.area, cause, monsters, ...(outcome === undefined ? {} : { outcome }), ...rolled,
       time: timeOf(state),
     }
-    oseData(state).encounters = { ...oseData(state).encounters, [token.id]: record }
+    oseData(state).encounters[token.id] = record
     const answer = record.reaction === 'hostile' ? joinFight(state, token, 'monsters', bestiary, ctx) : [wake(`the party meets ${met}`)]
     return [placed, card, ...answer]
   }
@@ -103,7 +103,7 @@ const encounterEndTrigger: Trigger<EngineEvent<'token'>> = (state, event) => {
   const token = event.token.id
   const record = encounterOf(state, token)
   if (event.change !== 'removed' || record === null) return []
-  delete oseData(state).encounters![token]
+  delete oseData(state).encounters[token]
   const { map, area, cause, outcome, fled } = record
   const fought = { none: 'are beaten', some: 'are dead or fled', all: 'fled' }[fled ?? 'none']
   return [{
@@ -119,7 +119,7 @@ const encounterEndTrigger: Trigger<EngineEvent<'token'>> = (state, event) => {
  */
 const metOnEntryTrigger: Trigger<EngineEvent<'moved'>> = (state, event) => {
   const now = timeOf(state)
-  for (const record of Object.values(oseData(state).encounters ?? {})) {
+  for (const record of Object.values(oseData(state).encounters)) {
     if (record.map === event.map && record.area === event.to && record.time === now - TIME_UNITS.turn!.seconds) record.time = now
   }
   return []

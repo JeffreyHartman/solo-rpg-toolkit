@@ -11,7 +11,7 @@
   const RANDOM_EVENT = 'mythic.random_event'
   const CHAOS = Array.from({ length: MAX_CHAOS - MIN_CHAOS + 1 }, (_, i) => MIN_CHAOS + i)
 
-  type MythicState = { chaos_factor: number; scene_count?: number; threads?: ListEntry[]; characters?: ListEntry[] }
+  type MythicState = { chaos_factor: number; scene_count: number; threads: ListEntry[]; characters: ListEntry[] }
 
   let mythic = $derived((game.state as unknown as { mythic?: MythicState } | null)?.mythic)
   let busy = $derived(game.refereeBusy)
@@ -68,7 +68,7 @@
 
   <form aria-label="Scene" onsubmit={startScene}>
     <h3>Scene</h3>
-    <p class="count"><span class="dim">Scene count</span> <output aria-label="Scene count">{mythic?.scene_count ?? 0}</output></p>
+    <p class="count"><span class="dim">Scene count</span> <output aria-label="Scene count">{mythic?.scene_count}</output></p>
     <label>
       <span class="dim">Expected</span>
       <textarea rows="2" bind:value={expected} placeholder="The party reaches the ferry."></textarea>

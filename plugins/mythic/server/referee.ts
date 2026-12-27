@@ -23,7 +23,7 @@ export function procedureRun(registry: Registry, state: State, ctx: CommandConte
  * the confirm level Auto, and as a pending proposal at Confirm, with the field `reason` on the card. A run at Auto
  * drops the wake of `mythic.interpretation`, since the Referee reads the result in the turn that started it.
  */
-export function procedureCommand(registry: Registry, name: string): CommandHandler {
+function procedureCommand(registry: Registry, name: string): CommandHandler {
   return (state, command, ctx) => {
     const procedure = registry.procedures[name]!
     const raw = pyDict(Object.entries(command).filter(([key]) => key !== 'type' && key !== 'reason')) as Record<string, PyValue>

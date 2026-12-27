@@ -50,14 +50,9 @@ function quickstart<T>(dataDir: string, name: string, read: (table: string) => T
   }
 }
 
-/** The difficulty context setting, "A" when the campaign has no settings store. */
-export function settingContext(settings: CampaignSettings | null): PyValue {
-  return settings === null ? 'A' : settings.get(SETTINGS, 'difficulty_context', 'A')
-}
-
-/** The table family setting, the suffix of the per-family tables, `DEFAULT_FAMILY` when the campaign has no settings store. */
-export function tableFamily(settings: CampaignSettings | null): string {
-  return settings === null ? DEFAULT_FAMILY : pyStr(settings.get(SETTINGS, 'table_family', DEFAULT_FAMILY))
+/** The table family setting, the suffix of the per-family tables. */
+export function tableFamily(settings: CampaignSettings): string {
+  return pyStr(settings.get(SETTINGS, 'table_family', DEFAULT_FAMILY))
 }
 
 /** The table families that the importer wrote to `dataDir`, with `DEFAULT_FAMILY` always among them, in code point order. */
@@ -76,16 +71,14 @@ export function tableFamilies(dataDir: string): string[] {
   return [...families].sort(byCodePoint)
 }
 
-/** Python's `str(value).lower()` of a fact or setting value: `True` becomes `"true"` and `None` becomes `"none"`. */
-export function lowerText(value: unknown): string {
-  return pyStr(value).toLowerCase()
+/** The difficulty context as a lowercase table suffix: `fact`, the value of `CONTEXT_FACT`, else the campaign setting. */
+export function contextLetter(fact: PyValue | undefined, settings: CampaignSettings): string {
+  return pyStr(fact ?? settings.get(SETTINGS, 'difficulty_context', 'A')).toLowerCase()
 }
 
-/** The difficulty context as a lowercase table suffix: the map fact of the active map, else the campaign setting. */
-export function contextLetter(state: State, ctx: CommandContext): string {
-  let value: unknown = ctx.fact(state, CONTEXT_FACT)
-  if (value === null || value === undefined) value = settingContext(ctx.settings)
-  return lowerText(value)
+/** The table suffix of the active map. */
+export function activeContextLetter(state: State, ctx: CommandContext): string {
+  return contextLetter(ctx.fact(state, CONTEXT_FACT), ctx.settings)
 }
 
 /** The name of a table row: its text up to the first `:`, `(` or bullet, or through the first `...`. */

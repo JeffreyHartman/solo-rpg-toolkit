@@ -52,7 +52,7 @@ test('a rest until healed ends with the last hurt member, and a healed member ro
 })
 
 test('a rest at the inn puts the rest counter at 0', (t) => {
-  const engine = townEngine(t, [], { changes: { ose: { turns_since_rest: 5 } } })
+  const engine = townEngine(t, [], { changes: { ose: { turns_since_rest: 5, encounters: {} } } })
 
   rest(engine, false)
 

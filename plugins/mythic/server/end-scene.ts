@@ -15,10 +15,9 @@ import { REFEREE, type CommandContext, type CommandHandler, type CommandTool, ty
 import { noRoll, wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import { mythicData } from './chaos.ts'
 import { MAX_CHAOS, MIN_CHAOS } from './limits.ts'
-import { ADD_ENTRY, addEntry, CHARACTERS, listData, REMOVE_ENTRY, removeEntry, THREADS, type ListName } from './lists.ts'
+import { ADD_ENTRY, addEntry, CHARACTERS, REMOVE_ENTRY, removeEntry, THREADS, type ListName } from './lists.ts'
 import { procedureRun } from './referee.ts'
 import { END_OF_SCENE_RULE } from './rule-index.ts'
-import { sceneCount } from './scenes.ts'
 
 export const END_SCENE = 'mythic.end_scene'
 /** The judgment call category of End scene, which shares the procedure's name. */
@@ -65,12 +64,11 @@ function closeScene(state: State, answer: string): Event {
   const old = data.chaos_factor
   const moved = old + (answer === UP ? 1 : -1)
   data.chaos_factor = Math.min(MAX_CHAOS, Math.max(MIN_CHAOS, moved))
-  const scene = sceneCount(state) + 1
-  data.scene_count = scene
+  data.scene_count += 1
   const chaos = data.chaos_factor === old ? `Chaos factor stays ${old}` : `Chaos factor ${old} → ${data.chaos_factor}`
   return {
     type: 'mechanics', procedure: END_SCENE, outcome: answer, ...noRoll(), rule: END_OF_SCENE_RULE,
-    scene, old, new: data.chaos_factor, text: `Scene ${scene} ends. ${chaos}.`,
+    scene: data.scene_count, old, new: data.chaos_factor, text: `Scene ${data.scene_count} ends. ${chaos}.`,
   }
 }
 
@@ -79,12 +77,12 @@ function applyStep(state: State, step: Step, answer: string, ctx: CommandContext
   if (answer !== YES) return []
   if (step.kind === 'add') return addEntry(state, { type: ADD_ENTRY, list: step.list, text: step.text }, ctx)
   // The player may have removed the entry by hand while the call waited.
-  if (!listData(state)[step.list].some((e) => e.id === step.id)) return []
+  if (!mythicData(state)[step.list].some((e) => e.id === step.id)) return []
   return removeEntry(state, { type: REMOVE_ENTRY, list: step.list, id: step.id }, ctx)
 }
 
 function asked(state: State, ctx: CommandContext): Event[] {
-  const scene = sceneCount(state) + 1
+  const scene = mythicData(state).scene_count + 1
   const card = (who: string): Event => ({
     type: 'mechanics', procedure: END_SCENE, outcome: 'asked', ...noRoll(), rule: END_OF_SCENE_RULE, scene,
     text: `End of scene ${scene}: ${who} whether the chaos factor goes up or down.`,
@@ -108,7 +106,7 @@ export const endScene: CommandHandler = (state, command, ctx) => {
   const { answer, data } = command.judgment as { answer: string; data: { queue: Step[] } }
   const [step, ...rest] = data.queue
   const events = applyStep(state, step!, answer, ctx)
-  if (rest.length) events.push(request(sceneCount(state) + 1, rest))
+  if (rest.length) events.push(request(mythicData(state).scene_count + 1, rest))
   return events
 }
 
@@ -122,7 +120,7 @@ function stringList(value: unknown, name: string): string[] {
 
 function removeStep(state: State, id: string): Step {
   for (const list of [THREADS, CHARACTERS] as const) {
-    const entry = listData(state)[list].find((e) => e.id === id)
+    const entry = mythicData(state)[list].find((e) => e.id === id)
     if (entry !== undefined) return { kind: 'remove', list, id, text: entry.text }
   }
   throw new IllegalActionError(`no entry ${pyRepr(id)} is on the threads or characters list`)
@@ -146,7 +144,7 @@ export function endSceneCommand(registry: Registry): CommandHandler {
   return (state, command, ctx) => {
     const queue = steps(state, command)
     const resume = { procedure: END_SCENE, inputs: pyDict(), target: null, data: { queue } }
-    return raiseJudgment(procedureRun(registry, state, ctx), request(sceneCount(state) + 1, queue), resume, REFEREE)
+    return raiseJudgment(procedureRun(registry, state, ctx), request(mythicData(state).scene_count + 1, queue), resume, REFEREE)
   }
 }
 

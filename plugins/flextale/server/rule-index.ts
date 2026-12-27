@@ -52,7 +52,7 @@ export const CARD_RULES: Record<string, string> = {
 // Longest prefix first, so `treasure-low-coin` wins over `treasure`.
 const TABLE_RULES: [string, string][] = Object.keys(RULES)
   .map((key): [string, string] => [key.slice('flextale.'.length).replaceAll('_', '-'), key])
-  .sort((a, b) => [...b[0]].length - [...a[0]].length)
+  .sort((a, b) => b[0].length - a[0].length)
 
 /** The rule key of an imported QuickStart table, for example `quickstart/treasure-low-coin-a-osr`, or null. */
 export function tableRule(table: string): string | null {

@@ -15,7 +15,7 @@ import {
 } from './lists.ts'
 import { MEANING, MEANING_OUTCOMES, meaningProcedure, meaningTables, meaningTool, tableInput } from './meaning.ts'
 import {
-  EVENT_FOCUS, EVENT_FOCUS_TOOL, eventFocus, FOCUS_OUTCOMES, RANDOM_EVENT, randomEvent, randomEventInputs, randomEventTool,
+  EVENT_FOCUS, EVENT_FOCUS_TOOL, eventFocus, FOCUS_OUTCOMES, RANDOM_EVENT, randomEvent, randomEventTool,
 } from './random-event.ts'
 import { END_OUTCOMES, END_SCENE, END_SCENE_CATEGORY, END_SCENE_TOOL, endScene, endSceneCommand } from './end-scene.ts'
 import { INTERPRETATION, interpreted, PLAYER_READS, REFEREE_READS } from './interpretation.ts'
@@ -38,7 +38,7 @@ function registerLists(registry: Registry): void {
   registry.addCommand(EDIT_ENTRY, editEntry, [PLAYER])
   registry.addCommand(REMOVE_ENTRY, removeEntry, [PLAYER])
   for (const [list, name, label] of [[THREADS, DRAW_THREAD, 'Draw a thread'], [CHARACTERS, DRAW_CHARACTER, 'Draw a character']] as const) {
-    addRefereeProcedure(registry, name, drawEntry(list, name, ADVENTURE_LISTS_RULE), { label, outcomes: DRAW_OUTCOMES, rule: ADVENTURE_LISTS_RULE }, drawTool(list))
+    addRefereeProcedure(registry, name, drawEntry(list, name), { label, outcomes: DRAW_OUTCOMES, rule: ADVENTURE_LISTS_RULE }, drawTool(list))
   }
 }
 
@@ -74,7 +74,7 @@ export class MythicPlugin implements Plugin {
       label: 'Event focus', outcomes: FOCUS_OUTCOMES, rule: EVENT_FOCUS_RULE,
     }, EVENT_FOCUS_TOOL)
     addRefereeProcedure(registry, RANDOM_EVENT, interpreted(randomEvent(this.dataDir, tables)), {
-      label: 'Random event', inputs: randomEventInputs(tables), outcomes: FOCUS_OUTCOMES, rule: RANDOM_EVENTS_RULE,
+      label: 'Random event', inputs: pyDict([['table', tableInput(tables)]]), outcomes: FOCUS_OUTCOMES, rule: RANDOM_EVENTS_RULE,
     }, randomEventTool(tables))
     registry.addCommand(SET_CHAOS, setChaos, [PLAYER])
     registry.addOutcomes(CHAOS_CARD, CHAOS_OUTCOMES, CHAOS_FACTOR_RULE)

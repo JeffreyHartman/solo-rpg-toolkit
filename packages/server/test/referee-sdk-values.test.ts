@@ -17,7 +17,6 @@ import { ENGINE_TOOLS } from '../src/referee/tools.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder } from './fixtures.ts'
 
 const VALUES = JSON.parse(readFileSync(new URL('./data/sdk-values.json', import.meta.url), 'utf8')) as {
-  rules_prompt: string
   rule_index: [[string, Citation][], string][]
   content_text: [unknown, string][]
 }

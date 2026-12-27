@@ -16,7 +16,7 @@ export const SET_CHAOS = 'mythic.set_chaos'
 export const CHAOS_CARD = 'mythic.chaos_factor'
 export const CHAOS_OUTCOMES = [{ id: 'set', label: 'Chaos factor set', tone: 'mixed' }]
 
-export const START_CHAOS = 5
+const START_CHAOS = 5
 
 /** The plugin data of Mythic, `state.mythic`. The lists are in `lists.ts`, and the scene count in `scenes.ts`. */
 export interface MythicData extends ListData, SceneData {

@@ -1,5 +1,4 @@
 {
- "rules_prompt": "The rule index lists the rules that you can cite, by key. Read a rule with `mcp__engine__read_rule` before you rule on it. When narration rests on a rule, link it as [[rule:<key>]], for example [[rule:{example}]]; the player sees a link that opens the rule. Use only keys from this list:\n{lines}",
  "rule_index": [
   [
    [],

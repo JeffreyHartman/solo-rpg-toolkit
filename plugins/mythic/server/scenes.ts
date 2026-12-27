@@ -5,9 +5,9 @@
 import { pyDict, pyStr } from '../../../packages/server/src/python.ts'
 import type { CommandHandler, CommandTool, InputSpec } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
-import type { Event, State } from '../../../packages/server/src/state.ts'
+import type { Event } from '../../../packages/server/src/state.ts'
 import { rollTable } from '../../../packages/server/src/tables.ts'
-import { MYTHIC, mythicData } from './chaos.ts'
+import { mythicData } from './chaos.ts'
 import { ACTIONS, type MeaningTable } from './meaning.ts'
 import { randomEventCard } from './random-event.ts'
 import { SCENE_ADJUSTMENT_RULE, SCENE_CHECK_RULE } from './rule-index.ts'
@@ -62,11 +62,6 @@ export function startScenes(): SceneData {
   return { scene_count: 0 }
 }
 
-/** The scene count, which a campaign saved before scenes existed lacks until End scene first sets it. */
-export function sceneCount(state: State): number {
-  return (state[MYTHIC] as Partial<SceneData>).scene_count ?? 0
-}
-
 function sceneOutcome(roll: number, chaos: number): SceneOutcome {
   if (roll > chaos) return 'expected'
   return roll % 2 === 1 ? 'altered' : 'interrupted'
@@ -105,8 +100,8 @@ function adjustmentCard(dataDir: string, dice: DiceSource): Event {
 export function startScene(dataDir: string, tables: MeaningTable[]): CommandHandler {
   return (state, command, ctx) => {
     const expected = pyStr((command.inputs as { expected?: unknown }).expected ?? '').trim()
-    const chaos = mythicData(state).chaos_factor
-    const scene = sceneCount(state) + 1
+    const { chaos_factor: chaos, scene_count: ended } = mythicData(state)
+    const scene = ended + 1
     const roll = ctx.dice.roll(1, 10)
     const outcome = sceneOutcome(roll, chaos)
     const card: Event = {

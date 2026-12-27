@@ -5,12 +5,14 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { HarnessError } from '../src/errors.ts'
 import { makeDungeon } from '../../../plugins/flextale/server/layout.ts'
 import type { MapData } from '../src/mapstate.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
+import { CampaignSettings } from '../src/settings.ts'
 import { DEFAULT_TABLES, writeTables } from './flextale-fakes.ts'
 import { bareEngine, tempFolder } from './fixtures.ts'
 
@@ -29,7 +31,7 @@ for (const [index, { rolls, params, facts, made }] of VALUES.cases.entries()) {
     const request = {
       params: pyDict<PyValue>([['count', 12], ['down', false], ...Object.entries(params)]),
       facts: pyDict<PyValue>(Object.entries(facts)),
-      settings: null,
+      settings: new CampaignSettings(join(data, 'settings.json')),
       dice: new ScriptedDice(rolls),
     }
     let got: unknown
@@ -47,7 +49,8 @@ test('the party sees one door of a made dungeon on the east side of an area and 
   const data = tempFolder(t)
   writeTables(data, { 'map-generator-a': [[1, 10, 'Right turn hall'], [11, 20, 'Dead end chamber']] })
   const { map } = makeDungeon(data, {
-    params: pyDict<PyValue>([['count', 2], ['down', false]]), facts: pyDict<PyValue>(), settings: null, dice: new ScriptedDice([1, 20]),
+    params: pyDict<PyValue>([['count', 2], ['down', false]]), facts: pyDict<PyValue>(),
+    settings: new CampaignSettings(join(data, 'settings.json')), dice: new ScriptedDice([1, 20]),
   })
   const engine = bareEngine(t, { mapData: map as MapData, start: 'area-1' })
   const labels = () => engine.availableActions().map((a) => a.label)

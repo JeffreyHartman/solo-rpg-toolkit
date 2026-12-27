@@ -27,7 +27,7 @@ const SAVE_PREFIX = 'save vs '
  * The d20 modifier of each check step, in the terms of the OSE ability check rule: -4 is easy and +4 very difficult.
  * A roll-under ability check adds it, and a save takes it off.
  */
-export const STEP_MODIFIERS: Readonly<Record<CheckStep, number>> = { easy: -4, normal: 0, hard: 2, very_hard: 4, extreme: 6 }
+const STEP_MODIFIERS: Readonly<Record<CheckStep, number>> = { easy: -4, normal: 0, hard: 2, very_hard: 4, extreme: 6 }
 
 export function register(registry: Registry): void {
   registry.addJudgmentCategory(CHECK_AGAINST, 'Ability or save of a check')
@@ -60,7 +60,7 @@ export function register(registry: Registry): void {
 
 type Inputs = { member: string; modifier: number; [key: string]: PyValue }
 
-export const abilityCheck: CommandHandler = (state, command, ctx) => {
+const abilityCheck: CommandHandler = (state, command, ctx) => {
   const inputs = command.inputs as Inputs
   const target = command.target as { value: number }
   const who = member(state, inputs.member)
@@ -68,7 +68,7 @@ export const abilityCheck: CommandHandler = (state, command, ctx) => {
     `${who.name} checks ${inputs.ability as string}: rolled ${rolled}, needs ${target.value} or less.`)]
 }
 
-export const savingThrow: CommandHandler = (state, command, ctx) => {
+const savingThrow: CommandHandler = (state, command, ctx) => {
   const inputs = command.inputs as Inputs
   const target = command.target as { value: number }
   const who = member(state, inputs.member)

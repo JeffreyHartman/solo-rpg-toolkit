@@ -16,14 +16,14 @@
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
 import { activeMapId, area, hasMap, partyArea, pluginData, tokensIn } from '../../../packages/server/src/mapstate.ts'
 import { visibleOutcomes, type Outcome as ShownOutcome } from '../../../packages/server/src/playerview.ts'
-import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyOr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { EngineEvent, EngineEventFields } from '../../../packages/server/src/events.ts'
 import type { CommandContext, StateNote, Trigger } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import type { TableRoll } from '../../../packages/server/src/tables.ts'
 import { REROLL } from './layout.ts'
-import { card, contextLetter, DEFAULT_FAMILY, resultAt, roll, rowName, tableFamily } from './tabledata.ts'
+import { activeContextLetter, card, DEFAULT_FAMILY, resultAt, roll, rowName, tableFamily } from './tabledata.ts'
 
 /** The cause of the `encounter` event of a combat outcome, by the source of the encounter roll. */
 const CAUSES: Readonly<Record<string, EngineEventFields['encounter']['cause']>> = {
@@ -34,7 +34,7 @@ const CAUSES: Readonly<Record<string, EngineEventFields['encounter']['cause']>> 
  * FlexTale re-rolls a random encounter on every fourth move into an area the party already knows. An area that holds
  * monsters rolls none.
  */
-export const BACKTRACK_INTERVAL = 4
+const BACKTRACK_INTERVAL = 4
 
 const DETAIL_TABLES: Record<string, (c: string, family: string) => string> = {
   trap: (c, family) => `trap-${c}-${family}`,
@@ -51,13 +51,13 @@ const MAX_REROLLS = 10
 const HIDDEN_KINDS = ['none', 'trap', 'secret']
 const DC_MODIFIER = new RegExp(`([+-])${PY_SPACE_CLASS}*(\\p{Nd}+)${PY_SPACE_CLASS}+on roll`, 'u')
 
-export interface Detail {
+interface Detail {
   table: string
   roll: number
   result: string
 }
 
-export interface Dc extends Detail {
+interface Dc extends Detail {
   modifier: number
   edge: number
 }
@@ -86,9 +86,7 @@ export interface AreaRoll {
 }
 
 export interface Encounter {
-  /** A campaign saved before it holds only its latest roll, in `current`, until the next one. */
-  rolls?: AreaRoll[]
-  current?: (Omit<AreaRoll, 'map'> & { map?: string }) | null
+  rolls: AreaRoll[]
   visited: PyDict<string[]>
   backtracks: number
 }
@@ -102,20 +100,19 @@ interface Rolling {
   events: Event[]
 }
 
-export function initialEncounter(_state: State): Encounter {
+export function initialEncounter(): Encounter {
   return { rolls: [], visited: pyDict(), backtracks: 0 }
 }
 
-export function areaTable(kind: unknown, c: string): string {
+function areaTable(kind: unknown, c: string): string {
   if (kind === 'chamber') return `chamber-encounter-${c}`
   if (kind === 'dead-end') return `dead-end-encounter-${c}`
   return `hallway-encounter-${c}`
 }
 
-/** The encounter state, or null when the campaign has none. */
-export function encounterOf(state: State): Encounter | null {
-  const data = pyGet(state, 'flextale', null) as Record<string, PyValue> | null
-  return data === null ? null : ((pyGet(data, 'encounter', null) as Encounter | null) ?? null)
+/** The encounter data of `state`, which the engine seeds with `initialEncounter` when the campaign opens. */
+export function encounterOf(state: State): Encounter {
+  return (state.flextale as { encounter: Encounter }).encounter
 }
 
 /**
@@ -131,24 +128,13 @@ export function refereeView(data: unknown, state: State): void {
   const { encounter } = data as { encounter: Encounter }
   const here = currentRoll(state)
   encounter.rolls = here ? [here] : []
-  delete encounter.current
 }
 
 /** The `State.md` section of the party's area: each outcome of its roll that the player may see, with its status. */
 export function stateNoteSection(state: State): StateNote | null {
-  const lines = visibleOutcomes(currentOutcomes(state)).map((o) => {
-    const detail = pyOr(o.detail as PyValue, {}) as Partial<Detail>
-    const result = pyOr(Object.hasOwn(detail, 'result') ? detail.result! : null, o.result)
-    return `${pyStr(o.kind)} (${pyStr(o.status)}): ${rowName(pyStr(result))}`
-  })
+  const lines = visibleOutcomes(currentOutcomes(state)).map((o) => `${o.kind} (${o.status}): ${rowName(o.detail?.result || o.result)}`)
   if (!lines.length) return null
   return { heading: 'Encounter', body: lines.map((line) => `- ${line}`).join('\n') }
-}
-
-function rollsOf(state: State): AreaRoll[] {
-  const encounter = encounterOf(state)
-  if (encounter?.rolls) return encounter.rolls
-  return encounter?.current ? [{ map: activeMapId(state)!, ...encounter.current }] : []
 }
 
 function rollIn(rolls: AreaRoll[], mapId: string, areaId: string): AreaRoll | undefined {
@@ -156,7 +142,7 @@ function rollIn(rolls: AreaRoll[], mapId: string, areaId: string): AreaRoll | un
 }
 
 function currentRoll(state: State): AreaRoll | undefined {
-  return hasMap(state) ? rollIn(rollsOf(state), activeMapId(state)!, partyArea(state)) : undefined
+  return hasMap(state) ? rollIn(encounterOf(state).rolls, activeMapId(state)!, partyArea(state)) : undefined
 }
 
 /** The outcomes of the roll of the party's area, or none. */
@@ -166,7 +152,7 @@ export function currentOutcomes(state: State): Outcome[] {
 
 /** The open trap or obstacle, in any area, that asked member `memberId` for a check, or undefined. */
 export function checkedOutcome(state: State, memberId: string): Outcome | undefined {
-  return rollsOf(state).flatMap((r) => r.outcomes).find((o) => o.checkers?.includes(memberId))
+  return encounterOf(state).rolls.flatMap((r) => r.outcomes).find((o) => o.checkers?.includes(memberId))
 }
 
 /** The first combat outcome of the party's area whose monsters are neither beaten nor gone, or null. */
@@ -177,7 +163,7 @@ export function pendingCombat(state: State): Outcome | null {
 /** The combat outcome that brought an encounter is resolved when the encounter ends. */
 export const encounterEndTrigger: Trigger<EngineEvent<'encounter_ended'>> = (state, event) => {
   if (event.outcome === undefined) return []
-  const brought = rollIn(rollsOf(state), event.map, event.area)?.outcomes[event.outcome]
+  const brought = rollIn(encounterOf(state).rolls, event.map, event.area)?.outcomes[event.outcome]
   if (brought?.kind === 'combat') brought.status = 'resolved'
   return []
 }
@@ -187,7 +173,7 @@ function holdsMonsters(state: State, areaId: string): boolean {
 }
 
 /** The FlexTale kind of `areaId` on the active map, or null for an area that FlexTale did not make. */
-export function areaKind(state: State, areaId: string): unknown {
+function areaKind(state: State, areaId: string): unknown {
   const kinds = pyGet(pluginData(state, 'flextale'), 'kinds', {}) as Record<string, unknown>
   return pyGet(kinds, areaId, null)
 }
@@ -199,7 +185,7 @@ export function revealTrigger(dataDir: string): Trigger {
 
 export function backtrackTrigger(dataDir: string): Trigger {
   return (state, event, ctx) => {
-    const enc = encounterOf(state)!
+    const enc = encounterOf(state)
     const visited = enc.visited
     const leftMap = pyGet(event, 'from_map', event.map) as string
     if (!Object.hasOwn(visited, leftMap)) visited[leftMap] = []
@@ -237,21 +223,20 @@ const isLeft = (o: Outcome) => o.status === 'open' || o.status === 'pending' || 
  * goes while monsters are pending in the area.
  */
 function keepRoll(state: State, roll: AreaRoll): number {
-  const rolls = rollsOf(state)
+  const encounter = encounterOf(state)
+  const { rolls } = encounter
   const before = rollIn(rolls, roll.map, roll.area)
   const outcomes = before?.outcomes ?? []
   const earlier = outcomes.some(isPendingCombat) ? outcomes : outcomes.filter(isLeft)
-  const encounter = encounterOf(state)!
   encounter.rolls = [
     ...rolls.filter((r) => r !== before && r.outcomes.some(isLeft)), { ...roll, outcomes: [...earlier, ...roll.outcomes] },
   ]
-  delete encounter.current
   return earlier.length
 }
 
 /** Roll the encounter table of the area's kind, store the outcomes, and return the events. */
 export function rollEncounter(state: State, areaId: string, dataDir: string, ctx: CommandContext, source: string): Event[] {
-  const letter = contextLetter(state, ctx)
+  const letter = activeContextLetter(state, ctx)
   const here = area(state, areaId)!
   const kind = areaKind(state, areaId)
   const table = areaTable(truthy(kind as PyValue) ? kind : 'hall', letter)
@@ -283,7 +268,7 @@ function head(text: string, n: number): string {
   return [...text].slice(0, n).join('')
 }
 
-export function classify(text: string): string {
+function classify(text: string): string {
   const low = pyStrip(text).toLowerCase()
   if (low.startsWith('no encounter')) return 'none'
   if (low.startsWith('combat and treasure')) return 'combat+treasure'
