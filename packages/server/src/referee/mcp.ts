@@ -29,13 +29,6 @@ export interface WireTool {
 /** The key of the tool use id in the `_meta` that the CLI sends with each `tools/call`. */
 const TOOL_USE_ID = 'claudecode/toolUseId'
 
-const servedTools = new WeakMap<object, WireTool[]>()
-
-/** The tools of a server that `engineServer` made, for tests that call a handler as the CLI would. */
-export function serverTools(server: object): WireTool[] {
-  return servedTools.get(server) ?? []
-}
-
 /** The SDK server config of the MCP server `name` with `tools`, as `create_sdk_mcp_server` makes it. */
 export function engineServer(name: string, tools: WireTool[]): McpSdkServerConfigWithInstance {
   const byName = new Map(tools.map((tool) => [tool.name, tool]))
@@ -45,9 +38,7 @@ export function engineServer(name: string, tools: WireTool[]): McpSdkServerConfi
   }))
   instance.server.setRequestHandler(CallToolRequestSchema, async ({ params }) =>
     runTool(byName, params.name, params.arguments ?? {}, params._meta?.[TOOL_USE_ID]))
-  const config: McpSdkServerConfigWithInstance = { type: 'sdk', name, instance }
-  servedTools.set(config, tools)
-  return config
+  return { type: 'sdk', name, instance }
 }
 
 type CallToolInput = { type: 'object'; properties?: Record<string, object>; required?: string[] }
@@ -56,7 +47,7 @@ type CallToolInput = { type: 'object'; properties?: Record<string, object>; requ
  * Run the tool `name`, as `run_tool` of the Python SDK does: an unknown tool, invalid arguments, and an exception of
  * the handler each come back as an error result the model reads.
  */
-export async function runTool(tools: Map<string, WireTool>, name: string, args: Record<string, unknown>, toolUseId: unknown): Promise<CallToolResult> {
+async function runTool(tools: Map<string, WireTool>, name: string, args: Record<string, unknown>, toolUseId: unknown): Promise<CallToolResult> {
   const tool = tools.get(name)
   if (tool === undefined) return errorResult(`Tool '${name}' not found`)
   if (typeof toolUseId !== 'string') return errorResult(`The call of '${name}' has no tool use id`)

@@ -8,13 +8,14 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import type { HookCallback, Options, SDKMessage, SessionStore } from '@anthropic-ai/claude-agent-sdk'
+import type { HookCallback, McpSdkServerConfigWithInstance, Options, SDKMessage, SessionStore } from '@anthropic-ai/claude-agent-sdk'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import type { Engine } from '../src/engine.ts'
 import { partyArea } from '../src/mapstate.ts'
 import type { TurnKind } from '../src/referee/base.ts'
 import { Conversations } from '../src/referee/conversations.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
-import { serverTools } from '../src/referee/mcp.ts'
 import { AgentSdkReferee, RefereeClosedError, RefereeConfigError, type ContextUsage, type RefereeClient } from '../src/referee/sdk.ts'
 import { HAND_MADE_MAP, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder } from './fixtures.ts'
 
@@ -117,7 +118,7 @@ function result(isError = false): SDKMessage {
 
 function runEngineTool(id: string, name: string, args: Record<string, unknown>): ScriptItem {
   return async (options) => {
-    await serverTools(options.mcpServers!.engine!).find((t) => t.name === name)!.handler(args, id)
+    await callEngineTool(options, id, name, args)
     return null
   }
 }
@@ -176,8 +177,25 @@ function play(engine: Engine, referee: AgentSdkReferee, text = 'I look around.')
   return runTurn(referee, text)
 }
 
-function engineTools(options: Options) {
-  return serverTools(options.mcpServers!.engine!)
+async function engineTools(options: Options) {
+  return (await withEngineClient(options, (client) => client.listTools())).tools
+}
+
+function callEngineTool(options: Options, id: string, name: string, args: Record<string, unknown>) {
+  return withEngineClient(options, (client) => client.callTool({ name, arguments: args, _meta: { 'claudecode/toolUseId': id } }))
+}
+
+/** What `use` gives with a client of the MCP server `engine` in `options`, the way the CLI reaches it. */
+async function withEngineClient<T>(options: Options, use: (client: Client) => Promise<T>): Promise<T> {
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+  const client = new Client({ name: 'test', version: '1.0.0' })
+  await (options.mcpServers!.engine as McpSdkServerConfigWithInstance).instance.connect(serverSide)
+  await client.connect(clientSide)
+  try {
+    return await use(client)
+  } finally {
+    await client.close()
+  }
 }
 
 test('options load no user settings and turn off memory and auto compact', async (t) => {
@@ -202,23 +220,23 @@ test('options load no user settings and turn off memory and auto compact', async
   assert.deepEqual([options.strictMcpConfig, options.permissionMode, options.includePartialMessages], [true, 'acceptEdits', true])
   assert.equal(options.sessionStoreFlush, 'eager')
   assert.deepEqual(Object.keys(options.mcpServers!), ['engine'])
-  assert.deepEqual(engineTools(options).map((tool) => `mcp__engine__${tool.name}`), options.allowedTools)
+  assert.deepEqual((await engineTools(options)).map((tool) => `mcp__engine__${tool.name}`), options.allowedTools)
 })
 
-test('the judgment call tool declares every argument it reads', (t) => {
+test('the judgment call tool declares every argument it reads', async (t) => {
   const engine = openEngine(campaign(t))
   const { referee } = makeReferee(engine, [])
-  const tool = engineTools(referee.options()).find((t) => t.name === 'judgment_call')!
+  const tool = (await engineTools(referee.options())).find((t) => t.name === 'judgment_call')!
 
   assert.deepEqual(new Set(Object.keys(tool.inputSchema.properties as object)), new Set(['category', 'question', 'suggestion', 'reason', 'options']))
 })
 
-test('the map tools require a reason and the system prompt holds the map rules', (t) => {
+test('the map tools require a reason and the system prompt holds the map rules', async (t) => {
   const engine = openEngine(campaign(t))
   const { referee } = makeReferee(engine, [])
   const options = referee.options()
   const prompt = options.systemPrompt as string
-  const tools = new Map(engineTools(options).map((tool) => [tool.name, tool.inputSchema]))
+  const tools = new Map((await engineTools(options)).map((tool) => [tool.name, tool.inputSchema]))
 
   for (const name of ['source', 'map', 'reason']) assert.ok((tools.get('make_map')!.required as string[]).includes(name), name)
   assert.deepEqual(tools.get('place_party')!.required, ['map', 'area', 'reason'])
@@ -345,7 +363,7 @@ for (const late of [false, true]) {
       [toolUse('t2', 'mcp__engine__move', {}), toolResultMessage('t2', true, "'to' is a required property"), result()],
     ])
     await runTurn(referee)
-    if (late) await engineTools(clients[0]!.options).find((tool) => tool.name === 'move')!.handler({ to: 'hall' }, 't1')
+    if (late) await callEngineTool(clients[0]!.options, 't1', 'move', { to: 'hall' })
 
     const events = await runTurn(referee)
 
