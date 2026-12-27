@@ -36,7 +36,7 @@
   })
 
   const numbered = $derived(!typing || (form?.typed?.every((n) => typed[n.name] != null) ?? false))
-  const ready = $derived(!locked && numbered && (form?.inputs.every((i) => !i.required || values[i.name]?.trim()) ?? false))
+  const ready = $derived(!locked && numbered && (form?.inputs.every((i) => !i.required || String(values[i.name] ?? '').trim()) ?? false))
   const refusal = $derived(sentAt !== null && game.errorCount > sentAt ? game.lastError : '')
 
   function rollScores(): void {

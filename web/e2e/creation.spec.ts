@@ -160,6 +160,30 @@ test('the fake test ruleset makes a character through its own form', async ({ pa
   await expect(card).toContainText('3/3')
 })
 
+test('a creation form with a required whole number sends the number that the player types', async ({ page, launch }) => {
+  const harness = await launch({ ruleset: 'fake', editState: newCampaign })
+  const sent: Record<string, any>[] = []
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    const server = ws.connectToServer()
+    ws.onMessage((raw) => sent.push(JSON.parse(String(raw))))
+    server.onMessage((raw) => {
+      const message = JSON.parse(String(raw))
+      message.creation?.inputs.push({ name: 'age', type: 'integer', label: 'Age', required: true })
+      ws.send(JSON.stringify(message))
+    })
+  })
+  await page.goto(harness.url)
+  const form = creationForm(page)
+  const make = form.getByRole('button', { name: 'Make a character' })
+  await form.getByLabel('Name').fill('Wren')
+  await expect(make).toBeDisabled()
+
+  await form.getByLabel('Age').fill('30')
+  await make.click({ timeout: 5000 })
+
+  await expect.poll(() => sent.at(-1)?.command?.inputs).toEqual({ character_name: 'Wren', age: 30 })
+})
+
 test('a campaign whose ruleset has no creation procedure says so in place of the form', async ({ page, launch }) => {
   const harness = await launch({
     editState: noParty,
