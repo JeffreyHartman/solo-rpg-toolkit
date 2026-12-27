@@ -14,7 +14,7 @@ import { execFile } from 'node:child_process'
 import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { isFile } from './books.ts'
-import { LEVEL_BANDS, parseCoinSlot } from './coins.ts'
+import { COIN_AMOUNTS, parseCoinSlot } from './coins.ts'
 import { ArgsExit, flextaleArgs } from './flextale-args.ts'
 import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
 import { specialRow } from '../../../plugins/flextale/server/treasure.ts'
@@ -247,7 +247,7 @@ const COIN_TABLE = /^quickstart\/treasure-[a-z]+-coin-/
 function shortCoinRows(name: string, payload: Payload): string[] {
   if (!COIN_TABLE.test(name)) return []
   return (payload.ranges as PyDict[])
-    .filter((row) => specialRow(pyStr(row.result)) === undefined && LEVEL_BANDS.some((_, i) => parseCoinSlot(pyStr(row.result), i) === null))
+    .filter((row) => specialRow(pyStr(row.result)) === undefined && Array.from({ length: COIN_AMOUNTS }, (_, i) => parseCoinSlot(pyStr(row.result), i)).includes(null))
     .map((row) => `${pyStr(row.min)}-${pyStr(row.max)}`)
 }
 

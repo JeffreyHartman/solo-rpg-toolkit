@@ -92,6 +92,7 @@ export class OsePlugin implements Plugin {
     registry.setCoins(this, COINS)
     registry.setItemKinds(this, ITEM_KINDS, DEFAULT_ITEM_KIND, (name) => findEquipment(this.dataDir, name))
     registry.setStartingGear(this, ['Torch'])
+    registry.setHighestLevel(this, levels.HIGHEST_LEVEL)
     registry.addCombatFields(this, combat.COMBAT_FIELDS)
     registry.setTimeUnits(this, pyDict(Object.entries(dungeonTurn.TIME_UNITS)))
     registry.setClock(this, dungeonTurn.clock)

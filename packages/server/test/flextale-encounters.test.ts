@@ -13,7 +13,8 @@ import { activeMap, partyArea } from '../src/mapstate.ts'
 import { playerEvents, refereeLine, toldEvents } from '../src/playerview.ts'
 import type { Actor, Event, State } from '../src/state.ts'
 import { FlextalePlugin, REFEREE_GUIDE } from '../../../plugins/flextale/server/index.ts'
-import { PLAYER } from '../src/registry.ts'
+import { pyDict } from '../src/python.ts'
+import { PLAYER, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { areaRoll, DEFAULT_TABLES, encounterState, enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
 import { BUILTIN_PLUGINS, reopen, testPlugin, wakes, type NewMember } from './fixtures.ts'
@@ -564,10 +565,10 @@ test('the referee owning treasure picks its suggestion', (t) => {
 const COINS_BY_BAND: [number, number, string][] = [[1, 20, '1d4 gp / 1d4 x 10 gp / 1d4 x 100 gp / 1d4 x 1k gp']]
 
 /** Collect a low coin treasure with a 1 on the die of its amount, for a party of `members`. */
-function coinTreasure(t: TestContext, members: Omit<NewMember, 'name'>[], context = 'A') {
+function coinTreasure(t: TestContext, members: Omit<NewMember, 'name'>[], context = 'A', ruleset?: Plugin) {
   const tables = renamed('-a', `-${context.toLowerCase()}`, (n) => n.startsWith('treasure'))
   tables[`treasure-low-coin-${context.toLowerCase()}-osr`] = COINS_BY_BAND
-  const { engine } = makeEngine(t, [3, 1, 1], { tables, party: members.map((m, i) => ({ name: `Member ${i + 1}`, ...m })) })
+  const { engine } = makeEngine(t, [3, 1, 1], { tables, party: members.map((m, i) => ({ name: `Member ${i + 1}`, ...m })), ...(ruleset ? { ruleset } : {}) })
   engine.changeSetting('flextale', 'difficulty_context', context)
   const card = treasure(engine).filter((e) => e.type === 'mechanics')[1]!
   return { gp: gold(engine), detail: card.detail }
@@ -575,15 +576,24 @@ function coinTreasure(t: TestContext, members: Omit<NewMember, 'name'>[], contex
 
 test('a level 1 party finds the first coin amount in each difficulty context, from the table of the context', (t) => {
   for (const context of ['A', 'B', 'C', 'D']) {
-    assert.deepEqual(coinTreasure(t, [{ level: 1 }], context), { gp: 1, detail: `d20 1 on treasure-low-coin-${context.toLowerCase()}-osr, levels 1-4` })
+    assert.deepEqual(coinTreasure(t, [{ level: 1 }], context), { gp: 1, detail: `d20 1 on treasure-low-coin-${context.toLowerCase()}-osr, levels 1-3` })
   }
 })
 
-test('the level of the party picks the coin amount, and the card names its levels', (t) => {
+test('the level of an OSE party picks the coin amount from the quarters of 14 levels, and the card names its levels', (t) => {
+  for (const [level, gp, levels] of [
+    [3, 1, '1-3'], [4, 10, '4-7'], [7, 10, '4-7'], [8, 100, '8-10'], [10, 100, '8-10'], [11, 1000, '11-14'], [14, 1000, '11-14'],
+  ] as const) {
+    assert.deepEqual(coinTreasure(t, [{ level }]), { gp, detail: `d20 1 on treasure-low-coin-a-osr, levels ${levels}` })
+  }
+})
+
+test('with a ruleset that states no highest level, the coin amounts have the level bands of the book', (t) => {
+  const bare = testPlugin('bare', 'ruleset', (registry, plugin) => registry.setCoins(plugin, pyDict([['gp', 'Gold']])))
   for (const [level, gp, levels] of [
     [4, 1, '1-4'], [5, 10, '5-10'], [10, 10, '5-10'], [11, 100, '11-15'], [15, 100, '11-15'], [16, 1000, '16+'],
   ] as const) {
-    assert.deepEqual(coinTreasure(t, [{ level }]), { gp, detail: `d20 1 on treasure-low-coin-a-osr, levels ${levels}` })
+    assert.deepEqual(coinTreasure(t, [{ level }], 'A', bare), { gp, detail: `d20 1 on treasure-low-coin-a-osr, levels ${levels}` })
   }
 })
 
