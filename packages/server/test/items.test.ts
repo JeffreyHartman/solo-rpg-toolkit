@@ -340,7 +340,7 @@ test('a ruleset member field or party field cannot take the key of the engine co
   const onParty = () => testPlugin('squat', 'ruleset', (registry, self) => registry.addPartyFields(self, field))
   const root = makeCampaign(join(tempFolder(t), 's'), { plugins: ['squat'], party: [] })
 
-  assert.throws(() => reopen(root, undefined, { squat: onMembers }), refused(PluginError, "engine owns the member field 'coins'"))
+  assert.throws(() => reopen(root, undefined, { squat: onMembers }), refused(PluginError, "engine owns the member field 'coins'; a ruleset names its coins with setCoins"))
   assert.throws(() => reopen(root, undefined, { squat: onParty }), refused(PluginError, "engine owns the party field 'coins'"))
 })
 

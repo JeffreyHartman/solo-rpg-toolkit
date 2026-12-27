@@ -33,7 +33,7 @@ export function memberFieldSpecs(coins: readonly [string, string][], rulesetFiel
 function checkEngineKeys(sheet: string, rulesetFields: readonly FieldSpec[]): void {
   const taken = rulesetFields.map((f) => f.key).filter((key) => key === ITEMS || key === COINS)
   if (taken.length) {
-    throw new PluginError(`the engine owns the ${sheet} field '${taken[0]!}'; a ruleset names its coins with set_coins`)
+    throw new PluginError(`the engine owns the ${sheet} field '${taken[0]!}'; a ruleset names its coins with setCoins`)
   }
 }
 
