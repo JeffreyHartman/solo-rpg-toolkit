@@ -9,7 +9,7 @@ import type { CampaignScreen, ServerMessage } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../src/engine.ts'
 import { recordHistory } from '../src/history.ts'
 import { Say, ScriptedReferee } from '../src/referee/scripted.ts'
-import { makeCampaign, serveApp, tempFolder, reopen, type Client } from './fixtures.ts'
+import { makeCampaign, serveApp, tempFolder, reopen, receiveUntil } from './fixtures.ts'
 
 function campaign(t: TestContext): string {
   return makeCampaign(join(tempFolder(t), 'bare'))
@@ -59,14 +59,6 @@ test('a later session with no raw log offers start a new session', async (t) => 
   assert.deepEqual(screen.offers.map((o) => o.message), ['start_session', 'start_without_recap'])
   assert.deepEqual(screen.sessions, [{ number: 1, note: null, open: false }])
 })
-
-async function receiveUntil(client: Client, kind: ServerMessage['type']): Promise<ServerMessage[]> {
-  const messages: ServerMessage[] = []
-  for (;;) {
-    messages.push(await client.receive())
-    if (messages.at(-1)!.type === kind) return messages
-  }
-}
 
 /** A move that wakes the Referee, then a line of chat, each answered by a scripted turn. */
 async function playALittle(t: TestContext, root: string): Promise<Engine> {

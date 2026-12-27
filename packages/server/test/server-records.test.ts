@@ -13,7 +13,7 @@ import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { CampaignPaths } from '../src/campaign.ts'
 import type { ContextPart } from '../src/referee/base.ts'
 import type { ServedReferee } from '../src/server.ts'
-import { makeCampaign, serveApp, tempFolder, reopen, type Client } from './fixtures.ts'
+import { makeCampaign, serveApp, tempFolder, reopen, type Client, receiveTurn } from './fixtures.ts'
 
 const OLD_MAG = '---\nname: Old Mag\ntype: npc\n---\n# Old Mag\n\nA ferry keeper. She knows [[Long Hall]].\n'
 
@@ -192,8 +192,7 @@ test('after a referee turn every connection gets the records index with the new 
   await client.receive()
 
   client.send({ type: 'say', text: 'Who is there?' })
-  let message = await client.receive()
-  while (!(message.type === 'turn' && !message.running)) message = await client.receive()
+  const ended = (await receiveTurn(client)).at(-1) as Extract<ServerMessage, { type: 'turn' }>
 
-  assert.ok(message.records!.includes('NPCs/Bram'))
+  assert.ok(ended.records!.includes('NPCs/Bram'))
 })

@@ -11,7 +11,7 @@ import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { BookShelf, type BookImporter, type Detection, type Progress } from '../src/books.ts'
 import { FakeImporter } from '../src/plugins/fake.ts'
-import { serveApp, tempFolder, type Client } from './fixtures.ts'
+import { serveApp, tempFolder, type Client, receiveUntil } from './fixtures.ts'
 
 type Of<K extends ServerMessage['type']> = Extract<ServerMessage, { type: K }>
 
@@ -26,16 +26,6 @@ async function client(t: TestContext, tmp: string, importer?: BookImporter): Pro
   const ws = await (await serveApp(t, null, null, null, null, books, tmp)).connect()
   await ws.receive()
   return ws
-}
-
-/** The first message of type `kind`, and every message before it. */
-async function receiveUntil<K extends ServerMessage['type']>(ws: Client, kind: K): Promise<[Of<K>, ServerMessage[]]> {
-  const seen: ServerMessage[] = []
-  for (;;) {
-    const message = await ws.receive()
-    if (message.type === kind) return [message as Of<K>, seen]
-    seen.push(message)
-  }
 }
 
 test('the books message answers with the rows when no campaign is open', async (t) => {
@@ -74,11 +64,12 @@ test('choose saves the pick and checks it without importing', async (t) => {
   fakePdf(join(tmp, 'pdfs', 'a.pdf'), 'fake.md')
   const ws = await client(t, tmp)
   ws.send({ type: 'choose_books', importer: 'fake', paths: [join(tmp, 'pdfs')] })
-  const [busy] = await receiveUntil(ws, 'books')
-  const [done, before] = await receiveUntil(ws, 'books')
+  const busy = (await receiveUntil(ws, 'books')).at(-1) as Of<'books'>
+  const checking = await receiveUntil(ws, 'books')
+  const done = checking.at(-1) as Of<'books'>
 
   assert.deepEqual(busy.busy, { fake: 'check' })
-  assert.deepEqual(before.filter((m) => m.type === 'book_progress' && m.done === 1), [
+  assert.deepEqual(checking.filter((m) => m.type === 'book_progress' && m.done === 1), [
     { type: 'book_progress', importer: 'fake', step: 'check', done: 1, total: 1 },
   ])
   const row = done.importers[0]!
@@ -97,7 +88,7 @@ test('import books imports the checked books and sends the report', async (t) =>
   await receiveUntil(ws, 'books')
   ws.send({ type: 'import_books', importer: 'fake' })
   await receiveUntil(ws, 'books')
-  const [done] = await receiveUntil(ws, 'books')
+  const done = (await receiveUntil(ws, 'books')).at(-1) as Of<'books'>
 
   const row = done.importers[0]!
   assert.equal(row.report!.ok, true)
@@ -115,7 +106,7 @@ test('a failed check puts its message on the row', async (t) => {
   rmdirSync(join(tmp, 'unmounted'))
   ws.send({ type: 'check_books', importer: 'fake' })
   await receiveUntil(ws, 'books')
-  const [done] = await receiveUntil(ws, 'books')
+  const done = (await receiveUntil(ws, 'books')).at(-1) as Of<'books'>
 
   assert.match(done.importers[0]!.error!, /is not there/)
 })
@@ -146,11 +137,11 @@ test('the server answers while a check runs and refuses a second one', async (t)
   ws.send({ type: 'choose_books', importer: 'fake', paths: [join(tmp, 'pdfs')] })
   await receiveUntil(ws, 'books')
   ws.send({ type: 'browse', path: tmp })
-  const [listing] = await receiveUntil(ws, 'folder')
+  const listing = (await receiveUntil(ws, 'folder')).at(-1) as Of<'folder'>
   ws.send({ type: 'import_books', importer: 'fake' })
-  const [refusal] = await receiveUntil(ws, 'error')
+  const refusal = (await receiveUntil(ws, 'error')).at(-1) as Of<'error'>
   importer.release()
-  const [done] = await receiveUntil(ws, 'books')
+  const done = (await receiveUntil(ws, 'books')).at(-1) as Of<'books'>
 
   assert.deepEqual(listing.error === undefined ? listing.folders : null, ['pdfs'])
   assert.match(refusal.message, /busy/)
@@ -193,7 +184,7 @@ for (const [name, make, want] of FAILURES) {
     await receiveUntil(ws, 'books')
     ws.send({ type: 'import_books', importer: 'fake' })
     await receiveUntil(ws, 'books')
-    const [done] = await receiveUntil(ws, 'books')
+    const done = (await receiveUntil(ws, 'books')).at(-1) as Of<'books'>
 
     assert.equal(done.importers[0]!.error, want)
     assert.deepEqual(done.busy, {})
@@ -217,8 +208,8 @@ test('bad input to the books messages gets the Python answers and the connection
     replies.push(await ws.receive())
   }
   ws.send({ type: 'check_books', importer: 'fake' })
-  const [busy] = await receiveUntil(ws, 'books')
-  const [done] = await receiveUntil(ws, 'books')
+  const busy = (await receiveUntil(ws, 'books')).at(-1) as Of<'books'>
+  const done = (await receiveUntil(ws, 'books')).at(-1) as Of<'books'>
 
   assert.deepEqual(JSON.parse(JSON.stringify(replies.slice(0, 6))), [
     { type: 'error', message: "no importer ''" },

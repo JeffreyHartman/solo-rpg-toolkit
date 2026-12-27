@@ -17,7 +17,10 @@ import type { Event } from '../src/state.ts'
 import type { LightSource } from '../src/light.ts'
 import { basePrompt, systemPrompt } from '../src/referee/sdk.ts'
 import { ENGINE_TOOLS } from '../src/referee/tools.ts'
-import { bareEngine, type CampaignOptions, goblinFight, makeCampaign, type NewMember, NO_WANDERING_PLUGINS, one, refereeTurn, reopen, tempFolder, refused } from './fixtures.ts'
+import {
+  bareEngine, type CampaignOptions, goblinFight, makeCampaign, type NewMember, NO_WANDERING_PLUGINS, one, refereeTurn,
+  reopen, tempFolder, refused,
+} from './fixtures.ts'
 
 const EDIT = 'mcp__engine__edit'
 const BRANNOC: NewMember = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4, abilities: { STR: 14 } }

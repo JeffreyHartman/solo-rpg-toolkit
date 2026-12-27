@@ -17,7 +17,10 @@ import { ScriptedReferee } from '../src/referee/scripted.ts'
 import type { RefereeClient } from '../src/referee/sdk.ts'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { DEFAULT_TABLES, MAP, writeTables } from './flextale-fakes.ts'
-import { connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen, statBlock, tempFolder, writeMonsters, type Client, one } from './fixtures.ts'
+import {
+  connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen, statBlock, tempFolder, writeMonsters, type Client,
+  one, receiveUntil,
+} from './fixtures.ts'
 import { CampaignPaths, loadState, STATE_VERSION } from '../src/campaign.ts'
 import { activeMap, activeMapId, partyArea } from '../src/mapstate.ts'
 
@@ -415,7 +418,7 @@ test('serve gives the Agent SDK Referee the environment of main', async (t) => {
   const client = await serve(t, apps[0]!)
 
   client.send({ type: 'say', text: 'I look around.' })
-  for (let message = await client.receive(); !(message.type === 'referee' && message.event.type === 'done'); message = await client.receive());
+  await receiveUntil(client, (message) => message.type === 'referee' && message.event.type === 'done')
 
   assert.equal(code, 0)
   assert.equal(seen[0]!.env!.PATH, '/main/bin')

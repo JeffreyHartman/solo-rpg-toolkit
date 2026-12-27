@@ -18,27 +18,10 @@ import type { RefereeEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { ServedReferee } from '../src/server.ts'
 import { encounterState, makeEngine } from './flextale-fakes.ts'
-import { BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry, one } from './fixtures.ts'
-
-type Message = ServerMessage & Record<string, unknown>
-type RefereeMessage = { type: 'referee'; event: Record<string, unknown> & { type: string } }
-
-const turnEnds = (message: Message) => message.type === 'turn' && message.running === false
-
-/** The messages up to the end of the Referee turn, the `turn` message that ends it included. */
-async function receiveTurn(client: Client): Promise<Message[]> {
-  const messages: Message[] = []
-  do messages.push((await client.receive()) as Message)
-  while (!turnEnds(messages.at(-1)!))
-  return messages
-}
-
-async function receiveUntil(client: Client, done: (message: Message) => boolean): Promise<Message[]> {
-  const messages: Message[] = []
-  do messages.push((await client.receive()) as Message)
-  while (!done(messages.at(-1)!))
-  return messages
-}
+import {
+  BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, openTestCampaign,
+  oseEngine, oseRegistry, one, turnEnds, receiveUntil, receiveTurn, refereeEvents, type Message, type RefereeMessage,
+} from './fixtures.ts'
 
 /** The messages of a Referee turn up to its `done` event, without the `turn` messages, as the Python tests read them. */
 async function receiveUntilDone(client: Client): Promise<Message[]> {
@@ -61,7 +44,6 @@ async function refereeClient(t: TestContext, turns: Step[][], rolls: number[] = 
 }
 
 const events = (message: Message) => (message.events as { type: string }[]).map((e) => e.type)
-const refereeEvents = (messages: Message[]) => messages.filter((m): m is Message & RefereeMessage => m.type === 'referee').map((m) => m.event)
 
 // test_harness_server.py
 
@@ -280,7 +262,7 @@ test('no message to the browser holds the result of a thief skill that the thief
   const reloaded = await served.connect()
   messages.push((await reloaded.receive()) as Message)
   reloaded.send({ type: 'resume_session' })
-  messages.push(...await receiveUntil(reloaded, (m) => m.type === 'history'))
+  messages.push(...await receiveUntil(reloaded, 'history'))
 
   assert.equal(referee.turnsSeen[0]!.playerInput, `The player clicked an action. The engine reports:
 - ${SNEAK_SHOWN}
@@ -458,7 +440,7 @@ test('the server refuses a direct action while a referee turn runs', async (t) =
   client.send({ type: 'say', text: 'I wait.' })
   assert.deepEqual([(await client.receive()).type, (await client.receive()).type, (await client.receive()).type], ['player', 'turn', 'referee'])
   client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
-  const refused = (await receiveUntil(client, (m) => m.type === 'error')).at(-1)!
+  const refused = (await receiveUntil(client, 'error')).at(-1)!
   release()
   await receiveTurn(client)
   client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
@@ -482,7 +464,7 @@ test('the snapshot says whether a Referee runs in the campaign that the library 
     const client = await (await serveApp(t, null, null, null, library)).connect()
     await client.receive()
     client.send({ type: 'open_campaign', id })
-    return (await receiveUntil(client, (m) => m.type === 'snapshot')).at(-1)!.referee_runs
+    return (await receiveUntil(client, 'snapshot')).at(-1)!.referee_runs
   }
 
   assert.equal(await runs(() => heldReferee().referee), true)
@@ -516,7 +498,7 @@ test('opening another campaign during a referee turn leaves the new one free', a
   client.send({ type: 'ask' })
   assert.deepEqual(await client.receive(), { type: 'turn', running: true })
   client.send({ type: 'open_campaign', id: second })
-  const opened = (await receiveUntil(client, (m) => m.type === 'snapshot')).at(-1)!
+  const opened = (await receiveUntil(client, 'snapshot')).at(-1)!
   client.send({ type: 'act', command: { type: 'procedure', name: 'ose.rest' } })
   const rested = (await receiveUntil(client, (m) => m.type === 'events' || m.type === 'error')).at(-1)!
 
@@ -539,10 +521,10 @@ test('a start that waits on an owed write up keeps its connection when another c
   assert.deepEqual(await starter.receive(), { type: 'turn', running: true })
 
   switcher.send({ type: 'open_campaign', id: other })
-  await receiveUntil(starter, (m) => m.type === 'snapshot')
+  await receiveUntil(starter, 'snapshot')
   starter.send({ type: 'list_campaigns' })
 
-  assert.equal((await receiveUntil(starter, (m) => m.type === 'library')).at(-1)!.type, 'library')
+  assert.equal((await receiveUntil(starter, 'library')).at(-1)!.type, 'library')
 })
 
 test('a character sheet edit starts no referee turn', async (t) => {
@@ -652,7 +634,7 @@ test('the context drawer gets the digest as its own part before the player input
   await playTwoQuietMoves(client)
 
   client.send({ type: 'say', text: 'I listen.' })
-  const context = (await receiveUntil(client, (m) => m.type === 'context')).at(-1)!
+  const context = (await receiveUntil(client, 'context')).at(-1)!
   await receiveTurn(client)
 
   const parts = context.parts as { label: string; text: string }[]
@@ -666,7 +648,7 @@ test('events unseen at end session reach the first turn of the next session', as
   const { client, referee } = await refereeClient(t, [[Say('A hall.')], [writeNote, Say('Written.')]])
   await playTwoQuietMoves(client)
   client.send({ type: 'end_session' })
-  await receiveUntil(client, (m) => m.type === 'session')
+  await receiveUntil(client, 'session')
   // The End session turn ends after the session message.
   await receiveTurn(client)
   client.send({ type: 'say', text: 'We set out again.' })

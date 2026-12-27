@@ -370,6 +370,28 @@ export async function connectTo(port: number): Promise<Client> {
   return { receive, send: (message) => ws.send(JSON.stringify(message)), sendText: (text) => ws.send(text), closed }
 }
 
+/** A message from the server, whose keys a test can read without a check of its type. */
+export type Message = ServerMessage & Record<string, unknown>
+export type RefereeMessage = { type: 'referee'; event: Record<string, unknown> & { type: string } }
+
+export const turnEnds = (message: Message) => message.type === 'turn' && message.running === false
+
+/** The next messages of `client`, up to and with the first one of the type `last`, or the first one that `last` accepts. */
+export async function receiveUntil(client: Client, last: ServerMessage['type'] | ((message: Message) => boolean)): Promise<Message[]> {
+  const isLast = typeof last === 'string' ? (message: Message) => message.type === last : last
+  const messages: Message[] = []
+  do messages.push((await client.receive()) as Message)
+  while (!isLast(messages.at(-1)!))
+  return messages
+}
+
+/** The messages up to the end of the Referee turn, the `turn` message that ends it included. */
+export const receiveTurn = (client: Client) => receiveUntil(client, turnEnds)
+
+/** The Referee events that `messages` carry. */
+export const refereeEvents = (messages: Message[]) =>
+  messages.filter((m): m is Message & RefereeMessage => m.type === 'referee').map((m) => m.event)
+
 /** An OSE fight in the engine's combat frame against one goblin `m1`, before its first initiative roll, as `goblin_fight` of `harness_fixtures.py`. */
 export function goblinFight(map: string | null) {
   return {

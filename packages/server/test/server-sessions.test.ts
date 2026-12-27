@@ -8,19 +8,18 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../src/engine.ts'
 import type { TurnInput, TurnKind } from '../src/referee/base.ts'
 import type { ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
-import { HAND_MADE_MAP, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, one } from './fixtures.ts'
+import {
+  HAND_MADE_MAP, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, one, receiveUntil,
+  receiveTurn, refereeEvents, type Message,
+} from './fixtures.ts'
 
 const NOTE = 'Sessions/Session 001 - The Gate.md'
 const NOTE_2 = 'Sessions/Session 002 - The Well.md'
 const CLOSE = { label: 'Close without write-up', message: 'close_without_writeup' }
-
-type Message = ServerMessage & Record<string, unknown>
-type RefereeMessage = { type: 'referee'; event: Record<string, unknown> & { type: string } }
 
 /** `make_campaign` and `open_engine` of `harness_fixtures.py`: OSE with no wandering checks, and no dice. */
 function campaignEngine(t: TestContext, mapData = HAND_MADE_MAP): Engine {
@@ -43,22 +42,6 @@ async function connect(served: { connect: () => Promise<Client> }): Promise<Clie
   return client
 }
 
-async function receiveUntil(client: Client, kind: string): Promise<Message[]> {
-  const messages: Message[] = []
-  do messages.push((await client.receive()) as Message)
-  while (messages.at(-1)!.type !== kind)
-  return messages
-}
-
-/** The messages up to the end of the Referee turn. */
-async function receiveTurn(client: Client): Promise<Message[]> {
-  const messages: Message[] = []
-  do messages.push((await client.receive()) as Message)
-  while (!(messages.at(-1)!.type === 'turn' && messages.at(-1)!.running === false))
-  return messages
-}
-
-const refereeEvents = (messages: Message[]) => messages.filter((m): m is Message & RefereeMessage => m.type === 'referee').map((m) => m.event)
 const texts = (messages: Message[]) => refereeEvents(messages).map((e) => e.text)
 
 function writeNote(path: string, session: number): Step {

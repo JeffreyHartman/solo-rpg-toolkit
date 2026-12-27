@@ -14,7 +14,8 @@ import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
 import {
-  HAND_MADE_MAP, makeCampaign, OSE_DATA_DIR, reopen, serveApp, settlement, statBlock, tempFolder, testPlugin, writeMonsters, type NewMember,
+  HAND_MADE_MAP, makeCampaign, OSE_DATA_DIR, reopen, serveApp, settlement, statBlock, tempFolder, testPlugin, writeMonsters,
+  type NewMember, receiveUntil,
 } from './fixtures.ts'
 
 const HOB: NewMember = { name: 'Hob', class: 'Fighter', level: 1, xp: 0, hp: { value: 6, max: 6 } }
@@ -212,10 +213,7 @@ test('End session awards the XP once, before the write-up reads the raw log', as
   const referee = new WriteUpReferee(engine)
   const client = await (await serveApp(t, engine, null, referee)).connect()
   client.send({ type: 'end_session' })
-  const shown: Event[] = []
-  for (let message = await client.receive(); message.type !== 'session'; message = await client.receive()) {
-    if (message.type === 'events') shown.push(...(message.events as unknown as Event[]))
-  }
+  const shown = (await receiveUntil(client, 'session')).flatMap((message) => (message.type === 'events' ? message.events as unknown as Event[] : []))
 
   assert.match(referee.found, /XP: 0 for monsters, 10 for treasure/)
   assert.deepEqual(shown.map((e) => e.procedure ?? e.type), ['ose.xp_award', 'session_ended'])
