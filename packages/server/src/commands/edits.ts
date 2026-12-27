@@ -87,7 +87,7 @@ function edit(run: CommandRun): Event[] {
     if (side !== 'member') throw new IllegalActionError(`${label} has no character sheet, so it takes no ${change}`)
     if (change === 'max_hp') return maxHp(run, checked)
     if (change === 'xp') return addXp(run, checked)
-    return sheetEdit(run, checked, 'AC modifier', { field: 'ac_modifier' })
+    return sheetEdit(run, checked, { field: 'ac_modifier' })
   }
   if (change === 'light') {
     if (side !== 'member') throw new IllegalActionError(`only a party member can light a light source, not ${label}`)
@@ -216,13 +216,14 @@ function hp({ creature: who, label, value, reason, base }: CheckedEdit, ctx: Com
 function maxHp(run: CommandRun, checked: CheckedEdit): Event[] {
   const max = wholeNumber('the maximum HP', checked.value)
   if (max < 1) throw new IllegalActionError(`the maximum HP must be at least 1, got ${max}`)
-  return sheetEdit(run, checked, 'Hit points', { field: 'hp', part: 'max' })
+  return sheetEdit(run, checked, { field: 'hp', part: 'max' })
 }
 
 /** Set one field of the member's sheet to the edit's value, with the checks of `setField`, and show an edit card. */
-function sheetEdit(run: CommandRun, { label, value, reason, base }: CheckedEdit, name: string, target: { field: string; part?: string }): Event[] {
+function sheetEdit(run: CommandRun, { label, value, reason, base }: CheckedEdit, target: { field: string; part?: string }): Event[] {
   const set = setField(run.state, { ...target, who: base.who, value }, run.memberFields)[0]!
-  return [editCard(`${label}: ${name} ${shownValue(set.old)} → ${shownValue(set.new)}`, reason)]
+  const field = run.memberFields.find((f) => f.key === target.field)!
+  return [editCard(`${label}: ${field.label} ${shownValue(set.old)} → ${shownValue(set.new)}`, reason)]
 }
 
 /** `xp`: add the edit's value to the member's XP. */
@@ -230,7 +231,7 @@ function addXp(run: CommandRun, checked: CheckedEdit): Event[] {
   const held = (checked.creature.xp ?? 0) as number
   const total = held + wholeNumber('the XP to add', checked.value)
   if (total < 0) throw new IllegalActionError(`${checked.label} has only ${held} XP`)
-  return sheetEdit(run, { ...checked, value: String(total) }, 'XP', { field: 'xp' })
+  return sheetEdit(run, { ...checked, value: String(total) }, { field: 'xp' })
 }
 
 /** The mechanics card of a Referee edit with no roll: what changed and why, with its `tone` for the party. */
