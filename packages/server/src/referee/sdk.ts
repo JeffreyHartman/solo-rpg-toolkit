@@ -71,6 +71,13 @@ export interface RefereeClient {
 
 export type ClientFactory = (options: Options) => RefereeClient
 
+/** The compact of the SDK, whose summary the Referee then reads in every turn, with the facts that the summary must not hold. */
+const COMPACT_COMMAND =
+  `/compact Leave every fact that is hidden from the player out of the summary: each line that ends with "${HIDDEN_MARK}", ` +
+  'what the state marks as hidden, and each trap, secret, roll or plan that the party has not found. ' +
+  'Do not write that such a fact exists or that you left it out. ' +
+  'The state gives it to you again when the party is there, and the referee folder keeps your own secret notes.'
+
 /** The base rules of the Referee's system prompt, with the folder of its secret notes. */
 export function basePrompt(referee: string): string {
   return `You are the Referee of a solo tabletop RPG campaign. One player plays the party.
@@ -267,7 +274,7 @@ export class AgentSdkReferee implements Referee {
 
   async compact(): Promise<void> {
     if (this.client === null) return
-    for (const reply of await this.command('/compact')) {
+    for (const reply of await this.command(COMPACT_COMMAND)) {
       if (reply.type === 'system' && reply.subtype === 'status' && reply.compact_result === 'failed') {
         throw new CompactError(reply.compact_error ?? 'the SDK gave no reason')
       }

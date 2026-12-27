@@ -403,14 +403,14 @@ test('a new conversation keeps the changed model and effort', async (t) => {
   assert.deepEqual([clients[1]!.options.model, clients[1]!.options.effort], ['opus', 'high'])
 })
 
-test('compact sends the compact command and waits for it', async (t) => {
+test('compact asks for a summary with no hidden fact and waits for it', async (t) => {
   const engine = openEngine(campaign(t))
   const { referee, clients } = makeReferee(engine, [[result()], [result()]])
   await runTurn(referee)
 
   await referee.compact()
 
-  assert.equal(clients[0]!.queries.at(-1), '/compact')
+  assert.match(clients[0]!.queries.at(-1)!, /^\/compact Leave every fact that is hidden from the player out of the summary/)
   assert.deepEqual(clients[0]!.script, [])
 })
 
