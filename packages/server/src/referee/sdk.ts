@@ -43,10 +43,10 @@ export class ConversationMissingError extends HarnessError {}
  */
 const INHERITED_MARKERS = new Set(['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT'])
 
-export const LOGIN_EXPIRED =
+const LOGIN_EXPIRED =
   "The Referee's Claude login expired. Run `claude` once in a terminal to renew it, then send your message again."
 
-export const LOGIN_EXPIRED_MID_TURN =
+const LOGIN_EXPIRED_MID_TURN =
   "The Referee's Claude login expired partway through the turn. The engine kept what already happened. " +
   'Run `claude` once in a terminal to renew the login, then continue.'
 

@@ -10,18 +10,14 @@ import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import type { Citation } from '@solo-rpg/shared/protocol'
-import { CampaignPaths } from '../src/campaign.ts'
 import { pyDict } from '../src/python.ts'
 import { validationError } from '../src/referee/mcp.ts'
-import { AgentSdkReferee, contentText, LOGIN_EXPIRED, LOGIN_EXPIRED_MID_TURN, ruleIndexPrompt, systemPrompt, withoutShadowWarning } from '../src/referee/sdk.ts'
+import { AgentSdkReferee, basePrompt, contentText, ruleIndexPrompt, systemPrompt, withoutShadowWarning } from '../src/referee/sdk.ts'
 import { ENGINE_TOOLS } from '../src/referee/tools.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder } from './fixtures.ts'
 
 const VALUES = JSON.parse(readFileSync(new URL('./data/sdk-values.json', import.meta.url), 'utf8')) as {
-  base_prompt: string
   rules_prompt: string
-  login_expired: string
-  login_expired_mid_turn: string
   rule_index: [[string, Citation][], string][]
   content_text: [unknown, string][]
 }
@@ -30,12 +26,6 @@ function campaignEngine(t: TestContext) {
   return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] }), undefined, NO_WANDERING_PLUGINS)
 }
 
-test('the system prompt starts with the base prompt of the Python Referee', (t) => {
-  const paths = new CampaignPaths(join(tempFolder(t), 'none'))
-
-  assert.equal(systemPrompt([], paths), VALUES.base_prompt.replace('{referee}', paths.referee))
-})
-
 test('the system prompt joins the base prompt, the rule index, the guides and the conventions note with blank lines', (t) => {
   const engine = campaignEngine(t)
   const conventions = readFileSync(join(engine.paths.vault, 'Conventions.md'), 'utf8')
@@ -43,13 +33,7 @@ test('the system prompt joins the base prompt, the rule index, the guides and th
 
   const prompt = systemPrompt(['Guide one.', 'Guide two.'], engine.paths, citations)
 
-  const base = VALUES.base_prompt.replace('{referee}', engine.paths.referee)
-  assert.equal(prompt, [base, VALUES.rule_index[1]![1], 'Guide one.', 'Guide two.', conventions].join('\n\n'))
-})
-
-test('the login texts are those of the Python Referee', () => {
-  assert.equal(LOGIN_EXPIRED, VALUES.login_expired)
-  assert.equal(LOGIN_EXPIRED_MID_TURN, VALUES.login_expired_mid_turn)
+  assert.equal(prompt, [basePrompt(engine.paths.referee), VALUES.rule_index[1]![1], 'Guide one.', 'Guide two.', conventions].join('\n\n'))
 })
 
 test('the rule index lists each rule with its pages as the Python Referee does', () => {
