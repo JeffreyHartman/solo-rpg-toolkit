@@ -28,6 +28,7 @@ type Ranges = [number, number, string][]
 const BESTIARY = {
   goblin: { hd: 1, ac: 6, thac0: 19, damage: '1d6' },
   ogre: { hd: 4, ac: 5, thac0: 16, damage: '1d10' },
+  'ogre mage': { hd: 5, ac: 4, thac0: 15, damage: '1d12' },
 }
 const AI_ACTION: Ranges = [[1, 10, 'Attack the nearest'], [11, 15, 'Maneuver for position'], [16, 19, 'Defend'], [20, 20, 'Flee']]
 const AI_TARGET: Ranges = [[1, 10, 'Closest foe'], [11, 20, 'Weakest foe']]
@@ -777,6 +778,15 @@ test('start fight takes the stat block from the token ref', (t) => {
 
   assert.deepEqual(rows(engine).map((r) => r.name), ['ogre', 'ogre', 'ogre'])
   assert.equal(ose(engine).stats.m1!.damage, '1d10')
+})
+
+test('a token ref that holds the name of another monster picks its own stat block', (t) => {
+  const engine = make(t, [...Array<number>(5).fill(6), ...PARTY_FIRST])
+  const token = place(engine, 'ogre mage', 'ogre_mage')
+
+  startFight(engine, [token])
+
+  assert.deepEqual([rows(engine)[0]!.name, ose(engine).stats.m1!.damage], ['ogre mage', '1d12'])
 })
 
 test('a second token joins a running fight', (t) => {

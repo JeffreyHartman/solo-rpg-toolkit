@@ -16,7 +16,7 @@ import { wake, type Event, type Token } from '../../../packages/server/src/state
 import { rollTable } from '../../../packages/server/src/tables.ts'
 import { timeOf } from '../../../packages/server/src/time.ts'
 import { placeGroup } from '../../../packages/server/src/commands/tokens.ts'
-import { groupToken, joinFight } from './combat.ts'
+import { groupToken, joinFight, loadBestiary } from './combat.ts'
 import { encounterOf, oseData, type EncounterRecord } from './data.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
 
@@ -40,7 +40,8 @@ export function register(registry: Registry, dataDir: string): void {
 function encounterResponder(dataDir: string): Responder<EngineEvent<'encounter'>> {
   return (state, event, ctx) => {
     const { cause, monsters, outcome } = event
-    const { ref, label } = groupToken(monsters, dataDir)
+    const bestiary = loadBestiary(dataDir)
+    const { ref, label } = groupToken(monsters, bestiary)
     const { card, met, ...rolled } = rollEncounter(label, dataDir, ctx.dice)
     const placed = placeGroup(state, event.area ?? partyArea(state), ref, label, `the encounter roll: ${monsters}`)
     const token = placed.token as Token
@@ -49,7 +50,7 @@ function encounterResponder(dataDir: string): Responder<EngineEvent<'encounter'>
       time: timeOf(state),
     }
     oseData(state).encounters = { ...oseData(state).encounters, [token.id]: record }
-    const answer = record.reaction === 'hostile' ? joinFight(state, token, dataDir, ctx) : [wake(`the party meets ${met}`)]
+    const answer = record.reaction === 'hostile' ? joinFight(state, token, bestiary, ctx) : [wake(`the party meets ${met}`)]
     return [placed, card, ...answer]
   }
 }

@@ -60,6 +60,13 @@ interface StatBlock {
 
 type Bestiary = PyDict<StatBlock>
 
+/** A monster group as a text names it: its bestiary key, or null for a generic one, its name and its count. */
+interface MonsterGroup {
+  key: string | null
+  name: string
+  count: number
+}
+
 /** What OSE keeps in `combat.plugins.ose`. */
 interface OseData {
   phase: string
@@ -203,7 +210,8 @@ function startFight(dataDir: string): CommandHandler {
     if (reason === '') throw new IllegalActionError('start_fight needs a reason')
     const tokens = pyList(pyOr(command.tokens, [])).map((tokenId) => fightToken(state, tokenId))
     if (!tokens.length) throw new IllegalActionError('start_fight needs at least one monster token id in tokens')
-    const events = tokens.flatMap((token) => joinFight(state, token, dataDir, ctx))
+    const bestiary = loadBestiary(dataDir)
+    const events = tokens.flatMap((token) => joinFight(state, token, bestiary, ctx))
     if (reason === null) return events
     const first = events[0]!
     first.reason = reason
@@ -239,10 +247,10 @@ function startFightActions(state: State): Action[] {
  * The group of the monster token `token` starts a fight or joins it. The token's `ref` picks the stat block when it names
  * a bestiary key, and its label gives the count.
  */
-export function joinFight(state: State, token: Token, dataDir: string, ctx: CommandContext): Event[] {
-  const bestiary = loadBestiary(dataDir)
+export function joinFight(state: State, token: Token, bestiary: Bestiary, ctx: CommandContext): Event[] {
   const ref = token.ref.replaceAll('_', ' ')
-  const text = Object.hasOwn(bestiary, ref) ? `${group(token.label!, bestiary)[2]} ${ref}` : token.label!
+  const labelled = monsterGroup(token.label!, bestiary)
+  const group = Object.hasOwn(bestiary, ref) ? { ...labelled, key: ref, name: ref } : labelled
   let combat = frame.combatOf(state)
   const started = combat === null
   if (combat === null) {
@@ -254,15 +262,15 @@ export function joinFight(state: State, token: Token, dataDir: string, ctx: Comm
     data.waiting = []
     data.stats = pyDict()
   }
-  const rows = monsters(combat, text, bestiary, token.id, ctx)
+  const rows = monsters(combat, group, bestiary, token.id, ctx)
   const names = rows.map((m) => `${m.name} (${hitPoints(m)} HP)`).join(', ')
   if (!started) return [{ type: 'combat_joined', rows, text: `${names} join the fight.` }]
   return [{ type: 'combat_started', rows, text: `Combat begins against ${names}.` }, ...firstRound(state, token, ctx)]
 }
 
 /** The `ref` and the label of the token of the monster group that `text` names. */
-export function groupToken(text: string, dataDir: string): { ref: string; label: string } {
-  const [, name, count] = group(text, loadBestiary(dataDir))
+export function groupToken(text: string, bestiary: Bestiary): { ref: string; label: string } {
+  const { name, count } = monsterGroup(text, bestiary)
   return { ref: name, label: groupLabel(name, count) }
 }
 
@@ -276,13 +284,12 @@ function ose(combat: Combat): OseData {
 }
 
 /** The bestiary of `dataDir`. A missing file reads as empty. */
-function loadBestiary(dataDir: string): Bestiary {
+export function loadBestiary(dataDir: string): Bestiary {
   const path = pyPath(dataDir, 'bestiary.json')
   return existsSync(path) ? (loads(pyReadTextStrict(path)) as unknown as Bestiary) : pyDict()
 }
 
-/** The bestiary key or null, the name, and the count of the monster group that `text` names. */
-function group(text: string, bestiary: Bestiary): [string | null, string, number] {
+function monsterGroup(text: string, bestiary: Bestiary): MonsterGroup {
   const lowered = text.toLowerCase()
   let words: string[] = lowered.match(/[a-z0-9']+/g) ?? []
   let count = 1
@@ -294,12 +301,11 @@ function group(text: string, bestiary: Bestiary): [string | null, string, number
     words = words.slice(1)
   }
   const key = Object.keys(bestiary).find((k) => lowered.includes(k)) ?? null
-  return [key, key ?? (words.join(' ') || 'monster'), count]
+  return { key, name: key ?? (words.join(' ') || 'monster'), count }
 }
 
-/** Add a row and a stat block for each monster that `text` names, all in the group of `token`. */
-function monsters(combat: Combat, text: string, bestiary: Bestiary, token: string, ctx: CommandContext): Row[] {
-  const [key, name, count] = group(text, bestiary)
+/** Add a row and a stat block for each monster of the group, all in the group of `token`. */
+function monsters(combat: Combat, { key, name, count }: MonsterGroup, bestiary: Bestiary, token: string, ctx: CommandContext): Row[] {
   const stats = key === null ? GENERIC : bestiary[key]!
   const rows: Row[] = []
   for (let n = 0; n < count; n++) {
