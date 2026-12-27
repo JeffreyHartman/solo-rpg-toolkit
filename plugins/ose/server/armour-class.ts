@@ -8,16 +8,16 @@ import { memberModifier, oseMember } from './member.ts'
 /** The optional rule that shows and compares each armour class in its ascending form. */
 export const ASCENDING_AC = 'ascending_ac'
 
-/** The armor class of `member`, in descending AC: worn gear, less the Dexterity modifier and the AC modifier. */
-export function armorClass(state: State, member: Member): number {
+/** The armour class of `member`, in descending AC: worn gear, less the Dexterity modifier and the AC modifier. */
+export function armourClass(state: State, member: Member): number {
   const worn = (kind: string) => itemsOf(state, member.id).find((i) => i.kind === kind && i.data.worn === true)?.data
   const gear = ((worn(ARMOUR)?.ac ?? UNARMORED_AC) as number) - ((worn(SHIELD)?.bonus ?? 0) as number)
   return gear - memberModifier(member, 'DEX') - (oseMember(member).ac_modifier ?? 0)
 }
 
-/** The armor class of `member` as the character sheet shows it: ascending when the optional `rules` of the campaign hold that rule. */
-export function shownArmorClass(rules: Set<string>, state: State, member: Member): number {
-  const ac = armorClass(state, member)
+/** The armour class of `member` as the character sheet shows it: ascending when the optional `rules` of the campaign hold that rule. */
+export function shownArmourClass(rules: Set<string>, state: State, member: Member): number {
+  const ac = armourClass(state, member)
   return rules.has(ASCENDING_AC) ? ascending(ac) : ac
 }
 

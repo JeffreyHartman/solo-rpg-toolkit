@@ -7,7 +7,7 @@ import { BROADCAST } from '../../../packages/server/src/events.ts'
 import { LIGHT_REQUESTED } from '../../../packages/server/src/light.ts'
 import { pyDict, pySigned, type PyValue } from '../../../packages/server/src/python.ts'
 import { PLAYER, type Plugin, type Registry } from '../../../packages/server/src/registry.ts'
-import { shownArmorClass } from './armour-class.ts'
+import { shownArmourClass } from './armour-class.ts'
 import { Bestiary } from './bestiary.ts'
 import {
   CREATE_CHARACTER_INPUTS, CREATE_CHARACTER_OUTCOMES, createCharacter, creationFormState, memberFields, ROLL_SCORES,
@@ -111,7 +111,7 @@ export class OsePlugin implements Plugin {
     registry.addRules(RULES)
     registry.addJudgmentCategory('ose.rules', 'Rules the OSE book leaves open')
     registry.addMemberFields(this, memberFields(thief.thiefSkillsField(thiefSkills)), {
-      ac: (state, member, ctx) => shownArmorClass(combat.optionalRules(ctx), state, member),
+      ac: (state, member, ctx) => shownArmourClass(combat.optionalRules(ctx), state, member),
       thac0: (_state, member) => levels.thac0(classes, member),
       saves: (_state, member) => levels.saves(member),
       hit_die: (_state, member) => levels.hitDie(member),

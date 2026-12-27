@@ -1,6 +1,6 @@
 /**
  * The OSE item kinds (ADR 0011): plain gear, a weapon with a damage die that an attack rolls while it is equipped, and
- * armour and a shield, which count in the armor class while they are worn. A member has at most one equipped weapon, one
+ * armour and a shield, which count in the armour class while they are worn. A member has at most one equipped weapon, one
  * worn armour and one worn shield.
  */
 import { UNARMORED_AC } from '../../../packages/server/src/character.ts'

@@ -46,7 +46,7 @@ import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { noRoll, wake, type Event, type Member, type State, type Token } from '../../../packages/server/src/state.ts'
 import { timeOf } from '../../../packages/server/src/time.ts'
 import { plural } from '../../../packages/server/src/words.ts'
-import { armorClass, ASCENDING_AC, ascending } from './armour-class.ts'
+import { armourClass, ASCENDING_AC, ascending } from './armour-class.ts'
 import { rollAmount, type Attack, type Bestiary, type MonsterGroup } from './bestiary.ts'
 import { encounterOf } from './data.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
@@ -628,7 +628,7 @@ export function attackRule(rules: Set<string>): string {
 /**
  * The number an attack throw must reach. Descending AC: THAC0 minus AC. Ascending AC: the ascending AC.
  *
- * `ac` is the defender's descending AC, as a stat block and `armorClass` give it. Any attacker can use
+ * `ac` is the defender's descending AC, as a stat block and `armourClass` give it. Any attacker can use
  * it, so a Referee-driven monster attack shares the rule. `defender` names the defender in the descending source text.
  * The ascending source names the bonus and the AC. `modifiers` is the card text of each modifier added to the roll,
  * which the source names. The target value never includes them.
@@ -821,7 +821,7 @@ function monsterTurn(state: State, combat: Combat, monster: Row, member: Member,
 function monsterAttack(state: State, combat: Combat, monster: Row, attack: Attack, member: Member, ctx: CommandContext, running = false): Event[] {
   if (attack.damage === null) return refereeAttack(monster, attack.name, member)
   const attacker = attackerName(monster, attack.name)
-  const ac = armorClass(state, member)
+  const ac = armourClass(state, member)
   const rules = optionalRules(ctx)
   const block = stats(combat, monster)
   const throw_ = attackThrow(rules, block.thac0, ac, running ? RUN_BONUS : 0, ctx)
