@@ -12,7 +12,7 @@ import { gearFound } from '../src/gear.ts'
 import { addMember } from '../src/party.ts'
 import { KeyError, pyDict, type PyValue } from '../src/python.ts'
 import { PLAYER, REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
-import { oseEngine, reopen, testPlugin, refused, newCampaign } from './fixtures.ts'
+import { oseEngine, reopen, testPlugin, refused, newCampaign, finder } from './fixtures.ts'
 
 function coinRuleset(): Plugin {
   return testPlugin('coins', 'ruleset', (registry, self) => {
@@ -25,16 +25,7 @@ function coinRuleset(): Plugin {
   })
 }
 
-/** A module that knows nothing of the party gear: its `find` command only returns a `gear_found` event. */
-function finderModule(): Plugin {
-  return testPlugin('finder', 'module', (registry) => {
-    registry.addCommand('finder.find', (_state, command) => [
-      gearFound(command.coins as Record<string, PyValue>, command.items as Record<string, PyValue>[]),
-    ], [PLAYER])
-  })
-}
-
-const FACTORIES: Record<string, PluginFactory> = { coins: coinRuleset, finder: finderModule }
+const FACTORIES: Record<string, PluginFactory> = { coins: coinRuleset, finder }
 
 function gearEngine(t: TestContext, plugins = ['coins', 'finder'], factories = FACTORIES): Engine {
   const root = newCampaign(t, { plugins, party: [{ name: 'Wren' }] })
@@ -318,7 +309,7 @@ test('the state note shows the party gear and coins, and each character note the
 })
 
 test('only the ruleset names the coins', () => {
-  assert.throws(() => new Registry().setCoins(finderModule(), pyDict([['gp', 'Gold']])), refused(PluginError, 'only the ruleset'))
+  assert.throws(() => new Registry().setCoins(finder(), pyDict([['gp', 'Gold']])), refused(PluginError, 'only the ruleset'))
 })
 
 test('a ruleset member field or party field cannot take the key of the engine items', (t) => {

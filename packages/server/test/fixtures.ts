@@ -20,6 +20,7 @@ import type { Referee, TurnKind } from '../src/referee/base.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { RuleSpecData } from '../src/rules.ts'
+import { gearFound } from '../src/gear.ts'
 import { judgmentRequest } from '../src/judgment.ts'
 import type { MapData } from '../src/mapstate.ts'
 import type { Library } from '../src/library.ts'
@@ -149,6 +150,13 @@ export function testPlugin(
   const plugin: Plugin = { name, kind, register: (registry) => register(registry, plugin) }
   return plugin
 }
+
+/** A module whose command `finder.find` returns a `gear_found` event with the `coins` and the `items` of the command. */
+export const finder = (): Plugin => testPlugin('finder', 'module', (registry) => {
+  registry.addCommand('finder.find', (_state, command) => [
+    gearFound(command.coins as Record<string, PyValue>, command.items as Record<string, PyValue>[]),
+  ], [PLAYER])
+})
 
 /** A registry whose one plugin is the ruleset `owl`, whose registration runs `register`. */
 export function owl(register: (registry: Registry, plugin: Plugin) => void): Registry {
