@@ -157,6 +157,16 @@ Fake thief.
 ## Thief Skills
 
 Fake skills.
+
+<!-- page 32 -->
+
+# Experience
+
+Fake experience.
+
+## Levelling Up
+
+Fake levels.
 `
 
 const OPENED: [key: string, text: string, pages: string][] = [
@@ -168,6 +178,7 @@ const OPENED: [key: string, text: string, pages: string][] = [
   ['ose.evasion', '# Evasion and Pursuit\n\nFake evasion.\n\nFake pursuit.', '22-23'],
   ['ose.awarding_xp', '# Awarding XP\n\nFake awards.', '44'],
   ['ose.thief_skills', '## Thief Skills\n\nFake skills.', '30'],
+  ['ose.gaining_levels', '## Levelling Up\n\nFake levels.', '32'],
 ]
 for (const [key, text, pages] of OPENED) {
   test(`read rule opens ${key} in the booklet`, async (t) => {

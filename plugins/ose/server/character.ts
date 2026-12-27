@@ -3,7 +3,7 @@
  * `ose.create_character` makes a character with the scores of the last roll, or with the numbers that the player typed in.
  */
 import {
-  ABILITIES, abilityModifier, abilityScore, CLASS_HIT_DICE, CLASS_MAX_LEVEL, classSaves, rollAbilities, rollHitPoints, SAVES, SCORE_METHODS,
+  ABILITIES, abilityModifier, abilityScore, CLASS_HIT_DICE, classSaves, rollAbilities, rollHitPoints, SAVES, SCORE_METHODS,
   unmetRequirements, type ScoreMethod, type Scores,
 } from '../../../packages/server/src/character.ts'
 import { given, wholeNumber } from '../../../packages/server/src/cells.ts'
@@ -15,6 +15,7 @@ import type { CommandHandler, CreationFormState, InputSpec, Trigger } from '../.
 import { addMember } from '../../../packages/server/src/party.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { noRoll, PLAYER, type Event, type Member, type State } from '../../../packages/server/src/state.ts'
+import { classLevels } from './classes.ts'
 import { oseData } from './data.ts'
 import { wornArmorClass } from './items.ts'
 
@@ -43,9 +44,11 @@ export const memberFields = (thiefSkills: FieldSpecData): PyDict<FieldSpecData> 
   ['class', { type: 'choice', label: 'Class', edit: 'correction', card: true, choices: CLASSES }],
   ['level', { type: 'integer', label: 'Level', edit: 'correction', card: true }],
   ['xp', { type: 'integer', label: 'XP', edit: 'correction' }],
+  ['next_level', { type: 'string', label: 'Next level at', edit: 'derived' }],
   ['hp', { type: 'track', label: 'Hit points', edit: 'correction', card: true, min: 0 }],
   ['ac', { type: 'integer', label: 'Armor class', edit: 'derived', card: true }],
   ['ac_modifier', { type: 'integer', label: 'AC modifier', edit: 'correction' }],
+  ['thac0', { type: 'integer', label: 'THAC0', edit: 'derived' }],
   ['abilities', {
     type: 'group', label: 'Ability scores', edit: 'correction', card: true, parts: pyDict(ABILITIES.map((a) => [a, a])),
     roll: { procedure: 'ose.ability_check', member: 'member', part: 'ability' },
@@ -71,14 +74,18 @@ export function armorClass(state: State, member: Member): number {
   return wornArmorClass(state, member.id) - memberModifier(member, 'DEX') - ((member.ac_modifier ?? 0) as number)
 }
 
-/** Recalculate `saves` and `hit_die` of the member whose class or level a `set_field` card changed. */
-export const deriveMember: Trigger = (state, event) => {
+/** Recalculate the `saves` and the `hit_die` of `member` from its class and level. */
+export function deriveMember(member: Member): void {
+  const characterClass = pyItem(member, 'class') as string
+  member.saves = classSaves(characterClass, pyItem(member, 'level') as number)
+  member.hit_die = CLASS_HIT_DICE[characterClass]!
+}
+
+/** Derive the member whose class or level a `set_field` card changed. */
+export const deriveTrigger: Trigger = (state, event) => {
   if (event.procedure !== 'set_field' || (event.field !== 'class' && event.field !== 'level')) return []
   const found = state.party.members.find((m) => m.id === event.who)
-  if (found === undefined) return []
-  const characterClass = pyItem(found, 'class') as string
-  found.saves = classSaves(characterClass, pyItem(found, 'level') as number)
-  found.hit_die = CLASS_HIT_DICE[characterClass]!
+  if (found !== undefined) deriveMember(found)
   return []
 }
 
@@ -139,18 +146,19 @@ interface NewCharacter {
   characterClass: string
   description: string
   level: number
+  xp: number
   abilities: Scores
   hp: number
   gp: number
 }
 
 /** Add the character to the party at full hit points, and return the event that says so. */
-function joinParty(state: State, { name, characterClass, description, level, abilities, hp, gp }: NewCharacter): Event {
+function joinParty(state: State, { name, characterClass, description, level, xp, abilities, hp, gp }: NewCharacter): Event {
   const added = addMember(state, pyDict<PyValue>([
     ['name', name],
     ['class', characterClass],
     ['level', level],
-    ['xp', 0],
+    ['xp', xp],
     ['description', description],
     ['abilities', abilities],
     ['saves', classSaves(characterClass, level)],
@@ -162,11 +170,17 @@ function joinParty(state: State, { name, characterClass, description, level, abi
   return { type: 'character_created', member: added.id, text: `${name} the ${characterClass} joins the party.` }
 }
 
-/** Make a character with the numbers in `typed`. The class minimums do not apply, because the character is the player's own. */
-function typeInCharacter(state: State, who: Pick<NewCharacter, 'name' | 'characterClass' | 'description'>, typed: Record<string, unknown>): Event[] {
+/**
+ * Make a character with the numbers in `typed` and the XP that its level needs. The class minimums do not apply, because
+ * the character is the player's own.
+ */
+function typeInCharacter(
+  dataDir: string, state: State, who: Pick<NewCharacter, 'name' | 'characterClass' | 'description'>, typed: Record<string, unknown>,
+): Event[] {
   const { name, characterClass } = who
   const abilities = pyDict(ABILITIES.map((ability) => [ability, typedNumber(typed, ability, 3, 18)]))
-  const level = typedNumber(typed, 'level', 1, CLASS_MAX_LEVEL[characterClass])
+  const levels = classLevels(dataDir, characterClass)
+  const level = typedNumber(typed, 'level', 1, levels.length)
   const hp = typedNumber(typed, 'hp', 1)
   const gp = typedNumber(typed, 'gp', 0)
   return [
@@ -177,7 +191,7 @@ function typeInCharacter(state: State, who: Pick<NewCharacter, 'name' | 'charact
       ...noRoll(),
       outcome: 'created',
     },
-    joinParty(state, { ...who, level, abilities, hp, gp }),
+    joinParty(state, { ...who, level, xp: levels[level - 1]!.xp, abilities, hp, gp }),
   ]
 }
 
@@ -188,7 +202,7 @@ function typeInCharacter(state: State, who: Pick<NewCharacter, 'name' | 'charact
  * With no kept scores, the player is refused, and the Referee's call rolls 3d6 in order. When that roll misses the
  * class minimums, it stays in the log and is kept, and no character is made.
  */
-export const createCharacter: CommandHandler = (state, command, ctx) => {
+export const createCharacter = (dataDir: string): CommandHandler => (state, command, ctx) => {
   const inputs = command.inputs as PyDict<PyValue>
   const name = pyStrip(pyStr(pyOr(inputs.character_name, '')))
   const characterClass = inputs.class as string
@@ -198,7 +212,7 @@ export const createCharacter: CommandHandler = (state, command, ctx) => {
   if (members.some((m) => m.name === name)) throw new IllegalActionError(`the party already has a character named '${name}'`)
 
   if (command.typed !== undefined) {
-    return typeInCharacter(state, { name, characterClass, description }, command.typed as Record<string, unknown>)
+    return typeInCharacter(dataDir, state, { name, characterClass, description }, command.typed as Record<string, unknown>)
   }
 
   const data = oseData(state)
@@ -229,6 +243,6 @@ export const createCharacter: CommandHandler = (state, command, ctx) => {
       outcome: 'created',
       detail: `Hit points: ${hitDie} ${hp.roll}, CON ${pySigned(hp.modifier)}; starting gold: ${gold.dice} ${gold.rolls.join(' ')}`,
     },
-    joinParty(state, { name, characterClass, description, level: 1, abilities, hp: hp.total, gp }),
+    joinParty(state, { name, characterClass, description, level: 1, xp: 0, abilities, hp: hp.total, gp }),
   ]
 }

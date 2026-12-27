@@ -56,10 +56,10 @@ export function writeTable(root: string, name: string, payload: unknown): void {
   writeFileSync(path, JSON.stringify(payload))
 }
 
-/** Copy the committed OSE tables, equipment list and thief skills into the data folder `root`, for a test that writes its own data there. */
+/** Copy the committed OSE tables, class levels, equipment list and thief skills into the data folder `root`, for a test that writes its own data there. */
 export function copyOseTables(root: string): void {
   cpSync(join(OSE_DATA_DIR, 'tables', 'ose'), join(root, 'tables', 'ose'), { recursive: true })
-  for (const file of ['equipment.json', 'thief-skills.json']) cpSync(join(OSE_DATA_DIR, file), join(root, file))
+  for (const file of ['classes.json', 'equipment.json', 'thief-skills.json']) cpSync(join(OSE_DATA_DIR, file), join(root, file))
 }
 
 /** Two maps in the save format: `hand_made`, the map of `HAND_MADE_MAP` in `tests/harness_fixtures.py`, and `level_2`. */

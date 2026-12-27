@@ -8,6 +8,7 @@ import { member } from '../../../packages/server/src/party.ts'
 import { loads, pyDict, pyPath, pyReadTextStrict, type PyDict } from '../../../packages/server/src/python.ts'
 import { MEMBER_INPUT, type CommandHandler, type InputSpec, type Registry } from '../../../packages/server/src/registry.ts'
 import { noRoll, wake, type Event, type Member } from '../../../packages/server/src/state.ts'
+import { levelOf } from './levels.ts'
 
 const THIEF_SKILL = 'ose.thief_skill'
 
@@ -52,7 +53,7 @@ const isThief = (who: Member) => who.class === 'Thief'
 
 /** The chance of `skill` at the level of `who`. A level past the table keeps the last chance. */
 function chanceOf(skill: ThiefSkill, who: Member): number {
-  return skill.chances[Math.max((who.level ?? 1) as number, 1) - 1] ?? skill.chances.at(-1)!
+  return skill.chances[Math.max(levelOf(who), 1) - 1] ?? skill.chances.at(-1)!
 }
 
 /** The chance of each skill of `who` as the character sheet shows it, or null for a member who is not a thief. */

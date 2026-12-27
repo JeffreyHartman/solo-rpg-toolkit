@@ -474,7 +474,7 @@ test('ascending ac misses one below the target', (t) => {
 })
 
 test('ascending attack bonus comes from thac0', (t) => {
-  const [engine] = start(t, [...PARTY_FIRST, 10, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, thac0: 17 }], rules: ASCENDING })
+  const [engine] = start(t, [...PARTY_FIRST, 10, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, level: 4 }], rules: ASCENDING })
   const thrown = card(attack(engine), 'ose.attack')
   assert.equal(thrown.total, 13)
   assert.equal(thrown.outcome, 'hit')
@@ -595,7 +595,7 @@ test('the cards name the strength modifier in ascending ac', (t) => {
 })
 
 test('the attack card shows the attack bonus beside the strength modifier', (t) => {
-  const [engine] = start(t, [...PARTY_FIRST, 12, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, thac0: 17 }], rules: ASCENDING })
+  const [engine] = start(t, [...PARTY_FIRST, 12, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, level: 4 }], rules: ASCENDING })
   const thrown = card(attack(engine), 'ose.attack')
   assert.equal(thrown.total, 15)
   assert.ok(thrown.text.includes('rolled 15 (12, attack bonus +2, STR +1)'))
@@ -1223,8 +1223,8 @@ test("the end of the party's turn is refused outside a fight and the party's pha
   assert.throws(() => engine.act({ type: 'ose.hold' }, 'referee'), refused(IllegalActionError, /only the player/))
 })
 
-test('monsters that the party fled from keep their token, record and count for the next fight', (t) => {
-  const tail = [4, 3, 2, ...PARTY_FIRST, 15, 4, ...MISS, ...MISS, ...PARTY_FIRST, 1, 3, 1, 3, 5, 5, ...PARTY_FIRST]
+test('monsters that the party fled from keep their token, record, count and hit points for the next fight', (t) => {
+  const tail = [4, 3, 2, ...PARTY_FIRST, 15, 4, ...MISS, ...MISS, ...PARTY_FIRST, 1, 3, 1, 3, ...PARTY_FIRST]
   const engine = make(t, [...TO_COMBAT, ...tail], { tables: THREE_GOBLINS })
   enter(engine)
   const [token] = groupTokens(engine)
@@ -1240,7 +1240,7 @@ test('monsters that the party fled from keep their token, record and count for t
   engine.act({ type: 'move', to: 'area-2' })
   attackGroup(engine)
 
-  assert.deepEqual(rows(engine).map((r) => [r.name, r.hp]), [['goblin', { value: 5, max: 5 }], ['goblin', { value: 5, max: 5 }]])
+  assert.deepEqual(rows(engine).map((r) => [r.name, r.hp]), [['goblin', { value: 3, max: 3 }], ['goblin', { value: 2, max: 2 }]])
 })
 
 test('the Referee is woken when the party flees from monsters that no encounter placed', (t) => {

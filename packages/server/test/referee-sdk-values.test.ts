@@ -109,7 +109,7 @@ test('the engine server lists the engine tools, the time tools and the plugin co
   const moved = await client.callTool({ name: 'move', arguments: { to: 'hall' } })
 
   const python = new Map(VALUES.wire_schemas)
-  assert.deepEqual(listed.tools.map((tool) => tool.name), [...ENGINE_TOOLS.map((tool) => tool.name), 'pass_time', 'set_time', 'ose-monster_action', 'ose-start_fight'])
+  assert.deepEqual(listed.tools.map((tool) => tool.name), [...ENGINE_TOOLS.map((tool) => tool.name), 'pass_time', 'set_time', 'ose-monster_action', 'ose-start_fight', 'ose-monster_hp'])
   assert.deepEqual(listed.tools.find((tool) => tool.name === 'judgment_call')!.inputSchema, python.get('judgment_call'))
   assert.equal(moved.isError, false)
   const textOut = (moved.content as { text: string }[])[0]!.text

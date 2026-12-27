@@ -297,12 +297,12 @@ test('no message to the browser holds the result of a hidden thief skill that th
 test('a play turn gives the Referee the hidden roll of the party\'s area and of no other area', async (t) => {
   const { engine } = makeEngine(t, [9, 1, 3, 13, 1]) // a trap in the hall, then a secret in the chamber
   for (const to of ['area-2', 'start', 'chamber']) engine.act({ type: 'move', to })
-  const readState = [Call('mcp__engine__state', {}), Say('Dust.')]
+  const readState = [Call('mcp__engine__edit', { who: 'c1', change: 'add_item', value: 'rope', reason: 'It hangs on a hook.' }), Call('mcp__engine__state', {}), Say('Dust.')]
   const { client, referee } = await refereeClient(t, [readState, readState], [], engine)
   const turn = async () => {
     client.send({ type: 'say', text: 'I look around.' })
     const context = one((await receiveTurn(client)).filter((m) => m.type === 'context'))
-    const tool = referee.turnContext().find((part) => part.kind === 'tool')!.text
+    const tool = referee.turnContext().at(-1)!.text
     return { got: `${referee.turnsSeen.at(-1)!.prompt}\n${tool}`, tool, drawer: JSON.stringify(context) }
   }
 
