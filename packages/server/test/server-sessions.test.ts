@@ -267,6 +267,29 @@ test('end session has the referee write the clean note then starts the next sess
   assert.equal(engine.state().session, 2)
 })
 
+test('the end session request names where the party stands and the length of the raw log', async (t) => {
+  const { served, referee, engine } = await refereeClient(t, [Say('The hall.')], [WRITE_NOTE])
+  const client = await connect(served)
+  await moveIntoTheHall(client)
+  const lines = readFileSync(engine.paths.rawLog(1), 'utf8').trimEnd().split('\n').length
+  client.send({ type: 'end_session' })
+  await receiveUntil(client, 'session')
+
+  const request = referee.turnsSeen.at(-1)!.playerInput
+  assert.ok(request.includes('Long Hall') && request.includes('Hand-made keep'), request)
+  assert.ok(request.includes(`${lines} lines`), request)
+})
+
+test('the recap request names where the party stands', async (t) => {
+  const { served, referee } = await closedSession1(t, [])
+  const client = await connect(served)
+  client.send({ type: 'start_session' })
+  await receiveTurn(client)
+
+  const request = referee.turnsSeen[0]!.playerInput
+  assert.ok(request.includes('Long Hall') && request.includes('Hand-made keep'), request)
+})
+
 test('end session without a note keeps the session open', async (t) => {
   const { served, referee, engine } = await refereeClient(t, [Say('The hall.')], [Say('I forgot.')])
   const client = await connect(served)

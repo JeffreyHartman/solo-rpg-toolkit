@@ -363,7 +363,7 @@ class Table {
       await this.locked(async () => {
         if (engine.owedWriteups().length) {
           this.beginTurn()
-          await this.finishTurn(() => this.owedWriteups(session))
+          await this.finishTurn(() => this.owedWriteups())
         }
         await this.until(referee.newSession())
       })
@@ -375,7 +375,7 @@ class Table {
       if (recap) text += ' The recap reads its raw log.'
       send(ws, { type: 'referee', event: { type: 'notice', text } })
     }
-    if (recap && session > 1 && referee !== null) this.startTurn(() => this.recapTurn(session))
+    if (recap && session > 1 && referee !== null) this.startTurn(() => this.recapTurn())
     if (opening && referee !== null) this.startTurn(() => this.openingTurn())
   }
 
@@ -411,14 +411,14 @@ class Table {
   }
 
   /**
-   * Run each owed write-up, oldest first, before `session` starts. Call with the turn lock held. The first one that
+   * Run each owed write-up, oldest first, before the session starts. Call with the turn lock held. The first one that
    * fails stays owed with every newer one, so the records never take an older session's facts after a newer session's.
    */
-  private async owedWriteups(session: number): Promise<void> {
+  private async owedWriteups(): Promise<void> {
     const engine = this.engine
     for (const owed of engine.owedWriteups()) {
       await this.until(this.referee!.newSession())
-      const ok = await this.streamTurn(endSessionRequest(engine.paths, owed, session))
+      const ok = await this.streamTurn(endSessionRequest(engine.paths, owed, engine.state()))
       this.endRequested = false
       if (!ok || sessionNote(engine.paths, owed) === null) return
       engine.settleWriteup(owed)
@@ -429,9 +429,9 @@ class Table {
    * Run the recap. It stays out of the raw log and the chat history, and it takes no digest, so the first turn of play
    * gets the events that the Referee did not see.
    */
-  private recapTurn(session: number): Promise<void> {
+  private recapTurn(): Promise<void> {
     return this.locked(async () => {
-      await this.streamTurn(recapRequest(this.engine.paths, session, this.engine.owedWriteups()))
+      await this.streamTurn(recapRequest(this.engine.paths, this.engine.state(), this.engine.owedWriteups()))
     })
   }
 
@@ -678,7 +678,7 @@ class Table {
     const paths = this.engine.paths
     const session = this.engine.state().session
     if (!existsSync(paths.rawLog(session))) return reply(error(`Session ${session} has no play to write up yet.`))
-    const ok = await this.streamTurn(endSessionRequest(paths, session))
+    const ok = await this.streamTurn(endSessionRequest(paths, session, this.engine.state()))
     this.endRequested = false
     if (!ok) return reply({ type: 'error', message: 'End session failed; the session stays open.', offer: CLOSE_OFFER })
     const note = sessionNote(paths, session)

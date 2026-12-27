@@ -5,7 +5,8 @@
 import type { EngineState } from '@solo-rpg/shared/protocol'
 import type { CampaignPaths } from '../campaign.ts'
 import { relative, sep } from 'node:path'
-import { loads, pad3, pyDumps, pyLen, pyStr, type PyValue } from '../python.ts'
+import { loads, pad3, pyDumps, pyLen, pyReadTextStrict, pySplitlines, pyStr, type PyValue } from '../python.ts'
+import { activeMap, area, hasMap, partyArea } from '../mapstate.ts'
 import type { GameMap, State } from '../state.ts'
 import { sessionNote } from '../vault.ts'
 import type { RefereeEvent } from './events.ts'
@@ -113,17 +114,22 @@ export function sessionOpening(paths: CampaignPaths, session: number): string {
 }
 
 /**
- * The turn input at End session: write the clean session note from the raw log, then update the records. `current` is
- * the session about to start when `session` owes its write-up. If sessions were played between them, the request says
- * to keep what those later sessions wrote in the records.
+ * The turn input of the write-up of `session`: write the clean session note from the raw log, then update the records.
+ * If sessions were played after it, the party of `state` has moved on, so the request does not name its place, and it
+ * says to keep what those later sessions wrote in the records.
  */
-export function endSessionRequest(paths: CampaignPaths, session: number, current: number | null = null): string {
-  const later = current !== null && current > session + 1
-    ? 'Sessions after it already updated the records: where a record says what a later session established, keep that.\n'
+export function endSessionRequest(paths: CampaignPaths, session: number, state: State): string {
+  const playedOn = state.session > session + 1
+  const place = playedOn ? null : partyPlace(state)
+  const later = playedOn
+    ? 'Sessions after it already updated the records: where a record says what a later session established, keep that. ' +
+      `The party has moved on since: the raw log tells where session ${session} left it.\n`
     : ''
+  const lines = pySplitlines(pyReadTextStrict(paths.rawLog(session))).length
   return (
-    `The player ended session ${session}. Do not narrate. Do this, then reply with one line that names the note:\n` +
-    `1. Read the raw log \`${raw(paths, session)}\`.\n` +
+    `The player ended session ${session}. ${place === null ? '' : `The party stands in ${place}. `}` +
+    'Do not narrate. Do this, then reply with one line that names the note:\n' +
+    `1. Read the raw log \`${raw(paths, session)}\` to its end. It has ${lines} lines, and the last ones tell where the session stopped.\n` +
     `2. Write the clean session note \`Sessions/Session ${pad3(session)} - <Title>.md\`, with a short title of your choice, ` +
     `frontmatter \`type: session\` and \`session: ${session}\`, a summary of what happened in play order, ` +
     'and [[wikilinks]] to the records it mentions. Add its line to `Sessions/_index.md`.\n' +
@@ -135,10 +141,12 @@ export function endSessionRequest(paths: CampaignPaths, session: number, current
 }
 
 /**
- * The turn input of the recap at the start of `session`: retell the previous session from its note, or from its raw
- * log. The recap also reads the raw log of each earlier session in `owed`, whose write-up has not run.
+ * The turn input of the recap at the start of the session of `state`: retell the previous session from its note, or from
+ * its raw log. The recap also reads the raw log of each earlier session in `owed`, whose write-up has not run.
  */
-export function recapRequest(paths: CampaignPaths, session: number, owed: readonly number[] = []): string {
+export function recapRequest(paths: CampaignPaths, state: State, owed: readonly number[]): string {
+  const session = state.session
+  const place = partyPlace(state)
   const previous = session - 1
   const note = sessionNote(paths, previous)
   let source = note !== null
@@ -155,7 +163,7 @@ export function recapRequest(paths: CampaignPaths, session: number, owed: readon
   return (
     `The player starts session ${session}. Before play, give a recap of the story so far in 3 to 6 sentences. ` +
     `Read ${source}. The recap is not play: do not call engine tools, do not move the story on, and end with ` +
-    'where the party stands now.'
+    `where the party stands now${place === null ? '' : `: ${place}`}.`
   )
 }
 
@@ -209,6 +217,11 @@ export function openingRequest(makeProcedures: readonly Record<string, unknown>[
     'The dungeon map stays hidden until the party takes the link.' +
     existing
   )
+}
+
+/** The area and the map where the party stands, or null when it stands on no map. */
+function partyPlace(state: State): string | null {
+  return hasMap(state) ? `${area(state, partyArea(state))!.name}, on the map ${activeMap(state).name}` : null
 }
 
 /** The vault path of the raw log of `session`. */
