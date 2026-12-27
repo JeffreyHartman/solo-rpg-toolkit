@@ -94,6 +94,32 @@ test('a reading over the budget warns and play goes on', async (t) => {
   assert.equal(referee.turnsSeen.length, 2)
 })
 
+const OVER_BUDGET = {
+  type: 'referee',
+  event: { type: 'notice', text: "The Referee's context is over the budget.", offer: { label: 'Compact now', message: 'compact' } },
+}
+
+test('a turn that takes the context over the budget offers a compact once, and again after a compact', async (t) => {
+  const { served, referee, engine } = await refereeClient(t)
+  const client = await connect(served)
+  const offersAfterTurnAt = async (tokens: number) => {
+    referee.contextTokens = tokens
+    client.send({ type: 'say', text: 'I wait.' })
+    return (await receiveTurn(client)).filter((m) => m.type === 'referee' && m.event.type === 'notice')
+  }
+
+  assert.deepEqual(await offersAfterTurnAt(60_000), [])
+  assert.deepEqual(await offersAfterTurnAt(61_200), [OVER_BUDGET])
+  assert.deepEqual(await offersAfterTurnAt(64_000), [])
+  assert.equal(referee.compacts, 0)
+  referee.contextTokens = 18_400
+  client.send({ type: 'compact' })
+  await receiveUntil(client, 'context')
+  await client.receive()
+  assert.deepEqual(await offersAfterTurnAt(61_200), [OVER_BUDGET])
+  assert.ok(!readFileSync(engine.paths.rawLog(1), 'utf8').includes('over the budget'))
+})
+
 test('a new connection gets the latest context reading', async (t) => {
   const { served, referee } = await refereeClient(t, [Say('Dust.')])
   referee.contextTokens = 4200

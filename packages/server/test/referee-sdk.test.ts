@@ -15,7 +15,7 @@ import { Conversations } from '../src/referee/conversations.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { serverTools } from '../src/referee/mcp.ts'
 import { AgentSdkReferee, RefereeClosedError, RefereeConfigError, type ContextUsage, type RefereeClient } from '../src/referee/sdk.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder } from './fixtures.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder } from './fixtures.ts'
 
 const ENV = { PATH: '/usr/bin', HOME: '/home/player' }
 
@@ -413,12 +413,57 @@ test('compact sends the compact command and waits for it', async (t) => {
   assert.deepEqual(clients[0]!.script, [])
 })
 
-test('compact before the first turn does nothing', async (t) => {
+/** The chat line that the server sends for a compact after a turn that ends at 61,200 tokens, which leaves `after`. */
+async function compactLine(t: TestContext, after: number): Promise<unknown> {
+  const engine = openEngine(campaign(t))
+  const { referee, clients } = makeReferee(engine, [[result()], [() => {
+    clients[0]!.totalTokens = after
+    return Promise.resolve(null)
+  }, result()]])
+  await runTurn(referee)
+  clients[0]!.totalTokens = 61_200
+  return compactOverTheServer(t, engine, referee)
+}
+
+async function compactOverTheServer(t: TestContext, engine: Engine, referee: AgentSdkReferee): Promise<unknown> {
+  const client = await (await serveApp(t, engine, null, referee)).connect()
+  await client.receive()
+  client.send({ type: 'compact' })
+  assert.equal((await client.receive()).type, 'context')
+  return client.receive()
+}
+
+test('a compact that shrinks the context reports both sizes', async (t) => {
+  assert.deepEqual(await compactLine(t, 18_400), { type: 'referee', event: { type: 'notice', text: 'Compacted: 61.2k to 18.4k tokens.' } })
+})
+
+test('a compact that does not shrink the context says so', async (t) => {
+  assert.deepEqual(await compactLine(t, 61_200), {
+    type: 'referee', event: { type: 'notice', text: 'The compact did not shrink the context (61.2k tokens).' },
+  })
+})
+
+test('a compact that the SDK could not run sends its reason, and the next turn gets its own reply', async (t) => {
+  const engine = openEngine(campaign(t))
+  const failed = { type: 'system', subtype: 'status', status: null, compact_result: 'failed', compact_error: 'the plan limit is reached' } as unknown as SDKMessage
+  const { referee } = makeReferee(engine, [[result()], [failed, result()], [delta('Dust.'), result()]])
+  await runTurn(referee)
+  const client = await (await serveApp(t, engine, null, referee)).connect()
+  await client.receive()
+  client.send({ type: 'compact' })
+
+  assert.deepEqual(await client.receive(), { type: 'error', message: 'Compact failed: the plan limit is reached' })
+  assert.deepEqual((await runTurn(referee))[0], { type: 'text', text: 'Dust.' })
+})
+
+test('a compact with no open conversation says that there is nothing to compact', async (t) => {
   const engine = openEngine(campaign(t))
   const { referee, clients } = makeReferee(engine, [])
 
-  await referee.compact()
-
+  assert.deepEqual(await compactOverTheServer(t, engine, referee), {
+    type: 'referee',
+    event: { type: 'notice', text: "Nothing to compact yet. The next turn opens the Referee's conversation." },
+  })
   assert.deepEqual(clients, [])
 })
 

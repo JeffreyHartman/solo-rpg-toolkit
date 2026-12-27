@@ -1,5 +1,6 @@
 <!-- The top bar: the menu button, the status line, the map options button and the context reading against the budget. The session controls are in the menu. -->
 <script lang="ts">
+  import { kilo } from '@solo-rpg/shared/tokens'
   import LightLine from './LightLine.svelte'
   import TimeLine from './TimeLine.svelte'
   import MapOptions from './MapOptions.svelte'
@@ -16,10 +17,6 @@
   let reading = $derived(game.context)
   let snapshot = $derived(game.state)
   let budget = $derived(game.settings?.referee?.budget ?? 0)
-
-  function kilo(tokens: number): string {
-    return tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(tokens)
-  }
 
   function items(): HTMLElement[] {
     return [...(root?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])]

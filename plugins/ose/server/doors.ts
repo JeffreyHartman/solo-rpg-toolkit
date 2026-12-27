@@ -1,9 +1,10 @@
 /**
- * The OSE closed-door procedure, ported from `plugins/ose/doors.py`: the strongest member tries to force the door
- * with a d6, and a door that holds costs a turn.
+ * The OSE closed-door procedure, ported from `plugins/ose/doors.py`: the strongest living member tries to force
+ * the door with a d6, and a door that holds costs a turn.
  */
 import { byCodePoint, pyDict, pyGet, pyStr, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { CHECK_OUTCOME_CARDS } from '../../../packages/server/src/events.ts'
+import { living } from '../../../packages/server/src/death.ts'
 import type { DoorHandler, Plugin, Registry } from '../../../packages/server/src/registry.ts'
 import { moveTrigger } from './dungeon-turn.ts'
 
@@ -24,9 +25,9 @@ function strongest(scored: [number, string][]): [number, string] {
   return scored.reduce((best, next) => (next[0] > best[0] || (next[0] === best[0] && byCodePoint(next[1], best[1]) > 0) ? next : best))
 }
 
-/** Roll a d6 for the member with the highest STR. A roll at or under their chance opens the door. */
+/** Roll a d6 for the living member with the highest STR. A roll at or under their chance opens the door. */
 export const forceDoor: DoorHandler = (state, attempt, ctx) => {
-  const scored = state.party.members
+  const scored = living(state)
     .map((m): [PyValue, string] => [pyGet((Object.hasOwn(m, 'abilities') ? m.abilities : pyDict()) as PyDict<PyValue>, 'STR') ?? null, m.name])
     .filter((pair): pair is [number, string] => pair[0] !== null)
   const [score, who] = scored.length ? strongest(scored) : [DEFAULT_STR, 'The party']

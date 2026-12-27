@@ -5,7 +5,8 @@
  * The Referee turns of `say`, `ask` and a waking `act` run here, with the campaign library, the session flow and the
  * Books screen.
  */
-import type { BookRow as ProtocolBookRow, BookStep, ContextReading, ErrorOffer, MechanicsCard, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
+import type { BookRow as ProtocolBookRow, BookStep, ChatOffer, ContextReading, MechanicsCard, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
+import { kilo } from '@solo-rpg/shared/tokens'
 import { existsSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -20,7 +21,7 @@ import { playerHistory } from './history.ts'
 import { incoming, type Incoming, type MessageType } from './incoming.ts'
 import type { Library } from './library.ts'
 import { hasMap, maps } from './mapstate.ts'
-import { playerEvents } from './playerview.ts'
+import { eventLine, playerEvents, refereeLine } from './playerview.ts'
 import { TablePreferences } from './preferences.ts'
 import { loads, pyDict, pyGet, pyList, pyOr, pyOSErrorText, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
 import { endSessionRequest, openingRequest, playerParts, recapRequest, type Referee } from './referee/base.ts'
@@ -69,8 +70,9 @@ function oocInput(text: string): string {
 const ENGINE_REFUSED = 'The engine refused this call.'
 const TOOL_FAILED = 'The call failed.'
 
-const CLOSE_OFFER: ErrorOffer = { label: 'Close without write-up', message: CLOSE_WITHOUT_WRITEUP }
-const TRY_AGAIN_OFFER: ErrorOffer = { label: 'Try again', message: OPENING_TURN }
+const CLOSE_OFFER: ChatOffer = { label: 'Close without write-up', message: CLOSE_WITHOUT_WRITEUP }
+const TRY_AGAIN_OFFER: ChatOffer = { label: 'Try again', message: OPENING_TURN }
+const COMPACT_OFFER: ChatOffer = { label: 'Compact now', message: 'compact' }
 
 /** The messages of the Books screen. */
 type BookType = 'books' | 'browse' | 'choose_books' | 'check_books' | 'import_books'
@@ -446,8 +448,8 @@ class Table {
     const digest = engine.unseenDigest(true)
     this.queueTurn()
     this.broadcastEvents(events)
-    const shown = narrationRequest(lead, playerEvents(events))
-    this.startTurn(() => this.runTurn(narrationRequest(lead, events), digest, false, shown), true)
+    const shown = narrationRequest(lead, playerEvents(events).map(eventLine))
+    this.startTurn(() => this.runTurn(narrationRequest(lead, events.map(refereeLine)), digest, false, shown), true)
   }
 
   private say(ws: WebSocket, text: string): void {
@@ -551,10 +553,11 @@ class Table {
   }
 
   /**
-   * Run one Referee turn and send the context reading after it. Call with the turn lock held. The End session write-up
-   * gets no `digest`, so unseen events wait for the next session's first turn. With `log`, the narration goes into the
-   * raw log: the text after the turn's last tool call, since text before a tool call is a status line. The context
-   * drawer shows `shownInput`, the player copy of `playerInput`. Returns false if the turn ended with an error.
+   * Run one Referee turn and send the context reading after it, with an offer to compact when the reading crosses the
+   * budget. Call with the turn lock held. The End session write-up gets no `digest`, so unseen events wait for the next
+   * session's first turn. With `log`, the narration goes into the raw log: the text after the turn's last tool call,
+   * since text before a tool call is a status line. The context drawer shows `shownInput`, the player copy of
+   * `playerInput`. Returns false if the turn ended with an error.
    */
   private async streamTurn(playerInput: string, log = false, digest: Digest | null = null, shownInput: string | null = null): Promise<boolean> {
     const referee = this.referee!
@@ -576,7 +579,9 @@ class Table {
       }
       if (log) this.engine.logChat('Referee', narration.join(''))
       const shown = playerParts(referee.turnContext(), shownInput ?? playerInput, digest?.player ?? null, (state) => this.engine.playerState(state))
-      await this.sendContext(shown)
+      const wasOver = this.context?.over
+      const { over } = await this.sendContext(shown)
+      if (over && !wasOver) this.notice("The Referee's context is over the budget.", COMPACT_OFFER)
     } catch (caught) {
       if (caught instanceof Cancelled) throw caught
       // Any adapter failure (a lost CLI, an auth error) must end the turn for the UI.
@@ -603,10 +608,11 @@ class Table {
   }
 
   /** Send the context reading to every connection. With no `parts` (after a compact), the last turn's parts stay. */
-  private async sendContext(parts: ContextReading['parts'] | null = null): Promise<void> {
+  private async sendContext(parts: ContextReading['parts'] | null = null): Promise<ContextReading> {
     const tokens = await this.until(this.referee!.contextUsage())
     this.context = this.reading(tokens, parts ?? this.context?.parts ?? [])
     this.broadcast(this.context)
+    return this.context
   }
 
   private reading(tokens: number | null, parts: ContextReading['parts']): ContextReading {
@@ -627,13 +633,15 @@ class Table {
     })
   }
 
-  /** Run a manual compact after the turn that holds the lock, then send the new reading. A failure goes to `ws`. */
+  /** Run a manual compact after the turn that holds the lock, then send the new reading and a report. A failure goes to `ws`. */
   private compact(ws: WebSocket): Promise<void> {
     const referee = this.referee!
     return this.locked(async () => {
       try {
+        const before = await this.until(referee.contextUsage())
         await this.until(referee.compact())
-        await this.sendContext()
+        const { tokens } = await this.sendContext()
+        this.notice(compactReport(before, tokens))
       } catch (caught) {
         if (caught instanceof Cancelled) throw caught
         send(ws, error(`Compact failed: ${errorText(caught)}`))
@@ -743,6 +751,11 @@ class Table {
     this.broadcast({ type: 'events', events: playerEvents(events), ...this.snapshot() })
   }
 
+  /** Show every connection a harness note in the chat, which neither the chat history nor the raw log keeps. */
+  private notice(text: string, offer?: ChatOffer): void {
+    this.broadcast({ type: 'referee', event: { type: 'notice', text, offer } })
+  }
+
   private broadcast(payload: ServerMessage): void {
     this.hub.broadcast(payload)
   }
@@ -764,10 +777,16 @@ function playerRefereeEvent(event: RefereeEvent): PlayerRefereeEvent {
   return shown
 }
 
-/** The turn input of a waking command: `lead`, then one line for each event. */
-function narrationRequest(lead: string, events: Event[]): string {
-  const lines = events.map((e) => `- ${pyStr(pyOr(e.text, e.type))}`).join('\n')
-  return `${lead} The engine reports:\n${lines}\nNarrate the result.`
+/** The chat line after a compact, from the token counts before and after it, which are null with no open conversation. */
+function compactReport(before: number | null, after: number | null): string {
+  if (before === null || after === null) return "Nothing to compact yet. The next turn opens the Referee's conversation."
+  if (after < before) return `Compacted: ${kilo(before)} to ${kilo(after)} tokens.`
+  return `The compact did not shrink the context (${kilo(after)} tokens).`
+}
+
+/** The turn input of a waking command: `lead`, then the line of each event. */
+function narrationRequest(lead: string, lines: string[]): string {
+  return `${lead} The engine reports:\n${lines.map((line) => `- ${line}`).join('\n')}\nNarrate the result.`
 }
 
 type AskedCard = Pick<MechanicsCard, 'outcome_label' | 'text'> & Partial<MechanicsCard>

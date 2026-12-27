@@ -7,6 +7,7 @@ import type {
   CampaignScreen,
   CampaignSettings,
   CampaignSummary,
+  ChatOffer,
   ClientMessage,
   Command,
   ConfirmLevel,
@@ -14,7 +15,6 @@ import type {
   CreationForm,
   EngineEvent,
   EngineState,
-  ErrorOffer,
   FieldSpecs,
   HistoryEntry,
   MenuProcedure,
@@ -38,10 +38,10 @@ import { roll3d } from './dice3d'
 import { look } from './preferences.svelte'
 
 export type ChatEntry =
-  | { kind: 'narration' | 'status' | 'event' | 'ooc'; text: string }
+  | { kind: 'narration' | 'status' | 'ooc'; text: string }
   /** `ooc` is true for an out-of-character message of the player. */
   | { kind: 'player'; text: string; ooc?: boolean }
-  | { kind: 'error'; text: string; offer?: ErrorOffer }
+  | { kind: 'event' | 'error'; text: string; offer?: ChatOffer }
   /** `held` is true until the 3D dice of a live card have rolled. */
   | { kind: 'mechanics'; card: MechanicsCard; damage?: MechanicsCard; held?: boolean }
   | { kind: 'session'; text: string; card: SessionCard }
@@ -336,7 +336,7 @@ function onReferee(event: RefereeEvent): void {
     }
   } else if (event.type === 'notice') {
     openText = -1
-    game.chat.push({ kind: 'event', text: event.text })
+    game.chat.push({ kind: 'event', text: event.text, offer: event.offer })
   } else {
     openText = -1
     if (event.error) game.chat.push({ kind: 'error', text: `Referee: ${event.error}` })
