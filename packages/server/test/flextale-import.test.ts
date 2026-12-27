@@ -126,6 +126,15 @@ const SYSTEM_TABLE = [
   '',
 ].join('\n')
 
+test('a line with one value for each system keeps their order when it is out of line with the header', async (t) => {
+  const dir = tempFolder(t)
+  const shifted = SYSTEM_TABLE.replace(systemRow('       1-9          1-10      1-20      1-20', '10', '7', '+3 on roll'), '       1-9          1-10      1-20      1-20   10  7  8')
+  await importFlextale(PDF, dir, fakeExtractor({ layout: shifted }))
+
+  const low = (system: string) => rolled(`quickstart/test-check-a-${system}`, dir, 3)
+  assert.deepEqual(['alpha-sys', 'beta', 'gamma-sys'].map(low), ['10 / 12 / 14', '7 / 9 / 11', '8'])
+})
+
 test('system columns become one table per system', async (t) => {
   const dir = tempFolder(t)
   const result = await importFlextale(PDF, dir, fakeExtractor({ layout: SYSTEM_TABLE }))

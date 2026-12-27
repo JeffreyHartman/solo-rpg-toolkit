@@ -181,9 +181,12 @@ function systemValues(band: Band, systems: [number, string][]): string[] {
   const cells: string[][] = systems.map(() => [])
   const columns = systems.map((_, k) => k)
   for (const [col, text] of band.lines) {
-    for (const chunk of chunks(text)) {
+    const values = chunks(text)
+    for (const [n, chunk] of values.entries()) {
       const start = col + chunk.start
-      cells[pyMin(columns, (k) => Math.abs(systems[k]![0] - start))]!.push(chunk.text)
+      // `pdftotext` can put a line out of line with the header, so a line with a value for each system goes by order.
+      const column = values.length === systems.length ? n : pyMin(columns, (k) => Math.abs(systems[k]![0] - start))
+      cells[column]!.push(chunk.text)
     }
   }
   return cells.map((cell) => cell.join(' / '))
