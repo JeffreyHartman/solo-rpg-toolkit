@@ -85,7 +85,7 @@ function place(state: State, command: Record<string, unknown>, reason: string): 
   const fresh: Pick<Token, 'kind' | 'ref' | 'area' | 'label'> = { kind: kind as Token['kind'], ref, area: command.area as string }
   if (label) fresh.label = label
   const placed = addToken(state, mapId as string, fresh)
-  const verb = kind === 'monster' ? 'appear' : 'appears'
+  const verb = isPlural(placed) ? 'appear' : 'appears'
   const said = `${who(placed)} ${verb} in ${areaName(state, mapId as string, placed.area)}. Reason: ${reason}`
   return tokenEvent(state, mapId as string, [placed.area], 'placed', placed, said, reason)
 }
@@ -122,7 +122,7 @@ function tokenEvent(
  */
 function edgeCard(state: State, mapId: string, before: Token, reason: string): Event {
   const seen = visibleArea(state, mapId)!
-  const plural = before.kind === 'monster'
+  const plural = isPlural(before)
   let shown: Token
   let verb: string
   if (before.area === seen) {
@@ -136,6 +136,13 @@ function edgeCard(state: State, mapId: string, before: Token, reason: string): E
     type: 'token', change: 'moved', map: mapId, token: shown, reason,
     text: `${who(before)} ${verb} ${areaName(state, mapId, seen)}. Reason: ${reason}`,
   }
+}
+
+/** True when the label of a monster token names more than one: by its count, as in "3 goblins", or else by its last "s". */
+function isPlural(theToken: Token): boolean {
+  if (theToken.kind !== 'monster') return false
+  const count = Number.parseInt(theToken.label!, 10)
+  return Number.isNaN(count) ? theToken.label!.endsWith('s') : count > 1
 }
 
 function who(theToken: Token): string {
