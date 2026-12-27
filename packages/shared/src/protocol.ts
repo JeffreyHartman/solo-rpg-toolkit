@@ -763,7 +763,10 @@ export type ServerMessage =
   // The reply to browse, sent only to the connection that asked: names only, never file content.
   | ({ type: 'folder' } & FolderListing)
 
-/** What is imported of one importer's books, and the date of the newest import. `books` names the imported books. */
+/**
+ * How many of the books of an importer are imported, and the local date `YYYY-MM-DD` of the newest import, or null.
+ * `books` names the imported books, for an importer that can tell them apart.
+ */
 export interface BookStatus {
   have: number
   total: number
@@ -771,17 +774,24 @@ export interface BookStatus {
   books?: string[]
 }
 
+/** One PDF that an importer recognised, with the name of the book it is. */
+export interface FoundBook {
+  book: string
+  pdf: string
+}
+
 /**
  * A check of a pick: the books it found, the PDFs that are none of them, the books the importer refuses, and the books
  * it skips because no release supports them yet.
  */
 export interface BookCheck {
-  found: { book: string; pdf: string }[]
+  found: FoundBook[]
   unrecognised: string[]
   refused: string[]
   skipped: string[]
 }
 
+/** The report of an import: its local date `YYYY-MM-DD`, its lines, and whether every book went in. */
 export interface BookReport {
   date: string
   lines: string[]

@@ -1,6 +1,7 @@
 /** The FlexTale row of the Books screen, ported from `flextale_books.py`: a `BookImporter` for the QuickStart tables. */
+import type { BookCheck, BookStatus, FoundBook } from '@solo-rpg/shared/protocol'
 import { readdirSync } from 'node:fs'
-import { isFile, statusOfFiles, type BookImporter, type BookStatus, type Detection, type Found, type ImportReport, type Progress } from './books.ts'
+import { isFile, statusOfFiles, type BookImporter, type ImportReport, type Progress } from './books.ts'
 import {
   checkOutsideGit, coinWarnings, FIRST_PAGE, FlextaleImportError, importFlextale, isQuickstart, LAST_PAGE, loadOverrides,
   pdftotextExtract, type Extractor,
@@ -25,8 +26,8 @@ export class FlextaleImporter implements BookImporter {
     this.extract = extract
   }
 
-  async detect(pdfs: readonly string[], progress: Progress): Promise<Detection> {
-    const found: Found[] = []
+  async detect(pdfs: readonly string[], progress: Progress): Promise<BookCheck> {
+    const found: FoundBook[] = []
     const unrecognised: string[] = []
     for (const [index, pdf] of pdfs.entries()) {
       let quickstart
@@ -43,7 +44,7 @@ export class FlextaleImporter implements BookImporter {
     return { found, unrecognised, refused: [], skipped: [] }
   }
 
-  async run(found: readonly Found[], progress: Progress): Promise<ImportReport> {
+  async run(found: readonly FoundBook[], progress: Progress): Promise<ImportReport> {
     let result
     try {
       checkOutsideGit(this.outDir)

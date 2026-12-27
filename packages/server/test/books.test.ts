@@ -5,11 +5,12 @@
  *
  * The importer is the hidden `FakeImporter`, and every PDF is a small file that the test writes.
  */
+import type { BookRow } from '@solo-rpg/shared/protocol'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { BookShelf, isPdfName, parentOf, type BookRow } from '../src/books.ts'
+import { BookShelf, isPdfName, parentOf } from '../src/books.ts'
 import { BookError } from '../src/errors.ts'
 import { FakeImporter } from '../src/plugins/fake.ts'
 import { pyNormpath, type PyValue } from '../src/python.ts'
@@ -109,7 +110,7 @@ test('import writes the found books and the row shows the status and the saved r
   assert.ok(statSync(join(tmp, 'rules', 'fake', 'fake.md')).isFile())
   const afterRestart = await row(shelf(tmp))
   assert.ok(afterRestart.status.have === 1 && afterRestart.status.date)
-  const report = afterRestart.report as Record<string, PyValue>
+  const report = afterRestart.report!
   assert.equal(report.ok, true)
   assert.deepEqual(report.lines, [`Fake Rules: written to ${join(tmp, 'rules', 'fake', 'fake.md')}`])
 })
@@ -194,7 +195,7 @@ test('the saved report carries the date of the import', async (t) => {
 
   await books.runImport('fake', none)
 
-  assert.equal(((await row(books)).report as Record<string, PyValue>).date, '2026-01-02')
+  assert.equal((await row(books)).report!.date, '2026-01-02')
 })
 
 test('a symlink loop in a picked folder does not hang the check', async (t) => {

@@ -8,8 +8,8 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, rmdirSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import type { ServerMessage } from '@solo-rpg/shared/protocol'
-import { BookShelf, type BookImporter, type Detection, type Progress } from '../src/books.ts'
+import type { BookCheck, ServerMessage } from '@solo-rpg/shared/protocol'
+import { BookShelf, type BookImporter, type Progress } from '../src/books.ts'
 import { FakeImporter } from '../src/plugins/fake.ts'
 import { serveApp, tempFolder, type Client } from './fixtures.ts'
 
@@ -132,7 +132,7 @@ class WaitingImporter extends FakeImporter {
   release: () => void = () => {}
   private readonly released = new Promise<void>((resolve) => (this.release = resolve))
 
-  override async detect(pdfs: readonly string[], progress: Progress): Promise<Detection> {
+  override async detect(pdfs: readonly string[], progress: Progress): Promise<BookCheck> {
     await this.released
     return super.detect(pdfs, progress)
   }

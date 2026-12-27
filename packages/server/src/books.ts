@@ -6,11 +6,12 @@
  * a pick and hands them to the importer, so an importer never walks a folder. Picks and the report of the last import
  * are saved in the user config (`userconfig.ts`), so they survive a restart.
  */
+import type { BookCheck, BookReport, BookRow, BookStatus, FoundBook } from '@solo-rpg/shared/protocol'
 import { statSync, type Stats } from 'node:fs'
 import { readdir, stat as statAsync } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { BookError } from './errors.ts'
-import { byCodePoint, pyCopy, pyDict, pyPath, pyRepr, pyTypeName, truthy, type PyDict, type PyValue } from './python.ts'
+import { byCodePoint, pyGet, pyPath, pyRepr } from './python.ts'
 import { saveValue, savedValue } from './userconfig.ts'
 
 /** Called with (done, total) as a check or an import works through the PDFs. */
@@ -19,37 +20,13 @@ export type Progress = (done: number, total: number) => void
 export const BOOKS_KEY = 'books'
 export const BROWSE_KEY = 'browse'
 
-/** One PDF that an importer recognised, with the name of the book it is. `pdf` is the path as `str(Path)` prints it. */
-export interface Found {
-  readonly book: string
-  readonly pdf: string
-}
+/** What an import gives: the lines of its report, and whether every book went in. */
+export type ImportReport = Omit<BookReport, 'date'>
 
-/**
- * What a check of a pick found: the books, the PDFs that are no book of the importer, the refusals, and the books that
- * the importer knows but does not support yet, which the screen lists as skipped rather than as a problem.
- */
-export interface Detection {
-  readonly found: readonly Found[]
-  readonly unrecognised: readonly string[]
-  readonly refused: readonly string[]
-  readonly skipped: readonly string[]
-}
-
-/**
- * How many of the importer's books are imported, and the local date `YYYY-MM-DD` of the newest import, or null.
- * `books` names the imported books, for an importer that can tell them apart.
- */
-export interface BookStatus {
-  have: number
-  total: number
-  date: string | null
-  books?: string[]
-}
-
-export interface ImportReport {
-  readonly lines: readonly string[]
-  readonly ok: boolean
+/** What the user config keeps for one importer. */
+interface SavedImporter {
+  pick?: string[]
+  report?: BookReport
 }
 
 /**
@@ -61,9 +38,9 @@ export interface BookImporter {
   /** A hidden importer, such as the test one, has a row only when the shelf shows hidden importers. */
   readonly hidden: boolean
   /** Recognise the books among `pdfs` without importing any. Call `progress` after each PDF. */
-  detect(pdfs: readonly string[], progress: Progress): Promise<Detection>
+  detect(pdfs: readonly string[], progress: Progress): Promise<BookCheck>
   /** Import the books of `found`, which `detect` returned. Call `progress` after each one. */
-  run(found: readonly Found[], progress: Progress): Promise<ImportReport>
+  run(found: readonly FoundBook[], progress: Progress): Promise<ImportReport>
   /** What is imported now, read from the importer's output. */
   status(): BookStatus
 }
@@ -131,10 +108,10 @@ export function parentOf(path: string): string {
  * Symlinked folders are not followed, so a link loop cannot hang the walk. Hidden files and folders are left out. The
  * walk reads the disk off the event loop, as Python ran it in a thread.
  */
-export async function pickPdfs(pick: readonly PyValue[]): Promise<string[]> {
+export async function pickPdfs(pick: readonly string[]): Promise<string[]> {
   const pdfs: string[] = []
   for (const entry of pick) {
-    const path = pathOf(entry)
+    const path = pyPath(entry)
     if (await isDirOff(path)) await walk(path, pdfs)
     else if ((await isFileOff(path)) && isPdfName(basename(path))) pdfs.push(path)
   }
@@ -169,28 +146,13 @@ export function isPdfName(name: string): boolean {
   return name.toLowerCase().endsWith('.pdf') && !name.startsWith('.')
 }
 
-/** `str(Path(value))`: a TypeError, as Python raises, for a value that is no string. */
-function pathOf(value: PyValue): string {
-  if (typeof value !== 'string') throw new TypeError(`expected str, bytes or os.PathLike object, not ${pyTypeName(value)}`)
-  return pyPath(value)
-}
-
-/** The items of `for p in value`, for a pick that a hand edit of the config left as any JSON value. */
-function items(value: PyValue): PyValue[] {
-  if (Array.isArray(value)) return value
-  if (typeof value === 'string') return [...value]
-  if (value !== null && typeof value === 'object') return Object.keys(value)
-  if (value === null || value === undefined) return []
-  throw new TypeError(`'${pyTypeName(value)}' object is not iterable`)
-}
-
 /** The shown importers, their saved picks and reports, and the latest check of each on this server. */
 export class BookShelf {
   private readonly importers: ReadonlyMap<string, BookImporter>
   private readonly config: string
   private readonly showHidden: boolean
   private readonly today: () => Date
-  private readonly checks = new Map<string, Detection>()
+  private readonly checks = new Map<string, BookCheck>()
 
   constructor(importers: ReadonlyMap<string, BookImporter>, config: string, showHidden = false, today: () => Date = () => new Date()) {
     this.importers = importers
@@ -216,14 +178,13 @@ export class BookShelf {
       const importer = this.importers.get(id)!
       const saved = this.saved(id)
       const pick = saved.pick ?? null
-      const check = this.checks.get(id)
       rows.push({
         id,
         title: importer.title,
         status: importer.status(),
         pick,
-        missing: await missingOf(truthy(pick) ? items(pick) : []),
-        check: check === undefined ? null : checkPayload(check),
+        missing: await missingOf(pick ?? []),
+        check: this.checks.get(id) ?? null,
         report: saved.report ?? null,
       })
     }
@@ -231,23 +192,26 @@ export class BookShelf {
   }
 
   /** Save `paths`, absolute paths of folders or PDFs, as the pick of the importer, and forget its last check. */
-  async choose(importerId: string, paths: readonly PyValue[]): Promise<void> {
+  async choose(importerId: string, paths: readonly unknown[]): Promise<void> {
     this.importer(importerId)
-    if (!paths.length || !(await allPickable(paths))) throw new BookError('a pick is one or more full paths of folders or PDFs')
-    this.save(importerId, 'pick', [...paths])
+    const pick = paths.filter((path) => typeof path === 'string')
+    if (!pick.length || pick.length < paths.length || !(await allPickable(pick))) {
+      throw new BookError('a pick is one or more full paths of folders or PDFs')
+    }
+    this.save(importerId, { pick })
     this.checks.delete(importerId)
-    const first = pyPath(paths[0] as string)
+    const first = pyPath(pick[0]!)
     saveValue(this.config, BROWSE_KEY, (await isDirOff(first)) ? first : parentOf(first))
   }
 
   /** Recognise the books of the saved pick, and keep the result for `runImport`. Nothing is imported. */
-  async check(importerId: string, progress: Progress): Promise<Detection> {
+  async check(importerId: string, progress: Progress): Promise<BookCheck> {
     const importer = this.importer(importerId)
-    const pick = this.saved(importerId).pick ?? null
-    if (!truthy(pick)) throw new BookError('Choose a folder or PDFs first.')
-    const missing = await missingOf(items(pick))
-    if (missing.length) throw new BookError(`${missing[0] as string} is not there. Is the drive mounted?`)
-    const pdfs = await pickPdfs(items(pick))
+    const { pick } = this.saved(importerId)
+    if (!pick) throw new BookError('Choose a folder or PDFs first.')
+    const missing = await missingOf(pick)
+    if (missing.length) throw new BookError(`${missing[0]} is not there. Is the drive mounted?`)
+    const pdfs = await pickPdfs(pick)
     progress(0, pdfs.length)
     const detection = await importer.detect(pdfs, progress)
     this.checks.set(importerId, detection)
@@ -261,14 +225,14 @@ export class BookShelf {
     if (!detection.found.length) throw new BookError('The pick holds none of these books. Choose another folder.')
     progress(0, detection.found.length)
     const report = await importer.run(detection.found, progress)
-    this.save(importerId, 'report', pyDict<PyValue>([['date', localDate(this.today())], ['lines', [...report.lines]], ['ok', report.ok]]))
+    this.save(importerId, { report: { date: localDate(this.today()), lines: report.lines, ok: report.ok } })
     return report
   }
 
   /** The folder the browse dialog opens first: the folder of the last pick while it exists, else `home`. */
   async browseStart(home: string): Promise<string> {
-    const last = savedValue(this.config, BROWSE_KEY)
-    return typeof last === 'string' && last && (await isDirOff(last)) ? last : pyPath(home)
+    const last = savedValue<string>(this.config, BROWSE_KEY)
+    return last && (await isDirOff(last)) ? last : pyPath(home)
   }
 
   private importer(importerId: string): BookImporter {
@@ -276,47 +240,30 @@ export class BookShelf {
     return this.importers.get(importerId)!
   }
 
-  private saved(importerId: string): PyDict {
-    const books = savedValue(this.config, BOOKS_KEY)
-    const saved = isDict(books) && Object.hasOwn(books, importerId) ? books[importerId] : null
-    return isDict(saved) ? saved : pyDict()
+  private saved(importerId: string): SavedImporter {
+    return pyGet(this.savedImporters(), importerId, {})
   }
 
-  private save(importerId: string, key: string, value: PyValue): void {
-    const books = savedValue(this.config, BOOKS_KEY)
-    const all = isDict(books) ? books : pyDict()
-    const changed = pyCopy(this.saved(importerId))
-    changed[key] = value
-    all[importerId] = changed
+  private save(importerId: string, change: SavedImporter): void {
+    const all = this.savedImporters()
+    all[importerId] = { ...pyGet(all, importerId), ...change }
     saveValue(this.config, BOOKS_KEY, all)
   }
-}
 
-/** One row of the `books` message. */
-export interface BookRow {
-  id: string
-  title: string
-  status: BookStatus
-  pick: PyValue
-  missing: PyValue[]
-  check: { found: { book: string; pdf: string }[]; unrecognised: string[]; refused: string[]; skipped: string[] } | null
-  report: PyValue
-  error?: string
-}
-
-function isDict(value: PyValue): value is PyDict {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
+  private savedImporters(): Record<string, SavedImporter> {
+    return savedValue(this.config, BOOKS_KEY) ?? {}
+  }
 }
 
 /** The paths of a pick that are not there, for example on a drive that is not mounted. */
-async function missingOf(pick: readonly PyValue[]): Promise<PyValue[]> {
-  const missing: PyValue[] = []
-  for (const path of pick) if ((await statOff(pathOf(path))) === null) missing.push(path)
+async function missingOf(pick: readonly string[]): Promise<string[]> {
+  const missing: string[] = []
+  for (const path of pick) if ((await statOff(pyPath(path))) === null) missing.push(path)
   return missing
 }
 
-async function allPickable(paths: readonly PyValue[]): Promise<boolean> {
-  for (const path of paths) if (typeof path !== 'string' || !(await pickable(path))) return false
+async function allPickable(paths: readonly string[]): Promise<boolean> {
+  for (const path of paths) if (!(await pickable(path))) return false
   return true
 }
 
@@ -324,13 +271,4 @@ async function pickable(path: string): Promise<boolean> {
   const normal = pyPath(path)
   if (!normal.startsWith('/')) return false
   return (await isDirOff(normal)) || ((await isFileOff(normal)) && isPdfName(basename(normal)))
-}
-
-function checkPayload(detection: Detection): NonNullable<BookRow['check']> {
-  return {
-    found: detection.found.map((f) => ({ book: f.book, pdf: f.pdf })),
-    unrecognised: [...detection.unrecognised],
-    refused: [...detection.refused],
-    skipped: [...detection.skipped],
-  }
 }

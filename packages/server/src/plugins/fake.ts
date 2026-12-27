@@ -6,9 +6,10 @@
  * its book importer for the Books screen, shown only when `solo-harness serve --test-importers` asks for hidden
  * importers.
  */
+import type { BookCheck, BookStatus, FoundBook } from '@solo-rpg/shared/protocol'
 import { closeSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
-import { statusOfFiles, isFile, type BookImporter, type BookStatus, type Detection, type Found, type ImportReport, type Progress } from '../books.ts'
+import { statusOfFiles, isFile, type BookImporter, type ImportReport, type Progress } from '../books.ts'
 import { IllegalActionError } from '../errors.ts'
 import { pyDict, pyItem, pyPath, pyStrip, type PyDict, type PyValue } from '../python.ts'
 import { addMember, member } from '../party.ts'
@@ -118,8 +119,8 @@ export class FakeImporter implements BookImporter {
     this.folder = pyPath(rulesDir, 'fake')
   }
 
-  detect(pdfs: readonly string[], progress: Progress): Promise<Detection> {
-    const found: Found[] = []
+  detect(pdfs: readonly string[], progress: Progress): Promise<BookCheck> {
+    const found: FoundBook[] = []
     const unrecognised: string[] = []
     const refused: string[] = []
     const skipped: string[] = []
@@ -134,7 +135,7 @@ export class FakeImporter implements BookImporter {
     return Promise.resolve({ found, unrecognised, refused, skipped })
   }
 
-  run(found: readonly Found[], progress: Progress): Promise<ImportReport> {
+  run(found: readonly FoundBook[], progress: Progress): Promise<ImportReport> {
     mkdirSync(this.folder, { recursive: true })
     const lines: string[] = []
     for (const [i, book] of found.entries()) {

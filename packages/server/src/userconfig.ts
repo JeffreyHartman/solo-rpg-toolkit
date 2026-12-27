@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { UserConfigError } from './errors.ts'
-import { loads, pyDict, pyDumps, pyPath, type PyDict, type PyValue } from './python.ts'
+import { loads, pyDict, pyDumps, pyGet, pyPath, type PyDict, type PyValue } from './python.ts'
 
 /** `$XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json`, which is `~/.config/solo-rpg-toolkit/harness.json` by default. */
 export function configFile(env: Readonly<Record<string, string | undefined>>, home: string): string {
@@ -27,12 +27,12 @@ export function saveCampaigns(file: string, folder: string): void {
   saveValue(file, 'campaigns', pyPath(folder))
 }
 
-/** The value of `key` in `file`, or null when `file` does not exist, does not parse, or lacks the key. */
-export function savedValue(file: string, key: string): PyValue {
+/** The value of `key` in `file`, which `saveValue` wrote, or null when `file` does not exist, does not parse, or lacks the key. */
+export function savedValue<T>(file: string, key: string): T | null {
   try {
     if (!isFile(file)) return null
     const config = read(file)
-    return Object.hasOwn(config, key) ? config[key]! : null
+    return pyGet(config, key, null) as T | null
   } catch (error) {
     if (error instanceof UserConfigError) return null
     throw error
@@ -40,7 +40,7 @@ export function savedValue(file: string, key: string): PyValue {
 }
 
 /** Save `value` under `key` in `file`, and keep the other keys of `file` when it parses. Throws `UserConfigError`. */
-export function saveValue(file: string, key: string, value: PyValue): void {
+export function saveValue(file: string, key: string, value: unknown): void {
   let config: PyDict
   try {
     config = isFile(file) ? read(file) : pyDict()
@@ -48,7 +48,7 @@ export function saveValue(file: string, key: string, value: PyValue): void {
     if (!(error instanceof UserConfigError)) throw error
     config = pyDict()
   }
-  config[key] = value
+  config[key] = value as PyValue
   try {
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, pyDumps(config, 2) + '\n')

@@ -5,14 +5,14 @@
  * The Referee turns of `say`, `ask` and a waking `act` run here, with the campaign library, the session flow and the
  * Books screen.
  */
-import type { BookRow as ProtocolBookRow, BookStep, ChatOffer, ContextReading, MechanicsCard, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
+import type { BookStep, ChatOffer, ContextReading, MechanicsCard, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
 import { kilo } from '@solo-rpg/shared/tokens'
 import { existsSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
-import type { BookRow, BookShelf } from './books.ts'
+import type { BookShelf } from './books.ts'
 import { listFolder } from './browse.ts'
 import type { Digest } from './digest.ts'
 import type { Engine } from './engine.ts'
@@ -169,7 +169,7 @@ class Hub {
       if (message.type === 'browse') return send(ws, await this.folder(books, pyStr(pyOr(message.path, ''))))
       const importer = pyStr(pyOr(message.importer, ''))
       this.refuseBusy(importer)
-      if (message.type === 'choose_books') await books.choose(importer, Array.isArray(message.paths) ? (message.paths as PyValue[]) : [])
+      if (message.type === 'choose_books') await books.choose(importer, Array.isArray(message.paths) ? message.paths : [])
       await this.startBookStep(books, importer, message.type === 'import_books' ? 'import' : 'check')
     } catch (caught) {
       if (!(caught instanceof BookError)) throw caught
@@ -183,12 +183,12 @@ class Hub {
   }
 
   private async booksMessage(books: BookShelf): Promise<ServerMessage> {
-    const rows: BookRow[] = await books.rows()
+    const rows = await books.rows()
     for (const row of rows) {
       const failed = this.bookErrors.get(row.id)
       if (failed !== undefined) row.error = failed
     }
-    return { type: 'books', importers: rows as ProtocolBookRow[], busy: pyDict([...this.bookSteps]) }
+    return { type: 'books', importers: rows, busy: pyDict([...this.bookSteps]) }
   }
 
   /** The listing for the browse dialog: of `path`, else of the folder of the last pick, else of the home folder. */
