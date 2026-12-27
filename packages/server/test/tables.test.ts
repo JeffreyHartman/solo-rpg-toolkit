@@ -198,6 +198,7 @@ test('a value of the wrong type is an error that says what it must be', (t) => {
     ['7', 'expected a JSON object'],
     ['{"name": "wrong", "dice": 1, "entries": []}', "'dice' must be a string"],
     ['{"name": "wrong", "dice": "d2", "entries": 1}', "'entries' must be a list of 2 results"],
+    ['{"name": "wrong", "dice": "d2", "ranges": [null]}', "the 'min' and 'max' of a range must be whole numbers"],
     ['{"name": "wrong", "dice": "d2", "ranges": [{"min": 1, "max": 1.5, "result": "x"}]}', "the 'min' and 'max' of a range must be whole numbers"],
     ['{"name": "wrong", "dice": "d2", "ranges": [{"min": true, "max": 2, "result": "x"}]}', "the 'min' and 'max' of a range must be whole numbers"],
   ] as const) {

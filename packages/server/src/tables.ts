@@ -128,15 +128,14 @@ function validateRanges(table: Table, path: string, spec: ReturnType<typeof pars
   const ranges: unknown = table.ranges
   if (!Array.isArray(ranges) || ranges.length === 0) throw new TableDataError(`${path}: ranges must be a non-empty list`)
   const covered = new Set<number>()
-  for (const band of ranges as RangeBand[]) {
-    const low: unknown = band.min
-    const high: unknown = band.max
-    if (!isWholeNumber(low) || !isWholeNumber(high)) {
+  for (const band of ranges as (RangeBand | null)[]) {
+    if (band === null || !isWholeNumber(band.min) || !isWholeNumber(band.max)) {
       throw new TableDataError(`${path}: the 'min' and 'max' of a range must be whole numbers`)
     }
     if (!Object.hasOwn(band, 'result') || typeof band.result !== 'string') {
       throw new TableDataError(`${path}: range band missing or non-string 'result'`)
     }
+    const { min: low, max: high } = band
     if (low > high) throw new TableDataError(`${path}: range ${low}-${high} invalid for ${table.dice}`)
     for (let value = Math.max(low, spec.minimum); value <= Math.min(high, spec.maximum); value++) {
       if (covered.has(value)) throw new TableDataError(`${path}: range value ${value} overlaps`)
