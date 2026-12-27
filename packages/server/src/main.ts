@@ -72,10 +72,7 @@ export interface MainDeps {
  */
 export async function main(argv: string[], deps: MainDeps): Promise<number> {
   try {
-    if (argv[0] === '-h' || argv[0] === '--help') {
-      deps.stdout(HARNESS_HELP)
-      return 0
-    }
+    if (argv[0] === '-h' || argv[0] === '--help') throw new CommandLineExit(0, HARNESS_HELP)
     const flextaleData = defaultDataDir(deps.env, deps.home)
     const defaultRules = defaultRulesDir(deps.env, deps.home)
     const pluginsWith = (rulesDir: string): Record<string, PluginFactory> => ({
