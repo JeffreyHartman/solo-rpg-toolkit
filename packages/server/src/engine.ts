@@ -172,6 +172,7 @@ export class Engine {
     this.registry = registry
     this.settingsStore = new CampaignSettings(paths.campaignSettings)
     this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)), registry.timeUnits, refereeRuns)
+    this.calculateFields(state)
     this.engineTriggers = joinTriggers(engineTriggers(registry.timeUnits), deathTriggers)
     this.lightUnit = registry.lightUnit
     this.doors = new DoorRules({
@@ -194,6 +195,7 @@ export class Engine {
     const events = this.run(working, command, actor as Actor)
     startCoins(working, this.registry.coins)
     events.push(...combatFrame.sweep(working))
+    this.calculateFields(working)
     this.registry.checkEmitted(events)
     checkCards(this.registry.outcomes, events as Record<string, PyValue>[])
     citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
@@ -205,6 +207,13 @@ export class Engine {
     for (const [old, new_] of renames(events)) renameCharacterNote(this.paths, old, new_)
     writeCharacterNotes(this.paths, this.current, this.registry.memberFields)
     return events
+  }
+
+  /** Put the value of each calculated field of the ruleset on each member of `state`. */
+  private calculateFields(state: State): void {
+    for (const member of state.party.members) {
+      for (const [key, calculate] of Object.entries(this.registry.calculatedFields)) member[key] = calculate(state, member, this.context)
+    }
   }
 
   /** The events of `command` with the events of their triggers. A drop runs the triggers of each step itself. */
@@ -337,12 +346,13 @@ export class Engine {
     } as unknown as FieldSpecs
   }
 
-  /** The creation procedure's name, label and inputs, in order, or null when the ruleset marks none. */
+  /** The creation procedure's name, label and inputs, in order, with what the ruleset adds from the state, or null when it marks none. */
   creationForm(): CreationForm | null {
     const name = this.registry.creationProcedure
     if (name === null) return null
     const procedure = this.registry.procedures[name]!
-    return { procedure: name, label: procedure.label, inputs: inputRows(procedure) } as unknown as CreationForm
+    const form = { procedure: name, label: procedure.label, inputs: inputRows(procedure) } as unknown as CreationForm
+    return { ...form, ...this.registry.creationFormState(this.state()) }
   }
 
   /** Each procedure that the player can start, as `{name, label, target, inputs}` in registration order. */
@@ -405,6 +415,7 @@ export class Engine {
         throw new SettingError(`${section}.${key} must be one of ${spec.choices.join(', ')}, got ${pyRepr(value)}`)
       }
       this.settingsStore.set(section, key, value as PyValue)
+      this.calculateFields(this.current)
       return
     }
     if (section === 'judgment') {

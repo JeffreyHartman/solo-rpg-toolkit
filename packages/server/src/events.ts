@@ -66,7 +66,12 @@ export interface EngineEventFields {
   field_edited: { who: string | null; field: string; old: unknown; new: unknown }
   member_renamed: { member: string; old: string; new: string }
   character_created: { member: string }
-  hp_changed: Edited & { change: number; hp: number }
+  hp_changed: Edited & {
+    change: number
+    hp: number
+    /** The change went over the maximum, so the hit points stopped at it. */
+    over_max?: true
+  }
   condition_set: Edited & { condition: string }
   condition_cleared: Edited & { condition: string }
   coins_changed: Edited & { coin: string; change: number }

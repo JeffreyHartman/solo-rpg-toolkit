@@ -157,7 +157,6 @@ function receive(message: ServerMessage): void {
       game.library = null
       game.settings = message.settings
       game.fields = message.fields
-      game.creation = message.creation
       game.procedures = message.procedures
       game.context = message.context
       game.refereeRuns = message.referee_runs
@@ -234,6 +233,7 @@ function receive(message: ServerMessage): void {
       return
     case 'settings':
       game.settings = message.settings
+      game.state = message.state
       return
     case 'events':
       pushEvents(message.events, true)
@@ -244,6 +244,7 @@ function receive(message: ServerMessage): void {
   game.actions = message.actions
   game.routes = message.routes ?? {}
   game.status = message.status
+  game.creation = message.creation
 }
 
 // The held chat entries whose 3D dice have not rolled yet, oldest first.

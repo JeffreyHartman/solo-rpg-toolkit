@@ -1,17 +1,9 @@
 /**
- * OSE character generation, ported from `character.py`: 3d6 down the line, class hit die, CON-modified HP.
+ * OSE character generation, ported from `character.py`: ability scores, class minimums, class hit die, CON-modified HP.
  */
 import { parseDice, rollDice } from './dice.ts'
-import { byCodePoint, pyDict, type PyDict } from './python.ts'
+import { pyDict, type PyDict } from './python.ts'
 import type { DiceSource } from './rng.ts'
-
-/** An unknown class or an ability score off the modifier table. */
-export class CharacterError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'CharacterError'
-  }
-}
 
 export const ABILITIES = ['STR', 'INT', 'WIS', 'DEX', 'CON', 'CHA'] as const
 
@@ -57,71 +49,42 @@ export const CLASS_REQUIREMENTS: Readonly<Record<string, Readonly<Record<string,
 }
 
 // OSE Classic Fantasy: Characters, p13. The same bands serve STR melee, WIS magic saves, DEX, and CON hit points.
-// CHA reactions use a flatter spread.
-const MODIFIER_BANDS = [[3, 3, -3], [4, 5, -2], [6, 8, -1], [9, 12, 0], [13, 15, 1], [16, 17, 2], [18, 18, 3]] as const
-const CHA_REACTION_BANDS = [[3, 3, -2], [4, 5, -1], [6, 8, -1], [9, 12, 0], [13, 15, 1], [16, 17, 1], [18, 18, 2]] as const
+// CHA reactions use a flatter spread. Each band is `[highest score, modifier]`.
+const MODIFIER_BANDS = [[3, -3], [5, -2], [8, -1], [12, 0], [15, 1], [17, 2], [18, 3]] as const
+const CHA_REACTION_BANDS = [[3, -2], [5, -1], [8, -1], [12, 0], [15, 1], [17, 1], [18, 2]] as const
 
+/** The modifier of `score`. A score past an end of the table, which a sheet edit can set, has the modifier of that end. */
 export function abilityModifier(score: number, ability = 'STR'): number {
   const bands = ability.toUpperCase() === 'CHA' ? CHA_REACTION_BANDS : MODIFIER_BANDS
-  for (const [low, high, modifier] of bands) {
-    if (low <= score && score <= high) return modifier
-  }
-  throw new CharacterError(`ability score out of range: ${score}`)
+  return (bands.find(([high]) => score <= high) ?? bands.at(-1)!)[1]
 }
 
 export type Scores = Record<string, number>
 
-/** Roll 3d6 for each ability in `ABILITIES` order. */
-export function rollAbilities(dice: DiceSource): PyDict<number> {
-  return pyDict(ABILITIES.map((ability) => [ability, rollDice(parseDice('3d6'), dice).total]))
+/** The ways to roll the ability scores, with their labels. Both keep the three highest dice of each score. */
+export const SCORE_METHODS = { '3d6': '3d6 in order', '4d6': '4d6, drop the lowest' } as const
+
+export type ScoreMethod = keyof typeof SCORE_METHODS
+
+/** Roll the dice of `method` for each ability in `ABILITIES` order. */
+export function rollAbilities(dice: DiceSource, method: ScoreMethod): PyDict<number[]> {
+  return pyDict(ABILITIES.map((ability) => [ability, rollDice(parseDice(method), dice).rolls]))
 }
 
-export function unmetRequirements(scores: Scores, characterClass: unknown): string[] {
-  const minimums = typeof characterClass === 'string' && Object.hasOwn(CLASS_REQUIREMENTS, characterClass)
-    ? CLASS_REQUIREMENTS[characterClass]! : {}
-  return Object.entries(minimums)
+/** The score that the dice of one ability give: the sum of the three highest. */
+export function abilityScore(rolls: number[]): number {
+  return [...rolls].sort((a, b) => b - a).slice(0, 3).reduce((sum, value) => sum + value, 0)
+}
+
+export function unmetRequirements(scores: Scores, characterClass: string): string[] {
+  return Object.entries(CLASS_REQUIREMENTS[characterClass] ?? {})
     .filter(([ability, minimum]) => scores[ability]! < minimum)
     .map(([ability, minimum]) => `${ability} ${minimum} (rolled ${scores[ability]})`)
 }
 
-export function qualifyingClasses(scores: Scores): string[] {
-  return Object.keys(CLASS_HIT_DICE).filter((c) => !unmetRequirements(scores, c).length).sort(byCodePoint)
-}
-
-export interface RolledCharacter {
-  class: string
-  hit_die: string
-  abilities: PyDict<number>
-  modifiers: PyDict<number>
-  eligible: boolean
-  unmet_requirements: string[]
-  hit_point_roll: number
-  constitution_modifier: number
-  hit_points: number
-}
-
-/** Roll a character of `characterClass`. `abilities` reuses earlier scores in place of new ones. */
-export function rollCharacter(dice: DiceSource, characterClass: unknown = 'Fighter', abilities: Scores | null = null): RolledCharacter {
-  if (typeof characterClass !== 'string' || !Object.hasOwn(CLASS_HIT_DICE, characterClass)) {
-    throw new CharacterError(
-      `unknown class '${String(characterClass)}' — one of ${Object.keys(CLASS_HIT_DICE).sort(byCodePoint).join(', ')}`,
-    )
-  }
-  const scores = abilities === null ? rollAbilities(dice) : pyDict(Object.entries(abilities))
-  const unmet = unmetRequirements(scores, characterClass)
-  const hitDie = CLASS_HIT_DICE[characterClass]!
-  const hpRoll = rollDice(parseDice(hitDie), dice).total
-  const con = abilityModifier(scores.CON!, 'CON')
-  return {
-    class: characterClass,
-    hit_die: hitDie,
-    abilities: scores,
-    // INT has no ability modifier in OSE, so it is not listed.
-    modifiers: pyDict(Object.entries(scores).filter(([a]) => a !== 'INT').map(([a, s]) => [a, abilityModifier(s, a)])),
-    eligible: !unmet.length,
-    unmet_requirements: unmet,
-    hit_point_roll: hpRoll,
-    constitution_modifier: con,
-    hit_points: Math.max(1, hpRoll + con), // always at least 1 per Hit Die
-  }
+/** Roll the hit die of `characterClass` with the CON modifier. The total is always at least 1 for each Hit Die. */
+export function rollHitPoints(dice: DiceSource, characterClass: string, constitution: number): { roll: number; modifier: number; total: number } {
+  const roll = rollDice(parseDice(CLASS_HIT_DICE[characterClass]), dice).total
+  const modifier = abilityModifier(constitution, 'CON')
+  return { roll, modifier, total: Math.max(1, roll + modifier) }
 }

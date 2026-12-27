@@ -3,7 +3,7 @@
  * `buildRegistry` registers the named plugins in order; discovery is explicit, and an unknown name fails. Each name
  * that a plugin registers carries its plugin prefix, and no name is registered twice (ADR 0016).
  */
-import type { Action } from '@solo-rpg/shared/protocol'
+import type { Action, CreationForm } from '@solo-rpg/shared/protocol'
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { PluginError } from './errors.ts'
 import {
@@ -14,7 +14,7 @@ import { ENGINE_ITEM_KINDS, ItemKinds, type ItemCatalogue, type ItemKindData } f
 import { parseOutcomes, type Outcome, type OutcomeSpec } from './outcomes.ts'
 import { byCodePoint, isWholeNumber, pyCopy, pyDict, pyGet, pyRepr, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
-import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
+import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type Member, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
 import type { CampaignSettings } from './settings.ts'
 import { parseTimeUnits, passTime, setTime, TIME_SET, type PassOptions, type TimeUnit, type TimeUnitData } from './time.ts'
@@ -95,6 +95,9 @@ export type CommandHandler = (state: State, command: Record<string, unknown>, ct
 
 export type ActionProvider = (state: State) => Action[]
 
+/** Gives the parts of the creation form that depend on the state. */
+export type CreationFormState = (state: State) => Pick<CreationForm, 'roll' | 'allowed'>
+
 /** Confirm level of a procedure that runs without asking the player. */
 export const AUTO = 'auto'
 /** Confirm level of a procedure that the Referee must propose for the player to answer. */
@@ -172,6 +175,9 @@ export interface MakeProcedure {
   /** Parameter name to spec: `type` (one of `MAKE_PARAM_TYPES`), `label`, and optional `choices` and `default`. */
   params: PyDict<PyDict<PyValue>>
 }
+
+/** Gives the value of a derived member field. The engine puts it on each member when the campaign opens, after every command and after a change of a plugin setting. */
+export type CalculatedField = (state: State, member: Member, ctx: CommandContext) => PyValue
 
 /** Builds the value of a state key that is missing, from the state loaded so far. */
 export type StateDefault = (state: State) => unknown
@@ -345,6 +351,8 @@ export class Registry {
   settings: SettingSpec[] = []
   judgmentCategories: PyDict<string> = pyDict()
   memberFields: FieldSpec[] = []
+  /** The member fields that the engine calculates, by key. */
+  calculatedFields: Record<string, CalculatedField> = {}
   partyFields: FieldSpec[] = []
   campaignFields: FieldSpec[] = []
   /** The ruleset's coins as `[key, label]` pairs, in order: the parts of `state.party.coins`. */
@@ -354,6 +362,7 @@ export class Registry {
   /** The ruleset's columns of a combat row. Each is `derived`: only the Referee changes a foe, with `edit`. */
   combatFields: FieldSpec[] = []
   creationProcedure: string | null = null
+  creationFormState: CreationFormState = () => ({})
   clock: Clock | null = null
   /** The ruleset's time units in the order it declared them, or none. */
   timeUnits: TimeUnit[] = []
@@ -506,8 +515,11 @@ export class Registry {
     this.outcomes[name] = outcomes
   }
 
-  /** Mark the registered procedure `name` as the one that makes a character. Only the ruleset calls it, once. */
-  setCreationProcedure(plugin: Plugin, name: string): void {
+  /**
+   * Mark the registered procedure `name` as the one that makes a character. `formState` adds the roll and the allowed
+   * choices to its form. Only the ruleset calls it, once.
+   */
+  setCreationProcedure(plugin: Plugin, name: string, formState?: CreationFormState): void {
     requireRuleset(plugin, 'the creation procedure', 'marks')
     if (this.creationProcedure !== null) {
       throw new PluginError(`the creation procedure is already '${this.creationProcedure}'`)
@@ -516,6 +528,7 @@ export class Registry {
       throw new PluginError(`no procedure '${name}' to mark as the creation procedure`)
     }
     this.creationProcedure = name
+    if (formState) this.creationFormState = formState
   }
 
   /** Give the clock text of the status line. Only the ruleset calls it, once. */
@@ -591,11 +604,12 @@ export class Registry {
     this.judgmentCategories[name] = label
   }
 
-  /** Describe the fields of a party member: the character sheet. Only the ruleset calls it, once. */
-  addMemberFields(plugin: Plugin, specs: PyDict<FieldSpecData>): void {
+  /** Describe the fields of a party member, the character sheet, and how the engine calculates some of them. Only the ruleset calls it, once. */
+  addMemberFields(plugin: Plugin, specs: PyDict<FieldSpecData>, calculated: Record<string, CalculatedField> = {}): void {
     requireRuleset(plugin, 'member fields')
     if (this.memberFields.length) throw new PluginError('member fields are already registered')
     this.memberFields = parseFields(specs)
+    this.calculatedFields = calculated
   }
 
   /** Describe the fields of `state.party`. Only the ruleset calls it, once. */

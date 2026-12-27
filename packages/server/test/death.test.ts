@@ -20,7 +20,7 @@ import { goblinFight, HAND_MADE_MAP, openOse, oseEngine, type CampaignOptions, t
 
 /** Brannoc, who gets the id `c1` as the first member of a test campaign. */
 const BRANNOC: NewMember = {
-  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 3, max: 6 }, ac: 5, abilities: { STR: 14 }, saves: {},
+  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 3, max: 6 }, ac_modifier: 4, abilities: { STR: 14 }, saves: {},
 }
 
 /** A goblin fight on the default map in the monsters' phase, with goblin m1 waiting for the Referee. */
@@ -114,6 +114,7 @@ test('a procedure for a dead member is refused while another member lives', (t) 
 
 const WREN_ROLLS = [...Array<number>(18).fill(4), 5] // 3d6 of 12 for each ability, then a d8 hit die of 5
 
+const ROLL_SCORES = { type: 'ose.roll_scores', method: '3d6' }
 const CREATE_WREN = { type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Wren' } }
 
 test('a new character replaces the dead one, whose body and gear stay in the area', (t) => {
@@ -122,6 +123,7 @@ test('a new character replaces the dead one, whose body and gear stay in the are
   engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '-5', reason: 'The ceiling falls.' }, 'referee')
   const area = engine.state().maps['level-1']!.tokens.find((tk) => tk.kind === 'party')!.area
   const replaced = openOse(engine.paths.root, new ScriptedDice(WREN_ROLLS))
+  replaced.act(ROLL_SCORES)
 
   const events = replaced.act(CREATE_WREN)
 
@@ -142,6 +144,7 @@ test('the body stays where the character died when the Referee moves the party b
   const died = engine.state().maps['level-1']!.tokens.find((tk) => tk.kind === 'party')!.area
   engine.act({ type: 'place_party', map: 'level-1', area: 'hall', reason: 'Wren waits in the hall.' }, 'referee')
   const replaced = openOse(engine.paths.root, new ScriptedDice(WREN_ROLLS))
+  replaced.act(ROLL_SCORES)
 
   const events = replaced.act(CREATE_WREN)
 
@@ -171,6 +174,7 @@ test('the Referee cannot propose a procedure for a dead member', (t) => {
 test('a body in an area does not stop the party there as a monster does', (t) => {
   const engine = fallenEngine(t)
   const replaced = openOse(engine.paths.root, new ScriptedDice(WREN_ROLLS))
+  replaced.act(ROLL_SCORES)
   replaced.act(CREATE_WREN)
 
   replaced.act({ type: 'move', to: 'hall' })
@@ -346,6 +350,7 @@ test('a new character takes all the items and coins of the body in the area, and
   for (const value of ['+14 gp', '+3 sp']) engine.act({ type: 'edit', who: 'c1', change: 'coins', value, reason: 'His pay.' }, 'referee')
   engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '-5', reason: 'The ceiling falls.' }, 'referee')
   const replaced = openOse(engine.paths.root, new ScriptedDice(WREN_ROLLS))
+  replaced.act(ROLL_SCORES)
   replaced.act(CREATE_WREN)
   const before = replaced.state().party.members[0]!.coins!
   replaced.moveCursor()
