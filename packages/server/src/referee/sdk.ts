@@ -31,6 +31,9 @@ export class RefereeClosedError extends HarnessError {}
 /** The CLI process of the Referee ended in the middle of a response. */
 export class RefereeProcessError extends HarnessError {}
 
+/** The SDK reported that a compact failed. */
+export class CompactError extends HarnessError {}
+
 /** A saved Referee conversation has no file to resume from. */
 export class ConversationMissingError extends HarnessError {}
 
@@ -248,7 +251,12 @@ export class AgentSdkReferee implements Referee {
   }
 
   async compact(): Promise<void> {
-    if (this.client !== null) await this.command('/compact')
+    if (this.client === null) return
+    for (const reply of await this.command('/compact')) {
+      if (reply.type === 'system' && reply.subtype === 'status' && reply.compact_result === 'failed') {
+        throw new CompactError(reply.compact_error ?? 'the SDK gave no reason')
+      }
+    }
   }
 
   /** Tokens in the open conversation, or null before the first turn of a session. */
@@ -261,9 +269,12 @@ export class AgentSdkReferee implements Referee {
     return [...this.turnContextParts]
   }
 
-  private async command(slashCommand: string): Promise<void> {
+  /** Send `slashCommand` and return every reply to it, so that none is left for the next turn. */
+  private async command(slashCommand: string): Promise<SDKMessage[]> {
     await this.client!.query(slashCommand)
-    for await (const _ of this.client!.receiveResponse());
+    const replies: SDKMessage[] = []
+    for await (const reply of this.client!.receiveResponse()) replies.push(reply)
+    return replies
   }
 
   /**

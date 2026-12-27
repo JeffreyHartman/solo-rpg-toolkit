@@ -4,9 +4,9 @@
  *
  * A `light` command is `{type: "light", op, ...}`:
  *
- * - `{op: "light", who, source}`: the party member with the id `who` lights a source. A direct action, which emits `light_requested`.
+ * - `{op: "light", who, source}`: the living member with the id `who` lights a source. A direct action, which emits `light_requested`.
  * - `{op: "remove", id}`: a `free` edit, one `field_edited` event.
- * - `{op: "set", id, cell: "bearer", value}`: a `free` edit to the member with the id `value`, one `field_edited` event.
+ * - `{op: "set", id, cell: "bearer", value}`: a `free` edit to the living member with the id `value`, one `field_edited` event.
  * - `{op: "set", id, cell: "remaining", part, value}`: a `correction` of `value` or `max` to `value` of the light unit
  *   (`Registry.lightUnit`), one "Player edit" card. A source corrected to 0 leaves the list.
  */
@@ -14,7 +14,7 @@ import type { CommandFamily } from './command.ts'
 import { FIELD_EDITED, PLAYER_EDIT } from './fieldedits.ts'
 import { IllegalActionError } from '../errors.ts'
 import { checkLightAnswer, inUnit, label, LIGHT, LIGHT_REQUESTED, outEvent, sourcesOf, type LightSource } from '../light.ts'
-import { member } from '../party.ts'
+import { livingMember } from '../party.ts'
 import { isWholeNumber, pyCopy, pyInt, pyOr, pyRepr, pyStr, pyStrip } from '../python.ts'
 import { noRoll, type Event, type State } from '../state.ts'
 import type { TimeUnit } from '../time.ts'
@@ -24,7 +24,7 @@ const REMAINING_PARTS = ['value', 'max']
 export function lightCommand(state: State, command: Record<string, unknown>, unit: TimeUnit | null): Event[] {
   const op = command.op
   if (op === 'light') {
-    const who = member(state, command.who ?? null)
+    const who = livingMember(state, command.who ?? null)
     const name = pyStrip(pyStr(pyOr(command.source, '')))
     if (!name) throw new IllegalActionError('name the light source to light, for example a torch')
     return [{ type: LIGHT_REQUESTED, who: who.id, source: name, text: `${who.name} lights a ${name}.` }]
@@ -42,7 +42,7 @@ export function lightCommand(state: State, command: Record<string, unknown>, uni
   if (cell === 'bearer') {
     const old = source.bearer
     const oldName = state.party.members.find((m) => m.id === old)?.name ?? 'nobody'
-    const new_ = member(state, command.value ?? null)
+    const new_ = livingMember(state, command.value ?? null)
     source.bearer = new_.id
     return [edited(source, 'set', 'bearer', null, old, new_.id, `Light ${before} bearer ${oldName} → ${new_.name}`)]
   }
