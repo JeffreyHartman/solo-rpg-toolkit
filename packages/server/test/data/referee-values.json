@@ -287,7 +287,7 @@
   ],
   [
    "out_of_character_note",
-   "Tell the player something about the harness, not the story: a tool you lack or a rule the engine cannot run. The chat shows it collapsed and the raw log keeps it. Never put it in narration."
+   "Tell the player something about the harness, not the story: a tool you lack or a rule the engine cannot run. In a turn of play the chat shows it collapsed. The raw log keeps it. Never put it in narration."
   ],
   [
    "read_rule",

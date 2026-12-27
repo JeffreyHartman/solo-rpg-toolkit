@@ -15,7 +15,8 @@
  *   index to its citation, and `records` is the vault path of each record that the markdown panel may show
  *   (`Engine.recordPaths`).
  * - `history` {entries}: sent only to the connection that sent `resume_session` or `start_session`: the chat
- *   history of every session (`playerHistory` of `history.ts`).
+ *   history of every session (`playerHistory` of `history.ts`). An out-of-character answer is an `events` entry with
+ *   an `ooc_note` event whose `answer` is true. The same event with no `answer` is a note in a turn of play.
  * - `library` {campaigns, plugins}: sent on connect when no campaign is open, and in reply to `list_campaigns`.
  *   `plugins` maps each kind to the installed names. It is `{}` when the server has no campaigns folder.
  * - `events` {events, state, actions, routes, status}: sent to every connection after a command, also one that a
@@ -26,11 +27,12 @@
  * - `turn` {running, records?}: sent to every connection when the first Referee turn is queued (true) and when the
  *   last queued one ends (false). While it runs, the engine refuses every direct action. The end carries `records`,
  *   as in the snapshot, since the Referee may have written records.
- * - `referee` {event}: sent to every connection: one Referee event. A `notice` event is a harness note, for example
- *   that the saved Referee conversation could not resume, or what a compact did. When a turn takes the context over
- *   the budget, a `notice` has `offer` {label, message}: "Compact now". A `tool_start` has no input and a `tool_result`
- *   has no output: the server strips both for the player. The notice that a session write-up is still owed goes only to
- *   the connection that sent `start_session`.
+ * - `referee` {event}: sent to every connection: one Referee event. A `text` with `ooc` true is part of an answer to an
+ *   out-of-character message, not narration. A `notice` event is a harness note, for example that the saved Referee
+ *   conversation could not resume, or what a compact did. When a turn takes the context over the budget, a
+ *   `notice` has `offer` {label, message}: "Compact now". A `tool_start` has no input and a `tool_result` has no output:
+ *   the server strips both for the player. The notice that a session write-up is still owed goes only to the connection
+ *   that sent `start_session`.
  * - `settings` {settings}: sent to every connection after a setting changes.
  * - `context` {tokens, budget, over, parts}: sent to every connection after each Referee turn, each compact and each
  *   change of the Referee budget: the context reading, the budget, whether the reading passed it (a warning only), and the player copy of what the
@@ -633,7 +635,7 @@ export interface EngineEvent {
 // Mirrors packages/server/src/referee/events.ts. Text before a tool_start in a
 // turn is a status line, not narration.
 export type RefereeEvent =
-  | { type: 'text'; text: string }
+  | { type: 'text'; text: string; ooc?: true }
   | { type: 'tool_start'; id: string; tool: string; label: string }
   | {
       type: 'tool_result'

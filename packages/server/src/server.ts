@@ -62,7 +62,8 @@ const ASK_INPUT =
 function oocInput(text: string): string {
   return (
     'The player says this out of character, about the game and not as an action of the character. When it states an ' +
-    'interpretation, for example of a meaning roll, take it as a fact of the fiction and do not roll again.\n\n' +
+    'interpretation, for example of a meaning roll, take it as a fact of the fiction and do not roll again. ' +
+    'Answer in plain words, with no narration. The player reads the answer in the chat.\n\n' +
     text
   )
 }
@@ -465,7 +466,7 @@ class Table {
     this.engine.logPlayerOoc(text)
     this.queueTurn()
     this.broadcast({ type: 'player', text, ooc: true })
-    this.startTurn(() => this.runTurn(oocInput(text)), true)
+    this.startTurn(() => this.runTurn(oocInput(text), null, true, null, true), true)
   }
 
   /** Start a Referee turn on "Ask the Referee", about the mechanics cards of one chat entry when `cards` holds any. */
@@ -541,13 +542,18 @@ class Table {
    * Run one Referee turn with the digest, then mark the digest and the events of its own tool calls as seen. With
    * `takeDigest`, the digest is taken when the turn starts, after any turn queued before it. After a turn that ends
    * with an error the cursor stays, so the next turn gets the digest again. A turn that called `end_session` runs End
-   * session after it, and its errors go to every connection.
+   * session after it, and its errors go to every connection. With `ooc`, the input is an out-of-character message, so
+   * all that the Referee says in the turn is an answer.
    */
-  private runTurn(playerInput: string, digest: Digest | null = null, takeDigest = true, shownInput: string | null = null): Promise<void> {
+  private runTurn(
+    playerInput: string, digest: Digest | null = null, takeDigest = true, shownInput: string | null = null, ooc = false,
+  ): Promise<void> {
     const engine = this.engine
     return this.locked(async () => {
       const taken = takeDigest ? engine.unseenDigest() : digest
+      engine.answeringOoc = ooc
       if (await this.streamTurn(playerInput, true, taken, shownInput)) engine.moveCursor()
+      engine.answeringOoc = false
       if (this.endRequested) await this.endSessionLocked((payload) => this.broadcast(payload))
     })
   }
@@ -556,13 +562,14 @@ class Table {
    * Run one Referee turn and send the context reading after it, with an offer to compact when the reading crosses the
    * budget. Call with the turn lock held. The End session write-up gets no `digest`, so unseen events wait for the next
    * session's first turn. With `log`, the narration goes into the raw log: the text after the turn's last tool call,
-   * since text before a tool call is a status line. The context drawer shows `shownInput`, the player copy of
-   * `playerInput`. Returns false if the turn ended with an error.
+   * since text before a tool call is a status line. An out-of-character answer keeps all its text. The context drawer shows
+   * `shownInput`, the player copy of `playerInput`. Returns false if the turn ended with an error.
    */
   private async streamTurn(playerInput: string, log = false, digest: Digest | null = null, shownInput: string | null = null): Promise<boolean> {
     const referee = this.referee!
     let ok = true
     this.endRequested = false
+    const ooc = this.engine.answeringOoc
     const narration: string[] = []
     try {
       const events = referee.turn(playerInput, digest?.referee ?? null)[Symbol.asyncIterator]()
@@ -570,14 +577,18 @@ class Table {
         const next = await this.until(events.next())
         if (next.done) break
         const event = next.value
-        this.broadcast({ type: 'referee', event: playerRefereeEvent(event) })
+        this.broadcast({ type: 'referee', event: playerRefereeEvent(event, ooc) })
         if (event.type === 'text') narration.push(event.text)
-        else if (event.type === 'tool_start') narration.length = 0
+        else if (event.type === 'tool_start') {
+          if (ooc) this.engine.logAnswer(narration.join(''))
+          narration.length = 0
+        }
         if (event.type === 'tool_result' && event.events.length) this.broadcastEvents(event.events)
         if (event.type === 'tool_result' && event.tool === END_SESSION_TOOL && event.ok) this.endRequested = true
         if (event.type === 'done' && event.error) ok = false
       }
-      if (log) this.engine.logChat('Referee', narration.join(''))
+      if (ooc) this.engine.logAnswer(narration.join(''))
+      else if (log) this.engine.logChat('Referee', narration.join(''))
       const shown = playerParts(referee.turnContext(), shownInput ?? playerInput, digest?.player ?? null, (state) => this.engine.playerState(state))
       const wasOver = this.context?.over
       const { over } = await this.sendContext(shown)
@@ -764,8 +775,10 @@ class Table {
 /**
  * A Referee event for the browser: a tool start loses its input, and a tool result its output and its hidden events.
  * A failed call that the guard did not deny shows a fixed line in place of its error, which can name a secret.
+ * With `ooc`, text carries the mark of an out-of-character answer.
  */
-function playerRefereeEvent(event: RefereeEvent): PlayerRefereeEvent {
+function playerRefereeEvent(event: RefereeEvent, ooc: boolean): PlayerRefereeEvent {
+  if (event.type === 'text' && ooc) return { ...event, ooc }
   if (event.type === 'tool_start') {
     const { input: _input, ...shown } = event
     return shown

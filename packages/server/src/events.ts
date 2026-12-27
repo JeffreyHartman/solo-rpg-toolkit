@@ -128,7 +128,10 @@ export interface EngineEventFields {
   wake: { reason: string }
   session_started: { session: number }
   session_ended: { session: number }
-  ooc_note: Record<never, never>
+  ooc_note: {
+    /** True when the note answers an out-of-character message of the player. */
+    answer?: true
+  }
 }
 
 export type EngineEventName = keyof EngineEventFields

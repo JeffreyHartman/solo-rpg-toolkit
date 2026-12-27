@@ -262,6 +262,8 @@ test('chat', async ({ page, launch }) => {
     referee({ type: 'done' })
   }
   socket.send(JSON.stringify({ type: 'player', text: 'The meaning roll reads as a betrayal.', ooc: true }))
+  referee({ type: 'text', text: 'Then the **captain** sold you out.', ooc: true })
+  referee({ type: 'done' })
   referee({ type: 'text', text: 'The torch gutters as the gate groans.' })
   await page.getByText('The torch gutters').waitFor()
   await page.getByRole('button', { name: 'Out of character' }).click()
