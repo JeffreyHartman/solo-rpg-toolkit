@@ -91,7 +91,7 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   await page.getByRole('dialog', { name: 'Check against the trap or obstacle' }).getByRole('button', { name: 'Roll', exact: true }).click()
   await expect(page.getByText('Tess makes a normal check against the trap.')).toBeVisible()
   const judgment = page.locator('article.judgment')
-  await expect(judgment).toContainText('Tess faces the trap: Dart: Save vs breath. Which ability or save does Tess roll for this normal check?')
+  await expect(judgment).toContainText('Tess faces the trap: Dart. Which ability or save does Tess roll for this normal check?')
   await page.screenshot({ path: `${shots}/delve-trap-check-pick.png` })
   await judgment.getByRole('button', { name: 'save vs breath' }).click()
   const save = card(page, 'Tess saves vs breath (normal)')
