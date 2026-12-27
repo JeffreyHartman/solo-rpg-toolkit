@@ -24,7 +24,7 @@
   let dice = $derived(card.rolls.map((value) => ({ value, pips: faces === 6 && value >= 1 && value <= 6 })))
   let rolled = $derived(`${card.dice} [${card.rolls.join(', ')}]${card.total === null ? '' : ` = ${card.total}`}`)
   let target = $derived(card.target?.value !== undefined ? card.target : null)
-  let hasDetails = $derived(Boolean(card.dice || target || card.ranges?.length || card.detail))
+  let hasDetails = $derived(Boolean(card.table_text || card.dice || target || card.ranges?.length || card.detail))
   let title = $derived(card.attacker && card.defender ? `${card.attacker} attacks ${card.defender}: ${card.outcome_label}` : card.outcome_label)
   let pages = $derived(pagesLabel(card.cite.pages))
   let damagePages = $derived(damage ? pagesLabel(damage.cite.pages) : '')
@@ -70,6 +70,9 @@
   {#if damage}<p class="line damage-line">{damage.text}</p>{/if}
   {#if open && hasDetails}
     <div class="detail">
+      {#if card.table_text}
+        <p>{card.table_text}</p>
+      {/if}
       {#if card.dice}
         <p>{rolled}</p>
       {/if}

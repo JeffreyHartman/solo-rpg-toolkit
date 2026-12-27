@@ -1,39 +1,21 @@
-/** Splits narration around its wiki links: the rule links `[[rule:<key>]]` of ADR 0008, and the record links `[[Record]]`. */
+/** Resolves the wiki links in Referee text: the rule links `[[rule:<key>]]` of ADR 0008, and the record links `[[Record]]`. */
 import type { Citation } from '@solo-rpg/shared/protocol'
 
-export type Segment =
-  | { text: string }
-  | { rule: Citation }
-  /** A link to a key that no rule index holds; it shows as the plain key. */
-  | { text: string; unknown: string }
-  /** A link to a record that one or more records match; `record` is the link target. */
-  | { record: string; label: string }
+/** What a wiki link shows as; `record` is the link target. */
+type WikiLink = { text: string } | { rule: Citation } | { record: string; label: string }
 
-const LINK = /\[\[([^\]\n]+)\]\]/g
 const RULE = /^rule:(\S+)$/
 
-/** What one wiki link `[[inner]]` shows as. A record link that no record matches is plain text. */
-export function wikiLink(inner: string, rules: Record<string, Citation>, records: string[]): Segment {
+/** Resolves the wiki link `[[inner]]`. A link that nothing matches is plain text: the rule key, or the record's label. */
+export function wikiLink(inner: string, rules: Record<string, Citation>, records: string[]): WikiLink {
   const rule = RULE.exec(inner)
   if (rule) {
     const key = rule[1]
-    return Object.hasOwn(rules, key) ? { rule: rules[key] } : { text: key, unknown: key }
+    return Object.hasOwn(rules, key) ? { rule: rules[key] } : { text: key }
   }
   const [target, alias] = inner.split('|', 2).map((part) => part.trim())
   const label = alias || recordName(target)
   return recordMatches(target, records).length ? { record: target, label } : { text: label }
-}
-
-export function linkSegments(text: string, rules: Record<string, Citation>, records: string[]): Segment[] {
-  const out: Segment[] = []
-  let last = 0
-  for (const match of text.matchAll(LINK)) {
-    if (match.index > last) out.push({ text: text.slice(last, match.index) })
-    out.push(wikiLink(match[1], rules, records))
-    last = match.index + match[0].length
-  }
-  if (last < text.length) out.push({ text: text.slice(last) })
-  return out
 }
 
 /**
@@ -57,8 +39,10 @@ export function pathTarget(path: string): string {
   return path.includes('/') ? path : `./${path}`
 }
 
-export function unknownKeys(segments: Segment[]): string[] {
-  return [...new Set(segments.flatMap((s) => ('unknown' in s ? [s.unknown] : [])))]
+/** The rule keys that `text` links and no rule index holds, each once. */
+export function unknownRules(text: string, rules: Record<string, Citation>): string[] {
+  const keys = [...text.matchAll(/\[\[rule:([^\]\s]+)\]\]/g)].map((match) => match[1])
+  return [...new Set(keys.filter((key) => !Object.hasOwn(rules, key)))]
 }
 
 /** The pages of a citation as a card shows them: "p. 3", "pp. 12-13", or "no page". */

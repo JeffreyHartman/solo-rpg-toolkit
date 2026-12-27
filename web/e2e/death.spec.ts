@@ -135,3 +135,31 @@ test('only the living are offered as actors, and the player leaves a body behind
   await expect(page.locator('[data-token-kind="body"]')).toHaveAttribute('aria-label', "Brannoc's body")
   await expect(party.getByRole('button', { name: 'Leave the body behind' })).toHaveCount(0)
 })
+
+test('a living member takes the gear from a body with one click', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      oneDead(state)
+      state.party.members[0].coins = { gp: 14 }
+      giveItems(state, 'c1', [['Sword', 1], ['Torch', 2]])
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const take = page.locator('nav.actions').getByRole('button', { name: "Aldo takes Brannoc's gear" })
+  await expect(take).toHaveCount(0)
+  await page.getByRole('button', { name: 'Leave the body behind' }).click()
+  await expect(take).toBeEnabled()
+  await shot(page, 'death-gear-on-body')
+
+  await take.click()
+
+  await expect(page.getByText("Aldo takes Brannoc's gear: Sword, Torch x2, 14 gp.")).toBeVisible()
+  await expect(take).toHaveCount(0)
+  await expect(page.locator('[data-token-kind="body"]')).toHaveCount(1)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Aldo/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Aldo' })
+  await expect(sheet.getByRole('button', { name: 'Give Sword to…' })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Give Torch to…' })).toBeVisible()
+  await shot(page, 'death-gear-taken')
+})

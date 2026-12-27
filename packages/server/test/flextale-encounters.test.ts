@@ -12,7 +12,7 @@ import { partyArea } from '../src/mapstate.ts'
 import { pendingCombat, type Encounter } from '../../../plugins/flextale/server/encounters.ts'
 import type { Event } from '../src/state.ts'
 import { PLAYER } from '../src/registry.ts'
-import { DEFAULT_TABLES, encounterState, enter, makeEngine } from './flextale-fakes.ts'
+import { DEFAULT_TABLES, encounterState, enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
 import { testPlugin } from './fixtures.ts'
 
 function encounter(engine: Engine) {
@@ -214,7 +214,7 @@ test('the trap check is refused when no trap or obstacle waits for a check', (t)
 const MONSTER_TRAP = { ...DEFAULT_TABLES, 'trap-a-osr': [[1, 20, 'Monster: Change the threat to combat']] as [number, number, string][] }
 
 test('a combat result leaves a pending combat and a combat event for ticket 12', (t) => {
-  const { engine } = makeEngine(t, [16, 1, 4, 3, 5, 2]) // combat, monsters roll 1, then goblin hit points and initiative
+  const { engine } = makeEngine(t, [16, 1, ...HOSTILE, 4, 3, 5, 2]) // combat, monsters roll 1, the encounter, then goblin hit points and initiative
   const events = enter(engine)
   assert.equal(pendingCombat(engine.state()), null) // the fight has started
   const outcome = encounter(engine).outcomes[0]!
@@ -240,14 +240,14 @@ test('the outcome of a fight is started and resolved by the engine combat events
 })
 
 test('a trap that is a monster becomes combat', (t) => {
-  const { engine } = makeEngine(t, [9, 1, 12, 4, 4, 4, 4, 5, 2], { tables: MONSTER_TRAP })
+  const { engine } = makeEngine(t, [9, 1, 12, ...HOSTILE, 4, 4, 4, 4, 5, 2], { tables: MONSTER_TRAP })
   enter(engine)
   const outcome = encounter(engine).outcomes[0]!
   assert.deepEqual([outcome.kind, outcome.via!.result.split(':')[0]], ['combat', 'Monster'])
 })
 
 test('combat and treasure keeps the treasure pending', (t) => {
-  const { engine } = makeEngine(t, [19, 11, 3, 3, 3, 3, 5, 2]) // monsters roll 11: an ogre
+  const { engine } = makeEngine(t, [19, 11, ...HOSTILE, 3, 3, 3, 3, 5, 2]) // monsters roll 11: an ogre
   enter(engine)
   assert.deepEqual(encounter(engine).outcomes.map((o) => [o.kind, o.status]), [['combat', 'started'], ['treasure', 'pending']])
 })
@@ -302,7 +302,7 @@ test('gem treasure counts gems by name', (t) => {
 test('item treasure rolls its table and counts the item', (t) => {
   let { engine } = makeEngine(t, [7, 1])
   treasure(engine)
-  assert.deepEqual(gear(engine), { 'Fake Healing': 1 })
+  assert.deepEqual(gear(engine), { 'Potion of Fake Healing': 1 })
   ;({ engine } = makeEngine(t, [9])) // a scroll has no sub-table here
   treasure(engine)
   assert.deepEqual(gear(engine), { Scroll: 1 })
@@ -321,7 +321,7 @@ test('no treasure and contact poison reroll', (t) => {
 test('additional treasure applies both rolls', (t) => {
   const { engine } = makeEngine(t, [11, 9, 7, 1]) // scroll and potion
   treasure(engine)
-  assert.deepEqual(gear(engine), { Scroll: 1, 'Fake Healing': 1 })
+  assert.deepEqual(gear(engine), { Scroll: 1, 'Potion of Fake Healing': 1 })
 })
 
 test('favorable treasure asks the player to pick a draw', (t) => {
@@ -330,11 +330,11 @@ test('favorable treasure asks the player to pick a draw', (t) => {
   assert.deepEqual(gear(engine), {})
   const card = engine.state().judgments!.pending[0] as { id: string; category: string; options: string[]; suggestion: string }
   assert.equal(card.category, 'flextale.treasure')
-  assert.deepEqual(card.options, ['First draw: Scroll', 'Second draw: Fake Healing'])
+  assert.deepEqual(card.options, ['First draw: Scroll', 'Second draw: Potion of Fake Healing'])
   assert.equal(card.suggestion, 'First draw: Scroll') // the higher first roll
   assert.ok(!events.some((e) => e.type === 'gear_found'))
-  engine.act({ type: 'answer_judgment', id: card.id, answer: 'Second draw: Fake Healing' })
-  assert.deepEqual(gear(engine), { 'Fake Healing': 1 })
+  engine.act({ type: 'answer_judgment', id: card.id, answer: 'Second draw: Potion of Fake Healing' })
+  assert.deepEqual(gear(engine), { 'Potion of Fake Healing': 1 })
   assert.deepEqual(engine.state().judgments!.pending, [])
 })
 
@@ -366,7 +366,7 @@ function shuttle(engine: Engine, times: number): Event[] {
 }
 
 test('pending treasure is taken once and not offered while combat is pending', (t) => {
-  const { engine } = makeEngine(t, [19, 11, 3, 3, 3, 3, 5, 2, 3, 1, 4])
+  const { engine } = makeEngine(t, [19, 11, ...HOSTILE, 3, 3, 3, 3, 5, 2, 3, 1, 4])
   enter(engine)
   assert.ok(!engine.availableActions().some((a) => (a.command as { name?: string }).name === 'flextale.treasure'))
   treasure(engine)
@@ -375,7 +375,7 @@ test('pending treasure is taken once and not offered while combat is pending', (
 })
 
 test('backtracking rolls a random encounter on every fourth known area', (t) => {
-  const { engine } = makeEngine(t, [1, 15, 1, 4, 3, 5, 2]) // no encounter; fourth move: combat, goblins
+  const { engine } = makeEngine(t, [1, 15, 1, ...HOSTILE, 4, 3, 5, 2]) // no encounter; fourth move: combat, goblins
   enter(engine)
   const quiet = shuttle(engine, 3) // exhausts ScriptedDice if any of these rolled
   assert.ok(!quiet.some((e) => e.type === 'flextale.encounter'))
@@ -529,14 +529,37 @@ test('the vault holds only what the player saw, and the Referee log holds the hi
 `)
   assert.equal(readFileSync(paths.refereeLog(1), 'utf8'), `# Session 001 Referee log
 
-- Encounter: rolled 13 on d20: Secret
-- Secret: rolled 1 on d20: A hidden latch
-- Encounter: rolled 9 on d20: Trap
-- Trap: rolled 1 on d20: Dart: Save vs breath
-- DC: rolled 3 on d20: +2 on roll
+- Encounter: Secret [table row: Secret] (hidden from the player)
+- Secret: A hidden latch [table row: A hidden latch] (hidden from the player)
+- Encounter: Trap [table row: Trap] (hidden from the player)
+- Trap: Dart [table row: Dart: Save vs breath] (hidden from the player)
+- DC: +2 on roll [table row: +2 on roll] (hidden from the player)
 `)
   const notes = readdirSync(paths.vault, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.md'))
-  assert.deepEqual(notes.filter((name) => /rolled \d+ on d20/.test(readFileSync(join(paths.vault, name), 'utf8'))), [])
+  assert.deepEqual(notes.filter((name) => /hidden latch|Dart|Save vs breath/.test(readFileSync(join(paths.vault, name), 'utf8'))), [])
+})
+
+test('a card shows the name of its row, and the Referee also reads the whole row', (t) => {
+  const { engine } = makeEngine(t, [11, 1, 3]) // an obstacle with a DC
+  const events = enter(engine)
+
+  const card = events.find((e) => e.procedure === 'flextale.encounter_detail')!
+  assert.deepEqual([card.text, card.table_text], ['Obstacle: Rubble', 'Rubble: Strength check'])
+  const { referee, player } = engine.unseenDigest()
+  assert.ok(referee!.includes('Obstacle: Rubble [table row: Rubble: Strength check]'), referee!)
+  assert.ok(player!.includes('Obstacle: Rubble'), player!)
+  const log = readFileSync(engine.paths.rawLog(1), 'utf8')
+  assert.ok(log.includes('- Obstacle: Rubble\n'), log)
+  assert.ok(!player!.includes('Strength check') && !log.includes('Strength check'))
+})
+
+test('the digest of the Referee keeps two rows that share a name', (t) => {
+  const tables = { ...DEFAULT_TABLES, 'potion-a': [[1, 10, 'Fake Brew: heals'], [11, 20, 'Fake Brew: burns']] as [number, number, string][] }
+  const { engine } = makeEngine(t, [11, 7, 1, 7, 11], { tables }) // additional treasure: two potions
+  treasure(engine)
+
+  const { referee } = engine.unseenDigest()
+  assert.ok(referee!.includes('Fake Brew: heals') && referee!.includes('Fake Brew: burns'), referee!)
 })
 
 test('a trap shows once its check is requested', (t) => {
@@ -577,7 +600,7 @@ test('each table roll card names the outcome the plugin read from the table', (t
 })
 
 test('a trap that is a monster shows a monsters card', (t) => {
-  const { engine } = makeEngine(t, [9, 1, 12, 4, 4, 4, 4, 5, 2], { tables: MONSTER_TRAP })
+  const { engine } = makeEngine(t, [9, 1, 12, ...HOSTILE, 4, 4, 4, 4, 5, 2], { tables: MONSTER_TRAP })
 
   const events = enter(engine)
 
@@ -599,7 +622,7 @@ test('a backtrack roll that finds nothing raises no wake', (t) => {
 })
 
 test('a backtrack roll that finds something wakes the referee', (t) => {
-  const { engine } = makeEngine(t, [1, 15, 1, 4, 3, 5, 2])
+  const { engine } = makeEngine(t, [1, 15, 1, ...HOSTILE, 4, 3, 5, 2])
   enter(engine)
   shuttle(engine, 3)
 

@@ -9,7 +9,7 @@
   import JudgmentCard from './lib/JudgmentCard.svelte'
   import LibraryScreen from './lib/LibraryScreen.svelte'
   import MapKey from './lib/MapKey.svelte'
-  import MapView from './lib/MapView.svelte'
+  import MapView, { type FreeArea } from './lib/MapView.svelte'
   import PanelFrame from './lib/PanelFrame.svelte'
   import ProposalCard from './lib/ProposalCard.svelte'
   import RollForm from './lib/RollForm.svelte'
@@ -63,6 +63,19 @@
     return tabs + (d.open !== null && isAvailable(d.open) ? d.width : 0)
   }
 
+  let topBar = $state<HTMLElement>()
+  let actionBar = $state<HTMLElement>()
+
+  /** The part of the screen, and so of the map, between the docks, under the top bar and above the action bar. */
+  function freeArea(): FreeArea {
+    return {
+      left: inset('left'),
+      right: innerWidth - inset('right'),
+      top: topBar!.getBoundingClientRect().bottom,
+      bottom: actionBar!.getBoundingClientRect().top,
+    }
+  }
+
   // A panel that follows the game, such as combat, comes into view when it starts and leaves when it ends.
   const shown = new Map<string, boolean>()
   $effect(() => {
@@ -84,10 +97,10 @@
 <LibraryScreen />
 <CampaignScreen />
 {#if game.state && !game.library && game.atTable}
-  <div class="map"><MapView snapshot={game.state} /></div>
+  <div class="map"><MapView snapshot={game.state} {freeArea} /></div>
   <div class="stage" style="--left-inset:{inset('left')}px;--right-inset:{inset('right')}px">
     <div class="top">
-      <div class="bar" bind:offsetHeight={barHeight}><TopBar ondrawer={toggleContext} onsettings={() => (settingsOpen = !settingsOpen)} /></div>
+      <div class="bar" bind:this={topBar} bind:offsetHeight={barHeight}><TopBar ondrawer={toggleContext} onsettings={() => (settingsOpen = !settingsOpen)} /></div>
       {#if viewed}
         <div class="bar viewing">
           <span>Viewing <b>{game.state.maps[viewed].name}</b>, not where the party is.</span>
@@ -106,7 +119,7 @@
           {#each pending as proposal (proposal.id)}<ProposalCard {proposal} />{/each}
         </fieldset>
       {/if}
-      <nav class="bar actions">
+      <nav class="bar actions" bind:this={actionBar}>
         {#if game.refereeRuns}<button onclick={() => askReferee()}>Ask the Referee</button>{/if}
         {#if !fell}<RollMenu />{/if}
         {#if fell && nextSteps.choice !== null}

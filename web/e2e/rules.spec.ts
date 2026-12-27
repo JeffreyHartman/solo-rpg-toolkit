@@ -83,13 +83,15 @@ test('a rule link in narration opens the panel, and an unknown key shows as plai
 
   const narration = page.locator('.narration').last()
   await expect(narration).toContainText('You may push on, as Pushing On allows, but fake.leap is no rule.')
-  await expect(narration.getByRole('button')).toHaveCount(1)
+  await expect(narration.getByRole('link')).toHaveCount(1)
   const note = page.locator('details.notes').last()
   await expect(note).not.toHaveAttribute('open')
   await expect(note.locator('summary')).toHaveText('Harness notes (1)')
   await expect(note).toContainText("'fake.leap'")
 
-  await narration.getByRole('button', { name: 'Pushing On' }).click()
+  const link = narration.getByRole('link', { name: 'Pushing On' })
+  await expect(link).toHaveAttribute('title', 'Fake Rules, Pushing On')
+  await link.click()
   await expect(reader(page).getByRole('article', { name: 'Rule Pushing On' })).toContainText('When a character presses forward')
 })
 
