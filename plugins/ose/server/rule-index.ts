@@ -39,6 +39,7 @@ export const RULES: PyDict<RuleSpecData> = pyDict([
     CHARACTERS, 'characters.md', 'Creating a Character', '10-11', null, 'Creating a Character: Basic Method')],
   ['ose.ability_checks', adventures('Ability Checks', '8')],
   ['ose.damage', adventures('Damage, Healing, and Death', '8')],
+  ['ose.natural_healing', adventures('Healing', '8', 'Damage, Healing, and Death')],
   ['ose.saving_throws', adventures('Saving Throws', '9')],
   ['ose.doors', adventures('Doors', '12')],
   ['ose.searching', adventures('Searching', '13')],
