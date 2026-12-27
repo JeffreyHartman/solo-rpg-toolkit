@@ -182,8 +182,11 @@ export type CalculatedField = (state: State, member: Member, ctx: CommandContext
 /** Builds the value of a state key that is missing, from the state loaded so far. */
 export type StateDefault = (state: State) => unknown
 
-/** Changes the browser copy of a plugin's data in place, to take out what the Referee keeps secret. */
-export type PlayerView = (data: unknown) => void
+/**
+ * Changes the browser copy of a plugin's data in place, to take out what the Referee keeps secret or to add what a
+ * plugin panel shows. `state` is the whole copy.
+ */
+export type PlayerView = (data: unknown, state: State) => void
 
 /** Changes the Referee's copy of a plugin's data in place, to take out what it must not know now. `state` is the whole copy. */
 export type RefereeView = (data: unknown, state: State) => void
@@ -839,8 +842,8 @@ export class Registry {
   }
 
   /**
-   * Take the secrets out of the browser copy of `state.<key>` (`playerview.ts`). A plugin's `key` is its own name, the
-   * key of its plugin data.
+   * Change the browser copy of `state.<key>` (`playerview.ts`), as `PlayerView` says. A plugin's `key` is its own name,
+   * the key of its plugin data.
    */
   addPlayerView(key: string, view: PlayerView): void {
     this.addView('player view', this.playerViews, key, view)
