@@ -89,6 +89,7 @@ export function basePrompt(referee: string): string {
 - Your working directory is the campaign vault, an Obsidian folder of markdown records with YAML frontmatter and [[wikilinks]]. Read records to learn the story, and write records for new NPCs, places, threads, and clues.
 - The engine writes \`State.md\` and everything in \`Sessions/Raw/\`. Read them, but never write or edit them.
 - Keep secrets the player must not see yet (unfound traps, hidden plans) in the referee folder: ${referee}
+- The engine writes the Referee log of each session in the referee folder, \`logs/Session NNN.md\`: one line for each hidden event, which the raw log leaves out. Read it, but never write or edit it.
 - You can reach only the vault and the referee folder. You have no shell and no web.
 `
 }
