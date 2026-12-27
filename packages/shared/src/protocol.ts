@@ -33,7 +33,8 @@
  *   `notice` has `offer` {label, message}: "Compact now". A `tool_start` has no input and a `tool_result` has no output:
  *   the server strips both for the player. The notice that a session write-up is still owed goes only to the connection
  *   that sent `start_session`.
- * - `settings` {settings}: sent to every connection after a setting changes.
+ * - `settings` {settings, state}: sent to every connection after a setting changes. A setting can change a derived field
+ *   of the character sheet, such as the AC.
  * - `context` {tokens, budget, over, parts}: sent to every connection after each Referee turn, each compact and each
  *   change of the Referee budget: the context reading, the budget, whether the reading passed it (a warning only), and the player copy of what the
  *   Referee got that turn (`playerParts` of `referee/base.ts`).
@@ -697,7 +698,7 @@ export type ServerMessage =
   // The end of the last turn carries `records`, since the Referee may have written some.
   | { type: 'turn'; running: boolean; records?: string[] }
   | { type: 'referee'; event: RefereeEvent }
-  | { type: 'settings'; settings: CampaignSettings }
+  | { type: 'settings'; settings: CampaignSettings; state: EngineState }
   | ContextReading
   // The browser shows `campaign`, the campaign screen, next: the next session starts there.
   | { type: 'session'; session: number; note: string | null; campaign: CampaignScreen; records: string[] }

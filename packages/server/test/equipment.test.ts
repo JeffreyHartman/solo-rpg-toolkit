@@ -76,7 +76,7 @@ test('an item that comes with a kind keeps its kind and its data', (t) => {
   assert.deepEqual(added(engine).map(({ kind, data }) => ({ kind, data })), [weapon('1d12'), weapon(''), { kind: 'item', data: {} }])
 })
 
-test('each row of the equipment list has a name, a kind, a price and a count, and a weapon has a damage die', () => {
+test('each row of the equipment list has a name, a kind, a price and a count, and the numbers of its kind', () => {
   const rows = JSON.parse(readFileSync(join(OSE_DATA_DIR, 'equipment.json'), 'utf8')) as EquipmentRow[]
 
   assert.ok(rows.length > 0)
@@ -86,6 +86,8 @@ test('each row of the equipment list has a name, a kind, a price and a count, an
     assert.ok(Number.isInteger(row.price) && row.price > 0, `${row.name}: price`)
     assert.ok(Number.isInteger(row.count) && row.count > 0, `${row.name}: count`)
     if (row.kind === 'weapon') assert.match(row.data?.damage as string, /^1d\d+$/, `${row.name}: damage`)
+    else if (row.kind === 'armour') assert.ok(Number.isInteger(row.data?.ac), `${row.name}: ac`)
+    else if (row.kind === 'shield') assert.ok(Number.isInteger(row.data?.bonus), `${row.name}: bonus`)
     else assert.deepEqual([row.kind, row.data], ['item', undefined], row.name)
   }
 })

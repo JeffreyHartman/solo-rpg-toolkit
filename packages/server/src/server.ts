@@ -612,14 +612,14 @@ class Table {
     return ok
   }
 
-  /** Change one campaign setting and send the settings to every connection, or an error to `ws` only. */
+  /** Change one campaign setting and send the settings and the state to every connection, or an error to `ws` only. */
   private setSetting(ws: WebSocket, message: Incoming<'set_setting'>): void {
     const engine = this.engine
     const changed = this.guard(ws, () => {
       engine.changeSetting(pyStr(message.section ?? null), pyStr(message.key ?? null), message.value ?? null)
     })
     if (!changed) return
-    this.broadcast({ type: 'settings', settings: engine.settings() })
+    this.broadcast({ type: 'settings', settings: engine.settings(), state: engine.playerState() })
     if (this.referee === null || message.section !== 'referee') return
     if (message.key === 'model' || message.key === 'effort') this.start(this.applyRefereeSetting(message.key, pyStr(message.value ?? null)))
     else if (message.key === 'budget' && this.context !== null) {
