@@ -3,8 +3,8 @@
  * events and actors of `Engine.act`. `packages/shared/src/protocol.ts` types the same state after the player view.
  */
 import type {
-  Area, Combat, Command, Connection as PlayerConnection, DoorState, EngineEvent as Event, Fog, GameMap as PlayerMap, Grid, Item, KeptCheck,
-  LightSource, Link as PlayerLink, Member, Party, Point, Proposal, ShapePart, Token,
+  Area, Combat, Command, Connection as PlayerConnection, DoorState, EngineEvent as Event, Fog, GameMap as PlayerMap,
+  Grid, Item, KeptCheck, LightSource, Link as PlayerLink, Member, Party, Point, Proposal, ShapePart, Token,
 } from '@solo-rpg/shared/protocol'
 import type { JudgmentCard } from './judgment.ts'
 import type { PyDict } from './python.ts'
