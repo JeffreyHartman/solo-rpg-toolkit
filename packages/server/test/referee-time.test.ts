@@ -6,23 +6,16 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
-import { pyDict } from '../src/python.ts'
 import { Call } from '../src/referee/scripted.ts'
 import { RefereeTools } from '../src/referee/tools.ts'
 import { REFEREE } from '../src/state.ts'
-import { bareEngine, one, refereeTurn, refused } from './fixtures.ts'
+import { bareEngine, one, refereeTurn, refused, TIME_UNITS } from './fixtures.ts'
 
 const PASS_TIME = 'mcp__engine__pass_time'
 const SET_TIME = 'mcp__engine__set_time'
 
-const UNITS = pyDict([
-  ['round', { label: 'round', seconds: 10 }],
-  ['turn', { label: 'dungeon turn', seconds: 600 }],
-  ['day', { label: 'day', seconds: 86400 }],
-])
-
 function timedEngine(t: TestContext, time = 0): Engine {
-  return bareEngine(t, { changes: { time } }, (r, p) => r.setTimeUnits(p, UNITS))
+  return bareEngine(t, { changes: { time } }, (r, p) => r.setTimeUnits(p, TIME_UNITS))
 }
 
 test("the Referee's pass_time sends one time_passed", async (t) => {

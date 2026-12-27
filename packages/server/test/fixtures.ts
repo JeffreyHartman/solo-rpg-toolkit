@@ -158,6 +158,13 @@ export const finder = (): Plugin => testPlugin('finder', 'module', (registry) =>
   ], [PLAYER])
 })
 
+/** The time units of a test ruleset, for `Registry.setTimeUnits`. */
+export const TIME_UNITS = pyDict([
+  ['round', { label: 'round', seconds: 10 }],
+  ['turn', { label: 'dungeon turn', seconds: 600 }],
+  ['day', { label: 'day', seconds: 86400 }],
+])
+
 /** A registry whose one plugin is the ruleset `owl`, whose registration runs `register`. */
 export function owl(register: (registry: Registry, plugin: Plugin) => void): Registry {
   return buildRegistry(['owl'], { owl: () => testPlugin('owl', 'ruleset', register) })
