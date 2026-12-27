@@ -9,6 +9,7 @@ import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { CampaignPaths, createCampaign } from '../src/campaign.ts'
 import { openCampaign } from '../src/engine.ts'
+import type { MakeProcedureRow } from '../src/generators.ts'
 import { readHistory } from '../src/history.ts'
 import { Library } from '../src/library.ts'
 import { openingRequest, type TurnInput } from '../src/referee/base.ts'
@@ -199,7 +200,7 @@ test('new campaign writes the premise into the campaign note', async (t) => {
 })
 
 test('the opening request lists the generator parameters and says map not level', () => {
-  const rows = [{
+  const rows: MakeProcedureRow[] = [{
     plugin: 'digger', procedure: 'digger.pit', label: 'Dig a pit',
     params: [{ name: 'deep', type: 'boolean', label: 'Stairs down', required: false }],
   }]

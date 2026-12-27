@@ -9,8 +9,8 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, PluginError } from '../src/errors.ts'
-import { pyDict, type PyValue } from '../src/python.ts'
-import { Registry, type MakeRequest } from '../src/registry.ts'
+import { pyDict } from '../src/python.ts'
+import { Registry, type MakeParam, type MakeRequest } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, one } from './fixtures.ts'
@@ -38,12 +38,12 @@ function warren(request: MakeRequest): Record<string, unknown> {
   }
 }
 
-const WARREN_PARAMS = pyDict([
-  ['rooms', pyDict<PyValue>([['type', 'integer'], ['label', 'Rooms'], ['default', 2]])],
-  ['loose', pyDict<PyValue>([['type', 'boolean'], ['label', 'Leave the first den unshaped'], ['default', false]])],
-  ['broken', pyDict<PyValue>([['type', 'boolean'], ['label', 'Dig a tunnel to nowhere'], ['default', false]])],
-  ['entrance', pyDict<PyValue>([['type', 'string'], ['label', 'Entrance'], ['default', '']])],
-  ['hatch', pyDict<PyValue>([['type', 'boolean'], ['label', 'Dig a hatch that leads to no map yet'], ['default', false]])],
+const WARREN_PARAMS = pyDict<MakeParam>([
+  ['rooms', { type: 'integer', label: 'Rooms', default: 2 }],
+  ['loose', { type: 'boolean', label: 'Leave the first den unshaped', default: false }],
+  ['broken', { type: 'boolean', label: 'Dig a tunnel to nowhere', default: false }],
+  ['entrance', { type: 'string', label: 'Entrance', default: '' }],
+  ['hatch', { type: 'boolean', label: 'Dig a hatch that leads to no map yet', default: false }],
 ])
 
 const burrow = () => testPlugin('burrow', 'module', (registry, plugin) => {
@@ -182,7 +182,7 @@ test('the engine lists each make procedure with its parameters', (t) => {
   const maker = one(engineFor(t).makeProcedures())
 
   assert.deepEqual([maker.plugin, maker.procedure, maker.label], ['burrow', 'burrow.warren', 'Dig a warren'])
-  assert.deepEqual((maker.params as unknown[])[0], { name: 'rooms', type: 'integer', label: 'Rooms', default: 2, required: false })
+  assert.deepEqual(maker.params[0], { name: 'rooms', type: 'integer', label: 'Rooms', default: 2, required: false })
 })
 
 test('only a module registers a make procedure', () => {

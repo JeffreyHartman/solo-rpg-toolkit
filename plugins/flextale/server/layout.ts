@@ -10,7 +10,7 @@
  */
 import { FlextaleDataError, IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { PY_SPACE_CLASS, pyDict, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
-import type { MakeRequest } from '../../../packages/server/src/registry.ts'
+import type { MakeParam, MakeRequest } from '../../../packages/server/src/registry.ts'
 import { CONTEXT_FACT, contextLetter, roll } from './tabledata.ts'
 
 /** The side of the square that one piece fills, in map units. */
@@ -25,9 +25,9 @@ const STEP: Record<string, [number, number]> = { n: [0, -1], e: [1, 0], s: [0, 1
 const TURN: Record<string, number> = { straight: 0, left: -1, right: 1 }
 export const SIDES = 'nesw'
 
-export const MAKE_PARAMS: PyDict<PyDict<PyValue>> = pyDict([
-  ['count', pyDict<PyValue>([['type', 'integer'], ['label', 'Areas'], ['default', DEFAULT_COUNT]])],
-  ['down', pyDict<PyValue>([['type', 'boolean'], ['label', 'Stairs down in the farthest area'], ['default', false]])],
+export const MAKE_PARAMS: PyDict<MakeParam> = pyDict([
+  ['count', { type: 'integer', label: 'Areas', default: DEFAULT_COUNT }],
+  ['down', { type: 'boolean', label: 'Stairs down in the farthest area', default: false }],
 ])
 
 /** Python's `\b` around a word: the neighbours are not Unicode word characters. */

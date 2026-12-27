@@ -645,7 +645,7 @@ export interface CampaignSettings {
   referee: RefereeSettings
 }
 
-// One thing the Referee got in its latest turn, from Referee.turn_context.
+/** One thing the Referee got in its latest turn. */
 export interface ContextPart {
   label: string
   chars: number
@@ -686,8 +686,7 @@ export interface EngineEvent {
   [field: string]: unknown
 }
 
-// Mirrors packages/server/src/referee/events.ts. Text before a tool_start in a
-// turn is a status line, not narration.
+/** An event of a Referee turn as the browser gets it. Text before a `tool_start` in a turn is a status line, not narration. */
 export type RefereeEvent =
   | { type: 'text'; text: string; ooc?: true }
   | { type: 'tool_start'; id: string; tool: string; label: string }

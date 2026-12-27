@@ -161,14 +161,22 @@ export type MakeHandler = (request: MakeRequest) => Record<string, unknown>
 
 export const MAKE_PARAM_TYPES = ['integer', 'boolean', 'string'] as const
 
+/** The spec of one parameter of a `make` procedure. A parameter with no `default` is required. */
+export interface MakeParam {
+  type: (typeof MAKE_PARAM_TYPES)[number]
+  label: string
+  choices?: PyValue[]
+  default?: PyValue
+}
+
 /** A `make` procedure of a generator: it makes a whole map from the generator's tables (ADR 0006). */
 export interface MakeProcedure {
   plugin: string
   name: string
   handler: MakeHandler
   label: string
-  /** Parameter name to spec: `type` (one of `MAKE_PARAM_TYPES`), `label`, and optional `choices` and `default`. */
-  params: PyDict<PyDict<PyValue>>
+  /** Parameter name to spec, in order. */
+  params: PyDict<MakeParam>
 }
 
 /** Gives the value of a derived member field. The engine puts it on each member when the campaign opens, after every command and after a change of a plugin setting. */
@@ -299,7 +307,7 @@ export interface DoorProcedureOptions {
 
 export interface MakeProcedureOptions {
   label?: string
-  params?: PyDict<PyDict<PyValue>>
+  params?: PyDict<MakeParam>
 }
 
 /** What each plugin of a campaign adds to the engine. */
@@ -769,7 +777,7 @@ export class Registry {
   }
 
   /** Register a `make` procedure of the module `plugin`, which `make_map` with source `generator` runs (#157). */
-  addMakeProcedure(plugin: Plugin, name: string, handler: MakeHandler, { label = '', params }: MakeProcedureOptions = {}): void {
+  addMakeProcedure(plugin: Plugin, name: string, handler: MakeHandler, { label = '', params = pyDict() }: MakeProcedureOptions = {}): void {
     if (plugin.kind !== 'module') {
       throw new PluginError(`only a module registers a make procedure, not the ${plugin.kind} '${plugin.name}'`)
     }
@@ -778,13 +786,12 @@ export class Registry {
     if (this.makeProcedures.has(key)) {
       throw new PluginError(`make procedure '${plugin.name}/${name}' is already registered`)
     }
-    const specs = pyDict<PyDict<PyValue>>(Object.entries(params ?? pyDict()).map(([key, spec]) => [key, pyDict(Object.entries(spec as Record<string, PyValue>))]))
-    for (const [key, spec] of Object.entries(specs)) {
-      if (!(MAKE_PARAM_TYPES as readonly unknown[]).includes(spec.type)) {
+    for (const [key, spec] of Object.entries(params)) {
+      if (!isOneOf(MAKE_PARAM_TYPES, spec.type)) {
         throw new PluginError(`make procedure '${plugin.name}/${name}': parameter '${key}' needs a type of ${pyTupleRepr(MAKE_PARAM_TYPES)}`)
       }
     }
-    this.makeProcedures.set(key, { plugin: plugin.name, name, handler, label: label || name, params: specs })
+    this.makeProcedures.set(key, { plugin: plugin.name, name, handler, label: label || name, params })
   }
 
   /**

@@ -34,7 +34,7 @@ import { digests, type Digest } from './digest.ts'
 import { ActorError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
 import { CHECK_OUTCOME_CARDS, ONE_RESPONDER } from './events.ts'
 import type { FieldSpec } from './fields.ts'
-import { makeProcedureRows } from './generators.ts'
+import { makeProcedureRows, type MakeProcedureRow } from './generators.ts'
 import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startCoins } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { addCheckedItem } from './items.ts'
@@ -385,7 +385,7 @@ export class Engine {
   }
 
   /** Each `make` procedure of the generators, for `make_map` with source `generator` (`generators.makeProcedureRows`). */
-  makeProcedures(): Record<string, unknown>[] {
+  makeProcedures(): MakeProcedureRow[] {
     return makeProcedureRows(this.registry.makeProcedures)
   }
 

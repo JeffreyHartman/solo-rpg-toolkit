@@ -3,12 +3,13 @@
  * inputs of the session flow: End session, the recap and the opening turn.
  */
 import { duration } from '@solo-rpg/shared/duration'
-import type { EngineState, TimeUnit } from '@solo-rpg/shared/protocol'
+import type { ContextPart as ShownPart, EngineState, TimeUnit } from '@solo-rpg/shared/protocol'
 import type { CampaignPaths } from '../campaign.ts'
 import { relative, sep } from 'node:path'
-import { loads, pad3, pyDumps, pyLen, pyReadTextStrict, pySplitlines, pyStr, type PyValue } from '../python.ts'
+import { loads, pad3, pyDumps, pyLen, pyReadTextStrict, pySplitlines, type PyValue } from '../python.ts'
+import type { MakeProcedureRow } from '../generators.ts'
 import { activeMap, area, hasMap, partyArea } from '../mapstate.ts'
-import type { GameMap, State } from '../state.ts'
+import type { State } from '../state.ts'
 import { sessionNote } from '../vault.ts'
 import type { RefereeEvent } from './events.ts'
 
@@ -16,11 +17,8 @@ export const HIDDEN_PART = '(The player does not see this part.)'
 
 export type ContextKind = 'system' | 'opening' | 'state' | 'digest' | 'input' | 'tool'
 
-/** One thing the Referee got in a turn, for the context drawer: `{label, chars, text, kind}`. */
-export interface ContextPart {
-  label: string
-  chars: number
-  text: string
+/** One thing the Referee got in a turn, with the kind that decides what the browser gets of it. */
+export interface ContextPart extends ShownPart {
   kind: ContextKind
 }
 
@@ -61,16 +59,16 @@ export function contextPart(label: string, text: string, kind: ContextKind = 'to
 }
 
 /**
- * The browser copy of `parts`: `{label, chars, text}`, where `chars` is what the Referee got. `shownState` makes the
- * browser copy of a state part, `Engine.playerState`.
+ * The browser copy of `parts`, where `chars` is what the Referee got. `shownState` makes the browser copy of a state
+ * part, `Engine.playerState`.
  */
 export function playerParts(
   parts: ContextPart[],
   playerInput: string,
   digest: string | null,
   shownState: (state: State) => EngineState,
-): { label: string; chars: number; text: string }[] {
-  const shown: { label: string; chars: number; text: string }[] = []
+): ShownPart[] {
+  const shown: ShownPart[] = []
   for (const part of parts) {
     let text: string
     if (part.kind === 'system' || part.kind === 'opening') text = part.text
@@ -179,13 +177,6 @@ export function recapRequest(paths: CampaignPaths, state: State, owed: readonly 
   )
 }
 
-/** A row of `Engine.makeProcedures`: a generator's make procedure and its parameters. */
-interface MakeProcedureRow {
-  plugin: string
-  procedure: string
-  params: { name: string; label: string }[]
-}
-
 const FEW_HOURS = 3 * 3600
 
 /** A link time of about three hours as `make_map` takes it, in the longest of `units` that fits, with its length for the reader. */
@@ -197,15 +188,14 @@ function exampleLinkTime(units: readonly TimeUnit[]): string {
 }
 
 /**
- * The turn input of the opening turn of a campaign, which makes the first maps and places the party. `makeProcedures`
- * are the rows of `Engine.makeProcedures`. `maps` are the maps that exist already, by id, which a failed opening turn
- * left, so the Referee goes on from them and does not make them again. `units` are the time units of the ruleset: with
- * none, the request asks for no link time.
+ * The turn input of the opening turn of a campaign, which makes the first maps and places the party. `rows` comes from
+ * `Engine.makeProcedures`. `maps` are the maps that exist already, by id, which a failed opening turn left, so the
+ * Referee goes on from them and does not make them again. `units` are the time units of the ruleset: with none, the
+ * request asks for no link time.
  */
 export function openingRequest(
-  makeProcedures: readonly Record<string, unknown>[], maps: Readonly<Record<string, GameMap>>, units: readonly TimeUnit[],
+  rows: readonly MakeProcedureRow[], maps: Readonly<Record<string, { name: string }>>, units: readonly TimeUnit[],
 ): string {
-  const rows = makeProcedures as unknown as MakeProcedureRow[]
   let first: string
   if (rows.length) {
     const named = rows.map((row) => `\`${row.plugin}/${row.procedure}\``).join(', ')
@@ -225,7 +215,7 @@ export function openingRequest(
   let existing = ''
   const entries = Object.entries(maps)
   if (entries.length) {
-    const list = entries.map(([id, data]) => `- \`${id}\`: ${pyStr(data.name)}`).join('\n')
+    const list = entries.map(([id, data]) => `- \`${id}\`: ${data.name}`).join('\n')
     existing = `\nThese maps exist already, from an earlier try at this turn. Go on from them, and do not make them again:\n${list}\n`
   }
   const time = units.length ? `, and with a \`time\` of a few hours in a time unit of the ruleset: ${exampleLinkTime(units)}` : ''

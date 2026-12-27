@@ -31,7 +31,7 @@ import { END_SESSION_TOOL } from './referee/tools.ts'
 import {
   CLOSE_WITHOUT_WRITEUP, OPENING_TURN, RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP, campaignScreen, isOpen, unstarted,
 } from './sessions.ts'
-import { PLAYER, hasWake, type Event, type State } from './state.ts'
+import { PLAYER, hasWake, type Event } from './state.ts'
 import { serveStatic } from './static-files.ts'
 import { sessionNote } from './vault.ts'
 
@@ -404,7 +404,7 @@ class Table {
       const digest = engine.unseenDigest()
       const state = engine.state()
       const request = openingRequest(engine.makeProcedures(), maps(state), engine.timeUnits())
-      const shown = openingRequest(engine.makeProcedures(), maps(engine.playerState(state) as unknown as State), engine.timeUnits())
+      const shown = openingRequest(engine.makeProcedures(), engine.playerState(state).maps, engine.timeUnits())
       await this.streamTurn(request, 'play', digest, shown)
       if (hasMap(engine.state())) {
         engine.moveCursor()

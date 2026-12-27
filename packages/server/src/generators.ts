@@ -10,8 +10,8 @@
 import { isDict } from './cells.ts'
 import { IllegalActionError } from './errors.ts'
 import { DEFAULT_GRID } from './mapstate.ts'
-import { isWholeNumber, byCodePoint, pyCopy, pyDict, pyEquals, pyGet, pyList, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
-import type { CommandContext, MakeProcedure } from './registry.ts'
+import { isWholeNumber, byCodePoint, pyCopy, pyDict, pyGet, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
+import type { CommandContext, MakeParam, MakeProcedure } from './registry.ts'
 
 /**
  * Run the `make` procedure that `command` names. Return the map, its entrance area, and each problem of the entrance.
@@ -56,21 +56,21 @@ export function commandFacts(command: Record<string, unknown>): PyDict<PyValue> 
   return pyDict(Object.entries(facts))
 }
 
-/**
- * Each make procedure as `{plugin, procedure, label, params}`, with each parameter as `{name, type, label, required}`
- * plus `choices` and `default` when it has them.
- */
-export function makeProcedureRows(makers: Map<string, MakeProcedure>): PyDict<PyValue>[] {
-  return [...makers.values()].map((maker) => {
-    const params = Object.entries(maker.params).map(([name, spec]) => {
-      const row = pyDict<PyValue>([['name', name], ['type', spec.type!], ['label', Object.hasOwn(spec, 'label') ? spec.label! : name]])
-      if (Object.hasOwn(spec, 'choices')) row.choices = [...pyList(spec.choices) as PyValue[]]
-      if (Object.hasOwn(spec, 'default')) row.default = spec.default!
-      row.required = !Object.hasOwn(spec, 'default')
-      return row
-    })
-    return pyDict<PyValue>([['plugin', maker.plugin], ['procedure', maker.name], ['label', maker.label], ['params', params]])
-  })
+/** A make procedure and its parameters, as the Referee's `state` tool lists it. */
+export interface MakeProcedureRow {
+  plugin: string
+  procedure: string
+  label: string
+  params: (MakeParam & { name: string; required: boolean })[]
+}
+
+export function makeProcedureRows(makers: Map<string, MakeProcedure>): MakeProcedureRow[] {
+  return [...makers.values()].map((maker) => ({
+    plugin: maker.plugin,
+    procedure: maker.name,
+    label: maker.label,
+    params: Object.entries(maker.params).map(([name, spec]) => ({ name, ...spec, required: spec.default === undefined })),
+  }))
 }
 
 function checkParams(maker: MakeProcedure, given: Record<string, PyValue>): PyDict<PyValue> {
@@ -79,19 +79,17 @@ function checkParams(maker: MakeProcedure, given: Record<string, PyValue>): PyDi
   if (unknown.length) throw new IllegalActionError(`${where} has no parameter ${unknown.map((name) => pyRepr(name)).join(', ')}`)
   const params = pyDict<PyValue>()
   for (const [name, spec] of Object.entries(maker.params)) {
-    let value: PyValue
-    if (Object.hasOwn(given, name)) value = typed(name, spec.type as string, given[name])
-    else if (Object.hasOwn(spec, 'default')) value = spec.default!
-    else throw new IllegalActionError(`${where} needs the parameter '${name}'`)
-    if (Object.hasOwn(spec, 'choices') && !pyList(spec.choices).some((choice) => pyEquals(choice as PyValue, value))) {
-      throw new IllegalActionError(`${where}: ${name} must be one of ${pyList(spec.choices).map((c) => pyStr(c)).join(', ')}`)
+    const value = Object.hasOwn(given, name) ? typed(name, spec.type, given[name]) : spec.default
+    if (value === undefined) throw new IllegalActionError(`${where} needs the parameter '${name}'`)
+    if (spec.choices !== undefined && !spec.choices.includes(value)) {
+      throw new IllegalActionError(`${where}: ${name} must be one of ${spec.choices.map((c) => pyStr(c)).join(', ')}`)
     }
     params[name] = value
   }
   return params
 }
 
-function typed(name: string, kind: string, value: PyValue): PyValue {
+function typed(name: string, kind: MakeParam['type'], value: PyValue): PyValue {
   if (kind === 'boolean') {
     if (typeof value !== 'boolean') throw new IllegalActionError(`${name} must be true or false, got ${pyRepr(value)}`)
     return value
