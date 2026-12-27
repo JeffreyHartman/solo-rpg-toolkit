@@ -15,3 +15,6 @@ export interface ShopView {
   /** The equipment list, while the party can buy from it. */
   shop?: ShopRow[]
 }
+
+/** The equipment list in the browser's `state`, or undefined while the party cannot buy from it. */
+export const shopOf = (state: object | null): ShopRow[] | undefined => (state as { ose?: ShopView } | null)?.ose?.shop

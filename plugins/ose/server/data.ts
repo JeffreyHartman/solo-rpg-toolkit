@@ -5,7 +5,7 @@ import type { EngineEventFields } from '../../../packages/server/src/events.ts'
 import type { State } from '../../../packages/server/src/state.ts'
 
 /** The latest roll of the ability scores, until a character is made with it. */
-export interface KeptScores {
+interface KeptScores {
   method: ScoreMethod
   abilities: Scores
 }
@@ -27,7 +27,7 @@ export interface EncounterRecord {
 }
 
 /** The hit points of the monsters that were left when a fight against their group ended. */
-export interface KeptHitPoints {
+interface KeptHitPoints {
   /** The engine time when that fight ended. */
   time: number
   /** One track for each monster, in the order of their rows. */

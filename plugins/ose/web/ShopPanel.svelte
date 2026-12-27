@@ -2,7 +2,7 @@
 <script lang="ts">
   import { living } from '../../../web/src/lib/death.svelte'
   import { act, game } from '../../../web/src/lib/socket.svelte'
-  import type { ShopView } from '../server/shop-view'
+  import { shopOf } from '../server/shop-view'
 
   const GROUPS = [
     { title: 'Weapons', kinds: ['weapon'] },
@@ -10,7 +10,7 @@
     { title: 'Gear', kinds: ['item'] },
   ]
 
-  let rows = $derived((game.state as unknown as { ose?: ShopView } | null)?.ose?.shop ?? [])
+  let rows = $derived(shopOf(game.state) ?? [])
   let buyers = $derived(living(game.state?.party.members ?? []))
   let chosen = $state('')
   let buyer = $derived(buyers.find((m) => m.id === chosen) ?? buyers[0])

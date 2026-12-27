@@ -5,7 +5,7 @@
 import type { EngineState } from '@solo-rpg/shared/protocol'
 import type { Component } from 'svelte'
 import MythicPanel from '../../../plugins/mythic/web/MythicPanel.svelte'
-import type { ShopView } from '../../../plugins/ose/server/shop-view'
+import { shopOf } from '../../../plugins/ose/server/shop-view'
 import ShopPanel from '../../../plugins/ose/web/ShopPanel.svelte'
 
 interface PluginPanel {
@@ -16,7 +16,5 @@ interface PluginPanel {
 
 export const pluginPanels: Record<string, PluginPanel> = {
   mythic: { title: 'Mythic', component: MythicPanel, available: (state) => Object.hasOwn(state, 'mythic') },
-  'ose.shop': {
-    title: 'Shop', component: ShopPanel, available: (state) => (state as { ose?: ShopView }).ose?.shop !== undefined,
-  },
+  'ose.shop': { title: 'Shop', component: ShopPanel, available: (state) => shopOf(state) !== undefined },
 }

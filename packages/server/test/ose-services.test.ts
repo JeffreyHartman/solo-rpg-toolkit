@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import type { ShopView } from '../../../plugins/ose/server/shop-view.ts'
+import { shopOf } from '../../../plugins/ose/server/shop-view.ts'
 import type { Engine } from '../src/engine.ts'
 import type { MapData } from '../src/mapstate.ts'
 import { pyCopy } from '../src/python.ts'
@@ -151,7 +151,7 @@ const gold = (engine: Engine) => {
   return { buyer: party.members[0]!.coins!.gp, party: party.coins!.gp }
 }
 const carried = (engine: Engine) => (engine.state().items ?? []).map(({ id: _, ...item }) => item)
-const shopRows = (engine: Engine) => (engine.playerState() as unknown as { ose: ShopView }).ose.shop
+const shopRows = (engine: Engine) => shopOf(engine.playerState())
 
 test('a purchase takes the price from the buyer, adds the item of the equipment list and shows one card', (t) => {
   const engine = shopEngine(t, 30)
