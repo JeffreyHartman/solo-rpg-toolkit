@@ -30,9 +30,12 @@ export function carrierName(state: State, carrier: Carrier, areaId: string): str
   return `${longName} ${same.sort((a, b) => byCodePoint(a.id, b.id)).indexOf(carrier) + 1}`
 }
 
-/** The connections and links out of `areaId` on the active map that the party can pass now: with no door, or an open one. */
+/**
+ * The connections and links out of `areaId` on the active map that take the party to another area now: with no door or an
+ * open one, and for a link, with a target.
+ */
 export function openWays(state: State, areaId: string): Carrier[] {
-  return knownWays(state, areaId).filter((way) => openWay(way.door))
+  return knownWays(state, areaId).filter((way) => openWay(way.door) && !('area' in way && !way.target))
 }
 
 /**

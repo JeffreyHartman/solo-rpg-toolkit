@@ -1016,7 +1016,8 @@ test('each open way out offers Withdraw and Run, by the name of an area that the
   const setMap = (change: object) => engine.act({ type: 'set_map', reason: 'The map.', ...change }, 'referee')
   setMap({ change: 'fog', area: 'chamber', fog: 'known' })
   setMap({ change: 'door', connection: 'start-dead-end', door: { state: 'closed' } })
-  setMap({ change: 'add_link', link: { id: 'down', area: 'start', label: 'stairs down' } })
+  engine.act({ type: 'make_map', source: 'referee', map: 'below', name: 'Below', reason: 'r', size: [100, 100], areas: [{ id: 'pit', name: 'Pit' }], connections: [] }, 'referee')
+  setMap({ change: 'add_link', link: { id: 'down', area: 'start', label: 'stairs down', target: { map: 'below', area: 'pit' } } })
   engine.act(AMBUSHED)
 
   assert.deepEqual(leaveLabels(engine), [
@@ -1028,6 +1029,18 @@ test('each open way out offers Withdraw and Run, by the name of an area that the
 
   assert.deepEqual(leaveLabels(engine), ['Run to the east passage', 'Run to Chamber', 'Run to the stairs down'])
   assert.throws(() => withdraw(engine), refused(IllegalActionError, /already withdraws/))
+})
+
+test('a link that leads to no map yet is no way out of a fight, and stays a way out of the room', (t) => {
+  const engine = make(t, [...HOSTILE, ...GOBLIN_HP, ...PARTY_FIRST])
+  engine.act({ type: 'set_map', reason: 'The map.', change: 'add_link', link: { id: 'down', area: 'start', label: 'stairs down' } }, 'referee')
+  assert.ok(engine.availableActions().some((action) => action.label === 'Take the stairs down'))
+  engine.act(AMBUSHED)
+
+  assert.ok(!leaveLabels(engine).some((label) => label.includes('stairs down')))
+  for (const command of [run, withdraw]) {
+    assert.throws(() => command(engine, { link: 'down' }), refused(IllegalActionError, /no open way/))
+  }
 })
 
 test('two ways out to one known area are told apart by their names', (t) => {
