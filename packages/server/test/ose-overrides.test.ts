@@ -48,3 +48,26 @@ test('a float row is refused with the row printed as a float', (t) => {
     (error) => error instanceof OverridesError && error.message === 'override for Alpha: no row 1.0',
   )
 })
+
+const MALFORMED: [string, string][] = [
+  ['{"fake.md": [5]}', 'overrides for fake.md: 5 is not an object'],
+  ['{"fake.md": [{"heading": "Alpha", "ops": 5}]}', 'override for Alpha: ops must be a list'],
+  ['{"fake.md": [{"heading": "Alpha", "ops": ["row"]}]}', 'override for Alpha: op "row" is not an object'],
+  ['{"fake.md": [{"heading": "Alpha", "ops": [{"op": "replace", "header": ["A"], "rows": 5}]}]}', 'override for Alpha: rows must be a list'],
+]
+
+for (const [text, message] of MALFORMED) {
+  test(`a malformed override is an overrides error [${text}]`, (t) => {
+    const path = join(tempFolder(t), 'overrides.json')
+    writeFileSync(path, text)
+
+    assert.throws(() => applyOverrides([alpha()], loadOverrides(path).for('fake.md')), { name: 'OverridesError', message })
+  })
+}
+
+test('an overrides file that is not UTF-8 is an overrides error', (t) => {
+  const path = join(tempFolder(t), 'overrides.json')
+  writeFileSync(path, Buffer.from([0x7b, 0xff, 0x7d]))
+
+  assert.throws(() => loadOverrides(path), { name: 'OverridesError', message: `cannot read ${path}: it is not UTF-8 text` })
+})

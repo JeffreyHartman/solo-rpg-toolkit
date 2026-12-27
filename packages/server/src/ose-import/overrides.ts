@@ -9,7 +9,7 @@
  */
 import {
   JsonFloats, loadsWithFloats, pyDict, pyJsonErrorText, pyOSErrorText, pyReadTextStrict, pyRepr, pyReprAt, pyStr, pyStrAt,
-  pyTypeName, type PyDict, type PyValue,
+  UnicodeDecodeError, type PyDict, type PyValue,
 } from '../python.ts'
 import { stat } from '../books.ts'
 import type { Table } from './tables.ts'
@@ -88,6 +88,7 @@ export function loadOverrides(path: string): Overrides {
   try {
     text = pyReadTextStrict(path)
   } catch (error) {
+    if (error instanceof UnicodeDecodeError) throw new OverridesError(`cannot read ${path}: it is not UTF-8 text`, { cause: error })
     if (error instanceof Error && 'code' in error) throw new OverridesError(`cannot read ${path}: ${pyOSErrorText(error, path)}`, { cause: error })
     throw error
   }
@@ -110,16 +111,18 @@ export function applyOverrides(tables: readonly Table[], overrides: BookletOverr
   const unmatched: string[] = []
   for (const [i, override] of overrides.items.entries()) {
     const at = [...overrides.at, i]
-    const item = dict(override)
-    const heading = values.str(get(item, 'heading', ''), [...at, 'heading'])
-    const number = get(item, 'table', 1)
+    if (!isDict(override)) throw new OverridesError(`overrides for ${overrides.at.join()}: ${JSON.stringify(override)} is not an object`)
+    const heading = values.str(get(override, 'heading', ''), [...at, 'heading'])
+    const number = get(override, 'table', 1)
     const matches = tables.filter((t) => t.heading === heading)
     if (!values.isInt(number, [...at, 'table']) || !(1 <= Number(number) && Number(number) <= matches.length)) {
       unmatched.push((typeof number === 'number' || typeof number === 'boolean') && Number(number) === 1 ? heading : `${heading} (table ${values.str(number, [...at, 'table'])})`)
       continue
     }
-    const ops = get(item, 'ops', [])
-    for (const [j, op] of iterate(ops).entries()) applyOp(matches[Number(number) - 1]!, dict(op), heading, values, [...at, 'ops', j])
+    for (const [j, op] of listOf(override, 'ops', heading).entries()) {
+      if (!isDict(op)) throw new OverridesError(`override for ${heading}: op ${JSON.stringify(op)} is not an object`)
+      applyOp(matches[Number(number) - 1]!, op, heading, values, [...at, 'ops', j])
+    }
   }
   return unmatched
 }
@@ -128,7 +131,7 @@ function applyOp(table: Table, op: PyDict, heading: string, values: Overrides, a
   const kind = get(op, 'op')
   if (kind === 'replace') {
     table.header = cellsOf(get(op, 'header'), heading, values, [...at, 'header'])
-    table.rows = iterate(get(op, 'rows', [])).map((r, k) => cellsOf(r, heading, values, [...at, 'rows', k]))
+    table.rows = listOf(op, 'rows', heading).map((r, k) => cellsOf(r, heading, values, [...at, 'rows', k]))
     table.caption = []
   } else if (kind === 'header') {
     table.header = cellsOf(get(op, 'cells'), heading, values, [...at, 'cells'])
@@ -155,6 +158,13 @@ function rowIndex(table: Table, op: PyDict, heading: string, values: Overrides, 
   return Number(row) - 1
 }
 
+/** The list at `key` of `item`, or an empty one when `item` has no `key`. */
+function listOf(item: PyDict, key: string, heading: string): PyValue[] {
+  const value = get(item, key, [])
+  if (!Array.isArray(value)) throw new OverridesError(`override for ${heading}: ${key} must be a list`)
+  return value
+}
+
 function cellsOf(value: PyValue, heading: string, values: Overrides, at: JsonPath): string[] {
   if (!Array.isArray(value)) throw new OverridesError(`override for ${heading}: cells must be a list`)
   return value.map((cell, k) => values.str(cell, [...at, k]))
@@ -164,21 +174,7 @@ function isDict(value: PyValue): value is PyDict {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-/** The dict that Python calls `.get` on; any other value raises `AttributeError` there. */
-function dict(value: PyValue): PyDict {
-  if (!isDict(value)) throw new TypeError(`'${pyTypeName(value)}' object has no attribute 'get'`)
-  return value
-}
-
 /** Python's `dict.get(key, fallback)`. */
 function get(item: PyDict, key: string, fallback: PyValue = null): PyValue {
   return Object.hasOwn(item, key) ? item[key] : fallback
-}
-
-/** The items of `for x in value`: the items of a list, the characters of a string, the keys of a dict. */
-function iterate(value: PyValue): PyValue[] {
-  if (Array.isArray(value)) return value
-  if (typeof value === 'string') return [...value]
-  if (isDict(value)) return Object.keys(value)
-  throw new TypeError(`'${pyTypeName(value)}' object is not iterable`)
 }

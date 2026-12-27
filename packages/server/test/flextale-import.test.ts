@@ -406,6 +406,30 @@ test('main exits two on a bad override op', async (t) => {
   assert.ok(run.err.includes('unknown op'))
 })
 
+const MALFORMED: [string, string][] = [
+  ['[{"op": "replace", "ranges": [5]}]', 'band 5 is not an object'],
+  ['[{"op": "replace", "ranges": 5}]', "'ranges' must be a list"],
+  ['[{"op": "replace", "ranges": [{"min": 1, "result": "x"}]}]', `band {"min":1,"result":"x"} has no "max"`],
+  ['[{"op": "add", "min": 1, "max": "x", "result": "x"}]', "'max' must be a whole number, not \"x\""],
+]
+
+for (const [ops, message] of MALFORMED) {
+  test(`main exits two on a malformed override [${ops}]`, async (t) => {
+    const run = await runWithOverrides(t, [], `{"${TARGET}": ${ops}}`)
+
+    assert.deepEqual([run.code, run.err.trim()], [2, `error: override for ${TARGET}: ${message}`])
+  })
+}
+
+test('main exits two on an overrides file that is not UTF-8', async (t) => {
+  const file = join(tempFolder(t), 'mine.json')
+  writeFileSync(file, Buffer.from([0x7b, 0xff, 0x7d]))
+
+  const run = await runWithOverrides(t, ['--overrides', file])
+
+  assert.deepEqual([run.code, run.err.trim()], [2, `error: cannot read overrides file ${file}: it is not UTF-8 text`])
+})
+
 const COIN_LAYOUT = `FlexTable 3: QuickStart Treasure Low Coin
 
       A          B         C        D       OSR

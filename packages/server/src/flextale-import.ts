@@ -263,6 +263,9 @@ export function loadOverrides(path: string): Overrides {
   try {
     text = pyReadTextStrict(path)
   } catch (error) {
+    if (error instanceof UnicodeDecodeError) {
+      throw new FlextaleImportError(`cannot read overrides file ${path}: it is not UTF-8 text`, { cause: error })
+    }
     if (!(error as NodeJS.ErrnoException).code) throw error
     throw new FlextaleImportError(`cannot read overrides file ${path}: ${pyOSErrorText(error, path)}`, { cause: error })
   }
@@ -289,35 +292,36 @@ function isDict(value: PyValue): value is PyDict {
 
 function findBand(name: string, ranges: PyValue[], match: PyValue, floats: JsonFloats): number {
   if (!(Array.isArray(match) && match.length === 2)) throw new FlextaleImportError(`override for ${name}: 'match' must be [min, max]`)
-  const index = ranges.findIndex((b) => pyEquals([item(b, 'min'), item(b, 'max')], match))
+  const index = ranges.findIndex((b) => pyEquals([item(name, b, 'min'), item(name, b, 'max')], match))
   if (index < 0) {
     throw new FlextaleImportError(`override for ${name}: no band ${pyStrAt(match, 0, floats)}-${pyStrAt(match, 1, floats)} to match`)
   }
   return index
 }
 
-/** `band[key]` of a band that an override made: a TypeError or a missing key fails as it does in Python. */
-function item(value: PyValue, key: string): PyValue {
-  if (!isDict(value)) throw new TypeError(`band ${pyRepr(value)} of an override is not a dict`)
-  if (!Object.hasOwn(value, key)) throw new TypeError(`band ${pyRepr(value)} of an override has no ${pyRepr(key)}`)
+/** `value[key]` of a band of the table `name`, which an override can make any JSON value. */
+function item(name: string, value: PyValue, key: string): PyValue {
+  if (!isDict(value)) throw new FlextaleImportError(`override for ${name}: band ${JSON.stringify(value)} is not an object`)
+  if (!Object.hasOwn(value, key)) throw new FlextaleImportError(`override for ${name}: band ${JSON.stringify(value)} has no "${key}"`)
   return value[key]
 }
 
 /** The sort key of a band: `(min, max)` when `min` is an int, else `(0, 0)`. */
-function bandKey(value: PyValue): [number, PyValue] {
-  const min = item(value, 'min')
-  if (typeof min === 'boolean' || (typeof min === 'number' && Number.isInteger(min))) return [Number(min), item(value, 'max')]
+function bandKey(name: string, value: PyValue): [number, PyValue] {
+  const min = item(name, value, 'min')
+  if (typeof min === 'boolean' || (typeof min === 'number' && Number.isInteger(min))) return [Number(min), item(name, value, 'max')]
   return [0, 0]
 }
 
-function compareKeys([minA, maxA]: [number, PyValue], [minB, maxB]: [number, PyValue]): number {
+function compareKeys(name: string, [minA, maxA]: [number, PyValue], [minB, maxB]: [number, PyValue]): number {
   if (minA !== minB) return minA - minB
   const number = (v: PyValue) => (typeof v === 'boolean' ? Number(v) : v)
   const a = number(maxA)
   const b = number(maxB)
   if (typeof a === 'number' && typeof b === 'number') return a - b
   if (pyEquals(maxA, maxB)) return 0
-  throw new TypeError(`'<' not supported between ${pyRepr(maxA)} and ${pyRepr(maxB)}`)
+  const wrong = typeof a === 'number' ? maxB : maxA
+  throw new FlextaleImportError(`override for ${name}: 'max' must be a whole number, not ${JSON.stringify(wrong)}`)
 }
 
 function applyOps(name: string, payload: Payload, ops: PyValue, floats: JsonFloats): void {
@@ -339,22 +343,14 @@ function applyOps(name: string, payload: Payload, ops: PyValue, floats: JsonFloa
     } else if (kind === 'remove' && isDict(op)) {
       ranges.splice(findBand(name, ranges, op.match, floats), 1)
     } else if (kind === 'replace' && isDict(op)) {
-      ranges.splice(0, ranges.length, ...listOf(op.ranges))
+      if (!Array.isArray(op.ranges)) throw new FlextaleImportError(`override for ${name}: 'ranges' must be a list`)
+      ranges.splice(0, ranges.length, ...op.ranges)
     } else {
       throw new FlextaleImportError(`override for ${name}: unknown op ${isDict(op) ? pyReprAt(op, 'op', floats) : pyRepr(kind)}`)
     }
   }
-  const keys = new Map(ranges.map((b) => [b, bandKey(b)]))
-  ranges.sort((a, b) => compareKeys(keys.get(a)!, keys.get(b)!))
-}
-
-/** `list(value or [])`, as `ranges[:] = value or []` assigns it. */
-function listOf(value: PyValue): PyValue[] {
-  if (value === null || value === undefined || value === false || value === 0 || value === '') return []
-  if (Array.isArray(value)) return [...value]
-  if (typeof value === 'string') return [...value]
-  if (isDict(value)) return Object.keys(value)
-  throw new TypeError(`can only assign an iterable, not ${pyRepr(value)}`)
+  const keys = new Map(ranges.map((b) => [b, bandKey(name, b)]))
+  ranges.sort((a, b) => compareKeys(name, keys.get(a)!, keys.get(b)!))
 }
 
 function applyOverrides(payloads: PyDict<Payload>, overrides: Overrides): void {
