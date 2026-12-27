@@ -78,9 +78,9 @@ test('serve takes no campaign folder', () => {
   assert.deepEqual(serveOptions(['--referee', 'none'], REPO), { webDist: '/repo/web/dist', referee: 'none', testImporters: false })
 })
 
-for (const port of ['x', '', '1.0', '1e3', '-6', '8_000']) {
-  test(`serve refuses a port that is not a whole number [${port}]`, () => {
-    assert.equal(refusal([`--port=${port}`]), `error: --port must be a whole number, not '${port}'`)
+for (const port of ['x', '', '1.0', '1e3', '-6', '8_000', '65536']) {
+  test(`serve refuses a port that is not a whole number from 0 to 65535 [${port}]`, () => {
+    assert.equal(refusal([`--port=${port}`]), `error: --port must be a whole number from 0 to 65535, not '${port}'`)
   })
 }
 

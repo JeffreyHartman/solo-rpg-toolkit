@@ -336,7 +336,7 @@ test('a port that is not a number is a usage error of serve with exit code 2', a
   const { code, err } = await runMain(['serve', campaign(t), '--referee', 'none', '--port', 'abc'])
 
   assert.equal(code, 2)
-  assert.equal(err, `${SERVE_USAGE}\nerror: --port must be a whole number, not 'abc'`)
+  assert.equal(err, `${SERVE_USAGE}\nerror: --port must be a whole number from 0 to 65535, not 'abc'`)
 })
 
 for (const [extra, expected] of [['extra', /^error: serve takes one campaign folder: remove 'extra'$/m], ['--bogus', /^error: Unknown option '--bogus'/m]] as const) {

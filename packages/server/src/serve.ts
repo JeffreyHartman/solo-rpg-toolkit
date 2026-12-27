@@ -5,6 +5,7 @@ import { readCommandLine, usageError } from './command-line.ts'
 import { HarnessError } from './errors.ts'
 
 export const DEFAULT_PORT = 8765
+const MAX_PORT = 65535
 export const BIND_HOST = '0.0.0.0'
 
 const REFEREES = ['sdk', 'none', 'scripted'] as const
@@ -110,7 +111,9 @@ export interface ServeOptions {
 export function serveOptions(argv: string[], repo: string): ServeOptions {
   const { values, positionals } = readCommandLine(argv, SERVE_OPTIONS, SERVE_HELP)
   const { port, seed } = values
-  if (port !== undefined && !/^\d+$/.test(port)) throw usageError(SERVE_HELP, `--port must be a whole number, not '${port}'`)
+  if (port !== undefined && !(/^\d+$/.test(port) && Number(port) <= MAX_PORT)) {
+    throw usageError(SERVE_HELP, `--port must be a whole number from 0 to ${MAX_PORT}, not '${port}'`)
+  }
   if (seed !== undefined && !/^-?\d+$/.test(seed)) throw usageError(SERVE_HELP, `--seed must be a whole number, not '${seed}'`)
   const referee = REFEREES.find((name) => name === values.referee)
   if (referee === undefined) throw usageError(SERVE_HELP, `--referee must be one of ${REFEREES.join(', ')}, not '${values.referee}'`)
