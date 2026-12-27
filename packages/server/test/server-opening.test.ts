@@ -208,6 +208,8 @@ test('a character made before the start leaves start the campaign on the screen'
   await first.receive()
   first.send({ type: 'say', text: 'Help me make my character.' })
   await receiveTurn(first)
+  first.send({ type: 'act', command: { type: 'ose.roll_scores', method: '3d6' } })
+  await receiveUntil(first, 'events')
   first.send({ type: 'act', command: { type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Tess' } } })
   await receiveUntil(first, 'events')
   const client = await app.connect()

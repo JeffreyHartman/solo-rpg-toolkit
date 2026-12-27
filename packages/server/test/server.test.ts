@@ -200,12 +200,15 @@ test('a new campaign opens with an empty party and a character is made by proced
   await client.receive()
   client.send({ type: 'new_campaign', name: 'Delve', ruleset: 'ose', modules: ['flextale'] })
   const opened = await expectMessage(client, 'snapshot')
+  client.send({ type: 'act', command: { type: 'ose.roll_scores', method: '3d6' } })
+  const rolled = await expectMessage(client, 'events')
   client.send({ type: 'act', command: {
     type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' },
   } })
   const created = await expectMessage(client, 'events')
 
   assert.deepEqual(opened.state.party.members, [])
+  assert.equal(rolled.creation!.roll!.kept!.method, '3d6')
   assert.deepEqual(created.state.party.members.map((m) => m.name), ['Brannoc'])
 })
 

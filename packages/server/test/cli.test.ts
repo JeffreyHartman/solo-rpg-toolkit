@@ -50,6 +50,7 @@ async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<
   return { code, calls, apps, out: out.join('\n'), err: err.join('\n') }
 }
 
+const ROLL_SCORES = { type: 'ose.roll_scores', method: '3d6' }
 const CREATE_FIGHTER = { type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } }
 
 /** Listen with `app` on a free port until the end of the test `t`, and connect to it. */
@@ -285,6 +286,8 @@ test('a script file sets the dice and the scripted referee turns', async (t) => 
   await client.receive()
   client.send({ type: 'new_campaign', name: 'Scripted', ruleset: 'ose', modules: [] })
   await client.receive()
+  client.send({ type: 'act', command: ROLL_SCORES })
+  await client.receive()
   client.send({ type: 'act', command: CREATE_FIGHTER })
   const member = ((await client.receive()) as unknown as { state: State }).state.party.members[0]!
   client.send({ type: 'ask' })
@@ -470,6 +473,8 @@ async function fighterAbilities(t: TestContext, seed: string): Promise<unknown[]
   const abilities: unknown[] = []
   for (const name of ['First Delve', 'Second Delve']) {
     client.send({ type: 'new_campaign', name, ruleset: 'ose', modules: [] })
+    await client.receive()
+    client.send({ type: 'act', command: ROLL_SCORES })
     await client.receive()
     client.send({ type: 'act', command: CREATE_FIGHTER })
     abilities.push(((await client.receive()) as unknown as { state: State }).state.party.members[0]!.abilities)

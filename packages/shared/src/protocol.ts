@@ -19,9 +19,12 @@
  *   an `ooc_note` event whose `answer` is true. The same event with no `answer` is a note in a turn of play.
  * - `library` {campaigns, plugins}: sent on connect when no campaign is open, and in reply to `list_campaigns`.
  *   `plugins` maps each kind to the installed names. It is `{}` when the server has no campaigns folder.
- * - `events` {events, state, actions, routes, status}: sent to every connection after a command, also one that a
+ * - `events` {events, state, actions, routes, status, creation}: sent to every connection after a command, also one that a
  *   Referee tool ran. `routes` is what a drop of the party token on each area would run (`Engine.routes`), for the
  *   map to show during a drag. `status` is the ruleset's part of the status line (`Engine.statusLine`).
+ *   `creation` is the creation form (`Engine.creationForm`), or null when the ruleset has no creation procedure: the inputs of the
+ *   procedure, and what the ruleset adds from the state, `roll` (the command that rolls the ability scores, its
+ *   methods and the kept scores) and `allowed` (the choices of an input that the kept scores allow).
  * - `player` {text, ooc?}: sent to every connection: the player's free text. `ooc` is true for an out-of-character
  *   message.
  * - `turn` {running, records?}: sent to every connection when the first Referee turn is queued (true) and when the
@@ -303,11 +306,23 @@ export interface MenuProcedure {
   inputs: CreationInput[]
 }
 
+/** The roll of the ability scores that comes before the inputs of a creation form. The player sends `{type: command, method}`. */
+export interface ScoreRoll {
+  command: string
+  methods: { id: string; label: string }[]
+  /** The scores of the last roll, which the creation procedure uses, or null before one. A score with no modifier has none. */
+  kept: { method: string; scores: { label: string; score: number; modifier?: number }[] } | null
+}
+
 /** The ruleset's creation procedure and its inputs in order. Mirrors `Engine.creationForm`. */
 export interface CreationForm {
   procedure: string
   label: string
   inputs: CreationInput[]
+  /** Set when the ruleset rolls the scores first. The inputs then wait for `kept`. */
+  roll?: ScoreRoll
+  /** The choices that are allowed now, by input name. An input that is not here allows all its choices. */
+  allowed?: Record<string, string[]>
 }
 
 export interface CampaignSummary {
@@ -690,6 +705,7 @@ export type ServerMessage =
       actions: Action[]
       routes: Record<string, Route>
       status: StatusLine
+      creation: CreationForm | null
     }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
   | { type: 'player'; text: string; ooc?: true }

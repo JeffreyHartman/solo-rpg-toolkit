@@ -53,8 +53,8 @@ export const CREATE_CHARACTER_TOOL: EngineTool = {
   name: 'create_character',
   description:
     "Make the player's character with the ruleset's creation procedure, once the player has agreed on its choices. " +
-    '`inputs` holds the inputs that the state tool lists under `creation`. The engine rolls any dice, and the result ' +
-    'lists the events and the party.',
+    '`inputs` holds the inputs that the state tool lists under `creation`. The engine rolls any dice: with OSE it uses ' +
+    'the ability scores that the player rolled, or rolls 3d6 in order when there are none. The result lists the events and the party.',
   inputSchema: { inputs: 'dict' },
   label: () => 'Creating a character',
   run: createCharacter,

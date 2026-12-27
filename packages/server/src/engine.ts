@@ -336,12 +336,13 @@ export class Engine {
     } as unknown as FieldSpecs
   }
 
-  /** The creation procedure's name, label and inputs, in order, or null when the ruleset marks none. */
+  /** The creation procedure's name, label and inputs, in order, with what the ruleset adds from the state, or null when it marks none. */
   creationForm(): CreationForm | null {
     const name = this.registry.creationProcedure
     if (name === null) return null
     const procedure = this.registry.procedures[name]!
-    return { procedure: name, label: procedure.label, inputs: inputRows(procedure) } as unknown as CreationForm
+    const form = { procedure: name, label: procedure.label, inputs: inputRows(procedure) } as unknown as CreationForm
+    return { ...form, ...this.registry.creationFormState(this.state()) }
   }
 
   /** Each procedure that the player can start, as `{name, label, target, inputs}` in registration order. */
