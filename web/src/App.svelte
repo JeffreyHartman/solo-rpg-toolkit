@@ -25,7 +25,7 @@
   import { adoptPreferences, watchPreferences } from './lib/preferences.svelte'
   import { openRoll, roll } from './lib/roll.svelte'
   import { sheet } from './lib/sheet.svelte'
-  import { act, askReferee, game } from './lib/socket.svelte'
+  import { act, askReferee, game, press } from './lib/socket.svelte'
 
   loadLayout(null, PANELS)
   watchPreferences()
@@ -139,7 +139,7 @@
           {#if actions.length > 1}
             <BarMenu label={key} name={key} entries={actions.map((a) => ({ id: a.id, label: a.group!.entry, run: () => act(a.command) }))} />
           {:else}
-            <button disabled={game.refereeBusy} onclick={() => act(actions[0].command)}>{actions[0].label}</button>
+            <button disabled={game.refereeBusy} onclick={(e) => press(e, actions[0])}>{actions[0].label}</button>
           {/if}
         {/each}
       </nav>

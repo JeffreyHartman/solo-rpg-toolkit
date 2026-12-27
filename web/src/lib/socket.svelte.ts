@@ -355,6 +355,20 @@ export function act(command: Command): void {
   send({ type: 'act', command })
 }
 
+// True while the last click of the player sent a move.
+let clickMoved = false
+
+/**
+ * Runs `action` for a click or a key. The second click of a double click sends no move, and nothing at all after a
+ * move, because another button can stand under the pointer by then.
+ */
+export function press(event: MouseEvent | KeyboardEvent, action: Action): void {
+  const moves = action.command.type === 'move'
+  if (event.detail > 1 && (moves || clickMoved)) return
+  clickMoved = moves
+  act(action.command)
+}
+
 export function openTable(message: OpenTableMessage): void {
   send({ type: message })
 }
