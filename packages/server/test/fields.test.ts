@@ -1,14 +1,11 @@
-/**
- * Tests for `parseFields` through the `Registry` field methods, `FieldSpec.asJson` and `Engine.fieldSpecs`, ported
- * from `tests/test_harness_fields.py`.
- */
+/** Tests for `parseFields` through the `Registry` field methods, `FieldSpec.asJson` and `Engine.fieldSpecs`. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PluginError } from '../src/errors.ts'
 import type { FieldSpecData } from '../src/fields.ts'
 import { pyDict, type PyDict, type PyValue } from '../src/python.ts'
 import { buildRegistry, Registry } from '../src/registry.ts'
-import { bareEngine, testPlugin, BUILTIN_PLUGINS } from './fixtures.ts'
+import { bareEngine, testPlugin, BUILTIN_PLUGINS, refused } from './fixtures.ts'
 
 const ruleset = testPlugin('rules', 'ruleset')
 const oracle = testPlugin('oracle', 'module')
@@ -18,8 +15,6 @@ function specs<T = FieldSpecData>(entries: Record<string, T>): PyDict<T> {
 }
 
 const HP: FieldSpecData = { type: 'track', label: 'Hit points', edit: 'correction', min: 0, card: true }
-
-const refused = (problem: string) => (e: unknown) => e instanceof PluginError && e.message.includes(problem)
 
 test('a ruleset registers member fields in order with their edit kinds', () => {
   const registry = new Registry()
@@ -38,7 +33,7 @@ test('a ruleset registers member fields in order with their edit kinds', () => {
 })
 
 test('a field spec with no edit kind is refused', () => {
-  assert.throws(() => new Registry().addMemberFields(ruleset, specs({ hp: { type: 'integer', label: 'Hit points' } })), refused('edit kind'))
+  assert.throws(() => new Registry().addMemberFields(ruleset, specs({ hp: { type: 'integer', label: 'Hit points' } })), refused(PluginError, 'edit kind'))
 })
 
 const MALFORMED: [string, Record<string, PyValue>, string][] = [
@@ -74,22 +69,22 @@ const MALFORMED: [string, Record<string, PyValue>, string][] = [
 
 for (const [id, spec, problem] of MALFORMED) {
   test(`a malformed field spec is refused [${id}]`, () => {
-    assert.throws(() => new Registry().addMemberFields(ruleset, specs({ luck: spec })), refused(problem))
+    assert.throws(() => new Registry().addMemberFields(ruleset, specs({ luck: spec })), refused(PluginError, problem))
   })
 }
 
 test('only the ruleset defines member and party fields', () => {
   const registry = new Registry()
 
-  assert.throws(() => registry.addMemberFields(oracle, specs({ hp: HP })), refused('ruleset'))
-  assert.throws(() => registry.addPartyFields(oracle, specs({ hp: HP })), refused('ruleset'))
+  assert.throws(() => registry.addMemberFields(oracle, specs({ hp: HP })), refused(PluginError, 'ruleset'))
+  assert.throws(() => registry.addPartyFields(oracle, specs({ hp: HP })), refused(PluginError, 'ruleset'))
 })
 
 test('member fields are registered once', () => {
   const registry = new Registry()
   registry.addMemberFields(ruleset, specs({ hp: HP }))
 
-  assert.throws(() => registry.addMemberFields(ruleset, specs({ hp: HP })), refused('already registered'))
+  assert.throws(() => registry.addMemberFields(ruleset, specs({ hp: HP })), refused(PluginError, 'already registered'))
 })
 
 test('any plugin defines campaign fields under its own name', () => {
@@ -182,12 +177,12 @@ const BAD_COLUMNS: [string, Record<string, Record<string, PyValue>>, string][] =
 
 for (const [id, columns, problem] of BAD_COLUMNS) {
   test(`a combat column that reuses a frame key or is not a row field is refused [${id}]`, () => {
-    assert.throws(() => new Registry().addCombatFields(ruleset, specs(columns)), refused(problem))
+    assert.throws(() => new Registry().addCombatFields(ruleset, specs(columns)), refused(PluginError, problem))
   })
 }
 
 test('only the ruleset adds combat columns', () => {
-  assert.throws(() => new Registry().addCombatFields(oracle, specs({ hp: { type: 'integer', label: 'HP' } })), refused('ruleset'))
+  assert.throws(() => new Registry().addCombatFields(oracle, specs({ hp: { type: 'integer', label: 'HP' } })), refused(PluginError, 'ruleset'))
 })
 
 for (const ruleset of ['ose', 'fake']) {

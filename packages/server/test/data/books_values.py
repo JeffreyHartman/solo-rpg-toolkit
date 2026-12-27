@@ -1,7 +1,6 @@
-"""Print the values that `test/books.test.ts` and `test/browse.test.ts` check the port against, as Python computes them.
+"""Print the values that `test/books.test.ts` and `test/browse.test.ts` check `src/books.ts`, `src/browse.ts` and `pyNormpath` against.
 
-Run it with Python 3.12, the version of the deleted Python harness, from the repo root and save the output. Another
-version gives other messages:
+Run it with Python 3.12 from the repo root and save the output. Another version gives other messages:
 `python3.12 packages/server/test/data/books_values.py > packages/server/test/data/books-values.json`
 """
 import json

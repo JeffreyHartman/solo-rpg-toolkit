@@ -1,11 +1,10 @@
 /**
  * Tests for the Referee's `edit` tool, which changes a party member, a monster or the party's items and coins, and its
- * `ose-monster_action` tool, which takes a monster's turn. Ported from `tests/test_harness_referee_edits.py`. The dice are
- * scripted; a test that must not roll gets no dice, so any roll fails it.
+ * `ose-monster_action` tool, which takes a monster's turn. The dice are scripted; a test that must not roll gets no
+ * dice, so any roll fails it.
  */
 import type { LightSource } from '@solo-rpg/shared/protocol'
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
@@ -13,18 +12,15 @@ import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { Call } from '../src/referee/scripted.ts'
 import { RefereeTools } from '../src/referee/tools.ts'
 import { pyDict } from '../src/python.ts'
-import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
 import { basePrompt, systemPrompt } from '../src/referee/sdk.ts'
 import { ENGINE_TOOLS } from '../src/referee/tools.ts'
-import { bareEngine, type CampaignOptions, goblinFight, makeCampaign, type NewMember, NO_WANDERING_PLUGINS, one, refereeTurn, reopen, tempFolder } from './fixtures.ts'
+import {
+  bareEngine, goblinFight, type NewMember, one, refereeTurn, refused, oseEngine,
+} from './fixtures.ts'
 
 const EDIT = 'mcp__engine__edit'
 const BRANNOC: NewMember = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4, abilities: { STR: 14 } }
-
-function oseEngine(t: TestContext, options: CampaignOptions = {}): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'], ...options }), options.dice, NO_WANDERING_PLUGINS)
-}
 
 function burnOutTheTorch(engine: Engine): void {
   for (let i = 0; i < 6; i++) engine.act({ type: 'procedure', name: 'ose.rest' })
@@ -48,7 +44,7 @@ test('the referee corrects the light with a torch that burns already', async (t)
 })
 
 test('the state tool shows the id of each party member', async (t) => {
-  const engine = oseEngine(t, { party: [{ ...BRANNOC }, { ...BRANNOC, name: 'Aldo' }] })
+  const engine = oseEngine(t, [], { party: [{ ...BRANNOC }, { ...BRANNOC, name: 'Aldo' }] })
 
   const [, result] = await refereeTurn(
     engine, Call(EDIT, { who: 'c2', change: 'hp', value: '-1', reason: 'A dart.' }), Call('mcp__engine__state', {}),
@@ -59,7 +55,7 @@ test('the state tool shows the id of each party member', async (t) => {
 })
 
 test('an edit that names a member by name fails with each member and id', async (t) => {
-  const engine = oseEngine(t, { party: [{ ...BRANNOC }, { ...BRANNOC, name: 'Aldo' }] })
+  const engine = oseEngine(t, [], { party: [{ ...BRANNOC }, { ...BRANNOC, name: 'Aldo' }] })
 
   const result = one(await refereeTurn(engine, Call(EDIT, { who: 'Aldo', change: 'hp', value: '-1', reason: 'A dart.' })))
 
@@ -68,7 +64,7 @@ test('an edit that names a member by name fails with each member and id', async 
 })
 
 test('the referee cannot light a torch for a monster', async (t) => {
-  const engine = oseEngine(t, { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
+  const engine = oseEngine(t, [], { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
   const light = engine.state().light
 
   const result = one(await refereeTurn(engine, Call(EDIT, { who: 'm1', change: 'light', value: 'torch', reason: 'The goblin grabs a torch.' })))
@@ -83,12 +79,12 @@ test('a light edit is refused when no plugin keeps the light', (t) => {
 
   assert.throws(
     () => engine.act({ type: 'edit', who: 'c1', change: 'light', value: 'torch', reason: 'Found one.' }),
-    (e) => e instanceof IllegalActionError && e.message.includes('light'),
+    refused(IllegalActionError, 'light'),
   )
 })
 
 function fighterEngine(t: TestContext, hp = 6, rolls: number[] = []): Engine {
-  return oseEngine(t, { party: [{ ...BRANNOC, hp: { value: hp, max: 6 } }], dice: new ScriptedDice(rolls) })
+  return oseEngine(t, rolls, { party: [{ ...BRANNOC, hp: { value: hp, max: 6 } }] })
 }
 
 test('each edit shows a mechanics card with what changed and the reason', async (t) => {
@@ -115,7 +111,7 @@ test('each edit shows a mechanics card with what changed and the reason', async 
 })
 
 test('the edit tool label names the member, the monster or the party, never a member id', (t) => {
-  const engine = oseEngine(t, { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
+  const engine = oseEngine(t, [], { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
   const label = (who: string) => new RefereeTools(engine, engine.paths).label(EDIT, { who, change: 'hp', value: '-1', reason: 'r' })
 
   assert.deepEqual(['c1', 'm1', 'party', 'c9'].map(label), ['Changing Brannoc', 'Changing goblin m1', 'Changing the party', 'Changing c9'])
@@ -147,7 +143,7 @@ test('an edit with no reason is refused and changes nothing', async (t) => {
 })
 
 test('the referee adds a stack with quantity, and add_item and remove_item on a monster are refused', async (t) => {
-  const engine = oseEngine(t, { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
+  const engine = oseEngine(t, [], { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
 
   const results = await refereeTurn(
     engine,
@@ -163,7 +159,7 @@ test('the referee adds a stack with quantity, and add_item and remove_item on a 
 })
 
 test('the referee edits the coins of a member, and a coins edit on a monster is refused', async (t) => {
-  const engine = oseEngine(t, { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
+  const engine = oseEngine(t, [], { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
 
   const results = await refereeTurn(
     engine,
@@ -180,7 +176,7 @@ test('the referee edits the coins of a member, and a coins edit on a monster is 
 })
 
 test('the referee adds to the XP of a member and takes from it, but never below 0', async (t) => {
-  const engine = oseEngine(t, { party: [{ ...BRANNOC, xp: 30 }], changes: { combat: goblinFight('level-1') } })
+  const engine = oseEngine(t, [], { party: [{ ...BRANNOC, xp: 30 }], changes: { combat: goblinFight('level-1') } })
   const xp = (value: string, who = 'c1') => Call(EDIT, { who, change: 'xp', value, reason: 'He talked the ogre round.' })
 
   const results = await refereeTurn(engine, xp('50'), xp('-10'), xp('-71'), xp('1d6'), xp('5', 'm1'))
@@ -196,7 +192,7 @@ test('an xp edit is refused with a ruleset that has no XP', (t) => {
 
   assert.throws(
     () => engine.act({ type: 'edit', who: 'c1', change: 'xp', value: '5', reason: 'A good idea.' }, 'referee'),
-    (e) => e instanceof IllegalActionError && e.message.includes("no field 'xp'"),
+    refused(IllegalActionError, "no field 'xp'"),
   )
 })
 
@@ -249,7 +245,7 @@ test('an ac_modifier of 1 more lowers the AC by 1', async (t) => {
 })
 
 test('max_hp and ac_modifier are refused for a monster', async (t) => {
-  const engine = oseEngine(t, { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
+  const engine = oseEngine(t, [], { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
 
   const results = await refereeTurn(engine, ...['max_hp', 'ac_modifier'].map((change) => Call(EDIT, { who: 'm1', change, value: '3', reason: 'A blessing.' })))
 
@@ -304,7 +300,7 @@ test('an hp change for a member with no hit points is refused', (t) => {
 
   assert.throws(
     () => engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '+1', reason: 'A potion.' }),
-    (e) => e instanceof IllegalActionError && e.message.includes('no hit points'),
+    refused(IllegalActionError, 'no hit points'),
   )
 })
 
@@ -326,7 +322,7 @@ const PARTY_FIRST = [5, 2]
 /** An OSE campaign with no FlexTale, in a fight with one goblin, after an initiative roll. */
 function oseFight(t: TestContext, rolls: number[], rules: string[] = []): [Engine, Event[]] {
   const settings = pyDict([['ose', pyDict(rules.map((rule) => [rule, 'on'] as const))]])
-  const engine = oseEngine(t, { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') }, settings, dice: new ScriptedDice(rolls) })
+  const engine = oseEngine(t, rolls, { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') }, settings })
   return [engine, engine.act({ type: 'procedure', name: 'ose.initiative' }, 'referee')]
 }
 

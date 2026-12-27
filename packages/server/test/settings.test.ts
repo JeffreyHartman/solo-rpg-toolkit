@@ -1,8 +1,4 @@
-/**
- * Tests for the plugin settings of `Engine.changeSetting` (`registry.add_setting` in Python) and for
- * `CampaignSettings`. `settings.py` and the plugin part of `change_setting` have no pytest test of their own, so the
- * error texts here come from running `engine.py`.
- */
+/** Tests for the plugin settings of `Engine.changeSetting` and for `CampaignSettings`. */
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
@@ -41,7 +37,7 @@ const BAD_PLUGIN_SETTINGS: [string, string, unknown, string][] = [
 ]
 
 for (const [section, key, given, message] of BAD_PLUGIN_SETTINGS) {
-  test(`a bad setting names the python error and saves nothing [${section}-${key}-${JSON.stringify(given)}]`, (t) => {
+  test(`a bad setting is refused with its reason and saves nothing [${section}-${key}-${JSON.stringify(given)}]`, (t) => {
     const engine = difficultyEngine(t)
     const before = engine.settings()
 

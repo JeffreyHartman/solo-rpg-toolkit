@@ -1,4 +1,4 @@
-/** Tests for `parseCoinSlot`, the reader shared by the coin roll and the import check. Ported from `tests/test_coins.py`. */
+/** Tests for `parseCoinSlot`, the reader shared by the coin roll and the import check. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseCoinSlot } from '../src/coins.ts'
@@ -16,7 +16,7 @@ const CASES: [string, number, [number, number, number] | null][] = [
   ['Some prose.', 0, null],
   ['Reroll twice', 0, null],
   ['1d4 gp / many', 1, null],
-  // Python's `\d` and `\s` are Unicode, and `str.strip` drops Unicode spaces.
+  // The digits of any script are digits, and each Unicode space is a space.
   ['٢d٦ x 10 gp', 0, [2, 6, 10]],
   ['1d4 gp / 2d6', 1, [2, 6, 1]],
 ]

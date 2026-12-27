@@ -1,4 +1,4 @@
-/** Shared test helpers: temp folders and the test data that Python computed. */
+/** Shared test helpers: temp folders, campaigns, engines, a scripted Referee, a WebSocket client and the saved test values. */
 import assert from 'node:assert/strict'
 import type { BookShelf } from '../src/books.ts'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -10,15 +10,17 @@ import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { WebSocket } from 'ws'
 import { CampaignPaths, createCampaign, loadState, writeJson } from '../src/campaign.ts'
 import { Engine, openCampaign } from '../src/engine.ts'
+import { buildRegistry } from '../src/registry.ts'
 import { builtinPlugins } from '../src/plugins/index.ts'
 import { startData, type MythicData } from '../../../plugins/mythic/server/chaos.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
-import { type Referee } from '../src/referee/base.ts'
+import type { Referee, TurnKind } from '../src/referee/base.ts'
 import { CONFIRM, PLAYER, REFEREE, type Actor, type CommandHandler, type Plugin, type PluginFactory, Registry } from '../src/registry.ts'
 import { ScriptedDice, type DiceSource } from '../src/rng.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
-import { ScriptedReferee, type Step } from '../src/referee/scripted.ts'
+import { Call, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { RuleSpecData } from '../src/rules.ts'
+import { gearFound } from '../src/gear.ts'
 import { judgmentRequest } from '../src/judgment.ts'
 import type { MapData } from '../src/mapstate.ts'
 import type { Library } from '../src/library.ts'
@@ -30,17 +32,25 @@ function data(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`./data/${name}`, import.meta.url), 'utf8'))
 }
 
-/** The output of `test/data/python_values.py`. */
+/** The output of `test/data/python_values.py`, for the helpers of `src/python.ts`. */
 export const PYTHON_VALUES = data('python-values.json') as Record<string, unknown>
 
-/** The values that the Python harness computed, in `test/data/rulebook-values.json`. */
+/** Cases for the files, headings and front matter of rule text and records, each with the value it must give. */
 export const RULEBOOK_VALUES = data('rulebook-values.json') as Record<string, unknown>
 
-/** The only item of `items`. Python's `[card] = events` fails on zero or two items, and this does too. */
+/** The only item of `items`. Fails on zero or two items. */
 export function one<T>(items: readonly T[]): T {
   assert.equal(items.length, 1, `expected exactly one item, got ${JSON.stringify(items)}`)
   return items[0] as T
 }
+
+/** A check for `assert.throws`: an error of `kind` whose message holds each text and matches each pattern of `parts`. */
+export function refused(kind: new (...args: never[]) => Error, ...parts: (string | RegExp)[]): (error: unknown) => boolean {
+  return (error) => error instanceof kind &&
+    parts.every((part) => (typeof part === 'string' ? error.message.includes(part) : part.test(error.message)))
+}
+
+export const types = (events: readonly { type: string }[]) => events.map((e) => e.type)
 
 export const wakes = (events: Event[]): Event[] => events.filter((e) => e.type === WAKE)
 
@@ -49,6 +59,13 @@ export function tempFolder(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), 'solo-harness-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   return dir
+}
+
+/** Write a file at `path` that the hidden `FakeImporter` reads as the PDF of `book`, or as a PDF of no known book. */
+export function fakePdf(path: string, book?: string): string {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, book ? `%FAKE ${book}\n` : '%PDF-1.7\nnot a fake book\n')
+  return path
 }
 
 /** Write one table payload under the `tables` folder of `root`. */
@@ -63,7 +80,7 @@ export function copyOseTables(root: string): void {
   cpSync(OSE_DATA_DIR, root, { recursive: true })
 }
 
-/** Two maps in the save format: `hand_made`, the map of `HAND_MADE_MAP` in `tests/harness_fixtures.py`, and `level_2`. */
+/** Two maps in the save format: `hand_made` and `level_2`. */
 export const MAPS = data('maps.json') as Record<'hand_made' | 'level_2', GameMap>
 
 /** What the functions of `src/geometry.ts` give for the maps of `maps.json` and for the `lay_out` cases. */
@@ -100,6 +117,13 @@ export function writeMonsters(rules: string, monsters: Record<string, string>): 
   writeFileSync(join(rules, 'ose', 'monsters.md'), ['# Monsters\n', ...sections].join('\n'))
 }
 
+/** Write the book of the hidden fake ruleset into the rules library `rules`, and return `rules`. */
+export function writeFakeBook(rules: string): string {
+  mkdirSync(join(rules, 'fake'), { recursive: true })
+  writeFileSync(join(rules, 'fake', 'fake.md'), '# Fake Rules\n\n## Pushing On\n\nA synthetic rule: roll a d6.\n\n## Resting\n\nAnother rule.\n')
+  return rules
+}
+
 /** A party member before `createCampaign` gives it an id. */
 export interface NewMember {
   name: string
@@ -115,15 +139,15 @@ export interface CampaignOptions {
   /** The party. `createCampaign` gives the members the ids `c1`, `c2`, ... in order. */
   party?: NewMember[]
   extraMaps?: Record<string, MapData>
-  /** Keys saved over the state after it is made, as the Python tests do with `write_json`. */
+  /** Keys saved over the state after it is made. */
   changes?: Partial<State>
   /** The dice of the engine. The default has no rolls. */
   dice?: DiceSource
-  /** The campaign settings, `section -> key -> value`, as `settings` of `create_campaign`. */
+  /** The campaign settings, `section -> key -> value`, as `settings` of `createCampaign`. */
   settings?: PyDict<PyDict<PyValue>>
 }
 
-/** A synthetic rule index entry for the cards of a plugin that a test defines, as `TEST_RULES` of `harness_fixtures.py`. */
+/** A synthetic rule index entry for the cards of a plugin that a test defines. */
 export const TEST_RULES: PyDict<RuleSpecData> = pyDict([
   ['test.rule', pyDict([['book', 'Test Book'], ['section', 'Test rule'], ['pages', '1'], ['file', 'test.md'], ['heading', 'Test rule']])],
 ])
@@ -141,6 +165,25 @@ export function testPlugin(
   return plugin
 }
 
+/** A module whose command `finder.find` returns a `gear_found` event with the `coins` and the `items` of the command. */
+export const finder = (): Plugin => testPlugin('finder', 'module', (registry) => {
+  registry.addCommand('finder.find', (_state, command) => [
+    gearFound(command.coins as Record<string, PyValue>, command.items as Record<string, PyValue>[]),
+  ], [PLAYER])
+})
+
+/** The time units of a test ruleset, for `Registry.setTimeUnits`. */
+export const TIME_UNITS = pyDict([
+  ['round', { label: 'round', seconds: 10 }],
+  ['turn', { label: 'dungeon turn', seconds: 600 }],
+  ['day', { label: 'day', seconds: 86400 }],
+])
+
+/** A registry whose one plugin is the ruleset `owl`, whose registration runs `register`. */
+export function owl(register: (registry: Registry, plugin: Plugin) => void): Registry {
+  return buildRegistry(['owl'], { owl: () => testPlugin('owl', 'ruleset', register) })
+}
+
 /** Open the campaign folder `root` with the shipped plugins and `factories` over them, and the rules library `rulesDir`. */
 export function reopen(
   root: string, dice: DiceSource = new ScriptedDice([]), factories: Record<string, PluginFactory> = {}, rulesDir: string | null = null,
@@ -156,8 +199,8 @@ export const TORCH_LIT: Partial<State> = {
 
 /**
  * A campaign folder in `root` made by `createCampaign`, with `mapData` as map `level-1`, the party token in `start`,
- * and `changes` saved into its state, as `make_campaign` of `harness_fixtures.py` and `write_json` in the Python tests.
- * An OSE campaign with a party is in play, so its torch is lit. With an empty party it is a new campaign.
+ * and `changes` saved into its state. An OSE campaign with a party is in play, so its torch is lit. With an empty party
+ * it is a new campaign.
  */
 export function makeCampaign(root: string, options: CampaignOptions = {}): string {
   const { plugins = [], mapData = HAND_MADE_MAP, start = 'gate', party = [{ name: 'Brannoc' }], extraMaps = {}, settings = null } = options
@@ -174,6 +217,9 @@ export function makeCampaign(root: string, options: CampaignOptions = {}): strin
   return root
 }
 
+/** The folder of a new `makeCampaign` campaign in a temp folder of the test `t`. */
+export const newCampaign = (t: TestContext, options: CampaignOptions = {}): string => makeCampaign(join(tempFolder(t), 'campaign'), options)
+
 /**
  * An engine on the campaign folder `root` with `registry` in place of the plugins that its `campaign.json` names, and
  * scripted dice with no rolls.
@@ -183,8 +229,7 @@ export function openTestCampaign(root: string, registry: Registry = new Registry
   return new Engine(paths, loadState(paths), registry, dice)
 }
 
-/** The shipped plugins with an OSE ruleset that runs no wandering checks, so a move takes no dice (`NO_WANDERING_PLUGINS`). */
-/** The OSE data folder of the checkout, `OSE_DATA_DIR` of the Python harness. */
+/** The OSE data folder of the checkout. */
 export const OSE_DATA_DIR = fileURLToPath(new URL('../../../templates/ose/data', import.meta.url))
 
 /** The `data` folder of the checkout, which holds the Mythic fate chart. */
@@ -196,17 +241,29 @@ export const MYTHIC_TEXT_DIR = fileURLToPath(new URL('../../../plugins/mythic/ru
 /** A rules library that does not exist. */
 export const NO_RULES = '/nonexistent/rules'
 
-/** The shipped plugins, with a FlexTale data folder and a rules library that do not exist, as `BUILTIN_PLUGINS` of `harness_fixtures.py`. */
+/** The shipped plugins, with a FlexTale data folder and a rules library that do not exist. */
 export const BUILTIN_PLUGINS = builtinPlugins('/nonexistent/flextale-data', OSE_DATA_DIR, MYTHIC_DATA_DIR, MYTHIC_TEXT_DIR, NO_RULES)
 
+/** `BUILTIN_PLUGINS` with an OSE ruleset that runs no wandering checks, so a move takes no dice. */
 export const NO_WANDERING_PLUGINS: Record<string, PluginFactory> = { ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, NO_RULES, null) }
 
-/** Runs one turn of a scripted Referee that takes `steps` on `engine`, and returns the tool results of the turn. */
-export async function refereeTurn(engine: Engine, ...steps: Step[]): Promise<ToolResultEvent[]> {
-  const referee = new ScriptedReferee(engine, engine.paths, [steps])
+/** The events of one turn of `referee`. */
+export async function runTurn(referee: Referee, text = 'I look around.', kind?: TurnKind): Promise<RefereeEvent[]> {
   const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Go on.')) events.push(event)
-  return events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
+  for await (const event of referee.turn(text, null, kind)) events.push(event)
+  return events
+}
+
+export const toolResults = (events: RefereeEvent[]) => events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
+
+/** The tool results of one turn of a scripted Referee that takes `steps` on `engine`. */
+export async function refereeTurn(engine: Engine, ...steps: Step[]): Promise<ToolResultEvent[]> {
+  return toolResults(await runTurn(new ScriptedReferee(engine, engine.paths, [steps])))
+}
+
+/** The result of the engine tool `tool`, called once by a scripted Referee. */
+export async function refereeCalls(engine: Engine, tool: string, input: Record<string, unknown> = {}): Promise<ToolResultEvent> {
+  return one(await refereeTurn(engine, Call(`mcp__engine__${tool}`, input)))
 }
 
 /** Add `quantity` of the item `name` to `who`, a member id or `party`, on the sheet, and return the id of the item. */
@@ -232,7 +289,7 @@ export function mythicEngine(t: TestContext, rolls: number[] = [], options: Myth
   const { chaos, mythic = {}, plugins = ['fake', 'mythic'], interpretation, refereeRuns = true } = options
   const saved = { ...(chaos === undefined ? {} : { chaos_factor: chaos }), ...mythic }
   const changes = Object.keys(saved).length ? { mythic: { ...startData(), ...saved } } : {}
-  const engine = reopen(makeCampaign(join(tempFolder(t), 'mythic'), { plugins, changes }), new ScriptedDice(rolls), {}, null, refereeRuns)
+  const engine = reopen(newCampaign(t, { plugins, changes }), new ScriptedDice(rolls), {}, null, refereeRuns)
   if (interpretation !== undefined) engine.changeSetting('mythic', 'interpretation', interpretation)
   return engine
 }
@@ -249,15 +306,15 @@ export function oseRegistry(): Registry {
 }
 
 /**
- * An engine on an OSE `makeCampaign` campaign in a temp folder of `t`, opened with `NO_WANDERING_PLUGINS` and the scripted dice
- * `rolls`, as `open_engine` of `harness_fixtures.py`. The registry is built by `buildRegistry`, so `checkRolls` and `checkCitations` run.
+ * An engine on an OSE `makeCampaign` campaign in a temp folder of `t`, opened with `NO_WANDERING_PLUGINS` and the
+ * scripted dice `rolls`. The registry is built by `buildRegistry`, so `checkRolls` and `checkCitations` run.
  */
-export function oseEngine(t: TestContext, rolls: number[] = [], options: CampaignOptions = {}, name = 'ose'): Engine {
-  const root = makeCampaign(join(tempFolder(t), name), { plugins: ['ose'], ...options })
+export function oseEngine(t: TestContext, rolls: number[] = [], options: CampaignOptions = {}): Engine {
+  const root = newCampaign(t, { plugins: ['ose'], ...options })
   return openOse(root, options.dice ?? new ScriptedDice(rolls))
 }
 
-/** Opens the campaign folder `root` with `NO_WANDERING_PLUGINS`, as `open_engine` of `harness_fixtures.py`. */
+/** Opens the campaign folder `root` with `NO_WANDERING_PLUGINS`. */
 export function openOse(root: string, dice: DiceSource = new ScriptedDice([])): Engine {
   return openCampaign(root, dice, NO_WANDERING_PLUGINS)
 }
@@ -269,15 +326,15 @@ export function openOse(root: string, dice: DiceSource = new ScriptedDice([])): 
 export function bareEngine(t: TestContext, options: CampaignOptions = {}, register?: (registry: Registry, plugin: Plugin) => void): Engine {
   const factories: Record<string, PluginFactory> = register === undefined ? {} : { bare: () => testPlugin('bare', 'ruleset', register) }
   const plugins = options.plugins ?? (register === undefined ? [] : ['bare'])
-  return reopen(makeCampaign(join(tempFolder(t), 'bare'), { ...options, plugins }), options.dice, factories)
+  return reopen(newCampaign(t, { ...options, plugins }), options.dice, factories)
 }
 
-/** A handler that returns one event `lair.<name>`, as `_done` of `tests/test_harness_control.py`. */
+/** A handler that returns one event `lair.<name>`. */
 function done(name: string): CommandHandler {
   return () => [{ type: `lair.${name}`, text: `${name[0]!.toUpperCase()}${name.slice(1)}.` }]
 }
 
-/** `_peek` of `tests/test_harness_control.py`: it raises a judgment call, and goes on from the answer. */
+/** Raises a judgment call, and goes on from the answer. */
 const peek: CommandHandler = (_state, command) => {
   if (!('judgment' in command)) {
     return [judgmentRequest('lair.questions', 'Is the lair empty?', { suggestion: 'yes', reason: 'r', options: ['yes', 'no'] })]
@@ -285,7 +342,7 @@ const peek: CommandHandler = (_state, command) => {
   return [{ type: 'lair.peeked', text: `Peeked: ${(command.judgment as { answer: string }).answer}.` }]
 }
 
-/** The ruleset `lair` of `tests/test_harness_control.py`, with one procedure for each set of starters. */
+/** The ruleset `lair`, with one procedure for each set of starters. */
 export function lairPlugin(): Plugin {
   return testPlugin('lair', 'ruleset', (registry) => {
     for (const name of ['roar', 'hide', 'wait', 'collapse', 'sneak', 'peeked'] as const) {
@@ -306,7 +363,7 @@ export function lairPlugin(): Plugin {
 
 /** An engine on the `lair` ruleset in a temp folder of the test `t`. */
 export function lairEngine(t: TestContext): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'lair'), { plugins: ['lair'] }), new ScriptedDice([]), { lair: lairPlugin })
+  return reopen(newCampaign(t, { plugins: ['lair'] }), new ScriptedDice([]), { lair: lairPlugin })
 }
 
 /** A WebSocket connection to a test server. `receive` waits for the next message, up to `RECEIVE_TIMEOUT` ms. */
@@ -365,7 +422,29 @@ export async function connectTo(port: number): Promise<Client> {
   return { receive, send: (message) => ws.send(JSON.stringify(message)), sendText: (text) => ws.send(text), closed }
 }
 
-/** An OSE fight in the engine's combat frame against one goblin `m1`, before its first initiative roll, as `goblin_fight` of `harness_fixtures.py`. */
+/** A message from the server, whose keys a test can read without a check of its type. */
+export type Message = ServerMessage & Record<string, unknown>
+export type RefereeMessage = { type: 'referee'; event: Record<string, unknown> & { type: string } }
+
+export const turnEnds = (message: Message) => message.type === 'turn' && message.running === false
+
+/** The next messages of `client`, up to and with the first one of the type `last`, or the first one that `last` accepts. */
+export async function receiveUntil(client: Client, last: ServerMessage['type'] | ((message: Message) => boolean)): Promise<Message[]> {
+  const isLast = typeof last === 'string' ? (message: Message) => message.type === last : last
+  const messages: Message[] = []
+  do messages.push((await client.receive()) as Message)
+  while (!isLast(messages.at(-1)!))
+  return messages
+}
+
+/** The messages up to the end of the Referee turn, the `turn` message that ends it included. */
+export const receiveTurn = (client: Client) => receiveUntil(client, turnEnds)
+
+/** The Referee events that `messages` carry. */
+export const refereeEvents = (messages: Message[]) =>
+  messages.filter((m): m is Message & RefereeMessage => m.type === 'referee').map((m) => m.event)
+
+/** An OSE fight in the engine's combat frame against one goblin `m1`, before its first initiative roll. */
 export function goblinFight(map: string | null) {
   return {
     map, round: 0, phase_label: 'party acts',

@@ -1,7 +1,4 @@
-/**
- * Tests for the `set_field` command of `Engine.act`: the player edits a field of the character sheet (ADR 0005, ADR
- * 0009). Ported from `tests/test_harness_field_edits.py`.
- */
+/** Tests for the `set_field` command of `Engine.act`: the player edits a field of the character sheet (ADR 0005, ADR 0009). */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,7 +9,7 @@ import { pyDict } from '../src/python.ts'
 import { REFEREE } from '../src/registry.ts'
 import type { Member } from '../src/state.ts'
 import { characterNote } from '../src/vault.ts'
-import { bareEngine, one, type NewMember } from './fixtures.ts'
+import { bareEngine, one, type NewMember, refused } from './fixtures.ts'
 
 const WREN: NewMember = {
   name: 'Wren', notes: '', level: 1, calling: 'Scout', scores: { STR: 9 },
@@ -39,8 +36,6 @@ function sheetEngine(t: TestContext, party: NewMember[] = [{ ...WREN }]): Engine
 function wren(engine: Engine): Member {
   return engine.state().party.members[0]!
 }
-
-const refused = (kind: new (...args: never[]) => Error, text: string) => (e: unknown) => e instanceof kind && e.message.includes(text)
 
 test('a free edit changes the state and the mechanical block with no card', (t) => {
   const engine = sheetEngine(t)
@@ -249,7 +244,7 @@ test('the next digest has one line for each edit', (t) => {
   ])
 })
 
-test('a whole number of 1e21 or more is refused as Python reads it as a float', (t) => {
+test('a number of 1e21 or more is refused where the field takes a whole number', (t) => {
   const engine = sheetEngine(t)
 
   assert.throws(

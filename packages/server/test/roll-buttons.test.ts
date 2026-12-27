@@ -1,14 +1,11 @@
-/**
- * Tests for roll buttons and the procedure menu: a field spec names a procedure, and the player starts it (ADR 0009).
- * Ported from `tests/test_harness_roll_buttons.py`.
- */
+/** Tests for roll buttons and the procedure menu: a field spec names a procedure, and the player starts it (ADR 0009). */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PluginError } from '../src/errors.ts'
 import type { FieldSpecData } from '../src/fields.ts'
 import { pyDict, type PyDict, type PyValue } from '../src/python.ts'
 import { buildRegistry, PLAYER, REFEREE, Registry, type Actor, type Plugin, type PluginFactory } from '../src/registry.ts'
-import { lairEngine, testPlugin, oseEngine, BUILTIN_PLUGINS } from './fixtures.ts'
+import { lairEngine, testPlugin, oseEngine, BUILTIN_PLUGINS, refused } from './fixtures.ts'
 
 const RULESET = testPlugin('rules', 'ruleset')
 
@@ -43,7 +40,7 @@ const MALFORMED: [string, FieldSpecData][] = [
 
 for (const [id, spec] of MALFORMED) {
   test(`a malformed roll is refused [${id}]`, () => {
-    assert.throws(() => new Registry().addMemberFields(RULESET, scores(spec)), (e) => e instanceof PluginError && e.message.includes('roll'))
+    assert.throws(() => new Registry().addMemberFields(RULESET, scores(spec)), refused(PluginError, 'roll'))
   })
 }
 
@@ -74,7 +71,7 @@ for (const [roll, problem] of BAD_ROLLS) {
   test(`a roll must name a registered procedure and its inputs [${problem}]`, () => {
     assert.throws(
       () => buildRegistry(['rules'], plugin(scores(withRoll(SCORES, roll)))),
-      (e) => e instanceof PluginError && e.message.includes(problem),
+      refused(PluginError, problem),
     )
   })
 }
@@ -82,14 +79,14 @@ for (const [roll, problem] of BAD_ROLLS) {
 test('a roll must name a procedure the player can start', () => {
   assert.throws(
     () => buildRegistry(['rules'], plugin(scores(SCORES), [REFEREE])),
-    (e) => e instanceof PluginError && e.message.includes('player'),
+    refused(PluginError, 'player'),
   )
 })
 
 test('each part of a rolled group must be a choice of its input', () => {
   assert.throws(
     () => buildRegistry(['rules'], plugin(scores(SCORES), [PLAYER, REFEREE], ['STR'])),
-    (e) => e instanceof PluginError && e.message.includes('WIT'),
+    refused(PluginError, 'WIT'),
   )
 })
 

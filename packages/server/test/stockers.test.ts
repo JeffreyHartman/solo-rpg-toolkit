@@ -1,9 +1,5 @@
-/**
- * Tests for stockers: the engine runs the stocking triggers of the stocker that a map names, only on that map. Ported
- * from `tests/test_harness_stockers.py`.
- */
+/** Tests for stockers: the engine runs the stocking triggers of the stocker that a map names, only on that map. */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test } from 'node:test'
 import { IllegalActionError, PluginError, StockerError } from '../src/errors.ts'
 import { pyCopy } from '../src/python.ts'
@@ -12,7 +8,7 @@ import { ScriptedDice } from '../src/rng.ts'
 import type { Engine } from '../src/engine.ts'
 import type { Event } from '../src/state.ts'
 import { areaRoll, encounterState, enter, makeEngine } from './flextale-fakes.ts'
-import { HAND_MADE_MAP, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { HAND_MADE_MAP, reopen, testPlugin, refused, newCampaign } from './fixtures.ts'
 
 function encounters(events: Event[]): Event[] {
   return events.filter((e) => e.type === 'flextale.encounter')
@@ -66,7 +62,7 @@ test('a map that the referee made gets the ruleset as its stocker so flextale ro
 })
 
 test('a map that the referee made has no stocker when the ruleset is not a stocker', (t) => {
-  const campaign = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['plain'] })
+  const campaign = newCampaign(t, { plugins: ['plain'] })
   const engine = reopen(campaign, new ScriptedDice([]), { plain: () => testPlugin('plain', 'ruleset') })
 
   engine.act(TOWN, 'referee')
@@ -111,7 +107,7 @@ for (const command of UNREGISTERED) {
     const { engine } = makeEngine(t, [11]) // a make rolls one dead end
     const before = engine.state()
 
-    assert.throws(() => engine.act(command, 'referee'), (e) => e instanceof StockerError && /nobody/.test(e.message))
+    assert.throws(() => engine.act(command, 'referee'), refused(StockerError, /nobody/))
 
     assert.deepEqual(engine.state(), before)
   })
@@ -161,7 +157,7 @@ for (const command of STOCKED_SETTLEMENTS) {
     engine.act({ ...TOWN, settlement: true }, 'referee')
     const before = engine.state()
 
-    assert.throws(() => engine.act(command, 'referee'), (e) => e instanceof StockerError && /a settlement has no stocker/.test(e.message))
+    assert.throws(() => engine.act(command, 'referee'), refused(StockerError, /a settlement has no stocker/))
 
     assert.deepEqual(engine.state(), before)
   })
@@ -172,7 +168,7 @@ test('the engine refuses a settlement change that is not true or false', (t) => 
 
   assert.throws(
     () => engine.act({ type: 'set_map', change: 'settlement', reason: 'x' }, 'referee'),
-    (e) => e instanceof IllegalActionError && /true or false/.test(e.message),
+    refused(IllegalActionError, /true or false/),
   )
 })
 
@@ -199,7 +195,7 @@ function countingStocker(): Plugin {
 test('a fake stocker runs only on the map that names it', (t) => {
   const stairs = { id: 'down', area: 'hall', label: 'stairs down', target: { map: 'below', area: 'gate' } }
   const below = { ...pyCopy(HAND_MADE_MAP), name: 'Below' }
-  const campaign = makeCampaign(join(tempFolder(t), 'campaign'), {
+  const campaign = newCampaign(t, {
     plugins: ['counter'], mapData: { ...pyCopy(HAND_MADE_MAP), stocker: 'counter', links: [stairs] }, start: 'gate',
     party: [{ name: 'Brannoc' }], extraMaps: { below },
   })
@@ -218,5 +214,5 @@ test('a plugin registers as a stocker only once', () => {
   const plugin = testPlugin('counter', 'ruleset')
   registry.addStocker(plugin, {})
 
-  assert.throws(() => registry.addStocker(plugin, {}), (e: Error) => e instanceof PluginError && /counter/.test(e.message))
+  assert.throws(() => registry.addStocker(plugin, {}), refused(PluginError, /counter/))
 })

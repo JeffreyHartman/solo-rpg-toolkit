@@ -1,6 +1,6 @@
 # @solo-rpg/server
 
-The harness engine and server in TypeScript, ported from the Python harness (spec #149 https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/149, ADR 0010).
+The harness engine and server in TypeScript (spec #149 https://github.com/JeffreyHartman/solo-rpg-toolkit/issues/149, ADR 0010).
 Node runs the `.ts` files with type stripping, so the package has no build step.
 
 `bin/solo-harness` runs `serve`, `demo`, and the help of `-h` and `--help`. `npm install` links the bins into `node_modules/.bin`, so `npx solo-harness` runs it from the repo.
@@ -26,7 +26,7 @@ Run these commands from the repo root:
 ## Dicts keep their key order
 
 A Python dict keeps its keys in insertion order. A JavaScript object puts integer-like keys such as `"10"` and `"9"` first, in number order.
-Map ids, area ids and token ids can be integer-like, so the port keeps each dict of JSON data in a `PyDict` of `src/python.ts`.
+Map ids, area ids and token ids can be integer-like, so the server keeps each dict of JSON data in a `PyDict` of `src/python.ts`.
 
 Follow these rules:
 
@@ -67,4 +67,4 @@ Two limits stay:
 | A Python behavior that JavaScript does not copy | A helper in `src/python.ts`, tested in `test/python.test.ts` against values that Python computed. |
 | A unit test | `test/<module>.test.ts`. Shared helpers are in `test/fixtures.ts`: `bareEngine` takes a function that registers a test ruleset, and `testPlugin` makes a plugin. |
 | A server test | `test/server.test.ts`, or a test file for its feature. Use `serveApp` of `test/fixtures.ts`, which serves on a free port of 127.0.0.1 and stops at the end of the test. |
-| Values that Python computed | The output JSON in `test/data/`. A script that needs only the Python standard library goes beside it, and its docstring gives the command that writes the JSON. The values of the Python harness stay as JSON only. |
+| Saved values that a test checks against | A JSON file in `test/data/`. `python-values.json` and `books-values.json` are the output of the Python scripts beside them, and the docstring of each script gives the command that writes it. The other files have no script. |

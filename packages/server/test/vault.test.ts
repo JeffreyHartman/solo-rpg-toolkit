@@ -1,6 +1,6 @@
 /**
  * Tests for the campaign vault: the layout `createCampaign` writes, the engine's mechanical block in character notes,
- * and the Referee's records through `ScriptedReferee`. Ported from `tests/test_harness_vault.py`.
+ * and the Referee's records through `ScriptedReferee`.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -9,17 +9,13 @@ import { test, type TestContext } from 'node:test'
 import { CampaignPaths, createCampaign, loadState } from '../src/campaign.ts'
 import { within } from '../src/files.ts'
 import { pyResolve, UnicodeDecodeError, type PyValue } from '../src/python.ts'
-import type { ToolResultEvent } from '../src/referee/events.ts'
-import { Call, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
+import { Call, type Step } from '../src/referee/scripted.ts'
 import { characterNote, createVault, renameCharacterNote, writeCharacterNotes } from '../src/vault.ts'
-import { HAND_MADE_MAP, NO_WANDERING_PLUGINS, reopen as reopenWith, tempFolder, one } from './fixtures.ts'
-
-/** `open_engine` of `harness_fixtures.py`: the shipped plugins, OSE with no wandering checks, and no dice. */
-const reopen = (root: string) => reopenWith(root, undefined, NO_WANDERING_PLUGINS)
+import { HAND_MADE_MAP, tempFolder, one, refereeTurn, openOse } from './fixtures.ts'
 
 const FOLDERS = ['Characters', 'NPCs', 'Locations', 'Threads', 'Lore & World', 'Sessions', 'Sessions/Raw']
 
-/** `make_campaign` of `harness_fixtures.py`: an OSE campaign with Brannoc at the gate, made by `createCampaign`. */
+/** An OSE campaign with Brannoc at the gate, made by `createCampaign`. */
 function makeCampaign(t: TestContext, party: Record<string, PyValue>[] = [{ name: 'Brannoc' }]): string {
   return createCampaign(join(tempFolder(t), 'campaign'), ['ose'], { mapData: HAND_MADE_MAP, start: 'gate', party })
 }
@@ -111,7 +107,7 @@ test('the mechanical block follows the engine and the story around it stays', (t
   const campaign = makeFighterCampaign(t)
   const note = join(new CampaignPaths(campaign).vault, 'Characters', 'Brannoc.md')
   writeFileSync(note, readFileSync(note, 'utf8') + '\nBrannoc swore an oath at the gate.\n')
-  const engine = reopen(campaign)
+  const engine = openOse(campaign)
 
   engine.act({ type: 'move', to: 'hall' })
 
@@ -126,7 +122,7 @@ test("the mechanical block prints each field from the ruleset's field specs", (t
   }])
   const note = join(new CampaignPaths(campaign).vault, 'Characters', 'Brannoc.md')
 
-  reopen(campaign).act({ type: 'move', to: 'hall' })
+  openOse(campaign).act({ type: 'move', to: 'hall' })
 
   const lines = mechanicalBlock(note).split('\n').filter((line) => line.startsWith('> - ')).map((line) => line.slice(4))
   assert.deepEqual(lines, [
@@ -146,13 +142,6 @@ test("the mechanical block prints each field from the ruleset's field specs", (t
     'oath: the gate',
   ])
 })
-
-async function resultsOf(campaign: string, ...calls: Step[]): Promise<ToolResultEvent[]> {
-  const referee = new ScriptedReferee(reopen(campaign), new CampaignPaths(campaign), [calls])
-  const results: ToolResultEvent[] = []
-  for await (const event of referee.turn('I look around.')) if (event.type === 'tool_result') results.push(event)
-  return results
-}
 
 function edit(old: string, new_: string, extra: Record<string, unknown> = {}): Step {
   return Call('Edit', { file_path: 'Characters/Brannoc.md', old_string: old, new_string: new_, ...extra })
@@ -179,7 +168,7 @@ for (const [id, change] of BLOCK_CHANGES) {
     const note = join(new CampaignPaths(campaign).vault, 'Characters', 'Brannoc.md')
     const before = readFileSync(note, 'utf8')
 
-    const [result, ...rest] = await resultsOf(campaign, change(before))
+    const [result, ...rest] = await refereeTurn(openOse(campaign), change(before))
 
     assert.equal(rest.length, 0)
     assert.equal(result!.denied, true)
@@ -195,8 +184,8 @@ test('the referee cannot build a marker from pieces', async (t) => {
   const note = join(new CampaignPaths(campaign).vault, 'Characters', 'Brannoc.md')
   const before = readFileSync(note, 'utf8')
 
-  const results = await resultsOf(
-    campaign,
+  const results = await refereeTurn(
+    openOse(campaign),
     write('%% engine:begin %\nHp: 60\n%% engine:end %\n', 'Characters/Twin.md'),
     Call('Edit', { file_path: 'Characters/Twin.md', old_string: 'begin %\n', new_string: 'begin %%\n' }),
     Call('Edit', { file_path: 'Characters/Twin.md', old_string: 'end %\n', new_string: 'end %%\n' }),
@@ -215,8 +204,8 @@ test('the referee can edit the story around the mechanical block', async (t) => 
   const note = join(new CampaignPaths(campaign).vault, 'Characters', 'Brannoc.md')
   const block = mechanicalBlock(note)
 
-  const edited = one(await resultsOf(campaign, edit('## Backstory\n', "## Backstory\n\nA miller's son from the hills.\n")))
-  const written = one(await resultsOf(campaign, write(readFileSync(note, 'utf8').replace('## Goals\n', '## Goals\n\nFind his brother.\n'))))
+  const edited = one(await refereeTurn(openOse(campaign), edit('## Backstory\n', "## Backstory\n\nA miller's son from the hills.\n")))
+  const written = one(await refereeTurn(openOse(campaign), write(readFileSync(note, 'utf8').replace('## Goals\n', '## Goals\n\nFind his brother.\n'))))
 
   assert.ok(edited.ok === true && written.ok === true)
   assert.ok(readFileSync(note, 'utf8').includes("A miller's son from the hills."))
@@ -232,8 +221,8 @@ test('a turn that meets an npc writes the record and updates the index', async (
     '---\nname: Old Mag\ntype: npc\nstatus: alive\nmet: Session 001\ndisposition: friendly\n---\n' +
     '# Old Mag\n\nSells rope to [[Brannoc]] at the gate.\n'
 
-  const results = await resultsOf(
-    campaign,
+  const results = await refereeTurn(
+    openOse(campaign),
     Call('Read', { file_path: 'Conventions.md' }),
     Call('Write', { file_path: 'NPCs/Old Mag.md', content: record }),
     Call('Write', { file_path: 'NPCs/_index.md', content: readFileSync(index, 'utf8') + '- [[Old Mag]] - rope seller\n' }),
@@ -247,7 +236,7 @@ test('a turn that meets an npc writes the record and updates the index', async (
 
 test('the raw log index links each session log', (t) => {
   const campaign = makeCampaign(t)
-  const engine = reopen(campaign)
+  const engine = openOse(campaign)
 
   engine.act({ type: 'move', to: 'hall' })
   engine.act({ type: 'move', to: 'gate' })

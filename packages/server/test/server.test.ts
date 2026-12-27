@@ -1,7 +1,6 @@
 /**
- * Tests for the WebSocket messages of `createApp`, through a real socket. Ported from `tests/test_harness_server.py`.
- * The campaign of these tests has the OSE ruleset with no wandering checks. The tests of the Referee are in
- * `server-referee.test.ts`.
+ * Tests for the WebSocket messages of `createApp`, through a real socket. The campaign of these tests has the OSE
+ * ruleset with no wandering checks. The tests of the Referee are in `server-referee.test.ts`.
  */
 import assert from 'node:assert/strict'
 import fs, { chmodSync, mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
@@ -179,7 +178,7 @@ test('free text with no referee returns an error', async (t) => {
 
 const CREATION_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5, 3, 4, 4]
 
-/** A server with no campaign open and a library in a temp folder of `t`, as the `library_client` fixture. */
+/** A server with no campaign open and a library in a temp folder of `t`. */
 async function libraryClient(t: TestContext) {
   const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([...CREATION_ROLLS]))
   return { app: await serveApp(t, null, null, null, library), library }
@@ -307,7 +306,7 @@ test('the snapshot leaves out unknown areas and what FlexTale rolled', async (t)
   assert.deepEqual((hello.state as unknown as State).flextale, {})
 })
 
-test('text that is not a JSON object drops the connection with no close frame, as the Python server does', async (t) => {
+test('text that is not a JSON object drops the connection with no close frame', async (t) => {
   for (const text of ['{not json', '[1, 2]']) {
     const { client } = await connected(t)
     client.sendText(text)
@@ -328,7 +327,7 @@ test('a url with a bad percent escape gets not found and the server continues', 
   await expectMessage(await connect(), 'snapshot')
 })
 
-test('the first message keeps the order of integer-like map ids and area ids, as Python sends them', async (t) => {
+test('the first message keeps the order of integer-like map ids and area ids', async (t) => {
   const engine = bareEngine(t)
   const state = loadJson<State>(engine.paths.state)
   addMap(state, '10', { name: 'Ten', fog: 'known', areas: { b: { name: 'B' } } })
@@ -374,7 +373,7 @@ test('a web build path with a trailing slash serves its files', async (t) => {
   assert.equal(await (await fetch(`${url}a.txt`)).text(), 'a')
 })
 
-test('a request for // gets the root of the web build, or not found with no build, as in Python', async (t) => {
+test('a request for // gets the root of the web build, or not found with no build', async (t) => {
   for (const [dist, status] of [[null, 404], [siteWithSecret(tempFolder(t)), 200]] as const) {
     const { url, connect } = await serveApp(t, bareEngine(t), dist)
     const response = await new Promise<number>((resolve, reject) => {

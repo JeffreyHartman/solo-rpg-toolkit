@@ -4,17 +4,16 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { CampaignPaths, loadState, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { makeCampaign, reopen, tempFolder } from './fixtures.ts'
+import { reopen, refused, newCampaign } from './fixtures.ts'
 
 /** An engine on the `fake` ruleset with the party `party` and no map, whose creation procedure is `fake.make_character`. */
 function fakeEngine(t: TestContext, party: { name: string }[] = [], rolls: number[] = []): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'fake'), { plugins: ['fake'], party }), new ScriptedDice(rolls))
+  return reopen(newCampaign(t, { plugins: ['fake'], party }), new ScriptedDice(rolls))
 }
 
 function make(engine: Engine, name: string): void {
@@ -55,7 +54,7 @@ test('a procedure input that names a member by name is refused with each member 
 
   assert.throws(
     () => engine.act({ type: 'procedure', name: 'fake.push', inputs: { member: 'Bo' } }),
-    (e) => e instanceof IllegalActionError && e.message.includes("'Bo' is a name") && e.message.includes('c1 (Hana), c2 (Bo)'),
+    refused(IllegalActionError, "'Bo' is a name", 'c1 (Hana), c2 (Bo)'),
   )
   const card = engine.act({ type: 'procedure', name: 'fake.push', inputs: { member: 'c2' } })[0]!
   assert.equal(card.text, 'Bo pushes on: rolled 6. Strong hit.')

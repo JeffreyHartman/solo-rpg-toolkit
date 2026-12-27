@@ -1,8 +1,6 @@
 /**
- * Tests for the Referee adapter seam, driven through `ScriptedReferee`. The path guard and the engine tools run here
- * as the Agent SDK adapter runs them, so these tests cover the vault boundary without the SDK. Ported from
- * `tests/test_harness_referee.py`, `test_harness_referee_propose.py`, `test_harness_referee_judgment.py` and
- * `test_harness_referee_ooc_note.py`.
+ * Tests for the Referee adapter seam, driven through `ScriptedReferee`. The path guard and the engine tools run here as
+ * the Agent SDK adapter runs them, so these tests cover the vault boundary without the SDK.
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -18,13 +16,7 @@ import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Say, ScriptedReferee, turnsFromJson, type Step } from '../src/referee/scripted.ts'
 import { systemPrompt } from '../src/referee/sdk.ts'
 import { ENGINE_TOOLS, RefereeTools } from '../src/referee/tools.ts'
-import { HAND_MADE_MAP, makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry, one } from './fixtures.ts'
-
-async function runTurn(referee: ScriptedReferee, text = 'I look around.'): Promise<RefereeEvent[]> {
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn(text)) events.push(event)
-  return events
-}
+import { HAND_MADE_MAP, tempFolder, openTestCampaign, oseEngine, oseRegistry, one, runTurn, toolResults, refereeTurn, newCampaign } from './fixtures.ts'
 
 function scripted(engine: Engine, ...turns: Step[][]): ScriptedReferee {
   return new ScriptedReferee(engine, engine.paths, turns)
@@ -35,13 +27,9 @@ const STATE_HOLDS = 'Unchanged: the <state> block of this turn still holds.'
 /** What the state tool answers beside the snapshot. */
 const STATE_EXTRAS = ['actions', 'procedures', 'creation', 'judgment_categories', 'map_facts', 'make_procedures', 'stockers']
 
-const toolResults = (events: RefereeEvent[]) => events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
-
 /** The one tool result of a turn with one scripted call. */
 async function onlyResult(engine: Engine, step: Step): Promise<ToolResultEvent> {
-  const results = toolResults(await runTurn(scripted(engine, [step])))
-  assert.equal(results.length, 1)
-  return results[0]!
+  return one(await refereeTurn(engine, step))
 }
 
 function write(path: string, text: string): void {
@@ -92,7 +80,7 @@ test('an illegal move is a failed tool result and the party stays', async (t) =>
 
 for (const [args, label] of [[{ to: 'hall' }, 'Moving to an area'], [{ link: 'down' }, 'Taking the down']] as const) {
   test(`a move with no active map is a failed tool result and the turn goes on [${label}]`, async (t) => {
-    const root = makeCampaign(join(tempFolder(t), 'campaign'))
+    const root = newCampaign(t)
     const paths = new CampaignPaths(root)
     const state = loadJson<State>(paths.state)
     state.active_map = null
@@ -115,7 +103,7 @@ test('the move tool takes the connection it names', async (t) => {
       { id: 'gate-hall-arch', a: 'gate', b: 'hall', label: 'arch' },
     ],
   }
-  const engine = oseEngine(t, [], { mapData }, 'two')
+  const engine = oseEngine(t, [], { mapData })
 
   const result = await onlyResult(engine, Call('mcp__engine__move', { to: 'hall', connection: 'gate-hall-arch' }))
 
@@ -376,7 +364,7 @@ for (const tool of ['Bash', 'WebFetch', 'Agent', 'Skill', 'NotebookEdit', 'mcp__
   })
 }
 
-test('a scripted read and edit read a file with \\r\\n or \\r line ends as Python read_text() does', async (t) => {
+test('a scripted read and edit read each \\r\\n and \\r line end of a file as \\n', async (t) => {
   const engine = oseEngine(t)
   const note = join(engine.paths.vault, 'NPCs', 'C.md')
   write(note, 'a\r\nb\rc\nd X X')
@@ -407,8 +395,8 @@ test('a scripted pause holds the turn open and streams nothing', async (t) => {
 })
 
 test('a referee move produces the same events as the player step', async (t) => {
-  const playerEngine = oseEngine(t, [], {}, 'player')
-  const refereeEngine = oseEngine(t, [], {}, 'referee')
+  const playerEngine = oseEngine(t)
+  const refereeEngine = oseEngine(t)
 
   const playerEvents = playerEngine.act({ type: 'move', to: 'hall' }, 'player')
   const result = await onlyResult(refereeEngine, Call('mcp__engine__move', { to: 'hall' }))
@@ -436,7 +424,7 @@ test('a glob and a grep in the vault succeed with no effect', async (t) => {
 
 test('an engine tool name that no tool has is a failed tool result', async (t) => {
   for (const name of ['constructor', '__proto__', 'nothing']) {
-    const result = await onlyResult(oseEngine(t, [], {}, name), Call(`mcp__engine__${name}`, {}))
+    const result = await onlyResult(oseEngine(t), Call(`mcp__engine__${name}`, {}))
 
     assert.deepEqual([result.ok, result.denied, result.error], [false, false, `no engine tool 'mcp__engine__${name}'`])
   }
@@ -461,7 +449,7 @@ test('a read of a path with a NUL byte fails the turn in the guard, not with a f
   await assert.rejects(runTurn(scripted(engine, [Call('Read', { file_path: 'NPCs/a\0b.md' })])), NulPathError)
 })
 
-// The propose tool (test_harness_referee_propose.py)
+// The propose tool
 
 const FORCE_DOOR = { procedure: 'ose.ability_check', inputs: { member: 'c1', ability: 'STR', target: 12 }, reason: 'Brannoc forces the stuck door.' }
 
@@ -520,7 +508,7 @@ test('the propose tool tells the referee to use only the listed inputs', () => {
   assert.ok(tool.description.includes('pass {} for a procedure with no inputs'))
 })
 
-// The judgment_call tool (test_harness_referee_judgment.py). The server test is in server-referee.test.ts.
+// The judgment_call tool. The server test is in server-referee.test.ts.
 
 const ARGS = {
   category: 'ose.rules',
@@ -576,7 +564,7 @@ test('an unknown category is a failed tool result and the state tool lists the k
   assert.deepEqual([categories[0]!.category, categories[0]!.owner], ['ose.rules', 'ask'])
 })
 
-// The out_of_character_note tool (test_harness_referee_ooc_note.py)
+// The out_of_character_note tool
 
 const NOTE = 'None of my tools can add a new light source.'
 
@@ -599,7 +587,7 @@ test('a note goes to the raw log marked out of character', async (t) => {
   assert.ok(readFileSync(engine.paths.rawLog(engine.state().session), 'utf8').includes(`- Referee (out of character): ${NOTE}`))
 })
 
-test('a note is stripped as Python strip() strips it', async (t) => {
+test('a note loses the spaces and control characters around it', async (t) => {
   const result = await onlyResult(oseEngine(t), Call('mcp__engine__out_of_character_note', { text: '\x1f x \x85' }))
 
   assert.deepEqual(result.events, [{ type: 'ooc_note', text: 'x' }])
@@ -607,21 +595,21 @@ test('a note is stripped as Python strip() strips it', async (t) => {
 
 test('an empty note is refused', async (t) => {
   for (const text of ['  ', 0, [], null]) {
-    const result = await onlyResult(oseEngine(t, [], {}, `empty-${JSON.stringify(text)}`), Call('mcp__engine__out_of_character_note', { text }))
+    const result = await onlyResult(oseEngine(t), Call('mcp__engine__out_of_character_note', { text }))
 
     assert.equal(result.ok, false, JSON.stringify(text))
   }
 })
 
 test('the prompt asks for the gm voice and names the note tool', (t) => {
-  const prompt = systemPrompt([], new CampaignPaths(makeCampaign(join(tempFolder(t), 'campaign'))))
+  const prompt = systemPrompt([], new CampaignPaths(newCampaign(t)))
 
   assert.ok(prompt.includes('game master'))
   assert.ok(prompt.includes('mcp__engine__out_of_character_note'))
 })
 
 test('the prompt tells the Referee to take an out-of-character interpretation as fact', (t) => {
-  const prompt = systemPrompt([], new CampaignPaths(makeCampaign(join(tempFolder(t), 'campaign'))))
+  const prompt = systemPrompt([], new CampaignPaths(newCampaign(t)))
 
   assert.match(prompt, /out-of-character message[^\n]*interpretation[^\n]*as a fact of the fiction/)
 })

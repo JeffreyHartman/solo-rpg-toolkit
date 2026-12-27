@@ -12,7 +12,7 @@ import { gearFound } from '../src/gear.ts'
 import { addMember } from '../src/party.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
 import { PLAYER, REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
-import { makeCampaign, oseEngine, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { oseEngine, reopen, testPlugin, refused, newCampaign, finder } from './fixtures.ts'
 
 function coinRuleset(): Plugin {
   return testPlugin('coins', 'ruleset', (registry, self) => {
@@ -25,28 +25,16 @@ function coinRuleset(): Plugin {
   })
 }
 
-/** A module that knows nothing of the party gear: its `find` command only returns a `gear_found` event. */
-function finderModule(): Plugin {
-  return testPlugin('finder', 'module', (registry) => {
-    registry.addCommand('finder.find', (_state, command) => [
-      gearFound(command.coins as Record<string, PyValue>, command.items as Record<string, PyValue>[]),
-    ], [PLAYER])
-  })
-}
-
-const FACTORIES: Record<string, PluginFactory> = { coins: coinRuleset, finder: finderModule }
+const FACTORIES: Record<string, PluginFactory> = { coins: coinRuleset, finder }
 
 function gearEngine(t: TestContext, plugins = ['coins', 'finder'], factories = FACTORIES): Engine {
-  const root = makeCampaign(join(tempFolder(t), 'gear'), { plugins, party: [{ name: 'Wren' }] })
+  const root = newCampaign(t, { plugins, party: [{ name: 'Wren' }] })
   return reopen(root, undefined, factories)
 }
 
 function party(engine: Engine) {
   return engine.state().party
 }
-
-const refused = (kind: new (...args: never[]) => Error, text: string | RegExp) => (e: unknown) =>
-  e instanceof kind && (typeof text === 'string' ? e.message.includes(text) : text.test(e.message))
 
 function items(engine: Engine) {
   return engine.state().items!.map(({ id, name, quantity, carrier }) => ({ id, name, quantity, carrier }))
@@ -68,7 +56,7 @@ test('each member holds zero of each ruleset coin, and so does a member who join
 })
 
 test('a ruleset with no coins gives no member a coins map and no sheet a coins group', (t) => {
-  const engine = reopen(makeCampaign(join(tempFolder(t), 'plain'), { plugins: ['fake'], party: [{ name: 'Wren' }] }))
+  const engine = reopen(newCampaign(t, { plugins: ['fake'], party: [{ name: 'Wren' }] }))
   assert.equal(Object.hasOwn(engine.state().party.members[0]!, 'coins'), false)
   const specs = engine.fieldSpecs()
   assert.ok(![...specs.member, ...specs.party].some((s) => s.key === 'coins'))
@@ -248,7 +236,7 @@ test('the party takes no hp condition or light edit', (t) => {
   for (const [change, value] of [['hp', '-1'], ['condition', 'tired']] as const) {
     assert.throws(() => refereeEdit(engine, change, value), refused(IllegalActionError, new RegExp(`the party takes only .*, not ${change}`)))
   }
-  const lit = oseEngine(t, [], {}, 'lit')
+  const lit = oseEngine(t)
   assert.throws(() => refereeEdit(lit, 'light', 'torch'), refused(IllegalActionError, /the party takes only .*, not light/))
 })
 
@@ -266,7 +254,7 @@ test('the referee edit changes the coins of a member and leaves the party coins 
 })
 
 function twoMembers(t: TestContext): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'gear'), { plugins: ['coins', 'finder'], party: [{ name: 'Wren' }, { name: 'Ash' }] }), undefined, FACTORIES)
+  return reopen(newCampaign(t, { plugins: ['coins', 'finder'], party: [{ name: 'Wren' }, { name: 'Ash' }] }), undefined, FACTORIES)
 }
 
 test('give moves an amount of one coin from the party to a member and from a member to a member', (t) => {
@@ -321,14 +309,14 @@ test('the state note shows the party gear and coins, and each character note the
 })
 
 test('only the ruleset names the coins', () => {
-  assert.throws(() => new Registry().setCoins(finderModule(), pyDict([['gp', 'Gold']])), refused(PluginError, 'only the ruleset'))
+  assert.throws(() => new Registry().setCoins(finder(), pyDict([['gp', 'Gold']])), refused(PluginError, 'only the ruleset'))
 })
 
 test('a ruleset member field or party field cannot take the key of the engine items', (t) => {
   const field = pyDict([['items', { type: 'text', label: 'Items', edit: 'free' }]])
   const onMembers = () => testPlugin('squat', 'ruleset', (registry, self) => registry.addMemberFields(self, field))
   const onParty = () => testPlugin('squat', 'ruleset', (registry, self) => registry.addPartyFields(self, field))
-  const root = makeCampaign(join(tempFolder(t), 's'), { plugins: ['squat'], party: [] })
+  const root = newCampaign(t, { plugins: ['squat'], party: [] })
 
   assert.throws(() => reopen(root, undefined, { squat: onMembers }), refused(PluginError, "engine owns the member field 'items'"))
   assert.throws(() => reopen(root, undefined, { squat: onParty }), refused(PluginError, "engine owns the party field 'items'"))
@@ -338,7 +326,7 @@ test('a ruleset member field or party field cannot take the key of the engine co
   const field = pyDict([['coins', { type: 'integer', label: 'Coins', edit: 'free' }]])
   const onMembers = () => testPlugin('squat', 'ruleset', (registry, self) => registry.addMemberFields(self, field))
   const onParty = () => testPlugin('squat', 'ruleset', (registry, self) => registry.addPartyFields(self, field))
-  const root = makeCampaign(join(tempFolder(t), 's'), { plugins: ['squat'], party: [] })
+  const root = newCampaign(t, { plugins: ['squat'], party: [] })
 
   assert.throws(() => reopen(root, undefined, { squat: onMembers }), refused(PluginError, "engine owns the member field 'coins'; a ruleset names its coins with setCoins"))
   assert.throws(() => reopen(root, undefined, { squat: onParty }), refused(PluginError, "engine owns the party field 'coins'"))

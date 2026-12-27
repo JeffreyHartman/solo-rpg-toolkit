@@ -1,7 +1,6 @@
 /**
  * Tests for `Engine.rulePage` and `section` of `src/rulebook.ts`: the section of a rule's text that the rules library
- * holds (ADR 0008). Ported from `tests/test_harness_rulebook.py`, with `section` also checked against the values that
- * the Python harness computed (`test/data/rulebook-values.json`).
+ * holds (ADR 0008).
  *
  * Every rule file here is synthetic text that the test writes.
  */
@@ -16,12 +15,12 @@ import type { PluginFactory } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { section } from '../src/rulebook.ts'
 import type { RuleSpecData } from '../src/rules.ts'
-import { makeCampaign, reopen, RULEBOOK_VALUES, tempFolder, testPlugin } from './fixtures.ts'
+import { makeCampaign, reopen, RULEBOOK_VALUES, tempFolder, testPlugin, refused } from './fixtures.ts'
 
 const SECTIONS = RULEBOOK_VALUES.sections as [string, string, string | null, string | null][]
 
 for (const [i, [text, heading, pages, want]] of SECTIONS.entries()) {
-  test(`section finds the text that Python finds [${i}]`, () => {
+  test(`section finds the text under the heading of a rule [${i}]`, () => {
     assert.equal(section(text, heading, pages), want, JSON.stringify([text, heading, pages]))
   })
 }
@@ -210,7 +209,7 @@ test('a toolkit procedure shows its about text and the book rules that it uses',
 test('an unknown rule key is refused', (t) => {
   assert.throws(
     () => engineWith(tempFolder(t), null).rulePage('fake.nothing'),
-    (e: unknown) => e instanceof PageNotFoundError && e.message.includes("no rule 'fake.nothing'"),
+    refused(PageNotFoundError, "no rule 'fake.nothing'"),
   )
 })
 

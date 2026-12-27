@@ -1,7 +1,4 @@
-/**
- * Tests for `set_field` on a `list` field: the player adds a row, removes a row, or changes a cell (ADR 0009). Ported
- * from `tests/test_harness_list_edits.py`.
- */
+/** Tests for `set_field` on a `list` field: the player adds a row, removes a row, or changes a cell (ADR 0009). */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
@@ -9,7 +6,7 @@ import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
 import { REFEREE } from '../src/registry.ts'
 import { characterNote } from '../src/vault.ts'
-import { bareEngine, oseEngine, one, type NewMember } from './fixtures.ts'
+import { bareEngine, oseEngine, one, type NewMember, refused } from './fixtures.ts'
 
 const ROPE = { name: 'Rope', count: 1, wear: { value: 0, max: 3 } }
 const WREN: NewMember = { name: 'Wren', grit: { value: 3, max: 3 }, pack: [{ ...ROPE }] }
@@ -81,7 +78,7 @@ for (const [id, command, problem] of BAD_ROW_EDITS) {
 
     assert.throws(
       () => engine.act({ type: 'set_field', who: 'c1', field: 'pack', ...command }),
-      (e) => e instanceof IllegalActionError && e.message.includes(problem),
+      refused(IllegalActionError, problem),
     )
 
     assert.deepEqual(pack(engine), [ROPE])
@@ -100,7 +97,7 @@ test('the engine refuses a referee track cell above its maximum', (t) => {
   const engine = fakeEngine(t)
   const command = { type: 'set_field', who: 'c1', field: 'pack', row: 'Rope', cell: 'wear', part: 'value', value: 9 }
 
-  assert.throws(() => engine.act(command, REFEREE), (e) => e instanceof IllegalActionError && e.message.includes('at most'))
+  assert.throws(() => engine.act(command, REFEREE), refused(IllegalActionError, 'at most'))
 
   assert.deepEqual(pack(engine), [ROPE])
 })
@@ -110,7 +107,7 @@ test('the engine refuses a new key that another row holds', (t) => {
 
   assert.throws(
     () => engine.act({ type: 'set_field', who: 'c1', field: 'pack', row: 'Torch', cell: 'name', value: 'Rope' }),
-    (e) => e instanceof IllegalActionError && e.message.includes('already'),
+    refused(IllegalActionError, 'already'),
   )
 })
 

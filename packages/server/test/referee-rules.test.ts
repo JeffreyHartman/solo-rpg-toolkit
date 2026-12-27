@@ -1,5 +1,5 @@
 /**
- * Tests for the `read_rule` engine tool (ADR 0008). Ported from `tests/test_harness_referee_rules.py`.
+ * Tests for the `read_rule` engine tool (ADR 0008).
  *
  * Every rule file here is synthetic text that the test writes.
  */
@@ -12,11 +12,9 @@ import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { systemPrompt } from '../src/referee/sdk.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { makeCampaign, one, refereeTurn, reopen, tempFolder } from './fixtures.ts'
+import { makeCampaign, one, refereeTurn, reopen, tempFolder, runTurn, writeFakeBook } from './fixtures.ts'
 
 type ToolStartEvent = Extract<RefereeEvent, { type: 'tool_start' }>
-
-const FAKE_BOOK = '# Fake Rules\n\n## Pushing On\n\nA synthetic rule: roll a d6.\n\n## Resting\n\nAnother rule.\n'
 
 function fakeEngine(temp: string, rulesDir: string | null): Engine {
   const root = makeCampaign(join(temp, 'c'), { plugins: ['fake'], party: [{ name: 'Wren' }] })
@@ -26,18 +24,14 @@ function fakeEngine(temp: string, rulesDir: string | null): Engine {
 async function readRule(temp: string, rulesDir: string | null, key: string): Promise<[Engine, ToolStartEvent, ToolResultEvent]> {
   const engine = fakeEngine(temp, rulesDir)
   const referee = new ScriptedReferee(engine, engine.paths, [[Call('mcp__engine__read_rule', { key })]])
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Can Wren push on?')) events.push(event)
-  const [start, result] = events
+  const [start, result] = await runTurn(referee, 'Can Wren push on?')
   assert.ok(start?.type === 'tool_start' && result?.type === 'tool_result')
   return [engine, start, result]
 }
 
 test('read rule returns the page that the panel shows', async (t) => {
   const temp = tempFolder(t)
-  const library = join(temp, 'rules')
-  mkdirSync(join(library, 'fake'), { recursive: true })
-  writeFileSync(join(library, 'fake', 'fake.md'), FAKE_BOOK)
+  const library = writeFakeBook(join(temp, 'rules'))
 
   const [engine, start, result] = await readRule(temp, library, 'fake.push')
 

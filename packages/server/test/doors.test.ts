@@ -1,7 +1,4 @@
-/**
- * Tests for doors on connections: the step through a door, the `door` command, door actions and the player view.
- * Ported from `tests/test_harness_doors.py`.
- */
+/** Tests for doors on connections: the step through a door, the `door` command, door actions and the player view. */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { doorProblems } from '../src/commands/doors.ts'
@@ -13,7 +10,7 @@ import type { Door, Event } from '../src/state.ts'
 import { pyCopy } from '../src/python.ts'
 import { Registry, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { bareEngine, HAND_MADE_MAP, oseEngine, testPlugin, testRules } from './fixtures.ts'
+import { bareEngine, HAND_MADE_MAP, oseEngine, testPlugin, testRules, refused, types } from './fixtures.ts'
 
 type Register = (registry: Registry, plugin: Plugin) => void
 
@@ -52,7 +49,6 @@ const lockpick: Register = (registry, plugin) => {
   }, { label: 'Pick the lock', outcomes: OUTCOMES, rule: 'bare.rule' })
 }
 
-const types = (events: Event[]) => events.map((e) => e.type)
 
 test('with no door procedure a closed door opens with no roll and the party moves', (t) => {
   const engine = doorEngine(t, { state: 'closed' })
@@ -104,7 +100,7 @@ test('a step through a door the party knows is locked is refused and changes not
   const engine = doorEngine(t, { state: 'locked', lock_known: true })
   const before = engine.state()
 
-  assert.throws(() => engine.act({ type: 'move', to: 'hall' }), (e) => e instanceof DoorLockedError && e.message.includes('locked'))
+  assert.throws(() => engine.act({ type: 'move', to: 'hall' }), refused(DoorLockedError, 'locked'))
 
   assert.deepEqual(engine.state(), before)
 })
@@ -124,7 +120,7 @@ for (const door of [{ state: 'closed' }, { state: 'locked' }] as Door[]) {
 
     assert.throws(
       () => engine.act({ type: 'door', connection: 'gate-hall', action: 'close' }),
-      (e) => e instanceof IllegalActionError && e.message.includes('not open'),
+      refused(IllegalActionError, 'not open'),
     )
   })
 }
@@ -190,7 +186,7 @@ test('a ruleset registers at most one closed door procedure', () => {
   const bare = testPlugin('bare', 'ruleset')
   registry.addDoorProcedure(bare, 'closed', 'force', () => [true, []])
 
-  assert.throws(() => registry.addDoorProcedure(bare, 'closed', 'kick', () => [true, []]), (e) => e instanceof PluginError && e.message.includes('already'))
+  assert.throws(() => registry.addDoorProcedure(bare, 'closed', 'kick', () => [true, []]), refused(PluginError, 'already'))
 })
 
 test('only a ruleset registers a door procedure', () => {
@@ -198,7 +194,7 @@ test('only a ruleset registers a door procedure', () => {
 
   assert.throws(
     () => new Registry().addDoorProcedure(extra, 'locked', 'pick', () => [true, []]),
-    (e) => e instanceof PluginError && e.message.includes('ruleset'),
+    refused(PluginError, 'ruleset'),
   )
 })
 
@@ -340,7 +336,7 @@ for (const trapState of ['hidden', 'spent'] as const) {
 
     assert.throws(
       () => engine.act({ type: 'door', connection: 'gate-hall', action: 'spring' }),
-      (e) => e instanceof IllegalActionError && e.message.includes('no trap'),
+      refused(IllegalActionError, 'no trap'),
     )
   })
 }

@@ -1,6 +1,6 @@
 /**
  * Tests for the git hooks `.githooks/commit-msg` and `.githooks/pre-commit`, and for `scripts/enable-hooks`. Each test
- * runs the file as a program, as git runs it. Ported from `tests/test_git_hooks.py`.
+ * runs the file as a program, as git runs it.
  */
 import assert from 'node:assert/strict'
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process'

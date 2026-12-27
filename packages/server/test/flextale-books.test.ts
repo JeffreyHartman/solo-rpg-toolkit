@@ -1,6 +1,6 @@
 /**
  * Tests for `FlextaleImporter` of `flextale-books.ts`, the FlexTale QuickStart row of the Books screen, on synthetic
- * text. Ported from `tests/test_flextale_books.py`.
+ * text.
  *
  * The extractor is injected and each fake PDF is an empty file whose name picks the text it yields.
  */

@@ -1,8 +1,4 @@
-/**
- * Tests for the import graph of `src/engine.ts` and `src/plugins/index.ts`: they load without `ws` and the Agent SDK.
- * Ported from `engine_and_plugins_import_without_the_server_stack` of `tests/test_harness_packaging.py`. The other two
- * tests of that file checked `pyproject.toml`, which no longer exists.
- */
+/** Tests for the import graph of `src/engine.ts` and `src/plugins/index.ts`: they load without `ws` and the Agent SDK. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'

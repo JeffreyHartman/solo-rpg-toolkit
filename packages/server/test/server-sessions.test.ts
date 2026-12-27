@@ -1,34 +1,27 @@
 /**
  * Tests for the session messages of `createApp`, with `ScriptedReferee`: New session, End session, the `end_session`
- * tool, starts with and without a recap, and owed write-ups. Ported from `tests/test_harness_server_sessions.py`.
+ * tool, starts with and without a recap, and owed write-ups.
  *
- * The context, budget, model, effort and compact tests of the same Python file are here too.
+ * The tests of the context, the budget, the model, the effort and compact are here too.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../src/engine.ts'
 import type { TurnInput, TurnKind } from '../src/referee/base.ts'
 import type { ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
-import { HAND_MADE_MAP, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, one } from './fixtures.ts'
+import {
+  HAND_MADE_MAP, serveApp, type Client, one, receiveUntil, receiveTurn, refereeEvents, type Message, runTurn, toolResults, oseEngine,
+} from './fixtures.ts'
 
 const NOTE = 'Sessions/Session 001 - The Gate.md'
 const NOTE_2 = 'Sessions/Session 002 - The Well.md'
 const CLOSE = { label: 'Close without write-up', message: 'close_without_writeup' }
 
-type Message = ServerMessage & Record<string, unknown>
-type RefereeMessage = { type: 'referee'; event: Record<string, unknown> & { type: string } }
-
-/** `make_campaign` and `open_engine` of `harness_fixtures.py`: OSE with no wandering checks, and no dice. */
-function campaignEngine(t: TestContext, mapData = HAND_MADE_MAP): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'], mapData }), undefined, NO_WANDERING_PLUGINS)
-}
-
 function refereeClient(t: TestContext, ...turns: Step[][]) {
-  return servedReferee(t, campaignEngine(t), turns)
+  return servedReferee(t, oseEngine(t), turns)
 }
 
 async function servedReferee(t: TestContext, engine: Engine, turns: Step[][]) {
@@ -43,22 +36,6 @@ async function connect(served: { connect: () => Promise<Client> }): Promise<Clie
   return client
 }
 
-async function receiveUntil(client: Client, kind: string): Promise<Message[]> {
-  const messages: Message[] = []
-  do messages.push((await client.receive()) as Message)
-  while (messages.at(-1)!.type !== kind)
-  return messages
-}
-
-/** The messages up to the end of the Referee turn. */
-async function receiveTurn(client: Client): Promise<Message[]> {
-  const messages: Message[] = []
-  do messages.push((await client.receive()) as Message)
-  while (!(messages.at(-1)!.type === 'turn' && messages.at(-1)!.running === false))
-  return messages
-}
-
-const refereeEvents = (messages: Message[]) => messages.filter((m): m is Message & RefereeMessage => m.type === 'referee').map((m) => m.event)
 const texts = (messages: Message[]) => refereeEvents(messages).map((e) => e.text)
 
 function writeNote(path: string, session: number): Step {
@@ -220,7 +197,7 @@ class FailingReferee extends ScriptedReferee {
 }
 
 test('a failed compact sends its error to the sender', async (t) => {
-  const engine = campaignEngine(t)
+  const engine = oseEngine(t)
   const served = await serveApp(t, engine, null, new FailingReferee(engine, engine.paths))
   const client = await connect(served)
   client.send({ type: 'compact' })
@@ -229,7 +206,7 @@ test('a failed compact sends its error to the sender', async (t) => {
 })
 
 test('a model or effort the referee cannot take sends an error to every connection and the setting stays saved', async (t) => {
-  const engine = campaignEngine(t)
+  const engine = oseEngine(t)
   const served = await serveApp(t, engine, null, new FailingReferee(engine, engine.paths))
   const client = await connect(served)
   const other = await connect(served)
@@ -276,7 +253,9 @@ test('end session has the referee write the clean note then starts the next sess
 /** A campaign whose Long Hall has an unfound secret door, the north stair, with the party in the hall. */
 function secretDoorEngine(t: TestContext): Engine {
   const [arch, stair] = HAND_MADE_MAP.connections
-  const engine = campaignEngine(t, { ...HAND_MADE_MAP, connections: [arch!, { ...stair!, door: { state: 'closed', secret: 'hidden' } }] })
+  const engine = oseEngine(t, [], {
+    mapData: { ...HAND_MADE_MAP, connections: [arch!, { ...stair!, door: { state: 'closed', secret: 'hidden' } }] },
+  })
   engine.act({ type: 'move', to: 'hall' })
   return engine
 }
@@ -385,7 +364,7 @@ test('end session before any play returns an error', async (t) => {
 })
 
 test('session controls with no referee return an error', async (t) => {
-  const client = await connect(await serveApp(t, campaignEngine(t)))
+  const client = await connect(await serveApp(t, oseEngine(t)))
   client.send({ type: 'compact' })
   const error = await client.receive()
 
@@ -432,23 +411,20 @@ test('the referee end session tool runs the end session flow', async (t) => {
 })
 
 /** The tool results of one turn of `kind` that takes `steps`. */
-async function toolResults(engine: Engine, kind: TurnKind, ...steps: Step[]): Promise<ToolResultEvent[]> {
-  const referee = new ScriptedReferee(engine, engine.paths, [steps])
-  const results: ToolResultEvent[] = []
-  for await (const event of referee.turn('Done.', null, kind)) if (event.type === 'tool_result') results.push(event)
-  return results
+async function resultsOf(engine: Engine, kind: TurnKind, ...steps: Step[]): Promise<ToolResultEvent[]> {
+  return toolResults(await runTurn(new ScriptedReferee(engine, engine.paths, [steps]), 'Done.', kind))
 }
 
 test('the end session tool refuses a session with no play', async (t) => {
-  const engine = campaignEngine(t)
-  const refused = one(await toolResults(engine, 'play', END_SESSION))
+  const engine = oseEngine(t)
+  const refused = one(await resultsOf(engine, 'play', END_SESSION))
 
   assert.ok(refused.ok === false && refused.error!.includes('no play'))
   assert.equal(engine.state().session, 1)
 })
 
 test('in a write up the end session tool says to write the note, also when the session that starts has no play', async (t) => {
-  const answered = one(await toolResults(campaignEngine(t), 'write-up', END_SESSION))
+  const answered = one(await resultsOf(oseEngine(t), 'write-up', END_SESSION))
 
   assert.deepEqual(answered.output, { status: 'The session is already ending. Write the session note now.' })
 })
@@ -459,7 +435,7 @@ for (const kind of ['recap', 'write-up'] as const) {
     const secret = join(engine.paths.referee, 'Area 4 secret.md')
     writeFileSync(secret, 'A door hides behind the tapestry.')
     const take = Call('mcp__engine__edit', { who: 'c1', change: 'add_item', value: 'rope', reason: 'It hangs on a hook.' })
-    const [unchanged, , state, read, searched] = await toolResults(
+    const [unchanged, , state, read, searched] = await resultsOf(
       engine, kind, Call('mcp__engine__state'), take, Call('mcp__engine__state'), Call('Read', { file_path: secret }), Call('Grep', { pattern: 'door', path: engine.paths.referee }),
     )
 
@@ -471,7 +447,7 @@ for (const kind of ['recap', 'write-up'] as const) {
 
 test('start session ends a conversation left over from a closed session', async (t) => {
   const { served, referee } = await refereeClient(t, [Say('A recap.')], [Say('You stand at the gate.')])
-  for await (const _event of referee.turn('Tell the story so far.'));
+  await runTurn(referee, 'Tell the story so far.')
   const client = await connect(served)
   client.send({ type: 'start_session' })
   await receiveUntil(client, 'history')

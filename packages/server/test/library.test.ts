@@ -1,4 +1,4 @@
-/** Tests for `Library`: list, create and open campaigns in one folder. Ported from `tests/test_harness_library.py`. */
+/** Tests for `Library`: list, create and open campaigns in one folder. */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

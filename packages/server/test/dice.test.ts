@@ -1,4 +1,4 @@
-/** Tests for `dice`: NdN notation and one draw per die. Ported from `tests/test_dice.py`. */
+/** Tests for `dice`: NdN notation and one draw per die. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DiceError, DiceSpec, parseDice, rollDice } from '../src/dice.ts'
@@ -24,7 +24,7 @@ test('whitespace and case', () => {
   assert.deepEqual(parseDice(' 2D6 + 1 '), new DiceSpec(2, 6, 1))
 })
 
-test('Unicode decimal digits parse as Python int parses them', () => {
+test('the decimal digits of any script parse', () => {
   assert.deepEqual(parseDice('٢d٦+١'), new DiceSpec(2, 6, 1))
   assert.deepEqual(parseDice('d𑛜'), new DiceSpec(1, 2, 0))
 })

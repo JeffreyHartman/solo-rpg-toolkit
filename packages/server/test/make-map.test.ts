@@ -1,16 +1,13 @@
-/**
- * Tests for the engine commands `make_map` (source `referee`) and `place_party`, and the scenery fog rule. Ported from
- * `tests/test_harness_make_map.py`.
- */
+/** Tests for the engine commands `make_map` (source `referee`) and `place_party`, and the scenery fog rule. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { CampaignPaths, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
 import type { Event, ShapePart } from '../src/state.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, one } from './fixtures.ts'
+import { one, oseEngine, openOse, newCampaign } from './fixtures.ts'
+import { pyCopy } from '../src/python.ts'
 
 const GROTTO = {
   type: 'make_map',
@@ -58,25 +55,16 @@ class RefereeEngine {
   }
 }
 
-function campaign(t: TestContext): string {
-  return makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] })
-}
-
 function openEngine(root: string): RefereeEngine {
-  return new RefereeEngine(reopen(root, undefined, NO_WANDERING_PLUGINS))
+  return new RefereeEngine(openOse(root))
 }
 
 function engineFor(t: TestContext): RefereeEngine {
-  return openEngine(campaign(t))
-}
-
-/** A deep copy of `value`. */
-function copied<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T
+  return new RefereeEngine(oseEngine(t))
 }
 
 function grotto(changes: Record<string, unknown> = {}): Record<string, unknown> {
-  return { ...copied(GROTTO), ...changes }
+  return { ...pyCopy(GROTTO), ...changes }
 }
 
 function refusal(engine: RefereeEngine, command: Record<string, unknown>): string {
@@ -122,7 +110,7 @@ test('make map stores a hidden map with shapes terrain and features and keeps th
 })
 
 test('make map shows no card and the Referee log keeps the reason', (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t, { plugins: ['ose'] })
   const engine = openEngine(root)
   const events = engine.act(grotto())
 
@@ -166,7 +154,7 @@ test('make map refuses a connection to a missing area and names both', (t) => {
 
 test('make map refuses a shape outside the bounds and names the area', (t) => {
   const engine = engineFor(t)
-  const areas = copied(GROTTO.areas)
+  const areas = pyCopy(GROTTO.areas)
   areas[3]!.shape = [{ rect: [180, 0, 40, 40] }]
 
   const message = refusal(engine, grotto({ areas }))
@@ -177,7 +165,7 @@ test('make map refuses a shape outside the bounds and names the area', (t) => {
 
 test('make map reports every problem at once', (t) => {
   const engine = engineFor(t)
-  const areas = copied(GROTTO.areas)
+  const areas = pyCopy(GROTTO.areas)
   areas[3]!.shape = [{ poly: [[150, 0], [250, 0], [150, 40]] }]
   const connections = [...GROTTO.connections, { id: 'c9', a: 'pool', b: 'vault' }]
 
@@ -320,7 +308,7 @@ test('place party refuses with no reason and changes nothing', (t) => {
 })
 
 test('place party refuses during combat', (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t, { plugins: ['ose'] })
   let engine = openEngine(root)
   engine.act(grotto())
   const state = engine.state()

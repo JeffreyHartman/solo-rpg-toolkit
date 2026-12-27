@@ -1,7 +1,4 @@
-/**
- * Tests for the opening turn of a campaign over the WebSocket of `createApp`, with `ScriptedReferee`. Ported from
- * `tests/test_harness_server_opening.py`.
- */
+/** Tests for the opening turn of a campaign over the WebSocket of `createApp`, with `ScriptedReferee`. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,7 +13,7 @@ import { openingRequest, type TurnInput } from '../src/referee/base.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { Plugin, Registry } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { NO_WANDERING_PLUGINS, serveApp, tempFolder, type Client, one } from './fixtures.ts'
+import { NO_WANDERING_PLUGINS, serveApp, tempFolder, type Client, one, receiveUntil, receiveTurn } from './fixtures.ts'
 
 /** A fake level: two rooms, and with `down` a link with no target in the far one. */
 function pit(request: { params: Record<string, unknown> }) {
@@ -36,7 +33,7 @@ function pit(request: { params: Record<string, unknown> }) {
   }
 }
 
-/** The generator `digger` of the Python test, with one make procedure `digger.pit`. */
+/** The generator `digger`, with one make procedure `digger.pit`. */
 function digger(): Plugin {
   const plugin: Plugin = {
     name: 'digger',
@@ -57,14 +54,6 @@ async function unplaced(t: TestContext, turns: Step[][], party: Record<string, u
   const referee = new ScriptedReferee(engine, new CampaignPaths(root), turns)
   const app = await serveApp(t, engine, null, referee)
   return { app, referee, engine }
-}
-
-async function receiveUntil(client: Client, kind: ServerMessage['type']): Promise<ServerMessage[]> {
-  const messages: ServerMessage[] = []
-  for (;;) {
-    messages.push(await client.receive())
-    if (messages.at(-1)!.type === kind) return messages
-  }
 }
 
 const LEVEL_1 = Call('mcp__engine__make_map', {
@@ -96,16 +85,6 @@ const PLACE = Call('mcp__engine__place_party', { map: 'town', area: 'square', re
 const OPENING: Step[] = [LEVEL_1, TOWN, RETURN, PLACE, Say('Rain falls on the market.')]
 
 type ErrorMessage = Extract<ServerMessage, { type: 'error' }>
-
-const turnEnds = (message: ServerMessage) => message.type === 'turn' && !message.running
-
-/** The messages up to the end of the Referee turn, the `turn` message that ends it included. */
-async function receiveTurn(client: Client): Promise<ServerMessage[]> {
-  const messages: ServerMessage[] = []
-  do messages.push(await client.receive())
-  while (!turnEnds(messages.at(-1)!))
-  return messages
-}
 
 /** Send Start the campaign on a new connection, and return the history and the messages of the opening turn. */
 async function start(client: Client) {

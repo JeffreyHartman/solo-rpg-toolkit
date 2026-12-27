@@ -1,7 +1,6 @@
 /**
- * Tests for the prompt texts of `referee/base.ts`: the JSON of the state as Python's `json.dumps(snapshot)`
- * prints it, its indented copy for the context drawer, and `chars` counted as Python's `len`. The values come from the
- * Python harness (`test/data/referee-values.json`).
+ * Tests for the prompt texts of `referee/base.ts`: the JSON of the state, which escapes each character outside ASCII,
+ * its indented copy for the context drawer, and `chars`, which counts code points.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -24,6 +23,6 @@ test('the turn prompt prints the state on one line, and the drawer shows it inde
   assert.deepEqual(shown, { label: 'State snapshot', chars: line.length, text: indented })
 })
 
-test('a context part counts its characters as python len does', () => {
+test('a context part counts an emoji as one character', () => {
   assert.equal(contextPart('x', 'a\u{1F600}b').chars, 3)
 })

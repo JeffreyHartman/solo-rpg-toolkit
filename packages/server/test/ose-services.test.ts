@@ -1,6 +1,5 @@
 /** Tests for the services of a settlement in OSE through `Engine.act`: the rest at an inn, the visit to a temple and the shop. */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { oseData } from '../../../plugins/ose/server/data.ts'
 import { shopOf } from '../../../plugins/ose/server/shop-view.ts'
@@ -8,7 +7,7 @@ import type { Engine } from '../src/engine.ts'
 import { PLAYER, REFEREE, type Actor } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { goblinFight, makeCampaign, mapWith, one, reopen, settlement, tempFolder, type CampaignOptions, type NewMember } from './fixtures.ts'
+import { goblinFight, mapWith, one, reopen, settlement, type CampaignOptions, type NewMember, newCampaign } from './fixtures.ts'
 
 const settlementWith = (kind: string) => settlement(mapWith(kind))
 
@@ -16,7 +15,7 @@ const hurt = (name: string, value: number, max: number, more: Partial<NewMember>
 
 /** An engine with the shipped OSE ruleset, wandering checks included, on a settlement with an inn and the dice `rolls`. */
 function townEngine(t: TestContext, rolls: number[], options: CampaignOptions = {}): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'c'), { plugins: ['ose'], mapData: settlementWith('inn'), ...options }), new ScriptedDice(rolls))
+  return reopen(newCampaign(t, { plugins: ['ose'], mapData: settlementWith('inn'), ...options }), new ScriptedDice(rolls))
 }
 
 const rest = (engine: Engine, until_healed: boolean) => engine.act({ type: 'ose.rest_days', until_healed })

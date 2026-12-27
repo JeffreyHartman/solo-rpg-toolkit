@@ -1,33 +1,17 @@
-/**
- * Tests for sessions: `Engine.newSession`, the session opening, the session card, and the Referee's session requests.
- * Ported from `tests/test_harness_sessions.py`.
- */
+/** Tests for sessions: `Engine.newSession`, the session opening, the session card, and the Referee's session requests. */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, type TestContext } from 'node:test'
+import { test } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
-import type { Engine } from '../src/engine.ts'
 import { SessionError, SettingError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
 import { endSessionRequest, recapRequest } from '../src/referee/base.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
-import { bareEngine, makeCampaign, NO_WANDERING_PLUGINS, reopen as reopenWith, tempFolder } from './fixtures.ts'
-
-/** `open_engine` of `harness_fixtures.py`: the shipped plugins, OSE with no wandering checks, and no dice. */
-const reopen = (root: string) => reopenWith(root, undefined, NO_WANDERING_PLUGINS)
-
-/** The `engine` fixture: an OSE campaign with Brannoc at the gate. */
-function engine(t: TestContext): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] }))
-}
-
-async function runTurn(referee: ScriptedReferee, text = 'I look around.'): Promise<void> {
-  for await (const _event of referee.turn(text));
-}
+import { bareEngine, refused, runTurn, oseEngine, openOse } from './fixtures.ts'
 
 test('a new session after play ends the raw log and starts the next session', (t) => {
-  const e = engine(t)
+  const e = oseEngine(t)
   const paths = e.paths
   e.act({ type: 'move', to: 'hall' })
 
@@ -35,21 +19,21 @@ test('a new session after play ends the raw log and starts the next session', (t
 
   assert.deepEqual(events.map((ev) => ev.type), ['session_ended'])
   assert.equal(e.state().session, 2)
-  assert.equal(reopen(paths.root).state().session, 2)
+  assert.equal(openOse(paths.root).state().session, 2)
   assert.ok(readFileSync(paths.rawLog(1), 'utf8').includes('Session 1 ends.'))
   assert.ok(!existsSync(paths.rawLog(2)))
   assert.ok(readFileSync(paths.stateNote, 'utf8').includes('Session: 2'))
 })
 
 test('a new session with nothing played keeps the session number', (t) => {
-  const e = engine(t)
+  const e = oseEngine(t)
 
   assert.deepEqual(e.newSession(), [])
   assert.equal(e.state().session, 1)
 })
 
 test('the first turn of a conversation opens the session from the vault', async (t) => {
-  const e = engine(t)
+  const e = oseEngine(t)
   const referee = new ScriptedReferee(e, e.paths)
 
   await runTurn(referee, 'first')
@@ -62,7 +46,7 @@ test('the first turn of a conversation opens the session from the vault', async 
 })
 
 test('a new conversation reads the last clean session note', async (t) => {
-  const e = engine(t)
+  const e = oseEngine(t)
   const paths = e.paths
   e.act({ type: 'move', to: 'hall' })
   writeFileSync(join(paths.vault, 'Sessions', 'Session 001 - The Gate.md'), '# The Gate\n')
@@ -81,7 +65,7 @@ test('a new conversation reads the last clean session note', async (t) => {
 })
 
 test('the scripted turn context lists the prompt parts and tool results', async (t) => {
-  const e = engine(t)
+  const e = oseEngine(t)
   const referee = new ScriptedReferee(e, e.paths, [[Call('mcp__engine__move', { to: 'hall' })]])
 
   await runTurn(referee, 'I walk east.')
@@ -104,7 +88,7 @@ test('referee settings change and persist', (t) => {
   engine.changeSetting('referee', 'effort', 'high')
   engine.changeSetting('referee', 'budget', 80000)
 
-  assert.deepEqual(reopen(engine.paths.root).settings().referee, { model: 'opus', effort: 'high', budget: 80000 })
+  assert.deepEqual(openOse(engine.paths.root).settings().referee, { model: 'opus', effort: 'high', budget: 80000 })
 })
 
 const BAD_REFEREE_SETTINGS: [string, unknown, string][] = [
@@ -128,10 +112,9 @@ for (const [key, value, message] of BAD_REFEREE_SETTINGS) {
 }
 
 test('the session card shows the map the area hp and conditions and opens no raw log', (t) => {
-  const e = reopen(makeCampaign(join(tempFolder(t), 'campaign'), {
-    plugins: ['ose'],
+  const e = oseEngine(t, [], {
     party: [{ name: 'Brannoc', hp: { value: 5, max: 8 }, conditions: ['poisoned'] }, { name: 'Iska' }],
-  }))
+  })
 
   const card = e.sessionCard()
 
@@ -147,17 +130,17 @@ test('the session card shows the map the area hp and conditions and opens no raw
 })
 
 test('the session card before the party is placed shows only the party', (t) => {
-  const e = engine(t)
+  const e = oseEngine(t)
   writeJson(e.paths.state, { ...e.state(), maps: {}, active_map: null })
 
-  const card = reopen(e.paths.root).sessionCard()
+  const card = openOse(e.paths.root).sessionCard()
 
   assert.deepEqual([card.map, card.area], [null, null])
   assert.equal(card.text, 'Session 1 starts. Brannoc.')
 })
 
 test('a second start with no play between adds no second card', (t) => {
-  const e = engine(t)
+  const e = oseEngine(t)
 
   e.sessionCard()
   e.sessionCard()
@@ -166,7 +149,7 @@ test('a second start with no play between adds no second card', (t) => {
 })
 
 test('close without write up starts the next session and records the owed write up', (t) => {
-  const e = engine(t)
+  const e = oseEngine(t)
   e.act({ type: 'move', to: 'hall' })
 
   const events = e.closeWithoutWriteup()
@@ -174,20 +157,20 @@ test('close without write up starts the next session and records the owed write 
   assert.deepEqual(events.map((ev) => ev.type), ['session_ended'])
   assert.equal(e.state().session, 2)
   assert.deepEqual(e.owedWriteups(), [1])
-  assert.deepEqual(reopen(e.paths.root).owedWriteups(), [1])
+  assert.deepEqual(openOse(e.paths.root).owedWriteups(), [1])
 })
 
 test('close without write up refuses a session with no play', (t) => {
-  const e = engine(t)
+  const e = oseEngine(t)
 
-  assert.throws(() => e.closeWithoutWriteup(), (error: Error) => error instanceof SessionError && error.message.includes('no play'))
+  assert.throws(() => e.closeWithoutWriteup(), refused(SessionError, 'no play'))
 
   assert.equal(e.state().session, 1)
   assert.deepEqual(e.owedWriteups(), [])
 })
 
 test('owed write ups list oldest first and a settled one leaves the list', (t) => {
-  const e = engine(t)
+  const e = oseEngine(t)
   e.act({ type: 'move', to: 'hall' })
   e.closeWithoutWriteup()
   e.act({ type: 'move', to: 'gate' })
@@ -195,11 +178,11 @@ test('owed write ups list oldest first and a settled one leaves the list', (t) =
 
   assert.deepEqual(e.owedWriteups(), [1, 2])
   e.settleWriteup(1)
-  assert.deepEqual(reopen(e.paths.root).owedWriteups(), [2])
+  assert.deepEqual(openOse(e.paths.root).owedWriteups(), [2])
 })
 
 test('the write up request of an owed session warns against overwriting later sessions', (t) => {
-  const e = engine(t)
+  const e = oseEngine(t)
   e.act({ type: 'move', to: 'hall' })
   const request = (session: number) => endSessionRequest(e.paths, 1, { ...e.state(), session })
 
@@ -212,7 +195,7 @@ test('the write up request of an owed session warns against overwriting later se
 })
 
 test('the recap names the raw log of each owed session', (t) => {
-  const e = engine(t)
+  const e = oseEngine(t)
 
   const request = recapRequest(e.paths, { ...e.state(), session: 4 }, [1])
 

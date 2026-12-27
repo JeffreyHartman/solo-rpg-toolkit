@@ -1,7 +1,4 @@
-/**
- * Tests for where a step puts the party token (`innerPoint`) and for a drop on the gap of an exit. Ported from
- * `tests/test_harness_map_movement.py`.
- */
+/** Tests for where a step puts the party token (`innerPoint`) and for a drop on the gap of an exit. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { box, inShape, innerPoint } from '../src/geometry.ts'

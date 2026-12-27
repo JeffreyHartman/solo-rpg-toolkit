@@ -1,11 +1,7 @@
-/**
- * Tests for `parseOutcomes` and `checkCards` through `Registry.addOutcomes` and `Engine.act`, ported from
- * `tests/test_harness_outcomes.py`.
- */
+/** Tests for `parseOutcomes` and `checkCards` through `Registry.addOutcomes` and `Engine.act`. */
 import type { InputSpec } from '@solo-rpg/shared/protocol'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { PluginError } from '../src/errors.ts'
@@ -14,7 +10,7 @@ import { pyDict, type PyDict, type PyValue } from '../src/python.ts'
 import { PLAYER, Registry, type CommandHandler } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin, testRules, oseEngine, one } from './fixtures.ts'
+import { bareEngine, reopen, testPlugin, testRules, oseEngine, one, refused, newCampaign } from './fixtures.ts'
 
 const WREN = { name: 'Wren', grit: { value: 3, max: 5 } }
 
@@ -78,7 +74,7 @@ const loose = () => testPlugin('loose', 'module', (registry) => {
 })
 
 function looseEngine(t: TestContext): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'loose'), { plugins: ['ose', 'loose'] }), new ScriptedDice([]), { loose })
+  return reopen(newCampaign(t, { plugins: ['ose', 'loose'] }), new ScriptedDice([]), { loose })
 }
 
 function toss(t: TestContext, inputs: Record<string, string>): Event[] {
@@ -118,7 +114,7 @@ for (const [id, inputs, message] of BAD_CARDS) {
 
     assert.throws(
       () => engine.act({ type: 'procedure', name: 'loose.toss', inputs }),
-      (e) => e instanceof PluginError && e.message.includes(message),
+      refused(PluginError, message),
     )
 
     assert.deepEqual(engine.state(), before)
@@ -153,7 +149,7 @@ const BAD_LISTS: [string, OutcomeSpec[], string][] = [
 
 for (const [id, outcomes, message] of BAD_LISTS) {
   test(`the registry refuses a bad outcome list [${id}]`, () => {
-    assert.throws(() => new Registry().addOutcomes('roll', outcomes), (e) => e instanceof PluginError && e.message.includes(message))
+    assert.throws(() => new Registry().addOutcomes('roll', outcomes), refused(PluginError, message))
   })
 }
 

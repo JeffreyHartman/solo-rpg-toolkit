@@ -1,6 +1,6 @@
 /**
  * Tests for OSE combat and the engine's combat frame: a combat encounter starts a fight that runs through engine
- * procedures. Ported from `tests/test_harness_combat.py`.
+ * procedures.
  *
  * Every table here is a small fake written in a temp folder, and the dice are scripted.
  */
@@ -18,12 +18,14 @@ import { encounterOf } from '../../../plugins/ose/server/data.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
-import { Call } from '../src/referee/scripted.ts'
 import { PLAYER, REFEREE, type CommandHandler, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { areaRoll, DEFAULT_TABLES, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
-import { carry, copyOseTables, makeCampaign, NO_RULES, reopen, tempFolder, one, refereeTurn, wakes, writeTable, type NewMember } from './fixtures.ts'
+import {
+  carry, copyOseTables, makeCampaign, NO_RULES, reopen, tempFolder, one, wakes, writeTable, type NewMember, refused,
+  refereeCalls, types,
+} from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -109,7 +111,6 @@ function attack(engine: Engine, target = 'm1', member = 'c1'): Event[] {
   return engine.act({ type: 'procedure', name: 'ose.attack', inputs: { member, monster: target } })
 }
 
-const types = (events: Event[]) => events.map((e) => e.type)
 const combat = (engine: Engine) => engine.state().combat as Combat
 const rows = (engine: Engine): CombatRow[] => combat(engine).rows
 const ose = (engine: Engine) => combat(engine).plugins.ose as unknown as Record<string, unknown> & { stats: Record<string, Record<string, unknown>> }
@@ -119,10 +120,6 @@ const card = (events: Event[], procedure: string) => events.find((e) => e.proced
 const initiativeCards = (events: Event[]) => events.filter((e) => e.procedure === 'ose.initiative').map((e) => [e.outcome_label, e.rolls])
 const members = (engine: Engine) => engine.state().party.members
 const outcomes = (engine: Engine) => areaRoll(engine)!.outcomes
-
-function refused(type: new (...args: never[]) => Error, pattern: RegExp) {
-  return (error: unknown) => error instanceof type && pattern.test(error.message)
-}
 
 function groupTokens(engine: Engine): Token[] {
   const state = engine.state()
@@ -1134,7 +1131,7 @@ test('each open way out offers Withdraw and Run, by the name of an area that the
 test("the Referee's list of actions names no group", async (t) => {
   const [engine] = start(t, PARTY_FIRST)
 
-  const { output } = one(await refereeTurn(engine, Call('mcp__engine__state')))
+  const { output } = await refereeCalls(engine, 'state')
 
   const { actions } = output as { actions: object[] }
   assert.deepEqual(actions.at(-1), { id: 'ose.run:connection:start-area-2', label: 'Run to Start', command: { type: 'ose.run', way: TO_START } })

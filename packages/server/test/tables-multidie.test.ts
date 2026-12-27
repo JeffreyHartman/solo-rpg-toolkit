@@ -1,4 +1,4 @@
-/** Tests for multi-die tables and modifiers. Ported from `tests/test_tables_multidie.py`. */
+/** Tests for multi-die tables and modifiers. */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { ScriptedDice } from '../src/rng.ts'

@@ -7,17 +7,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { ActorError } from '../src/errors.ts'
-import type { ToolResultEvent } from '../src/referee/events.ts'
-import { Call } from '../src/referee/scripted.ts'
 import type { Event } from '../src/state.ts'
-import { mythicEngine, one, refereeTurn } from './fixtures.ts'
+import { mythicEngine, one, refereeCalls } from './fixtures.ts'
 
 function cards(events: Event[]): Event[] {
   return events.filter((e) => e.type === 'mechanics')
-}
-
-async function refereeCalls(engine: Engine, tool: string, input: Record<string, unknown>): Promise<ToolResultEvent> {
-  return one(await refereeTurn(engine, Call(`mcp__engine__${tool}`, input)))
 }
 
 function startScene(engine: Engine, expected = ''): Event[] {

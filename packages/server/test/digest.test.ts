@@ -1,6 +1,6 @@
 /**
- * Tests for the Referee cursor and `Engine.unseenDigest`: what changed after the Referee's last turn. Ported from
- * `tests/test_harness_digest.py` on an OSE campaign, so a move ends in `Turn N.`.
+ * Tests for the Referee cursor and `Engine.unseenDigest`: what changed after the Referee's last turn. The campaign is
+ * an OSE one, so a move ends in `Turn N.`.
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
@@ -130,7 +130,7 @@ test('the line of a command drops a text that an earlier one holds, and reads a 
   )
 })
 
-test('the line of a command strips each text as Python strip() strips it', (t) => {
+test('each text in the line of a command loses the spaces and control characters around it, but no byte order mark', (t) => {
   assert.deepEqual(
     linesOf(t, [
       { type: 'a', text: '\x1c\x85' },
