@@ -647,6 +647,8 @@ export interface Action {
   door?: string
   /** The id of the link whose door this action uses: a step through it, or a door action. */
   link?: string
+  /** The menu of the action bar that holds this action beside the others with the same `label`, and its `entry` there. */
+  group?: { label: string; entry: string }
 }
 
 export interface EngineEvent {
