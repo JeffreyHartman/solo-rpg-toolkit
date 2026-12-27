@@ -80,6 +80,55 @@ test('the player rolls, rolls again by the other method, and makes a character w
   await expect(card).toContainText('starting gold: 3d6 3 4 4')
 })
 
+test('the player types in a character from paper', async ({ page, launch }) => {
+  const harness = await launch({ editState: newCampaign, dice: [] })
+  await page.goto(harness.url)
+
+  const form = creationForm(page)
+  await form.getByRole('button', { name: 'Type in a character' }).click()
+  await expect(form.getByRole('button', { name: 'Roll scores' })).toHaveCount(0)
+  await expect(form.getByLabel('Class').locator('option')).toHaveText(OSE_CLASSES)
+  const numbers = [['STR', '9'], ['INT', '5'], ['WIS', '7'], ['DEX', '14'], ['CON', '16'], ['CHA', '10'], ['Level', '11'], ['Hit points', '21'], ['Gold', '35']] as const
+  for (const [label, value] of numbers) await form.getByLabel(label, { exact: true }).fill(value)
+  await form.getByLabel('Class').selectOption('Elf')
+  const make = form.getByRole('button', { name: 'Create a character' })
+  await expect(make).toBeDisabled()
+  await form.getByLabel('Name').fill('Ilse')
+  await make.click()
+  await expect(form.getByRole('alert')).toContainText('Level must be from 1 to 10, got 11')
+
+  await form.getByLabel('Level').fill('4')
+  await make.click()
+  await enterTable(page)
+  await expect(page.locator('article.card[data-outcome="created"]')).toContainText('Typed in by the player.')
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Ilse/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Ilse' })
+  await expect(sheet.getByLabel('Class', { exact: true })).toHaveValue('Elf')
+  await expect(sheet.getByLabel('Level', { exact: true })).toHaveValue('4')
+  for (const [ability, score] of numbers.slice(0, 6)) await expect(sheet.getByLabel(`Ability scores ${ability}`)).toHaveValue(score)
+  await expect(sheet.locator('[data-field="hp"]').getByRole('spinbutton').first()).toHaveValue('21')
+  await expect(sheet.getByLabel('Coins Gold')).toHaveValue('35')
+})
+
+test('the roll still makes a character after a switch to typing and back', async ({ page, launch }) => {
+  // Every score 12, except INT 3, so no Elf and no Bard. Then the d8 hit die and 3d6 for the gold.
+  const harness = await launch({ editState: newCampaign, dice: [4, 4, 4, 1, 1, 1, ...Array<number>(12).fill(4), 5, 3, 4, 4] })
+  await page.goto(harness.url)
+
+  const form = creationForm(page)
+  await form.getByRole('button', { name: 'Roll scores' }).click()
+  await form.getByRole('button', { name: 'Type in a character' }).click()
+  await form.getByLabel('STR').fill('18')
+  await form.getByLabel('Class').selectOption('Elf')
+  await form.getByRole('button', { name: 'Roll a character' }).click()
+  await expect(form.getByLabel('Class')).toHaveValue('Fighter')
+  await form.getByLabel('Name').fill('Ilse')
+  await form.getByRole('button', { name: 'Create a character' }).click()
+  await enterTable(page)
+
+  await expect(page.locator('article.card[data-outcome="created"]')).toContainText('Ilse the Fighter: STR 12, INT 3')
+})
+
 test('the form shows the reason the engine refuses a name', async ({ page, launch }) => {
   const harness = await launch({ editState: (state) => {
     for (const member of state.party.members) Object.assign(member, { conditions: ['dead'], hp: { value: 0, max: 6 } })
