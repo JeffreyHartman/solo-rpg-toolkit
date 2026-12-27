@@ -24,7 +24,8 @@
  *   map to show during a drag. `status` is the ruleset's part of the status line (`Engine.statusLine`).
  *   `creation` is the creation form (`Engine.creationForm`), or null when the ruleset has no creation procedure: the inputs of the
  *   procedure, and what the ruleset adds from the state, `roll` (the command that rolls the ability scores, its
- *   methods and the kept scores) and `allowed` (the choices of an input that the kept scores allow).
+ *   methods and the kept scores), `allowed` (the choices of an input that the kept scores allow) and `typed` (the
+ *   numbers of a character that the player types in, which the `procedure` command then holds in `typed`, by name).
  * - `player` {text, ooc?}: sent to every connection: the player's free text. `ooc` is true for an out-of-character
  *   message.
  * - `turn` {running, records?}: sent to every connection when the first Referee turn is queued (true) and when the
@@ -328,6 +329,8 @@ export interface CreationForm {
   roll?: ScoreRoll
   /** The choices that are allowed now, by input name. An input that is not here allows all its choices. */
   allowed?: Record<string, string[]>
+  /** Set when the player can type a character in, in place of the roll. Every input then allows all its choices. */
+  typed?: { name: string; label: string }[]
 }
 
 export interface CampaignSummary {

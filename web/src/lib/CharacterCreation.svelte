@@ -1,4 +1,4 @@
-<!-- The creation form: the roll of the ability scores when the ruleset has one, then one field per input of the ruleset's creation procedure. The engine checks the values. -->
+<!-- The creation form: the roll of the ability scores or the numbers to type in, when the ruleset has them, then one field per input of the ruleset's creation procedure. The engine checks the values. -->
 <script lang="ts">
   import { untrack } from 'svelte'
   import type { CreationForm, CreationInput } from '@solo-rpg/shared/protocol'
@@ -9,18 +9,21 @@
   let { form, inline = false, oncancel }: { form: CreationForm | null; inline?: boolean; oncancel?: () => void } = $props()
 
   let values = $state<Record<string, string>>({})
+  // The numbers of a character that the player types in; the input gives null when it is empty.
+  let typed = $state<Record<string, number | null>>({})
+  let typing = $state(false)
   // The server's error count when the form was sent; a later error is the engine's answer to it.
   let sentAt = $state<number | null>(null)
 
   const kept = $derived(form?.roll?.kept)
-  const locked = $derived(form?.roll !== undefined && !kept)
+  const locked = $derived(!typing && form?.roll !== undefined && !kept)
   let method = $derived(kept?.method ?? form?.roll?.methods[0]?.id)
 
   function choices(input: CreationInput): string[] | undefined {
-    return form?.allowed?.[input.name] ?? input.choices?.map(String)
+    return (typing ? undefined : form?.allowed?.[input.name]) ?? input.choices?.map(String)
   }
 
-  // A roll brings a new form, which keeps what the player typed and a class that the new scores still allow.
+  // A roll, or a switch between the roll and typing, keeps the text of the player and a class that is still offered.
   $effect(() => {
     const before = untrack(() => values)
     const fresh: Record<string, string> = {}
@@ -32,7 +35,8 @@
     values = fresh
   })
 
-  const ready = $derived(!locked && (form?.inputs.every((i) => !i.required || values[i.name]?.trim()) ?? false))
+  const numbered = $derived(!typing || (form?.typed?.every((n) => typed[n.name] != null) ?? false))
+  const ready = $derived(!locked && numbered && (form?.inputs.every((i) => !i.required || values[i.name]?.trim()) ?? false))
   const refusal = $derived(sentAt !== null && game.errorCount > sentAt ? game.lastError : '')
 
   function rollScores(): void {
@@ -53,7 +57,7 @@
       inputs[input.name] = input.type === 'integer' ? Number(value) : value
     }
     sentAt = game.errorCount
-    act({ type: 'procedure', name: form.procedure, inputs })
+    act({ type: 'procedure', name: form.procedure, inputs, ...(typing ? { typed } : {}) })
   }
 
   function askForIdeas(): void {
@@ -65,7 +69,19 @@
 {#if form}
   <form class="panel creation" class:inline aria-labelledby="creation-title" onsubmit={submit}>
     <h3 id="creation-title">Create your character</h3>
-    {#if form.roll}
+    {#if form.typed}
+      <div class="ways" role="group" aria-label="How to make the character">
+        <button type="button" aria-pressed={!typing} onclick={() => (typing = false)}>Roll a character</button>
+        <button type="button" aria-pressed={typing} onclick={() => (typing = true)}>Type in a character</button>
+      </div>
+    {/if}
+    {#if typing}
+      <div class="typed">
+        {#each form.typed ?? [] as { name, label } (name)}
+          <label>{label}<input type="number" step="1" bind:value={typed[name]} /></label>
+        {/each}
+      </div>
+    {:else if form.roll}
       <div class="row roll">
         <label>
           Ability scores
@@ -125,6 +141,11 @@
   label { display: flex; flex-direction: column; }
   fieldset { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
   fieldset:disabled, button:disabled { opacity: 0.5; }
+  .ways { display: flex; gap: 6px; }
+  .ways button { flex: 1; }
+  .ways button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-fill); }
+  .typed { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .typed input { width: 100%; }
   .roll { align-items: flex-end; }
   .roll label { flex: 1; min-width: 0; }
   .scores { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px 6px; }
