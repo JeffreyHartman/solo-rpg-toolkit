@@ -7,7 +7,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { CampaignPaths, createCampaign, loadJson, loadState } from './campaign.ts'
 import type { Engine } from './engine.ts'
 import { openCampaign } from './engine.ts'
-import { CampaignFileError, PluginError } from './errors.ts'
+import { CampaignFileError, errorText, PluginError } from './errors.ts'
 import { isDir } from './files.ts'
 import { byCodePoint, pyDict, pyGet, pyPath, pyStr, pyStrip, type PyDict, type PyValue } from './python.ts'
 import type { Referee } from './referee/base.ts'
@@ -31,7 +31,7 @@ function listed(id: string, paths: CampaignPaths): CampaignSummary | UnreadableC
     const state = loadState(paths)
     return { id, name, plugins: [...(settings.plugins ?? [])], members: state.party.members.map((m) => m.name), session: state.session }
   } catch (error) {
-    return { id, name, reason: error instanceof Error ? error.message : String(error) }
+    return { id, name, reason: errorText(error) }
   }
 }
 

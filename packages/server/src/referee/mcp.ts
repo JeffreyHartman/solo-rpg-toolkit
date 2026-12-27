@@ -6,6 +6,7 @@
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { errorText } from '../errors.ts'
 import { isDict } from '../narrow.ts'
 import { pyRepr } from '../python.ts'
 
@@ -57,7 +58,7 @@ async function runTool(tools: Map<string, WireTool>, name: string, args: Record<
     const reply = await tool.handler(args, toolUseId)
     return { content: reply.content, isError: reply.isError ?? false }
   } catch (caught) {
-    return errorResult(caught instanceof Error ? caught.message : String(caught))
+    return errorResult(errorText(caught))
   }
 }
 
