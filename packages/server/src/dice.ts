@@ -21,7 +21,7 @@ const DECIMAL_ZEROS = [
   0x1e5f1, 0x1e950, 0x1fbf0,
 ]
 
-/** The number of a Unicode decimal digit string, as Python's `int` reads it. */
+/** The number that `text`, decimal digits of any script, stands for. */
 function parseDecimalDigits(text: string): number {
   let ascii = ''
   for (const char of text) {

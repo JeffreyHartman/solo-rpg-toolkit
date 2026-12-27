@@ -1,6 +1,5 @@
 /**
- * The map helpers, ported from `mapstate.py`: the only code that reads or writes the maps and the party token in the
- * engine state.
+ * The map helpers: the only code that reads or writes the maps and the party token in the engine state.
  *
  * The save format (ADR 0006): `state.maps` holds every map by id, and `state.active_map` names the map that the party
  * is on. Positions are in map units. `GameMap` in `state.ts` types a map.
@@ -8,12 +7,14 @@
  * A monster token stands for one group and always has a `label` ("3 goblins"); its `ref` is a bestiary key. The `ref`
  * of an NPC token is the name of its vault record. The keys `art` and `conditions` are reserved.
  *
- * An area's `shape` is a list of `{rect: [x, y, w, h]}` and `{poly: [[x, y], ...]}`, and a feature is `{label, at:
- * [x, y], kind?}`. The visible area, the one with the party token, is not stored.
+ * An area's `shape` is a list of `{rect: [x, y, w, h]}` and `{poly: [[x, y], ...]}`, and a feature is
+ * `{label, at: [x, y], kind?}`. The visible area, the one with the party token, is not stored.
  *
  * A link is a one-way way out of its `area` to the area `target.area` of the map `target.map`. Its `id` is unique
- * inside its map. A link with a null `target` leads to no map yet. Its `time`, when it has one, is in seconds. `doorstate.ts` describes a `door`.
+ * inside its map. A link with a null `target` leads to no map yet. Its `time`, when it has one, is in seconds.
+ * `doorstate.ts` describes a `door`.
  */
+import type { Connection as PlayerConnection, GameMap as PlayerMap, Link as PlayerLink } from '@solo-rpg/shared/protocol'
 import { playerDoor, secretUnfound } from './doorstate.ts'
 import { gap, inShape, innerPoint, touches, toward, type Gap } from './geometry.ts'
 import { pyCopy, pyDict, pyGet, type PyDict } from './python.ts'
@@ -21,8 +22,13 @@ import type { Area, Connection, Event, GameMap, Grid, Link, Point, State, Token 
 
 export const DEFAULT_GRID: Grid = { type: 'square', size: 10, distance: 10, units: 'ft', snap: true }
 /** The id and the `ref` of the one token of the whole party. */
-export const PARTY_TOKEN = 'party'
-export const TOKEN_KINDS = ['party', 'monster', 'npc', 'body'] as const
+const PARTY_TOKEN = 'party'
+
+/** The part of a state that holds the maps: `State`, or the player's copy of it. */
+interface MapState<M> {
+  maps: Record<string, M>
+  active_map: string | null
+}
 
 /** A map as a plugin or the Referee gives it: any field of the save format may be missing. */
 export type MapData = Partial<Omit<GameMap, 'areas'>> & { areas?: Record<string, Partial<Area> & { name: string }> }
@@ -52,9 +58,7 @@ export function addMap(state: State, mapId: string, mapData: MapData): void {
     links: data.links ?? [],
     tokens: data.tokens ?? [],
   }
-  state.maps ??= pyDict()
   state.maps[mapId] = stored
-  state.active_map ??= null
   const reached = reachedAreas(state, mapId)
   for (const [areaId, an] of Object.entries(stored.areas)) {
     if (an.fog === 'explored') revealScenery(stored, areaId, reached)
@@ -77,21 +81,20 @@ export function placeParty(state: State, mapId: string, areaId: string): [boolea
 
 /** Every map by id, empty before the first map. Change a map only through the helpers here. */
 export function maps(state: State): PyDict<GameMap> {
-  return state.maps ?? pyDict()
+  return state.maps
 }
 
 /** The map `mapId`, or undefined when there is no such map. */
-export function findMap(state: State, mapId: unknown): GameMap | undefined {
-  const all = maps(state)
-  return typeof mapId === 'string' && Object.hasOwn(all, mapId) ? all[mapId] : undefined
+export function findMap<M>(state: Pick<MapState<M>, 'maps'>, mapId: unknown): M | undefined {
+  return typeof mapId === 'string' ? pyGet(state.maps, mapId) : undefined
 }
 
-export function activeMapId(state: State): string | null {
-  return state.active_map ?? null
+export function activeMapId(state: Pick<State, 'active_map'>): string | null {
+  return state.active_map
 }
 
 /** The map that the party is on. Call it only when `hasMap` is true. */
-export function activeMap(state: State): GameMap {
+export function activeMap<M>(state: MapState<M>): M {
   return state.maps[state.active_map!]!
 }
 
@@ -157,9 +160,9 @@ export function setFog(state: State, mapId: string, areaId: string, value: Area[
 export function reachedAreas(state: State, mapId: string): Set<string> {
   const map = state.maps[mapId]!
   const reached = new Set(map.connections.flatMap((c) => [c.a, c.b]))
-  for (const link of map.links ?? []) reached.add(link.area)
+  for (const link of map.links) reached.add(link.area)
   for (const other of Object.values(state.maps)) {
-    for (const link of other.links ?? []) if (link.target && link.target.map === mapId) reached.add(link.target.area)
+    for (const link of other.links) if (link.target && link.target.map === mapId) reached.add(link.target.area)
   }
   return reached
 }
@@ -179,12 +182,12 @@ function revealScenery(map: GameMap, areaId: string, connected: Set<string>): st
   return revealed
 }
 
-export function partyToken(state: State): Token {
+export function partyToken(state: MapState<Pick<GameMap, 'tokens'>>): Token {
   return activeMap(state).tokens.find((t) => t.id === PARTY_TOKEN)!
 }
 
 /** The id of the area that holds the party token. */
-export function partyArea(state: State): string {
+export function partyArea(state: MapState<Pick<GameMap, 'tokens'>>): string {
   return partyToken(state).area
 }
 
@@ -295,7 +298,7 @@ export function exits(state: State, areaId: string): [Connection, string][] {
 
 /** Each link of the active map out of `areaId`. */
 export function areaLinks(state: State, areaId: string): Link[] {
-  return (activeMap(state).links ?? []).filter((link) => link.area === areaId)
+  return activeMap(state).links.filter((link) => link.area === areaId)
 }
 
 /** `exits` without the connections whose secret door is not found. The party steps only through these. */
@@ -324,7 +327,7 @@ export function pluginData(state: State, plugin: string): Record<string, unknown
 }
 
 /**
- * Remove from `state` what the player may not see of the maps (ADR 0006). It changes `state` in place, so pass a copy.
+ * The maps of `state` with what the player may see of them (ADR 0006).
  *
  * It drops hidden maps, hidden areas, the description of each area that is not explored, plugin-only data, each
  * monster and NPC token outside the visible area, and each connection whose secret door is not found. It keeps any
@@ -334,25 +337,24 @@ export function pluginData(state: State, plugin: string): Record<string, unknown
  * is not hidden, unless its secret door is not found, with its target only when the target map is not hidden, and
  * the target area only when it is not hidden.
  */
-export function playerMaps(state: State): void {
+export function playerMaps(state: State): Record<string, PlayerMap> {
   const every = maps(state)
-  const shown = pyDict<GameMap>()
+  const shown = pyDict<PlayerMap>()
   for (const [mapId, map] of Object.entries(every)) {
     if (map.fog === 'hidden') continue
     const visible = visibleArea(state, mapId)
-    map.tokens = map.tokens.filter((t) => t.kind === 'party' || t.area === visible)
-    const explored = new Set(Object.entries(map.areas).filter(([, a]) => a.fog === 'explored').map(([k]) => k))
-    delete (map as Partial<GameMap>).plugins
-    map.connections = map.connections
-      .filter((c) => (explored.has(c.a) || explored.has(c.b)) && !secretUnfound(c.door))
-      .map((c) => withGap(c, map))
-    map.areas = pyDict(Object.entries(map.areas).filter(([, a]) => a.fog !== 'hidden').map(([k, a]) => [k, playerArea(a)]))
-    map.links = (map.links ?? [])
-      .filter((link) => Object.hasOwn(map.areas, link.area) && !secretUnfound(link.door))
-      .map((link) => playerLink(link, every))
-    shown[mapId] = map
+    const { plugins: _plugins, ...rest } = map
+    const areas = pyDict(Object.entries(map.areas).filter(([, a]) => a.fog !== 'hidden').map(([k, a]) => [k, playerArea(a)]))
+    const explored = (areaId: string) => pyGet(map.areas, areaId)?.fog === 'explored'
+    shown[mapId] = {
+      ...rest,
+      areas,
+      connections: map.connections.filter((c) => (explored(c.a) || explored(c.b)) && !secretUnfound(c.door)).map((c) => playerConnection(c, map)),
+      links: map.links.filter((link) => Object.hasOwn(areas, link.area) && !secretUnfound(link.door)).map((link) => playerLink(link, every)),
+      tokens: map.tokens.filter((t) => t.kind === 'party' || t.area === visible),
+    }
   }
-  if (state.maps !== undefined) state.maps = shown
+  return shown
 }
 
 function playerArea(an: Area): Area {
@@ -361,20 +363,19 @@ function playerArea(an: Area): Area {
   return rest
 }
 
-function playerLink(link: Link, every: Record<string, GameMap>): Link {
-  const { target, ...rest } = link
-  const shown = { ...rest, ...(link.door !== undefined ? { door: playerDoor(link.door) } : {}) } as Link
+function playerLink({ target, door, ...rest }: Link, every: Record<string, GameMap>): PlayerLink {
+  const shown = { ...rest, ...(door && { door: playerDoor(door) }) }
   const targetMap = target ? pyGet(every, target.map) : undefined
   if (!target || targetMap === undefined || targetMap.fog === 'hidden') return shown
   const knownArea = (pyGet(targetMap.areas, target.area)?.fog ?? 'hidden') !== 'hidden'
-  return { ...shown, target: knownArea ? { ...target } : ({ map: target.map } as Link['target']) }
+  return { ...shown, target: knownArea ? target : { map: target.map } }
 }
 
 /** `connection` with its `gap`, measured on the full map before its hidden areas are dropped, and its player door. */
-function withGap(connection: Connection, map: GameMap): Connection {
-  const c = connection.door !== undefined ? ({ ...connection, door: playerDoor(connection.door) } as Connection) : connection
-  const found = playerGap(map, c)
-  return found ? ({ ...c, gap: found } as Connection) : c
+function playerConnection(connection: Connection, map: GameMap): PlayerConnection {
+  const { door, ...rest } = connection
+  const found = playerGap(map, connection)
+  return { ...rest, ...(door && { door: playerDoor(door) }), ...(found && { gap: found }) }
 }
 
 /** The gap of `connection` as the player view shows it, or null when one of its areas has no shape. Its end at a hidden area stops one grid space from the other end. */

@@ -3,7 +3,7 @@
   import { viewMap, viewedMapId } from './mapView.svelte'
   import type { EngineState } from '@solo-rpg/shared/protocol'
 
-  let { state, onrecord }: { state: EngineState; onrecord?: (record: string) => void } = $props()
+  let { state, onrecord }: { state: EngineState; onrecord: (record: string) => void } = $props()
 
   let viewed = $derived(viewedMapId(state))
   let known = $derived(Object.entries(state.maps ?? {}).map(([id, map]) => ({ id, map })))
@@ -24,7 +24,7 @@
         {#if id === state.active_map}<span class="tag dim">party here</span>{/if}
         {#if id === viewed}<span class="tag dim">viewing</span>{/if}
       </button>
-      {#if onrecord && map.record}
+      {#if map.record}
         <button type="button" class="record" onclick={() => onrecord(map.record!)}>Record</button>
       {/if}
     </li>
@@ -38,7 +38,7 @@
   li { display: flex; gap: 6px; align-items: stretch; }
   .map { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; text-align: left; }
   .map[aria-current='true'] { border-color: var(--accent); }
-  .map[aria-pressed='true'] { background: var(--accent-soft, var(--panel-solid)); }
+  .map[aria-pressed='true'] { background: var(--panel-solid); }
   .name { font-weight: bold; }
   .tag { font-size: 12px; }
 </style>

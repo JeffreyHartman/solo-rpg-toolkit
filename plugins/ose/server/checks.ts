@@ -1,10 +1,11 @@
 /**
- * OSE ability checks and saving throws, ported from `plugins/ose/checks.py`: procedures that roll a d20 against a
- * target number, and the answer to a check request (ADR 0018).
+ * OSE ability checks and saving throws: procedures that roll a d20 against a target number, and the answer to a check
+ * request (ADR 0018).
  *
  * The target comes from the character's `abilities` or `saves` in the engine state when the character has them.
  * Otherwise it is a proposal input.
  */
+import type { InputSpec } from '@solo-rpg/shared/protocol'
 import { ABILITIES, SAVES } from '../../../packages/server/src/character.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { CHECK_OUTCOME_CARDS, CHECK_STEPS, stepLabel, type CheckRequest, type CheckStep, type EngineEvent } from '../../../packages/server/src/events.ts'
@@ -12,12 +13,12 @@ import { judgmentRequest } from '../../../packages/server/src/judgment.ts'
 import { member } from '../../../packages/server/src/party.ts'
 import { pyDict, pyGet, pySigned, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import {
-  CONFIRM, REFEREE, type CommandContext, type CommandHandler, type InputSpec, type Registry, type Responder, type TargetSource,
+  CONFIRM, REFEREE, type CommandContext, type CommandHandler, type Registry, type Responder, type TargetSource,
 } from '../../../packages/server/src/registry.ts'
 import type { Event, Member, State } from '../../../packages/server/src/state.ts'
 
-const MEMBER = { type: 'member', label: 'Character' }
-const MODIFIER = { type: 'integer', label: 'Modifier added to the d20', default: 0 }
+const MEMBER: InputSpec = { type: 'member', label: 'Character' }
+const MODIFIER: InputSpec = { type: 'integer', label: 'Modifier added to the d20', default: 0 }
 
 const CHECK = 'ose.check'
 const CHECK_AGAINST = 'ose.check_against'
@@ -27,7 +28,7 @@ const SAVE_PREFIX = 'save vs '
  * The d20 modifier of each check step, in the terms of the OSE ability check rule: -4 is easy and +4 very difficult.
  * A roll-under ability check adds it, and a save takes it off.
  */
-export const STEP_MODIFIERS: Readonly<Record<CheckStep, number>> = { easy: -4, normal: 0, hard: 2, very_hard: 4, extreme: 6 }
+const STEP_MODIFIERS: Readonly<Record<CheckStep, number>> = { easy: -4, normal: 0, hard: 2, very_hard: 4, extreme: 6 }
 
 export function register(registry: Registry): void {
   registry.addJudgmentCategory(CHECK_AGAINST, 'Ability or save of a check')
@@ -60,7 +61,7 @@ export function register(registry: Registry): void {
 
 type Inputs = { member: string; modifier: number; [key: string]: PyValue }
 
-export const abilityCheck: CommandHandler = (state, command, ctx) => {
+const abilityCheck: CommandHandler = (state, command, ctx) => {
   const inputs = command.inputs as Inputs
   const target = command.target as { value: number }
   const who = member(state, inputs.member)
@@ -68,7 +69,7 @@ export const abilityCheck: CommandHandler = (state, command, ctx) => {
     `${who.name} checks ${inputs.ability as string}: rolled ${rolled}, needs ${target.value} or less.`)]
 }
 
-export const savingThrow: CommandHandler = (state, command, ctx) => {
+const savingThrow: CommandHandler = (state, command, ctx) => {
   const inputs = command.inputs as Inputs
   const target = command.target as { value: number }
   const who = member(state, inputs.member)

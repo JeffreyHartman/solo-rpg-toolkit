@@ -1,6 +1,5 @@
 /** Tests for the hit points that OSE keeps between two fights against one monster group, through the engine. */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { oseData } from '../../../plugins/ose/server/data.ts'
 import { tokenLabel, type Combat } from '../src/combat.ts'
@@ -11,7 +10,7 @@ import { playerEvents } from '../src/playerview.ts'
 import { PLAYER } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { State, Token } from '../src/state.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, one, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { NO_WANDERING_PLUGINS, one, reopen, testPlugin, refused, newCampaign } from './fixtures.ts'
 
 const area = (name: string, x: number) => ({ name, shape: [{ rect: [x, 0, 30, 30] }] })
 const KEEP = {
@@ -33,7 +32,7 @@ const THREE_GOBLINS = [6, 5, 4, ...PARTY_FIRST]
 const misses = (count: number) => Array<number[]>(count).fill([1, 2]).flat()
 
 function open(t: TestContext, rolls: number[], changes: Partial<State> = {}): Engine {
-  const campaign = makeCampaign(join(tempFolder(t), 'campaign'), {
+  const campaign = newCampaign(t, {
     plugins: ['ose', 'crier'], mapData: KEEP, extraMaps: { cellar: CELLAR }, changes,
     party: [{ name: 'Hob', class: 'Fighter', level: 1, xp: 0, hp: { value: 6, max: 6 } }],
   })
@@ -178,7 +177,7 @@ for (const [id, hp, reason, message] of BAD_HP) {
     const { engine, token } = wounded(t)
     const before = engine.state()
 
-    assert.throws(() => setHp(engine, token, hp, reason), (error: unknown) => error instanceof IllegalActionError && message.test(error.message))
+    assert.throws(() => setHp(engine, token, hp, reason), refused(IllegalActionError, message))
     assert.deepEqual(engine.state(), before)
   })
 }

@@ -1,7 +1,4 @@
-/**
- * Tests for the FlexTale `make` procedure, ported from `tests/test_harness_flextale.py`: a whole dungeon map rolled on
- * synthetic tables, through `make_map`.
- */
+/** Tests for the FlexTale `make` procedure: a whole dungeon map rolled on synthetic tables, through `make_map`. */
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,7 +11,7 @@ import { Registry } from '../src/registry.ts'
 import type { Event, GameMap } from '../src/state.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { areaRoll, DEFAULT_TABLES, makeEngine, writeTables } from './flextale-fakes.ts'
-import { tempFolder } from './fixtures.ts'
+import { tempFolder, refused } from './fixtures.ts'
 
 /** The side of the square that one FlexTale piece fills, in map units. */
 const CELL = 60
@@ -224,13 +221,13 @@ test('the difficulty context fact picks the map table', (t) => {
 test('make needs a count of one or more', (t) => {
   const { engine } = makeEngine(t, [1])
 
-  assert.throws(() => make(engine, { count: 0 }), (e) => e instanceof IllegalActionError && /count/.test(e.message))
+  assert.throws(() => make(engine, { count: 0 }), refused(IllegalActionError, /count/))
 })
 
-test('missing tables raise an error naming the import command', (t) => {
+test('a map with no imported tables is refused with an error that names the import command', (t) => {
   const { engine } = makeEngine(t, [1], { drop: ['map-generator-a'] })
 
-  assert.throws(() => make(engine), (e) => e instanceof FlextaleDataError && /solo-flextale-import/.test(e.message))
+  assert.throws(() => make(engine), refused(FlextaleDataError, /solo-flextale-import/))
   assert.ok(!('dungeon' in engine.state().maps))
 })
 

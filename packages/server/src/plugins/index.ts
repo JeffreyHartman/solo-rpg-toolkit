@@ -1,4 +1,4 @@
-/** The plugins and the book importers that ship with the toolkit, ported from `plugins/__init__.py`. */
+/** The plugins and the book importers that ship with the toolkit. */
 import type { BookImporter } from '../books.ts'
 import { FlextaleImporter } from '../flextale-books.ts'
 import { ADVANCED, CLASSIC, OseImporter, TOMES_ROW } from '../ose-import/importer.ts'

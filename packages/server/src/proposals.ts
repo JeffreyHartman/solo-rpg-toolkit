@@ -1,19 +1,19 @@
 /**
- * Proposals, ported from `proposals.py`: a procedure with its inputs and target number, waiting for the player to
- * answer. The engine keeps pending proposals in `state.proposals.pending`.
+ * Proposals: a procedure with its inputs and target number, waiting for the player to answer. The engine keeps pending
+ * proposals in `state.proposals.pending`.
  */
+import type { Proposal, ProposalAnswer, Target } from '@solo-rpg/shared/protocol'
 import { IllegalActionError } from './errors.ts'
-import { byCodePoint, pyCopy, pyDict, pyEquals, pyGet, pyInt, pyRepr, pyStr, type PyDict, type PyValue } from './python.ts'
-import { MEMBER_INPUT, type CommandContext, type Procedure, type Target } from './registry.ts'
+import { byCodePoint, pyCopy, pyDict, pyGet, pyInt, pyRepr, pyStr, type PyDict, type PyValue } from './python.ts'
+import { MEMBER_INPUT, type CommandContext, type Procedure } from './registry.ts'
 import { member } from './party.ts'
 import type { State } from './state.ts'
 
-export const ANSWERS = ['confirm', 'change', 'reject'] as const
-export const ANSWER_VERBS: Record<string, string> = { confirm: 'confirms', change: 'changes', reject: 'rejects' }
+export const ANSWER_VERBS: Record<ProposalAnswer, string> = { confirm: 'confirms', change: 'changes', reject: 'rejects' }
 
 const SET_BY: Record<string, string> = { referee: 'the Referee', player: 'the player' }
 
-export function emptyProposals(): { pending: unknown[]; next_id: number } {
+export function emptyProposals(): { pending: Proposal[]; next_id: number } {
   return { pending: [], next_id: 1 }
 }
 
@@ -31,7 +31,7 @@ export function prepare(
   setBy: 'referee' | 'player',
   ctx: CommandContext,
   fallback: Target | null = null,
-): [PyDict<PyValue>, Target | null] {
+): [PyDict<string | number>, Target | null] {
   const rest = pyDict(Object.entries(raw).filter(([key]) => key !== 'target'))
   const given = pyGet(raw, 'target', null) ?? undefined
   const inputs = checkInputs(procedure, state, rest)
@@ -55,12 +55,7 @@ export function prepare(
 }
 
 /** The log line of a proposal of `procedure`. A member input shows the member's name. */
-export function proposalText(proposal: {
-  label: string
-  inputs: Record<string, unknown>
-  target: Target | null
-  reason: string
-}, procedure: Procedure, state: State): string {
+export function proposalText(proposal: Proposal, procedure: Procedure, state: State): string {
   const shown = (name: string, value: unknown) =>
     pyGet(procedure.inputs, name)?.type === MEMBER_INPUT ? member(state, value).name : pyStr(value)
   const parts = Object.entries(proposal.inputs).map(([name, value]) => `${name} ${shown(name, value)}`).join(', ')
@@ -70,7 +65,7 @@ export function proposalText(proposal: {
   return `${text}. Reason: ${proposal.reason}`
 }
 
-function checkInputs(procedure: Procedure, state: State, raw: PyDict<PyValue>): PyDict<PyValue> {
+function checkInputs(procedure: Procedure, state: State, raw: PyDict<PyValue>): PyDict<string | number> {
   const unknown = Object.keys(raw).filter((key) => !Object.hasOwn(procedure.inputs, key)).sort(byCodePoint)
   if (unknown.length) {
     const takes = Object.keys(procedure.inputs).length
@@ -78,19 +73,14 @@ function checkInputs(procedure: Procedure, state: State, raw: PyDict<PyValue>): 
       : 'it takes no inputs, so pass {}'
     throw new IllegalActionError(`${procedure.name} has no input ${unknown.join(', ')}; ${takes}`)
   }
-  const inputs = pyDict<PyValue>()
+  const inputs = pyDict<string | number>()
   for (const [name, spec] of Object.entries(procedure.inputs)) {
-    let value: PyValue
-    if (Object.hasOwn(raw, name)) value = raw[name]!
-    else if (Object.hasOwn(spec, 'default')) value = spec.default!
-    else throw new IllegalActionError(`${procedure.name} needs the input '${name}'`)
-    if (spec.type === 'integer') value = asInt(name, value)
-    else value = pyStr(value)
+    const given = Object.hasOwn(raw, name) ? raw[name]! : spec.default
+    if (given === undefined) throw new IllegalActionError(`${procedure.name} needs the input '${name}'`)
+    const value = spec.type === 'integer' ? asInt(name, given) : pyStr(given)
     if (spec.type === MEMBER_INPUT) member(state, value)
-    if (Object.hasOwn(spec, 'choices') && !(spec.choices as PyValue[]).some((c) => pyEquals(c, value))) {
-      throw new IllegalActionError(
-        `${procedure.name}: ${name} must be one of ${(spec.choices as PyValue[]).map((c) => pyStr(c)).join(', ')}`,
-      )
+    if (spec.choices !== undefined && !spec.choices.includes(value)) {
+      throw new IllegalActionError(`${procedure.name}: ${name} must be one of ${spec.choices.join(', ')}`)
     }
     inputs[name] = value
   }

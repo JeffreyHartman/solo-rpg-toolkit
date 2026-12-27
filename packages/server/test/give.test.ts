@@ -2,18 +2,17 @@
  * Tests for the player's `give` command (ADR 0011): it moves an item, or part of one, to another member or the party.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { CampaignPaths, loadState, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { ENGINE_TOOLS } from '../src/referee/tools.ts'
 import { WAKE } from '../src/state.ts'
-import { carry, makeCampaign, reopen, tempFolder } from './fixtures.ts'
+import { carry, reopen, refused, newCampaign } from './fixtures.ts'
 
 /** An engine on the `fake` ruleset with the members Aldric (c1) and Brena (c2). */
 function giveEngine(t: TestContext): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'give'), { plugins: ['fake'], party: [{ name: 'Aldric' }, { name: 'Brena' }] }))
+  return reopen(newCampaign(t, { plugins: ['fake'], party: [{ name: 'Aldric' }, { name: 'Brena' }] }))
 }
 
 function items(engine: Engine) {
@@ -81,7 +80,7 @@ test('a give is refused for a bad item, receiver or quantity, and changes nothin
     [{ item: 'i1', quantity: '2', to: 'c2' }, "take a quantity of 1 or more, got '2'"],
   ]
   for (const [command, text] of cases) {
-    assert.throws(() => engine.act({ type: 'give', ...command }), (e) => e instanceof IllegalActionError && e.message.includes(text), text)
+    assert.throws(() => engine.act({ type: 'give', ...command }), refused(IllegalActionError, text), text)
   }
   assert.deepEqual(items(engine), [{ id: 'i1', name: 'Torch', quantity: 6, carrier: 'c1' }])
 })

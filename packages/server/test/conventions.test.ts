@@ -1,9 +1,9 @@
 /**
  * Convention tests: each test reads the real tree, or lints source text with the real `eslint.config.js`, and fails
- * when a file breaks one repository rule. Ported from `tests/test_conventions.py`, with the same test names.
+ * when a file breaks one repository rule.
  *
- * A file that needs an exception goes in the allowed record of its test, with the reason as its value. A test also
- * fails on an entry that its file no longer needs.
+ * A file that needs an exception goes in the allowed record of its test, if it has one, with the reason as its value.
+ * The test also fails on an entry that its file no longer needs.
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -32,7 +32,7 @@ function read(path: string): string {
 }
 
 /** `path:line` for each hit of `find(path)` outside `allowed`, and the entries of `allowed` with no hit. */
-function offenders(paths: string[], find: (path: string) => (number | string)[], allowed: Record<string, string>) {
+function offenders(paths: string[], find: (path: string) => (number | string)[], allowed: Record<string, string> = {}) {
   const found: string[] = []
   const unused = new Set(Object.keys(allowed))
   for (const path of paths) {
@@ -46,11 +46,11 @@ function offenders(paths: string[], find: (path: string) => (number | string)[],
   return { found, unused: [...unused].sort() }
 }
 
-function report(rule: string, found: string[], instead: string, allowedIn: string, unused: string[]): string {
+function report(rule: string, found: string[], instead: string, allowedIn?: string, unused: string[] = []): string {
   const parts: string[] = []
   if (found.length > 0) {
-    parts.push(`${rule}\n  ${found.join('\n  ')}\nInstead: ${instead}\nIf the exception is real, add the file to `
-      + `${allowedIn} with the reason as its value.`)
+    parts.push(`${rule}\n  ${found.join('\n  ')}\nInstead: ${instead}`)
+    if (allowedIn) parts.push(`If the exception is real, add the file to ${allowedIn} with the reason as its value.`)
   }
   if (unused.length > 0) {
     parts.push(`An allowed list holds an entry that no longer breaks the rule.\n  ${unused.join('\n  ')}\n`
@@ -59,13 +59,11 @@ function report(rule: string, found: string[], instead: string, allowedIn: strin
   return parts.join('\n')
 }
 
-function assertNone(rule: string, result: { found: string[]; unused: string[] }, instead: string, allowedIn: string) {
+function assertNone(rule: string, result: { found: string[]; unused: string[] }, instead: string, allowedIn?: string) {
   assert.ok(result.found.length === 0 && result.unused.length === 0, report(rule, result.found, instead, allowedIn, result.unused))
 }
 
 // The shared package holds the message types that the web app and the server both load, so it has no dependency.
-const THIRD_PARTY_IMPORT_ALLOWED: Record<string, string> = {}
-
 const IMPORT = /^\s*(?:import|export)\b[^'"]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]/gm
 
 function thirdPartyImports(path: string): number[] {
@@ -75,12 +73,11 @@ function thirdPartyImports(path: string): number[] {
     .map((m) => source.slice(0, m.index).split('\n').length)
 }
 
-test('only the harness imports third party packages', () => {
+test('the shared package imports no third-party package', () => {
   assertNone(
     'A file of packages/shared imports a third-party package; the package has no dependencies.',
-    offenders(files('packages/shared/src', ['.ts']), thirdPartyImports, THIRD_PARTY_IMPORT_ALLOWED),
+    offenders(files('packages/shared/src', ['.ts']), thirdPartyImports),
     'write the code with no package, or move it into packages/server, which holds the dependency.',
-    'THIRD_PARTY_IMPORT_ALLOWED',
   )
 })
 
@@ -171,7 +168,6 @@ test('only the rng tests build random dice', async () => {
   assert.match(read('packages/server/test/rng.test.ts'), /new RandomDice\(/, 'rng.test.ts no longer builds a RandomDice: delete its override in eslint.config.js.')
 })
 
-const EM_DASH_COMMENT_ALLOWED: Record<string, string> = {}
 const COMMENT = /(?<!:)\/\/[^\n]*|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g
 const EM_DASH = '\u2014'
 
@@ -194,9 +190,8 @@ test('no comment holds an em dash', () => {
   ]
   assertNone(
     'A code comment holds an em dash.',
-    offenders(sources, commentDashes, EM_DASH_COMMENT_ALLOWED),
+    offenders(sources, commentDashes),
     'write the comment with a period, a comma or a colon in its place.',
-    'EM_DASH_COMMENT_ALLOWED',
   )
 })
 
@@ -231,7 +226,7 @@ function topLevelFolders(): string[] {
 
 function missingDocPaths(doc: string, folders: string[]): string[] {
   const escaped = folders.map((f) => f.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|')
-  // `[\p{L}\p{N}_]` is the Unicode `\w` of the Python test.
+  // `[\p{L}\p{N}_]` is a word character of any script.
   const named = new RegExp(`(?<![\\p{L}\\p{N}_./@-])(?:${escaped})/[^\\s\`'"()\\[\\],;:|]*`, 'gu')
   const missing: string[] = []
   for (const match of read(doc).matchAll(named)) {

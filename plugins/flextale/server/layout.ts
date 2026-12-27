@@ -1,17 +1,16 @@
 /**
- * The FlexTale `make` procedure, ported from `plugins/flextale/layout.py`: a whole dungeon level rolled on the map
- * generator table, before play.
+ * The FlexTale `make` procedure: a whole dungeon level rolled on the map generator table, before play.
  *
  * Each roll gives one piece: a hall, a chamber or a dead end, and the ways out of it relative to the way in (straight,
  * left, right). Pieces fill squares of `CELL` map units on a grid. The level grows breadth first from the entrance,
- * which the party enters from the south. A way out into a filled square, and every way out once the level has its
- * area count, becomes a wall. The way into a chamber has a closed door. A piece with an obstacle rolls the obstacle
- * table, and a locked door there locks the way in, with a hidden trap when the result names one.
+ * which the party enters from the south. A way out into a filled square, and every way out once the level has its area
+ * count, becomes a wall. The way into a chamber has a closed door. A piece with an obstacle rolls the obstacle table,
+ * and a locked door there locks the way in, with a hidden trap when the result names one.
  */
 import { FlextaleDataError, IllegalActionError } from '../../../packages/server/src/errors.ts'
-import { PY_SPACE_CLASS, pyDict, pyGet, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
-import type { MakeRequest } from '../../../packages/server/src/registry.ts'
-import { CONTEXT_FACT, lowerText, roll, settingContext } from './tabledata.ts'
+import { PY_SPACE_CLASS, pyDict, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import type { MakeParam, MakeRequest } from '../../../packages/server/src/registry.ts'
+import { CONTEXT_FACT, contextLetter, roll } from './tabledata.ts'
 
 /** The side of the square that one piece fills, in map units. */
 export const CELL = 60
@@ -19,21 +18,21 @@ export const CELL = 60
 const HALF_WIDTH = 5
 /** The space between the edge of a square and the walls of a chamber in it. */
 const MARGIN = 10
-export const DEFAULT_COUNT = 12
+const DEFAULT_COUNT = 12
 const MAX_REROLLS = 10
 const STEP: Record<string, [number, number]> = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] }
-export const TURN: Record<string, number> = { straight: 0, left: -1, right: 1 }
+const TURN: Record<string, number> = { straight: 0, left: -1, right: 1 }
 export const SIDES = 'nesw'
 
-export const MAKE_PARAMS: PyDict<PyDict<PyValue>> = pyDict([
-  ['count', pyDict<PyValue>([['type', 'integer'], ['label', 'Areas'], ['default', DEFAULT_COUNT]])],
-  ['down', pyDict<PyValue>([['type', 'boolean'], ['label', 'Stairs down in the farthest area'], ['default', false]])],
+export const MAKE_PARAMS: PyDict<MakeParam> = pyDict([
+  ['count', { type: 'integer', label: 'Areas', default: DEFAULT_COUNT }],
+  ['down', { type: 'boolean', label: 'Stairs down in the farthest area', default: false }],
 ])
 
-/** Python's `\b` around a word: the neighbours are not Unicode word characters. */
+/** Each turn, and a pattern that finds it as a whole word. The `\b` of JavaScript knows no letter outside ASCII. */
 const TURN_WORDS = Object.keys(TURN).map((turn) => [turn, new RegExp(`(?<![\\p{L}\\p{N}_])${turn}(?![\\p{L}\\p{N}_])`, 'u')] as const)
 
-/** `^[^:]*:\s*reroll` with `re.IGNORECASE`: a result that asks for a reroll. */
+/** A result that asks for a reroll: "reroll" directly after its first colon. */
 export const REROLL = new RegExp(`^[^:]*:${PY_SPACE_CLASS}*reroll`, 'iu')
 
 type Cell = [number, number]
@@ -47,7 +46,7 @@ interface Piece {
 }
 
 /** The FlexTale area kind that a map generator result names: `dead-end`, `chamber`, or `hall`. */
-export function pieceKind(result: string): string {
+function pieceKind(result: string): string {
   const low = result.toLowerCase()
   if (low.includes('dead end')) return 'dead-end'
   return low.includes('chamber') ? 'chamber' : 'hall'
@@ -56,7 +55,7 @@ export function pieceKind(result: string): string {
 export function makeDungeon(dataDir: string, request: MakeRequest): Record<string, unknown> {
   const count = request.params.count as number
   if (count < 1) throw new IllegalActionError(`the FlexTale dungeon needs a count of 1 or more areas, got ${count}`)
-  const letter = contextOf(request)
+  const letter = contextLetter(request.facts[CONTEXT_FACT], request.settings)
   const pieces = new Map<string, Piece>()
   const filled = new Map<string, string>()
   const connections: PyDict<PyValue>[] = []
@@ -191,10 +190,4 @@ function lockedDoor(dataDir: string, letter: string, request: MakeRequest): PyDi
     return door
   }
   throw new FlextaleDataError(`table obstacle-${letter} kept asking for a reroll`)
-}
-
-function contextOf(request: MakeRequest): string {
-  let value: unknown = pyGet(request.facts, CONTEXT_FACT)
-  if (value === null || value === undefined) value = settingContext(request.settings)
-  return lowerText(value)
 }

@@ -1,5 +1,5 @@
 /**
- * The combat frame that the engine owns (ADR 0009), ported from `combat.py`.
+ * The combat frame that the engine owns (ADR 0009).
  *
  * `state.combat` is null outside a fight. In a fight it is `{map, round, phase_label, rows, plugins}`:
  *
@@ -14,36 +14,21 @@
  * once every row of the group is `out`. While only some rows are out, the ruleset sends the new token label as a
  * `token_label` event, which the engine applies. The engine has no initiative model.
  */
+import type { Combat, CombatRow } from '@solo-rpg/shared/protocol'
 import { IllegalActionError } from './errors.ts'
 import { activeMapId, findToken } from './mapstate.ts'
-import { pyDict, pyOr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
+import { pyDict, pyOr, pyStr } from './python.ts'
 import type { Event, State } from './state.ts'
 import { removeGroup } from './commands/tokens.ts'
+
+export type { Combat }
 
 export const TOKEN_LABEL = 'token_label'
 export const ROUND_STARTED = 'round_started'
 
-/** A foe of the fight: the engine's columns and the ruleset's. */
-export interface Row {
-  id: string
-  name: string
-  token: string | null
-  out: boolean
-  [column: string]: unknown
-}
-
-export interface Combat {
-  map: string | null
-  round: number
-  phase_label: string
-  rows: Row[]
-  plugins: PyDict<PyDict<unknown>>
-}
-
 /** The fight of `state`, or null outside a fight. */
 export function combatOf(state: State): Combat | null {
-  const combat = Object.hasOwn(state, 'combat') ? state.combat : null
-  return truthy(combat as PyValue) ? (combat as Combat) : null
+  return state.combat ?? null
 }
 
 /** Open a fight on the active map with no rows, and return its frame. */
@@ -60,40 +45,39 @@ export function beginRound(combat: Combat): Event {
 }
 
 /** Add a foe that stands in `token`'s group, with the next free id (`m1`, `m2`, ...), and return its row. */
-export function addRow(combat: Combat, name: string, token: string | null, columns: Record<string, unknown> = {}): Row {
+export function addRow(combat: Combat, name: string, token: string | null, columns: Record<string, unknown> = {}): CombatRow {
   const taken = new Set(combat.rows.map((r) => r.id))
   let number = combat.rows.length + 1
   while (taken.has(`m${number}`)) number += 1
-  const row: Row = { id: `m${number}`, name, token, out: false }
+  const row: CombatRow = { id: `m${number}`, name, token, out: false }
   for (const [key, value] of Object.entries(columns)) row[key] = value
   combat.rows.push(row)
   return row
 }
 
-export function findRow(combat: { rows: Row[] }, rowId: string): Row | null {
+export function findRow(combat: { rows: CombatRow[] }, rowId: string): CombatRow | null {
   return combat.rows.find((r) => r.id === rowId) ?? null
 }
 
 /** The rows that are not out. */
-export function inFight(combat: Combat): Row[] {
-  return combat.rows.filter((r) => !truthy(r.out as PyValue))
+export function inFight(combat: Combat): CombatRow[] {
+  return combat.rows.filter((r) => !r.out)
 }
 
 /** The rows of the group that `token` marks. */
-export function groupRows(combat: Combat, token: string | null): Row[] {
+export function groupRows(combat: Combat, token: string | null): CombatRow[] {
   return combat.rows.filter((r) => r.token === token)
 }
 
 /** The dict of `combat.plugins[plugin]`, made empty when it is missing. */
-export function pluginData(combat: Combat, plugin: string): PyDict<unknown> {
-  if (!Object.hasOwn(combat, 'plugins')) combat.plugins = pyDict()
+export function pluginData(combat: Combat, plugin: string): Record<string, unknown> {
   if (!Object.hasOwn(combat.plugins, plugin)) combat.plugins[plugin] = pyDict()
   return combat.plugins[plugin]!
 }
 
 /** Mark the row `rowId` out of the fight, and remove its group token when the whole group is out. */
 export function setOut(state: State, rowId: string, why: string): Event[] {
-  const row = findRow(state.combat as Combat, rowId)
+  const row = findRow(state.combat!, rowId)
   if (row === null) throw new IllegalActionError(`no foe '${rowId}' in this fight`)
   row.out = true
   return sweep(state, why)
@@ -104,10 +88,10 @@ export function sweep(state: State, why = 'every foe of the group is out of the 
   const combat = combatOf(state)
   if (combat === null) return []
   const events: Event[] = []
-  const tokens = [...new Set(combat.rows.filter((r) => truthy(r.token)).map((r) => r.token as string))]
+  const tokens = [...new Set(combat.rows.flatMap((r) => r.token ?? []))]
   for (const token of tokens) {
     const rows = groupRows(combat, token)
-    if (rows.every((r) => truthy(r.out as PyValue)) && findToken(state, token) !== null) events.push(removeGroup(state, token, why))
+    if (rows.every((r) => r.out) && findToken(state, token) !== null) events.push(removeGroup(state, token, why))
   }
   return events
 }

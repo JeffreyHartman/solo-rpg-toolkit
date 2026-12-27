@@ -1,26 +1,26 @@
 /**
- * The `door` command and the door rules (ADR 0006), ported from `doors.py` and the `door` command of `engine.py`: the
- * step through a door and the door actions. The door shape and the door the player sees are in `doorstate.ts`.
+ * The `door` command and the door rules (ADR 0006): the step through a door and the door actions. The door shape and
+ * the door the player sees are in `doorstate.ts`.
  *
  * A trap springs when the party passes a door whose trap is hidden, or sets off a found trap on purpose; it then
  * becomes `found` if it resets, else `spent`.
  */
-import type { Action } from '@solo-rpg/shared/protocol'
+import { DOOR_STATES, type Action } from '@solo-rpg/shared/protocol'
 import { wayKey, wayName, type Way } from '../doors.ts'
 import { shownState } from '../doorstate.ts'
 import { IllegalActionError, DoorLockedError, NoConnectionError } from '../errors.ts'
 import { activeMapId, hasMap, knownExits, knownLinks, partyArea } from '../mapstate.ts'
+import { isDict, isOneOf } from '../narrow.ts'
 import { pyStr } from '../python.ts'
 import { wake, type Event, type State } from '../state.ts'
 import type { CommandFamily } from './command.ts'
 
-export const DOOR_STATES = ['open', 'closed', 'locked'] as const
-export const SECRET_STATES = ['hidden', 'found'] as const
-export const TRAP_STATES = ['hidden', 'found', 'spent'] as const
+const SECRET_STATES = ['hidden', 'found'] as const
+const TRAP_STATES = ['hidden', 'found', 'spent'] as const
 /** The door action that closes an open door, with no roll and no card. */
 export const CLOSE = 'close'
 /** The door action that sets off a found trap on purpose. */
-export const SPRING = 'spring'
+const SPRING = 'spring'
 
 /** The door command of a door action: it names its connection or its link. */
 type DoorCommand = { type: 'door'; connection: string } | { type: 'door'; link: string }
@@ -36,23 +36,18 @@ export interface DoorProcedure {
 
 /** What is wrong with the `door` of the connection or link `owner`, for the structure check of a map. */
 export function doorProblems(owner: string, door: unknown): string[] {
-  const given = door as Partial<Record<string, unknown>> | null
-  if (!isObject(given) || !(DOOR_STATES as readonly unknown[]).includes(given.state)) {
+  if (!isDict(door) || !isOneOf(DOOR_STATES, door.state)) {
     return [`${owner} has a door with no state; give it a state of ${DOOR_STATES.join(', ')}`]
   }
   const problems: string[] = []
-  if ('secret' in given && !(SECRET_STATES as readonly unknown[]).includes(given.secret)) {
+  if ('secret' in door && !isOneOf(SECRET_STATES, door.secret)) {
     problems.push(`${owner} has a door whose secret is not one of ${SECRET_STATES.join(', ')}`)
   }
-  const trap = given.trap as Partial<Record<string, unknown>> | null | undefined
-  if (trap !== undefined && trap !== null && (!isObject(trap) || !(TRAP_STATES as readonly unknown[]).includes(trap.state) || typeof trap.text !== 'string')) {
+  const { trap = null } = door
+  if (trap !== null && (!isDict(trap) || !isOneOf(TRAP_STATES, trap.state) || typeof trap.text !== 'string')) {
     problems.push(`${owner} has a door trap that needs a state of ${TRAP_STATES.join(', ')} and a text`)
   }
   return problems
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /** The door procedures that the ruleset registered, by door state and name. */

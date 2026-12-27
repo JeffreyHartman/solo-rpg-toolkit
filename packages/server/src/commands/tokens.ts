@@ -1,36 +1,31 @@
 /**
- * The Referee command `token`, ported from `tokens.py`: place, move, or remove a monster or NPC token (ADR 0006).
+ * The Referee command `token`: place, move, or remove a monster or NPC token (ADR 0006).
  *
  *     {type: "token", change: "place", kind: "monster" | "npc", ref, label?, area, map?, reason}
  *     {type: "token", change: "move", id, area, map?, reason}
  *     {type: "token", change: "remove", id, reason}
  *
  * A monster token needs a `label`. `map` defaults to the active map for a new token, and to the token's own map for a
- * move. A move, also to another map, keeps the id and the label of the token. The event of a change that the party cannot see is hidden, so the player gets no card and the Referee log keeps
- * it. A move into or out of the visible area gives a hidden event with both areas and a card that names only the visible
- * one.
+ * move. A move, also to another map, keeps the id and the label of the token. The event of a change that the party
+ * cannot see is hidden, so the player gets no card and the Referee log keeps it. A move into or out of the visible area
+ * gives a hidden event with both areas and a card that names only the visible one.
  */
-import type { CommandFamily } from './command.ts'
+import { isOneOf } from '../narrow.ts'
+import { reasonOf, textOf, type CommandFamily } from './command.ts'
 import { IllegalActionError } from '../errors.ts'
 import { activeMapId, addToken, findMap, findToken, maps, moveToken, removeToken, visibleArea } from '../mapstate.ts'
-import { pyOr, pyRepr, pyStr, pyStrip } from '../python.ts'
+import { pyOr, pyRepr, pyStr } from '../python.ts'
 import type { Event, State, Token } from '../state.ts'
 
 export const CHANGES = ['place', 'move', 'remove'] as const
-const PLACED_KINDS = ['monster', 'npc'] as const
-
-/** Python's `str(command.get(key) or "").strip()`. */
-function text(command: Record<string, unknown>, key: string): string {
-  return pyStrip(pyStr(pyOr(command[key], '')))
-}
+export const PLACED_KINDS = ['monster', 'npc'] as const
 
 export function token(state: State, command: Record<string, unknown>): Event[] {
   const change = command.change
-  if (!(CHANGES as readonly unknown[]).includes(change)) {
+  if (!isOneOf(CHANGES, change)) {
     throw new IllegalActionError(`token change must be one of ${CHANGES.join(', ')}, got ${pyRepr(change)}`)
   }
-  const reason = text(command, 'reason')
-  if (!reason) throw new IllegalActionError(`token ${pyStr(change)} needs a reason`)
+  const reason = reasonOf(command, `token ${change}`)
   if (change === 'place') {
     const placed = place(state, command, reason)
     return [{ ...placed, text: `${placed.text} Reason: ${reason}` }]
@@ -69,23 +64,23 @@ export function removeGroup(state: State, tokenId: string, why: string): Event {
 
 function place(state: State, command: Record<string, unknown>, reason: string): Event {
   const kind = command.kind
-  if (!(PLACED_KINDS as readonly unknown[]).includes(kind)) {
+  if (!isOneOf(PLACED_KINDS, kind)) {
     throw new IllegalActionError(
       `token kind must be monster or npc, got ${pyRepr(kind)}; the party token moves only with move or place_party`,
     )
   }
-  const ref = text(command, 'ref')
+  const ref = textOf(command, 'ref')
   if (!ref) {
     throw new IllegalActionError(
       kind === 'monster' ? 'a monster token needs a ref: a bestiary key' : "an NPC token needs a ref: the name of the NPC's vault record",
     )
   }
-  const label = text(command, 'label')
+  const label = textOf(command, 'label')
   if (kind === 'monster' && !label) {
     throw new IllegalActionError("a monster token needs a label that says the size of the group, for example '3 goblins'")
   }
   const [mapId, area] = placeOf(state, command, activeMapId(state))
-  const fresh: Pick<Token, 'kind' | 'ref' | 'area' | 'label'> = { kind: kind as Token['kind'], ref, area }
+  const fresh: Pick<Token, 'kind' | 'ref' | 'area' | 'label'> = { kind, ref, area }
   if (label) fresh.label = label
   const placed = addToken(state, mapId, fresh)
   const verb = isPlural(placed) ? 'appear' : 'appears'

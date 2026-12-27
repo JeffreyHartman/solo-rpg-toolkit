@@ -1,13 +1,13 @@
 /**
- * The OSE dungeon turn for the harness, ported from `plugins/ose/dungeon_turn.py`: the time units, Search, Listen,
- * Rest, darkness, and the wandering check.
+ * The OSE dungeon turn: the time units, Search, Listen, Rest, darkness, and the wandering check.
  *
- * Search, Listen and Rest each pass one dungeon turn of engine time (ADR 0013), so a fight refuses them. The dungeon turn
- * number is engine time divided by 600 seconds. The engine burns its light list on the `time_passed` event, and the rest
- * counter and darkness checks are triggers on that event, so any pass of time gets them. On a settlement no dungeon turn
- * runs (`inDungeonTurns`): a move, a search and a listen pass no time, and the party rests at the inn (`services.ts`).
- * The wandering check is the stocking trigger of OSE on that event, so it runs only on a map whose stocker is `ose`
- * (ADR 0015). The dungeon level and the wandering settings are map facts of the active map (`mapFacts`).
+ * Search, Listen and Rest each pass one dungeon turn of engine time (ADR 0013), so a fight refuses them. The dungeon
+ * turn number is engine time divided by 600 seconds. The engine burns its light list on the `time_passed` event, and
+ * the rest counter and darkness checks are triggers on that event, so any pass of time gets them. On a settlement no
+ * dungeon turn runs (`inDungeonTurns`): a move, a search and a listen pass no time, and the party rests at the inn
+ * (`services.ts`). The wandering check is the stocking trigger of OSE on that event, so it runs only on a map whose
+ * stocker is `ose` (ADR 0015). The dungeon level and the wandering settings are map facts of the active map
+ * (`mapFacts`).
  */
 import { combatOf } from '../../../packages/server/src/combat.ts'
 import { searchDoors } from '../../../packages/server/src/doors.ts'
@@ -20,7 +20,6 @@ import { rollTable, TableError } from '../../../packages/server/src/tables.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import { timeOf, type TimeUnitData } from '../../../packages/server/src/time.ts'
 import { oseData } from './data.ts'
-import { checkWandering, DungeonError, type WanderingReport } from './dungeon.ts'
 
 /** The event of the OSE darkness rule: no light source burns after a turn. */
 export const DARKNESS = 'ose.darkness'
@@ -140,13 +139,8 @@ export const restCounterTrigger: Trigger = (state, event) => {
   }
   if (!inDungeonTurns(state, event)) return []
   const turns = turnsCrossed(event)
-  data.turns_since_rest = (data.turns_since_rest ?? 0) + turns
+  data.turns_since_rest += turns
   return turns > 0 && data.turns_since_rest >= TURNS_BETWEEN_RESTS ? [{ type: REST_DUE, text: 'The party must rest.' }] : []
-}
-
-/** The message of a Python exception in an f-string. */
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /** The whole number of map fact `key`, or its default when the map holds a value that `set_map` now refuses. */
@@ -179,39 +173,41 @@ export function wanderingTrigger(dataDir: string): Trigger {
   }
 }
 
+/** Check dungeon turn `turn` for a wandering monster. A map with no table has no check, nor has a turn that the interval does not divide. */
 function wanderingCheck(state: State, ctx: CommandContext, config: Wandering, turn: number, dataDir: string): Event[] {
-  let report: WanderingReport
-  try {
-    report = checkWandering({ turn, wandering: truthy(config.table) ? config : null }, dataDir, ctx.dice)
-  } catch (error) {
-    if (error instanceof DungeonError || error instanceof TableError) {
-      throw new PluginError(`wandering check failed: ${messageOf(error)}`, { cause: error })
-    }
-    throw error
-  }
-  if (!report.checked) return []
-  const { roll, needs } = report.check!
-  const { interval, die, chance } = config
-  const level = ctx.fact(state, 'ose.dungeon_level')
-  const result = report.encounter ? 'Wandering monster' : 'No encounter'
-  const events: Event[] = [{
+  const { table, interval, die, chance } = config
+  if (!truthy(table) || interval < 1 || turn % interval !== 0) return []
+  const roll = ctx.dice.roll(1, die)
+  const hit = roll <= chance
+  const needs = `${chance}-in-${die}`
+  const card: Event = {
     type: 'mechanics',
     procedure: 'ose.wandering_check',
-    outcome: report.encounter ? 'encounter' : 'none',
+    outcome: hit ? 'encounter' : 'none',
     dice: `d${die}`,
     rolls: [roll],
     total: roll,
-    target: { value: chance, compare: '<=', source: `${needs}, every ${interval} turns, dungeon level ${pyStr(level)}` },
+    target: { value: chance, compare: '<=', source: `${needs}, every ${interval} turns, dungeon level ${pyStr(ctx.fact(state, 'ose.dungeon_level'))}` },
     ranges: [{ outcome: 'encounter', max: chance }, { outcome: 'none', min: chance + 1 }],
     detail: `d${die} ${roll}, ${needs}, every ${interval} turns`,
-    text: `Wandering monster check: rolled ${roll}, needs ${needs}. ${result}.`,
-  }]
-  if (report.encounter) {
-    const monster = report.monster!.result
-    events.push({ type: 'encounter', cause: 'wandering', monsters: monster, text: `A wandering encounter: ${monster}.` })
-    events.push(wake(`a wandering monster appears: ${monster}`))
+    text: `Wandering monster check: rolled ${roll}, needs ${needs}. ${hit ? 'Wandering monster' : 'No encounter'}.`,
   }
-  return events
+  if (!hit) return [card]
+  const monster = rollWanderingMonster(table as string, ctx, dataDir)
+  return [
+    card,
+    { type: 'encounter', cause: 'wandering', monsters: monster, text: `A wandering encounter: ${monster}.` },
+    wake(`a wandering monster appears: ${monster}`),
+  ]
+}
+
+function rollWanderingMonster(table: string, ctx: CommandContext, dataDir: string): string {
+  try {
+    return rollTable(table, dataDir, ctx.dice).result
+  } catch (error) {
+    if (error instanceof TableError) throw new PluginError(`wandering check failed: ${error.message}`, { cause: error })
+    throw error
+  }
 }
 
 /** After the engine burns the light on a pass that crossed a dungeon turn, say so when the party is in the dark. */

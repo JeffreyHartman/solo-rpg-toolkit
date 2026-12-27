@@ -1,8 +1,7 @@
 import type { Page } from '@playwright/test'
-import { twoGroupFight } from './data/fights.ts'
+import { BRANNOC } from './data/brannoc.ts'
+import { brannocFights } from './data/fights.ts'
 import { enterTable, expect, test } from './fixtures.ts'
-
-const BRANNOC = { id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 } }
 
 test('with 3D dice on, a roll throws the dice on the dice layer and its card shows after them', async ({ page, launch }) => {
   const harness = await launch({ dice: [9], editState: (state) => (state.party.members = [BRANNOC]) })
@@ -29,15 +28,13 @@ async function diceOn(page: Page): Promise<void> {
   await page.keyboard.press('Escape')
 }
 
-const brannocFights = (state: Record<string, any>) => {
-  twoGroupFight(state)
-  state.party.members = [{ ...BRANNOC, hp: { value: 60, max: 60 } }]
-}
+const toughBrannocFights = (state: Record<string, any>) => brannocFights(state, 60)
+
 // The goblin and the ogre: attack, closest foe, miss. Then the initiative of the next round: the party first.
 const FOES_MISS = [1, 1, 1, 1, 1, 1, 5, 2]
 
 test('the dice of one click roll together, and its cards show after that one throw', async ({ page, launch }) => {
-  const harness = await launch({ editState: brannocFights, dice: FOES_MISS })
+  const harness = await launch({ editState: toughBrannocFights, dice: FOES_MISS })
   await page.goto(harness.url)
   await enterTable(page)
   await diceOn(page)
@@ -52,7 +49,7 @@ test('the dice of one click roll together, and its cards show after that one thr
 })
 
 test('the next click shows the cards that still wait for their dice at once, and throws its own', async ({ page, launch }) => {
-  const harness = await launch({ editState: brannocFights, dice: [...FOES_MISS, ...FOES_MISS] })
+  const harness = await launch({ editState: toughBrannocFights, dice: [...FOES_MISS, ...FOES_MISS] })
   await page.goto(harness.url)
   await enterTable(page)
   await diceOn(page)
@@ -74,7 +71,7 @@ test('the next click shows the cards that still wait for their dice at once, and
 test('narration shows the cards before it at once', async ({ page, launch }) => {
   const attack = { call: { tool: 'mcp__engine__ose-monster_action', input: { monster: 'm1', kind: 'attack', target: 'c1', action: 'stabs', reason: 'It is cornered.' } } }
   const harness = await launch({
-    editState: brannocFights, editCampaign: (campaign) => (campaign.plugins = ['ose']),
+    editState: toughBrannocFights, editCampaign: (campaign) => (campaign.plugins = ['ose']),
     dice: [2], referee: [[attack, { pause: 0.3 }, { say: 'The goblin stabs at the air.' }, { pause: 30 }]],
   })
   await page.goto(harness.url)

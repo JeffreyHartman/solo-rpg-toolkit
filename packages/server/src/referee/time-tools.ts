@@ -2,10 +2,11 @@
  * The Referee's `pass_time` and `set_time` tools (#166), which run the `pass_time` and `set_time` commands of
  * `commands/time.ts`, and the time rules of the Referee guide. A ruleset with no time units gets neither.
  */
+import type { TimeUnit } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../engine.ts'
 import { pyStr } from '../python.ts'
 import { REFEREE } from '../state.ts'
-import { unitKeys, type TimeUnit } from '../time.ts'
+import { unitKeys } from '../time.ts'
 import type { EngineTool } from './tools.ts'
 
 /** The Referee guide's time rules, which the system prompt holds when the ruleset declares time units. */

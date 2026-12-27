@@ -1,6 +1,4 @@
-/**
- * OSE character generation, ported from `character.py`: ability scores, class minimums, class hit die, CON-modified HP.
- */
+/** OSE character generation: ability scores, class minimums, class hit die, CON-modified HP. */
 import { parseDice, rollDice } from './dice.ts'
 import { pyDict, type PyDict } from './python.ts'
 import type { DiceSource } from './rng.ts'
@@ -41,7 +39,7 @@ export function classSaves(characterClass: string, level: number): PyDict<number
 export const UNARMORED_AC = 9
 
 /** Minimum ability scores (OSE Classic Fantasy Characters, p10-13. Bard from Advanced Fantasy). */
-export const CLASS_REQUIREMENTS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+const CLASS_REQUIREMENTS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   Bard: { DEX: 9, INT: 9 }, Dwarf: { CON: 9 }, Elf: { INT: 9 }, Halfling: { CON: 9, DEX: 9 },
 }
 

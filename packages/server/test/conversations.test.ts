@@ -1,7 +1,4 @@
-/**
- * Tests for `Conversations`, the Agent SDK session store in `referee/conversations/`. Ported from
- * `tests/test_harness_conversations.py`.
- */
+/** Tests for `Conversations`, the Agent SDK session store in `referee/conversations/`. */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,7 +6,7 @@ import { test, type TestContext } from 'node:test'
 import type { SessionKey } from '@anthropic-ai/claude-agent-sdk'
 import { CampaignPaths } from '../src/campaign.ts'
 import { Conversations } from '../src/referee/conversations.ts'
-import { makeCampaign, tempFolder } from './fixtures.ts'
+import { newCampaign } from './fixtures.ts'
 
 const CONVERSATION = '1b6f3e0a-6d0c-4f0e-9a51-0c6a5d2f7a10'
 
@@ -22,7 +19,7 @@ function entry(uuid: string, text: string) {
 }
 
 function campaignPaths(t: TestContext): CampaignPaths {
-  return new CampaignPaths(makeCampaign(join(tempFolder(t), 'campaign')))
+  return new CampaignPaths(newCampaign(t))
 }
 
 test('appended entries load back in order from the campaign folder', async (t) => {

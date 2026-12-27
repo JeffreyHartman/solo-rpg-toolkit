@@ -1,6 +1,5 @@
 /**
- * The `light` command of the player, ported from `light.py` (ADR 0009). The light sources and their burn are in
- * `light.ts`.
+ * The `light` command of the player (ADR 0009). The light sources and their burn are in `light.ts`.
  *
  * A `light` command is `{type: "light", op, ...}`:
  *
@@ -10,22 +9,22 @@
  * - `{op: "set", id, cell: "remaining", part, value}`: a `correction` of `value` or `max` to `value` of the light unit
  *   (`Registry.lightUnit`), one "Player edit" card. A source corrected to 0 leaves the list.
  */
-import type { CommandFamily } from './command.ts'
+import type { LightSource, TimeUnit } from '@solo-rpg/shared/protocol'
+import { textOf, type CommandFamily } from './command.ts'
 import { FIELD_EDITED, PLAYER_EDIT } from './fieldedits.ts'
 import { IllegalActionError } from '../errors.ts'
-import { bearerName, checkLightAnswer, inUnit, label, LIGHT, LIGHT_REQUESTED, outEvent, sourcesOf, type LightSource } from '../light.ts'
+import { bearerName, checkLightAnswer, inUnit, label, LIGHT, LIGHT_REQUESTED, outEvent, sourcesOf } from '../light.ts'
 import { livingMember } from '../party.ts'
-import { isWholeNumber, pyCopy, pyInt, pyOr, pyRepr, pyStr, pyStrip } from '../python.ts'
+import { isWholeNumber, pyCopy, pyInt, pyRepr, pyStr, pyStrip } from '../python.ts'
 import { noRoll, type Event, type State } from '../state.ts'
-import type { TimeUnit } from '../time.ts'
 
 const REMAINING_PARTS = ['value', 'max']
 
-export function lightCommand(state: State, command: Record<string, unknown>, unit: TimeUnit | null): Event[] {
+function lightCommand(state: State, command: Record<string, unknown>, unit: TimeUnit | null): Event[] {
   const op = command.op
   if (op === 'light') {
     const who = livingMember(state, command.who ?? null)
-    const name = pyStrip(pyStr(pyOr(command.source, '')))
+    const name = textOf(command, 'source')
     if (!name) throw new IllegalActionError('name the light source to light, for example a torch')
     return [{ type: LIGHT_REQUESTED, who: who.id, source: name }]
   }

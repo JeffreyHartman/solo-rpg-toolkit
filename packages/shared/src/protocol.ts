@@ -129,7 +129,10 @@
  */
 import type { Layout } from './layout.ts'
 
-export type Fog = 'hidden' | 'known' | 'explored'
+/** The fog of an area. The fog of a map is one of `MAP_FOGS`. */
+export const FOGS = ['hidden', 'known', 'explored'] as const
+export type Fog = (typeof FOGS)[number]
+export const MAP_FOGS = ['hidden', 'known'] as const
 export type Point = [number, number]
 export type ShapePart = { rect: [number, number, number, number] } | { poly: Point[] }
 
@@ -147,14 +150,17 @@ export interface Connection {
   a: string
   b: string
   label?: string
-  /** Where the connection crosses the walls, set by the player view when both areas have shapes.
-   * `a` is on the side of area a and `b` on the side of area b; touching areas share one wall. */
+  /**
+   * Where the connection crosses the walls, set by the player view when both areas have shapes. `a` is on the side of
+   * area a and `b` on the side of area b; touching areas share one wall.
+   */
   gap?: { a: Point; b: Point; touching: boolean }
   /** A connection with a secret door that is not found is not sent. No door is an open gap. */
   door?: PlayerDoor
 }
 
-export type DoorState = 'open' | 'closed' | 'locked'
+export const DOOR_STATES = ['open', 'closed', 'locked'] as const
+export type DoorState = (typeof DOOR_STATES)[number]
 
 /** The door as the player sees it: a locked door shows as closed until the party tries it, and only a found trap is sent. */
 export interface PlayerDoor {
@@ -162,8 +168,10 @@ export interface PlayerDoor {
   trap?: { state: 'found'; text: string }
 }
 
-// A one-way way out of `area` to an area of another map. The player view drops `target` when its map is hidden,
-// and `target.area` when that area is hidden.
+/**
+ * A one-way way out of `area` to an area of another map. The player view drops `target` when its map is hidden, and
+ * `target.area` when that area is hidden.
+ */
 export interface Link {
   id: string
   area: string
@@ -176,7 +184,6 @@ export interface Link {
   door?: PlayerDoor
 }
 
-
 export interface Token {
   id: string
   kind: 'party' | 'monster' | 'npc' | 'body'
@@ -185,19 +192,31 @@ export interface Token {
   x: number | null
   y: number | null
   label?: string
+  /** The dead party member of a `body` token. */
+  member?: Member
 }
 
-// One map of the save format (packages/server/src/mapstate.ts), as the player view leaves it.
+export const GRID_TYPES = ['square', 'none'] as const
+
+export interface Grid {
+  type: (typeof GRID_TYPES)[number]
+  size: number
+  distance: number
+  units: string
+  snap: boolean
+}
+
+/** One map of the save format, which `mapstate.ts` of the server describes, as the player view leaves it. */
 export interface GameMap {
   name: string
   source: { kind: 'generator' | 'module' | 'referee'; plugin?: string }
-  fog: 'hidden' | 'known'
+  fog: (typeof MAP_FOGS)[number]
   /** The name of the vault record of this map, or null when it has none. */
   record?: string | null
   /** True on a map where the party is safe, and absent on any other. */
   settlement?: true
   facts: Record<string, unknown>
-  grid: { type: 'square' | 'none'; size: number; distance: number; units: string; snap: boolean }
+  grid: Grid
   background: { kind: 'none' }
   ground?: string
   areas: Record<string, Area>
@@ -210,12 +229,14 @@ export interface GameMap {
 export interface Member {
   id: string
   name: string
+  hp?: { value: number; max: number }
+  conditions?: string[]
   /** Coin key to amount, with the coins that the ruleset names. A ruleset with no coins leaves it out. */
   coins?: Record<string, number>
   [key: string]: unknown
 }
 
-/** One item record of `state.items` (ADR 0011). No screen shows its `id`. */
+/** One item record of `state.items` (ADR 0011), which `items.ts` of the server describes. No screen shows its `id`. */
 export interface Item {
   id: string
   name: string
@@ -234,10 +255,13 @@ export interface Party {
   [key: string]: unknown
 }
 
-export type FieldType = 'string' | 'text' | 'integer' | 'boolean' | 'choice' | 'group' | 'track' | 'list'
-export type EditKind = 'free' | 'correction' | 'derived'
+export const FIELD_TYPES = ['string', 'text', 'integer', 'boolean', 'choice', 'group', 'track', 'list'] as const
+export type FieldType = (typeof FIELD_TYPES)[number]
+/** Who may edit a field: `free` is logged with no card, `correction` gives a "Player edit" card, and nobody edits a `derived` field. */
+export const EDIT_KINDS = ['free', 'correction', 'derived'] as const
+export type EditKind = (typeof EDIT_KINDS)[number]
 
-/** Mirrors `FieldSpec.asJson` in packages/server/src/fields.ts. */
+/** One field of a sheet, with only the keys of its type. `fields.ts` of the server describes the types. */
 export interface FieldSpec {
   key: string
   type: FieldType
@@ -284,7 +308,7 @@ export interface Track {
   max: number
 }
 
-/** Mirrors `Engine.fieldSpecs`. */
+/** The field specs of the campaign's plugins. */
 export interface FieldSpecs {
   member: FieldSpec[]
   party: FieldSpec[]
@@ -295,7 +319,7 @@ export interface FieldSpecs {
   item_kinds: ItemKind[]
 }
 
-/** One item kind. Mirrors `ItemKind.asJson` in packages/server/src/item-kinds.ts. */
+/** One item kind of the ruleset. */
 export interface ItemKind {
   key: string
   label: string
@@ -303,41 +327,45 @@ export interface ItemKind {
   fields: FieldSpec[]
 }
 
-/** One input of a procedure form. Mirrors `inputRows` in packages/server/src/engine.ts. */
-export interface CreationInput {
-  name: string
+/** The spec of one input of a procedure, as the plugin writes it. An input with no `default` is required. */
+export interface InputSpec {
   /** A `member` input takes a member id. */
   type: 'string' | 'text' | 'integer' | 'member'
   label: string
-  required: boolean
   choices?: (string | number)[]
   /** The label of each choice, by choice, where it differs from the choice itself. */
   labels?: Record<string, string>
   default?: string | number
 }
 
-/** A procedure that the player can start, with its inputs in order. Mirrors `Engine.procedureMenu`. */
+/** One input of a procedure form. */
+export interface FormInput extends InputSpec {
+  name: string
+  required: boolean
+}
+
+/** A procedure that the player can start, with its inputs in order. */
 export interface MenuProcedure {
   name: string
   label: string
   /** True when it rolls against a target number; plugin data may give it, or the player types it. */
   target: boolean
-  inputs: CreationInput[]
+  inputs: FormInput[]
 }
 
 /** The roll of the ability scores that comes before the inputs of a creation form. The player sends `{type: command, method}`. */
-export interface ScoreRoll {
+interface ScoreRoll {
   command: string
   methods: { id: string; label: string }[]
   /** The scores of the last roll, which the creation procedure uses, or null before one. A score with no modifier has none. */
   kept: { method: string; scores: { label: string; score: number; modifier?: number }[] } | null
 }
 
-/** The ruleset's creation procedure and its inputs in order. Mirrors `Engine.creationForm`. */
+/** The ruleset's creation procedure and its inputs in order. */
 export interface CreationForm {
   procedure: string
   label: string
-  inputs: CreationInput[]
+  inputs: FormInput[]
   /** Set when the ruleset rolls the scores first. The inputs then wait for `kept`. */
   roll?: ScoreRoll
   /** The choices that are allowed now, by input name. An input that is not here allows all its choices. */
@@ -363,7 +391,7 @@ export interface UnreadableCampaign {
 
 export type OpenTableMessage = 'resume_session' | 'start_session' | 'start_without_recap'
 
-// Mirrors `Engine.sessionCard` in packages/server/src/engine.ts.
+/** The card that starts a session (`Engine.sessionCard`): where the party stands, and the state of each member. */
 export interface SessionCard {
   session: number
   map: string | null
@@ -371,7 +399,7 @@ export interface SessionCard {
   members: { name: string; hp: { value: number; max: number } | null; conditions: string[] }[]
 }
 
-// Mirrors `campaignScreen` in packages/server/src/sessions.ts.
+/** The campaign screen, which `campaignScreen` of `sessions.ts` builds. */
 export interface CampaignScreen {
   name: string
   session: number
@@ -380,16 +408,17 @@ export interface CampaignScreen {
   sessions: { number: number; note: string | null; open: boolean }[]
 }
 
-// Mirrors packages/server/src/history.ts.
-export type HistoryEntry = { session: number } & (
+/** An entry of the chat, which `history.ts` of the server describes. */
+export type ChatRecord =
   | { type: 'player'; text: string; ooc?: true }
   | { type: 'narration'; text: string }
   | { type: 'events'; events: EngineEvent[] }
-)
+
+export type HistoryEntry = ChatRecord & { session: number }
 
 export type PluginsByKind = Record<'ruleset' | 'module', string[]>
 
-// One entry of the engine light list; mirrors packages/server/src/light.ts.
+/** One entry of `state.light`, which `light.ts` of the server describes. */
 export interface LightSource {
   id: string
   source: string
@@ -399,7 +428,7 @@ export interface LightSource {
   remaining: Track
 }
 
-/** A ruleset time unit: its key, its label and plural, and its length in seconds. Mirrors `TimeUnit` of `time.ts`. */
+/** A time unit of the ruleset: its key (`turn`), its label (`dungeon turn`) and plural, and its length in seconds. */
 export interface TimeUnit {
   key: string
   label: string
@@ -407,7 +436,7 @@ export interface TimeUnit {
   seconds: number
 }
 
-/** The ruleset's part of the status line. Mirrors `Engine.statusLine`. */
+/** The ruleset's part of the status line, from `Engine.statusLine`. */
 export interface StatusLine {
   clock: string | null
   /** The light sources the ruleset gives a burn time for, in the order the light editor offers them. */
@@ -420,13 +449,16 @@ export interface StatusLine {
   time_units: TimeUnit[]
 }
 
+/** The target number of a roll. `source` names where it came from, and `editable` says whether the player may change it. */
 export interface Target {
   value: number
   source: string
   editable?: boolean
 }
 
-export type Tone = 'good' | 'mixed' | 'bad'
+/** What an outcome means for the party. */
+export const TONES = ['good', 'mixed', 'bad'] as const
+export type Tone = (typeof TONES)[number]
 
 // One outcome's totals on this roll; a missing end is open.
 export interface OutcomeRange {
@@ -436,7 +468,7 @@ export interface OutcomeRange {
   max?: number
 }
 
-// The rule a card cites (packages/server/src/rules.ts). `pages` is null for a procedure that the toolkit builds.
+/** The rule that a card cites. `pages` is null for a procedure that the toolkit builds. */
 export interface Citation {
   rule: string
   book: string
@@ -444,7 +476,7 @@ export interface Citation {
   pages: string | null
 }
 
-// A page of the markdown panel for one rule (`rulePage` of `rulebook.ts`). With no local text, `text` is null and `message` says so.
+/** A page of the markdown panel for one rule (`rulePage` of `rulebook.ts`). With no local text, `text` is null and `message` says so. */
 export interface RulePage {
   source: 'rule'
   key: string
@@ -481,12 +513,12 @@ export interface RecordList {
   matches: RecordMatch[]
 }
 
-/** What the markdown panel can show, by `source`. Mirrors `PAGE_SOURCES` in packages/server/src/server.ts. */
+/** What the markdown panel can show, by `source`. */
 export type Page = RulePage | RecordPage | RecordList
 
 export type PageRequest = { source: 'rule' | 'record' | 'search'; key: string }
 
-// A mechanics event as packages/server/src/outcomes.ts and rules.ts describe it, after the engine's checks.
+/** A mechanics event after the checks of the engine, as `outcomes.ts` and `rules.ts` of the server describe it. */
 export interface MechanicsCard {
   procedure: string
   outcome: string
@@ -511,14 +543,7 @@ export interface MechanicsCard {
   joins?: boolean
 }
 
-export interface InputSpec {
-  /** A `member` input takes a member id. */
-  type: 'string' | 'integer' | 'member'
-  label: string
-  choices?: string[]
-  default?: string | number
-}
-
+/** A pending proposal card in `state.proposals.pending`. `target` is null for a procedure with no target number. */
 export interface Proposal {
   id: string
   procedure: string
@@ -550,12 +575,14 @@ export interface CombatRow {
   [column: string]: unknown
 }
 
-/** Mirrors the combat frame in packages/server/src/combat.ts. */
+/** The fight in `state.combat`, which `combat.ts` of the server describes. */
 export interface Combat {
-  map: string
+  map: string | null
   round: number
   phase_label: string
   rows: CombatRow[]
+  /** The data of each plugin, by plugin name. */
+  plugins: Record<string, Record<string, unknown>>
 }
 
 /** The difficulty steps of a check request, easiest first (ADR 0018). A ruleset changes each step to its own terms. */
@@ -583,8 +610,8 @@ export interface EngineState {
   session: number
   version: number
   party: Party
-  /** Every item, each on its carrier. */
-  items: Item[]
+  /** Every item, each on its carrier. A campaign that never had one leaves it out. */
+  items?: Item[]
   maps: Record<string, GameMap>
   active_map: string | null
   light?: LightSource[]
@@ -594,25 +621,27 @@ export interface EngineState {
   check_requests?: KeptCheck[]
 }
 
-export type ConfirmLevel = 'auto' | 'confirm'
+/** Whether a procedure that the Referee starts runs at once, or waits for the player as a proposal. */
+export const CONFIRM_LEVELS = ['auto', 'confirm'] as const
+export type ConfirmLevel = (typeof CONFIRM_LEVELS)[number]
 
-export interface ConfirmRow {
+interface ConfirmRow {
   procedure: string
   label: string
   default: ConfirmLevel
   level: ConfirmLevel
 }
 
-export const MODELS = ['sonnet', 'opus', 'haiku'] as const
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export const REFEREE_MODELS = ['sonnet', 'opus', 'haiku'] as const
+export const REFEREE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
 export interface RefereeSettings {
-  model: (typeof MODELS)[number]
-  effort: (typeof EFFORTS)[number]
+  model: (typeof REFEREE_MODELS)[number]
+  effort: (typeof REFEREE_EFFORTS)[number]
   budget: number
 }
 
-export interface OptionRow {
+interface OptionRow {
   section: string
   key: string
   label: string
@@ -621,9 +650,11 @@ export interface OptionRow {
   value: string
 }
 
-export type JudgmentOwner = 'ask' | 'referee'
+/** Who answers the judgment calls of a category: the player, or the Referee, whose reason goes into the log. */
+export const JUDGMENT_OWNERS = ['ask', 'referee'] as const
+export type JudgmentOwner = (typeof JUDGMENT_OWNERS)[number]
 
-export interface JudgmentRow {
+interface JudgmentRow {
   category: string
   label: string
   owner: JudgmentOwner
@@ -636,7 +667,7 @@ export interface CampaignSettings {
   referee: RefereeSettings
 }
 
-// One thing the Referee got in its latest turn, from Referee.turn_context.
+/** One thing the Referee got in its latest turn. */
 export interface ContextPart {
   label: string
   chars: number
@@ -677,8 +708,7 @@ export interface EngineEvent {
   [field: string]: unknown
 }
 
-// Mirrors packages/server/src/referee/events.ts. Text before a tool_start in a
-// turn is a status line, not narration.
+/** An event of a Referee turn as the browser gets it. Text before a `tool_start` in a turn is a status line, not narration. */
 export type RefereeEvent =
   | { type: 'text'; text: string; ooc?: true }
   | { type: 'tool_start'; id: string; tool: string; label: string }
@@ -754,7 +784,10 @@ export type ServerMessage =
   // The reply to browse, sent only to the connection that asked: names only, never file content.
   | ({ type: 'folder' } & FolderListing)
 
-/** What is imported of one importer's books, and the date of the newest import. `books` names the imported books. */
+/**
+ * How many of the books of an importer are imported, and the local date `YYYY-MM-DD` of the newest import, or null.
+ * `books` names the imported books, for an importer that can tell them apart.
+ */
 export interface BookStatus {
   have: number
   total: number
@@ -762,17 +795,24 @@ export interface BookStatus {
   books?: string[]
 }
 
+/** One PDF that an importer recognised, with the name of the book it is. */
+export interface FoundBook {
+  book: string
+  pdf: string
+}
+
 /**
  * A check of a pick: the books it found, the PDFs that are none of them, the books the importer refuses, and the books
  * it skips because no release supports them yet.
  */
 export interface BookCheck {
-  found: { book: string; pdf: string }[]
+  found: FoundBook[]
   unrecognised: string[]
   refused: string[]
   skipped: string[]
 }
 
+/** The report of an import: its local date `YYYY-MM-DD`, its lines, and whether every book went in. */
 export interface BookReport {
   date: string
   lines: string[]
@@ -811,7 +851,8 @@ export interface ChatOffer {
   message: 'close_without_writeup' | 'opening_turn' | 'compact'
 }
 
-export type ProposalAnswer = 'confirm' | 'change' | 'reject'
+export const PROPOSAL_ANSWERS = ['confirm', 'change', 'reject'] as const
+export type ProposalAnswer = (typeof PROPOSAL_ANSWERS)[number]
 
 export type ClientMessage =
   | { type: 'act'; command: Command }

@@ -1,27 +1,24 @@
 /**
- * The table preferences of one campaign, ported from `preferences.py`: the panel layout, the map display options, the
- * snap of each map, the theme, and the 3D dice.
+ * The table preferences of one campaign: the panel layout, the map display options, the snap of each map, the theme,
+ * and the 3D dice.
  *
- * They live in `preferences.json` in the campaign folder. They are not engine state: a change writes no state file,
- * no raw log entry, and no chat history entry. The store checks the shape of each value, not its meaning: the web
- * app owns the panel ids, the option names, and the theme names.
+ * They live in `preferences.json` in the campaign folder. They are not engine state: a change writes no state file, no
+ * raw log entry, and no chat history entry. The store checks the shape of each value, not its meaning: the web app owns
+ * the panel ids, the option names, and the theme names.
  */
 import type { Layout } from '@solo-rpg/shared/layout'
 import type { Preferences } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { loadJson, writeJson } from './campaign.ts'
 import { CampaignFileError, PreferenceError } from './errors.ts'
+import { isDict } from './narrow.ts'
 import { pyDict, type PyValue } from './python.ts'
 
 const THEME_NAME = /^[a-z0-9-]{1,32}$/
 const KEYS = ['layout', 'map_options', 'map_snap', 'theme', 'dice'] as const
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function allBooleans(value: unknown): boolean {
-  return isObject(value) && Object.values(value).every((v) => typeof v === 'boolean')
+  return isDict(value) && Object.values(value).every((v) => typeof v === 'boolean')
 }
 
 export class TablePreferences {
@@ -42,11 +39,11 @@ export class TablePreferences {
     } catch (error) {
       if (!(error instanceof CampaignFileError)) throw error
     }
-    const { layout, map_options: options, map_snap: snap, theme, dice } = isObject(saved) ? saved : {}
+    const { layout, map_options: options, map_snap: snap, theme, dice } = isDict(saved) ? saved : {}
     return {
-      layout: isObject(layout) ? (layout as unknown as Layout) : null,
-      map_options: isObject(options) ? (options as Record<string, boolean>) : {},
-      map_snap: isObject(snap) ? (snap as Record<string, boolean>) : {},
+      layout: isDict(layout) ? (layout as unknown as Layout) : null,
+      map_options: isDict(options) ? (options as Record<string, boolean>) : {},
+      map_snap: isDict(snap) ? (snap as Record<string, boolean>) : {},
       theme: typeof theme === 'string' ? theme : null,
       dice: typeof dice === 'string' ? dice : null,
     }
@@ -59,7 +56,7 @@ export class TablePreferences {
    */
   change(changes: Record<string, unknown>): void {
     const given = pyDict(KEYS.filter((k) => Object.hasOwn(changes, k)).map((k) => [k, changes[k] as PyValue]))
-    if ('layout' in given && !isObject(given.layout)) throw new PreferenceError('The layout must be an object.')
+    if ('layout' in given && !isDict(given.layout)) throw new PreferenceError('The layout must be an object.')
     if (!allBooleans('map_options' in given ? given.map_options : {})) throw new PreferenceError('The map options must be an object of true and false values.')
     if (!allBooleans('map_snap' in given ? given.map_snap : {})) {
       throw new PreferenceError('The snap of each map must be an object of map ids to true and false values.')

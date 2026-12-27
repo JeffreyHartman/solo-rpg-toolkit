@@ -1,6 +1,6 @@
 /**
  * Tests for `OseImporter` of `src/ose-import/importer.ts`, the OSE rows of the Books screen, on synthetic pdftohtml
- * XML. Ported from `tests/test_ose_books.py`.
+ * XML.
  *
  * Each fake PDF is an empty file named after the spec whose XML the injected extractors return for it.
  */
@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import { OseImportError } from '../src/ose-import/cli.ts'
 import { OseImporter, pdfinfoPages } from '../src/ose-import/importer.ts'
 import { ADVANCED_MAGIC, ADVENTURES, CLASSIC_CHARACTERS, SPECS, type BookSpec } from '../src/ose-import/spec.ts'
-import { tempFolder } from './fixtures.ts'
+import { tempFolder, refused } from './fixtures.ts'
 import { bookletOf, document, H1, page, text } from './ose-fakes.ts'
 
 const BY_NAME = new Map(SPECS.map((s) => [s.file, s]))
@@ -171,11 +171,11 @@ test('pdfinfo pages with no page count is an import error', async (t) => {
   const tmp = tempFolder(t)
   const tool = fakePdfinfo(tmp, 'Title: x\nPages:\n')
 
-  await assert.rejects(pdfinfoPages(join(tmp, 'a.pdf'), tool), (error) => error instanceof OseImportError && /no page count/.test(error.message))
+  await assert.rejects(pdfinfoPages(join(tmp, 'a.pdf'), tool), refused(OseImportError, /no page count/))
 })
 
 test('pdfinfo pages without pdfinfo says to install poppler', async (t) => {
   const tmp = tempFolder(t)
 
-  await assert.rejects(pdfinfoPages(join(tmp, 'a.pdf'), join(tmp, 'no-such-pdfinfo')), (error) => error instanceof OseImportError && /install poppler/.test(error.message))
+  await assert.rejects(pdfinfoPages(join(tmp, 'a.pdf'), join(tmp, 'no-such-pdfinfo')), refused(OseImportError, /install poppler/))
 })

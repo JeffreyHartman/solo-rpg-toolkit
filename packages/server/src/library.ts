@@ -1,19 +1,18 @@
 /**
- * The folder of saved campaigns, ported from `library.py`: list them, create one, open one. Each campaign is a
- * subfolder named by an id made from its name.
+ * The folder of saved campaigns: list them, create one, open one. Each campaign is a subfolder named by an id made from
+ * its name.
  */
 import type { CampaignSummary, PluginsByKind, UnreadableCampaign } from '@solo-rpg/shared/protocol'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { CampaignPaths, createCampaign, loadJson, loadState } from './campaign.ts'
 import type { Engine } from './engine.ts'
 import { openCampaign } from './engine.ts'
-import { CampaignFileError, PluginError } from './errors.ts'
-import { byCodePoint, checkHashable, pyDict, pyGet, pyPath, pyStr, pyStrip, type PyDict, type PyValue } from './python.ts'
+import { CampaignFileError, errorText, PluginError } from './errors.ts'
+import { isDir } from './files.ts'
+import { byCodePoint, pyDict, pyGet, pyPath, pyStr, pyStrip, type PyDict, type PyValue } from './python.ts'
 import type { Referee } from './referee/base.ts'
 import type { PluginFactory } from './registry.ts'
 import type { DiceSource } from './rng.ts'
-
-export const KINDS = ['ruleset', 'module'] as const
 
 /** Builds the Referee for an opened campaign. */
 export type RefereeFactory = (engine: Engine, paths: CampaignPaths) => Referee
@@ -32,7 +31,7 @@ function listed(id: string, paths: CampaignPaths): CampaignSummary | UnreadableC
     const state = loadState(paths)
     return { id, name, plugins: [...(settings.plugins ?? [])], members: state.party.members.map((m) => m.name), session: state.session }
   } catch (error) {
-    return { id, name, reason: error instanceof Error ? error.message : String(error) }
+    return { id, name, reason: errorText(error) }
   }
 }
 
@@ -57,14 +56,12 @@ export class Library {
 
   /** The installed plugin names, by kind, without the hidden ones. */
   installed(): PluginsByKind {
-    const byKind = pyDict<string[]>(KINDS.map((kind) => [kind, []]))
+    const byKind: PluginsByKind = { ruleset: [], module: [] }
     for (const name of Object.keys(this.factories).sort(byCodePoint)) {
       const plugin = this.factories[name]!()
-      if (plugin.hidden) continue
-      if (!Object.hasOwn(byKind, plugin.kind)) byKind[plugin.kind] = []
-      byKind[plugin.kind]!.push(name)
+      if (!plugin.hidden) byKind[plugin.kind].push(name)
     }
-    return byKind as unknown as PluginsByKind
+    return byKind
   }
 
   /**
@@ -72,7 +69,7 @@ export class Library {
    * folder reads as empty.
    */
   campaigns(): (CampaignSummary | UnreadableCampaign)[] {
-    const folders = existsSync(this.root) && statSync(this.root).isDirectory() ? readdirSync(this.root).sort(byCodePoint) : []
+    const folders = isDir(this.root) ? readdirSync(this.root).sort(byCodePoint) : []
     return folders
       .map((id) => ({ id, paths: new CampaignPaths(pyPath(this.root, id)) }))
       .filter(({ paths }) => existsSync(paths.settings))
@@ -87,14 +84,14 @@ export class Library {
     name = pyStrip(name)
     const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
     if (!id) throw new CampaignFileError('a campaign needs a name')
-    const installed = this.installed() as unknown as Record<string, string[]>
-    const chosen: [unknown, string][] = [[form.ruleset, 'ruleset'], ...form.modules.map((m): [unknown, string] => [m, 'module'])]
+    const installed = this.installed()
+    const chosen: [unknown, keyof PluginsByKind][] = [
+      [form.ruleset, 'ruleset'], ...form.modules.map((m): [unknown, keyof PluginsByKind] => [m, 'module']),
+    ]
     for (const [plugin, kind] of chosen) {
-      checkHashable(plugin)
       const factory = typeof plugin === 'string' ? pyGet(this.factories, plugin) : undefined
       if (factory === undefined || factory().kind !== kind) {
-        const offered = (Object.hasOwn(installed, kind) ? installed[kind]! : []).join(', ') || 'none'
-        throw new PluginError(`'${pyStr(plugin)}' is not an installed ${kind} (installed: ${offered})`)
+        throw new PluginError(`'${pyStr(plugin)}' is not an installed ${kind} (installed: ${installed[kind].join(', ') || 'none'})`)
       }
     }
     const names = chosen.map(([plugin]) => plugin as string)

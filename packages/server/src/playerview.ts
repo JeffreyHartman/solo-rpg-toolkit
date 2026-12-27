@@ -1,12 +1,12 @@
 /**
- * What the player may see, in the browser and in the vault (ADR 0021), ported from `playerview.py`: the engine state and
- * events without the secrets the Referee keeps. The Referee gets those secrets, each with a mark on its line, but not the
- * hidden rolls of an area that the party is not in.
+ * What the player may see, in the browser and in the vault (ADR 0021): the engine state and events without the secrets
+ * the Referee keeps. The Referee gets those secrets, each with a mark on its line, but not the hidden rolls of an area
+ * that the party is not in.
  *
  * A plugin takes the secrets out of its own data, or adds what its panel shows, with `Registry.addPlayerView`. An event
- * with `hidden: true`, and an outcome with `hidden: true` in the `outcomes` of an event, stay in engine state and in what
- * the Referee reads. A wake is for the server, so the player never gets one. `mapstate.playerMaps` decides what of the
- * maps is shown.
+ * with `hidden: true`, and an outcome with `hidden: true` in the `outcomes` of an event, stay in engine state and in
+ * what the Referee reads. A wake is for the server, so the player never gets one. `mapstate.playerMaps` decides what of
+ * the maps is shown.
  *
  * A plugin cuts the Referee's copy of its data with `Registry.addRefereeView`, and names the `{map, area}` of a hidden
  * roll in the `rolled_in` of its card.
@@ -14,7 +14,7 @@
 import type { EngineState } from '@solo-rpg/shared/protocol'
 import { activeMapId, hasMap, partyArea, playerMaps } from './mapstate.ts'
 import { pyCopy, pyOr, pyStr, pyStrip, truthy, type PyValue } from './python.ts'
-import type { PlayerView, RefereeView } from './registry.ts'
+import type { StateView } from './registry.ts'
 import { WAKE, type Event, type State } from './state.ts'
 
 /** The end of each line that the Referee gets for a hidden event. */
@@ -30,7 +30,7 @@ export function visibleOutcomes<T extends Outcome>(outcomes: T[]): T[] {
 }
 
 /** A copy of `state` with each of `views` applied to the plugin data under its key. */
-export function viewed(state: State, views: Readonly<Record<string, RefereeView>>): State {
+export function viewed(state: State, views: Readonly<Record<string, StateView>>): State {
   const shown = pyCopy(state)
   for (const [key, view] of Object.entries(views)) {
     if (Object.hasOwn(shown, key)) view(shown[key], shown)
@@ -39,10 +39,9 @@ export function viewed(state: State, views: Readonly<Record<string, RefereeView>
 }
 
 /** A copy of `state` for the player, with the player view of each plugin applied to its data. */
-export function playerState(state: State, views: Readonly<Record<string, PlayerView>> = {}): EngineState {
+export function playerState(state: State, views: Readonly<Record<string, StateView>> = {}): EngineState {
   const shown = viewed(state, views)
-  playerMaps(shown)
-  return shown as unknown as EngineState
+  return { ...shown, maps: playerMaps(shown) }
 }
 
 export function isHidden(event: Event): boolean {

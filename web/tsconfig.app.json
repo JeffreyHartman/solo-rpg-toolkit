@@ -7,9 +7,7 @@
     "types": ["svelte", "vite/client"],
     "allowArbitraryExtensions": true,
     "noEmit": true,
-    "allowJs": true,
-    "checkJs": true,
     "moduleDetection": "force"
   },
-  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte", "../plugins/*/web/**/*.ts", "../plugins/*/web/**/*.svelte"]
+  "include": ["src/**/*.ts", "src/**/*.svelte", "../plugins/*/web/**/*.ts", "../plugins/*/web/**/*.svelte"]
 }

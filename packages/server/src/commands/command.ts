@@ -1,9 +1,13 @@
 /**
- * The shape of an engine command family. Each built-in command is in a family module under `commands/`, which exports
- * one `CommandFamily`. `engine.ts` joins them in `ENGINE_COMMANDS`, so a new family is one new module and one entry
- * there. A plugin command is not in a family: the plugin registers it with `addCommand`.
+ * The shape of an engine command family, and the readers of the command fields that several families take.
+ *
+ * Each built-in command is in a family module under `commands/`, which exports one `CommandFamily`. `engine.ts` joins
+ * them in `ENGINE_COMMANDS`, so a new family is one new module and one entry there. A plugin command is not in a
+ * family: the plugin registers it with `addCommand`.
  */
+import { IllegalActionError } from '../errors.ts'
 import type { FieldSpec } from '../fields.ts'
+import { pyOr, pyStr, pyStrip } from '../python.ts'
 import type { CommandContext, Registry } from '../registry.ts'
 import type { CampaignSettings } from '../settings.ts'
 import type { Actor, Event, State } from '../state.ts'
@@ -38,3 +42,15 @@ export type CommandHandler = (run: CommandRun) => Event[]
 
 /** The handlers of one command family, by command type. */
 export type CommandFamily = Record<string, CommandHandler>
+
+/** The trimmed text of the command field `key`, or an empty text. */
+export function textOf(command: Record<string, unknown>, key: string): string {
+  return pyStrip(pyStr(pyOr(command[key], '')))
+}
+
+/** The reason that `command` gives for `what`. Throws `IllegalActionError` for none. */
+export function reasonOf(command: Record<string, unknown>, what: string): string {
+  const reason = textOf(command, 'reason')
+  if (!reason) throw new IllegalActionError(`${what} needs a reason`)
+  return reason
+}

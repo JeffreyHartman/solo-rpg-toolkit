@@ -1,23 +1,18 @@
-/**
- * Tests for FlexTale encounters in new areas, DC targets, treasure and backtracking, through the engine. Ported from
- * `tests/test_harness_flextale_encounters.py`.
- */
+/** Tests for FlexTale encounters in new areas, DC targets, treasure and backtracking, through the engine. */
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { FlextaleDataError, SettingError } from '../src/errors.ts'
 import { activeMap, partyArea } from '../src/mapstate.ts'
 import { playerEvents, refereeLine, toldEvents } from '../src/playerview.ts'
 import type { Actor, Event, State } from '../src/state.ts'
-import { FlextalePlugin, REFEREE_GUIDE } from '../../../plugins/flextale/server/index.ts'
+import { REFEREE_GUIDE } from '../../../plugins/flextale/server/index.ts'
 import { pyDict } from '../src/python.ts'
 import { PLAYER, type Plugin } from '../src/registry.ts'
-import { ScriptedDice } from '../src/rng.ts'
 import { areaRoll, DEFAULT_TABLES, encounterState, enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
-import { BUILTIN_PLUGINS, reopen, testPlugin, wakes, type NewMember } from './fixtures.ts'
+import { testPlugin, wakes, type NewMember, refused } from './fixtures.ts'
 
 function encounter(engine: Engine) {
   return areaRoll(engine)!
@@ -73,10 +68,10 @@ test('the text after a bullet is not part of the name of a monster', (t) => {
   assert.equal(events.find((e) => e.type === 'encounter')!.monsters, 'Goblin')
 })
 
-test('a missing encounter table raises the typed error and changes nothing', (t) => {
+test('an encounter with no encounter table is refused and changes nothing', (t) => {
   const { engine } = makeEngine(t, [1], { drop: ['hallway-encounter-a'] })
   const before = engine.state()
-  assert.throws(() => enter(engine), (e: Error) => e instanceof FlextaleDataError && /hallway-encounter-a/.test(e.message))
+  assert.throws(() => enter(engine), refused(FlextaleDataError, /hallway-encounter-a/))
   assert.deepEqual(engine.state(), before)
 })
 
@@ -613,9 +608,9 @@ test('the highest level of a living member counts, and a member with no level co
   assert.equal(coinTreasure(t, [{}, { level: 5 }]).gp, 10)
 })
 
-test('a missing treasure table raises the typed error and keeps the party gear', (t) => {
+test('a treasure with no treasure table is refused and keeps the party gear', (t) => {
   const { engine } = makeEngine(t, [3], { drop: ['treasure-low-coin-a-osr'] })
-  assert.throws(() => treasure(engine), (e: Error) => e instanceof FlextaleDataError && /treasure-low-coin-a-osr/.test(e.message))
+  assert.throws(() => treasure(engine), refused(FlextaleDataError, /treasure-low-coin-a-osr/))
   assert.equal(gold(engine), 0)
 })
 
@@ -714,7 +709,7 @@ test('a new roll in a room adds to the outcomes that still wait there', (t) => {
 
 test('the state keeps the roll of an area that the party left only while something in it is left', (t) => {
   const { engine } = makeEngine(t, [11, 1, 3, 1, 13, 1]) // an obstacle in the hall, nothing in the chamber, a secret in the dead end
-  const areas = () => encounterState(engine).rolls!.map((roll) => roll.area)
+  const areas = () => encounterState(engine).rolls.map((roll) => roll.area)
   enter(engine)
   engine.act({ type: 'move', to: 'start' })
   enter(engine, 'chamber')
@@ -732,28 +727,6 @@ test('a new roll in a room keeps an unfound secret, and what is over goes', (t) 
   engine.act({ type: 'procedure', name: 'ose.rest' })
 
   assert.deepEqual(encounter(engine).outcomes.map((o) => o.kind), ['secret', 'none'])
-})
-
-test('a campaign that kept only its latest roll opens with that roll and keeps it beside the next one', (t) => {
-  const { engine, root } = makeEngine(t, NEUTRAL_OGRE)
-  enter(engine)
-  const state = engine.state()
-  const { rolls, ...rest } = encounterState(engine)
-  const { map: _map, ...current } = rolls![0]!
-  state.flextale = { encounter: { ...rest, current } }
-  writeJson(engine.paths.state, state)
-  const flextale = () => new FlextalePlugin(join(root, 'data'))
-  const reopened = reopen(engine.paths.root, new ScriptedDice([1]), { ...BUILTIN_PLUGINS, flextale }) // no encounter in the chamber
-
-  removeMonsters(reopened)
-  assert.equal(offersTreasure(reopened), true)
-  reopened.act({ type: 'move', to: 'start' })
-  reopened.act({ type: 'move', to: 'chamber' })
-  reopened.act({ type: 'move', to: 'start' })
-  assert.equal(offersTreasure(reopened), false)
-  enter(reopened)
-
-  assert.equal(offersTreasure(reopened), true)
 })
 
 test('the treasure of a room unlocks when the player beats monsters that stand by', (t) => {

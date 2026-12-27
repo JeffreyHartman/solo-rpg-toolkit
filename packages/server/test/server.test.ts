@@ -1,7 +1,6 @@
 /**
- * Tests for the WebSocket messages of `createApp`, through a real socket. Ported from `tests/test_harness_server.py`.
- * The campaign of these tests has the OSE ruleset with no wandering checks. The tests of the Referee are in
- * `server-referee.test.ts`.
+ * Tests for the WebSocket messages of `createApp`, through a real socket. The campaign of these tests has the OSE
+ * ruleset with no wandering checks. The tests of the Referee are in `server-referee.test.ts`.
  */
 import assert from 'node:assert/strict'
 import fs, { chmodSync, mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
@@ -11,15 +10,15 @@ import { get as httpGet, request as httpRequest } from 'node:http'
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { WebSocket } from 'ws'
-import type { ServerMessage } from '@solo-rpg/shared/protocol'
+import type { Combat, ServerMessage } from '@solo-rpg/shared/protocol'
 import { CampaignPaths, loadJson, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { Library } from '../src/library.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { addMap, areas, partyArea } from '../src/mapstate.ts'
-import type { State } from '../src/state.ts'
+import type { GameMap, State } from '../src/state.ts'
 import { createApp } from '../src/server.ts'
-import { BUILTIN_PLUGINS, bareEngine, connectTo, oseEngine, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
+import { BUILTIN_PLUGINS, bareEngine, connectTo, makeCampaign, oseEngine, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
 
 type Of<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>
 
@@ -179,7 +178,7 @@ test('free text with no referee returns an error', async (t) => {
 
 const CREATION_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5, 3, 4, 4]
 
-/** A server with no campaign open and a library in a temp folder of `t`, as the `library_client` fixture. */
+/** A server with no campaign open and a library in a temp folder of `t`. */
 async function libraryClient(t: TestContext) {
   const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([...CREATION_ROLLS]))
   return { app: await serveApp(t, null, null, null, library), library }
@@ -210,6 +209,36 @@ test('a campaign with a damaged state does not close the connection, and the oth
   assert.deepEqual(hello.campaigns.map((c) => 'reason' in c), [true, false])
   await expectMessage(client, 'snapshot')
 })
+
+const INCOMPLETE_STATES: [string, (state: State) => void][] = [
+  ['a map with no links', (state) => {
+    for (const map of Object.values(state.maps)) delete (map as Partial<GameMap>).links
+  }],
+  ['a fight with no fields', (state) => (state.combat = {} as Combat)],
+  ['plugin data with no keys', (state) => (state.ose = {})],
+]
+
+for (const [damage, change] of INCOMPLETE_STATES) {
+  test(`a campaign whose state lacks keys is refused, and the server does not stay on it [${damage}]`, async (t) => {
+    t.mock.method(console, 'error', () => {})
+    const { app, library } = await libraryClient(t)
+    const good = library.create('Good', { ruleset: 'ose', modules: [] })
+    const paths = new CampaignPaths(makeCampaign(join(library.root, 'bad'), { plugins: ['ose'] }))
+    const state = loadJson<State>(paths.state)
+    change(state)
+    writeJson(paths.state, state)
+    const client = await app.connect()
+    await expectMessage(client, 'library')
+
+    client.send({ type: 'open_campaign', id: 'bad' })
+    const { message } = await expectMessage(client, 'error')
+
+    assert.ok(message.startsWith("The campaign 'bad' cannot be opened. Its files are damaged or from an older version of the harness ("), message)
+    await expectMessage(await app.connect(), 'library')
+    client.send({ type: 'open_campaign', id: good })
+    await expectMessage(client, 'snapshot')
+  })
+}
 
 test('a new campaign opens with an empty party and a character is made by procedure', async (t) => {
   const client = await (await libraryClient(t)).app.connect()
@@ -248,7 +277,7 @@ test('open campaign switches every connection and list returns to the library', 
   await expectMessage(client, 'library')
 })
 
-test('opening a campaign in the old one map format returns an error that says to start a new one', async (t) => {
+test('opening a campaign with no save format version returns an error that says to start a new one', async (t) => {
   const { app, library } = await libraryClient(t)
   const id = library.create('Old Delve', { ruleset: 'ose', modules: [] })
   const paths = new CampaignPaths(join(library.root, id))
@@ -262,7 +291,7 @@ test('opening a campaign in the old one map format returns an error that says to
   client.send({ type: 'list_campaigns' })
   const listing = await expectMessage(client, 'library')
 
-  assert.ok(error.message.includes('Start a new campaign.'), error.message)
+  assert.ok(error.message.includes('Start a new campaign'), error.message)
   assert.deepEqual(listing.campaigns.map((c) => c.name), ['Old Delve'])
 })
 
@@ -307,7 +336,7 @@ test('the snapshot leaves out unknown areas and what FlexTale rolled', async (t)
   assert.deepEqual((hello.state as unknown as State).flextale, {})
 })
 
-test('text that is not a JSON object drops the connection with no close frame, as the Python server does', async (t) => {
+test('text that is not a JSON object drops the connection with no close frame', async (t) => {
   for (const text of ['{not json', '[1, 2]']) {
     const { client } = await connected(t)
     client.sendText(text)
@@ -324,11 +353,11 @@ test('a url with a bad percent escape gets not found and the server continues', 
   const response = await fetch(`${url}%zz`)
 
   assert.equal(response.status, 404)
-  assert.deepEqual(await response.json(), { detail: 'Not Found' })
+  assert.equal(await response.text(), 'Not Found')
   await expectMessage(await connect(), 'snapshot')
 })
 
-test('the first message keeps the order of integer-like map ids and area ids, as Python sends them', async (t) => {
+test('the first message keeps the order of integer-like map ids and area ids', async (t) => {
   const engine = bareEngine(t)
   const state = loadJson<State>(engine.paths.state)
   addMap(state, '10', { name: 'Ten', fog: 'known', areas: { b: { name: 'B' } } })
@@ -374,7 +403,7 @@ test('a web build path with a trailing slash serves its files', async (t) => {
   assert.equal(await (await fetch(`${url}a.txt`)).text(), 'a')
 })
 
-test('a request for // gets the root of the web build, or not found with no build, as in Python', async (t) => {
+test('a request for // gets the root of the web build, or not found with no build', async (t) => {
   for (const [dist, status] of [[null, 404], [siteWithSecret(tempFolder(t)), 200]] as const) {
     const { url, connect } = await serveApp(t, bareEngine(t), dist)
     const response = await new Promise<number>((resolve, reject) => {
@@ -568,11 +597,10 @@ function request(url: string, method = 'GET', headers: Record<string, string> = 
   })
 }
 
-test('a static file has the length, date and etag headers of Starlette, and a matching request gets 304', async (t) => {
+test('a static file has length, date and etag headers, and a matching request gets 304', async (t) => {
   const dist = siteWithSecret(tempFolder(t))
   utimesSync(join(dist, 'a.txt'), 1700000000.25, 1700000000.25)
   const { url } = await serveApp(t, bareEngine(t), dist)
-  const etag = '"b6dee345fa3f40a79b63b63b095ead84"'
 
   const [status, headers, body] = await request(`${url}a.txt`)
 
@@ -580,7 +608,8 @@ test('a static file has the length, date and etag headers of Starlette, and a ma
   assert.equal(headers['content-type'], 'text/plain; charset=utf-8')
   assert.equal(headers['content-length'], '1')
   assert.equal(headers['last-modified'], 'Tue, 14 Nov 2023 22:13:20 GMT')
-  assert.equal(headers.etag, etag)
+  const etag = headers.etag as string
+  assert.match(etag, /^"[^"]+"$/)
   const matches: Record<string, string>[] = [{ 'if-none-match': `W/"x", ${etag}` }, { 'if-none-match': '*' }, { 'if-modified-since': 'Tue, 14 Nov 2023 22:13:20 GMT' }]
   for (const match of matches) {
     const [notModified, sent, empty] = await request(`${url}a.txt`, 'GET', match)
@@ -588,38 +617,25 @@ test('a static file has the length, date and etag headers of Starlette, and a ma
   }
   assert.equal((await request(`${url}a.txt`, 'GET', { 'if-none-match': '"x"', 'if-modified-since': 'Tue, 14 Nov 2023 22:13:20 GMT' }))[0], 200)
   assert.equal((await request(`${url}a.txt`, 'GET', { 'if-modified-since': 'Tue, 14 Nov 2023 22:13:19 GMT' }))[0], 200)
+
+  utimesSync(join(dist, 'a.txt'), 1700000000.5, 1700000000.5)
+  assert.equal((await request(`${url}a.txt`, 'GET', { 'if-none-match': etag }))[0], 200)
 })
 
-test('a method other than GET or HEAD gets 405, as Starlette and FastAPI answer it', async (t) => {
+test('a method other than GET or HEAD gets 405, with the allowed ones in the Allow header', async (t) => {
   const built = await serveApp(t, bareEngine(t), siteWithSecret(tempFolder(t)))
   const bare = await serveApp(t, bareEngine(t))
 
   assert.equal((await request(`${built.url}a.txt`, 'HEAD'))[0], 200)
   for (const [url, allow] of [[`${built.url}a.txt`, 'GET, HEAD'], [`${built.url}missing`, 'GET, HEAD'], [bare.url, 'GET']]) {
     const [status, headers, body] = await request(url!, 'POST')
-    assert.deepEqual([status, headers.allow, body], [405, allow, '{"detail":"Method Not Allowed"}'])
+    assert.deepEqual([status, headers.allow, body], [405, allow, 'Method Not Allowed'])
   }
   assert.equal((await request(bare.url, 'HEAD'))[0], 405)
   assert.equal((await request(`${bare.url}x`, 'POST'))[0], 404)
 })
 
-test('an absolute request target with no path gets 400, as uvicorn answers it', async (t) => {
-  const { url } = await serveApp(t, bareEngine(t), siteWithSecret(tempFolder(t)))
-  const { port } = new URL(url)
-
-  for (const target of [`http://127.0.0.1:${port}`, `http://127.0.0.1:${port}?x`]) {
-    const [status, , body] = await new Promise<[number, unknown, string]>((resolve, reject) => {
-      httpRequest({ host: '127.0.0.1', port, path: target }, (res) => {
-        let text = ''
-        res.on('data', (chunk: Buffer) => (text += chunk.toString()))
-        res.on('end', () => resolve([res.statusCode ?? 0, null, text]))
-      }).on('error', reject).end()
-    })
-    assert.deepEqual([status, body], [400, 'Invalid HTTP request received.'], target)
-  }
-})
-
-test('a symlink in the web build to a file outside it gets not found, as in Starlette', async (t) => {
+test('a symlink in the web build to a file outside it gets not found', async (t) => {
   const folder = tempFolder(t)
   const dist = siteWithSecret(folder)
   symlinkSync(join(folder, 'secret.txt'), join(dist, 'link.txt'))

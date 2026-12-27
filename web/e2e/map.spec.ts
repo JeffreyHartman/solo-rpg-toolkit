@@ -1,17 +1,10 @@
 import type { Page } from '@playwright/test'
+import { fogLooks } from './data/fog.ts'
 import { enterTable, expect, mapOption, sendMessage, test } from './fixtures.ts'
 import type { Harness } from './harness.ts'
 
 const map = (page: Page) => page.getByRole('application', { name: /^Map/ })
 const area = (page: Page, id: string) => map(page).locator(`[data-area="${id}"]`)
-
-/** The demo map with the hall explored, the well and the cells known, and the crypt hidden; the party is in the gatehouse. */
-const fogLooks = (state: Record<string, any>) => {
-  const areas = state.maps[state.active_map].areas
-  areas.hall.fog = 'explored'
-  areas.well.fog = 'known'
-  areas.cells.fog = 'known'
-}
 
 async function open(page: Page, launch: any, editState?: (state: Record<string, any>) => void) {
   const errors: string[] = []
@@ -260,6 +253,8 @@ async function expectAtFreeCentre(page: Page) {
 async function openLongWay(page: Page, launch: any): Promise<Harness> {
   const harness = await launch({ editState: longWay })
   await page.goto(harness.url)
+  // A bar can change its height when its font arrives, and the map takes the free area once, when it opens.
+  await page.evaluate(() => Promise.all([...(globalThis as any).document.fonts].map((font: any) => font.load())))
   await enterTable(page)
   await area(page, 'gate').waitFor()
   return harness

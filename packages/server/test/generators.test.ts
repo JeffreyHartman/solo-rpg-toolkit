@@ -1,20 +1,18 @@
 /**
- * Tests for the generator `make` contract, ported from `tests/test_harness_generators.py`: a plugin registers a `make`
- * procedure, and `make_map` with source `generator` runs it and stores the map it returns.
+ * Tests for the generator `make` contract: a plugin registers a `make` procedure, and `make_map` with source
+ * `generator` runs it and stores the map it returns.
  *
  * `Burrow` is a fake generator. Its `warren` procedure lays a chain of dens and records what it was called with.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, PluginError } from '../src/errors.ts'
-import { pyDict, type PyValue } from '../src/python.ts'
-import { Registry, type MakeRequest } from '../src/registry.ts'
-import { ScriptedDice, ValueError } from '../src/rng.ts'
-import type { CampaignSettings } from '../src/settings.ts'
+import { pyDict } from '../src/python.ts'
+import { Registry, type MakeParam, type MakeRequest } from '../src/registry.ts'
+import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, one } from './fixtures.ts'
+import { NO_WANDERING_PLUGINS, reopen, testPlugin, one, refused, newCampaign } from './fixtures.ts'
 
 function warren(request: MakeRequest): Record<string, unknown> {
   const rooms = request.params.rooms as number
@@ -26,7 +24,6 @@ function warren(request: MakeRequest): Record<string, unknown> {
   for (let i = 1; i < rooms; i++) connections.push({ id: `tunnel-${i}`, a: `den-${i}`, b: `den-${i + 1}` })
   if (request.params.broken) connections.push({ id: 'tunnel-x', a: 'den-1', b: 'nowhere' })
   const links = request.params.hatch ? [{ id: 'hatch', area: 'den-1', label: 'hatch' }] : []
-  const settings = request.settings as CampaignSettings
   return {
     map: {
       name: 'The Warren',
@@ -34,18 +31,18 @@ function warren(request: MakeRequest): Record<string, unknown> {
       size: [20 * rooms + 20, 40],
       areas,
       connections,
-      plugins: { burrow: { depth, facts: request.facts, dug_by: settings.get('burrow', 'digger', 'nobody') } },
+      plugins: { burrow: { depth, facts: request.facts, dug_by: request.settings.get('burrow', 'digger') ?? 'nobody' } },
     },
     entrance: request.params.entrance || 'den-1',
   }
 }
 
-const WARREN_PARAMS = pyDict([
-  ['rooms', pyDict<PyValue>([['type', 'integer'], ['label', 'Rooms'], ['default', 2]])],
-  ['loose', pyDict<PyValue>([['type', 'boolean'], ['label', 'Leave the first den unshaped'], ['default', false]])],
-  ['broken', pyDict<PyValue>([['type', 'boolean'], ['label', 'Dig a tunnel to nowhere'], ['default', false]])],
-  ['entrance', pyDict<PyValue>([['type', 'string'], ['label', 'Entrance'], ['default', '']])],
-  ['hatch', pyDict<PyValue>([['type', 'boolean'], ['label', 'Dig a hatch that leads to no map yet'], ['default', false]])],
+const WARREN_PARAMS = pyDict<MakeParam>([
+  ['rooms', { type: 'integer', label: 'Rooms', default: 2 }],
+  ['loose', { type: 'boolean', label: 'Leave the first den unshaped', default: false }],
+  ['broken', { type: 'boolean', label: 'Dig a tunnel to nowhere', default: false }],
+  ['entrance', { type: 'string', label: 'Entrance', default: '' }],
+  ['hatch', { type: 'boolean', label: 'Dig a hatch that leads to no map yet', default: false }],
 ])
 
 const burrow = () => testPlugin('burrow', 'module', (registry, plugin) => {
@@ -54,7 +51,7 @@ const burrow = () => testPlugin('burrow', 'module', (registry, plugin) => {
 })
 
 function engineFor(t: TestContext): Engine {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'burrow'] })
+  const root = newCampaign(t, { plugins: ['ose', 'burrow'] })
   return reopen(root, new ScriptedDice([4, 4, 4]), { ...NO_WANDERING_PLUGINS, burrow })
 }
 
@@ -103,9 +100,12 @@ test('make map stores the map of a make procedure with source generator', (t) =>
   assert.equal(madeEvent.hidden, true)
 })
 
-test('make map with facts that are text fails as a ValueError, as Python dict() does', (t) => {
+test('make map refuses facts that are not an object', (t) => {
   const engine = engineFor(t)
-  assert.throws(() => dig(engine, { facts: 'x' }), (e) => e instanceof ValueError)
+
+  assert.throws(() => dig(engine, { facts: 'x' }), {
+    name: 'IllegalActionError', message: `facts must be an object of map facts, such as {"ose.dungeon_level": 2}, got 'x'`,
+  })
 })
 
 test('a make procedure gets the map facts with their defaults and the campaign settings', (t) => {
@@ -181,16 +181,16 @@ test('the engine lists each make procedure with its parameters', (t) => {
   const maker = one(engineFor(t).makeProcedures())
 
   assert.deepEqual([maker.plugin, maker.procedure, maker.label], ['burrow', 'burrow.warren', 'Dig a warren'])
-  assert.deepEqual((maker.params as unknown[])[0], { name: 'rooms', type: 'integer', label: 'Rooms', default: 2, required: false })
+  assert.deepEqual(maker.params[0], { name: 'rooms', type: 'integer', label: 'Rooms', default: 2, required: false })
 })
 
 test('only a module registers a make procedure', () => {
   const ruleset = testPlugin('rules', 'ruleset')
 
-  assert.throws(() => new Registry().addMakeProcedure(ruleset, 'warren', warren), (e) => e instanceof PluginError && e.message.includes('only a module'))
+  assert.throws(() => new Registry().addMakeProcedure(ruleset, 'warren', warren), refused(PluginError, 'only a module'))
 })
 
-test('make procedures whose plugin and name join to the same text are two procedures, as Python keys them by a tuple', () => {
+test('make procedures whose plugin and name join to the same text are two procedures', () => {
   const registry = new Registry()
   registry.addMakeProcedure(testPlugin('a/b', 'module'), 'c', warren)
   registry.addMakeProcedure(testPlugin('a', 'module'), 'b/c', warren)

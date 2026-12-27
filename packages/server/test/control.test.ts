@@ -1,16 +1,14 @@
 /**
  * Tests for the wakes of a move, who may send each command, and the wait while a Referee turn runs, through
- * `Engine.act`. Ported from `tests/test_harness_control.py`.
+ * `Engine.act`.
  *
  * `the player cannot edit a monster` writes the goblin fight into the state.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test } from 'node:test'
-import { ActorError, RefereeTurnError } from '../src/errors.ts'
+import { ActorError, RefereeTurnError, UnknownCommandError } from '../src/errors.ts'
 import { Registry, type CommandHandler } from '../src/registry.ts'
-import { ScriptedDice } from '../src/rng.ts'
-import { goblinFight, lairEngine, makeCampaign, oseEngine, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder, one, wakes } from './fixtures.ts'
+import { goblinFight, lairEngine, oseEngine, openTestCampaign, one, wakes, openOse, newCampaign } from './fixtures.ts'
 
 test('a move into an area the party has not seen wakes the referee with a reason', (t) => {
   const events = oseEngine(t).act({ type: 'move', to: 'hall' }, 'player')
@@ -99,8 +97,8 @@ test('the player cannot edit a monster', (t) => {
 })
 
 test('the shipped monster procedures and commands are for the referee only', (t) => {
-  const campaign = makeCampaign(join(tempFolder(t), 'c'), { plugins: ['ose', 'flextale'], start: 'gate', party: [{ name: 'B' }] })
-  const engine = reopen(campaign, new ScriptedDice([]), NO_WANDERING_PLUGINS)
+  const campaign = newCampaign(t, { plugins: ['ose', 'flextale'], start: 'gate', party: [{ name: 'B' }] })
+  const engine = openOse(campaign)
 
   const starters = new Map(engine.procedures().map((p) => [p.name, p.starters]))
   assert.deepEqual(starters.get('flextale.simple_ai'), ['referee'])
@@ -178,7 +176,7 @@ for (const name of ['valueOf', 'constructor', 'toString']) {
     const aim: CommandHandler = (_state, command) => [{ type: 'test.aimed', text: `Aimed at ${String((command.target as { value: number }).value)}.` }]
     registry.addEvent('test.aimed', 'broadcast', 'The test procedure aimed.')
     registry.addProcedure(name, aim, undefined, { target: true, targetSource: () => null })
-    const engine = openTestCampaign(makeCampaign(join(tempFolder(t), 'aim')), registry)
+    const engine = openTestCampaign(newCampaign(t), registry)
 
     const events = engine.act({ type: 'procedure', name, inputs: { target: 5 } }, 'referee')
 
@@ -187,12 +185,11 @@ for (const name of ['valueOf', 'constructor', 'toString']) {
 }
 
 for (const name of [['wait'], { a: 1 }]) {
-  test(`a list or dict as a procedure name or a command type is a TypeError, as in Python [${JSON.stringify(name)}]`, (t) => {
+  test(`a procedure name or a command type that is not text is refused as unknown [${JSON.stringify(name)}]`, (t) => {
     const engine = lairEngine(t)
-    const type = Array.isArray(name) ? 'list' : 'dict'
 
     for (const command of [{ type: 'procedure', name }, { type: 'propose', procedure: name, reason: 'r' }, { type: name }]) {
-      assert.throws(() => engine.act(command, 'referee'), { name: 'TypeError', message: `unhashable type: '${type}'` })
+      assert.throws(() => engine.act(command, 'referee'), UnknownCommandError)
     }
   })
 }

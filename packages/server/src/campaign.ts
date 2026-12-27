@@ -1,5 +1,5 @@
 /**
- * The campaign folder, ported from `campaign.py`: where the engine keeps its state and writes into the vault.
+ * The campaign folder: where the engine keeps its state and writes into the vault.
  *
  * Layout under the campaign folder:
  *
@@ -22,7 +22,7 @@ import { loads, pad3, pyCopy, pyDict, pyDumps, pyReadTextStrict, pyResolve, pySt
 import type { State } from './state.ts'
 import { createVault, writeCharacterNotes, writeStateNote } from './vault.ts'
 
-/** The version of the `state.json` format, the many-maps format of ADR 0006. */
+/** The version of the `state.json` format (ADR 0006). */
 export const STATE_VERSION = 1
 
 export class CampaignPaths {
@@ -114,23 +114,17 @@ function readUtf8(path: string): string {
  */
 export function loadState(paths: CampaignPaths): State {
   const state = loadJson<State>(paths.state)
-  const version = state.version as PyValue
-  if (version === undefined || version === null) {
+  if (state.version !== STATE_VERSION) {
     throw new CampaignVersionError(
-      `The campaign at ${paths.root} uses the old one-map save format, which this harness cannot open. Start a new campaign.`,
-    )
-  }
-  // Python compares `True == 1`, so a version of true opens.
-  if (version !== STATE_VERSION && version !== true) {
-    throw new CampaignVersionError(
-      `The campaign at ${paths.root} has save format version ${pyStr(version)}; this harness reads version ${STATE_VERSION}.`,
+      `The campaign at ${paths.root} has save format version ${state.version ?? 'none'}, and this harness reads version ${STATE_VERSION}. ` +
+      'Start a new campaign, or update the harness.',
     )
   }
   if (!Array.isArray((state as Partial<State>).party?.members)) throw new CampaignFileError(`no party in ${paths.state}`)
   return state
 }
 
-/** Write `payload` as `json.dumps(payload, indent=2)` does, through a temp file, so a crash leaves the old file whole. */
+/** Write `payload` as JSON through a temp file, so a crash leaves the old file whole. */
 export function writeJson(path: string, payload: unknown): void {
   mkdirSync(dirname(path), { recursive: true })
   const tmp = `${path}.tmp`
@@ -138,7 +132,7 @@ export function writeJson(path: string, payload: unknown): void {
   renameSync(tmp, path)
 }
 
-export interface NewCampaign {
+interface NewCampaign {
   /** One map in the save format of `mapstate`, the active map `mapId`. With null the campaign holds no map. */
   mapData?: MapData | null
   /** The area of `mapData` where the party token starts. It becomes explored. */

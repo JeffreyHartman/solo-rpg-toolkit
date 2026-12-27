@@ -1,5 +1,5 @@
 /**
- * OSE narrative combat, ported from `plugins/ose/combat.py`: side initiative, attack throws and damage, with no grid.
+ * OSE narrative combat: side initiative, attack throws and damage, with no grid.
  *
  * The fight uses the engine's combat frame (`combat.ts`). Each row adds the columns of `COMBAT_FIELDS`: `hp`, a track,
  * and `status`, "alive", "dead" or "fled". A row is `out` once it is dead or fled. The data only OSE reads is in
@@ -12,21 +12,21 @@
  * surprised, the other side has round 1 alone. Every other round starts with initiative.
  *
  * The party's phase ends when each standing member has acted, or when the player ends it (`ose.hold`). In its phase the
- * party can also leave the fight through an open way out (`ose.withdraw`, `ose.run`). The fight then ends as
- * `fled`, and the party takes the step. The monsters that are left keep their token, its count, their encounter record
- * and their hit points (`kept-hp.ts`), so a later fight rolls hit points only for a monster that is new in the group.
+ * party can also leave the fight through an open way out (`ose.withdraw`, `ose.run`). The fight then ends as `fled`,
+ * and the party takes the step. The monsters that are left keep their token, its count, their encounter record and
+ * their hit points (`kept-hp.ts`), so a later fight rolls hit points only for a monster that is new in the group.
  *
- * The bestiary (`bestiary.ts`) gives the stat block and the count of a group. Of a monster with no stat block it gives that
- * of a shorter name in its name, or else the generic one, and a hidden event tells the Referee.
+ * The bestiary (`bestiary.ts`) gives the stat block and the count of a group. Of a monster with no stat block it gives
+ * that of a shorter name in its name, or else the generic one, and a hidden event tells the Referee.
  *
  * This module fires `monster_turn` for each living monster, which waits in `combat.plugins.ose.waiting` until its
  * `monster_decision` comes, and it answers `monster_decision`. A plugin that answers `monster_turn` (the FlexTale
  * Simple AI) decides. When none does, the engine wakes the Referee, which picks each one's action with the
  * `ose.monster_action` command (ADR 0004).
  */
-import type { Action, Track } from '@solo-rpg/shared/protocol'
+import type { Action, CombatRow, Target, Track } from '@solo-rpg/shared/protocol'
 import * as frame from '../../../packages/server/src/combat.ts'
-import type { Combat, Row } from '../../../packages/server/src/combat.ts'
+import type { Combat } from '../../../packages/server/src/combat.ts'
 import { editCard } from '../../../packages/server/src/commands/edits.ts'
 import { step, takeLink } from '../../../packages/server/src/commands/moves.ts'
 import { MEMBER_DIED } from '../../../packages/server/src/death.ts'
@@ -35,11 +35,12 @@ import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { inDarkness } from '../../../packages/server/src/light.ts'
 import { findToken, knownExits, partyArea, tokensIn } from '../../../packages/server/src/mapstate.ts'
+import { isOneOf } from '../../../packages/server/src/narrow.ts'
 import { hitPoints, isDead, livingMember, member as partyMember, monsterLabel, setHitPoints, standing } from '../../../packages/server/src/party.ts'
 import { pyDict, pyEquals, pyList, pyOr, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { BROADCAST, type EngineEvent } from '../../../packages/server/src/events.ts'
 import {
-  ACTORS, AUTO, CONFIRM, PLAYER, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type DerivedField, type Responder, type Target,
+  ACTORS, AUTO, CONFIRM, PLAYER, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type DerivedField, type Responder,
   type TargetSource, type Trigger,
 } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
@@ -56,7 +57,8 @@ import { thac0Of, type ClassLevels } from './levels.ts'
 import { memberModifier } from './member.ts'
 import { earnMonster } from './xp.ts'
 
-type Side = 'party' | 'monsters'
+const SIDES = ['party', 'monsters'] as const
+type Side = (typeof SIDES)[number]
 
 /** What OSE keeps in `combat.plugins.ose`. */
 interface OseData {
@@ -69,13 +71,13 @@ interface OseData {
   withdrawal?: { way: WayKey; round: number }
 }
 
-export const VARIABLE_WEAPON_DAMAGE = 'variable_weapon_damage'
+const VARIABLE_WEAPON_DAMAGE = 'variable_weapon_damage'
 /** The optional rules a campaign can choose. Each is a campaign setting in section `ose`, "on" or "off". */
 export const OPTIONAL_RULES = [ASCENDING_AC, VARIABLE_WEAPON_DAMAGE] as const
-export const RULE_LABELS: Readonly<Record<string, string>> = {
+const RULE_LABELS: Readonly<Record<string, string>> = {
   [ASCENDING_AC]: 'Ascending Armour Class', [VARIABLE_WEAPON_DAMAGE]: 'Variable Weapon Damage',
 }
-export const DEFAULT_DAMAGE = '1d6'
+const DEFAULT_DAMAGE = '1d6'
 const GENERIC_MONSTER = 'ose.generic_monster'
 const BORROWED_STATS = 'ose.borrowed_stats'
 const MONSTERS_DONE = 'ose.monsters_done'
@@ -188,7 +190,7 @@ const START_FIGHT_TOOL: CommandTool = {
         type: 'array', items: { type: 'string' },
         description: "Ids of monster tokens in the party's area, from the token tool or the state.",
       },
-      attacker: { type: 'string', enum: ['party', 'monsters'], description: 'The side that attacks first in the story, which the log names.' },
+      attacker: { type: 'string', enum: SIDES, description: 'The side that attacks first in the story, which the log names.' },
       reason: { type: 'string', description: 'Why the fight starts.' },
     },
     required: ['tokens', 'attacker', 'reason'],
@@ -207,7 +209,7 @@ function startFight(bestiary: Bestiary): CommandHandler {
     const reason = command.reason === undefined ? null : pyStrip(pyStr(command.reason))
     if (reason === '') throw new IllegalActionError('start_fight needs a reason')
     const attacker = reason === null ? 'party' : command.attacker
-    if (attacker !== 'party' && attacker !== 'monsters') throw new IllegalActionError('the attacker must be party or monsters')
+    if (!isOneOf(SIDES, attacker)) throw new IllegalActionError(`the attacker must be ${SIDES.join(' or ')}`)
     const tokens = pyList(pyOr(command.tokens, [])).map((tokenId) => fightToken(state, tokenId))
     if (!tokens.length) throw new IllegalActionError('start_fight needs at least one monster token id in tokens')
     const events = tokens.flatMap((token) => joinFight(state, token, attacker, bestiary, ctx))
@@ -303,7 +305,7 @@ export function hideStatBlocks(shown: State): void {
  */
 function monsters(
   combat: Combat, { name, stats, generic, count }: MonsterGroup, token: string, kept: Track[], ctx: CommandContext,
-): Row[] {
+): CombatRow[] {
   const { hitPoints: amount, ac, thac0, attacks, xp } = stats
   return Array.from({ length: count }, (_, i) => {
     const hp = kept[i] ?? monsterHitPoints(amount, ctx.dice)
@@ -338,7 +340,7 @@ export const initiative: CommandHandler = (state, _command, ctx) => {
 function firstRound(state: State, token: Token, ctx: CommandContext): Event[] {
   const surprised = surprisedSide(state, token.id)
   if (surprised === null) return rollInitiative(state, ctx)
-  const combat = state.combat as Combat
+  const combat = state.combat!
   const [alone, text] = surprised === 'party'
     ? ['monsters', 'The party is surprised. The monsters act first, alone.']
     : ['party', 'The monsters are surprised. The party acts first, alone.']
@@ -356,7 +358,7 @@ function surprisedSide(state: State, tokenId: string): Side | null {
 }
 
 function rollInitiative(state: State, ctx: CommandContext): Event[] {
-  const combat = state.combat as Combat
+  const combat = state.combat!
   const events = [frame.beginRound(combat)]
   let card: Event
   do {
@@ -394,10 +396,10 @@ const phaseTrigger: Trigger = (state, event) => {
  * The `monster_decision` responder resolves it, so an attack rolls with the engine's dice and the campaign's attack
  * rules.
  */
-export const monsterAction: CommandHandler = (state, command) => {
+const monsterAction: CommandHandler = (state, command) => {
   const combat = requireCombat(state)
   const monsterId = pyStr(pyOr(command.monster, ''))
-  if (!waitingOf(ose(combat)).includes(monsterId)) {
+  if (!ose(combat).waiting.includes(monsterId)) {
     throw new IllegalActionError(`monster '${monsterId}' is not waiting for the Referee to act`)
   }
   const monster = liveMonster(combat, monsterId)
@@ -426,14 +428,9 @@ export const monsterAction: CommandHandler = (state, command) => {
 function waitingDone(combat: Combat): Event[] {
   const data = ose(combat)
   const alive = new Set(frame.inFight(combat).map((m) => m.id))
-  data.waiting = waitingOf(data).filter((m) => alive.has(m))
+  data.waiting = data.waiting.filter((m) => alive.has(m))
   if (data.phase !== 'monsters' || data.waiting.length) return []
   return [monstersDone()]
-}
-
-/** Python's `data.get("waiting", [])`: a frame that another plugin or a test wrote can lack the key. */
-function waitingOf(data: OseData): string[] {
-  return Object.hasOwn(data, 'waiting') ? data.waiting : []
 }
 
 function monstersDone(): Event {
@@ -457,7 +454,7 @@ const hpTrigger: Trigger = (state, event, ctx) => {
 
 /** The end of the fight, or the end of the monsters' side once no monster waits, after a member or monster drops. */
 function afterDrop(state: State, combat: Combat, ctx: CommandContext): Event[] {
-  const waited = waitingOf(ose(combat)).length > 0
+  const waited = ose(combat).waiting.length > 0
   const ended = endIfOver(state, ctx)
   if (ended.length || !waited) return ended
   return waitingDone(combat)
@@ -549,7 +546,7 @@ const attack = (classes: ClassLevels): CommandHandler => (state, command, ctx) =
 }
 
 /** A non-attack action that takes the member's turn. Any effect runs through other procedures. */
-export const specialAction: CommandHandler = (state, command, ctx) => {
+const specialAction: CommandHandler = (state, command, ctx) => {
   const combat = requirePartyTurn(state)
   const inputs = command.inputs as Record<string, string>
   const member = readyMember(state, combat, inputs.member!)
@@ -595,11 +592,11 @@ const attackTargetSource = (classes: ClassLevels): TargetSource => (state, input
 
 /** The optional rules the campaign settings turn on. A campaign with no setting uses none. */
 export function optionalRules(ctx: CommandContext): Set<string> {
-  return new Set(OPTIONAL_RULES.filter((rule) => ctx.settings.get('ose', rule, 'off') === 'on'))
+  return new Set(OPTIONAL_RULES.filter((rule) => ctx.settings.get('ose', rule) === 'on'))
 }
 
 /** The ability that modifies a member's attack and its modifier. Only melee exists, so always STR. */
-export function attackAbility(member: Member): [string, number] {
+function attackAbility(member: Member): [string, number] {
   return ['STR', memberModifier(member, 'STR')]
 }
 
@@ -617,7 +614,7 @@ function modifierText(ability: [string, number] | null): string {
 }
 
 /** The attack bonus of an attacker with this THAC0: `ASCENDING_SUM` minus THAC0 under ascending AC, 0 otherwise. */
-export function attackBonus(rules: Set<string>, thac0: number): number {
+function attackBonus(rules: Set<string>, thac0: number): number {
   return rules.has(ASCENDING_AC) ? ASCENDING_SUM - thac0 : 0
 }
 
@@ -633,7 +630,7 @@ export function attackFields(classes: ClassLevels): Record<'thac0' | 'attack_bon
 }
 
 /** The rule key an attack card cites: the ascending AC rule when the campaign uses it. */
-export function attackRule(rules: Set<string>): string {
+function attackRule(rules: Set<string>): string {
   return rules.has(ASCENDING_AC) ? 'ose.ascending_ac' : 'ose.attack_rolls'
 }
 
@@ -645,7 +642,7 @@ export function attackRule(rules: Set<string>): string {
  * The ascending source names the bonus and the AC. `modifiers` is the card text of each modifier added to the roll,
  * which the source names. The target value never includes them.
  */
-export function attackTarget(rules: Set<string>, thac0: number, ac: number, defender: string | null = null, modifiers: string[] = []): Target {
+function attackTarget(rules: Set<string>, thac0: number, ac: number, defender: string | null = null, modifiers: string[] = []): Target {
   const named = modifiers.map((text) => `, ${text}`).join('')
   if (rules.has(ASCENDING_AC)) {
     const bonus = attackBonus(rules, thac0)
@@ -654,7 +651,7 @@ export function attackTarget(rules: Set<string>, thac0: number, ac: number, defe
   return { value: thac0 - ac, source: `OSE attack throw: THAC0 ${thac0}${named} vs ${defender || `AC ${ac}`}` }
 }
 
-export interface AttackThrow {
+interface AttackThrow {
   natural: number
   total: number
   need: number
@@ -665,7 +662,7 @@ export interface AttackThrow {
  * Roll a d20 attack throw. `modifier` is the sum of the modifiers. A natural 20 hits and a natural 1 misses. `total`
  * includes the attack bonus under ascending AC.
  */
-export function attackThrow(rules: Set<string>, thac0: number, ac: number, modifier: number, ctx: CommandContext): AttackThrow {
+function attackThrow(rules: Set<string>, thac0: number, ac: number, modifier: number, ctx: CommandContext): AttackThrow {
   const natural = ctx.dice.roll(1, 20)
   const total = natural + modifier + attackBonus(rules, thac0)
   const need = attackTarget(rules, thac0, ac).value
@@ -679,14 +676,14 @@ export function attackThrow(rules: Set<string>, thac0: number, ac: number, modif
  * an empty damage, or without the rule, the attack uses `DEFAULT_DAMAGE`. The flag is true only when the rule asked
  * for a weapon die and none was found.
  */
-export function weaponDamage(rules: Set<string>, state: State, member: Member): [string, boolean] {
+function weaponDamage(rules: Set<string>, state: State, member: Member): [string, boolean] {
   if (!rules.has(VARIABLE_WEAPON_DAMAGE)) return [DEFAULT_DAMAGE, false]
   const die = equippedWeapon(state, member.id)?.data.damage
   return typeof die === 'string' && die ? [die, false] : [DEFAULT_DAMAGE, true]
 }
 
 /** The actions of the party phase: each ready member against each monster in the fight, then the end of the party's turn. */
-export function combatActions(state: State): Action[] {
+function combatActions(state: State): Action[] {
   const combat = frame.combatOf(state)
   if (combat === null || ose(combat).phase !== 'party') return []
   const actions: Action[] = []
@@ -767,7 +764,7 @@ function openWayOut(state: State, key: unknown): Way | undefined {
 }
 
 function leaveCard(outcome: 'withdraw' | 'run', text: string): Event {
-  return { ...mechanicsCard(`ose.${outcome}`, '', [], 0, outcome, 'ose.evasion', '', text), total: null }
+  return { type: 'mechanics', procedure: `ose.${outcome}`, outcome, ...noRoll(), rule: 'ose.evasion', detail: '', text }
 }
 
 /**
@@ -783,7 +780,7 @@ const fledTrigger: Trigger<EngineEvent<'combat_ended'>> = (state, { way }, ctx) 
 
 function stepAlong(state: State, connection: string): Event[] {
   const [, far] = knownExits(state, partyArea(state)).find(([c]) => c.id === connection)!
-  return step(state, far, [], undefined, connection)
+  return step(state, far, undefined, connection)
 }
 
 // The monsters' actions
@@ -794,12 +791,12 @@ const decisionResponder: Responder<EngineEvent<'monster_decision'>> = (state, ev
   if (combat === null) return []
   const monster = liveMonster(combat, event.monster)
   const data = ose(combat)
-  data.waiting = waitingOf(data).filter((id) => id !== monster.id)
+  data.waiting = data.waiting.filter((id) => id !== monster.id)
   const events = resolve(state, combat, monster, event, ctx)
   return frame.combatOf(state) === null ? events : [...events, ...waitingDone(combat)]
 }
 
-function resolve(state: State, combat: Combat, monster: Row, event: EngineEvent<'monster_decision'>, ctx: CommandContext): Event[] {
+function resolve(state: State, combat: Combat, monster: CombatRow, event: EngineEvent<'monster_decision'>, ctx: CommandContext): Event[] {
   if (event.kind === 'flee') {
     return [
       { type: 'monster_fled', monster: monster.id, text: `${monsterLabel(monster)} flees.` },
@@ -813,7 +810,7 @@ function resolve(state: State, combat: Combat, monster: Row, event: EngineEvent<
 }
 
 /** Each attack of the routine of `monster` on `member`, until the member drops. */
-function monsterTurn(state: State, combat: Combat, monster: Row, member: Member, ctx: CommandContext): Event[] {
+function monsterTurn(state: State, combat: Combat, monster: CombatRow, member: Member, ctx: CommandContext): Event[] {
   const { attacks } = stats(combat, monster)
   if (!attacks.length) return refereeAttack(monster, null, member)
   const events: Event[] = []
@@ -830,7 +827,7 @@ function monsterTurn(state: State, combat: Combat, monster: Row, member: Member,
 }
 
 /** One `attack` of `monster` on `member`, at `RUN_BONUS` when the party is `running`. With no damage dice, the Referee rules on it. */
-function monsterAttack(state: State, combat: Combat, monster: Row, attack: Attack, member: Member, ctx: CommandContext, running = false): Event[] {
+function monsterAttack(state: State, combat: Combat, monster: CombatRow, attack: Attack, member: Member, ctx: CommandContext, running = false): Event[] {
   if (attack.damage === null) return refereeAttack(monster, attack.name, member)
   const attacker = attackerName(monster, attack.name)
   const ac = armourClass(state, member)
@@ -857,12 +854,12 @@ function monsterAttack(state: State, combat: Combat, monster: Row, attack: Attac
   return events
 }
 
-function attackerName(monster: Row, attack: string | null): string {
+function attackerName(monster: CombatRow, attack: string | null): string {
   return attack === null ? monsterLabel(monster) : `${monsterLabel(monster)}, ${attack}`
 }
 
 /** The card and the wake for `attack`, which has no damage dice, or is null for a monster with no attack in its stat block. */
-function refereeAttack(monster: Row, attack: string | null, member: Member): Event[] {
+function refereeAttack(monster: CombatRow, attack: string | null, member: Member): Event[] {
   const attacker = attackerName(monster, attack)
   const what = attack === null ? `${attacker} has no listed attack` : `${attacker}, against ${member.name}`
   return [
@@ -878,17 +875,16 @@ function refereeAttack(monster: Row, attack: string | null, member: Member): Eve
 
 /** Roll the amount `notation` plus the modifier of `ability`, at least 1 damage, and drop the victim at 0 HP. */
 function damage(
-  state: State, victim: Record<string, unknown>, notation: string, ctx: CommandContext, side: 'monster' | 'member',
+  state: State, victim: CombatRow | Member, notation: string, ctx: CommandContext, side: 'monster' | 'member',
   usedDefaultDie = false, ability: [string, number] | null = null,
 ): Event[] {
   const bonus = ability ? ability[1] : 0
   const rolled = rollAmount(notation, ctx.dice)
   const amount = Math.max(1, rolled.total + bonus)
   const hp = setHitPoints(victim, hitPoints(victim) - amount)
-  const name = Object.hasOwn(victim, 'name') ? victim.name : null
   const id = victim.id
   const fallback = usedDefaultDie ? ', default die, no equipped weapon' : ''
-  const label = side === 'monster' ? monsterLabel(victim) : pyStr(name)
+  const label = side === 'monster' ? monsterLabel(victim) : victim.name
   const named = modifierText(ability)
   const shown = rolled.dice ? ` (${notation}${ability && bonus ? `${pySigned(bonus)} ${ability[0]}` : ''}${fallback})` : ''
   const card = mechanicsCard(
@@ -904,9 +900,9 @@ function damage(
   ]
   if (hp === 0) {
     if (side === 'monster') {
-      events.push(...slay(state, victim as Row))
-    } else if (!isDead(victim as Member)) {
-      events.push(...deathEvents(victim as Member, `${pyStr(name)} took ${amount} damage`))
+      events.push(...slay(state, victim as CombatRow))
+    } else if (!isDead(victim)) {
+      events.push(...deathEvents(victim, `${victim.name} took ${amount} damage`))
     }
   }
   return events
@@ -919,16 +915,16 @@ function damage(
 function deathEvents(member: Member, cause: string): Event[] {
   return [
     {
-      ...mechanicsCard('ose.death', '', [], 0, 'dead', 'ose.damage', `${cause}; 0 HP is death`, `${member.name} drops to 0 HP and dies.`),
-      total: null, member: member.id, flags: ['0 HP'],
+      type: 'mechanics', procedure: 'ose.death', outcome: 'dead', ...noRoll(), rule: 'ose.damage',
+      detail: `${cause}; 0 HP is death`, text: `${member.name} drops to 0 HP and dies.`, member: member.id, flags: ['0 HP'],
     },
     { type: MEMBER_DIED, member: member.id, text: `${member.name} is dead.` },
   ]
 }
 
 /** The death of a monster, which earns the party its XP. */
-function slay(state: State, monster: Row): Event[] {
-  earnMonster(state, monster.name, stats(state.combat as Combat, monster).xp)
+function slay(state: State, monster: CombatRow): Event[] {
+  earnMonster(state, monster.name, stats(state.combat!, monster).xp)
   return [{ type: 'monster_down', monster: monster.id, text: `${monsterLabel(monster)} is dead.` }, ...drop(state, monster, 'dead')]
 }
 
@@ -936,8 +932,8 @@ function slay(state: State, monster: Row): Event[] {
  * Take a monster out of the fight as `status`. The engine removes the token of a group that is all out. A group with
  * monsters left gets a new token label.
  */
-function drop(state: State, monster: Row, status: string): Event[] {
-  const combat = state.combat as Combat
+function drop(state: State, monster: CombatRow, status: string): Event[] {
+  const combat = state.combat!
   monster.status = status
   const events = frame.setOut(state, monster.id, `no ${monster.name} of the group is left in the fight`)
   const group = frame.groupRows(combat, monster.token)
@@ -957,7 +953,7 @@ function drop(state: State, monster: Row, status: string): Event[] {
  * fight.
  */
 function endIfOver(state: State, ctx: CommandContext): Event[] {
-  const combat = state.combat as Combat
+  const combat = state.combat!
   let result: FightResult
   if (!standing(state).length) result = 'defeat'
   else if (!frame.inFight(combat).length) result = combat.rows.every((r) => r.status === 'fled') ? 'monsters_fled' : 'victory'
@@ -969,7 +965,7 @@ type FightResult = EngineEvent<'combat_ended'>['result']
 
 /** End the fight. A party that fled then leaves through `way` (`fledTrigger`). */
 function endFight(state: State, result: FightResult, way?: Way): Event[] {
-  keepHitPoints(state, state.combat as Combat)
+  keepHitPoints(state, state.combat!)
   const removed = frame.end(state, `the fight ends: ${resultText(result)}`)
   return [...removed, { type: 'combat_ended', result, ...(way ? { way: wayKey(way) } : {}), text: `Combat ends: ${resultText(result)}.` }]
 }
@@ -981,9 +977,9 @@ function resultText(result: FightResult): string {
 // Lookups
 
 function requireCombat(state: State): Combat {
-  const combat = Object.hasOwn(state, 'combat') ? state.combat : null
-  if (combat === null || combat === undefined) throw new IllegalActionError('there is no combat')
-  return combat as Combat
+  const combat = frame.combatOf(state)
+  if (combat === null) throw new IllegalActionError('there is no combat')
+  return combat
 }
 
 function requirePartyTurn(state: State): Combat {
@@ -1000,14 +996,14 @@ function readyMember(state: State, combat: Combat, id: string): Member {
 }
 
 /** The row of a monster still in the fight. */
-function liveMonster(combat: Combat, monsterId: string): Row {
+function liveMonster(combat: Combat, monsterId: string): CombatRow {
   const monster = frame.findRow(combat, monsterId)
   if (monster === null) throw new IllegalActionError(`no monster '${monsterId}' in this fight`)
   if (truthy(monster.out)) throw new IllegalActionError(`monster ${monsterId} is ${pyStr(pyOr(monster.status, 'out'))}`)
   return monster
 }
 
-function stats(combat: Combat, monster: Row) {
+function stats(combat: Combat, monster: CombatRow) {
   return ose(combat).stats[monster.id]!
 }
 

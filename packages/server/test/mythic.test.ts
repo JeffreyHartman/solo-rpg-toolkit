@@ -8,10 +8,8 @@ import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { buildRegistry, REFEREE } from '../src/registry.ts'
 import { rulePage } from '../src/rulebook.ts'
-import type { ToolResultEvent } from '../src/referee/events.ts'
-import { Call } from '../src/referee/scripted.ts'
 import type { Event } from '../src/state.ts'
-import { BUILTIN_PLUGINS, mythicEngine, one, refereeTurn } from './fixtures.ts'
+import { BUILTIN_PLUGINS, mythicEngine, one, refereeCalls } from './fixtures.ts'
 
 /** An engine on a campaign of the fake ruleset and Mythic, with the scripted dice `rolls` and `chaos` as its chaos factor. */
 /** The fate card of a fate check. Doubles within the chaos factor also roll a random event, which takes `EVENT` dice. */
@@ -166,14 +164,10 @@ test('the fate check reads the chaos factor that the player set', (t) => {
   assert.deepEqual(card.target, { value: 75, compare: '<=' })
 })
 
-async function refereeCalls(engine: Engine, input: Record<string, unknown>): Promise<ToolResultEvent> {
-  return one(await refereeTurn(engine, Call('mcp__engine__mythic-fate_check', input)))
-}
-
 test('the referee calls mythic-fate_check, and at the default confirm level Auto it rolls at once', async (t) => {
   const engine = mythicEngine(t, [37])
 
-  const result = await refereeCalls(engine, { question: 'Is the inn full?', odds: 'likely', reason: 'the party seeks a room' })
+  const result = await refereeCalls(engine, 'mythic-fate_check', { question: 'Is the inn full?', odds: 'likely', reason: 'the party seeks a room' })
 
   assert.ok(result.ok, result.error)
   const card = one(result.events.filter((e) => e.type === 'mechanics'))
@@ -186,7 +180,7 @@ test('a referee fate check at the confirm level Confirm waits as a proposal for 
   const engine = mythicEngine(t, [37])
   engine.changeSetting('confirm', 'mythic.fate_check', 'confirm')
 
-  const result = await refereeCalls(engine, { question: 'Is the inn full?', odds: 'likely', reason: 'the party seeks a room' })
+  const result = await refereeCalls(engine, 'mythic-fate_check', { question: 'Is the inn full?', odds: 'likely', reason: 'the party seeks a room' })
 
   assert.ok(result.ok, result.error)
   assert.deepEqual(result.events.map((e) => e.type), ['proposal'])
@@ -197,7 +191,7 @@ test('a referee fate check at the confirm level Confirm waits as a proposal for 
 test('the referee fate check tool refuses odds that are not on the fate chart', async (t) => {
   const engine = mythicEngine(t)
 
-  const result = await refereeCalls(engine, { question: 'Is it raining?', odds: 'maybe' })
+  const result = await refereeCalls(engine, 'mythic-fate_check', { question: 'Is it raining?', odds: 'maybe' })
 
   assert.equal(result.ok, false)
 })

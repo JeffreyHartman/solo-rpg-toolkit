@@ -1,6 +1,6 @@
 /**
  * Tests for OSE combat and the engine's combat frame: a combat encounter starts a fight that runs through engine
- * procedures. Ported from `tests/test_harness_combat.py`.
+ * procedures.
  *
  * Every table here is a small fake written in a temp folder, and the dice are scripted.
  */
@@ -9,7 +9,8 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { createCampaign } from '../src/campaign.ts'
-import type { Combat, Row } from '../src/combat.ts'
+import type { CombatRow } from '@solo-rpg/shared/protocol'
+import type { Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import { DerivedFieldError, FlextaleDataError, IllegalActionError } from '../src/errors.ts'
 import type { GameMap } from '../src/state.ts'
@@ -17,12 +18,14 @@ import { encounterOf } from '../../../plugins/ose/server/data.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
-import { Call } from '../src/referee/scripted.ts'
 import { PLAYER, REFEREE, type CommandHandler, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { areaRoll, DEFAULT_TABLES, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
-import { carry, copyOseTables, makeCampaign, NO_RULES, reopen, tempFolder, one, refereeTurn, wakes, writeTable, type NewMember } from './fixtures.ts'
+import {
+  carry, copyOseTables, makeCampaign, NO_RULES, reopen, tempFolder, one, wakes, writeTable, type NewMember, refused,
+  refereeCalls, types,
+} from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -108,9 +111,8 @@ function attack(engine: Engine, target = 'm1', member = 'c1'): Event[] {
   return engine.act({ type: 'procedure', name: 'ose.attack', inputs: { member, monster: target } })
 }
 
-const types = (events: Event[]) => events.map((e) => e.type)
 const combat = (engine: Engine) => engine.state().combat as Combat
-const rows = (engine: Engine): Row[] => combat(engine).rows
+const rows = (engine: Engine): CombatRow[] => combat(engine).rows
 const ose = (engine: Engine) => combat(engine).plugins.ose as unknown as Record<string, unknown> & { stats: Record<string, Record<string, unknown>> }
 const card = (events: Event[], procedure: string) => events.find((e) => e.procedure === procedure) as Event & {
   target: { value: number; source: string }; cite: { rule: string }; text: string; total: number; rolls: number[]
@@ -118,10 +120,6 @@ const card = (events: Event[], procedure: string) => events.find((e) => e.proced
 const initiativeCards = (events: Event[]) => events.filter((e) => e.procedure === 'ose.initiative').map((e) => [e.outcome_label, e.rolls])
 const members = (engine: Engine) => engine.state().party.members
 const outcomes = (engine: Engine) => areaRoll(engine)!.outcomes
-
-function refused(type: new (...args: never[]) => Error, pattern: RegExp) {
-  return (error: unknown) => error instanceof type && pattern.test(error.message)
-}
 
 function groupTokens(engine: Engine): Token[] {
   const state = engine.state()
@@ -279,6 +277,15 @@ test('a full fight runs to victory through the engine', (t) => {
   assert.ok(last.some((e) => e.type === 'combat_ended' && e.result === 'victory'))
 })
 
+test('the strongest foe has the most hit points and the weakest the fewest, and the first member wins a tie', (t) => {
+  const party = [6, 2, 9, 2, 9].map((hp, i) => ({ ...BRANNOC, name: `Member ${i + 1}`, hp: { value: hp, max: hp } }))
+  const tables = { ...TABLES, 'simple-ai-target': [[1, 10, 'Strongest foe'], [11, 20, 'Weakest foe']] as Ranges }
+
+  const [, events] = start(t, [...MONSTERS_FIRST, 1, 1, 2, 1, 11, 2], { party, tables })
+
+  assert.deepEqual(events.filter((e) => e.type === 'monster_decision').map((e) => e.target), ['c3', 'c2'])
+})
+
 test('the attack target number comes from thac0 and armor class', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2])
   const thrown = card(attack(engine), 'ose.attack')
@@ -370,7 +377,7 @@ test('a non attack action changes nothing but is reported', (t) => {
   assert.equal(members(engine)[0]!.hp!.value, 6)
 })
 
-test('a missing ai target table raises the typed error and changes nothing', (t) => {
+test('a fight with no AI target table is refused and changes nothing', (t) => {
   const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1], { drop: ['simple-ai-target'] })
   // The move itself fails: the fight cannot start without the table.
   const before = engine.state()
@@ -1133,7 +1140,7 @@ test('each open way out offers Withdraw and Run, by the name of an area that the
 test("the Referee's list of actions names no group", async (t) => {
   const [engine] = start(t, PARTY_FIRST)
 
-  const { output } = one(await refereeTurn(engine, Call('mcp__engine__state')))
+  const { output } = await refereeCalls(engine, 'state')
 
   const { actions } = output as { actions: object[] }
   assert.deepEqual(actions.at(-1), { id: 'ose.run:connection:start-area-2', label: 'Run to Start', command: { type: 'ose.run', way: TO_START } })

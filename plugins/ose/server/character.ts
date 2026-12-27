@@ -2,6 +2,7 @@
  * OSE character creation: `ose.roll_scores` rolls the ability scores as often as the player likes, and the procedure
  * `ose.create_character` makes a character with the scores of the last roll, or with the numbers that the player typed in.
  */
+import type { InputSpec } from '@solo-rpg/shared/protocol'
 import {
   ABILITIES, abilityModifier, abilityScore, CLASS_HIT_DICE, rollAbilities, rollHitPoints, SAVES, SCORE_METHODS,
   unmetRequirements, type ScoreMethod, type Scores,
@@ -11,7 +12,7 @@ import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { pyDict, pyOr, pyRepr, pySigned, pyStr, pyStrip, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
-import type { CommandHandler, CreationFormState, InputSpec } from '../../../packages/server/src/registry.ts'
+import type { CommandHandler, CreationFormState } from '../../../packages/server/src/registry.ts'
 import { addMember } from '../../../packages/server/src/party.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { noRoll, PLAYER, type Event, type State } from '../../../packages/server/src/state.ts'

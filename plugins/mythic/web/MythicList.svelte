@@ -3,6 +3,7 @@
   import { openRecord } from '../../../web/src/lib/reader'
   import { recordMatches } from '../../../web/src/lib/ruleLinks'
   import { act, game } from '../../../web/src/lib/socket.svelte'
+  import { MAX_ENTRY_LINES, MAX_LINES } from '../server/limits'
   import type { ListEntry } from '../server/list-entry'
 
   let { list, title, noun, draw, entries }: {
@@ -13,8 +14,7 @@
     entries: ListEntry[]
   } = $props()
 
-  const MAX_LINES = 25
-  const LINES = [1, 2, 3]
+  const LINES = Array.from({ length: MAX_ENTRY_LINES }, (_, i) => i + 1)
 
   let busy = $derived(game.refereeBusy)
   let used = $derived(entries.reduce((sum, e) => sum + e.lines, 0))
@@ -109,5 +109,5 @@
   form { display: grid; grid-template-columns: 3.5em minmax(0, 1fr) auto; gap: 4px; flex: 1; }
   form.edit { grid-template-columns: 3.5em minmax(0, 1fr) auto auto; }
   form > input:first-child { grid-column: 1 / -1; }
-  input, select { width: 100%; box-sizing: border-box; min-width: 0; }
+  input, select { width: 100%; min-width: 0; }
 </style>

@@ -1,24 +1,25 @@
 /**
- * The records of the vault as the markdown panel shows them (ADR 0008), ported from `records.py`: one record by link or
- * name, a title search, and the index of every record the player may read.
+ * The records of the vault as the markdown panel shows them (ADR 0008): one record by link or name, a title search, and
+ * the index of every record the player may read.
  *
- * A record is a markdown file in the vault. The panel never reads the raw logs in `Sessions/Raw/`, a hidden folder
- * such as `.obsidian/`, the Referee folder, or a file that resolves outside the vault, for example through a symlink.
+ * A record is a markdown file in the vault. The panel never reads the raw logs in `Sessions/Raw/`, a hidden folder such
+ * as `.obsidian/`, the Referee folder, or a file that resolves outside the vault, for example through a symlink.
  */
 import type { RecordList, RecordMatch, RecordPage } from '@solo-rpg/shared/protocol'
 import { extname, relative, sep } from 'node:path'
 import { PageNotFoundError } from './errors.ts'
+import { isFile, within } from './files.ts'
 import { byCodePoint, filesUnder, pyCasefold, pyReadTextStrict, pyResolve, pySplit, pyStrip, UnicodeDecodeError } from './python.ts'
-import { inside, isFile, isRelativeTo } from './rulebook.ts'
+import { inside } from './rulebook.ts'
 
-export const SEARCH_LIMIT = 50
+const SEARCH_LIMIT = 50
 
 const FRONT_MATTER = /^---\n[\s\S]*?\n---\n/
 const COMMENT = /%%[\s\S]*?%%\n?/g
 
 /**
- * The vault path of every record the player may read, without `.md`, sorted. As `os.walk` does, it reads a missing
- * vault as empty and does not walk into a symlink to a folder.
+ * The vault path of every record the player may read, without `.md`, sorted. A missing vault has none, and a
+ * symlink to a folder is not followed.
  */
 export function recordPaths(vault: string, referee: string): string[] {
   const root = pyResolve(vault)
@@ -41,7 +42,7 @@ export function recordPaths(vault: string, referee: string): string[] {
  * @throws PageNotFoundError for no match or a record the panel may not show, with one message for both.
  */
 export function recordPage(vault: string, referee: string, target: string): RecordPage | RecordList {
-  const name = removeSuffix(pyStrip(target.split('#')[0]!), '.md')
+  const name = pyStrip(target.split('#')[0]!).replace(/\.md$/, '')
   if (name.includes('/')) {
     const path = notePath(vault, referee, name)
     if (path === null) throw new PageNotFoundError(`no record '${target}'`)
@@ -71,15 +72,15 @@ function notePath(vault: string, referee: string, name: string): string | null {
 
 /** True for a resolved `target` that is a record file under the resolved vault `root`. */
 function readable(root: string, referee: string, target: string): boolean {
-  if (!isRelativeTo(target, root) || isRelativeTo(target, pyResolve(referee)) || !isFile(target)) return false
+  if (!within(root, target) || within(pyResolve(referee), target) || !isFile(target)) return false
   const parts = relative(root, target).split(sep)
   return !(parts[0] === 'Sessions' && parts[1] === 'Raw') && !parts.some((p) => p.startsWith('.'))
 }
 
-/** The path of `target` under `root` with `/` between its parts and without its suffix, as `with_suffix("")` gives it. */
+/** The path of `target` under `root` with `/` between its parts and without its suffix. */
 function vaultPath(root: string, target: string): string {
   const inVault = relative(root, target).split(sep).join('/')
-  // Python gives a name with a final dot, such as `Dot.`, no suffix, where `extname` gives `.`.
+  // A final dot, as in `Dot.`, is part of the name, where `extname` gives `.` as its suffix.
   const suffix = extname(inVault) === '.' ? '' : extname(inVault)
   return inVault.slice(0, inVault.length - suffix.length)
 }
@@ -104,8 +105,4 @@ function match(path: string): RecordMatch {
 
 function baseName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
-}
-
-function removeSuffix(text: string, suffix: string): string {
-  return suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text
 }

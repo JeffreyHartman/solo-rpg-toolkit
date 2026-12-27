@@ -1,9 +1,8 @@
 /**
- * The OSE rule index (ADR 0008), ported from `plugins/ose/rule_index.py`: the book, section and pages of each rule
- * that an OSE card cites.
+ * The OSE rule index (ADR 0008): the book, section and pages of each rule that an OSE card cites.
  *
- * It holds names and page numbers only. The text lives in the player's rules library, under `ose/`. Each rule names
- * its booklet page, and the two tomes that also hold it, which the panel reads when the booklet is not imported (#117).
+ * It holds names and page numbers only. The text lives in the player's rules library, under `ose/`. Each rule names its
+ * booklet page, and the two tomes that also hold it, which the panel reads when the booklet is not imported (#117).
  */
 import { pyDict, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { TOOLKIT_BOOK, type RuleSpecData } from '../../../packages/server/src/rules.ts'

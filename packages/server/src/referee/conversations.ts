@@ -1,16 +1,16 @@
 /**
- * `Conversations`, ported from `referee/conversations.py`: the saved Referee conversations of one campaign, in
- * `referee/conversations/` (ADR 0007).
+ * `Conversations`: the saved Referee conversations of one campaign, in `referee/conversations/` (ADR 0007).
  *
  * It is an Agent SDK session store. The SDK appends each transcript line of the conversation to
  * `<conversation id>.jsonl` as the turn runs, and loads that file to resume the conversation. `sessions.json` maps each
  * session number to the conversation that a resume of that session continues.
  */
 import type { SessionKey, SessionStore, SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
-import { appendFileSync, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { loadJson, writeJson, type CampaignPaths } from '../campaign.ts'
-import { loads, pyCopy, pyDict, pyDumps, pyReadTextStrict, pySplitlines, pyStrip, type PyDict, type PyValue, pyPath } from '../python.ts'
+import { isFile } from '../files.ts'
+import { loads, pyDict, pyDumps, pyReadTextStrict, pySplitlines, pyStrip, type PyDict, type PyValue, pyPath } from '../python.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -87,7 +87,7 @@ export class Conversations implements SessionStore {
 
   /** Make `conversation` the one that a resume of `session` continues. The file of an earlier one stays. */
   begin(session: number, conversation: string): void {
-    const index = isFile(this.index) ? pyCopy(loadJson<PyDict<string>>(this.index)) : pyDict<string>()
+    const index = isFile(this.index) ? loadJson<PyDict<string>>(this.index) : pyDict<string>()
     index[String(session)] = conversation
     writeJson(this.index, index)
   }
@@ -102,11 +102,7 @@ export class Conversations implements SessionStore {
   }
 }
 
-/** The lines of `path` that hold an entry, as `splitlines()` and `line.strip()` find them. */
+/** The lines of `path` that hold an entry: each one that is not blank. */
 function entryLines(path: string): string[] {
   return pySplitlines(pyReadTextStrict(path)).filter((line) => pyStrip(line) !== '')
-}
-
-function isFile(path: string): boolean {
-  return existsSync(path) && statSync(path).isFile()
 }

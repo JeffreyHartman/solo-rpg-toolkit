@@ -1,13 +1,14 @@
 /**
- * Tests for the drop of the party token, `{type: "drop", at: [x, y]}`, and the routes it runs, through `Engine.act`, and
- * for `Engine.routes`. Ported from `tests/test_harness_routes.py`.
+ * Tests for the drop of the party token, `{type: "drop", at: [x, y]}`, and the routes it runs, through `Engine.act`,
+ * and for `Engine.routes`.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { start } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
-import { ActorError, CombatMoveError, DoorLockedError, DropError, IllegalActionError, MoveBlockedError, NoRouteError } from '../src/errors.ts'
+import { ActorError, CombatMoveError, DoorLockedError, DropError, IllegalActionError, NoRouteError } from '../src/errors.ts'
 import { fog, partyArea, partyToken, type MapData } from '../src/mapstate.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
@@ -15,7 +16,7 @@ import { pyCopy } from '../src/python.ts'
 import type { Registry } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { wake, type Door, type Event, type State } from '../src/state.ts'
-import { bareEngine, BUILTIN_PLUGINS, makeCampaign, NO_RULES, NO_WANDERING_PLUGINS, OSE_DATA_DIR, reopen, tempFolder, testRules } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, goblinFight, makeCampaign, NO_RULES, OSE_DATA_DIR, reopen, tempFolder, testRules, refused, oseEngine } from './fixtures.ts'
 import { encounterState, writeTables } from './flextale-fakes.ts'
 
 /** Five 30 by 30 areas in a row, 10 apart, on a 10-unit grid. Every area but `end` starts explored. */
@@ -60,7 +61,7 @@ test('the engine lists what a drop on each known area would run for the map to s
 })
 
 test('the engine lists no routes during combat', (t) => {
-  const engine = bareEngine(t, { mapData: ROW_MAP, changes: { combat: { round: 1 } } })
+  const engine = bareEngine(t, { mapData: ROW_MAP, changes: { combat: goblinFight('level-1') } })
 
   assert.deepEqual(engine.routes(), {})
 })
@@ -69,11 +70,7 @@ const centre = (x0: number): [number, number] => [x0 + 15, 15]
 
 type Register = (registry: Registry) => void
 
-function oseEngine(t: TestContext, mapData: MapData = ROW_MAP): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'routes'), { plugins: ['ose'], mapData: pyCopy(mapData) }), new ScriptedDice([]), NO_WANDERING_PLUGINS)
-}
-
-/** `bare_engine` of the Python tests: an engine on a copy of `mapData` with the party in `start` and `changes` saved into its state. */
+/** An engine on a copy of `mapData` with the party in `start` and `changes` saved into its state. */
 function bare(t: TestContext, options: { mapData?: MapData; start?: string; changes?: Partial<State> } = {}, register: Register = () => {}): Engine {
   return bareEngine(t, { mapData: pyCopy(options.mapData ?? ROW_MAP), start: options.start, changes: options.changes }, register)
 }
@@ -83,21 +80,10 @@ function triggerEngine(t: TestContext, react: (state: State, event: Event) => Ev
   return bare(t, {}, (registry) => registry.addTrigger('moved', (state, event) => react(state, event)))
 }
 
-const narrow: Register = (registry) => registry.addMoveBlock((_state, step) => step.to === 'well' ? 'the way is too narrow' : null)
-
-function refused(fn: () => unknown, kind: new (...args: never[]) => Error, pattern?: string): string {
-  let message = ''
-  assert.throws(fn, (e) => {
-    message = (e as Error).message
-    return e instanceof kind && (pattern === undefined || message.includes(pattern))
-  })
-  return message
-}
-
 const moved = (events: Event[]) => events.filter((e) => e.type === 'moved')
 
 test('a drop three areas away moves the party there and takes a turn for each step', (t) => {
-  const engine = oseEngine(t)
+  const engine = oseEngine(t, [], { mapData: ROW_MAP })
 
   const events = engine.act({ type: 'drop', at: centre(120) })
 
@@ -140,7 +126,7 @@ test('a route does not pass a known area that is not explored', (t) => {
   const engine = bare(t, { mapData })
   const before = engine.state()
 
-  refused(() => engine.act({ type: 'drop', at: centre(120) }), NoRouteError, 'no route through explored areas leads to Crypt')
+  assert.throws(() => engine.act({ type: 'drop', at: centre(120) }), refused(NoRouteError, 'no route through explored areas leads to Crypt'))
 
   assert.deepEqual(engine.state(), before)
 })
@@ -182,7 +168,7 @@ test('a route stops where a trigger of a step raises a wake', (t) => {
 test('a route stops where combat starts', (t) => {
   const engine = triggerEngine(t, (state, event) => {
     if (event.to !== 'hall') return []
-    state.combat = { round: 0, rows: [] }
+    start(state)
     return [{ type: 'combat_started', text: 'Combat begins.' }]
   })
 
@@ -202,24 +188,6 @@ for (const [kind, reason] of [['judgment_call', 'a judgment call waits for the p
   })
 }
 
-test('a route stops before a step that the ruleset blocks', (t) => {
-  const engine = bare(t, {}, narrow)
-
-  const events = engine.act({ type: 'drop', at: centre(120) })
-
-  assert.equal(partyArea(engine.state()), 'hall')
-  assert.deepEqual(events[0]!.stopped, { area: 'hall', reason: 'the way is too narrow' })
-})
-
-test('a route whose first step is refused is refused whole with no change', (t) => {
-  const engine = bare(t, { start: 'hall' }, narrow)
-  const before = engine.state()
-
-  refused(() => engine.act({ type: 'drop', at: centre(120) }), MoveBlockedError, 'too narrow')
-
-  assert.deepEqual(engine.state(), before)
-})
-
 const NOT_OPEN: [Door, string][] = [
   [{ state: 'closed' }, 'closed'],
   [{ state: 'locked' }, 'closed'],
@@ -230,7 +198,7 @@ for (const [door, shown] of NOT_OPEN) {
     const engine = bare(t, { mapData: withDoors({ 'hall-well': door }) })
     const before = engine.state()
 
-    refused(() => engine.act({ type: 'drop', at: centre(120) }), NoRouteError, `no open route leads to Crypt: in Long Hall, the oak door is ${shown}`)
+    assert.throws(() => engine.act({ type: 'drop', at: centre(120) }), refused(NoRouteError, `no open route leads to Crypt: in Long Hall, the oak door is ${shown}`))
 
     assert.deepEqual(engine.state(), before)
   })
@@ -247,9 +215,7 @@ test('a route passes an open door', (t) => {
 test('a route never passes a secret door that is not found and does not name it', (t) => {
   const engine = bare(t, { mapData: withDoors({ 'hall-well': { state: 'open', secret: 'hidden' } }) })
 
-  const message = refused(() => engine.act({ type: 'drop', at: centre(120) }), NoRouteError)
-
-  assert.ok(!message.includes('door'))
+  assert.throws(() => engine.act({ type: 'drop', at: centre(120) }), (error) => error instanceof NoRouteError && !error.message.includes('door'))
 })
 
 test('a route passes a found secret door that is open', (t) => {
@@ -304,7 +270,7 @@ test('a drop on the next area through a door that holds leaves the party and its
 test('a drop on the next area through a door known to be locked is refused', (t) => {
   const engine = bare(t, { mapData: withDoors({ 'gate-hall': { state: 'locked', lock_known: true } }) })
 
-  refused(() => engine.act({ type: 'drop', at: centre(40) }), DoorLockedError, 'oak door is locked')
+  assert.throws(() => engine.act({ type: 'drop', at: centre(40) }), refused(DoorLockedError, 'oak door is locked'))
 })
 
 test('a single step shows its moved card and no route card', (t) => {
@@ -321,7 +287,7 @@ for (const at of [[35, 50], [500, 500]]) {
     const engine = bare(t)
     const before = engine.state()
 
-    refused(() => engine.act({ type: 'drop', at }), DropError, 'the party knows of no area there')
+    assert.throws(() => engine.act({ type: 'drop', at }), refused(DropError, 'the party knows of no area there'))
 
     assert.deepEqual(engine.state(), before)
   })
@@ -332,21 +298,21 @@ test('a drop on a hidden area is refused with the reason of rock', (t) => {
   mapData.areas!.end!.fog = 'hidden'
   const engine = bare(t, { mapData, start: 'crypt' })
 
-  refused(() => engine.act({ type: 'drop', at: centre(160) }), DropError, 'the party knows of no area there')
+  assert.throws(() => engine.act({ type: 'drop', at: centre(160) }), refused(DropError, 'the party knows of no area there'))
 })
 
 for (const at of [null, [1], ['a', 2], 5]) {
   test(`a drop with no point is refused [${JSON.stringify(at)}]`, (t) => {
     const engine = bare(t)
 
-    refused(() => engine.act({ type: 'drop', at }), IllegalActionError, 'a drop needs a point')
+    assert.throws(() => engine.act({ type: 'drop', at }), refused(IllegalActionError, 'a drop needs a point'))
   })
 }
 
 test('the referee cannot drop the party token', (t) => {
   const engine = bare(t)
 
-  refused(() => engine.act({ type: 'drop', at: centre(40) }, 'referee'), ActorError)
+  assert.throws(() => engine.act({ type: 'drop', at: centre(40) }, 'referee'), refused(ActorError))
 })
 
 test('a drop inside the party area only moves the token with no card', (t) => {
@@ -398,7 +364,7 @@ test('a drop with snap true snaps the token on a map that does not snap', (t) =>
 test('a drop refuses a snap that is not true or false', (t) => {
   const engine = bare(t)
 
-  refused(() => engine.act({ type: 'drop', at: [127.5, 3.25], snap: 'no' }), DropError, 'snap must be true or false')
+  assert.throws(() => engine.act({ type: 'drop', at: [127.5, 3.25], snap: 'no' }), refused(DropError, 'snap must be true or false'))
 })
 
 test('with no grid the token stands at the drop point', (t) => {
@@ -411,7 +377,7 @@ test('with no grid the token stands at the drop point', (t) => {
 })
 
 test('the digest gives a route one line that does not repeat each step', (t) => {
-  const engine = oseEngine(t)
+  const engine = oseEngine(t, [], { mapData: ROW_MAP })
 
   engine.act({ type: 'drop', at: centre(120) })
 
@@ -445,9 +411,9 @@ test('a route into visited areas counts each step for the flextale backtrack tri
 })
 
 test('a drop on another area during combat is refused', (t) => {
-  const engine = bare(t, { changes: { combat: { round: 1 } } })
+  const engine = bare(t, { changes: { combat: goblinFight('level-1') } })
 
-  refused(() => engine.act({ type: 'drop', at: centre(80) }), CombatMoveError)
+  assert.throws(() => engine.act({ type: 'drop', at: centre(80) }), refused(CombatMoveError))
 })
 
 test('a route stops where a hidden trap on an open door springs', (t) => {

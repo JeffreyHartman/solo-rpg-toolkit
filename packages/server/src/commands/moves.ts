@@ -1,20 +1,19 @@
 /**
- * The `move` command, ported from `moves.py`: one step of the party token along a connection, or through a link, from
- * the area of the party (ADR 0005), and the move actions of the table.
+ * The `move` command: one step of the party token along a connection, or through a link, from the area of the party
+ * (ADR 0005), and the move actions of the table.
  */
 import { duration } from '@solo-rpg/shared/duration'
-import type { Action } from '@solo-rpg/shared/protocol'
-import { CombatMoveError, MoveBlockedError, NoConnectionError } from '../errors.ts'
+import type { Action, TimeUnit } from '@solo-rpg/shared/protocol'
+import { CombatMoveError, NoConnectionError } from '../errors.ts'
 import {
   activeMapId, area, exploreArea, hasMap, knownExits, knownLinks, maps, moveParty, partyArea, placeParty, tokensIn,
 } from '../mapstate.ts'
 import { pyGet, pyStr } from '../python.ts'
 import { wake, type Event, type Link, type State } from '../state.ts'
-import type { MoveBlock } from '../registry.ts'
 import type { CommandFamily } from './command.ts'
 import { farAreaName, linkTimeNote, wayName } from '../doors.ts'
 import { shownState } from '../doorstate.ts'
-import { passTime, type TimeUnit } from '../time.ts'
+import { passTime } from '../time.ts'
 import { DoorRules } from './doors.ts'
 
 /** The door rules of a ruleset with no door procedure. */
@@ -24,12 +23,12 @@ const NO_DOOR_RULES = new DoorRules()
  * Move the party token along the connection from its area to `to`, and return the events of the step.
  *
  * With `connectionId` the step takes only that connection; without it, the first connection to `to`. It refuses the
- * step during combat, with no active map, with no connection, and when one of `blocks` gives a reason. A door on the
- * connection goes first (`DoorRules.cross`); when it holds, the party stays and only the door events return. A step
- * into an area that is not explored explores it and emits `area_revealed`. A step into an area that is not explored
- * or that holds a monster or NPC token emits one wake before `moved`.
+ * step during combat, with no active map and with no connection. A door on the connection goes first
+ * (`DoorRules.cross`); when it holds, the party stays and only the door events return. A step into an area that is not
+ * explored explores it and emits `area_revealed`. A step into an area that is not explored or that holds a monster or
+ * NPC token emits one wake before `moved`.
  */
-export function step(state: State, to: unknown, blocks: readonly MoveBlock[] = [], doors = NO_DOOR_RULES, connectionId: unknown = null): Event[] {
+export function step(state: State, to: unknown, doors = NO_DOOR_RULES, connectionId: unknown = null): Event[] {
   if (state.combat) throw new CombatMoveError('the party cannot move during combat')
   if (!hasMap(state)) throw new NoConnectionError('the party is on no map')
   const here = partyArea(state)
@@ -41,10 +40,6 @@ export function step(state: State, to: unknown, blocks: readonly MoveBlock[] = [
   }
   const [connection, far] = found
   const moved = movedEvent(state, here, far, connection.id)
-  for (const block of blocks) {
-    const reason = block(state, { ...moved })
-    if (reason) throw new MoveBlockedError(reason)
-  }
   const [passed, events] = doors.cross(state, connection, { ...moved })
   if (!passed) return events
   moveParty(state, far)
@@ -73,14 +68,14 @@ function arrival(state: State, to: string, firstEntry: boolean, scenery: Event[]
 /**
  * Take the link `linkId` out of the party area, and return the events of the step.
  *
- * It refuses the link during combat, with no active map, with no such link, and when one of `blocks` gives a reason.
- * A door on the link goes first (`DoorRules.cross`); when it holds, the party stays and only the door events return.
+ * It refuses the link during combat, with no active map and with no such link. A door on the link goes first
+ * (`DoorRules.cross`); when it holds, the party stays and only the door events return.
  * A link with no target changes nothing else and emits a wake, so that the Referee makes the map. Otherwise the target
  * map becomes the active map and known, and the party token stands in the target area. The arrival emits
  * `area_revealed` and a wake as a step does, before `moved`. A link with a link time passes it first, and marks
  * `time_passed` and `moved` with `link_time`.
  */
-export function takeLink(state: State, linkId: unknown, units: readonly TimeUnit[], blocks: readonly MoveBlock[] = [], doors = NO_DOOR_RULES): Event[] {
+export function takeLink(state: State, linkId: unknown, units: readonly TimeUnit[], doors = NO_DOOR_RULES): Event[] {
   if (state.combat) throw new CombatMoveError('the party cannot take a link during combat')
   if (!hasMap(state)) throw new NoConnectionError('the party is on no map')
   const here = partyArea(state)
@@ -88,10 +83,6 @@ export function takeLink(state: State, linkId: unknown, units: readonly TimeUnit
   if (link === undefined) throw new NoConnectionError(`no link '${pyStr(linkId)}' in '${here}'`)
   const target = link.target ?? null
   const moved = linkMovedEvent(state, here, link)
-  for (const block of blocks) {
-    const reason = block(state, { ...moved })
-    if (reason) throw new MoveBlockedError(reason)
-  }
   const [passed, doorEvents] = doors.cross(state, link, { ...moved, map: moved.from_map })
   if (!passed) return doorEvents
   if (target === null) {
@@ -116,7 +107,7 @@ export function takeLink(state: State, linkId: unknown, units: readonly TimeUnit
  * The `moved` event of taking `link` out of `here` on the active map. `map` is the map the party arrives on,
  * `from_map` the map it leaves, and `link` the link id.
  */
-export function linkMovedEvent(state: State, here: string, link: Link): Event {
+function linkMovedEvent(state: State, here: string, link: Link): Event {
   const target = link.target ?? { map: null, area: null }
   const toMap = pyGet(maps(state), target.map)
   const toName = (toMap === undefined ? undefined : pyGet(toMap.areas, target.area)?.name) ?? target.area
@@ -132,7 +123,7 @@ export function linkMovedEvent(state: State, here: string, link: Link): Event {
 }
 
 /** The `moved` event of one step from `here` to `to` through `connection` on the active map. */
-export function movedEvent(state: State, here: string, to: string, connection: string): Event {
+function movedEvent(state: State, here: string, to: string, connection: string): Event {
   return {
     type: 'moved',
     map: activeMapId(state),
@@ -202,7 +193,7 @@ export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
 
 export const moveCommands: CommandFamily = {
   move: ({ state, command, registry, doors }) => {
-    if ('link' in command) return takeLink(state, command.link, registry.timeUnits, registry.moveBlocks, doors)
-    return step(state, command.to, registry.moveBlocks, doors, command.connection ?? null)
+    if ('link' in command) return takeLink(state, command.link, registry.timeUnits, doors)
+    return step(state, command.to, doors, command.connection ?? null)
   },
 }

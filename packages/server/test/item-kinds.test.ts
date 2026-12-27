@@ -3,14 +3,12 @@
  * the Referee or a `gear_found` event adds, and the player's edits of the kind and the data on the character sheet.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, PluginError } from '../src/errors.ts'
-import { gearFound } from '../src/gear.ts'
-import { pyDict, type PyValue } from '../src/python.ts'
-import { PLAYER, REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
-import { carry, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { pyDict } from '../src/python.ts'
+import { REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
+import { carry, reopen, testPlugin, refused, newCampaign, finder } from './fixtures.ts'
 
 const KINDS = pyDict([
   ['gear', { label: 'Gear' }],
@@ -31,17 +29,10 @@ function kindRuleset(): Plugin {
   })
 }
 
-/** A module whose `find` command returns a `gear_found` event of the items it gets. */
-function finder(): Plugin {
-  return testPlugin('finder', 'module', (registry) => {
-    registry.addCommand('finder.find', (_state, command) => [gearFound(null, command.items as Record<string, PyValue>[])], [PLAYER])
-  })
-}
-
 const FACTORIES: Record<string, PluginFactory> = { kinds: kindRuleset, finder }
 
 function kindEngine(t: TestContext): Engine {
-  const root = makeCampaign(join(tempFolder(t), 'kinds'), { plugins: ['kinds', 'finder'], party: [{ name: 'Wren' }] })
+  const root = newCampaign(t, { plugins: ['kinds', 'finder'], party: [{ name: 'Wren' }] })
   return reopen(root, undefined, FACTORIES)
 }
 
@@ -54,8 +45,6 @@ function addSword(engine: Engine): string {
   return engine.state().items!.at(-1)!.id
 }
 
-const refused = (kind: new (...args: never[]) => Error, text: string) => (e: unknown) => e instanceof kind && e.message.includes(text)
-
 test('an item that the player or the Referee adds gets the default kind of the ruleset and its data', (t) => {
   const engine = kindEngine(t)
   addSword(engine)
@@ -65,7 +54,7 @@ test('an item that the player or the Referee adds gets the default kind of the r
 })
 
 test('an item of a ruleset that declares no kinds has the engine kind item', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'none'), { plugins: ['finder'], party: [{ name: 'Wren' }] })
+  const root = newCampaign(t, { plugins: ['finder'], party: [{ name: 'Wren' }] })
   const engine = reopen(root, undefined, FACTORIES)
   engine.act({ type: 'finder.find', items: [{ name: 'Rope', quantity: 1 }] })
 
@@ -162,7 +151,7 @@ test('a member has one equipped weapon: equipping a second one unequips the firs
 })
 
 test('a given weapon arrives unequipped beside the equipped weapon of the receiver', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'kinds'), { plugins: ['kinds', 'finder'], party: [{ name: 'Wren' }, { name: 'Brena' }] })
+  const root = newCampaign(t, { plugins: ['kinds', 'finder'], party: [{ name: 'Wren' }, { name: 'Brena' }] })
   const engine = reopen(root, undefined, FACTORIES)
   equip(engine, 'Dagger', 'c2')
   const sword = equip(engine, 'Sword')

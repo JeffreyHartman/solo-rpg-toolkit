@@ -8,18 +8,12 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { EquipmentRow } from '../../../plugins/ose/server/equipment.ts'
 import type { Engine } from '../src/engine.ts'
-import { gearFound } from '../src/gear.ts'
 import type { PyValue } from '../src/python.ts'
-import { PLAYER, REFEREE, type Plugin } from '../src/registry.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, OSE_DATA_DIR, oseEngine, reopen, tempFolder, testPlugin } from './fixtures.ts'
-
-/** A module whose `finder.find` command finds the gear `items`. */
-const finder = (): Plugin => testPlugin('finder', 'module', (registry) => {
-  registry.addCommand('finder.find', (_state, command) => [gearFound(null, command.items as Record<string, PyValue>[])], [PLAYER])
-})
+import { REFEREE } from '../src/registry.ts'
+import { NO_WANDERING_PLUGINS, OSE_DATA_DIR, oseEngine, reopen, newCampaign, finder } from './fixtures.ts'
 
 function find(t: TestContext, ...items: Record<string, PyValue>[]): Engine {
-  const root = makeCampaign(join(tempFolder(t), 'finds'), { plugins: ['ose', 'finder'] })
+  const root = newCampaign(t, { plugins: ['ose', 'finder'] })
   const engine = reopen(root, undefined, { ...NO_WANDERING_PLUGINS, finder })
   engine.act({ type: 'finder.find', items })
   return engine

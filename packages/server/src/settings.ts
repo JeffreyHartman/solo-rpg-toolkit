@@ -1,38 +1,35 @@
 /**
- * The campaign settings store, ported from `settings.py`: `section -> key -> value`, saved to `settings.json` on every
- * change. The store does not check values; the owner of each section does that before it calls `set`.
+ * The campaign settings store: `section -> key -> value`, saved to `settings.json` on every change. The store does not
+ * check values; the owner of each section does that before it calls `set`, and again after `get`, because a person can
+ * edit the file.
  */
+import type { RefereeSettings } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { loadJson, writeJson } from './campaign.ts'
-import { pyCopy, pyDict, pyGet, type PyValue } from './python.ts'
+import { dictAt, isDict } from './narrow.ts'
+import { pyDict, pyGet, type PyValue } from './python.ts'
 
-export const REFEREE_MODELS = ['sonnet', 'opus', 'haiku'] as const
-export const REFEREE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
-export const REFEREE_DEFAULTS = { model: 'sonnet', effort: 'low', budget: 60_000 } as const
-
-type Sections = Record<string, Record<string, PyValue>>
+export const REFEREE_DEFAULTS: RefereeSettings = { model: 'sonnet', effort: 'low', budget: 60_000 }
 
 export class CampaignSettings {
   private readonly path: string
-  private readonly data: Sections
+  private readonly data: Record<string, PyValue>
 
   constructor(path: string) {
     this.path = path
-    this.data = existsSync(path) ? loadJson<Sections>(path) : pyDict()
+    const saved: unknown = existsSync(path) ? loadJson(path) : null
+    this.data = isDict(saved) ? saved : pyDict()
   }
 
-  get(section: string, key: string, fallback: PyValue = null): PyValue {
-    const values = pyGet(this.data, section) ?? {}
-    return Object.hasOwn(values, key) ? values[key] : fallback
-  }
-
-  section(section: string): Record<string, PyValue> {
-    return pyCopy(pyGet(this.data, section) ?? pyDict())
+  /** The stored value, which can be any JSON value, or undefined with none stored. */
+  get(section: string, key: string): PyValue {
+    return pyGet(dictAt(this.data, section), key)
   }
 
   set(section: string, key: string, value: PyValue): void {
-    if (!Object.hasOwn(this.data, section)) this.data[section] = pyDict()
-    this.data[section]![key] = value
+    const values = dictAt(this.data, section)
+    values[key] = value
+    this.data[section] = values
     writeJson(this.path, this.data)
   }
 }

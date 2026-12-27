@@ -1,22 +1,12 @@
-/**
- * Tests for proposals, target numbers and confirm levels through `Engine.act`. Ported from
- * `tests/test_harness_proposals.py`, with the OSE ruleset. The checks of `_as_int` run against
- * the values that the Python harness computed (`test/data/referee-values.json`).
- */
+/** Tests for proposals, target numbers and confirm levels through `Engine.act`. The campaign has the OSE ruleset. */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { HarnessError, IllegalActionError, PluginError } from '../src/errors.ts'
 import { Registry } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry } from './fixtures.ts'
-
-const VALUES = JSON.parse(readFileSync(new URL('./data/referee-values.json', import.meta.url), 'utf8')) as {
-  as_int: [unknown, { value?: number; error?: string }][]
-}
+import { openTestCampaign, oseEngine, oseRegistry, refused, newCampaign } from './fixtures.ts'
 
 function propose(engine: Engine, procedure: string, inputs: Record<string, unknown>, reason = 'The player tries it.'): Event[] {
   return engine.act({ type: 'propose', procedure, inputs, reason }, 'referee')
@@ -38,7 +28,7 @@ const STR_12 = { member: 'c1', ability: 'STR', target: 12 }
 
 /** An OSE campaign folder in a temp folder of `t`, and a function that opens it with `oseRegistry` and `rolls`. */
 function campaign(t: TestContext, party = [{ name: 'Brannoc' }]) {
-  const root = makeCampaign(join(tempFolder(t), 'scored'), { party, plugins: ['ose'] })
+  const root = newCampaign(t, { party, plugins: ['ose'] })
   return (rolls: number[] = [], registry: Registry = oseRegistry()) => openTestCampaign(root, registry, new ScriptedDice(rolls))
 }
 
@@ -53,7 +43,7 @@ test('a proposal names its member input by name in the log and refuses a name as
     'set by the Referee. Reason: Brannoc forces the door.')
   assert.throws(
     () => propose(engine, 'ose.ability_check', { ...STR_12, member: 'Brannoc' }),
-    (e) => e instanceof IllegalActionError && e.message.includes("'Brannoc' is a name, not an id; name a member by id: c1 (Brannoc)"),
+    refused(IllegalActionError, "'Brannoc' is a name, not an id; name a member by id: c1 (Brannoc)"),
   )
 })
 
@@ -312,15 +302,12 @@ test('the target goes only on the card of the procedure that ran', (t) => {
   assert.deepEqual(cards.counter!.target, { value: 5, source: 'own' })
 })
 
-test('a target input is read as Python int() reads it', (t) => {
-  // A null target is no target, so prepare never reads it as a number.
-  for (const [value, want] of VALUES.as_int.filter(([value]) => value !== null)) {
-    const engine = oseEngine(t, [], {}, `as-int-${JSON.stringify(value)}`)
-    if (want.error === undefined) {
-      const card = proposed(propose(engine, 'ose.ability_check', { ...STR_12, target: value }))
-      assert.deepEqual(card.target, { value: want.value, source: 'proposal input, set by the Referee', editable: true }, JSON.stringify(value))
-    } else {
-      assert.throws(() => propose(engine, 'ose.ability_check', { ...STR_12, target: value }), { message: want.error }, JSON.stringify(value))
-    }
+test('a target input is a whole number, the text of one, or a number that loses its fraction', (t) => {
+  for (const [value, want] of [[12.9, 12], [' 12 ', 12]] as const) {
+    const card = proposed(propose(oseEngine(t), 'ose.ability_check', { ...STR_12, target: value }))
+    assert.deepEqual(card.target, { value: want, source: 'proposal input, set by the Referee', editable: true }, JSON.stringify(value))
+  }
+  for (const [value, message] of [['12.0', "target must be a whole number, got '12.0'"], [true, 'target must be a whole number']] as const) {
+    assert.throws(() => propose(oseEngine(t), 'ose.ability_check', { ...STR_12, target: value }), { message }, JSON.stringify(value))
   }
 })

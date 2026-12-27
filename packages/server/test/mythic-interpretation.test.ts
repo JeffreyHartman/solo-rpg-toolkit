@@ -5,9 +5,8 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
-import { Call } from '../src/referee/scripted.ts'
 import type { Event } from '../src/state.ts'
-import { mythicEngine, one, refereeTurn, wakes } from './fixtures.ts'
+import { mythicEngine, wakes, refereeCalls } from './fixtures.ts'
 
 /** `mythicEngine` with the setting `mythic.interpretation`, after the Referee has seen every event so far. */
 function interpretingEngine(t: TestContext, rolls: number[], interpretation?: string): Engine {
@@ -70,7 +69,7 @@ test('the player ending a scene wakes the referee under player interpretation', 
 test('a random event that the referee starts holds no wake, since the referee reads it in its own turn', async (t) => {
   const engine = interpretingEngine(t, [40, 1, 100], 'referee')
 
-  const result = one(await refereeTurn(engine, Call('mcp__engine__mythic-random_event', { table: 'actions' })))
+  const result = await refereeCalls(engine, 'mythic-random_event', { table: 'actions' })
   assert.ok(!JSON.stringify(result).includes('The Referee must answer'), JSON.stringify(result))
   assert.ok(JSON.stringify(result).includes('NPC Action'))
 })

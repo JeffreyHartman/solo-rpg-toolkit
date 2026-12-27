@@ -1,7 +1,7 @@
 /**
- * Field specs, ported from `fields.py`: how a plugin describes the character sheet, the party and its campaign data
- * as data (ADR 0009). `parseFields` checks each spec dict and returns the `FieldSpec`s; `asJson` is the form the
- * browser gets, and `cellText` and `rowText` print the values of a field for the vault notes.
+ * Field specs: how a plugin describes the character sheet, the party and its campaign data as data (ADR 0009).
+ * `parseFields` checks each spec dict and returns the `FieldSpec`s; `asJson` is the form the browser gets, and
+ * `cellText` and `rowText` print the values of a field for the vault notes.
  *
  * A plugin writes each spec as a dict of the keys that follow, under its key, in display order:
  *
@@ -23,15 +23,17 @@
  * - `roll`: the roll button: `{procedure, member?, part?}`, where `member` names the procedure input that gets the
  *   member's id, and `part`, on a `group` field only, the input that gets the key of the clicked part.
  */
+import {
+  EDIT_KINDS, FIELD_TYPES, type EditKind, type FieldRoll, type FieldSpec as SheetField, type FieldType,
+} from '@solo-rpg/shared/protocol'
 import { PluginError } from './errors.ts'
-import { isWholeNumber, byCodePoint, pyDict, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
+import { isDict, isOneOf } from './narrow.ts'
+import { isWholeNumber, byCodePoint, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
 
 /** A spec dict as a plugin writes it. Its keys are the ones this module lists. */
 export type FieldSpecData = Record<string, PyValue>
 
-export const FIELD_TYPES = ['string', 'text', 'integer', 'boolean', 'choice', 'group', 'track', 'list'] as const
-export const ROW_TYPES = ['string', 'integer', 'boolean', 'choice', 'track'] as const
-export const EDIT_KINDS = ['free', 'correction', 'derived'] as const
+const ROW_TYPES = ['string', 'integer', 'boolean', 'choice', 'track'] as const
 const KEYS = ['type', 'label', 'edit', 'card', 'choices', 'parts', 'stacked', 'min', 'max_derived', 'fields', 'row_key', 'roll']
 const ROLL_KEYS = ['procedure', 'member', 'part']
 const ROW_KEYS = ['type', 'label', 'choices', 'min', 'max_derived', 'default']
@@ -42,8 +44,7 @@ export class FieldSpec {
   readonly parts: [string, string][]
   /** A list's sub-fields, in column order. Each carries the edit kind of the list. */
   readonly fields: FieldSpec[]
-  /** The roll button as `[key, value]` pairs of `procedure`, `member` and `part`, or empty for none. */
-  readonly roll: [string, string][]
+  readonly roll: FieldRoll | null
   /** The value of an integer sub-field in a new list row that does not give one. Null means 0. */
   readonly default: number | null
   /** A list's sub-field that names a row; two rows cannot share it. */
@@ -51,9 +52,9 @@ export class FieldSpec {
   /** The plugin that owns a campaign field, whose state lives under `state[plugin]`. Null for member and party fields. */
   readonly plugin: string | null
   readonly key: string
-  readonly type: string
+  readonly type: FieldType
   readonly label: string
-  readonly edit: string
+  readonly edit: EditKind
   readonly card: boolean
   readonly choices: string[]
   readonly min: number | null
@@ -62,9 +63,9 @@ export class FieldSpec {
 
   constructor(
     key: string,
-    type: string,
+    type: FieldType,
     label: string,
-    edit: string,
+    edit: EditKind,
     card: boolean,
     choices: string[] = [],
     parts: [string, string][] = [],
@@ -73,7 +74,7 @@ export class FieldSpec {
     plugin: string | null = null,
     fields: FieldSpec[] = [],
     rowKey: string | null = null,
-    roll: [string, string][] = [],
+    roll: FieldRoll | null = null,
     default_: number | null = null,
     stacked = false,
   ) {
@@ -98,36 +99,30 @@ export class FieldSpec {
     return this.fields.find((f) => f.key === key)
   }
 
-  /** The spec as the browser gets it, with only the keys of its type, in the order `as_json` writes them. */
-  asJson(): PyDict<PyValue> {
-    const out = pyDict<PyValue>([
-      ['key', this.key],
-      ['type', this.type],
-      ['label', this.label],
-      ['edit', this.edit],
-      ['card', this.card],
-    ])
+  /** The spec as the browser gets it, with only the keys of its type. */
+  asJson(): SheetField {
+    const out: SheetField = { key: this.key, type: this.type, label: this.label, edit: this.edit, card: this.card }
     if (this.plugin !== null) out.plugin = this.plugin
     if (this.type === 'choice') out.choices = [...this.choices]
-    if (this.type === 'group') out.parts = this.parts.map(([key, label]) => pyDict([['key', key], ['label', label]]))
+    if (this.type === 'group') out.parts = this.parts.map(([key, label]) => ({ key, label }))
     if (this.stacked) out.stacked = true
     if (this.type === 'track') {
-      out.min = this.min
+      out.min = this.min ?? 0
       out.max_derived = this.maxDerived
     }
     if (this.type === 'list') {
-      out.row_key = this.rowKey
+      out.row_key = this.rowKey!
       out.fields = this.fields.map((f) => f.asJson())
     }
     if (this.default !== null) out.default = this.default
-    if (this.roll.length) out.roll = pyDict(this.roll)
+    if (this.roll !== null) out.roll = this.roll
     return out
   }
 }
 
 /** One value of a `string`, `integer`, `boolean`, `choice` or `track` field as text, for example `3/5` or `yes`. */
 export function cellText(spec: FieldSpec, value: PyValue): string {
-  if (spec.type === 'track' && value !== null && typeof value === 'object' && !Array.isArray(value)) {
+  if (spec.type === 'track' && isDict(value)) {
     return `${pyStr(value.value)}/${pyStr(value.max)}`
   }
   if (spec.type === 'boolean') return truthy(value) ? 'yes' : 'no'
@@ -155,12 +150,12 @@ function parseOne(key: string, spec: FieldSpecData, plugin: string | null, rowOf
   const where = rowOf === null ? `field '${key}'` : `field '${rowOf.key}', sub-field '${key}'`
   const fail = (problem: string): PluginError => new PluginError(`${where}: ${problem}`)
 
-  const types: readonly string[] = rowOf === null ? FIELD_TYPES : ROW_TYPES
+  const types: readonly FieldType[] = rowOf === null ? FIELD_TYPES : ROW_TYPES
   const allowed = rowOf === null ? KEYS : ROW_KEYS
   const unknown = Object.keys(spec).filter((k) => !allowed.includes(k))
   if (unknown.length) throw fail(`unknown keys ${unknown.slice().sort(byCodePoint).join(', ')}`)
   const kind = spec.type
-  if (!(types as readonly unknown[]).includes(kind)) {
+  if (!isOneOf(types, kind)) {
     throw fail(`type ${pyRepr(kind)} is not one of ${types.join(', ')}`)
   }
   const label = spec.label
@@ -169,7 +164,7 @@ function parseOne(key: string, spec: FieldSpecData, plugin: string | null, rowOf
     throw fail(`needs an edit kind, one of ${EDIT_KINDS.join(', ')}`)
   }
   const edit = rowOf === null ? spec.edit : rowOf.edit
-  if (!(EDIT_KINDS as readonly unknown[]).includes(edit)) {
+  if (!isOneOf(EDIT_KINDS, edit)) {
     throw fail(`edit kind ${pyRepr(edit)} is not one of ${EDIT_KINDS.join(', ')}`)
   }
   const given = spec.choices
@@ -186,13 +181,13 @@ function parseOne(key: string, spec: FieldSpecData, plugin: string | null, rowOf
     throw fail('a default is an integer, on an integer sub-field')
   }
   const field = new FieldSpec(
-    key, kind as string, label, edit as string, truthy(spec.card ?? false), choices, parts,
+    key, kind, label, edit, truthy(spec.card ?? false), choices, parts,
     kind === 'track' ? (minimum as number) : null, truthy(spec.max_derived ?? false), plugin, [], null,
-    parseRoll(spec.roll, kind as string, fail), default_ ?? null, truthy(spec.stacked ?? false),
+    parseRoll(spec.roll, kind, fail), default_ ?? null, truthy(spec.stacked ?? false),
   )
   if (kind !== 'list') return field
   const rows = spec.fields as PyDict<FieldSpecData> | null | undefined
-  if (rows === null || typeof rows !== 'object' || Array.isArray(rows) || Object.keys(rows).length === 0) {
+  if (!isDict(rows) || Object.keys(rows).length === 0) {
     throw fail('a list field needs fields, its sub-fields')
   }
   const subs = Object.entries(rows).map(([k, v]) => parseOne(k, v, null, field))
@@ -208,28 +203,30 @@ function parseOne(key: string, spec: FieldSpecData, plugin: string | null, rowOf
   )
 }
 
-function parseRoll(roll: PyValue, kind: string, fail: (problem: string) => PluginError): [string, string][] {
-  if (roll === null || roll === undefined) return []
+function parseRoll(roll: PyValue, kind: FieldType, fail: (problem: string) => PluginError): FieldRoll | null {
+  if (roll === null || roll === undefined) return null
   const shape = `a roll is a dict of ${[...ROLL_KEYS].sort(byCodePoint).join(', ')}`
-  if (typeof roll !== 'object' || Array.isArray(roll) || Object.keys(roll).some((k) => !ROLL_KEYS.includes(k))) {
+  if (!isDict(roll) || Object.keys(roll).some((k) => !ROLL_KEYS.includes(k))) {
     throw fail(shape)
   }
-  const values = Object.values(roll)
-  if (!values.every((v) => typeof v === 'string' && truthy(v)) || !Object.hasOwn(roll, 'procedure')) {
+  const { procedure, member, part } = roll
+  if (!isName(procedure) || (member !== undefined && !isName(member)) || (part !== undefined && !isName(part))) {
     throw fail('a roll needs a procedure name, and each of its keys a string')
   }
-  if (kind === 'group' && !Object.hasOwn(roll, 'part')) {
+  if (kind === 'group' && part === undefined) {
     throw fail('the roll of a group field names the input that each part fills')
   }
-  if (kind !== 'group' && Object.hasOwn(roll, 'part')) {
+  if (kind !== 'group' && part !== undefined) {
     throw fail('only the roll of a group field has a part input')
   }
-  return (['procedure', 'member', 'part'] as const)
-    .filter((k) => Object.hasOwn(roll, k))
-    .map((k) => [k, (roll as Record<string, string>)[k]!])
+  return { procedure, ...(member === undefined ? {} : { member }), ...(part === undefined ? {} : { part }) }
 }
 
-/** The items of a truthy `value` as Python's `for` loop gives them: a list as it is, a string as its characters. */
+function isName(value: PyValue): value is string {
+  return typeof value === 'string' && value !== ''
+}
+
+/** The items of `value`: those of a list, the characters of a string, or the keys of a dict. */
 function iterate(value: PyValue): PyValue[] {
   if (Array.isArray(value)) return value
   if (typeof value === 'string') return [...value]
@@ -237,6 +234,6 @@ function iterate(value: PyValue): PyValue[] {
 }
 
 function entriesOf(value: PyValue): [PyValue, PyValue][] {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return []
+  if (!isDict(value)) return []
   return Object.entries(value)
 }

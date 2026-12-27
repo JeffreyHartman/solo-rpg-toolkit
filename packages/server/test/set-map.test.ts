@@ -1,10 +1,10 @@
-/** Tests for the Referee tool `set_map`, run through the scripted Referee and `Engine.act`. Ported from `tests/test_harness_set_map.py`. */
+/** Tests for the Referee tool `set_map`, run through the scripted Referee and `Engine.act`. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import type { MapData } from '../src/mapstate.ts'
-import { pyDict } from '../src/python.ts'
+import { pyDict, pyCopy } from '../src/python.ts'
 import { Call } from '../src/referee/scripted.ts'
 import type { Registry, Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
@@ -13,11 +13,7 @@ import { bareEngine, HAND_MADE_MAP, one, refereeTurn } from './fixtures.ts'
 
 const SET_MAP = 'mcp__engine__set_map'
 
-function copied<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T
-}
-
-const LEVEL_1: MapData = { ...copied(HAND_MADE_MAP), links: [{ id: 'stairs-down', area: 'crypt', label: 'stairs down', target: null }] }
+const LEVEL_1: MapData = { ...pyCopy(HAND_MADE_MAP), links: [{ id: 'stairs-down', area: 'crypt', label: 'stairs down', target: null }] }
 const LEVEL_2: MapData = {
   name: 'Lower Vaults',
   size: [100, 40],
@@ -481,7 +477,7 @@ test('a link with a closed door runs the door procedure before the party takes i
 
 /** An engine on `LEVEL_1` with a chasm, an area with no connection that touches the hall, and the party in the gate. */
 function sceneryEngine(t: TestContext): Engine {
-  const mapData = copied(LEVEL_1)
+  const mapData = pyCopy(LEVEL_1)
   mapData.areas!.chasm = { name: 'Chasm', shape: [{ rect: [120, 40, 20, 30] }] }
   return makeEngine(t, bare, [], 'gate', mapData)
 }

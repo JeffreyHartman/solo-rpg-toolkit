@@ -1,4 +1,4 @@
-/** Tests for `Library`: list, create and open campaigns in one folder. Ported from `tests/test_harness_library.py`. */
+/** Tests for `Library`: list, create and open campaigns in one folder. */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -131,7 +131,7 @@ test('the fake test ruleset is not listed but a campaign can use it by name', (t
   assert.deepEqual(engine.fieldSpecs().member.map((f) => f.key), ['name', 'grit', 'pack', 'items'])
 })
 
-test('campaign.json that is not UTF-8 raises a campaign file error that names the file', (t) => {
+test('a campaign.json that is not UTF-8 is refused with an error that names the file', (t) => {
   const file = join(tempFolder(t), 'campaign.json')
   writeFileSync(file, Buffer.from('{"name": "caf\xe9"}', 'latin1'))
 
@@ -178,7 +178,7 @@ const DAMAGED: [string, string | Buffer, RegExp][] = [
   ['text that is not JSON', '{ not json', /^invalid JSON in .*state\.json: /],
   ['bytes that are not UTF-8', Buffer.from([0x7b, 0xff, 0x7d]), /^not UTF-8 text: .*state\.json$/],
   ['no party', '{"version": 1}', /^no party in .*state\.json$/],
-  ['an old save format', '{"party": {"members": []}, "session": 1}', /old one-map save format/],
+  ['no version', '{"party": {"members": []}, "session": 1}', /has save format version none/],
 ]
 
 for (const [damage, content, reason] of DAMAGED) {

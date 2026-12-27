@@ -33,7 +33,7 @@ The Referee gets these tools, in this order (`RefereeTools` in `packages/server/
 3. `resolve_check` of `referee/check-tools.ts`. A campaign with a plugin that answers `check_requested` does not get it.
 4. One tool for each plugin command with the Referee in its starters, which `referee/command-tools.ts` makes.
 
-A new engine tool is an `EngineTool` in `ENGINE_TOOLS`. `packages/server/test/data/referee-values.json` and `sdk-values.json` hold the description and the schema of each one, so change them with the tool.
+A new engine tool is an `EngineTool` in `ENGINE_TOOLS`. Add its arguments to the table `ARGUMENTS` of `packages/server/test/referee-sdk-values.test.ts`, which checks its schema.
 
 A plugin command tool:
 

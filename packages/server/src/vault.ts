@@ -1,16 +1,17 @@
 /**
- * The campaign vault, ported from `vault.py`: its layout, and the files the engine writes into it. The engine writes the
- * raw session logs, the read-only `State.md`, and the mechanical block and the status of each character note. Beside the
- * vault it writes the Referee logs.
+ * The campaign vault: its layout, and the files the engine writes into it. The engine writes the raw session logs, the
+ * read-only `State.md`, and the mechanical block and the status of each character note. Beside the vault it writes the
+ * Referee logs.
  */
+import type { TimeUnit } from '@solo-rpg/shared/protocol'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import type { CampaignPaths } from './campaign.ts'
 import { deathPlace } from './death.ts'
 import { rowText, type FieldSpec } from './fields.ts'
 import { itemsOf, itemText } from './items.ts'
-import { status, type LightSource } from './light.ts'
-import type { TimeUnit } from './time.ts'
+import { status } from './light.ts'
+import { isDict } from './narrow.ts'
 import { isDead, PARTY } from './party.ts'
 import { eventLine, isHidden, playerEvents, refereeLine, toldEvents } from './playerview.ts'
 import { area, hasMap, maps, partyArea } from './mapstate.ts'
@@ -20,10 +21,10 @@ import type { Event, Member, State } from './state.ts'
 
 export const BLOCK_BEGIN = '%% engine:begin %%'
 export const BLOCK_END = '%% engine:end %%'
-export const PREMISE_HEADING = '## Premise'
-export const NO_PREMISE = 'None yet. The Referee writes one line here at the start of the campaign.'
+const PREMISE_HEADING = '## Premise'
+const NO_PREMISE = 'None yet. The Referee writes one line here at the start of the campaign.'
 const UNSAFE_NAME = /[\\/:*?"<>|#^[\]]/g
-/** Python's `[\w][\w .'-]*`: a `\w` is a letter, a number or `_`, and Python's `\w` takes non-ASCII letters too. */
+/** A text that YAML reads as a string with no quotes: it starts with a letter of any script, a number or `_`. */
 const PLAIN_YAML = /^[\p{L}\p{N}_][\p{L}\p{N}_ .'-]*$/u
 
 /** The status in the frontmatter of a character note. The engine changes only its own two words, not one that the owner wrote. */
@@ -93,7 +94,7 @@ export function writeStateNote(
 ): void {
   mkdirSync(dirname(paths.stateNote), { recursive: true })
   const members = state.party.members.map((m) => `- ${pyStr(m.name)}`).join('\n')
-  const light = Object.hasOwn(state, 'light') ? (state.light as LightSource[]) : []
+  const light = state.light ?? []
   writeFileSync(
     paths.stateNote,
     '---\ntype: state\nengine: true\n---\n' +
@@ -193,7 +194,7 @@ function memberPosition(state: State, member: Member): string {
 /** Each dead character that left its body on a map, with the name of the area of the body. */
 function bodies(state: State): [Member, string][] {
   return Object.values(maps(state)).flatMap((map) => map.tokens.filter((token) => token.kind === 'body')
-    .map((token): [Member, string] => [token.member as Member, map.areas[token.area]!.name]))
+    .map((token): [Member, string] => [token.member!, map.areas[token.area]!.name]))
 }
 
 /** The items that the member `id` carries on one line, for example "Torch x6, Rope", or "none". */
@@ -213,10 +214,6 @@ function mechanicalBlock(member: Dict, areaName: string, fields: readonly FieldS
     if (!specced.has(key)) lines.push(`> - ${key}: ${plain(value)}`)
   }
   return `${BLOCK_BEGIN}\n\n> [!abstract] Mechanics (written by the engine)\n${lines.join('\n')}\n\n${BLOCK_END}`
-}
-
-function isDict(value: PyValue): value is Dict {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 function fieldText(spec: FieldSpec, value: PyValue): string {
@@ -239,7 +236,7 @@ function plain(value: PyValue): string {
   return pyStr(value)
 }
 
-/** `text` as a YAML scalar: as it is when YAML reads it as plain text, else quoted as `json.dumps` quotes it. */
+/** `text` as a YAML scalar: as it is when YAML reads it as plain text, else in the quotes of a JSON string. */
 function yamlText(text: string): string {
   return PLAIN_YAML.test(text) ? text : pyDumps(text)
 }
@@ -299,7 +296,7 @@ function campaignNote(name: string, plugins: readonly string[], premise: string)
   )
 }
 
-export const CONVENTIONS = `---
+const CONVENTIONS = `---
 type: conventions
 ---
 # Conventions
@@ -335,6 +332,6 @@ export function sessionNote(paths: CampaignPaths, session: number): string | nul
   const folder = pyPath(paths.vault, 'Sessions')
   if (!existsSync(folder)) return null
   const prefix = `Session ${pad3(session)}`
-  const notes = readdirSync(folder).filter((f) => f.startsWith(prefix) && f.endsWith('.md') && f.length >= prefix.length + 3).sort(byCodePoint)
+  const notes = readdirSync(folder).filter((f) => f.startsWith(prefix) && f.endsWith('.md')).sort(byCodePoint)
   return notes[0] !== undefined ? `Sessions/${notes[0]}` : null
 }

@@ -2,10 +2,11 @@
  * The Mythic meaning tables: Actions and Descriptions, each a pair of tables, and the 45 element tables, each rolled
  * twice. The procedure `mythic.meaning` rolls one of them for a pair of words.
  */
+import type { InputSpec } from '@solo-rpg/shared/protocol'
 import { readdirSync } from 'node:fs'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { pyDict, pyPath, pyRepr } from '../../../packages/server/src/python.ts'
-import type { CommandHandler, CommandTool, InputSpec } from '../../../packages/server/src/registry.ts'
+import type { CommandHandler, CommandTool } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import type { Event } from '../../../packages/server/src/state.ts'
 import { loadTable, rollTable } from '../../../packages/server/src/tables.ts'
@@ -13,7 +14,7 @@ import { ELEMENTS_RULE, MEANING_RULE } from './rule-index.ts'
 
 export const MEANING = 'mythic.meaning'
 export const ACTIONS = 'actions'
-export const DESCRIPTIONS = 'descriptions'
+const DESCRIPTIONS = 'descriptions'
 export const MEANING_OUTCOMES = [{ id: 'meaning', label: 'Meaning', tone: 'mixed' }]
 
 /** One meaning table as the `table` input names it: its label, its two data tables, and the rule its card cites. */

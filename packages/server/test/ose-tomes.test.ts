@@ -14,7 +14,7 @@ import { OseImporter, TOMES_ROW } from '../src/ose-import/importer.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { parsePdftohtml } from '../src/ose-import/layout.ts'
 import { ADVENTURES as ADVENTURES_SPEC, CLASSIC_RULES_TOME, PLAYERS_TOME, recognise, RefusedBookError, UnsupportedBookError } from '../src/ose-import/spec.ts'
-import { makeCampaign, reopen, tempFolder } from './fixtures.ts'
+import { makeCampaign, reopen, tempFolder, refused } from './fixtures.ts'
 import { bookletOf, document, H1, H2, text, tomeOf } from './ose-fakes.ts'
 
 const RULES_TOME = 'Old-School Essentials Classic Fantasy: Rules Tome'
@@ -33,7 +33,7 @@ function adventuring(first: number, tag: string): string {
   ].join('\n\n') + '\n'
 }
 
-function oseEngine(t: TestContext, files: Record<string, string>): Engine {
+function engineWithTomes(t: TestContext, files: Record<string, string>): Engine {
   const temp = tempFolder(t)
   const library = join(temp, 'rules')
   mkdirSync(join(library, 'ose'), { recursive: true })
@@ -48,8 +48,8 @@ for (const spec of [PLAYERS_TOME, CLASSIC_RULES_TOME]) {
 
   test(`a tome with another page count is refused as another printing [${spec.file}]`, () => {
     const count = spec.pageCount + 1
-    assert.throws(() => recognise(parsePdftohtml(bookletOf(spec, [], { count }))), (error) =>
-      error instanceof RefusedBookError && error.message.includes(`${count} pages, expected ${spec.pageCount}: another printing`))
+    assert.throws(() => recognise(parsePdftohtml(bookletOf(spec, [], { count }))),
+      refused(RefusedBookError, `${count} pages, expected ${spec.pageCount}: another printing`))
   })
 }
 
@@ -66,21 +66,21 @@ for (const cover of ['Referee’s Tome A D V A N C E D', "Referee's Tome"]) {
 }
 
 test('with only the Rules Tome imported a rule shows the tome text, title and page', (t) => {
-  const page = oseEngine(t, { 'rules-tome.md': adventuring(119, 'the rules tome') }).rulePage('ose.doors')
+  const page = engineWithTomes(t, { 'rules-tome.md': adventuring(119, 'the rules tome') }).rulePage('ose.doors')
 
   assert.equal(page.text, '## Doors\n\nDoors of the rules tome.')
   assert.deepEqual([page.book, page.section, page.pages], [RULES_TOME, 'Doors', '120'])
 })
 
 test("with only the Player's Tome imported a rule shows the Player's Tome text", (t) => {
-  const page = oseEngine(t, { 'players-tome.md': adventuring(220, 'the players tome') }).rulePage('ose.searching')
+  const page = engineWithTomes(t, { 'players-tome.md': adventuring(220, 'the players tome') }).rulePage('ose.searching')
 
   assert.equal(page.text, "## Searching\n\nSearching of the players tome.")
   assert.deepEqual([page.book, page.pages], [PLAYERS, '222'])
 })
 
 test('with the booklet and a tome both imported the panel uses the booklet text', (t) => {
-  const engine = oseEngine(t, { 'adventures.md': adventuring(11, 'the booklet'), 'rules-tome.md': adventuring(117, 'the rules tome') })
+  const engine = engineWithTomes(t, { 'adventures.md': adventuring(11, 'the booklet'), 'rules-tome.md': adventuring(117, 'the rules tome') })
 
   const page = engine.rulePage('ose.doors')
 
@@ -89,7 +89,7 @@ test('with the booklet and a tome both imported the panel uses the booklet text'
 })
 
 test('a section that runs onto the next page cites both tome pages', (t) => {
-  const page = oseEngine(t, { 'rules-tome.md': adventuring(128, 'the rules tome') }).rulePage('ose.initiative')
+  const page = engineWithTomes(t, { 'rules-tome.md': adventuring(128, 'the rules tome') }).rulePage('ose.initiative')
 
   assert.deepEqual([page.book, page.pages], [RULES_TOME, '132-133'])
 })
@@ -103,7 +103,7 @@ const SOURCES: [file: string, first: number][] = [['adventures.md', 11], ['rules
 for (const [key, wanted] of REPEATED) {
   for (const [file, first] of SOURCES) {
     test(`a repeated heading opens the cited section [${key} from ${file}]`, (t) => {
-      const page = oseEngine(t, { [file]: adventuring(first, file) }).rulePage(key)
+      const page = engineWithTomes(t, { [file]: adventuring(first, file) }).rulePage(key)
 
       assert.ok(page.text!.includes(`${wanted} of ${file}`), page.text!)
     })
@@ -113,7 +113,7 @@ for (const [key, wanted] of REPEATED) {
 test("the Player's Tome gives Creating a Character from its basic method", (t) => {
   const text = '<!-- page 16 -->\n\n# Creating a Character: Basic Method\n\nRoll 3d6 for each score.\n\n<!-- page 18 -->\n\n# Creating a Character: Advanced Method\n\nOther text.\n'
 
-  const page = oseEngine(t, { 'players-tome.md': text }).rulePage('ose.creating_a_character')
+  const page = engineWithTomes(t, { 'players-tome.md': text }).rulePage('ose.creating_a_character')
 
   assert.equal(page.text, '# Creating a Character: Basic Method\n\nRoll 3d6 for each score.')
   assert.deepEqual([page.book, page.section, page.pages], [PLAYERS, 'Creating a Character', '16'])

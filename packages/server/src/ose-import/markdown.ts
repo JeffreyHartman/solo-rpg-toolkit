@@ -1,20 +1,24 @@
 /**
- * Turns the pages of one booklet into markdown, following a `BookSpec`, ported from `ose_import/markdown.py`.
+ * Turns the pages of one booklet into markdown, following a `BookSpec`.
  *
  * Per page: drop the ignored fonts and the page number, take out the tables, split the rest into two columns, group
  * each column into lines, then read left column before right. A table as wide as the page splits the page into bands,
  * read top to bottom. Heading fonts become `#` levels, and a bold label that opens a line starts a new paragraph.
  */
-import { PY_SPACE_CLASS, pyIsDigit, pyStrip } from '../python.ts'
+import { PY_SPACE_CLASS, pyDict, pyIsDigit, pyStrip } from '../python.ts'
 import type { Frag, Page, Segment } from './layout.ts'
-import { applyOverrides, Overrides, type BookletOverrides } from './overrides.ts'
+import { applyOverrides, type Overrides } from './overrides.ts'
 import type { BookSpec } from './spec.ts'
 import { findTables, LINE_TOLERANCE, squash, Table } from './tables.ts'
 
-export const BULLET = '▶'
-// Python's `$` also matches before a newline at the end.
+const BULLET = '▶'
+/** A hyphen that breaks a word at the end of a line, before the markers of a bold or italic run. */
 const BROKEN = /(?<!-)-(\*{0,3})(?=\n?$)/
 const WIDE_TABLE = 0.6
+/** A line of digits below this part of the page height is the page number. */
+const PAGE_NUMBER_ZONE = 0.95
+/** The PDF pages before page 1 of the booklet: the cover and the blank page behind it. */
+const PAGE_OFFSET = 2
 const LEADING_SPACES = new RegExp(`^${PY_SPACE_CLASS}+`, 'u')
 const TRAILING_SPACES = new RegExp(`${PY_SPACE_CLASS}+$`, 'u')
 const LOWERCASE = /^\p{Lowercase}$/u
@@ -60,16 +64,16 @@ export class Line {
 }
 
 /** The lines and tables of one page in reading order: by band, then the left column top to bottom, then the right. */
-export function pageLines(page: Page, spec: BookSpec): (Line | Table)[] {
+function pageLines(page: Page, spec: BookSpec): (Line | Table)[] {
   const seen = new Set<string>()
   const candidates: Frag[] = []
   for (const frag of page.frags) {
     const key = JSON.stringify([frag.top, frag.left, frag.text])
     if (!pyStrip(frag.text) || spec.ignoreFonts.has(frag.font) || seen.has(key)) continue
     seen.add(key)
-    if (!isPageNumber(frag, page, spec)) candidates.push(frag)
+    if (!isPageNumber(frag, page)) candidates.push(frag)
   }
-  const middle = page.width * spec.columnSplit
+  const middle = page.width / 2
   const levels = [...spec.headingFonts.values()]
   const deepest = levels.length ? Math.max(...levels) : 0
   const headerFonts = new Set([...spec.headingFonts].filter(([, level]) => level === deepest).map(([font]) => font))
@@ -107,21 +111,17 @@ function band(top: number, bands: readonly number[]): number {
   return bands.filter((b) => b < top).length
 }
 
-export function convert(pages: Iterable<Page>, spec: BookSpec): string {
-  return render(pages, spec)[0]
-}
-
 type Block = [kind: string, text: string]
 
 /** The markdown of the booklet with `overrides` applied to its tables, and the overrides that matched no table. */
-export function render(pages: Iterable<Page>, spec: BookSpec, overrides: BookletOverrides = new Overrides().for('')): [string, string[]] {
+export function render(pages: Iterable<Page>, spec: BookSpec, overrides: Overrides = pyDict()): [string, string[]] {
   const blocks: Block[] = []
   const tables: Table[] = []
   const marks = new Map<number, number>()
   let previous: Line | null = null
   for (const page of pages) {
     if (spec.skipPages.has(page.number)) continue
-    marks.set(blocks.length, page.number - spec.pageOffset)
+    marks.set(blocks.length, page.number - PAGE_OFFSET)
     for (const line of pageLines(page, spec)) {
       if (line instanceof Table) {
         const heading = blocks.findLast(([kind]) => kind.startsWith('h'))
@@ -137,7 +137,7 @@ export function render(pages: Iterable<Page>, spec: BookSpec, overrides: Booklet
       previous = line
     }
   }
-  const unmatched = applyOverrides(tables, overrides)
+  const unmatched = applyOverrides(tables, spec.file, overrides)
   const parts: string[] = []
   for (const [index, [kind, text]] of blocks.entries()) {
     if (marks.has(index)) parts.push(`<!-- page ${marks.get(index)!} -->`)
@@ -192,8 +192,8 @@ function continues(previous: Line | null, line: Line): boolean {
   return previous !== null && previous.column === line.column && previous.page === line.page
 }
 
-function isPageNumber(frag: Frag, page: Page, spec: BookSpec): boolean {
-  return pyIsDigit(pyStrip(frag.text)) && frag.top > page.height * spec.pageNumberZone
+function isPageNumber(frag: Frag, page: Page): boolean {
+  return pyIsDigit(pyStrip(frag.text)) && frag.top > page.height * PAGE_NUMBER_ZONE
 }
 
 function join(frags: readonly Frag[], plain: boolean): string {

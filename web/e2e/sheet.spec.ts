@@ -1,17 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { BRANNOC } from './data/brannoc.ts'
 import { enterTable, expect, giveItems, sendMessage, test } from './fixtures.ts'
 
 const WREN = { id: 'c1', name: 'Wren', grit: { value: 3, max: 5 }, pack: [{ name: 'Rope', count: 1, wear: { value: 0, max: 3 } }] }
-const BRANNOC = {
-  id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, xp: 120, hp: { value: 6, max: 6 }, ac_modifier: 4, hit_die: 'd8',
-  abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 },
-  saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
-  description: 'A scarred gate guard.',
-}
+const GUARD = { ...BRANNOC, xp: 120, description: 'A scarred gate guard.' }
 
 const withBrannoc = (state: Record<string, any>) => {
-  state.party.members = [BRANNOC]
+  state.party.members = [GUARD]
   giveItems(state, 'c1', [['Torch', 6]])
 }
 
@@ -59,9 +55,9 @@ test('the OSE card shows the card fields and the character sheet shows every fie
 })
 
 test('the sheet of a thief lists the thief skills with roll buttons, and the sheet of a fighter does not', async ({ page, launch }) => {
-  const thief = { ...BRANNOC, name: 'Wren', class: 'Thief' }
+  const thief = { ...GUARD, name: 'Wren', class: 'Thief' }
   const harness = await launch({
-    editState: (state) => (state.party.members = [thief, { ...BRANNOC, id: 'c2' }]), dice: [12, 73], referee: [[{ say: 'The gravel is quiet.' }]],
+    editState: (state) => (state.party.members = [thief, { ...GUARD, id: 'c2' }]), dice: [12, 73], referee: [[{ say: 'The gravel is quiet.' }]],
   })
   await page.goto(harness.url)
   await enterTable(page)
@@ -98,7 +94,7 @@ test('the sheet of a thief lists the thief skills with roll buttons, and the she
 })
 
 test('the sheet shows the attack bonus and the XP of the next level, and the "Level up" button raises the level', async ({ page, launch }) => {
-  const harness = await launch({ editState: (state) => (state.party.members = [{ ...BRANNOC, level: 3, xp: 8000 }]), dice: [5] })
+  const harness = await launch({ editState: (state) => (state.party.members = [{ ...GUARD, level: 3, xp: 8000 }]), dice: [5] })
   await page.goto(harness.url)
   await enterTable(page)
   const card = page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ })
@@ -136,7 +132,7 @@ test('the character sheet opens below the top bar when the bar wraps onto severa
 
 test('an item row opens to the fields of its kind, and the player makes the item an equipped weapon', async ({ page, launch }) => {
   const harness = await launch({ editState: (state) => {
-    state.party.members = [BRANNOC]
+    state.party.members = [GUARD]
     giveItems(state, 'c1', [['Sword', 1]])
   } })
   await page.goto(harness.url)
@@ -162,7 +158,7 @@ test('an item row opens to the fields of its kind, and the player makes the item
 })
 
 test('worn armor changes the AC on the character sheet and on the character card', async ({ page, launch }) => {
-  const harness = await launch({ editState: (state) => (state.party.members = [BRANNOC]) })
+  const harness = await launch({ editState: (state) => (state.party.members = [GUARD]) })
   await page.goto(harness.url)
   await enterTable(page)
   const card = page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ })
@@ -194,7 +190,7 @@ test('worn armor changes the AC on the character sheet and on the character card
 
 test('the ascending AC rule changes how the open sheet shows the attack throw and the AC of an armour', async ({ page, launch }) => {
   const harness = await launch({ editState: (state) => {
-    state.party.members = [{ ...BRANNOC, level: 4 }]
+    state.party.members = [{ ...GUARD, level: 4 }]
     giveItems(state, 'c1', [['Chainmail', 1]])
     Object.assign(state.items.at(-1), { kind: 'armour', data: { ac: 5, worn: true } })
   } })
@@ -249,7 +245,7 @@ test('a player track value above the maximum raises the maximum', async ({ page,
 })
 
 test('a free edit saves with no card, and a derived field is read-only', async ({ page, launch }) => {
-  const harness = await launch({ editState: (state) => (state.party.members = [BRANNOC]) })
+  const harness = await launch({ editState: (state) => (state.party.members = [GUARD]) })
   await page.goto(harness.url)
   await enterTable(page)
   await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
@@ -323,7 +319,7 @@ test('typing items with the keyboard only gives quantity 1, walks cell to cell, 
   const many = Array.from({ length: 30 }, (_, i): [string, number] => [`Gear ${i + 1}`, 1])
   const harness = await launch({
     editState: (state) => {
-      state.party.members = [BRANNOC]
+      state.party.members = [GUARD]
       giveItems(state, 'c1', many)
     },
   })

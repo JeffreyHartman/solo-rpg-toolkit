@@ -1,7 +1,4 @@
-/**
- * The entry point of `solo-harness` on the TypeScript server: it gives `main` the machine, and ends the process with
- * its exit code.
- */
+/** The entry point of `solo-harness`: it gives `main` the machine, and ends the process with its exit code. */
 import { createSocket } from 'node:dgram'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -23,8 +20,8 @@ function lanIp(): Promise<string> {
 }
 
 /**
- * Listen until SIGTERM or SIGINT, drop every connection, then end the process by the same signal, as uvicorn does. A
- * pending timer, such as a scripted pause, does not keep the process alive.
+ * Listen until SIGTERM or SIGINT, drop every connection, then end the process by the same signal. A pending timer,
+ * such as a scripted pause, does not keep the process alive.
  */
 async function run(app: App, host: string, port: number, listening: (port: number) => void): Promise<void> {
   listening(await app.listen(port, host))
@@ -42,7 +39,6 @@ process.exitCode = await main(process.argv.slice(2), {
   lanIp,
   stdout: (line) => console.log(line),
   stderr: (line) => console.error(line),
-  ...(process.stdout.isTTY ? { columns: process.stdout.columns } : {}),
   env: process.env,
   home: homedir(),
   cwd: process.cwd(),

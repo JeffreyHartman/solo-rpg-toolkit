@@ -1,10 +1,10 @@
 /**
- * Player edits on the character sheet: the `set_field` command (ADR 0005, ADR 0009), ported from `fieldedits.py`.
+ * Player edits on the character sheet: the `set_field` command (ADR 0005, ADR 0009).
  *
- * A `set_field` command is `{type: "set_field", who, field, part, value}`. `who` is a party member's id, and `field`
- * is the key of one of its member field specs; or `who` is `"party"`, and `field` is the key of a party field spec,
- * such as the coins. `field` `items` is the items section of either sheet, which `itemEdit` of `items.ts` runs. `part` names the integer of a `group` field, or `value` or `max` of a `track`
- * field; other types take no part.
+ * A `set_field` command is `{type: "set_field", who, field, part, value}`. `who` is a party member's id, and `field` is
+ * the key of one of its member field specs; or `who` is `"party"`, and `field` is the key of a party field spec, such
+ * as the coins. `field` `items` is the items section of either sheet, which `itemEdit` of `items.ts` runs. `part` names
+ * the integer of a `group` field, or `value` or `max` of a `track` field; other types take no part.
  *
  * A `list` field takes one of three shapes:
  *
@@ -27,17 +27,18 @@
  */
 import * as combatFrame from '../combat.ts'
 import { ActorError, DerivedFieldError, IllegalActionError } from '../errors.ts'
-import { cellValue, checkValue, emptyCell, given, isDict, setTrack, shownValue, wholeNumber } from '../cells.ts'
+import { cellValue, checkValue, emptyCell, given, setTrack, shownValue, wholeNumber } from '../cells.ts'
 import { rowText, type FieldSpec } from '../fields.ts'
 import { itemEdit, ITEMS } from '../items.ts'
+import { isDict } from '../narrow.ts'
 import { isMember, member, PARTY } from '../party.ts'
-import { checkHashable, pyDict, pyGet, pyOr, pyRepr, pyStr, pyStrip, type PyDict, type PyValue } from '../python.ts'
+import { pyDict, pyGet, pyOr, pyRepr, pyStr, pyStrip, type PyDict, type PyValue } from '../python.ts'
 import { PLAYER } from '../registry.ts'
 import { noRoll, type Event, type State } from '../state.ts'
 import type { CommandFamily, CommandRun } from './command.ts'
 
 export const FIELD_EDITED = 'field_edited'
-export const MEMBER_RENAMED = 'member_renamed'
+const MEMBER_RENAMED = 'member_renamed'
 export const PLAYER_EDIT = 'Player edit'
 /** The one outcome of a correction card, which the engine registers under the card procedure `set_field`. */
 export const SET_FIELD_OUTCOMES = [{ id: 'edit', label: PLAYER_EDIT, tone: 'mixed' }]
@@ -192,7 +193,6 @@ function newName(state: State, who: string, value: string): string {
 }
 
 function setGroup(subject: Subject, spec: FieldSpec, part: unknown, value: unknown): [unknown, number, string] {
-  checkHashable(part)
   const named = spec.parts.find(([key]) => key === part)
   if (named === undefined) {
     throw new IllegalActionError(`${spec.label} has no part ${pyRepr(part)}; its parts are ${spec.parts.map(([key]) => key).join(', ')}`)
@@ -215,13 +215,11 @@ function checkNothingWaits(state: State): void {
 
 /**
  * Refuse an `edit` or a `set_field` of the player whose `who` is a foe of the fight with `ActorError`, and one whose
- * `who` is neither the party nor a member id with the error of `member`. A list or a dict as `who` raises Python's
- * `TypeError`, as the set lookup of `engine.py` does.
+ * `who` is neither the party nor a member id with the error of `member`.
  */
 export function checkPlayerEdits(run: CommandRun): void {
   const who = given(run.command, 'who')
   if (run.actor !== PLAYER) return
-  checkHashable(who)
   if (who === PARTY || isMember(run.state, who)) return
   if (inFight(run.state, pyStr(who))) throw new ActorError(`the player can edit only a party member, not '${pyStr(who)}'`)
   member(run.state, who)

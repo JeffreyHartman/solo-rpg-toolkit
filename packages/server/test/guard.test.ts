@@ -1,7 +1,6 @@
 /**
- * Tests for `PathGuard.check` on input that JavaScript reads otherwise than Python: notes with `\r\n` or `\r` line
- * ends, empty glob patterns and a `replace_all` that is an empty list or dict. Each expected decision is the one that
- * `referee/guard.py` gives.
+ * Tests for `PathGuard.check` on unusual input: notes with `\r\n` or `\r` line ends, empty glob patterns, a
+ * `replace_all` that is an empty list or object, and paths with a nul character.
  */
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -34,7 +33,7 @@ const LINE_END_CASES: [string, Record<string, unknown>, string | null][] = [
 ]
 
 LINE_END_CASES.forEach(([tool, toolInput, want], i) => {
-  test(`the guard reads a note with \\r\\n or \\r line ends as Python read_text() does [${tool}-${i}]`, (t) => {
+  test(`the guard reads each \\r\\n and \\r line end of a note as \\n [${tool}-${i}]`, (t) => {
     const guard = guardWith(t, { 'Characters/B.md': CRLF_NOTE, 'Characters/R.md': 'a\rb\r' })
 
     assert.equal(guard.check(tool, toolInput), want)
@@ -55,7 +54,7 @@ for (const [tool, toolInput] of EMPTY_PATTERN_CASES) {
 }
 
 for (const replaceAll of [[], {}, 0, '']) {
-  test(`a replace_all that Python reads as false replaces only the first match [${JSON.stringify(replaceAll)}]`, (t) => {
+  test(`an empty or zero replace_all replaces only the first match [${JSON.stringify(replaceAll)}]`, (t) => {
     const guard = guardWith(t, { 'Characters/F.md': 'X\nXbegin %%\n' })
 
     assert.equal(guard.check('Edit', { file_path: 'Characters/F.md', old_string: 'X', new_string: '%% engine:', replace_all: replaceAll }), null)
@@ -76,7 +75,7 @@ const NUL_CASES: [string, Record<string, unknown>][] = [
 ]
 
 NUL_CASES.forEach(([tool, toolInput]) => {
-  test(`the guard throws on a path with a nul character as Python did [${tool}]`, (t) => {
+  test(`the guard refuses a path with a nul character with a typed error [${tool}]`, (t) => {
     const guard = guardWith(t, {})
 
     assert.throws(() => guard.check(tool, toolInput), NulPathError)

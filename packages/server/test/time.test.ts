@@ -3,35 +3,28 @@
  * ruleset declares its units, pass time emits one `time_passed`, and set time emits one `time_set`.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { pyDict } from '../src/python.ts'
 import { buildRegistry, PLAYER, Registry, type Plugin, type Registry as RegistryType } from '../src/registry.ts'
 import { describeSeconds, parseTimeUnits, toSeconds } from '../src/time.ts'
-import { makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { reopen, testPlugin, refused, newCampaign, TIME_UNITS } from './fixtures.ts'
 
-const UNITS = pyDict([
-  ['round', { label: 'round', seconds: 10 }],
-  ['turn', { label: 'dungeon turn', seconds: 600 }],
-  ['day', { label: 'day', seconds: 86400 }],
-])
-
-/** An engine whose ruleset `owl` declares `UNITS` and whose `register` adds the rest. */
+/** An engine whose ruleset `owl` declares `TIME_UNITS` and whose `register` adds the rest. */
 function owlEngine(t: TestContext, register: (registry: RegistryType, plugin: Plugin) => void = () => {}, time?: number): Engine {
   const owl = () => testPlugin('owl', 'ruleset', (r, p) => {
-    r.setTimeUnits(p, UNITS)
+    r.setTimeUnits(p, TIME_UNITS)
     register(r, p)
   })
   const changes = time === undefined ? {} : { time }
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['owl'], changes }), undefined, { owl })
+  return reopen(newCampaign(t, { plugins: ['owl'], changes }), undefined, { owl })
 }
 
 test('the ruleset declares its time units in order', () => {
   const registry = new Registry()
 
-  registry.setTimeUnits(testPlugin('owl', 'ruleset'), UNITS)
+  registry.setTimeUnits(testPlugin('owl', 'ruleset'), TIME_UNITS)
 
   assert.deepEqual(registry.timeUnits.map((u) => [u.key, u.label, u.plural, u.seconds]), [
     ['round', 'round', 'rounds', 10], ['turn', 'dungeon turn', 'dungeon turns', 600], ['day', 'day', 'days', 86400],
@@ -45,9 +38,9 @@ test('a campaign whose ruleset declares no units has none', () => {
 test('the time units are declared once', () => {
   const registry = new Registry()
   const owl = testPlugin('owl', 'ruleset')
-  registry.setTimeUnits(owl, UNITS)
+  registry.setTimeUnits(owl, TIME_UNITS)
 
-  assert.throws(() => registry.setTimeUnits(owl, UNITS), (e) => e instanceof PluginError && /already declared/.test(e.message))
+  assert.throws(() => registry.setTimeUnits(owl, TIME_UNITS), refused(PluginError, /already declared/))
 })
 
 for (const [name, units, pattern] of [
@@ -58,24 +51,24 @@ for (const [name, units, pattern] of [
   ['a blank label', { turn: { label: ' ', seconds: 600 } }, /label/],
 ] as const) {
   test(`time units with ${name} are refused`, () => {
-    assert.throws(() => parseTimeUnits(pyDict(Object.entries(units))), (e) => e instanceof PluginError && pattern.test(e.message))
+    assert.throws(() => parseTimeUnits(pyDict(Object.entries(units))), refused(PluginError, pattern))
   })
 }
 
 test('an amount in a unit converts to seconds', () => {
-  const units = parseTimeUnits(UNITS)
+  const units = parseTimeUnits(TIME_UNITS)
 
   assert.equal(toSeconds(units, 3, 'turn'), 1800)
   assert.equal(toSeconds(units, 1, 'day'), 86400)
 })
 
 test('an unknown unit is refused with the list of unit keys', () => {
-  assert.throws(() => toSeconds(parseTimeUnits(UNITS), 2, 'hour'), (e) =>
+  assert.throws(() => toSeconds(parseTimeUnits(TIME_UNITS), 2, 'hour'), (e) =>
     e instanceof IllegalActionError && e.message === "no time unit 'hour' (units: round, turn (dungeon turn), day)")
 })
 
 test('seconds read in the longest unit that divides them', () => {
-  const units = parseTimeUnits(UNITS)
+  const units = parseTimeUnits(TIME_UNITS)
 
   assert.equal(describeSeconds(600, units), '1 dungeon turn')
   assert.equal(describeSeconds(28800, units), '48 dungeon turns')
@@ -118,32 +111,30 @@ for (const seconds of [0, -10, 2.5]) {
   test(`a pass of ${seconds} seconds is refused`, (t) => {
     const engine = owlEngine(t, (r) => r.addCommand('owl.wait', (state, _command, ctx) => [ctx.passTime(state, seconds)], [PLAYER]))
 
-    assert.throws(() => engine.act({ type: 'owl.wait' }), (e) => e instanceof IllegalActionError && /positive whole number/.test(e.message))
+    assert.throws(() => engine.act({ type: 'owl.wait' }), refused(IllegalActionError, /positive whole number/))
     assert.equal(engine.state().time, 0)
   })
 }
 
 test('set time moves time back with one time_set', (t) => {
-  const engine = owlEngine(t, (r) => {
-    r.addCommand('owl.fix', (state, _command, ctx) => [ctx.setTime(state, 600)], [PLAYER])
-  }, 1800)
+  const engine = owlEngine(t, () => {}, 1800)
 
-  const events = engine.act({ type: 'owl.fix' })
+  const events = engine.act({ type: 'set_time', amount: 1, unit: 'turn' })
 
   assert.deepEqual(events, [{ type: 'time_set', from: 1800, to: 600, text: 'The time is set to 1 dungeon turn.' }])
   assert.equal(engine.state().time, 600)
 })
 
 test('set time refuses a time before 0', (t) => {
-  const engine = owlEngine(t, (r) => r.addCommand('owl.fix', (state, _command, ctx) => [ctx.setTime(state, -1)], [PLAYER]))
+  const engine = owlEngine(t)
 
-  assert.throws(() => engine.act({ type: 'owl.fix' }), (e) => e instanceof IllegalActionError && /whole number of seconds, 0 or more/.test(e.message))
+  assert.throws(() => engine.act({ type: 'set_time', amount: -1, unit: 'round' }), refused(IllegalActionError, /whole number of seconds, 0 or more/))
 })
 
 test('the registry refuses a trigger on time_set', () => {
   assert.throws(
     () => buildRegistry(['owl'], { owl: () => testPlugin('owl', 'ruleset', (r) => r.addTrigger('time_set', () => [])) }),
-    (e) => e instanceof PluginError && /no trigger acts on time_set/.test(e.message),
+    refused(PluginError, /no trigger acts on time_set/),
   )
 })
 

@@ -8,6 +8,7 @@
  * Set time puts time at any value of 0 or more and emits one `time_set`, `{type: "time_set", from, to, text}`, which no
  * trigger acts on.
  */
+import type { TimeUnit } from '@solo-rpg/shared/protocol'
 import { IllegalActionError, PluginError } from './errors.ts'
 import { isWholeNumber, pyDict, pyRepr, type PyDict } from './python.ts'
 import type { Event, State } from './state.ts'
@@ -20,14 +21,6 @@ export interface TimeUnitData {
   label: string
   seconds: number
   plural?: string
-}
-
-/** A declared time unit: its key (`turn`), its label (`dungeon turn`) and plural, and its length in seconds. */
-export interface TimeUnit {
-  key: string
-  label: string
-  plural: string
-  seconds: number
 }
 
 /** What a caller gives a pass: the event text in place of the engine's, and whether the party rested through it or it is a link time. */
@@ -53,9 +46,9 @@ export function parseTimeUnits(data: PyDict<TimeUnitData>): TimeUnit[] {
   })
 }
 
-/** The engine time of `state`. A campaign saved before engine time reads as 0. */
+/** The engine time of `state`, which the `Engine` starts at 0. */
 export function timeOf(state: State): number {
-  return state.time ?? 0
+  return state.time!
 }
 
 /** The keys of `units`, each with its label when they differ: "round, turn (dungeon turn), day". */

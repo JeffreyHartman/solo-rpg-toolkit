@@ -1,13 +1,13 @@
-/** Tests for `mapstate.ts`, the one module that reads and writes the maps and the party token. Ported from `tests/test_harness_mapstate.py`. */
+/** Tests for `mapstate.ts`, the one module that reads and writes the maps and the party token. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as mapstate from '../src/mapstate.ts'
 import type { State } from '../src/state.ts'
-import { pyCopy } from '../src/python.ts'
+import { pyCopy, pyDict } from '../src/python.ts'
 import { HAND_MADE_MAP } from './fixtures.ts'
 
 function emptyState(): State {
-  return { party: { members: [] } } as unknown as State
+  return { version: 1, session: 1, party: { members: [] }, maps: pyDict(), active_map: null }
 }
 
 function keepState(): State {
@@ -51,7 +51,7 @@ test('add map stores a hidden map with the save format defaults', () => {
   assert.equal(mapstate.activeMapId(state), 'keep')
 })
 
-test('add map keeps shape terrain features and ground', () => {
+test('a map that is added keeps its shapes, terrain, features and ground', () => {
   const state = emptyState()
   const cave: mapstate.MapData = {
     name: 'Cave',
@@ -136,11 +136,8 @@ test('a map keeps its vault record and the player sees it', () => {
   const state = emptyState()
   mapstate.addMap(state, 'keep', { ...HAND_MADE_MAP, record: 'Locations/Old Keep' })
   mapstate.placeParty(state, 'keep', 'gate')
-  const shown = pyCopy(state)
 
-  mapstate.playerMaps(shown)
-
-  assert.equal(shown.maps.keep!.record, 'Locations/Old Keep')
+  assert.equal(mapstate.playerMaps(state).keep!.record, 'Locations/Old Keep')
 })
 
 test('a link to a map named constructor shows with no target', () => {
@@ -148,9 +145,6 @@ test('a link to a map named constructor shows with no target', () => {
   const links = [{ id: 'down', area: 'gate', label: 'down', target: { map: 'constructor', area: 'hall' } }]
   mapstate.addMap(state, 'keep', { ...HAND_MADE_MAP, links })
   mapstate.placeParty(state, 'keep', 'gate')
-  const shown = pyCopy(state)
 
-  mapstate.playerMaps(shown)
-
-  assert.deepEqual(shown.maps.keep!.links, [{ id: 'down', area: 'gate', label: 'down' }])
+  assert.deepEqual(mapstate.playerMaps(state).keep!.links, [{ id: 'down', area: 'gate', label: 'down' }])
 })

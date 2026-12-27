@@ -1,20 +1,20 @@
 /**
- * The engine, ported from `engine.py`: the only owner of the state (ADR 0001), with `act` as the one entry point for
- * every change. Each built-in command is in a command family module under `commands/`, and the plugins of the
- * campaign add their commands through the registry.
+ * The engine: the only owner of the state (ADR 0001), with `act` as the one entry point for every change. Each built-in
+ * command is in a command family module under `commands/`, and the plugins of the campaign add their commands through
+ * the registry.
  */
-import type {
-  Action, CampaignSettings as SettingsRows, Citation, CreationForm, EngineState, FieldSpecs, MenuProcedure, RecordList, RecordPage,
-  RefereeSettings, Route, RulePage,
-  SessionCard as SessionCardFields, StatusLine,
+import {
+  CONFIRM_LEVELS, JUDGMENT_OWNERS, REFEREE_EFFORTS, REFEREE_MODELS, type Action, type CampaignSettings as SettingsRows,
+  type Citation, type ConfirmLevel, type CreationForm, type EngineState, type FieldSpecs, type FormInput,
+  type JudgmentOwner, type MenuProcedure, type RecordList, type RecordPage, type RefereeSettings, type Route,
+  type RulePage, type SessionCard as SessionCardFields, type StatusLine, type TimeUnit,
 } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import * as combatFrame from './combat.ts'
 import { bodyCommands, takeGearActions } from './commands/bodies.ts'
-import { CHECK_REQUESTED, checkCommands, keepUnanswered, RESOLVE_CHECK } from './commands/checks.ts'
+import { checkCommands, isCheckRequest, keepUnanswered, RESOLVE_CHECK } from './commands/checks.ts'
 import type { CommandFamily } from './commands/command.ts'
-import { checkPartyActs, deathTriggers, fallen, PARTY_COMMANDS } from './death.ts'
 import { DoorRules, doorCommands, type DoorProcedure as BoundDoorProcedure } from './commands/doors.ts'
 import { dropCommands } from './commands/drop.ts'
 import { EDIT_OUTCOMES, editCommands } from './commands/edits.ts'
@@ -29,44 +29,47 @@ import { confirmLevel, judgmentOwner, procedureCommands, raiseAnswerJudgment } f
 import { proposalCommands } from './commands/proposals.ts'
 import { timeCommands } from './commands/time.ts'
 import { tokenCommands } from './commands/tokens.ts'
+import { checkPartyActs, deathTriggers, fallen, PARTY_COMMANDS } from './death.ts'
 import { digests, type Digest } from './digest.ts'
 import { ActorError, PluginError, RefereeTurnError, SessionError, SettingError, UnknownCommandError } from './errors.ts'
 import { CHECK_OUTCOME_CARDS, ONE_RESPONDER } from './events.ts'
 import type { FieldSpec } from './fields.ts'
-import { makeProcedureRows } from './generators.ts'
+import { makeProcedureRows, type MakeProcedureRow } from './generators.ts'
 import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startCoins } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
 import { addCheckedItem } from './items.ts'
-import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
+import { OWNER_LABELS, emptyJudgments } from './judgment.ts'
 import { engineTriggers } from './light.ts'
 import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
+import { isDict, isOneOf } from './narrow.ts'
 import { checkCards } from './outcomes.ts'
 import { PARTY } from './party.ts'
 import { playerState as playerCopy, viewed } from './playerview.ts'
 import { emptyProposals } from './proposals.ts'
-import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
+import { isWholeNumber, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
-  buildRegistry, CommandContext, CONFIRM_LEVELS, type CommandTool, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Trigger,
+  buildRegistry, CommandContext, type CommandTool, type DoorProcedure, type PluginFactory, type Procedure,
+  type Registry, type SettingSpec, type Trigger,
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
-import { TIME_PASSED, timeOf, type TimeUnit } from './time.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
-import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
+import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
+import { TIME_PASSED, timeOf } from './time.ts'
 import { appendRawText, logEvents, renameCharacterNote, writeCharacterNotes, writeStateNote } from './vault.ts'
 
-export const SESSION_STARTED = 'session_started'
+const SESSION_STARTED = 'session_started'
 
 /** The state key of the Referee cursor: the number of chat history entries that the Referee has seen. */
-export const REFEREE_CURSOR = 'referee_cursor'
+const REFEREE_CURSOR = 'referee_cursor'
 
-export const OWED_WRITEUPS = 'owed_writeups'
+const OWED_WRITEUPS = 'owed_writeups'
 
 /** The engine commands that only one actor can send. */
-export const ACTOR_COMMANDS: Record<string, Actor> = {
+const ACTOR_COMMANDS: Record<string, Actor> = {
   propose: REFEREE,
   judgment: REFEREE,
   make_map: REFEREE,
@@ -148,7 +151,7 @@ export class Engine {
       if (!Object.hasOwn(registry.outcomes, name)) registry.addOutcomes(name, outcomes, `toolkit.${name}`)
     }
     for (const [key, factory] of Object.entries(registry.stateDefaults)) {
-      if (!Object.hasOwn(state, key)) state[key] = factory(state)
+      if (!Object.hasOwn(state, key)) state[key] = factory()
     }
     startCoins(state, registry.coins)
     if (state.items === undefined) {
@@ -183,11 +186,11 @@ export class Engine {
    * mechanical blocks of the character notes change only if the command succeeds.
    */
   act(command: Record<string, unknown>, actor: string = PLAYER): Event[] {
-    if (!(ACTORS as readonly string[]).includes(actor)) {
+    if (!isOneOf(ACTORS, actor)) {
       throw new ActorError(`actor must be one of ${ACTORS.join(', ')}, got ${pyRepr(actor)}`)
     }
     if (actor === PLAYER && this.refereeTurnRunning) throw new RefereeTurnError('the Referee is taking its turn; wait for it to finish')
-    return this.commit((working) => this.run(working, command, actor as Actor))
+    return this.commit((working) => this.run(working, command, actor))
   }
 
   /** Run `change` on a copy of the state, then check, log and save its events and the state, and return the events. */
@@ -198,8 +201,8 @@ export class Engine {
     events.push(...combatFrame.sweep(working))
     this.deriveFields(working)
     this.registry.checkEmitted(events)
-    checkCards(this.registry.outcomes, events as Record<string, PyValue>[])
-    citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
+    checkCards(this.registry.outcomes, events)
+    citeCards(this.registry.rules, this.registry.cardRules, events)
     this.current = working
     writeJson(this.paths.state, this.current)
     logEvents(this.paths, this.current.session, events)
@@ -220,7 +223,6 @@ export class Engine {
   /** The events of `command` with the events of their triggers. A drop runs the triggers of each step itself. */
   private run(working: State, command: Record<string, unknown>, actor: Actor): Event[] {
     const kind = command.type
-    checkHashable(kind)
     if (typeof kind === 'string' && Object.hasOwn(ACTOR_COMMANDS, kind) && ACTOR_COMMANDS[kind] !== actor) {
       throw new ActorError(`only the ${ACTOR_COMMANDS[kind]} can send '${kind}'`)
     }
@@ -281,8 +283,8 @@ export class Engine {
     return [...engine, ...this.registry.triggersOf(event.type, named)]
   }
 
-  /** The confirm level from the campaign settings, or the procedure's default. A hand-edited file can hold any value. */
-  confirmLevel(procedure: string): PyValue {
+  /** The confirm level from the campaign settings, or the procedure's default. */
+  confirmLevel(procedure: string): ConfirmLevel {
     return confirmLevel(this.registry, this.settingsStore, procedure)
   }
 
@@ -297,7 +299,7 @@ export class Engine {
     if (!hasMap(snapshot) || fallen(snapshot)) return []
     const provided = this.registry.actionProviders.flatMap((provider) => provider(snapshot))
     const own = [...moveActions(snapshot, this.doors), ...takeGearActions(snapshot)]
-    return truthy(snapshot.combat as PyValue) ? [...provided, ...own] : [...own, ...provided]
+    return snapshot.combat ? [...provided, ...own] : [...own, ...provided]
   }
 
   /** What a drop of the party token on each known or explored area of the active map would run (`routes.routes`). */
@@ -344,7 +346,7 @@ export class Engine {
       campaign: registry.campaignFields.map((f) => f.asJson()),
       combat: registry.combatFields.map((f) => f.asJson()),
       item_kinds: registry.itemKinds.asJson(),
-    } as unknown as FieldSpecs
+    }
   }
 
   /** The creation procedure's name, label and inputs, in order, with what the ruleset adds from the state, or null when it marks none. */
@@ -352,15 +354,14 @@ export class Engine {
     const name = this.registry.creationProcedure
     if (name === null) return null
     const procedure = this.registry.procedures[name]!
-    const form = { procedure: name, label: procedure.label, inputs: inputRows(procedure) } as unknown as CreationForm
-    return { ...form, ...this.registry.creationFormState(this.state()) }
+    return { procedure: name, label: procedure.label, inputs: inputRows(procedure), ...this.registry.creationFormState(this.state()) }
   }
 
   /** Each procedure that the player can start, as `{name, label, target, inputs}` in registration order. */
   procedureMenu(): MenuProcedure[] {
     return Object.values(this.registry.procedures)
       .filter((p) => p.starters.includes(PLAYER))
-      .map((p) => ({ name: p.name, label: p.label, target: p.target, inputs: inputRows(p) }) as unknown as MenuProcedure)
+      .map((p) => ({ name: p.name, label: p.label, target: p.target, inputs: inputRows(p) }))
   }
 
   /** Each procedure with its label, inputs, whether it needs a target, its current confirm level, and its starters. */
@@ -384,7 +385,7 @@ export class Engine {
   }
 
   /** Each `make` procedure of the generators, for `make_map` with source `generator` (`generators.makeProcedureRows`). */
-  makeProcedures(): Record<string, unknown>[] {
+  makeProcedures(): MakeProcedureRow[] {
     return makeProcedureRows(this.registry.makeProcedures)
   }
 
@@ -408,7 +409,7 @@ export class Engine {
     return Object.keys(this.registry.stockers)
   }
 
-  /** Check and save one campaign setting. Raises `SettingError` and saves nothing for a bad one. */
+  /** Check and save one campaign setting. Throws `SettingError` and saves nothing for a bad one. */
   changeSetting(section: string, key: string, value: unknown): void {
     const spec = this.registry.findSetting(section, key)
     if (spec !== undefined) {
@@ -430,21 +431,21 @@ export class Engine {
     }
     if (section !== 'confirm') throw new SettingError(`no campaign setting section '${section}'`)
     if (!Object.hasOwn(this.registry.procedures, key)) throw new SettingError(`no procedure '${key}'`)
-    if (!(CONFIRM_LEVELS as readonly unknown[]).includes(value)) {
+    if (!isOneOf(CONFIRM_LEVELS, value)) {
       throw new SettingError(`confirm level must be one of ${CONFIRM_LEVELS.join(', ')}, got ${pyRepr(value)}`)
     }
-    this.settingsStore.set(section, key, value as string)
+    this.settingsStore.set(section, key, value)
   }
 
   private changeJudgmentOwner(category: string, owner: unknown): void {
     if (!Object.hasOwn(this.registry.judgmentCategories, category)) {
       throw new SettingError(`no judgment call category '${category}'`)
     }
-    if (!(JUDGMENT_OWNERS as readonly unknown[]).includes(owner)) {
+    if (!isOneOf(JUDGMENT_OWNERS, owner)) {
       const options = JUDGMENT_OWNERS.map((o) => `${o} (${OWNER_LABELS[o]})`).join(', ')
       throw new SettingError(`a judgment call owner must be one of ${options}, got ${pyRepr(owner)}`)
     }
-    this.settingsStore.set('judgment', category, owner as string)
+    this.settingsStore.set('judgment', category, owner)
   }
 
   /**
@@ -499,7 +500,7 @@ export class Engine {
 
   /** The citation of every rule in the rule index, by key. */
   ruleCitations(): Record<string, Citation> {
-    return pyDict(Object.entries(this.registry.rules).map(([key, rule]) => [key, rule.cite()])) as unknown as Record<string, Citation>
+    return pyDict(Object.entries(this.registry.rules).map(([key, rule]) => [key, rule.cite()]))
   }
 
   /** The page of rule `key` that the markdown panel shows and `read_rule` returns (`rulebook.rulePage`). */
@@ -518,29 +519,42 @@ export class Engine {
   }
 
   /** Who decides a judgment call category, from the campaign settings: "ask" (the player, the default) or "referee". */
-  judgmentOwner(category: string): PyValue {
+  judgmentOwner(category: string): JudgmentOwner {
     return judgmentOwner(this.settingsStore, category)
   }
 
   /** The campaign settings the engine owns, one list of rows per section, for the settings menu. */
   settings(): SettingsRows {
     const registry = this.registry
-    const referee = pyDict(
-      Object.entries(REFEREE_DEFAULTS).map(([key, fallback]) => [key, this.settingsStore.get('referee', key, fallback)]),
-    )
     return {
       confirm: Object.values(registry.procedures).map((p) => ({
         procedure: p.name, label: p.label, default: p.confirm, level: this.confirmLevel(p.name),
       })),
       options: registry.settings.map((spec) => ({
         section: spec.section, key: spec.key, label: spec.label, choices: spec.choices, default: spec.default,
-        value: this.settingsStore.get(spec.section, spec.key, spec.default),
+        value: this.optionValue(spec),
       })),
       judgment: Object.entries(registry.judgmentCategories).map(([category, label]) => ({
         category, label, owner: this.judgmentOwner(category),
       })),
-      referee: referee as unknown as RefereeSettings,
-    } as unknown as SettingsRows
+      referee: this.refereeSettings(),
+    }
+  }
+
+  private optionValue(spec: SettingSpec): string {
+    const value = this.settingsStore.get(spec.section, spec.key)
+    return typeof value === 'string' ? value : spec.default
+  }
+
+  private refereeSettings(): RefereeSettings {
+    const model = this.settingsStore.get('referee', 'model')
+    const effort = this.settingsStore.get('referee', 'effort')
+    const budget = this.settingsStore.get('referee', 'budget')
+    return {
+      model: isOneOf(REFEREE_MODELS, model) ? model : REFEREE_DEFAULTS.model,
+      effort: isOneOf(REFEREE_EFFORTS, effort) ? effort : REFEREE_DEFAULTS.effort,
+      budget: isBudget(budget) ? budget : REFEREE_DEFAULTS.budget,
+    }
   }
 
   /** The vault path of each record the markdown panel may show (`records.recordPaths`). */
@@ -616,20 +630,14 @@ export class Engine {
   }
 }
 
-
 /**
- * The one-responder events that the engine keeps when no plugin answers them, by type. Each keeper returns what the
- * wake asks of the Referee.
+ * The wake after a one-responder event that no plugin answers: its reason names the event, so the Referee answers it.
+ * The engine keeps a check request until then, and the reason names the kept request.
  */
-const KEEPERS: Record<string, Keeper<never>> = { [CHECK_REQUESTED]: keepUnanswered }
-
-type Keeper<E = Event> = (state: State, event: E) => string
-
-/** The wake after a one-responder event that no plugin answers: its reason names the event, so the Referee answers it. */
 function unanswered(state: State, event: Event): Event[] {
   const reason = event.text ? `no plugin answers ${event.type}: ${event.text}` : `no plugin answers ${event.type}`
-  const keep = Object.hasOwn(KEEPERS, event.type) ? (KEEPERS[event.type] as Keeper) : null
-  return [wake(keep === null ? reason : `${reason.replace(/\.$/, '')}. ${keep(state, event)}`)]
+  if (!isCheckRequest(event)) return [wake(reason)]
+  return [wake(`${reason.replace(/\.$/, '')}. ${keepUnanswered(state, event)}`)]
 }
 
 function sessionCardText(card: Omit<SessionCard, 'text'>): string {
@@ -637,7 +645,7 @@ function sessionCardText(card: Omit<SessionCard, 'text'>): string {
   if (card.map !== null) parts.push(`${card.map}, ${pyStr(card.area)}.`)
   for (const member of card.members) {
     const hp = member.hp
-    const details = [...(hp !== null && typeof hp === 'object' && !Array.isArray(hp) ? [`HP ${pyStr(hp.value)}/${pyStr(hp.max)}`] : []), ...member.conditions]
+    const details = [...(isDict(hp) ? [`HP ${pyStr(hp.value)}/${pyStr(hp.max)}`] : []), ...member.conditions]
     parts.push(details.length ? `${member.name}: ${details.join(', ')}.` : `${member.name}.`)
   }
   return parts.join(' ')
@@ -651,31 +659,24 @@ function bindDoors(procedures: PyDict<DoorProcedure> | undefined, ctx: CommandCo
   }]))
 }
 
-/** Each input of `procedure` in order as `{name, type, label, required}`, plus `choices` and `default` when it has them. */
-function inputRows(procedure: Procedure): PyDict<PyValue>[] {
-  return Object.entries(procedure.inputs).map(([key, spec]) => {
-    const row = pyDict<PyValue>([
-      ['name', key],
-      ['type', Object.hasOwn(spec, 'type') ? spec.type! : 'string'],
-      ['label', Object.hasOwn(spec, 'label') ? spec.label! : key],
-    ])
-    if (Object.hasOwn(spec, 'choices')) row.choices = [...(spec.choices as PyValue[])]
-    if (Object.hasOwn(spec, 'labels')) row.labels = pyCopy(spec.labels!)
-    if (Object.hasOwn(spec, 'default')) row.default = spec.default!
-    row.required = !Object.hasOwn(spec, 'default')
-    return row
-  })
+/** Each input of `procedure`, in order. */
+function inputRows(procedure: Procedure): FormInput[] {
+  return Object.entries(procedure.inputs).map(([name, spec]) => ({ ...spec, name, required: spec.default === undefined }))
 }
 
-/** `_check_referee_setting` of `engine.py`. A float with no fraction is a whole number here, as `loads` reads it. */
+function isBudget(value: unknown): value is number {
+  return isWholeNumber(value) && value > 0
+}
+
+/** Refuse a value that the Referee setting `key` cannot take. */
 function checkRefereeSetting(key: string, value: unknown): void {
-  if (key === 'model' && !(REFEREE_MODELS as readonly unknown[]).includes(value)) {
+  if (key === 'model' && !isOneOf(REFEREE_MODELS, value)) {
     throw new SettingError(`model must be one of ${REFEREE_MODELS.join(', ')}, got ${pyRepr(value)}`)
   }
-  if (key === 'effort' && !(REFEREE_EFFORTS as readonly unknown[]).includes(value)) {
+  if (key === 'effort' && !isOneOf(REFEREE_EFFORTS, value)) {
     throw new SettingError(`effort must be one of ${REFEREE_EFFORTS.join(', ')}, got ${pyRepr(value)}`)
   }
-  if (key === 'budget' && !(isWholeNumber(value) && value > 0)) {
+  if (key === 'budget' && !isBudget(value)) {
     throw new SettingError(`budget must be a positive whole number of tokens, got ${pyRepr(value)}`)
   }
   if (!Object.hasOwn(REFEREE_DEFAULTS, key)) throw new SettingError(`no Referee setting '${key}'`)

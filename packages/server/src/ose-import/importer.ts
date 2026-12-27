@@ -1,9 +1,11 @@
 /**
- * The OSE rows of the Books screen, ported from `ose_import/importer.py`: a `BookImporter` for each set of booklets,
- * Classic and Advanced Fantasy, and one for the one-volume tomes.
+ * The OSE rows of the Books screen: a `BookImporter` for each set of booklets, Classic and Advanced Fantasy, and one
+ * for the one-volume tomes.
  */
+import type { BookCheck, BookStatus, FoundBook } from '@solo-rpg/shared/protocol'
 import { basename } from 'node:path'
-import { isFile, statusOfFiles, type BookImporter, type BookStatus, type Detection, type Found, type ImportReport, type Progress } from '../books.ts'
+import { statusOfFiles, type BookImporter, type ImportReport, type Progress } from '../books.ts'
+import { isFile } from '../files.ts'
 import { pyIntOf, pyIsDigit, pyPath, pySplit, pySplitlines, pyStrip } from '../python.ts'
 import { checkOutsideGit, importBook, newlines, OseImportError, pdftohtmlExtract, PLUGIN, runTool, strayOverrides, type Extractor } from './cli.ts'
 import { LayoutError, parsePdftohtml } from './layout.ts'
@@ -18,9 +20,9 @@ export const ADVANCED: readonly BookSpec[] = [ADVANCED_CHARACTERS, ADVANCED_MAGI
 export const TOMES_ROW = 'OSE Tomes'
 
 /** Reads the pdftohtml XML of pages 1 to `last` of a PDF. */
-export type FrontReader = (pdf: string, last: number) => string | Promise<string>
+type FrontReader = (pdf: string, last: number) => string | Promise<string>
 /** Reads the page count of a PDF. */
-export type PageCounter = (pdf: string) => number | Promise<number>
+type PageCounter = (pdf: string) => number | Promise<number>
 
 /** The page count that `pdfinfo` reads from the PDF. `tool` is the program to run in place of the `pdfinfo` that the PATH names. */
 export async function pdfinfoPages(pdf: string, tool = 'pdfinfo'): Promise<number> {
@@ -62,8 +64,8 @@ export class OseImporter implements BookImporter {
     this.countPages = countPages
   }
 
-  async detect(pdfs: readonly string[], progress: Progress): Promise<Detection> {
-    const found: Found[] = []
+  async detect(pdfs: readonly string[], progress: Progress): Promise<BookCheck> {
+    const found: FoundBook[] = []
     const unrecognised: string[] = []
     const refused: string[] = []
     const skipped: string[] = []
@@ -84,7 +86,7 @@ export class OseImporter implements BookImporter {
     return { found, unrecognised, refused, skipped }
   }
 
-  async run(found: readonly Found[], progress: Progress): Promise<ImportReport> {
+  async run(found: readonly FoundBook[], progress: Progress): Promise<ImportReport> {
     try {
       checkOutsideGit(this.rulesDir)
     } catch (error) {

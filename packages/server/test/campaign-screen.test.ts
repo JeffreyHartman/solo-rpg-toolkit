@@ -1,19 +1,11 @@
-/**
- * Tests for the campaign screen and the chat history of `createApp`. Ported from
- * `tests/test_harness_campaign_screen.py`.
- */
+/** Tests for the campaign screen and the chat history of `createApp`. */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { CampaignScreen, ServerMessage } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../src/engine.ts'
 import { recordHistory } from '../src/history.ts'
 import { Say, ScriptedReferee } from '../src/referee/scripted.ts'
-import { makeCampaign, serveApp, tempFolder, reopen, type Client } from './fixtures.ts'
-
-function campaign(t: TestContext): string {
-  return makeCampaign(join(tempFolder(t), 'bare'))
-}
+import { serveApp, reopen, receiveUntil, newCampaign } from './fixtures.ts'
 
 async function offers(t: TestContext, root: string): Promise<[CampaignScreen, string[]]> {
   const client = await (await serveApp(t, reopen(root))).connect()
@@ -30,14 +22,14 @@ async function chatAfterRestart(t: TestContext, root: string, message: string): 
 }
 
 test('session 1 with no raw log offers only start the campaign', async (t) => {
-  const [screen, labels] = await offers(t, campaign(t))
+  const [screen, labels] = await offers(t, newCampaign(t))
 
   assert.deepEqual(labels, ['Start the campaign'])
   assert.deepEqual([screen.session, screen.open], [1, false])
 })
 
 test('a session with a raw log offers only resume', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   reopen(root).act({ type: 'move', to: 'hall' })
 
   const [screen, labels] = await offers(t, root)
@@ -48,7 +40,7 @@ test('a session with a raw log offers only resume', async (t) => {
 })
 
 test('a later session with no raw log offers start a new session', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   const engine = reopen(root)
   engine.act({ type: 'move', to: 'hall' })
   engine.newSession()
@@ -59,14 +51,6 @@ test('a later session with no raw log offers start a new session', async (t) => 
   assert.deepEqual(screen.offers.map((o) => o.message), ['start_session', 'start_without_recap'])
   assert.deepEqual(screen.sessions, [{ number: 1, note: null, open: false }])
 })
-
-async function receiveUntil(client: Client, kind: ServerMessage['type']): Promise<ServerMessage[]> {
-  const messages: ServerMessage[] = []
-  for (;;) {
-    messages.push(await client.receive())
-    if (messages.at(-1)!.type === kind) return messages
-  }
-}
 
 /** A move that wakes the Referee, then a line of chat, each answered by a scripted turn. */
 async function playALittle(t: TestContext, root: string): Promise<Engine> {
@@ -82,7 +66,7 @@ async function playALittle(t: TestContext, root: string): Promise<Engine> {
 }
 
 test('after a server restart a resume shows the same chat in play order', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   await playALittle(t, root)
 
   const history = await chatAfterRestart(t, root, 'resume_session')
@@ -96,7 +80,7 @@ test('after a server restart a resume shows the same chat in play order', async 
 })
 
 test('a new session shows the cards of earlier sessions first', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   ;(await playALittle(t, root)).newSession()
 
   const history = await chatAfterRestart(t, root, 'start_session')
@@ -107,13 +91,13 @@ test('a new session shows the cards of earlier sessions first', async (t) => {
 })
 
 test('resume with no open session returns an error', async (t) => {
-  const reply = await chatAfterRestart(t, campaign(t), 'resume_session')
+  const reply = await chatAfterRestart(t, newCampaign(t), 'resume_session')
 
   assert.equal(reply.type, 'error')
 })
 
 test('start with an open session returns an error', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   reopen(root).act({ type: 'move', to: 'hall' })
 
   const reply = await chatAfterRestart(t, root, 'start_session')
@@ -122,7 +106,7 @@ test('start with an open session returns an error', async (t) => {
 })
 
 test('the history leaves out hidden events', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   const engine = reopen(root)
   engine.logNote('The player cannot see this note.')
   recordHistory(engine.paths, 1, [{ type: 'events', events: [{ type: 'trap', hidden: true, text: 'secret' }] }])
@@ -134,7 +118,7 @@ test('the history leaves out hidden events', async (t) => {
 })
 
 test('a start sends the history with the session card, and a resume after play sends the same play', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   const start = await chatAfterRestart(t, root, 'start_session')
   reopen(root).act({ type: 'move', to: 'hall' })
 

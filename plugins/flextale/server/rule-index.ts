@@ -1,6 +1,5 @@
 /**
- * The FlexTale rule index (ADR 0008), ported from `plugins/flextale/rule_index.py`: the section and pages of each
- * QuickStart rule and table that a card cites.
+ * The FlexTale rule index (ADR 0008): the section and pages of each QuickStart rule and table that a card cites.
  *
  * It holds names and page numbers only. The text lives in the player's rules library, under `flextale/`.
  */
@@ -52,7 +51,7 @@ export const CARD_RULES: Record<string, string> = {
 // Longest prefix first, so `treasure-low-coin` wins over `treasure`.
 const TABLE_RULES: [string, string][] = Object.keys(RULES)
   .map((key): [string, string] => [key.slice('flextale.'.length).replaceAll('_', '-'), key])
-  .sort((a, b) => [...b[0]].length - [...a[0]].length)
+  .sort((a, b) => b[0].length - a[0].length)
 
 /** The rule key of an imported QuickStart table, for example `quickstart/treasure-low-coin-a-osr`, or null. */
 export function tableRule(table: string): string | null {

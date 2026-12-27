@@ -6,10 +6,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
-import type { ToolResultEvent } from '../src/referee/events.ts'
-import { Call } from '../src/referee/scripted.ts'
 import type { Event } from '../src/state.ts'
-import { mythicEngine, one, refereeTurn } from './fixtures.ts'
+import { mythicEngine, one, refereeCalls } from './fixtures.ts'
 
 function cards(events: Event[]): Event[] {
   return events.filter((e) => e.type === 'mechanics')
@@ -143,10 +141,6 @@ test('2d10 fate check doubles within the chaos factor raise a random event, and 
   assert.equal(raised[1]!.cause, 'fate check doubles 3 and 3')
   assert.deepEqual(fateCheck(above).map((c) => c.procedure), ['mythic.fate_check'])
 })
-
-async function refereeCalls(engine: Engine, tool: string, input: Record<string, unknown>): Promise<ToolResultEvent> {
-  return one(await refereeTurn(engine, Call(`mcp__engine__${tool}`, input)))
-}
 
 test('the referee rolls a meaning table, the event focus and a random event with its tools', async (t) => {
   const engine = mythicEngine(t, [1, 5, 21, 72, 1, 100])

@@ -1,7 +1,6 @@
 /**
- * Tests for `recordPaths` and `recordPage` of `src/records.ts`. Ported from `tests/test_harness_records.py`, with the
- * front matter and comment cuts checked against the values that the Python harness computed (`test/data/rulebook-values.json`).
- * `server-records.test.ts` tests the index, the record pages and the search through the server.
+ * Tests for `recordPaths` and `recordPage` of `src/records.ts`. `server-records.test.ts` tests the index, the record
+ * pages and the search through the server.
  */
 import assert from 'node:assert/strict'
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -35,7 +34,7 @@ for (const target of ['Nobody', 'NPCs/Nobody', 'Plot']) {
   })
 }
 
-test('a record page cuts the front matter once and every comment, as the Python patterns do', (t) => {
+test('a record page cuts the front matter once and every comment', (t) => {
   const temp = tempFolder(t)
   const vault = join(temp, 'vault')
   mkdirSync(vault)
@@ -45,7 +44,7 @@ test('a record page cuts the front matter once and every comment, as the Python 
   }
 })
 
-test('a record that links to a file named with a final dot keeps the dot in its path, as with_suffix does', (t) => {
+test('a record that links to a file named with a final dot keeps the dot in its path', (t) => {
   const temp = tempFolder(t)
   const vault = join(temp, 'vault')
   mkdirSync(vault)

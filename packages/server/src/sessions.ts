@@ -1,10 +1,9 @@
 /**
- * What the campaign screen shows, ported from `sessions.py`: the current session, whether it is open, and the sessions
- * so far.
+ * What the campaign screen shows: the current session, whether it is open, and the sessions so far.
  *
- * A session is open when its raw log exists (ADR 0007). No other flag exists. Session 1 is the exception to the
- * offers: until the opening turn places the party, it offers "Start the campaign" even when open, since the character
- * made before the start, or a failed opening turn, opened it.
+ * A session is open when its raw log exists (ADR 0007). No other flag exists. Session 1 is the exception to the offers:
+ * until the opening turn places the party, it offers "Start the campaign" even when open, since the character made
+ * before the start, or a failed opening turn, opened it.
  */
 import type { CampaignScreen } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'

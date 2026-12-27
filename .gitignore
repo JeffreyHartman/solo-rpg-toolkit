@@ -6,11 +6,6 @@
 /pdfs/
 /data/mythic2e.md
 
-# The Python harness, deleted in #164, which old checkouts still hold
-__pycache__/
-.pytest_cache/
-.venv/
-
 # Build output
 dist/
 

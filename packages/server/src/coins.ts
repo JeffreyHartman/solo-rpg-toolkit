@@ -1,4 +1,4 @@
-/** Reads one amount of a FlexTale coin-table result, ported from `coins.py`, and gives the level band that an amount is for. */
+/** Reads one amount of a FlexTale coin-table result, and gives the level band that an amount is for. */
 import { PY_SPACE_CLASS, pyInt, pyStrip } from './python.ts'
 
 const S = PY_SPACE_CLASS

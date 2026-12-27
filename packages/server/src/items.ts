@@ -23,11 +23,10 @@ import { FieldSpec } from './fields.ts'
 import { IllegalActionError } from './errors.ts'
 import type { ItemKinds } from './item-kinds.ts'
 import { maps } from './mapstate.ts'
+import { isDict } from './narrow.ts'
 import { member, PARTY } from './party.ts'
 import { isWholeNumber, pyDict, pyOr, pyRepr, pyStr, pyStrip, type PyValue } from './python.ts'
 import { nextId, noRoll, type Event, type Item, type State } from './state.ts'
-
-export type { Item }
 
 /** The prefix of an item id. */
 const ITEM_ID_PREFIX = 'i'
@@ -41,11 +40,11 @@ export const ITEMS = 'items'
  */
 export const ITEMS_SPEC = new FieldSpec(ITEMS, 'list', 'Items', 'correction', false, [], [], null, false, null, [
   new FieldSpec('name', 'string', 'Item', 'correction', false),
-  new FieldSpec('quantity', 'integer', 'Quantity', 'correction', false, [], [], null, false, null, [], null, [], 1),
+  new FieldSpec('quantity', 'integer', 'Quantity', 'correction', false, [], [], null, false, null, [], null, null, 1),
 ], 'id')
 
 /** The items of `state`, made empty when it has none. */
-export function allItems(state: State): Item[] {
+function allItems(state: State): Item[] {
   return (state.items ??= [])
 }
 
@@ -89,10 +88,10 @@ export function addItem(
   const clean = pyStrip(name)
   if (!clean) throw new IllegalActionError('an item needs a name')
   if (!isWholeNumber(quantity) || quantity < 1) throw new IllegalActionError(`an item needs a quantity of 1 or more, got ${pyRepr(quantity)}`)
-  const added = pyDict<PyValue>([
-    ['id', nextId(state, ITEM_ID_PREFIX)], ['name', clean], ['quantity', quantity], ['carrier', checkCarrier(state, carrier)],
-    ['kind', kind], ['data', pyDict(Object.entries(data))],
-  ]) as unknown as Item
+  const added: Item = {
+    id: nextId(state, ITEM_ID_PREFIX), name: clean, quantity, carrier: checkCarrier(state, carrier), kind,
+    data: pyDict(Object.entries(data)),
+  }
   allItems(state).push(added)
   return added
 }
@@ -145,7 +144,7 @@ export function item(state: State, id: unknown): Item {
 }
 
 /** Set the quantity of `target` to `quantity`, and remove the record at 0. */
-export function setQuantity(state: State, target: Item, quantity: number): void {
+function setQuantity(state: State, target: Item, quantity: number): void {
   if (!isWholeNumber(quantity) || quantity < 0) throw new IllegalActionError(`a quantity is a whole number of 0 or more, got ${pyRepr(quantity)}`)
   target.quantity = quantity
   if (quantity === 0) allItems(state).splice(allItems(state).indexOf(target), 1)
@@ -200,7 +199,7 @@ function itemChange(state: State, command: Record<string, unknown>, kinds: ItemK
 }
 
 function addEdit(state: State, kinds: ItemKinds, who: string, value: unknown): ItemChange {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+  if (!isDict(value)) {
     throw new IllegalActionError(`a new item is a name and a quantity, got ${pyRepr(value)}`)
   }
   const cells = value as Record<string, unknown>

@@ -1,13 +1,13 @@
-/**
- * The Referee tools `make_map`, `place_party`, `token` and `set_map`, ported from `referee/tools.py`. `ENGINE_TOOLS`
- * lists them.
- */
+/** The Referee tools `make_map`, `place_party`, `token` and `set_map`. `ENGINE_TOOLS` lists them. */
+import { FOGS, type EngineState } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../engine.ts'
 import { CHANGES as SET_MAP_CHANGES } from '../commands/mapedits.ts'
+import { MAP_SOURCES } from '../commands/mapmake.ts'
+import { CHANGES as TOKEN_CHANGES, PLACED_KINDS } from '../commands/tokens.ts'
 import { findMap, maps } from '../mapstate.ts'
 import { isHidden } from '../playerview.ts'
-import { checkHashable, pyDict, pyGet, pyStr, truthy, type PyValue } from '../python.ts'
-import { REFEREE, type State } from '../state.ts'
+import { pyDict, pyGet, pyStr, truthy, type PyValue } from '../python.ts'
+import { REFEREE } from '../state.ts'
 import type { EngineTool, ToolOutcome } from './tools.ts'
 
 const SHAPE = {
@@ -22,7 +22,7 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
   type: 'object',
   properties: {
     source: {
-      type: 'string', enum: ['referee', 'generator'],
+      type: 'string', enum: MAP_SOURCES,
       description: 'referee: you give the areas and connections. generator: a make procedure of a plugin rolls the whole map.',
     },
     map: { type: 'string', description: 'A new map id, unique in the campaign.' },
@@ -55,7 +55,7 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
         properties: {
           id: { type: 'string' },
           name: { type: 'string' },
-          fog: { type: 'string', enum: ['hidden', 'known', 'explored'], description: 'Starting fog. Default hidden.' },
+          fog: { type: 'string', enum: FOGS, description: 'Starting fog. Default hidden.' },
           shape: SHAPE,
           terrain: { type: 'string', description: 'An open tag, for example cavern, water, chasm, road, deck.' },
           features: {
@@ -103,9 +103,9 @@ const PLACE_PARTY_SCHEMA: Record<string, unknown> = {
 const TOKEN_SCHEMA: Record<string, unknown> = {
   type: 'object',
   properties: {
-    change: { type: 'string', enum: ['place', 'move', 'remove'] },
+    change: { type: 'string', enum: TOKEN_CHANGES },
     reason: REASON,
-    kind: { type: 'string', enum: ['monster', 'npc'], description: 'place only.' },
+    kind: { type: 'string', enum: PLACED_KINDS, description: 'place only.' },
     ref: { type: 'string', description: 'place only. A monster: its name, which the ruleset looks up as its guide says. An NPC: the name of its vault record.' },
     label: {
       type: 'string',
@@ -125,7 +125,7 @@ const TOKEN_SCHEMA: Record<string, unknown> = {
 const SET_MAP_SCHEMA: Record<string, unknown> = {
   type: 'object',
   properties: {
-    change: { type: 'string', enum: [...SET_MAP_CHANGES] },
+    change: { type: 'string', enum: SET_MAP_CHANGES },
     reason: { type: 'string', description: 'Why, in one line. The player sees it when the change shows a card.' },
     map: { type: 'string', description: 'The map to change. Default: the active map.' },
     area: {
@@ -133,7 +133,7 @@ const SET_MAP_SCHEMA: Record<string, unknown> = {
         '{id, name, fog?, shape?, terrain?, features?, description?}, as in make_map.',
     },
     fog: {
-      type: 'string', enum: ['hidden', 'known', 'explored'],
+      type: 'string', enum: FOGS,
       description: 'fog only. A map is hidden or known. An explored area cannot become hidden.',
     },
     key: { type: 'string', description: 'fact only: the map fact key. The state tool lists the facts plugins read.' },
@@ -166,8 +166,7 @@ const SET_MAP_SCHEMA: Record<string, unknown> = {
 }
 
 /** The name of `areaId` on `mapId` of the player state `shown`, or "an area" when the player cannot see it. */
-export function mapAreaNameIn(shown: State, mapId: unknown, areaId: unknown): string {
-  checkHashable(areaId)
+export function mapAreaNameIn(shown: EngineState, mapId: unknown, areaId: unknown): string {
   const areas = findMap(shown, mapId)?.areas ?? {}
   const found = pyGet<{ name: string }>(areas, pyStr(areaId))
   return typeof areaId === 'string' && truthy(found) ? found!.name : 'an area'
@@ -175,10 +174,10 @@ export function mapAreaNameIn(shown: State, mapId: unknown, areaId: unknown): st
 
 /** The name of `areaId` on `mapId` when the player can see it, since the chat shows tool labels. */
 function mapAreaName(engine: Engine, mapId: unknown, areaId: unknown): string {
-  return mapAreaNameIn(engine.playerState() as unknown as State, mapId, areaId)
+  return mapAreaNameIn(engine.playerState(), mapId, areaId)
 }
 
-/** The keys of `schema` that `args` holds, in schema order, as Python's `{key: args[key] for key in ... if key in args}`. */
+/** The keys of `schema` that `args` holds, in schema order, each with its value. */
 function picked(args: Record<string, unknown>, schema: Record<string, unknown>): [string, unknown][] {
   return Object.keys(schema.properties as object).filter((key) => Object.hasOwn(args, key)).map((key) => [key, args[key]])
 }

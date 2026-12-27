@@ -52,10 +52,10 @@ export interface EarnedXp {
 
 export interface OseData {
   scores?: KeptScores
-  /** Dungeon turns since the party last rested. A campaign saved before it lacks the key, which reads as 0. */
-  turns_since_rest?: number
-  /** The record of each encounter, by the id of its monster token. A campaign saved before it lacks the key. */
-  encounters?: Record<string, EncounterRecord>
+  /** Dungeon turns since the party last rested. */
+  turns_since_rest: number
+  /** The record of each encounter, by the id of its monster token. */
+  encounters: Record<string, EncounterRecord>
   /** The kept hit points of each group that fought before, by the id of its monster token, outside a fight of that group. */
   kept_hp?: Record<string, KeptHitPoints>
   /** Left out while the party has earned nothing since the last award. */
@@ -73,5 +73,5 @@ export function oseData(state: State): OseData {
 
 /** The record of the encounter whose monster token is `tokenId`, or null for a token that no encounter placed. */
 export function encounterOf(state: State, tokenId: string): EncounterRecord | null {
-  return oseData(state).encounters?.[tokenId] ?? null
+  return oseData(state).encounters[tokenId] ?? null
 }

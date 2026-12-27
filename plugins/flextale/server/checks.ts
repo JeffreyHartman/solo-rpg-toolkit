@@ -2,11 +2,12 @@
  * The `flextale.trap_check` procedure: it asks the ruleset for a check against the open trap or obstacle with
  * `check_requested` (ADR 0018), and its trigger on `check_resolved` marks the trap resolved or failed.
  */
+import type { InputSpec } from '@solo-rpg/shared/protocol'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { CHECK_STEPS, stepLabel, type CheckStep, type EngineEvent } from '../../../packages/server/src/events.ts'
 import { member } from '../../../packages/server/src/party.ts'
 import { pyDict } from '../../../packages/server/src/python.ts'
-import { CONFIRM, type CommandHandler, type InputSpec, type Registry, type Trigger } from '../../../packages/server/src/registry.ts'
+import { CONFIRM, type CommandHandler, type Registry, type Trigger } from '../../../packages/server/src/registry.ts'
 import { PLAYER, wake, type State } from '../../../packages/server/src/state.ts'
 import { withArticle } from '../../../packages/server/src/words.ts'
 import { checkedOutcome, currentOutcomes, type Outcome } from './encounters.ts'
@@ -23,7 +24,7 @@ export function register(registry: Registry): void {
 }
 
 /** The first trap or obstacle of the party's area that still waits for a check, and a hidden trap only after all others. */
-export function openChallenge(state: State): Outcome | null {
+function openChallenge(state: State): Outcome | null {
   const open = currentOutcomes(state).filter((o) => o.status === 'open')
   return open.find((o) => !o.hidden) ?? open[0] ?? null
 }
@@ -32,7 +33,7 @@ export function openChallenge(state: State): Outcome | null {
  * The check step of a challenge. The DC modifier is a bonus on the roll from +3 to -3, and an edge of advantage makes
  * the check one step easier.
  */
-export function checkStep(challenge: Outcome): CheckStep {
+function checkStep(challenge: Outcome): CheckStep {
   const modifier = challenge.dc!.modifier
   const base = modifier >= 2 ? 0 : modifier >= 0 ? 1 : Math.min(4, 1 - modifier)
   return CHECK_STEPS[Math.max(0, Math.min(4, base - challenge.edge))]!

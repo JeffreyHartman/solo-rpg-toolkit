@@ -1,4 +1,4 @@
-/** Ported from `tests/test_character.py`: the ability modifier table. */
+/** Tests for the ability modifier table. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { abilityModifier } from '../src/character.ts'

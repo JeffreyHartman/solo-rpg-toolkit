@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { createCharacter, expect, lightTorch, menuAction, test } from './fixtures.ts'
+import { createCharacter, expect, foreignRequests, lightTorch, menuAction, test } from './fixtures.ts'
 
 // Fixed dice, in the order the engine asks for them.
 const DICE = [
@@ -143,10 +143,7 @@ async function centre(page: Page, selector: string): Promise<{ x: number; y: num
 
 test('a delve over two sessions, from a new campaign to the recap', async ({ page, launchScripted }) => {
   const harness = await launchScripted({ dice: DICE, referee: REFEREE })
-  const elsewhere: string[] = []
-  page.on('request', (request) => {
-    if (!request.url().startsWith(harness.url) && !request.url().startsWith(harness.url.replace(/^http/, 'ws'))) elsewhere.push(request.url())
-  })
+  const elsewhere = foreignRequests(page, harness.url)
   await page.goto(harness.url)
   // Each Referee turn in this script says one line, so the count of Referee lines counts the turns that ran.
   const said = page.locator('.row.turn.narration')

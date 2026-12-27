@@ -16,13 +16,13 @@ import { IllegalActionError } from './errors.ts'
 import { passLight } from './light.ts'
 import { activeMapId, addToken, hasMap, partyArea } from './mapstate.ts'
 import { DEAD, isDead, member as partyMember } from './party.ts'
-import { pyCopy, type PyValue } from './python.ts'
+import { pyCopy } from './python.ts'
 import { wake, type Event, type Member, type State } from './state.ts'
 
 export const MEMBER_DIED = 'member_died'
-export const PARTY_FALLEN = 'party_fallen'
-export const CHARACTER_CREATED = 'character_created'
-export const MEMBER_LEFT = 'member_left'
+const PARTY_FALLEN = 'party_fallen'
+const CHARACTER_CREATED = 'character_created'
+const MEMBER_LEFT = 'member_left'
 /** The engine commands that the party takes as a whole, which a fallen party cannot take. */
 export const PARTY_COMMANDS: readonly unknown[] = ['move', 'drop', 'door', 'light', 'leave_behind']
 const NO_LIVING = 'no living character is in the party: make a new character, end the session, or play on with the Referee'
@@ -38,7 +38,7 @@ export function fallen(state: State): boolean {
 }
 
 /** Mark the member of a `member_died` event dead, and pass its light on, or add `party_fallen` with a wake when nobody living is left. */
-export function applyDeath(state: State, event: Event): Event[] {
+function applyDeath(state: State, event: Event): Event[] {
   const member = state.party.members.find((m) => m.id === event.member)
   if (member === undefined || isDead(member)) return []
   member.conditions = [...(member.conditions ?? []), DEAD]
@@ -74,7 +74,7 @@ export function procedureRefusal(state: State, procedure: string, inputs: Record
 }
 
 /** Answer `character_created`: each dead member leaves the party, and the new character takes up their light. */
-export function replaceDead(state: State, event: Event): Event[] {
+function replaceDead(state: State, event: Event): Event[] {
   const created = partyMember(state, event.member)
   return state.party.members.filter(isDead).flatMap((dead) => [...passLight(state, dead, created), leaveBehind(state, dead)])
 }
@@ -89,7 +89,7 @@ export function leaveBehind(state: State, member: Member): Event {
   if (place === null) return { type: MEMBER_LEFT, member: member.id, token: null, text: `${member.name} is left behind.` }
   const [mapId, area] = place
   const body = addToken(state, mapId, { kind: 'body', ref: member.id, area, label: `${member.name}'s body` })
-  body.member = pyCopy(member as unknown as PyValue)
+  body.member = pyCopy(member)
   const where = state.maps[mapId]!.areas[area]!.name
   return { type: MEMBER_LEFT, member: member.id, token: { ...body }, text: `${member.name}'s body and gear stay in ${where}.` }
 }

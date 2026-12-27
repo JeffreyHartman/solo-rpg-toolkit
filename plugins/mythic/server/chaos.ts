@@ -6,6 +6,7 @@ import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { isWholeNumber, pyRepr } from '../../../packages/server/src/python.ts'
 import type { CommandHandler } from '../../../packages/server/src/registry.ts'
 import { noRoll, type State } from '../../../packages/server/src/state.ts'
+import { MAX_CHAOS, MIN_CHAOS } from './limits.ts'
 import { startLists, type ListData } from './lists.ts'
 import { startScenes, type SceneData } from './scenes.ts'
 
@@ -15,9 +16,7 @@ export const SET_CHAOS = 'mythic.set_chaos'
 export const CHAOS_CARD = 'mythic.chaos_factor'
 export const CHAOS_OUTCOMES = [{ id: 'set', label: 'Chaos factor set', tone: 'mixed' }]
 
-export const MIN_CHAOS = 1
-export const MAX_CHAOS = 9
-export const START_CHAOS = 5
+const START_CHAOS = 5
 
 /** The plugin data of Mythic, `state.mythic`. The lists are in `lists.ts`, and the scene count in `scenes.ts`. */
 export interface MythicData extends ListData, SceneData {

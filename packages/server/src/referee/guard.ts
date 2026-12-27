@@ -1,10 +1,11 @@
 /**
- * The Referee's path guard, ported from `referee/guard.py`: which tool calls may run, and on which paths. Both
- * adapters call `PathGuard.check` before every tool call.
+ * The Referee's path guard: which tool calls may run, and on which paths. Both adapters call `PathGuard.check` before
+ * every tool call.
  */
-import { existsSync, statSync } from 'node:fs'
-import { isAbsolute, sep } from 'node:path'
+import { isAbsolute } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
+import { isFile, within } from '../files.ts'
+import { isOneOf } from '../narrow.ts'
 import { pyReadText, pyReplace, pyResolve, truthy, type PyValue, pyPath } from '../python.ts'
 import { BLOCK_BEGIN, BLOCK_END, findBlock } from '../vault.ts'
 import { getsPlayerView, type TurnKind } from './base.ts'
@@ -26,7 +27,7 @@ const ENGINE_BLOCK =
 
 type ToolInput = Record<string, unknown>
 
-/** A tool call names a path with a NUL character, which `Path.resolve` of the Python guard refused with `ValueError`. */
+/** A tool call names a path with a NUL character. */
 export class NulPathError extends Error {
   constructor() {
     super('embedded null character in path')
@@ -49,7 +50,7 @@ export class PathGuard {
   /** The reason to deny this call in a turn of `kind`, or null to allow it. */
   check(tool: string, toolInput: ToolInput, kind: TurnKind = 'play'): string | null {
     if (tool.startsWith(ENGINE_TOOL_PREFIX)) return null
-    if (!(FILE_TOOLS as readonly string[]).includes(tool)) return `The Referee has no ${tool} tool.`
+    if (!isOneOf(FILE_TOOLS, tool)) return `The Referee has no ${tool} tool.`
     if (tool === 'Read' || tool === 'Write' || tool === 'Edit') {
       const raw = toolInput.file_path
       if (typeof raw !== 'string' || !raw) return `${tool} needs a file_path.`
@@ -97,7 +98,7 @@ export class PathGuard {
 }
 
 function changesBlock(tool: string, resolved: string, toolInput: ToolInput): boolean {
-  const current = existsSync(resolved) && statSync(resolved).isFile() ? pyReadText(resolved) : ''
+  const current = isFile(resolved) ? pyReadText(resolved) : ''
   const span = findBlock(current)
   let result: string
   if (tool === 'Write') {
@@ -190,8 +191,4 @@ function expandBraces(pattern: string): string[] | null {
     if (expanded.length > MAX_ALTERNATIVES) return null
   }
   return expanded
-}
-
-function within(folder: string, path: string): boolean {
-  return path === folder || path.startsWith(folder + sep)
 }

@@ -49,7 +49,7 @@ export type ChatEntry =
   | { kind: 'round'; round: number }
   | { kind: 'tool'; id: string; label: string; outcome: 'running' | 'ok' | 'failed' | 'denied'; error?: string }
 
-export type SessionControl = 'compact' | 'new_session' | 'end_session' | 'close_without_writeup' | 'opening_turn'
+type SessionControl = 'compact' | 'new_session' | 'end_session' | 'close_without_writeup' | 'opening_turn'
 
 export const game = $state({
   connected: false,
@@ -136,7 +136,7 @@ export function savePreferences(preferences: Preferences): void {
 }
 
 /** Sends the preferences that wait, now. */
-export function flushPreferences(): void {
+function flushPreferences(): void {
   clearTimeout(saveTimer)
   if (!unsaved || socket?.readyState !== WebSocket.OPEN) return
   const { layout, map_options, map_snap, theme, dice } = unsaved

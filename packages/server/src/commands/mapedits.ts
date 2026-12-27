@@ -1,6 +1,5 @@
 /**
- * The Referee command `set_map`, ported from `mapedits.py`: one change to a stored map or to one of its areas
- * (ADR 0006).
+ * The Referee command `set_map`: one change to a stored map or to one of its areas (ADR 0006).
  *
  *     {type: "set_map", map?: map id, change, reason, ...}
  *
@@ -24,7 +23,8 @@
  * returns a hidden event, so the player gets no card and the Referee log keeps it.
  */
 import { duration } from '@solo-rpg/shared/duration'
-import type { CommandFamily } from './command.ts'
+import { FOGS, MAP_FOGS } from '@solo-rpg/shared/protocol'
+import { reasonOf, textOf, type CommandFamily } from './command.ts'
 import { wayKey, wayName, type Way } from '../doors.ts'
 import { playerDoor, secretUnfound } from '../doorstate.ts'
 import { doorProblems } from './doors.ts'
@@ -32,20 +32,14 @@ import { IllegalActionError } from '../errors.ts'
 import { layOut, LayoutError } from '../geometry.ts'
 import { AREA_KEYS, areaProblems, checkStocker, connectionProblems, linkData, linkProblems, linkTime } from './mapmake.ts'
 import { activeMapId, findMap, isSettlement, maps, partyArea, setFog, visibleArea } from '../mapstate.ts'
-import { checkHashable, pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
+import { isDict, isOneOf } from '../narrow.ts'
+import { pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
 import type { Registry } from '../registry.ts'
 import type { Area, Connection, Door, Event, GameMap, Link, ShapePart, State } from '../state.ts'
 import { withArticle } from '../words.ts'
 
-const MAP_FOGS = ['hidden', 'known'] as const
-const AREA_FOGS = ['hidden', 'known', 'explored'] as const
-
 type Dict = Record<string, unknown>
 type Change = (state: State, mapId: string, map: GameMap, command: Dict, registry: Registry) => Dict
-
-function isDict(value: unknown): value is Dict {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 /**
  * Apply one `set_map` change and return its `map_changed` event, then the `area_known` event of each area of scenery
@@ -56,10 +50,8 @@ function setMap(state: State, command: Dict, registry: Registry): Event[] {
   if (!(CHANGES as unknown[]).includes(change)) {
     throw new IllegalActionError(`set_map change must be one of ${CHANGES.join(', ')}, got ${pyRepr(change)}`)
   }
-  const reason = pyStrip(pyStr(pyOr(command.reason, '')))
-  if (!reason) throw new IllegalActionError(`set_map ${change as string} needs a reason`)
+  const reason = reasonOf(command, `set_map ${change as string}`)
   const mapId = pyOr(command.map, activeMapId(state))
-  checkHashable(mapId)
   const map = findMap(state, mapId)
   if (map === undefined) {
     throw new IllegalActionError(`no map ${pyRepr(mapId)} (maps: ${Object.keys(maps(state)).join(', ') || 'none'})`)
@@ -81,31 +73,31 @@ function fog(state: State, mapId: string, map: GameMap, command: Dict): Dict {
   const value = command.fog
   const areaId = pyGet(command, 'area', null)
   if (areaId === null) {
-    if (!(MAP_FOGS as readonly unknown[]).includes(value)) {
+    if (!isOneOf(MAP_FOGS, value)) {
       throw new IllegalActionError(`the fog of a map must be one of ${MAP_FOGS.join(', ')}, got ${pyRepr(value)}`)
     }
     if (value === 'hidden' && mapId === activeMapId(state)) {
       throw new IllegalActionError(`map '${mapId}' cannot become hidden while the party is on it`)
     }
-    map.fog = value as GameMap['fog']
-    return { fog: value, text: `${map.name} is now ${value as string}.`, ...unless(value === 'known') }
+    map.fog = value
+    return { fog: value, text: `${map.name} is now ${value}.`, ...unless(value === 'known') }
   }
   const an = areaOf(map, mapId, areaId)
-  if (!(AREA_FOGS as readonly unknown[]).includes(value)) {
-    throw new IllegalActionError(`the fog of an area must be one of ${AREA_FOGS.join(', ')}, got ${pyRepr(value)}`)
+  if (!isOneOf(FOGS, value)) {
+    throw new IllegalActionError(`the fog of an area must be one of ${FOGS.join(', ')}, got ${pyRepr(value)}`)
   }
   if (value === 'hidden' && an.fog === 'explored') {
     throw new IllegalActionError(`area '${areaId as string}' is explored, so it cannot become hidden`)
   }
-  const scenery = setFog(state, mapId, areaId as string, value as Area['fog'])
+  const scenery = setFog(state, mapId, areaId as string, value)
   const seen = value === 'known' && map.fog !== 'hidden'
   return {
-    area: areaId, fog: value, text: `${an.name}, on ${map.name}, is now ${value as string}.`, then: scenery, ...unless(seen),
+    area: areaId, fog: value, text: `${an.name}, on ${map.name}, is now ${value}.`, then: scenery, ...unless(seen),
   }
 }
 
 function fact(_state: State, _mapId: string, map: GameMap, command: Dict, registry: Registry): Dict {
-  const key = pyStrip(pyStr(pyOr(command.key, '')))
+  const key = textOf(command, 'key')
   if (!key) throw new IllegalActionError('a fact change needs a key, for example ose.dungeon_level')
   const value = pyGet(command, 'value', null)
   const [problem] = registry.factProblems({ [key]: value })
@@ -164,7 +156,7 @@ function addArea(_state: State, mapId: string, map: GameMap, command: Dict): Dic
   const before = connectionProblems(map as unknown as Dict)
   problems.push(...connectionProblems(changed).filter((p) => !before.includes(p)))
   for (const c of joins) {
-    if (!pyEquals(areaId, c.a as PyValue) && !pyEquals(areaId, c.b as PyValue)) {
+    if (!pyEquals(areaId, c.a) && !pyEquals(areaId, c.b)) {
       problems.push(`connection '${pyStr(pyGet(c, 'id', null))}' does not join the new area`)
     }
   }
@@ -308,7 +300,6 @@ function refuse(what: string, problems: string[]): void {
 }
 
 function areaOf(map: GameMap, mapId: string, areaId: unknown): Area {
-  checkHashable(areaId)
   if (typeof areaId !== 'string' || !Object.hasOwn(map.areas, areaId)) {
     throw new IllegalActionError(`map '${mapId}' has no area ${pyRepr(areaId)} (areas: ${Object.keys(map.areas).join(', ')})`)
   }

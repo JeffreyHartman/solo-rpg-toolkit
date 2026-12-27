@@ -48,7 +48,9 @@ export async function lightTorch(page: Page): Promise<void> {
 
 /** Clicks the one offer on the campaign screen: Resume session N, Start a new session, or Start the campaign. */
 export async function enterTable(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /^(Resume session \d+|Start a new session|Start the campaign)$/ }).click()
+  const enter = page.getByRole('button', { name: /^(Resume session \d+|Start a new session|Start the campaign)$/ })
+  await enter.click()
+  await enter.waitFor({ state: 'hidden' })
 }
 
 /** Rolls the scores by 3d6 in order in the OSE creation form and makes a Fighter called `name`. */
@@ -82,6 +84,17 @@ export async function goTo(dialog: Locator, path: string): Promise<void> {
   await dialog.getByLabel('Folder path').fill(path)
   await dialog.getByRole('button', { name: 'Go', exact: true }).click()
   await dialog.getByRole('list', { name: `Folder ${path}`, exact: true }).or(dialog.getByRole('alert')).waitFor()
+}
+
+/** The URLs that `page` asks of a host other than the one of `url`. The list grows while the page runs. */
+export function foreignRequests(page: Page, url: string): string[] {
+  const { host } = new URL(url)
+  const foreign: string[] = []
+  page.on('request', (request) => {
+    const target = new URL(request.url())
+    if (/^(http|ws)s?:$/.test(target.protocol) && target.host !== host) foreign.push(request.url())
+  })
+  return foreign
 }
 
 /** Chooses a theme in the top bar menu, then closes the menu. */

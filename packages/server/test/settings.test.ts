@@ -1,8 +1,4 @@
-/**
- * Tests for the plugin settings of `Engine.changeSetting` (`registry.add_setting` in Python) and for
- * `CampaignSettings`. `settings.py` and the plugin part of `change_setting` have no pytest test of their own, so the
- * error texts here come from running `engine.py`.
- */
+/** Tests for the plugin settings of `Engine.changeSetting` and for `CampaignSettings`. */
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
@@ -41,7 +37,7 @@ const BAD_PLUGIN_SETTINGS: [string, string, unknown, string][] = [
 ]
 
 for (const [section, key, given, message] of BAD_PLUGIN_SETTINGS) {
-  test(`a bad setting names the python error and saves nothing [${section}-${key}-${JSON.stringify(given)}]`, (t) => {
+  test(`a bad setting is refused with its reason and saves nothing [${section}-${key}-${JSON.stringify(given)}]`, (t) => {
     const engine = difficultyEngine(t)
     const before = engine.settings()
 
@@ -57,3 +53,31 @@ test('a settings file that is not json stops the campaign from opening', (t) => 
 
   assert.throws(() => reopen(engine.paths.root), CampaignFileError)
 })
+
+const DAMAGED_SECTIONS: [string, string][] = [
+  ['null', '{"bare": null, "confirm": null, "judgment": null, "referee": null}'],
+  ['a text', '{"bare": "x", "confirm": "x", "judgment": "x", "referee": "x"}'],
+  ['a list', '{"bare": [], "confirm": [1], "judgment": [], "referee": []}'],
+  ['values of the wrong kind', '{"bare": {"difficulty": 5}, "confirm": {"bare.search": "maybe"}, "judgment": {"bare.doubt": null}, "referee": {"model": "x", "effort": null, "budget": "5"}}'],
+  ['no object at all', '[]'],
+]
+
+for (const [damage, content] of DAMAGED_SECTIONS) {
+  test(`settings that hold ${damage} read as the defaults, and a change replaces them`, (t) => {
+    const register = (registry: Registry) => {
+      addDifficulty(registry)
+      registry.addProcedure('bare.search', () => [], 'auto', { label: 'Search' })
+      registry.addJudgmentCategory('bare.doubt', 'Doubt')
+    }
+    const plugins = { bare: () => testPlugin('bare', 'ruleset', register) }
+    const engine = bareEngine(t, {}, register)
+    const defaults = engine.settings()
+    writeFileSync(engine.paths.campaignSettings, content)
+
+    const damaged = reopen(engine.paths.root, undefined, plugins)
+    assert.deepEqual(damaged.settings(), defaults)
+    damaged.changeSetting('bare', 'difficulty', 'hard')
+
+    assert.equal(value(reopen(engine.paths.root, undefined, plugins)), 'hard')
+  })
+}

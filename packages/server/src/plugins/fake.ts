@@ -1,16 +1,18 @@
 /**
- * The fake test ruleset, ported from `plugins/fake.py`: the smallest ruleset that proves the web app draws a
- * character sheet and a card from plugin data alone.
+ * The fake test ruleset: the smallest ruleset that proves the web app draws a character sheet and a card from plugin
+ * data alone.
  *
  * It is left out of the plugin lists of the Main menu, and a campaign uses it by its name, `fake`. `FakeImporter` is
  * its book importer for the Books screen, shown only when `solo-harness serve --test-importers` asks for hidden
  * importers.
  */
+import type { BookCheck, BookStatus, FoundBook } from '@solo-rpg/shared/protocol'
 import { closeSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
-import { statusOfFiles, isFile, type BookImporter, type BookStatus, type Detection, type Found, type ImportReport, type Progress } from '../books.ts'
+import { statusOfFiles, type BookImporter, type ImportReport, type Progress } from '../books.ts'
 import { IllegalActionError } from '../errors.ts'
-import { pyDict, pyItem, pyPath, pyStrip, type PyDict, type PyValue } from '../python.ts'
+import { isFile } from '../files.ts'
+import { pyDict, pyPath, pyStrip, type PyDict, type PyValue } from '../python.ts'
 import { addMember, member } from '../party.ts'
 import { AUTO, type CommandContext, type Plugin, type Registry } from '../registry.ts'
 import { type FieldSpecData } from '../fields.ts'
@@ -98,12 +100,12 @@ function push(state: State, command: Record<string, unknown>, ctx: CommandContex
 }
 
 /** The books of the fake importer by the file each writes: the name and the synthetic text. */
-export const FAKE_BOOKS: PyDict<readonly [string, string]> = pyDict([
+const FAKE_BOOKS: PyDict<readonly [string, string]> = pyDict([
   ['fake.md', ['Fake Rules', '# Fake Rules\n\n## Pushing On\n\nWhen a character presses forward, roll a d6.\n']],
   ['fake-extra.md', ['Fake Extras', '# Fake Extras\n\n## Resting\n\nA synthetic section.\n']],
 ])
 
-export const FAKE_MARK = '%FAKE '
+const FAKE_MARK = '%FAKE '
 
 /**
  * Imports "PDFs" that are small files starting `%FAKE <file>`, where `<file>` is a key of `FAKE_BOOKS`. A
@@ -118,8 +120,8 @@ export class FakeImporter implements BookImporter {
     this.folder = pyPath(rulesDir, 'fake')
   }
 
-  detect(pdfs: readonly string[], progress: Progress): Promise<Detection> {
-    const found: Found[] = []
+  detect(pdfs: readonly string[], progress: Progress): Promise<BookCheck> {
+    const found: FoundBook[] = []
     const unrecognised: string[] = []
     const refused: string[] = []
     const skipped: string[] = []
@@ -134,12 +136,12 @@ export class FakeImporter implements BookImporter {
     return Promise.resolve({ found, unrecognised, refused, skipped })
   }
 
-  run(found: readonly Found[], progress: Progress): Promise<ImportReport> {
+  run(found: readonly FoundBook[], progress: Progress): Promise<ImportReport> {
     mkdirSync(this.folder, { recursive: true })
     const lines: string[] = []
     for (const [i, book] of found.entries()) {
       const file = fakeMark(book.pdf)
-      const [name, text] = pyItem(FAKE_BOOKS, file)
+      const [name, text] = FAKE_BOOKS[file]!
       const path = pyPath(this.folder, file)
       writeFileSync(path, text)
       lines.push(`${name}: written to ${path}`)

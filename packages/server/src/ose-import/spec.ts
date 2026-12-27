@@ -1,22 +1,21 @@
 /**
- * What each supported OSE booklet looks like, and the check that a PDF is one of them, ported from
- * `ose_import/spec.py`.
+ * What each supported OSE booklet looks like, and the check that a PDF is one of them.
  *
- * A `BookSpec` holds the facts that differ between booklets: page count, cover title, marker text, the file it
- * writes, the pages to skip and the fonts that mean headings. Recognition reads only the page count and the text of
- * the first pages, never the file name.
+ * A `BookSpec` holds the facts that differ between booklets: page count, cover title, marker text, the file it writes,
+ * the pages to skip and the fonts that mean headings. Recognition reads only the page count and the text of the first
+ * pages, never the file name.
  */
 import { pyCasefold, pyRepr, pySplit } from '../python.ts'
 import { fontKey, type Font, type Page } from './layout.ts'
 
 export const FRONT_PAGES = 4
 
-/** Raised when a PDF is not one of the supported booklets. */
+/** Thrown when a PDF is not one of the supported booklets. */
 export class UnrecognisedBookError extends Error {
   override name = 'UnrecognisedBookError'
 }
 
-/** Raised when a PDF is an OSE book that the importer will not convert: an unsupported tome, or another printing. */
+/** Thrown when a PDF is an OSE book that the importer will not convert: an unsupported tome, or another printing. */
 export class RefusedBookError extends UnrecognisedBookError {
   override name = 'RefusedBookError'
 }
@@ -37,12 +36,9 @@ export interface BookSpec {
   readonly headingFonts: ReadonlyMap<string, number>
   /** The fonts whose text is dropped, as `fontKey`s. */
   readonly ignoreFonts: ReadonlySet<string>
-  readonly columnSplit: number
-  readonly pageNumberZone: number
-  readonly pageOffset: number
 }
 
-/** A `BookSpec` with the defaults of the Python dataclass. The fonts are given as `Font` tuples. */
+/** A `BookSpec` from plain lists, with each font as a `Font` tuple. */
 export function bookSpec(fields: {
   name: string
   file: string
@@ -52,9 +48,6 @@ export function bookSpec(fields: {
   skipPages: Iterable<number>
   headingFonts: Iterable<readonly [Font, number]>
   ignoreFonts?: Iterable<Font>
-  columnSplit?: number
-  pageNumberZone?: number
-  pageOffset?: number
 }): BookSpec {
   return {
     name: fields.name,
@@ -65,9 +58,6 @@ export function bookSpec(fields: {
     skipPages: new Set(fields.skipPages),
     headingFonts: new Map([...fields.headingFonts].map(([font, level]) => [fontKey(font), level])),
     ignoreFonts: new Set([...(fields.ignoreFonts ?? [])].map(fontKey)),
-    columnSplit: fields.columnSplit ?? 0.5,
-    pageNumberZone: fields.pageNumberZone ?? 0.95,
-    pageOffset: fields.pageOffset ?? 2,
   }
 }
 

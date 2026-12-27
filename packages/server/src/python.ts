@@ -1,16 +1,18 @@
 /**
- * Python behaviors that the port keeps and that JavaScript does not copy (spec #149). Use these helpers where the
- * Python code relied on one: `truthy` for `if value`, `pyRound` for `round`, `pyStrip` for `strip`, `pyInt` for
- * `int` of a string, `pyReadText` for `Path.read_text`, `pyStr` and `pyRepr` for an f-string,
- * `pyDumps` for `json.dumps`, `loads` for `json.loads`, `pyDict` for a dict, `pyCopy` for `copy.deepcopy`, `filesUnder`
- * for `os.walk`, `pyResolve` for `Path.resolve`, `pad3` for `f"{n:03d}"`, `pyIndex` for a list index and `pyMin` for
- * `min` with a key. The rule for dicts is in `packages/server/README.md`.
+ * The Python behaviors that the engine keeps for its state, its logs and its texts, and that JavaScript does not have.
  *
- * JavaScript has no float with no fraction, so a number that is an integer always prints as a Python int: `1.0`
- * prints as `1`.
+ * `truthy` is `if value`, `pyRound` is `round`, `pyStrip` is `strip`, `pyInt` is `int` of a string, `pyStr` and
+ * `pyRepr` print a value as an f-string does, `pyDumps` is `json.dumps`, `loads` is `json.loads`, `pyDict` makes a
+ * dict, `pyCopy` is `copy.deepcopy`, `pyReadText` is `Path.read_text`, `filesUnder` is `os.walk`, `pyResolve` is
+ * `Path.resolve`, `pad3` is `f"{n:03d}"`, and `pyMin` is `min` with a key. The rule for dicts is in
+ * `packages/server/README.md`.
+ *
+ * JavaScript has no float with no fraction, so a number that is an integer always prints as a Python int: `1.0` prints
+ * as `1`.
  */
 import { lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, sep } from 'node:path'
+import { isDir } from './files.ts'
 import { ValueError } from './rng.ts'
 
 /** A value as Python's `json.loads` gives it. `loads` gives a `PyDict` for each JSON object. */
@@ -68,98 +70,6 @@ function towardZero(fixed: string, ndigits: number): string {
 }
 
 /**
- * Python 3.12's `sum(values)`. Leading whole numbers add exactly, the first float adds with no compensation, then each
- * float adds with Neumaier's compensation and each whole number adds plainly. A JavaScript number cannot tell `2` from
- * `2.0`, so a whole value counts as an int. Use `pySumFloats` for a list that Python holds as floats only.
- */
-export function pySum(values: number[]): number {
-  let total = 0
-  let at = 0
-  while (at < values.length && Number.isInteger(values[at]!)) total += values[at++]!
-  if (at === values.length) return total
-  total += values[at++]!
-  let compensation = 0
-  for (const x of values.slice(at)) {
-    if (Number.isInteger(x)) {
-      total += x
-      continue
-    }
-    const t = total + x
-    compensation += Math.abs(total) >= Math.abs(x) ? total - t + x : x - t + total
-    total = t
-  }
-  return compensation !== 0 && Number.isFinite(compensation) ? total + compensation : total
-}
-
-/** Python 3.12's `sum(values)` of floats: Neumaier's compensated sum, so `sum([0.1] * 10)` is `1.0` where a plain loop gives `0.9999999999999999`. */
-export function pySumFloats(values: number[]): number {
-  let total = 0
-  let compensation = 0
-  for (const x of values) {
-    const t = total + x
-    compensation += Math.abs(total) >= Math.abs(x) ? total - t + x : x - t + total
-    total = t
-  }
-  return compensation !== 0 && Number.isFinite(compensation) ? total + compensation : total
-}
-
-/** The exact product `x * y` as a high part and a low part: Dekker's product with Veltkamp's split. */
-function exactProduct(x: number, y: number): [number, number] {
-  const z = x * y
-  const split = (a: number): [number, number] => {
-    const c = 134217729 * a
-    const hi = c - (c - a)
-    return [hi, a - hi]
-  }
-  const [xh, xl] = split(x)
-  const [yh, yl] = split(y)
-  return [z, xh * yh - z + xh * yl + xl * yh + xl * yl]
-}
-
-/** The exact sum `a + b`, for `|a| >= |b|`, as a high part and a low part. */
-function fastTwoSum(a: number, b: number): [number, number] {
-  const x = a + b
-  return [x, b - (x - a)]
-}
-
-/**
- * Python's `math.hypot(*values)` and `math.dist`: `vector_norm` of CPython 3.12, which scales, squares and adds with
- * no loss, then corrects the square root. `Math.hypot` can differ from it in the last bit.
- */
-export function pyHypot(...values: number[]): number {
-  const vec = values.map(Math.abs)
-  if (vec.some((v) => v === Infinity)) return Infinity
-  if (vec.some(Number.isNaN)) return NaN
-  const max = Math.max(0, ...vec)
-  if (max === 0 || vec.length <= 1) return max
-  let maxE = Math.floor(Math.log2(max)) + 1
-  while (max * 2 ** -maxE >= 1) maxE += 1
-  while (max * 2 ** -maxE < 0.5) maxE -= 1
-  if (maxE < -1023) return Math.hypot(...values)
-  const scale = 2 ** -maxE
-  let csum = 1
-  let frac1 = 0
-  let frac2 = 0
-  for (const v of vec) {
-    const x = v * scale
-    const [hi, lo] = exactProduct(x, x)
-    const [sum, rest] = fastTwoSum(csum, hi)
-    csum = sum
-    frac1 += lo
-    frac2 += rest
-  }
-  let h = Math.sqrt(csum - 1 + (frac1 + frac2))
-  const [hi, lo] = exactProduct(-h, h)
-  const [sum, rest] = fastTwoSum(csum, hi)
-  csum = sum
-  frac1 += lo
-  frac2 += rest
-  const x = csum - 1 + (frac1 + frac2)
-  h += x / (2 * h)
-  return h / scale
-}
-
-/**
  * Python's `f"{x:g}"`: six significant digits, half to even, with no trailing zeros, and an exponent of two digits or
  * more when the exponent is below -4 or from 6.
  */
@@ -203,18 +113,6 @@ function sixDigits(x: number): [string, number] {
   return [`${negative ? '-' : ''}${text[0]}.${text.slice(1, 6)}`, power]
 }
 
-/** Python's `repr(container[key])`, where `floats` marks the numbers that are floats. */
-export function pyReprAt(container: PyValue[] | PyDict, key: string | number, floats: JsonFloats): string {
-  const value = (container as Record<string | number, PyValue>)[key]
-  return typeof value === 'number' && floats.has(container, key) ? numberRepr(value, true) : repr(value, floats)
-}
-
-/** Python's `str(container[key])`, where `floats` marks the numbers that are floats. */
-export function pyStrAt(container: PyValue[] | PyDict, key: string | number, floats: JsonFloats): string {
-  const value = (container as Record<string | number, PyValue>)[key]
-  return typeof value === 'string' ? value : pyReprAt(container, key, floats)
-}
-
 /** Python's `str(value)`, which an f-string prints: a string as it is, anything else as `pyRepr`. */
 export function pyStr(value: unknown): string {
   return typeof value === 'string' ? value : pyRepr(value)
@@ -244,31 +142,6 @@ export function pyList(value: unknown): unknown[] {
   throw new TypeError(`'${pyTypeName(value)}' object is not iterable`)
 }
 
-/**
- * Python's `dict(value)` for a JSON value: a dict is copied, a list or string of pairs gives its pairs, and anything
- * else raises Python's `TypeError` or `ValueError`. A key that is not text becomes its `pyStr`, because a `PyDict`
- * holds text keys only.
- */
-export function pyDictOf(value: unknown): PyDict<PyValue> {
-  if (value !== null && typeof value === 'object' && !Array.isArray(value)) return pyDict(Object.entries(value as Record<string, PyValue>))
-  const out = pyDict<PyValue>()
-  pyList(value).forEach((item, index) => {
-    if (item === null || typeof item !== 'object' && typeof item !== 'string') {
-      throw new TypeError(`cannot convert dictionary update sequence element #${index} to a sequence`)
-    }
-    const pair = pyList(item)
-    if (pair.length !== 2) throw new ValueError(`dictionary update sequence element #${index} has length ${pair.length}; 2 is required`)
-    checkHashable(pair[0])
-    out[pyStr(pair[0])] = pair[1] as PyValue
-  })
-  return out
-}
-
-/** Throw Python's `TypeError` for a list or dict used as a dict key, as `key in dict` and `dict.get(key)` do. */
-export function checkHashable(key: unknown): void {
-  if (key !== null && typeof key === 'object') throw new TypeError(`unhashable type: '${pyTypeName(key)}'`)
-}
-
 /** Python's `type(value).__name__` for a JSON value. */
 export function pyTypeName(value: unknown): string {
   if (value === null || value === undefined) return 'NoneType'
@@ -293,51 +166,6 @@ export function pySplitlines(text: string): string[] {
 }
 
 const LINE_BREAKS = new Set(['\n', '\r', '\v', '\f', '\x1c', '\x1d', '\x1e', '\x85', '\u2028', '\u2029'])
-
-const ERRNO: Record<string, [number, string]> = {
-  ENOENT: [2, 'No such file or directory'],
-  EACCES: [13, 'Permission denied'],
-  EEXIST: [17, 'File exists'],
-  ENOTDIR: [20, 'Not a directory'],
-  EISDIR: [21, 'Is a directory'],
-  EIO: [5, 'Input/output error'],
-  ELOOP: [40, 'Too many levels of symbolic links'],
-  ENAMETOOLONG: [36, 'File name too long'],
-  EADDRINUSE: [98, 'Address already in use'],
-  EADDRNOTAVAIL: [99, 'Cannot assign requested address'],
-}
-
-/** The `strerror` of the `OSError` that Python raises for a file error of Node, such as `Permission denied`. */
-export function pyStrerror(error: unknown): string {
-  const known = ERRNO[(error as NodeJS.ErrnoException).code ?? '']
-  if (known !== undefined) return known[1]
-  return error instanceof Error ? error.message : pyStr(error)
-}
-
-/** True for an error of Node's file system, which has a POSIX code such as `ENOENT`. */
-export function isFileSystemError(error: unknown): boolean {
-  return error instanceof Error && ERRNO[(error as NodeJS.ErrnoException).code ?? ''] !== undefined
-}
-
-/** Python's `OSError`: a file operation failed. The message is the text that Python prints for it. */
-export class OSError extends Error {
-  override name = 'OSError'
-}
-
-/** Python's `StopIteration`: `next()` found no item and had no default. */
-export class StopIteration extends Error {
-  override name = 'StopIteration'
-}
-
-/**
- * A file error of Node as Python's `OSError` prints it, for example `[Errno 2] No such file or directory: '/a.md'`.
- * `path` is the file that Python names. An error with no known code keeps Node's message.
- */
-export function pyOSErrorText(error: unknown, path: string): string {
-  const known = ERRNO[(error as NodeJS.ErrnoException).code ?? '']
-  if (known === undefined) return error instanceof Error ? error.message : pyStr(error)
-  return `[Errno ${known[0]}] ${known[1]}: ${pyRepr(path)}`
-}
 
 // Python's str.isspace() is true for the categories Zs, Zl and Zp, the characters with bidirectional class WS, B or
 // S, and the ASCII whitespace. It is false for the BOM (Cf), which ECMAScript's trim() strips.
@@ -369,22 +197,15 @@ export function pySplit(text: string): string[] {
 
 /** Python's `int(text)` of a string: the whole number in Unicode decimal digits, or null where `int` raises `ValueError`. */
 export function pyInt(text: string): number | null {
-  const digits = pyIntText(text)
-  return digits === null ? null : Number(digits) + 0
+  const match = INT_TEXT.exec(text)
+  if (match === null) return null
+  const digits = [...match[1]!.replaceAll('_', '')].map((c) => (/\p{Nd}/u.test(c) ? digitValue(c) : c)).join('')
+  return Number(digits) + 0
 }
 
 // int() strips the characters of PY_SPACE apart from the separators \x1c to \x1f.
 const INT_SPACE = `[${[...PY_SPACE].filter((c) => c < '\x1c' || c > '\x1f').join('')}]*`
 const INT_TEXT = new RegExp(`^${INT_SPACE}([+-]?\\p{Nd}+(?:_\\p{Nd}+)*)${INT_SPACE}$`, 'u')
-
-/** The text of `str(int(text))` in ASCII digits, for example `-12` for ` -1_٢ `, or null where `int` raises. */
-export function pyIntText(text: string): string | null {
-  const match = INT_TEXT.exec(text)
-  if (match === null) return null
-  const digits = [...match[1]!.replaceAll('_', '')].map((c) => (/\p{Nd}/u.test(c) ? String(digitValue(c)) : c)).join('')
-  const unsigned = digits.replace(/^[+-]/, '').replace(/^0+(?=\d)/, '')
-  return digits.startsWith('-') && unsigned !== '0' ? `-${unsigned}` : unsigned
-}
 
 /** Python's `f"{n:+d}"`: a whole number with its sign, such as `+2`, `+0` or `-1`. */
 export function pySigned(n: number): string {
@@ -405,20 +226,6 @@ const DIGITS = new RegExp(
 /** Python's `text.isdigit()`. */
 export function pyIsDigit(text: string): boolean {
   return DIGITS.test(text)
-}
-
-/** Python's `KeyError`: `dict[key]` of a key that the dict does not hold. Its message is the repr of the key. */
-export class KeyError extends Error {
-  constructor(key: unknown) {
-    super(pyRepr(key))
-    this.name = 'KeyError'
-  }
-}
-
-/** Python's `dict[key]`: the value of an own key, or `KeyError`. */
-export function pyItem<T>(dict: Readonly<Record<string, T>>, key: string): T {
-  if (!Object.hasOwn(dict, key)) throw new KeyError(key)
-  return dict[key]!
 }
 
 /** Python's `int(value)` of a JSON value: it truncates a float, reads a string as `pyInt` does, and raises as Python does. */
@@ -517,18 +324,12 @@ export function pyReplace(text: string, old: string, replacement: string, count:
 
 /** Python's `repr(value)`, which `{value!r}` prints. `undefined` prints as `None`, as a missing key read with `get`. */
 export function pyRepr(value: unknown): string {
-  return repr(value)
-}
-
-function repr(value: unknown, floats?: JsonFloats): string {
   if (value === null || value === undefined) return 'None'
   if (typeof value === 'boolean') return value ? 'True' : 'False'
   if (typeof value === 'number') return numberRepr(value)
   if (typeof value === 'string') return stringRepr(value)
-  const item = (container: object, key: string | number, v: unknown) =>
-    typeof v === 'number' && floats?.has(container, key) ? numberRepr(v, true) : repr(v, floats)
-  if (Array.isArray(value)) return `[${value.map((v, i) => item(value, i, v)).join(', ')}]`
-  if (isPlainObject(value)) return `{${entries(value).map(([k, v]) => `${stringRepr(k)}: ${item(value, k, v)}`).join(', ')}}`
+  if (Array.isArray(value)) return `[${value.map(pyRepr).join(', ')}]`
+  if (isPlainObject(value)) return `{${entries(value).map(([k, v]) => `${stringRepr(k)}: ${pyRepr(v)}`).join(', ')}}`
   throw new TypeError(`pyRepr takes a value that JSON can hold, not ${typeof value}`)
 }
 
@@ -542,13 +343,12 @@ function entries(value: { [key: string]: PyValue }): [string, PyValue][] {
 
 /**
  * Python's `repr` of an int, or of a float: the shortest digits, with an exponent below 1e-4 and from 1e16. A number
- * with no fraction is an int unless `float` is true. A whole number of 1e21 or more prints as a float, as
- * `isWholeNumber` reads it.
+ * with no fraction is an int. A whole number of 1e21 or more prints as a float, as `isWholeNumber` reads it.
  */
-function numberRepr(value: number, float = false): string {
+function numberRepr(value: number): string {
   if (Number.isNaN(value)) return 'nan'
   if (!Number.isFinite(value)) return value > 0 ? 'inf' : '-inf'
-  if (Number.isInteger(value) && !float && Math.abs(value) < 1e21) return BigInt(value).toString()
+  if (Number.isInteger(value) && Math.abs(value) < 1e21) return BigInt(value).toString()
   if (Object.is(value, -0)) return '-0.0'
   const [mantissa = '', exponentText = '0'] = value.toExponential().split('e')
   const sign = mantissa.startsWith('-') ? '-' : ''
@@ -592,203 +392,40 @@ function escapeCode(code: number): string {
  * out, as `JSON.stringify` does. With `ensureAscii` false, as `ensure_ascii=False`, those characters stay as they are;
  * a lone surrogate is still escaped, where Python would write it as it is.
  */
-export function pyDumps(value: PyValue, indent?: number, ensureAscii = true, floats?: JsonFloats): string {
-  return dump(value, indent, '', ensureAscii ? stringJson : (text) => JSON.stringify(text), floats, false)
+export function pyDumps(value: PyValue, indent?: number, ensureAscii = true): string {
+  return dump(value, indent, '', ensureAscii ? stringJson : (text) => JSON.stringify(text))
 }
 
-function dump(
-  value: PyValue, indent: number | undefined, outer: string, string: (text: string) => string, floats: JsonFloats | undefined,
-  float: boolean,
-): string {
+function dump(value: PyValue, indent: number | undefined, outer: string, string: (text: string) => string): string {
   if (value === null || value === undefined) return 'null'
   if (typeof value === 'boolean') return value ? 'true' : 'false'
-  if (typeof value === 'number') return numberJson(value, float)
+  if (typeof value === 'number') return numberJson(value)
   if (typeof value === 'string') return string(value)
   const items: [string | number, PyValue][] = Array.isArray(value) ? value.map((v, i) => [i, v]) : entries(value)
   const [open, close] = Array.isArray(value) ? ['[', ']'] : ['{', '}']
   if (items.length === 0) return `${open}${close}`
   const inner = indent === undefined ? '' : outer + ' '.repeat(indent)
-  const parts = items.map(([k, v]) => {
-    const child = dump(v, indent, inner, string, floats, floats?.has(value, k) ?? false)
-    return `${typeof k === 'number' ? '' : `${string(k)}: `}${child}`
-  })
+  const parts = items.map(([k, v]) => `${typeof k === 'number' ? '' : `${string(k)}: `}${dump(v, indent, inner, string)}`)
   if (indent === undefined) return `${open}${parts.join(', ')}${close}`
   return `${open}\n${inner}${parts.join(`,\n${inner}`)}\n${outer}${close}`
 }
 
-function numberJson(value: number, float: boolean): string {
+function numberJson(value: number): string {
   if (Number.isNaN(value)) return 'NaN'
   if (!Number.isFinite(value)) return value > 0 ? 'Infinity' : '-Infinity'
-  return numberRepr(value, float)
+  return numberRepr(value)
 }
 
 function stringJson(text: string): string {
   return JSON.stringify(text).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
 }
 
-/**
- * Python's `json.loads(text)`, with each JSON object as a `PyDict`. Throws `SyntaxError`. `onNumber` receives the
- * path and source text of each number, for callers that distinguish a JSON integer from a float.
- */
-export function loads(text: string, onNumber?: (path: readonly (string | number)[], source: string) => void): PyValue {
-  const reader = new JsonReader(text, onNumber)
+/** Python's `json.loads(text)`, with each JSON object as a `PyDict`. Throws `SyntaxError`. */
+export function loads(text: string): PyValue {
+  const reader = new JsonReader(text)
   const value = reader.value()
   reader.end()
   return value
-}
-
-/**
- * The JSON numbers with no fraction that Python reads as a float, such as `20.0` or `2e1`. Each mark is on the list or
- * dict that holds the number and its key there, so it moves with that list or dict. `pyRepr` and `pyDumps` print a
- * marked number as a float.
- */
-export class JsonFloats {
-  private readonly marks = new WeakMap<object, Set<string | number>>()
-
-  has(container: object, key: string | number): boolean {
-    return this.marks.get(container)?.has(key) ?? false
-  }
-
-  /** Mark `container[key]` as a float when `float` is true, else remove its mark. */
-  set(container: object, key: string | number, float: boolean): void {
-    const keys = this.marks.get(container) ?? new Set()
-    if (float) keys.add(key)
-    else keys.delete(key)
-    this.marks.set(container, keys)
-  }
-
-  /** Copy the mark of `from[fromKey]` to `to[toKey]`. */
-  copy(from: object, fromKey: string | number, to: object, toKey: string | number): void {
-    this.set(to, toKey, this.has(from, fromKey))
-  }
-}
-
-/** `loads(text)`, and the numbers of the value that Python reads as a float with no fraction. Throws `SyntaxError`. */
-export function loadsWithFloats(text: string): { value: PyValue; floats: JsonFloats } {
-  const paths: (readonly (string | number)[])[] = []
-  const value = loads(text, (path, source) => {
-    if (!isJsonInteger(source) && path.length) paths.push(path)
-  })
-  const floats = new JsonFloats()
-  for (const path of paths) {
-    let container = value as Record<string | number, PyValue>
-    for (const key of path.slice(0, -1)) container = container[key] as Record<string | number, PyValue>
-    floats.set(container, path.at(-1)!, true)
-  }
-  return { value, floats }
-}
-
-/**
- * The message of the `JSONDecodeError` that Python's `json.loads(text)` raises, such as
- * `Expecting ',' delimiter: line 2 column 3 (char 9)`, or null where Python loads `text`.
- */
-export function pyJsonErrorText(text: string): string | null {
-  const chars = [...text]
-  const fail = (message: string, at: number) => new PyJsonError(message, chars, at)
-  const space = (at: number) => {
-    while (at < chars.length && ' \t\n\r'.includes(chars[at]!)) at++
-    return at
-  }
-  const value = (at: number): number => {
-    const char = chars[at]
-    if (char === '"') return string(at)
-    if (char === '{') return object(at)
-    if (char === '[') return array(at)
-    for (const word of ['null', 'true', 'false', 'NaN', 'Infinity', '-Infinity']) {
-      if (chars.slice(at, at + word.length).join('') === word) return at + word.length
-    }
-    const end = numberEnd(at)
-    if (end === null) throw fail('Expecting value', at)
-    return end
-  }
-  const digit = (at: number) => {
-    const char = chars[at]
-    return char !== undefined && char >= '0' && char <= '9'
-  }
-  const digitsEnd = (at: number) => {
-    while (digit(at)) at++
-    return at
-  }
-  const numberEnd = (start: number): number | null => {
-    let at = chars[start] === '-' ? start + 1 : start
-    if (chars[at] === '0') at++
-    else if (digit(at)) at = digitsEnd(at)
-    else return null
-    if (chars[at] === '.' && digit(at + 1)) at = digitsEnd(at + 1)
-    if (chars[at] === 'e' || chars[at] === 'E') {
-      const sign = chars[at + 1] === '+' || chars[at + 1] === '-' ? at + 2 : at + 1
-      if (digit(sign)) at = digitsEnd(sign)
-    }
-    return at
-  }
-  const string = (start: number): number => {
-    let at = start + 1
-    for (;;) {
-      while (at < chars.length && chars[at] !== '"' && chars[at] !== '\\') {
-        if (chars[at]!.codePointAt(0)! < 0x20) throw fail('Invalid control character at', at)
-        at++
-      }
-      if (at >= chars.length) throw fail('Unterminated string starting at', start)
-      if (chars[at] === '"') return at + 1
-      at++
-      if (at >= chars.length) throw fail('Unterminated string starting at', start)
-      if (chars[at] !== 'u') {
-        if (!'"\\/bfnrt'.includes(chars[at]!)) throw fail('Invalid \\escape', at - 1)
-        at++
-        continue
-      }
-      const end = at + 5
-      if (end >= chars.length || !isHex(at + 1)) throw fail('Invalid \\uXXXX escape', at)
-      const code = Number.parseInt(chars.slice(at + 1, end).join(''), 16)
-      at = end
-      if (code >= 0xd800 && code <= 0xdbff && end + 6 < chars.length && chars[end] === '\\' && chars[end + 1] === 'u') {
-        if (!isHex(end + 2)) throw fail('Invalid \\uXXXX escape', end + 1)
-        at = end + 6
-      }
-    }
-  }
-  const isHex = (at: number) => chars.slice(at, at + 4).every((c) => /^[0-9a-fA-F]$/.test(c))
-  const object = (start: number): number => {
-    let at = space(start + 1)
-    if (chars[at] === '}') return at + 1
-    for (;;) {
-      if (chars[at] !== '"') throw fail('Expecting property name enclosed in double quotes', at)
-      at = space(string(at))
-      if (chars[at] !== ':') throw fail("Expecting ':' delimiter", at)
-      at = space(value(space(at + 1)))
-      if (chars[at] === '}') return at + 1
-      if (chars[at] !== ',') throw fail("Expecting ',' delimiter", at)
-      at = space(at + 1)
-    }
-  }
-  const array = (start: number): number => {
-    let at = space(start + 1)
-    if (chars[at] === ']') return at + 1
-    for (;;) {
-      at = space(value(at))
-      if (chars[at] === ']') return at + 1
-      if (chars[at] !== ',') throw fail("Expecting ',' delimiter", at)
-      at = space(at + 1)
-    }
-  }
-  try {
-    if (chars[0] === '﻿') throw fail('Unexpected UTF-8 BOM (decode using utf-8-sig)', 0)
-    const end = space(value(space(0)))
-    if (end !== chars.length) throw fail('Extra data', end)
-    return null
-  } catch (error) {
-    if (error instanceof PyJsonError) return error.message
-    throw error
-  }
-}
-
-class PyJsonError extends Error {
-  constructor(message: string, chars: readonly string[], at: number) {
-    const before = chars.slice(0, at)
-    const line = before.filter((c) => c === '\n').length + 1
-    const column = at - before.lastIndexOf('\n')
-    super(`${message}: line ${line} column ${column} (char ${at})`)
-  }
 }
 
 /**
@@ -848,32 +485,22 @@ export function pyEquals(a: PyValue, b: PyValue): boolean {
 }
 
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y
-const JSON_INTEGER = /^-?(?:0|[1-9]\d*)$/
-
-/** Whether `source` is the JSON token of an integer rather than a float, including `1.0` and `1e0`. */
-export function isJsonInteger(source: string): boolean {
-  return JSON_INTEGER.test(source)
-}
-
 const WHITESPACE = /[ \t\n\r]*/y
-// `JSON.parse` of the match refuses a control character and a wrong escape.
 const STRING = /"(?:[^"\\]|\\.)*"/y
 
 class JsonReader {
   private at = 0
   private readonly text: string
-  private readonly onNumber?: (path: readonly (string | number)[], source: string) => void
 
-  constructor(text: string, onNumber?: (path: readonly (string | number)[], source: string) => void) {
+  constructor(text: string) {
     this.text = text
-    this.onNumber = onNumber
   }
 
-  value(path: (string | number)[] = []): PyValue {
+  value(): PyValue {
     this.skip()
     const char = this.text[this.at]
-    if (char === '{') return this.object(path)
-    if (char === '[') return this.array(path)
+    if (char === '{') return this.object()
+    if (char === '[') return this.array()
     if (char === '"') return this.string()
     for (const [word, value] of [['true', true], ['false', false], ['null', null]] as const) {
       if (this.text.startsWith(word, this.at)) {
@@ -884,13 +511,10 @@ class JsonReader {
     for (const word of ['NaN', 'Infinity', '-Infinity']) {
       if (this.text.startsWith(word, this.at)) {
         this.at += word.length
-        this.onNumber?.(path, word)
         return Number(word)
       }
     }
-    const source = this.match(NUMBER, 'a value')
-    this.onNumber?.(path, source)
-    return Number(source)
+    return Number(this.match(NUMBER, 'a value'))
   }
 
   end(): void {
@@ -898,7 +522,7 @@ class JsonReader {
     if (this.at < this.text.length) this.fail('the end of the text')
   }
 
-  private object(path: (string | number)[]): PyDict {
+  private object(): PyDict {
     const dict = pyDict()
     this.at++
     this.skip()
@@ -907,29 +531,36 @@ class JsonReader {
       this.skip()
       const key = this.string()
       this.skip()
-      this.expect(':')
-      dict[key] = this.value([...path, key])
+      if (!this.take(':')) this.fail("':'")
+      dict[key] = this.value()
       this.skip()
     } while (this.take(','))
-    this.expect('}')
+    if (!this.take('}')) this.fail("',' or '}'")
     return dict
   }
 
-  private array(path: (string | number)[]): PyValue[] {
+  private array(): PyValue[] {
     const list: PyValue[] = []
     this.at++
     this.skip()
     if (this.take(']')) return list
     do {
-      list.push(this.value([...path, list.length]))
+      list.push(this.value())
       this.skip()
     } while (this.take(','))
-    this.expect(']')
+    if (!this.take(']')) this.fail("',' or ']'")
     return list
   }
 
   private string(): string {
-    return JSON.parse(this.match(STRING, 'a string')) as string
+    const start = this.at
+    const source = this.match(STRING, 'a string in double quotes')
+    try {
+      return JSON.parse(source) as string
+    } catch {
+      this.at = start
+      this.fail('a string with only valid escapes and no line break or tab')
+    }
   }
 
   private match(pattern: RegExp, what: string): string {
@@ -950,12 +581,9 @@ class JsonReader {
     return true
   }
 
-  private expect(char: string): void {
-    if (!this.take(char)) this.fail(`'${char}'`)
-  }
-
   private fail(what: string): never {
-    throw new SyntaxError(`expected ${what} at character ${this.at} of the JSON text`)
+    const lines = this.text.slice(0, this.at).split('\n')
+    throw new SyntaxError(`expected ${what} at line ${lines.length}, column ${lines.at(-1)!.length + 1}`)
   }
 }
 
@@ -977,21 +605,13 @@ export function filesUnder(root: string, enter: (name: string) => boolean = () =
       const path = join(folder, entry.name)
       if (entry.isDirectory()) {
         if (enter(entry.name)) walk(path)
-      } else if (!(entry.isSymbolicLink() && isFolder(path))) {
+      } else if (!(entry.isSymbolicLink() && isDir(path))) {
         found.push(path)
       }
     }
   }
   walk(root)
   return found.sort(byCodePoint)
-}
-
-function isFolder(path: string): boolean {
-  try {
-    return statSync(path).isDirectory()
-  } catch {
-    return false
-  }
 }
 
 /**
@@ -1031,11 +651,11 @@ export function pyNormpath(path: string): string {
 export class SymlinkLoopError extends Error {}
 
 /**
- * Python's `Path(path).resolve()`, a port of `os.path.realpath`: it reads `path` part by part from the left, follows
- * each symlink, also one whose target does not exist, and reads a `..` part after the symlink before it. A missing part
- * stays as it is. A relative `path` starts at the working folder.
+ * Python's `Path(path).resolve()`: it reads `path` part by part from the left, follows each symlink, also one whose
+ * target does not exist, and reads a `..` part after the symlink before it. A missing part stays as it is. A relative
+ * `path` starts at the working folder.
  *
- * @throws SymlinkLoopError when the path goes through a symlink loop, as Python 3.12 raises `RuntimeError`.
+ * @throws SymlinkLoopError when the path goes through a symlink loop, where Python raises `RuntimeError`.
  */
 export function pyResolve(path: string): string {
   // eslint-disable-next-line no-restricted-properties -- Path.resolve() starts a relative path at the working folder.
@@ -1087,21 +707,6 @@ function joinRealPath(start: string, rest: string, seen: Map<string, string | nu
 /** `n` with three digits at least, as Python's `f"{n:03d}"`: the sign counts as a digit. */
 export function pad3(n: number): string {
   return n < 0 ? `-${String(-n).padStart(2, '0')}` : String(n).padStart(3, '0')
-}
-
-/** Python's `IndexError`, which a list index past either end raises. */
-export class IndexError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'IndexError'
-  }
-}
-
-/** Python's `items[index]`: a negative index counts from the end. Throws `IndexError` past either end. */
-export function pyIndex<T>(items: readonly T[], index: number): T {
-  const at = index < 0 ? items.length + index : index
-  if (at < 0 || at >= items.length) throw new IndexError('list index out of range')
-  return items[at]!
 }
 
 /** Python's `min(items, key=key)`: the first item with the least key. Throws `RangeError` for no items. */

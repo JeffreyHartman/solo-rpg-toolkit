@@ -1,7 +1,5 @@
-/**
- * Tests for the OSE dungeon turn through `Engine.act`: Search, Listen, Rest, light, and the wandering trigger. Ported
- * from `tests/test_harness_dungeon_turn.py`.
- */
+/** Tests for the OSE dungeon turn through `Engine.act`: Search, Listen, Rest, light, and the wandering trigger. */
+import type { LightSource } from '@solo-rpg/shared/protocol'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,7 +7,6 @@ import { test, type TestContext } from 'node:test'
 import type { Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import { PluginError, UnknownCommandError } from '../src/errors.ts'
-import type { LightSource } from '../src/light.ts'
 import type { MapData } from '../src/mapstate.ts'
 import { DEFAULT_WANDERING } from '../../../plugins/ose/server/dungeon-turn.ts'
 import { oseData } from '../../../plugins/ose/server/data.ts'
@@ -19,7 +16,10 @@ import { Registry, type Plugin } from '../src/registry.ts'
 import { RuntimeError } from '../src/rng.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { loadTable } from '../src/tables.ts'
-import { copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, OSE_DATA_DIR, reopen, settlement, tempFolder, wakes, writeTable } from './fixtures.ts'
+import {
+  copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, OSE_DATA_DIR, reopen, settlement, tempFolder, wakes, writeTable,
+  newCampaign, types,
+} from './fixtures.ts'
 
 const WANDERING_TABLE = {
   name: 'ose/w', description: 'd', dice: 'd6', source: 'test',
@@ -57,7 +57,6 @@ function engineWith(t: TestContext, rolls: number[], options: EngineOptions = {}
 }
 
 const run = (engine: Engine, name: string) => engine.act({ type: 'procedure', name })
-const types = (events: { type: string }[]) => events.map((e) => e.type)
 /** The dungeon turn number from engine time, and the OSE rest counter. */
 const dungeon = (engine: Engine) => {
   const state = engine.state()
@@ -407,7 +406,7 @@ function pingPlugin(loop = false): Plugin {
 }
 
 function pingEngine(t: TestContext, loop: boolean): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ping'] }), new ScriptedDice([]), { ping: () => pingPlugin(loop) })
+  return reopen(newCampaign(t, { plugins: ['ping'] }), new ScriptedDice([]), { ping: () => pingPlugin(loop) })
 }
 
 test('trigger events follow their source event and fire further triggers', (t) => {

@@ -1,29 +1,30 @@
 /**
- * The harness server, ported from `server.py`: one WebSocket at `/ws` for the open campaign, plus the built web app.
- * The doc comment of `packages/shared/src/protocol.ts` lists every message in both directions.
+ * The harness server: one WebSocket at `/ws` for the open campaign, plus the built web app. The doc comment of
+ * `packages/shared/src/protocol.ts` lists every message in both directions.
  *
  * The Referee turns of `say`, `ask` and a waking `act` run here, with the campaign library, the session flow and the
  * Books screen.
  */
-import type { BookRow as ProtocolBookRow, BookStep, ChatOffer, ContextReading, MechanicsCard, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
+import type { BookStep, ChatOffer, ContextReading, MechanicsCard, Page, PluginsByKind, RefereeEvent as PlayerRefereeEvent, ServerMessage } from '@solo-rpg/shared/protocol'
 import { kilo } from '@solo-rpg/shared/tokens'
 import { existsSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
-import type { BookRow, BookShelf } from './books.ts'
+import type { BookShelf } from './books.ts'
 import { listFolder } from './browse.ts'
 import type { Digest } from './digest.ts'
 import type { Engine } from './engine.ts'
-import { BookError, HarnessError, PageNotFoundError } from './errors.ts'
+import { BookError, CampaignFileError, errorText, HarnessError, PageNotFoundError } from './errors.ts'
 import { playerHistory } from './history.ts'
 import { incoming, type Incoming, type MessageType } from './incoming.ts'
 import type { Library } from './library.ts'
 import { hasMap, maps } from './mapstate.ts'
+import { isDict } from './narrow.ts'
 import { eventLine, playerEvents, refereeEvents, refereeLine, toldEvents } from './playerview.ts'
 import { TablePreferences } from './preferences.ts'
-import { loads, pyDict, pyGet, pyList, pyOr, pyOSErrorText, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
+import { loads, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
 import { endSessionRequest, openingRequest, playerParts, recapRequest, type Referee, type TurnKind } from './referee/base.ts'
 import type { RefereeEvent } from './referee/events.ts'
 import { ENGINE_TOOL_PREFIX } from './referee/guard.ts'
@@ -31,7 +32,7 @@ import { END_SESSION_TOOL } from './referee/tools.ts'
 import {
   CLOSE_WITHOUT_WRITEUP, OPENING_TURN, RESUME_SESSION, START_SESSION, START_WITHOUT_RECAP, campaignScreen, isOpen, unstarted,
 } from './sessions.ts'
-import { PLAYER, hasWake, type Event, type State } from './state.ts'
+import { PLAYER, hasWake, type Event } from './state.ts'
 import { serveStatic } from './static-files.ts'
 import { sessionNote } from './vault.ts'
 
@@ -39,7 +40,6 @@ import { sessionNote } from './vault.ts'
 const BROWSE_TIMEOUT = 10_000
 /** The fewest milliseconds between two `book_progress` messages of one step, apart from its first and last. */
 const PROGRESS_INTERVAL = 250
-
 
 /**
  * What the read-only markdown panel can show, by `open_page` source. A source takes a name or a key, never a path, and
@@ -85,16 +85,13 @@ type TableType = Exclude<MessageType, BookType | 'list_campaigns' | 'new_campaig
 const BOOK_TYPES: readonly string[] = ['books', 'browse', 'choose_books', 'check_books', 'import_books'] satisfies BookType[]
 /** A browser message before its check: one JSON object. */
 type JsonObject = { [key: string]: PyValue }
-/** A player command of `act` or the answer of a proposal or judgment call, read with Python's `dict.get` semantics. */
+/** A player command of `act` or the answer of a proposal or judgment call. A missing field reads as null. */
 type Command = Record<string, unknown>
 
 type Snapshot = Extract<ServerMessage, { type: 'snapshot' }>
 type Reply = (payload: ServerMessage) => void
 
-/** The Referee methods that the server calls. */
-export type ServedReferee = Referee
-
-/** Thrown into the work of a campaign that another campaign replaced, as asyncio cancels a task. */
+/** Thrown into the work of a campaign that another campaign replaced. */
 class Cancelled extends Error {}
 
 /** The connections of the server, the campaign open on it, if any, and the Books screen. */
@@ -108,7 +105,7 @@ class Hub {
   private readonly bookSteps = new Map<string, BookStep>()
   private readonly bookErrors = new Map<string, string>()
 
-  constructor(engine: Engine | null, referee: ServedReferee | null, library: Library | null, books: BookShelf | null, home: string) {
+  constructor(engine: Engine | null, referee: Referee | null, library: Library | null, books: BookShelf | null, home: string) {
     this.table = engine === null ? null : new Table(this, engine, referee)
     this.library = library
     this.books = books
@@ -141,7 +138,8 @@ class Hub {
   /** Create a campaign from `create`, or open the campaign `id`, and show it on every connection. */
   private async switch(ws: WebSocket, create: Incoming<'new_campaign'> | null, id: unknown): Promise<void> {
     if (this.library === null) return send(ws, error('This server has no campaign folder.'))
-    let opened: [Engine, ServedReferee | null]
+    let table: Table
+    let snapshot: Snapshot
     try {
       if (create !== null) {
         id = this.library.create(pyStr(pyOr(create.name, '')), {
@@ -150,14 +148,32 @@ class Hub {
           premise: pyStr(pyOr(create.premise, '')),
         })
       }
-      opened = this.library.open(pyStr(id))
+      ;[table, snapshot] = this.open(this.library, pyStr(id))
     } catch (caught) {
       if (!(caught instanceof HarnessError)) throw caught
       return send(ws, error(caught.message))
     }
     await this.close()
-    this.table = new Table(this, ...opened)
-    this.broadcast(this.table.snapshotMessage())
+    this.table = table
+    this.broadcast(snapshot)
+  }
+
+  /**
+   * The table of the campaign `id` and its first message. Throws `CampaignFileError` for a campaign whose files the
+   * engine cannot read, also when no check found the reason, such as a map with no links.
+   */
+  private open(library: Library, id: string): [Table, Snapshot] {
+    try {
+      const table = new Table(this, ...library.open(id))
+      return [table, table.snapshotMessage()]
+    } catch (caught) {
+      if (caught instanceof HarnessError) throw caught
+      console.error(caught)
+      throw new CampaignFileError(
+        `The campaign '${id}' cannot be opened. Its files are damaged or from an older version of the harness (${errorText(caught)}).`,
+        { cause: caught },
+      )
+    }
   }
 
   /** Answer a message of the Books screen. A check and an import run in the background, so no turn waits for them. */
@@ -169,7 +185,7 @@ class Hub {
       if (message.type === 'browse') return send(ws, await this.folder(books, pyStr(pyOr(message.path, ''))))
       const importer = pyStr(pyOr(message.importer, ''))
       this.refuseBusy(importer)
-      if (message.type === 'choose_books') await books.choose(importer, Array.isArray(message.paths) ? (message.paths as PyValue[]) : [])
+      if (message.type === 'choose_books') await books.choose(importer, Array.isArray(message.paths) ? message.paths : [])
       await this.startBookStep(books, importer, message.type === 'import_books' ? 'import' : 'check')
     } catch (caught) {
       if (!(caught instanceof BookError)) throw caught
@@ -183,12 +199,12 @@ class Hub {
   }
 
   private async booksMessage(books: BookShelf): Promise<ServerMessage> {
-    const rows: BookRow[] = await books.rows()
+    const rows = await books.rows()
     for (const row of rows) {
       const failed = this.bookErrors.get(row.id)
       if (failed !== undefined) row.error = failed
     }
-    return { type: 'books', importers: rows as ProtocolBookRow[], busy: pyDict([...this.bookSteps]) }
+    return { type: 'books', importers: rows, busy: pyDict([...this.bookSteps]) }
   }
 
   /** The listing for the browse dialog: of `path`, else of the folder of the last pick, else of the home folder. */
@@ -229,7 +245,7 @@ class Hub {
       if (step === 'check') await books.check(importer, progress)
       else await books.runImport(importer, progress)
     } catch (caught) {
-      this.bookErrors.set(importer, caught instanceof HarnessError ? caught.message : pythonError(caught))
+      this.bookErrors.set(importer, caught instanceof HarnessError ? caught.message : String(caught))
     } finally {
       this.bookSteps.delete(importer)
     }
@@ -250,7 +266,7 @@ class Hub {
 class Table {
   private readonly hub: Hub
   private readonly engine: Engine
-  private readonly referee: ServedReferee | null
+  private readonly referee: Referee | null
   private context: ContextReading | null = null
   /** The Referee turns that run or wait to run. From the first one on, the engine refuses player commands. */
   private queuedTurns = 0
@@ -264,7 +280,7 @@ class Table {
   private readonly cancelled: Promise<never>
   private cancel: () => void = () => {}
 
-  constructor(hub: Hub, engine: Engine, referee: ServedReferee | null) {
+  constructor(hub: Hub, engine: Engine, referee: Referee | null) {
     this.hub = hub
     this.engine = engine
     this.referee = referee
@@ -404,7 +420,7 @@ class Table {
       const digest = engine.unseenDigest()
       const state = engine.state()
       const request = openingRequest(engine.makeProcedures(), maps(state), engine.timeUnits())
-      const shown = openingRequest(engine.makeProcedures(), maps(engine.playerState(state) as unknown as State), engine.timeUnits())
+      const shown = openingRequest(engine.makeProcedures(), engine.playerState(state).maps, engine.timeUnits())
       await this.streamTurn(request, 'play', digest, shown)
       if (hasMap(engine.state())) {
         engine.moveCursor()
@@ -527,7 +543,7 @@ class Table {
     }
   }
 
-  /** Run `work` in the background. An error that it does not handle is logged, as asyncio logs a failed task. */
+  /** Run `work` in the background. An error that it does not handle is logged. */
   private start(work: Promise<void>): void {
     const task = work
       .catch((caught: unknown) => {
@@ -727,7 +743,7 @@ class Table {
   }
 
   /**
-   * End the Referee's turns, as asyncio cancels them, then the Referee. Each cancelled turn ends its count on this
+   * Cancel the Referee's turns, then close the Referee. Each cancelled turn ends its count on this
    * campaign's engine before another campaign opens.
    */
   async close(): Promise<void> {
@@ -754,7 +770,7 @@ class Table {
 
   /**
    * Run `work` and return whether it ran. A failure goes to `ws` only: a harness error as its message, any other error
-   * with its class name, as `server.py` sends a plugin bug.
+   * with its class name.
    */
   private guard(ws: WebSocket, work: () => unknown): boolean {
     try {
@@ -843,25 +859,6 @@ function cardRequest(cards: AskedCard[]): string {
   return `The player clicked Ask the Referee on a mechanics card in the chat. The card reads:\n${cards.map(cardLine).join('\n')}\nAnswer the player about this card.`
 }
 
-const OS_ERRORS: Record<string, string> = {
-  ENOENT: 'FileNotFoundError', EACCES: 'PermissionError', EPERM: 'PermissionError', EEXIST: 'FileExistsError',
-  EISDIR: 'IsADirectoryError', ENOTDIR: 'NotADirectoryError',
-}
-
-/** `f"{type(exc).__name__}: {exc}"` of an importer bug, with a file error of Node named as Python's `OSError`. */
-function pythonError(caught: unknown): string {
-  const failed = caught as NodeJS.ErrnoException
-  if (typeof failed?.code === 'string' && failed.syscall !== undefined) {
-    return `${OS_ERRORS[failed.code] ?? 'OSError'}: ${pyOSErrorText(failed, failed.path ?? '')}`
-  }
-  return caught instanceof Error ? `${caught.name}: ${caught.message}` : `Exception: ${pyStr(caught)}`
-}
-
-/** `str(exc)` of an error that a Referee adapter raised. */
-function errorText(caught: unknown): string {
-  return caught instanceof Error ? caught.message : pyStr(caught)
-}
-
 function error(message: string): ServerMessage {
   return { type: 'error', message }
 }
@@ -881,8 +878,8 @@ function isBookMessage(message: Incoming): message is Incoming<BookType> {
 }
 
 /**
- * The JSON object in `data`, or null for text that is not one JSON object. The Python server drops the connection
- * with no close frame then, so the caller does too, and the browser gets close code 1006.
+ * The JSON object in `data`, or null for text that is not one JSON object. The caller then drops the connection with no
+ * close frame, and the browser gets close code 1006.
  */
 function parse(data: RawData): JsonObject | null {
   let value: PyValue
@@ -891,12 +888,12 @@ function parse(data: RawData): JsonObject | null {
   } catch {
     return null
   }
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : null
+  return isDict(value) ? value : null
 }
 
 /**
  * Run `work`, a handler of `ws`. An error that the handler does not turn into an error message drops the connection
- * with no close frame, as the Python server does, and the server goes on. `Cancelled` ends the handler only.
+ * with no close frame, and the server goes on. `Cancelled` ends the handler only.
  */
 function dropOnError(ws: WebSocket, work: () => void | Promise<void>): Promise<void> {
   const drop = (error: unknown) => {
@@ -918,7 +915,6 @@ function logError(error: Error): void {
   console.error(error)
 }
 
-// uvicorn's defaults: `ws_ping_interval` and `ws_ping_timeout` of 20 s, and `ws_max_size` of 16 MiB.
 const PING_MS = 20_000
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 
@@ -926,7 +922,7 @@ export interface App {
   server: Server
   /** Listen on `host` and `port`, 0 for a free port, and resolve to the port. */
   listen: (port: number, host: string) => Promise<number>
-  /** Drop every open connection, as uvicorn does on shutdown, then close the server. */
+  /** Drop every open connection, then close the server. */
   stop: () => Promise<void>
 }
 
@@ -937,7 +933,7 @@ export interface App {
  * gets a ping every `pingMs`, and a connection that answers no ping before the next one is dropped.
  */
 export function createApp(
-  engine: Engine | null, webDist: string | null = null, referee: ServedReferee | null = null, library: Library | null = null,
+  engine: Engine | null, webDist: string | null = null, referee: Referee | null = null, library: Library | null = null,
   books: BookShelf | null = null, home = '/', pingMs = PING_MS,
 ): App {
   const hub = new Hub(engine, referee, library, books, home)
@@ -972,7 +968,7 @@ export function createApp(
       clearInterval(pings)
       hub.sockets.delete(ws)
     })
-    // Each message waits for the one before it from the same connection, as the receive loop of `server.py` awaits it.
+    // Each message waits for the one before it from the same connection.
     let handled = dropOnError(ws, () => send(ws, hub.firstMessage()))
     ws.on('message', (data) => {
       const message = parse(data)

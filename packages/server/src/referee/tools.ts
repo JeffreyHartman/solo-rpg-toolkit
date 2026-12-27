@@ -1,8 +1,7 @@
 /**
- * The engine tools the Referee can call, and the labels the UI shows for every tool, ported from `referee/tools.py`.
- * `create_character` and `edit` are in `edit-tools.ts`, the map tools in `map-tools.ts`, and `read_rule` is in
- * `rule-tools.ts`, and `resolve_check` in `check-tools.ts`. `command-tools.ts` makes a tool of each plugin command that the
- * Referee can start.
+ * The engine tools the Referee can call, and the labels the UI shows for every tool. `create_character` and `edit` are
+ * in `edit-tools.ts`, the map tools in `map-tools.ts`, `read_rule` in `rule-tools.ts`, and `resolve_check` in
+ * `check-tools.ts`. `command-tools.ts` makes a tool of each plugin command that the Referee can start.
  */
 import { existsSync } from 'node:fs'
 import { basename, isAbsolute, relative, sep } from 'node:path'
@@ -10,19 +9,20 @@ import type { CampaignPaths } from '../campaign.ts'
 import { wayName } from '../doors.ts'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
+import { within } from '../files.ts'
 import { activeMap, activeMapId, hasMap, partyArea } from '../mapstate.ts'
 import { pyDict, pyEquals, pyGet, pyOr, pyResolve, pyStr, pyStrip, truthy, type PyValue, pyPath } from '../python.ts'
-import { REFEREE, type Event, type State } from '../state.ts'
+import { REFEREE, type Event } from '../state.ts'
 import { checkTools } from './check-tools.ts'
 import { commandTools } from './command-tools.ts'
 import { CREATE_CHARACTER_TOOL, EDIT_TOOL } from './edit-tools.ts'
-import { getsPlayerView, type TurnKind } from './base.ts'
+import { getsPlayerView, type TurnKind, type TurnState } from './base.ts'
 import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
 import { MAP_TOOLS, mapAreaNameIn } from './map-tools.ts'
 import { READ_RULE } from './rule-tools.ts'
 import { TIME_GUIDE, timeTools } from './time-tools.ts'
 
-export const SECRET_NOTES = "the Referee's secret notes"
+const SECRET_NOTES = "the Referee's secret notes"
 
 /** The full name of the `end_session` tool, after which the server runs End session. */
 export const END_SESSION_TOOL = `${ENGINE_TOOL_PREFIX}end_session`
@@ -35,15 +35,40 @@ export interface ToolOutcome {
 /** The Referee turn that runs: its kind, and the state in its `<state>` block, or null before the first turn. */
 interface Turn {
   kind: TurnKind
-  block: State | null
+  block: TurnState | null
 }
 
 export interface EngineTool {
   name: string
   description: string
+  /** A JSON Schema of type `object`. */
   inputSchema: Record<string, unknown>
   label: (engine: Engine, args: Record<string, unknown>) => string
   run: (engine: Engine, args: Record<string, unknown>, turn: Turn) => ToolOutcome
+}
+
+const NO_INPUTS: Record<string, unknown> = { type: 'object', properties: {}, required: [] }
+
+const PROPOSE_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    procedure: { type: 'string' },
+    inputs: { type: 'object' },
+    reason: { type: 'string' },
+  },
+  required: ['procedure', 'inputs', 'reason'],
+}
+
+const JUDGMENT_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    category: { type: 'string' },
+    question: { type: 'string' },
+    suggestion: { type: 'string' },
+    reason: { type: 'string' },
+    options: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['category', 'question', 'suggestion', 'reason', 'options'],
 }
 
 const MOVE_SCHEMA: Record<string, unknown> = {
@@ -56,7 +81,7 @@ const MOVE_SCHEMA: Record<string, unknown> = {
 }
 
 function areaName(engine: Engine, areaId: unknown): string {
-  const shown = engine.playerState() as unknown as State
+  const shown = engine.playerState()
   return mapAreaNameIn(shown, activeMapId(shown), areaId)
 }
 
@@ -75,7 +100,7 @@ function move(engine: Engine, args: Record<string, unknown>): ToolOutcome {
 function moveLabel(engine: Engine, args: Record<string, unknown>): string {
   if (!truthy(args.link as PyValue)) return `Moving to ${areaName(engine, args.to)}`
   const state = engine.state()
-  const links = hasMap(state) ? (activeMap(state).links ?? []) : []
+  const links = hasMap(state) ? activeMap(state).links : []
   const link = links.find((k) => k.id === args.link)
   return `Taking the ${link ? wayName(state, link, link.area) : pyStr(args.link)}`
 }
@@ -132,11 +157,11 @@ function outOfCharacterNote(engine: Engine, args: Record<string, unknown>, turn:
 }
 
 /** The state that the Referee gets in a turn of `kind`. */
-function turnState(engine: Engine, kind: TurnKind): State {
-  return getsPlayerView(kind) ? (engine.playerState() as unknown as State) : engine.refereeState()
+function turnState(engine: Engine, kind: TurnKind): TurnState {
+  return getsPlayerView(kind) ? engine.playerState() : engine.refereeState()
 }
 
-function changedState(engine: Engine, { kind, block }: Turn): State | string {
+function changedState(engine: Engine, { kind, block }: Turn): TurnState | string {
   const state = turnState(engine, kind)
   const same = pyEquals(state as unknown as PyValue, block as unknown as PyValue)
   return same ? 'Unchanged: the <state> block of this turn still holds.' : state
@@ -152,7 +177,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
       'and the stockers, for the stocker of make_map and set_map. Its `state` is the new engine state snapshot when something ' +
       'changed since the <state> block of this turn, and else a line that says that the block still holds. The snapshot has the id of each ' +
       'party member, which every command that names a member takes, and the id and carrier of each item in `state.items`.',
-    inputSchema: {},
+    inputSchema: NO_INPUTS,
     label: () => 'Checking the state',
     run: (engine, _args, turn) => ({
       output: {
@@ -175,7 +200,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
       'Use only the inputs that `procedures` in the state tool lists for that procedure, and pass {} for a ' +
       'procedure with no inputs. An input of type member takes the id of a party member, from `state.party.members`. ' +
       'An Auto procedure runs at once and returns its events. A Confirm procedure becomes a proposal card that waits for the player to confirm, change, or reject it.',
-    inputSchema: { procedure: 'str', inputs: 'dict', reason: 'str' },
+    inputSchema: PROPOSE_SCHEMA,
     label: (engine, args) => `Proposing ${procedureLabel(engine, args.procedure)}`,
     run: propose,
   },
@@ -186,7 +211,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
       "When the player owns the category, a card waits for the player's answer. When the Referee owns it, your " +
       'suggestion is the decision and the log records your reason. `options` lists the answers the player may pick ' +
       'from; pass [] to leave the answer free.',
-    inputSchema: { category: 'str', question: 'str', suggestion: 'str', reason: 'str', options: 'list[str]' },
+    inputSchema: JUDGMENT_SCHEMA,
     label: () => 'Raising a judgment call',
     run: judgmentCall,
   },
@@ -207,7 +232,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
     name: 'out_of_character_note',
     description:
       'Tell the player something about the harness, not the story. The raw log keeps it.',
-    inputSchema: { text: 'str' },
+    inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
     label: () => 'Noting a harness gap',
     run: outOfCharacterNote,
   },
@@ -217,7 +242,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
     description:
       'End the session when the player asks to stop. After this turn the harness runs End session: ' +
       'you write the clean session note and update the records, then the next session starts.',
-    inputSchema: {},
+    inputSchema: NO_INPUTS,
     label: () => 'Ending the session',
     run: endSession,
   },
@@ -242,16 +267,13 @@ export class RefereeTools {
   private readonly engineTools: Record<string, EngineTool>
   private turn: Turn = { kind: 'play', block: null }
 
-  /**
-   * `tools` are the engine tools. The time tools of `engine`, its `resolve_check` tool, then the tools of its plugin
-   * commands follow them.
-   */
-  constructor(engine: Engine, paths: CampaignPaths, tools: EngineTool[] = ENGINE_TOOLS) {
+  /** The tools are `ENGINE_TOOLS`, then the time tools of `engine`, its `resolve_check` tool and the tools of its plugin commands. */
+  constructor(engine: Engine, paths: CampaignPaths) {
     this.engine = engine
     this.paths = paths
     this.guard = new PathGuard(paths)
     const engineTools: Record<string, EngineTool> = {}
-    for (const tool of [...tools, ...timeTools(engine), ...checkTools(engine), ...commandTools(engine)]) engineTools[tool.name] = tool
+    for (const tool of [...ENGINE_TOOLS, ...timeTools(engine), ...checkTools(engine), ...commandTools(engine)]) engineTools[tool.name] = tool
     this.engineTools = engineTools
   }
 
@@ -270,7 +292,7 @@ export class RefereeTools {
   }
 
   /** Start a turn of `kind`, and return the state for the `<state>` block of its prompt. */
-  startTurn(kind: TurnKind): State {
+  startTurn(kind: TurnKind): TurnState {
     const block = turnState(this.engine, kind)
     this.turn = { kind, block }
     return block
@@ -281,7 +303,7 @@ export class RefereeTools {
     return this.guard.check(tool, toolInput, this.turn.kind)
   }
 
-  /** Run an engine tool by its full or short name. Raises `HarnessError` on refusal. */
+  /** Run an engine tool by its full or short name. Throws `HarnessError` on refusal. */
   runEngine(tool: string, args: Record<string, unknown>): ToolOutcome {
     const short = tool.startsWith(ENGINE_TOOL_PREFIX) ? tool.slice(ENGINE_TOOL_PREFIX.length) : tool
     if (!Object.hasOwn(this.engineTools, short)) throw new HarnessError(`no engine tool '${tool}'`)
@@ -317,8 +339,4 @@ export class RefereeTools {
     }
     return raw
   }
-}
-
-function within(folder: string, path: string): boolean {
-  return path === folder || path.startsWith(folder + sep)
 }

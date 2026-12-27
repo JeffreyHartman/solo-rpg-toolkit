@@ -9,7 +9,7 @@ import { addCheckedItem, itemsOf } from '../../../packages/server/src/items.ts'
 import { areas, isSettlement } from '../../../packages/server/src/mapstate.ts'
 import { hitPoints, livingMember, PARTY, setHitPoints } from '../../../packages/server/src/party.ts'
 import { isWholeNumber, pyRepr, pyStr } from '../../../packages/server/src/python.ts'
-import { PLAYER, type ActionProvider, type CommandHandler, type PlayerView, type Registry } from '../../../packages/server/src/registry.ts'
+import { PLAYER, type ActionProvider, type CommandHandler, type StateView, type Registry } from '../../../packages/server/src/registry.ts'
 import { noRoll, wake, type Area, type Item, type Member, type State } from '../../../packages/server/src/state.ts'
 import { describeSeconds, timeOf } from '../../../packages/server/src/time.ts'
 import { clock, DAY_SECONDS } from './dungeon-turn.ts'
@@ -150,7 +150,7 @@ function pay(state: State, buyer: Member, price: number): void {
 }
 
 /** Put the equipment list in the player's copy of the plugin data while a shop is open. */
-export const shopView = (equipment: readonly EquipmentRow[]): PlayerView => (data, state) => {
+export const shopView = (equipment: readonly EquipmentRow[]): StateView => (data, state) => {
   if (combatOf(state) || !openService(state, 'shop')) return
   const shown = data as ShopView
   shown.shop = equipment.map(({ name, kind, data, price, count }) => ({ name, kind, ...(data && { data }), price, count }))

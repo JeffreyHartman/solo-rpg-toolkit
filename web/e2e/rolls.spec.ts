@@ -1,6 +1,5 @@
+import { BRANNOC } from './data/brannoc.ts'
 import { enterTable, expect, test } from './fixtures.ts'
-
-const BRANNOC = { id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 } }
 
 test('a click on an OSE ability score opens the check filled in, and a confirm rolls it', async ({ page, launch }) => {
   const harness = await launch({ dice: [9], editState: (state) => (state.party.members = [BRANNOC]) })

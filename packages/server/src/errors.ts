@@ -1,4 +1,4 @@
-/** The typed errors of the harness, ported from `errors.py`. Only an entry point turns one into an exit code. */
+/** The typed errors of the harness. Only an entry point turns one into an exit code. */
 
 /** Base class for every harness error. */
 export class HarnessError extends Error {
@@ -36,16 +36,13 @@ export class DerivedFieldError extends IllegalActionError {}
 export class StockerError extends IllegalActionError {}
 
 /** The engine refuses a step of the party token. */
-export class MoveError extends IllegalActionError {}
+class MoveError extends IllegalActionError {}
 
 /** No connection leads from the area of the party to the target, or the party is on no map. */
 export class NoConnectionError extends MoveError {}
 
 /** The party cannot step while combat runs. */
 export class CombatMoveError extends MoveError {}
-
-/** A block that a plugin registered refuses the step. */
-export class MoveBlockedError extends MoveError {}
 
 /** The step crosses a door that the party knows is locked. */
 export class DoorLockedError extends MoveError {}
@@ -76,3 +73,8 @@ export class UserConfigError extends HarnessError {}
 
 /** The Books screen cannot do what the browser asked: an unknown importer, a bad path, or a pick that is not there. */
 export class BookError extends HarnessError {}
+
+/** The message of `caught`, or its text when a library threw something that is no `Error`. */
+export function errorText(caught: unknown): string {
+  return caught instanceof Error ? caught.message : String(caught)
+}

@@ -4,10 +4,11 @@
  */
 import { DerivedFieldError, IllegalActionError } from './errors.ts'
 import type { FieldSpec } from './fields.ts'
+import { isDict } from './narrow.ts'
 import { isWholeNumber, pyDict, pyGet, pyInt, pyRepr, pyStr, pyStrip, type PyValue } from './python.ts'
 
 /** The parts of a track value. */
-export const TRACK_PARTS = ['value', 'max']
+const TRACK_PARTS = ['value', 'max']
 
 export function cellValue(sub: FieldSpec, label: string, value: unknown): unknown {
   if (sub.type !== 'track') {
@@ -79,12 +80,12 @@ export function checkValue(spec: FieldSpec, label: string, value: unknown): unkn
   return value
 }
 
-/** `command.get(key)`: a missing key reads as null. */
+/** The value of `key` in `command`, or null when the command does not hold it. */
 export function given(command: Record<string, unknown>, key: string): unknown {
-  return Object.hasOwn(command, key) ? command[key] : null
+  return pyGet(command, key, null)
 }
 
-/** Python's `type(value) is int`, or `int(value.strip())` of a string. A boolean is not a whole number. */
+/** `value` as a whole number, also from text such as " 12 ". Throws `IllegalActionError`, also for a boolean. */
 export function wholeNumber(label: string, value: unknown): number {
   if (isWholeNumber(value)) return value
   if (typeof value === 'string') {
@@ -101,8 +102,4 @@ export function shownValue(value: unknown): string {
   }
   if (typeof value === 'boolean') return value ? 'yes' : 'no'
   return value === null || value === undefined || value === '' ? 'not set' : pyStr(value)
-}
-
-export function isDict(value: unknown): value is Record<string, PyValue> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }

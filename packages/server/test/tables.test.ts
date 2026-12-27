@@ -1,4 +1,4 @@
-/** Tests for `tables`: table files, validation and flat or ranged rolls. Ported from `tests/test_tables.py`. */
+/** Tests for `tables`: table files, validation and flat or ranged rolls. */
 import assert from 'node:assert/strict'
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { UnicodeDecodeError } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { DICE_FACES, TableDataError, TableNotFoundError, loadTable, rollTable, tableResult } from '../src/tables.ts'
+import { TableDataError, TableNotFoundError, loadTable, rollTable, tableResult } from '../src/tables.ts'
 import { tempFolder, writeTable } from './fixtures.ts'
 
 const DEFAULT_DATA_DIR = fileURLToPath(new URL('../../../data', import.meta.url))
@@ -17,7 +17,7 @@ function dataDir(t: TestContext): string {
   return root
 }
 
-test('load flat table', (t) => {
+test('a table with entries loads with its name, dice and entries', (t) => {
   const data = dataDir(t)
   writeTable(data, 'sample', {
     name: 'sample', display_name: 'Sample', dice: 'd4', source: 'test', entries: ['a', 'b', 'c', 'd'],
@@ -39,7 +39,7 @@ test('tableResult reads the row of a total as a roll of that total does, on any 
   assert.deepEqual([4, 7, 13].map((total) => tableResult('banded', data, total)), ['low', 'high', 'high'])
 })
 
-test('a table name that is a list is a missing table named by its Python text', (t) => {
+test('a table name that is a list is a missing table, and the error shows the list', (t) => {
   const data = dataDir(t)
   writeTable(data, 'sample', { name: 'sample', dice: 'd4', source: 'test', entries: ['a', 'b', 'c', 'd'] })
   assert.throws(
@@ -56,13 +56,13 @@ test('roll table names the rule key that the table cites', (t) => {
   assert.ok(!('rule' in rollTable('unruled', data, new ScriptedDice([1]))))
 })
 
-test('load table non string rule raises', (t) => {
+test('a table whose rule is not a string is refused', (t) => {
   const data = dataDir(t)
   writeTable(data, 'badrule', { name: 'badrule', dice: 'd2', rule: 7, entries: ['a', 'b'] })
   assert.throws(() => loadTable('badrule', data), { name: 'TableDataError', message: /'rule' must be a string/ })
 })
 
-test('load table with description', (t) => {
+test('a table loads with its description', (t) => {
   const data = dataDir(t)
   writeTable(data, 'described', {
     name: 'described', dice: 'd4', description: 'A handy one-line summary.', entries: ['a', 'b', 'c', 'd'],
@@ -70,32 +70,32 @@ test('load table with description', (t) => {
   assert.equal(loadTable('described', data).description, 'A handy one-line summary.')
 })
 
-test('load table without description', (t) => {
+test('a table with no description loads without one', (t) => {
   const data = dataDir(t)
   writeTable(data, 'undescribed', { name: 'undescribed', dice: 'd4', entries: ['a', 'b', 'c', 'd'] })
   const table = loadTable('undescribed', data)
   assert.ok(!('description' in table) || table.description === null)
 })
 
-test('load table non string description raises', (t) => {
+test('a table whose description is not a string is refused', (t) => {
   const data = dataDir(t)
   writeTable(data, 'baddesc', { name: 'baddesc', dice: 'd4', description: 42, entries: ['a', 'b', 'c', 'd'] })
   assert.throws(() => loadTable('baddesc', data), TableDataError)
 })
 
-test('load nested table', (t) => {
+test('a table in a subfolder loads by its path', (t) => {
   const data = dataDir(t)
   writeTable(data, 'nested/child', { name: 'child', dice: 'd4', entries: ['w', 'x', 'y', 'z'] })
   assert.equal(loadTable('nested/child', data).name, 'child')
 })
 
-test('flat table entry count mismatch raises', (t) => {
+test('a table with fewer entries than its die has sides is refused', (t) => {
   const data = dataDir(t)
   writeTable(data, 'bad', { name: 'bad', dice: 'd6', entries: ['only', 'three', 'entries'] })
   assert.throws(() => loadTable('bad', data), TableDataError)
 })
 
-test('ranged table loads and validates coverage', (t) => {
+test('a table loads when its ranges cover each total of its dice', (t) => {
   const data = dataDir(t)
   writeTable(data, 'ranged', {
     name: 'ranged', dice: 'd10', ranges: [
@@ -105,7 +105,7 @@ test('ranged table loads and validates coverage', (t) => {
   assert.equal(loadTable('ranged', data).ranges?.length, 3)
 })
 
-test('ranged table gap raises', (t) => {
+test('a table with a gap between its ranges is refused', (t) => {
   const data = dataDir(t)
   writeTable(data, 'gap', {
     name: 'gap', dice: 'd10', ranges: [{ min: 1, max: 3, result: 'low' }, { min: 5, max: 10, result: 'high' }],
@@ -113,7 +113,7 @@ test('ranged table gap raises', (t) => {
   assert.throws(() => loadTable('gap', data), { name: 'TableDataError', message: /ranges do not cover \[4\]/ })
 })
 
-test('ranged table overlap raises', (t) => {
+test('a table with overlapping ranges is refused', (t) => {
   const data = dataDir(t)
   writeTable(data, 'overlap', {
     name: 'overlap', dice: 'd10', ranges: [{ min: 1, max: 5, result: 'low' }, { min: 5, max: 10, result: 'high' }],
@@ -121,7 +121,7 @@ test('ranged table overlap raises', (t) => {
   assert.throws(() => loadTable('overlap', data), TableDataError)
 })
 
-test('table with both entries and ranges raises', (t) => {
+test('a table with both entries and ranges is refused', (t) => {
   const data = dataDir(t)
   writeTable(data, 'both', {
     name: 'both', dice: 'd4', entries: ['a', 'b', 'c', 'd'], ranges: [{ min: 1, max: 4, result: 'x' }],
@@ -143,11 +143,11 @@ test('loadTable refuses a name that is absolute or has a .. segment, though the 
   }
 })
 
-test('unknown table raises', (t) => {
+test('a table that does not exist is an error', (t) => {
   assert.throws(() => loadTable('missing', dataDir(t)), TableNotFoundError)
 })
 
-test('roll table flat returns index and result', (t) => {
+test('a roll on entries gives the roll and the entry at it', (t) => {
   const data = dataDir(t)
   writeTable(data, 'sample', { name: 'sample', dice: 'd4', entries: ['a', 'b', 'c', 'd'] })
   const result = rollTable('sample', data, new ScriptedDice([3]))
@@ -158,7 +158,7 @@ test('roll table flat returns index and result', (t) => {
   assert.deepEqual(Object.keys(result), ['table', 'display_name', 'dice', 'rolls', 'natural', 'modifier', 'roll', 'result'])
 })
 
-test('roll table flat edge positions', (t) => {
+test('the lowest and the highest roll give the first and the last entry', (t) => {
   const data = dataDir(t)
   writeTable(data, 'sample', { name: 'sample', dice: 'd4', entries: ['a', 'b', 'c', 'd'] })
   assert.equal(rollTable('sample', data, new ScriptedDice([1])).result, 'a')
@@ -175,42 +175,41 @@ test('a flat table reads a total below 1 as its first entry', (t) => {
   assert.equal(rollTable('minus3', data, new ScriptedDice([3])).result, 'a')
 })
 
-test('dice faces is complete', () => {
-  assert.deepEqual(new Set(Object.keys(DICE_FACES)), new Set(['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100']))
-  for (const [key, faces] of Object.entries(DICE_FACES)) assert.equal(Number(key.slice(1)), faces)
-})
-
-test('ranged table missing result raises', (t) => {
+test('a range with no result is refused', (t) => {
   const data = dataDir(t)
   writeTable(data, 'noResult', { name: 'noResult', dice: 'd4', ranges: [{ min: 1, max: 4 }] })
   assert.throws(() => loadTable('noResult', data), TableDataError)
 })
 
-test('non dict json raises', (t) => {
+test('a table file that holds a list is refused', (t) => {
   const data = dataDir(t)
   writeFileSync(join(data, 'tables', 'array.json'), '[1, 2, 3]')
   assert.throws(() => loadTable('array', data), TableDataError)
 })
 
-test('JSON floats are not Python ints', (t) => {
+test('a value of the wrong type is an error that says what it must be', (t) => {
   const data = dataDir(t)
-  writeFileSync(join(data, 'tables', 'float.json'), '{"name":"float","dice":"d2","ranges":[{"min":1.0,"max":2,"result":"x"}]}')
-  assert.throws(() => loadTable('float', data), TableDataError)
-  writeFileSync(join(data, 'tables', 'number.json'), '1.0')
-  assert.throws(() => loadTable('number', data), { name: 'TableDataError', message: /expected a JSON object, got float/ })
-  writeFileSync(join(data, 'tables', 'floatDice.json'), '{"name":"floatDice","dice":1.0,"entries":[]}')
-  assert.throws(() => loadTable('floatDice', data), { name: 'TableDataError', message: /'dice' must be a string, got float/ })
-  writeFileSync(join(data, 'tables', 'floatEntries.json'), '{"name":"floatEntries","dice":"d2","entries":1.0}')
-  assert.throws(() => loadTable('floatEntries', data), { name: 'TableDataError', message: /expected 2 entries for d2, got float/ })
+  for (const [text, message] of [
+    ['7', 'expected a JSON object'],
+    ['{"name": "wrong", "dice": 1, "entries": []}', "'dice' must be a string"],
+    ['{"name": "wrong", "dice": "d2", "entries": 1}', "'entries' must be a list of 2 results"],
+    ['{"name": "wrong", "dice": "d2", "ranges": [null]}', "the 'min' and 'max' of a range must be whole numbers"],
+    ['{"name": "wrong", "dice": "d2", "ranges": [{"min": 1, "max": 1.5, "result": "x"}]}', "the 'min' and 'max' of a range must be whole numbers"],
+    ['{"name": "wrong", "dice": "d2", "ranges": [{"min": true, "max": 2, "result": "x"}]}', "the 'min' and 'max' of a range must be whole numbers"],
+  ] as const) {
+    const path = join(data, 'tables', 'wrong.json')
+    writeFileSync(path, text)
+    assert.throws(() => loadTable('wrong', data), { name: 'TableDataError', message: `${path}: ${message}` })
+  }
 })
 
-test('table missing name raises', (t) => {
+test('a table with no name is refused', (t) => {
   const data = dataDir(t)
   writeTable(data, 'noName', { dice: 'd4', entries: ['a', 'b', 'c', 'd'] })
   assert.throws(() => loadTable('noName', data), TableDataError)
 })
 
-test('roll table ranged returns correct result', (t) => {
+test('a roll on ranges gives the result of the range that holds it', (t) => {
   const data = dataDir(t)
   writeTable(data, 'ranged', {
     name: 'ranged', dice: 'd10', ranges: [
@@ -234,7 +233,7 @@ function shippedTables(): string[] {
   return walk(root).sort()
 }
 
-test('all shipped tables load from real data', () => {
+test('every shipped table loads', () => {
   const names = shippedTables()
   assert.ok(names.length >= 49, `expected at least 49 shipped tables, found ${names.length}`)
   for (const name of names) {
@@ -243,7 +242,7 @@ test('all shipped tables load from real data', () => {
   }
 })
 
-test('all shipped tables have description', () => {
+test('every shipped table has a description', () => {
   const missing = shippedTables().filter((name) => {
     const description = loadTable(name, DEFAULT_DATA_DIR).description
     return typeof description !== 'string' || !description.trim()
@@ -251,14 +250,14 @@ test('all shipped tables have description', () => {
   assert.deepEqual(missing, [], `tables missing description: ${JSON.stringify(missing)}`)
 })
 
-test('a table file that is not UTF-8 raises UnicodeDecodeError', (t) => {
+test('a table file that is not UTF-8 is refused', (t) => {
   const data = dataDir(t)
   writeFileSync(join(data, 'tables', 'latin.json'), Buffer.from('{"name": "caf\xe9"}', 'latin1'))
 
   assert.throws(() => loadTable('latin', data), UnicodeDecodeError)
 })
 
-test('a table file with a BOM raises TableDataError as json.loads does', (t) => {
+test('a table file with a byte order mark is refused', (t) => {
   const data = dataDir(t)
   writeFileSync(join(data, 'tables', 'bom.json'), '\ufeff{"name": "bom", "dice": "d2", "entries": ["a", "b"]}')
 

@@ -1,5 +1,5 @@
 /**
- * Found treasure and the coins, which the engine owns (ADR 0009, ADR 0011), ported from `gear.py`.
+ * Found treasure and the coins, which the engine owns (ADR 0009, ADR 0011).
  *
  * `state.party.coins` and the `coins` of each member are `coin -> integer`, with the coins that the ruleset names with
  * `Registry.setCoins`. Any plugin reports found treasure with a `gear_found` event, which `gearFound` builds, and the
@@ -11,7 +11,7 @@ import { IllegalActionError, PluginError } from './errors.ts'
 import type { ItemKinds } from './item-kinds.ts'
 import { addCheckedItem, ITEMS, ITEMS_SPEC } from './items.ts'
 import { PARTY } from './party.ts'
-import { isWholeNumber, pyDict, pyGet, pyItem, pyRepr, pyStr, pyStrip, truthy, type PyValue } from './python.ts'
+import { isWholeNumber, pyDict, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyValue } from './python.ts'
 import type { Event, State } from './state.ts'
 
 export const GEAR_FOUND = 'gear_found'
@@ -33,7 +33,7 @@ export function memberFieldSpecs(coins: readonly [string, string][], rulesetFiel
 function checkEngineKeys(sheet: string, rulesetFields: readonly FieldSpec[]): void {
   const taken = rulesetFields.map((f) => f.key).filter((key) => key === ITEMS || key === COINS)
   if (taken.length) {
-    throw new PluginError(`the engine owns the ${sheet} field '${taken[0]!}'; a ruleset names its coins with set_coins`)
+    throw new PluginError(`the engine owns the ${sheet} field '${taken[0]!}'; a ruleset names its coins with setCoins`)
   }
 }
 
@@ -70,16 +70,16 @@ export function gearFound(
 ): Event {
   const kept = pyDict<PyValue>(Object.entries(coins ?? {}).filter(([, v]) => truthy(v)))
   const rows = items.map((i) => pyDict<PyValue>([
-    ['name', pyStr(pyItem(i, 'name'))], ['quantity', pyGet(i, 'quantity', 1)],
+    ['name', pyStr(pyGet(i, 'name', ''))], ['quantity', pyGet(i, 'quantity', 1)],
     ...(['kind', 'data'] as const).filter((key) => Object.hasOwn(i, key)).map((key) => [key, i[key]!] as [string, PyValue]),
   ]))
   for (const [key, amount] of Object.entries(kept)) {
-    if (!isInt(amount) || amount < 0) {
+    if (!isWholeNumber(amount) || amount < 0) {
       throw new PluginError(`gear_found: the amount of ${key} must be a whole number of 0 or more, got ${pyRepr(amount)}`)
     }
   }
   for (const row of rows) {
-    if (!pyStrip(row.name as string) || !isInt(row.quantity) || row.quantity < 1) {
+    if (!pyStrip(row.name as string) || !isWholeNumber(row.quantity) || row.quantity < 1) {
       throw new PluginError(`gear_found: an item needs a name and a quantity of 1 or more, got ${pyRepr(row)}`)
     }
   }
@@ -91,10 +91,6 @@ export function gearFound(
     text = `Found: ${parts.join(', ') || 'nothing'}.`
   }
   return { type: GEAR_FOUND, coins: kept, items: rows, text }
-}
-
-function isInt(value: PyValue): value is number {
-  return isWholeNumber(value)
 }
 
 /**

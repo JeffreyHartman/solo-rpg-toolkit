@@ -1,9 +1,11 @@
 /**
- * The plugin registry, ported from `registry.py`: what each plugin of a campaign adds to the engine (ADR 0009).
- * `buildRegistry` registers the named plugins in order; discovery is explicit, and an unknown name fails. Each name
- * that a plugin registers carries its plugin prefix, and no name is registered twice (ADR 0016).
+ * The plugin registry: what each plugin of a campaign adds to the engine (ADR 0009). `buildRegistry` registers the
+ * named plugins in order; discovery is explicit, and an unknown name fails. Each name that a plugin registers carries
+ * its plugin prefix, and no name is registered twice (ADR 0016).
  */
-import type { Action, CreationForm } from '@solo-rpg/shared/protocol'
+import {
+  CONFIRM_LEVELS, type Action, type ConfirmLevel, type CreationForm, type InputSpec, type Target, type TimeUnit,
+} from '@solo-rpg/shared/protocol'
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { PluginError } from './errors.ts'
 import {
@@ -11,22 +13,25 @@ import {
   type PluginEventName,
 } from './events.ts'
 import { ENGINE_ITEM_KINDS, ItemKinds, type ItemCatalogue, type ItemKindData } from './item-kinds.ts'
+import { isDict, isOneOf } from './narrow.ts'
 import { parseOutcomes, type Outcome, type OutcomeSpec } from './outcomes.ts'
-import { byCodePoint, isWholeNumber, pyCopy, pyDict, pyGet, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
+import {
+  byCodePoint, isWholeNumber, pyCopy, pyDict, pyGet, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue,
+} from './python.ts'
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
 import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type Member, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
 import type { CampaignSettings } from './settings.ts'
-import { parseTimeUnits, passTime, setTime, TIME_SET, type PassOptions, type TimeUnit, type TimeUnitData } from './time.ts'
+import { parseTimeUnits, passTime, TIME_SET, type PassOptions, type TimeUnitData } from './time.ts'
 
 export { ACTORS, PLAYER, REFEREE }
 export type { Actor }
 
 /** The keys the engine owns on every combat row (`combat.ts`). */
-export const COMBAT_FRAME_COLUMNS = ['id', 'name', 'token', 'out'] as const
+const COMBAT_FRAME_COLUMNS = ['id', 'name', 'token', 'out'] as const
 
 /** A map fact that a plugin reads, with the value it has on a map that does not set it. */
-export class MapFact {
+class MapFact {
   /** The value of the fact on a map that does not set it. */
   readonly default: PyValue
   readonly key: string
@@ -80,11 +85,6 @@ export class CommandContext {
     return passTime(state, seconds, this.timeUnits, options)
   }
 
-  /** Put engine time at `time` seconds and return the `time_set` event, which the caller emits (`time.ts`). */
-  setTime(state: State, time: number): Event {
-    return setTime(state, time, this.timeUnits)
-  }
-
   /**
    * The value of map fact `key` on the active map, or its declared default when the map does not set it. A map with
    * a fact set to null keeps null. Throws `PluginError` for a key that no plugin declared.
@@ -110,14 +110,6 @@ export type CreationFormState = (state: State) => Pick<CreationForm, 'roll' | 'a
 export const AUTO = 'auto'
 /** Confirm level of a procedure that the Referee must propose for the player to answer. */
 export const CONFIRM = 'confirm'
-export const CONFIRM_LEVELS = [AUTO, CONFIRM] as const
-
-/** A target number: `{value, source}`, where `source` names where it came from. */
-export interface Target {
-  value: number
-  source: string
-  editable?: boolean
-}
 
 /** Takes the state, the checked inputs of a procedure and the context, and returns a target from plugin data or null. */
 export type TargetSource = (state: State, inputs: PyDict<PyValue>, ctx: CommandContext) => Target | null
@@ -125,11 +117,11 @@ export type TargetSource = (state: State, inputs: PyDict<PyValue>, ctx: CommandC
 /** Runs after a broadcast event of the type it was registered for, inside the same transaction as its command. */
 export type Trigger<E = Event> = (state: State, event: E, ctx: CommandContext) => Event[]
 
-/** Answers a one-responder event of the type it was registered for, inside the same transaction as its command. */
-export type Responder<E = Event> = (state: State, event: E, ctx: CommandContext) => Event[]
+/** Answers a one-responder event of the type it was registered for, in the same way. */
+export type Responder<E = Event> = Trigger<E>
 
 /** A declared event: its kind, one line of documentation, and the plugin that declared it, or null for the engine. */
-export interface EventDeclaration {
+interface EventDeclaration {
   kind: EventKind
   doc: string
   plugin: string | null
@@ -142,14 +134,10 @@ interface Registered<H> {
   handler: H
 }
 
-/** Takes the state and the `moved` event that a step of the party token would emit, before the step, and returns
- *  the reason that the step cannot happen, or null to let it pass. */
-export type MoveBlock = (state: State, moved: Event) => string | null
-
 /** Takes the working state, the door try and the context, and returns whether the door gives way, and the events. */
 export type DoorHandler = (state: State, attempt: Record<string, unknown>, ctx: CommandContext) => [boolean, Event[]]
 
-export const DOOR_PROCEDURE_STATES = ['closed', 'locked'] as const
+const DOOR_PROCEDURE_STATES = ['closed', 'locked'] as const
 
 /** A rule of the ruleset for a closed or a locked door (ADR 0006). */
 export interface DoorProcedure {
@@ -164,15 +152,22 @@ export interface MakeRequest {
   params: PyDict<PyValue>
   /** The map facts of the new map: each declared default, then the facts that `make_map` names. */
   facts: PyDict<PyValue>
-  /** The campaign settings store, or null for a maker that runs with no campaign. */
-  settings: CampaignSettings | null
+  settings: CampaignSettings
   dice: DiceSource
 }
 
 /** Returns `{"map": a whole map in the save format of `mapstate`, "entrance": area id}`, which the engine stores hidden. */
-export type MakeHandler = (request: MakeRequest) => Record<string, unknown>
+type MakeHandler = (request: MakeRequest) => Record<string, unknown>
 
-export const MAKE_PARAM_TYPES = ['integer', 'boolean', 'string'] as const
+const MAKE_PARAM_TYPES = ['integer', 'boolean', 'string'] as const
+
+/** The spec of one parameter of a `make` procedure. A parameter with no `default` is required. */
+export interface MakeParam {
+  type: (typeof MAKE_PARAM_TYPES)[number]
+  label: string
+  choices?: PyValue[]
+  default?: PyValue
+}
 
 /** A `make` procedure of a generator: it makes a whole map from the generator's tables (ADR 0006). */
 export interface MakeProcedure {
@@ -180,24 +175,18 @@ export interface MakeProcedure {
   name: string
   handler: MakeHandler
   label: string
-  /** Parameter name to spec: `type` (one of `MAKE_PARAM_TYPES`), `label`, and optional `choices` and `default`. */
-  params: PyDict<PyDict<PyValue>>
+  /** Parameter name to spec, in order. */
+  params: PyDict<MakeParam>
 }
 
 /** Gives the value of a derived member field. The engine puts it on each member when the campaign opens, after every command and after a change of a plugin setting. */
 export type DerivedField = (state: State, member: Member, ctx: CommandContext) => PyValue
 
-/** Builds the value of a state key that is missing, from the state loaded so far. */
-export type StateDefault = (state: State) => unknown
+/** Builds the start value of a state key that a campaign lacks. */
+type StateDefault = () => unknown
 
-/**
- * Changes the browser copy of a plugin's data in place, to take out what the Referee keeps secret or to add what a
- * plugin panel shows. `state` is the whole copy.
- */
-export type PlayerView = (data: unknown, state: State) => void
-
-/** Changes the Referee's copy of a plugin's data in place, to take out what it must not know now. `state` is the whole copy. */
-export type RefereeView = (data: unknown, state: State) => void
+/** Changes a copy of a plugin's data in place, the copy for the browser or for the Referee. `state` is the whole copy. */
+export type StateView = (data: unknown, state: State) => void
 
 /** A section of `State.md`: the text of its `##` heading, and its Markdown body. */
 export interface StateNote {
@@ -206,13 +195,7 @@ export interface StateNote {
 }
 
 /** Builds a plugin's section of `State.md` from the engine state, or null for none. */
-export type StateNoteSection = (state: State) => StateNote | null
-
-/**
- * The spec of one input of a procedure: `type`, `label`, and optional `choices` and `default`. `type` is `string`,
- * `text`, `integer` or `member`. A `member` input takes a member id, and the engine refuses any other value.
- */
-export type InputSpec = Record<string, PyValue>
+type StateNoteSection = (state: State) => StateNote | null
 
 /** The `type` of a procedure input that takes a member id. */
 export const MEMBER_INPUT = 'member'
@@ -222,7 +205,7 @@ export class Procedure {
   readonly name: string
   readonly handler: CommandHandler
   /** The default confirm level. The campaign settings can change it. */
-  readonly confirm: string
+  readonly confirm: ConfirmLevel
   readonly label: string
   /** Input name to spec, in order. An input with no `default` is required. */
   readonly inputs: PyDict<InputSpec>
@@ -240,7 +223,7 @@ export class Procedure {
   constructor(
     name: string,
     handler: CommandHandler,
-    confirm: string,
+    confirm: ConfirmLevel,
     label: string,
     inputs: PyDict<InputSpec>,
     target = false,
@@ -274,7 +257,7 @@ export interface Plugin {
 }
 
 /** Gives the ruleset's clock text for the status line, for example "turn 3", from the engine time in seconds. */
-export type Clock = (time: number) => string
+type Clock = (time: number) => string
 
 /** Builds a plugin. Bind any paths the plugin needs (a data folder) when you make the factory. */
 export type PluginFactory = () => Plugin
@@ -310,19 +293,18 @@ export interface CommandTool {
   label?: string
 }
 
-export interface DoorProcedureOptions {
+interface DoorProcedureOptions {
   label?: string
   outcomes?: OutcomeSpec[]
   rule?: string
 }
 
-export interface MakeProcedureOptions {
+interface MakeProcedureOptions {
   label?: string
-  params?: PyDict<PyDict<PyValue>>
+  params?: PyDict<MakeParam>
 }
 
-/** What each plugin of a campaign adds to the engine. */
-/** The key of a `make` procedure in `Registry.makeProcedures`: one for each pair, as Python's tuple key is. */
+/** The key of a `make` procedure in `Registry.makeProcedures`: one for each pair of plugin and name. */
 function makeProcedureKey(plugin: string, name: string): string {
   return JSON.stringify([plugin, name])
 }
@@ -330,6 +312,7 @@ function makeProcedureKey(plugin: string, name: string): string {
 /** A plugin name: lower-case letters, digits and `_`, so it can prefix a name and a Referee tool name. */
 const PLUGIN_NAME = /^[a-z0-9_]+$/
 
+/** What each plugin of a campaign adds to the engine. */
 export class Registry {
   plugins: string[] = []
   /** The plugin whose `register` runs now. Outside one (the engine, a test), names stay bare and are not checked. */
@@ -352,10 +335,9 @@ export class Registry {
   refereeGuides: string[] = []
   procedures: PyDict<Procedure> = pyDict()
   stateDefaults: PyDict<StateDefault> = pyDict()
-  playerViews: PyDict<PlayerView> = pyDict()
-  refereeViews: PyDict<RefereeView> = pyDict()
+  playerViews: PyDict<StateView> = pyDict()
+  refereeViews: PyDict<StateView> = pyDict()
   stateNoteSections: PyDict<StateNoteSection> = pyDict()
-  moveBlocks: MoveBlock[] = []
   settings: SettingSpec[] = []
   judgmentCategories: PyDict<string> = pyDict()
   memberFields: FieldSpec[] = []
@@ -468,7 +450,7 @@ export class Registry {
   ): void {
     this.checkPrefix('procedure', name)
     if (Object.hasOwn(this.procedures, name)) throw new PluginError(`procedure '${name}' is already registered`)
-    if (!(CONFIRM_LEVELS as readonly string[]).includes(confirm)) {
+    if (!isOneOf(CONFIRM_LEVELS, confirm)) {
       throw new PluginError(`procedure '${name}': confirm level '${confirm}' is not one of ${pyTupleRepr(CONFIRM_LEVELS)}`)
     }
     if (targetSource !== undefined && !target) throw new PluginError(`procedure '${name}': a target source needs target: true`)
@@ -683,7 +665,7 @@ export class Registry {
   addCombatFields(plugin: Plugin, specs: PyDict<FieldSpecData>): void {
     requireRuleset(plugin, 'combat fields')
     if (this.combatFields.length) throw new PluginError('combat fields are already registered')
-    const reserved = Object.keys(specs).filter((key) => (COMBAT_FRAME_COLUMNS as readonly string[]).includes(key))
+    const reserved = Object.keys(specs).filter((key) => isOneOf(COMBAT_FRAME_COLUMNS, key))
     if (reserved.length) {
       throw new PluginError(`combat field '${reserved[0]}' is a column of the engine's combat frame`)
     }
@@ -757,11 +739,6 @@ export class Registry {
     return this.kinds.get(owner) === 'ruleset' ? 0 : 1 + this.plugins.indexOf(owner)
   }
 
-  /** Let a ruleset refuse a step of the party token. The engine asks each block in registration order. */
-  addMoveBlock(block: MoveBlock): void {
-    this.moveBlocks.push(block)
-  }
-
   /**
    * Register a door procedure of the ruleset for a `closed` or a `locked` door.
    *
@@ -778,10 +755,10 @@ export class Registry {
   ): void {
     requireRuleset(plugin, 'door procedures')
     this.checkPrefix('door procedure', name)
-    if (!(DOOR_PROCEDURE_STATES as readonly string[]).includes(doorState)) {
+    if (!isOneOf(DOOR_PROCEDURE_STATES, doorState)) {
       throw new PluginError(`door procedure '${name}': door state must be one of ${pyTupleRepr(DOOR_PROCEDURE_STATES)}`)
     }
-    const registered = (this.doorProcedures[doorState as 'closed' | 'locked'] ??= pyDict<DoorProcedure>())
+    const registered = (this.doorProcedures[doorState] ??= pyDict<DoorProcedure>())
     if (doorState === 'closed' && Object.keys(registered).length) {
       throw new PluginError(`the closed-door procedure is already '${Object.keys(registered)[0]}'`)
     }
@@ -794,7 +771,7 @@ export class Registry {
   }
 
   /** Register a `make` procedure of the module `plugin`, which `make_map` with source `generator` runs (#157). */
-  addMakeProcedure(plugin: Plugin, name: string, handler: MakeHandler, { label = '', params }: MakeProcedureOptions = {}): void {
+  addMakeProcedure(plugin: Plugin, name: string, handler: MakeHandler, { label = '', params = pyDict() }: MakeProcedureOptions = {}): void {
     if (plugin.kind !== 'module') {
       throw new PluginError(`only a module registers a make procedure, not the ${plugin.kind} '${plugin.name}'`)
     }
@@ -803,13 +780,12 @@ export class Registry {
     if (this.makeProcedures.has(key)) {
       throw new PluginError(`make procedure '${plugin.name}/${name}' is already registered`)
     }
-    const specs = pyDict<PyDict<PyValue>>(Object.entries(params ?? pyDict()).map(([key, spec]) => [key, pyDict(Object.entries(spec as Record<string, PyValue>))]))
-    for (const [key, spec] of Object.entries(specs)) {
-      if (!(MAKE_PARAM_TYPES as readonly unknown[]).includes(spec.type)) {
+    for (const [key, spec] of Object.entries(params)) {
+      if (!isOneOf(MAKE_PARAM_TYPES, spec.type)) {
         throw new PluginError(`make procedure '${plugin.name}/${name}': parameter '${key}' needs a type of ${pyTupleRepr(MAKE_PARAM_TYPES)}`)
       }
     }
-    this.makeProcedures.set(key, { plugin: plugin.name, name, handler, label: label || name, params: specs })
+    this.makeProcedures.set(key, { plugin: plugin.name, name, handler, label: label || name, params })
   }
 
   /**
@@ -860,15 +836,15 @@ export class Registry {
   }
 
   /**
-   * Change the browser copy of `state.<key>` (`playerview.ts`), as `PlayerView` says. A plugin's `key` is its own name,
-   * the key of its plugin data.
+   * Take what the Referee keeps secret out of the browser copy of `state.<key>` (`playerview.ts`), or add what a plugin
+   * panel shows. A plugin's `key` is its own name, the key of its plugin data.
    */
-  addPlayerView(key: string, view: PlayerView): void {
+  addPlayerView(key: string, view: StateView): void {
     this.addView('player view', this.playerViews, key, view)
   }
 
   /** Take what the Referee must not know now out of its copy of `state.<key>`, with the same `key` as `addPlayerView`. */
-  addRefereeView(key: string, view: RefereeView): void {
+  addRefereeView(key: string, view: StateView): void {
     this.addView('Referee view', this.refereeViews, key, view)
   }
 
@@ -892,10 +868,10 @@ export class Registry {
 }
 
 function checkStarters(what: string, starters: readonly Actor[]): readonly Actor[] {
-  if (starters.length === 0 || starters.some((s) => !(ACTORS as readonly string[]).includes(s))) {
+  if (starters.length === 0 || starters.some((s) => !isOneOf(ACTORS, s))) {
     throw new PluginError(`${what}: starters must be one or both of ${pyTupleRepr(ACTORS)}, got ${pyTupleRepr(starters)}`)
   }
-  return ACTORS.filter((a) => (starters as readonly string[]).includes(a))
+  return ACTORS.filter((a) => starters.includes(a))
 }
 
 function pluginLabel(owner: string | null): string {
@@ -914,7 +890,7 @@ function checkTool(commandType: string, tool: CommandTool | undefined): CommandT
   if (typeof tool?.description !== 'string' || !tool.description.trim()) throw new PluginError(`${what} needs a description`)
   const inputs = tool.inputs as { type?: unknown; properties?: unknown } | undefined
   const properties = inputs?.properties
-  if (inputs?.type !== 'object' || typeof properties !== 'object' || properties === null || Array.isArray(properties)) {
+  if (inputs?.type !== 'object' || !isDict(properties)) {
     throw new PluginError(`${what} needs inputs: a JSON Schema with type 'object' and properties`)
   }
   if (Object.hasOwn(properties, 'type')) throw new PluginError(`${what} cannot have an input named 'type', the command type`)
@@ -955,25 +931,25 @@ function withPlugin(rule: Rule, plugin: string): Rule {
 /** Check each field's roll button against the procedure it names, once every plugin has registered. */
 function checkRolls(registry: Registry): void {
   for (const spec of [...registry.memberFields, ...registry.partyFields, ...registry.campaignFields]) {
-    if (spec.roll.length === 0) continue
-    const roll = pyDict(spec.roll)
+    const { roll } = spec
+    if (roll === null) continue
     const procedure = pyGet(registry.procedures, roll.procedure)
     if (procedure === undefined) {
-      throw new PluginError(`field '${spec.key}': its roll names no procedure '${pyStr(roll.procedure)}'`)
+      throw new PluginError(`field '${spec.key}': its roll names no procedure '${roll.procedure}'`)
     }
-    if (!(procedure.starters as readonly string[]).includes(PLAYER)) {
+    if (!procedure.starters.includes(PLAYER)) {
       throw new PluginError(`field '${spec.key}': the player cannot start '${procedure.name}', so it has no roll button`)
     }
     for (const role of ['member', 'part'] as const) {
-      if (Object.hasOwn(roll, role) && !Object.hasOwn(procedure.inputs, roll[role] as string)) {
-        throw new PluginError(`field '${spec.key}': '${procedure.name}' has no input '${pyStr(roll[role])}'`)
+      const input = roll[role]
+      if (input !== undefined && !Object.hasOwn(procedure.inputs, input)) {
+        throw new PluginError(`field '${spec.key}': '${procedure.name}' has no input '${input}'`)
       }
     }
-    const part = Object.hasOwn(roll, 'part') ? (roll.part as string) : ''
-    const choices = pyGet(procedure.inputs, part)?.choices
-    const missing = spec.parts.map(([key]) => key).filter((key) => choices != null && !(choices as PyValue[]).includes(key))
+    const choices = pyGet(procedure.inputs, roll.part)?.choices
+    const missing = spec.parts.map(([key]) => key).filter((key) => choices !== undefined && !choices.includes(key))
     if (missing.length) {
-      throw new PluginError(`field '${spec.key}': part ${missing.join(', ')} is not a choice of the input '${pyStr(roll.part)}'`)
+      throw new PluginError(`field '${spec.key}': part ${missing.join(', ')} is not a choice of the input '${roll.part}'`)
     }
   }
 }

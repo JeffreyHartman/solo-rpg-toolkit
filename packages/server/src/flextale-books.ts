@@ -1,14 +1,15 @@
-/** The FlexTale row of the Books screen, ported from `flextale_books.py`: a `BookImporter` for the QuickStart tables. */
+/** The FlexTale row of the Books screen: a `BookImporter` for the QuickStart tables. */
+import type { BookCheck, BookStatus, FoundBook } from '@solo-rpg/shared/protocol'
 import { readdirSync } from 'node:fs'
-import { isFile, statusOfFiles, type BookImporter, type BookStatus, type Detection, type Found, type ImportReport, type Progress } from './books.ts'
+import { statusOfFiles, type BookImporter, type ImportReport, type Progress } from './books.ts'
+import { isFile } from './files.ts'
 import {
-  checkOutsideGit, coinWarnings, FlextaleImportError, importFlextale, isQuickstart, loadOverrides, pdftotextExtract, type Extractor,
+  checkOutsideGit, coinWarnings, FIRST_PAGE, FlextaleImportError, importFlextale, isQuickstart, LAST_PAGE, loadOverrides,
+  pdftotextExtract, type Extractor,
 } from './flextale-import.ts'
 import { byCodePoint, pyPath } from './python.ts'
 
 export const BOOK = 'FlexTale QuickStart'
-const FIRST_PAGE = 23
-const LAST_PAGE = 65
 
 /**
  * Imports the QuickStart tables into `<outDir>/tables/quickstart/`.
@@ -26,8 +27,8 @@ export class FlextaleImporter implements BookImporter {
     this.extract = extract
   }
 
-  async detect(pdfs: readonly string[], progress: Progress): Promise<Detection> {
-    const found: Found[] = []
+  async detect(pdfs: readonly string[], progress: Progress): Promise<BookCheck> {
+    const found: FoundBook[] = []
     const unrecognised: string[] = []
     for (const [index, pdf] of pdfs.entries()) {
       let quickstart
@@ -44,13 +45,13 @@ export class FlextaleImporter implements BookImporter {
     return { found, unrecognised, refused: [], skipped: [] }
   }
 
-  async run(found: readonly Found[], progress: Progress): Promise<ImportReport> {
+  async run(found: readonly FoundBook[], progress: Progress): Promise<ImportReport> {
     let result
     try {
       checkOutsideGit(this.outDir)
       const overridesPath = pyPath(this.outDir, 'overrides.json')
       const overrides = isFile(overridesPath) ? loadOverrides(overridesPath) : null
-      result = await importFlextale(found[0]!.pdf, this.outDir, this.extract, FIRST_PAGE, LAST_PAGE, overrides)
+      result = await importFlextale(found[0]!.pdf, this.outDir, this.extract, overrides)
     } catch (error) {
       if (!(error instanceof FlextaleImportError)) throw error
       return { lines: [error.message], ok: false }

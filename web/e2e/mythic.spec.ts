@@ -114,7 +114,7 @@ test('a full list refuses a 26th line', async ({ page, launch }) => {
   const threads = Array.from({ length: 9 }, (_, i) => ({ id: `e${i + 1}`, text: `Thread ${i + 1}`, lines: i < 8 ? 3 : 1, record: null }))
   const harness = await launch({
     editCampaign: (campaign) => campaign.plugins.push('mythic'),
-    editState: (state) => { state.mythic = { chaos_factor: 5, threads, characters: [], next_entry: 10 } },
+    editState: (state) => { state.mythic = { chaos_factor: 5, scene_count: 0, threads, characters: [], next_entry: 10 } },
   })
   await page.goto(harness.url)
   await enterTable(page)

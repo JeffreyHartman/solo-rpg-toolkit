@@ -1,5 +1,5 @@
 /**
- * The Referee event stream that every adapter yields from `Referee.turn`, ported from `referee/events.py`.
+ * The Referee event stream that every adapter yields from `Referee.turn`.
  *
  * Each event is a JSON-ready object with a `type`:
  *   text         {text}                                  a chunk of streamed prose
@@ -10,25 +10,18 @@
  *   done         {error?}                                the turn is over
  * Text before a `tool_start` in the same turn is a status line, not narration.
  */
+import type { RefereeEvent as ShownEvent } from '@solo-rpg/shared/protocol'
 import type { Event } from '../state.ts'
 
-export type RefereeEvent =
-  | { type: 'text'; text: string }
-  | { type: 'tool_start'; id: string; tool: string; input: Record<string, unknown>; label: string }
-  | ToolResultEvent
-  | { type: 'notice'; text: string }
-  | { type: 'done'; error?: string }
+type Shown<T extends ShownEvent['type']> = Extract<ShownEvent, { type: T }>
 
-export interface ToolResultEvent {
-  type: 'tool_result'
-  id: string
-  tool: string
-  ok: boolean
-  denied: boolean
-  output?: unknown
-  error?: string
-  events: Event[]
-}
+/** An event of a Referee turn: what the browser gets of it, and the input and the output of a tool call. */
+export type RefereeEvent =
+  | Shown<'text' | 'notice' | 'done'>
+  | (Shown<'tool_start'> & { input: Record<string, unknown> })
+  | ToolResultEvent
+
+export type ToolResultEvent = Shown<'tool_result'> & { output?: unknown }
 
 export function text(chunk: string): RefereeEvent {
   return { type: 'text', text: chunk }

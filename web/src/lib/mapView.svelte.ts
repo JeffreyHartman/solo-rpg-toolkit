@@ -5,7 +5,7 @@
 import type { EngineState } from '@solo-rpg/shared/protocol'
 
 /** The map being looked at, and the active map when the player chose it. */
-export const lookAt = $state<{ id: string | null; from: string | null }>({ id: null, from: null })
+const lookAt = $state<{ id: string | null; from: string | null }>({ id: null, from: null })
 
 /** The id of the other map in view, or null when the view is on the active map. */
 export function viewedMapId(state: EngineState): string | null {

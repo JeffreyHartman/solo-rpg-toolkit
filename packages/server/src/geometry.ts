@@ -1,9 +1,8 @@
 /**
- * Plane geometry of map shapes in map units, ported from `mapgeometry.py`: boxes, whether two areas touch, gaps, and
- * the layout of areas with no shape. A shape is a list of `{rect: [x, y, w, h]}` and `{poly: [[x, y], ...]}` parts (ADR 0006).
+ * Plane geometry of map shapes in map units: boxes, whether two areas touch, gaps, and the layout of areas with no
+ * shape. A shape is a list of `{rect: [x, y, w, h]}` and `{poly: [[x, y], ...]}` parts (ADR 0006).
  */
-import { pyCos, pySin } from './libm.ts'
-import { pyDict, pyHypot, pyMin, pyRepr, pyRound, pyStr, pySum, pySumFloats, type PyDict } from './python.ts'
+import { pyDict, pyMin, pyRepr, pyStr, type PyDict } from './python.ts'
 import type { Point, ShapePart } from './state.ts'
 
 export type Box = [number, number, number, number]
@@ -17,8 +16,8 @@ export interface Gap {
 
 const GAP_SAMPLES_PER_UNIT = 4
 
-export const LAYOUT_ROUNDS = 500
-export const SEPARATION_ROUNDS = 400
+const LAYOUT_ROUNDS = 500
+const SEPARATION_ROUNDS = 400
 
 /** The areas with no shape do not fit in the map bounds. The message names them. */
 export class LayoutError extends Error {}
@@ -42,8 +41,12 @@ function edges(shape: ShapePart[]): [Point, Point][] {
   return polygons(shape).flatMap(ring)
 }
 
+function sum(values: number[]): number {
+  return values.reduce((total, value) => total + value, 0)
+}
+
 function dist(p: Point, q: Point): number {
-  return pyHypot(p[0] - q[0], p[1] - q[1])
+  return Math.hypot(p[0] - q[0], p[1] - q[1])
 }
 
 /** The box around every point of a shape that has at least one part. */
@@ -148,7 +151,7 @@ export function gap(shapeA: ShapePart[], shapeB: ShapePart[], unit: number): Gap
   }
   const narrowest = Math.min(...samples.map((s) => s.d))
   const band = samples.filter((s) => s.d <= narrowest + unit * 0.05)
-  const middle: Point = [pySumFloats(band.map((s) => s.p[0])) / band.length, pySumFloats(band.map((s) => s.p[1])) / band.length]
+  const middle: Point = [sum(band.map((s) => s.p[0])) / band.length, sum(band.map((s) => s.p[1])) / band.length]
   const { p: pa, edge: [ea, eb] } = pyMin(band, (s) => dist(s.p, middle))
   if (narrowest > unit * 0.01) {
     const pb = pyMin(edgesB.map(([c, d]) => closestOn(pa, c, d)), (q) => dist(pa, q))
@@ -173,7 +176,12 @@ export function toward(start: Point, end: Point, limit: number): Point {
 }
 
 function rounded(p: Point): Point {
-  return [pyRound(p[0], 2), pyRound(p[1], 2)]
+  return [round2(p[0]), round2(p[1])]
+}
+
+/** `x` rounded to two decimals. */
+function round2(x: number): number {
+  return Math.round(x * 100) / 100
 }
 
 /**
@@ -189,7 +197,7 @@ export function layOut(
 ): PyDict<ShapePart[]> {
   const [width, height] = size
   const boxes = new Map<string, Box>(Object.entries(fixed).map(([id, shape]) => [id, box(shape)]))
-  const room = Math.max(width * height - pySum([...boxes.values()].map((b) => (b[2] - b[0]) * (b[3] - b[1]))), 0)
+  const room = Math.max(width * height - sum([...boxes.values()].map((b) => (b[2] - b[0]) * (b[3] - b[1]))), 0)
   const half = Math.min(Math.min(width, height) / 16, Math.sqrt(room / Math.max(free.length, 1)) / 4)
   const ideal = half * 4
   const spacing = half / 2
@@ -197,7 +205,7 @@ export function layOut(
   for (const [id, b] of boxes) pos.set(id, [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])
   free.forEach((id, i) => {
     const angle = (2 * Math.PI * i) / free.length
-    pos.set(id, [width / 2 + pyCos(angle) * width * 0.35, height / 2 + pySin(angle) * height * 0.35])
+    pos.set(id, [width / 2 + Math.cos(angle) * width * 0.35, height / 2 + Math.sin(angle) * height * 0.35])
   })
   const links = connections.filter(([a, b]) => pos.has(a) && pos.has(b) && a !== b)
   const clamp = (p: [number, number]) => {
@@ -240,7 +248,7 @@ export function layOut(
     }
     for (const id of free) {
       const [fx, fy] = force.get(id)!
-      const scale = Math.min(1, heat / Math.max(pyHypot(fx, fy), 1e-9))
+      const scale = Math.min(1, heat / Math.max(Math.hypot(fx, fy), 1e-9))
       const p = pos.get(id)!
       p[0] += fx * scale
       p[1] += fy * scale
@@ -276,7 +284,7 @@ export function layOut(
     if (!clashes) {
       return pyDict(free.map((id) => {
         const [x, y] = pos.get(id)!
-        return [id, [{ rect: [pyRound(x - half, 2), pyRound(y - half, 2), pyRound(2 * half, 2), pyRound(2 * half, 2)] }]]
+        return [id, [{ rect: [round2(x - half), round2(y - half), round2(2 * half), round2(2 * half)] }]]
       }))
     }
   }
@@ -288,10 +296,10 @@ export function layOut(
 function direction(here: [number, number], there: [number, number], salt: number): [number, number, number] {
   const dx = here[0] - there[0]
   const dy = here[1] - there[1]
-  const d = pyHypot(dx, dy)
+  const d = Math.hypot(dx, dy)
   if (d < 1e-6) {
     const angle = salt + 1
-    return [pyCos(angle), pySin(angle), 0.01]
+    return [Math.cos(angle), Math.sin(angle), 0.01]
   }
   return [dx / d, dy / d, Math.max(d, 0.01)]
 }

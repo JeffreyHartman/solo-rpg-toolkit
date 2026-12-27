@@ -1,10 +1,9 @@
 /**
- * Referee edits, ported from `edits.py`: a direct change to a party member or a monster when no procedure fits
- * (ADR 0004).
+ * Referee edits: a direct change to a party member or a monster when no procedure fits (ADR 0004).
  *
- * An edit command is `{type: "edit", who, change, value, quantity?, kind?, data?, correction?, reason}`. `who` is a party member's
- * id, the id of a foe's row in the current fight, or `"party"` for the party's items and coins. `change` is one of
- * `CHANGES`:
+ * An edit command is `{type: "edit", who, change, value, quantity?, kind?, data?, correction?, reason}`. `who` is a
+ * party member's id, the id of a foe's row in the current fight, or `"party"` for the party's items and coins. `change`
+ * is one of `CHANGES`:
  *
  * - `add_item`: a new item record named `value` on `who`, with `quantity` (default 1). It never joins an item.
  *   `kind` and `data` are checked against the item kinds. With no `kind`, the item catalogue gives the kind and
@@ -34,11 +33,10 @@ import { ActorError, IllegalActionError } from '../errors.ts'
 import { addCheckedItem, carried, itemText, takeItem } from '../items.ts'
 import { checkLightAnswer, LIGHT_REQUESTED } from '../light.ts'
 import { hitPoints, livingMember, monsterLabel, notAMember, PARTY, setHitPoints } from '../party.ts'
-import { pyInt, pyIsDigit, pyOr, pyRepr, pyStr, pyStrip, PY_SPACE_CLASS } from '../python.ts'
+import { pyInt, pyIsDigit, pyOr, pyRepr, pyStr, PY_SPACE_CLASS } from '../python.ts'
 import { PLAYER, type CommandContext } from '../registry.ts'
-import { ValueError } from '../rng.ts'
 import { noRoll, type Event, type State } from '../state.ts'
-import type { CommandFamily, CommandRun } from './command.ts'
+import { reasonOf, textOf, type CommandFamily, type CommandRun } from './command.ts'
 import { checkPlayerEdits, setField } from './fieldedits.ts'
 
 /** The changes of one field of a character sheet, which only the Referee can send. */
@@ -65,13 +63,12 @@ interface CheckedEdit {
 
 function edit(run: CommandRun): Event[] {
   const { state, command } = run
-  const reason = pyStrip(pyStr(pyOr(command.reason, '')))
-  if (!reason) throw new IllegalActionError('an edit needs a reason')
+  const reason = reasonOf(command, 'an edit')
   const change = Object.hasOwn(command, 'change') ? command.change : null
   if (typeof change !== 'string' || !CHANGES.includes(change)) {
     throw new IllegalActionError(`change must be one of ${CHANGES.join(', ')}, got ${pyRepr(change)}`)
   }
-  const value = pyStrip(pyStr(pyOr(command.value, '')))
+  const value = textOf(command, 'value')
   if (!value) throw new IllegalActionError('an edit needs a value')
   const [who, side, label] = subject(state, pyStr(pyOr(command.who, '')))
   const base = { who: command.who, side }
@@ -116,10 +113,8 @@ function edit(run: CommandRun): Event[] {
 
 function findSubject(state: State, who: string): [Creature, string, string] | null {
   if (who === PARTY) return [state.party, PARTY, 'The party']
-  const combat = pyOr(state.combat, {}) as { rows?: Creature[] }
-  for (const monster of combat.rows ?? []) {
-    if (monster.id === who) return [monster, 'monster', monsterLabel(monster)]
-  }
+  const monster = state.combat?.rows.find((r) => r.id === who)
+  if (monster !== undefined) return [monster, 'monster', monsterLabel(monster)]
   const found = state.party.members.find((m) => m.id === who)
   return found === undefined ? null : [found, 'member', found.name]
 }
@@ -187,12 +182,8 @@ function hp({ creature: who, label, value, reason, base }: CheckedEdit, ctx: Com
   const sign = match[1] === '-' ? -1 : 1
   const amountText = match[2]!
   let rolled: DiceRoll | null = null
-  let amount: number
-  if (pyIsDigit(amountText)) {
-    const number = pyInt(amountText)
-    if (number === null) throw new ValueError(`invalid literal for int() with base 10: ${pyRepr(amountText)}`)
-    amount = number
-  } else {
+  let amount = pyIsDigit(amountText) ? pyInt(amountText) : null
+  if (amount === null) {
     try {
       rolled = rollDice(parseDice(amountText), ctx.dice)
     } catch (caught) {

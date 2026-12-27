@@ -1,6 +1,6 @@
 /**
  * Tests for `citeCards` through `Engine.act`, `parseRules` through `Registry.addRules`, and `Registry.checkCitations`
- * through `buildRegistry`, ported from `tests/test_harness_rules.py`.
+ * through `buildRegistry`.
  */
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -12,12 +12,10 @@ import { buildRegistry, PLAYER, Registry, type CommandHandler } from '../src/reg
 import { ScriptedDice } from '../src/rng.ts'
 import type { RuleSpecData } from '../src/rules.ts'
 import type { Event } from '../src/state.ts'
-import type { Citation } from '@solo-rpg/shared/protocol'
-import { bareEngine, BUILTIN_PLUGINS, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, testPlugin, testRules, one } from './fixtures.ts'
+import type { Citation, InputSpec } from '@solo-rpg/shared/protocol'
+import { bareEngine, BUILTIN_PLUGINS, OSE_DATA_DIR, reopen, testPlugin, testRules, one, refused, newCampaign } from './fixtures.ts'
 
 const TOSS: RuleSpecData = { book: 'Test Book', section: 'Tossing', pages: '7-8', file: 'test.md', heading: 'Tossing' }
-
-const refused = (message: string) => (e: unknown) => e instanceof PluginError && e.message.includes(message)
 
 const WREN = { name: 'Wren', grit: { value: 3, max: 5 } }
 
@@ -30,7 +28,7 @@ test('the fake ruleset card cites its rule with book section and pages', (t) => 
   assert.ok(!('source' in card))
 })
 
-const OPTIONAL = { type: 'string', label: 'Test input', default: '' }
+const OPTIONAL: InputSpec = { type: 'string', label: 'Test input', default: '' }
 
 const CITING_RULES = pyDict<RuleSpecData>([
   ['citing.toss', { book: 'Test Book', section: 'Tossing', pages: '7-8', file: 'test.md', heading: 'Tossing' }],
@@ -62,7 +60,7 @@ const citing = () => testPlugin('citing', 'module', (registry) => {
 })
 
 function citingEngine(t: TestContext) {
-  return reopen(makeCampaign(join(tempFolder(t), 'citing'), { plugins: ['fake', 'citing'], party: [WREN] }), undefined, { citing })
+  return reopen(newCampaign(t, { plugins: ['fake', 'citing'], party: [WREN] }), undefined, { citing })
 }
 
 function toss(t: TestContext, inputs: Record<string, string> = {}): Event[] {
@@ -101,7 +99,7 @@ for (const [inputs, message] of UNCITED) {
     const engine = citingEngine(t)
     const before = engine.state()
 
-    assert.throws(() => engine.act({ type: 'procedure', name: 'citing.toss', inputs }), refused(message))
+    assert.throws(() => engine.act({ type: 'procedure', name: 'citing.toss', inputs }), refused(PluginError, message))
 
     assert.deepEqual(engine.state(), before)
   })
@@ -148,7 +146,7 @@ const BAD_SPECS: [string, Record<string, PyValue>, string][] = [
 
 for (const [id, spec, message] of BAD_SPECS) {
   test(`a rule index refuses a spec with book text or without a place to find the rule [${id}]`, () => {
-    assert.throws(() => new Registry().addRules(pyDict([['test.bad', spec]])), refused(message))
+    assert.throws(() => new Registry().addRules(pyDict([['test.bad', spec]])), refused(PluginError, message))
   })
 }
 
@@ -156,7 +154,7 @@ test('a rule index refuses a key twice', () => {
   const registry = new Registry()
   registry.addRules(pyDict([['test.toss', TOSS]]))
 
-  assert.throws(() => registry.addRules(pyDict([['test.toss', TOSS]])), refused('already in the rule index'))
+  assert.throws(() => registry.addRules(pyDict([['test.toss', TOSS]])), refused(PluginError, 'already in the rule index'))
 })
 
 const dangling = () => testPlugin('dangling', 'module', (registry) => {
@@ -164,7 +162,7 @@ const dangling = () => testPlugin('dangling', 'module', (registry) => {
 })
 
 test('the registry refuses a plugin that cites a key that no rule index holds', () => {
-  assert.throws(() => buildRegistry(['dangling'], { dangling }), refused("'dangling.drip' cites rule 'test.nowhere'"))
+  assert.throws(() => buildRegistry(['dangling'], { dangling }), refused(PluginError, "'dangling.drip' cites rule 'test.nowhere'"))
 })
 
 test('a card cites a rule or a procedure such as constructor only when the index holds it', (t) => {

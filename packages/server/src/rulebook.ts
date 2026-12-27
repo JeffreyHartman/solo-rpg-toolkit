@@ -1,22 +1,21 @@
 /**
- * The rules library (ADR 0008), ported from `rulebook.py`: the player's local markdown copy of the books, read one
- * section at a time.
+ * The rules library (ADR 0008): the player's local markdown copy of the books, read one section at a time.
  *
  * The library holds one folder for each plugin, `<root>/<plugin>/`, and a rule's `file` is relative to that folder. A
- * rule with bundled rule text (ADR 0020) reads `file` from the plugin's own `textDir` instead. A rule page never reads a
- * file outside the folder it reads from.
+ * rule with bundled rule text (ADR 0020) reads `file` from the plugin's own `textDir` instead. A rule page never reads
+ * a file outside the folder it reads from.
  */
 import type { RulePage } from '@solo-rpg/shared/protocol'
-import { statSync } from 'node:fs'
 import { isAbsolute, sep } from 'node:path'
 import { PageNotFoundError } from './errors.ts'
+import { isFile, within } from './files.ts'
 import {
-  PY_SPACE_CLASS, pyCasefold, pyDict, pyGet, pyInt, pyPath, pyReadTextStrict, pyResolve, pySplit, pySplitlines, pyStrip,
-  SymlinkLoopError, UnicodeDecodeError, type PyDict, type PyValue,
+  PY_SPACE_CLASS, pyCasefold, pyGet, pyInt, pyPath, pyReadTextStrict, pyResolve, pySplit, pySplitlines, pyStrip,
+  SymlinkLoopError, UnicodeDecodeError, type PyDict,
 } from './python.ts'
 import type { Rule } from './rules.ts'
 
-export const NO_LOCAL_TEXT = 'No local text. See the book.'
+const NO_LOCAL_TEXT = 'No local text. See the book.'
 
 const S = PY_SPACE_CLASS
 const HEADING = new RegExp(`^(#{1,6})${S}+(.*?)(?:${S}+#+)?${S}*$`, 'u')
@@ -42,21 +41,7 @@ export function inside(base: string, relative: string): string | null {
     if (error instanceof SymlinkLoopError) return null
     throw error
   }
-  return isRelativeTo(target, root) && isFile(target) ? target : null
-}
-
-/** Python's `path.is_relative_to(folder)` for two resolved paths. */
-export function isRelativeTo(path: string, folder: string): boolean {
-  return path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep)
-}
-
-/** Python's `path.is_file()`: false for a path that is missing or cannot be read. */
-export function isFile(path: string): boolean {
-  try {
-    return statSync(path).isFile()
-  } catch {
-    return false
-  }
+  return within(root, target) && isFile(target) ? target : null
 }
 
 interface Heading {
@@ -69,7 +54,7 @@ interface Heading {
 }
 
 /** A section of a rules file, and the book pages its text is on: "16", "16-17", or null for a file with no page markers. */
-export interface Located {
+interface Located {
   text: string
   pages: string | null
 }
@@ -87,7 +72,7 @@ export function section(text: string, heading: string, pages: string | null = nu
 }
 
 /** `section`, with the pages of the book that its lines are on. */
-export function locate(text: string, heading: string, pages: string | null = null, parent: string | null = null): Located | null {
+function locate(text: string, heading: string, pages: string | null = null, parent: string | null = null): Located | null {
   const wanted = normal(heading)
   const lines = pySplitlines(text)
   const headings: Heading[] = []
@@ -148,11 +133,10 @@ function pageRange(pages: string | null): [number, number] {
 /**
  * What the markdown panel shows for rule `key`, and what `read_rule` returns.
  *
- * `{source: "rule", book, section, pages, key, text, uses}`: `text` is the section from the plugin's bundled rule text
- * or from the rules library under `root`, or the `about` text of a toolkit procedure. With no local text, `text` is null
- * and `message` says to see the book; a book rule in the rules library also has `folder`, the plugin's folder there,
- * when the toolkit knows the library. `uses`
- * holds the citations of the rules a toolkit procedure uses.
+ * `text` is the section from the plugin's bundled rule text or from the rules library under `root`, or the `about`
+ * text of a toolkit procedure. With no local text, `text` is null and `message` says to see the book; a book rule in
+ * the rules library also has `folder`, the plugin's folder there, when the toolkit knows the library. `uses` holds the
+ * citations of the rules a toolkit procedure uses.
  *
  * @throws PageNotFoundError for a key that no rule index holds.
  */
@@ -161,22 +145,16 @@ export function rulePage(rules: PyDict<Rule>, key: string, root: string | null):
   if (rule === undefined) throw new PageNotFoundError(`no rule '${key}' in the rule index`)
   const found = rule.pages === null ? null : bookText(rule, root)
   const text = rule.pages === null ? rule.about : found?.text ?? null
-  const page = pyDict<PyValue>([['source', 'rule']])
-  for (const [name, value] of Object.entries(rule.cite())) if (name !== 'rule') page[name] = value
-  if (found !== null) {
-    page.book = found.book
-    page.pages = found.pages
-  }
-  page.key = key
-  page.text = text
-  page.uses = rule.uses.filter((used) => Object.hasOwn(rules, used)).map((used) => rules[used]!.cite())
+  const { book, pages } = found ?? rule
+  const uses = rule.uses.filter((used) => Object.hasOwn(rules, used)).map((used) => rules[used]!.cite())
+  const page: RulePage = { source: 'rule', key, book, section: rule.section, pages, text, uses }
   if (text === null) {
     page.message = NO_LOCAL_TEXT
     if (rule.pages !== null && rule.textDir === null && root !== null && rule.plugin !== null) {
       page.folder = pyPath(root, rule.plugin)
     }
   }
-  return page as unknown as RulePage
+  return page
 }
 
 /**

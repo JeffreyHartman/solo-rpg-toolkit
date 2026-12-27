@@ -5,8 +5,7 @@
  * Every trigger on a broadcast event runs. Exactly one responder answers a one-responder event, and with none the
  * engine emits a wake that names the event. A command that emits an undeclared event fails.
  */
-import type { CheckOutcome, CheckRequest, CheckStep, JudgmentCall, Proposal } from '@solo-rpg/shared/protocol'
-import type { Row } from './combat.ts'
+import type { CheckOutcome, CheckRequest, CheckStep, CombatRow, JudgmentCall, Proposal, ProposalAnswer } from '@solo-rpg/shared/protocol'
 import type { WayKey } from './doors.ts'
 import type { Token } from './state.ts'
 
@@ -107,7 +106,7 @@ export interface EngineEventFields {
   time_set: { from: number; to: number }
   mechanics: { procedure: string; outcome: string; dice: string; rolls: number[]; total: number | null }
   proposal: { proposal: Proposal }
-  proposal_answered: { id: string; answer: string }
+  proposal_answered: { id: string; answer: ProposalAnswer }
   judgment_request: {
     category: string
     question: string
@@ -122,8 +121,8 @@ export interface EngineEventFields {
   judgment_decided: { category: string; question: string; answer: string; reason: string }
   judgment_answered: { id: string; category: string; answer: string }
   judgment_lapsed: { id: string; reason: string }
-  combat_started: { rows: Row[] }
-  combat_joined: { rows: Row[] }
+  combat_started: { rows: CombatRow[] }
+  combat_joined: { rows: CombatRow[] }
   combat_ended: {
     /** `fled` when the party fled, `monsters_fled` when each foe did. */
     result: 'victory' | 'defeat' | 'fled' | 'monsters_fled'
@@ -172,7 +171,7 @@ export interface EngineEventFields {
   }
 }
 
-export type EngineEventName = keyof EngineEventFields
+type EngineEventName = keyof EngineEventFields
 
 /** What a trigger or a responder of the engine event `K` gets. */
 export type EngineEvent<K extends EngineEventName> = EngineEventFields[K] & { type: K; text?: string }

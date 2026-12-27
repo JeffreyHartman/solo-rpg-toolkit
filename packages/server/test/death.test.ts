@@ -10,13 +10,13 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
-import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
+import type { JudgmentCard } from '../src/judgment.ts'
 import { Call, Say, ScriptedReferee } from '../src/referee/scripted.ts'
 import { pyCopy } from '../src/python.ts'
 import type { Event, Member } from '../src/state.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { characterNote } from '../src/vault.ts'
-import { goblinFight, HAND_MADE_MAP, openOse, oseEngine, type CampaignOptions, type NewMember } from './fixtures.ts'
+import { goblinFight, HAND_MADE_MAP, openOse, oseEngine, type CampaignOptions, type NewMember, refused, runTurn, toolResults, types } from './fixtures.ts'
 
 /** Brannoc, who gets the id `c1` as the first member of a test campaign. */
 const BRANNOC: NewMember = {
@@ -39,7 +39,6 @@ function goblinAttacks(engine: Engine, target = 'c1'): Event[] {
   return engine.act({ type: 'ose.monster_action', monster: 'm1', kind: 'attack', target, reason: 'It hates him.' }, 'referee')
 }
 
-const types = (events: Event[]) => events.map((e) => e.type)
 
 test('the last character drops to 0 HP and dies under the OSE rule, on a death card', (t) => {
   const engine = fightEngine(t, [20, 6]) // a natural 20 hits, then 6 damage
@@ -76,11 +75,9 @@ test('after the death the Referee still narrates and edits the state', async (t)
     Call('mcp__engine__edit', { who: 'party', change: 'add_item', value: 'grave candle', reason: 'The ghost points to it.' }),
   ]])
 
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Brannoc is dead. Go on.')) events.push(event)
+  const events = await runTurn(referee, 'Brannoc is dead. Go on.')
 
-  const results = events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
-  assert.deepEqual(results.map((r) => [r.ok, r.error]), [[true, undefined], [true, undefined]])
+  assert.deepEqual(toolResults(events).map((r) => [r.ok, r.error]), [[true, undefined], [true, undefined]])
   assert.ok(events.some((e) => e.type === 'text' && e.text.includes('pale shape')))
   const state = engine.state()
   assert.deepEqual(state.party.members[0]!.conditions, ['dead', 'ghost'])
@@ -94,7 +91,7 @@ function fallenEngine(t: TestContext, party: NewMember[] = [BRANNOC]): Engine {
   return engine
 }
 
-const refusedDead = (pattern: RegExp) => (error: unknown) => error instanceof IllegalActionError && pattern.test(error.message)
+const refusedDead = (pattern: RegExp) => refused(IllegalActionError, pattern)
 
 test('a fallen party is offered no procedure or move as if it were alive', (t) => {
   const engine = fallenEngine(t)
@@ -185,7 +182,7 @@ test('a body in an area does not stop the party there as a monster does', (t) =>
 })
 
 test('a judgment call that waits when its character dies lapses on the answer', (t) => {
-  const card = {
+  const card: JudgmentCard = {
     id: 'j1', category: 'rules', question: 'Does the poison count?', suggestion: 'yes', reason: 'It is old.', options: [],
     raised_by: 'player',
     resume: { procedure: 'ose.saving_throw', inputs: { member: 'c1', save: 'death', modifier: 0 }, target: { value: 12, source: 'save' }, data: null },
@@ -303,7 +300,7 @@ test('a body is left behind only for a dead member, beside a living one, and out
   const engine = halfFallenEngine(t)
   const fighting = oseEngine(t, [], {
     party: [{ ...BRANNOC, conditions: ['dead'] }, { ...BRANNOC, name: 'Aldo' }], changes: { combat: goblinFight('level-1') },
-  }, 'fight')
+  })
 
   assert.throws(() => engine.act({ type: 'leave_behind', member: 'c2' }), refusedDead(/^Aldo is not dead$/))
   assert.throws(() => fallenEngine(t).act(LEAVE_BRANNOC), refusedDead(/no living character/))

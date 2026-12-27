@@ -1,5 +1,4 @@
-// The lint rules of the TypeScript packages under packages/ and the server parts under plugins/. Each block names the
-// Python check of `ruff` or the convention test that it stands in for; the table in #136 lists them all.
+// The lint rules of the TypeScript packages under packages/ and the server parts under plugins/.
 import js from '@eslint/js'
 import tseslint from 'typescript-eslint'
 
@@ -16,7 +15,6 @@ const PATH_LOOKUPS = [
   { selector: "AssignmentExpression[left.object.name='process'][left.property.name='exitCode']", message: 'throw a typed error, and let the entry point turn it into an exit code.' },
 ]
 
-// test_path_lookups_stay_in_allowed_files and test_only_entry_points_end_the_process.
 const RESTRICTED_PROPERTIES = [
   { object: 'os', property: 'homedir', message: 'take the home folder as a parameter.' },
   { object: 'process', property: 'exit', message: 'throw a typed error, and let the entry point turn it into an exit code.' },
@@ -38,7 +36,7 @@ function restrictedImports(processNames) {
   ]
 }
 
-// No Python check: JSON.parse and Object.fromEntries make a plain object, which puts integer-like keys first, and
+// JSON.parse and Object.fromEntries make a plain object, which puts integer-like keys first, and
 // structuredClone throws on a PyDict. The rule for dicts is in packages/server/README.md.
 const PARSE = { object: 'JSON', property: 'parse', message: 'read JSON with loads of src/python.ts, which keeps the key order.' }
 const COPIES = [
@@ -46,7 +44,7 @@ const COPIES = [
   { object: 'globalThis', property: 'structuredClone', message: 'copy with pyCopy of src/python.ts.' },
 ]
 
-// test_only_the_rng_tests_build_random_dice: a RandomDice built by name, through a namespace import, or under an alias.
+// A RandomDice built by name, through a namespace import, or under an alias.
 const RANDOM_DICE_MESSAGE = 'inject ScriptedDice with explicit values.'
 const RANDOM_DICE = [
   { selector: "NewExpression[callee.name='RandomDice']", message: RANDOM_DICE_MESSAGE },
@@ -91,21 +89,17 @@ export default tseslint.config(
   {
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
     rules: {
-      // ruff F401, F841, B007: unused imports, variables and loop variables. An underscore name is a deliberate drop.
+      // An underscore name is a deliberate drop.
       '@typescript-eslint/no-unused-vars': ['error', { varsIgnorePattern: '^_', argsIgnorePattern: '^_', destructuredArrayIgnorePattern: '^_' }],
-      // ruff B018, B015: an expression or comparison whose value is thrown away.
       '@typescript-eslint/no-unused-expressions': 'error',
-      // ruff B904: an error thrown inside a catch keeps the caught one as its cause.
       'preserve-caught-error': 'error',
-      // No Python check: a dropped promise is the TypeScript form of an un-awaited coroutine.
       '@typescript-eslint/no-floating-promises': ['error', {
         allowForKnownSafeCalls: [{ from: 'package', package: 'node:test', name: ['test', 'describe', 'it', 'suite'] }],
       }],
       // CODING_STANDARDS.md: a helper throws a typed error. This rule refuses a thrown value that is not an Error; it allows a plain Error.
       '@typescript-eslint/only-throw-error': 'error',
-      // test_path_lookups_stay_in_allowed_files: helpers take paths and settings as parameters.
+      // Helpers take paths and settings as parameters.
       'no-restricted-syntax': ['error', ...PATH_LOOKUPS],
-      // test_path_lookups_stay_in_allowed_files and test_only_entry_points_end_the_process.
       'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES],
       'no-restricted-imports': ['error', { paths: restrictedImports(['env', 'exit', 'abort']) }],
     },

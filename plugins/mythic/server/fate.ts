@@ -5,10 +5,11 @@
  * The player starts it as the procedure `mythic.fate_check`. The Referee starts it as the command of the same name
  * (`referee.ts`), which is its tool `mythic-fate_check`.
  */
+import type { InputSpec } from '@solo-rpg/shared/protocol'
 import { readFileSync } from 'node:fs'
 import { PluginError } from '../../../packages/server/src/errors.ts'
-import { loads, pyDict, pyPath, pySigned, pyStr, type PyValue } from '../../../packages/server/src/python.ts'
-import type { CommandContext, CommandHandler, CommandTool, InputSpec } from '../../../packages/server/src/registry.ts'
+import { loads, pyDict, pyPath, pySigned, type PyValue } from '../../../packages/server/src/python.ts'
+import type { CommandContext, CommandHandler, CommandTool } from '../../../packages/server/src/registry.ts'
 import type { Event } from '../../../packages/server/src/state.ts'
 import { MYTHIC, mythicData } from './chaos.ts'
 import { ACTIONS, type MeaningTable } from './meaning.ts'
@@ -18,7 +19,7 @@ import { FATE_CHART_RULE, FATE_CHECK_RULE } from './rule-index.ts'
 export const FATE_CHECK = 'mythic.fate_check'
 
 /** The odds of a fate question, from Certain to Impossible: the rows of the fate chart. */
-export const ODDS = [
+const ODDS = [
   'certain', 'nearly_certain', 'very_likely', 'likely', '50_50', 'unlikely', 'very_unlikely', 'nearly_impossible', 'impossible',
 ] as const
 type Odds = (typeof ODDS)[number]
@@ -63,7 +64,7 @@ export const FATE_CHECK_TOOL: CommandTool = {
 }
 
 /** The cell of the fate chart for the yes chance `chance`: the exceptional yes and exceptional no bounds. */
-export interface ChartCell {
+interface ChartCell {
   /** A roll of this or less is an exceptional yes; 0 is the book's "X", no exceptional yes. */
   exceptionalYes: number
   chance: number
@@ -72,11 +73,11 @@ export interface ChartCell {
 }
 
 /** Each exceptional range is the outer 20% of its yes or no range, rounded, which gives every cell the book prints. */
-export function chartCell(chance: number): ChartCell {
+function chartCell(chance: number): ChartCell {
   return { exceptionalYes: Math.round(chance / 5), chance, exceptionalNo: 101 - Math.round((100 - chance) / 5) }
 }
 
-export function chartAnswer(roll: number, cell: ChartCell): Answer {
+function chartAnswer(roll: number, cell: ChartCell): Answer {
   if (roll <= cell.exceptionalYes) return 'exceptional_yes'
   if (roll <= cell.chance) return 'yes'
   if (roll >= cell.exceptionalNo) return 'exceptional_no'
@@ -94,7 +95,7 @@ const CHAOS_MODIFIERS = [-5, -4, -2, -1, 0, 1, 2, 4, 5]
 const CHECK_YES = 11
 
 /** The answer of a modified 2d10 total. A total past 20 or under 2 is a plain yes or no. */
-export function checkAnswer(total: number): Answer {
+function checkAnswer(total: number): Answer {
   if (total >= 18 && total <= 20) return 'exceptional_yes'
   if (total >= CHECK_YES) return 'yes'
   if (total >= 2 && total <= 4) return 'exceptional_no'
@@ -109,10 +110,6 @@ function yesChance(dataDir: string, odds: Odds, chaos: number): number {
   const chance = chart.thresholds?.[odds]?.[chaos - 1]
   if (typeof chance !== 'number') throw new PluginError(`the fate chart has no yes chance for ${odds} at chaos factor ${chaos}`)
   return chance
-}
-
-function fateMethod(ctx: CommandContext): string {
-  return pyStr(ctx.settings.get(MYTHIC, FATE_METHOD, CHART))
 }
 
 function chartCard(dataDir: string, inputs: FateInputs, chaos: number, ctx: CommandContext): Event {
@@ -178,7 +175,7 @@ export function fateCheck(dataDir: string, tables: MeaningTable[]): CommandHandl
   return (state, command, ctx) => {
     const inputs = command.inputs as FateInputs
     const chaos = mythicData(state).chaos_factor
-    const card = fateMethod(ctx) === CHECK ? checkCard(inputs, chaos, ctx) : chartCard(dataDir, inputs, chaos, ctx)
+    const card = ctx.settings.get(MYTHIC, FATE_METHOD) === CHECK ? checkCard(inputs, chaos, ctx) : chartCard(dataDir, inputs, chaos, ctx)
     const digit = doublesDigit(card)
     if (digit === null || digit > chaos) return [card]
     card.flags = ['random event']

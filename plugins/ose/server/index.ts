@@ -1,7 +1,6 @@
 /**
- * The OSE ruleset plugin, ported from `plugins/ose/__init__.py`: the dungeon turn, the turn cost of a step, ability
- * checks, saving throws, thief skills, stuck doors, character creation, levels, encounters, combat and the services of a
- * settlement.
+ * The OSE ruleset plugin: the dungeon turn, the turn cost of a step, ability checks, saving throws, thief skills, stuck
+ * doors, character creation, levels, encounters, combat and the services of a settlement.
  */
 import { BROADCAST } from '../../../packages/server/src/events.ts'
 import { LIGHT_REQUESTED } from '../../../packages/server/src/light.ts'

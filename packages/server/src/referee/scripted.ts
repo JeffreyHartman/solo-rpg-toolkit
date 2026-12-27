@@ -1,13 +1,13 @@
 /**
- * `ScriptedReferee`, ported from `referee/scripted.py`: a Referee fake that plays scripted turns for tests. It runs
- * each scripted tool call through the same path guard and engine tools as the Agent SDK adapter.
+ * `ScriptedReferee`: a Referee fake that plays scripted turns for tests. It runs each scripted tool call through the
+ * same path guard and engine tools as the Agent SDK adapter.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
-import { isFileSystemError, OSError, pyDict, pyDumps, pyGet, pyOSErrorText, pyReadTextStrict, pyReplace, pyStr, truthy, type PyValue, pyPath } from '../python.ts'
+import { pyDict, pyDumps, pyGet, pyReadTextStrict, pyReplace, pyStr, truthy, type PyValue, pyPath } from '../python.ts'
 import { REFEREE_DEFAULTS } from '../settings.ts'
 import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee, type TurnInput, type TurnKind } from './base.ts'
 import { done, text, toolResult, toolStart, type RefereeEvent, type ToolResultEvent } from './events.ts'
@@ -23,7 +23,7 @@ export interface Call {
   tool: string
   input: Record<string, unknown>
 }
-export interface Pause {
+interface Pause {
   kind: 'pause'
   seconds: number
 }
@@ -46,7 +46,7 @@ export function Call(tool: string, input: Record<string, unknown> = {}): Call {
   return { kind: 'call', tool, input }
 }
 
-export function Pause(seconds: number): Pause {
+function Pause(seconds: number): Pause {
   return { kind: 'pause', seconds }
 }
 
@@ -182,24 +182,19 @@ export class ScriptedReferee implements Referee {
     }
     // Glob and Grep do nothing. The guard checked that Read, Write and Edit have a string path and Edit its strings.
     const target = this.path(pyGet(call.input, 'file_path', '') as string)
-    try {
-      if (call.tool === 'Read') return toolResult(callId, call.tool, { ok: true, output: pyReadTextStrict(target) })
-      if (call.tool === 'Write') {
-        mkdirSync(dirname(target), { recursive: true })
-        writeFileSync(target, call.input.content as string)
-      }
-      if (call.tool === 'Edit') {
-        const count = truthy(pyGet(call.input, 'replace_all') as PyValue) ? -1 : 1
-        writeFileSync(target, pyReplace(pyReadTextStrict(target), call.input.old_string as string, call.input.new_string as string, count))
-      }
-    } catch (error) {
-      if (!isFileSystemError(error)) throw error
-      throw new OSError(pyOSErrorText(error, target), { cause: error })
+    if (call.tool === 'Read') return toolResult(callId, call.tool, { ok: true, output: pyReadTextStrict(target) })
+    if (call.tool === 'Write') {
+      mkdirSync(dirname(target), { recursive: true })
+      writeFileSync(target, call.input.content as string)
+    }
+    if (call.tool === 'Edit') {
+      const count = truthy(pyGet(call.input, 'replace_all') as PyValue) ? -1 : 1
+      writeFileSync(target, pyReplace(pyReadTextStrict(target), call.input.old_string as string, call.input.new_string as string, count))
     }
     return toolResult(callId, call.tool, { ok: true, output: 'ok' })
   }
 
-  /** The file that a vault-relative or absolute `raw` names, as `Path` joins it in Python: `''` is the vault. */
+  /** The file that a vault-relative or absolute `raw` names. `''` is the vault. */
   private path(raw: string): string {
     return isAbsolute(raw) ? raw : pyPath(this.tools.paths.vault, raw)
   }

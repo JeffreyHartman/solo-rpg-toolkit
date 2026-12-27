@@ -1,7 +1,6 @@
 """Print the values that `test/python.test.ts` checks `src/python.ts` against, as Python computes them.
 
-Run it with Python 3.12, the version of the deleted Python harness, from the repo root and save the output. Another
-version gives other messages:
+Run it with Python 3.12 from the repo root and save the output. Another version gives other messages:
 `python3.12 packages/server/test/data/python_values.py > packages/server/test/data/python-values.json`
 
 A dict with integer-like keys goes in as JSON text, since `JSON.parse` in the test would reorder its keys.
@@ -9,7 +8,6 @@ JavaScript has no float with no fraction, so no case holds one. The `walk` and `
 of `TREE`, which the test makes again in a temp folder.
 """
 import copy
-import errno
 import json
 import os
 import re
@@ -37,30 +35,9 @@ DUMPS = [
     {"name": "Éowyn", "hp": {"value": 6, "max": 6}},
 ]
 
-JSON_ERRORS = [
-    "", "   ", "{nope", "[]", "{}", '{"a": 1,}', "[1,]", "[1 2]", '{"a" 1}', '{"a": }', '{"a": 1', "[", "{", '"abc',
-    '"a\\qb"', '"\\u12"', '"\\u12x4"', '"\\ud800\\u12x4"', '"tab\there"', "nul", "-", "01", "1.", "1e", "1e+",
-    "-Infinity", "NaN", "\ufeff{}", '{"a": 1}\n\nx', "line1\n  [1,\n  ?]", '"caf\u00e9" x', "[1, 2]]", '{"k": [true, fals]}',
-    '"\\u00e9"', "[1e5, -0.5, 2E-3]", "[1,\n  ?]", '"\U0001f600" x', '"\\"', "{\"a\":1 , \"b\" : [ ] }",
-]
-
-
-def _json_error(text: str) -> str | None:
-    try:
-        json.loads(text)
-    except json.JSONDecodeError as exc:
-        return str(exc)
-    return None
-
-
 FORMAT_G = [
     0, 100, 12.5, -7.25, 1e6, 1234567, 999999.5, 1234565, 0.0001, 0.00001234, 123456.5, 0.1 + 0.2, 1e21, 2.5e-7, 60.000000001,
     200, 1e16, -0.0001, 33.333333333333336,
-]
-
-SUM = [
-    [0.1] * 10, [1e100, 1.0, -1e100], [], [1, 2, 3], [0.1, 0.2, 0.3], [-0.0], [1e308, -1e308, 1.0], [0.5, -0.25, 1e-17, 3.3],
-    [77.5, 77.5, 80.0, 80.0, 82.5], [33.333333333333336, 33.333333333333336, 33.333333333333336],
 ]
 
 ORDERED = [
@@ -173,28 +150,11 @@ GET_KEYS = ["a", "b", "c", "toString", "constructor", "__proto__", "1", 3, None]
 SPLITLINES = [
     "", "a", "a\n", "a\n\nb", "a\r\nb", "a\rb\vc\x1cd\x1de\x1ef\x85g\u2028h\u2029i\fj", "\n", "\r\n\r\n", "a\n\r", "é\nü",
 ]
-OS_PATHS = ["/nonexist/x.md", "/tmp", "it's", "a b\\c"]
-OS_ERRNOS = ["ENOENT", "EACCES", "EEXIST", "ENOTDIR", "EISDIR", "EIO", "ELOOP", "ENAMETOOLONG"]
-INDEX_ITEMS = ["a", "b", "c"]
-INDEX_AT = [0, 1, 2, -1, -2, -3, 3, -4, 10]
 INT_OF = [True, False, 2.9, -2.9, 0.5, -0.5, " 3 ", "\u0663", "1_0", 7, -7, "x", "2.5", "", "1__0", "_1", None, [], {}, [1], {"a": 1}]
 LIST_OF = ["abc", "", "é\U0001f600", [1, "a"], [], {"a": 1, "b": 2}, {}, 3, None, True, 2.5]
-HASHABLE = [None, True, 1, 2.5, "a", [], [1], {}, {"a": 1}]
 TYPE_NAMES = [None, True, 0, 3, -1, 0.5, "", "a", [], [0], {}, {"a": None}]
-ITEM_DICT = {"a": 1, "b": None, "toString": 3}
-ITEM_KEYS = ["a", "b", "c", "toString", "constructor", "it's", ""]
-INT_TEXT = INT + ["+5", "-0", "  -1_\u0662  ", "1_000_000", "٣٣", "²", "\x1c1\x1c", "0x10"]
 DIGIT_STRINGS = ["", "12", "\u00b2", "\u0663", "a", "1.5", " 1", "\u2460", "\u2469", "\U00010a40", "1a"]
-JSON_NUMBERS = ["0", "-0", "7", "-12", "1.0", "1e0", "1E5", "2.50", "-0.0", "123456789012345678901234567890", "1e-2", "10"]
 CODE_POINT_STRINGS = ["a", "B", "", "ab", "abc", "\uffff", "\U00010000", "\ud7ff", "\ue000", "\U0001f600", "z", "Z", "é"]
-
-
-def _int_text(text: str) -> str | None:
-    """`str(int(text))`, or None where `int` raises."""
-    try:
-        return str(int(text))
-    except ValueError:
-        return None
 
 
 def _outcome(call):
@@ -215,10 +175,8 @@ def main() -> None:
         "round": [[x, n, round(x, n)] for x, n in ROUND],
         "str": [[v, str(v)] for v in STR],
         "repr": [[v, repr(v)] for v in STR],
-        "sum": [[values, sum(values)] for values in SUM],
         "format_g": [[x, f"{x:g}"] for x in FORMAT_G],
         "dumps": [[v, json.dumps(v), json.dumps(v, indent=2)] for v in DUMPS],
-        "json_errors": [[text, _json_error(text)] for text in JSON_ERRORS],
         "dumps_unicode": [[v, json.dumps(v, indent=2, ensure_ascii=False)] for v in DUMPS if v != "\ud800"],
         "ordered": [[text, json.dumps(json.loads(text)), _keys(json.loads(text))] for text in ORDERED],
         "compact": [[text, json.dumps(json.loads(text), separators=(",", ":"), ensure_ascii=False)] for text in ORDERED],
@@ -233,22 +191,12 @@ def main() -> None:
         "or": [[v, v or OR_FALLBACK] for v in TRUTHY],
         "get": [[GET_DICT, k, GET_DICT.get(k, "x") if isinstance(k, str) else "x"] for k in GET_KEYS],
         "splitlines": [[text, text.splitlines()] for text in SPLITLINES],
-        "os_error": [
-            [name, getattr(errno, name), os.strerror(getattr(errno, name)), path,
-             str(OSError(getattr(errno, name), os.strerror(getattr(errno, name)), path))]
-            for name in OS_ERRNOS for path in OS_PATHS
-        ],
-        "index": [[INDEX_ITEMS, i, _outcome(lambda i=i: INDEX_ITEMS[i])] for i in INDEX_AT],
         "int_of": [[v, _outcome(lambda v=v: int(v))] for v in INT_OF],
         "list_of": [[v, _outcome(lambda v=v: list(v))] for v in LIST_OF],
-        "hashable": [[v, _outcome(lambda v=v: hash(v) and None)] for v in HASHABLE],
         "type_name": [[v, type(v).__name__] for v in TYPE_NAMES],
-        "item": [[ITEM_DICT, k, _outcome(lambda k=k: ITEM_DICT[k])] for k in ITEM_KEYS],
-        "int_text": [[text, _int_text(text)] for text in INT_TEXT],
         "is_digit": [[text, text.isdigit()] for text in DIGIT_STRINGS],
         "digit_code_points": _all_code_points(str.isdigit),
         "space_code_points": _all_code_points(lambda c: re.match(r"\s", c) is not None),
-        "json_integer": [[text, isinstance(json.loads(text), int)] for text in JSON_NUMBERS],
         "by_code_point": sorted(CODE_POINT_STRINGS),
         **_tree_values(),
     }

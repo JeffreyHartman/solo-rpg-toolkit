@@ -1,6 +1,6 @@
 /**
  * WebSocket tests for the records of the markdown panel (ADR 0008): opening a record, title search, and the records
- * index. Ported from `tests/test_harness_server_records.py`.
+ * index.
  *
  * Every record here is synthetic text that the test writes.
  */
@@ -12,8 +12,8 @@ import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import { CampaignPaths } from '../src/campaign.ts'
 import type { ContextPart } from '../src/referee/base.ts'
-import type { ServedReferee } from '../src/server.ts'
-import { makeCampaign, serveApp, tempFolder, reopen, type Client } from './fixtures.ts'
+import { type Referee } from '../src/referee/base.ts'
+import { makeCampaign, serveApp, tempFolder, reopen, type Client, receiveTurn } from './fixtures.ts'
 
 const OLD_MAG = '---\nname: Old Mag\ntype: npc\n---\n# Old Mag\n\nA ferry keeper. She knows [[Long Hall]].\n'
 
@@ -174,7 +174,7 @@ test('the search and the records index leave out every secret', async (t) => {
 
 test('after a referee turn every connection gets the records index with the new record', async (t) => {
   const [paths] = campaign(t)
-  const referee: ServedReferee = {
+  const referee: Referee = {
     async *turn() {
       await writeFile(join(paths.vault, 'NPCs', 'Bram.md'), '# Bram\n')
       yield { type: 'text', text: 'You meet [[Bram]].' }
@@ -192,8 +192,7 @@ test('after a referee turn every connection gets the records index with the new 
   await client.receive()
 
   client.send({ type: 'say', text: 'Who is there?' })
-  let message = await client.receive()
-  while (!(message.type === 'turn' && !message.running)) message = await client.receive()
+  const ended = (await receiveTurn(client)).at(-1) as Extract<ServerMessage, { type: 'turn' }>
 
-  assert.ok(message.records!.includes('NPCs/Bram'))
+  assert.ok(ended.records!.includes('NPCs/Bram'))
 })

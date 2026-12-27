@@ -4,13 +4,11 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  byCodePoint, checkHashable, isJsonInteger, pyIntText, pyIsDigit, pyItem, pyList, pyStrerror, pyTypeName, PY_SPACE_CLASS,
-  pyIntOf, isWholeNumber, pyDictOf, isFileSystemError, OSError, StopIteration,
-  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyJsonErrorText, pyLen, pyMin, pyOr, pyOSErrorText,
-  pyCasefold, pyPath, pySigned, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pySum, pySumFloats, pyTupleRepr, SymlinkLoopError, truthy,
-  type PyValue,
+  byCodePoint, pyIsDigit, pyList, pyTypeName, PY_SPACE_CLASS, pyIntOf, isWholeNumber, filesUnder, loads, pad3,
+  pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyInt, pyLen, pyMin, pyOr, pyCasefold, pyPath, pySigned, pyReadText,
+  pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pyTupleRepr,
+  SymlinkLoopError, truthy, type PyValue,
 } from '../src/python.ts'
-import { ValueError } from '../src/rng.ts'
 import { PYTHON_VALUES, RULEBOOK_VALUES, tempFolder } from './fixtures.ts'
 
 interface PythonValues {
@@ -18,11 +16,9 @@ interface PythonValues {
   round: [number, number, number][]
   str: [PyValue, string][]
   repr: [PyValue, string][]
-  sum: [number[], number][]
   format_g: [number, string][]
   dumps: [PyValue, string, string][]
   dumps_unicode: [PyValue, string][]
-  json_errors: [string, string | null][]
   ordered: [string, string, string[][]][]
   compact: [string, string][]
   deepcopy: [string, string][]
@@ -34,18 +30,12 @@ interface PythonValues {
   or: [PyValue, PyValue][]
   get: [Record<string, PyValue>, unknown, PyValue][]
   splitlines: [string, string[]][]
-  os_error: [string, number, string, string, string][]
-  index: [string[], number, Outcome][]
   int_of: [unknown, Outcome][]
   list_of: [unknown, Outcome][]
-  hashable: [unknown, Outcome][]
   type_name: [PyValue, string][]
-  item: [Record<string, PyValue>, string, Outcome][]
-  int_text: [string, string | null][]
   is_digit: [string, boolean][]
   digit_code_points: number[]
   space_code_points: number[]
-  json_integer: [string, boolean][]
   by_code_point: string[]
 }
 
@@ -71,10 +61,6 @@ test('pyRound rounds half to even on the binary value, as Python round(x, n)', (
   for (const [x, n, want] of VALUES.round) assert.equal(pyRound(x, n), want, `round(${x}, ${n})`)
 })
 
-test('pySum adds floats with compensation, as Python 3.12 sum() does', () => {
-  for (const [values, want] of VALUES.sum) assert.equal(pySumFloats(values), want, JSON.stringify(values))
-})
-
 test('pyStr prints a value as an f-string does', () => {
   for (const [value, want] of VALUES.str) assert.equal(pyStr(value), want, want)
 })
@@ -98,10 +84,6 @@ test('pyDumps keeps non-ASCII characters as json.dumps does with ensure_ascii=Fa
   for (const [value, want] of VALUES.dumps_unicode) assert.equal(pyDumps(value, 2, false), want, want)
 })
 
-test('pyJsonErrorText gives the message of the JSONDecodeError that json.loads raises, or null', () => {
-  for (const [text, want] of VALUES.json_errors) assert.equal(pyJsonErrorText(text), want, text)
-})
-
 test('loads keeps the key order of the JSON text, also for integer-like keys and __proto__, as json.loads does', () => {
   for (const [text, dumped, keys] of VALUES.ordered) {
     const value = loads(text)
@@ -116,9 +98,25 @@ test('a __proto__ key of loads is a key and not the prototype', () => {
   assert.ok(!('to' in command))
 })
 
-test('loads refuses text that is not JSON', () => {
-  for (const text of ['', '{', '{"a" 1}', '[1,]', 'nul', '"a', '1 2']) assert.throws(() => loads(text), SyntaxError, text)
+test('loads reads NaN and Infinity, which a saved file can hold', () => {
+  assert.deepEqual(loads('[NaN, Infinity, -Infinity, -1]'), [NaN, Infinity, -Infinity, -1])
 })
+
+for (const [text, message] of [
+  ['', 'a value at line 1, column 1'],
+  ['nul', 'a value at line 1, column 1'],
+  ['{', 'a string in double quotes at line 1, column 2'],
+  ['{"a" 1}', "':' at line 1, column 6"],
+  ['[1,]', 'a value at line 1, column 4'],
+  ['[\n  {"a": 1}\n  {"b": 2}\n]', "',' or ']' at line 3, column 3"],
+  ['{"a": 1\n"b": 2}', "',' or '}' at line 2, column 1"],
+  ['{"a":\n "b\\q"}', 'a string with only valid escapes and no line break or tab at line 2, column 2'],
+  ['1 2', 'the end of the text at line 1, column 3'],
+] as const) {
+  test(`loads names the place where the text stops being JSON [${JSON.stringify(text)}]`, () => {
+    assert.throws(() => loads(text), { name: 'SyntaxError', message: `expected ${message}` })
+  })
+}
 
 test('JSON.stringify writes a dict of loads as json.dumps with no spaces does', () => {
   for (const [text, want] of VALUES.compact) assert.equal(JSON.stringify(loads(text)), want, text)
@@ -314,18 +312,6 @@ test('pySplitlines splits as Python str.splitlines()', () => {
   for (const [text, want] of VALUES.splitlines) assert.deepEqual(pySplitlines(text), want, JSON.stringify(text))
 })
 
-test('pyStrerror and pyOSErrorText print a file error as Python OSError does', () => {
-  for (const [code, errno, strerror, path, text] of VALUES.os_error) {
-    const error = Object.assign(new Error(`${code}: node text`), { code })
-    assert.equal(pyStrerror(error), strerror, `${code} (${errno})`)
-    assert.equal(pyOSErrorText(error, path), text, `${code} ${path}`)
-  }
-})
-
-test('pyIndex reads a negative index from the end and throws IndexError past either end, as a list index does', () => {
-  for (const [items, at, want] of VALUES.index) assert.deepEqual(outcome(() => pyIndex(items, at)), want, `${at}`)
-})
-
 test('pyIntOf reads a value as Python int() does, with the error that Python raises', () => {
   for (const [value, want] of VALUES.int_of) assert.deepEqual(outcome(() => pyIntOf(value)), want, JSON.stringify(value))
 })
@@ -334,22 +320,8 @@ test('pyList lists a value as Python list() does, and throws its TypeError for a
   for (const [value, want] of VALUES.list_of) assert.deepEqual(outcome(() => pyList(value)), want, JSON.stringify(value))
 })
 
-test('checkHashable throws the TypeError of Python hash() for a list or dict', () => {
-  for (const [value, want] of VALUES.hashable) {
-    assert.deepEqual(outcome(() => (checkHashable(value), null)), want, JSON.stringify(value))
-  }
-})
-
 test('pyTypeName is the type name that Python gives', () => {
   for (const [value, want] of VALUES.type_name) assert.equal(pyTypeName(value), want, JSON.stringify(value))
-})
-
-test('pyItem is Python dict[key], with the KeyError that Python raises', () => {
-  for (const [dict, key, want] of VALUES.item) assert.deepEqual(outcome(() => pyItem(dict, key)), want, key)
-})
-
-test('pyIntText gives the text of Python str(int(text)), or null where int raises', () => {
-  for (const [text, want] of VALUES.int_text) assert.equal(pyIntText(text), want, JSON.stringify(text))
 })
 
 test('pyIsDigit is Python str.isdigit() on strings', () => {
@@ -360,7 +332,7 @@ test('pyIsDigit is true for every code point where Python str.isdigit() is true'
   for (const code of VALUES.digit_code_points) assert.ok(pyIsDigit(String.fromCodePoint(code)), `U+${code.toString(16)}`)
 })
 
-// Digits that Node 24 knows from Unicode 16 and 17 and Python 3.12 does not. The owner accepted them (finding 25 of #165).
+// Digits that Node 24 knows from Unicode 16 and 17 and Python 3.12 does not. `pyIsDigit` takes them.
 const NEWER_DIGITS: [number, number][] = [
   [0x10d40, 0x10d49], [0x116d0, 0x116e3], [0x11bf0, 0x11bf9], [0x11de0, 0x11de9],
   [0x16130, 0x16139], [0x16d70, 0x16d79], [0x1ccf0, 0x1ccf9], [0x1e5f1, 0x1e5fa],
@@ -384,51 +356,9 @@ test('PY_SPACE_CLASS matches the code points where the Python pattern \\s matche
   }
 })
 
-test('isJsonInteger tells the token of an integer from the token of a float as json.loads does', () => {
-  for (const [token, want] of VALUES.json_integer) assert.equal(isJsonInteger(token), want, token)
-})
-
 test('byCodePoint sorts strings as Python sorted() does', () => {
   const shuffled = [...VALUES.by_code_point].reverse()
   assert.deepEqual(shuffled.sort(byCodePoint), VALUES.by_code_point)
-})
-
-test('OSError and StopIteration are typed errors that carry the Python class name', () => {
-  for (const [error, name] of [[new OSError('x'), 'OSError'], [new StopIteration(''), 'StopIteration']] as const) {
-    assert.ok(error instanceof Error)
-    assert.equal(error.name, name)
-  }
-})
-
-test('isFileSystemError is true for a Node file error and false for a bug', () => {
-  let missing: unknown
-  try {
-    readFileSync('/nonexist/x.md')
-  } catch (error) {
-    missing = error
-  }
-
-  assert.deepEqual([isFileSystemError(missing), isFileSystemError(new TypeError('x')), isFileSystemError('ENOENT')], [true, false, false])
-})
-
-test('pyDictOf gives what Python dict() gives for a dict, a list of pairs and a bad value', () => {
-  assert.deepEqual(pyDictOf({ a: 1 }), { a: 1 })
-  assert.deepEqual(pyDictOf([['a', 1], ['b', null]]), { a: 1, b: null })
-  assert.deepEqual(pyDictOf([]), {})
-  assert.throws(() => pyDictOf('x'), (e) => e instanceof ValueError && e.message === 'dictionary update sequence element #0 has length 1; 2 is required')
-  assert.throws(() => pyDictOf([['a', 1, 2]]), (e) => e instanceof ValueError && e.message.endsWith('has length 3; 2 is required'))
-  assert.throws(() => pyDictOf([3]), new TypeError('cannot convert dictionary update sequence element #0 to a sequence'))
-  assert.throws(() => pyDictOf(5), new TypeError("'int' object is not iterable"))
-  assert.throws(() => pyDictOf([[['k'], 1]]), new TypeError("unhashable type: 'list'"))
-})
-
-test('pySum adds whole numbers without compensation as Python 3.12 does, and pySumFloats compensates every item', () => {
-  // Values of Python 3.12.13's `sum`. The whole numbers 3, 9 and 5 stay exact, and the first float adds with no compensation.
-  assert.equal(pySum([3, 9, 5, 0.1, 0.1]), 17.200000000000003)
-  assert.equal(pySum([1e16, 1, 1, 0.5]), 1e16)
-  assert.equal(pySum([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]), 1)
-  assert.equal(pySum([]), 0)
-  assert.equal(pySumFloats([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]), 1)
 })
 
 test('isWholeNumber refuses a float that Python reads as a float, from 1e21 up', () => {
