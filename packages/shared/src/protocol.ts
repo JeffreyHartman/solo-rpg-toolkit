@@ -215,7 +215,7 @@ export interface Member {
   [key: string]: unknown
 }
 
-/** One item record of `state.items` (ADR 0011). No screen shows its `id`. */
+/** One item record of `state.items` (ADR 0011), which `items.ts` of the server describes. No screen shows its `id`. */
 export interface Item {
   id: string
   name: string

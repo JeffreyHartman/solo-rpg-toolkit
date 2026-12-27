@@ -27,8 +27,6 @@ import { member, PARTY } from './party.ts'
 import { isWholeNumber, pyDict, pyOr, pyRepr, pyStr, pyStrip, type PyValue } from './python.ts'
 import { nextId, noRoll, type Event, type Item, type State } from './state.ts'
 
-export type { Item }
-
 /** The prefix of an item id. */
 const ITEM_ID_PREFIX = 'i'
 
@@ -89,10 +87,10 @@ export function addItem(
   const clean = pyStrip(name)
   if (!clean) throw new IllegalActionError('an item needs a name')
   if (!isWholeNumber(quantity) || quantity < 1) throw new IllegalActionError(`an item needs a quantity of 1 or more, got ${pyRepr(quantity)}`)
-  const added = pyDict<PyValue>([
-    ['id', nextId(state, ITEM_ID_PREFIX)], ['name', clean], ['quantity', quantity], ['carrier', checkCarrier(state, carrier)],
-    ['kind', kind], ['data', pyDict(Object.entries(data))],
-  ]) as unknown as Item
+  const added: Item = {
+    id: nextId(state, ITEM_ID_PREFIX), name: clean, quantity, carrier: checkCarrier(state, carrier), kind,
+    data: pyDict(Object.entries(data)),
+  }
   allItems(state).push(added)
   return added
 }

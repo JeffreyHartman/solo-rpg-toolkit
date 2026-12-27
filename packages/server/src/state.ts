@@ -2,10 +2,10 @@
  * The engine state as `engine/state.json` stores it (ADR 0006), with the secrets that the player view drops, and the
  * events and actors of `Engine.act`. `packages/shared/src/protocol.ts` types the same state after the player view.
  */
-import type { Command, Fog, KeptCheck, Point, ShapePart } from '@solo-rpg/shared/protocol'
+import type { Command, Fog, Item, KeptCheck, Point, ShapePart } from '@solo-rpg/shared/protocol'
 import type { PyDict } from './python.ts'
 
-export type { Command, Fog, Point, ShapePart }
+export type { Command, Fog, Item, Point, ShapePart }
 
 /** The actor of a command from the web app. */
 export const PLAYER = 'player'
@@ -119,17 +119,6 @@ export interface Member {
   /** Coin key to amount, with the coins that the ruleset names. A ruleset with no coins leaves it out. */
   coins?: Record<string, number>
   [key: string]: unknown
-}
-
-/** One item record (ADR 0011); `items.ts` describes it. */
-export interface Item {
-  id: string
-  name: string
-  quantity: number
-  /** A member id or `party`. */
-  carrier: string
-  kind: string
-  data: Record<string, unknown>
 }
 
 export interface State {
