@@ -18,7 +18,7 @@ import { Registry, type Plugin } from '../src/registry.ts'
 import { RuntimeError } from '../src/rng.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { loadTable } from '../src/tables.ts'
-import { copyOseTables, HAND_MADE_MAP, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, wakes, writeTable } from './fixtures.ts'
+import { copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, OSE_DATA_DIR, reopen, tempFolder, wakes, writeTable } from './fixtures.ts'
 
 const WANDERING_TABLE = {
   name: 'ose/w', description: 'd', dice: 'd6', source: 'test',
@@ -50,7 +50,7 @@ function engineWith(t: TestContext, rolls: number[], options: EngineOptions = {}
   const wandering = options.wandering === undefined ? DEFAULT_WANDERING : options.wandering
   const mapData = { ...HAND_MADE_MAP, stocker: options.stocker === undefined ? 'ose' : options.stocker }
   const campaign = makeCampaign(join(root, 'campaign'), { plugins: ['ose'], mapData })
-  return reopen(campaign, new ScriptedDice(rolls), { ose: () => new OsePlugin(data, wandering) })
+  return reopen(campaign, new ScriptedDice(rolls), { ose: () => new OsePlugin(data, NO_RULES, wandering) })
 }
 
 const run = (engine: Engine, name: string) => engine.act({ type: 'procedure', name })
@@ -264,6 +264,43 @@ test('the dungeon rules run again when the party leaves the settlement for a dun
   assert.deepEqual(events.map((e) => types(e).includes('ose.darkness')), Array(6).fill(true))
   assert.deepEqual(events.map((e) => types(e).includes('ose.rest_due')), [false, false, false, false, false, true])
   assert.equal(engine.state().time, 86400 + 6 * 600)
+})
+
+const A_DAY = { amount: 1, unit: 'day' }
+
+test('a trip of a day to a settlement passes its own time once and leaves the rest counter as it was', (t) => {
+  const engine = engineWith(t, [2])
+  engine.act(TOWN, 'referee')
+  engine.act({
+    type: 'set_map', change: 'add_link', reason: 'the road to town',
+    link: { id: 'to-town', area: 'gate', label: 'road', target: { map: 'town', area: 'tower' }, time: A_DAY },
+  }, 'referee')
+  run(engine, 'ose.search')
+
+  const events = engine.act({ type: 'move', link: 'to-town' })
+
+  assert.deepEqual(events.filter((e) => e.type === 'time_passed').map((e) => [e.seconds, e.travel]), [[86400, true]])
+  assert.ok(!types(events).some((type) => ['mechanics', 'ose.rest_due', 'ose.darkness'].includes(type)))
+  assert.equal(engine.statusLine().clock, 'Day 2, turn 2')
+  assert.equal(dungeon(engine).turns_since_rest, 1)
+})
+
+test('a trip of a day from a settlement passes its own time once, and the dungeon turns count from the arrival', (t) => {
+  const engine = engineInTown(t, [])
+  engine.act({ type: 'set_map', change: 'link_time', link: 'road', time: A_DAY, reason: 'a long road' }, 'referee')
+  engine.act({ type: 'move', to: 'tower' })
+
+  const events = engine.act({ type: 'move', link: 'road' })
+
+  assert.deepEqual(events.filter((e) => e.type === 'time_passed').map((e) => [e.seconds, e.travel]), [[86400, true]])
+  assert.ok(!types(events).some((type) => ['mechanics', 'ose.rest_due', 'ose.darkness'].includes(type)))
+  assert.equal(engine.statusLine().clock, 'Day 2, turn 1')
+  assert.equal(dungeon(engine).turns_since_rest, 0)
+
+  engine.act({ type: 'move', to: 'hall' })
+
+  assert.equal(engine.statusLine().clock, 'Day 2, turn 2')
+  assert.equal(dungeon(engine).turns_since_rest, 1)
 })
 
 // search, search, check 1 (hit), monster 3, distance 3+4, surprise 6 and 5, reaction 1+1, hp d8 4, initiative 5 vs 2

@@ -9,7 +9,7 @@ import { PluginError } from '../src/errors.ts'
 import { activeMap } from '../src/mapstate.ts'
 import type { Event, Token } from '../src/state.ts'
 import { enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
-import { copyOseTables, tempFolder, wakes, writeTable } from './fixtures.ts'
+import { copyOseTables, NO_RULES, tempFolder, wakes, writeTable } from './fixtures.ts'
 
 // The wandering check hits, and the table gives Goblins.
 const WANDERING_GOBLINS = [1, 3]
@@ -92,7 +92,7 @@ for (const [name, dice] of [['ose/surprise', 'd6'], ['ose/reaction', '2d6']] as 
     copyOseTables(data)
     writeTable(data, name, { name, dice, ranges: [{ min: 1, max: 12, result: 'Startled' }] })
 
-    assert.throws(() => wander(t, NEUTRAL, new OsePlugin(data, null)), (error: unknown) =>
+    assert.throws(() => wander(t, NEUTRAL, new OsePlugin(data, NO_RULES, null)), (error: unknown) =>
       error instanceof PluginError && error.message.includes(name) && error.message.includes("'Startled'"))
   })
 }

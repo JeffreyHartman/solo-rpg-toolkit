@@ -167,6 +167,8 @@ export interface Link {
   label: string
   target?: { map: string; area?: string }
   at?: Point
+  /** The seconds of engine time that taking the link passes. */
+  time?: number
   /** A link with a secret door that is not found is not sent. */
   door?: PlayerDoor
 }

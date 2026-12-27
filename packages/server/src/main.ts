@@ -13,6 +13,7 @@ import { HarnessError, UserConfigError } from './errors.ts'
 import { Library, type RefereeFactory } from './library.ts'
 import { pyCopy, pyDict, pyOSErrorText, pyPath, pyRepr, pyStrerror, pyStrip, type PyDict } from './python.ts'
 import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
+import { libraryReport } from '../../../plugins/ose/server/bestiary.ts'
 import { BookShelf } from './books.ts'
 import { builtinImporters, builtinPlugins } from './plugins/index.ts'
 import type { Referee } from './referee/base.ts'
@@ -75,14 +76,15 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
   try {
     if (argv[0] === '-h' || argv[0] === '--help') throw topHelpRequest()
     const flextaleData = defaultDataDir(deps.env, deps.home)
-    const plugins = {
+    const defaultRules = defaultRulesDir(deps.env, deps.home)
+    const pluginsWith = (rulesDir: string): Record<string, PluginFactory> => ({
       ...builtinPlugins(
         flextaleData, pyPath(deps.repo, 'templates', 'ose', 'data'), pyPath(deps.repo, 'data'),
-        pyPath(deps.repo, 'plugins', 'mythic', 'rules'),
+        pyPath(deps.repo, 'plugins', 'mythic', 'rules'), rulesDir,
       ),
       ...deps.plugins,
-    }
-    if (argv[0] === 'demo') return demo(demoOptions(argv.slice(1)), plugins, deps)
+    })
+    if (argv[0] === 'demo') return demo(demoOptions(argv.slice(1)), pluginsWith(defaultRules), deps)
     const options = serveOptions(argv[0] === 'serve' ? argv.slice(1) : argv, deps.repo)
     const { cwd } = deps
     const config = configFile(deps.env, deps.home)
@@ -93,7 +95,8 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     const scriptedDice = script === null ? undefined : diceFromScript(script)
     const seeds = new SeededRandom(options.seed)
     const dice = () => scriptedDice ?? new RandomDice(seeds.getrandbits64())
-    const rulesDir = options.rules ?? defaultRulesDir(deps.env, deps.home)
+    const rulesDir = options.rules ?? defaultRules
+    const plugins = pluginsWith(rulesDir)
     const books = new BookShelf(builtinImporters(rulesDir, flextaleData), config, options.testImporters)
     const clientFactory = deps.sdkClient ? { clientFactory: deps.sdkClient } : {}
     const sdkReferee = deps.sdkReferee ?? ((engine, paths, model, effort) => new AgentSdkReferee(engine, paths, { env: deps.env, model, effort, ...clientFactory }))
@@ -121,7 +124,10 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     const webDist = existsSync(pyPath(options.webDist, 'index.html')) ? options.webDist : null
     const app = createApp(engine, webDist, referee, library, books, deps.home)
     const lanIp = await deps.lanIp()
-    const announce = (port: number) => deps.stdout(`Harness for ${options.campaign || options.campaigns!}: http://${lanIp}:${port}/`)
+    const announce = (port: number) => {
+      deps.stdout(libraryReport(rulesDir))
+      deps.stdout(`Harness for ${options.campaign || options.campaigns!}: http://${lanIp}:${port}/`)
+    }
     const ports = options.port === undefined ? Array.from({ length: PORT_TRIES }, (_, i) => DEFAULT_PORT + i) : [options.port]
     for (const [i, port] of ports.entries()) {
       try {

@@ -119,6 +119,25 @@ test('the party taking a link while the player views another map returns the vie
   await expect(page.getByRole('button', { name: 'Back to the party' })).toHaveCount(0)
 })
 
+test('a link with a time shows it on the map and in the action, and the party arrives after it', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      atTheStairs(state)
+      state.maps['level-1'].links[0].time = 4 * 3600
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await expect(map(page).locator('[data-link="crypt-down"]')).toHaveText('stairs down (4 hours)')
+  await expect(page.locator('.status')).toContainText('Day 1, turn 1')
+
+  await page.getByRole('button', { name: 'Take the stairs down (4 hours)' }).click()
+
+  await expect(page.getByText('The party travels for 4 hours.')).toBeVisible()
+  await expect(page.locator('.status')).toContainText('The Undercroft')
+  await expect(page.locator('.status')).toContainText('Day 1, turn 25')
+})
+
 test('the party token on another map in view does not lift, and a drag of it sends no drop', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state) => {

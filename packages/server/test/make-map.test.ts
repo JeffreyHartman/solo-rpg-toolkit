@@ -382,6 +382,14 @@ test('make map stores links with and without a target', (t) => {
   assert.deepEqual(engine.state().maps.grotto!.links, [{ ...links[0] }, { ...links[1], target: null }])
 })
 
+test('make map stores the time of a link in seconds', (t) => {
+  const engine = engineFor(t)
+
+  engine.act(grotto({ links: [{ id: 'road', area: 'mouth', label: 'road', time: { amount: 24, unit: 'turn' } }] }))
+
+  assert.deepEqual(engine.state().maps.grotto!.links, [{ id: 'road', area: 'mouth', label: 'road', target: null, time: 14400 }])
+})
+
 test('make map refuses a link that names a missing area or target', (t) => {
   const engine = engineFor(t)
   const links = [

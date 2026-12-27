@@ -50,7 +50,7 @@ import {
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
-import { timeOf, type TimeUnit } from './time.ts'
+import { TIME_PASSED, timeOf, type TimeUnit } from './time.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
@@ -259,14 +259,15 @@ export class Engine {
     return out
   }
 
-  /** What runs after `event`, in order. The stocking trigger is that of the stocker of the event's map, or of the active map (ADR 0006). */
+  /** What runs after `event`, in order. The stocking trigger is that of the stocker of the event's map, or of the active map (ADR 0006), and none for travel, which is on no map. */
   private answers(working: State, event: Event): Trigger[] {
     if (pyGet(this.registry.events, event.type)?.kind === ONE_RESPONDER) {
       return [this.registry.responder(event.type) ?? ((state) => unanswered(state, event))]
     }
     const engine = Object.hasOwn(this.engineTriggers, event.type) ? [this.engineTriggers[event.type]!] : []
     const mapId = event.map
-    const named = stocker(working, typeof mapId === 'string' ? mapId : null) || null
+    const travels = event.type === TIME_PASSED && event.travel === true
+    const named = travels ? null : stocker(working, typeof mapId === 'string' ? mapId : null) || null
     return [...engine, ...this.registry.triggersOf(event.type, named)]
   }
 

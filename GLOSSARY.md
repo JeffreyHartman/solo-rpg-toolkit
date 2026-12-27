@@ -197,7 +197,7 @@ A map where the party is safe, for example a town or a village. No stocker runs 
 _Avoid_: town (when it means any settlement), safe zone, base
 
 **Link**:
-A way from an area of one map to an area of another map, for example a staircase or a dungeon entrance. A link goes one way. Taking it moves the party to the other map, which becomes the active map.
+A way from an area of one map to an area of another map, for example a staircase or a dungeon entrance. A link goes one way. Taking it moves the party to the other map, which becomes the active map. A link can take time, such as a road of 4 hours, and that engine time passes before the party arrives.
 _Avoid_: portal, exit (when it means a way to another map), teleport
 
 **Way**:
@@ -219,6 +219,10 @@ _Avoid_: piece, mini, avatar
 **Encounter**:
 The time from when the party and a group of monsters meet until the monsters are beaten or gone. It has a distance, a reaction and surprise. A fight is one way that an encounter goes on.
 _Avoid_: combat (for an encounter with no fight)
+
+**Stat block**:
+The numbers that a monster fights with, for example its AC, hit dice, THAC0 and damage. They come from the player's own books. A monster with no stat block there fights with generic numbers.
+_Avoid_: monster stats, profile
 
 **Hold**:
 To do nothing in one round of a fight. When the player ends the party's turn, each member who has not acted holds.
