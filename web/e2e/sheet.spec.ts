@@ -4,7 +4,7 @@ import { enterTable, expect, giveItems, test } from './fixtures.ts'
 
 const WREN = { id: 'c1', name: 'Wren', grit: { value: 3, max: 5 }, pack: [{ name: 'Rope', count: 1, wear: { value: 0, max: 3 } }] }
 const BRANNOC = {
-  id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, xp: 120, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
+  id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, xp: 120, hp: { value: 6, max: 6 }, ac_modifier: 4, hit_die: 'd8',
   abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
   description: 'A scarred gate guard.',
@@ -97,6 +97,33 @@ test('an item row opens to the fields of its kind, and the player makes the item
   await expect(details.getByLabel('Sword Equipped')).toBeChecked()
   await items.getByRole('button', { name: 'Close Sword' }).click()
   await expect(details).toHaveCount(0)
+})
+
+test('worn armor changes the AC on the character sheet and on the character card', async ({ page, launch }) => {
+  const harness = await launch({ editState: (state) => (state.party.members = [BRANNOC]) })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const card = page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ })
+  // A demo campaign uses the ascending AC rule.
+  await expect(card).toContainText(/Armor class\s*14/)
+  await card.click()
+  const sheet = page.getByRole('dialog', { name: 'Brannoc' })
+  const ac = sheet.locator('[data-field="ac"]')
+  await expect(ac.locator('[aria-readonly="true"]')).toHaveText('14')
+  await sheet.getByLabel('AC modifier').fill('0')
+  await sheet.getByLabel('AC modifier').press('Enter')
+  await expect(ac).toContainText('10')
+
+  const items = sheet.locator('section[data-field="items"]')
+  await items.getByLabel('New Items Item').fill('Leather armor')
+  await items.getByRole('button', { name: 'Add to Items' }).click()
+  await items.getByRole('button', { name: 'Open Leather armor' }).click()
+  await expect(items.getByLabel('Leather armor Descending AC')).toHaveValue('7')
+  await expect(ac).toContainText('10')
+  await items.getByLabel('Leather armor Worn').check()
+
+  await expect(ac).toContainText('12')
+  await expect(card).toContainText(/Armor class\s*12/)
 })
 
 test('the player edits the fake ruleset track on the character sheet and shows no card in the chat', async ({ page, launch }) => {

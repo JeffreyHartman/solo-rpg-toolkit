@@ -25,19 +25,18 @@
  * `ose.monster_action` command (ADR 0004).
  */
 import type { Action } from '@solo-rpg/shared/protocol'
-import { abilityModifier, UNARMORED_AC } from '../../../packages/server/src/character.ts'
 import * as frame from '../../../packages/server/src/combat.ts'
 import type { Combat, Row } from '../../../packages/server/src/combat.ts'
 import { editCard } from '../../../packages/server/src/commands/edits.ts'
 import { step, takeLink } from '../../../packages/server/src/commands/moves.ts'
 import { MEMBER_DIED } from '../../../packages/server/src/death.ts'
-import { destinationName, openWays, wayKey, type Way, type WayKey } from '../../../packages/server/src/doors.ts'
+import { destinationName, openWays, travelNote, wayKey, type Way, type WayKey } from '../../../packages/server/src/doors.ts'
 import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { findToken, knownExits, partyArea, tokensIn } from '../../../packages/server/src/mapstate.ts'
 import { hitPoints, isDead, livingMember, member as partyMember, monsterLabel, setHitPoints, standing } from '../../../packages/server/src/party.ts'
-import { pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import { pyDict, pyEquals, pyList, pyOr, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { BROADCAST, type EngineEvent } from '../../../packages/server/src/events.ts'
 import {
   ACTORS, AUTO, CONFIRM, PLAYER, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type Responder, type Target,
@@ -48,6 +47,7 @@ import { wake, type Event, type Member, type State, type Token } from '../../../
 import { timeOf } from '../../../packages/server/src/time.ts'
 import { plural } from '../../../packages/server/src/words.ts'
 import { rollAmount, type Bestiary, type MonsterGroup } from './bestiary.ts'
+import { armorClass, memberModifier } from './character.ts'
 import { encounterOf } from './data.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
 import { equippedWeapon } from './items.ts'
@@ -555,14 +555,20 @@ export function optionalRules(ctx: CommandContext): Set<string> {
   return new Set(OPTIONAL_RULES.filter((rule) => ctx.settings.get('ose', rule, 'off') === 'on'))
 }
 
-/**
- * The ability that modifies a member's attack and its modifier. Only melee exists, so always STR. The modifier is 0
- * for a member with no ability scores.
- */
+/** The armor class of `member` as the character sheet shows it: ascending when the campaign uses that rule. */
+export function shownArmorClass(state: State, member: Member, ctx: CommandContext): number {
+  const ac = armorClass(state, member)
+  return optionalRules(ctx).has(ASCENDING_AC) ? ascending(ac) : ac
+}
+
+/** The ascending AC of the descending `ac`. */
+function ascending(ac: number): number {
+  return 19 - ac
+}
+
+/** The ability that modifies a member's attack and its modifier. Only melee exists, so always STR. */
 export function attackAbility(member: Member): [string, number] {
-  const scores = Object.hasOwn(member, 'abilities') ? (member.abilities as PyDict<PyValue>) : null
-  if (!truthy(scores)) return ['STR', 0]
-  return ['STR', abilityModifier(pyGet(scores!, 'STR', 10) as number, 'STR')]
+  return ['STR', memberModifier(member, 'STR')]
 }
 
 /** `ability` as card text, for example "STR +1", or "" when there is no modifier. */
@@ -581,9 +587,9 @@ export function attackRule(rules: Set<string>): string {
 }
 
 /**
- * The number an attack throw must reach. Descending AC: THAC0 minus AC. Ascending AC: 19 minus AC.
+ * The number an attack throw must reach. Descending AC: THAC0 minus AC. Ascending AC: the ascending AC.
  *
- * `ac` is the defender's descending AC, which is how every stat block and character stores it. Any attacker can use
+ * `ac` is the defender's descending AC, as a stat block and `armorClass` give it. Any attacker can use
  * it, so a Referee-driven monster attack shares the rule. `defender` names the defender in the descending source text.
  * The ascending source names the bonus and the AC. `ability` is the (name, modifier) added to the roll. The source
  * names it when the modifier is not 0. The target value never includes it.
@@ -593,7 +599,7 @@ export function attackTarget(rules: Set<string>, thac0: number, ac: number, defe
   const named = text ? `, ${text}` : ''
   if (rules.has(ASCENDING_AC)) {
     const bonus = attackBonus(rules, thac0)
-    return { value: 19 - ac, source: `OSE attack throw, ascending AC: attack bonus ${pySigned(bonus)}${named} vs ascending AC ${19 - ac}` }
+    return { value: ascending(ac), source: `OSE attack throw, ascending AC: attack bonus ${pySigned(bonus)}${named} vs ascending AC ${ascending(ac)}` }
   }
   return { value: thac0 - ac, source: `OSE attack throw: THAC0 ${thac0}${named} vs ${defender || `AC ${ac}`}` }
 }
@@ -684,7 +690,7 @@ function leaveActions(state: State): Action[] {
   const here = partyArea(state)
   const offer = (type: string, verb: string) => openWays(state, here).map((way) => {
     const key = wayKey(way)
-    return { id: `${type}:${Object.entries(key).flat().join(':')}`, label: `${verb} to ${destinationName(state, way, here)}`, command: { type, way: key } }
+    return { id: `${type}:${Object.entries(key).flat().join(':')}`, label: `${verb} to ${destinationName(state, way, here)}${travelNote(way)}`, command: { type, way: key } }
   })
   return [...(ose(combat).withdrawal ? [] : offer('ose.withdraw', 'Withdraw')), ...offer('ose.run', 'Run')]
 }
@@ -711,7 +717,7 @@ function leaveCard(outcome: 'withdraw' | 'run', text: string): Event {
 const fledTrigger: Trigger<EngineEvent<'combat_ended'>> = (state, { way }, ctx) => {
   if (way === undefined) return []
   const passed = ctx.passTime(state, ROUND_SECONDS)
-  const stepped = 'link' in way ? takeLink(state, way.link) : stepAlong(state, way.connection)
+  const stepped = 'link' in way ? takeLink(state, way.link, ctx.timeUnits) : stepAlong(state, way.connection)
   return [passed, ...stepped.map((event) => (event.type === 'moved' ? { ...event, fled: true } : event))]
 }
 
@@ -748,7 +754,7 @@ function resolve(state: State, combat: Combat, monster: Row, event: EngineEvent<
 
 /** One attack of `monster` on `member`, at `RUN_BONUS` when the party is `running`. */
 function monsterAttack(state: State, combat: Combat, monster: Row, member: Member, ctx: CommandContext, running = false): Event[] {
-  const ac = (Object.hasOwn(member, 'ac') ? member.ac : UNARMORED_AC) as number
+  const ac = armorClass(state, member)
   const rules = optionalRules(ctx)
   const block = stats(combat, monster)
   const throw_ = attackThrow(rules, block.thac0, ac, running ? RUN_BONUS : 0, ctx)

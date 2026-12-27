@@ -3,8 +3,8 @@
  * the party on a map with no link.
  *
  *     {type: "make_map", source: "referee", map, name, reason, size: [width, height], facts?, grid?, ground?,
- *      areas: [area], connections: [{id, a, b, label?}], links?: [{id, area, label, target?: {map, area}, at?: [x, y]}],
- *      stocker?: str | null, settlement?: bool}
+ *      areas: [area], connections: [{id, a, b, label?}], links?: [{id, area, label, target?: {map, area}, at?: [x, y],
+ *      time?: {amount, unit}}], stocker?: str | null, settlement?: bool}
  *
  * where an area is `{id, name, fog?, shape?, terrain?, features?, description?}`. Source `generator` runs a registered
  * `make` procedure; `generators.ts` describes its command. The engine checks only the structure (ADR 0006) and lays out
@@ -19,6 +19,7 @@ import { activeMapId, addMap, DEFAULT_GRID, findMap, maps, placeParty as putPart
 import { checkHashable, pyDict, pyDictOf, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../python.ts'
 import type { CommandContext, Registry } from '../registry.ts'
 import { noRoll, type Event, type ShapePart, type State } from '../state.ts'
+import { amountSeconds, type TimeUnit } from '../time.ts'
 
 export const FOGS = ['hidden', 'known', 'explored'] as const
 export const GRID_TYPES = ['square', 'none'] as const
@@ -61,7 +62,7 @@ export function makeMap(state: State, command: Dict, registry: Registry, ctx: Co
   let mapData: PyDict<PyValue>
   let problems: string[]
   if (source === 'referee') {
-    ;[mapData, problems] = refereeMap(command)
+    ;[mapData, problems] = refereeMap(command, registry.timeUnits)
   } else if (source === 'generator' && ctx !== null) {
     ;[mapData, entrance, problems] = generatorMap(command, registry.makeProcedures, ctx)
   } else {
@@ -88,7 +89,7 @@ export function makeMap(state: State, command: Dict, registry: Registry, ctx: Co
 }
 
 /** The save-format map of a `make_map` command, with no stocker, and each repeated or missing area id. */
-export function refereeMap(command: Dict): [PyDict<PyValue>, string[]] {
+export function refereeMap(command: Dict, units: readonly TimeUnit[]): [PyDict<PyValue>, string[]] {
   const problems: string[] = []
   const areas = pyDict<PyValue>()
   pyList(pyOr(command.areas, [])).forEach((raw, index) => {
@@ -108,12 +109,25 @@ export function refereeMap(command: Dict): [PyDict<PyValue>, string[]] {
   if (truthy(command.settlement as PyValue)) mapData.settlement = true
   mapData.areas = areas
   mapData.connections = pyList(pyOr(command.connections, [])).filter(isDict).map((c) => pick(c, ['id', 'a', 'b', 'label', 'door']))
-  mapData.links = pyList(pyOr(command.links, [])).filter(isDict).map((k) => {
-    const link = pick(k, ['id', 'area', 'label', 'at', 'door'])
-    link.target = (pyGet(k, 'target') ?? null) as PyValue
-    return link
-  })
+  mapData.links = pyList(pyOr(command.links, [])).filter(isDict).map((k) => linkData(k, units))
   return [mapData, problems]
+}
+
+/** The save-format link of `raw`, a link as the Referee gives it, with `time` as `{amount, unit}`. */
+export function linkData(raw: Dict, units: readonly TimeUnit[]): PyDict<PyValue> {
+  const link = pick(raw, ['id', 'area', 'label', 'at', 'door'])
+  link.target = (pyGet(raw, 'target') ?? null) as PyValue
+  const time = pyGet(raw, 'time') ?? null
+  if (time !== null) link.time = linkTime(time, units)
+  return link
+}
+
+/** The seconds of `time`, the `{amount, unit}` that the Referee gives a link. */
+export function linkTime(time: unknown, units: readonly TimeUnit[]): number {
+  if (!isDict(time)) throw new IllegalActionError(`the time of a link is {amount, unit}, got ${pyRepr(time)}`)
+  const seconds = amountSeconds(units, time)
+  if (seconds <= 0) throw new IllegalActionError(`the time of a link is a positive amount, got ${pyRepr(time.amount)}`)
+  return seconds
 }
 
 /** The entries of `value` for a `{**value}` spread, which Python refuses for anything but a dict. */

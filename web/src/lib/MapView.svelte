@@ -13,6 +13,7 @@
   import { snapsOn } from './mapSnap.svelte'
   import { shownMapId, viewedMapId } from './mapView.svelte'
   import { areaBounds, inArea, keyedAreas, labelPoint, nearestOnLattice, partyToken, shapePath, tokenPoint } from './maps'
+  import { duration } from '@solo-rpg/shared/duration'
   import type { Action, Area, DoorState, EngineState, Point, Token } from '@solo-rpg/shared/protocol'
   import { openRecord } from './reader'
   import { act, doorActions, game, linkActionFor, moveActionTo } from './socket.svelte'
@@ -199,7 +200,7 @@
       if (!home) return []
       const c = labelPoint(home.area, g)!
       const at: Point = l.at ?? [c[0], c[1] + g * 0.8]
-      return [{ id: l.id, label: l.label, at }]
+      return [{ id: l.id, label: l.time ? `${l.label} (${duration(l.time)})` : l.label, at }]
     }),
   )
 

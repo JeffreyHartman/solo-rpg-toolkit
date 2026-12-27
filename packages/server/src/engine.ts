@@ -50,7 +50,7 @@ import {
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
-import { timeOf, type TimeUnit } from './time.ts'
+import { TIME_PASSED, timeOf, type TimeUnit } from './time.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
@@ -172,6 +172,7 @@ export class Engine {
     this.registry = registry
     this.settingsStore = new CampaignSettings(paths.campaignSettings)
     this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)), registry.timeUnits, refereeRuns)
+    this.calculateFields(state)
     this.engineTriggers = joinTriggers(engineTriggers(registry.timeUnits), deathTriggers)
     this.lightUnit = registry.lightUnit
     this.doors = new DoorRules({
@@ -199,6 +200,7 @@ export class Engine {
     const events = change(working)
     startCoins(working, this.registry.coins)
     events.push(...combatFrame.sweep(working))
+    this.calculateFields(working)
     this.registry.checkEmitted(events)
     checkCards(this.registry.outcomes, events as Record<string, PyValue>[])
     citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
@@ -210,6 +212,13 @@ export class Engine {
     for (const [old, new_] of renames(events)) renameCharacterNote(this.paths, old, new_)
     writeCharacterNotes(this.paths, this.current, this.registry.memberFields)
     return events
+  }
+
+  /** Put the value of each calculated field of the ruleset on each member of `state`. */
+  private calculateFields(state: State): void {
+    for (const member of state.party.members) {
+      for (const [key, calculate] of Object.entries(this.registry.calculatedFields)) member[key] = calculate(state, member, this.context)
+    }
   }
 
   /** The events of `command` with the events of their triggers. A drop runs the triggers of each step itself. */
@@ -264,14 +273,15 @@ export class Engine {
     return out
   }
 
-  /** What runs after `event`, in order. The stocking trigger is that of the stocker of the event's map, or of the active map (ADR 0006). */
+  /** What runs after `event`, in order. The stocking trigger is that of the stocker of the event's map, or of the active map (ADR 0006), and none for travel, which is on no map. */
   private answers(working: State, event: Event): Trigger[] {
     if (pyGet(this.registry.events, event.type)?.kind === ONE_RESPONDER) {
       return [this.registry.responder(event.type) ?? ((state) => unanswered(state, event))]
     }
     const engine = Object.hasOwn(this.engineTriggers, event.type) ? [this.engineTriggers[event.type]!] : []
     const mapId = event.map
-    const named = stocker(working, typeof mapId === 'string' ? mapId : null) || null
+    const travels = event.type === TIME_PASSED && event.travel === true
+    const named = travels ? null : stocker(working, typeof mapId === 'string' ? mapId : null) || null
     return [...engine, ...this.registry.triggersOf(event.type, named)]
   }
 
@@ -409,6 +419,7 @@ export class Engine {
         throw new SettingError(`${section}.${key} must be one of ${spec.choices.join(', ')}, got ${pyRepr(value)}`)
       }
       this.settingsStore.set(section, key, value as PyValue)
+      this.calculateFields(this.current)
       return
     }
     if (section === 'judgment') {

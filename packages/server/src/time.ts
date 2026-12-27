@@ -3,7 +3,7 @@
  * its time units as lengths in seconds (`Registry.setTimeUnits`).
  *
  * Pass time moves time forward and emits one `time_passed` event,
- * `{type: "time_passed", from, to, seconds, crossed: {<unit key>: count}, rested?, text}`, which triggers act on.
+ * `{type: "time_passed", from, to, seconds, crossed: {<unit key>: count}, rested?, travel?, text}`, which triggers act on.
  * `crossed` counts the boundaries of each unit between `from` and `to`: from 590 to 1790, two dungeon turn boundaries.
  * Set time puts time at any value of 0 or more and emits one `time_set`, `{type: "time_set", from, to, text}`, which no
  * trigger acts on.
@@ -30,10 +30,11 @@ export interface TimeUnit {
   seconds: number
 }
 
-/** What a plugin gives a pass: the event text in place of the engine's, and whether the party rested through it. */
+/** What a caller gives a pass: the event text in place of the engine's, and whether the party rested or travelled through it. */
 export interface PassOptions {
   text?: string
   rested?: boolean
+  travel?: boolean
 }
 
 const UNIT_KEY = /^[a-z][a-z0-9_]*$/
@@ -69,6 +70,12 @@ export function toSeconds(units: readonly TimeUnit[], amount: number, unit: stri
   return amount * found.seconds
 }
 
+/** The seconds of `{amount, unit}`, a whole amount of the unit with key `unit`, as a command gives a time. */
+export function amountSeconds(units: readonly TimeUnit[], { amount, unit }: Record<string, unknown>): number {
+  if (!isWholeNumber(amount)) throw new IllegalActionError(`the amount of time is a whole number, got ${pyRepr(amount ?? null)}`)
+  return toSeconds(units, amount, typeof unit === 'string' ? unit : pyRepr(unit ?? null))
+}
+
 /** `seconds` as a count of the longest unit that divides it, for example "48 dungeon turns", or else in seconds. */
 export function describeSeconds(seconds: number, units: readonly TimeUnit[]): string {
   const unit = seconds === 0 ? undefined : [...units].sort((a, b) => b.seconds - a.seconds).find((u) => seconds % u.seconds === 0)
@@ -92,6 +99,7 @@ export function passTime(state: State, seconds: number, units: readonly TimeUnit
   state.time = to
   const event: Event = { type: TIME_PASSED, from, to, seconds, crossed: crossed(from, to, units) }
   if (options.rested) event.rested = true
+  if (options.travel) event.travel = true
   const amount = describeSeconds(seconds, units)
   event.text = options.text ?? `${amount} ${amount.startsWith('1 ') ? 'passes' : 'pass'}.`
   return event

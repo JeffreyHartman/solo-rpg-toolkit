@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { enterTable, expect, test } from './fixtures.ts'
 
 const BRANNOC = {
-  id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
+  id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4, hit_die: 'd8',
   abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
 }
@@ -117,6 +117,25 @@ test('the party taking a link while the player views another map returns the vie
   await expect(page.locator('.status')).toContainText('The Undercroft')
   await expect(map(page)).toHaveAttribute('aria-label', 'Map The Undercroft')
   await expect(page.getByRole('button', { name: 'Back to the party' })).toHaveCount(0)
+})
+
+test('a link with a time shows it on the map and in the action, and the party arrives after it', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      atTheStairs(state)
+      state.maps['level-1'].links[0].time = 4 * 3600
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await expect(map(page).locator('[data-link="crypt-down"]')).toHaveText('stairs down (4 hours)')
+  await expect(page.locator('.status')).toContainText('Day 1, turn 1')
+
+  await page.getByRole('button', { name: 'Take the stairs down (4 hours)' }).click()
+
+  await expect(page.getByText('The party travels for 4 hours.')).toBeVisible()
+  await expect(page.locator('.status')).toContainText('The Undercroft')
+  await expect(page.locator('.status')).toContainText('Day 1, turn 25')
 })
 
 test('the party token on another map in view does not lift, and a drag of it sends no drop', async ({ page, launch }) => {

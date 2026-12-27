@@ -12,7 +12,7 @@
  * [x, y], kind?}`. The visible area, the one with the party token, is not stored.
  *
  * A link is a one-way way out of its `area` to the area `target.area` of the map `target.map`. Its `id` is unique
- * inside its map. A link with a null `target` leads to no map yet. `doorstate.ts` describes a `door`.
+ * inside its map. A link with a null `target` leads to no map yet. Its `time`, when it has one, is in seconds. `doorstate.ts` describes a `door`.
  */
 import { playerDoor, secretUnfound } from './doorstate.ts'
 import { gap, inShape, innerPoint, touches, toward, type Gap } from './geometry.ts'

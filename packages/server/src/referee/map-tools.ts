@@ -79,9 +79,11 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
     links: {
       type: 'array',
       description: 'One-way ways from an area of this map to an area of another map, such as a staircase: ' +
-        '{id, area, label, target?: {map, area}, at?: [x, y], door?}. The label is a noun, such as "cellar hatch", ' +
+        '{id, area, label, target?: {map, area}, at?: [x, y], door?, time?: {amount, unit}}. The label is a noun, such as "cellar hatch", ' +
         'which a button shows as "Take the cellar hatch". Leave out the target for a map not made yet; ' +
-        'taking that link wakes you. A return link is a second link on the other map.',
+        'taking that link wakes you. A return link is a second link on the other map. ' +
+        'Give a time to a way that is a journey, such as a road: an amount of a time unit of the ruleset, as in pass_time. Taking the link then passes it, and the state shows it in seconds. ' +
+        'A link with no time is instant.',
       items: { type: 'object' },
     },
   },
@@ -142,10 +144,11 @@ const SET_MAP_SCHEMA: Record<string, unknown> = {
       description: 'add_area only: connections {id, a, b, label?, door?} that join the new area to areas of the map.',
     },
     link: {
-      description: 'add_link: the new link {id, area, label, target?: {map, area}, at?, door?}, with a noun as its label. ' +
-        'link_target, remove_link and door: the link id.',
+      description: 'add_link: the new link {id, area, label, target?: {map, area}, at?, door?, time?: {amount, unit}}, with a noun as its label. ' +
+        'link_target, link_time, remove_link and door: the link id.',
     },
     target: { type: ['object', 'null'], description: 'link_target only: {map, area}, or null for a link that leads to no map yet.' },
+    time: { type: ['object', 'null'], description: 'link_time only: {amount, unit}, how long the link takes, or null for an instant link.' },
     connection: { type: 'string', description: 'door only: the connection id. Give connection or link.' },
     door: {
       type: ['object', 'null'],
@@ -261,7 +264,7 @@ export const MAP_TOOLS: EngineTool[] = [
     name: 'set_map',
     description:
       'Change one map or one of its areas as the world changes: fog, a map fact, the vault record of the map, ' +
-      'a new area, a new link, the target of a link, a removed link, a door, the stocker, ' +
+      'a new area, a new link, the target or the time of a link, a removed link, a door, the stocker, ' +
       'or whether it is a settlement. The engine checks the structure as make_map does, and refuses hidden fog for an explored area or for the map the party ' +
       "is on. The player sees a card only for fog that becomes known and for a door change in the party's area; " +
       'the Referee log keeps the rest.',

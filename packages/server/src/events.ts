@@ -39,7 +39,7 @@ export function stepLabel(step: CheckStep): string {
 
 /** The fields of each engine event, by event type. */
 export interface EngineEventFields {
-  moved: { map: string | null; from: string; to: string; connection?: string; link?: string; from_map?: string | null; route?: true; fled?: true }
+  moved: { map: string | null; from: string; to: string; connection?: string; link?: string; from_map?: string | null; route?: true; fled?: true; travel?: true }
   route: { map: string | null; areas: string[]; to: string; stopped?: { area: string; reason: string } }
   area_revealed: { area: string }
   area_known: { map: string; area: string; hidden?: true }
@@ -66,8 +66,12 @@ export interface EngineEventFields {
   field_edited: { who: string | null; field: string; old: unknown; new: unknown }
   member_renamed: { member: string; old: string; new: string }
   character_created: { member: string }
-  hp_changed: Edited & { change: number; hp: number }
-  xp_changed: Edited & { change: number }
+  hp_changed: Edited & {
+    change: number
+    hp: number
+    /** The change went over the maximum, so the hit points stopped at it. */
+    over_max?: true
+  }
   condition_set: Edited & { condition: string }
   condition_cleared: Edited & { condition: string }
   coins_changed: Edited & { coin: string; change: number }
@@ -91,6 +95,8 @@ export interface EngineEventFields {
     crossed: Record<string, number>
     /** The party rested through the pass. */
     rested?: true
+    /** The party took a link with a `time`. It is on no map through the pass, so no stocking trigger runs. */
+    travel?: true
   }
   time_set: { from: number; to: number }
   mechanics: { procedure: string; outcome: string; dice: string; rolls: number[]; total: number | null }
@@ -186,7 +192,6 @@ export const ENGINE_EVENTS = {
   member_renamed: { kind: BROADCAST, doc: 'A party member got a new name.' },
   character_created: { kind: BROADCAST, doc: 'The creation procedure added a member to the party.' },
   hp_changed: { kind: BROADCAST, doc: 'The Referee changed the hit points of a member or a foe.' },
-  xp_changed: { kind: BROADCAST, doc: 'The Referee changed the experience points of a member.' },
   condition_set: { kind: BROADCAST, doc: 'The Referee gave a member or a foe a condition.' },
   condition_cleared: { kind: BROADCAST, doc: 'The Referee took a condition off a member or a foe.' },
   coins_changed: { kind: BROADCAST, doc: 'The Referee changed the coins of the party or a member.' },
@@ -202,7 +207,7 @@ export const ENGINE_EVENTS = {
   light_lit: { kind: BROADCAST, doc: 'A light source starts to burn, and the engine adds it to the light list.' },
   light_out: { kind: BROADCAST, doc: 'A light source burned out, or the player put it out.' },
   light_passed: { kind: BROADCAST, doc: 'The light of a member who died went to a living member.' },
-  time_passed: { kind: BROADCAST, doc: 'Engine time moved forward because the fiction moved on (ADR 0013).' },
+  time_passed: { kind: BROADCAST, doc: 'Engine time moved forward because the fiction moved on (ADR 0013). A pass with `travel` is a trip through a link.' },
   time_set: { kind: BROADCAST, doc: 'Engine time was put at a new value to fix a mistake; no trigger acts on it.' },
   mechanics: { kind: BROADCAST, doc: 'The mechanics card of a roll or an edit.' },
   proposal: { kind: BROADCAST, doc: 'The Referee proposed a procedure, which waits for the player.' },

@@ -143,12 +143,16 @@ function doorEngine(t: TestContext, door: Door): Engine {
   return reopened(twoMapEngine(t), (state) => (state.maps['level-1']!.links[0]!.door = door))
 }
 
-/** An OSE engine on `LEVEL_1`, with no facts, and `LEVEL_2` with `level2Facts`, both stocked by OSE. The wandering table is `ose/w`. */
-function oseTwoLevelEngine(t: TestContext, rolls: number[], level2Facts: Record<string, PyValue>): Engine {
+/**
+ * An OSE engine on `LEVEL_1`, with no facts, and `LEVEL_2` with `level2Facts`, both stocked by OSE. The wandering table is
+ * `ose/w`. The link down takes `time` seconds, or none.
+ */
+function oseTwoLevelEngine(t: TestContext, rolls: number[], level2Facts: Record<string, PyValue>, time?: number): Engine {
   const root = tempFolder(t)
   writeTable(`${root}/data`, 'ose/w', { name: 'ose/w', description: 'd', dice: 'd6', source: 'test', entries: Array<string>(6).fill('bats') })
+  const links = [{ ...LEVEL_1.links![0]!, ...(time === undefined ? {} : { time }) }]
   const campaign = makeCampaign(`${root}/ose`, {
-    plugins: ['ose'], mapData: { ...LEVEL_1, stocker: 'ose' }, start: 'crypt',
+    plugins: ['ose'], mapData: { ...LEVEL_1, links, stocker: 'ose' }, start: 'crypt',
     extraMaps: { 'level-2': { ...LEVEL_2, facts: level2Facts, stocker: 'ose' } },
   })
   return reopen(campaign, new ScriptedDice(rolls), { ose: () => new OsePlugin(`${root}/data`, NO_RULES, { table: 'ose/w', interval: 2 }) })
@@ -193,6 +197,64 @@ test('the turn clock and the light continue across the change of map', (t) => {
 
   assert.equal(Math.floor(engine.state().time! / 600), 4)
   assert.deepEqual((engine.state().light as LightSource[])[0]!.remaining, { value: 1200, max: 3600 })
+})
+
+const HOUR = 3600
+const EVERY_TURN = { 'ose.wandering_interval': 1 }
+const linkLabel = (engine: Engine) => engine.availableActions().find((a) => a.command.link)!.label
+
+test('a link with a time passes it as travel before the party arrives, and no wandering check or OSE warning follows', (t) => {
+  const engine = oseTwoLevelEngine(t, [], EVERY_TURN, 4 * HOUR)
+
+  const events = engine.act({ type: 'move', link: 'stairs-down' })
+
+  assert.deepEqual(events.map((e) => e.type), ['time_passed', 'light_out', 'area_revealed', 'wake', 'moved'])
+  assert.deepEqual([events[0]!.travel, events[0]!.seconds, events[0]!.text], [true, 24 * 600, 'The party travels for 4 hours.'])
+  const state = engine.state()
+  assert.equal(state.time, 24 * 600)
+  assert.deepEqual([activeMapId(state), partyArea(state)], ['level-2', 'landing'])
+  assert.deepEqual(state.light, [])
+})
+
+test('the dungeon turns and the wandering checks go on after a trip', (t) => {
+  const engine = oseTwoLevelEngine(t, [6], EVERY_TURN, 4 * HOUR)
+  engine.act({ type: 'move', link: 'stairs-down' })
+
+  const events = engine.act({ type: 'move', to: 'vault' })
+
+  assert.equal(engine.state().time, 25 * 600)
+  assert.equal(wanderingCards(events).length, 1)
+  assert.ok(events.some((e) => e.type === 'ose.darkness'))
+  assert.ok(!events.some((e) => e.type === 'ose.rest_due'))
+})
+
+test('a door that holds a link with a time costs a dungeon turn and no travel', (t) => {
+  const engine = oseTwoLevelEngine(t, [6], {}, 4 * HOUR)
+  engine.act({ type: 'set_map', change: 'door', link: 'stairs-down', door: { state: 'closed' }, reason: 'A gate.' }, 'referee')
+
+  const events = engine.act({ type: 'move', link: 'stairs-down' })
+
+  assert.ok(events.some((e) => e.type === 'door_held'))
+
+  assert.equal(partyArea(engine.state()), 'crypt')
+  assert.equal(engine.state().time, 600)
+})
+
+for (const [time, label] of [
+  [undefined, 'Take the stairs down'],
+  [4 * HOUR, 'Take the stairs down (4 hours)'],
+  [HOUR, 'Take the stairs down (1 hour)'],
+  [48 * HOUR, 'Take the stairs down (2 days)'],
+  [36 * HOUR, 'Take the stairs down (1 day 12 hours)'],
+  [HOUR / 2, 'Take the stairs down (30 minutes)'],
+] as const) {
+  test(`the action of a link of ${time ?? 'no'} seconds reads "${label}"`, (t) => {
+    assert.equal(linkLabel(oseTwoLevelEngine(t, [], {}, time)), label)
+  })
+}
+
+test('the player sees the time of a link', (t) => {
+  assert.equal(playerState(oseTwoLevelEngine(t, [], {}, HOUR).state()).maps['level-1']!.links[0]!.time, HOUR)
 })
 
 async function toolResults(engine: Engine, calls: ReturnType<typeof Call>[], text: string): Promise<ToolResultEvent[]> {

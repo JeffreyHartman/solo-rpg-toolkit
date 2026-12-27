@@ -3,8 +3,8 @@
  * name from the player.
  */
 import {
-  ABILITIES, CLASS_HIT_DICE, CLASS_SAVES, classSaves, qualifyingClasses, rollAbilities, rollCharacter, SAVES,
-  UNARMORED_AC, unmetRequirements, type Scores,
+  ABILITIES, abilityModifier, CLASS_HIT_DICE, CLASS_SAVES, classSaves, qualifyingClasses, rollAbilities, rollCharacter, SAVES,
+  unmetRequirements, type Scores,
 } from '../../../packages/server/src/character.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
@@ -12,7 +12,9 @@ import { pyCopy, pyDict, pyItem, pyOr, pyStr, pyStrip, truthy, type PyDict, type
 import type { CommandHandler, InputSpec, Trigger } from '../../../packages/server/src/registry.ts'
 import { addMember } from '../../../packages/server/src/party.ts'
 import { withArticle } from '../../../packages/server/src/words.ts'
+import type { Member, State } from '../../../packages/server/src/state.ts'
 import { oseData } from './data.ts'
+import { wornArmorClass } from './items.ts'
 
 /** Every class in `CLASS_HIT_DICE`, in the order the creation form lists them. */
 export const CLASSES = ['Fighter', 'Cleric', 'Magic-User', 'Thief', 'Dwarf', 'Elf', 'Halfling', 'Bard']
@@ -34,7 +36,8 @@ export const MEMBER_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
   ['level', { type: 'integer', label: 'Level', edit: 'correction', card: true }],
   ['xp', { type: 'integer', label: 'XP', edit: 'correction' }],
   ['hp', { type: 'track', label: 'Hit points', edit: 'correction', card: true, min: 0 }],
-  ['ac', { type: 'integer', label: 'Armor class', edit: 'correction', card: true }],
+  ['ac', { type: 'integer', label: 'Armor class', edit: 'derived', card: true }],
+  ['ac_modifier', { type: 'integer', label: 'AC modifier', edit: 'correction' }],
   ['abilities', {
     type: 'group', label: 'Ability scores', edit: 'correction', card: true, parts: pyDict(ABILITIES.map((a) => [a, a])),
     roll: { procedure: 'ose.ability_check', member: 'member', part: 'ability' },
@@ -47,6 +50,17 @@ export const MEMBER_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
   ['hit_die', { type: 'string', label: 'Hit die', edit: 'derived' }],
   ['description', { type: 'text', label: 'Description', edit: 'free' }],
 ])
+
+/** The modifier of `ability` of `member`, or 0 for a member with no ability scores. */
+export function memberModifier(member: Member, ability: string): number {
+  const scores = (member.abilities ?? {}) as Scores
+  return Object.hasOwn(scores, ability) ? abilityModifier(scores[ability]!, ability) : 0
+}
+
+/** The armor class of `member`, in descending AC: worn gear, less the Dexterity modifier and the AC modifier. */
+export function armorClass(state: State, member: Member): number {
+  return wornArmorClass(state, member.id) - memberModifier(member, 'DEX') - ((member.ac_modifier ?? 0) as number)
+}
 
 /** Recalculate `saves` and `hit_die` of the member whose class or level a `set_field` card changed. */
 export const deriveMember: Trigger = (state, event) => {
@@ -111,7 +125,7 @@ export const createCharacter: CommandHandler = (state, command, ctx) => {
     ['description', pyStrip(pyStr(pyOr(inputs.description, '')))],
     ['abilities', abilities],
     ['saves', pyCopy(CLASS_SAVES[characterClass as string]!)],
-    ['ac', UNARMORED_AC],
+    ['ac_modifier', 0],
     ['hit_die', rolled.hit_die],
     ['hp', pyDict([['value', rolled.hit_points], ['max', rolled.hit_points]])],
   ])
