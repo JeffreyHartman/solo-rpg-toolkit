@@ -1,4 +1,5 @@
 import { enterTable, expect, test } from './fixtures.ts'
+import { wideTable } from './data/markdown.ts'
 
 test.describe('chat', () => {
   /** The demo server runs no Referee, so the page's socket is wrapped to answer each `say` with a turn. */
@@ -140,5 +141,72 @@ test.describe('chat', () => {
     toPage(snapshot)
     toPage(JSON.stringify({ type: 'referee', event: { type: 'text', text: 'After the drop.' } }))
     await expect(page.getByText('After the drop.')).toBeVisible()
+  })
+
+  test('narration renders its markdown, and a player message shows its marks as typed', async ({ page, launch }) => {
+    const { box, push } = await open(page, launch)
+    push('The **iron door** is *cold*.\n\nYou see:\n\n- a lever\n- a skull')
+    const said = page.locator('.narration .said')
+    await expect(said.locator('strong')).toHaveText('iron door')
+    await expect(said.locator('em')).toHaveText('cold')
+    await expect(said.locator('p')).toHaveText(['The iron door is cold.', 'You see:'])
+    await expect(said.locator('ul > li')).toHaveText(['a lever', 'a skull'])
+    await expect(said).not.toContainText('*')
+
+    await box.fill('I pull the **lever**')
+    await box.press('Enter')
+    await expect(page.locator('.player .said')).toHaveText('I pull the **lever**')
+  })
+
+  test('an out-of-character note renders its markdown', async ({ page, launch }) => {
+    const note = { tool: 'mcp__engine__out_of_character_note', input: { text: 'I have **no tool** for that.' } }
+    const harness = await launch({ dice: [], referee: [[{ call: note }]] })
+    await page.goto(harness.url)
+    await enterTable(page)
+    await page.getByLabel('Free text for the Referee').fill('I fly')
+    await page.getByRole('button', { name: 'Send' }).click()
+    await page.getByText('Out-of-character note').click()
+    await expect(page.locator('.ooc strong')).toHaveText('no tool')
+  })
+
+  test('HTML in narration brings no script, style or handler into the page', async ({ page, launch }) => {
+    const { push } = await open(page, launch)
+    push('A <b onclick="document.title = \'owned\'">rune</b> glows.\n\n<script>document.title = "owned"</script>'
+      + '<style>.chat { display: none }</style><img src="x" onerror="document.title = \'owned\'">\n\nIt fades.')
+    const said = page.locator('.narration .said')
+    await expect(said).toContainText('It fades.')
+    await said.locator('b', { hasText: 'rune' }).click()
+    await expect(said.locator('script, style, [onclick], [onerror]')).toHaveCount(0)
+    expect(await page.title()).not.toBe('owned')
+  })
+
+  test('a web link in narration opens in a new tab, so the table stays open', async ({ page, launch }) => {
+    const { push } = await open(page, launch)
+    push('See [the map](https://maps.example/keep).')
+    await expect(page.getByRole('link', { name: 'the map' })).toHaveAttribute('target', '_blank')
+  })
+
+  test('streamed text renders as it arrives, and the end of the turn changes nothing', async ({ page, launch }) => {
+    const { push, pushEvent } = await open(page, launch)
+    const said = page.locator('.narration .said')
+    push('The hall holds:\n-')
+    await expect(said.locator('p')).toHaveText('The hall holds:')
+    await expect(said.locator('h2')).toHaveCount(0)
+    push(' a **lever**\n- a skull')
+    await expect(said.locator('li')).toHaveText(['a lever', 'a skull'])
+
+    const look = () => said.evaluate((el: any) => [el.innerHTML, el.offsetHeight])
+    const before = await look()
+    pushEvent({ type: 'done' })
+    pushEvent({ type: 'notice', text: 'The turn is over.' })
+    await expect(page.getByText('The turn is over.')).toBeVisible()
+    expect(await look()).toEqual(before)
+  })
+
+  test('a wide table, a code block and a long word do not scroll the chat sideways', async ({ page, launch }) => {
+    const { push } = await open(page, launch)
+    push(`${wideTable(14)}\n\n\`\`\`\n${'x'.repeat(300)}\n\`\`\`\n\n${'y'.repeat(300)}`)
+    await expect(page.locator('.narration table')).toBeVisible()
+    expect(await page.locator('.lines').evaluate((el: any) => el.scrollWidth - el.clientWidth)).toBe(0)
   })
 })
