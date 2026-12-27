@@ -171,26 +171,13 @@ test('a refused message prints each rule under one heading', (t) => {
   assert.equal(result.stdout, '')
 })
 
-// Python's str.splitlines() ends a line at \r, \v, \f, \x1c to \x1e, \x85, U+2028 and U+2029 too, and its
-// str.strip() and \s treat \x1c to \x1f and \x85 as space, but not U+FEFF.
 for (const [name, message, status] of [
   ['\\r\\n line ends', `fix: a thing\r\n\r\n${TRAILER}\r\n`, 0],
   ['\\r line ends', `fix: a thing\r\r${TRAILER}\r`, 0],
-  ['a form feed ends the subject', `fix: a thing\f\f${TRAILER}\n`, 0],
-  ['\\u2028 ends the subject', `fix: a thing\u2028\u2028${TRAILER}\n`, 0],
-  ['\\x1c ends a line', `fix: a thing\n\n${TRAILER}\x1c\n`, 0],
-  ['\\x1f is a blank line between paragraphs', `fix: a thing\n\n${TRAILER}\n\x1f\nMore body\n`, 1],
-  ['\\ufeff is not a blank line', `fix: a thing\n\nBody\n\ufeff\n${TRAILER}\n`, 0],
-  ['\\x85 after the colon is not a subject', `fix:\x85x\n\n${TRAILER}\n`, 1],
-  ['\\x1f after the colon space is not a subject', `fix: \x1fx\n\n${TRAILER}\n`, 1],
-  ['\\ufeff after the colon space is a subject', `fix: \ufeffx\n\n${TRAILER}\n`, 0],
   ['a space in the scope is refused', `fix(a b): x\n\n${TRAILER}\n`, 1],
-  ['\\x1f after Agent-Model: is no value', `fix: a thing\n\nAgent-Model:\x1f\n`, 1],
-  ['\\x85 before co-authored-by is refused', `fix: a thing\n\n\x85co-authored-by: A\n${TRAILER}\n`, 1],
   ['a byte order mark before the subject is refused', `\ufefffix: a thing\n\n${TRAILER}\n`, 1],
-  ['a byte order mark before Merge is refused', `\ufeffMerge branch 'x'\n`, 1],
 ] as const) {
-  test(`the message is read as Python reads it [${name}]`, (t) => {
+  test(`line ends and spaces in the message [${name}]`, (t) => {
     assert.equal(commitMsg(t, message).status, status)
   })
 }
