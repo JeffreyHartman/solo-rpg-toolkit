@@ -29,12 +29,11 @@ export function saveCampaigns(file: string, folder: string): void {
   saveValue(file, 'campaigns', pyPath(folder))
 }
 
-/** The value of `key` in `file`, which `saveValue` wrote, or null when `file` does not exist, does not parse, or lacks the key. */
-export function savedValue<T>(file: string, key: string): T | null {
+/** The value of `key` in `file`, which can be any JSON value, or null when `file` does not exist, does not parse, or lacks the key. */
+export function savedValue(file: string, key: string): PyValue {
   try {
     if (!isFile(file)) return null
-    const config = read(file)
-    return pyGet(config, key, null) as T | null
+    return pyGet(read(file), key, null)
   } catch (error) {
     if (error instanceof UserConfigError) return null
     throw error
@@ -42,7 +41,7 @@ export function savedValue<T>(file: string, key: string): T | null {
 }
 
 /** Save `value` under `key` in `file`, and keep the other keys of `file` when it parses. Throws `UserConfigError`. */
-export function saveValue(file: string, key: string, value: unknown): void {
+export function saveValue(file: string, key: string, value: PyValue): void {
   let config: PyDict
   try {
     config = isFile(file) ? read(file) : pyDict()
@@ -50,7 +49,7 @@ export function saveValue(file: string, key: string, value: unknown): void {
     if (!(error instanceof UserConfigError)) throw error
     config = pyDict()
   }
-  config[key] = value as PyValue
+  config[key] = value
   try {
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, pyDumps(config, 2) + '\n')

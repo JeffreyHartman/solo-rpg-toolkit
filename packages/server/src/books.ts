@@ -11,7 +11,8 @@ import { readdir } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { BookError } from './errors.ts'
 import { isDirAsync, isFileAsync, statOrNull } from './files.ts'
-import { byCodePoint, pyGet, pyPath, pyRepr } from './python.ts'
+import { dictAt, isDict } from './narrow.ts'
+import { byCodePoint, pyDict, pyPath, pyRepr, type PyValue } from './python.ts'
 import { saveValue, savedValue } from './userconfig.ts'
 
 /** Called with (done, total) as a check or an import works through the PDFs. */
@@ -23,10 +24,10 @@ const BROWSE_KEY = 'browse'
 /** What an import gives: the lines of its report, and whether every book went in. */
 export type ImportReport = Omit<BookReport, 'date'>
 
-/** What the user config keeps for one importer. */
+/** What the user config keeps for one importer, null for a part with no valid value. */
 interface SavedImporter {
-  pick?: string[]
-  report?: BookReport
+  pick: string[] | null
+  report: BookReport | null
 }
 
 /**
@@ -139,8 +140,7 @@ export class BookShelf {
     const rows: BookRow[] = []
     for (const id of this.ids()) {
       const importer = this.importers.get(id)!
-      const saved = this.saved(id)
-      const pick = saved.pick ?? null
+      const { pick, report } = this.saved(id)
       rows.push({
         id,
         title: importer.title,
@@ -148,7 +148,7 @@ export class BookShelf {
         pick,
         missing: await missingOf(pick ?? []),
         check: this.checks.get(id) ?? null,
-        report: saved.report ?? null,
+        report,
       })
     }
     return rows
@@ -161,7 +161,7 @@ export class BookShelf {
     if (!pick.length || pick.length < paths.length || !(await allPickable(pick))) {
       throw new BookError('a pick is one or more full paths of folders or PDFs')
     }
-    this.save(importerId, { pick })
+    this.save(importerId, 'pick', pick)
     this.checks.delete(importerId)
     const first = pyPath(pick[0]!)
     saveValue(this.config, BROWSE_KEY, (await isDirAsync(first)) ? first : parentOf(first))
@@ -188,14 +188,14 @@ export class BookShelf {
     if (!detection.found.length) throw new BookError('The pick holds none of these books. Choose another folder.')
     progress(0, detection.found.length)
     const report = await importer.run(detection.found, progress)
-    this.save(importerId, { report: { date: localDate(this.today()), lines: report.lines, ok: report.ok } })
+    this.save(importerId, 'report', { date: localDate(this.today()), lines: report.lines, ok: report.ok })
     return report
   }
 
   /** The folder the browse dialog opens first: the folder of the last pick while it exists, else `home`. */
   async browseStart(home: string): Promise<string> {
-    const last = savedValue<string>(this.config, BROWSE_KEY)
-    return last && (await isDirAsync(last)) ? last : pyPath(home)
+    const last = savedValue(this.config, BROWSE_KEY)
+    return typeof last === 'string' && last && (await isDirAsync(last)) ? last : pyPath(home)
   }
 
   private importer(importerId: string): BookImporter {
@@ -204,18 +204,34 @@ export class BookShelf {
   }
 
   private saved(importerId: string): SavedImporter {
-    return pyGet(this.savedImporters(), importerId, {})
+    const { pick, report } = dictAt(this.savedImporters(), importerId)
+    return { pick: isPick(pick) ? pick : null, report: isReport(report) ? report : null }
   }
 
-  private save(importerId: string, change: SavedImporter): void {
+  private save(importerId: string, key: keyof SavedImporter, value: PyValue): void {
     const all = this.savedImporters()
-    all[importerId] = { ...pyGet(all, importerId), ...change }
+    const importer = dictAt(all, importerId)
+    importer[key] = value
+    all[importerId] = importer
     saveValue(this.config, BOOKS_KEY, all)
   }
 
-  private savedImporters(): Record<string, SavedImporter> {
-    return savedValue(this.config, BOOKS_KEY) ?? {}
+  private savedImporters(): Record<string, PyValue> {
+    const importers = savedValue(this.config, BOOKS_KEY)
+    return isDict(importers) ? importers : pyDict()
   }
+}
+
+function isTextList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string')
+}
+
+function isPick(value: unknown): value is string[] {
+  return isTextList(value) && value.length > 0
+}
+
+function isReport(value: unknown): value is BookReport {
+  return isDict(value) && typeof value.date === 'string' && isTextList(value.lines) && typeof value.ok === 'boolean'
 }
 
 /** The paths of a pick that are not there, for example on a drive that is not mounted. */

@@ -120,6 +120,36 @@ test('a missing pick shows on the row and its check says so', async (t) => {
   await assert.rejects(books.check('fake', none), refused(BookError, /is not there/))
 })
 
+const JUNK_BOOKS: PyValue[] = [
+  'junk', 5, [], null, { fake: null }, { fake: 'junk' }, { fake: [] },
+  ...[false, 0, 5, '/tmp', {}, [], [5], ['/tmp', null]].map((pick) => ({ fake: { pick } })),
+  { fake: { report: 5 } }, { fake: { report: { date: 5, lines: 'x', ok: true } } },
+]
+
+for (const junk of JUNK_BOOKS) {
+  test(`junk in the saved books counts as not saved, and a new pick replaces it [${JSON.stringify(junk)}]`, async (t) => {
+    const tmp = temp(t)
+    mkdirSync(join(tmp, 'config'))
+    writeFileSync(join(tmp, 'config', 'harness.json'), JSON.stringify({ books: junk, campaigns: '/campaigns' }))
+    const books = shelf(tmp)
+
+    const before = await row(books)
+    assert.deepEqual([before.pick, before.missing, before.report], [null, [], null])
+    await assert.rejects(books.check('fake', none), new BookError('Choose a folder or PDFs first.'))
+    await books.choose('fake', [tmp])
+
+    assert.deepEqual((await row(shelf(tmp))).pick, [tmp])
+  })
+}
+
+test('the browse dialog starts at home when the saved folder is no text', async (t) => {
+  const tmp = temp(t)
+  mkdirSync(join(tmp, 'config'))
+  writeFileSync(join(tmp, 'config', 'harness.json'), '{"browse": ["/tmp"]}')
+
+  assert.equal(await shelf(tmp).browseStart(join(tmp, 'home')), join(tmp, 'home'))
+})
+
 test('import of a pick with no book is refused', async (t) => {
   const tmp = temp(t)
   fakePdf(join(tmp, 'pdfs', 'a.pdf'))
