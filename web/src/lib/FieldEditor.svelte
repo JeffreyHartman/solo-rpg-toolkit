@@ -79,13 +79,13 @@
 
 <style>
   input[type='number'] { width: 5em; }
-  input:not([type]), textarea, select { width: 100%; box-sizing: border-box; }
+  input:not([type]), textarea, select { width: 100%; }
   textarea { resize: vertical; }
   .track { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .track > :global(.track) { flex: 1; }
   .group { display: grid; grid-template-columns: repeat(var(--parts), minmax(0, 1fr)); gap: 2px 6px; }
   .part { display: flex; flex-direction: column; align-items: center; min-width: 0; }
   .part .dim { font-size: 0.8em; }
-  .part input { width: 100%; box-sizing: border-box; text-align: center; }
+  .part input { width: 100%; text-align: center; }
   .readonly { opacity: 0.85; }
 </style>

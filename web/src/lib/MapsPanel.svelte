@@ -38,7 +38,7 @@
   li { display: flex; gap: 6px; align-items: stretch; }
   .map { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; text-align: left; }
   .map[aria-current='true'] { border-color: var(--accent); }
-  .map[aria-pressed='true'] { background: var(--accent-soft, var(--panel-solid)); }
+  .map[aria-pressed='true'] { background: var(--panel-solid); }
   .name { font-weight: bold; }
   .tag { font-size: 12px; }
 </style>

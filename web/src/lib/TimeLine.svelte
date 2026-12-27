@@ -54,7 +54,7 @@
   .line:hover { text-decoration: underline; }
   .editor {
     /* As wide as the status bar at most, so a narrow center column does not push it under the right dock. */
-    position: absolute; top: calc(100% + 8px); left: 0; z-index: 3; max-width: 100%; box-sizing: border-box;
+    position: absolute; top: calc(100% + 8px); left: 0; z-index: 3; max-width: 100%;
     padding: 8px 12px;
     background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow);
   }

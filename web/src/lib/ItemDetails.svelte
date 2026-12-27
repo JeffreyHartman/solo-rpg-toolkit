@@ -36,5 +36,5 @@
     padding: 4px 0 6px 12px; border-left: 2px solid var(--edge);
   }
   .details > :global(input[type='checkbox']) { justify-self: start; }
-  select { width: 100%; box-sizing: border-box; }
+  select { width: 100%; }
 </style>

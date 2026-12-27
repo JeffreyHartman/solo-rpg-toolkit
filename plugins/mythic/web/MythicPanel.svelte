@@ -138,6 +138,6 @@
   .count output { font-weight: 700; }
   h3 { margin: 0; padding-bottom: 4px; border-bottom: 1px solid var(--edge); font: 600 16px var(--font-story); }
   label { display: grid; grid-template-columns: minmax(0, 6em) minmax(0, 1fr); gap: 8px; align-items: center; }
-  textarea, select { width: 100%; box-sizing: border-box; }
+  textarea, select { width: 100%; }
   .buttons { display: flex; justify-content: flex-end; gap: 6px; }
 </style>

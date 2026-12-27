@@ -109,5 +109,5 @@
   form { display: grid; grid-template-columns: 3.5em minmax(0, 1fr) auto; gap: 4px; flex: 1; }
   form.edit { grid-template-columns: 3.5em minmax(0, 1fr) auto auto; }
   form > input:first-child { grid-column: 1 / -1; }
-  input, select { width: 100%; box-sizing: border-box; min-width: 0; }
+  input, select { width: 100%; min-width: 0; }
 </style>
