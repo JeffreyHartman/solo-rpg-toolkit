@@ -14,7 +14,7 @@ import type { ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import {
   HAND_MADE_MAP, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, one, receiveUntil,
-  receiveTurn, refereeEvents, type Message,
+  receiveTurn, refereeEvents, type Message, runTurn, toolResults,
 } from './fixtures.ts'
 
 const NOTE = 'Sessions/Session 001 - The Gate.md'
@@ -415,23 +415,20 @@ test('the referee end session tool runs the end session flow', async (t) => {
 })
 
 /** The tool results of one turn of `kind` that takes `steps`. */
-async function toolResults(engine: Engine, kind: TurnKind, ...steps: Step[]): Promise<ToolResultEvent[]> {
-  const referee = new ScriptedReferee(engine, engine.paths, [steps])
-  const results: ToolResultEvent[] = []
-  for await (const event of referee.turn('Done.', null, kind)) if (event.type === 'tool_result') results.push(event)
-  return results
+async function resultsOf(engine: Engine, kind: TurnKind, ...steps: Step[]): Promise<ToolResultEvent[]> {
+  return toolResults(await runTurn(new ScriptedReferee(engine, engine.paths, [steps]), 'Done.', kind))
 }
 
 test('the end session tool refuses a session with no play', async (t) => {
   const engine = campaignEngine(t)
-  const refused = one(await toolResults(engine, 'play', END_SESSION))
+  const refused = one(await resultsOf(engine, 'play', END_SESSION))
 
   assert.ok(refused.ok === false && refused.error!.includes('no play'))
   assert.equal(engine.state().session, 1)
 })
 
 test('in a write up the end session tool says to write the note, also when the session that starts has no play', async (t) => {
-  const answered = one(await toolResults(campaignEngine(t), 'write-up', END_SESSION))
+  const answered = one(await resultsOf(campaignEngine(t), 'write-up', END_SESSION))
 
   assert.deepEqual(answered.output, { status: 'The session is already ending. Write the session note now.' })
 })
@@ -442,7 +439,7 @@ for (const kind of ['recap', 'write-up'] as const) {
     const secret = join(engine.paths.referee, 'Area 4 secret.md')
     writeFileSync(secret, 'A door hides behind the tapestry.')
     const take = Call('mcp__engine__edit', { who: 'c1', change: 'add_item', value: 'rope', reason: 'It hangs on a hook.' })
-    const [unchanged, , state, read, searched] = await toolResults(
+    const [unchanged, , state, read, searched] = await resultsOf(
       engine, kind, Call('mcp__engine__state'), take, Call('mcp__engine__state'), Call('Read', { file_path: secret }), Call('Grep', { pattern: 'door', path: engine.paths.referee }),
     )
 
@@ -454,7 +451,7 @@ for (const kind of ['recap', 'write-up'] as const) {
 
 test('start session ends a conversation left over from a closed session', async (t) => {
   const { served, referee } = await refereeClient(t, [Say('A recap.')], [Say('You stand at the gate.')])
-  for await (const _event of referee.turn('Tell the story so far.'));
+  await runTurn(referee, 'Tell the story so far.')
   const client = await connect(served)
   client.send({ type: 'start_session' })
   await receiveUntil(client, 'history')

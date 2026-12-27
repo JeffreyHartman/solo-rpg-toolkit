@@ -6,11 +6,10 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { PluginError } from '../src/errors.ts'
-import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
-import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
+import { Call } from '../src/referee/scripted.ts'
 import { RefereeTools } from '../src/referee/tools.ts'
 import { PLAYER, REFEREE, type Registry } from '../src/registry.ts'
-import { bareEngine, one, refused } from './fixtures.ts'
+import { bareEngine, one, refused, refereeTurn } from './fixtures.ts'
 
 const HOOT_INPUTS = {
   type: 'object',
@@ -28,13 +27,6 @@ function owlEngine(t: TestContext): Engine {
     registry.addCommand('bare.hoot', (_state, command) => [{ type: 'bare.hooted', text: `A ${String(command.loudness)} hoot.` }], [REFEREE], HOOT)
     registry.addCommand('bare.blink', () => [{ type: 'bare.blinked', text: 'Blink.' }], [PLAYER])
   })
-}
-
-async function runTurn(engine: Engine, tool: string, input: Record<string, unknown>): Promise<ToolResultEvent> {
-  const referee = new ScriptedReferee(engine, engine.paths, [[Call(tool, input)]])
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Go on.')) events.push(event)
-  return one(events.filter((e): e is ToolResultEvent => e.type === 'tool_result'))
 }
 
 test('a plugin command that the referee starts is a referee tool with its description and input schema', (t) => {
@@ -58,7 +50,7 @@ test('a command that only the player starts is no referee tool', (t) => {
 test('calling a plugin command tool runs the command as the referee', async (t) => {
   const engine = owlEngine(t)
 
-  const result = await runTurn(engine, 'mcp__engine__bare-hoot', { loudness: 'soft' })
+  const result = one(await refereeTurn(engine, Call('mcp__engine__bare-hoot', { loudness: 'soft' })))
 
   assert.ok(result.ok, result.error)
   assert.deepEqual(result.events.map((e) => e.text), ['A soft hoot.'])

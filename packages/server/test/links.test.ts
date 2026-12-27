@@ -13,11 +13,11 @@ import { playerState } from '../src/playerview.ts'
 import type { Door, State } from '../src/state.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import type { PyValue } from '../src/python.ts'
-import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
-import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
+import type { ToolResultEvent } from '../src/referee/events.ts'
+import { Call } from '../src/referee/scripted.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { LightSource } from '../src/light.ts'
-import { bareEngine, copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, reopen, tempFolder, writeTable, one, refused } from './fixtures.ts'
+import { bareEngine, copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, reopen, tempFolder, writeTable, one, refused, refereeTurn } from './fixtures.ts'
 
 const LEVEL_1: MapData = {
   ...HAND_MADE_MAP,
@@ -298,20 +298,13 @@ test('the player sees the time of a link', (t) => {
   assert.equal(playerState(oseTwoLevelEngine(t, [], {}, HOUR).state()).maps['level-1']!.links[0]!.time, HOUR)
 })
 
-async function toolResults(engine: Engine, calls: ReturnType<typeof Call>[], text: string): Promise<ToolResultEvent[]> {
-  const referee = new ScriptedReferee(engine, engine.paths, [calls])
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn(text)) events.push(event)
-  return events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
-}
-
 test('a scripted referee takes the staircase down and back', async (t) => {
   const engine = oseTwoLevelEngine(t, [7, 4], { 'ose.dungeon_level': 2, 'ose.wandering_interval': 1, 'ose.wandering_die': 8 })
   const level1 = engine.state().maps['level-1']!
 
-  const [down, up] = await toolResults(engine, [
-    Call('mcp__engine__move', { link: 'stairs-down' }), Call('mcp__engine__move', { link: 'stairs-up' }),
-  ], 'Take the stairs.')
+  const [down, up] = await refereeTurn(
+    engine, Call('mcp__engine__move', { link: 'stairs-down' }), Call('mcp__engine__move', { link: 'stairs-up' }),
+  )
 
   assert.ok(down!.ok, JSON.stringify(down))
   const output = (result: ToolResultEvent) => result.output as { map: string; area: string }
@@ -328,7 +321,7 @@ test('a scripted referee takes the staircase down and back', async (t) => {
 test('the state tool lists the declared map facts with their defaults', async (t) => {
   const engine = oseTwoLevelEngine(t, [], {})
 
-  const result = one(await toolResults(engine, [Call('mcp__engine__state', {})], 'Look.'))
+  const result = one(await refereeTurn(engine, Call('mcp__engine__state', {})))
 
   const facts = (result.output as { map_facts: { key: string; default: unknown }[] }).map_facts
   const byKey = new Map(facts.map((f) => [f.key, f]))

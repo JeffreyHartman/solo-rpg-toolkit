@@ -15,6 +15,7 @@ import { startData, type MythicData } from '../../../plugins/mythic/server/chaos
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { CONFIRM, PLAYER, REFEREE, type Actor, type CommandHandler, type Plugin, type PluginFactory, Registry } from '../src/registry.ts'
 import { ScriptedDice, type DiceSource } from '../src/rng.ts'
+import type { Referee, TurnKind } from '../src/referee/base.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { RuleSpecData } from '../src/rules.ts'
@@ -206,12 +207,18 @@ export const BUILTIN_PLUGINS = builtinPlugins('/nonexistent/flextale-data', OSE_
 
 export const NO_WANDERING_PLUGINS: Record<string, PluginFactory> = { ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, NO_RULES, null) }
 
-/** Runs one turn of a scripted Referee that takes `steps` on `engine`, and returns the tool results of the turn. */
-export async function refereeTurn(engine: Engine, ...steps: Step[]): Promise<ToolResultEvent[]> {
-  const referee = new ScriptedReferee(engine, engine.paths, [steps])
+/** The events of one turn of `referee`. */
+export async function runTurn(referee: Referee, text = 'I look around.', kind?: TurnKind): Promise<RefereeEvent[]> {
   const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Go on.')) events.push(event)
-  return events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
+  for await (const event of referee.turn(text, null, kind)) events.push(event)
+  return events
+}
+
+export const toolResults = (events: RefereeEvent[]) => events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
+
+/** The tool results of one turn of a scripted Referee that takes `steps` on `engine`. */
+export async function refereeTurn(engine: Engine, ...steps: Step[]): Promise<ToolResultEvent[]> {
+  return toolResults(await runTurn(new ScriptedReferee(engine, engine.paths, [steps])))
 }
 
 /** Add `quantity` of the item `name` to `who`, a member id or `party`, on the sheet, and return the id of the item. */

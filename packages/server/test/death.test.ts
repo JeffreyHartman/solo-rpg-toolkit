@@ -10,13 +10,12 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
-import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Say, ScriptedReferee } from '../src/referee/scripted.ts'
 import { pyCopy } from '../src/python.ts'
 import type { Event, Member } from '../src/state.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { characterNote } from '../src/vault.ts'
-import { goblinFight, HAND_MADE_MAP, openOse, oseEngine, type CampaignOptions, type NewMember, refused } from './fixtures.ts'
+import { goblinFight, HAND_MADE_MAP, openOse, oseEngine, type CampaignOptions, type NewMember, refused, runTurn, toolResults } from './fixtures.ts'
 
 /** Brannoc, who gets the id `c1` as the first member of a test campaign. */
 const BRANNOC: NewMember = {
@@ -76,11 +75,9 @@ test('after the death the Referee still narrates and edits the state', async (t)
     Call('mcp__engine__edit', { who: 'party', change: 'add_item', value: 'grave candle', reason: 'The ghost points to it.' }),
   ]])
 
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Brannoc is dead. Go on.')) events.push(event)
+  const events = await runTurn(referee, 'Brannoc is dead. Go on.')
 
-  const results = events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
-  assert.deepEqual(results.map((r) => [r.ok, r.error]), [[true, undefined], [true, undefined]])
+  assert.deepEqual(toolResults(events).map((r) => [r.ok, r.error]), [[true, undefined], [true, undefined]])
   assert.ok(events.some((e) => e.type === 'text' && e.text.includes('pale shape')))
   const state = engine.state()
   assert.deepEqual(state.party.members[0]!.conditions, ['dead', 'ghost'])

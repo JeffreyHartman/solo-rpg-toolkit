@@ -18,13 +18,7 @@ import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Say, ScriptedReferee, turnsFromJson, type Step } from '../src/referee/scripted.ts'
 import { systemPrompt } from '../src/referee/sdk.ts'
 import { ENGINE_TOOLS, RefereeTools } from '../src/referee/tools.ts'
-import { HAND_MADE_MAP, makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry, one } from './fixtures.ts'
-
-async function runTurn(referee: ScriptedReferee, text = 'I look around.'): Promise<RefereeEvent[]> {
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn(text)) events.push(event)
-  return events
-}
+import { HAND_MADE_MAP, makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry, one, runTurn, toolResults, refereeTurn } from './fixtures.ts'
 
 function scripted(engine: Engine, ...turns: Step[][]): ScriptedReferee {
   return new ScriptedReferee(engine, engine.paths, turns)
@@ -35,13 +29,9 @@ const STATE_HOLDS = 'Unchanged: the <state> block of this turn still holds.'
 /** What the state tool answers beside the snapshot. */
 const STATE_EXTRAS = ['actions', 'procedures', 'creation', 'judgment_categories', 'map_facts', 'make_procedures', 'stockers']
 
-const toolResults = (events: RefereeEvent[]) => events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
-
 /** The one tool result of a turn with one scripted call. */
 async function onlyResult(engine: Engine, step: Step): Promise<ToolResultEvent> {
-  const results = toolResults(await runTurn(scripted(engine, [step])))
-  assert.equal(results.length, 1)
-  return results[0]!
+  return one(await refereeTurn(engine, step))
 }
 
 function write(path: string, text: string): void {

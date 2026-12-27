@@ -12,7 +12,7 @@ import { SessionError, SettingError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
 import { endSessionRequest, recapRequest } from '../src/referee/base.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
-import { bareEngine, makeCampaign, NO_WANDERING_PLUGINS, reopen as reopenWith, tempFolder, refused } from './fixtures.ts'
+import { bareEngine, makeCampaign, NO_WANDERING_PLUGINS, reopen as reopenWith, tempFolder, refused, runTurn } from './fixtures.ts'
 
 /** `open_engine` of `harness_fixtures.py`: the shipped plugins, OSE with no wandering checks, and no dice. */
 const reopen = (root: string) => reopenWith(root, undefined, NO_WANDERING_PLUGINS)
@@ -20,10 +20,6 @@ const reopen = (root: string) => reopenWith(root, undefined, NO_WANDERING_PLUGIN
 /** The `engine` fixture: an OSE campaign with Brannoc at the gate. */
 function engine(t: TestContext): Engine {
   return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] }))
-}
-
-async function runTurn(referee: ScriptedReferee, text = 'I look around.'): Promise<void> {
-  for await (const _event of referee.turn(text));
 }
 
 test('a new session after play ends the raw log and starts the next session', (t) => {

@@ -11,12 +11,11 @@ import { test, type TestContext } from 'node:test'
 import type { HookCallback, Options, SDKMessage, SessionStore } from '@anthropic-ai/claude-agent-sdk'
 import type { Engine } from '../src/engine.ts'
 import { partyArea } from '../src/mapstate.ts'
-import type { TurnKind } from '../src/referee/base.ts'
 import { Conversations } from '../src/referee/conversations.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { serverTools } from '../src/referee/mcp.ts'
 import { AgentSdkReferee, RefereeClosedError, RefereeConfigError, type ContextUsage, type RefereeClient } from '../src/referee/sdk.ts'
-import { HAND_MADE_MAP, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, refused } from './fixtures.ts'
+import { HAND_MADE_MAP, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, refused, runTurn } from './fixtures.ts'
 
 const ENV = { PATH: '/usr/bin', HOME: '/home/player' }
 
@@ -162,12 +161,6 @@ function makeReferee(engine: Engine, turns: ScriptItem[][], options: { memoryFil
     },
   })
   return { referee, clients }
-}
-
-async function runTurn(referee: AgentSdkReferee, text = 'I look around.', kind?: TurnKind): Promise<RefereeEvent[]> {
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn(text, null, kind)) events.push(event)
-  return events
 }
 
 /** One turn of play as the server runs it: the player's text opens the session's raw log first. */

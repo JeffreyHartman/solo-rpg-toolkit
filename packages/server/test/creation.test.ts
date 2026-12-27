@@ -6,10 +6,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PluginError } from '../src/errors.ts'
 import type { Engine } from '../src/engine.ts'
-import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
-import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
+import { Call } from '../src/referee/scripted.ts'
 import { Registry } from '../src/registry.ts'
-import { bareEngine, testPlugin, refused } from './fixtures.ts'
+import { bareEngine, testPlugin, refused, one, refereeTurn } from './fixtures.ts'
 
 const RULESET = testPlugin('rules', 'ruleset')
 const MODULE = testPlugin('oracle', 'module')
@@ -52,12 +51,8 @@ test('the fake creation procedure adds a member with its track', (t) => {
   assert.deepEqual(engine.state().party.members, [{ id: 'c1', name: 'Wren', grit: { value: 3, max: 3 }, pack: [] }])
 })
 
-async function runCreateTool(engine: Engine, args: Record<string, unknown>): Promise<ToolResultEvent> {
-  const referee = new ScriptedReferee(engine, engine.paths, [[Call('mcp__engine__create_character', args)]])
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Make them.')) events.push(event)
-  return events.find((e): e is ToolResultEvent => e.type === 'tool_result')!
-}
+const runCreateTool = async (engine: Engine, args: Record<string, unknown>) =>
+  one(await refereeTurn(engine, Call('mcp__engine__create_character', args)))
 
 test('the referee creation tool runs the procedure the ruleset marks', async (t) => {
   const engine = bareEngine(t, { plugins: ['fake'], party: [] })

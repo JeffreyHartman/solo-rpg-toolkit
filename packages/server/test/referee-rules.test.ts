@@ -12,7 +12,7 @@ import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { systemPrompt } from '../src/referee/sdk.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { makeCampaign, one, refereeTurn, reopen, tempFolder } from './fixtures.ts'
+import { makeCampaign, one, refereeTurn, reopen, tempFolder, runTurn } from './fixtures.ts'
 
 type ToolStartEvent = Extract<RefereeEvent, { type: 'tool_start' }>
 
@@ -26,9 +26,7 @@ function fakeEngine(temp: string, rulesDir: string | null): Engine {
 async function readRule(temp: string, rulesDir: string | null, key: string): Promise<[Engine, ToolStartEvent, ToolResultEvent]> {
   const engine = fakeEngine(temp, rulesDir)
   const referee = new ScriptedReferee(engine, engine.paths, [[Call('mcp__engine__read_rule', { key })]])
-  const events: RefereeEvent[] = []
-  for await (const event of referee.turn('Can Wren push on?')) events.push(event)
-  const [start, result] = events
+  const [start, result] = await runTurn(referee, 'Can Wren push on?')
   assert.ok(start?.type === 'tool_start' && result?.type === 'tool_result')
   return [engine, start, result]
 }
