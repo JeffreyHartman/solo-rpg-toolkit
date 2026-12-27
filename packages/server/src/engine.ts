@@ -41,7 +41,7 @@ import { addCheckedItem } from './items.ts'
 import { OWNER_LABELS, emptyJudgments } from './judgment.ts'
 import { engineTriggers } from './light.ts'
 import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
-import { isOneOf } from './narrow.ts'
+import { isDict, isOneOf } from './narrow.ts'
 import { checkCards } from './outcomes.ts'
 import { PARTY } from './party.ts'
 import { playerState as playerCopy, viewed } from './playerview.ts'
@@ -637,7 +637,7 @@ function sessionCardText(card: Omit<SessionCard, 'text'>): string {
   if (card.map !== null) parts.push(`${card.map}, ${pyStr(card.area)}.`)
   for (const member of card.members) {
     const hp = member.hp
-    const details = [...(hp !== null && typeof hp === 'object' && !Array.isArray(hp) ? [`HP ${pyStr(hp.value)}/${pyStr(hp.max)}`] : []), ...member.conditions]
+    const details = [...(isDict(hp) ? [`HP ${pyStr(hp.value)}/${pyStr(hp.max)}`] : []), ...member.conditions]
     parts.push(details.length ? `${member.name}: ${details.join(', ')}.` : `${member.name}.`)
   }
   return parts.join(' ')

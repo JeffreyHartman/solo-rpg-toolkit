@@ -18,6 +18,7 @@ import { CommandLineExit, readCommandLine, usageError } from './command-line.ts'
 import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
 import { specialRow } from '../../../plugins/flextale/server/treasure.ts'
 import { isFile } from './files.ts'
+import { isDict } from './narrow.ts'
 import {
   loads, PY_SPACE_CLASS, pyDict, pyDumps, pyEquals, pyInt, pyLen, pyMin, pyPath, pyReadTextStrict, pySplitlines, pyStr,
   pyStrip, type PyDict, type PyValue, UnicodeDecodeError,
@@ -254,7 +255,7 @@ function shortCoinRows(name: string, payload: Payload): string[] {
 }
 
 /** The ops of each table that the overrides file `path` names. The shape of the ops is checked when the ops are applied. */
-export function loadOverrides(path: string): PyDict {
+export function loadOverrides(path: string): Record<string, PyValue> {
   let text
   try {
     text = pyReadTextStrict(path)
@@ -274,10 +275,6 @@ export function loadOverrides(path: string): PyDict {
   }
   if (!isDict(overrides)) throw new FlextaleImportError(`overrides file ${path} must be a JSON object keyed by table name`)
   return overrides
-}
-
-function isDict(value: PyValue): value is PyDict {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 function findBand(name: string, ranges: PyValue[], match: PyValue): number {
@@ -337,7 +334,7 @@ function applyOps(name: string, payload: Payload, ops: PyValue): void {
   ranges.sort((a, b) => compareKeys(name, keys.get(a)!, keys.get(b)!))
 }
 
-function applyOverrides(payloads: PyDict<Payload>, overrides: PyDict): void {
+function applyOverrides(payloads: PyDict<Payload>, overrides: Record<string, PyValue>): void {
   for (const [name, ops] of Object.entries(overrides)) {
     if (!Object.hasOwn(payloads, name)) {
       const creates = Array.isArray(ops) && ops.some((op) => isDict(op) && op.op === 'replace')
@@ -365,7 +362,7 @@ export async function importFlextale(
   pdf: string,
   outDir: string,
   extract: Extractor,
-  overrides: PyDict | null = null,
+  overrides: Record<string, PyValue> | null = null,
 ): Promise<ImportResult> {
   const layout = await extract(pdf, 'layout', FIRST_PAGE, LAST_PAGE)
   const payloads = pyDict<Payload>()

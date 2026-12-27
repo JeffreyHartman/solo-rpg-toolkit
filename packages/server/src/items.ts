@@ -23,6 +23,7 @@ import { FieldSpec } from './fields.ts'
 import { IllegalActionError } from './errors.ts'
 import type { ItemKinds } from './item-kinds.ts'
 import { maps } from './mapstate.ts'
+import { isDict } from './narrow.ts'
 import { member, PARTY } from './party.ts'
 import { isWholeNumber, pyDict, pyOr, pyRepr, pyStr, pyStrip, type PyValue } from './python.ts'
 import { nextId, noRoll, type Event, type Item, type State } from './state.ts'
@@ -198,7 +199,7 @@ function itemChange(state: State, command: Record<string, unknown>, kinds: ItemK
 }
 
 function addEdit(state: State, kinds: ItemKinds, who: string, value: unknown): ItemChange {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+  if (!isDict(value)) {
     throw new IllegalActionError(`a new item is a name and a quantity, got ${pyRepr(value)}`)
   }
   const cells = value as Record<string, unknown>

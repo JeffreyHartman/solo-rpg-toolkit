@@ -18,6 +18,7 @@
  */
 import type { Citation } from '@solo-rpg/shared/protocol'
 import { PluginError } from './errors.ts'
+import { isDict } from './narrow.ts'
 import { byCodePoint, pyDict, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import type { Event } from './state.ts'
 
@@ -168,7 +169,7 @@ function otherBooks(key: string, value: PyValue, heading: string | null): OtherB
     throw new PluginError(`rule '${key}': also_in must be a list of {book, file, heading?} for a rule with a heading`)
   }
   return value.map((entry) => {
-    const other: Record<string, PyValue> = entry !== null && typeof entry === 'object' && !Array.isArray(entry) ? entry : {}
+    const other: Record<string, PyValue> = isDict(entry) ? entry : {}
     const name = other.heading ?? heading
     if (!text(other.book) || !text(other.file) || !text(name)) {
       throw new PluginError(`rule '${key}': each also_in entry needs a book and a file, got ${pyRepr(entry)}`)

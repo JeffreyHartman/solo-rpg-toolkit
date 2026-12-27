@@ -33,7 +33,7 @@ import { IllegalActionError } from '../errors.ts'
 import { layOut, LayoutError } from '../geometry.ts'
 import { AREA_KEYS, areaProblems, checkStocker, connectionProblems, linkData, linkProblems, linkTime } from './mapmake.ts'
 import { activeMapId, findMap, isSettlement, maps, partyArea, setFog, visibleArea } from '../mapstate.ts'
-import { isOneOf } from '../narrow.ts'
+import { isDict, isOneOf } from '../narrow.ts'
 import { pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
 import type { Registry } from '../registry.ts'
 import type { Area, Connection, Door, Event, GameMap, Link, ShapePart, State } from '../state.ts'
@@ -41,10 +41,6 @@ import { withArticle } from '../words.ts'
 
 type Dict = Record<string, unknown>
 type Change = (state: State, mapId: string, map: GameMap, command: Dict, registry: Registry) => Dict
-
-function isDict(value: unknown): value is Dict {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 /**
  * Apply one `set_map` change and return its `map_changed` event, then the `area_known` event of each area of scenery
@@ -162,7 +158,7 @@ function addArea(_state: State, mapId: string, map: GameMap, command: Dict): Dic
   const before = connectionProblems(map as unknown as Dict)
   problems.push(...connectionProblems(changed).filter((p) => !before.includes(p)))
   for (const c of joins) {
-    if (!pyEquals(areaId, c.a as PyValue) && !pyEquals(areaId, c.b as PyValue)) {
+    if (!pyEquals(areaId, c.a) && !pyEquals(areaId, c.b)) {
       problems.push(`connection '${pyStr(pyGet(c, 'id', null))}' does not join the new area`)
     }
   }

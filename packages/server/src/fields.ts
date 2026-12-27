@@ -27,7 +27,7 @@ import {
   EDIT_KINDS, FIELD_TYPES, type EditKind, type FieldRoll, type FieldSpec as SheetField, type FieldType,
 } from '@solo-rpg/shared/protocol'
 import { PluginError } from './errors.ts'
-import { isOneOf } from './narrow.ts'
+import { isDict, isOneOf } from './narrow.ts'
 import { isWholeNumber, byCodePoint, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
 
 /** A spec dict as a plugin writes it. Its keys are the ones this module lists. */
@@ -122,7 +122,7 @@ export class FieldSpec {
 
 /** One value of a `string`, `integer`, `boolean`, `choice` or `track` field as text, for example `3/5` or `yes`. */
 export function cellText(spec: FieldSpec, value: PyValue): string {
-  if (spec.type === 'track' && value !== null && typeof value === 'object' && !Array.isArray(value)) {
+  if (spec.type === 'track' && isDict(value)) {
     return `${pyStr(value.value)}/${pyStr(value.max)}`
   }
   if (spec.type === 'boolean') return truthy(value) ? 'yes' : 'no'
@@ -187,7 +187,7 @@ function parseOne(key: string, spec: FieldSpecData, plugin: string | null, rowOf
   )
   if (kind !== 'list') return field
   const rows = spec.fields as PyDict<FieldSpecData> | null | undefined
-  if (rows === null || typeof rows !== 'object' || Array.isArray(rows) || Object.keys(rows).length === 0) {
+  if (!isDict(rows) || Object.keys(rows).length === 0) {
     throw fail('a list field needs fields, its sub-fields')
   }
   const subs = Object.entries(rows).map(([k, v]) => parseOne(k, v, null, field))
@@ -206,7 +206,7 @@ function parseOne(key: string, spec: FieldSpecData, plugin: string | null, rowOf
 function parseRoll(roll: PyValue, kind: FieldType, fail: (problem: string) => PluginError): FieldRoll | null {
   if (roll === null || roll === undefined) return null
   const shape = `a roll is a dict of ${[...ROLL_KEYS].sort(byCodePoint).join(', ')}`
-  if (typeof roll !== 'object' || Array.isArray(roll) || Object.keys(roll).some((k) => !ROLL_KEYS.includes(k))) {
+  if (!isDict(roll) || Object.keys(roll).some((k) => !ROLL_KEYS.includes(k))) {
     throw fail(shape)
   }
   const { procedure, member, part } = roll
@@ -234,6 +234,6 @@ function iterate(value: PyValue): PyValue[] {
 }
 
 function entriesOf(value: PyValue): [PyValue, PyValue][] {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return []
+  if (!isDict(value)) return []
   return Object.entries(value)
 }

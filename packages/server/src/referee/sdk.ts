@@ -12,6 +12,7 @@ import type { Citation } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
 import { isFile } from '../files.ts'
+import { isDict } from '../narrow.ts'
 import { HIDDEN_MARK } from '../playerview.ts'
 import { pyDumps, pyReadTextStrict, pyStr, type PyValue, pyPath } from '../python.ts'
 import { isOpen } from '../sessions.ts'
@@ -459,10 +460,6 @@ function isTopLevel(message: { parent_tool_use_id?: string | null }): boolean {
   return (message.parent_tool_use_id ?? null) === null
 }
 
-function isDict(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function errorText(caught: unknown): string {
   return caught instanceof Error ? caught.message : pyStr(caught)
 }
@@ -500,7 +497,7 @@ export function contentText(content: unknown): string {
   if (typeof content === 'string') return content
   if (Array.isArray(content)) {
     return content
-      .filter((part): part is Record<string, unknown> => typeof part === 'object' && part !== null && !Array.isArray(part))
+      .filter(isDict)
       .map((part) => pyStr(Object.hasOwn(part, 'text') ? part.text : ''))
       .join(' ')
   }

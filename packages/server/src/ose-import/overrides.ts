@@ -8,6 +8,7 @@
  * count from 1; row 1 is the first row under the header.
  */
 import { existsSync } from 'node:fs'
+import { isDict } from '../narrow.ts'
 import { isWholeNumber, loads, pyDict, pyReadTextStrict, pyStr, UnicodeDecodeError, type PyDict, type PyValue } from '../python.ts'
 import type { Table } from './tables.ts'
 
@@ -66,7 +67,7 @@ export function applyOverrides(tables: readonly Table[], file: string, overrides
   return unmatched
 }
 
-function applyOp(table: Table, op: PyDict, heading: string): void {
+function applyOp(table: Table, op: Record<string, PyValue>, heading: string): void {
   const kind = get(op, 'op')
   if (kind === 'replace') {
     table.header = cellsOf(get(op, 'header'), heading)
@@ -86,7 +87,7 @@ function applyOp(table: Table, op: PyDict, heading: string): void {
 }
 
 /** The index from 0 of the row or column that `op[key]` counts from 1, of `count` in the table. */
-function indexOf(op: PyDict, key: 'row' | 'column', count: number, heading: string): number {
+function indexOf(op: Record<string, PyValue>, key: 'row' | 'column', count: number, heading: string): number {
   const number = get(op, key)
   if (!isWholeNumber(number) || number < 1 || number > count) {
     throw new OverridesError(`override for ${heading}: no ${key} ${JSON.stringify(number)}`)
@@ -95,7 +96,7 @@ function indexOf(op: PyDict, key: 'row' | 'column', count: number, heading: stri
 }
 
 /** The list at `key` of `item`, or an empty one when `item` has no `key`. */
-function listOf(item: PyDict, key: string, heading: string): PyValue[] {
+function listOf(item: Record<string, PyValue>, key: string, heading: string): PyValue[] {
   const value = get(item, key, [])
   if (!Array.isArray(value)) throw new OverridesError(`override for ${heading}: ${key} must be a list`)
   return value
@@ -106,11 +107,7 @@ function cellsOf(value: PyValue, heading: string): string[] {
   return value.map(pyStr)
 }
 
-function isDict(value: PyValue): value is PyDict {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 /** Python's `dict.get(key, fallback)`. */
-function get(item: PyDict, key: string, fallback: PyValue = null): PyValue {
+function get(item: Record<string, PyValue>, key: string, fallback: PyValue = null): PyValue {
   return Object.hasOwn(item, key) ? item[key] : fallback
 }

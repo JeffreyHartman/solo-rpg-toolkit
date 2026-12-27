@@ -11,6 +11,7 @@ import { deathPlace } from './death.ts'
 import { rowText, type FieldSpec } from './fields.ts'
 import { itemsOf, itemText } from './items.ts'
 import { status } from './light.ts'
+import { isDict } from './narrow.ts'
 import { isDead, PARTY } from './party.ts'
 import { eventLine, isHidden, playerEvents, refereeLine, toldEvents } from './playerview.ts'
 import { area, hasMap, maps, partyArea } from './mapstate.ts'
@@ -213,10 +214,6 @@ function mechanicalBlock(member: Dict, areaName: string, fields: readonly FieldS
     if (!specced.has(key)) lines.push(`> - ${key}: ${plain(value)}`)
   }
   return `${BLOCK_BEGIN}\n\n> [!abstract] Mechanics (written by the engine)\n${lines.join('\n')}\n\n${BLOCK_END}`
-}
-
-function isDict(value: PyValue): value is Dict {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 function fieldText(spec: FieldSpec, value: PyValue): string {

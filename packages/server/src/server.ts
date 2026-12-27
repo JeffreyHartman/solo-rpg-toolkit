@@ -21,6 +21,7 @@ import { playerHistory } from './history.ts'
 import { incoming, type Incoming, type MessageType } from './incoming.ts'
 import type { Library } from './library.ts'
 import { hasMap, maps } from './mapstate.ts'
+import { isDict } from './narrow.ts'
 import { eventLine, playerEvents, refereeEvents, refereeLine, toldEvents } from './playerview.ts'
 import { TablePreferences } from './preferences.ts'
 import { loads, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
@@ -877,7 +878,7 @@ function parse(data: RawData): JsonObject | null {
   } catch {
     return null
   }
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : null
+  return isDict(value) ? value : null
 }
 
 /**

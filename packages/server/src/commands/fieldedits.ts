@@ -27,9 +27,10 @@
  */
 import * as combatFrame from '../combat.ts'
 import { ActorError, DerivedFieldError, IllegalActionError } from '../errors.ts'
-import { cellValue, checkValue, emptyCell, given, isDict, setTrack, shownValue, wholeNumber } from '../cells.ts'
+import { cellValue, checkValue, emptyCell, given, setTrack, shownValue, wholeNumber } from '../cells.ts'
 import { rowText, type FieldSpec } from '../fields.ts'
 import { itemEdit, ITEMS } from '../items.ts'
+import { isDict } from '../narrow.ts'
 import { isMember, member, PARTY } from '../party.ts'
 import { pyDict, pyGet, pyOr, pyRepr, pyStr, pyStrip, type PyDict, type PyValue } from '../python.ts'
 import { PLAYER } from '../registry.ts'

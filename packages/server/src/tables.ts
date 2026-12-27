@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 
 import { DiceError, parseDice, rollDice } from './dice.ts'
+import { isDict } from './narrow.ts'
 import { isWholeNumber, loads, pyIndex, pyPath, pyReadTextStrict, pyRepr, pyStr } from './python.ts'
 import type { DiceSource } from './rng.ts'
 
@@ -73,7 +74,7 @@ export function loadTable(name: string, dataDir: string): Table {
     if (error instanceof SyntaxError) throw new TableDataError(`Invalid JSON in ${path}: ${error.message}`, { cause: error })
     throw error
   }
-  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+  if (!isDict(payload)) {
     throw new TableDataError(`${path}: expected a JSON object`)
   }
   const table = payload as unknown as Table

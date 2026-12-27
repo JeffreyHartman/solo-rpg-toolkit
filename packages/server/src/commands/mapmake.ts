@@ -17,7 +17,7 @@ import { IllegalActionError, StockerError } from '../errors.ts'
 import { commandFacts, generatorMap } from '../generators.ts'
 import { box, layOut, LayoutError } from '../geometry.ts'
 import { activeMapId, addMap, DEFAULT_GRID, findMap, maps, placeParty as putParty, reachedAreas, type MapData } from '../mapstate.ts'
-import { isOneOf } from '../narrow.ts'
+import { isDict, isOneOf } from '../narrow.ts'
 import { pyDict, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../python.ts'
 import type { CommandContext, Registry } from '../registry.ts'
 import { noRoll, type Event, type ShapePart, type State } from '../state.ts'
@@ -29,10 +29,6 @@ export const AREA_KEYS = ['name', 'fog', 'shape', 'terrain', 'features', 'descri
 export const PLACE_OUTCOMES: PyDict<PyValue>[] = [pyDict([['id', 'placed'], ['label', 'Party placed'], ['tone', 'mixed']])]
 
 type Dict = Record<string, unknown>
-
-function isDict(value: unknown): value is Dict {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 /**
  * Store the map of a `make_map` command, from source `referee` or from a `make` procedure of `registry`. A command with
@@ -211,7 +207,7 @@ export function linkProblems(state: State, mapId: string, mapData: Dict): string
     }
     const targetMap = target.map
     let targetAreas: Dict | undefined
-    if (pyEquals(targetMap as PyValue, mapId)) targetAreas = areas
+    if (pyEquals(targetMap, mapId)) targetAreas = areas
     else targetAreas = findMap(state, targetMap)?.areas
     if (targetAreas === undefined) {
       problems.push(`link '${linkId}' leads to map ${pyRepr(targetMap)}, which does not exist`)
@@ -328,7 +324,7 @@ export function areaProblems(areaId: string, an: Dict, size: [number, number] | 
     }
   }
   for (const feature of pyList(pyOr(an.features, []))) {
-    if (!(isDict(feature) && truthy(feature.label as PyValue) && numberPair(pyGet(feature, 'at')))) {
+    if (!(isDict(feature) && truthy(feature.label) && numberPair(pyGet(feature, 'at')))) {
       problems.push(`area '${areaId}' has a feature ${pyRepr(feature)} that needs a label and an \`at\` point [x, y]`)
     }
   }

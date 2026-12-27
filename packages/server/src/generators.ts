@@ -7,9 +7,9 @@
  *
  * `name` replaces the name that the procedure gives the map. `makeMap` gives the map its stocker.
  */
-import { isDict } from './cells.ts'
 import { IllegalActionError } from './errors.ts'
 import { DEFAULT_GRID } from './mapstate.ts'
+import { isDict } from './narrow.ts'
 import { isWholeNumber, byCodePoint, pyCopy, pyDict, pyGet, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
 import type { CommandContext, MakeParam, MakeProcedure } from './registry.ts'
 

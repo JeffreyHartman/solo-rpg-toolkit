@@ -10,6 +10,7 @@ import { pickPdfs } from '../books.ts'
 import { CommandLineExit, readCommandLine, usageError } from '../command-line.ts'
 import { RULES } from '../../../../plugins/ose/server/rule-index.ts'
 import { isDir, isFile } from '../files.ts'
+import { isDict } from '../narrow.ts'
 import { byCodePoint, pyPath, pyStrip, type PyDict, type PyValue } from '../python.ts'
 import { defaultRulesDir, section } from '../rulebook.ts'
 import type { RuleSpecData } from '../rules.ts'
@@ -142,7 +143,7 @@ function placeIn(rule: RuleSpecData, file: string): { heading: string; pages: st
   }
   const others = get(rule, 'also_in')
   for (const other of Array.isArray(others) ? others : []) {
-    if (other === null || typeof other !== 'object' || Array.isArray(other) || other.file !== file) continue
+    if (!isDict(other) || other.file !== file) continue
     return { heading: typeof other.heading === 'string' ? other.heading : heading, pages: null, parent }
   }
   return null

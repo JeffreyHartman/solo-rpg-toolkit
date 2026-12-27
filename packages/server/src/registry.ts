@@ -13,7 +13,7 @@ import {
   type PluginEventName,
 } from './events.ts'
 import { ENGINE_ITEM_KINDS, ItemKinds, type ItemCatalogue, type ItemKindData } from './item-kinds.ts'
-import { isOneOf } from './narrow.ts'
+import { isDict, isOneOf } from './narrow.ts'
 import { parseOutcomes, type Outcome, type OutcomeSpec } from './outcomes.ts'
 import {
   byCodePoint, isWholeNumber, pyCopy, pyDict, pyGet, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue,
@@ -896,7 +896,7 @@ function checkTool(commandType: string, tool: CommandTool | undefined): CommandT
   if (typeof tool?.description !== 'string' || !tool.description.trim()) throw new PluginError(`${what} needs a description`)
   const inputs = tool.inputs as { type?: unknown; properties?: unknown } | undefined
   const properties = inputs?.properties
-  if (inputs?.type !== 'object' || typeof properties !== 'object' || properties === null || Array.isArray(properties)) {
+  if (inputs?.type !== 'object' || !isDict(properties)) {
     throw new PluginError(`${what} needs inputs: a JSON Schema with type 'object' and properties`)
   }
   if (Object.hasOwn(properties, 'type')) throw new PluginError(`${what} cannot have an input named 'type', the command type`)

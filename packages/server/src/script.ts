@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { HarnessError } from './errors.ts'
+import { isDict } from './narrow.ts'
 import { isWholeNumber, loads } from './python.ts'
 import { turnsFromJson, type Step } from './referee/scripted.ts'
 import { ScriptedDice } from './rng.ts'
@@ -29,7 +30,7 @@ export function loadScript(path: string): Script {
     }
     throw error
   }
-  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+  if (!isDict(payload)) {
     throw new HarnessError(`script file ${path} must be a JSON object`)
   }
   const script = payload as Script

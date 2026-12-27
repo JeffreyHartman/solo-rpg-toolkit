@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { UserConfigError } from './errors.ts'
 import { isFile } from './files.ts'
+import { isDict } from './narrow.ts'
 import { loads, pyDict, pyDumps, pyGet, pyPath, type PyDict, type PyValue } from './python.ts'
 
 /** `$XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json`, which is `~/.config/solo-rpg-toolkit/harness.json` by default. */
@@ -65,7 +66,7 @@ function read(file: string): PyDict {
   } catch (error) {
     throw new UserConfigError(`cannot read the harness config ${file}: ${(error as Error).message}`, { cause: error })
   }
-  if (config === null || typeof config !== 'object' || Array.isArray(config)) {
+  if (!isDict(config)) {
     throw new UserConfigError(`the harness config ${file} must be a JSON object`)
   }
   return config as PyDict

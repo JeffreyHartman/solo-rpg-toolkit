@@ -4,6 +4,7 @@
  */
 import { DerivedFieldError, IllegalActionError } from './errors.ts'
 import type { FieldSpec } from './fields.ts'
+import { isDict } from './narrow.ts'
 import { isWholeNumber, pyDict, pyGet, pyInt, pyRepr, pyStr, pyStrip, type PyValue } from './python.ts'
 
 /** The parts of a track value. */
@@ -101,8 +102,4 @@ export function shownValue(value: unknown): string {
   }
   if (typeof value === 'boolean') return value ? 'yes' : 'no'
   return value === null || value === undefined || value === '' ? 'not set' : pyStr(value)
-}
-
-export function isDict(value: unknown): value is Record<string, PyValue> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }

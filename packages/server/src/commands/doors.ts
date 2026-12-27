@@ -10,7 +10,7 @@ import { wayKey, wayName, type Way } from '../doors.ts'
 import { shownState } from '../doorstate.ts'
 import { IllegalActionError, DoorLockedError, NoConnectionError } from '../errors.ts'
 import { activeMapId, hasMap, knownExits, knownLinks, partyArea } from '../mapstate.ts'
-import { isOneOf } from '../narrow.ts'
+import { isDict, isOneOf } from '../narrow.ts'
 import { pyStr } from '../python.ts'
 import { wake, type Event, type State } from '../state.ts'
 import type { CommandFamily } from './command.ts'
@@ -36,23 +36,18 @@ export interface DoorProcedure {
 
 /** What is wrong with the `door` of the connection or link `owner`, for the structure check of a map. */
 export function doorProblems(owner: string, door: unknown): string[] {
-  const given = door as Partial<Record<string, unknown>> | null
-  if (!isObject(given) || !isOneOf(DOOR_STATES, given.state)) {
+  if (!isDict(door) || !isOneOf(DOOR_STATES, door.state)) {
     return [`${owner} has a door with no state; give it a state of ${DOOR_STATES.join(', ')}`]
   }
   const problems: string[] = []
-  if ('secret' in given && !isOneOf(SECRET_STATES, given.secret)) {
+  if ('secret' in door && !isOneOf(SECRET_STATES, door.secret)) {
     problems.push(`${owner} has a door whose secret is not one of ${SECRET_STATES.join(', ')}`)
   }
-  const trap = given.trap as Partial<Record<string, unknown>> | null | undefined
-  if (trap !== undefined && trap !== null && (!isObject(trap) || !isOneOf(TRAP_STATES, trap.state) || typeof trap.text !== 'string')) {
+  const { trap = null } = door
+  if (trap !== null && (!isDict(trap) || !isOneOf(TRAP_STATES, trap.state) || typeof trap.text !== 'string')) {
     problems.push(`${owner} has a door trap that needs a state of ${TRAP_STATES.join(', ')} and a text`)
   }
   return problems
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /** The door procedures that the ruleset registered, by door state and name. */

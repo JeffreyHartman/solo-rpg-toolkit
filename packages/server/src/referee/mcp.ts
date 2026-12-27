@@ -6,6 +6,7 @@
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { isDict } from '../narrow.ts'
 import { pyRepr } from '../python.ts'
 
 type Schema = Record<string, unknown>
@@ -84,7 +85,7 @@ export function validationError(schema: Schema, value: unknown): string | null {
   }
   const choices = schema.enum as unknown[] | undefined
   if (choices !== undefined && !choices.includes(value)) return `${pyRepr(value)} is not one of ${pyRepr(choices)}`
-  if (isObject(value)) return objectError(schema, value)
+  if (isDict(value)) return objectError(schema, value)
   if (Array.isArray(value) && schema.items !== undefined) return firstError(value.map((item) => [schema.items as Schema, item]))
   return null
 }
@@ -110,12 +111,8 @@ function firstError(checks: [Schema, unknown][]): string | null {
   return null
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isType(value: unknown, type: string): boolean {
-  if (type === 'object') return isObject(value)
+  if (type === 'object') return isDict(value)
   if (type === 'array') return Array.isArray(value)
   if (type === 'string') return typeof value === 'string'
   if (type === 'integer') return typeof value === 'number' && Number.isInteger(value)

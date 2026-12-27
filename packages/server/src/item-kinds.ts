@@ -14,11 +14,12 @@
  * - `mirrored: {section, key, label, sum}` on an `integer` field: while the campaign option `section.key` is on, the
  *   sheet shows `sum` less the value, under `label`. The state keeps the value.
  */
-import { cellValue, emptyCell, isDict } from './cells.ts'
+import { cellValue, emptyCell } from './cells.ts'
 import { DiceError, parseDice } from './dice.ts'
 import { IllegalActionError, PluginError } from './errors.ts'
 import { parseFields, type FieldSpec, type FieldSpecData } from './fields.ts'
 import type { ItemKind as SheetItemKind, MirroredField } from '@solo-rpg/shared/protocol'
+import { isDict } from './narrow.ts'
 import { byCodePoint, pyDict, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
 
 /** A kind as a plugin writes it. */
