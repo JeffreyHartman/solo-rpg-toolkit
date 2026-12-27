@@ -2,9 +2,9 @@
  * Character death (#39), which the engine owns once a ruleset says that a member died.
  *
  * A ruleset sends `member_died` `{member}`, with the member id, when its rule for 0 HP kills a party member. The
- * engine then adds the `dead` condition to the member. When the party has members and none of them is living, the
- * engine adds `party_fallen` and a wake, so that the Referee answers. Play does not stop: the Referee can still narrate and edit,
- * and the player can make a new character, end the session, or play on.
+ * engine then adds the `dead` condition to the member, and each light source that it bore passes to the first living
+ * member. When none is living, the engine adds `party_fallen` and a wake, so that the Referee answers. Play does not
+ * stop: the Referee can still narrate and edit, and the player can make a new character, end the session, or play on.
  *
  * When a creation procedure sends `character_created`, each dead member leaves the party as a `body` token in the
  * area where the member died, which the member's `died_in` `{map, area}` records. The token's `ref` is the member id,
@@ -12,7 +12,7 @@
  * member id as their carrier. A light source that a dead member bore passes to the new character.
  */
 import { IllegalActionError } from './errors.ts'
-import type { LightSource } from './light.ts'
+import { passLight, type LightSource } from './light.ts'
 import { activeMapId, addToken, hasMap, partyArea } from './mapstate.ts'
 import { pyCopy, type PyValue } from './python.ts'
 import { wake, type Event, type Member, type State } from './state.ts'
@@ -41,13 +41,14 @@ export function fallen(state: State): boolean {
   return state.party.members.length > 0 && living(state).length === 0
 }
 
-/** Mark the member of a `member_died` event dead, and add `party_fallen` with a wake when nobody living is left. */
+/** Mark the member of a `member_died` event dead, and pass its light on, or add `party_fallen` with a wake when nobody living is left. */
 export function applyDeath(state: State, event: Event): Event[] {
   const member = state.party.members.find((m) => m.id === event.member)
   if (member === undefined || isDead(member)) return []
   member.conditions = [...(member.conditions ?? []), DEAD]
   if (hasMap(state)) member.died_in = { map: activeMapId(state), area: partyArea(state) }
-  if (!fallen(state)) return []
+  const heir = living(state)[0]
+  if (heir !== undefined) return passLight(state, member, heir)
   return [
     { type: PARTY_FALLEN, text: 'No living character is left in the party.' },
     wake(`${member.name} is dead and no living character is left in the party`),

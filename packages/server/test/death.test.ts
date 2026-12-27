@@ -10,9 +10,10 @@ import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Say, ScriptedReferee } from '../src/referee/scripted.ts'
+import { pyCopy } from '../src/python.ts'
 import type { Event, Member } from '../src/state.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { goblinFight, openOse, oseEngine, type NewMember } from './fixtures.ts'
+import { goblinFight, HAND_MADE_MAP, openOse, oseEngine, type CampaignOptions, type NewMember } from './fixtures.ts'
 
 /** Brannoc, who gets the id `c1` as the first member of a test campaign. */
 const BRANNOC: NewMember = {
@@ -194,4 +195,56 @@ test('a monster cannot attack a dead member, even one with hit points', (t) => {
   const engine = fightEngine(t, [20, 6], [ghost, { ...BRANNOC, name: 'Aldo' }])
 
   assert.throws(() => goblinAttacks(engine), refusedDead(/Brannoc is dead/))
+})
+
+/** An OSE engine in which the strong Brannoc (c1), who carried a sword (i1), is dead and the weak Aldo (c2) lives. */
+function halfFallenEngine(t: TestContext, options: CampaignOptions = {}, rolls: number[] = []): Engine {
+  const party = [{ ...BRANNOC, abilities: { STR: 18 } }, { ...BRANNOC, name: 'Aldo', abilities: { STR: 9 } }]
+  const engine = oseEngine(t, rolls, { party, ...options })
+  engine.act({ type: 'edit', who: 'c1', change: 'add_item', value: 'sword', reason: 'His father\'s blade.' }, 'referee')
+  engine.act({ type: 'edit', who: 'c1', change: 'coins', value: '+5 gp', reason: 'His pay.' }, 'referee')
+  engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '-5', reason: 'The ceiling falls.' }, 'referee')
+  return engine
+}
+
+test('the strongest living member forces a door, not a stronger dead one', (t) => {
+  const mapData = pyCopy(HAND_MADE_MAP)
+  mapData.connections[0]!.door = { state: 'closed' }
+  const engine = halfFallenEngine(t, { mapData }, [2])
+
+  const events = engine.act({ type: 'move', to: 'hall' })
+
+  assert.equal(events[0]!.text, 'Aldo forces the east arch: rolled 2, needs 2 or less. Success.')
+})
+
+test('a dead member cannot light or bear a light source', (t) => {
+  const engine = halfFallenEngine(t)
+
+  assert.throws(() => engine.act({ type: 'light', op: 'light', who: 'c1', source: 'torch' }), refusedDead(/^Brannoc is dead$/))
+  assert.throws(() => engine.act({ type: 'light', op: 'set', id: 'l1', cell: 'bearer', value: 'c1' }), refusedDead(/^Brannoc is dead$/))
+  const edit = { type: 'edit', who: 'c1', change: 'light', value: 'torch', reason: 'His hand twitches.' }
+  assert.throws(() => engine.act(edit, 'referee'), refusedDead(/^Brannoc is dead$/))
+})
+
+test('a dead member gives its gear to a living one and receives none', (t) => {
+  const engine = halfFallenEngine(t)
+
+  engine.act({ type: 'give', item: 'i1', to: 'c2' })
+  engine.act({ type: 'give', coin: 'gp', amount: 5, from: 'c1', to: 'c2' })
+
+  assert.equal(engine.state().items![0]!.carrier, 'c2')
+  assert.equal(engine.state().party.members[1]!.coins!.gp, 5)
+  assert.throws(() => engine.act({ type: 'give', item: 'i1', to: 'c1' }), refusedDead(/^Brannoc is dead$/))
+  assert.throws(() => engine.act({ type: 'give', coin: 'gp', amount: 5, from: 'c2', to: 'c1' }), refusedDead(/^Brannoc is dead$/))
+})
+
+test('each light source of a member who dies passes to the first living member', (t) => {
+  const engine = oseEngine(t, [], { party: [BRANNOC, { ...BRANNOC, name: 'Aldo' }, { ...BRANNOC, name: 'Wren' }] })
+  engine.act({ type: 'light', op: 'light', who: 'c1', source: 'lantern' })
+  engine.act({ type: 'light', op: 'light', who: 'c3', source: 'torch' })
+
+  const events = engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '-5', reason: 'The ceiling falls.' }, 'referee')
+
+  assert.deepEqual((engine.state().light as { bearer: string }[]).map((l) => l.bearer), ['c2', 'c2', 'c3'])
+  assert.deepEqual(events.filter((e) => e.type === 'light_passed').map((e) => e.text), ['Aldo takes the torch and the lantern from Brannoc.'])
 })

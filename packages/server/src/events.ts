@@ -74,6 +74,7 @@ export interface EngineEventFields {
   check_resolved: { request: CheckRequest; outcome: CheckOutcome }
   light_lit: { source: string; bearer: string; amount: number; unit: string; id?: string }
   light_out: { id: string; source: string; bearer: string | null }
+  light_passed: { from: string; to: string }
   time_passed: {
     from: number
     to: number
@@ -169,6 +170,7 @@ export const ENGINE_EVENTS = {
   check_resolved: { kind: BROADCAST, doc: 'The ruleset rolled a requested check, with the request and the outcome.' },
   light_lit: { kind: BROADCAST, doc: 'A light source starts to burn, and the engine adds it to the light list.' },
   light_out: { kind: BROADCAST, doc: 'A light source burned out, or the player put it out.' },
+  light_passed: { kind: BROADCAST, doc: 'The light of a member who died went to a living member.' },
   time_passed: { kind: BROADCAST, doc: 'Engine time moved forward because the fiction moved on (ADR 0013).' },
   time_set: { kind: BROADCAST, doc: 'Engine time was put at a new value to fix a mistake; no trigger acts on it.' },
   mechanics: { kind: BROADCAST, doc: 'The mechanics card of a roll or an edit.' },

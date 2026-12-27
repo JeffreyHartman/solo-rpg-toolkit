@@ -31,7 +31,7 @@ import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { findToken, partyArea } from '../../../packages/server/src/mapstate.ts'
-import { hitPoints, member as partyMember, monsterLabel, setHitPoints, standing } from '../../../packages/server/src/party.ts'
+import { hitPoints, livingMember, member as partyMember, monsterLabel, setHitPoints, standing } from '../../../packages/server/src/party.ts'
 import { loads, pyDict, pyGet, pyList, pyOr, pyPath, pyReadTextStrict, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { BROADCAST, type EngineEvent } from '../../../packages/server/src/events.ts'
 import {
@@ -344,8 +344,7 @@ export const monsterAction: CommandHandler = (state, command) => {
   const who = monsterLabel(monster)
   let did: string
   if (target !== null) {
-    const member = partyMember(state, target)
-    if (isDead(member)) throw new IllegalActionError(`${member.name} is dead`)
+    const member = livingMember(state, target)
     if (hitPoints(member, 1) <= 0) throw new IllegalActionError(`${member.name} is down`)
     did = `${who} attacks ${member.name}: ${action}`
   } else {
