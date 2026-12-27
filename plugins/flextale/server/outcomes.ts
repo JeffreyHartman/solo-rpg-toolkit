@@ -33,7 +33,7 @@ export const OUTCOMES: Record<string, OutcomeSpec[]> = {
   'flextale.treasure': [
     o('nothing', 'No treasure', 'mixed'), o('poison', 'Contact poison', 'bad'),
     o('more', 'Additional treasure', 'good'), o('favorable', 'Favorable treasure', 'good'),
-    o('coins', 'Coins', 'good'), o('gems', 'Gems', 'good'), o('item', 'Item', 'good'),
+    o('coins', 'Coins', 'good'), o('gems', 'Gems', 'good'), o('item', 'Item', 'good'), o('again', 'Roll again', 'mixed'),
   ],
 }
 

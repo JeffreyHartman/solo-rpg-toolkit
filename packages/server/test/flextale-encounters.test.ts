@@ -457,6 +457,29 @@ test('an item row with no list, or with a list that does not parse or does not r
   }
 })
 
+const ROLL_AGAIN_ROWS: [number, number, string][] = [
+  [1, 10, 'Fake Blades: 1=Dagger; 2=Mudhook'], [11, 11, 'Additional Treasure: both'], [12, 20, 'Gilded: Roll again. Result shines.'],
+]
+
+test('an item row that says to roll again gives the item of the next roll, and the card names both', (t) => {
+  const tables = { ...DEFAULT_TABLES, 'treasure-a': [[1, 20, 'Weapons']], 'weapon-a': ROLL_AGAIN_ROWS } as typeof DEFAULT_TABLES
+  const { engine } = makeEngine(t, [1, 12, 20, 3, 1], { tables })
+
+  const cards = treasure(engine).filter((e) => e.type === 'mechanics').slice(1)
+
+  assert.deepEqual(cards.map((c) => [c.text, c.outcome]), [['Item: Gilded', 'again'], ['Item: Gilded', 'again'], ['Item: Dagger (Gilded)', 'item']])
+  assert.deepEqual(gear(engine), { Dagger: 1 })
+})
+
+test('a row that says to roll again counts for each draw of an additional treasure', (t) => {
+  const tables = { ...DEFAULT_TABLES, 'treasure-a': [[1, 20, 'Weapons']], 'weapon-a': ROLL_AGAIN_ROWS } as typeof DEFAULT_TABLES
+  const { engine } = makeEngine(t, [1, 12, 11, 3, 1, 3, 2], { tables })
+
+  const items = treasure(engine).filter((e) => e.outcome === 'item').map((e) => e.text)
+
+  assert.deepEqual(items.slice(1), ['Item: Dagger (Gilded)', 'Item: Mudhook (Gilded)'])
+})
+
 test('no treasure and contact poison reroll', (t) => {
   let { engine } = makeEngine(t, [2])
   treasure(engine)
