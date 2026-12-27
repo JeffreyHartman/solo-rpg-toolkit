@@ -30,7 +30,7 @@ import type { Combat, Row } from '../../../packages/server/src/combat.ts'
 import { editCard } from '../../../packages/server/src/commands/edits.ts'
 import { step, takeLink } from '../../../packages/server/src/commands/moves.ts'
 import { MEMBER_DIED } from '../../../packages/server/src/death.ts'
-import { destinationName, openWays, travelNote, wayKey, type Way, type WayKey } from '../../../packages/server/src/doors.ts'
+import { destinationName, linkTimeNote, openWays, wayKey, type Way, type WayKey } from '../../../packages/server/src/doors.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { findToken, knownExits, partyArea, tokensIn } from '../../../packages/server/src/mapstate.ts'
@@ -733,7 +733,7 @@ function leaveActions(state: State): Action[] {
   const here = partyArea(state)
   const offer = (type: string, verb: string) => openWays(state, here).map((way) => {
     const key = wayKey(way)
-    const exit = `${destinationName(state, way, here)}${travelNote(way)}`
+    const exit = `${destinationName(state, way, here)}${linkTimeNote(way)}`
     return {
       id: `${type}:${Object.entries(key).flat().join(':')}`,
       label: `${verb} to ${exit}`,

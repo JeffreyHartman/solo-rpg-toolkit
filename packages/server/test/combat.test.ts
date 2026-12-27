@@ -1140,7 +1140,7 @@ test('a link that leads to no map yet is no way out of a fight, and stays a way 
   }
 })
 
-test('a flight through a link with a time shows the time, and passes it as travel after the round', (t) => {
+test('a flight through a link with a link time shows it, and passes it after the round', (t) => {
   const engine = make(t, [...HOSTILE, ...GOBLIN_HP, ...PARTY_FIRST, 1, 1, 1, 1])
   engine.act({ type: 'make_map', source: 'referee', map: 'town', name: 'Town', reason: 'r', size: [100, 100], areas: [{ id: 'gate', name: 'Gate' }], connections: [] }, 'referee')
   engine.act({
@@ -1152,7 +1152,7 @@ test('a flight through a link with a time shows the time, and passes it as trave
 
   const events = run(engine, { link: 'road' })
 
-  assert.deepEqual(events.filter((e) => e.type === 'time_passed').map((e) => [e.seconds, e.travel]), [[10, undefined], [24 * 600, true]])
+  assert.deepEqual(events.filter((e) => e.type === 'time_passed').map((e) => [e.seconds, e.link_time]), [[10, undefined], [24 * 600, true]])
   assert.equal(engine.state().time, 24 * 600 + 10)
   assert.equal(engine.state().active_map, 'town')
 })

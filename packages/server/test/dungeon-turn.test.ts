@@ -278,7 +278,7 @@ test('the dungeon rules run again when the party leaves the settlement for a dun
 
 const A_DAY = { amount: 1, unit: 'day' }
 
-test('a trip of a day to a settlement passes its own time once and leaves the rest counter as it was', (t) => {
+test('a link time of a day to a settlement passes once and leaves the rest counter as it was', (t) => {
   const engine = engineWith(t, [2])
   engine.act(TOWN, 'referee')
   engine.act({
@@ -289,20 +289,20 @@ test('a trip of a day to a settlement passes its own time once and leaves the re
 
   const events = engine.act({ type: 'move', link: 'to-town' })
 
-  assert.deepEqual(events.filter((e) => e.type === 'time_passed').map((e) => [e.seconds, e.travel]), [[86400, true]])
+  assert.deepEqual(events.filter((e) => e.type === 'time_passed').map((e) => [e.seconds, e.link_time]), [[86400, true]])
   assert.ok(!types(events).some((type) => ['mechanics', 'ose.rest_due', 'ose.darkness'].includes(type)))
   assert.equal(engine.statusLine().clock, 'Day 2, turn 2')
   assert.equal(dungeon(engine).turns_since_rest, 1)
 })
 
-test('a trip of a day from a settlement passes its own time once, and the dungeon turns count from the arrival', (t) => {
+test('a link time of a day from a settlement passes once, and the dungeon turns count from the arrival', (t) => {
   const engine = engineInTown(t, [])
   engine.act({ type: 'set_map', change: 'link_time', link: 'road', time: A_DAY, reason: 'a long road' }, 'referee')
   engine.act({ type: 'move', to: 'tower' })
 
   const events = engine.act({ type: 'move', link: 'road' })
 
-  assert.deepEqual(events.filter((e) => e.type === 'time_passed').map((e) => [e.seconds, e.travel]), [[86400, true]])
+  assert.deepEqual(events.filter((e) => e.type === 'time_passed').map((e) => [e.seconds, e.link_time]), [[86400, true]])
   assert.ok(!types(events).some((type) => ['mechanics', 'ose.rest_due', 'ose.darkness'].includes(type)))
   assert.equal(engine.statusLine().clock, 'Day 2, turn 1')
   assert.equal(dungeon(engine).turns_since_rest, 0)

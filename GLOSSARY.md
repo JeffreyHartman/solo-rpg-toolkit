@@ -213,8 +213,12 @@ What a settlement offers the party through a feature of the kind `shop`, `inn` o
 _Avoid_: facility, building
 
 **Link**:
-A way from an area of one map to an area of another map, for example a staircase or a dungeon entrance. A link goes one way. Taking it moves the party to the other map, which becomes the active map. A link can take time, such as a road of 4 hours, and that engine time passes before the party arrives.
+A way from an area of one map to an area of another map, for example a staircase or a dungeon entrance. A link goes one way. Taking it moves the party to the other map, which becomes the active map.
 _Avoid_: portal, exit (when it means a way to another map), teleport
+
+**Link time**:
+The engine time that a link takes, for example 4 hours for a road from a town to a dungeon. It passes before the party arrives. Light burns through it, but no stocker runs and the ruleset's dungeon rules do not apply. A link with no link time is instant.
+_Avoid_: travel time, trip, journey
 
 **Way**:
 A connection or a link out of an area, for example an arch or a staircase. Its name is its label, or else its side of the area, for example "west door". An open way has no door, or an open one.
