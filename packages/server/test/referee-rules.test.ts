@@ -148,6 +148,17 @@ Fake summary.
 Fake healing summary.
 `
 
+const FAKE_CHARACTERS = `<!-- page 30 -->
+
+# Thief
+
+Fake thief.
+
+## Thief Skills
+
+Fake skills.
+`
+
 const OPENED: [key: string, text: string, pages: string][] = [
   ['ose.natural_healing', '## Healing\n\nFake healing.', '8'],
   ['ose.encounters', '# Encounters\n\nFake sequence.', '20-21'],
@@ -156,12 +167,14 @@ const OPENED: [key: string, text: string, pages: string][] = [
   ['ose.monster_reactions', '### Monster Reaction Roll\n\nFake reactions.', '21'],
   ['ose.evasion', '# Evasion and Pursuit\n\nFake evasion.\n\nFake pursuit.', '22-23'],
   ['ose.awarding_xp', '# Awarding XP\n\nFake awards.', '44'],
+  ['ose.thief_skills', '## Thief Skills\n\nFake skills.', '30'],
 ]
 for (const [key, text, pages] of OPENED) {
   test(`read rule opens ${key} in the booklet`, async (t) => {
     const root = tempFolder(t)
     mkdirSync(join(root, 'rules', 'ose'), { recursive: true })
     writeFileSync(join(root, 'rules', 'ose', 'adventures.md'), FAKE_ADVENTURES)
+    writeFileSync(join(root, 'rules', 'ose', 'characters.md'), FAKE_CHARACTERS)
     const engine = reopen(makeCampaign(join(root, 'campaign'), { plugins: ['ose'] }), new ScriptedDice([]), {}, join(root, 'rules'))
 
     const page = one(await refereeTurn(engine, Call('mcp__engine__read_rule', { key }))).output as { text: string; pages: string }

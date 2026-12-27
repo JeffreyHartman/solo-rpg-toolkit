@@ -1,0 +1,9 @@
+[
+  {"name": "Climb sheer surfaces", "die": 100, "hidden": false, "chances": [87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 99]},
+  {"name": "Find or remove treasure traps", "die": 100, "hidden": false, "chances": [10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 95, 97, 99]},
+  {"name": "Hear noise", "die": 6, "hidden": true, "chances": [2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5]},
+  {"name": "Hide in shadows", "die": 100, "hidden": true, "chances": [10, 15, 20, 25, 30, 36, 45, 55, 65, 75, 85, 90, 95, 99]},
+  {"name": "Move silently", "die": 100, "hidden": true, "chances": [20, 25, 30, 35, 40, 45, 55, 65, 75, 85, 95, 96, 98, 99]},
+  {"name": "Open locks", "die": 100, "hidden": false, "chances": [15, 20, 25, 30, 35, 45, 55, 65, 75, 85, 95, 96, 97, 99]},
+  {"name": "Pick pockets", "die": 100, "hidden": false, "chances": [20, 25, 30, 35, 40, 45, 55, 65, 75, 85, 95, 105, 115, 125]}
+]

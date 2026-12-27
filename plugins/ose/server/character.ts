@@ -37,7 +37,8 @@ export const CREATE_CHARACTER_OUTCOMES = [
 export const ROLL_SCORES = 'ose.roll_scores'
 export const ROLL_SCORES_OUTCOMES = [{ id: 'rolled', label: 'Scores rolled', tone: 'mixed' }]
 
-export const MEMBER_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
+/** The fields of the character sheet, with the group `thiefSkills` of the thief skills. */
+export const memberFields = (thiefSkills: FieldSpecData): PyDict<FieldSpecData> => pyDict<FieldSpecData>([
   ['name', { type: 'string', label: 'Name', edit: 'free' }],
   ['class', { type: 'choice', label: 'Class', edit: 'correction', card: true, choices: CLASSES }],
   ['level', { type: 'integer', label: 'Level', edit: 'correction', card: true }],
@@ -54,6 +55,7 @@ export const MEMBER_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
     parts: pyDict(SAVES.map((s) => [s, `${s[0]!.toUpperCase()}${s.slice(1)}`])),
     roll: { procedure: 'ose.saving_throw', member: 'member', part: 'save' },
   }],
+  ['thief_skills', thiefSkills],
   ['hit_die', { type: 'string', label: 'Hit die', edit: 'derived' }],
   ['description', { type: 'text', label: 'Description', edit: 'free' }],
 ])

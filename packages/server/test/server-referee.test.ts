@@ -255,6 +255,45 @@ Narrate the result.`)
 Narrate the result.`)
 })
 
+/** An engine with the thief Wren, whose next die is 73: a failed attempt to move silently, by a roll that no other number holds. */
+const thiefEngine = (t: TestContext) => oseEngine(t, [73], { party: [{ name: 'Wren', class: 'Thief', level: 1 }] })
+const SNEAK = { member: 'c1', skill: 'Move silently' }
+const SNEAK_SHOWN = 'Wren tries to move silently. Only the Referee knows how well.'
+const HIDDEN_RESULT = /73|success|failure|"hidden"/i
+
+test('no message to the browser holds the result of a thief skill that the thief cannot judge', async (t) => {
+  const { client, referee, engine, served } = await refereeClient(t, [[Say('The gravel is quiet.')]], [], thiefEngine(t))
+
+  client.send({ type: 'act', command: { type: 'procedure', name: 'ose.thief_skill', inputs: SNEAK } })
+  const messages = await receiveTurn(client)
+  const reloaded = await served.connect()
+  messages.push((await reloaded.receive()) as Message)
+  reloaded.send({ type: 'resume_session' })
+  messages.push(...await receiveUntil(reloaded, (m) => m.type === 'history'))
+
+  assert.equal(referee.turnsSeen[0]!.playerInput, `The player clicked an action. The engine reports:
+- ${SNEAK_SHOWN}
+- Wren tries to move silently: rolled 73, needs 20 or less. Failure. (hidden from the player)
+- The Referee must answer: Wren tries to move silently, and only you know how well
+Narrate the result.`)
+  assert.ok(JSON.stringify(readHistory(engine.paths)).includes('rolled 73'))
+  assert.deepEqual(messages.map((m) => m.type).filter((type) => type !== 'referee'), ['events', 'turn', 'context', 'turn', 'snapshot', 'history'])
+  for (const message of messages) assert.doesNotMatch(JSON.stringify(message), HIDDEN_RESULT, message.type)
+  for (const type of ['events', 'context', 'history']) assert.ok(JSON.stringify(one(messages.filter((m) => m.type === type))).includes(SNEAK_SHOWN), type)
+})
+
+test('no message to the browser holds the result of a hidden thief skill that the Referee starts', async (t) => {
+  const propose = Call('mcp__engine__propose', { procedure: 'ose.thief_skill', inputs: SNEAK, reason: 'Wren creeps past the guard.' })
+  const { client, referee } = await refereeClient(t, [[propose, Say('The guard turns.')]], [], thiefEngine(t))
+
+  client.send({ type: 'say', text: 'I creep past the guard.' })
+  const messages = await receiveTurn(client)
+
+  assert.ok(referee.turnContext().some((part) => part.text.includes('rolled 73')))
+  for (const message of messages) assert.doesNotMatch(JSON.stringify(message), HIDDEN_RESULT, message.type)
+  assert.ok(JSON.stringify(messages).includes(SNEAK_SHOWN))
+})
+
 test('a play turn gives the Referee the hidden roll of the party\'s area and of no other area', async (t) => {
   const { engine } = makeEngine(t, [9, 1, 3, 13, 1]) // a trap in the hall, then a secret in the chamber
   for (const to of ['area-2', 'start', 'chamber']) engine.act({ type: 'move', to })
