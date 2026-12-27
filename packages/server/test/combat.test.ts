@@ -841,6 +841,15 @@ test('an attack on a surprised group gives the party round 1 alone while no time
   assert.deepEqual([combat(engine).round, initiativeCards(played).length], [2, 1])
 })
 
+test('the dungeon turn of the step into a room does not end the surprise of the monsters in it', (t) => {
+  const engine = make(t, [16, 1, ...encounterRolls('monsters', [3, 4]), ...GOBLIN_HP])
+  enter(engine)
+
+  const started = attackGroup(engine)
+
+  assert.ok(texts(started).includes('The monsters are surprised. The party acts first, alone.'))
+})
+
 test('an attack on a surprised group a round later starts a normal round 1', (t) => {
   const engine = make(t, [...encounterRolls('monsters', [3, 4]), ...GOBLIN_HP, ...PARTY_FIRST])
   engine.act(AMBUSHED)

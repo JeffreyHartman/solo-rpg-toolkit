@@ -69,7 +69,7 @@ test('an encounter in a room that FlexTale stocks gets the same card and keeps t
   assert.deepEqual(encounterCards(events).map((c) => c.text), ['2 goblins, 40 feet away. Hostile. No one is surprised.'])
   assert.deepEqual(encounterOf(engine.state(), placedToken(events).id), {
     map: engine.state().active_map, area: 'area-2', cause: 'area', monsters: 'Two fake goblins', outcome: 0, distance_feet: 40, surprise: { party: false, monsters: false },
-    reaction: 'hostile', time: 0,
+    reaction: 'hostile', time: 600,
   })
 })
 
