@@ -37,8 +37,10 @@ export function classSaves(characterClass: string, level: number): PyDict<number
   return pyDict(SAVES.map((save, i) => [save, targets[i]!]))
 }
 
-/** Level 1 saving throw targets by class. */
-export const CLASS_SAVES: Readonly<PyDict<PyDict<number>>> = pyDict(Object.keys(SAVE_TABLES).map((c) => [c, classSaves(c, 1)]))
+/** The highest level of each class (OSE Classic Fantasy: Characters. Bard from Advanced Fantasy). */
+export const CLASS_MAX_LEVEL: Readonly<Record<string, number>> = {
+  Bard: 14, Cleric: 14, Dwarf: 12, Elf: 10, Fighter: 14, Halfling: 8, 'Magic-User': 14, Thief: 14,
+}
 
 /** Descending armor class of a character with no armor (OSE Classic Fantasy: Characters). */
 export const UNARMORED_AC = 9

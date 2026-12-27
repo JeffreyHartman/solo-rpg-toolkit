@@ -95,8 +95,8 @@ export type CommandHandler = (state: State, command: Record<string, unknown>, ct
 
 export type ActionProvider = (state: State) => Action[]
 
-/** Gives the parts of the creation form that depend on the state. */
-export type CreationFormState = (state: State) => Pick<CreationForm, 'roll' | 'allowed'>
+/** Gives the parts of the creation form beside the inputs of the procedure. */
+export type CreationFormState = (state: State) => Pick<CreationForm, 'roll' | 'allowed' | 'typed'>
 
 /** Confirm level of a procedure that runs without asking the player. */
 export const AUTO = 'auto'
@@ -519,8 +519,8 @@ export class Registry {
   }
 
   /**
-   * Mark the registered procedure `name` as the one that makes a character. `formState` adds the roll and the allowed
-   * choices to its form. Only the ruleset calls it, once.
+   * Mark the registered procedure `name` as the one that makes a character. `formState` adds the roll, the allowed
+   * choices and the numbers to type in to its form. Only the ruleset calls it, once.
    */
   setCreationProcedure(plugin: Plugin, name: string, formState?: CreationFormState): void {
     requireRuleset(plugin, 'the creation procedure', 'marks')

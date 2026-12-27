@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { CampaignPaths } from '../src/campaign.ts'
-import { CLASS_HIT_DICE, CLASS_SAVES, classSaves, SAVES } from '../src/character.ts'
+import { CLASS_HIT_DICE, classSaves, SAVE_TABLES, SAVES } from '../src/character.ts'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
@@ -198,6 +198,61 @@ test('the first character carries the unclaimed torch', (t) => {
   assert.equal((engine.state().light as LightSource[])[0]!.bearer, 'c1')
 })
 
+const PAPER = { STR: 9, INT: 12, WIS: 7, DEX: 14, CON: 16, CHA: 10, level: 4, hp: 21, gp: 35 }
+
+const typeIn = (characterClass: string, typed: Record<string, unknown> = PAPER) => ({ ...create('Brannoc', characterClass), typed })
+
+test('a typed-in character gets the typed values, full hit points and the saves of its level, with no roll', (t) => {
+  const engine = openEngine(emptyPartyCampaign(t))
+
+  const events = engine.act(typeIn('Fighter'))
+
+  const [member] = engine.state().party.members
+  assert.deepEqual(Object.entries(member!.abilities as object), FIGHTER_SCORES)
+  assert.equal(member!.level, 4)
+  assert.deepEqual(member!.hp, { value: 21, max: 21 })
+  assert.equal(member!.coins!.gp, 35)
+  assert.deepEqual(member!.saves, { death: 10, wands: 11, paralysis: 12, breath: 13, spells: 14 })
+  assert.deepEqual([member!.hit_die, member!.ac], ['d8', 8])
+  assert.deepEqual(events.map((e) => e.type), ['mechanics', 'character_created'])
+  assert.equal(
+    events[0]!.text,
+    'Brannoc the Fighter: STR 9, INT 12, WIS 7, DEX 14, CON 16, CHA 10; level 4; 21 HP; 35 gp. Typed in by the player.',
+  )
+})
+
+for (const [field, value, message] of [
+  ['STR', 2, 'STR must be from 3 to 18, got 2'],
+  ['CHA', 19, 'CHA must be from 3 to 18, got 19'],
+  ['DEX', 9.5, 'DEX is a whole number, got 9.5'],
+  ['level', 0, 'Level must be from 1 to 8, got 0'],
+  ['level', 9, 'Level must be from 1 to 8, got 9'],
+  ['hp', 0, 'Hit points must be at least 1, got 0'],
+  ['gp', -1, 'Gold must be at least 0, got -1'],
+] as const) {
+  test(`a typed-in halfling with ${field} ${value} is refused`, (t) => {
+    const engine = openEngine(emptyPartyCampaign(t))
+
+    assert.throws(() => engine.act(typeIn('Halfling', { ...PAPER, [field]: value })), new IllegalActionError(message))
+    assert.deepEqual(engine.state().party.members, [])
+  })
+}
+
+test('a typed-in character may miss the minimum scores of its class', (t) => {
+  const engine = openEngine(emptyPartyCampaign(t))
+
+  engine.act(typeIn('Elf', { ...PAPER, INT: 3 }))
+
+  assert.equal(engine.state().party.members[0]!.class, 'Elf')
+})
+
+test('the creation form lists the numbers to type in', (t) => {
+  assert.deepEqual(openEngine(emptyPartyCampaign(t)).creationForm()!.typed!.map((n) => [n.name, n.label]), [
+    ['STR', 'STR'], ['INT', 'INT'], ['WIS', 'WIS'], ['DEX', 'DEX'], ['CON', 'CON'], ['CHA', 'CHA'],
+    ['level', 'Level'], ['hp', 'Hit points'], ['gp', 'Gold'],
+  ])
+})
+
 async function refereeResult(engine: Engine, args: Record<string, unknown>, text: string): Promise<ToolResultEvent> {
   const referee = new ScriptedReferee(engine, engine.paths, [[Call('mcp__engine__create_character', args)]])
   const events: RefereeEvent[] = []
@@ -253,8 +308,8 @@ test('a new character has the saves of its class, no AC modifier, and the AC of 
 })
 
 test('every class has all five saves', () => {
-  assert.deepEqual(Object.keys(CLASS_SAVES).sort(), Object.keys(CLASS_HIT_DICE).sort())
-  for (const row of Object.values(CLASS_SAVES)) assert.deepEqual(Object.keys(row), [...SAVES])
+  assert.deepEqual(Object.keys(SAVE_TABLES).sort(), Object.keys(CLASS_HIT_DICE).sort())
+  for (const name of Object.keys(SAVE_TABLES)) assert.deepEqual(Object.keys(classSaves(name, 1)), [...SAVES])
 })
 
 function correct(engine: Engine, field: string, value: unknown) {

@@ -69,8 +69,8 @@ export function judgmentOwner(settings: CampaignSettings, category: string): PyV
 /**
  * Run a procedure. Only a mechanics card whose `procedure` is the name of this procedure gets the target, and a card
  * that sets its own target keeps the keys it sets. A handler that ends with a `judgment_request` event raises a
- * judgment call. `judgment` is the answer when the handler goes on from one, and `starter` is the actor that started
- * the procedure.
+ * judgment call. `judgment` is the answer when the handler goes on from one, `starter` is the actor that started
+ * the procedure, and `typed` is the numbers that the player typed in the creation form.
  */
 export function runProcedure(
   run: JudgmentRun,
@@ -79,11 +79,13 @@ export function runProcedure(
   target: Target | null,
   starter: string,
   judgment: Record<string, unknown> | null = null,
+  typed: unknown = null,
 ): Event[] {
   const command: Record<string, unknown> = { type: 'procedure', name: procedure.name, inputs, starter }
   const given = target === null ? null : pyDict<PyValue>([['value', target.value], ['source', target.source]])
   if (given !== null) command.target = given
   if (judgment !== null) command.judgment = judgment
+  if (typed !== null) command.typed = typed
   checkProcedure(run.state, procedure.name, inputs, run.registry.creationProcedure)
   const events = procedure.handler(run.state, command, run.context)
   if (given !== null) {
@@ -178,6 +180,6 @@ export const procedureCommands: CommandFamily = {
     const procedure = findProcedure(run.registry, run.command.name, run.actor)
     const raw = pyOr(run.command.inputs, pyDict()) as Record<string, PyValue>
     const [inputs, target] = prepare(procedure, run.state, raw, PLAYER, run.context)
-    return runProcedure(run, procedure, inputs, target, run.actor)
+    return runProcedure(run, procedure, inputs, target, run.actor, null, run.command.typed ?? null)
   },
 }
