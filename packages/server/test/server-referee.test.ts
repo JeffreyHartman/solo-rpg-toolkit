@@ -19,7 +19,7 @@ import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scri
 import type { ServedReferee } from '../src/server.ts'
 import { encounterState, makeEngine } from './flextale-fakes.ts'
 import {
-  BUILTIN_PLUGINS, makeCampaign, reopen, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry, one, turnEnds, receiveUntil, receiveTurn, refereeEvents, type Message, type RefereeMessage,
+  BUILTIN_PLUGINS, reopen, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry, one, turnEnds, receiveUntil, receiveTurn, refereeEvents, type Message, type RefereeMessage, newCampaign,
 } from './fixtures.ts'
 
 /** The messages of a Referee turn up to its `done` event, without the `turn` messages, as the Python tests read them. */
@@ -351,7 +351,7 @@ test('a quiet move shows its events and starts no referee turn', async (t) => {
 })
 
 test('a give shows its event and starts no referee turn', async (t) => {
-  const engine = reopen(makeCampaign(join(tempFolder(t), 'give'), { plugins: ['fake'], party: [{ name: 'Aldric' }, { name: 'Brena' }] }))
+  const engine = reopen(newCampaign(t, { plugins: ['fake'], party: [{ name: 'Aldric' }, { name: 'Brena' }] }))
   engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name: 'Torch', quantity: 6 } })
   const { client, referee } = await refereeClient(t, [[Say('Unused.')]], [], engine)
 
@@ -367,7 +367,7 @@ test('a give shows its event and starts no referee turn', async (t) => {
 
 for (const command of [{ type: 'procedure', name: 'ose.initiative', actor: 'referee' }, { type: 'propose', procedure: 'ose.search', reason: 'x', actor: 'referee' }]) {
   test(`a client cannot set the actor [${command.type}]`, async (t) => {
-    const { client, referee } = await refereeClient(t, [], [], openTestCampaign(makeCampaign(join(tempFolder(t), 'ose')), oseRegistry()))
+    const { client, referee } = await refereeClient(t, [], [], openTestCampaign(newCampaign(t), oseRegistry()))
 
     client.send({ type: 'act', command, actor: 'referee' })
     const error = (await client.receive()) as Message

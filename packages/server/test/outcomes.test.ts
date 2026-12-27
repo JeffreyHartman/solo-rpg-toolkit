@@ -4,7 +4,6 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { PluginError } from '../src/errors.ts'
@@ -13,7 +12,7 @@ import { pyDict, type PyDict, type PyValue } from '../src/python.ts'
 import { PLAYER, Registry, type CommandHandler } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin, testRules, oseEngine, one, refused } from './fixtures.ts'
+import { bareEngine, reopen, testPlugin, testRules, oseEngine, one, refused, newCampaign } from './fixtures.ts'
 
 const WREN = { name: 'Wren', grit: { value: 3, max: 5 } }
 
@@ -77,7 +76,7 @@ const loose = () => testPlugin('loose', 'module', (registry) => {
 })
 
 function looseEngine(t: TestContext): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'loose'), { plugins: ['ose', 'loose'] }), new ScriptedDice([]), { loose })
+  return reopen(newCampaign(t, { plugins: ['ose', 'loose'] }), new ScriptedDice([]), { loose })
 }
 
 function toss(t: TestContext, inputs: Record<string, string>): Event[] {

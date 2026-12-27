@@ -180,6 +180,9 @@ export function makeCampaign(root: string, options: CampaignOptions = {}): strin
   return root
 }
 
+/** The folder of a new `makeCampaign` campaign in a temp folder of the test `t`. */
+export const newCampaign = (t: TestContext, options: CampaignOptions = {}): string => makeCampaign(join(tempFolder(t), 'campaign'), options)
+
 /**
  * An engine on the campaign folder `root` with `registry` in place of the plugins that its `campaign.json` names, and
  * scripted dice with no rolls.
@@ -249,7 +252,7 @@ export function mythicEngine(t: TestContext, rolls: number[] = [], options: Myth
   const { chaos, mythic = {}, plugins = ['fake', 'mythic'], interpretation, refereeRuns = true } = options
   const saved = { ...(chaos === undefined ? {} : { chaos_factor: chaos }), ...mythic }
   const changes = Object.keys(saved).length ? { mythic: { ...startData(), ...saved } } : {}
-  const engine = reopen(makeCampaign(join(tempFolder(t), 'mythic'), { plugins, changes }), new ScriptedDice(rolls), {}, null, refereeRuns)
+  const engine = reopen(newCampaign(t, { plugins, changes }), new ScriptedDice(rolls), {}, null, refereeRuns)
   if (interpretation !== undefined) engine.changeSetting('mythic', 'interpretation', interpretation)
   return engine
 }
@@ -269,8 +272,8 @@ export function oseRegistry(): Registry {
  * An engine on an OSE `makeCampaign` campaign in a temp folder of `t`, opened with `NO_WANDERING_PLUGINS` and the scripted dice
  * `rolls`, as `open_engine` of `harness_fixtures.py`. The registry is built by `buildRegistry`, so `checkRolls` and `checkCitations` run.
  */
-export function oseEngine(t: TestContext, rolls: number[] = [], options: CampaignOptions = {}, name = 'ose'): Engine {
-  const root = makeCampaign(join(tempFolder(t), name), { plugins: ['ose'], ...options })
+export function oseEngine(t: TestContext, rolls: number[] = [], options: CampaignOptions = {}): Engine {
+  const root = newCampaign(t, { plugins: ['ose'], ...options })
   return openOse(root, options.dice ?? new ScriptedDice(rolls))
 }
 
@@ -286,7 +289,7 @@ export function openOse(root: string, dice: DiceSource = new ScriptedDice([])): 
 export function bareEngine(t: TestContext, options: CampaignOptions = {}, register?: (registry: Registry, plugin: Plugin) => void): Engine {
   const factories: Record<string, PluginFactory> = register === undefined ? {} : { bare: () => testPlugin('bare', 'ruleset', register) }
   const plugins = options.plugins ?? (register === undefined ? [] : ['bare'])
-  return reopen(makeCampaign(join(tempFolder(t), 'bare'), { ...options, plugins }), options.dice, factories)
+  return reopen(newCampaign(t, { ...options, plugins }), options.dice, factories)
 }
 
 /** A handler that returns one event `lair.<name>`, as `_done` of `tests/test_harness_control.py`. */
@@ -323,7 +326,7 @@ export function lairPlugin(): Plugin {
 
 /** An engine on the `lair` ruleset in a temp folder of the test `t`. */
 export function lairEngine(t: TestContext): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'lair'), { plugins: ['lair'] }), new ScriptedDice([]), { lair: lairPlugin })
+  return reopen(newCampaign(t, { plugins: ['lair'] }), new ScriptedDice([]), { lair: lairPlugin })
 }
 
 /** A WebSocket connection to a test server. `receive` waits for the next message, up to `RECEIVE_TIMEOUT` ms. */

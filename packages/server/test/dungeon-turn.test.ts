@@ -19,7 +19,10 @@ import { Registry, type Plugin } from '../src/registry.ts'
 import { RuntimeError } from '../src/rng.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { loadTable } from '../src/tables.ts'
-import { copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, OSE_DATA_DIR, reopen, settlement, tempFolder, wakes, writeTable } from './fixtures.ts'
+import {
+  copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, OSE_DATA_DIR, reopen, settlement, tempFolder, wakes, writeTable,
+  newCampaign,
+} from './fixtures.ts'
 
 const WANDERING_TABLE = {
   name: 'ose/w', description: 'd', dice: 'd6', source: 'test',
@@ -407,7 +410,7 @@ function pingPlugin(loop = false): Plugin {
 }
 
 function pingEngine(t: TestContext, loop: boolean): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ping'] }), new ScriptedDice([]), { ping: () => pingPlugin(loop) })
+  return reopen(newCampaign(t, { plugins: ['ping'] }), new ScriptedDice([]), { ping: () => pingPlugin(loop) })
 }
 
 test('trigger events follow their source event and fire further triggers', (t) => {

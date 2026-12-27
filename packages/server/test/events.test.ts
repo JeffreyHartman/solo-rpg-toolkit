@@ -4,7 +4,6 @@
  * one-responder event.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { PluginError } from '../src/errors.ts'
@@ -13,7 +12,7 @@ import { judgmentRequest } from '../src/judgment.ts'
 import { pyDict } from '../src/python.ts'
 import { buildRegistry, PLAYER, type Plugin, type PluginFactory, type Registry } from '../src/registry.ts'
 import type { Event } from '../src/state.ts'
-import { BUILTIN_PLUGINS, makeCampaign, reopen, tempFolder, testPlugin, type CampaignOptions, refused } from './fixtures.ts'
+import { BUILTIN_PLUGINS, reopen, testPlugin, type CampaignOptions, refused, newCampaign } from './fixtures.ts'
 
 /** Build a registry of one ruleset `owl` whose registration runs `register`. */
 function owl(register: (registry: Registry, plugin: Plugin) => void): Registry {
@@ -22,7 +21,7 @@ function owl(register: (registry: Registry, plugin: Plugin) => void): Registry {
 
 /** An engine on a campaign whose plugins are `factories`, in that order. */
 function engineOf(t: TestContext, factories: Record<string, PluginFactory>, options: CampaignOptions = {}): Engine {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { ...options, plugins: Object.keys(factories) })
+  const root = newCampaign(t, { ...options, plugins: Object.keys(factories) })
   return reopen(root, undefined, factories)
 }
 

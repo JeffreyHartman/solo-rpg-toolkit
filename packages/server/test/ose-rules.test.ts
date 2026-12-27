@@ -13,7 +13,7 @@ import type { Engine } from '../src/engine.ts'
 import { Library } from '../src/library.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { BUILTIN_PLUGINS, goblinFight, makeCampaign, reopen, tempFolder, TORCH_LIT, type NewMember } from './fixtures.ts'
+import { BUILTIN_PLUGINS, goblinFight, reopen, tempFolder, TORCH_LIT, type NewMember, newCampaign } from './fixtures.ts'
 
 const BRANNOC: NewMember = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4, abilities: { STR: 14 } }
 // Initiative party 5, monsters 2. The attack d20 rolls 12. The damage d6 rolls 4.
@@ -49,7 +49,7 @@ test('a new ose campaign uses ascending ac and variable weapon damage', (t) => {
 })
 
 test('a campaign with no declaration uses descending ac and the default die', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'], party: [] })
+  const root = newCampaign(t, { plugins: ['ose'], party: [] })
   intoAFight(root)
   const engine = reopen(root, new ScriptedDice([...ROLLS]))
 

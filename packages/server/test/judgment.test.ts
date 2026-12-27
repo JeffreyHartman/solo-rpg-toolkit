@@ -11,7 +11,7 @@ import { IllegalActionError, SettingError } from '../src/errors.ts'
 import { judgmentRequest } from '../src/judgment.ts'
 import type { CommandHandler } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, testRules } from './fixtures.ts'
+import { NO_WANDERING_PLUGINS, reopen, testPlugin, testRules, newCampaign } from './fixtures.ts'
 
 /** One procedure, `scout`: roll, ask whether the roll marks progress, then mark it or not. `ProgressPlugin` of the Python test. */
 const scout: CommandHandler = (state, command, ctx) => {
@@ -47,7 +47,7 @@ const progressPlugin = () =>
  * server does with a Referee, or with none when `refereeRuns` is false.
  */
 function campaign(t: TestContext) {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'progress'] })
+  const root = newCampaign(t, { plugins: ['ose', 'progress'] })
   return (rolls: number[] = [], refereeRuns = true): Engine =>
     reopen(root, new ScriptedDice(rolls), { ose: NO_WANDERING_PLUGINS.ose!, progress: progressPlugin }, null, refereeRuns)
 }
@@ -124,7 +124,7 @@ test('with no Referee, a call in a category the Referee owns waits for the playe
 
 test('a plugin call with no suggestion is refused while a Referee runs', (t) => {
   const asks: CommandHandler = () => [judgmentRequest('progress.marks', 'Does it mark progress?', { suggestion: null, reason: '' })]
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'progress', 'blank'] })
+  const root = newCampaign(t, { plugins: ['ose', 'progress', 'blank'] })
   const blank = () => testPlugin('blank', 'module', (registry) => registry.addProcedure('blank.ask', asks, undefined, { label: 'Ask' }))
   const plugins = { ose: NO_WANDERING_PLUGINS.ose!, progress: progressPlugin, blank }
   const ask = { type: 'procedure', name: 'blank.ask' }

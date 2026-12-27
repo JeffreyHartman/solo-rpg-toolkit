@@ -4,7 +4,6 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
@@ -13,7 +12,7 @@ import { CONFIRM, PLAYER, REFEREE } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
 import { RefereeTools } from '../src/referee/tools.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, type NewMember } from './fixtures.ts'
+import { NO_WANDERING_PLUGINS, reopen, testPlugin, type NewMember, newCampaign } from './fixtures.ts'
 
 const BRANNOC: NewMember = { name: 'Brannoc', class: 'Fighter', abilities: { STR: 14, DEX: 12 } }
 
@@ -34,7 +33,7 @@ const asker = () => testPlugin('asker', 'module', (r) => {
 })
 
 function engineOf(t: TestContext, rolls: number[], party: NewMember[] = [BRANNOC]): Engine {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'asker'], party })
+  const root = newCampaign(t, { plugins: ['ose', 'asker'], party })
   return reopen(root, new ScriptedDice(rolls), { ...NO_WANDERING_PLUGINS, asker })
 }
 
@@ -160,7 +159,7 @@ for (const [roll, outcome] of [[9, 'success'], [15, 'failure']] as const) {
 
 /** A campaign whose ruleset gives no answer to `check_requested`. */
 function unansweredEngine(t: TestContext): Engine {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['plain', 'asker'], party: [BRANNOC] })
+  const root = newCampaign(t, { plugins: ['plain', 'asker'], party: [BRANNOC] })
   return reopen(root, new ScriptedDice([]), { plain: () => testPlugin('plain', 'ruleset'), asker })
 }
 

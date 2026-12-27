@@ -18,7 +18,7 @@ import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Say, ScriptedReferee, turnsFromJson, type Step } from '../src/referee/scripted.ts'
 import { systemPrompt } from '../src/referee/sdk.ts'
 import { ENGINE_TOOLS, RefereeTools } from '../src/referee/tools.ts'
-import { HAND_MADE_MAP, makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry, one, runTurn, toolResults, refereeTurn } from './fixtures.ts'
+import { HAND_MADE_MAP, tempFolder, openTestCampaign, oseEngine, oseRegistry, one, runTurn, toolResults, refereeTurn, newCampaign } from './fixtures.ts'
 
 function scripted(engine: Engine, ...turns: Step[][]): ScriptedReferee {
   return new ScriptedReferee(engine, engine.paths, turns)
@@ -82,7 +82,7 @@ test('an illegal move is a failed tool result and the party stays', async (t) =>
 
 for (const [args, label] of [[{ to: 'hall' }, 'Moving to an area'], [{ link: 'down' }, 'Taking the down']] as const) {
   test(`a move with no active map is a failed tool result and the turn goes on [${label}]`, async (t) => {
-    const root = makeCampaign(join(tempFolder(t), 'campaign'))
+    const root = newCampaign(t)
     const paths = new CampaignPaths(root)
     const state = loadJson<State>(paths.state)
     state.active_map = null
@@ -105,7 +105,7 @@ test('the move tool takes the connection it names', async (t) => {
       { id: 'gate-hall-arch', a: 'gate', b: 'hall', label: 'arch' },
     ],
   }
-  const engine = oseEngine(t, [], { mapData }, 'two')
+  const engine = oseEngine(t, [], { mapData })
 
   const result = await onlyResult(engine, Call('mcp__engine__move', { to: 'hall', connection: 'gate-hall-arch' }))
 
@@ -397,8 +397,8 @@ test('a scripted pause holds the turn open and streams nothing', async (t) => {
 })
 
 test('a referee move produces the same events as the player step', async (t) => {
-  const playerEngine = oseEngine(t, [], {}, 'player')
-  const refereeEngine = oseEngine(t, [], {}, 'referee')
+  const playerEngine = oseEngine(t)
+  const refereeEngine = oseEngine(t)
 
   const playerEvents = playerEngine.act({ type: 'move', to: 'hall' }, 'player')
   const result = await onlyResult(refereeEngine, Call('mcp__engine__move', { to: 'hall' }))
@@ -426,7 +426,7 @@ test('a glob and a grep in the vault succeed with no effect', async (t) => {
 
 test('an engine tool name that no tool has is a failed tool result', async (t) => {
   for (const name of ['constructor', '__proto__', 'nothing']) {
-    const result = await onlyResult(oseEngine(t, [], {}, name), Call(`mcp__engine__${name}`, {}))
+    const result = await onlyResult(oseEngine(t), Call(`mcp__engine__${name}`, {}))
 
     assert.deepEqual([result.ok, result.denied, result.error], [false, false, `no engine tool 'mcp__engine__${name}'`])
   }
@@ -597,21 +597,21 @@ test('a note is stripped as Python strip() strips it', async (t) => {
 
 test('an empty note is refused', async (t) => {
   for (const text of ['  ', 0, [], null]) {
-    const result = await onlyResult(oseEngine(t, [], {}, `empty-${JSON.stringify(text)}`), Call('mcp__engine__out_of_character_note', { text }))
+    const result = await onlyResult(oseEngine(t), Call('mcp__engine__out_of_character_note', { text }))
 
     assert.equal(result.ok, false, JSON.stringify(text))
   }
 })
 
 test('the prompt asks for the gm voice and names the note tool', (t) => {
-  const prompt = systemPrompt([], new CampaignPaths(makeCampaign(join(tempFolder(t), 'campaign'))))
+  const prompt = systemPrompt([], new CampaignPaths(newCampaign(t)))
 
   assert.ok(prompt.includes('game master'))
   assert.ok(prompt.includes('mcp__engine__out_of_character_note'))
 })
 
 test('the prompt tells the Referee to take an out-of-character interpretation as fact', (t) => {
-  const prompt = systemPrompt([], new CampaignPaths(makeCampaign(join(tempFolder(t), 'campaign'))))
+  const prompt = systemPrompt([], new CampaignPaths(newCampaign(t)))
 
   assert.match(prompt, /out-of-character message[^\n]*interpretation[^\n]*as a fact of the fiction/)
 })

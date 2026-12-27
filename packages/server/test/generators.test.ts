@@ -5,7 +5,6 @@
  * `Burrow` is a fake generator. Its `warren` procedure lays a chain of dens and records what it was called with.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, PluginError } from '../src/errors.ts'
@@ -13,7 +12,7 @@ import { pyDict, type PyValue } from '../src/python.ts'
 import { Registry, type MakeRequest } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, one, refused } from './fixtures.ts'
+import { NO_WANDERING_PLUGINS, reopen, testPlugin, one, refused, newCampaign } from './fixtures.ts'
 
 function warren(request: MakeRequest): Record<string, unknown> {
   const rooms = request.params.rooms as number
@@ -52,7 +51,7 @@ const burrow = () => testPlugin('burrow', 'module', (registry, plugin) => {
 })
 
 function engineFor(t: TestContext): Engine {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'burrow'] })
+  const root = newCampaign(t, { plugins: ['ose', 'burrow'] })
   return reopen(root, new ScriptedDice([4, 4, 4]), { ...NO_WANDERING_PLUGINS, burrow })
 }
 

@@ -3,14 +3,13 @@
  * the Referee or a `gear_found` event adds, and the player's edits of the kind and the data on the character sheet.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { gearFound } from '../src/gear.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
 import { PLAYER, REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
-import { carry, makeCampaign, reopen, tempFolder, testPlugin, refused } from './fixtures.ts'
+import { carry, reopen, testPlugin, refused, newCampaign } from './fixtures.ts'
 
 const KINDS = pyDict([
   ['gear', { label: 'Gear' }],
@@ -41,7 +40,7 @@ function finder(): Plugin {
 const FACTORIES: Record<string, PluginFactory> = { kinds: kindRuleset, finder }
 
 function kindEngine(t: TestContext): Engine {
-  const root = makeCampaign(join(tempFolder(t), 'kinds'), { plugins: ['kinds', 'finder'], party: [{ name: 'Wren' }] })
+  const root = newCampaign(t, { plugins: ['kinds', 'finder'], party: [{ name: 'Wren' }] })
   return reopen(root, undefined, FACTORIES)
 }
 
@@ -63,7 +62,7 @@ test('an item that the player or the Referee adds gets the default kind of the r
 })
 
 test('an item of a ruleset that declares no kinds has the engine kind item', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'none'), { plugins: ['finder'], party: [{ name: 'Wren' }] })
+  const root = newCampaign(t, { plugins: ['finder'], party: [{ name: 'Wren' }] })
   const engine = reopen(root, undefined, FACTORIES)
   engine.act({ type: 'finder.find', items: [{ name: 'Rope', quantity: 1 }] })
 
@@ -160,7 +159,7 @@ test('a member has one equipped weapon: equipping a second one unequips the firs
 })
 
 test('a given weapon arrives unequipped beside the equipped weapon of the receiver', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'kinds'), { plugins: ['kinds', 'finder'], party: [{ name: 'Wren' }, { name: 'Brena' }] })
+  const root = newCampaign(t, { plugins: ['kinds', 'finder'], party: [{ name: 'Wren' }, { name: 'Brena' }] })
   const engine = reopen(root, undefined, FACTORIES)
   equip(engine, 'Dagger', 'c2')
   const sword = equip(engine, 'Sword')

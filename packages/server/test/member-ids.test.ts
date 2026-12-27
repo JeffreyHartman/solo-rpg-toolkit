@@ -4,17 +4,16 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { CampaignPaths, loadState, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError } from '../src/errors.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { makeCampaign, reopen, tempFolder, refused } from './fixtures.ts'
+import { reopen, refused, newCampaign } from './fixtures.ts'
 
 /** An engine on the `fake` ruleset with the party `party` and no map, whose creation procedure is `fake.make_character`. */
 function fakeEngine(t: TestContext, party: { name: string }[] = [], rolls: number[] = []): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'fake'), { plugins: ['fake'], party }), new ScriptedDice(rolls))
+  return reopen(newCampaign(t, { plugins: ['fake'], party }), new ScriptedDice(rolls))
 }
 
 function make(engine: Engine, name: string): void {

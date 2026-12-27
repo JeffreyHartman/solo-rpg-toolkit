@@ -5,14 +5,13 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { HarnessError, IllegalActionError, PluginError } from '../src/errors.ts'
 import { Registry } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
-import { makeCampaign, tempFolder, openTestCampaign, oseEngine, oseRegistry, refused } from './fixtures.ts'
+import { openTestCampaign, oseEngine, oseRegistry, refused, newCampaign } from './fixtures.ts'
 
 const VALUES = JSON.parse(readFileSync(new URL('./data/referee-values.json', import.meta.url), 'utf8')) as {
   as_int: [unknown, { value?: number; error?: string }][]
@@ -38,7 +37,7 @@ const STR_12 = { member: 'c1', ability: 'STR', target: 12 }
 
 /** An OSE campaign folder in a temp folder of `t`, and a function that opens it with `oseRegistry` and `rolls`. */
 function campaign(t: TestContext, party = [{ name: 'Brannoc' }]) {
-  const root = makeCampaign(join(tempFolder(t), 'scored'), { party, plugins: ['ose'] })
+  const root = newCampaign(t, { party, plugins: ['ose'] })
   return (rolls: number[] = [], registry: Registry = oseRegistry()) => openTestCampaign(root, registry, new ScriptedDice(rolls))
 }
 
@@ -315,7 +314,7 @@ test('the target goes only on the card of the procedure that ran', (t) => {
 test('a target input is read as Python int() reads it', (t) => {
   // A null target is no target, so prepare never reads it as a number.
   for (const [value, want] of VALUES.as_int.filter(([value]) => value !== null)) {
-    const engine = oseEngine(t, [], {}, `as-int-${JSON.stringify(value)}`)
+    const engine = oseEngine(t)
     if (want.error === undefined) {
       const card = proposed(propose(engine, 'ose.ability_check', { ...STR_12, target: value }))
       assert.deepEqual(card.target, { value: want.value, source: 'proposal input, set by the Referee', editable: true }, JSON.stringify(value))

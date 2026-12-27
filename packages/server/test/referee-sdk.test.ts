@@ -15,7 +15,7 @@ import { Conversations } from '../src/referee/conversations.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { serverTools } from '../src/referee/mcp.ts'
 import { AgentSdkReferee, RefereeClosedError, RefereeConfigError, type ContextUsage, type RefereeClient } from '../src/referee/sdk.ts'
-import { HAND_MADE_MAP, makeCampaign, serveApp, tempFolder, refused, runTurn, oseEngine, openOse } from './fixtures.ts'
+import { HAND_MADE_MAP, serveApp, refused, runTurn, oseEngine, openOse, newCampaign } from './fixtures.ts'
 
 const ENV = { PATH: '/usr/bin', HOME: '/home/player' }
 
@@ -130,10 +130,6 @@ function runHook(toolName: string, toolInput: Record<string, unknown>, toolId: s
     await hookOf(options)({ tool_name: toolName, tool_input: toolInput, hook_event_name: 'PreToolUse' } as never, toolId, { signal: new AbortController().signal })
     return null
   }
-}
-
-function campaign(t: TestContext): string {
-  return makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] })
 }
 
 interface Made {
@@ -260,7 +256,7 @@ test('loaded memory files stop the referee', async (t) => {
 })
 
 test('loaded memory files stop a resumed conversation too', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t, { plugins: ['ose'] })
   const engine = openOse(root)
   const before = makeReferee(engine, [[result()]])
   await play(engine, before.referee)
@@ -556,7 +552,7 @@ test('a new conversation is saved in the campaign folder as it happens', async (
 })
 
 test('after a restart the open session resumes its conversation', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t, { plugins: ['ose'] })
   const engine = openOse(root)
   const before = makeReferee(engine, [[result()]])
   await play(engine, before.referee)
@@ -572,7 +568,7 @@ test('after a restart the open session resumes its conversation', async (t) => {
 })
 
 test('a resume that fails starts a new conversation and tells the player', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t, { plugins: ['ose'] })
   const engine = openOse(root)
   const before = makeReferee(engine, [[result()]])
   await play(engine, before.referee)
@@ -592,7 +588,7 @@ test('a resume that fails starts a new conversation and tells the player', async
 })
 
 test('after a failed resume the next restart resumes the new conversation', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t, { plugins: ['ose'] })
   const engine = openOse(root)
   const before = makeReferee(engine, [[result()]])
   await play(engine, before.referee)
@@ -609,7 +605,7 @@ test('after a failed resume the next restart resumes the new conversation', asyn
 })
 
 test('a saved conversation whose file is gone does not resume', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t, { plugins: ['ose'] })
   const engine = openOse(root)
   const before = makeReferee(engine, [[result()]])
   await play(engine, before.referee)
@@ -665,7 +661,7 @@ test('play resumes the session conversation after the write up process ended', a
 })
 
 test('a restart in a session with no play yet starts a new conversation', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t, { plugins: ['ose'] })
   const engine = openOse(root)
   const before = makeReferee(engine, [[result()]])
   await play(engine, before.referee)
@@ -810,7 +806,7 @@ test('a close during the first connect stops the turn before it sends the prompt
 })
 
 test('a close during a resume does not start a new conversation', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t, { plugins: ['ose'] })
   const engine = openOse(root)
   const before = makeReferee(engine, [[result()]])
   await play(engine, before.referee)

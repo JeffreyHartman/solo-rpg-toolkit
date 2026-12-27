@@ -10,7 +10,7 @@ import type { Preferences, ServerMessage } from '@solo-rpg/shared/protocol'
 import { CampaignPaths } from '../src/campaign.ts'
 import { Library } from '../src/library.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { BUILTIN_PLUGINS, makeCampaign, serveApp, tempFolder, reopen } from './fixtures.ts'
+import { BUILTIN_PLUGINS, serveApp, tempFolder, reopen, newCampaign } from './fixtures.ts'
 
 const LAYOUT = {
   docks: {
@@ -21,10 +21,6 @@ const LAYOUT = {
 }
 
 const EMPTY = { layout: null, map_options: {}, map_snap: {}, theme: null, dice: null }
-
-function campaign(t: TestContext): string {
-  return makeCampaign(join(tempFolder(t), 'bare'))
-}
 
 /** Opens a new server over `root`, sends `messages`, and returns the preferences of the snapshot it sent first. */
 async function session(t: TestContext, root: string, ...messages: object[]): Promise<Preferences> {
@@ -37,11 +33,11 @@ async function session(t: TestContext, root: string, ...messages: object[]): Pro
 }
 
 test('a campaign with nothing saved sends empty preferences', async (t) => {
-  assert.deepEqual(await session(t, campaign(t)), EMPTY)
+  assert.deepEqual(await session(t, newCampaign(t)), EMPTY)
 })
 
 test('the layout the display options and the theme load after a server restart', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   const options = { names: false, key: true, hover: true }
   await session(t, root, { type: 'set_preferences', layout: LAYOUT, map_options: options, theme: 'cyanotype' })
 
@@ -49,7 +45,7 @@ test('the layout the display options and the theme load after a server restart',
 })
 
 test('a change of one preference keeps the others', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   await session(t, root, { type: 'set_preferences', theme: 'survey', layout: LAYOUT })
   await session(t, root, { type: 'set_preferences', map_options: { key: true } })
 
@@ -57,21 +53,21 @@ test('a change of one preference keeps the others', async (t) => {
 })
 
 test('the 3D dice color set loads after a server restart', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   await session(t, root, { type: 'set_preferences', dice: 'dragons' })
 
   assert.deepEqual(await session(t, root), { ...EMPTY, dice: 'dragons' })
 })
 
 test('the snap of each map loads after a server restart', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   await session(t, root, { type: 'set_preferences', map_snap: { 'level-1': false, town: true } })
 
   assert.deepEqual((await session(t, root)).map_snap, { 'level-1': false, town: true })
 })
 
 test('a new connection to the same server gets the saved preferences', async (t) => {
-  const server = await serveApp(t, reopen(campaign(t)))
+  const server = await serveApp(t, reopen(newCampaign(t)))
   const ws = await server.connect()
   await ws.receive()
   ws.send({ type: 'set_preferences', theme: 'survey' })
@@ -85,7 +81,7 @@ test('a new connection to the same server gets the saved preferences', async (t)
 })
 
 test('a change writes neither the state file nor the raw log nor the chat history', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   reopen(root).act({ type: 'move', to: 'hall' })
   const paths = new CampaignPaths(root)
   const rawLogs = readdirSync(paths.vault, { recursive: true, encoding: 'utf8' })
@@ -115,7 +111,7 @@ const MALFORMED = [
 
 for (const message of MALFORMED) {
   test(`a malformed preference is refused and nothing is saved [${JSON.stringify(message)}]`, async (t) => {
-    const root = campaign(t)
+    const root = newCampaign(t)
     const client = await (await serveApp(t, reopen(root))).connect()
     await client.receive()
 
@@ -161,21 +157,21 @@ test('a preference change with no campaign open is refused', async (t) => {
 })
 
 test('a preferences file that is not UTF-8 does not stop the campaign from opening', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   writeFileSync(new CampaignPaths(root).preferences, Buffer.from([0x7b, 0xff, 0x7d]))
 
   assert.deepEqual(await session(t, root), EMPTY)
 })
 
 test('a preferences file that is not json does not stop the campaign from opening', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   writeFileSync(new CampaignPaths(root).preferences, '{not json')
 
   assert.deepEqual(await session(t, root), EMPTY)
 })
 
 test('a preference change keeps the order of integer-like map ids, as json.loads does', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   const client = await (await serveApp(t, reopen(root))).connect()
   await client.receive()
 

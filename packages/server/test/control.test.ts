@@ -5,11 +5,10 @@
  * `the player cannot edit a monster` writes the goblin fight into the state.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test } from 'node:test'
 import { ActorError, RefereeTurnError, UnknownCommandError } from '../src/errors.ts'
 import { Registry, type CommandHandler } from '../src/registry.ts'
-import { goblinFight, lairEngine, makeCampaign, oseEngine, openTestCampaign, tempFolder, one, wakes, openOse } from './fixtures.ts'
+import { goblinFight, lairEngine, oseEngine, openTestCampaign, one, wakes, openOse, newCampaign } from './fixtures.ts'
 
 test('a move into an area the party has not seen wakes the referee with a reason', (t) => {
   const events = oseEngine(t).act({ type: 'move', to: 'hall' }, 'player')
@@ -98,7 +97,7 @@ test('the player cannot edit a monster', (t) => {
 })
 
 test('the shipped monster procedures and commands are for the referee only', (t) => {
-  const campaign = makeCampaign(join(tempFolder(t), 'c'), { plugins: ['ose', 'flextale'], start: 'gate', party: [{ name: 'B' }] })
+  const campaign = newCampaign(t, { plugins: ['ose', 'flextale'], start: 'gate', party: [{ name: 'B' }] })
   const engine = openOse(campaign)
 
   const starters = new Map(engine.procedures().map((p) => [p.name, p.starters]))
@@ -177,7 +176,7 @@ for (const name of ['valueOf', 'constructor', 'toString']) {
     const aim: CommandHandler = (_state, command) => [{ type: 'test.aimed', text: `Aimed at ${String((command.target as { value: number }).value)}.` }]
     registry.addEvent('test.aimed', 'broadcast', 'The test procedure aimed.')
     registry.addProcedure(name, aim, undefined, { target: true, targetSource: () => null })
-    const engine = openTestCampaign(makeCampaign(join(tempFolder(t), 'aim')), registry)
+    const engine = openTestCampaign(newCampaign(t), registry)
 
     const events = engine.act({ type: 'procedure', name, inputs: { target: 5 } }, 'referee')
 

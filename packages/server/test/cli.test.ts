@@ -18,7 +18,7 @@ import type { RefereeClient } from '../src/referee/sdk.ts'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { DEFAULT_TABLES, MAP, writeTables } from './flextale-fakes.ts'
 import {
-  connectTo, makeCampaign, openTestCampaign, statBlock, tempFolder, writeMonsters, type Client, one, receiveUntil, openOse,
+  connectTo, makeCampaign, openTestCampaign, statBlock, tempFolder, writeMonsters, type Client, one, receiveUntil, openOse, newCampaign,
 } from './fixtures.ts'
 import { CampaignPaths, loadState, STATE_VERSION } from '../src/campaign.ts'
 import { activeMap, activeMapId, partyArea } from '../src/mapstate.ts'
@@ -65,12 +65,8 @@ async function serve(t: TestContext, app: App): Promise<Client> {
   return connectTo(port)
 }
 
-function campaign(t: TestContext): string {
-  return makeCampaign(join(tempFolder(t), 'bare'))
-}
-
 test('serve binds all interfaces and prints the lan url', async (t) => {
-  const { code, calls, out } = await runMain(['serve', campaign(t), '--port', '8123', '--referee', 'none'])
+  const { code, calls, out } = await runMain(['serve', newCampaign(t), '--port', '8123', '--referee', 'none'])
 
   assert.equal(code, 0)
   assert.deepEqual(calls, [['0.0.0.0', 8123]])
@@ -81,7 +77,7 @@ test('serve says once how many stat blocks the bestiary read, and names the head
   const rules = tempFolder(t)
   writeMonsters(rules, { Grib: statBlock(), 'Grib King': statBlock({ ac: 'None' }), 'Grib Song': 'Gribs hum at dusk.' })
 
-  const { out } = await runMain(['serve', campaign(t), '--port', '8123', '--referee', 'none', '--rules', rules])
+  const { out } = await runMain(['serve', newCampaign(t), '--port', '8123', '--referee', 'none', '--rules', rules])
 
   assert.deepEqual(out.split('\n').filter((line) => line.startsWith('OSE bestiary')), [
     'OSE bestiary: 1 monster stat block read from the rules library. Not read: Grib King.',
@@ -315,27 +311,27 @@ test('a script file sets the dice and the scripted referee turns', async (t) => 
 test('a missing script file is an error that names it', async (t) => {
   const script = join(tempFolder(t), 'nothing.json')
 
-  const { err } = await runMain(['serve', campaign(t), '--referee', 'scripted', '--script', script])
+  const { err } = await runMain(['serve', newCampaign(t), '--referee', 'scripted', '--script', script])
 
   assert.equal(err, `solo-harness: cannot read script file ${script}: ENOENT: no such file or directory, open '${script}'`)
 })
 
 test('serve prints the campaign folder as it was given', async (t) => {
-  const folder = campaign(t)
+  const folder = newCampaign(t)
   const { out } = await runMain(['serve', folder, '--referee', 'none'])
 
   assert.ok(out.split('\n').at(-1)!.startsWith(`Harness for ${folder}: `), out)
 })
 
 test('with no subcommand the arguments are those of serve', async (t) => {
-  const { code, calls } = await runMain([campaign(t), '--referee', 'none'])
+  const { code, calls } = await runMain([newCampaign(t), '--referee', 'none'])
 
   assert.equal(code, 0)
   assert.deepEqual(calls, [['0.0.0.0', 8765]])
 })
 
 test('a port that is not a number is a usage error of serve with exit code 2', async (t) => {
-  const { code, err } = await runMain(['serve', campaign(t), '--referee', 'none', '--port', 'abc'])
+  const { code, err } = await runMain(['serve', newCampaign(t), '--referee', 'none', '--port', 'abc'])
 
   assert.equal(code, 2)
   assert.equal(err, `${SERVE_USAGE}\nerror: --port must be a whole number from 0 to 65535, not 'abc'`)
@@ -343,7 +339,7 @@ test('a port that is not a number is a usage error of serve with exit code 2', a
 
 for (const [extra, expected] of [['extra', /^error: serve takes one campaign folder: remove 'extra'$/m], ['--bogus', /^error: Unknown option '--bogus'/m]] as const) {
   test(`an unknown argument is a usage error with exit code 2 [${extra}]`, async (t) => {
-    const { code, err } = await runMain(['serve', campaign(t), extra, '--referee', 'none'])
+    const { code, err } = await runMain(['serve', newCampaign(t), extra, '--referee', 'none'])
 
     assert.equal(code, 2)
     assert.match(err, expected)
@@ -351,7 +347,7 @@ for (const [extra, expected] of [['extra', /^error: serve takes one campaign fol
 }
 
 test('scripted referee needs a script', async (t) => {
-  const { code, err } = await runMain(['serve', campaign(t), '--referee', 'scripted'])
+  const { code, err } = await runMain(['serve', newCampaign(t), '--referee', 'scripted'])
   assert.equal(code, 1)
   assert.ok(err.includes('--script'), err)
 })
@@ -380,7 +376,7 @@ for (const [content, expected] of [
 }
 
 test('a referee that is not a choice is a usage error of serve', async (t) => {
-  const { code, err } = await runMain(['serve', campaign(t), '--referee', 'robot'])
+  const { code, err } = await runMain(['serve', newCampaign(t), '--referee', 'robot'])
 
   assert.equal(code, 2)
   assert.equal(err, `${SERVE_USAGE}\nerror: --referee must be one of sdk, none, scripted, not 'robot'`)
@@ -413,7 +409,7 @@ test('serve gives the Agent SDK Referee the environment of main', async (t) => {
       getContextUsage: () => Promise.resolve({ totalTokens: 1 }),
     }
   }
-  const { code, apps } = await runMain(['serve', campaign(t), '--referee', 'sdk'], undefined, undefined, { env: { PATH: '/main/bin' }, sdkClient })
+  const { code, apps } = await runMain(['serve', newCampaign(t), '--referee', 'sdk'], undefined, undefined, { env: { PATH: '/main/bin' }, sdkClient })
   const client = await serve(t, apps[0]!)
 
   client.send({ type: 'say', text: 'I look around.' })
@@ -424,7 +420,7 @@ test('serve gives the Agent SDK Referee the environment of main', async (t) => {
 })
 
 test('serve starts the referee with the campaign model and effort', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
   const engine = openTestCampaign(root)
   engine.changeSetting('referee', 'model', 'opus')
   engine.changeSetting('referee', 'effort', 'high')
@@ -436,7 +432,7 @@ test('serve starts the referee with the campaign model and effort', async (t) =>
 })
 
 test('serve flags change the campaign model and effort', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
 
   const { seen } = await serveRecorded(root, '--model', 'haiku', '--effort', 'medium')
 
@@ -445,7 +441,7 @@ test('serve flags change the campaign model and effort', async (t) => {
 })
 
 test('a model flag the settings refuse exits with the setting error', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
 
   const { code, err, seen } = await serveRecorded(root, '--model', 'gpt')
 
@@ -455,7 +451,7 @@ test('a model flag the settings refuse exits with the setting error', async (t) 
 })
 
 test('the model and effort flags change nothing with no sdk referee', async (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t)
 
   const { code } = await runMain(['serve', root, '--referee', 'none', '--model', 'haiku'])
 
@@ -681,7 +677,7 @@ function busyPorts(taken: (port: number) => boolean) {
 test('serve with no port takes the first free port from 8765 up and prints it', async (t) => {
   const { tried, run } = busyPorts((port) => port < 8767)
 
-  const { code, out, err } = await runMain(['serve', campaign(t), '--referee', 'none'], undefined, undefined, { run })
+  const { code, out, err } = await runMain(['serve', newCampaign(t), '--referee', 'none'], undefined, undefined, { run })
 
   assert.equal(code, 0)
   assert.deepEqual(tried, [8765, 8766, 8767])
@@ -692,7 +688,7 @@ test('serve with no port takes the first free port from 8765 up and prints it', 
 test('serve with no port and 20 ports in use prints the error for the last one', async (t) => {
   const { tried, run } = busyPorts(() => true)
 
-  const { code, out, err } = await runMain(['serve', campaign(t), '--referee', 'none'], undefined, undefined, { run })
+  const { code, out, err } = await runMain(['serve', newCampaign(t), '--referee', 'none'], undefined, undefined, { run })
 
   assert.equal(code, 3)
   assert.equal(tried.length, 20)
@@ -703,7 +699,7 @@ test('serve with no port and 20 ports in use prints the error for the last one',
 test('serve with --port tries only that port', async (t) => {
   const { tried, run } = busyPorts(() => true)
 
-  const { code, out } = await runMain(['serve', campaign(t), '--port', '9000', '--referee', 'none'], undefined, undefined, { run })
+  const { code, out } = await runMain(['serve', newCampaign(t), '--port', '9000', '--referee', 'none'], undefined, undefined, { run })
 
   assert.equal(code, 3)
   assert.deepEqual(tried, [9000])
@@ -717,7 +713,7 @@ test('serve on a port in use says so, names --port and exits 3', async (t) => {
   const { port } = taken.address() as AddressInfo
   const run: MainDeps['run'] = (app, host, at, listening) => app.listen(at, host).then(listening).then(app.stop)
 
-  const { code, out, err } = await runMain(['serve', campaign(t), '--port', String(port), '--referee', 'none'], undefined, undefined, { run })
+  const { code, out, err } = await runMain(['serve', newCampaign(t), '--port', String(port), '--referee', 'none'], undefined, undefined, { run })
 
   assert.equal(code, 3)
   assert.equal(out, '')

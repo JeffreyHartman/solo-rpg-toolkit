@@ -3,14 +3,13 @@
  * ruleset declares its units, pass time emits one `time_passed`, and set time emits one `time_set`.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { IllegalActionError, PluginError } from '../src/errors.ts'
 import { pyDict } from '../src/python.ts'
 import { buildRegistry, PLAYER, Registry, type Plugin, type Registry as RegistryType } from '../src/registry.ts'
 import { describeSeconds, parseTimeUnits, toSeconds } from '../src/time.ts'
-import { makeCampaign, reopen, tempFolder, testPlugin, refused } from './fixtures.ts'
+import { reopen, testPlugin, refused, newCampaign } from './fixtures.ts'
 
 const UNITS = pyDict([
   ['round', { label: 'round', seconds: 10 }],
@@ -25,7 +24,7 @@ function owlEngine(t: TestContext, register: (registry: RegistryType, plugin: Pl
     register(r, p)
   })
   const changes = time === undefined ? {} : { time }
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['owl'], changes }), undefined, { owl })
+  return reopen(newCampaign(t, { plugins: ['owl'], changes }), undefined, { owl })
 }
 
 test('the ruleset declares its time units in order', () => {

@@ -300,7 +300,7 @@ test('a body is left behind only for a dead member, beside a living one, and out
   const engine = halfFallenEngine(t)
   const fighting = oseEngine(t, [], {
     party: [{ ...BRANNOC, conditions: ['dead'] }, { ...BRANNOC, name: 'Aldo' }], changes: { combat: goblinFight('level-1') },
-  }, 'fight')
+  })
 
   assert.throws(() => engine.act({ type: 'leave_behind', member: 'c2' }), refusedDead(/^Aldo is not dead$/))
   assert.throws(() => fallenEngine(t).act(LEAVE_BRANNOC), refusedDead(/no living character/))

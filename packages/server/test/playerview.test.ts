@@ -4,7 +4,6 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
@@ -13,7 +12,7 @@ import { pyDict } from '../src/python.ts'
 import { playerState } from '../src/playerview.ts'
 import { PLAYER, Registry } from '../src/registry.ts'
 import type { Door, GameMap, State } from '../src/state.ts'
-import { bareEngine, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { bareEngine, reopen, testPlugin, newCampaign } from './fixtures.ts'
 
 /** An engine on the hand-made map, with `change(state)` applied to the saved state first. */
 function engineWith(t: TestContext, change?: (state: State) => void): Engine {
@@ -204,7 +203,7 @@ const spy = () => testPlugin('spy', 'module', (registry) => {
 })
 
 test('a plugin hides its secrets from the player copy of its data, and writes its own State note section', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'spy'), { plugins: ['fake', 'spy'] })
+  const root = newCampaign(t, { plugins: ['fake', 'spy'] })
   const engine = reopen(root, undefined, { spy })
 
   engine.act({ type: 'spy.wait' })

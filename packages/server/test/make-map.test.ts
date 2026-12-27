@@ -4,13 +4,12 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { CampaignPaths, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
 import type { Event, ShapePart } from '../src/state.ts'
-import { makeCampaign, tempFolder, one, oseEngine, openOse } from './fixtures.ts'
+import { one, oseEngine, openOse, newCampaign } from './fixtures.ts'
 
 const GROTTO = {
   type: 'make_map',
@@ -56,10 +55,6 @@ class RefereeEngine {
   state() {
     return this.engine.state()
   }
-}
-
-function campaign(t: TestContext): string {
-  return makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] })
 }
 
 function openEngine(root: string): RefereeEngine {
@@ -122,7 +117,7 @@ test('make map stores a hidden map with shapes terrain and features and keeps th
 })
 
 test('make map shows no card and the Referee log keeps the reason', (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t, { plugins: ['ose'] })
   const engine = openEngine(root)
   const events = engine.act(grotto())
 
@@ -320,7 +315,7 @@ test('place party refuses with no reason and changes nothing', (t) => {
 })
 
 test('place party refuses during combat', (t) => {
-  const root = campaign(t)
+  const root = newCampaign(t, { plugins: ['ose'] })
   let engine = openEngine(root)
   engine.act(grotto())
   const state = engine.state()

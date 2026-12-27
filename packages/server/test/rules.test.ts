@@ -13,7 +13,7 @@ import { ScriptedDice } from '../src/rng.ts'
 import type { RuleSpecData } from '../src/rules.ts'
 import type { Event } from '../src/state.ts'
 import type { Citation } from '@solo-rpg/shared/protocol'
-import { bareEngine, BUILTIN_PLUGINS, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, testPlugin, testRules, one, refused } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, OSE_DATA_DIR, reopen, testPlugin, testRules, one, refused, newCampaign } from './fixtures.ts'
 
 const TOSS: RuleSpecData = { book: 'Test Book', section: 'Tossing', pages: '7-8', file: 'test.md', heading: 'Tossing' }
 
@@ -60,7 +60,7 @@ const citing = () => testPlugin('citing', 'module', (registry) => {
 })
 
 function citingEngine(t: TestContext) {
-  return reopen(makeCampaign(join(tempFolder(t), 'citing'), { plugins: ['fake', 'citing'], party: [WREN] }), undefined, { citing })
+  return reopen(newCampaign(t, { plugins: ['fake', 'citing'], party: [WREN] }), undefined, { citing })
 }
 
 function toss(t: TestContext, inputs: Record<string, string> = {}): Event[] {

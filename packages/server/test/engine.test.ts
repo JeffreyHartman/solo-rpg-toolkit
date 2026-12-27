@@ -4,7 +4,6 @@
  */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test } from 'node:test'
 import { CampaignPaths, loadJson, STATE_VERSION, writeJson } from '../src/campaign.ts'
 import * as combatFrame from '../src/combat.ts'
@@ -15,10 +14,10 @@ import { fog, partyArea } from '../src/mapstate.ts'
 import { PLAYER } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { State } from '../src/state.ts'
-import { bareEngine, BUILTIN_PLUGINS, lairEngine, lairPlugin, makeCampaign, oseEngine, reopen, tempFolder, testPlugin } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, lairEngine, lairPlugin, oseEngine, reopen, testPlugin, newCampaign } from './fixtures.ts'
 
 test('open campaign keeps the dice it is given', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'))
+  const root = newCampaign(t)
   const dice = new ScriptedDice([4])
   const engine = openCampaign(root, dice, {})
   assert.equal(engine.dice, dice)
@@ -55,7 +54,7 @@ test('entering an unexplored area explores it', (t) => {
 })
 
 test('entering a known area explores it', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'))
+  const root = newCampaign(t)
   const paths = new CampaignPaths(root)
   const state = loadJson<State>(paths.state)
   state.maps['level-1']!.areas.hall!.fog = 'known'
@@ -69,7 +68,7 @@ test('entering a known area explores it', (t) => {
 })
 
 test('a new campaign saves its state with the version', (t) => {
-  const state = loadJson<State>(new CampaignPaths(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] })).state)
+  const state = loadJson<State>(new CampaignPaths(newCampaign(t, { plugins: ['ose'] })).state)
 
   assert.equal(state.version, STATE_VERSION)
   assert.equal(state.active_map, 'level-1')
@@ -78,7 +77,7 @@ test('a new campaign saves its state with the version', (t) => {
 
 for (const version of [null, STATE_VERSION + 1]) {
   test(`a campaign in another save format is refused [${version}]`, (t) => {
-    const root = makeCampaign(join(tempFolder(t), 'campaign'))
+    const root = newCampaign(t)
     const paths = new CampaignPaths(root)
     const state = loadJson<Record<string, unknown>>(paths.state)
     if (version === null) delete state.version
@@ -115,7 +114,7 @@ test('running an available action command moves the party', (t) => {
 })
 
 test('state survives reopening the campaign', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'))
+  const root = newCampaign(t)
   reopen(root).act({ type: 'move', to: 'hall' })
 
   assert.equal(partyArea(reopen(root).state()), 'hall')
@@ -126,17 +125,17 @@ test('an unknown command type raises', (t) => {
 })
 
 test('a campaign naming an unknown plugin fails to open', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['x'] })
+  const root = newCampaign(t, { plugins: ['x'] })
 
   assert.throws(() => reopen(root), { name: 'PluginError', message: "unknown plugin 'x' (known: fake, flextale, mythic, ose)" })
 })
 
 test('two plugins cannot claim the same command', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['one', 'two'] })
+  const root = newCampaign(t, { plugins: ['one', 'two'] })
   const claim = (name: string) => () => testPlugin(name, 'module', (registry) => registry.addCommand('roll', () => []))
 
   assert.throws(() => reopen(root, new ScriptedDice([]), { one: claim('one'), two: claim('two') }), PluginError)
-  const twice = makeCampaign(join(tempFolder(t), 'twice'), { plugins: ['ose', 'ose-again'] })
+  const twice = newCampaign(t, { plugins: ['ose', 'ose-again'] })
   assert.throws(() => reopen(twice, new ScriptedDice([]), { 'ose-again': BUILTIN_PLUGINS.ose! }), PluginError)
 })
 
@@ -185,7 +184,7 @@ const dicePlugin = () => testPlugin('dice_test', 'module', (registry) => {
 })
 
 test('command handlers roll with the injected dice', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose', 'dice_test'] })
+  const root = newCampaign(t, { plugins: ['ose', 'dice_test'] })
   const engine = reopen(root, new ScriptedDice([4]), { 'dice_test': dicePlugin })
 
   assert.equal(engine.act({ type: 'dice_test.roll' })[0]!.value, 4)
@@ -197,7 +196,7 @@ test('the engine collects the referee guides of its plugins', (t) => {
   assert.ok(ose!.includes('OSE'))
 
   const guide = (name: string) => () => testPlugin(name, 'module', (registry) => registry.addRefereeGuide(`${name} guide`))
-  const root = makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['one', 'two'] })
+  const root = newCampaign(t, { plugins: ['one', 'two'] })
 
   assert.deepEqual(reopen(root, new ScriptedDice([]), { one: guide('one'), two: guide('two') }).refereeGuides(), ['one guide', 'two guide'])
 })
