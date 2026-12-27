@@ -2,13 +2,14 @@
 <script lang="ts">
   import type { MenuProcedure } from '@solo-rpg/shared/protocol'
   import { living } from './death.svelte'
+  import ProcedureInput from './ProcedureInput.svelte'
+  import { commandInputs, filledIn, type InputValues } from './procedureInputs'
   import { closeRoll } from './roll.svelte'
   import { act, game } from './socket.svelte'
 
   let { procedure, filled }: { procedure: MenuProcedure; filled: Record<string, string | number> } = $props()
 
-  // A number input gives a number, or null when it is empty.
-  let values = $state<Record<string, string | number | null>>({})
+  let values = $state<InputValues>({})
   let target = $state<number | null>(null)
   let members = $derived(living(game.state?.party.members ?? []))
 
@@ -22,15 +23,11 @@
     target = null
   })
 
-  const ready = $derived(procedure.inputs.every((i) => !i.required || String(values[i.name] ?? '').trim()))
+  const ready = $derived(filledIn(procedure.inputs, values))
 
   function submit(event: SubmitEvent): void {
     event.preventDefault()
-    const inputs: Record<string, string | number> = {}
-    for (const input of procedure.inputs) {
-      const value = values[input.name] ?? ''
-      inputs[input.name] = input.type === 'integer' ? Number(value) : value
-    }
+    const inputs = commandInputs(procedure.inputs, values)
     if (procedure.target && target !== null) inputs.target = target
     act({ type: 'procedure', name: procedure.name, inputs })
     closeRoll()
@@ -51,21 +48,7 @@
   {#each procedure.inputs as input (input.name)}
     <label>
       <span class="dim">{input.label}</span>
-      {#if input.choices}
-        <select bind:value={values[input.name]}>
-          {#each input.choices as choice (choice)}<option value={String(choice)}>{input.labels?.[String(choice)] ?? choice}</option>{/each}
-        </select>
-      {:else if input.type === 'member'}
-        <select bind:value={values[input.name]}>
-          {#each members as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
-        </select>
-      {:else if input.type === 'text'}
-        <textarea rows="2" bind:value={values[input.name]}></textarea>
-      {:else if input.type === 'integer'}
-        <input type="number" step="1" bind:value={values[input.name]} />
-      {:else}
-        <input bind:value={values[input.name]} />
-      {/if}
+      <ProcedureInput {input} rows={2} bind:value={values[input.name]} />
     </label>
   {/each}
   {#if procedure.target}
@@ -91,6 +74,6 @@
   h3 { margin: 0; flex: 1; font: 600 17px var(--font-story); }
   header button { border: none; background: transparent; padding: 0 6px; }
   label { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr); gap: 8px; align-items: center; }
-  input, select, textarea { width: 100%; box-sizing: border-box; }
+  input { width: 100%; }
   .buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
 </style>

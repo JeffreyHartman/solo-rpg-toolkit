@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Runs ESLint, then the type checks and unit tests of the shared and server packages, and stops at the first failure.
+// Runs ESLint, the checks of the shared and server packages and the type check of the web app, and stops at the first failure.
 import { spawnSync } from 'node:child_process'
 
 const STEPS = [
   ['run', '--silent', 'lint'],
   ['run', '--silent', 'check', '--workspace', '@solo-rpg/shared'],
   ['run', '--silent', 'check', '--workspace', '@solo-rpg/server'],
+  ['run', '--silent', 'check', '--workspace', 'web'],
 ]
 
 for (const step of STEPS) {

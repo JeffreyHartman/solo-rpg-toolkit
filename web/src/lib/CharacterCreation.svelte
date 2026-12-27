@@ -2,13 +2,15 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import type { CreationForm, CreationInput } from '@solo-rpg/shared/protocol'
+  import ProcedureInput from './ProcedureInput.svelte'
+  import { commandInputs, filledIn, type InputValues } from './procedureInputs'
   import { act, game, say } from './socket.svelte'
 
   // `inline` sits in the flow of the campaign screen; otherwise the form floats over the table. With `oncancel`, a
   // Back button closes the form, for a party that has characters.
   let { form, inline = false, oncancel }: { form: CreationForm | null; inline?: boolean; oncancel?: () => void } = $props()
 
-  let values = $state<Record<string, string>>({})
+  let values = $state<InputValues>({})
   // The numbers of a character that the player types in; the input gives null when it is empty.
   let typed = $state<Record<string, number | null>>({})
   let typing = $state(false)
@@ -26,17 +28,17 @@
   // A roll, or a switch between the roll and typing, keeps the text of the player and a class that is still offered.
   $effect(() => {
     const before = untrack(() => values)
-    const fresh: Record<string, string> = {}
+    const fresh: InputValues = {}
     for (const input of form?.inputs ?? []) {
       const value = before[input.name] ?? ''
       const offered = choices(input)
-      fresh[input.name] = offered && !offered.includes(value) ? offered[0] ?? '' : value
+      fresh[input.name] = offered && !offered.includes(String(value)) ? offered[0] ?? '' : value
     }
     values = fresh
   })
 
   const numbered = $derived(!typing || (form?.typed?.every((n) => typed[n.name] != null) ?? false))
-  const ready = $derived(!locked && numbered && (form?.inputs.every((i) => !i.required || String(values[i.name] ?? '').trim()) ?? false))
+  const ready = $derived(!locked && numbered && form !== null && filledIn(form.inputs, values))
   const refusal = $derived(sentAt !== null && game.errorCount > sentAt ? game.lastError : '')
 
   function rollScores(): void {
@@ -51,13 +53,8 @@
   function submit(event: SubmitEvent): void {
     event.preventDefault()
     if (!form) return
-    const inputs: Record<string, string | number> = {}
-    for (const input of form.inputs) {
-      const value = values[input.name] ?? ''
-      inputs[input.name] = input.type === 'integer' ? Number(value) : value
-    }
     sentAt = game.errorCount
-    act({ type: 'procedure', name: form.procedure, inputs, ...(typing ? { typed } : {}) })
+    act({ type: 'procedure', name: form.procedure, inputs: commandInputs(form.inputs, values), ...(typing ? { typed } : {}) })
   }
 
   function askForIdeas(): void {
@@ -101,20 +98,9 @@
     {/if}
     <fieldset disabled={locked}>
       {#each form.inputs as input (input.name)}
-        {@const offered = choices(input)}
         <label>
           {input.label}
-          {#if offered}
-            <select bind:value={values[input.name]}>
-              {#each offered as choice (choice)}<option value={choice}>{choice}</option>{/each}
-            </select>
-          {:else if input.type === 'text'}
-            <textarea rows="3" bind:value={values[input.name]}></textarea>
-          {:else if input.type === 'integer'}
-            <input type="number" step="1" bind:value={values[input.name]} />
-          {:else}
-            <input bind:value={values[input.name]} />
-          {/if}
+          <ProcedureInput {input} choices={choices(input)} rows={3} bind:value={values[input.name]} />
         </label>
       {/each}
     </fieldset>

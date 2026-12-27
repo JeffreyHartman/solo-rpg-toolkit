@@ -1,20 +1,14 @@
 import type { Page } from '@playwright/test'
+import { BRANNOC } from './data/brannoc.ts'
+import { brannocFights, threeWaysOut, twoGroupFight } from './data/fights.ts'
 import { enterTable, expect, litTorch, test } from './fixtures.ts'
-import { threeWaysOut, twoGroupFight } from './data/fights.ts'
 
 const panel = (page: Page) => page.locator('.panel.combat')
 const token = (page: Page, id: string) => page.getByRole('application', { name: /^Map/ }).locator(`[data-token="${id}"]`)
 
-const BRANNOC = { id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 }, abilities: { STR: 14 } }
-
 const stockedByFlextale = (state: Record<string, any>) => {
   state.maps[state.active_map].stocker = 'flextale'
   litTorch(state)
-  state.party.members = [BRANNOC]
-}
-
-const brannocFights = (state: Record<string, any>) => {
-  twoGroupFight(state)
   state.party.members = [BRANNOC]
 }
 

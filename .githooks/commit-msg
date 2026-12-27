@@ -2,18 +2,15 @@
 // Refuses a commit message that breaks the commit rules. Git passes the path of the message file.
 //
 // Comment lines and the text after a scissors line are not part of the message. A subject that starts with the word
-// `Merge` and a space is exempt. The Agent-Model trailer must be in the last paragraph. Lines, blanks and the subject
-// pattern follow Python's `str.splitlines()`, `str.strip()` and `\s`, as the first version of this hook did.
+// `Merge` and a space is exempt. The Agent-Model trailer must be in the last paragraph.
 import { readFileSync } from 'node:fs'
 
 const TYPES = 'feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'
-// Python's whitespace: JavaScript's \s without U+FEFF, with \x1c to \x1f and \x85.
-const SPACE = '\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000'
-const SUBJECT = new RegExp(`^(${TYPES})(\\([^()${SPACE}]+\\))?!?: [^${SPACE}]`, 'u')
-const TRAILER = new RegExp(`^Agent-Model:[${SPACE}]*[^${SPACE}]`, 'u')
-const CO_AUTHOR = new RegExp(`^[${SPACE}]*co-authored-by:`, 'iu')
-const BLANK = new RegExp(`^[${SPACE}]*$`, 'u')
-const LINE_END = /\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/u
+const SUBJECT = new RegExp(`^(${TYPES})(\\([^()\\s]+\\))?!?: \\S`, 'u')
+const TRAILER = /^Agent-Model:\s*\S/u
+const CO_AUTHOR = /^\s*co-authored-by:/iu
+const BLANK = /^\s*$/u
+const LINE_END = /\r\n|\n|\r/u
 const SCISSORS = '# ------------------------ >8 ------------------------'
 const LIMIT = 72
 

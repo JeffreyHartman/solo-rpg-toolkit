@@ -84,6 +84,17 @@ export async function goTo(dialog: Locator, path: string): Promise<void> {
   await dialog.getByRole('list', { name: `Folder ${path}`, exact: true }).or(dialog.getByRole('alert')).waitFor()
 }
 
+/** The URLs that `page` asks of a host other than the one of `url`. The list grows while the page runs. */
+export function foreignRequests(page: Page, url: string): string[] {
+  const { host } = new URL(url)
+  const foreign: string[] = []
+  page.on('request', (request) => {
+    const target = new URL(request.url())
+    if (/^(http|ws)s?:$/.test(target.protocol) && target.host !== host) foreign.push(request.url())
+  })
+  return foreign
+}
+
 /** Chooses a theme in the top bar menu, then closes the menu. */
 export async function chooseTheme(page: Page, theme: string): Promise<void> {
   await page.getByRole('button', { name: 'Menu', exact: true }).click()

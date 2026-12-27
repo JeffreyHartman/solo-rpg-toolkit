@@ -21,7 +21,7 @@ Run these commands from the repo root:
 - The type check and the unit tests of this package: `npm run check --workspace @solo-rpg/server`.
 - One test file: `node --test packages/server/test/<name>.test.ts`.
 - The rules of `eslint.config.js` (paths, process exit, and so on): `npm run lint`.
-- The browser specs: `npm run e2e --workspace web` (see `docs/dev/browser-tests.md`).
+- The browser specs, which `scripts/check` leaves to a job of their own in CI: `npm run e2e --workspace web` (see `docs/dev/browser-tests.md`).
 
 ## Dicts keep their key order
 

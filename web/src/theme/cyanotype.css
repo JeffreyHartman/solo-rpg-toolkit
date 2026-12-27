@@ -8,7 +8,6 @@
   --dim: #a3bed4;
   --edge: #3d6a93;
   --accent: #ffd479;
-  --accent-ink: #0b2743;
   --accent-fill: #2a5a8c;
   --good: #8fd0a0;
   --mixed: #f0b35e;
@@ -29,9 +28,7 @@
   --map-wall: #eaf2f8;
   --map-wall-w: 1.8;
   --map-line-w: 2;
-  --map-link-w: 3;
   --map-floor: #1d4f80;
-  --map-floor-here: #2a6aa6;
   --map-stone: #1a4876;
   --map-cavern: #184270;
   --map-water: #0c3a63;
@@ -48,7 +45,6 @@
   --map-fire: #ffb04a;
   --map-tree: #5fb3a0;
   --map-known-stroke: #eaf2f8aa;
-  --map-link: #ffd479aa;
   --map-glow: #ffd479;
   --map-label: #eaf2f8;
   --map-label-halo: #12385e;

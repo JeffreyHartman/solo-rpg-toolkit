@@ -1,6 +1,6 @@
 import { globSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { chooseTheme, enterTable, expect, test } from './fixtures.ts'
+import { chooseTheme, enterTable, expect, foreignRequests, test } from './fixtures.ts'
 
 const SRC = join(import.meta.dirname, '..', 'src')
 const THEME_DIR = join(SRC, 'theme')
@@ -29,11 +29,7 @@ test('every theme defines the same variables', () => {
 
 test('Lantern is applied, and its fonts load with no request to another host', async ({ page, launch }) => {
   const harness = await launch()
-  const origin = new URL(harness.url).origin
-  const foreign: string[] = []
-  page.on('request', (r) => {
-    if (r.url().startsWith('http') && new URL(r.url()).origin !== origin) foreign.push(r.url())
-  })
+  const foreign = foreignRequests(page, harness.url)
   await page.goto(harness.url)
   await enterTable(page)
   await page.getByText('Gatehouse').first().waitFor()
@@ -58,11 +54,7 @@ const FONTS = {
 for (const [theme, families] of Object.entries(FONTS)) {
   test(`${theme} loads its bundled fonts with no request to another host`, async ({ page, launch }) => {
     const harness = await launch()
-    const origin = new URL(harness.url).origin
-    const foreign: string[] = []
-    page.on('request', (r) => {
-      if (r.url().startsWith('http') && new URL(r.url()).origin !== origin) foreign.push(r.url())
-    })
+    const foreign = foreignRequests(page, harness.url)
     await page.goto(harness.url)
     await enterTable(page)
     await page.getByText('Gatehouse').first().waitFor()

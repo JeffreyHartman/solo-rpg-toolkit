@@ -1,9 +1,5 @@
+import { BRANNOC } from './data/brannoc.ts'
 import { enterTable, expect, test } from './fixtures.ts'
-
-const BRANNOC = {
-  id: 'c1', name: 'Brannoc', class: 'Fighter', hp: { value: 6, max: 6 },
-  abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 },
-}
 
 const RUBBLE = {
   kind: 'obstacle', status: 'open', roll: 9, result: 'Obstacle', edge: 0,

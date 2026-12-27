@@ -100,7 +100,7 @@
   .line.dark { color: var(--bad); }
   .editor {
     /* As wide as the status bar at most, so a narrow center column does not push it under the right dock. */
-    position: absolute; top: calc(100% + 8px); left: 0; z-index: 3; width: min(480px, 100%); box-sizing: border-box;
+    position: absolute; top: calc(100% + 8px); left: 0; z-index: 3; width: min(480px, 100%);
     display: flex; flex-direction: column; gap: 6px; padding: 8px 12px;
     background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow);
   }

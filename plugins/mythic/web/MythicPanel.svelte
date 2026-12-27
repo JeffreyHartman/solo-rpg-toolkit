@@ -3,16 +3,18 @@
 <script lang="ts">
   import { act, game } from '../../../web/src/lib/socket.svelte'
   import MythicList from './MythicList.svelte'
+  import { MAX_CHAOS, MIN_CHAOS } from '../server/limits'
   import type { ListEntry } from '../server/list-entry'
 
   const FATE_CHECK = 'mythic.fate_check'
   const MEANING = 'mythic.meaning'
   const RANDOM_EVENT = 'mythic.random_event'
-  const CHAOS = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  const CHAOS = Array.from({ length: MAX_CHAOS - MIN_CHAOS + 1 }, (_, i) => MIN_CHAOS + i)
 
-  let mythic = $derived((game.state as unknown as { mythic?: { chaos_factor: number; scene_count?: number } } | null)?.mythic)
+  type MythicState = { chaos_factor: number; scene_count?: number; threads?: ListEntry[]; characters?: ListEntry[] }
+
+  let mythic = $derived((game.state as unknown as { mythic?: MythicState } | null)?.mythic)
   let busy = $derived(game.refereeBusy)
-  let lists = $derived((game.state as unknown as { mythic?: { threads?: ListEntry[]; characters?: ListEntry[] } } | null)?.mythic)
   // The odds come from the procedure menu, so the panel offers what the engine checks.
   let oddsInput = $derived(game.procedures.find((p) => p.name === FATE_CHECK)?.inputs.find((i) => i.name === 'odds'))
   let tableInput = $derived(game.procedures.find((p) => p.name === MEANING)?.inputs.find((i) => i.name === 'table'))
@@ -77,8 +79,8 @@
     </div>
   </form>
 
-  <MythicList list="threads" title="Threads" noun="thread" draw="mythic.draw_thread" entries={lists?.threads ?? []} />
-  <MythicList list="characters" title="Characters" noun="character" draw="mythic.draw_character" entries={lists?.characters ?? []} />
+  <MythicList list="threads" title="Threads" noun="thread" draw="mythic.draw_thread" entries={mythic?.threads ?? []} />
+  <MythicList list="characters" title="Characters" noun="character" draw="mythic.draw_character" entries={mythic?.characters ?? []} />
 
   <form aria-label="Fate check" onsubmit={ask}>
     <h3>Fate check</h3>
@@ -136,6 +138,6 @@
   .count output { font-weight: 700; }
   h3 { margin: 0; padding-bottom: 4px; border-bottom: 1px solid var(--edge); font: 600 16px var(--font-story); }
   label { display: grid; grid-template-columns: minmax(0, 6em) minmax(0, 1fr); gap: 8px; align-items: center; }
-  textarea, select { width: 100%; box-sizing: border-box; }
+  textarea, select { width: 100%; }
   .buttons { display: flex; justify-content: flex-end; gap: 6px; }
 </style>

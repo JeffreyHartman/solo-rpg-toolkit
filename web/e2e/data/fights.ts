@@ -1,4 +1,5 @@
 import { litTorch } from '../fixtures.ts'
+import { BRANNOC } from './brannoc.ts'
 
 /**
  * A fight in the gatehouse by torchlight against two groups: goblins m1 and m2 (m2 dead) under token monster-1,
@@ -24,6 +25,12 @@ export const twoGroupFight = (state: Record<string, any>) => {
       m3: { ac: 5, thac0: 16, attacks: [{ count: 1, name: null, damage: '1d10' }], generic: false },
     } } },
   }
+}
+
+/** `twoGroupFight` with Brannoc, who has `hp` hit points, as the whole party. */
+export const brannocFights = (state: Record<string, any>, hp = 6) => {
+  twoGroupFight(state)
+  state.party.members = [{ ...BRANNOC, hp: { value: hp, max: hp } }]
 }
 
 /** Two more open ways out of the gatehouse, beside its east arch. Edits a demo campaign state in place. */
