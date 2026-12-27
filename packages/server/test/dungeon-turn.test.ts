@@ -198,6 +198,74 @@ test('the referee sets the stocker of a map to none and the wandering check stop
   assert.deepEqual(events.filter((e) => e.procedure === 'ose.wandering_check'), [])
 })
 
+const TOWN = {
+  ...KEEP, map: 'town', name: 'Town', settlement: true,
+  links: [{ id: 'road', area: 'tower', label: 'road', target: { map: 'level-1', area: 'gate' } }],
+}
+
+/** `engineWith` with the party in the yard of a settlement. */
+function engineInTown(t: TestContext, rolls: number[]): Engine {
+  const engine = engineWith(t, rolls)
+  engine.act(TOWN, 'referee')
+  engine.act({ type: 'place_party', map: 'town', area: 'yard', reason: 'the party arrives' }, 'referee')
+  return engine
+}
+
+test('three days on a settlement bring no check, no encounter, no rest warning and no darkness warning', (t) => {
+  const engine = engineInTown(t, []) // ScriptedDice runs out if a check rolls
+
+  const events = engine.act({ type: 'pass_time', amount: 3, unit: 'day' }, 'referee')
+
+  assert.deepEqual(types(events), ['time_passed', 'light_out'])
+  assert.equal(dungeon(engine).turns_since_rest, 0)
+  assert.equal(engine.statusLine().clock, 'Day 4, turn 1')
+  assert.ok(readFileSync(engine.paths.stateNote, 'utf8').includes('Light: none'))
+})
+
+test('a move on a settlement passes no engine time', (t) => {
+  const engine = engineInTown(t, [])
+
+  const events = engine.act({ type: 'move', to: 'tower' })
+
+  assert.ok(types(events).includes('moved'))
+  assert.equal(engine.state().time, 0)
+})
+
+test('a try at a door that holds passes no engine time on a settlement', (t) => {
+  const engine = engineWith(t, [6])
+  engine.act({ ...TOWN, connections: [{ id: 'yard-tower', a: 'yard', b: 'tower', door: { state: 'closed' } }] }, 'referee')
+  engine.act({ type: 'place_party', map: 'town', area: 'yard', reason: 'the party arrives' }, 'referee')
+
+  const events = engine.act({ type: 'move', to: 'tower' })
+
+  assert.ok(types(events).includes('door_held'))
+  assert.equal(engine.state().time, 0)
+})
+
+test('a rest on a settlement puts the rest counter at 0', (t) => {
+  const engine = engineWith(t, [2], NO_WANDERING)
+  run(engine, 'ose.search')
+  engine.act({ type: 'set_map', change: 'settlement', settlement: true, reason: 'the keep is safe' }, 'referee')
+
+  run(engine, 'ose.rest')
+
+  assert.equal(dungeon(engine).turns_since_rest, 0)
+})
+
+test('the dungeon rules run again when the party leaves the settlement for a dungeon', (t) => {
+  const engine = engineInTown(t, [4, 4, 4])
+  engine.act({ type: 'pass_time', amount: 1, unit: 'day' }, 'referee')
+  engine.act({ type: 'move', to: 'tower' })
+
+  const events = [{ link: 'road' }, ...['hall', 'gate', 'hall', 'gate', 'hall'].map((to) => ({ to }))]
+    .map((step) => engine.act({ type: 'move', ...step }))
+
+  assert.deepEqual(events.map((e) => e.filter((event) => event.procedure === 'ose.wandering_check').length), [0, 1, 0, 1, 0, 1])
+  assert.deepEqual(events.map((e) => types(e).includes('ose.darkness')), Array(6).fill(true))
+  assert.deepEqual(events.map((e) => types(e).includes('ose.rest_due')), [false, false, false, false, false, true])
+  assert.equal(engine.state().time, 86400 + 6 * 600)
+})
+
 // search, search, check 1 (hit), monster 3, distance 3+4, surprise 6 and 5, reaction 1+1, hp d8 4, initiative 5 vs 2
 const HIT_ROLLS = [2, 2, 1, 3, 3, 4, 6, 5, 1, 1, 4, 5, 2]
 
