@@ -10,15 +10,15 @@ import { get as httpGet, request as httpRequest } from 'node:http'
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { WebSocket } from 'ws'
-import type { ServerMessage } from '@solo-rpg/shared/protocol'
+import type { Combat, ServerMessage } from '@solo-rpg/shared/protocol'
 import { CampaignPaths, loadJson, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { Library } from '../src/library.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { addMap, areas, partyArea } from '../src/mapstate.ts'
-import type { State } from '../src/state.ts'
+import type { GameMap, State } from '../src/state.ts'
 import { createApp } from '../src/server.ts'
-import { BUILTIN_PLUGINS, bareEngine, connectTo, oseEngine, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
+import { BUILTIN_PLUGINS, bareEngine, connectTo, makeCampaign, oseEngine, reopen, serveApp, tempFolder, type Client } from './fixtures.ts'
 
 type Of<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>
 
@@ -209,6 +209,36 @@ test('a campaign with a damaged state does not close the connection, and the oth
   assert.deepEqual(hello.campaigns.map((c) => 'reason' in c), [true, false])
   await expectMessage(client, 'snapshot')
 })
+
+const INCOMPLETE_STATES: [string, (state: State) => void][] = [
+  ['a map with no links', (state) => {
+    for (const map of Object.values(state.maps)) delete (map as Partial<GameMap>).links
+  }],
+  ['a fight with no fields', (state) => (state.combat = {} as Combat)],
+  ['plugin data with no keys', (state) => (state.ose = {})],
+]
+
+for (const [damage, change] of INCOMPLETE_STATES) {
+  test(`a campaign whose state lacks keys is refused, and the server does not stay on it [${damage}]`, async (t) => {
+    t.mock.method(console, 'error', () => {})
+    const { app, library } = await libraryClient(t)
+    const good = library.create('Good', { ruleset: 'ose', modules: [] })
+    const paths = new CampaignPaths(makeCampaign(join(library.root, 'bad'), { plugins: ['ose'] }))
+    const state = loadJson<State>(paths.state)
+    change(state)
+    writeJson(paths.state, state)
+    const client = await app.connect()
+    await expectMessage(client, 'library')
+
+    client.send({ type: 'open_campaign', id: 'bad' })
+    const { message } = await expectMessage(client, 'error')
+
+    assert.ok(message.startsWith("The campaign 'bad' cannot be opened. Its files are damaged or from an older version of the harness ("), message)
+    await expectMessage(await app.connect(), 'library')
+    client.send({ type: 'open_campaign', id: good })
+    await expectMessage(client, 'snapshot')
+  })
+}
 
 test('a new campaign opens with an empty party and a character is made by procedure', async (t) => {
   const client = await (await libraryClient(t)).app.connect()

@@ -16,7 +16,7 @@ import type { BookShelf } from './books.ts'
 import { listFolder } from './browse.ts'
 import type { Digest } from './digest.ts'
 import type { Engine } from './engine.ts'
-import { BookError, errorText, HarnessError, PageNotFoundError } from './errors.ts'
+import { BookError, CampaignFileError, errorText, HarnessError, PageNotFoundError } from './errors.ts'
 import { playerHistory } from './history.ts'
 import { incoming, type Incoming, type MessageType } from './incoming.ts'
 import type { Library } from './library.ts'
@@ -138,7 +138,8 @@ class Hub {
   /** Create a campaign from `create`, or open the campaign `id`, and show it on every connection. */
   private async switch(ws: WebSocket, create: Incoming<'new_campaign'> | null, id: unknown): Promise<void> {
     if (this.library === null) return send(ws, error('This server has no campaign folder.'))
-    let opened: [Engine, Referee | null]
+    let table: Table
+    let snapshot: Snapshot
     try {
       if (create !== null) {
         id = this.library.create(pyStr(pyOr(create.name, '')), {
@@ -147,14 +148,32 @@ class Hub {
           premise: pyStr(pyOr(create.premise, '')),
         })
       }
-      opened = this.library.open(pyStr(id))
+      ;[table, snapshot] = this.open(this.library, pyStr(id))
     } catch (caught) {
       if (!(caught instanceof HarnessError)) throw caught
       return send(ws, error(caught.message))
     }
     await this.close()
-    this.table = new Table(this, ...opened)
-    this.broadcast(this.table.snapshotMessage())
+    this.table = table
+    this.broadcast(snapshot)
+  }
+
+  /**
+   * The table of the campaign `id` and its first message. Throws `CampaignFileError` for a campaign whose files the
+   * engine cannot read, also when no check found the reason, such as a map with no links.
+   */
+  private open(library: Library, id: string): [Table, Snapshot] {
+    try {
+      const table = new Table(this, ...library.open(id))
+      return [table, table.snapshotMessage()]
+    } catch (caught) {
+      if (caught instanceof HarnessError) throw caught
+      console.error(caught)
+      throw new CampaignFileError(
+        `The campaign '${id}' cannot be opened. Its files are damaged or from an older version of the harness (${errorText(caught)}).`,
+        { cause: caught },
+      )
+    }
   }
 
   /** Answer a message of the Books screen. A check and an import run in the background, so no turn waits for them. */
