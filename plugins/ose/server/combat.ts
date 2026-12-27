@@ -526,6 +526,14 @@ export const specialAction: CommandHandler = (state, command, ctx) => {
   return [event, ruling, ...finishPartyAction(state, combat, member, ctx)]
 }
 
+/** The events of `act`, which takes the turn of the member `id` when a fight runs. */
+export function takeMemberTurn(state: State, id: string, ctx: CommandContext, act: () => Event[]): Event[] {
+  if (frame.combatOf(state) === null) return act()
+  const combat = requirePartyTurn(state)
+  const member = readyMember(state, combat, id)
+  return [...act(), ...finishPartyAction(state, combat, member, ctx)]
+}
+
 /** `ose.hold`: the party's phase ends, and each member who has not acted does nothing in this round. */
 const hold: CommandHandler = (state) => {
   const combat = requirePartyTurn(state)
