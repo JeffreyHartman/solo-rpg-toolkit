@@ -2,6 +2,7 @@
 <script lang="ts">
   import FieldEditor from './FieldEditor.svelte'
   import type { Item } from '@solo-rpg/shared/protocol'
+  import { shownField } from './itemFields'
   import { act, game } from './socket.svelte'
 
   let { item, who }: { item: Item; who: string } = $props()
@@ -22,9 +23,10 @@
     {#each kinds as option (option.key)}<option value={option.key}>{option.label}</option>{/each}
   </select>
   {#each kind?.fields ?? [] as field (field.key)}
-    <span class="dim">{field.label}</span>
-    <FieldEditor spec={field} value={item.data[field.key]} {who} name="{item.name} {field.label}"
-      onsend={(next, part) => send(field.key, next, part)} />
+    {@const { label, turn } = shownField(field)}
+    <span class="dim">{label}</span>
+    <FieldEditor spec={field} value={turn(item.data[field.key])} {who} name="{item.name} {label}"
+      onsend={(next, part) => send(field.key, turn(next), part)} />
   {/each}
 </div>
 

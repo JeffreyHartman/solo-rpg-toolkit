@@ -258,6 +258,16 @@ export interface FieldSpec {
   roll?: FieldRoll
   /** The value of an integer sub-field in a new list row. */
   default?: number
+  /** Set on an integer field of an item kind that the sheet shows another way while a campaign option is on. */
+  mirrored?: MirroredField
+}
+
+/** While the campaign option `section.key` is on, the sheet shows `sum` less the value of the field, under `label`. */
+export interface MirroredField {
+  section: string
+  key: string
+  label: string
+  sum: number
 }
 
 /** A field's roll button: the procedure, the input that gets the member's id, and on a group the input that gets the part key. */

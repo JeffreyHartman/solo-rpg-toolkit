@@ -8,7 +8,6 @@ interface OseMember extends Member {
   xp?: number
   abilities?: Scores
   ac_modifier?: number
-  thac0: number
 }
 
 export const oseMember = (member: Member) => member as OseMember

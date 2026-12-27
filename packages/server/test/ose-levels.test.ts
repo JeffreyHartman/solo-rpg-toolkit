@@ -50,6 +50,21 @@ test('an attack uses the THAC0 of the class and the level of the member', (t) =>
   assert.deepEqual(targets, ['OSE attack throw: THAC0 15 vs AC 6', 'OSE attack throw: THAC0 16 vs AC 6'])
 })
 
+test('with the ascending AC rule a member has an attack bonus in place of its THAC0', (t) => {
+  const engine = table(t, [{ ...HOB, level: 2 }], [8, 5, 2, 2])
+  const shown = () => {
+    const { thac0, attack_bonus } = engine.state().party.members[0]!
+    return [thac0, attack_bonus]
+  }
+  assert.deepEqual(shown(), [15, null])
+
+  engine.changeSetting('ose', 'ascending_ac', 'on')
+
+  assert.deepEqual(shown(), [null, '+4'])
+  startFight(engine)
+  assert.equal((attack(engine, 'c1').target as { source: string }).source, 'OSE attack throw, ascending AC: attack bonus +4 vs ascending AC 13')
+})
+
 test('a level past the table keeps the THAC0 of its last level', (t) => {
   assert.equal(table(t, [{ ...HOB, level: 9 }]).state().party.members[0]!.thac0, 11)
 })

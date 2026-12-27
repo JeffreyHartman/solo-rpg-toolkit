@@ -8,6 +8,7 @@ import { itemsOf } from '../../../packages/server/src/items.ts'
 import { pyDict } from '../../../packages/server/src/python.ts'
 import type { ItemKindData } from '../../../packages/server/src/item-kinds.ts'
 import type { Item, State } from '../../../packages/server/src/state.ts'
+import { ASCENDING_AC, ASCENDING_SUM } from './data.ts'
 
 export const WEAPON = 'weapon'
 export const ARMOUR = 'armour'
@@ -28,7 +29,10 @@ export const ITEM_KINDS = pyDict<ItemKindData>([
   [ARMOUR, {
     label: 'Armour',
     fields: pyDict([
-      ['ac', { type: 'integer', label: 'Descending AC', default: UNARMORED_AC }],
+      ['ac', {
+        type: 'integer', label: 'Descending AC', default: UNARMORED_AC,
+        mirrored: { section: 'ose', key: ASCENDING_AC, label: 'Ascending AC', sum: ASCENDING_SUM },
+      }],
       ['worn', { type: 'boolean', label: 'Worn', one_per_carrier: true }],
     ]),
   }],

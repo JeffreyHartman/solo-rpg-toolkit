@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { enterTable, expect, giveItems, test } from './fixtures.ts'
+import { enterTable, expect, giveItems, sendMessage, test } from './fixtures.ts'
 
 const WREN = { id: 'c1', name: 'Wren', grit: { value: 3, max: 5 }, pack: [{ name: 'Rope', count: 1, wear: { value: 0, max: 3 } }] }
 const BRANNOC = {
@@ -97,14 +97,14 @@ test('the sheet of a thief lists the thief skills with roll buttons, and the she
   await expect(chat.locator('.card')).toHaveCount(2)
 })
 
-test('the sheet shows THAC0 and the XP of the next level, and the "Level up" button raises the level', async ({ page, launch }) => {
+test('the sheet shows the attack bonus and the XP of the next level, and the "Level up" button raises the level', async ({ page, launch }) => {
   const harness = await launch({ editState: (state) => (state.party.members = [{ ...BRANNOC, level: 3, xp: 8000 }]), dice: [5] })
   await page.goto(harness.url)
   await enterTable(page)
   const card = page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ })
   await card.click()
   const sheet = page.getByRole('dialog', { name: 'Brannoc' })
-  await expect(sheet.locator('[data-field="thac0"]')).toHaveText(/THAC0\s*19/)
+  await expect(sheet.locator('[data-field="attack_bonus"]')).toHaveText(/Attack bonus\s*\+0/)
   await expect(sheet.locator('[data-field="next_level"]')).toHaveText(/Next level at\s*8000/)
   await page.keyboard.press('Escape')
 
@@ -116,7 +116,7 @@ test('the sheet shows THAC0 and the XP of the next level, and the "Level up" but
   await card.click()
   await expect(sheet.getByLabel('Level', { exact: true })).toHaveValue('4')
   await expect(sheet.getByLabel('Hit points maximum')).toHaveValue('11')
-  await expect(sheet.locator('[data-field="thac0"]')).toHaveText(/THAC0\s*17/)
+  await expect(sheet.locator('[data-field="attack_bonus"]')).toHaveText(/Attack bonus\s*\+2/)
   await expect(sheet.locator('[data-field="next_level"]')).toHaveText(/Next level at\s*16000/)
 })
 
@@ -180,12 +180,38 @@ test('worn armor changes the AC on the character sheet and on the character card
   await items.getByLabel('New Items Item').fill('Leather armor')
   await items.getByRole('button', { name: 'Add to Items' }).click()
   await items.getByRole('button', { name: 'Open Leather armor' }).click()
-  await expect(items.getByLabel('Leather armor Descending AC')).toHaveValue('7')
+  await expect(items.getByLabel('Leather armor Ascending AC')).toHaveValue('12')
   await expect(ac).toContainText('10')
   await items.getByLabel('Leather armor Worn').check()
 
   await expect(ac).toContainText('12')
   await expect(card).toContainText(/Armour class\s*12/)
+
+  await items.getByLabel('Leather armor Ascending AC').fill('13')
+  await items.getByLabel('Leather armor Ascending AC').press('Enter')
+  await expect(ac).toContainText('13')
+})
+
+test('the ascending AC rule changes how the open sheet shows the attack throw and the AC of an armour', async ({ page, launch }) => {
+  const harness = await launch({ editState: (state) => {
+    state.party.members = [{ ...BRANNOC, level: 4 }]
+    giveItems(state, 'c1', [['Chainmail', 1]])
+    Object.assign(state.items.at(-1), { kind: 'armour', data: { ac: 5, worn: true } })
+  } })
+  await page.goto(harness.url)
+  await enterTable(page)
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Brannoc' })
+  await sheet.getByRole('button', { name: 'Open Chainmail' }).click()
+  await expect(sheet.locator('[data-field="attack_bonus"]')).toHaveText(/Attack bonus\s*\+2/)
+  await expect(sheet.locator('[data-field="thac0"]')).toHaveCount(0)
+  await expect(sheet.getByLabel('Chainmail Ascending AC')).toHaveValue('14')
+
+  await sendMessage(harness, { type: 'set_setting', section: 'ose', key: 'ascending_ac', value: 'off' })
+
+  await expect(sheet.locator('[data-field="thac0"]')).toHaveText(/THAC0\s*17/)
+  await expect(sheet.locator('[data-field="attack_bonus"]')).toHaveCount(0)
+  await expect(sheet.getByLabel('Chainmail Descending AC')).toHaveValue('5')
 })
 
 test('the player edits the fake ruleset track on the character sheet and shows no card in the chat', async ({ page, launch }) => {

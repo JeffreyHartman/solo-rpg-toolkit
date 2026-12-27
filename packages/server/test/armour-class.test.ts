@@ -122,6 +122,12 @@ test('the ascending AC rule turns the number on the sheet around, from the momen
   assert.equal(ac(engine), 13)
 })
 
+test('the field spec of the AC of an armour says how the ascending AC rule shows it', (t) => {
+  const armour = fighter(t).fieldSpecs().item_kinds.find((k) => k.key === 'armour')!
+
+  assert.deepEqual(armour.fields.find((f) => f.key === 'ac')!.mirrored, { section: 'ose', key: 'ascending_ac', label: 'Ascending AC', sum: 19 })
+})
+
 test('a change of the AC rule reaches the open character sheet', async (t) => {
   const client = await (await serveApp(t, fighter(t))).connect()
   await client.receive()

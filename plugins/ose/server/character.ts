@@ -48,6 +48,7 @@ export const memberFields = (thiefSkills: FieldSpecData): PyDict<FieldSpecData> 
   ['ac', { type: 'integer', label: 'Armour class', edit: 'derived', card: true }],
   ['ac_modifier', { type: 'integer', label: 'AC modifier', edit: 'correction' }],
   ['thac0', { type: 'integer', label: 'THAC0', edit: 'derived' }],
+  ['attack_bonus', { type: 'string', label: 'Attack bonus', edit: 'derived' }],
   ['abilities', {
     type: 'group', label: 'Ability scores', edit: 'correction', card: true, parts: pyDict(ABILITIES.map((a) => [a, a])),
     roll: { procedure: 'ose.ability_check', member: 'member', part: 'ability' },

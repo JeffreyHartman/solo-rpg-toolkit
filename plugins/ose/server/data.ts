@@ -4,6 +4,11 @@ import type { ScoreMethod, Scores } from '../../../packages/server/src/character
 import type { EngineEventFields } from '../../../packages/server/src/events.ts'
 import type { State } from '../../../packages/server/src/state.ts'
 
+/** The optional rule that shows and compares each armour class in its ascending form. */
+export const ASCENDING_AC = 'ascending_ac'
+/** What a descending armour class and its ascending form add up to, and a THAC0 and its attack bonus. */
+export const ASCENDING_SUM = 19
+
 /** The latest roll of the ability scores, until a character is made with it. */
 interface KeptScores {
   method: ScoreMethod

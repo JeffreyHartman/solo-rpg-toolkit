@@ -112,7 +112,7 @@ export class OsePlugin implements Plugin {
     registry.addJudgmentCategory('ose.rules', 'Rules the OSE book leaves open')
     registry.addMemberFields(this, memberFields(thief.thiefSkillsField(thiefSkills)), {
       ac: (state, member, ctx) => shownArmourClass(combat.optionalRules(ctx), state, member),
-      thac0: (_state, member) => levels.thac0(classes, member),
+      ...combat.attackFields(classes),
       saves: (_state, member) => levels.saves(member),
       hit_die: (_state, member) => levels.hitDie(member),
       next_level: (_state, member) => levels.nextLevelAt(classes, member),
@@ -160,7 +160,7 @@ export class OsePlugin implements Plugin {
     checks.register(registry)
     thief.register(registry, thiefSkills)
     doors.register(registry, this)
-    combat.register(registry, bestiary)
+    combat.register(registry, bestiary, classes)
     keptHp.register(registry)
     encounters.register(registry, this.dataDir, bestiary)
     xp.register(registry)

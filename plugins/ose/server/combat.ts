@@ -39,20 +39,21 @@ import { hitPoints, isDead, livingMember, member as partyMember, monsterLabel, s
 import { pyDict, pyEquals, pyList, pyOr, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { BROADCAST, type EngineEvent } from '../../../packages/server/src/events.ts'
 import {
-  ACTORS, AUTO, CONFIRM, PLAYER, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type Responder, type Target,
-  type Trigger,
+  ACTORS, AUTO, CONFIRM, PLAYER, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type DerivedField, type Responder, type Target,
+  type TargetSource, type Trigger,
 } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { noRoll, wake, type Event, type Member, type State, type Token } from '../../../packages/server/src/state.ts'
 import { timeOf } from '../../../packages/server/src/time.ts'
 import { plural } from '../../../packages/server/src/words.ts'
-import { armourClass, ASCENDING_AC, ascending } from './armour-class.ts'
+import { armourClass, ascending } from './armour-class.ts'
 import { rollAmount, type Attack, type Bestiary, type MonsterGroup } from './bestiary.ts'
-import { encounterOf } from './data.ts'
+import { ASCENDING_AC, ASCENDING_SUM, encounterOf } from './data.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
 import { equippedWeapon } from './items.ts'
 import { keepHitPoints, takeHitPoints } from './kept-hp.ts'
-import { memberModifier, oseMember } from './member.ts'
+import { thac0Of, type ClassLevels } from './levels.ts'
+import { memberModifier } from './member.ts'
 import { earnMonster } from './xp.ts'
 
 type Side = 'party' | 'monsters'
@@ -109,18 +110,18 @@ const RUN_BONUS = 2
 export const DARKNESS_PENALTY = -4
 const PHASE_LABELS: Readonly<Record<string, string>> = { party: 'party acts', monsters: 'monsters act' }
 
-export function register(registry: Registry, bestiary: Bestiary): void {
+export function register(registry: Registry, bestiary: Bestiary, classes: ClassLevels): void {
   for (const rule of OPTIONAL_RULES) registry.addSetting('ose', rule, RULE_LABELS[rule]!, ['off', 'on'], 'off')
   registry.addProcedure('ose.initiative', initiative, AUTO, {
     label: 'Roll initiative', starters: [REFEREE], outcomes: INITIATIVE_OUTCOMES, rule: 'ose.initiative',
   })
-  registry.addProcedure('ose.attack', attack, CONFIRM, {
+  registry.addProcedure('ose.attack', attack(classes), CONFIRM, {
     label: 'Attack',
     target: true,
     inputs: pyDict([['member', { type: 'member', label: 'Attacker' }], ['monster', { type: 'string', label: 'Monster id' }]]),
     outcomes: ATTACK_OUTCOMES,
     rule: 'ose.attack_rolls',
-    targetSource: attackTargetSource,
+    targetSource: attackTargetSource(classes),
   })
   registry.addOutcomes('ose.monster_attack', MONSTER_ATTACK_OUTCOMES, 'ose.attack_rolls')
   registry.addOutcomes('ose.damage', DAMAGE_OUTCOMES, 'ose.damage')
@@ -511,14 +512,14 @@ function roundEnded(combat: Combat): Event {
  * A melee attack throw: d20 plus the `throwModifiers` at or over THAC0 minus the target's AC. A natural 20 hits and a 1
  * misses.
  */
-export const attack: CommandHandler = (state, command, ctx) => {
+const attack = (classes: ClassLevels): CommandHandler => (state, command, ctx) => {
   const combat = requirePartyTurn(state)
   const inputs = command.inputs as Record<string, string>
   const target = command.target as Target
   const member = readyMember(state, combat, inputs.member!)
   const monster = liveMonster(combat, inputs.monster!)
   const modifiers = throwModifiers(state, member)
-  const { thac0 } = oseMember(member)
+  const thac0 = thac0Of(classes, member)
   const rules = optionalRules(ctx)
   const throw_ = attackThrow(rules, thac0, stats(combat, monster).ac, modifiers.total, ctx)
   const { natural, total } = throw_
@@ -585,11 +586,11 @@ function readyMembers(state: State, combat: Combat): Member[] {
   return standing(state).filter((m) => !ose(combat).acted.includes(m.id))
 }
 
-function attackTargetSource(state: State, inputs: PyDict<PyValue>, ctx: CommandContext): Target | null {
+const attackTargetSource = (classes: ClassLevels): TargetSource => (state, inputs, ctx) => {
   const combat = requireCombat(state)
   const ac = stats(combat, liveMonster(combat, inputs.monster as string)).ac
-  const member = oseMember(partyMember(state, inputs.member))
-  return attackTarget(optionalRules(ctx), member.thac0, ac, `AC ${ac}`, throwModifiers(state, member).named)
+  const member = partyMember(state, inputs.member)
+  return attackTarget(optionalRules(ctx), thac0Of(classes, member), ac, `AC ${ac}`, throwModifiers(state, member).named)
 }
 
 /** The optional rules the campaign settings turn on. A campaign with no setting uses none. */
@@ -615,9 +616,20 @@ function modifierText(ability: [string, number] | null): string {
   return ability && ability[1] ? `${ability[0]} ${pySigned(ability[1])}` : ''
 }
 
-/** The attack bonus of an attacker with this THAC0: 19 minus THAC0 under ascending AC, 0 otherwise. */
+/** The attack bonus of an attacker with this THAC0: `ASCENDING_SUM` minus THAC0 under ascending AC, 0 otherwise. */
 export function attackBonus(rules: Set<string>, thac0: number): number {
-  return rules.has(ASCENDING_AC) ? 19 - thac0 : 0
+  return rules.has(ASCENDING_AC) ? ASCENDING_SUM - thac0 : 0
+}
+
+/** What the character sheet shows of the attack throw of a member: its attack bonus under ascending AC, and its THAC0 otherwise. */
+export function attackFields(classes: ClassLevels): Record<'thac0' | 'attack_bonus', DerivedField> {
+  return {
+    thac0: (_state, member, ctx) => (optionalRules(ctx).has(ASCENDING_AC) ? null : thac0Of(classes, member)),
+    attack_bonus: (_state, member, ctx) => {
+      const rules = optionalRules(ctx)
+      return rules.has(ASCENDING_AC) ? pySigned(attackBonus(rules, thac0Of(classes, member))) : null
+    },
+  }
 }
 
 /** The rule key an attack card cites: the ascending AC rule when the campaign uses it. */

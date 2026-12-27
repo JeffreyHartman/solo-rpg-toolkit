@@ -43,7 +43,7 @@ function nextLevel(classes: ClassLevels, member: Member): ClassLevel | undefined
 }
 
 /** The THAC0 of the class and the level of `member`. */
-export function thac0(classes: ClassLevels, member: Member): number {
+export function thac0Of(classes: ClassLevels, member: Member): number {
   const { class: characterClass } = oseMember(member)
   return characterClass === undefined ? CLASSLESS_THAC0 : atLevel(classes[characterClass]!, member).thac0
 }

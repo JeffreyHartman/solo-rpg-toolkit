@@ -2,11 +2,9 @@
 import { UNARMORED_AC } from '../../../packages/server/src/character.ts'
 import { itemsOf } from '../../../packages/server/src/items.ts'
 import type { Member, State } from '../../../packages/server/src/state.ts'
+import { ASCENDING_AC, ASCENDING_SUM } from './data.ts'
 import { ARMOUR, SHIELD } from './items.ts'
 import { memberModifier, oseMember } from './member.ts'
-
-/** The optional rule that shows and compares each armour class in its ascending form. */
-export const ASCENDING_AC = 'ascending_ac'
 
 /** The armour class of `member`, in descending AC: worn gear, less the Dexterity modifier and the AC modifier. */
 export function armourClass(state: State, member: Member): number {
@@ -23,5 +21,5 @@ export function shownArmourClass(rules: Set<string>, state: State, member: Membe
 
 /** The ascending AC of the descending `ac`. */
 export function ascending(ac: number): number {
-  return 19 - ac
+  return ASCENDING_SUM - ac
 }

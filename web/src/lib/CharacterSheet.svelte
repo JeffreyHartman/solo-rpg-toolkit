@@ -24,7 +24,7 @@
     title?: string
   } = $props()
 
-  let single = $derived(fields.filter((f) => f.type !== 'list' && !(f.edit === 'derived' && f.type === 'group' && member[f.key] == null)))
+  let single = $derived(fields.filter((f) => f.type !== 'list' && !(f.edit === 'derived' && member[f.key] == null)))
   let lists = $derived(fields.filter((f) => f.type === 'list'))
   let carried = $derived((game.state?.items ?? []).filter((i) => i.carrier === who))
 
