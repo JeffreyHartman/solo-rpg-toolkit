@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { createCharacter, expect, menuAction, test } from './fixtures.ts'
+import { createCharacter, expect, lightTorch, menuAction, test } from './fixtures.ts'
 
 // Fixed dice, in the order the engine asks for them.
 const DICE = [
@@ -183,7 +183,8 @@ test('a delve over two sessions, from a new campaign to the recap', async ({ pag
   await expect(page.getByText('The party goes from Hill road to Dungeon mouth by way of Ford.')).toBeVisible()
   await expect(page.locator('svg text', { hasText: 'collapsed stair' })).toBeVisible()
 
-  // Tess takes the stair down to level 1, then walks into the next area. Each first entry wakes the Referee.
+  // Tess lights the torch of the starting gear, takes the stair down to level 1, then walks into the next area. Each first entry wakes the Referee.
+  await lightTorch(page)
   await page.getByRole('button', { name: 'Take the collapsed stair' }).click()
   await expect(page.getByText('Stone steps lead down.')).toBeVisible()
   // The route started no turn: the stair's turn is the second one of the script, not the third.

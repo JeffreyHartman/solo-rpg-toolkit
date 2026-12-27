@@ -1,4 +1,4 @@
-import { enterTable, expect, giveItems, test } from './fixtures.ts'
+import { enterTable, expect, giveItems, litTorch, test } from './fixtures.ts'
 
 const FIGHTER = {
   class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4, hit_die: 'd8',
@@ -42,6 +42,7 @@ test('each character sheet shows its coins, and "Give to..." on the coins line m
     editState: (state) => {
       state.party.members = [{ id: 'c1', name: 'Aldric', ...FIGHTER }, { id: 'c2', name: 'Brena', ...FIGHTER }]
       state.party.coins = { cp: 0, sp: 0, ep: 0, gp: 30, pp: 0 }
+      litTorch(state)
     },
   })
   await page.goto(harness.url)

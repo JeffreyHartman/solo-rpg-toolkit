@@ -10,10 +10,9 @@ import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError, PluginError } from '../src/errors.ts'
 import type { LightSource } from '../src/light.ts'
 import { pyDict } from '../src/python.ts'
-import { addMember } from '../src/party.ts'
-import { PLAYER, REFEREE, Registry, type Plugin } from '../src/registry.ts'
+import { PLAYER, REFEREE, Registry } from '../src/registry.ts'
 import type { Event, State } from '../src/state.ts'
-import { bareEngine, goblinFight, NO_WANDERING_PLUGINS, oseEngine, oseRegistry, reopen, one } from './fixtures.ts'
+import { bareEngine, goblinFight, HAND_MADE_MAP, NO_WANDERING_PLUGINS, openOse, oseEngine, oseRegistry, reopen, one } from './fixtures.ts'
 
 function rest(engine: Engine, times = 1) {
   let events = engine.act({ type: 'procedure', name: 'ose.rest' })
@@ -23,11 +22,18 @@ function rest(engine: Engine, times = 1) {
 
 const light = (engine: Engine) => engine.state().light as LightSource[]
 
+/** The first character, typed in, so that its creation rolls no dice. */
+const CREATE = {
+  type: 'procedure', name: 'ose.create_character',
+  inputs: { character_name: 'Brannoc', class: 'Fighter' },
+  typed: { STR: 9, INT: 12, WIS: 7, DEX: 14, CON: 16, CHA: 10, level: 1, hp: 6, gp: 35 },
+}
+
 function throwsMatching(run: () => unknown, kind: new (...args: never[]) => Error, pattern: RegExp): void {
   assert.throws(run, (error) => error instanceof kind && pattern.test(error.message))
 }
 
-test('the ose starting torch burns one turn on the engine list', (t) => {
+test('a lit torch burns one turn on the engine list', (t) => {
   const engine = oseEngine(t)
   rest(engine)
 
@@ -132,7 +138,7 @@ test('oil feeds a lantern under each name that people write for it', (t) => {
   assert.deepEqual(items(engine), [['party', 'Lantern', 1]])
 })
 
-/** Brannoc and Aldo, each with a torch to light, in the party's phase of a fight with a goblin. `burning` replaces the starting torch. */
+/** Brannoc and Aldo, each with a torch to light, in the party's phase of a fight with a goblin. `burning` replaces the lit torch. */
 function torchFight(t: TestContext, rolls: number[] = [], burning?: LightSource[]): Engine {
   const changes = { combat: goblinFight('level-1'), ...(burning && { light: burning }) }
   const engine = oseEngine(t, rolls, { party: [{ name: 'Brannoc' }, { name: 'Aldo' }], changes })
@@ -476,40 +482,46 @@ test('a light unit that is not a time unit of the ruleset stops the campaign fro
   }), PluginError, /'hour', which is not a time unit/)
 })
 
-/** A ruleset with dungeon turns and a candle, which a new campaign starts with, lit for two turns. */
-function candleRuleset(registry: Registry, plugin: Plugin): void {
-  registry.setTimeUnits(plugin, pyDict([['turn', { label: 'turn', seconds: 600 }]]))
-  registry.setLightSources(plugin, ['candle'], 'turn', { source: 'candle', amount: 2 })
-  registry.addCommand('bare.recruit', (state) => {
-    const added = addMember(state, pyDict([['name', 'Wren']]))
-    return [{ type: 'character_created', member: added.id, text: 'Wren joins the party.' }]
-  }, [PLAYER])
-}
+test('a new OSE campaign has no light and one torch in the party gear, which the first character lights', (t) => {
+  const engine = oseEngine(t, [], { party: [] })
+  assert.deepEqual(light(engine), [])
+  assert.deepEqual(engine.state().items, [
+    { id: 'i1', name: 'Torch', quantity: 1, carrier: 'party', kind: 'item', data: {} },
+  ])
 
-test('a new campaign starts with the starting light of the ruleset, held by the first member', (t) => {
-  const engine = bareEngine(t, { party: [{ name: 'Aldo' }] }, candleRuleset)
+  engine.act(CREATE)
+  assert.deepEqual(items(engine), [['party', 'Torch', 1]])
 
-  assert.deepEqual(light(engine), [{ id: 'l1', source: 'candle', bearer: 'c1', remaining: { value: 1200, max: 1200 } }])
+  assert.deepEqual(lines(lights(engine, 'torch')), ['Brannoc lights a torch from the party gear (0 left).'])
+  assert.deepEqual(items(engine), [])
+  assert.deepEqual(light(engine), [{ id: 'l1', source: 'torch', bearer: 'c1', remaining: { value: 3600, max: 3600 } }])
 })
 
-test('the first character created carries a source that no member holds', (t) => {
-  const engine = bareEngine(t, { party: [] }, candleRuleset)
-  assert.equal(light(engine)[0]!.bearer, null)
+test('a saved campaign that is opened again gets no second torch, before or after its torch is lit', (t) => {
+  const first = oseEngine(t, [], { party: [] })
+  first.act(CREATE)
+  const again = openOse(first.paths.root)
+  assert.deepEqual(items(again), [['party', 'Torch', 1]])
 
-  engine.act({ type: 'bare.recruit' })
+  lights(again, 'torch')
+  const last = openOse(first.paths.root)
 
-  assert.equal(light(engine)[0]!.bearer, 'c1')
+  assert.deepEqual(items(last), [])
+  assert.equal(light(last).length, 1)
 })
 
-test('the starting light is one of the light sources and burns a positive whole number of the unit', () => {
-  const ruleset = { name: 'bare', kind: 'ruleset' as const, register: () => {} }
-  throwsMatching(() => new Registry().setLightSources(ruleset, ['torch'], 'turn', { source: 'lamp', amount: 2 }), PluginError, /'lamp' is not one of torch/)
-  throwsMatching(() => new Registry().setLightSources(ruleset, ['torch'], 'turn', { source: 'torch', amount: 0 }), PluginError, /positive whole number/)
+test('a new campaign in a settlement warns of no darkness', (t) => {
+  const engine = oseEngine(t, [], { party: [], mapData: { ...HAND_MADE_MAP, settlement: true } })
+
+  const events = engine.act({ type: 'pass_time', amount: 1, unit: 'turn' }, REFEREE)
+
+  assert.ok(!events.some((e) => e.type === 'ose.darkness'))
+  assert.ok(readFileSync(engine.paths.stateNote, 'utf8').includes('Light: none'))
 })
 
-test('the engine seeds the light and the fight, and no ruleset does', (t) => {
+test('a campaign with no ruleset starts with no light, no items and no fight', (t) => {
   const state = bareEngine(t).state()
 
-  assert.deepEqual([state.light, state.combat], [[], null])
+  assert.deepEqual([state.light, state.items, state.combat], [[], [], null])
   assert.deepEqual(Object.keys(oseRegistry().stateDefaults), ['ose'])
 })

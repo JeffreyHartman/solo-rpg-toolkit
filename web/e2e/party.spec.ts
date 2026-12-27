@@ -1,4 +1,4 @@
-import { enterTable, expect, giveItems, test } from './fixtures.ts'
+import { enterTable, expect, giveItems, litTorch, test } from './fixtures.ts'
 
 const withGear = (state: Record<string, any>) => {
   state.party.members = [{ id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 } }]
@@ -50,6 +50,7 @@ test('no screen shows a member id: the cards, the character sheet, the roll form
   const harness = await launch({
     editState: (state) => {
       state.party.members = [{ id: 'c1', name: 'Brannoc', ...BRANNOC }, { id: 'c2', name: 'Aldo', ...BRANNOC }]
+      litTorch(state)
       state.proposals = {
         next_id: 2,
         pending: [{

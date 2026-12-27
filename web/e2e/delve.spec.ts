@@ -1,7 +1,7 @@
 // The exit test of phase 3 (#198): one scripted delve in a campaign with OSE, FlexTale and Mythic.
 import { mkdirSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { createCharacter, expect, test } from './fixtures.ts'
+import { createCharacter, expect, lightTorch, test } from './fixtures.ts'
 
 const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
@@ -83,7 +83,8 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   await start.click()
   await expect(page.getByText('Rain falls on the dungeon mouth.')).toBeVisible()
 
-  // Enter the FlexTale level, then explore: the hall beyond holds a hidden trap.
+  // Light the torch, enter the FlexTale level, then explore: the hall beyond holds a hidden trap.
+  await lightTorch(page)
   await page.getByRole('button', { name: 'Take the collapsed stair' }).click()
   await expect(page.getByText('Stone steps lead down.')).toBeVisible()
   await actions(page).getByRole('button', { name: 'Take the north passage' }).click()

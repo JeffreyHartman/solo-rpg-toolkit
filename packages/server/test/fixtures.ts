@@ -119,12 +119,19 @@ export function reopen(
   return openCampaign(root, dice, { ...BUILTIN_PLUGINS, ...factories }, rulesDir, refereeRuns)
 }
 
+/** The light and the items of an OSE campaign whose first member has lit the torch of the starting gear. */
+export const TORCH_LIT: Partial<State> = {
+  light: [{ id: 'l1', source: 'torch', bearer: 'c1', remaining: { value: 3600, max: 3600 } }], items: [],
+}
+
 /**
  * A campaign folder in `root` made by `createCampaign`, with `mapData` as map `level-1`, the party token in `start`,
  * and `changes` saved into its state, as `make_campaign` of `harness_fixtures.py` and `write_json` in the Python tests.
+ * An OSE campaign with a party is in play, so its torch is lit. With an empty party it is a new campaign.
  */
 export function makeCampaign(root: string, options: CampaignOptions = {}): string {
-  const { plugins = [], mapData = HAND_MADE_MAP, start = 'gate', party = [{ name: 'Brannoc' }], extraMaps = {}, changes = {}, settings = null } = options
+  const { plugins = [], mapData = HAND_MADE_MAP, start = 'gate', party = [{ name: 'Brannoc' }], extraMaps = {}, settings = null } = options
+  const changes = { ...(plugins.includes('ose') && party.length ? TORCH_LIT : {}), ...options.changes }
   createCampaign(root, plugins, {
     mapData, start, party: pyCopy(party) as never, extraMaps: pyDict(Object.entries(extraMaps)), settings,
   })

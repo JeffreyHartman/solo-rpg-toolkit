@@ -25,3 +25,4 @@ The engine keeps one engine time for each campaign: a whole number of seconds si
 ## Amendments
 
 - Amended 2026-12-15: `setLightSources` takes the light that a new campaign starts with, `{source, amount}`. The engine seeds `state.light` with it, held by the first member, and gives an unheld source a bearer when a member is created. A ruleset no longer writes `state.light`.
+- Amended 2026-12-27: this replaces the amendment above. A new campaign starts with no light, because it opens in a town, hours from the dungeon, and a lit torch burns out on the road. OSE names an unlit torch as starting gear (ADR 0011), and every light source has a bearer.

@@ -76,6 +76,10 @@ _Avoid_: owner, holder, bearer (a bearer holds a light source)
 The coins and items that the party holds and no one member carries, for example treasure that the party found.
 _Avoid_: stash, loot, party inventory
 
+**Starting gear**:
+The items that a new campaign holds in the party gear, which the ruleset names, for example one unlit torch in OSE.
+_Avoid_: starting light, starting equipment
+
 **Party sheet**:
 The full view of the party gear. The player opens it from the party card in the dock and edits it there.
 _Avoid_: party actor, group sheet

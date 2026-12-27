@@ -26,8 +26,8 @@
   }
 
   function label(s: LightSource): string {
-    const name = members.find((m) => m.id === s.bearer)?.name
-    return `${s.source} ${inUnit(s.remaining.value)}/${inUnit(s.remaining.max)}${name ? ` (${name})` : ''}`
+    const name = members.find((m) => m.id === s.bearer)?.name ?? 'nobody'
+    return `${s.source} ${inUnit(s.remaining.value)}/${inUnit(s.remaining.max)} (${name})`
   }
 
   function light(e: SubmitEvent): void {
@@ -53,9 +53,8 @@
       {#each sources as s (s.id)}
         <div class="row" aria-label="Light source {s.source} {s.id}">
           <span class="name">{s.source}</span>
-          <select aria-label="{s.source} bearer" value={s.bearer ?? ''} {disabled}
+          <select aria-label="{s.source} bearer" value={s.bearer} {disabled}
             onchange={(e) => setBearer(s, e.currentTarget.value)}>
-            {#if !s.bearer}<option value="" disabled>nobody</option>{/if}
             {#each bearers as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
           </select>
           <input type="number" aria-label="{s.source} {plural} left" min="0" max={inUnit(s.remaining.max)}

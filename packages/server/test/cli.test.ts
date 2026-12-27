@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { createServer, type AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { main, type MainDeps } from '../src/main.ts'
 import type { PluginFactory } from '../src/registry.ts'
 import type { App } from '../src/server.ts'
@@ -30,7 +31,7 @@ async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<
   const out: string[] = []
   const err: string[] = []
   const deps: MainDeps = {
-    repo: '/repo',
+    repo: fileURLToPath(new URL('../../..', import.meta.url)),
     run: (app, host, port, listening) => {
       apps.push(app)
       calls.push([host, port])

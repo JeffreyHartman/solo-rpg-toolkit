@@ -7,17 +7,14 @@ import type { EngineEvent } from '../../../packages/server/src/events.ts'
 import { itemsOf, takeItem } from '../../../packages/server/src/items.ts'
 import { LIGHT_LIT } from '../../../packages/server/src/light.ts'
 import { member, PARTY } from '../../../packages/server/src/party.ts'
-import type { Responder, StartingLight } from '../../../packages/server/src/registry.ts'
+import type { Responder } from '../../../packages/server/src/registry.ts'
 import type { Item, Member, State } from '../../../packages/server/src/state.ts'
 import { withArticle } from '../../../packages/server/src/words.ts'
 import { takeMemberTurn } from './combat.ts'
 import { findEquipment, lightGear, type EquipmentRow } from './equipment.ts'
 
-const TORCH_TURNS = 6 // OSE: a torch burns for 1 hour, which is 6 turns
-/** The burn time of each light source in dungeon turns. OSE: a lantern flask of oil burns for 4 hours. */
-export const LIGHT_TURNS: Readonly<Record<string, number>> = { torch: TORCH_TURNS, lantern: 24 }
-/** A new campaign starts with one lit torch. */
-export const STARTING_LIGHT: StartingLight = { source: 'torch', amount: TORCH_TURNS }
+/** The burn time of each light source in dungeon turns. OSE: a torch burns for 1 hour, and a lantern flask of oil for 4 hours. */
+export const LIGHT_TURNS: Readonly<Record<string, number>> = { torch: 6, lantern: 24 }
 
 /** Answer `light_requested` with the burn time of a torch or a lantern. A correction uses no gear and no turn. */
 export function lightResponder(dataDir: string): Responder<EngineEvent<'light_requested'>> {

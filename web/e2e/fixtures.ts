@@ -1,4 +1,4 @@
-import { test as base, type Locator, type Page } from '@playwright/test'
+import { expect, test as base, type Locator, type Page } from '@playwright/test'
 import { startHarness, startScriptedHarness, type Harness, type HarnessOptions, type ScriptedHarness } from './harness.ts'
 
 /** Sends one browser-to-server message from Node; the server broadcasts its results to the page too. */
@@ -29,6 +29,21 @@ export function giveItems(state: Record<string, any>, carrier: string, rows: [st
     state.next_ids.i = (state.next_ids.i ?? 0) + 1
     state.items.push({ id: `i${state.next_ids.i}`, name, quantity, carrier, kind: 'item', data: {} })
   }
+}
+
+/** The torch of a new OSE campaign, lit in the hand of the member `bearer`, for an `editState`. */
+export function litTorch(state: Record<string, any>, bearer = 'c1'): void {
+  state.light = [{ id: 'l1', source: 'torch', bearer, remaining: { value: 3600, max: 3600 } }]
+  state.items ??= []
+}
+
+/** Lights a torch for the first member with the light line of the status bar. */
+export async function lightTorch(page: Page): Promise<void> {
+  const line = page.getByRole('button', { name: /^light:/ })
+  await line.click()
+  await page.getByRole('dialog', { name: 'Light' }).getByRole('button', { name: 'Light', exact: true }).click()
+  await expect(line).toHaveText(/torch 6\/6/)
+  await line.click()
 }
 
 /** Clicks the one offer on the campaign screen: Resume session N, Start a new session, or Start the campaign. */

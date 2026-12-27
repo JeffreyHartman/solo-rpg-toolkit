@@ -36,10 +36,12 @@ import type { FieldSpec } from './fields.ts'
 import { makeProcedureRows } from './generators.ts'
 import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startCoins } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
+import { addCheckedItem } from './items.ts'
 import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
-import { engineTriggers, startingLight } from './light.ts'
+import { engineTriggers } from './light.ts'
 import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
+import { PARTY } from './party.ts'
 import { playerState as playerCopy, viewed } from './playerview.ts'
 import { emptyProposals } from './proposals.ts'
 import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
@@ -113,15 +115,6 @@ const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
 /** The engine's own answer to each event type, which runs before the plugin triggers of the event. */
 type EngineTriggers = Readonly<Record<string, (state: State, event: Event) => Event[]>>
 
-/** The triggers of `first` and `second`. Where both answer one event type, the answer of `first` runs first. */
-function joinTriggers(first: EngineTriggers, second: EngineTriggers): EngineTriggers {
-  const joined: Record<string, (state: State, event: Event) => Event[]> = { ...first, ...second }
-  for (const type of Object.keys(first).filter((key) => Object.hasOwn(second, key))) {
-    joined[type] = (state, event) => [...first[type]!(state, event), ...second[type]!(state, event)]
-  }
-  return joined
-}
-
 /** The "Session N starts" card, as `Engine.sessionCard` returns it. */
 export type SessionCard = SessionCardFields & { type: typeof SESSION_STARTED; text: string }
 
@@ -158,10 +151,13 @@ export class Engine {
       if (!Object.hasOwn(state, key)) state[key] = factory(state)
     }
     startCoins(state, registry.coins)
-    state.items ??= []
+    if (state.items === undefined) {
+      state.items = []
+      for (const name of registry.startingGear) addCheckedItem(state, registry.itemKinds, PARTY, name)
+    }
     this.memberFields = memberFieldSpecs(registry.coins, registry.memberFields)
     this.partyFields = partyFieldSpecs(registry.coins, registry.partyFields)
-    state.light ??= startingLight(state, registry)
+    state.light ??= []
     state.combat ??= null
     state.time ??= 0
     state.proposals ??= emptyProposals()
@@ -173,7 +169,7 @@ export class Engine {
     this.settingsStore = new CampaignSettings(paths.campaignSettings)
     this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)), registry.timeUnits, refereeRuns)
     this.calculateFields(state)
-    this.engineTriggers = joinTriggers(engineTriggers(registry.timeUnits), deathTriggers)
+    this.engineTriggers = { ...engineTriggers(registry.timeUnits), ...deathTriggers }
     this.lightUnit = registry.lightUnit
     this.doors = new DoorRules({
       closed: bindDoors(registry.doorProcedures.closed, this.context),

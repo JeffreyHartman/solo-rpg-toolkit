@@ -13,7 +13,7 @@
 import type { CommandFamily } from './command.ts'
 import { FIELD_EDITED, PLAYER_EDIT } from './fieldedits.ts'
 import { IllegalActionError } from '../errors.ts'
-import { checkLightAnswer, inUnit, label, LIGHT, LIGHT_REQUESTED, outEvent, sourcesOf, type LightSource } from '../light.ts'
+import { bearerName, checkLightAnswer, inUnit, label, LIGHT, LIGHT_REQUESTED, outEvent, sourcesOf, type LightSource } from '../light.ts'
 import { livingMember } from '../party.ts'
 import { isWholeNumber, pyCopy, pyInt, pyOr, pyRepr, pyStr, pyStrip } from '../python.ts'
 import { noRoll, type Event, type State } from '../state.ts'
@@ -41,10 +41,9 @@ export function lightCommand(state: State, command: Record<string, unknown>, uni
   const cell = command.cell
   if (cell === 'bearer') {
     const old = source.bearer
-    const oldName = state.party.members.find((m) => m.id === old)?.name ?? 'nobody'
     const new_ = livingMember(state, command.value ?? null)
     source.bearer = new_.id
-    return [edited(source, 'set', 'bearer', null, old, new_.id, `Light ${before} bearer ${oldName} → ${new_.name}`)]
+    return [edited(source, 'set', 'bearer', null, old, new_.id, `Light ${before} bearer ${bearerName(state, old)} → ${new_.name}`)]
   }
   if (cell !== 'remaining') {
     throw new IllegalActionError(`a light source has a bearer and a remaining time, not ${pyRepr(cell ?? null)}`)

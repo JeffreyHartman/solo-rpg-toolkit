@@ -374,7 +374,7 @@ export interface LightSource {
   id: string
   source: string
   /** The member id of the bearer. */
-  bearer: string | null
+  bearer: string
   /** The time left and the burn time, in seconds. */
   remaining: Track
 }

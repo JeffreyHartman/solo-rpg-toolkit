@@ -21,7 +21,7 @@ import { PLAYER, REFEREE, type CommandHandler, type Plugin } from '../src/regist
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { areaRoll, DEFAULT_TABLES, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
-import { copyOseTables, NO_RULES, reopen, tempFolder, one, wakes, writeTable, type NewMember } from './fixtures.ts'
+import { copyOseTables, makeCampaign, NO_RULES, reopen, tempFolder, one, wakes, writeTable, type NewMember } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -90,16 +90,12 @@ function make(
   copyOseTables(data)
   writeTable(data, WANDERING_GOBLIN.name, WANDERING_GOBLIN)
   writeFileSync(join(data, 'bestiary.json'), JSON.stringify(BESTIARY))
-  createCampaign(join(root, 'campaign'), plugins, {
-    mapData: { ...MAP, stocker } as unknown as GameMap, start: 'start', party: structuredCopy(party ?? [BRANNOC]) as never,
+  makeCampaign(join(root, 'campaign'), {
+    plugins, mapData: { ...MAP, stocker } as unknown as GameMap, start: 'start', party: party ?? [BRANNOC],
     settings: pyDict([['ose', pyDict(rules.map((rule) => [rule, 'on'] as const))]]),
   })
   const factories = { ose: () => new OsePlugin(data, NO_RULES, wandering), flextale: () => new FlextalePlugin(data), ambush: () => AMBUSH }
   return reopen(join(root, 'campaign'), new ScriptedDice(rolls), factories)
-}
-
-function structuredCopy(party: NewMember[]): NewMember[] {
-  return JSON.parse(JSON.stringify(party)) as NewMember[]
 }
 
 function start(t: TestContext, tail: number[], options: MakeOptions = {}): [Engine, Event[]] {

@@ -10,7 +10,6 @@ import { CLASS_HIT_DICE, classSaves, SAVE_TABLES, SAVES } from '../src/character
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
-import type { LightSource } from '../src/light.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { ScriptedDice } from '../src/rng.ts'
@@ -188,14 +187,6 @@ test('the kept scores survive a restart', (t) => {
   const engine = rolledEngine(t, SCORE_ROLLS)
 
   assert.deepEqual(keptScores(openEngine(engine.paths.root)), FIGHTER_SCORES)
-})
-
-test('the first character carries the unclaimed torch', (t) => {
-  const engine = rolledEngine(t, SCORE_ROLLS, FIGHTER_ROLLS)
-
-  engine.act(create())
-
-  assert.equal((engine.state().light as LightSource[])[0]!.bearer, 'c1')
 })
 
 const PAPER = { STR: 9, INT: 12, WIS: 7, DEX: 14, CON: 16, CHA: 10, level: 4, hp: 21, gp: 35 }

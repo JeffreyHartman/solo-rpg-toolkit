@@ -2,12 +2,9 @@
  * The light, ported from `light.py`: the engine's list of light sources and its burn as engine time passes (ADR 0009,
  * ADR 0013).
  *
- * `state.light` is a list of `{id, source, bearer, remaining: {value, max}}`. `bearer` is the id of a party member,
- * or null for a source that no member holds yet. `remaining` counts seconds. On each `time_passed` event the engine
- * burns the seconds of the pass from each `remaining`, and a source at 0 leaves the list. `time_set` burns nothing.
- *
- * A new campaign starts with the starting light that the ruleset names in `Registry.setLightSources`, held by the first
- * member. With an empty party nobody holds it, and the first `character_created` event gives it to that character.
+ * `state.light` is a list of `{id, source, bearer, remaining: {value, max}}`, empty in a new campaign. `bearer` is the
+ * id of a party member. `remaining` counts seconds. On each `time_passed` event the engine burns the seconds of the pass
+ * from each `remaining`, and a source at 0 leaves the list. `time_set` burns nothing.
  *
  * A ruleset answers the `light_requested` event with a `light_lit` event,
  * `{type: "light_lit", source, bearer, amount, unit, text}`: the burn time is `amount` of the ruleset time unit with the
@@ -34,29 +31,16 @@ export const LIGHT_PASSED = 'light_passed'
 export interface LightSource {
   id: string
   source: string
-  bearer: string | null
+  bearer: string
   remaining: { value: number; max: number }
 }
 
 /** A source with a full track of `seconds` and an id that no source in `sources` holds. */
-export function newSource(sources: readonly Record<string, unknown>[], source: string, bearer: string | null, seconds: number): LightSource {
+export function newSource(sources: readonly Record<string, unknown>[], source: string, bearer: string, seconds: number): LightSource {
   const taken = sources
     .filter((s) => pyStr(pyGet(s, 'id', '')).startsWith('l') && pyIsDigit((s.id as string).slice(1)))
     .map((s) => pyIntOf((s.id as string).slice(1)))
   return { id: `l${Math.max(0, ...taken) + 1}`, source, bearer, remaining: { value: seconds, max: seconds } }
-}
-
-/** The light that a new campaign starts with: the ruleset's starting source, held by the first member, or none. */
-export function startingLight(state: State, registry: Registry): LightSource[] {
-  const start = registry.startingLight
-  if (start === null) return []
-  return [newSource([], start.source, state.party.members[0]?.id ?? null, start.amount * registry.lightUnit!.seconds)]
-}
-
-/** Each source that no member holds goes to the member of a `character_created` event. */
-function bearUnheld(state: State, event: Event): Event[] {
-  for (const source of sourcesOf(state)) source.bearer ||= event.member as string
-  return []
 }
 
 /** Each source that `from` bears goes to `to`, told in one `light_passed` event. */
@@ -121,24 +105,20 @@ export function checkLightAnswer(registry: Registry): void {
 
 /** The event of `source`, which has left the list. */
 export function outEvent(state: State, source: LightSource): Event {
-  const name = bearerName(state, source)
-  const holder = name ? `${name}'s` : 'The'
   return {
     type: LIGHT_OUT, id: source.id, source: source.source, bearer: source.bearer, left: sourcesOf(state).length,
-    text: `${holder} ${source.source} burns out.`,
+    text: `${bearerName(state, source.bearer)}'s ${source.source} burns out.`,
   }
 }
 
-/** The name of the member who bears `source`, or null when no member of the party bears it. */
-function bearerName(state: State, source: LightSource): string | null {
-  return state.party.members.find((m) => m.id === source.bearer)?.name ?? null
+/** The name of the party member `id`, or "nobody" when no member of the party has it. */
+export function bearerName(state: State, id: string): string {
+  return state.party.members.find((m) => m.id === id)?.name ?? 'nobody'
 }
 
 export function label(state: State, source: LightSource, unit: TimeUnit | null): string {
   const track = source.remaining
-  const name = bearerName(state, source)
-  const held = name ? ` (${name})` : ''
-  return `${source.source} ${inUnit(track.value, unit)}/${inUnit(track.max, unit)}${held}`
+  return `${source.source} ${inUnit(track.value, unit)}/${inUnit(track.max, unit)} (${bearerName(state, source.bearer)})`
 }
 
 /** The engine's answers to its own events, which run before the plugin triggers of the same event, with the ruleset's time units. */
@@ -146,6 +126,5 @@ export function engineTriggers(units: readonly TimeUnit[]): Readonly<Record<stri
   return {
     [TIME_PASSED]: burn,
     [LIGHT_LIT]: (state, event) => lit(state, event, units),
-    character_created: bearUnheld,
   }
 }

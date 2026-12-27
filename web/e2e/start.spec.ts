@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { createCharacter, enterTable, expect, test } from './fixtures.ts'
+import { createCharacter, enterTable, expect, lightTorch, test } from './fixtures.ts'
 
 const road = { label: 'hill road', time: { amount: 24, unit: 'turn' } }
 // The maps of the opening turn, as the opening request asks for them.
@@ -103,6 +103,25 @@ test('a campaign starts in a town with a temple to visit and a road that takes h
   await actions.getByRole('button', { name: 'Take the hill road (4 hours)' }).click()
   await expect(page.locator('.status')).toContainText('North street')
   await expect(page.getByRole('button', { name: 'Day 1, turn 49', exact: true })).toBeVisible()
+})
+
+test('a new campaign holds one unlit torch in the party gear, which the first character lights', async ({ page, launchScripted }) => {
+  const harness = await launchScripted({ dice: [...Array(18).fill(4), 6, 3, 4, 4], referee: [[...MAPS, PLACE]] })
+  await page.goto(harness.url)
+  await startCampaign(page)
+  await expect(page.getByRole('button', { name: /^light:/ })).toHaveText('light: none')
+
+  await page.getByTestId('party-card').click()
+  const torch = page.getByRole('dialog', { name: 'Party' }).getByLabel('Torch Quantity')
+  await expect(torch).toHaveValue('1')
+  await page.keyboard.press('Escape')
+
+  await lightTorch(page)
+
+  await expect(page.getByText('Tess lights a torch from the party gear (0 left).')).toBeVisible()
+  await page.getByTestId('party-card').click()
+  await expect(page.getByRole('dialog', { name: 'Party' })).toBeVisible()
+  await expect(torch).toHaveCount(0)
 })
 
 test('Try again after an opening turn that placed no party runs the opening turn again', async ({ page, launchScripted }) => {

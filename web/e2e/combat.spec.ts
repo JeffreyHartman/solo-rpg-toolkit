@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { enterTable, expect, test } from './fixtures.ts'
+import { enterTable, expect, litTorch, test } from './fixtures.ts'
 import { twoGroupFight } from './data/fights.ts'
 
 const panel = (page: Page) => page.locator('.panel.combat')
@@ -9,6 +9,7 @@ const BRANNOC = { id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 }, abilities
 
 const stockedByFlextale = (state: Record<string, any>) => {
   state.maps[state.active_map].stocker = 'flextale'
+  litTorch(state)
   state.party.members = [BRANNOC]
 }
 

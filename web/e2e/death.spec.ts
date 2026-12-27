@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { createCharacter, enterTable, expect, giveItems, test } from './fixtures.ts'
+import { createCharacter, enterTable, expect, giveItems, litTorch, test } from './fixtures.ts'
 
 const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
@@ -13,7 +13,7 @@ const lastStand = (state: Record<string, any>) => {
     saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
   }]
   state.next_ids = { ...state.next_ids, c: 1 }
-  state.items = []
+  litTorch(state)
   giveItems(state, 'c1', [['Sword', 1], ['Torch', 3]])
   state.maps[state.active_map].tokens.push({ id: 'monster-1', kind: 'monster', ref: 'goblin', label: 'goblin', area: 'gate', x: 12, y: 68 })
   state.combat = {
@@ -98,7 +98,7 @@ const oneDead = (state: Record<string, any>) => {
     { id: 'c1', name: 'Brannoc', ...HERO, hp: { value: 0, max: 6 }, conditions: ['dead'], died_in: { map: state.active_map, area: 'gate' } },
     { id: 'c2', name: 'Aldo', ...HERO, hp: { value: 6, max: 6 } },
   ]
-  state.light = [{ id: 'l1', source: 'torch', bearer: 'c2', remaining: { value: 3600, max: 3600 } }]
+  litTorch(state, 'c2')
   giveItems(state, 'c2', [['Rope', 1]])
 }
 

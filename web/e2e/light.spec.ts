@@ -1,4 +1,4 @@
-import { enterTable, expect, giveItems, test } from './fixtures.ts'
+import { enterTable, expect, giveItems, litTorch, test } from './fixtures.ts'
 
 const member = (id: string, name: string) => ({
   id, name, class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4, hit_die: 'd8',
@@ -10,6 +10,7 @@ test('the player lights a source, changes its bearer and corrects its time, and 
   const harness = await launch({
     editState: (state) => {
       state.party.members = [member('c1', 'Brannoc'), member('c2', 'Aldo')]
+      litTorch(state)
       giveItems(state, 'c2', [['Lantern', 1], ['Oil flask', 1]])
     },
   })
@@ -48,6 +49,7 @@ test('lighting a torch lowers its count on the sheet, and with no torch the ligh
   const harness = await launch({
     editState: (state) => {
       state.party.members = [member('c1', 'Brannoc'), member('c2', 'Aldo')]
+      litTorch(state)
       giveItems(state, 'c1', [['Torch', 3]])
     },
   })
@@ -73,7 +75,6 @@ test('lighting a torch lowers its count on the sheet, and with no torch the ligh
 test('on a settlement with no light the light line warns of no darkness', async ({ page, launch }) => {
   const harness = await launch({
     editState: (state) => {
-      state.light = []
       state.maps[state.active_map].settlement = true
     },
   })

@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { chooseTheme, enterTable, giveItems, goTo, mapOption, sendMessage, test } from './fixtures.ts'
+import { chooseTheme, enterTable, giveItems, goTo, litTorch, mapOption, sendMessage, test } from './fixtures.ts'
 import { FAKE_RULES, fakeShelf } from './harness.ts'
 import { twoGroupFight } from './data/fights.ts'
 
@@ -16,6 +16,7 @@ const BRANNOC = {
 
 const withBrannoc = (state: Record<string, any>) => {
   state.party.members = [structuredClone(BRANNOC)]
+  litTorch(state)
   giveItems(state, 'c1', [['Torch', 6], ['Rope, 50 ft', 1], ['Iron rations', 7]])
 }
 
