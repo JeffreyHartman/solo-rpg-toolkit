@@ -1,5 +1,5 @@
 /**
- * Found treasure and the coins, which the engine owns (ADR 0009, ADR 0011), ported from `gear.py`.
+ * Found treasure and the coins, which the engine owns (ADR 0009, ADR 0011).
  *
  * `state.party.coins` and the `coins` of each member are `coin -> integer`, with the coins that the ruleset names with
  * `Registry.setCoins`. Any plugin reports found treasure with a `gear_found` event, which `gearFound` builds, and the

@@ -1,7 +1,7 @@
 /**
- * The engine, ported from `engine.py`: the only owner of the state (ADR 0001), with `act` as the one entry point for
- * every change. Each built-in command is in a command family module under `commands/`, and the plugins of the
- * campaign add their commands through the registry.
+ * The engine: the only owner of the state (ADR 0001), with `act` as the one entry point for every change. Each built-in
+ * command is in a command family module under `commands/`, and the plugins of the campaign add their commands through
+ * the registry.
  */
 import {
   CONFIRM_LEVELS, JUDGMENT_OWNERS, REFEREE_EFFORTS, REFEREE_MODELS, type Action, type CampaignSettings as SettingsRows,
@@ -650,7 +650,7 @@ function inputRows(procedure: Procedure): FormInput[] {
   return Object.entries(procedure.inputs).map(([name, spec]) => ({ ...spec, name, required: spec.default === undefined }))
 }
 
-/** `_check_referee_setting` of `engine.py`. A float with no fraction is a whole number here, as `loads` reads it. */
+/** Refuse a value that the Referee setting `key` cannot take. */
 function checkRefereeSetting(key: string, value: unknown): void {
   if (key === 'model' && !isOneOf(REFEREE_MODELS, value)) {
     throw new SettingError(`model must be one of ${REFEREE_MODELS.join(', ')}, got ${pyRepr(value)}`)

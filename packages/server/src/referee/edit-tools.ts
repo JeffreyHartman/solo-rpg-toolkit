@@ -1,4 +1,4 @@
-/** The Referee tools `create_character` and `edit`, ported from `referee/tools.py`. `ENGINE_TOOLS` lists them. */
+/** The Referee tools `create_character` and `edit`. `ENGINE_TOOLS` lists them. */
 import { subjectName } from '../commands/edits.ts'
 import type { Engine } from '../engine.ts'
 import { IllegalActionError } from '../errors.ts'

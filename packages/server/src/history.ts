@@ -1,10 +1,10 @@
 /**
- * The chat history, ported from `history.py`: every chat entry of a campaign, across sessions, in play order.
+ * The chat history: every chat entry of a campaign, across sessions, in play order.
  *
  * The engine appends to `engine/chat.jsonl`, one JSON object per line, and nothing rewrites it. Each entry has
- * `session` and `type`: `player` {text, ooc?}, the player's free text, with `ooc` true for an out-of-character
- * message; `narration` {text}, the Referee's narration of one turn, the text after its last tool call; `events`
- * {events}, the engine events of one command, with hidden events kept.
+ * `session` and `type`: `player` {text, ooc?}, the player's free text, with `ooc` true for an out-of-character message;
+ * `narration` {text}, the Referee's narration of one turn, the text after its last tool call; `events` {events}, the
+ * engine events of one command, with hidden events kept.
  */
 import type { ChatRecord, HistoryEntry } from '@solo-rpg/shared/protocol'
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs'

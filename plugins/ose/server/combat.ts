@@ -1,5 +1,5 @@
 /**
- * OSE narrative combat, ported from `plugins/ose/combat.py`: side initiative, attack throws and damage, with no grid.
+ * OSE narrative combat: side initiative, attack throws and damage, with no grid.
  *
  * The fight uses the engine's combat frame (`combat.ts`). Each row adds the columns of `COMBAT_FIELDS`: `hp`, a track,
  * and `status`, "alive", "dead" or "fled". A row is `out` once it is dead or fled. The data only OSE reads is in
@@ -12,12 +12,12 @@
  * surprised, the other side has round 1 alone. Every other round starts with initiative.
  *
  * The party's phase ends when each standing member has acted, or when the player ends it (`ose.hold`). In its phase the
- * party can also leave the fight through an open way out (`ose.withdraw`, `ose.run`). The fight then ends as
- * `fled`, and the party takes the step. The monsters that are left keep their token, its count, their encounter record
- * and their hit points (`kept-hp.ts`), so a later fight rolls hit points only for a monster that is new in the group.
+ * party can also leave the fight through an open way out (`ose.withdraw`, `ose.run`). The fight then ends as `fled`,
+ * and the party takes the step. The monsters that are left keep their token, its count, their encounter record and
+ * their hit points (`kept-hp.ts`), so a later fight rolls hit points only for a monster that is new in the group.
  *
- * The bestiary (`bestiary.ts`) gives the stat block and the count of a group. Of a monster with no stat block it gives that
- * of a shorter name in its name, or else the generic one, and a hidden event tells the Referee.
+ * The bestiary (`bestiary.ts`) gives the stat block and the count of a group. Of a monster with no stat block it gives
+ * that of a shorter name in its name, or else the generic one, and a hidden event tells the Referee.
  *
  * This module fires `monster_turn` for each living monster, which waits in `combat.plugins.ose.waiting` until its
  * `monster_decision` comes, and it answers `monster_decision`. A plugin that answers `monster_turn` (the FlexTale

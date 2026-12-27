@@ -1,7 +1,4 @@
-/**
- * The Referee tools `make_map`, `place_party`, `token` and `set_map`, ported from `referee/tools.py`. `ENGINE_TOOLS`
- * lists them.
- */
+/** The Referee tools `make_map`, `place_party`, `token` and `set_map`. `ENGINE_TOOLS` lists them. */
 import { FOGS, type EngineState } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../engine.ts'
 import { CHANGES as SET_MAP_CHANGES } from '../commands/mapedits.ts'
@@ -178,7 +175,7 @@ function mapAreaName(engine: Engine, mapId: unknown, areaId: unknown): string {
   return mapAreaNameIn(engine.playerState(), mapId, areaId)
 }
 
-/** The keys of `schema` that `args` holds, in schema order, as Python's `{key: args[key] for key in ... if key in args}`. */
+/** The keys of `schema` that `args` holds, in schema order, each with its value. */
 function picked(args: Record<string, unknown>, schema: Record<string, unknown>): [string, unknown][] {
   return Object.keys(schema.properties as object).filter((key) => Object.hasOwn(args, key)).map((key) => [key, args[key]])
 }

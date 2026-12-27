@@ -1,5 +1,5 @@
 /**
- * The campaign folder, ported from `campaign.py`: where the engine keeps its state and writes into the vault.
+ * The campaign folder: where the engine keeps its state and writes into the vault.
  *
  * Layout under the campaign folder:
  *
@@ -124,7 +124,7 @@ export function loadState(paths: CampaignPaths): State {
   return state
 }
 
-/** Write `payload` as `json.dumps(payload, indent=2)` does, through a temp file, so a crash leaves the old file whole. */
+/** Write `payload` as JSON through a temp file, so a crash leaves the old file whole. */
 export function writeJson(path: string, payload: unknown): void {
   mkdirSync(dirname(path), { recursive: true })
   const tmp = `${path}.tmp`

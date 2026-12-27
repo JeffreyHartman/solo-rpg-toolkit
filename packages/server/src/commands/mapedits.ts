@@ -1,6 +1,5 @@
 /**
- * The Referee command `set_map`, ported from `mapedits.py`: one change to a stored map or to one of its areas
- * (ADR 0006).
+ * The Referee command `set_map`: one change to a stored map or to one of its areas (ADR 0006).
  *
  *     {type: "set_map", map?: map id, change, reason, ...}
  *

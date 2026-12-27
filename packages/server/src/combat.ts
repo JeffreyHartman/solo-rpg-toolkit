@@ -1,5 +1,5 @@
 /**
- * The combat frame that the engine owns (ADR 0009), ported from `combat.py`.
+ * The combat frame that the engine owns (ADR 0009).
  *
  * `state.combat` is null outside a fight. In a fight it is `{map, round, phase_label, rows, plugins}`:
  *

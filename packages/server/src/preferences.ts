@@ -1,10 +1,10 @@
 /**
- * The table preferences of one campaign, ported from `preferences.py`: the panel layout, the map display options, the
- * snap of each map, the theme, and the 3D dice.
+ * The table preferences of one campaign: the panel layout, the map display options, the snap of each map, the theme,
+ * and the 3D dice.
  *
- * They live in `preferences.json` in the campaign folder. They are not engine state: a change writes no state file,
- * no raw log entry, and no chat history entry. The store checks the shape of each value, not its meaning: the web
- * app owns the panel ids, the option names, and the theme names.
+ * They live in `preferences.json` in the campaign folder. They are not engine state: a change writes no state file, no
+ * raw log entry, and no chat history entry. The store checks the shape of each value, not its meaning: the web app owns
+ * the panel ids, the option names, and the theme names.
  */
 import type { Layout } from '@solo-rpg/shared/layout'
 import type { Preferences } from '@solo-rpg/shared/protocol'

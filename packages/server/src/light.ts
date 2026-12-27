@@ -1,16 +1,15 @@
 /**
- * The light, ported from `light.py`: the engine's list of light sources and its burn as engine time passes (ADR 0009,
- * ADR 0013).
+ * The light: the engine's list of light sources and its burn as engine time passes (ADR 0009, ADR 0013).
  *
  * `state.light` is a list of `{id, source, bearer, remaining: {value, max}}`, empty in a new campaign. `bearer` is the
- * id of a party member. `remaining` counts seconds. On each `time_passed` event the engine burns the seconds of the pass
- * from each `remaining`, and a source at 0 leaves the list. `time_set` burns nothing.
+ * id of a party member. `remaining` counts seconds. On each `time_passed` event the engine burns the seconds of the
+ * pass from each `remaining`, and a source at 0 leaves the list. `time_set` burns nothing.
  *
  * A ruleset answers the `light_requested` event with a `light_lit` event,
- * `{type: "light_lit", source, bearer, amount, unit, text}`: the burn time is `amount` of the ruleset time unit with the
- * key `unit`, which the engine converts to seconds before it adds the source to the list. The status line, the state
- * note and the light editor show the time left in the light unit of `Registry.setLightSources`, rounded up. The answer
- * can use up items of the bearer or the party, but not for a `correction`.
+ * `{type: "light_lit", source, bearer, amount, unit, text}`: the burn time is `amount` of the ruleset time unit with
+ * the key `unit`, which the engine converts to seconds before it adds the source to the list. The status line, the
+ * state note and the light editor show the time left in the light unit of `Registry.setLightSources`, rounded up. The
+ * answer can use up items of the bearer or the party, but not for a `correction`.
  *
  * The `light` command is in `commands/light.ts`.
  */

@@ -1,6 +1,6 @@
 /**
- * The campaign settings store, ported from `settings.py`: `section -> key -> value`, saved to `settings.json` on every
- * change. The store does not check values; the owner of each section does that before it calls `set`.
+ * The campaign settings store: `section -> key -> value`, saved to `settings.json` on every change. The store does not
+ * check values; the owner of each section does that before it calls `set`.
  */
 import type { RefereeSettings } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'

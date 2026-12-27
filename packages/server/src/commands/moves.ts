@@ -1,6 +1,6 @@
 /**
- * The `move` command, ported from `moves.py`: one step of the party token along a connection, or through a link, from
- * the area of the party (ADR 0005), and the move actions of the table.
+ * The `move` command: one step of the party token along a connection, or through a link, from the area of the party
+ * (ADR 0005), and the move actions of the table.
  */
 import { duration } from '@solo-rpg/shared/duration'
 import type { Action, TimeUnit } from '@solo-rpg/shared/protocol'

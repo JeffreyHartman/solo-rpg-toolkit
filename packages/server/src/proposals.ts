@@ -1,6 +1,6 @@
 /**
- * Proposals, ported from `proposals.py`: a procedure with its inputs and target number, waiting for the player to
- * answer. The engine keeps pending proposals in `state.proposals.pending`.
+ * Proposals: a procedure with its inputs and target number, waiting for the player to answer. The engine keeps pending
+ * proposals in `state.proposals.pending`.
  */
 import type { Proposal, ProposalAnswer, Target } from '@solo-rpg/shared/protocol'
 import { IllegalActionError } from './errors.ts'

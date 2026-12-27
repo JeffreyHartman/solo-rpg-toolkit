@@ -1,5 +1,5 @@
 /**
- * The rule index (ADR 0008) and the citation of each mechanics card, ported from `rules.py`.
+ * The rule index (ADR 0008) and the citation of each mechanics card.
  *
  * A plugin registers its rules by key. Each rule is
  *
@@ -13,8 +13,8 @@
  * - `also_in`: optional other books that hold the rule, each `{book, file, heading?}`, read in order when `file` lacks
  *   it. `heading` defaults to the rule's own.
  *
- * A card cites a rule by key: its own `rule`, else the rule that its `procedure` registered. The engine replaces
- * the key with `cite: {rule, book, section, pages}`. The rules library that `file` names is #159.
+ * A card cites a rule by key: its own `rule`, else the rule that its `procedure` registered. The engine replaces the
+ * key with `cite: {rule, book, section, pages}`. `rulebook.ts` reads the text.
  */
 import type { Citation } from '@solo-rpg/shared/protocol'
 import { PluginError } from './errors.ts'

@@ -1,4 +1,4 @@
-/** The FlexTale row of the Books screen, ported from `flextale_books.py`: a `BookImporter` for the QuickStart tables. */
+/** The FlexTale row of the Books screen: a `BookImporter` for the QuickStart tables. */
 import type { BookCheck, BookStatus, FoundBook } from '@solo-rpg/shared/protocol'
 import { readdirSync } from 'node:fs'
 import { statusOfFiles, type BookImporter, type ImportReport, type Progress } from './books.ts'

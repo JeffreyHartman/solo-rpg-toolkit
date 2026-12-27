@@ -1,7 +1,7 @@
 /**
- * The plugin registry, ported from `registry.py`: what each plugin of a campaign adds to the engine (ADR 0009).
- * `buildRegistry` registers the named plugins in order; discovery is explicit, and an unknown name fails. Each name
- * that a plugin registers carries its plugin prefix, and no name is registered twice (ADR 0016).
+ * The plugin registry: what each plugin of a campaign adds to the engine (ADR 0009). `buildRegistry` registers the
+ * named plugins in order; discovery is explicit, and an unknown name fails. Each name that a plugin registers carries
+ * its plugin prefix, and no name is registered twice (ADR 0016).
  */
 import {
   CONFIRM_LEVELS, type Action, type ConfirmLevel, type CreationForm, type InputSpec, type Target, type TimeUnit,
@@ -304,8 +304,7 @@ interface MakeProcedureOptions {
   params?: PyDict<MakeParam>
 }
 
-/** What each plugin of a campaign adds to the engine. */
-/** The key of a `make` procedure in `Registry.makeProcedures`: one for each pair, as Python's tuple key is. */
+/** The key of a `make` procedure in `Registry.makeProcedures`: one for each pair of plugin and name. */
 function makeProcedureKey(plugin: string, name: string): string {
   return JSON.stringify([plugin, name])
 }
@@ -313,6 +312,7 @@ function makeProcedureKey(plugin: string, name: string): string {
 /** A plugin name: lower-case letters, digits and `_`, so it can prefix a name and a Referee tool name. */
 const PLUGIN_NAME = /^[a-z0-9_]+$/
 
+/** What each plugin of a campaign adds to the engine. */
 export class Registry {
   plugins: string[] = []
   /** The plugin whose `register` runs now. Outside one (the engine, a test), names stay bare and are not checked. */

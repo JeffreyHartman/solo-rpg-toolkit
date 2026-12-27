@@ -1,7 +1,7 @@
 /**
- * The demo campaign of `solo-harness demo`, ported from `demo.py`: two small hand-made maps joined by a staircase.
- * The maps hold rectangles and a polygon, terrain tags, a ground, features (one of a kind that the render does not
- * know), an open gap, a door of each state, a secret door, a trapped door, and links.
+ * The demo campaign of `solo-harness demo`: two small hand-made maps joined by a staircase. The maps hold rectangles
+ * and a polygon, terrain tags, a ground, features (one of a kind that the render does not know), an open gap, a door of
+ * each state, a secret door, a trapped door, and links.
  */
 import type { MapData } from './mapstate.ts'
 

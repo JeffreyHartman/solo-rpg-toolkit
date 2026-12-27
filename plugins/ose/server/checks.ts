@@ -1,6 +1,6 @@
 /**
- * OSE ability checks and saving throws, ported from `plugins/ose/checks.py`: procedures that roll a d20 against a
- * target number, and the answer to a check request (ADR 0018).
+ * OSE ability checks and saving throws: procedures that roll a d20 against a target number, and the answer to a check
+ * request (ADR 0018).
  *
  * The target comes from the character's `abilities` or `saves` in the engine state when the character has them.
  * Otherwise it is a proposal input.

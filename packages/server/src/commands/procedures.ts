@@ -16,7 +16,7 @@ import type { CommandFamily, CommandRun } from './command.ts'
 /** What a procedure run and a judgment call need of a command run. */
 export type JudgmentRun = Pick<CommandRun, 'state' | 'registry' | 'settings' | 'context'>
 
-/** Python's `str(dict.get(key) or "")`. */
+/** The text of `dict[key]`, or an empty text for a missing or falsy value. */
 export function field(dict: Record<string, unknown>, key: string): string {
   return pyStr(pyOr(dict[key], ''))
 }

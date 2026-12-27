@@ -1,9 +1,9 @@
 /**
- * The records of the vault as the markdown panel shows them (ADR 0008), ported from `records.py`: one record by link or
- * name, a title search, and the index of every record the player may read.
+ * The records of the vault as the markdown panel shows them (ADR 0008): one record by link or name, a title search, and
+ * the index of every record the player may read.
  *
- * A record is a markdown file in the vault. The panel never reads the raw logs in `Sessions/Raw/`, a hidden folder
- * such as `.obsidian/`, the Referee folder, or a file that resolves outside the vault, for example through a symlink.
+ * A record is a markdown file in the vault. The panel never reads the raw logs in `Sessions/Raw/`, a hidden folder such
+ * as `.obsidian/`, the Referee folder, or a file that resolves outside the vault, for example through a symlink.
  */
 import type { RecordList, RecordMatch, RecordPage } from '@solo-rpg/shared/protocol'
 import { extname, relative, sep } from 'node:path'
@@ -18,8 +18,8 @@ const FRONT_MATTER = /^---\n[\s\S]*?\n---\n/
 const COMMENT = /%%[\s\S]*?%%\n?/g
 
 /**
- * The vault path of every record the player may read, without `.md`, sorted. As `os.walk` does, it reads a missing
- * vault as empty and does not walk into a symlink to a folder.
+ * The vault path of every record the player may read, without `.md`, sorted. A missing vault has none, and a
+ * symlink to a folder is not followed.
  */
 export function recordPaths(vault: string, referee: string): string[] {
   const root = pyResolve(vault)
@@ -77,10 +77,10 @@ function readable(root: string, referee: string, target: string): boolean {
   return !(parts[0] === 'Sessions' && parts[1] === 'Raw') && !parts.some((p) => p.startsWith('.'))
 }
 
-/** The path of `target` under `root` with `/` between its parts and without its suffix, as `with_suffix("")` gives it. */
+/** The path of `target` under `root` with `/` between its parts and without its suffix. */
 function vaultPath(root: string, target: string): string {
   const inVault = relative(root, target).split(sep).join('/')
-  // Python gives a name with a final dot, such as `Dot.`, no suffix, where `extname` gives `.`.
+  // A final dot, as in `Dot.`, is part of the name, where `extname` gives `.` as its suffix.
   const suffix = extname(inVault) === '.' ? '' : extname(inVault)
   return inVault.slice(0, inVault.length - suffix.length)
 }

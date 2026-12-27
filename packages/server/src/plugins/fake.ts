@@ -1,6 +1,6 @@
 /**
- * The fake test ruleset, ported from `plugins/fake.py`: the smallest ruleset that proves the web app draws a
- * character sheet and a card from plugin data alone.
+ * The fake test ruleset: the smallest ruleset that proves the web app draws a character sheet and a card from plugin
+ * data alone.
  *
  * It is left out of the plugin lists of the Main menu, and a campaign uses it by its name, `fake`. `FakeImporter` is
  * its book importer for the Books screen, shown only when `solo-harness serve --test-importers` asks for hidden

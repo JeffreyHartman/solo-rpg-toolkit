@@ -1,7 +1,4 @@
-/**
- * The `read_rule` engine tool (ADR 0008), ported from `referee/tools.py`. `ENGINE_TOOLS` in `tools.ts` lists it after
- * `out_of_character_note`, as Python does.
- */
+/** The `read_rule` engine tool (ADR 0008). `ENGINE_TOOLS` in `tools.ts` lists it. */
 import type { Engine } from '../engine.ts'
 import { pyGet, pyOr, pyStr, pyStrip } from '../python.ts'
 import type { EngineTool } from './tools.ts'

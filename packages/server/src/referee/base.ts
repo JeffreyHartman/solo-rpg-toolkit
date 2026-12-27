@@ -1,6 +1,6 @@
 /**
- * The Referee adapter interface and the parts every adapter shares, ported from `referee/base.py`, with the turn
- * inputs of the session flow: End session, the recap and the opening turn.
+ * The Referee adapter interface and the parts every adapter shares, with the turn inputs of the session flow: End
+ * session, the recap and the opening turn.
  */
 import { duration } from '@solo-rpg/shared/duration'
 import type { ContextPart as ShownPart, EngineState, TimeUnit } from '@solo-rpg/shared/protocol'

@@ -1,6 +1,6 @@
 /**
- * The `solo-ose-import` command, ported from `ose_import/cli.py`: writes the rules library copy of an OSE booklet or
- * tome from the player's PDF. `ose-import-cli.ts` passes in what reads the machine, so a test can drive `main`.
+ * The `solo-ose-import` command: writes the rules library copy of an OSE booklet or tome from the player's PDF.
+ * `ose-import-cli.ts` passes in what reads the machine, so a test can drive `main`.
  */
 import { execFile } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -25,29 +25,29 @@ export const PLUGIN = 'ose'
 /** Reads a PDF into pdftohtml XML. */
 export type Extractor = (pdf: string) => string | Promise<string>
 
-/** Raised when the PDF cannot be read, is not a supported booklet, or the output folder is not allowed. */
+/** Thrown when the PDF cannot be read, is not a supported booklet, or the output folder is not allowed. */
 export class OseImportError extends Error {
   override name = 'OseImportError'
 }
 
-/** Raised when a PDF is not one of the supported booklets. */
+/** Thrown when a PDF is not one of the supported booklets. */
 class UnrecognisedPdfError extends OseImportError {
   override name = 'UnrecognisedPdfError'
 }
 
-/** Raised when a PDF is an OSE book that is not imported: an unsupported tome, or another printing of a book. */
+/** Thrown when a PDF is an OSE book that is not imported: an unsupported tome, or another printing of a book. */
 export class RefusedPdfError extends UnrecognisedPdfError {
   override name = 'RefusedPdfError'
 }
 
-/** Raised when a PDF is an OSE book that no release supports yet. A folder lists it as skipped. */
+/** Thrown when a PDF is an OSE book that no release supports yet. A folder lists it as skipped. */
 class SkippedPdfError extends RefusedPdfError {
   override name = 'SkippedPdfError'
 }
 
 interface Report {
   spec: BookSpec
-  /** The written file, as `str(Path)` prints it. */
+  /** The path of the written file. */
   path: string
   found: string[]
   missing: string[]
@@ -58,8 +58,8 @@ const run = promisify(execFile)
 const MAX_OUTPUT = 1024 ** 3
 
 /**
- * The stdout of `tool` with `args`, decoded as UTF-8 with bad bytes replaced, its stderr, and its exit code, as
- * `subprocess.run` returns them. A tool that is not on the PATH is an `OseImportError` that says to install poppler.
+ * The stdout of `tool` with `args`, decoded as UTF-8 with bad bytes replaced, its stderr, and its exit code. A tool
+ * that is not on the PATH is an `OseImportError` that says to install poppler.
  */
 export async function runTool(tool: string, args: readonly string[]): Promise<{ stdout: string; stderr: string; code: number }> {
   try {
@@ -81,7 +81,7 @@ export async function pdftohtmlExtract(pdf: string, last?: number): Promise<stri
   return newlines(done.stdout)
 }
 
-/** The universal newlines of `text=True`: each `\r\n` and `\r` reads as `\n`. */
+/** `text` with each `\r\n` and `\r` as `\n`. */
 export function newlines(text: string): string {
   return text.replace(/\r\n?/g, '\n')
 }

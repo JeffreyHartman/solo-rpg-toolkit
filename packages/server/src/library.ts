@@ -1,6 +1,6 @@
 /**
- * The folder of saved campaigns, ported from `library.py`: list them, create one, open one. Each campaign is a
- * subfolder named by an id made from its name.
+ * The folder of saved campaigns: list them, create one, open one. Each campaign is a subfolder named by an id made from
+ * its name.
  */
 import type { CampaignSummary, PluginsByKind, UnreadableCampaign } from '@solo-rpg/shared/protocol'
 import { existsSync, readdirSync } from 'node:fs'

@@ -16,7 +16,7 @@ export function fontKey(font: Font): string {
   return `${font[0]}\u0000${font[1]}`
 }
 
-/** Raised when the extractor output is not pdftohtml XML. */
+/** Thrown when the extractor output is not pdftohtml XML. */
 export class LayoutError extends Error {
   override name = 'LayoutError'
 }
@@ -64,7 +64,7 @@ export class Frag {
     return this.left + this.width
   }
 
-  /** A copy with `width` and `segments` changed, as `dataclasses.replace` makes it. */
+  /** A copy with `width` and `segments` changed. */
   with(width: number, segments: readonly Segment[]): Frag {
     return new Frag(this.top, this.left, width, this.height, this.size, this.family, segments)
   }

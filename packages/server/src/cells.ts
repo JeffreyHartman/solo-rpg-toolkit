@@ -85,7 +85,7 @@ export function given(command: Record<string, unknown>, key: string): unknown {
   return Object.hasOwn(command, key) ? command[key] : null
 }
 
-/** Python's `type(value) is int`, or `int(value.strip())` of a string. A boolean is not a whole number. */
+/** `value` as a whole number, also from text such as " 12 ". Throws `IllegalActionError`, also for a boolean. */
 export function wholeNumber(label: string, value: unknown): number {
   if (isWholeNumber(value)) return value
   if (typeof value === 'string') {

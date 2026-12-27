@@ -1,11 +1,10 @@
 /**
- * Reads the player's table corrections and applies them to the tables of one booklet, ported from
- * `ose_import/overrides.py`.
+ * Reads the player's table corrections and applies them to the tables of one booklet.
  *
- * `<library>/ose/overrides.json` maps a booklet file to a list of overrides. Each names a table by the heading above
- * it (`heading`, and `table` to pick the nth table under that heading, from 1) and lists `ops`: `cell` (`row`,
- * `column`, `text`), `row` (`row`, `cells`), `header` (`cells`) and `replace` (`header`, `rows`). Rows and columns
- * count from 1; row 1 is the first row under the header.
+ * `<library>/ose/overrides.json` maps a booklet file to a list of overrides. Each names a table by the heading above it
+ * (`heading`, and `table` to pick the nth table under that heading, from 1) and lists `ops`: `cell` (`row`, `column`,
+ * `text`), `row` (`row`, `cells`), `header` (`cells`) and `replace` (`header`, `rows`). Rows and columns count from 1;
+ * row 1 is the first row under the header.
  */
 import { existsSync } from 'node:fs'
 import { isDict } from '../narrow.ts'
@@ -14,7 +13,7 @@ import type { Table } from './tables.ts'
 
 export const FILE = 'overrides.json'
 
-/** Raised when the overrides file cannot be read or an override does not fit its table. */
+/** Thrown when the overrides file cannot be read or an override does not fit its table. */
 export class OverridesError extends Error {
   override name = 'OverridesError'
 }

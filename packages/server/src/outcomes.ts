@@ -1,5 +1,5 @@
 /**
- * Outcomes of a roll and the check of each mechanics card against them, ported from `outcomes.py` (ADR 0009).
+ * Outcomes of a roll and the check of each mechanics card against them (ADR 0009).
  *
  * A procedure registers its outcomes in order, each `{id, label, tone}`. A mechanics card is
  *

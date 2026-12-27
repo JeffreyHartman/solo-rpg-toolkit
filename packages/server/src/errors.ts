@@ -1,4 +1,4 @@
-/** The typed errors of the harness, ported from `errors.py`. Only an entry point turns one into an exit code. */
+/** The typed errors of the harness. Only an entry point turns one into an exit code. */
 
 /** Base class for every harness error. */
 export class HarnessError extends Error {

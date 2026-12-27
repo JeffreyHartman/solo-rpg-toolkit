@@ -1,12 +1,12 @@
 /**
- * What the player may see, in the browser and in the vault (ADR 0021), ported from `playerview.py`: the engine state and
- * events without the secrets the Referee keeps. The Referee gets those secrets, each with a mark on its line, but not the
- * hidden rolls of an area that the party is not in.
+ * What the player may see, in the browser and in the vault (ADR 0021): the engine state and events without the secrets
+ * the Referee keeps. The Referee gets those secrets, each with a mark on its line, but not the hidden rolls of an area
+ * that the party is not in.
  *
  * A plugin takes the secrets out of its own data, or adds what its panel shows, with `Registry.addPlayerView`. An event
- * with `hidden: true`, and an outcome with `hidden: true` in the `outcomes` of an event, stay in engine state and in what
- * the Referee reads. A wake is for the server, so the player never gets one. `mapstate.playerMaps` decides what of the
- * maps is shown.
+ * with `hidden: true`, and an outcome with `hidden: true` in the `outcomes` of an event, stay in engine state and in
+ * what the Referee reads. A wake is for the server, so the player never gets one. `mapstate.playerMaps` decides what of
+ * the maps is shown.
  *
  * A plugin cuts the Referee's copy of its data with `Registry.addRefereeView`, and names the `{map, area}` of a hidden
  * roll in the `rolled_in` of its card.

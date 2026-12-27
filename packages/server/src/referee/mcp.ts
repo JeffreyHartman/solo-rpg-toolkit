@@ -11,7 +11,7 @@ import { pyRepr } from '../python.ts'
 
 type Schema = Record<string, unknown>
 
-/** What a tool handler returns, as a handler of the Python SDK returns it: text content, and `isError` for a failure. */
+/** What a tool handler returns: text content, and `isError` for a failure. */
 export interface ToolReply {
   content: { type: 'text'; text: string }[]
   isError?: boolean
@@ -29,7 +29,7 @@ export interface WireTool {
 /** The key of the tool use id in the `_meta` that the CLI sends with each `tools/call`. */
 const TOOL_USE_ID = 'claudecode/toolUseId'
 
-/** The SDK server config of the MCP server `name` with `tools`, as `create_sdk_mcp_server` makes it. */
+/** The SDK server config of the MCP server `name` with `tools`. */
 export function engineServer(name: string, tools: WireTool[]): McpSdkServerConfigWithInstance {
   const byName = new Map(tools.map((tool) => [tool.name, tool]))
   const instance = new McpServer({ name, version: '1.0.0' }, { capabilities: { tools: {} } })
@@ -44,8 +44,8 @@ export function engineServer(name: string, tools: WireTool[]): McpSdkServerConfi
 type CallToolInput = { type: 'object'; properties?: Record<string, object>; required?: string[] }
 
 /**
- * Run the tool `name`, as `run_tool` of the Python SDK does: an unknown tool, invalid arguments, and an exception of
- * the handler each come back as an error result the model reads.
+ * Run the tool `name`. An unknown tool, invalid arguments, and an exception of the handler each come back as an error
+ * result that the model reads.
  */
 async function runTool(tools: Map<string, WireTool>, name: string, args: Record<string, unknown>, toolUseId: unknown): Promise<CallToolResult> {
   const tool = tools.get(name)

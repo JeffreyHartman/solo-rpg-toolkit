@@ -1,8 +1,7 @@
 /**
- * The engine tools the Referee can call, and the labels the UI shows for every tool, ported from `referee/tools.py`.
- * `create_character` and `edit` are in `edit-tools.ts`, the map tools in `map-tools.ts`, and `read_rule` is in
- * `rule-tools.ts`, and `resolve_check` in `check-tools.ts`. `command-tools.ts` makes a tool of each plugin command that the
- * Referee can start.
+ * The engine tools the Referee can call, and the labels the UI shows for every tool. `create_character` and `edit` are
+ * in `edit-tools.ts`, the map tools in `map-tools.ts`, `read_rule` in `rule-tools.ts`, and `resolve_check` in
+ * `check-tools.ts`. `command-tools.ts` makes a tool of each plugin command that the Referee can start.
  */
 import { existsSync } from 'node:fs'
 import { basename, isAbsolute, relative, sep } from 'node:path'

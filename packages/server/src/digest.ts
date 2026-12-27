@@ -1,7 +1,7 @@
 /**
- * The digest, ported from `digest.py`: one short line for each command whose events the Referee has not seen (ADR
- * 0005), and one for each hidden event that it gets, so that its mark covers no shown event (ADR 0021). It reads the
- * `events` entries of the chat history, so the events have no second log.
+ * The digest: one short line for each command whose events the Referee has not seen (ADR 0005), and one for each hidden
+ * event that it gets, so that its mark covers no shown event (ADR 0021). It reads the `events` entries of the chat
+ * history, so the events have no second log.
  */
 import type { HistoryEntry } from '@solo-rpg/shared/protocol'
 import { eventLine, isHidden, playerEvents, refereeEvents, refereeLine, toldEvents } from './playerview.ts'

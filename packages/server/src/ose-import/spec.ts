@@ -1,22 +1,21 @@
 /**
- * What each supported OSE booklet looks like, and the check that a PDF is one of them, ported from
- * `ose_import/spec.py`.
+ * What each supported OSE booklet looks like, and the check that a PDF is one of them.
  *
- * A `BookSpec` holds the facts that differ between booklets: page count, cover title, marker text, the file it
- * writes, the pages to skip and the fonts that mean headings. Recognition reads only the page count and the text of
- * the first pages, never the file name.
+ * A `BookSpec` holds the facts that differ between booklets: page count, cover title, marker text, the file it writes,
+ * the pages to skip and the fonts that mean headings. Recognition reads only the page count and the text of the first
+ * pages, never the file name.
  */
 import { pyCasefold, pyRepr, pySplit } from '../python.ts'
 import { fontKey, type Font, type Page } from './layout.ts'
 
 export const FRONT_PAGES = 4
 
-/** Raised when a PDF is not one of the supported booklets. */
+/** Thrown when a PDF is not one of the supported booklets. */
 export class UnrecognisedBookError extends Error {
   override name = 'UnrecognisedBookError'
 }
 
-/** Raised when a PDF is an OSE book that the importer will not convert: an unsupported tome, or another printing. */
+/** Thrown when a PDF is an OSE book that the importer will not convert: an unsupported tome, or another printing. */
 export class RefusedBookError extends UnrecognisedBookError {
   override name = 'RefusedBookError'
 }

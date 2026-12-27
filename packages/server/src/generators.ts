@@ -1,9 +1,8 @@
 /**
- * The generator side of `make_map`, ported from `generators.py`: run a registered `make` procedure and turn what it
- * returns into a map to store.
+ * The generator side of `make_map`: run a registered `make` procedure and turn what it returns into a map to store.
  *
  *     {type: "make_map", source: "generator", map, plugin, procedure, reason,
- *      params?: {name: value}, facts?: {key: value}, name?: str, stocker?: str | null}
+ *      params?: {name: value}, facts?: {key: value}, name?: string, stocker?: string | null}
  *
  * `name` replaces the name that the procedure gives the map. `makeMap` gives the map its stocker.
  */

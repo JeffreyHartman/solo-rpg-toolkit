@@ -1,6 +1,6 @@
 /**
- * The OSE rows of the Books screen, ported from `ose_import/importer.py`: a `BookImporter` for each set of booklets,
- * Classic and Advanced Fantasy, and one for the one-volume tomes.
+ * The OSE rows of the Books screen: a `BookImporter` for each set of booklets, Classic and Advanced Fantasy, and one
+ * for the one-volume tomes.
  */
 import type { BookCheck, BookStatus, FoundBook } from '@solo-rpg/shared/protocol'
 import { basename } from 'node:path'

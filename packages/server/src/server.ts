@@ -1,6 +1,6 @@
 /**
- * The harness server, ported from `server.py`: one WebSocket at `/ws` for the open campaign, plus the built web app.
- * The doc comment of `packages/shared/src/protocol.ts` lists every message in both directions.
+ * The harness server: one WebSocket at `/ws` for the open campaign, plus the built web app. The doc comment of
+ * `packages/shared/src/protocol.ts` lists every message in both directions.
  *
  * The Referee turns of `say`, `ask` and a waking `act` run here, with the campaign library, the session flow and the
  * Books screen.
@@ -85,13 +85,13 @@ type TableType = Exclude<MessageType, BookType | 'list_campaigns' | 'new_campaig
 const BOOK_TYPES: readonly string[] = ['books', 'browse', 'choose_books', 'check_books', 'import_books'] satisfies BookType[]
 /** A browser message before its check: one JSON object. */
 type JsonObject = { [key: string]: PyValue }
-/** A player command of `act` or the answer of a proposal or judgment call, read with Python's `dict.get` semantics. */
+/** A player command of `act` or the answer of a proposal or judgment call. A missing field reads as null. */
 type Command = Record<string, unknown>
 
 type Snapshot = Extract<ServerMessage, { type: 'snapshot' }>
 type Reply = (payload: ServerMessage) => void
 
-/** Thrown into the work of a campaign that another campaign replaced, as asyncio cancels a task. */
+/** Thrown into the work of a campaign that another campaign replaced. */
 class Cancelled extends Error {}
 
 /** The connections of the server, the campaign open on it, if any, and the Books screen. */
@@ -524,7 +524,7 @@ class Table {
     }
   }
 
-  /** Run `work` in the background. An error that it does not handle is logged, as asyncio logs a failed task. */
+  /** Run `work` in the background. An error that it does not handle is logged. */
   private start(work: Promise<void>): void {
     const task = work
       .catch((caught: unknown) => {
@@ -724,7 +724,7 @@ class Table {
   }
 
   /**
-   * End the Referee's turns, as asyncio cancels them, then the Referee. Each cancelled turn ends its count on this
+   * Cancel the Referee's turns, then close the Referee. Each cancelled turn ends its count on this
    * campaign's engine before another campaign opens.
    */
   async close(): Promise<void> {
@@ -751,7 +751,7 @@ class Table {
 
   /**
    * Run `work` and return whether it ran. A failure goes to `ws` only: a harness error as its message, any other error
-   * with its class name, as `server.py` sends a plugin bug.
+   * with its class name.
    */
   private guard(ws: WebSocket, work: () => unknown): boolean {
     try {
@@ -859,8 +859,8 @@ function isBookMessage(message: Incoming): message is Incoming<BookType> {
 }
 
 /**
- * The JSON object in `data`, or null for text that is not one JSON object. The Python server drops the connection
- * with no close frame then, so the caller does too, and the browser gets close code 1006.
+ * The JSON object in `data`, or null for text that is not one JSON object. The caller then drops the connection with no
+ * close frame, and the browser gets close code 1006.
  */
 function parse(data: RawData): JsonObject | null {
   let value: PyValue
@@ -874,7 +874,7 @@ function parse(data: RawData): JsonObject | null {
 
 /**
  * Run `work`, a handler of `ws`. An error that the handler does not turn into an error message drops the connection
- * with no close frame, as the Python server does, and the server goes on. `Cancelled` ends the handler only.
+ * with no close frame, and the server goes on. `Cancelled` ends the handler only.
  */
 function dropOnError(ws: WebSocket, work: () => void | Promise<void>): Promise<void> {
   const drop = (error: unknown) => {
@@ -896,7 +896,6 @@ function logError(error: Error): void {
   console.error(error)
 }
 
-// uvicorn's defaults: `ws_ping_interval` and `ws_ping_timeout` of 20 s, and `ws_max_size` of 16 MiB.
 const PING_MS = 20_000
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 
@@ -904,7 +903,7 @@ export interface App {
   server: Server
   /** Listen on `host` and `port`, 0 for a free port, and resolve to the port. */
   listen: (port: number, host: string) => Promise<number>
-  /** Drop every open connection, as uvicorn does on shutdown, then close the server. */
+  /** Drop every open connection, then close the server. */
   stop: () => Promise<void>
 }
 
@@ -950,7 +949,7 @@ export function createApp(
       clearInterval(pings)
       hub.sockets.delete(ws)
     })
-    // Each message waits for the one before it from the same connection, as the receive loop of `server.py` awaits it.
+    // Each message waits for the one before it from the same connection.
     let handled = dropOnError(ws, () => send(ws, hub.firstMessage()))
     ws.on('message', (data) => {
       const message = parse(data)

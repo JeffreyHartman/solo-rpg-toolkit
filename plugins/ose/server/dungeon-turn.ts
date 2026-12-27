@@ -1,13 +1,13 @@
 /**
- * The OSE dungeon turn for the harness, ported from `plugins/ose/dungeon_turn.py`: the time units, Search, Listen,
- * Rest, darkness, and the wandering check.
+ * The OSE dungeon turn: the time units, Search, Listen, Rest, darkness, and the wandering check.
  *
- * Search, Listen and Rest each pass one dungeon turn of engine time (ADR 0013), so a fight refuses them. The dungeon turn
- * number is engine time divided by 600 seconds. The engine burns its light list on the `time_passed` event, and the rest
- * counter and darkness checks are triggers on that event, so any pass of time gets them. On a settlement no dungeon turn
- * runs (`inDungeonTurns`): a move, a search and a listen pass no time, and the party rests at the inn (`services.ts`).
- * The wandering check is the stocking trigger of OSE on that event, so it runs only on a map whose stocker is `ose`
- * (ADR 0015). The dungeon level and the wandering settings are map facts of the active map (`mapFacts`).
+ * Search, Listen and Rest each pass one dungeon turn of engine time (ADR 0013), so a fight refuses them. The dungeon
+ * turn number is engine time divided by 600 seconds. The engine burns its light list on the `time_passed` event, and
+ * the rest counter and darkness checks are triggers on that event, so any pass of time gets them. On a settlement no
+ * dungeon turn runs (`inDungeonTurns`): a move, a search and a listen pass no time, and the party rests at the inn
+ * (`services.ts`). The wandering check is the stocking trigger of OSE on that event, so it runs only on a map whose
+ * stocker is `ose` (ADR 0015). The dungeon level and the wandering settings are map facts of the active map
+ * (`mapFacts`).
  */
 import { combatOf } from '../../../packages/server/src/combat.ts'
 import { searchDoors } from '../../../packages/server/src/doors.ts'

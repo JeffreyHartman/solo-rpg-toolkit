@@ -1,8 +1,7 @@
 /**
- * The drop of the party token on the active map, ported from `routes.py`: the area under the drop point, the token
- * position, and the route. A route runs from the area of the party through explored areas, along connections with no
- * door or an open door (ADR 0005). Only its last area can be known and not explored. A link is not a connection, so no
- * route takes one.
+ * The drop of the party token on the active map: the area under the drop point, the token position, and the route. A
+ * route runs from the area of the party through explored areas, along connections with no door or an open door
+ * (ADR 0005). Only its last area can be known and not explored. A link is not a connection, so no route takes one.
  */
 import type { Route } from '@solo-rpg/shared/protocol'
 import { wayName } from './doors.ts'

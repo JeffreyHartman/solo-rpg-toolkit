@@ -1,12 +1,11 @@
 /**
- * The FlexTale `make` procedure, ported from `plugins/flextale/layout.py`: a whole dungeon level rolled on the map
- * generator table, before play.
+ * The FlexTale `make` procedure: a whole dungeon level rolled on the map generator table, before play.
  *
  * Each roll gives one piece: a hall, a chamber or a dead end, and the ways out of it relative to the way in (straight,
  * left, right). Pieces fill squares of `CELL` map units on a grid. The level grows breadth first from the entrance,
- * which the party enters from the south. A way out into a filled square, and every way out once the level has its
- * area count, becomes a wall. The way into a chamber has a closed door. A piece with an obstacle rolls the obstacle
- * table, and a locked door there locks the way in, with a hidden trap when the result names one.
+ * which the party enters from the south. A way out into a filled square, and every way out once the level has its area
+ * count, becomes a wall. The way into a chamber has a closed door. A piece with an obstacle rolls the obstacle table,
+ * and a locked door there locks the way in, with a hidden trap when the result names one.
  */
 import { FlextaleDataError, IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { PY_SPACE_CLASS, pyDict, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
@@ -30,10 +29,10 @@ export const MAKE_PARAMS: PyDict<MakeParam> = pyDict([
   ['down', { type: 'boolean', label: 'Stairs down in the farthest area', default: false }],
 ])
 
-/** Python's `\b` around a word: the neighbours are not Unicode word characters. */
+/** Each turn, and a pattern that finds it as a whole word. The `\b` of JavaScript knows no letter outside ASCII. */
 const TURN_WORDS = Object.keys(TURN).map((turn) => [turn, new RegExp(`(?<![\\p{L}\\p{N}_])${turn}(?![\\p{L}\\p{N}_])`, 'u')] as const)
 
-/** `^[^:]*:\s*reroll` with `re.IGNORECASE`: a result that asks for a reroll. */
+/** A result that asks for a reroll: "reroll" directly after its first colon. */
 export const REROLL = new RegExp(`^[^:]*:${PY_SPACE_CLASS}*reroll`, 'iu')
 
 type Cell = [number, number]

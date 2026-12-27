@@ -1,6 +1,6 @@
 /**
- * The script file of `serve --script FILE`, ported from `_load_script` of `cli.py`: `{"dice": [int...], "referee":
- * [[step...], ...]}`. The browser tests give it to a server with `--referee scripted`.
+ * The script file of `serve --script FILE`: `{"dice": [int...], "referee": [[step...], ...]}`. The browser tests give
+ * it to a server with `--referee scripted`.
  */
 import { readFileSync } from 'node:fs'
 import { HarnessError } from './errors.ts'

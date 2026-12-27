@@ -1,6 +1,5 @@
 /**
- * The map helpers, ported from `mapstate.py`: the only code that reads or writes the maps and the party token in the
- * engine state.
+ * The map helpers: the only code that reads or writes the maps and the party token in the engine state.
  *
  * The save format (ADR 0006): `state.maps` holds every map by id, and `state.active_map` names the map that the party
  * is on. Positions are in map units. `GameMap` in `state.ts` types a map.
@@ -8,11 +7,12 @@
  * A monster token stands for one group and always has a `label` ("3 goblins"); its `ref` is a bestiary key. The `ref`
  * of an NPC token is the name of its vault record. The keys `art` and `conditions` are reserved.
  *
- * An area's `shape` is a list of `{rect: [x, y, w, h]}` and `{poly: [[x, y], ...]}`, and a feature is `{label, at:
- * [x, y], kind?}`. The visible area, the one with the party token, is not stored.
+ * An area's `shape` is a list of `{rect: [x, y, w, h]}` and `{poly: [[x, y], ...]}`, and a feature is
+ * `{label, at: [x, y], kind?}`. The visible area, the one with the party token, is not stored.
  *
  * A link is a one-way way out of its `area` to the area `target.area` of the map `target.map`. Its `id` is unique
- * inside its map. A link with a null `target` leads to no map yet. Its `time`, when it has one, is in seconds. `doorstate.ts` describes a `door`.
+ * inside its map. A link with a null `target` leads to no map yet. Its `time`, when it has one, is in seconds.
+ * `doorstate.ts` describes a `door`.
  */
 import type { Connection as PlayerConnection, GameMap as PlayerMap, Link as PlayerLink } from '@solo-rpg/shared/protocol'
 import { playerDoor, secretUnfound } from './doorstate.ts'

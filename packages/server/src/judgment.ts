@@ -1,6 +1,6 @@
 /**
- * Judgment calls, ported from `judgment.py`: a step in a procedure that needs a human decision. A procedure handler,
- * trigger or responder raises one by returning `judgmentRequest(...)` as its last event.
+ * Judgment calls: a step in a procedure that needs a human decision. A procedure handler, trigger or responder raises
+ * one by returning `judgmentRequest(...)` as its last event.
  */
 import type { JudgmentCall, JudgmentOwner, Target } from '@solo-rpg/shared/protocol'
 import { pyDict, type PyValue } from './python.ts'

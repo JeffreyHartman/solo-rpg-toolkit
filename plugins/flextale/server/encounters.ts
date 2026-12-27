@@ -1,17 +1,16 @@
 /**
- * FlexTale encounters, ported from `plugins/flextale/encounters.py`: what a new area holds, the DC for its traps and
- * obstacles, and backtracking.
+ * FlexTale encounters: what a new area holds, the DC for its traps and obstacles, and backtracking.
  *
  * State lives in `state.flextale.encounter`: `rolls` holds one `{map, area, table, source, outcomes}` for the area that
  * rolled last and for each other area with something left. The roll of the party's area decides which trap check and
  * which treasure the party gets. A new roll in an area adds to what is left there. Each outcome is
- * `{kind, roll, result, status, detail, dc, edge}`. `kind` is none, trap, obstacle, secret, combat or treasure. `status`
- * is "noted" (nothing to resolve), "open" (a trap or obstacle waiting for a check), "resolved", "failed", or "pending"
- * (monsters that are neither beaten nor gone, or treasure to collect). `visited` lists, by map id, the areas the party
- * has left or entered, and `backtracks` counts moves into them.
+ * `{kind, roll, result, status, detail, dc, edge}`. `kind` is none, trap, obstacle, secret, combat or treasure.
+ * `status` is "noted" (nothing to resolve), "open" (a trap or obstacle waiting for a check), "resolved", "failed", or
+ * "pending" (monsters that are neither beaten nor gone, or treasure to collect). `visited` lists, by map id, the areas
+ * the party has left or entered, and `backtracks` counts moves into them.
  *
- * The ruleset answers the `encounter` of a combat outcome. Its `encounter_ended` event names the map, the
- * area and the outcome index of the outcome that is then resolved.
+ * The ruleset answers the `encounter` of a combat outcome. Its `encounter_ended` event names the map, the area and the
+ * outcome index of the outcome that is then resolved.
  */
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
 import { activeMapId, area, hasMap, partyArea, pluginData, tokensIn } from '../../../packages/server/src/mapstate.ts'
@@ -263,7 +262,7 @@ export function rollEncounter(state: State, areaId: string, dataDir: string, ctx
   return events
 }
 
-/** The first `n` code points of `text`, as Python's `text[:n]`. */
+/** The first `n` code points of `text`. */
 function head(text: string, n: number): string {
   return [...text].slice(0, n).join('')
 }

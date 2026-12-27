@@ -1,5 +1,5 @@
 /**
- * Turns the pages of one booklet into markdown, following a `BookSpec`, ported from `ose_import/markdown.py`.
+ * Turns the pages of one booklet into markdown, following a `BookSpec`.
  *
  * Per page: drop the ignored fonts and the page number, take out the tables, split the rest into two columns, group
  * each column into lines, then read left column before right. A table as wide as the page splits the page into bands,
@@ -12,7 +12,7 @@ import type { BookSpec } from './spec.ts'
 import { findTables, LINE_TOLERANCE, squash, Table } from './tables.ts'
 
 const BULLET = '▶'
-// Python's `$` also matches before a newline at the end.
+/** A hyphen that breaks a word at the end of a line, before the markers of a bold or italic run. */
 const BROKEN = /(?<!-)-(\*{0,3})(?=\n?$)/
 const WIDE_TABLE = 0.6
 /** A line of digits below this part of the page height is the page number. */

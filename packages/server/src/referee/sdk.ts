@@ -1,7 +1,7 @@
 /**
- * `AgentSdkReferee`, ported from `referee/sdk.py`: the Referee on the Claude Agent SDK, signed in with the player's
- * plan. The options follow ADR 0002. The SDK version is pinned in `package.json`. On every upgrade, check that
- * `memoryFiles` in the context usage is still empty.
+ * `AgentSdkReferee`: the Referee on the Claude Agent SDK, signed in with the player's plan. The options follow
+ * ADR 0002. The SDK version is pinned in `package.json`. On every upgrade, check that `memoryFiles` in the context
+ * usage is still empty.
  */
 import { query, type Options, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'node:crypto'
@@ -40,8 +40,8 @@ class CompactError extends HarnessError {}
 class ConversationMissingError extends HarnessError {}
 
 /**
- * The variables that a parent Claude Code session sets. The Python SDK removed `CLAUDECODE` and set its own entry
- * point, and the TypeScript SDK sets `sdk-ts` only when no entry point is inherited.
+ * The variables that a parent Claude Code session sets. The SDK sets its own entry point, `sdk-ts`, only when the
+ * environment holds none.
  */
 const INHERITED_MARKERS = new Set(['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT'])
 
@@ -59,8 +59,8 @@ export interface ContextUsage {
 }
 
 /**
- * The connection to one Referee conversation, with the methods of the Python SDK's `ClaudeSDKClient` that the Referee
- * calls. `receiveResponse` yields the messages of one prompt, up to and with its result message.
+ * The connection to one Referee conversation, with the methods that the Referee calls. `receiveResponse` yields the
+ * messages of one prompt, up to and with its result message.
  */
 export interface RefereeClient {
   connect(): Promise<void>
@@ -135,9 +135,9 @@ export class AgentSdkReferee implements Referee {
   private systemPromptText = ''
 
   /**
-   * `env` is the environment of the SDK's CLI process, with the memory and compact variables added and the markers of
-   * a parent Claude Code session removed. The SDK replaces the process environment with the `env` option, so the entry
-   * point passes in its own environment, which the Python SDK merges.
+   * `env` is the environment of the SDK's CLI process, with the memory and compact variables added and the markers of a
+   * parent Claude Code session removed. The SDK replaces the process environment with the `env` option, so the entry
+   * point passes in its own environment.
    */
   constructor(
     engine: Engine,
@@ -450,12 +450,12 @@ type HookReply = {
   hookSpecificOutput?: { hookEventName: 'PreToolUse'; permissionDecision: 'deny'; permissionDecisionReason: string }
 }
 
-/** `tool_input or {}`: an input that Python reads as false gives the guard an empty dict. */
+/** Whether `value` is an object with a key. The guard gets an empty dict in place of any other input. */
 function truthyInput(value: unknown): boolean {
   return typeof value === 'object' && value !== null && Object.keys(value).length > 0
 }
 
-/** Whether the Referee itself, not a subagent, sent `message`. The Python SDK reads a missing id as None. */
+/** Whether the Referee itself, not a subagent, sent `message`. A message of the Referee has a null id or none. */
 function isTopLevel(message: { parent_tool_use_id?: string | null }): boolean {
   return (message.parent_tool_use_id ?? null) === null
 }
@@ -488,7 +488,7 @@ export function systemPrompt(guides: readonly string[], paths: CampaignPaths, ci
   return [basePrompt(paths.referee), ...(index ? [index] : []), ...guides, ...notes].join('\n\n')
 }
 
-/** The text of a tool result's content, as `_content_text` reads it: a string, or the text parts joined with a space. */
+/** The text of a tool result's content: a string, or the text parts joined with a space. */
 export function contentText(content: unknown): string {
   if (typeof content === 'string') return content
   if (Array.isArray(content)) {
@@ -557,9 +557,9 @@ export class SdkClient implements RefereeClient {
 const SHADOWED = 'CLAUDE_SDK_CAN_USE_TOOL_SHADOWED'
 
 /**
- * Run `start` with the SDK's warning that `canUseTool` is not called for the allowed engine tools dropped, as the
- * Python Referee ignores `CanUseToolShadowedWarning`. The engine tools skip `canUseTool` on purpose: the PreToolUse
- * hook gates every call. `query` emits the warning while it reads its options.
+ * Run `start` with the SDK's warning that `canUseTool` is not called for the allowed engine tools dropped. The engine
+ * tools skip `canUseTool` on purpose: the PreToolUse hook gates every call. `query` emits the warning while it reads
+ * its options.
  */
 export function withoutShadowWarning<T>(start: () => T): T {
   const emit = process.emitWarning.bind(process)

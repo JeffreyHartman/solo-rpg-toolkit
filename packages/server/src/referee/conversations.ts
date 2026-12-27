@@ -1,6 +1,5 @@
 /**
- * `Conversations`, ported from `referee/conversations.py`: the saved Referee conversations of one campaign, in
- * `referee/conversations/` (ADR 0007).
+ * `Conversations`: the saved Referee conversations of one campaign, in `referee/conversations/` (ADR 0007).
  *
  * It is an Agent SDK session store. The SDK appends each transcript line of the conversation to
  * `<conversation id>.jsonl` as the turn runs, and loads that file to resume the conversation. `sessions.json` maps each

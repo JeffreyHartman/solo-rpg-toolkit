@@ -1,13 +1,14 @@
 /**
- * Python behaviors that the port keeps and that JavaScript does not copy (spec #149). Use these helpers where the
- * Python code relied on one: `truthy` for `if value`, `pyRound` for `round`, `pyStrip` for `strip`, `pyInt` for
- * `int` of a string, `pyReadText` for `Path.read_text`, `pyStr` and `pyRepr` for an f-string,
- * `pyDumps` for `json.dumps`, `loads` for `json.loads`, `pyDict` for a dict, `pyCopy` for `copy.deepcopy`, `filesUnder`
- * for `os.walk`, `pyResolve` for `Path.resolve`, `pad3` for `f"{n:03d}"`, and `pyMin` for
- * `min` with a key. The rule for dicts is in `packages/server/README.md`.
+ * The Python behaviors that the engine keeps for its state, its logs and its texts, and that JavaScript does not have.
  *
- * JavaScript has no float with no fraction, so a number that is an integer always prints as a Python int: `1.0`
- * prints as `1`.
+ * `truthy` is `if value`, `pyRound` is `round`, `pyStrip` is `strip`, `pyInt` is `int` of a string, `pyStr` and
+ * `pyRepr` print a value as an f-string does, `pyDumps` is `json.dumps`, `loads` is `json.loads`, `pyDict` makes a
+ * dict, `pyCopy` is `copy.deepcopy`, `pyReadText` is `Path.read_text`, `filesUnder` is `os.walk`, `pyResolve` is
+ * `Path.resolve`, `pad3` is `f"{n:03d}"`, and `pyMin` is `min` with a key. The rule for dicts is in
+ * `packages/server/README.md`.
+ *
+ * JavaScript has no float with no fraction, so a number that is an integer always prints as a Python int: `1.0` prints
+ * as `1`.
  */
 import { lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, sep } from 'node:path'
@@ -650,11 +651,11 @@ export function pyNormpath(path: string): string {
 export class SymlinkLoopError extends Error {}
 
 /**
- * Python's `Path(path).resolve()`, a port of `os.path.realpath`: it reads `path` part by part from the left, follows
- * each symlink, also one whose target does not exist, and reads a `..` part after the symlink before it. A missing part
- * stays as it is. A relative `path` starts at the working folder.
+ * Python's `Path(path).resolve()`: it reads `path` part by part from the left, follows each symlink, also one whose
+ * target does not exist, and reads a `..` part after the symlink before it. A missing part stays as it is. A relative
+ * `path` starts at the working folder.
  *
- * @throws SymlinkLoopError when the path goes through a symlink loop, as Python 3.12 raises `RuntimeError`.
+ * @throws SymlinkLoopError when the path goes through a symlink loop, where Python raises `RuntimeError`.
  */
 export function pyResolve(path: string): string {
   // eslint-disable-next-line no-restricted-properties -- Path.resolve() starts a relative path at the working folder.

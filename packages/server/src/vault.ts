@@ -1,7 +1,7 @@
 /**
- * The campaign vault, ported from `vault.py`: its layout, and the files the engine writes into it. The engine writes the
- * raw session logs, the read-only `State.md`, and the mechanical block and the status of each character note. Beside the
- * vault it writes the Referee logs.
+ * The campaign vault: its layout, and the files the engine writes into it. The engine writes the raw session logs, the
+ * read-only `State.md`, and the mechanical block and the status of each character note. Beside the vault it writes the
+ * Referee logs.
  */
 import type { TimeUnit } from '@solo-rpg/shared/protocol'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
@@ -24,7 +24,7 @@ export const BLOCK_END = '%% engine:end %%'
 const PREMISE_HEADING = '## Premise'
 const NO_PREMISE = 'None yet. The Referee writes one line here at the start of the campaign.'
 const UNSAFE_NAME = /[\\/:*?"<>|#^[\]]/g
-/** Python's `[\w][\w .'-]*`: a `\w` is a letter, a number or `_`, and Python's `\w` takes non-ASCII letters too. */
+/** A text that YAML reads as a string with no quotes: it starts with a letter of any script, a number or `_`. */
 const PLAIN_YAML = /^[\p{L}\p{N}_][\p{L}\p{N}_ .'-]*$/u
 
 /** The status in the frontmatter of a character note. The engine changes only its own two words, not one that the owner wrote. */
@@ -236,7 +236,7 @@ function plain(value: PyValue): string {
   return pyStr(value)
 }
 
-/** `text` as a YAML scalar: as it is when YAML reads it as plain text, else quoted as `json.dumps` quotes it. */
+/** `text` as a YAML scalar: as it is when YAML reads it as plain text, else in the quotes of a JSON string. */
 function yamlText(text: string): string {
   return PLAIN_YAML.test(text) ? text : pyDumps(text)
 }

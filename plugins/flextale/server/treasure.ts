@@ -1,10 +1,9 @@
 /**
- * FlexTale treasure, ported from `plugins/flextale/treasure.py`: rolls the treasure tables and reports what the party
- * finds with a `gear_found` event.
+ * FlexTale treasure: rolls the treasure tables and reports what the party finds with a `gear_found` event.
  *
- * Coin amounts come from the coin tables of the table family, one amount for each level band. Gems and items become rows
- * of the party gear. An item row that holds a list of ranges is rolled on for the item. An item row that says to roll again
- * names a change to the next result, which only the card of that result shows.
+ * Coin amounts come from the coin tables of the table family, one amount for each level band. Gems and items become
+ * rows of the party gear. An item row that holds a list of ranges is rolled on for the item. An item row that says to
+ * roll again names a change to the next result, which only the card of that result shows.
  */
 import type { Action } from '@solo-rpg/shared/protocol'
 import { levelBand, parseCoinSlot, type LevelBand } from '../../../packages/server/src/coins.ts'
@@ -111,7 +110,7 @@ function treasureProcedure(registry: Registry, dataDir: string): CommandHandler 
   }
 }
 
-/** The gems and then the items of `gain` by name, as Python's `{**gems, **items}`. */
+/** The gems and then the items of `gain` by name. An item replaces a gem of the same name. */
 function found(gain: Gain): PyDict<number> {
   return pyDict<number>([...Object.entries(gain.gems), ...Object.entries(gain.items)])
 }

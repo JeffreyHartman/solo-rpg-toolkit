@@ -11,9 +11,8 @@ type Variant<T extends MessageType> = Extract<ClientMessage, { type: T }>
 type FieldName<T extends MessageType> = Exclude<keyof Variant<T>, 'type'>
 
 /**
- * A browser message of type `T`, with the field names of its `ClientMessage` variant. Each field is `unknown`: the
- * server reads it with Python's `dict.get` semantics, as `server.py` did, so a field of the wrong type gets the reply
- * of its handler.
+ * A browser message of type `T`, with the field names of its `ClientMessage` variant. Each field is `unknown`: a
+ * missing field reads as null, and a field of the wrong type gets the reply of its handler.
  */
 export type Incoming<T extends MessageType = MessageType> = T extends MessageType
   ? { readonly type: T } & { readonly [K in FieldName<T>]?: unknown }

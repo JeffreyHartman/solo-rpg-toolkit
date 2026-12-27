@@ -1,6 +1,6 @@
 /**
- * The OSE closed-door procedure, ported from `plugins/ose/doors.py`: the strongest living member tries to force
- * the door with a d6, and a door that holds costs a turn.
+ * The OSE closed-door procedure: the strongest living member tries to force the door with a d6, and a door that holds
+ * costs a turn.
  */
 import { byCodePoint, pyStr } from '../../../packages/server/src/python.ts'
 import { CHECK_OUTCOME_CARDS } from '../../../packages/server/src/events.ts'
@@ -21,7 +21,7 @@ export function register(registry: Registry, plugin: Plugin): void {
   registry.addTrigger('door_held', moveTrigger)
 }
 
-/** Python's `max` of `(score, name)` tuples: the highest score, and on a tie the name that sorts last. */
+/** The highest score, and on a tie the name that sorts last. */
 function strongest(scored: [number, string][]): [number, string] {
   return scored.reduce((best, next) => (next[0] > best[0] || (next[0] === best[0] && byCodePoint(next[1], best[1]) > 0) ? next : best))
 }

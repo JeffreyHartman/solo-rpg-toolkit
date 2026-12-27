@@ -1,5 +1,5 @@
 /**
- * Builds table JSON from the text of the owner's FlexTale PDF, ported from `flextale_import.py`.
+ * Builds table JSON from the text of the owner's FlexTale PDF.
  *
  * `importFlextale` takes the PDF path and an output data folder, and writes
  * `<out>/tables/quickstart/<slug>-<context>.json`, which `loadTable` reads with `dataDir=<out>`. Text extraction is
@@ -47,7 +47,7 @@ const PAGE_NUMBER = new RegExp(`^${S}*${D}+${S}*$`, 'u')
 const TAIL = new RegExp(`^${S}*(${D}+)${S}*(.*)$`, 'du')
 const LEADING_SPACE = new RegExp(`^${S}*`, 'u')
 
-/** Raised when the PDF cannot be read or the output folder is not allowed. */
+/** Thrown when the PDF cannot be read or the output folder is not allowed. */
 export class FlextaleImportError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options)
@@ -78,7 +78,7 @@ interface LayoutTable {
 /** A table file as the import writes it. `ranges` holds the bands, which an override can make any JSON value. */
 type Payload = PyDict & { ranges: PyValue[] }
 
-/** The code point index in `text` of the UTF-16 index `index`, as Python counts a match position. */
+/** The code point index in `text` of the UTF-16 index `index`. */
 function at(text: string, index: number): number {
   return pyLen(text.slice(0, index))
 }
@@ -423,7 +423,7 @@ export const pdftotextExtractor = (tool: string): Extractor => (pdf, mode, first
 export const pdftotextExtract = pdftotextExtractor('pdftotext')
 
 /**
- * Bytes as Python's text mode reads them: strict UTF-8 with universal newlines.
+ * `bytes` as UTF-8 text, with each `\r\n` and `\r` as a newline.
  *
  * @throws UnicodeDecodeError for bytes that are not valid UTF-8.
  */

@@ -1,10 +1,9 @@
 /**
- * The rules library (ADR 0008), ported from `rulebook.py`: the player's local markdown copy of the books, read one
- * section at a time.
+ * The rules library (ADR 0008): the player's local markdown copy of the books, read one section at a time.
  *
  * The library holds one folder for each plugin, `<root>/<plugin>/`, and a rule's `file` is relative to that folder. A
- * rule with bundled rule text (ADR 0020) reads `file` from the plugin's own `textDir` instead. A rule page never reads a
- * file outside the folder it reads from.
+ * rule with bundled rule text (ADR 0020) reads `file` from the plugin's own `textDir` instead. A rule page never reads
+ * a file outside the folder it reads from.
  */
 import type { RulePage } from '@solo-rpg/shared/protocol'
 import { isAbsolute, sep } from 'node:path'

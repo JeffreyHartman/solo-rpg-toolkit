@@ -1,5 +1,5 @@
 /**
- * The Referee event stream that every adapter yields from `Referee.turn`, ported from `referee/events.py`.
+ * The Referee event stream that every adapter yields from `Referee.turn`.
  *
  * Each event is a JSON-ready object with a `type`:
  *   text         {text}                                  a chunk of streamed prose

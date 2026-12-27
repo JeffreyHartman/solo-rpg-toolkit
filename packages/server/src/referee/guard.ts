@@ -1,6 +1,6 @@
 /**
- * The Referee's path guard, ported from `referee/guard.py`: which tool calls may run, and on which paths. Both
- * adapters call `PathGuard.check` before every tool call.
+ * The Referee's path guard: which tool calls may run, and on which paths. Both adapters call `PathGuard.check` before
+ * every tool call.
  */
 import { isAbsolute } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
@@ -27,7 +27,7 @@ const ENGINE_BLOCK =
 
 type ToolInput = Record<string, unknown>
 
-/** A tool call names a path with a NUL character, which `Path.resolve` of the Python guard refused with `ValueError`. */
+/** A tool call names a path with a NUL character. */
 export class NulPathError extends Error {
   constructor() {
     super('embedded null character in path')

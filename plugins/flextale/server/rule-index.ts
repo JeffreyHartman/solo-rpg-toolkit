@@ -1,6 +1,5 @@
 /**
- * The FlexTale rule index (ADR 0008), ported from `plugins/flextale/rule_index.py`: the section and pages of each
- * QuickStart rule and table that a card cites.
+ * The FlexTale rule index (ADR 0008): the section and pages of each QuickStart rule and table that a card cites.
  *
  * It holds names and page numbers only. The text lives in the player's rules library, under `flextale/`.
  */

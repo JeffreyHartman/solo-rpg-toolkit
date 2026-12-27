@@ -1,10 +1,10 @@
 /**
- * Player edits on the character sheet: the `set_field` command (ADR 0005, ADR 0009), ported from `fieldedits.py`.
+ * Player edits on the character sheet: the `set_field` command (ADR 0005, ADR 0009).
  *
- * A `set_field` command is `{type: "set_field", who, field, part, value}`. `who` is a party member's id, and `field`
- * is the key of one of its member field specs; or `who` is `"party"`, and `field` is the key of a party field spec,
- * such as the coins. `field` `items` is the items section of either sheet, which `itemEdit` of `items.ts` runs. `part` names the integer of a `group` field, or `value` or `max` of a `track`
- * field; other types take no part.
+ * A `set_field` command is `{type: "set_field", who, field, part, value}`. `who` is a party member's id, and `field` is
+ * the key of one of its member field specs; or `who` is `"party"`, and `field` is the key of a party field spec, such
+ * as the coins. `field` `items` is the items section of either sheet, which `itemEdit` of `items.ts` runs. `part` names
+ * the integer of a `group` field, or `value` or `max` of a `track` field; other types take no part.
  *
  * A `list` field takes one of three shapes:
  *

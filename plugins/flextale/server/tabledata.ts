@@ -1,7 +1,4 @@
-/**
- * Rolls FlexTale tables from the imported data folder and turns a missing table into `FlextaleDataError`, ported from
- * `plugins/flextale/tabledata.py`.
- */
+/** Rolls FlexTale tables from the imported data folder and turns a missing table into `FlextaleDataError`. */
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'

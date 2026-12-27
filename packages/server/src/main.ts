@@ -1,6 +1,6 @@
 /**
- * `solo-harness` on the TypeScript server, ported from `main`, `_serve` and `_demo` of `cli.py`. `cli.ts` passes in what reads
- * the machine, so a test can drive `main` with no socket.
+ * The commands `serve` and `demo` of `solo-harness`. `cli.ts` passes in what reads the machine, so a test can drive
+ * `main` with no socket.
  */
 import { existsSync, mkdirSync } from 'node:fs'
 

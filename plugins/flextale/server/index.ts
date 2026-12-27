@@ -1,6 +1,5 @@
 /**
- * The FlexTale module, ported from `plugins/flextale/__init__.py`: its `dungeon` make procedure rolls a whole
- * level, and as a stocker it rolls what an area holds.
+ * The FlexTale module: its `dungeon` make procedure rolls a whole level, and as a stocker it rolls what an area holds.
  *
  * The kind of each area of a FlexTale map lives in the plugin-only data of the map, `plugins.flextale.kinds`. The
  * plugin data of a campaign lives in `state.flextale`.
@@ -67,8 +66,8 @@ export class FlextalePlugin implements Plugin {
 }
 
 /**
- * The folder the FlexTale importer writes, `default_output_dir` of `flextale_import.py`:
- * `$XDG_DATA_HOME/solo-rpg-toolkit/flextale`, which is `~/.local/share/solo-rpg-toolkit/flextale` by default.
+ * The folder that the FlexTale importer writes: `$XDG_DATA_HOME/solo-rpg-toolkit/flextale`, which is
+ * `~/.local/share/solo-rpg-toolkit/flextale` by default.
  */
 export function defaultDataDir(env: Readonly<Record<string, string | undefined>>, home: string): string {
   const base = env.XDG_DATA_HOME ? env.XDG_DATA_HOME : pyPath(home, '.local', 'share')

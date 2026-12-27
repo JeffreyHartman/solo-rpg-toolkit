@@ -1,7 +1,7 @@
 /**
- * The harness user config `$XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json`, ported from `userconfig.py`. `campaigns`
- * is the folder of campaigns that `solo-harness serve` opens when it is given no folder. `books` holds the pick and the
- * last import report of each importer of the Books screen (#160).
+ * The harness user config `$XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json`. `campaigns` is the folder of campaigns that
+ * `solo-harness serve` opens when it is given no folder. `books` holds the pick and the last import report of each
+ * importer of the Books screen (#160).
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'

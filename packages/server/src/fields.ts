@@ -1,7 +1,7 @@
 /**
- * Field specs, ported from `fields.py`: how a plugin describes the character sheet, the party and its campaign data
- * as data (ADR 0009). `parseFields` checks each spec dict and returns the `FieldSpec`s; `asJson` is the form the
- * browser gets, and `cellText` and `rowText` print the values of a field for the vault notes.
+ * Field specs: how a plugin describes the character sheet, the party and its campaign data as data (ADR 0009).
+ * `parseFields` checks each spec dict and returns the `FieldSpec`s; `asJson` is the form the browser gets, and
+ * `cellText` and `rowText` print the values of a field for the vault notes.
  *
  * A plugin writes each spec as a dict of the keys that follow, under its key, in display order:
  *
@@ -226,7 +226,7 @@ function isName(value: PyValue): value is string {
   return typeof value === 'string' && value !== ''
 }
 
-/** The items of a truthy `value` as Python's `for` loop gives them: a list as it is, a string as its characters. */
+/** The items of `value`: those of a list, the characters of a string, or the keys of a dict. */
 function iterate(value: PyValue): PyValue[] {
   if (Array.isArray(value)) return value
   if (typeof value === 'string') return [...value]

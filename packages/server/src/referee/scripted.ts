@@ -1,6 +1,6 @@
 /**
- * `ScriptedReferee`, ported from `referee/scripted.py`: a Referee fake that plays scripted turns for tests. It runs
- * each scripted tool call through the same path guard and engine tools as the Agent SDK adapter.
+ * `ScriptedReferee`: a Referee fake that plays scripted turns for tests. It runs each scripted tool call through the
+ * same path guard and engine tools as the Agent SDK adapter.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute } from 'node:path'
@@ -194,7 +194,7 @@ export class ScriptedReferee implements Referee {
     return toolResult(callId, call.tool, { ok: true, output: 'ok' })
   }
 
-  /** The file that a vault-relative or absolute `raw` names, as `Path` joins it in Python: `''` is the vault. */
+  /** The file that a vault-relative or absolute `raw` names. `''` is the vault. */
   private path(raw: string): string {
     return isAbsolute(raw) ? raw : pyPath(this.tools.paths.vault, raw)
   }

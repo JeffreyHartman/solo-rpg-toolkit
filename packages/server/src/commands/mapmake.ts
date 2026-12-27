@@ -1,10 +1,10 @@
 /**
- * The map commands of the Referee, ported from `mapmake.py`: `make_map` stores a new hidden map, and `place_party` puts
- * the party on a map with no link.
+ * The map commands of the Referee: `make_map` stores a new hidden map, and `place_party` puts the party on a map with
+ * no link.
  *
  *     {type: "make_map", source: "referee", map, name, reason, size: [width, height], facts?, grid?, ground?,
  *      areas: [area], connections: [{id, a, b, label?}], links?: [{id, area, label, target?: {map, area}, at?: [x, y],
- *      time?: {amount, unit}}], stocker?: str | null, settlement?: bool}
+ *      time?: {amount, unit}}], stocker?: string | null, settlement?: boolean}
  *
  * where an area is `{id, name, fog?, shape?, terrain?, features?, description?}`. Source `generator` runs a registered
  * `make` procedure; `generators.ts` describes its command. The engine checks only the structure (ADR 0006) and lays out

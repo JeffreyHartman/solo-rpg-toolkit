@@ -1,10 +1,10 @@
-/** The terminal question of `solo-harness serve`, as Python's `input` asks it. */
+/** The terminal question of `solo-harness serve`. */
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
 
 /**
- * A prompt that writes each question to `output` and reads one line of `input`. It resolves to the line, to null at the
- * end of the input (Python's `EOFError`), and rejects with the error of a failed `input`.
+ * A prompt that writes each question to `output` and reads one line of `input`. It resolves to the line, or to null at
+ * the end of the input, and rejects with the error of a failed `input`.
  */
 export function terminalPrompt(input: Readable, output: Writable): (question: string) => Promise<string | null> {
   return (question) =>

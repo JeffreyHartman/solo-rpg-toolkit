@@ -1,6 +1,5 @@
 /**
- * The `light` command of the player, ported from `light.py` (ADR 0009). The light sources and their burn are in
- * `light.ts`.
+ * The `light` command of the player (ADR 0009). The light sources and their burn are in `light.ts`.
  *
  * A `light` command is `{type: "light", op, ...}`:
  *

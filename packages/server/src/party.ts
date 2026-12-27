@@ -1,4 +1,4 @@
-/** Lookups on `state.party.members` and the fight's monsters, shared by every plugin, ported from `party.py`. */
+/** Lookups on `state.party.members` and the fight's monsters, shared by every plugin. */
 import { IllegalActionError } from './errors.ts'
 import { pyStr } from './python.ts'
 import { nextId, type Member, type State } from './state.ts'

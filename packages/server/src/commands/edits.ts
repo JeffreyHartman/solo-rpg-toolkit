@@ -1,10 +1,9 @@
 /**
- * Referee edits, ported from `edits.py`: a direct change to a party member or a monster when no procedure fits
- * (ADR 0004).
+ * Referee edits: a direct change to a party member or a monster when no procedure fits (ADR 0004).
  *
- * An edit command is `{type: "edit", who, change, value, quantity?, kind?, data?, correction?, reason}`. `who` is a party member's
- * id, the id of a foe's row in the current fight, or `"party"` for the party's items and coins. `change` is one of
- * `CHANGES`:
+ * An edit command is `{type: "edit", who, change, value, quantity?, kind?, data?, correction?, reason}`. `who` is a
+ * party member's id, the id of a foe's row in the current fight, or `"party"` for the party's items and coins. `change`
+ * is one of `CHANGES`:
  *
  * - `add_item`: a new item record named `value` on `who`, with `quantity` (default 1). It never joins an item.
  *   `kind` and `data` are checked against the item kinds. With no `kind`, the item catalogue gives the kind and

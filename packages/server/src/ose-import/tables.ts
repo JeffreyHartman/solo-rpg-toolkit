@@ -1,10 +1,9 @@
 /**
- * Finds the tables on a page of positioned fragments and writes them as markdown pipe tables, ported from
- * `ose_import/tables.py`.
+ * Finds the tables on a page of positioned fragments and writes them as markdown pipe tables.
  *
- * The booklets have no table markup. A table starts at a row of two or more fragments in the table header font, and
- * its body rows are the fragments below it at a steady pitch. pdftohtml merges neighbouring cells into one fragment
- * when they sit close, so a fragment can hold several cells.
+ * The booklets have no table markup. A table starts at a row of two or more fragments in the table header font, and its
+ * body rows are the fragments below it at a steady pitch. pdftohtml merges neighbouring cells into one fragment when
+ * they sit close, so a fragment can hold several cells.
  */
 import { PY_SPACE_CLASS, pyLen, pyMin, pyStrip } from '../python.ts'
 import { segment, type Frag } from './layout.ts'
@@ -324,7 +323,7 @@ function tokenSpans(frag: Frag, tokens: string[]): [number, number][] {
   return spans
 }
 
-/** `re.sub(r"\s+", " ", text).strip()`. */
+/** `text` with one space for each run of white space, and none at its ends. */
 export function squash(text: string): string {
   return pyStrip(text.replace(SPACES, ' '))
 }

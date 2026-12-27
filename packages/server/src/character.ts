@@ -1,6 +1,4 @@
-/**
- * OSE character generation, ported from `character.py`: ability scores, class minimums, class hit die, CON-modified HP.
- */
+/** OSE character generation: ability scores, class minimums, class hit die, CON-modified HP. */
 import { parseDice, rollDice } from './dice.ts'
 import { pyDict, type PyDict } from './python.ts'
 import type { DiceSource } from './rng.ts'

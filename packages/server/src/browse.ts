@@ -1,6 +1,5 @@
 /**
- * The browse dialog of the Books screen, ported from `browse.py`: one folder of the server's disk, as the names of its
- * folders and PDFs.
+ * The browse dialog of the Books screen: one folder of the server's disk, as the names of its folders and PDFs.
  *
  * The path comes from the network. A listing holds names only, never file content, and it reads no file. The listing
  * uses the async file calls of Node, so a drive that stopped answering blocks no other message.
@@ -26,9 +25,9 @@ interface Listing {
  * `{path, parent, folders, pdfs, truncated}` for the folder `path`: an absolute path, `~/...`, or empty for `home`.
  *
  * Hidden names and broken symlinks are left out, and a symlink to a folder lists as a folder. The listing is cut in the
- * order that the file system gives, as `os.scandir` reads it. Throws `BookError` for a relative path, a path that is
- * no folder, or a folder the server cannot read. A file and a missing path get the same answer, so the dialog never
- * tells whether a file that is no PDF exists.
+ * order that the file system gives. Throws `BookError` for a relative path, a path that is no folder, or a folder the
+ * server cannot read. A file and a missing path get the same answer, so the dialog never tells whether a file that is
+ * no PDF exists.
  */
 export async function listFolder(path: string, home: string, limit = LIST_LIMIT): Promise<Listing> {
   const folder = absolute(pyStrip(path), home)

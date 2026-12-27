@@ -1,10 +1,9 @@
 /**
- * The Books screen on the server, ported from `books.py`: the book importers, the player's pick for each, its check
- * and its import.
+ * The Books screen on the server: the book importers, the player's pick for each, its check and its import.
  *
- * A `BookImporter` turns the player's own PDFs into local data (a book import, ADR 0008). The shelf lists the PDFs of
- * a pick and hands them to the importer, so an importer never walks a folder. Picks and the report of the last import
- * are saved in the user config (`userconfig.ts`), so they survive a restart.
+ * A `BookImporter` turns the player's own PDFs into local data (a book import, ADR 0008). The shelf lists the PDFs of a
+ * pick and hands them to the importer, so an importer never walks a folder. Picks and the report of the last import are
+ * saved in the user config (`userconfig.ts`), so they survive a restart.
  */
 import type { BookCheck, BookReport, BookRow, BookStatus, FoundBook } from '@solo-rpg/shared/protocol'
 import { statSync } from 'node:fs'
@@ -31,8 +30,8 @@ interface SavedImporter {
 }
 
 /**
- * One row of the Books screen. The importer knows where its output goes. `detect` and `run` are async where Python
- * runs them in a thread, so a slow tool or drive never blocks the server.
+ * One row of the Books screen. The importer knows where its output goes. `detect` and `run` do their slow
+ * work off the event loop, so a slow tool or drive never blocks the server.
  */
 export interface BookImporter {
   readonly title: string
@@ -58,7 +57,7 @@ function localDate(when: Date): string {
   return `${String(when.getFullYear()).padStart(4, '0')}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}`
 }
 
-/** Python's `str(Path(path).parent)`. */
+/** The folder that holds `path`: `/` for the root, and `.` for a bare name. */
 export function parentOf(path: string): string {
   const normal = pyPath(path)
   const anchor = /^\/*/.exec(normal)![0]
@@ -67,11 +66,10 @@ export function parentOf(path: string): string {
 }
 
 /**
- * The PDFs of a pick: each PDF it names, and every PDF in each folder it names and their subfolders, in the order of
- * Python's `os.walk` with sorted names.
+ * The PDFs of a pick: each PDF it names, and every PDF in each folder it names and in their subfolders. The PDFs of a
+ * folder come before those of its subfolders, each by name.
  *
- * Symlinked folders are not followed, so a link loop cannot hang the walk. Hidden files and folders are left out. The
- * walk reads the disk off the event loop, as Python ran it in a thread.
+ * Symlinked folders are not followed, so a link loop cannot hang the walk. Hidden files and folders are left out.
  */
 export async function pickPdfs(pick: readonly string[]): Promise<string[]> {
   const pdfs: string[] = []
@@ -83,7 +81,7 @@ export async function pickPdfs(pick: readonly string[]): Promise<string[]> {
   return pdfs
 }
 
-/** One step of `os.walk` with `followlinks=False`: the PDFs of `folder`, then those of each subfolder, by name. */
+/** Add to `pdfs` the PDFs of `folder`, then those of each subfolder, by name. */
 async function walk(folder: string, pdfs: string[]): Promise<void> {
   let entries
   try {
