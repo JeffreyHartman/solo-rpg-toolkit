@@ -699,6 +699,8 @@ class Table {
     const paths = this.engine.paths
     const session = this.engine.state().session
     if (!existsSync(paths.rawLog(session))) return reply(error(`Session ${session} has no play to write up yet.`))
+    const events = this.engine.endPlay()
+    if (events.length) this.broadcastEvents(events)
     if (!(await this.writeUp(session))) return reply({ type: 'error', message: 'End session failed; the session stays open.', offer: CLOSE_OFFER })
     const note = sessionNote(paths, session)
     if (note === null) {

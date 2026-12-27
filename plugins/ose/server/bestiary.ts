@@ -22,6 +22,8 @@ export interface StatBlock {
   damage: string | null
   /** The dice or the number of a group with no count. The committed monsters have none. */
   appearing: string | null
+  /** The XP that it is worth, or null when no book gives it. */
+  xp: number | null
 }
 
 interface Monster {
@@ -40,7 +42,7 @@ export interface MonsterGroup extends Monster {
 
 /** The books of the rules library that hold monsters. When two hold the same monster, the first one wins. */
 const MONSTER_FILES = ['monsters.md', 'advanced-monsters.md', 'rules-tome.md']
-const GENERIC: StatBlock = { hitPoints: '1d8', ac: 9, thac0: 19, damage: '1d6', appearing: null }
+const GENERIC: StatBlock = { hitPoints: '1d8', ac: 9, thac0: 19, damage: '1d6', appearing: null, xp: null }
 const NUMBER_WORDS = new Map([
   ['a', 1], ['an', 1], ['one', 1], ['two', 2], ['three', 3], ['four', 4], ['five', 5], ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9], ['ten', 10],
 ])
@@ -110,7 +112,7 @@ export class Bestiary {
       add([heading, name], { name: name.toLowerCase(), stats })
     }
     const committed = this.load<{ hd: number; ac: number; thac0: number; damage: string }>('bestiary.json')
-    for (const [name, { hd, ...stats }] of Object.entries(committed)) add([name], { name, stats: { ...stats, hitPoints: `${hd}d8`, appearing: null } })
+    for (const [name, { hd, ...stats }] of Object.entries(committed)) add([name], { name, stats: { ...stats, hitPoints: `${hd}d8`, appearing: null, xp: null } })
     for (const [alias, heading] of Object.entries(this.load<string>('monster-aliases.json'))) {
       const monster = monsters.get(keyOf(heading))
       if (monster !== undefined) add([alias], monster)
@@ -150,7 +152,7 @@ function readLibrary(rulesDir: string): { monsters: Map<string, StatBlock>; unre
 
 /** The text after each label that the bestiary reads. A label that comes again is part of the text, as in "By **HD** (17 to 15)". */
 function labelledValues(body: string): Map<string, string> {
-  const [, ...parts] = body.replaceAll(/[–−]/g, '-').split(/\*\*(AC|HD|Att|THAC0|NA)\*\*/)
+  const [, ...parts] = body.replaceAll(/[–−]/g, '-').split(/\*\*(AC|HD|Att|THAC0|XP|NA)\*\*/)
   const values = new Map<string, string>()
   let current = ''
   for (let i = 0; i < parts.length; i += 2) {
@@ -172,12 +174,14 @@ function statBlock(values: Map<string, string>): StatBlock | null {
   const thac0 = read('THAC0', /^(?:By\s+HD\s+\()?(\d+)/)
   const appearing = read('NA', /^\d+(?:d\d+(?:[+-]\d+)?)?/)
   if (ac === null || hd === null || thac0 === null || appearing === null) return null
+  const xp = read('XP', /^\d+(?:,\d{3})*/)
   const [, fixed, dice, modifier = ''] = hd
   // The lookahead keeps the second dice of "1d10 + 1d6 heat" out of the modifier.
   const damage = read('Att', /\d+d\d+(?: ?[+-] ?\d+(?![\dd]))?/)
   return {
     hitPoints: fixed ?? (dice === undefined ? '1d4' : `${dice}d8${modifier}`), ac: Number(ac[0]), thac0: Number(thac0[1]),
     damage: damage?.[0].replaceAll(' ', '') ?? null, appearing: appearing[0],
+    xp: xp === null ? null : Number(xp[0].replaceAll(',', '')),
   }
 }
 

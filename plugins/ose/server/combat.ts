@@ -5,7 +5,7 @@
  * and `status`, "alive", "dead" or "fled". A row is `out` once it is dead or fled. The data only OSE reads is in
  * `combat.plugins.ose`: `{phase, next, acted, waiting, stats, withdrawal?}`. `phase` is the side that acts, "party" or
  * "monsters", and `next` the side that acts after it in the round, or null. `stats` maps a row id to
- * `{ac, thac0, damage, generic}`.
+ * `{ac, thac0, damage, generic, xp}`.
  *
  * A fight starts against a monster token: the token of a hostile encounter (`encounters.ts`), or the tokens that the
  * player or the Referee names in `ose.start_fight`. During a fight, the group of the token joins it. When one side is
@@ -51,6 +51,7 @@ import { rollAmount, type Bestiary, type MonsterGroup } from './bestiary.ts'
 import { encounterOf } from './data.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
 import { equippedWeapon } from './items.ts'
+import { earnMonster } from './xp.ts'
 
 type Side = 'party' | 'monsters'
 
@@ -60,7 +61,7 @@ interface OseData {
   next: string | null
   acted: string[]
   waiting: string[]
-  stats: PyDict<{ ac: number; thac0: number; damage: string | null; generic: boolean }>
+  stats: PyDict<{ ac: number; thac0: number; damage: string | null; generic: boolean; xp: number | null }>
   /** The way that a party that withdraws takes, at the end of round `round`. */
   withdrawal?: { way: WayKey; round: number }
 }
@@ -280,11 +281,11 @@ function ose(combat: Combat): OseData {
 
 /** Add a row and a stat block for each monster of the group, all in the group of `token`. */
 function monsters(combat: Combat, { name, stats, generic, count }: MonsterGroup, token: string, ctx: CommandContext): Row[] {
-  const { hitPoints: amount, ac, thac0, damage } = stats
+  const { hitPoints: amount, ac, thac0, damage, xp } = stats
   return Array.from({ length: count }, () => {
     const hp = Math.max(1, rollAmount(amount, ctx.dice))
     const row = frame.addRow(combat, name, token, { hp: { value: hp, max: hp }, status: 'alive' })
-    ose(combat).stats[row.id] = { ac, thac0, damage, generic }
+    ose(combat).stats[row.id] = { ac, thac0, damage, generic, xp }
     return row
   })
 }
@@ -415,10 +416,7 @@ const hpTrigger: Trigger = (state, event, ctx) => {
   }
   const combat = frame.combatOf(state)
   if (combat === null) return []
-  const monster = liveMonster(combat, event.who as string)
-  const label = monsterLabel(monster)
-  const events: Event[] = [{ type: 'monster_down', monster: monster.id, text: `${label} is dead.` }, ...drop(state, monster, 'dead')]
-  return [...events, ...afterDrop(state, combat, ctx)]
+  return [...slay(state, liveMonster(combat, event.who as string)), ...afterDrop(state, combat, ctx)]
 }
 
 /** The end of the fight, or the end of the monsters' side once no monster waits, after a member or monster drops. */
@@ -805,8 +803,7 @@ function damage(
   ]
   if (hp === 0) {
     if (side === 'monster') {
-      const monster = victim as Row
-      events.push({ type: 'monster_down', monster: monster.id, text: `${label} is dead.` }, ...drop(state, monster, 'dead'))
+      events.push(...slay(state, victim as Row))
     } else if (!isDead(victim as Member)) {
       events.push(...deathEvents(victim as Member, `${pyStr(name)} took ${amount} damage`))
     }
@@ -826,6 +823,12 @@ function deathEvents(member: Member, cause: string): Event[] {
     },
     { type: MEMBER_DIED, member: member.id, text: `${member.name} is dead.` },
   ]
+}
+
+/** The death of a monster, which earns the party its XP. */
+function slay(state: State, monster: Row): Event[] {
+  earnMonster(state, monster.name, stats(state.combat as Combat, monster).xp)
+  return [{ type: 'monster_down', monster: monster.id, text: `${monsterLabel(monster)} is dead.` }, ...drop(state, monster, 'dead')]
 }
 
 /**

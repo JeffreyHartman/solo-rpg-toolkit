@@ -224,6 +224,10 @@ _Avoid_: combat (for an encounter with no fight)
 The numbers that a monster fights with, for example its AC, hit dice, THAC0 and damage. They come from the player's own books. A monster with no stat block there fights with generic numbers.
 _Avoid_: monster stats, profile
 
+**XP award**:
+The moment when the experience points (XP) that the party has earned are shared among the living members: when the party comes to a settlement, and when a session ends.
+_Avoid_: XP gain, payout, reward
+
 **Hold**:
 To do nothing in one round of a fight. When the player ends the party's turn, each member who has not acted holds.
 _Avoid_: pass, wait, skip
