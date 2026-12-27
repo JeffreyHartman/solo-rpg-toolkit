@@ -15,12 +15,12 @@ import { HIDDEN_MARK } from '../playerview.ts'
 import { pyDumps, pyReadTextStrict, pyStr, type PyValue, pyPath } from '../python.ts'
 import { isOpen } from '../sessions.ts'
 import { REFEREE_DEFAULTS } from '../settings.ts'
-import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee } from './base.ts'
+import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee, type TurnKind } from './base.ts'
 import { done, notice, text, toolResult, toolStart, type RefereeEvent } from './events.ts'
 import { ENGINE_TOOL_PREFIX, FILE_TOOLS } from './guard.ts'
 import { engineServer, wireSchema, type ToolReply, type WireTool } from './mcp.ts'
 import { Conversations } from './conversations.ts'
-import { RefereeTools, type EngineTool, type ToolOutcome } from './tools.ts'
+import { RefereeTools, turnState, type EngineTool, type ToolOutcome } from './tools.ts'
 
 /** The Agent SDK Referee session loaded something the Referee must not have. */
 export class RefereeConfigError extends HarnessError {}
@@ -176,27 +176,43 @@ export class AgentSdkReferee implements Referee {
     }
   }
 
+  /** Run one turn. A write-up closes the session's conversation, which the next turn resumes, and its own one at the end. */
+  async *turn(playerInput: string, digest: string | null = null, kind: TurnKind = 'play'): AsyncGenerator<RefereeEvent> {
+    if (kind !== 'write-up') {
+      yield* this.run(playerInput, digest, kind)
+      return
+    }
+    await this.close()
+    try {
+      yield* this.run(playerInput, digest, kind)
+    } finally {
+      await this.close()
+    }
+  }
+
   /**
-   * Run one turn. A turn that fails its login before any tool ran is sent once more on a new connection. On resume the
-   * SDK copies the login without its refresh token, so the copied access token expires after about an hour. A new
-   * connection copies the current login again. The CLI saves the prompt of the failed attempt to the conversation, so
-   * the retry first drops what that attempt saved.
+   * Run one turn on the open conversation, or on the one that `connect` opens. A turn that fails its login before any
+   * tool ran is sent once more on a new connection. On resume the SDK copies the login without its refresh token, so the
+   * copied access token expires after about an hour. A new connection copies the current login again. The CLI saves the
+   * prompt of the failed attempt to the conversation, so the retry first drops what that attempt saved.
    */
-  async *turn(playerInput: string, digest: string | null = null): AsyncGenerator<RefereeEvent> {
+  private async *run(playerInput: string, digest: string | null, kind: TurnKind): AsyncGenerator<RefereeEvent> {
+    this.tools.turn = kind
     let opening: string | null = null
-    let resume = true
+    let resume = kind !== 'write-up'
     for (const retry of [false, true]) {
       const client = await this.connect(resume)
       if (this.pendingNotice !== null) {
         yield notice(this.pendingNotice)
         this.pendingNotice = null
       }
-      const snapshot = this.tools.engine.state()
+      const snapshot = turnState(this.tools.engine, kind)
       const fresh = this.fresh
       if (fresh || opening !== null) opening = sessionOpening(this.tools.paths, snapshot.session)
       this.fresh = false
       this.turnContextParts = promptParts(playerInput, snapshot, opening, this.systemPromptText, digest)
       const conversation = this.conversation
+      if (fresh && kind !== 'write-up') this.conversations.begin(snapshot.session, conversation)
       const saved = this.conversations.length(conversation)
       await client.query(turnPrompt(playerInput, snapshot, opening, digest))
       let toolRan = false
@@ -281,14 +297,14 @@ export class AgentSdkReferee implements Referee {
    * Connect the conversation: the saved one if `resumeSaved` and the current session is open, else a new one. A resume
    * that fails leaves a notice for the turn and connects a new conversation.
    */
-  private async connect(resumeSaved = true): Promise<RefereeClient> {
+  private async connect(resumeSaved: boolean): Promise<RefereeClient> {
     if (this.client === null) {
       const session = this.tools.engine.state().session
       const resumable = resumeSaved && isOpen(this.tools.paths, session)
       const resume = resumable ? this.conversations.of(session) : null
       if (resume !== null) {
         try {
-          this.client = await this.open(session, resume)
+          this.client = await this.open(resume)
         } catch (caught) {
           if (caught instanceof RefereeConfigError || caught instanceof RefereeClosedError) throw caught
           // Any failed resume falls back to a new conversation.
@@ -297,12 +313,12 @@ export class AgentSdkReferee implements Referee {
             'A new conversation starts, and the Referee reads the vault again.'
         }
       }
-      this.client ??= await this.open(session, null)
+      this.client ??= await this.open(null)
     }
     return this.client
   }
 
-  private async open(session: number, resume: string | null): Promise<RefereeClient> {
+  private async open(resume: string | null): Promise<RefereeClient> {
     if (resume !== null && !this.conversations.has(resume)) throw new ConversationMissingError('its saved file is missing')
     const options = this.options(resume)
     this.systemPromptText = options.systemPrompt as string
@@ -318,7 +334,6 @@ export class AgentSdkReferee implements Referee {
       const names = loaded.map((m) => (isDict(m) ? pyStr(Object.hasOwn(m, 'path') ? m.path : m) : pyStr(m))).join(', ')
       throw new RefereeConfigError(`the Referee session loaded memory files: ${names}`)
     }
-    if (resume === null) this.conversations.begin(session, options.sessionId!)
     this.fresh = resume === null
     this.conversation = resume ?? options.sessionId!
     return client
@@ -409,7 +424,7 @@ export class AgentSdkReferee implements Referee {
     const toolInput = input.tool_input
     let reason: string | null
     try {
-      reason = this.tools.guard.check(input.tool_name, truthyInput(toolInput) ? (toolInput as Record<string, unknown>) : {})
+      reason = this.tools.denial(input.tool_name, truthyInput(toolInput) ? (toolInput as Record<string, unknown>) : {})
     } catch (caught) {
       reason = `The harness could not check this call: ${errorText(caught)}`
     }
