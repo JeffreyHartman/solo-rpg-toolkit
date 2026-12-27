@@ -1,7 +1,4 @@
-/**
- * Tests for roll buttons and the procedure menu: a field spec names a procedure, and the player starts it (ADR 0009).
- * Ported from `tests/test_harness_roll_buttons.py`.
- */
+/** Tests for roll buttons and the procedure menu: a field spec names a procedure, and the player starts it (ADR 0009). */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PluginError } from '../src/errors.ts'

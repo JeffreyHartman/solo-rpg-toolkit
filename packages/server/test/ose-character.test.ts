@@ -1,6 +1,4 @@
-/**
- * Tests for the OSE `ose.create_character` procedure through `Engine.act`. Ported from `tests/test_harness_character.py`.
- */
+/** Tests for the OSE `ose.create_character` procedure through `Engine.act`. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

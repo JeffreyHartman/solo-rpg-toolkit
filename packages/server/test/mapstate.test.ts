@@ -1,4 +1,4 @@
-/** Tests for `mapstate.ts`, the one module that reads and writes the maps and the party token. Ported from `tests/test_harness_mapstate.py`. */
+/** Tests for `mapstate.ts`, the one module that reads and writes the maps and the party token. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as mapstate from '../src/mapstate.ts'

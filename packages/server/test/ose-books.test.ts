@@ -1,6 +1,6 @@
 /**
  * Tests for `OseImporter` of `src/ose-import/importer.ts`, the OSE rows of the Books screen, on synthetic pdftohtml
- * XML. Ported from `tests/test_ose_books.py`.
+ * XML.
  *
  * Each fake PDF is an empty file named after the spec whose XML the injected extractors return for it.
  */

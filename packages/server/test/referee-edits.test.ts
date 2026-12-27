@@ -1,7 +1,7 @@
 /**
  * Tests for the Referee's `edit` tool, which changes a party member, a monster or the party's items and coins, and its
- * `ose-monster_action` tool, which takes a monster's turn. Ported from `tests/test_harness_referee_edits.py`. The dice are
- * scripted; a test that must not roll gets no dice, so any roll fails it.
+ * `ose-monster_action` tool, which takes a monster's turn. The dice are scripted; a test that must not roll gets no
+ * dice, so any roll fails it.
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'

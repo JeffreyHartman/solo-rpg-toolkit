@@ -1,6 +1,6 @@
 /**
  * WebSocket tests for the Books screen: the rows, the browse dialog, and a check and an import that run in the
- * background. Ported from `tests/test_harness_server_books.py`.
+ * background.
  *
  * The importer is the hidden `FakeImporter` or a slower stand-in, and every PDF is a small file that the test writes.
  */

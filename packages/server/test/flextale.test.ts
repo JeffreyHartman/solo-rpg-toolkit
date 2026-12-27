@@ -1,7 +1,4 @@
-/**
- * Tests for the FlexTale `make` procedure, ported from `tests/test_harness_flextale.py`: a whole dungeon map rolled on
- * synthetic tables, through `make_map`.
- */
+/** Tests for the FlexTale `make` procedure: a whole dungeon map rolled on synthetic tables, through `make_map`. */
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

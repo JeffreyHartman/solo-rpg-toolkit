@@ -1,4 +1,4 @@
-/** Tests for the Referee tool `set_map`, run through the scripted Referee and `Engine.act`. Ported from `tests/test_harness_set_map.py`. */
+/** Tests for the Referee tool `set_map`, run through the scripted Referee and `Engine.act`. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'

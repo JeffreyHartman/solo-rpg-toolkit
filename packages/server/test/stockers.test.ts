@@ -1,7 +1,4 @@
-/**
- * Tests for stockers: the engine runs the stocking triggers of the stocker that a map names, only on that map. Ported
- * from `tests/test_harness_stockers.py`.
- */
+/** Tests for stockers: the engine runs the stocking triggers of the stocker that a map names, only on that map. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { IllegalActionError, PluginError, StockerError } from '../src/errors.ts'

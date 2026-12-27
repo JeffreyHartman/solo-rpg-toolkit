@@ -1,9 +1,7 @@
 /**
- * Tests for `src/ose-import/`, ported from `tests/test_ose_import.py`, run on synthetic pdftohtml XML from
- * `ose-fakes.ts`.
+ * Tests for `src/ose-import/`, run on synthetic pdftohtml XML from `ose-fakes.ts`.
  *
- * The extractor is injected, so no PDF or `pdftohtml` is involved. Where the Python test patches `RULES` or `SPECS` of
- * `cli.py`, the port passes them to `importBook` or `main`.
+ * The extractor is injected, so no PDF or `pdftohtml` is involved.
  */
 import assert from 'node:assert/strict'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'

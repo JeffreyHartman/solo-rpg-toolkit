@@ -1,7 +1,4 @@
-/**
- * Tests for the Referee tools `token` and `ose-start_fight`, run through the scripted Referee. Ported from
- * `tests/test_harness_referee_tokens.py`.
- */
+/** Tests for the Referee tools `token` and `ose-start_fight`, run through the scripted Referee. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Combat } from '../src/combat.ts'

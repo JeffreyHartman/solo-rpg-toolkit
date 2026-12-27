@@ -1,7 +1,6 @@
 /**
  * Tests for `BookShelf` of `src/books.ts`: the pick of each importer, its check, its import and its row on the Books
- * screen. Ported from `tests/test_harness_books.py`, with the path and name helpers checked against the values that
- * `test/data/books_values.py` computed.
+ * screen.
  *
  * The importer is the hidden `FakeImporter`, and every PDF is a small file that the test writes.
  */

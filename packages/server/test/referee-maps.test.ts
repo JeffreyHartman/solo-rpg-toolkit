@@ -1,4 +1,4 @@
-/** Tests for the Referee tools `make_map` and `place_party`, run through the scripted Referee. Ported from `tests/test_harness_referee_maps.py`. */
+/** Tests for the Referee tools `make_map` and `place_party`, run through the scripted Referee. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Call } from '../src/referee/scripted.ts'

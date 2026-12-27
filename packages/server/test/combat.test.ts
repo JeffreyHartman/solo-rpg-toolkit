@@ -1,6 +1,6 @@
 /**
  * Tests for OSE combat and the engine's combat frame: a combat encounter starts a fight that runs through engine
- * procedures. Ported from `tests/test_harness_combat.py`.
+ * procedures.
  *
  * Every table here is a small fake written in a temp folder, and the dice are scripted.
  */

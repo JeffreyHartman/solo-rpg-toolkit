@@ -1,6 +1,6 @@
 /**
- * Tests for the drop of the party token, `{type: "drop", at: [x, y]}`, and the routes it runs, through `Engine.act`, and
- * for `Engine.routes`. Ported from `tests/test_harness_routes.py`.
+ * Tests for the drop of the party token, `{type: "drop", at: [x, y]}`, and the routes it runs, through `Engine.act`,
+ * and for `Engine.routes`.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -69,7 +69,7 @@ const centre = (x0: number): [number, number] => [x0 + 15, 15]
 
 type Register = (registry: Registry) => void
 
-/** `bare_engine` of the Python tests: an engine on a copy of `mapData` with the party in `start` and `changes` saved into its state. */
+/** An engine on a copy of `mapData` with the party in `start` and `changes` saved into its state. */
 function bare(t: TestContext, options: { mapData?: MapData; start?: string; changes?: Partial<State> } = {}, register: Register = () => {}): Engine {
   return bareEngine(t, { mapData: pyCopy(options.mapData ?? ROW_MAP), start: options.start, changes: options.changes }, register)
 }

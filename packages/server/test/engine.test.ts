@@ -1,7 +1,4 @@
-/**
- * Tests for `Engine` through `act`, `state` and `availableActions`. Ported from `tests/test_harness_engine.py`. The
- * last tests come from the spike of #136.
- */
+/** Tests for `Engine` through `act`, `state` and `availableActions`. */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'

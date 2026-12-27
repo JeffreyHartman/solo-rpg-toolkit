@@ -1,8 +1,4 @@
-/**
- * Tests for the plugin settings of `Engine.changeSetting` (`registry.add_setting` in Python) and for
- * `CampaignSettings`. `settings.py` and the plugin part of `change_setting` have no pytest test of their own, so the
- * error texts here come from running `engine.py`.
- */
+/** Tests for the plugin settings of `Engine.changeSetting` and for `CampaignSettings`. */
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'

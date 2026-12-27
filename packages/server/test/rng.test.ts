@@ -1,4 +1,4 @@
-/** Tests for `rng`: scripted dice, and reproducible seeded dice. Ported from `tests/test_rng.py`. */
+/** Tests for `rng`: scripted dice, and reproducible seeded dice. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { RandomDice, ScriptedDice } from '../src/rng.ts'

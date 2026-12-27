@@ -1,7 +1,6 @@
 /**
- * Tests for the WebSocket messages of `createApp`, through a real socket. Ported from `tests/test_harness_server.py`.
- * The campaign of these tests has the OSE ruleset with no wandering checks. The tests of the Referee are in
- * `server-referee.test.ts`.
+ * Tests for the WebSocket messages of `createApp`, through a real socket. The campaign of these tests has the OSE
+ * ruleset with no wandering checks. The tests of the Referee are in `server-referee.test.ts`.
  */
 import assert from 'node:assert/strict'
 import fs, { chmodSync, mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
@@ -179,7 +178,7 @@ test('free text with no referee returns an error', async (t) => {
 
 const CREATION_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5, 3, 4, 4]
 
-/** A server with no campaign open and a library in a temp folder of `t`, as the `library_client` fixture. */
+/** A server with no campaign open and a library in a temp folder of `t`. */
 async function libraryClient(t: TestContext) {
   const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([...CREATION_ROLLS]))
   return { app: await serveApp(t, null, null, null, library), library }

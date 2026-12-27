@@ -1,7 +1,4 @@
-/**
- * Tests for `Conversations`, the Agent SDK session store in `referee/conversations/`. Ported from
- * `tests/test_harness_conversations.py`.
- */
+/** Tests for `Conversations`, the Agent SDK session store in `referee/conversations/`. */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

@@ -1,7 +1,4 @@
-/**
- * Tests for the campaign screen and the chat history of `createApp`. Ported from
- * `tests/test_harness_campaign_screen.py`.
- */
+/** Tests for the campaign screen and the chat history of `createApp`. */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import type { CampaignScreen, ServerMessage } from '@solo-rpg/shared/protocol'

@@ -1,7 +1,4 @@
-/**
- * Tests for `parseOutcomes` and `checkCards` through `Registry.addOutcomes` and `Engine.act`, ported from
- * `tests/test_harness_outcomes.py`.
- */
+/** Tests for `parseOutcomes` and `checkCards` through `Registry.addOutcomes` and `Engine.act`. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'

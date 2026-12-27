@@ -1,6 +1,6 @@
 /**
- * Tests for the Referee cursor and `Engine.unseenDigest`: what changed after the Referee's last turn. Ported from
- * `tests/test_harness_digest.py` on an OSE campaign, so a move ends in `Turn N.`.
+ * Tests for the Referee cursor and `Engine.unseenDigest`: what changed after the Referee's last turn. The campaign is
+ * an OSE one, so a move ends in `Turn N.`.
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'

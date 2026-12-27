@@ -1,7 +1,4 @@
-/**
- * Tests for `listFolder` of `src/browse.ts`: the folder listing of the Books screen's browse dialog, which sends names
- * only. Ported from `tests/test_harness_browse.py`, with the name order checked against `test/data/books_values.py`.
- */
+/** Tests for `listFolder` of `src/browse.ts`: the folder listing of the Books screen's browse dialog, which sends names only. */
 import assert from 'node:assert/strict'
 import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

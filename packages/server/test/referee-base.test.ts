@@ -1,7 +1,6 @@
 /**
- * Tests for the prompt texts of `referee/base.ts`: the JSON of the state as Python's `json.dumps(snapshot)`
- * prints it, its indented copy for the context drawer, and `chars` counted as Python's `len`. The values come from the
- * Python harness (`test/data/referee-values.json`).
+ * Tests for the prompt texts of `referee/base.ts`: the JSON of the state, which escapes each character outside ASCII,
+ * its indented copy for the context drawer, and `chars`, which counts code points.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

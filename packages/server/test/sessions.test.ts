@@ -1,7 +1,4 @@
-/**
- * Tests for sessions: `Engine.newSession`, the session opening, the session card, and the Referee's session requests.
- * Ported from `tests/test_harness_sessions.py`.
- */
+/** Tests for sessions: `Engine.newSession`, the session opening, the session card, and the Referee's session requests. */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

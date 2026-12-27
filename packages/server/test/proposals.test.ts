@@ -1,7 +1,4 @@
-/**
- * Tests for proposals, target numbers and confirm levels through `Engine.act`. Ported from
- * `tests/test_harness_proposals.py`, with the OSE ruleset.
- */
+/** Tests for proposals, target numbers and confirm levels through `Engine.act`. The campaign has the OSE ruleset. */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'

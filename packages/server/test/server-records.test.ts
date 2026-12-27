@@ -1,6 +1,6 @@
 /**
  * WebSocket tests for the records of the markdown panel (ADR 0008): opening a record, title search, and the records
- * index. Ported from `tests/test_harness_server_records.py`.
+ * index.
  *
  * Every record here is synthetic text that the test writes.
  */

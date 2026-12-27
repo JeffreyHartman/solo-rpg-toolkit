@@ -1,6 +1,6 @@
 /**
- * Tests for the generator `make` contract, ported from `tests/test_harness_generators.py`: a plugin registers a `make`
- * procedure, and `make_map` with source `generator` runs it and stores the map it returns.
+ * Tests for the generator `make` contract: a plugin registers a `make` procedure, and `make_map` with source
+ * `generator` runs it and stores the map it returns.
  *
  * `Burrow` is a fake generator. Its `warren` procedure lays a chain of dens and records what it was called with.
  */

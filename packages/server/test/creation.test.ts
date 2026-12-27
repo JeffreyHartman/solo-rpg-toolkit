@@ -1,7 +1,4 @@
-/**
- * Tests for the creation procedure: the ruleset marks one procedure, and the engine describes its form (ADR 0009).
- * Ported from `tests/test_harness_creation.py`.
- */
+/** Tests for the creation procedure: the ruleset marks one procedure, and the engine describes its form (ADR 0009). */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PluginError } from '../src/errors.ts'

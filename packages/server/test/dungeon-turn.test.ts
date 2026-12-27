@@ -1,7 +1,4 @@
-/**
- * Tests for the OSE dungeon turn through `Engine.act`: Search, Listen, Rest, light, and the wandering trigger. Ported
- * from `tests/test_harness_dungeon_turn.py`.
- */
+/** Tests for the OSE dungeon turn through `Engine.act`: Search, Listen, Rest, light, and the wandering trigger. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

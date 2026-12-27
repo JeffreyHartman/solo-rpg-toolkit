@@ -1,7 +1,4 @@
-/**
- * Tests for `set_field` on a `list` field: the player adds a row, removes a row, or changes a cell (ADR 0009). Ported
- * from `tests/test_harness_list_edits.py`.
- */
+/** Tests for `set_field` on a `list` field: the player adds a row, removes a row, or changes a cell (ADR 0009). */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'

@@ -1,7 +1,4 @@
-/**
- * Tests for the table preferences over the WebSocket of `createApp`: save, load, and what a save leaves alone. Ported
- * from `tests/test_harness_preferences.py`.
- */
+/** Tests for the table preferences over the WebSocket of `createApp`: save, load, and what a save leaves alone. */
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

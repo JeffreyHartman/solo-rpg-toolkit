@@ -1,7 +1,4 @@
-/**
- * Tests for `playerState`: what of the maps the browser may see (ADR 0006), and the player view of a plugin's data. Ported
- * from `tests/test_harness_playerview.py`.
- */
+/** Tests for `playerState`: what of the maps the browser may see (ADR 0006), and the player view of a plugin's data. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'

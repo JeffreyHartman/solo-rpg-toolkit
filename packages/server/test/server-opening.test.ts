@@ -1,7 +1,4 @@
-/**
- * Tests for the opening turn of a campaign over the WebSocket of `createApp`, with `ScriptedReferee`. Ported from
- * `tests/test_harness_server_opening.py`.
- */
+/** Tests for the opening turn of a campaign over the WebSocket of `createApp`, with `ScriptedReferee`. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -35,7 +32,7 @@ function pit(request: { params: Record<string, unknown> }) {
   }
 }
 
-/** The generator `digger` of the Python test, with one make procedure `digger.pit`. */
+/** The generator `digger`, with one make procedure `digger.pit`. */
 function digger(): Plugin {
   const plugin: Plugin = {
     name: 'digger',

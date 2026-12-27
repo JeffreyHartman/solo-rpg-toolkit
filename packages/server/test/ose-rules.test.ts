@@ -1,6 +1,5 @@
 /**
- * Tests for the OSE optional rules that a campaign declares in its settings, through real campaign loading. Ported
- * from `tests/test_harness_ose_rules.py`.
+ * Tests for the OSE optional rules that a campaign declares in its settings, through real campaign loading.
  *
  * A Library-made OSE campaign uses Ascending Armour Class and Variable Weapon Damage. A campaign with no declaration
  * uses descending AC and the default damage die.

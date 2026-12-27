@@ -1,7 +1,4 @@
-/**
- * Tests for FlexTale encounters in new areas, DC targets, treasure and backtracking, through the engine. Ported from
- * `tests/test_harness_flextale_encounters.py`.
- */
+/** Tests for FlexTale encounters in new areas, DC targets, treasure and backtracking, through the engine. */
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'

@@ -1,6 +1,5 @@
 /**
- * Tests for `importFlextale` of `flextale-import.ts`, run on fake PDF text written for these tests. Ported from
- * `tests/test_flextale_import.py`.
+ * Tests for `importFlextale` of `flextale-import.ts`, run on fake PDF text written for these tests.
  *
  * The extractor is injected, so no PDF or `pdftotext` is involved.
  */

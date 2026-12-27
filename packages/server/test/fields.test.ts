@@ -1,7 +1,4 @@
-/**
- * Tests for `parseFields` through the `Registry` field methods, `FieldSpec.asJson` and `Engine.fieldSpecs`, ported
- * from `tests/test_harness_fields.py`.
- */
+/** Tests for `parseFields` through the `Registry` field methods, `FieldSpec.asJson` and `Engine.fieldSpecs`. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PluginError } from '../src/errors.ts'

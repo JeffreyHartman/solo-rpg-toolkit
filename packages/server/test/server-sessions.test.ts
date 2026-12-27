@@ -1,8 +1,8 @@
 /**
  * Tests for the session messages of `createApp`, with `ScriptedReferee`: New session, End session, the `end_session`
- * tool, starts with and without a recap, and owed write-ups. Ported from `tests/test_harness_server_sessions.py`.
+ * tool, starts with and without a recap, and owed write-ups.
  *
- * The context, budget, model, effort and compact tests of the same Python file are here too.
+ * The tests of the context, the budget, the model, the effort and compact are here too.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'

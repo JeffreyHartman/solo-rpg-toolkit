@@ -1,6 +1,6 @@
 /**
  * Tests for `citeCards` through `Engine.act`, `parseRules` through `Registry.addRules`, and `Registry.checkCitations`
- * through `buildRegistry`, ported from `tests/test_harness_rules.py`.
+ * through `buildRegistry`.
  */
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'

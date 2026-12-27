@@ -1,7 +1,6 @@
 /**
- * Tests for `PathGuard.check` on input that JavaScript reads otherwise than Python: notes with `\r\n` or `\r` line
- * ends, empty glob patterns and a `replace_all` that is an empty list or dict. Each expected decision is the one that
- * `referee/guard.py` gives.
+ * Tests for `PathGuard.check` on unusual input: notes with `\r\n` or `\r` line ends, empty glob patterns, a
+ * `replace_all` that is an empty list or object, and paths with a nul character.
  */
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'

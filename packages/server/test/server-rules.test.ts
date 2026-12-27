@@ -1,6 +1,5 @@
 /**
- * WebSocket tests for the rule pages of the markdown panel and the rule index in the snapshot (ADR 0008). Ported from
- * `tests/test_harness_server_rules.py`.
+ * WebSocket tests for the rule pages of the markdown panel and the rule index in the snapshot (ADR 0008).
  *
  * Every rule file here is synthetic text that the test writes.
  */

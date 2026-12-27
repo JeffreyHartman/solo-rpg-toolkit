@@ -1,7 +1,4 @@
-/**
- * Tests for links, `{type: "move", link: id}`, through `Engine.act` (ADR 0006). Ported from
- * `tests/test_harness_links.py`.
- */
+/** Tests for links, `{type: "move", link: id}`, through `Engine.act` (ADR 0006). */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { writeJson } from '../src/campaign.ts'

@@ -1,7 +1,4 @@
-/**
- * Tests for doors on connections: the step through a door, the `door` command, door actions and the player view.
- * Ported from `tests/test_harness_doors.py`.
- */
+/** Tests for doors on connections: the step through a door, the `door` command, door actions and the player view. */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { doorProblems } from '../src/commands/doors.ts'

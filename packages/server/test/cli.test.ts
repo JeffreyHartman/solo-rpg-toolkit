@@ -1,7 +1,6 @@
 /**
- * Tests for `main`, the `solo-harness` command line of the TypeScript server. Ported from `tests/test_harness_cli.py`.
- * The serve tests pass `--referee none`, except the tests of the Referee model and effort, which record the Agent SDK
- * Referee that `main` makes.
+ * Tests for `main`, the `solo-harness` command line. The serve tests pass `--referee none`, except the tests of the
+ * Referee model and effort, which record the Agent SDK Referee that `main` makes.
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -524,7 +523,6 @@ test('serve with campaigns saves the folder and a bare command serves it', async
   assert.ok(bare.out.split('\n').at(-1)!.startsWith(`Harness for ${campaigns}:`), bare.out)
 })
 
-// The Python tests run a bare command with the default Agent SDK Referee. These pass `--referee none`, so no test makes a real one.
 test('a bare command with nothing saved asks once makes the folder and saves it', async (t) => {
   const root = tempFolder(t)
   const questions: string[] = []

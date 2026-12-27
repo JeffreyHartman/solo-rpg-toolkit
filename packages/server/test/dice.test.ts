@@ -1,4 +1,4 @@
-/** Tests for `dice`: NdN notation and one draw per die. Ported from `tests/test_dice.py`. */
+/** Tests for `dice`: NdN notation and one draw per die. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DiceError, DiceSpec, parseDice, rollDice } from '../src/dice.ts'

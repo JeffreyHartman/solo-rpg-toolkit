@@ -1,7 +1,4 @@
-/**
- * Tests for the engine commands `make_map` (source `referee`) and `place_party`, and the scenery fog rule. Ported from
- * `tests/test_harness_make_map.py`.
- */
+/** Tests for the engine commands `make_map` (source `referee`) and `place_party`, and the scenery fog rule. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'

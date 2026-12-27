@@ -1,7 +1,4 @@
-/**
- * Tests for the engine light list through `Engine.act`: the burn on each `time_passed` event, the `light` command, and renames.
- * Ported from `tests/test_harness_light.py`.
- */
+/** Tests for the engine light list through `Engine.act`: the burn on each `time_passed` event, the `light` command, and renames. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'

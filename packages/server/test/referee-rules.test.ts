@@ -1,5 +1,5 @@
 /**
- * Tests for the `read_rule` engine tool (ADR 0008). Ported from `tests/test_harness_referee_rules.py`.
+ * Tests for the `read_rule` engine tool (ADR 0008).
  *
  * Every rule file here is synthetic text that the test writes.
  */

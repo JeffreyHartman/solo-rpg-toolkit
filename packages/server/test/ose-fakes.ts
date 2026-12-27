@@ -1,4 +1,4 @@
-/** Builds small synthetic pdftohtml XML for the OSE import tests, ported from `tests/ose_fakes.py`. It holds no book text. */
+/** Builds small synthetic pdftohtml XML for the OSE import tests. It holds no book text. */
 import type { Font } from '../src/ose-import/layout.ts'
 import { bookSpec, type BookSpec } from '../src/ose-import/spec.ts'
 
@@ -46,7 +46,7 @@ export function booklet(body: string[] = [], count = 6): string {
   return document(...front, page(3, ...body), ...range(4, count + 1).map((n) => page(n)))
 }
 
-/** Python's `str.title()` for the ASCII titles of the specs. */
+/** `words` with a capital at the start of each word, as the titles of the specs are written. */
 function title(words: string): string {
   return words.replace(/[A-Za-z]+/g, (w) => w[0]!.toUpperCase() + w.slice(1).toLowerCase())
 }

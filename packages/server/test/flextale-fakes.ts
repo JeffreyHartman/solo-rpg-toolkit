@@ -1,4 +1,4 @@
-/** Builds small fake FlexTale tables in a temp data folder, and a campaign on a small FlexTale map. Ported from `tests/flextale_fakes.py`. */
+/** Builds small fake FlexTale tables in a temp data folder, and a campaign on a small FlexTale map. */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'

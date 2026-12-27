@@ -1,7 +1,4 @@
-/**
- * Tests for the `set_field` command of `Engine.act`: the player edits a field of the character sheet (ADR 0005, ADR
- * 0009). Ported from `tests/test_harness_field_edits.py`.
- */
+/** Tests for the `set_field` command of `Engine.act`: the player edits a field of the character sheet (ADR 0005, ADR 0009). */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

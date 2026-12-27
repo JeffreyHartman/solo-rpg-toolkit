@@ -1,6 +1,6 @@
 /**
  * Tests for the campaign vault: the layout `createCampaign` writes, the engine's mechanical block in character notes,
- * and the Referee's records through `ScriptedReferee`. Ported from `tests/test_harness_vault.py`.
+ * and the Referee's records through `ScriptedReferee`.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -15,7 +15,7 @@ import { HAND_MADE_MAP, tempFolder, one, refereeTurn, openOse } from './fixtures
 
 const FOLDERS = ['Characters', 'NPCs', 'Locations', 'Threads', 'Lore & World', 'Sessions', 'Sessions/Raw']
 
-/** `make_campaign` of `harness_fixtures.py`: an OSE campaign with Brannoc at the gate, made by `createCampaign`. */
+/** An OSE campaign with Brannoc at the gate, made by `createCampaign`. */
 function makeCampaign(t: TestContext, party: Record<string, PyValue>[] = [{ name: 'Brannoc' }]): string {
   return createCampaign(join(tempFolder(t), 'campaign'), ['ose'], { mapData: HAND_MADE_MAP, start: 'gate', party })
 }

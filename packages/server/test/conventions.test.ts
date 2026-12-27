@@ -1,6 +1,6 @@
 /**
  * Convention tests: each test reads the real tree, or lints source text with the real `eslint.config.js`, and fails
- * when a file breaks one repository rule. Ported from `tests/test_conventions.py`.
+ * when a file breaks one repository rule.
  *
  * A file that needs an exception goes in the allowed record of its test, if it has one, with the reason as its value.
  * The test also fails on an entry that its file no longer needs.
@@ -226,7 +226,7 @@ function topLevelFolders(): string[] {
 
 function missingDocPaths(doc: string, folders: string[]): string[] {
   const escaped = folders.map((f) => f.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|')
-  // `[\p{L}\p{N}_]` is the Unicode `\w` of the Python test.
+  // `[\p{L}\p{N}_]` is a word character of any script.
   const named = new RegExp(`(?<![\\p{L}\\p{N}_./@-])(?:${escaped})/[^\\s\`'"()\\[\\],;:|]*`, 'gu')
   const missing: string[] = []
   for (const match of read(doc).matchAll(named)) {

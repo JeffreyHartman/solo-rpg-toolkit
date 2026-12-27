@@ -1,8 +1,6 @@
 /**
- * Tests for the Referee adapter seam, driven through `ScriptedReferee`. The path guard and the engine tools run here
- * as the Agent SDK adapter runs them, so these tests cover the vault boundary without the SDK. Ported from
- * `tests/test_harness_referee.py`, `test_harness_referee_propose.py`, `test_harness_referee_judgment.py` and
- * `test_harness_referee_ooc_note.py`.
+ * Tests for the Referee adapter seam, driven through `ScriptedReferee`. The path guard and the engine tools run here as
+ * the Agent SDK adapter runs them, so these tests cover the vault boundary without the SDK.
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -451,7 +449,7 @@ test('a read of a path with a NUL byte fails the turn in the guard, not with a f
   await assert.rejects(runTurn(scripted(engine, [Call('Read', { file_path: 'NPCs/a\0b.md' })])), NulPathError)
 })
 
-// The propose tool (test_harness_referee_propose.py)
+// The propose tool
 
 const FORCE_DOOR = { procedure: 'ose.ability_check', inputs: { member: 'c1', ability: 'STR', target: 12 }, reason: 'Brannoc forces the stuck door.' }
 
@@ -510,7 +508,7 @@ test('the propose tool tells the referee to use only the listed inputs', () => {
   assert.ok(tool.description.includes('pass {} for a procedure with no inputs'))
 })
 
-// The judgment_call tool (test_harness_referee_judgment.py). The server test is in server-referee.test.ts.
+// The judgment_call tool. The server test is in server-referee.test.ts.
 
 const ARGS = {
   category: 'ose.rules',
@@ -566,7 +564,7 @@ test('an unknown category is a failed tool result and the state tool lists the k
   assert.deepEqual([categories[0]!.category, categories[0]!.owner], ['ose.rules', 'ask'])
 })
 
-// The out_of_character_note tool (test_harness_referee_ooc_note.py)
+// The out_of_character_note tool
 
 const NOTE = 'None of my tools can add a new light source.'
 

@@ -1,8 +1,4 @@
-/**
- * Tests for the Referee turns of `createApp` through a real socket, with `ScriptedReferee`. Ported from the Referee
- * parts of `tests/test_harness_server.py`, `test_harness_server_control.py`, `test_harness_server_digest.py`,
- * `test_harness_server_proposals.py`, `test_harness_server_secrets.py` and `test_harness_referee_judgment.py`.
- */
+/** Tests for the Referee turns of `createApp` through a real socket, with `ScriptedReferee`. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -22,7 +18,7 @@ import {
   BUILTIN_PLUGINS, reopen, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry, one, turnEnds, receiveUntil, receiveTurn, refereeEvents, type Message, type RefereeMessage, newCampaign,
 } from './fixtures.ts'
 
-/** The messages of a Referee turn up to its `done` event, without the `turn` messages, as the Python tests read them. */
+/** The messages of a Referee turn up to its `done` event, without the `turn` messages. */
 async function receiveUntilDone(client: Client): Promise<Message[]> {
   const messages: Message[] = []
   for (;;) {
@@ -43,8 +39,6 @@ async function refereeClient(t: TestContext, turns: Step[][], rolls: number[] = 
 }
 
 const events = (message: Message) => (message.events as { type: string }[]).map((e) => e.type)
-
-// test_harness_server.py
 
 test('free text echoes the player and streams the narration', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('Dust '), Say('drifts.')]])
@@ -195,8 +189,6 @@ test('a referee that fails ends the turn with an error', async (t) => {
   assert.equal(last.type, 'done')
   assert.ok((last.error as string).includes('the CLI went away'))
 })
-
-// test_harness_server_control.py
 
 test('a move into an unseen area starts one referee turn with the wake reason', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('A long hall.')]])
@@ -561,8 +553,6 @@ test('a check the player starts shows its card and starts no referee turn', asyn
   assert.deepEqual(referee.turnsSeen, [])
 })
 
-// test_harness_server_digest.py
-
 const NOTE = 'Sessions/Session 001 - The Gate.md'
 
 const QUIET_LINES = ['- The party moves from Long Hall to Gatehouse. Day 1, turn 3.', '- The party moves from Gatehouse to Long Hall. Day 1, turn 4.']
@@ -683,8 +673,6 @@ test('a failed turn leaves its digest for the next turn', async (t) => {
   assert.deepEqual(digestLines(retried!.digest), QUIET_LINES)
 })
 
-// test_harness_server_proposals.py
-
 test('the snapshot carries the campaign settings', async (t) => {
   const client = await (await serveApp(t, oseEngine(t))).connect()
   const hello = (await client.receive()) as Extract<ServerMessage, { type: 'snapshot' }>
@@ -752,8 +740,6 @@ test('a bad setting returns an error', async (t) => {
   assert.equal(error.type, 'error')
 })
 
-// test_harness_server_sessions.py
-
 test('a bad referee setting returns an error and changes nothing', async (t) => {
   const { client, referee } = await refereeClient(t, [])
 
@@ -763,8 +749,6 @@ test('a bad referee setting returns an error and changes nothing', async (t) => 
   assert.equal(error.type, 'error')
   assert.equal(referee.model, 'sonnet')
 })
-
-// test_harness_server_secrets.py
 
 const SECRETS = ['undercroft', 'Drowned', 'Weeping', 'Bone Vault']
 
@@ -848,8 +832,6 @@ test('a tool start reaches the browser with no input', async (t) => {
   assert.deepEqual(Object.keys(start), ['type', 'id', 'tool', 'label'])
 })
 
-// test_harness_referee_judgment.py
-
 test('a judgment answer reaches the engine and is narrated and an owner change is broadcast', async (t) => {
   const args = { category: 'ose.rules', question: 'Does the rope hold the whole party?', suggestion: 'yes', reason: 'The rope is new and the party is small.' }
   const { client, engine, hello } = await refereeClient(t, [[Call('mcp__engine__judgment_call', args)], [Say('The rope holds.')]])
@@ -868,7 +850,7 @@ test('a judgment answer reaches the engine and is narrated and an owner change i
   assert.equal((changed!.settings as { judgment: { owner: string }[] }).judgment[0]!.owner, 'referee')
 })
 
-// Bad input: each message of this ticket with a missing field, a wrong type, null and a __proto__ key.
+// Bad input: a missing field, a wrong type, null and a __proto__ key.
 
 test('bad say, ask, answer and answer_judgment messages get an error reply and the server goes on', async (t) => {
   const { client } = await refereeClient(t, [])

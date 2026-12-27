@@ -1,4 +1,4 @@
-/** Tests for `tables`: table files, validation and flat or ranged rolls. Ported from `tests/test_tables.py`. */
+/** Tests for `tables`: table files, validation and flat or ranged rolls. */
 import assert from 'node:assert/strict'
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'

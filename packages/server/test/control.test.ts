@@ -1,6 +1,6 @@
 /**
  * Tests for the wakes of a move, who may send each command, and the wait while a Referee turn runs, through
- * `Engine.act`. Ported from `tests/test_harness_control.py`.
+ * `Engine.act`.
  *
  * `the player cannot edit a monster` writes the goblin fight into the state.
  */

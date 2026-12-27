@@ -1,7 +1,6 @@
 /**
- * Tests for `AgentSdkReferee` with a fake client in place of the Claude CLI, ported from
- * `tests/test_harness_referee_sdk.py`. They check the SDK options of ADR 0002 and how SDK messages become Referee
- * events. They never start the real SDK.
+ * Tests for `AgentSdkReferee` with a fake client in place of the Claude CLI. They check the SDK options of ADR 0002 and
+ * how SDK messages become Referee events. They never start the real SDK.
  */
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'

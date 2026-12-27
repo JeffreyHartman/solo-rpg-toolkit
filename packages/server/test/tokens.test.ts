@@ -1,4 +1,4 @@
-/** Tests for the engine command `token`, ported from `tests/test_harness_tokens.py`. */
+/** Tests for the engine command `token`. */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'

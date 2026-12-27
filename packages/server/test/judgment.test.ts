@@ -1,6 +1,6 @@
 /**
  * Tests for judgment calls through `Engine.act`: a procedure step raises one, the player answers, and the setting gives
- * the category to the Referee. Ported from `tests/test_harness_judgment.py`, with the `progress` plugin of that file.
+ * the category to the Referee.
  */
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -13,7 +13,7 @@ import type { CommandHandler } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { NO_WANDERING_PLUGINS, reopen, testPlugin, testRules, newCampaign } from './fixtures.ts'
 
-/** One procedure, `scout`: roll, ask whether the roll marks progress, then mark it or not. `ProgressPlugin` of the Python test. */
+/** One procedure, `scout`: roll, ask whether the roll marks progress, then mark it or not. */
 const scout: CommandHandler = (state, command, ctx) => {
   if (!('judgment' in command)) {
     const roll = ctx.dice.roll(1, 6)
