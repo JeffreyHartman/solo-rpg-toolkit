@@ -1,13 +1,13 @@
 /**
- * Tests for character death (#39): the OSE 0 HP rule, the engine's answer when no living character is left, and the
- * new character who replaces the dead one.
+ * Tests for character death (#39): the OSE 0 HP rule, the engine's answer when no living character is left, the
+ * new character who replaces the dead one, and what a dead member can still do beside a living one.
  *
  * The dice are scripted. A test that must not roll gets no dice, so any roll fails it.
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
-import { IllegalActionError } from '../src/errors.ts'
+import { ActorError, IllegalActionError } from '../src/errors.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Say, ScriptedReferee } from '../src/referee/scripted.ts'
 import { pyCopy } from '../src/python.ts'
@@ -247,4 +247,39 @@ test('each light source of a member who dies passes to the first living member',
 
   assert.deepEqual((engine.state().light as { bearer: string }[]).map((l) => l.bearer), ['c2', 'c2', 'c3'])
   assert.deepEqual(events.filter((e) => e.type === 'light_passed').map((e) => e.text), ['Aldo takes the torch and the lantern from Brannoc.'])
+})
+
+const LEAVE_BRANNOC = { type: 'leave_behind', member: 'c1' }
+
+test('the player leaves a body behind where the member died, with no Referee turn', (t) => {
+  const engine = halfFallenEngine(t)
+  engine.act({ type: 'move', to: 'hall' })
+  engine.moveCursor()
+
+  const events = engine.act(LEAVE_BRANNOC)
+
+  assert.deepEqual(types(events), ['member_left'])
+  assert.match(engine.unseenDigest().referee!, /Brannoc's body and gear stay in Gate/)
+  const state = engine.state()
+  assert.deepEqual(state.party.members.map((m) => m.name), ['Aldo'])
+  const body = state.maps['level-1']!.tokens.find((tk) => tk.kind === 'body')!
+  assert.deepEqual([body.ref, body.area, (body.member as Member).coins!.gp], ['c1', 'gate', 5])
+  assert.equal(state.items![0]!.carrier, 'c1')
+})
+
+test('a body is left behind only for a dead member, beside a living one, and outside a fight', (t) => {
+  const engine = halfFallenEngine(t)
+  const fighting = oseEngine(t, [], {
+    party: [{ ...BRANNOC, conditions: ['dead'] }, { ...BRANNOC, name: 'Aldo' }], changes: { combat: goblinFight('level-1') },
+  }, 'fight')
+
+  assert.throws(() => engine.act({ type: 'leave_behind', member: 'c2' }), refusedDead(/^Aldo is not dead$/))
+  assert.throws(() => fallenEngine(t).act(LEAVE_BRANNOC), refusedDead(/no living character/))
+  assert.throws(() => fighting.act(LEAVE_BRANNOC), refusedDead(/during a fight/))
+})
+
+test('the Referee cannot leave a body behind', (t) => {
+  const engine = halfFallenEngine(t)
+
+  assert.throws(() => engine.act(LEAVE_BRANNOC, 'referee'), ActorError)
 })

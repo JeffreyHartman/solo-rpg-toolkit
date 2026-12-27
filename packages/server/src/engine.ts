@@ -11,6 +11,7 @@ import type {
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import * as combatFrame from './combat.ts'
+import { bodyCommands } from './commands/bodies.ts'
 import { CHECK_REQUESTED, checkCommands, keepUnanswered, RESOLVE_CHECK } from './commands/checks.ts'
 import type { CommandFamily } from './commands/command.ts'
 import { checkPartyActs, deathTriggers, fallen, PARTY_COMMANDS } from './death.ts'
@@ -77,13 +78,14 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
   answer_judgment: PLAYER,
   light: PLAYER,
   give: PLAYER,
+  leave_behind: PLAYER,
 }
 
 /** The built-in commands by type. A new command family adds its module's `CommandFamily` here. */
 const ENGINE_COMMANDS: CommandFamily = {
   ...procedureCommands, ...proposalCommands, ...judgmentCommands, ...dropCommands,
   ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...giveCommands, ...tokenCommands, ...mapMakeCommands, ...mapEditCommands,
-  ...timeCommands, ...checkCommands,
+  ...timeCommands, ...checkCommands, ...bodyCommands,
 }
 
 /**
