@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  byCodePoint, pyIsDigit, pyList, pyTypeName, PY_SPACE_CLASS, pyIntOf, isWholeNumber, StopIteration, filesUnder, loads, pad3,
+  byCodePoint, pyIsDigit, pyList, pyTypeName, PY_SPACE_CLASS, pyIntOf, isWholeNumber, filesUnder, loads, pad3,
   pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyInt, pyLen, pyMin, pyOr, pyCasefold, pyPath, pySigned, pyReadText,
   pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pyTupleRepr,
   SymlinkLoopError, truthy, type PyValue,
@@ -359,10 +359,6 @@ test('PY_SPACE_CLASS matches the code points where the Python pattern \\s matche
 test('byCodePoint sorts strings as Python sorted() does', () => {
   const shuffled = [...VALUES.by_code_point].reverse()
   assert.deepEqual(shuffled.sort(byCodePoint), VALUES.by_code_point)
-})
-
-test('StopIteration is a typed error that carries the Python class name', () => {
-  assert.equal(new StopIteration('').name, 'StopIteration')
 })
 
 test('isWholeNumber refuses a float that Python reads as a float, from 1e21 up', () => {

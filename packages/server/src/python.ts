@@ -166,11 +166,6 @@ export function pySplitlines(text: string): string[] {
 
 const LINE_BREAKS = new Set(['\n', '\r', '\v', '\f', '\x1c', '\x1d', '\x1e', '\x85', '\u2028', '\u2029'])
 
-/** Python's `StopIteration`: `next()` found no item and had no default. */
-export class StopIteration extends Error {
-  override name = 'StopIteration'
-}
-
 // Python's str.isspace() is true for the categories Zs, Zl and Zp, the characters with bidirectional class WS, B or
 // S, and the ASCII whitespace. It is false for the BOM (Cf), which ECMAScript's trim() strips.
 const PY_SPACE = new Set([
