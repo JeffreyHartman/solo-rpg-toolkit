@@ -16,7 +16,7 @@ const HEALING_DICE = '1d3'
 const MAX_REST_DAYS = 30
 
 export function register(registry: Registry): void {
-  registry.addCommand('ose.rest', rest, [PLAYER])
+  registry.addCommand('ose.rest_days', restDays, [PLAYER])
   registry.addOutcomes(NATURAL_HEALING, [{ id: 'rested', label: 'Rested', tone: 'good' }], NATURAL_HEALING)
   registry.addActionProvider(restActions)
 }
@@ -29,8 +29,8 @@ export function openService(state: State, kind: 'inn' | 'shop' | 'temple'): NonN
 
 const isHurt = ({ hp }: Member) => hp !== undefined && hp.value < hp.max
 
-/** `ose.rest`: the party rests at the inn for a day, or with `until_healed` until no living member is hurt. */
-const rest: CommandHandler = (state, command, ctx) => {
+/** `ose.rest_days`: the party rests at the inn for a day, or with `until_healed` until no living member is hurt. */
+const restDays: CommandHandler = (state, command, ctx) => {
   if (combatOf(state)) throw new IllegalActionError('the party cannot rest at an inn during a fight')
   if (!openService(state, 'inn')) throw new IllegalActionError('no inn is open here')
   const patients = living(state).filter(isHurt).map((who) => ({ who, before: hitPoints(who), rolls: [] as number[] }))
@@ -64,7 +64,7 @@ const rest: CommandHandler = (state, command, ctx) => {
 
 const restActions: ActionProvider = (state) => {
   if (combatOf(state) || !openService(state, 'inn')) return []
-  const day = { id: 'ose.rest:day', label: 'Rest for a day', command: { type: 'ose.rest', until_healed: false } }
-  const healed = { id: 'ose.rest:healed', label: 'Rest until healed', command: { type: 'ose.rest', until_healed: true } }
+  const day = { id: 'ose.rest_days:day', label: 'Rest for a day', command: { type: 'ose.rest_days', until_healed: false } }
+  const healed = { id: 'ose.rest_days:healed', label: 'Rest until healed', command: { type: 'ose.rest_days', until_healed: true } }
   return living(state).some(isHurt) ? [day, healed] : [day]
 }

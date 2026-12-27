@@ -24,11 +24,11 @@ function townEngine(t: TestContext, rolls: number[], options: CampaignOptions = 
   return reopen(makeCampaign(join(tempFolder(t), 'c'), { plugins: ['ose'], mapData: settlementWith('inn'), ...options }), new ScriptedDice(rolls))
 }
 
-const rest = (engine: Engine, until_healed: boolean) => engine.act({ type: 'ose.rest', until_healed })
+const rest = (engine: Engine, until_healed: boolean) => engine.act({ type: 'ose.rest_days', until_healed })
 const cardOf = (events: Event[]) => one(events.filter((e) => e.type === 'mechanics')) as Event & { cite: { rule: string }; detail: string }
 const hitPoints = (engine: Engine) => engine.state().party.members.map((m) => m.hp!.value)
 const offers = (engine: Engine) =>
-  engine.availableActions().filter((a) => a.command.type === 'ose.rest').map((a) => [a.label, a.command.until_healed])
+  engine.availableActions().filter((a) => a.command.type === 'ose.rest_days').map((a) => [a.label, a.command.until_healed])
 
 test('a day of rest heals each hurt living member by the roll, not above the maximum', (t) => {
   const party = [hurt('Brannoc', 1, 8), hurt('Ysolde', 5, 6), hurt('Wren', 4, 4), hurt('Odo', 0, 5, { conditions: ['dead'] })]
