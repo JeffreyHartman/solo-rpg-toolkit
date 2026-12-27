@@ -1,7 +1,7 @@
 /** Shared test helpers: temp folders and the test data that Python computed. */
 import assert from 'node:assert/strict'
 import type { BookShelf } from '../src/books.ts'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { TestContext } from 'node:test'
@@ -52,6 +52,11 @@ export function writeTable(root: string, name: string, payload: unknown): void {
   const path = join(root, 'tables', `${name}.json`)
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, JSON.stringify(payload))
+}
+
+/** Copy the committed OSE tables into the data folder `root`, for a test that writes its own tables or bestiary there. */
+export function copyOseTables(root: string): void {
+  cpSync(join(OSE_DATA_DIR, 'tables', 'ose'), join(root, 'tables', 'ose'), { recursive: true })
 }
 
 /** Two maps in the save format: `hand_made`, the map of `HAND_MADE_MAP` in `tests/harness_fixtures.py`, and `level_2`. */
