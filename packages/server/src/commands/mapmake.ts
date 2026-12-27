@@ -10,6 +10,7 @@
  * `make` procedure; `generators.ts` describes its command. The engine checks only the structure (ADR 0006) and lays out
  * each area that has no shape.
  */
+import type { TimeUnit } from '@solo-rpg/shared/protocol'
 import type { CommandFamily } from './command.ts'
 import { doorProblems } from './doors.ts'
 import { IllegalActionError, StockerError } from '../errors.ts'
@@ -19,7 +20,7 @@ import { activeMapId, addMap, DEFAULT_GRID, findMap, maps, placeParty as putPart
 import { pyDict, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../python.ts'
 import type { CommandContext, Registry } from '../registry.ts'
 import { noRoll, type Event, type ShapePart, type State } from '../state.ts'
-import { amountSeconds, type TimeUnit } from '../time.ts'
+import { amountSeconds } from '../time.ts'
 
 export const FOGS = ['hidden', 'known', 'explored'] as const
 export const GRID_TYPES = ['square', 'none'] as const

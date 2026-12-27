@@ -3,7 +3,7 @@
  * `buildRegistry` registers the named plugins in order; discovery is explicit, and an unknown name fails. Each name
  * that a plugin registers carries its plugin prefix, and no name is registered twice (ADR 0016).
  */
-import type { Action, CreationForm } from '@solo-rpg/shared/protocol'
+import type { Action, CreationForm, TimeUnit } from '@solo-rpg/shared/protocol'
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { PluginError } from './errors.ts'
 import {
@@ -17,7 +17,7 @@ import { Rule, parseRules, type RuleSpecData } from './rules.ts'
 import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type Member, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
 import type { CampaignSettings } from './settings.ts'
-import { parseTimeUnits, passTime, TIME_SET, type PassOptions, type TimeUnit, type TimeUnitData } from './time.ts'
+import { parseTimeUnits, passTime, TIME_SET, type PassOptions, type TimeUnitData } from './time.ts'
 
 export { ACTORS, PLAYER, REFEREE }
 export type { Actor }

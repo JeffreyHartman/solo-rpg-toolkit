@@ -3,7 +3,7 @@
  * the area of the party (ADR 0005), and the move actions of the table.
  */
 import { duration } from '@solo-rpg/shared/duration'
-import type { Action } from '@solo-rpg/shared/protocol'
+import type { Action, TimeUnit } from '@solo-rpg/shared/protocol'
 import { CombatMoveError, NoConnectionError } from '../errors.ts'
 import {
   activeMapId, area, exploreArea, hasMap, knownExits, knownLinks, maps, moveParty, partyArea, placeParty, tokensIn,
@@ -13,7 +13,7 @@ import { wake, type Event, type Link, type State } from '../state.ts'
 import type { CommandFamily } from './command.ts'
 import { farAreaName, linkTimeNote, wayName } from '../doors.ts'
 import { shownState } from '../doorstate.ts'
-import { passTime, type TimeUnit } from '../time.ts'
+import { passTime } from '../time.ts'
 import { DoorRules } from './doors.ts'
 
 /** The door rules of a ruleset with no door procedure. */

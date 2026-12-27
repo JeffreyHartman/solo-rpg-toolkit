@@ -14,13 +14,14 @@
  *
  * The `light` command is in `commands/light.ts`.
  */
+import type { TimeUnit } from '@solo-rpg/shared/protocol'
 import { IllegalActionError } from './errors.ts'
 import { isSettlement } from './mapstate.ts'
 import { member } from './party.ts'
 import { isWholeNumber, pyGet, pyIntOf, pyIsDigit, pyRepr, pyStr } from './python.ts'
 import type { Registry } from './registry.ts'
 import type { Event, Member, State } from './state.ts'
-import { TIME_PASSED, toSeconds, type TimeUnit } from './time.ts'
+import { TIME_PASSED, toSeconds } from './time.ts'
 
 export const LIGHT = 'light'
 export const LIGHT_REQUESTED = 'light_requested'

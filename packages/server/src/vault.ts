@@ -3,6 +3,7 @@
  * raw session logs, the read-only `State.md`, and the mechanical block and the status of each character note. Beside the
  * vault it writes the Referee logs.
  */
+import type { TimeUnit } from '@solo-rpg/shared/protocol'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import type { CampaignPaths } from './campaign.ts'
@@ -10,7 +11,6 @@ import { deathPlace } from './death.ts'
 import { rowText, type FieldSpec } from './fields.ts'
 import { itemsOf, itemText } from './items.ts'
 import { status, type LightSource } from './light.ts'
-import type { TimeUnit } from './time.ts'
 import { isDead, PARTY } from './party.ts'
 import { eventLine, isHidden, playerEvents, refereeLine, toldEvents } from './playerview.ts'
 import { area, hasMap, maps, partyArea } from './mapstate.ts'

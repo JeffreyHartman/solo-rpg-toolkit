@@ -399,7 +399,7 @@ export interface LightSource {
   remaining: Track
 }
 
-/** A ruleset time unit: its key, its label and plural, and its length in seconds. Mirrors `TimeUnit` of `time.ts`. */
+/** A time unit of the ruleset: its key (`turn`), its label (`dungeon turn`) and plural, and its length in seconds. */
 export interface TimeUnit {
   key: string
   label: string

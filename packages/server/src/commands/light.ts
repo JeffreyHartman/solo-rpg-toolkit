@@ -10,6 +10,7 @@
  * - `{op: "set", id, cell: "remaining", part, value}`: a `correction` of `value` or `max` to `value` of the light unit
  *   (`Registry.lightUnit`), one "Player edit" card. A source corrected to 0 leaves the list.
  */
+import type { TimeUnit } from '@solo-rpg/shared/protocol'
 import type { CommandFamily } from './command.ts'
 import { FIELD_EDITED, PLAYER_EDIT } from './fieldedits.ts'
 import { IllegalActionError } from '../errors.ts'
@@ -17,7 +18,6 @@ import { bearerName, checkLightAnswer, inUnit, label, LIGHT, LIGHT_REQUESTED, ou
 import { livingMember } from '../party.ts'
 import { isWholeNumber, pyCopy, pyInt, pyOr, pyRepr, pyStr, pyStrip } from '../python.ts'
 import { noRoll, type Event, type State } from '../state.ts'
-import type { TimeUnit } from '../time.ts'
 
 const REMAINING_PARTS = ['value', 'max']
 

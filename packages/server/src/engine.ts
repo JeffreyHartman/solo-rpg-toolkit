@@ -6,7 +6,7 @@
 import {
   REFEREE_EFFORTS, REFEREE_MODELS, type Action, type CampaignSettings as SettingsRows, type Citation, type CreationForm,
   type EngineState, type FieldSpecs, type MenuProcedure, type RecordList, type RecordPage, type RefereeSettings, type Route,
-  type RulePage, type SessionCard as SessionCardFields, type StatusLine,
+  type RulePage, type SessionCard as SessionCardFields, type StatusLine, type TimeUnit,
 } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
@@ -52,7 +52,7 @@ import {
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
-import { TIME_PASSED, timeOf, type TimeUnit } from './time.ts'
+import { TIME_PASSED, timeOf } from './time.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'

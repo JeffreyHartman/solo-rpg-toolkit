@@ -3,13 +3,12 @@
  * inputs of the session flow: End session, the recap and the opening turn.
  */
 import { duration } from '@solo-rpg/shared/duration'
-import type { EngineState } from '@solo-rpg/shared/protocol'
+import type { EngineState, TimeUnit } from '@solo-rpg/shared/protocol'
 import type { CampaignPaths } from '../campaign.ts'
 import { relative, sep } from 'node:path'
 import { loads, pad3, pyDumps, pyLen, pyReadTextStrict, pySplitlines, pyStr, type PyValue } from '../python.ts'
 import { activeMap, area, hasMap, partyArea } from '../mapstate.ts'
 import type { GameMap, State } from '../state.ts'
-import type { TimeUnit } from '../time.ts'
 import { sessionNote } from '../vault.ts'
 import type { RefereeEvent } from './events.ts'
 
