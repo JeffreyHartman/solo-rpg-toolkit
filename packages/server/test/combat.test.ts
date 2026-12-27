@@ -277,6 +277,15 @@ test('a full fight runs to victory through the engine', (t) => {
   assert.ok(last.some((e) => e.type === 'combat_ended' && e.result === 'victory'))
 })
 
+test('the strongest foe has the most hit points and the weakest the fewest, and the first member wins a tie', (t) => {
+  const party = [6, 2, 9, 2, 9].map((hp, i) => ({ ...BRANNOC, name: `Member ${i + 1}`, hp: { value: hp, max: hp } }))
+  const tables = { ...TABLES, 'simple-ai-target': [[1, 10, 'Strongest foe'], [11, 20, 'Weakest foe']] as Ranges }
+
+  const [, events] = start(t, [...MONSTERS_FIRST, 1, 1, 2, 1, 11, 2], { party, tables })
+
+  assert.deepEqual(events.filter((e) => e.type === 'monster_decision').map((e) => e.target), ['c3', 'c2'])
+})
+
 test('the attack target number comes from thac0 and armor class', (t) => {
   const [engine] = start(t, [...PARTY_FIRST, 15, 4, 1, 1, 10, 5, 2])
   const thrown = card(attack(engine), 'ose.attack')

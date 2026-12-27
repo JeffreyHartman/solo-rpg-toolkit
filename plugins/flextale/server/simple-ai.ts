@@ -12,7 +12,7 @@ import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import { hitPoints, monsterLabel, standing } from '../../../packages/server/src/party.ts'
 import { pyDict, pyMin, truthy } from '../../../packages/server/src/python.ts'
 import { AUTO, REFEREE, type CommandContext, type Registry } from '../../../packages/server/src/registry.ts'
-import type { Event, Member, State } from '../../../packages/server/src/state.ts'
+import type { Event, State } from '../../../packages/server/src/state.ts'
 import { card, roll } from './tabledata.ts'
 
 const ACTION_TABLE = 'simple-ai-action'
@@ -57,13 +57,6 @@ function pickMember(state: State, pick: string): string {
   const members = standing(state)
   if (!members.length) throw new IllegalActionError('no party member is standing to be attacked')
   if (pick === 'weakest') return pyMin(members, (m) => hitPoints(m)).id
-  if (pick === 'strongest') return firstMax(members, (m) => hitPoints(m)).id
+  if (pick === 'strongest') return pyMin(members, (m) => -hitPoints(m)).id
   return members[0]!.id
-}
-
-/** The first of `items` with the largest key. */
-function firstMax(items: readonly Member[], key: (item: Member) => number): Member {
-  let best = items[0]!
-  for (const item of items.slice(1)) if (key(item) > key(best)) best = item
-  return best
 }
