@@ -35,6 +35,14 @@ test('areas draw from their shapes, with a look for each terrain tag and an icon
   await expect(map(page).locator('[data-feature="mark"]')).toHaveCount(1)
 })
 
+test('a shop, an inn and a temple each draw their icon', async ({ page, launch }) => {
+  await open(page, launch, (state) => {
+    state.maps[state.active_map].areas.gate.features = ['shop', 'inn', 'temple'].map((kind, i) => ({ label: kind, at: [10 + 10 * i, 70], kind }))
+  })
+  for (const kind of ['shop', 'inn', 'temple']) await expect(map(page).locator(`[data-feature="${kind}"] :is(rect, path)`)).not.toHaveCount(0)
+  await expect(map(page).locator('[data-feature="mark"]')).toHaveCount(0)
+})
+
 test('a polygon area draws, and an unknown terrain tag and feature kind draw plain with no error', async ({ page, launch }) => {
   const errors = await open(page, launch, (state) => {
     fogLooks(state)

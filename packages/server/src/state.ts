@@ -97,6 +97,8 @@ export interface GameMap {
   facts: Record<string, unknown>
   record: string | null
   stocker: string | null
+  /** True on a map where the party is safe, and absent on any other. */
+  settlement?: true
   plugins: PyDict<Record<string, unknown>>
   grid: Grid
   background: { kind: 'none' }

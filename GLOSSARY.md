@@ -192,6 +192,10 @@ _Avoid_: scene (Mythic GME uses Scene for a narrative unit), dungeon (when it me
 The map that the party is on now. The harness shows it, and the Referee or a link (for example a staircase) changes it.
 _Avoid_: current scene, current level
 
+**Settlement**:
+A map where the party is safe, for example a town or a village. No stocker runs on it, and the ruleset's dungeon rules do not apply there.
+_Avoid_: town (when it means any settlement), safe zone, base
+
 **Link**:
 A way from an area of one map to an area of another map, for example a staircase or a dungeon entrance. A link goes one way. Taking it moves the party to the other map, which becomes the active map. A link can take time, such as a road of 4 hours, and that engine time passes before the party arrives.
 _Avoid_: portal, exit (when it means a way to another map), teleport

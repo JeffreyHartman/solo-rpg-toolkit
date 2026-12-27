@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { PluginError, StockerError } from '../src/errors.ts'
+import { IllegalActionError, PluginError, StockerError } from '../src/errors.ts'
 import { pyCopy } from '../src/python.ts'
 import { Registry, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
@@ -128,6 +128,62 @@ test('a generator map has its generator as stocker unless the referee names anot
 
   const maps = engine.state().maps
   assert.deepEqual([maps.own!.stocker, maps.none!.stocker], ['flextale', null])
+})
+
+test('a settlement has no stocker', (t) => {
+  const { engine } = makeEngine(t, [])
+
+  engine.act({ ...TOWN, settlement: true }, 'referee')
+
+  const { settlement, stocker } = engine.state().maps.town!
+  assert.deepEqual({ settlement, stocker }, { settlement: true, stocker: null })
+})
+
+test('a dungeon map that becomes a settlement loses its stocker, and gets none back when it stops being one', (t) => {
+  const { engine } = makeEngine(t, [])
+
+  engine.act({ type: 'set_map', change: 'settlement', settlement: true, reason: 'the cult is gone' }, 'referee')
+  const during = engine.state().maps['level-1']!
+  engine.act({ type: 'set_map', change: 'settlement', settlement: false, reason: 'the cult is back' }, 'referee')
+  const after = engine.state().maps['level-1']!
+
+  assert.deepEqual([during.settlement, during.stocker], [true, null])
+  assert.deepEqual([Object.hasOwn(after, 'settlement'), after.stocker], [false, null])
+})
+
+const STOCKED_SETTLEMENTS: Record<string, unknown>[] = [
+  { ...TOWN, map: 'new-town', settlement: true, stocker: 'ose' },
+  { type: 'set_map', map: 'town', change: 'stocker', stocker: 'ose', reason: 'x' },
+]
+for (const command of STOCKED_SETTLEMENTS) {
+  test(`the engine refuses a stocker on a settlement and changes nothing [${command.type as string}]`, (t) => {
+    const { engine } = makeEngine(t, [])
+    engine.act({ ...TOWN, settlement: true }, 'referee')
+    const before = engine.state()
+
+    assert.throws(() => engine.act(command, 'referee'), (e) => e instanceof StockerError && /a settlement has no stocker/.test(e.message))
+
+    assert.deepEqual(engine.state(), before)
+  })
+}
+
+test('the engine refuses a settlement change that is not true or false', (t) => {
+  const { engine } = makeEngine(t, [])
+
+  assert.throws(
+    () => engine.act({ type: 'set_map', change: 'settlement', reason: 'x' }, 'referee'),
+    (e) => e instanceof IllegalActionError && /true or false/.test(e.message),
+  )
+})
+
+test('the player view of a map says that it is a settlement', (t) => {
+  const { engine } = makeEngine(t, [])
+  engine.act({ ...TOWN, settlement: true }, 'referee')
+  engine.act({ type: 'place_party', map: 'town', area: 'square', reason: 'the party arrives' }, 'referee')
+
+  const { maps } = engine.playerState()
+
+  assert.deepEqual([maps.town!.settlement, maps['level-1']!.settlement], [true, undefined])
 })
 
 /** A fake ruleset that is a stocker: each move on a map that names it emits a `counter.stocked` event. */

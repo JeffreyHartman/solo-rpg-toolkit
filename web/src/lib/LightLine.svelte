@@ -1,13 +1,13 @@
 <!-- The light status line, always in view, and the light editor that a click on it opens. Each change sends one `light` command.
      The editor is placed against the nearest positioned parent, the status bar. `known` is the ruleset's light sources, and
-     `unit` the time unit that the line and the editor show the time left in, rounded up. -->
+     `unit` the time unit that the line and the editor show the time left in, rounded up. On a `settlement`, no light is no darkness. -->
 <script lang="ts">
   import type { LightSource, Member, StatusLine } from '@solo-rpg/shared/protocol'
   import { living } from './death.svelte'
   import { act, game } from './socket.svelte'
 
-  let { sources, members, known, unit }: {
-    sources: LightSource[]; members: Member[]; known: string[]; unit: StatusLine['light_unit']
+  let { sources, members, known, unit, settlement }: {
+    sources: LightSource[]; members: Member[]; known: string[]; unit: StatusLine['light_unit']; settlement: boolean
   } = $props()
 
   let open = $state(false)
@@ -15,7 +15,8 @@
   let newSource = $derived(typed ?? known[0] ?? '')
   let newBearer = $state('')
   let disabled = $derived(game.refereeBusy)
-  let line = $derived(sources.map(label).join(', ') || 'darkness')
+  let dark = $derived(!sources.length && !settlement)
+  let line = $derived(sources.map(label).join(', ') || (dark ? 'darkness' : 'none'))
   let bearers = $derived(living(members))
   let bearer = $derived((bearers.find((m) => m.id === newBearer) ?? bearers[0])?.id ?? '')
   let plural = $derived(unit?.plural ?? 'seconds')
@@ -44,7 +45,7 @@
 </script>
 
 <span class="light">
-  <button class="line" class:dark={!sources.length} aria-expanded={open} onclick={() => (open = !open)}>
+  <button class="line" class:dark aria-expanded={open} onclick={() => (open = !open)}>
     light: {line}
   </button>
   {#if open}

@@ -24,6 +24,7 @@ export const REFEREE_GUIDE = `## Ruleset: Old-School Essentials (OSE)
 - Play in the spirit of OSE: a dangerous dungeon, scarce light, and choices with consequences.
 - Move the party between areas only with the \`move\` engine tool, by area id, or through a link, such as a staircase, by link id.
 - The dungeon level and the wandering check settings are map facts of each map: \`ose.dungeon_level\`, \`ose.wandering_table\`, \`ose.wandering_interval\`, \`ose.wandering_die\`, and \`ose.wandering_chance\`. The wandering check runs only on a map whose stocker is \`ose\`.
+- Mark a town or another safe place as a settlement, with \`settlement\` of \`make_map\` or \`set_map\`. No dungeon turn and no wandering check runs there.
 - A step through a closed door rolls to force it on its own, so do not propose a roll for a stuck door. A door the party knows is locked needs your ruling.
 - A successful Search finds the hidden secret doors and door traps of the party area on its own. A step through a door with a hidden trap springs it on its own, and you narrate the result.
 - For each encounter the engine rolls the distance, surprise and the reaction, and shows them on a card. A hostile group attacks by itself. Any other group stands in the area, and you play it from its reaction: it can talk, wait, bargain or leave. Read the encounter rules with \`read_rule\` (\`ose.encounters\`, \`ose.monster_reactions\`) before you rule on an evasion or a parley. Surprise lasts one round, so when the party talks or waits before a fight, pass one round with \`pass_time\` first.
@@ -76,7 +77,7 @@ export class OsePlugin implements Plugin {
     }
     registry.addOutcomes('ose.wandering_check', dungeonTurn.OUTCOMES['ose.wandering_check']!, 'ose.wandering_check')
     registry.addProcedure('ose.rest', dungeonTurn.rest, undefined, { label: dungeonTurn.PROCEDURE_LABELS['ose.rest'] })
-    registry.addEvent(dungeonTurn.DARKNESS, BROADCAST, 'No light source burns after a turn, so the party is in darkness.')
+    registry.addEvent(dungeonTurn.DARKNESS, BROADCAST, 'No light source burns after a turn outside a settlement, so the party is in darkness.')
     registry.addEvent(dungeonTurn.REST_DUE, BROADCAST, 'The party went six dungeon turns without a rest, so it must rest.')
     registry.addTrigger('time_passed', dungeonTurn.restCounterTrigger)
     registry.addTrigger('time_passed', dungeonTurn.darknessTrigger)

@@ -482,8 +482,8 @@ test('start session ends a conversation left over from a closed session', async 
 })
 
 const QUIET_MOVES = [
-  '- The party moves from Long Hall to Gatehouse. Turn 2.',
-  '- The party moves from Gatehouse to Long Hall. Turn 3.',
+  '- The party moves from Long Hall to Gatehouse. Day 1, turn 3.',
+  '- The party moves from Gatehouse to Long Hall. Day 1, turn 4.',
 ]
 
 /** A campaign whose session 1 ended with two quiet moves the Referee did not see, and a Referee for session 2. */

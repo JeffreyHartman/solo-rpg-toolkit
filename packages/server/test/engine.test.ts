@@ -150,9 +150,9 @@ test('a move appends its event text to the session raw log', (t) => {
   assert.deepEqual(log.split('\n').filter((line) => line.startsWith('- ')), [
     '- New area: Long Hall.',
     '- The party moves from Gatehouse to Long Hall.',
-    '- Turn 1.',
+    '- Day 1, turn 2.',
     '- The party moves from Long Hall to Gatehouse.',
-    '- Turn 2.',
+    '- Day 1, turn 3.',
   ])
 })
 

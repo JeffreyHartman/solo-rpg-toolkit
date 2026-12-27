@@ -28,7 +28,7 @@ export function lookOf(terrain: string | undefined): Look {
   return name in LOOKS ? { look: name, ...LOOKS[name] } : { look: 'floor', ...LOOKS.floor }
 }
 
-export const FEATURE_KINDS = ['pillar', 'statue', 'altar', 'chest', 'well', 'fire', 'tree', 'pit', 'stairs'] as const
+export const FEATURE_KINDS = ['pillar', 'statue', 'altar', 'chest', 'well', 'fire', 'tree', 'pit', 'stairs', 'shop', 'inn', 'temple'] as const
 export type FeatureIcon = (typeof FEATURE_KINDS)[number] | 'mark'
 
 /** The icon of a feature kind; an unknown kind or no kind draws as a plain mark. */
