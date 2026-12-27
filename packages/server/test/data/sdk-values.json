@@ -279,7 +279,7 @@
      },
      "map": {
       "type": "string",
-      "description": "place only. Default: the active map."
+      "description": "place: default the active map. move: another map to go to, for example when monsters follow the party through a link; default the token's own map."
      },
      "area": {
       "type": "string",

@@ -2,12 +2,13 @@
  * The Referee command `token`, ported from `tokens.py`: place, move, or remove a monster or NPC token (ADR 0006).
  *
  *     {type: "token", change: "place", kind: "monster" | "npc", ref, label?, area, map?, reason}
- *     {type: "token", change: "move", id, area, reason}
+ *     {type: "token", change: "move", id, area, map?, reason}
  *     {type: "token", change: "remove", id, reason}
  *
- * A monster token needs a `label`. `map` defaults to the active map. The event of a change that the party cannot see
- * is hidden, so the player gets no card and the Referee log keeps it. A move into or out of the visible area gives a
- * hidden event with both areas and a card that names only the visible one.
+ * A monster token needs a `label`. `map` defaults to the active map for a new token, and to the token's own map for a
+ * move. The event of a change that the party cannot see is hidden, so the player gets no card and the Referee log keeps
+ * it. A move into or out of the visible area gives a hidden event with both areas and a card that names only the visible
+ * one.
  */
 import type { CommandFamily } from './command.ts'
 import { IllegalActionError } from '../errors.ts'
@@ -35,17 +36,19 @@ export function token(state: State, command: Record<string, unknown>): Event[] {
   if (change === 'remove') {
     removeToken(state, found.id)
     const where = areaName(state, mapId, found.area)
-    return [tokenEvent(state, mapId, [found.area], 'removed', found, `${who(found)} leaves ${where}. Reason: ${reason}`, reason)]
+    return [tokenEvent(state, mapId, found.area, 'removed', found, `${who(found)} leaves ${where}. Reason: ${reason}`, reason)]
   }
-  const to = command.area
-  checkArea(state, mapId, to)
-  const before = found.area
-  moveToken(state, found.id, to as string)
-  const said = `${who(found)} moves from ${areaName(state, mapId, before)} to ${areaName(state, mapId, to as string)}. Reason: ${reason}`
-  const moved = tokenEvent(state, mapId, [before, to as string], 'moved', found, said, reason, { from: before })
-  const seen = visibleArea(state, mapId)
-  if ((before === seen) === (to === seen)) return [moved]
-  return [{ ...moved, hidden: true }, edgeCard(state, mapId, found, reason)]
+  const [toMap, to] = placeOf(state, command, mapId)
+  moveToken(state, found.id, toMap, to)
+  const elsewhere = toMap !== mapId
+  const said = `${who(found)} moves from ${areaName(state, mapId, found.area)} to ${areaName(state, toMap, to)}` +
+    `${elsewhere ? `, on ${maps(state)[toMap]!.name}` : ''}. Reason: ${reason}`
+  const moved = tokenEvent(state, toMap, to, 'moved', found, said, reason, { from: found.area, ...(elsewhere ? { from_map: mapId } : {}) })
+  const leaves = visibleArea(state, mapId) === found.area
+  const arrives = visibleArea(state, toMap) === to
+  if (leaves === arrives) return [moved]
+  const card = leaves ? edgeCard(state, mapId, found, true, reason) : edgeCard(state, toMap, findToken(state, found.id)![1], false, reason)
+  return [{ ...moved, hidden: true }, card]
 }
 
 /** Place a monster token for one group in `areaId` of the active map, for an encounter procedure. */
@@ -58,7 +61,7 @@ export function removeGroup(state: State, tokenId: string, why: string): Event {
   const [mapId, found] = placedToken(state, tokenId)
   removeToken(state, tokenId)
   const where = areaName(state, mapId, found.area)
-  return tokenEvent(state, mapId, [found.area], 'removed', found, `The token of ${who(found)} leaves ${where}: ${why}.`, why, { out: true })
+  return tokenEvent(state, mapId, found.area, 'removed', found, `The token of ${who(found)} leaves ${where}: ${why}.`, why, { out: true })
 }
 
 function place(state: State, command: Record<string, unknown>, reason: string): Event {
@@ -77,17 +80,13 @@ function place(state: State, command: Record<string, unknown>, reason: string): 
   if (kind === 'monster' && !label) {
     throw new IllegalActionError("a monster token needs a label that says the size of the group, for example '3 goblins'")
   }
-  const mapId = pyOr(command.map, activeMapId(state))
-  if (findMap(state, mapId) === undefined) {
-    throw new IllegalActionError(`no map ${pyRepr(mapId)} (maps: ${Object.keys(maps(state)).join(', ') || 'none'})`)
-  }
-  checkArea(state, mapId as string, command.area)
-  const fresh: Pick<Token, 'kind' | 'ref' | 'area' | 'label'> = { kind: kind as Token['kind'], ref, area: command.area as string }
+  const [mapId, area] = placeOf(state, command, activeMapId(state))
+  const fresh: Pick<Token, 'kind' | 'ref' | 'area' | 'label'> = { kind: kind as Token['kind'], ref, area }
   if (label) fresh.label = label
-  const placed = addToken(state, mapId as string, fresh)
+  const placed = addToken(state, mapId, fresh)
   const verb = kind === 'monster' ? 'appear' : 'appears'
-  const said = `${who(placed)} ${verb} in ${areaName(state, mapId as string, placed.area)}. Reason: ${reason}`
-  return tokenEvent(state, mapId as string, [placed.area], 'placed', placed, said, reason)
+  const said = `${who(placed)} ${verb} in ${areaName(state, mapId, placed.area)}. Reason: ${reason}`
+  return tokenEvent(state, mapId, placed.area, 'placed', placed, said, reason)
 }
 
 function placedToken(state: State, tokenId: unknown): [string, Token] {
@@ -97,44 +96,43 @@ function placedToken(state: State, tokenId: unknown): [string, Token] {
   return [found[0], { ...found[1] }]
 }
 
-function checkArea(state: State, mapId: string, areaId: unknown): void {
-  const areas = maps(state)[mapId]!.areas
-  if (typeof areaId !== 'string' || !Object.hasOwn(areas, areaId)) {
-    throw new IllegalActionError(`map '${mapId}' has no area ${pyRepr(areaId)} (areas: ${Object.keys(areas).join(', ')})`)
+/** The map and the area that `command` names. The map is `fallback` when it names none. */
+function placeOf(state: State, command: Record<string, unknown>, fallback: string | null): [string, string] {
+  const mapId = pyOr(command.map, fallback)
+  const map = findMap(state, mapId)
+  if (map === undefined) {
+    throw new IllegalActionError(`no map ${pyRepr(mapId)} (maps: ${Object.keys(maps(state)).join(', ') || 'none'})`)
   }
+  const { areas } = map
+  const areaId = command.area
+  if (typeof areaId !== 'string' || !Object.hasOwn(areas, areaId)) {
+    throw new IllegalActionError(`map '${mapId as string}' has no area ${pyRepr(areaId)} (areas: ${Object.keys(areas).join(', ')})`)
+  }
+  return [mapId as string, areaId]
 }
 
 function tokenEvent(
-  state: State, mapId: string, areaIds: string[], change: string, theToken: Token, said: string, reason: string,
+  state: State, mapId: string, areaId: string, change: string, theToken: Token, said: string, reason: string,
   extra: Record<string, unknown> = {},
 ): Event {
   const current = findToken(state, theToken.id)
   const event: Event = {
     type: 'token', change, map: mapId, token: current ? { ...current[1] } : theToken, reason, text: said, ...extra,
   }
-  if (!areaIds.includes(visibleArea(state, mapId) as string)) event.hidden = true
+  if (visibleArea(state, mapId) !== areaId) event.hidden = true
   return event
 }
 
 /**
- * The card of a token move into or out of the visible area, which says only what the party sees there. A token that
- * leaves keeps its position before the move, and one that arrives names no area it came from.
+ * The card of a token move out of the visible area, when `leaves` is true, or into it. It says only what the party sees
+ * there, so `shown` is the token in that area: as it was before it left, or as it is after it arrived.
  */
-function edgeCard(state: State, mapId: string, before: Token, reason: string): Event {
-  const seen = visibleArea(state, mapId)!
-  const plural = before.kind === 'monster'
-  let shown: Token
-  let verb: string
-  if (before.area === seen) {
-    shown = before
-    verb = plural ? 'leave' : 'leaves'
-  } else {
-    shown = { ...findToken(state, before.id)![1] }
-    verb = plural ? 'arrive in' : 'arrives in'
-  }
+function edgeCard(state: State, mapId: string, shown: Token, leaves: boolean, reason: string): Event {
+  const plural = shown.kind === 'monster'
+  const verb = leaves ? (plural ? 'leave' : 'leaves') : (plural ? 'arrive in' : 'arrives in')
   return {
-    type: 'token', change: 'moved', map: mapId, token: shown, reason,
-    text: `${who(before)} ${verb} ${areaName(state, mapId, seen)}. Reason: ${reason}`,
+    type: 'token', change: 'moved', map: mapId, token: { ...shown }, reason,
+    text: `${who(shown)} ${verb} ${areaName(state, mapId, shown.area)}. Reason: ${reason}`,
   }
 }
 
