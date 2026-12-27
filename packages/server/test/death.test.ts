@@ -283,3 +283,22 @@ test('the Referee cannot leave a body behind', (t) => {
 
   assert.throws(() => engine.act(LEAVE_BRANNOC, 'referee'), ActorError)
 })
+
+test('an item list names the body that carries an item, and no give reaches it', (t) => {
+  const engine = halfFallenEngine(t)
+  engine.act(LEAVE_BRANNOC)
+  const drop = (item: string) => () => engine.act({ type: 'edit', who: 'c2', change: 'remove_item', value: item, reason: 'It breaks.' }, 'referee')
+
+  assert.throws(drop('i9'), refusedDead(/^no item has the id 'i9'; name an item by id: i1 \(sword, Brannoc's body\)$/))
+  assert.throws(drop('i1'), refusedDead(/^Aldo does not carry sword; Brannoc's body does$/))
+  assert.throws(() => engine.act({ type: 'give', item: 'i1', to: 'c2' }), refusedDead(/^no party member carries sword; Brannoc's body does$/))
+})
+
+test('an item of a dead member who left no body is listed as carried by nobody', (t) => {
+  const engine = halfFallenEngine(t)
+  engine.act(LEAVE_BRANNOC)
+  const body = engine.state().maps['level-1']!.tokens.find((tk) => tk.kind === 'body')!
+  engine.act({ type: 'token', change: 'remove', id: body.id, reason: 'Ghouls drag it off.' }, 'referee')
+
+  assert.throws(() => engine.act({ type: 'give', item: 'i9', to: 'c2' }), refusedDead(/i1 \(sword, nobody\)$/))
+})

@@ -16,7 +16,7 @@ import { IllegalActionError } from '../errors.ts'
 import type { ItemKinds } from '../item-kinds.ts'
 import { addItem, arriveCleared, carrierName, checkCarrier, item, itemText, takeItem } from '../items.ts'
 import { isWholeNumber, pyCopy, pyRepr, type PyValue } from '../python.ts'
-import { livingMember, member, PARTY } from '../party.ts'
+import { isMember, livingMember, member, PARTY } from '../party.ts'
 import type { Event, State } from '../state.ts'
 
 export const ITEM_GIVEN = 'item_given'
@@ -27,6 +27,9 @@ export function give(state: State, command: Record<string, unknown>, kinds: Item
   const target = item(state, command.item ?? null)
   const to = receiver(state, command.to ?? null)
   const from = target.carrier
+  if (from !== PARTY && !isMember(state, from)) {
+    throw new IllegalActionError(`no party member carries ${target.name}; ${carrierName(state, from)} does`)
+  }
   if (to === from) throw new IllegalActionError(`${carrierName(state, to)} already carries ${target.name}`)
   const quantity = command.quantity ?? null
   let given = target
