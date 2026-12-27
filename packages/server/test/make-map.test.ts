@@ -10,7 +10,7 @@ import { CampaignPaths, writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
 import type { Event, ShapePart } from '../src/state.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, one } from './fixtures.ts'
+import { makeCampaign, tempFolder, one, oseEngine, openOse } from './fixtures.ts'
 
 const GROTTO = {
   type: 'make_map',
@@ -63,11 +63,11 @@ function campaign(t: TestContext): string {
 }
 
 function openEngine(root: string): RefereeEngine {
-  return new RefereeEngine(reopen(root, undefined, NO_WANDERING_PLUGINS))
+  return new RefereeEngine(openOse(root))
 }
 
 function engineFor(t: TestContext): RefereeEngine {
-  return openEngine(campaign(t))
+  return new RefereeEngine(oseEngine(t))
 }
 
 /** A deep copy of `value`. */

@@ -7,17 +7,10 @@ import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { areaBounds } from '../src/mapstate.ts'
 import { playerEvents, playerState } from '../src/playerview.ts'
 import type { Token } from '../src/state.ts'
-import { join } from 'node:path'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, one, refused } from './fixtures.ts'
-import type { TestContext } from 'node:test'
+import { one, refused, oseEngine } from './fixtures.ts'
 
 const GOBLINS = {
   type: 'token', change: 'place', kind: 'monster', ref: 'goblin', label: '3 goblins', area: 'hall', reason: 'Goblins guard the hall.',
-}
-
-/** `open_engine(make_campaign(...))` of `harness_fixtures.py`: OSE with no wandering checks, the party at the gate. */
-function engineAtGate(t: TestContext): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] }), undefined, NO_WANDERING_PLUGINS)
 }
 
 function tokens(engine: Engine, mapId = 'level-1'): Token[] {
@@ -34,7 +27,7 @@ function place(engine: Engine, change: Record<string, unknown> = {}): string {
 }
 
 test('the referee places a monster token in an area of the active map', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
 
   engine.act(GOBLINS, 'referee')
 
@@ -44,7 +37,7 @@ test('the referee places a monster token in an area of the active map', (t) => {
 })
 
 test('a placed token stands inside its area and off the centre where the party stands', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
 
   engine.act(GOBLINS, 'referee')
   engine.act({ ...GOBLINS, label: '2 kobolds', ref: 'kobold' }, 'referee')
@@ -61,7 +54,7 @@ test('a placed token stands inside its area and off the centre where the party s
 })
 
 test("the referee places an npc token whose ref names its record", (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
 
   engine.act({ type: 'token', change: 'place', kind: 'npc', ref: 'Old Maud', area: 'gate', reason: 'Maud waits at the gate.' }, 'referee')
 
@@ -81,7 +74,7 @@ const BAD_PLACES: [Record<string, unknown>, string][] = [
 ]
 for (const [change, message] of BAD_PLACES) {
   test(`the engine refuses a bad place and changes nothing [${message}]`, (t) => {
-    const engine = engineAtGate(t)
+    const engine = oseEngine(t)
     const before = engine.state()
 
     assert.throws(() => engine.act({ ...GOBLINS, ...change }, 'referee'), refused(IllegalActionError, new RegExp(message)))
@@ -91,13 +84,13 @@ for (const [change, message] of BAD_PLACES) {
 }
 
 test('the player cannot send a token command', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
 
   assert.throws(() => engine.act(GOBLINS), refused(ActorError, "only the referee can send 'token'"))
 })
 
 test('the referee moves a token to another area', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   const goblins = place(engine)
 
   engine.act({ type: 'token', change: 'move', id: goblins, area: 'crypt', reason: 'They flee.' }, 'referee')
@@ -109,7 +102,7 @@ test('the referee moves a token to another area', (t) => {
 })
 
 test('the referee removes a token', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   const goblins = place(engine)
 
   engine.act({ type: 'token', change: 'remove', id: goblins, reason: 'They leave.' }, 'referee')
@@ -126,7 +119,7 @@ function makeBelow(engine: Engine): void {
 }
 
 test('a token that moves to another map keeps its id and label, and the player sees it only leave', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   makeBelow(engine)
   const goblins = place(engine, { area: 'gate' })
 
@@ -141,7 +134,7 @@ test('a token that moves to another map keeps its id and label, and the player s
 })
 
 test('a token that comes from another map into the area of the party shows that it arrives', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   makeBelow(engine)
   const goblins = place(engine, { map: 'below', area: 'gate' })
 
@@ -162,7 +155,7 @@ const BAD_MOVES: [Record<string, unknown>, string][] = [
 ]
 for (const [command, message] of BAD_MOVES) {
   test(`the engine refuses a bad move or remove and changes nothing [${message}]`, (t) => {
-    const engine = engineAtGate(t)
+    const engine = oseEngine(t)
     const goblins = place(engine)
     const before = engine.state()
 
@@ -174,7 +167,7 @@ for (const [command, message] of BAD_MOVES) {
 
 for (const change of ['move', 'remove']) {
   test(`the engine refuses to move or remove the party token or an unknown token [${change}]`, (t) => {
-    const engine = engineAtGate(t)
+    const engine = oseEngine(t)
 
     for (const [tokenId, message] of [['party', 'the party token moves only with move or place_party'], ['ghost', "no token 'ghost'"]] as const) {
       assert.throws(() => engine.act({ type: 'token', change, id: tokenId, area: 'hall', reason: 'r' }, 'referee'), refused(IllegalActionError, new RegExp(message)))
@@ -183,7 +176,7 @@ for (const change of ['move', 'remove']) {
 }
 
 test('a token placed in the area of the party shows a card', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
 
   const event = one(playerEvents(engine.act({ ...GOBLINS, area: 'gate' }, 'referee')))
 
@@ -192,7 +185,7 @@ test('a token placed in the area of the party shows a card', (t) => {
 })
 
 test('the card of a group of one speaks of one monster', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   const said = (change: Record<string, unknown>) => one(playerEvents(engine.act({ type: 'token', reason: 'r', ...change }, 'referee')))
 
   const placed = said({ change: 'place', kind: 'monster', ref: 'zombie', label: 'zombie', area: 'gate' })
@@ -206,7 +199,7 @@ test('the card of a group of one speaks of one monster', (t) => {
 })
 
 test('a token placed in another area shows no card and the Referee log keeps it', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
 
   const events = engine.act(GOBLINS, 'referee')
 
@@ -215,7 +208,7 @@ test('a token placed in another area shows no card and the Referee log keeps it'
 })
 
 test('a token that leaves the area of the party shows a card', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   const goblins = place(engine, { area: 'gate' })
 
   const events = engine.act({ type: 'token', change: 'move', id: goblins, area: 'hall', reason: 'r' }, 'referee')
@@ -224,7 +217,7 @@ test('a token that leaves the area of the party shows a card', (t) => {
 })
 
 test('the card of a token that leaves the area of the party names and places nothing beyond it', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   const goblins = place(engine, { area: 'gate' })
 
   const events = engine.act({ type: 'token', change: 'move', id: goblins, area: 'hall', reason: 'r' }, 'referee')
@@ -237,7 +230,7 @@ test('the card of a token that leaves the area of the party names and places not
 })
 
 test('the card of a token that enters the area of the party does not say where it was', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   const goblins = place(engine, { area: 'crypt' })
 
   const events = engine.act({ type: 'token', change: 'move', id: goblins, area: 'gate', reason: 'r' }, 'referee')
@@ -248,7 +241,7 @@ test('the card of a token that enters the area of the party does not say where i
 })
 
 test('a token placed on another map shows no card', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   engine.act({
     type: 'make_map', source: 'referee', map: 'below', name: 'Below', reason: 'r', size: [100, 100], areas: [{ id: 'pit', name: 'Pit' }], connections: [],
   }, 'referee')
@@ -260,7 +253,7 @@ test('a token placed on another map shows no card', (t) => {
 })
 
 test('the player view holds a monster token only while the party is in its area', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   place(engine)
   engine.act({ ...GOBLINS, kind: 'npc', ref: 'Old Maud', label: '', area: 'crypt' }, 'referee')
 
@@ -274,7 +267,7 @@ test('the player view holds a monster token only while the party is in its area'
 })
 
 test('the player view holds no monster token of a map the party is not on', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   engine.act({
     type: 'make_map', source: 'referee', map: 'below', name: 'Below', reason: 'r', size: [100, 100],
     areas: [{ id: 'pit', name: 'Pit', fog: 'explored' }], connections: [],
@@ -287,7 +280,7 @@ test('the player view holds no monster token of a map the party is not on', (t) 
 })
 
 test('a step into an area with a monster token emits a wake', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   engine.act({ type: 'move', to: 'hall' })
   engine.act({ type: 'move', to: 'gate' })
   place(engine)
@@ -299,7 +292,7 @@ test('a step into an area with a monster token emits a wake', (t) => {
 })
 
 test('a step into an unexplored area with a token emits one wake that names both', (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   place(engine)
 
   const events = engine.act({ type: 'move', to: 'hall' })

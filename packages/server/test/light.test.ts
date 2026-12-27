@@ -12,7 +12,7 @@ import type { LightSource } from '../src/light.ts'
 import { pyDict } from '../src/python.ts'
 import { PLAYER, REFEREE, Registry } from '../src/registry.ts'
 import type { Event, State } from '../src/state.ts'
-import { bareEngine, carry, goblinFight, NO_WANDERING_PLUGINS, openOse, oseEngine, oseRegistry, reopen, one, settlement, refused } from './fixtures.ts'
+import { bareEngine, carry, goblinFight, openOse, oseEngine, oseRegistry, one, settlement, refused } from './fixtures.ts'
 
 function rest(engine: Engine, times = 1) {
   let events = engine.act({ type: 'procedure', name: 'ose.rest' })
@@ -256,7 +256,7 @@ test('only a party member lights a source', (t) => {
 
 function reopenWith(engine: Engine, state: State): Engine {
   writeJson(engine.paths.state, state)
-  return reopen(engine.paths.root, undefined, NO_WANDERING_PLUGINS)
+  return openOse(engine.paths.root)
 }
 
 test('the player changes the bearer with a free edit', (t) => {

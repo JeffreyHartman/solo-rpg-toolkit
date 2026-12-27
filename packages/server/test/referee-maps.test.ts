@@ -1,11 +1,9 @@
 /** Tests for the Referee tools `make_map` and `place_party`, run through the scripted Referee. Ported from `tests/test_harness_referee_maps.py`. */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
-import { test, type TestContext } from 'node:test'
-import type { Engine } from '../src/engine.ts'
+import { test } from 'node:test'
 import { Call } from '../src/referee/scripted.ts'
 import { makeEngine as flextaleEngine } from './flextale-fakes.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, one, refereeTurn, reopen, tempFolder } from './fixtures.ts'
+import { one, refereeTurn, oseEngine } from './fixtures.ts'
 
 const MAKE_MAP = 'mcp__engine__make_map'
 const PLACE_PARTY = 'mcp__engine__place_party'
@@ -33,15 +31,10 @@ const SHIP = {
   ],
 }
 
-/** `open_engine(make_campaign(...))` of `harness_fixtures.py`: OSE with no wandering checks, the party at the gate. */
-function engineAtGate(t: TestContext): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] }), undefined, NO_WANDERING_PLUGINS)
-}
-
 type Output = Record<string, unknown>
 
 test('a scripted referee makes a hidden map and learns where the engine laid out areas', async (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
 
   const result = one(await refereeTurn(engine, Call(MAKE_MAP, SHIP)))
 
@@ -58,7 +51,7 @@ test('a scripted referee makes a hidden map and learns where the engine laid out
 })
 
 test('the referee reads every structure problem in a refused map', async (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   const bad = JSON.parse(JSON.stringify(SHIP)) as typeof SHIP
   bad.areas.push({ id: 'deck', name: 'Second deck' } as (typeof SHIP.areas)[number])
   bad.connections.push({ id: 'plank', a: 'deck', b: 'dock' })
@@ -72,7 +65,7 @@ test('the referee reads every structure problem in a refused map', async (t) => 
 })
 
 test('a scripted referee places the party on the new map with a card', async (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
 
   const [, placed] = await refereeTurn(
     engine,
@@ -90,7 +83,7 @@ test('a scripted referee places the party on the new map with a card', async (t)
 })
 
 test('the referee cannot use either map tool with no reason', async (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
 
   const [made, placed] = await refereeTurn(
     engine,

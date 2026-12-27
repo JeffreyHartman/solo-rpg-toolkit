@@ -3,23 +3,16 @@
  * `tests/test_harness_referee_tokens.py`.
  */
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
-import { test, type TestContext } from 'node:test'
+import { test } from 'node:test'
 import type { Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import type { ToolResultEvent } from '../src/referee/events.ts'
 import { Call } from '../src/referee/scripted.ts'
-import { ScriptedDice } from '../src/rng.ts'
 import type { Token } from '../src/state.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, one, refereeTurn, reopen, tempFolder } from './fixtures.ts'
+import { one, refereeTurn, oseEngine } from './fixtures.ts'
 
 const TOKEN = 'mcp__engine__token'
 const PLACE = { change: 'place', kind: 'monster', ref: 'goblin', label: '3 goblins', area: 'hall', reason: 'Goblins guard the hall.' }
-
-/** `open_engine(make_campaign(...))` of `harness_fixtures.py`: OSE with no wandering checks, the party at the gate. */
-function engineAtGate(t: TestContext, rolls: number[] = []): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] }), new ScriptedDice(rolls), NO_WANDERING_PLUGINS)
-}
 
 function monsters(engine: Engine): Token[] {
   return engine.state().maps['level-1']!.tokens.filter((t) => t.kind !== 'party')
@@ -30,7 +23,7 @@ function tokenOf(result: ToolResultEvent): Token {
 }
 
 test('a scripted referee places moves and removes a token', async (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
 
   const placed = one(await refereeTurn(engine, Call(TOKEN, PLACE)))
   const tokenId = tokenOf(placed).id
@@ -44,7 +37,7 @@ test('a scripted referee places moves and removes a token', async (t) => {
 })
 
 test('the engine refuses each token call with no reason', async (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   const placed = one(await refereeTurn(engine, Call(TOKEN, PLACE)))
   const tokenId = tokenOf(placed).id
 
@@ -61,7 +54,7 @@ test('the engine refuses each token call with no reason', async (t) => {
 })
 
 test('a token that leaves the area of the party is shown with its new area', async (t) => {
-  const engine = engineAtGate(t)
+  const engine = oseEngine(t)
   const placed = one(await refereeTurn(engine, Call(TOKEN, { ...PLACE, area: 'gate' })))
 
   const moved = one(await refereeTurn(engine, Call(TOKEN, { change: 'move', id: tokenOf(placed).id, area: 'hall', reason: 'r' })))
@@ -71,7 +64,7 @@ test('a token that leaves the area of the party is shown with its new area', asy
 })
 
 test('the referee starts a fight against a token it placed', async (t) => {
-  const engine = engineAtGate(t, [4, 3, 2, 5, 2])
+  const engine = oseEngine(t, [4, 3, 2, 5, 2])
   engine.act({ type: 'move', to: 'hall' })
   const placed = one(await refereeTurn(engine, Call(TOKEN, PLACE)))
 

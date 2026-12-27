@@ -19,8 +19,7 @@ import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scri
 import type { ServedReferee } from '../src/server.ts'
 import { encounterState, makeEngine } from './flextale-fakes.ts'
 import {
-  BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, openTestCampaign,
-  oseEngine, oseRegistry, one, turnEnds, receiveUntil, receiveTurn, refereeEvents, type Message, type RefereeMessage,
+  BUILTIN_PLUGINS, makeCampaign, reopen, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry, one, turnEnds, receiveUntil, receiveTurn, refereeEvents, type Message, type RefereeMessage,
 } from './fixtures.ts'
 
 /** The messages of a Referee turn up to its `done` event, without the `turn` messages, as the Python tests read them. */
@@ -507,7 +506,7 @@ test('opening another campaign during a referee turn leaves the new one free', a
 })
 
 test('a start that waits on an owed write up keeps its connection when another campaign opens', async (t) => {
-  const engine = reopen(makeCampaign(join(tempFolder(t), 'owing'), { plugins: ['ose'] }), undefined, NO_WANDERING_PLUGINS)
+  const engine = oseEngine(t)
   engine.act({ type: 'move', to: 'hall' })
   engine.closeWithoutWriteup()
   const library = new Library(join(tempFolder(t), 'campaigns'), BUILTIN_PLUGINS, () => new ScriptedDice([]))

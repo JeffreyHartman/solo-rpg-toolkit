@@ -13,21 +13,15 @@ import type { TurnInput, TurnKind } from '../src/referee/base.ts'
 import type { ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import {
-  HAND_MADE_MAP, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, one, receiveUntil,
-  receiveTurn, refereeEvents, type Message, runTurn, toolResults,
+  HAND_MADE_MAP, serveApp, type Client, one, receiveUntil, receiveTurn, refereeEvents, type Message, runTurn, toolResults, oseEngine,
 } from './fixtures.ts'
 
 const NOTE = 'Sessions/Session 001 - The Gate.md'
 const NOTE_2 = 'Sessions/Session 002 - The Well.md'
 const CLOSE = { label: 'Close without write-up', message: 'close_without_writeup' }
 
-/** `make_campaign` and `open_engine` of `harness_fixtures.py`: OSE with no wandering checks, and no dice. */
-function campaignEngine(t: TestContext, mapData = HAND_MADE_MAP): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'], mapData }), undefined, NO_WANDERING_PLUGINS)
-}
-
 function refereeClient(t: TestContext, ...turns: Step[][]) {
-  return servedReferee(t, campaignEngine(t), turns)
+  return servedReferee(t, oseEngine(t), turns)
 }
 
 async function servedReferee(t: TestContext, engine: Engine, turns: Step[][]) {
@@ -203,7 +197,7 @@ class FailingReferee extends ScriptedReferee {
 }
 
 test('a failed compact sends its error to the sender', async (t) => {
-  const engine = campaignEngine(t)
+  const engine = oseEngine(t)
   const served = await serveApp(t, engine, null, new FailingReferee(engine, engine.paths))
   const client = await connect(served)
   client.send({ type: 'compact' })
@@ -212,7 +206,7 @@ test('a failed compact sends its error to the sender', async (t) => {
 })
 
 test('a model or effort the referee cannot take sends an error to every connection and the setting stays saved', async (t) => {
-  const engine = campaignEngine(t)
+  const engine = oseEngine(t)
   const served = await serveApp(t, engine, null, new FailingReferee(engine, engine.paths))
   const client = await connect(served)
   const other = await connect(served)
@@ -259,7 +253,9 @@ test('end session has the referee write the clean note then starts the next sess
 /** A campaign whose Long Hall has an unfound secret door, the north stair, with the party in the hall. */
 function secretDoorEngine(t: TestContext): Engine {
   const [arch, stair] = HAND_MADE_MAP.connections
-  const engine = campaignEngine(t, { ...HAND_MADE_MAP, connections: [arch!, { ...stair!, door: { state: 'closed', secret: 'hidden' } }] })
+  const engine = oseEngine(t, [], {
+    mapData: { ...HAND_MADE_MAP, connections: [arch!, { ...stair!, door: { state: 'closed', secret: 'hidden' } }] },
+  })
   engine.act({ type: 'move', to: 'hall' })
   return engine
 }
@@ -368,7 +364,7 @@ test('end session before any play returns an error', async (t) => {
 })
 
 test('session controls with no referee return an error', async (t) => {
-  const client = await connect(await serveApp(t, campaignEngine(t)))
+  const client = await connect(await serveApp(t, oseEngine(t)))
   client.send({ type: 'compact' })
   const error = await client.receive()
 
@@ -420,7 +416,7 @@ async function resultsOf(engine: Engine, kind: TurnKind, ...steps: Step[]): Prom
 }
 
 test('the end session tool refuses a session with no play', async (t) => {
-  const engine = campaignEngine(t)
+  const engine = oseEngine(t)
   const refused = one(await resultsOf(engine, 'play', END_SESSION))
 
   assert.ok(refused.ok === false && refused.error!.includes('no play'))
@@ -428,7 +424,7 @@ test('the end session tool refuses a session with no play', async (t) => {
 })
 
 test('in a write up the end session tool says to write the note, also when the session that starts has no play', async (t) => {
-  const answered = one(await resultsOf(campaignEngine(t), 'write-up', END_SESSION))
+  const answered = one(await resultsOf(oseEngine(t), 'write-up', END_SESSION))
 
   assert.deepEqual(answered.output, { status: 'The session is already ending. Write the session note now.' })
 })

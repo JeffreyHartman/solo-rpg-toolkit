@@ -15,7 +15,7 @@ import { Conversations } from '../src/referee/conversations.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { serverTools } from '../src/referee/mcp.ts'
 import { AgentSdkReferee, RefereeClosedError, RefereeConfigError, type ContextUsage, type RefereeClient } from '../src/referee/sdk.ts'
-import { HAND_MADE_MAP, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, refused, runTurn } from './fixtures.ts'
+import { HAND_MADE_MAP, makeCampaign, serveApp, tempFolder, refused, runTurn, oseEngine, openOse } from './fixtures.ts'
 
 const ENV = { PATH: '/usr/bin', HOME: '/home/player' }
 
@@ -136,10 +136,6 @@ function campaign(t: TestContext): string {
   return makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] })
 }
 
-function openEngine(root: string): Engine {
-  return reopen(root, undefined, NO_WANDERING_PLUGINS)
-}
-
 interface Made {
   referee: AgentSdkReferee
   clients: FakeClient[]
@@ -174,7 +170,7 @@ function engineTools(options: Options) {
 }
 
 test('options load no user settings and turn off memory and auto compact', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()]])
   await runTurn(referee)
   const options = clients[0]!.options
@@ -199,7 +195,7 @@ test('options load no user settings and turn off memory and auto compact', async
 })
 
 test('the judgment call tool declares every argument it reads', (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee } = makeReferee(engine, [])
   const tool = engineTools(referee.options()).find((t) => t.name === 'judgment_call')!
 
@@ -207,7 +203,7 @@ test('the judgment call tool declares every argument it reads', (t) => {
 })
 
 test('the map tools require a reason and the system prompt holds the map rules', (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee } = makeReferee(engine, [])
   const options = referee.options()
   const prompt = options.systemPrompt as string
@@ -221,7 +217,7 @@ test('the map tools require a reason and the system prompt holds the map rules',
 })
 
 test('the system prompt holds the vault conventions note as the owner left it', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const conventions = join(engine.paths.vault, 'Conventions.md')
   writeFileSync(conventions, readFileSync(conventions, 'utf8') + '\n- Name every tavern after a bird.\n')
   const { referee, clients } = makeReferee(engine, [[result()]])
@@ -231,7 +227,7 @@ test('the system prompt holds the vault conventions note as the owner left it', 
 })
 
 test('the pre tool use hook is the path guard', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()]])
   await runTurn(referee)
   const hook = hookOf(clients[0]!.options)
@@ -246,7 +242,7 @@ test('the pre tool use hook is the path guard', async (t) => {
 })
 
 test('can use tool denies every permission prompt', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()]])
   await runTurn(referee)
 
@@ -256,7 +252,7 @@ test('can use tool denies every permission prompt', async (t) => {
 })
 
 test('loaded memory files stop the referee', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()]], { memoryFiles: [{ path: 'MEMORY.md', type: 'AutoMem' }] })
 
   await assert.rejects(runTurn(referee), refused(RefereeConfigError, 'MEMORY.md'))
@@ -265,11 +261,11 @@ test('loaded memory files stop the referee', async (t) => {
 
 test('loaded memory files stop a resumed conversation too', async (t) => {
   const root = campaign(t)
-  const engine = openEngine(root)
+  const engine = openOse(root)
   const before = makeReferee(engine, [[result()]])
   await play(engine, before.referee)
   await before.referee.close()
-  const { referee, clients } = makeReferee(openEngine(root), [[result()]], { memoryFiles: ['MEMORY.md'] })
+  const { referee, clients } = makeReferee(openOse(root), [[result()]], { memoryFiles: ['MEMORY.md'] })
 
   await assert.rejects(runTurn(referee), RefereeConfigError)
   assert.equal(clients.length, 1)
@@ -278,7 +274,7 @@ test('loaded memory files stop a resumed conversation too', async (t) => {
 })
 
 test('streamed text and a tool call become referee events', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[
     delta('Checking the door.'),
     toolUse('t1', 'mcp__engine__move', { to: 'hall' }),
@@ -300,7 +296,7 @@ test('streamed text and a tool call become referee events', async (t) => {
 })
 
 test('a tool call the guard denied is a denied result', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee } = makeReferee(engine, [[
     toolUse('t1', 'Read', { file_path: '/etc/hostname' }),
     runHook('Read', { file_path: '/etc/hostname' }, 't1'),
@@ -315,7 +311,7 @@ test('a tool call the guard denied is a denied result', async (t) => {
 })
 
 test('a failed engine tool is a failed result with the engine message', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee } = makeReferee(engine, [[
     toolUse('t1', 'mcp__engine__move', { to: 'crypt' }),
     runEngineTool('t1', 'move', { to: 'crypt' }),
@@ -331,7 +327,7 @@ test('a failed engine tool is a failed result with the engine message', async (t
 
 for (const late of [false, true]) {
   test(`an outcome with no result ${late ? 'that arrives after its turn ended' : 'in its turn'} does not answer a call of the next turn`, async (t) => {
-    const engine = openEngine(campaign(t))
+    const engine = oseEngine(t)
     const move = runEngineTool('t1', 'move', { to: 'hall' })
     const { referee, clients } = makeReferee(engine, [
       [toolUse('t1', 'mcp__engine__move', { to: 'hall' }), ...(late ? [] : [move]), result()],
@@ -349,7 +345,7 @@ for (const late of [false, true]) {
 }
 
 test('two calls of one tool each get their own outcome, whichever result comes first', async (t) => {
-  const { referee } = makeReferee(openEngine(campaign(t)), [[
+  const { referee } = makeReferee(oseEngine(t), [[
     toolUse('t1', 'mcp__engine__move', { to: 'crypt' }),
     toolUse('t2', 'mcp__engine__move', { to: 'hall' }),
     runEngineTool('t1', 'move', { to: 'crypt' }),
@@ -365,7 +361,7 @@ test('two calls of one tool each get their own outcome, whichever result comes f
 })
 
 test('the client connects once per session and closes', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()], [result()]])
 
   await runTurn(referee)
@@ -377,7 +373,7 @@ test('the client connects once per session and closes', async (t) => {
 })
 
 test('a new session starts a new conversation that opens from the vault', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()], [result()], [result()]])
 
   await runTurn(referee, 'one')
@@ -392,7 +388,7 @@ test('a new session starts a new conversation that opens from the vault', async 
 })
 
 test('model and effort changes apply to the open conversation', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()], [result()], [result()]])
   await runTurn(referee)
 
@@ -407,7 +403,7 @@ test('model and effort changes apply to the open conversation', async (t) => {
 })
 
 test('model and effort set before the first turn go into the options', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()]])
 
   await referee.setModel('opus')
@@ -419,7 +415,7 @@ test('model and effort set before the first turn go into the options', async (t)
 })
 
 test('a new conversation keeps the changed model and effort', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()], [result()], [result()]])
   await runTurn(referee)
   await referee.setModel('opus')
@@ -432,7 +428,7 @@ test('a new conversation keeps the changed model and effort', async (t) => {
 })
 
 test('compact asks for a summary with no hidden fact and waits for it', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()], [result()]])
   await runTurn(referee)
 
@@ -446,7 +442,7 @@ test('after a compact, the state tool of the next turn says that the state block
   const readState = [
     toolUse('t1', 'mcp__engine__state', {}), runEngineTool('t1', 'state', {}), toolResultMessage('t1'), result(),
   ]
-  const { referee } = makeReferee(openEngine(campaign(t)), [[result()], [result()], readState])
+  const { referee } = makeReferee(oseEngine(t), [[result()], [result()], readState])
   await runTurn(referee)
   await referee.compact()
 
@@ -458,7 +454,7 @@ test('after a compact, the state tool of the next turn says that the state block
 
 /** The chat line that the server sends for a compact after a turn that ends at 61,200 tokens, which leaves `after`. */
 async function compactLine(t: TestContext, after: number): Promise<unknown> {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()], [() => {
     clients[0]!.totalTokens = after
     return Promise.resolve(null)
@@ -487,7 +483,7 @@ test('a compact that does not shrink the context says so', async (t) => {
 })
 
 test('a compact that the SDK could not run sends its reason, and the next turn gets its own reply', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const failed = { type: 'system', subtype: 'status', status: null, compact_result: 'failed', compact_error: 'the plan limit is reached' } as unknown as SDKMessage
   const { referee } = makeReferee(engine, [[result()], [failed, result()], [delta('Dust.'), result()]])
   await runTurn(referee)
@@ -500,7 +496,7 @@ test('a compact that the SDK could not run sends its reason, and the next turn g
 })
 
 test('a compact with no open conversation says that there is nothing to compact', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [])
 
   assert.deepEqual(await compactOverTheServer(t, engine, referee), {
@@ -511,7 +507,7 @@ test('a compact with no open conversation says that there is nothing to compact'
 })
 
 test('the context reading is none until the conversation starts', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()]])
   assert.equal(await referee.contextUsage(), null)
 
@@ -522,7 +518,7 @@ test('the context reading is none until the conversation starts', async (t) => {
 })
 
 test('the turn context lists what the referee got with sizes', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [
     [
       toolUse('t1', 'mcp__engine__move', { to: 'hall' }),
@@ -547,7 +543,7 @@ test('the turn context lists what the referee got with sizes', async (t) => {
 })
 
 test('a new conversation is saved in the campaign folder as it happens', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()]])
 
   await play(engine, referee)
@@ -561,12 +557,12 @@ test('a new conversation is saved in the campaign folder as it happens', async (
 
 test('after a restart the open session resumes its conversation', async (t) => {
   const root = campaign(t)
-  const engine = openEngine(root)
+  const engine = openOse(root)
   const before = makeReferee(engine, [[result()]])
   await play(engine, before.referee)
   await before.referee.close()
 
-  const after = makeReferee(openEngine(root), [[result()]])
+  const after = makeReferee(openOse(root), [[result()]])
   await runTurn(after.referee, 'Where was I?')
 
   assert.equal(after.clients[0]!.options.resume, before.clients[0]!.options.sessionId)
@@ -577,13 +573,13 @@ test('after a restart the open session resumes its conversation', async (t) => {
 
 test('a resume that fails starts a new conversation and tells the player', async (t) => {
   const root = campaign(t)
-  const engine = openEngine(root)
+  const engine = openOse(root)
   const before = makeReferee(engine, [[result()]])
   await play(engine, before.referee)
   await before.referee.close()
   const lost = before.clients[0]!.options.sessionId
 
-  const after = makeReferee(openEngine(root), [[result()]], { failResume: new Error('no such session') })
+  const after = makeReferee(openOse(root), [[result()]], { failResume: new Error('no such session') })
   const events = await runTurn(after.referee, 'Where was I?')
 
   assert.deepEqual(after.clients.map((c) => c.options.resume), [lost, undefined])
@@ -597,15 +593,15 @@ test('a resume that fails starts a new conversation and tells the player', async
 
 test('after a failed resume the next restart resumes the new conversation', async (t) => {
   const root = campaign(t)
-  const engine = openEngine(root)
+  const engine = openOse(root)
   const before = makeReferee(engine, [[result()]])
   await play(engine, before.referee)
   await before.referee.close()
-  const failed = makeReferee(openEngine(root), [[result()]], { failResume: new Error('lost') })
+  const failed = makeReferee(openOse(root), [[result()]], { failResume: new Error('lost') })
   await runTurn(failed.referee)
   await failed.referee.close()
 
-  const after = makeReferee(openEngine(root), [[result()]])
+  const after = makeReferee(openOse(root), [[result()]])
   const events = await runTurn(after.referee)
 
   assert.equal(after.clients[0]!.options.resume, failed.clients[1]!.options.sessionId)
@@ -614,13 +610,13 @@ test('after a failed resume the next restart resumes the new conversation', asyn
 
 test('a saved conversation whose file is gone does not resume', async (t) => {
   const root = campaign(t)
-  const engine = openEngine(root)
+  const engine = openOse(root)
   const before = makeReferee(engine, [[result()]])
   await play(engine, before.referee)
   await before.referee.close()
   unlinkSync(join(engine.paths.conversations, `${before.clients[0]!.options.sessionId}.jsonl`))
 
-  const after = makeReferee(openEngine(root), [[result()]])
+  const after = makeReferee(openOse(root), [[result()]])
   const events = await runTurn(after.referee)
 
   assert.deepEqual(after.clients.map((c) => c.options.resume), [undefined])
@@ -628,7 +624,7 @@ test('a saved conversation whose file is gone does not resume', async (t) => {
 })
 
 test('a new session starts a new conversation and the closed one stays on disk', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()], [result()]])
   await play(engine, referee)
   const closed = clients[0]!.options.sessionId
@@ -645,7 +641,7 @@ test('a new session starts a new conversation and the closed one stays on disk',
 test('a write up runs in its own conversation with the player view, and play resumes the session conversation', async (t) => {
   const [arch, stair] = HAND_MADE_MAP.connections
   const mapData = { ...HAND_MADE_MAP, connections: [arch!, { ...stair!, door: { state: 'closed' as const, secret: 'hidden' as const } }] }
-  const engine = openEngine(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'], mapData, start: 'hall' }))
+  const engine = oseEngine(t, [], { mapData, start: 'hall' })
   const { referee, clients } = makeReferee(engine, [[result()], [result()], [result()]])
   await play(engine, referee)
   await runTurn(referee, 'Write the note.', 'write-up')
@@ -659,7 +655,7 @@ test('a write up runs in its own conversation with the player view, and play res
 })
 
 test('play resumes the session conversation after the write up process ended', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()], [() => Promise.reject(new Error('the process ended'))], [result()]])
   await play(engine, referee)
   await assert.rejects(runTurn(referee, 'Write the note.', 'write-up'), /the process ended/)
@@ -670,20 +666,20 @@ test('play resumes the session conversation after the write up process ended', a
 
 test('a restart in a session with no play yet starts a new conversation', async (t) => {
   const root = campaign(t)
-  const engine = openEngine(root)
+  const engine = openOse(root)
   const before = makeReferee(engine, [[result()]])
   await play(engine, before.referee)
   engine.newSession()
   await before.referee.newSession()
 
-  const after = makeReferee(openEngine(root), [[result()]])
+  const after = makeReferee(openOse(root), [[result()]])
   await runTurn(after.referee)
 
   assert.equal(after.clients[0]!.options.resume, undefined)
 })
 
 test('the system prompt lists the rule index and read rule is allowed', (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const options = makeReferee(engine, []).referee.options()
 
   assert.ok((options.systemPrompt as string).includes('- ose.doors: Doors (Old-School Essentials Classic Fantasy: Adventures, p. 12)'))
@@ -709,7 +705,7 @@ function authFailure(): ScriptItem[] {
 }
 
 test('an expired login on a new conversation starts a new one again', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [authFailure(), [delta('You look around.'), result()]])
 
   const events = await play(engine, referee, 'I look around.')
@@ -727,7 +723,7 @@ test('an expired login on a new conversation starts a new one again', async (t) 
 })
 
 test('an expired login on a resumed conversation saves the turn once', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()], authFailure(), [delta('It opens.'), result()]])
   await play(engine, referee, 'I look around.')
 
@@ -742,7 +738,7 @@ test('an expired login on a resumed conversation saves the turn once', async (t)
 })
 
 test('an expired login on the retry ends the turn with a login error', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [authFailure(), authFailure(), [result()]])
 
   const events = await play(engine, referee)
@@ -755,7 +751,7 @@ test('an expired login on the retry ends the turn with a login error', async (t)
 })
 
 test('an expired login after a tool ran does not send the turn again', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[
     toolUse('t1', 'mcp__engine__move', { to: 'hall' }),
     runEngineTool('t1', 'move', { to: 'hall' }),
@@ -773,7 +769,7 @@ test('an expired login after a tool ran does not send the turn again', async (t)
 })
 
 test('the system prompt holds the table manners from the playtest', (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const prompt = new AgentSdkReferee(engine, engine.paths, { env: ENV }).options().systemPrompt as string
 
   assert.ok(prompt.includes('Do not restate what a mechanics card already shows'))
@@ -798,7 +794,7 @@ function connectGate(): ConnectGate & { entered: Promise<void>; open: () => void
 }
 
 test('a close during the first connect stops the turn before it sends the prompt', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const gate = connectGate()
   const { referee, clients } = makeReferee(engine, [[result()]], { gate })
 
@@ -815,12 +811,12 @@ test('a close during the first connect stops the turn before it sends the prompt
 
 test('a close during a resume does not start a new conversation', async (t) => {
   const root = campaign(t)
-  const engine = openEngine(root)
+  const engine = openOse(root)
   const before = makeReferee(engine, [[result()]])
   await play(engine, before.referee)
   await before.referee.close()
   const gate = connectGate()
-  const { referee, clients } = makeReferee(openEngine(root), [[result()]], { gate })
+  const { referee, clients } = makeReferee(openOse(root), [[result()]], { gate })
 
   const turn = runTurn(referee)
   await gate.entered
@@ -834,7 +830,7 @@ test('a close during a resume does not start a new conversation', async (t) => {
 })
 
 test('a message with no parent tool use id is the referee own text and tool call', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const streamed = delta('You see a door.') as { parent_tool_use_id?: unknown }
   const called = toolUse('t1', 'Read', { file_path: 'NPCs/Mag.md' }) as { parent_tool_use_id?: unknown }
   delete streamed.parent_tool_use_id
@@ -847,7 +843,7 @@ test('a message with no parent tool use id is the referee own text and tool call
 })
 
 test('the pre tool use hook denies a call that the guard cannot check', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   symlinkSync('loop', join(engine.paths.vault, 'loop'))
   const { referee, clients } = makeReferee(engine, [[result()]])
   await runTurn(referee)
@@ -862,7 +858,7 @@ test('the pre tool use hook denies a call that the guard cannot check', async (t
 })
 
 test('the pre tool use hook denies a path with a nul character', async (t) => {
-  const engine = openEngine(campaign(t))
+  const engine = oseEngine(t)
   const { referee, clients } = makeReferee(engine, [[result()]])
   await runTurn(referee)
   const hook = hookOf(clients[0]!.options)

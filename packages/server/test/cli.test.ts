@@ -18,8 +18,7 @@ import type { RefereeClient } from '../src/referee/sdk.ts'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { DEFAULT_TABLES, MAP, writeTables } from './flextale-fakes.ts'
 import {
-  connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen, statBlock, tempFolder, writeMonsters, type Client,
-  one, receiveUntil,
+  connectTo, makeCampaign, openTestCampaign, statBlock, tempFolder, writeMonsters, type Client, one, receiveUntil, openOse,
 } from './fixtures.ts'
 import { CampaignPaths, loadState, STATE_VERSION } from '../src/campaign.ts'
 import { activeMap, activeMapId, partyArea } from '../src/mapstate.ts'
@@ -94,7 +93,7 @@ test('demo creates a campaign the engine can walk', async (t) => {
 
   assert.equal((await runMain(['demo', folder])).code, 0)
 
-  const engine = reopen(folder, undefined, NO_WANDERING_PLUGINS)
+  const engine = openOse(folder)
   const first = engine.availableActions()[0]!
   engine.act(first.command)
   assert.equal(partyArea(engine.state()), first.command.to)
@@ -141,7 +140,7 @@ test('the demo campaign turns on both ose optional rules', async (t) => {
   const folder = join(tempFolder(t), 'demo')
   await runMain(['demo', folder])
 
-  const options = reopen(folder, undefined, NO_WANDERING_PLUGINS).settings().options ?? []
+  const options = openOse(folder).settings().options ?? []
   const rules = new Map(options.filter((r) => r.section === 'ose').map((r) => [r.key, r.value]))
   assert.deepEqual(rules, new Map([['ascending_ac', 'on'], ['variable_weapon_damage', 'on']]))
 })
@@ -151,7 +150,7 @@ test('the demo takes another ruleset by name', async (t) => {
 
   assert.equal((await runMain(['demo', folder, '--ruleset', 'fake'])).code, 0)
 
-  const engine = reopen(folder, undefined, NO_WANDERING_PLUGINS)
+  const engine = openOse(folder)
   assert.deepEqual(engine.fieldSpecs().member.map((f) => f.key), ['name', 'grit', 'pack', 'items'])
 })
 
@@ -159,7 +158,7 @@ test('the demo campaign has a staircase down to a second map and back', async (t
   const folder = join(tempFolder(t), 'demo')
 
   await runMain(['demo', folder])
-  const engine = reopen(folder, undefined, NO_WANDERING_PLUGINS)
+  const engine = openOse(folder)
   for (const step of ['hall', 'crypt']) engine.act({ type: 'move', to: step })
   const down = one(engine.availableActions().filter((a) => 'link' in a.command))
   engine.act(down.command)

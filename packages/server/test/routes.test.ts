@@ -15,7 +15,7 @@ import { pyCopy } from '../src/python.ts'
 import type { Registry } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { wake, type Door, type Event, type State } from '../src/state.ts'
-import { bareEngine, BUILTIN_PLUGINS, makeCampaign, NO_RULES, NO_WANDERING_PLUGINS, OSE_DATA_DIR, reopen, tempFolder, testRules, refused } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, makeCampaign, NO_RULES, OSE_DATA_DIR, reopen, tempFolder, testRules, refused, oseEngine } from './fixtures.ts'
 import { encounterState, writeTables } from './flextale-fakes.ts'
 
 /** Five 30 by 30 areas in a row, 10 apart, on a 10-unit grid. Every area but `end` starts explored. */
@@ -69,10 +69,6 @@ const centre = (x0: number): [number, number] => [x0 + 15, 15]
 
 type Register = (registry: Registry) => void
 
-function oseEngine(t: TestContext, mapData: MapData = ROW_MAP): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'routes'), { plugins: ['ose'], mapData: pyCopy(mapData) }), new ScriptedDice([]), NO_WANDERING_PLUGINS)
-}
-
 /** `bare_engine` of the Python tests: an engine on a copy of `mapData` with the party in `start` and `changes` saved into its state. */
 function bare(t: TestContext, options: { mapData?: MapData; start?: string; changes?: Partial<State> } = {}, register: Register = () => {}): Engine {
   return bareEngine(t, { mapData: pyCopy(options.mapData ?? ROW_MAP), start: options.start, changes: options.changes }, register)
@@ -86,7 +82,7 @@ function triggerEngine(t: TestContext, react: (state: State, event: Event) => Ev
 const moved = (events: Event[]) => events.filter((e) => e.type === 'moved')
 
 test('a drop three areas away moves the party there and takes a turn for each step', (t) => {
-  const engine = oseEngine(t)
+  const engine = oseEngine(t, [], { mapData: ROW_MAP })
 
   const events = engine.act({ type: 'drop', at: centre(120) })
 
@@ -380,7 +376,7 @@ test('with no grid the token stands at the drop point', (t) => {
 })
 
 test('the digest gives a route one line that does not repeat each step', (t) => {
-  const engine = oseEngine(t)
+  const engine = oseEngine(t, [], { mapData: ROW_MAP })
 
   engine.act({ type: 'drop', at: centre(120) })
 

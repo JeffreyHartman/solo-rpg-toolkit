@@ -14,19 +14,15 @@ import { pyDict } from '../src/python.ts'
 import { validationError } from '../src/referee/mcp.ts'
 import { AgentSdkReferee, basePrompt, contentText, ruleIndexPrompt, systemPrompt, withoutShadowWarning } from '../src/referee/sdk.ts'
 import { ENGINE_TOOLS } from '../src/referee/tools.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder } from './fixtures.ts'
+import { oseEngine } from './fixtures.ts'
 
 const VALUES = JSON.parse(readFileSync(new URL('./data/sdk-values.json', import.meta.url), 'utf8')) as {
   rule_index: [[string, Citation][], string][]
   content_text: [unknown, string][]
 }
 
-function campaignEngine(t: TestContext) {
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] }), undefined, NO_WANDERING_PLUGINS)
-}
-
 test('the system prompt joins the base prompt, the rule index, the guides and the conventions note with blank lines', (t) => {
-  const engine = campaignEngine(t)
+  const engine = oseEngine(t)
   const conventions = readFileSync(join(engine.paths.vault, 'Conventions.md'), 'utf8')
   const citations = pyDict<Citation>(VALUES.rule_index[1]![0])
 
@@ -80,7 +76,7 @@ test('the text of a tool result content is read as _content_text reads it', () =
 })
 
 test('the SDK process gets this process environment with memory and auto compact turned off', (t) => {
-  const engine = campaignEngine(t)
+  const engine = oseEngine(t)
   const referee = new AgentSdkReferee(engine, engine.paths, { env: { PATH: '/usr/bin', DISABLE_AUTO_COMPACT: '0' } })
 
   assert.deepEqual(referee.options().env, { PATH: '/usr/bin', DISABLE_AUTO_COMPACT: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' })
@@ -97,7 +93,7 @@ async function mcpClient(t: TestContext, server: McpSdkServerConfigWithInstance)
 }
 
 test('the engine server lists the engine tools, the time tools and the plugin command tools and runs one with its output as json.dumps text', async (t) => {
-  const engine = campaignEngine(t)
+  const engine = oseEngine(t)
   const options = new AgentSdkReferee(engine, engine.paths, { env: {} }).options()
   const client = await mcpClient(t, options.mcpServers!.engine as McpSdkServerConfigWithInstance)
 
@@ -172,7 +168,7 @@ test('each engine tool has its arguments in the table of this file', () => {
 
 for (const [name, { required, optional = {}, anyType = [], choices = [] }] of Object.entries(ARGUMENTS)) {
   test(`the engine server checks the arguments of the tool ${name}`, async (t) => {
-    const engine = campaignEngine(t)
+    const engine = oseEngine(t)
     const options = new AgentSdkReferee(engine, engine.paths, { env: {} }).options()
     const client = await mcpClient(t, options.mcpServers!.engine as McpSdkServerConfigWithInstance)
     const refused = async (args: Record<string, unknown>) => {
@@ -195,7 +191,7 @@ for (const [name, { required, optional = {}, anyType = [], choices = [] }] of Ob
 }
 
 test('the engine server answers an unknown tool, bad arguments and a refused tool with an error result', async (t) => {
-  const engine = campaignEngine(t)
+  const engine = oseEngine(t)
   const options = new AgentSdkReferee(engine, engine.paths, { env: {} }).options()
   const client = await mcpClient(t, options.mcpServers!.engine as McpSdkServerConfigWithInstance)
 
@@ -229,7 +225,7 @@ test('the warning that canUseTool is shadowed is dropped and other warnings stil
 })
 
 test('the SDK process does not inherit the Claude Code markers of a parent session', (t) => {
-  const engine = campaignEngine(t)
+  const engine = oseEngine(t)
   const referee = new AgentSdkReferee(engine, engine.paths, { env: { PATH: '/usr/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli' } })
 
   assert.deepEqual(referee.options().env, { PATH: '/usr/bin', DISABLE_AUTO_COMPACT: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' })

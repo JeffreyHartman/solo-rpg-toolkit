@@ -9,8 +9,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { ActorError, RefereeTurnError, UnknownCommandError } from '../src/errors.ts'
 import { Registry, type CommandHandler } from '../src/registry.ts'
-import { ScriptedDice } from '../src/rng.ts'
-import { goblinFight, lairEngine, makeCampaign, oseEngine, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder, one, wakes } from './fixtures.ts'
+import { goblinFight, lairEngine, makeCampaign, oseEngine, openTestCampaign, tempFolder, one, wakes, openOse } from './fixtures.ts'
 
 test('a move into an area the party has not seen wakes the referee with a reason', (t) => {
   const events = oseEngine(t).act({ type: 'move', to: 'hall' }, 'player')
@@ -100,7 +99,7 @@ test('the player cannot edit a monster', (t) => {
 
 test('the shipped monster procedures and commands are for the referee only', (t) => {
   const campaign = makeCampaign(join(tempFolder(t), 'c'), { plugins: ['ose', 'flextale'], start: 'gate', party: [{ name: 'B' }] })
-  const engine = reopen(campaign, new ScriptedDice([]), NO_WANDERING_PLUGINS)
+  const engine = openOse(campaign)
 
   const starters = new Map(engine.procedures().map((p) => [p.name, p.starters]))
   assert.deepEqual(starters.get('flextale.simple_ai'), ['referee'])
