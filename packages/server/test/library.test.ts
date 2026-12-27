@@ -11,7 +11,7 @@ import { ScriptedDice } from '../src/rng.ts'
 import type { State } from '../src/state.ts'
 import { BUILTIN_PLUGINS, tempFolder, testPlugin } from './fixtures.ts'
 
-const FIGHTER_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5]
+const FIGHTER_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5, 3, 4, 4]
 
 function library(t: TestContext): Library {
   const factories = { ...BUILTIN_PLUGINS, tomb: () => testPlugin('tomb', 'module') }

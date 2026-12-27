@@ -31,7 +31,7 @@ test('a campaign with no map shows the empty map state and no move actions', asy
 
 test('Try again after an opening turn that placed no party runs the opening turn again', async ({ page, launchScripted }) => {
   const harness = await launchScripted({
-    dice: [...Array(18).fill(4), 6],
+    dice: [...Array(18).fill(4), 6, 3, 4, 4],
     referee: [
       [CAMP, { say: 'The road is long.' }],
       [{ call: { tool: 'mcp__engine__place_party', input: { map: 'approach', area: 'camp', reason: 'Tess makes camp.' } } }],

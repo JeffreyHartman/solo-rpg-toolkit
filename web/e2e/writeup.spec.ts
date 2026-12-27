@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createCharacter, expect, menuAction, test } from './fixtures.ts'
 
-const DICE = [...Array(18).fill(4), 6] // Tess: 3d6 x6, d8 hit points
+const DICE = [...Array(18).fill(4), 6, 3, 4, 4] // Tess: 3d6 x6, d8 hit points, 3d6 gold
 
 const NOTE = 'Sessions/Session 001 - Late Notes.md'
 

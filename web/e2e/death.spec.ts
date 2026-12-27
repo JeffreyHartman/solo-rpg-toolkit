@@ -25,8 +25,8 @@ const lastStand = (state: Record<string, any>) => {
   }
 }
 
-// Brannoc's attack d20 misses. The goblin's d20 hits and its d6 deals 6. Wren's 3d6 for each ability, then a d8 hit die.
-const DICE = [2, 20, 6, ...Array<number>(18).fill(4), 5]
+// Brannoc's attack d20 misses. The goblin's d20 hits and its d6 deals 6. Wren's 3d6 for each ability, a d8 hit die, then 3d6 for the gold.
+const DICE = [2, 20, 6, ...Array<number>(18).fill(4), 5, 3, 4, 4]
 
 const REFEREE = [
   [
