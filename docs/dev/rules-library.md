@@ -14,6 +14,6 @@ It needs this form:
 - HD is a whole number, with an optional modifier, or `½`. Hit points in its place, such as `2hp`, are the fixed hit points of the monster.
 - A monster of several sizes, with values such as `8/12/16`, `3 to 7` or `By **HD** (17 [+2] to 13 [+6])`, gets the first of each value, which is its smallest size.
 - XP is a whole number, such as `1,250`. A monster with no XP value still fights, and the XP award names it.
-- Att gives the damage of its first attack that has dice. With no dice, the monster hits and does no damage.
+- Att is a list of attacks: `2 × claw (1d4), 1 × bite (1d8)`. Each has an optional count, a name, and its damage in brackets, which starts with dice or with a fixed number such as `1hp`. Of two routines joined by "or", the monster uses the first. An attack with other text in its brackets, or with no brackets, has no roll, and the Referee rules on it. A monster with `None` has no attack, and the Referee rules on what it does.
 
 A monster with a value that starts in another way, such as an AC with no number, is left out. `templates/ose/data/bestiary.json` holds five monsters for a player with no imported book, and `templates/ose/data/monster-aliases.json` maps a name of an encounter table to a heading of the library. The alias file holds names only. Never commit a stat block of a book: a test writes an invented monster file, as `bestiary.test.ts` does.
