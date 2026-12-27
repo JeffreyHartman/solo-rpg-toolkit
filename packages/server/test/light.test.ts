@@ -201,10 +201,46 @@ test('when the last lights burn out together in a fight, the log says once that 
   assert.deepEqual(playRound(), [])
 })
 
-test('the light edit of the Referee uses no torch and no turn in a fight', (t) => {
+const LIGHT_EDIT = { type: 'edit', who: 'c1', change: 'light', value: 'torch', reason: 'A sconce.' }
+
+test('the light edit of the Referee uses a torch, as the light line of the player does', (t) => {
+  const engine = oseEngine(t)
+  carry(engine, 'c1', 'Torches', 3)
+
+  const events = engine.act({ ...LIGHT_EDIT, value: 'Torch' }, REFEREE)
+
+  assert.deepEqual(lines(events), ['Brannoc lights a Torch. Reason: A sconce.', 'Brannoc lights a torch (2 left).'])
+  assert.deepEqual(items(engine), [['c1', 'Torches', 2]])
+  assert.equal(light(engine)[1]!.source, 'torch')
+})
+
+test('the light edit of the Referee takes the turn of the member in a fight', (t) => {
+  const engine = torchFight(t)
+
+  engine.act(LIGHT_EDIT, REFEREE)
+
+  assert.throws(() => attacks(engine, 'c1'), /already/)
+})
+
+test('the light edit of the Referee is refused when nobody has a torch', (t) => {
+  const engine = oseEngine(t)
+
+  assert.throws(() => engine.act(LIGHT_EDIT, REFEREE), new IllegalActionError('Brannoc carries no torch, and the party gear holds none'))
+  assert.equal(light(engine).length, 1)
+})
+
+test('a light edit of the player stays a correction', (t) => {
+  const engine = oseEngine(t)
+
+  engine.act(LIGHT_EDIT)
+
+  assert.equal(light(engine).length, 2)
+})
+
+test('a correction of the light by the Referee uses no torch and no turn in a fight', (t) => {
   const engine = oseEngine(t, [2], { changes: { combat: goblinFight('level-1') } })
 
-  const events = engine.act({ type: 'edit', who: 'c1', change: 'light', value: 'torch', reason: 'A sconce.' }, REFEREE)
+  const events = engine.act({ ...LIGHT_EDIT, correction: true }, REFEREE)
 
   assert.deepEqual(lines(events), ['Brannoc lights a torch. Reason: A sconce.', "Brannoc's torch burns for 6 turns."])
   assert.equal(light(engine).length, 2)

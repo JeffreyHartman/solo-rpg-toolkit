@@ -31,12 +31,12 @@ function burnOutTheTorch(engine: Engine): void {
   assert.deepEqual(engine.state().light, [])
 }
 
-test('the referee lights a torch for a character and the light burns', async (t) => {
+test('the referee corrects the light with a torch that burns already', async (t) => {
   const engine = oseEngine(t)
   burnOutTheTorch(engine)
 
   const result = one(await refereeTurn(engine, Call(EDIT, {
-    who: 'c1', change: 'light', value: 'torch', reason: 'Brannoc found a torch in the sconce.',
+    who: 'c1', change: 'light', value: 'torch', correction: true, reason: 'Brannoc takes the burning torch from the sconce.',
   })))
 
   assert.ok(result.ok, result.error)

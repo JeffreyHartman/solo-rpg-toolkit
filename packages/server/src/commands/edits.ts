@@ -2,7 +2,7 @@
  * Referee edits, ported from `edits.py`: a direct change to a party member or a monster when no procedure fits
  * (ADR 0004).
  *
- * An edit command is `{type: "edit", who, change, value, quantity?, kind?, data?, reason}`. `who` is a party member's
+ * An edit command is `{type: "edit", who, change, value, quantity?, kind?, data?, correction?, reason}`. `who` is a party member's
  * id, the id of a foe's row in the current fight, or `"party"` for the party's items and coins. `change` is one of
  * `CHANGES`:
  *
@@ -12,8 +12,9 @@
  * - `remove_item`: take `quantity` of the item whose id is `value` from `who`, or all of it with no `quantity`.
  *   Refused for a monster, as `add_item` is, since a monster carries no items.
  * - `coins`: a signed amount of a coin that `who` holds, such as "+30 gp" or "-5 sp". Refused for a monster.
- * - `light`: a party member lights the light source `value`, as a correction, which uses up no item. The ruleset answers
- *   the `light_requested` event with its burn time. Refused for a monster.
+ * - `light`: a party member lights the light source `value`. The ruleset answers the `light_requested` event with its
+ *   burn time, and can use up items and the member's turn. With `correction: true`, and in each `light` edit of the
+ *   player, it uses up nothing. Refused for a monster.
  * - `hp`: a change to `hp` such as "-3", "+2" or "-1d6". The engine rolls any dice.
  * - `max_hp`: set the maximum of a member's hit points, 1 or more. The hit points drop to it when they are above it.
  * - `ac_modifier`: set the AC modifier of a member.
@@ -92,7 +93,9 @@ function edit(run: CommandRun): Event[] {
   if (change === 'light') {
     if (side !== 'member') throw new IllegalActionError(`only a party member can light a light source, not ${label}`)
     livingMember(state, command.who)
-    return [editCard(`${label} lights a ${value}`, reason), { type: LIGHT_REQUESTED, ...base, source: value, correction: true }]
+    const request: Event = { type: LIGHT_REQUESTED, ...base, source: value }
+    if (command.correction === true || run.actor === PLAYER) request.correction = true
+    return [editCard(`${label} lights a ${value}`, reason), request]
   }
   if (change === 'add_item' || change === 'remove_item') {
     if (side === 'monster') throw new IllegalActionError(`a monster carries no items, so ${label} takes no ${change}`)

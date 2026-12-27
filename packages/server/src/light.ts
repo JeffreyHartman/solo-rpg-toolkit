@@ -10,7 +10,7 @@
  * `{type: "light_lit", source, bearer, amount, unit, text}`: the burn time is `amount` of the ruleset time unit with the
  * key `unit`, which the engine converts to seconds before it adds the source to the list. The status line, the state
  * note and the light editor show the time left in the light unit of `Registry.setLightSources`, rounded up. The answer
- * can use up items of the bearer or the party, but not for a `correction` of the Referee.
+ * can use up items of the bearer or the party, but not for a `correction`.
  *
  * The `light` command is in `commands/light.ts`.
  */

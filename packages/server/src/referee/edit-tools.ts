@@ -20,6 +20,10 @@ const EDIT_SCHEMA: Record<string, unknown> = {
       description:
         'add_item: fields of the kind, such as {"damage": "1d8"} for a weapon. With no kind, they go over the fields that the equipment list gives the name.',
     },
+    correction: {
+      type: 'boolean',
+      description: 'light: true only when the light was wrong or burned already, such as a torch taken from a wall. It uses no item and no turn.',
+    },
     reason: { type: 'string' },
   },
   required: ['who', 'change', 'value', 'reason'],
@@ -50,7 +54,7 @@ function createCharacter(engine: Engine, args: Record<string, unknown>): ToolOut
 function edit(engine: Engine, args: Record<string, unknown>): ToolOutcome {
   const command: Record<string, unknown> = { type: 'edit' }
   for (const key of ['who', 'change', 'value', 'reason']) command[key] = pyGet(args, key, null)
-  for (const key of ['quantity', 'kind', 'data']) if (Object.hasOwn(args, key)) command[key] = args[key]
+  for (const key of ['quantity', 'kind', 'data', 'correction']) if (Object.hasOwn(args, key)) command[key] = args[key]
   const events = engine.act(command, REFEREE)
   const capped = events.find((e) => e.type === 'hp_changed' && e.over_max)
   return { output: capped === undefined ? { events } : { events, note: atMaximum(capped) }, events }
@@ -77,7 +81,7 @@ export const EDIT_TOOL: EngineTool = {
     "Change a party member, a monster, or the party's items and coins when no procedure fits, with a one-line reason the player sees. " +
     "`who` is a member's id from the state tool, a monster id, or `party` for the party's items and coins. `change` is " +
     'add_item (a new item on a member or the party), remove_item, ' +
-    'light (a correction: a member holds a lit light source, and no item is used), hp, max_hp (the maximum hit points of a member), ' +
+    'light (a member lights a light source, which uses its item, and in a fight the turn of the member), hp, max_hp (the maximum hit points of a member), ' +
     'ac_modifier (the AC modifier of a member, where a positive number makes the AC better), xp (the XP of a member), condition, clear_condition, or ' +
     'coins (on a member or the party). `value` is the name of a new item, the id of an item to remove from `state.items`, ' +
     'the light source, the condition, for coins a signed amount and coin such as +30 gp, ' +

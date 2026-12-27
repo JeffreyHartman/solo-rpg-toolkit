@@ -448,6 +448,10 @@
       "type": "object",
       "description": "add_item: fields of the kind, such as {\"damage\": \"1d8\"} for a weapon. With no kind, they go over the fields that the equipment list gives the name."
      },
+     "correction": {
+      "type": "boolean",
+      "description": "light: true only when the light was wrong or burned already, such as a torch taken from a wall. It uses no item and no turn."
+     },
      "reason": {
       "type": "string"
      }

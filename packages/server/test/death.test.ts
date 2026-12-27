@@ -250,7 +250,7 @@ test('a dead member gives its gear to a living one and receives none', (t) => {
 test('each light source of a member who dies passes to the first living member', (t) => {
   const engine = oseEngine(t, [], { party: [BRANNOC, { ...BRANNOC, name: 'Aldo' }, { ...BRANNOC, name: 'Wren' }] })
   for (const [who, value] of [['c1', 'lantern'], ['c3', 'torch']]) {
-    engine.act({ type: 'edit', who, change: 'light', value, reason: 'It was lit before.' }, 'referee')
+    engine.act({ type: 'edit', who, change: 'light', value, correction: true, reason: 'It was lit before.' }, 'referee')
   }
 
   const events = engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '-5', reason: 'The ceiling falls.' }, 'referee')

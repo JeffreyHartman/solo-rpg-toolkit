@@ -21,12 +21,13 @@ export function lightSources(equipment: readonly EquipmentRow[]): Map<string, Li
   return new Map(sources.sort((a, b) => a.burn_turns - b.burn_turns).map((row) => [row.name.toLowerCase(), row]))
 }
 
-/** Answer `light_requested` with the burn time of a torch or a lantern. A correction uses no gear and no turn. */
+/** Answer `light_requested` with the burn time of a torch or a lantern, named in any case. A correction uses no gear and no turn. */
 export function lightResponder(equipment: readonly EquipmentRow[]): Responder<EngineEvent<'light_requested'>> {
   const sources = lightSources(equipment)
-  return (state, { who, source, correction }, ctx) => {
+  return (state, { who, source: named, correction }, ctx) => {
+    const source = named.toLowerCase()
     const row = sources.get(source)
-    if (row === undefined) throw new IllegalActionError(`OSE has no burn time for '${source}' (known: ${[...sources.keys()].join(', ')})`)
+    if (row === undefined) throw new IllegalActionError(`OSE has no burn time for '${named}' (known: ${[...sources.keys()].join(', ')})`)
     const bearer = member(state, who)
     const turns = row.burn_turns
     const lit = (text: string) => ({ type: LIGHT_LIT, source, bearer: bearer.id, amount: turns, unit: 'turn', text })

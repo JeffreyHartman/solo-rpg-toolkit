@@ -62,7 +62,7 @@ The modules are in `packages/server/src/commands/`.
 | `give` | player | Gives an item or coins to another carrier | `give.ts` |
 | `leave_behind` | player | Leaves the body of a dead member behind | `bodies.ts` |
 | `take_gear` | player | Takes the items and coins of a body | `bodies.ts` |
-| `edit` | both, some changes only the Referee | One change to a member, a foe, or the party's items and coins | `edits.ts` |
+| `edit` | both, some changes only the Referee | One change to a member, a foe, or the party's items and coins. `light` uses gear and the turn, except with `correction` | `edits.ts` |
 | `set_time` | both | Puts engine time at a value, to fix a mistake | `time.ts` |
 | `pass_time` | Referee | Passes story time, as a rest with `rest` | `time.ts` |
 | `procedure` | the starters of the procedure | Runs a procedure | `procedures.ts` |

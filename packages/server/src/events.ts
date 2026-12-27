@@ -84,7 +84,7 @@ export interface EngineEventFields {
   light_requested: {
     who: string
     source: string
-    /** The Referee corrects the light, so the answer uses up nothing. */
+    /** The light is corrected, so the answer uses up nothing. */
     correction?: true
   }
   check_requested: CheckRequest
