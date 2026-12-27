@@ -1,5 +1,5 @@
 /**
- * Tests for character death (#39): the OSE 0 HP rule, the engine's answer when no living character is left, the
+ * Tests for character death: the OSE 0 HP rule, the engine's answer when no living character is left, the
  * new character who replaces the dead one, and what a dead member can still do beside a living one.
  *
  * The dice are scripted. A test that must not roll gets no dice, so any roll fails it.
