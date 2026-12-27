@@ -10,6 +10,7 @@ import type { Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import { PluginError, UnknownCommandError } from '../src/errors.ts'
 import type { LightSource } from '../src/light.ts'
+import type { MapData } from '../src/mapstate.ts'
 import { DEFAULT_WANDERING } from '../../../plugins/ose/server/dungeon-turn.ts'
 import { oseData } from '../../../plugins/ose/server/data.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
@@ -18,7 +19,7 @@ import { Registry, type Plugin } from '../src/registry.ts'
 import { RuntimeError } from '../src/rng.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { loadTable } from '../src/tables.ts'
-import { copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, OSE_DATA_DIR, reopen, tempFolder, wakes, writeTable } from './fixtures.ts'
+import { copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, OSE_DATA_DIR, reopen, settlement, tempFolder, wakes, writeTable } from './fixtures.ts'
 
 const WANDERING_TABLE = {
   name: 'ose/w', description: 'd', dice: 'd6', source: 'test',
@@ -39,6 +40,8 @@ interface EngineOptions {
   wandering?: Record<string, PyValue> | null
   /** The stocker of the start map. Default: `ose`. */
   stocker?: string | null
+  /** A second map, with the id `town`. */
+  town?: MapData
 }
 
 /** An engine on `makeCampaign` with the OSE ruleset, whose data folder holds the test tables, and `rolls`. */
@@ -49,7 +52,7 @@ function engineWith(t: TestContext, rolls: number[], options: EngineOptions = {}
   for (const table of [WANDERING_TABLE, SEARCH_TABLE, LISTEN_TABLE]) writeTable(data, table.name, table)
   const wandering = options.wandering === undefined ? DEFAULT_WANDERING : options.wandering
   const mapData = { ...HAND_MADE_MAP, stocker: options.stocker === undefined ? 'ose' : options.stocker }
-  const campaign = makeCampaign(join(root, 'campaign'), { plugins: ['ose'], mapData })
+  const campaign = makeCampaign(join(root, 'campaign'), { plugins: ['ose'], mapData, extraMaps: options.town ? { town: options.town } : {} })
   return reopen(campaign, new ScriptedDice(rolls), { ose: () => new OsePlugin(data, NO_RULES, wandering) })
 }
 
@@ -198,16 +201,12 @@ test('the referee sets the stocker of a map to none and the wandering check stop
   assert.deepEqual(events.filter((e) => e.procedure === 'ose.wandering_check'), [])
 })
 
-const TOWN = {
-  ...KEEP, map: 'town', name: 'Town', settlement: true,
-  links: [{ id: 'road', area: 'tower', label: 'road', target: { map: 'level-1', area: 'gate' } }],
-}
+const TOWN: MapData = { ...settlement(), links: [{ id: 'road', area: 'hall', label: 'road', target: { map: 'level-1', area: 'gate' } }] }
 
-/** `engineWith` with the party in the yard of a settlement. */
-function engineInTown(t: TestContext, rolls: number[]): Engine {
-  const engine = engineWith(t, rolls)
-  engine.act(TOWN, 'referee')
-  engine.act({ type: 'place_party', map: 'town', area: 'yard', reason: 'the party arrives' }, 'referee')
+/** `engineWith` with the party at the gate of the settlement `town`. */
+function engineInTown(t: TestContext, rolls: number[], town = TOWN): Engine {
+  const engine = engineWith(t, rolls, { town })
+  engine.act({ type: 'place_party', map: 'town', area: 'gate', reason: 'the party arrives' }, 'referee')
   return engine
 }
 
@@ -225,31 +224,35 @@ test('three days on a settlement bring no check, no encounter, no rest warning a
 test('a move on a settlement passes no engine time', (t) => {
   const engine = engineInTown(t, [])
 
-  const events = engine.act({ type: 'move', to: 'tower' })
+  const events = engine.act({ type: 'move', to: 'hall' })
 
   assert.ok(types(events).includes('moved'))
   assert.equal(engine.state().time, 0)
 })
 
 test('a try at a door that holds passes no engine time on a settlement', (t) => {
-  const engine = engineWith(t, [6])
-  engine.act({ ...TOWN, connections: [{ id: 'yard-tower', a: 'yard', b: 'tower', door: { state: 'closed' } }] }, 'referee')
-  engine.act({ type: 'place_party', map: 'town', area: 'yard', reason: 'the party arrives' }, 'referee')
+  const engine = engineInTown(t, [6], { ...TOWN, connections: [{ id: 'gate-hall', a: 'gate', b: 'hall', door: { state: 'closed' } }] })
 
-  const events = engine.act({ type: 'move', to: 'tower' })
+  const events = engine.act({ type: 'move', to: 'hall' })
 
   assert.ok(types(events).includes('door_held'))
   assert.equal(engine.state().time, 0)
 })
 
-test('a rest on a settlement puts the rest counter at 0', (t) => {
-  const engine = engineWith(t, [2], NO_WANDERING)
-  run(engine, 'ose.search')
-  engine.act({ type: 'set_map', change: 'settlement', settlement: true, reason: 'the keep is safe' }, 'referee')
+test('search and listen roll on a settlement and pass no engine time', (t) => {
+  const engine = engineInTown(t, [2, 1])
 
-  run(engine, 'ose.rest')
+  const events = ['ose.search', 'ose.listen'].map((name) => run(engine, name))
 
-  assert.equal(dungeon(engine).turns_since_rest, 0)
+  assert.deepEqual(events.map((e) => [types(e), e[0]!.outcome]), [[['mechanics'], 'nothing'], [['mechanics', 'wake'], 'heard']])
+  assert.equal(engine.state().time, 0)
+  assert.equal(light(engine)[0]!.remaining.value, 3600)
+})
+
+test('the rest of one turn is refused on a settlement and points to the inn', (t) => {
+  const engine = engineInTown(t, [])
+
+  assert.throws(() => run(engine, 'ose.rest'), /no dungeon turn runs on a settlement: rest there for a day at the inn/)
 })
 
 test('a long rest that the Referee passes in the dungeon puts the rest counter at 0 and brings no rest warning', (t) => {
@@ -265,7 +268,7 @@ test('a long rest that the Referee passes in the dungeon puts the rest counter a
 test('the dungeon rules run again when the party leaves the settlement for a dungeon', (t) => {
   const engine = engineInTown(t, [4, 4, 4])
   engine.act({ type: 'pass_time', amount: 1, unit: 'day' }, 'referee')
-  engine.act({ type: 'move', to: 'tower' })
+  engine.act({ type: 'move', to: 'hall' })
 
   const events = [{ link: 'road' }, ...['hall', 'gate', 'hall', 'gate', 'hall'].map((to) => ({ to }))]
     .map((step) => engine.act({ type: 'move', ...step }))
@@ -279,11 +282,10 @@ test('the dungeon rules run again when the party leaves the settlement for a dun
 const A_DAY = { amount: 1, unit: 'day' }
 
 test('a link time of a day to a settlement passes once and leaves the rest counter as it was', (t) => {
-  const engine = engineWith(t, [2])
-  engine.act(TOWN, 'referee')
+  const engine = engineWith(t, [2], { town: TOWN })
   engine.act({
     type: 'set_map', change: 'add_link', reason: 'the road to town',
-    link: { id: 'to-town', area: 'gate', label: 'road', target: { map: 'town', area: 'tower' }, time: A_DAY },
+    link: { id: 'to-town', area: 'gate', label: 'road', target: { map: 'town', area: 'hall' }, time: A_DAY },
   }, 'referee')
   run(engine, 'ose.search')
 
@@ -298,7 +300,7 @@ test('a link time of a day to a settlement passes once and leaves the rest count
 test('a link time of a day from a settlement passes once, and the dungeon turns count from the arrival', (t) => {
   const engine = engineInTown(t, [])
   engine.act({ type: 'set_map', change: 'link_time', link: 'road', time: A_DAY, reason: 'a long road' }, 'referee')
-  engine.act({ type: 'move', to: 'tower' })
+  engine.act({ type: 'move', to: 'hall' })
 
   const events = engine.act({ type: 'move', link: 'road' })
 

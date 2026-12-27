@@ -3,10 +3,11 @@
  * finds with a `gear_found` event.
  *
  * Coin amounts come from the coin tables of the table family, one amount for each level band. Gems and items become rows
- * of the party gear. An item row that holds a list of ranges is rolled on for the item.
+ * of the party gear. An item row that holds a list of ranges is rolled on for the item. An item row that says to roll again
+ * names a change to the next result, which only the card of that result shows.
  */
 import type { Action } from '@solo-rpg/shared/protocol'
-import { LEVEL_BANDS, parseCoinSlot } from '../../../packages/server/src/coins.ts'
+import { levelBand, parseCoinSlot, type LevelBand } from '../../../packages/server/src/coins.ts'
 import { living } from '../../../packages/server/src/death.ts'
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
 import { gearFound } from '../../../packages/server/src/gear.ts'
@@ -30,6 +31,8 @@ const LEVELS = ['low', 'medium', 'high']
 const MAX_DEPTH = 2
 const MAX_REROLLS = 10
 const LIST_ENTRY = /^\s*(?:\d+-)?(\d+)=(.+)$/su
+/** A row such as "Gilded: Roll again", which changes the result of the next roll. */
+const ROLL_AGAIN = /^[^:]+:\s*roll again\b/iu
 // The weapon and armour rows end in one bonus for each difficulty context, and the first of them is "Normal".
 const ENTRY_NAME_END = /\(|\sNormal\s+\+1/u
 const DICE_COUNT = new RegExp(`(\\p{Nd}+)d(\\p{Nd}+)${PY_SPACE_CLASS}*x`, 'u')
@@ -47,8 +50,8 @@ interface Draw {
   dataDir: string
   letter: string
   family: string
-  /** The index in `LEVEL_BANDS` of the band of the party. */
-  band: number
+  /** The band of the highest level of a living member. */
+  band: LevelBand
   dice: DiceSource
   events: Event[]
   notes: string[]
@@ -58,7 +61,7 @@ const TREASURE = 'flextale.treasure'
 
 export function register(registry: Registry, dataDir: string): void {
   registry.addJudgmentCategory(TREASURE, 'Treasure choices the book leaves to the player')
-  registry.addProcedure(TREASURE, treasureProcedure(dataDir), undefined, {
+  registry.addProcedure(TREASURE, treasureProcedure(registry, dataDir), undefined, {
     label: 'Collect treasure', outcomes: OUTCOMES[TREASURE], rule: CARD_RULES[TREASURE],
   })
   registry.addActionProvider(treasureActions)
@@ -70,7 +73,7 @@ export function treasureActions(state: State): Action[] {
   return [{ id: TREASURE, label: 'Collect the treasure', command: { type: 'procedure', name: TREASURE } }]
 }
 
-function treasureProcedure(dataDir: string): CommandHandler {
+function treasureProcedure(registry: Registry, dataDir: string): CommandHandler {
   return (state, command, ctx) => {
     const events: Event[] = []
     const notes: string[] = []
@@ -80,8 +83,10 @@ function treasureProcedure(dataDir: string): CommandHandler {
       gain = judgment.data.gain
       settle(gain, judgment.answer)
     } else {
+      const level = Math.max(...living(state).map(memberLevel))
       const rolls: Draw = {
-        dataDir, letter: contextLetter(state, ctx), family: tableFamily(ctx.settings), band: levelBand(state), dice: ctx.dice, events, notes,
+        dataDir, letter: contextLetter(state, ctx), family: tableFamily(ctx.settings), band: levelBand(level, registry.highestLevel), dice: ctx.dice,
+        events, notes,
       }
       gain = draw(rolls, mainTable(rolls), 0)
       const pending = currentOutcomes(state).find((o) => o.kind === 'treasure' && o.status === 'pending')
@@ -167,14 +172,20 @@ export function specialRow(row: string) {
   return SPECIAL_ROWS.find(([prefix]) => low.startsWith(prefix))?.[1]
 }
 
-/** Roll `table` until a result gives something, and return what it gives. */
-function draw(d: Draw, table: TreasureTable, depth: number): Gain {
+/** Roll `table` until a result gives something, and return what it gives. `change` is the name of an earlier `ROLL_AGAIN` row, which the card adds to the item. */
+function draw(d: Draw, table: TreasureTable, depth: number, change: string | null = null): Gain {
   for (let attempt = 0; attempt < MAX_REROLLS; attempt++) {
     const rolled = roll(d.dataDir, table.name, d.dice)
+    if (ROLL_AGAIN.test(rolled.result)) {
+      d.events.push(card(TREASURE, rolled, table.label, 'again'))
+      change = rowName(rolled.result)
+      continue
+    }
     const special = specialRow(rolled.result)
     const item = rollList(rolled.result, d.dice) ?? { name: rowName(rolled.result), count: 1 }
     const event = card(TREASURE, rolled, table.label, special ?? table.outcome(pyStrip(rolled.result).toLowerCase()))
-    if (item.roll) Object.assign(event, { text: `${table.label}: ${item.name}`, detail: `${event.detail as string}, then ${item.roll} on its row` })
+    if (item.roll) event.detail = `${event.detail as string}, then ${item.roll} on its row`
+    if (special === undefined) event.text = `${table.label}: ${item.name}${change === null ? '' : ` (${change})`}`
     if (special === undefined && table.detail) event.detail = `${event.detail as string}, ${table.detail}`
     d.events.push(event)
     if (special === 'poison') {
@@ -185,8 +196,8 @@ function draw(d: Draw, table: TreasureTable, depth: number): Gain {
     const gain = special === undefined ? table.gain(rolled, item) : empty()
     gain.first = rolled.roll
     if (special === 'more' || special === 'favorable') {
-      const first = draw(d, table, depth + 1)
-      const second = draw(d, table, depth + 1)
+      const first = draw(d, table, depth + 1, change)
+      const second = draw(d, table, depth + 1, change)
       if (special === 'favorable') gain.choices.push([first, second])
       else for (const each of [first, second]) merge(gain, each)
     }
@@ -212,7 +223,7 @@ function subTable(low: string, d: Draw): TreasureTable | null {
   const coin = levelOf(low, 'coin')
   if (coin) {
     return {
-      name: `treasure-${coin}-coin-${d.letter}-${d.family}`, label: 'Coins', outcome: () => 'coins', detail: `levels ${LEVEL_BANDS[d.band]!.levels}`,
+      name: `treasure-${coin}-coin-${d.letter}-${d.family}`, label: 'Coins', outcome: () => 'coins', detail: `levels ${d.band.levels}`,
       gain: (rolled) => ({ ...empty(), gp: coins(rolled.result, d.band, d.dice, rolled.table) }),
     }
   }
@@ -256,15 +267,9 @@ function levelOf(low: string, what: 'coin' | 'gem'): string | undefined {
   return LEVELS.find((level) => low.startsWith(`${level} ${what}`))
 }
 
-/** The index in `LEVEL_BANDS` of the band that holds the highest level of a living member. */
-function levelBand(state: State): number {
-  const level = Math.max(...living(state).map(memberLevel))
-  return LEVEL_BANDS.findIndex((band) => level <= band.max)
-}
-
-function coins(result: string, band: number, dice: DiceSource, table: string): number {
-  const slot = parseCoinSlot(result, band)
-  if (slot === null) throw new FlextaleDataError(`cannot read the coin amount for levels ${LEVEL_BANDS[band]!.levels} in table ${table}`)
+function coins(result: string, band: LevelBand, dice: DiceSource, table: string): number {
+  const slot = parseCoinSlot(result, band.index)
+  if (slot === null) throw new FlextaleDataError(`cannot read the coin amount for levels ${band.levels} in table ${table}`)
   const [count, sides, factor] = slot
   let total = 0
   for (let i = 0; i < count; i++) total += dice.roll(1, sides)

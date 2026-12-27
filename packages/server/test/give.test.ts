@@ -9,7 +9,7 @@ import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { ENGINE_TOOLS } from '../src/referee/tools.ts'
 import { WAKE } from '../src/state.ts'
-import { makeCampaign, reopen, tempFolder } from './fixtures.ts'
+import { carry, makeCampaign, reopen, tempFolder } from './fixtures.ts'
 
 /** An engine on the `fake` ruleset with the members Aldric (c1) and Brena (c2). */
 function giveEngine(t: TestContext): Engine {
@@ -20,13 +20,9 @@ function items(engine: Engine) {
   return engine.state().items!.map(({ id, name, quantity, carrier }) => ({ id, name, quantity, carrier }))
 }
 
-function add(engine: Engine, who: string, name: string, quantity: number): void {
-  engine.act({ type: 'set_field', who, field: 'items', op: 'add', value: { name, quantity } })
-}
-
 test('a give with no quantity moves the whole item to another member', (t) => {
   const engine = giveEngine(t)
-  add(engine, 'c1', 'Rope', 1)
+  carry(engine, 'c1', 'Rope', 1)
 
   const events = engine.act({ type: 'give', item: 'i1', to: 'c2' })
 
@@ -38,7 +34,7 @@ test('a give with no quantity moves the whole item to another member', (t) => {
 
 test('giving part of a stack leaves two records, the new one with the same kind and data', (t) => {
   let engine = giveEngine(t)
-  add(engine, 'c1', 'Sword', 3)
+  carry(engine, 'c1', 'Sword', 3)
   const paths = new CampaignPaths(engine.paths.root)
   const saved = loadState(paths)
   saved.items![0]!.kind = 'weapon'
@@ -59,8 +55,8 @@ test('giving part of a stack leaves two records, the new one with the same kind 
 
 test('a member gives to the party and the party gives to a member', (t) => {
   const engine = giveEngine(t)
-  add(engine, 'c1', 'Rope', 1)
-  add(engine, 'party', 'Agate', 3)
+  carry(engine, 'c1', 'Rope', 1)
+  carry(engine, 'party', 'Agate', 3)
 
   const toParty = engine.act({ type: 'give', item: 'i1', to: 'party' })
   const fromParty = engine.act({ type: 'give', item: 'i2', quantity: 1, to: 'c2' })
@@ -75,7 +71,7 @@ test('a member gives to the party and the party gives to a member', (t) => {
 
 test('a give is refused for a bad item, receiver or quantity, and changes nothing', (t) => {
   const engine = giveEngine(t)
-  add(engine, 'c1', 'Torch', 6)
+  carry(engine, 'c1', 'Torch', 6)
   const cases: [Record<string, unknown>, string][] = [
     [{ item: 'Torch', to: 'c2' }, "'Torch' is a name, not an id"],
     [{ item: 'i1', to: 'Brena' }, "'Brena' is a name, not an id"],
@@ -92,13 +88,13 @@ test('a give is refused for a bad item, receiver or quantity, and changes nothin
 
 test('only the player can give', (t) => {
   const engine = giveEngine(t)
-  add(engine, 'c1', 'Rope', 1)
+  carry(engine, 'c1', 'Rope', 1)
   assert.throws(() => engine.act({ type: 'give', item: 'i1', to: 'c2' }, 'referee'), (e) => e instanceof ActorError)
 })
 
 test('a give holds no wake, and writes one digest line', (t) => {
   const engine = giveEngine(t)
-  add(engine, 'c1', 'Torch', 6)
+  carry(engine, 'c1', 'Torch', 6)
   engine.moveCursor()
 
   const events = engine.act({ type: 'give', item: 'i1', quantity: 2, to: 'c2' })

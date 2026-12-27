@@ -22,7 +22,7 @@ import { PLAYER, REFEREE, type CommandHandler, type Plugin } from '../src/regist
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { areaRoll, DEFAULT_TABLES, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
-import { copyOseTables, makeCampaign, NO_RULES, reopen, tempFolder, one, refereeTurn, wakes, writeTable, type NewMember } from './fixtures.ts'
+import { carry, copyOseTables, makeCampaign, NO_RULES, reopen, tempFolder, one, refereeTurn, wakes, writeTable, type NewMember } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -491,8 +491,7 @@ test('a monster attack uses the ascending ac of the target', (t) => {
 
 /** Give Brannoc an OSE weapon item through the character sheet, as the player does. */
 function wield(engine: Engine, name: string, damage: string, equipped: boolean): void {
-  engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name } })
-  const row = engine.state().items!.at(-1)!.id
+  const row = carry(engine, 'c1', name)
   const set = (cell: string, value: unknown) => engine.act({ type: 'set_field', who: 'c1', field: 'items', row, cell, value })
   set('kind', 'weapon')
   set('damage', damage)

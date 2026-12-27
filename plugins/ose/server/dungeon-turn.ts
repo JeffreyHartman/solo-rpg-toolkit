@@ -4,15 +4,15 @@
  *
  * Search, Listen and Rest each pass one dungeon turn of engine time (ADR 0013), so a fight refuses them. The dungeon turn
  * number is engine time divided by 600 seconds. The engine burns its light list on the `time_passed` event, and the rest
- * counter and darkness checks are triggers on that event, so any pass of time gets them, except on a settlement, where
- * the party is safe and a move passes no time either. The wandering check is the
- * stocking trigger of OSE on that event, so it runs only on a map whose stocker is `ose` (ADR 0015). The dungeon level and
- * the wandering settings are map facts of the active map (`mapFacts`).
+ * counter and darkness checks are triggers on that event, so any pass of time gets them. On a settlement no dungeon turn
+ * runs (`inDungeonTurns`): a move, a search and a listen pass no time, and the party rests at the inn (`services.ts`).
+ * The wandering check is the stocking trigger of OSE on that event, so it runs only on a map whose stocker is `ose`
+ * (ADR 0015). The dungeon level and the wandering settings are map facts of the active map (`mapFacts`).
  */
 import { combatOf } from '../../../packages/server/src/combat.ts'
 import { searchDoors } from '../../../packages/server/src/doors.ts'
 import { IllegalActionError, PluginError } from '../../../packages/server/src/errors.ts'
-import { sourcesOf } from '../../../packages/server/src/light.ts'
+import { inDarkness } from '../../../packages/server/src/light.ts'
 import { isSettlement } from '../../../packages/server/src/mapstate.ts'
 import { pyDict, pyStr, pyTypeName, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { ActionProvider, CommandContext, CommandHandler, Trigger } from '../../../packages/server/src/registry.ts'
@@ -106,6 +106,7 @@ export const ROLLS: Readonly<Record<string, (dataDir: string) => CommandHandler>
 
 export const rest: CommandHandler = (state, _command, ctx) => {
   refuseInFight(state, 'ose.rest')
+  if (isSettlement(state)) throw new IllegalActionError('no dungeon turn runs on a settlement: rest there for a day at the inn')
   return takeTurn(state, ctx, true)
 }
 
@@ -113,26 +114,27 @@ function refuseInFight(state: State, name: string): void {
   if (combatOf(state)) throw new IllegalActionError(`${PROCEDURE_LABELS[name]!} is not possible during a fight`)
 }
 
-/**
- * A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn, but not on a settlement. A step
- * through a link with a link time has passed that time.
- */
-export const moveTrigger: Trigger = (state, event, ctx) => (event.link_time || isSettlement(state) ? [] : takeTurn(state, ctx, false))
+/** Whether `event` falls in the dungeon turns of the party: not on a settlement, and not in a link time. */
+function inDungeonTurns(state: State, event: Event): boolean {
+  return !event.link_time && !isSettlement(state)
+}
+
+/** A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn. */
+export const moveTrigger: Trigger = (state, event, ctx) => (inDungeonTurns(state, event) ? takeTurn(state, ctx, false) : [])
 
 /** The dungeon turns that a `time_passed` event crossed. */
 function turnsCrossed(event: Event): number {
   return (event.crossed as Record<string, number>).turn ?? 0
 }
 
-/** Count the turns since the last rest: a rest puts it at 0, any other pass adds its dungeon turns, but not a link time or time on a settlement. */
+/** Count the turns since the last rest: a rest puts it at 0, on a settlement too, and any other pass adds its dungeon turns. */
 export const restCounterTrigger: Trigger = (state, event) => {
-  if (event.link_time) return []
   const data = oseData(state)
   if (event.rested === true) {
     data.turns_since_rest = 0
     return []
   }
-  if (isSettlement(state)) return []
+  if (!inDungeonTurns(state, event)) return []
   const turns = turnsCrossed(event)
   data.turns_since_rest = (data.turns_since_rest ?? 0) + turns
   return turns > 0 && data.turns_since_rest >= TURNS_BETWEEN_RESTS ? [{ type: REST_DUE, text: 'The party must rest.' }] : []
@@ -206,14 +208,9 @@ function wanderingCheck(state: State, ctx: CommandContext, config: PyDict<PyValu
   return events
 }
 
-/** True when no light source burns and the active map is not a settlement. */
-export function inDarkness(state: State): boolean {
-  return !sourcesOf(state).length && !isSettlement(state)
-}
-
-/** After the engine burns the light on a pass that crossed a dungeon turn, and is not a link time, say so when the party is in the dark. */
+/** After the engine burns the light on a pass that crossed a dungeon turn, say so when the party is in the dark. */
 export const darknessTrigger: Trigger = (state, event) =>
-  !event.link_time && turnsCrossed(event) > 0 && inDarkness(state) ? [{ type: DARKNESS, text: 'The party is in darkness.' }] : []
+  inDungeonTurns(state, event) && turnsCrossed(event) > 0 && inDarkness(state) ? [{ type: DARKNESS, text: 'The party is in darkness.' }] : []
 
 function rollThenTurn(name: string, table: string, dataDir: string, state: State, ctx: CommandContext): Event[] {
   refuseInFight(state, name)
@@ -241,7 +238,7 @@ function rollThenTurn(name: string, table: string, dataDir: string, state: State
   if (Object.hasOwn(rolled, 'rule')) card.rule = rolled.rule
   let woken: Event[] = hit ? [wake(FOUND_REASONS[name]!)] : []
   if (hit && name === 'ose.search') woken = [...searchDoors(state), ...woken]
-  return [card, ...woken, ...takeTurn(state, ctx, false)]
+  return [card, ...woken, ...(isSettlement(state) ? [] : takeTurn(state, ctx, false))]
 }
 
 /** Pass one dungeon turn of engine time. */

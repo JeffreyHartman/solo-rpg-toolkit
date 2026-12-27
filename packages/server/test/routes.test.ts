@@ -488,7 +488,7 @@ test('a drop on a connected area takes the open way before a closed door', (t) =
   assert.deepEqual(moved(events).map((e) => e.connection), ['hall-well-arch'])
 })
 
-test('a route does not cross a link with a time', (t) => {
+test('a route stops before a link with a time, which passes with a click of its own', (t) => {
   const mapData = pyCopy(ROW_MAP)
   mapData.connections = mapData.connections!.filter((c) => c.id !== 'well-crypt')
   mapData.links = [{ id: 'road', area: 'well', label: 'road', target: { map: 'level-1', area: 'crypt' }, time: 3600 }]
@@ -497,8 +497,11 @@ test('a route does not cross a link with a time', (t) => {
   assert.throws(() => engine.act({ type: 'drop', at: centre(120) }), NoRouteError)
   engine.act({ type: 'drop', at: centre(80) })
 
-  assert.equal(partyArea(engine.state()), 'well')
-  assert.ok(engine.availableActions().some((a) => a.command.link === 'road'))
+  assert.deepEqual([partyArea(engine.state()), engine.state().time], ['well', 0])
+
+  engine.act(engine.availableActions().find((a) => a.command.link === 'road')!.command)
+
+  assert.deepEqual([partyArea(engine.state()), engine.state().time], ['crypt', 3600])
 })
 
 test('a drop on the passage between two areas steps through it', (t) => {

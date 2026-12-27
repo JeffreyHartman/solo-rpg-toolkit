@@ -93,6 +93,7 @@ const RULESET_SLOTS: [string, (registry: Registry, module: Plugin) => void][] = 
   ['coins', (r, m) => r.setCoins(m, pyDict([['gp', 'Gold']]))],
   ['item kinds', (r, m) => r.setItemKinds(m, pyDict([['gear', { label: 'Gear' }]]), 'gear')],
   ['the starting gear', (r, m) => r.setStartingGear(m, ['Torch'])],
+  ['the highest level', (r, m) => r.setHighestLevel(m, 14)],
   ['the creation procedure', (r, m) => {
     r.addProcedure('make', () => [])
     r.setCreationProcedure(m, 'make')

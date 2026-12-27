@@ -12,7 +12,7 @@ import type { LightSource } from '../src/light.ts'
 import { pyDict } from '../src/python.ts'
 import { PLAYER, REFEREE, Registry } from '../src/registry.ts'
 import type { Event, State } from '../src/state.ts'
-import { bareEngine, goblinFight, HAND_MADE_MAP, NO_WANDERING_PLUGINS, openOse, oseEngine, oseRegistry, reopen, one } from './fixtures.ts'
+import { bareEngine, carry, goblinFight, NO_WANDERING_PLUGINS, openOse, oseEngine, oseRegistry, reopen, one, settlement } from './fixtures.ts'
 
 function rest(engine: Engine, times = 1) {
   let events = engine.act({ type: 'procedure', name: 'ose.rest' })
@@ -58,11 +58,6 @@ test('the state note shows each source', (t) => {
 
   assert.ok(readFileSync(engine.paths.stateNote, 'utf8').includes('Light: torch 5/6 (Brannoc)'))
 })
-
-/** Give `quantity` of the item `name` to `who`, a member id or `party`. */
-function carry(engine: Engine, who: string, name: string, quantity = 1): void {
-  engine.act({ type: 'set_field', who, field: 'items', op: 'add', value: { name, quantity } })
-}
 
 const lights = (engine: Engine, source: string, who = 'c1') => engine.act({ type: 'light', op: 'light', who, source })
 const lines = (events: Event[]) => events.flatMap((e) => e.text ?? [])
@@ -511,7 +506,7 @@ test('a saved campaign that is opened again gets no second torch, before or afte
 })
 
 test('a new campaign in a settlement warns of no darkness', (t) => {
-  const engine = oseEngine(t, [], { party: [], mapData: { ...HAND_MADE_MAP, settlement: true } })
+  const engine = oseEngine(t, [], { party: [], mapData: settlement() })
 
   const events = engine.act({ type: 'pass_time', amount: 1, unit: 'turn' }, REFEREE)
 
