@@ -1,10 +1,11 @@
-<!-- A sheet as a window over the map: every field, drawn from its spec, with an edit control for each field that is not derived and the roll buttons its spec names, and each list field as its own section below. It is the character sheet of one member, or the party sheet when `who` is `party`. -->
+<!-- A sheet as a window over the map: every field, drawn from its spec, with an edit control for each field that is not derived and the roll buttons its spec names, which a dead member does not get, and each list field as its own section below. It is the character sheet of one member, or the party sheet when `who` is `party`. -->
 <script lang="ts">
   import FieldEditor from './FieldEditor.svelte'
   import GiveMenu from './GiveMenu.svelte'
   import ListEditor from './ListEditor.svelte'
   import RollButtons from './RollButtons.svelte'
-  import type { FieldSpec } from '@solo-rpg/shared/protocol'
+  import type { FieldSpec, Member } from '@solo-rpg/shared/protocol'
+  import { isDead } from './death.svelte'
   import { roll } from './roll.svelte'
   import { closeSheet } from './sheet.svelte'
   import { act, game } from './socket.svelte'
@@ -51,7 +52,7 @@
       <div class="field" data-field={spec.key} data-edit={spec.edit}>
         <span class="label dim">{spec.label}</span>
         <FieldEditor {spec} value={member[spec.key]} {who} />
-        {#if spec.roll}<span class="roll-row"><RollButtons {spec} roll={spec.roll} {who} /></span>{/if}
+        {#if spec.roll && !isDead(member as Member)}<span class="roll-row"><RollButtons {spec} roll={spec.roll} {who} /></span>{/if}
         {#if spec.key === 'coins'}
           <span class="give-row" style="--parts:{spec.parts?.length ?? 1}">
             {#each heldCoins(spec) as coin (coin.key)}

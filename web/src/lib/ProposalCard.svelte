@@ -1,6 +1,7 @@
 <!-- One pending proposal: the procedure, its inputs, the target number with its source, and the reason. -->
 <script lang="ts">
   import type { Proposal } from '@solo-rpg/shared/protocol'
+  import { living } from './death.svelte'
   import { answer, game } from './socket.svelte'
 
   let { proposal }: { proposal: Proposal } = $props()
@@ -36,7 +37,7 @@
           <span class="dim">{name}</span>
           {#if isMember(name)}
             <select bind:value={draft[name]}>
-              {#each members as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+              {#each living(members) as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
             </select>
           {:else}
             <input bind:value={draft[name]} />
