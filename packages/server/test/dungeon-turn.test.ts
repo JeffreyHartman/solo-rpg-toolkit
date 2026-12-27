@@ -252,6 +252,16 @@ test('a rest on a settlement puts the rest counter at 0', (t) => {
   assert.equal(dungeon(engine).turns_since_rest, 0)
 })
 
+test('a long rest that the Referee passes in the dungeon puts the rest counter at 0 and brings no rest warning', (t) => {
+  const engine = engineWith(t, [2], NO_WANDERING)
+  run(engine, 'ose.search')
+
+  const events = engine.act({ type: 'pass_time', amount: 48, unit: 'turn', rest: true }, 'referee')
+
+  assert.ok(!types(events).includes('ose.rest_due'))
+  assert.equal(dungeon(engine).turns_since_rest, 0)
+})
+
 test('the dungeon rules run again when the party leaves the settlement for a dungeon', (t) => {
   const engine = engineInTown(t, [4, 4, 4])
   engine.act({ type: 'pass_time', amount: 1, unit: 'day' }, 'referee')

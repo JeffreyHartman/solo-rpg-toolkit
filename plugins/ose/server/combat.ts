@@ -104,7 +104,7 @@ const RUN_OUTCOMES = [{ id: 'run', label: 'Run', tone: 'mixed' }]
 /** What a monster adds to its attack throw against a party that runs. */
 const RUN_BONUS = 2
 /** What a member adds to its attack throw in the dark. A house rule: the OSE books give no number. */
-const DARKNESS_PENALTY = -4
+export const DARKNESS_PENALTY = -4
 const PHASE_LABELS: Readonly<Record<string, string>> = { party: 'party acts', monsters: 'monsters act' }
 
 export function register(registry: Registry, bestiary: Bestiary): void {
