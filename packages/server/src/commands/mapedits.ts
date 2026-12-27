@@ -19,7 +19,7 @@
  *
  * A card shows only what the player can see now: fog that becomes known on a known map, a new area that is not hidden
  * on a known map, and a door change in the visible area that changes the door the player sees. Every other change
- * returns a hidden event, so the player gets no card and the raw log keeps it.
+ * returns a hidden event, so the player gets no card and the Referee log keeps it.
  */
 import type { CommandFamily } from './command.ts'
 import { carrierKey, playerDoor, secretUnfound, type Carrier } from '../doors.ts'
@@ -240,7 +240,7 @@ function door(state: State, mapId: string, map: GameMap, command: Dict): Dict {
   const seen = areas.includes(visibleArea(state, mapId) as string) && !pyEquals(seenDoor(carrier) as PyValue, before as PyValue)
   const name = carrier.label || 'door'
   const told = changed ? `is now ${playerDoor(changed).state}` : 'is now an open way with no door'
-  // A card goes to the browser, so it carries only the door the player sees; the raw log keeps the whole door.
+  // A card goes to the browser, so it carries only the door the player sees; a hidden event keeps the whole door.
   const shown = seen && changed ? playerDoor(changed) : changed
   return { ...carrierKey(carrier), door: shown, text: `The ${name} ${told}.`, ...unless(seen) }
 }

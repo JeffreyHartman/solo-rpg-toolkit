@@ -54,7 +54,7 @@ import { timeOf, type TimeUnit } from './time.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
-import { appendRawLog, appendRawText, renameCharacterNote, writeCharacterNotes, writeStateNote } from './vault.ts'
+import { appendRawText, logEvents, renameCharacterNote, writeCharacterNotes, writeStateNote } from './vault.ts'
 
 export const SESSION_STARTED = 'session_started'
 
@@ -180,7 +180,7 @@ export class Engine {
 
   /**
    * Run one command for `actor`, `"player"` or `"referee"`, and return its events in order. The caller sets the
-   * actor; the engine never reads it from the command. The state, the raw log, the chat history, `State.md` and the
+   * actor; the engine never reads it from the command. The state, the logs, the chat history, `State.md` and the
    * mechanical blocks of the character notes change only if the command succeeds.
    */
   act(command: Record<string, unknown>, actor: string = PLAYER): Event[] {
@@ -197,7 +197,7 @@ export class Engine {
     citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
     this.current = working
     writeJson(this.paths.state, this.current)
-    appendRawLog(this.paths, this.current.session, events)
+    logEvents(this.paths, this.current.session, events)
     if (events.length) recordHistory(this.paths, this.current.session, [{ type: 'events', events }])
     this.writeStateNote()
     for (const [old, new_] of renames(events)) renameCharacterNote(this.paths, old, new_)
@@ -530,7 +530,7 @@ export class Engine {
     const session = this.current.session
     if (!existsSync(this.paths.rawLog(session))) return []
     const events: Event[] = [{ type: 'session_ended', session, text: `Session ${session} ends.` }]
-    appendRawLog(this.paths, session, events)
+    logEvents(this.paths, session, events)
     recordHistory(this.paths, session, [{ type: 'events', events }])
     this.current.session = session + 1
     writeJson(this.paths.state, this.current)

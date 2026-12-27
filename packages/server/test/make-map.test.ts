@@ -122,14 +122,14 @@ test('make map stores a hidden map with shapes terrain and features and keeps th
   assert.deepEqual(made.tokens, [])
 })
 
-test('make map shows no card and the raw log keeps the reason', (t) => {
+test('make map shows no card and the Referee log keeps the reason', (t) => {
   const root = campaign(t)
   const engine = openEngine(root)
   const events = engine.act(grotto())
 
   assert.deepEqual(events.map((e) => e.type), ['map_made'])
   assert.equal(events[0]!.hidden, true)
-  const log = readFileSync(new CampaignPaths(root).rawLog(engine.state().session), 'utf8')
+  const log = readFileSync(new CampaignPaths(root).refereeLog(engine.state().session), 'utf8')
   assert.ok(log.includes('The Drowned Grotto'))
   assert.ok(log.includes('The party will need a way under the keep.'))
 })

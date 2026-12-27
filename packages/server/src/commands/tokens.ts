@@ -6,8 +6,8 @@
  *     {type: "token", change: "remove", id, reason}
  *
  * A monster token needs a `label`. `map` defaults to the active map. The event of a change that the party cannot see
- * is hidden, so the player gets no card and the raw log keeps it. A move into or out of the visible area gives a hidden
- * event with both areas and a card that names only the visible one.
+ * is hidden, so the player gets no card and the Referee log keeps it. A move into or out of the visible area gives a
+ * hidden event with both areas and a card that names only the visible one.
  */
 import type { CommandFamily } from './command.ts'
 import { IllegalActionError } from '../errors.ts'
