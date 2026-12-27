@@ -36,13 +36,18 @@ export function openWays(state: State, areaId: string): Carrier[] {
 }
 
 /**
- * Where `carrier` leads from `areaId`: the name of the far area when the player knows it and no other way out leads to an
- * area of that name, else "the" and the `carrierName`.
+ * The name of the area that `carrier` leads to from `areaId`, or null when the player does not know the area or another
+ * way out leads to an area of that name.
  */
-export function destinationName(state: State, carrier: Carrier, areaId: string): string {
+export function farAreaName(state: State, carrier: Carrier, areaId: string): string | null {
   const name = knownFarArea(state, carrier, areaId)?.name
   const alike = knownWays(state, areaId).filter((way) => knownFarArea(state, way, areaId)?.name === name)
-  return name === undefined || alike.length > 1 ? `the ${carrierName(state, carrier, areaId)}` : name
+  return name === undefined || alike.length > 1 ? null : name
+}
+
+/** Where `carrier` leads from `areaId`: its `farAreaName`, else "the" and the `carrierName`. */
+export function destinationName(state: State, carrier: Carrier, areaId: string): string {
+  return farAreaName(state, carrier, areaId) ?? `the ${carrierName(state, carrier, areaId)}`
 }
 
 function knownWays(state: State, areaId: string): Carrier[] {

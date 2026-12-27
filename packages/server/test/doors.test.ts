@@ -434,6 +434,16 @@ test('of two doors on one side the one to an area that the player knows names th
   assert.deepEqual(wayLabels(engine).slice(0, 3), ['Open the west door', 'Go to Long Hall', 'Close the west door (to Long Hall)'])
 })
 
+test('two ways to known areas of one name are offered by the way, not by the area', (t) => {
+  const engine = caveEngine(t, (map) => {
+    for (const id of ['hall', 'loft']) Object.assign(map.areas![id]!, { name: 'Cell', fog: 'explored' })
+  })
+
+  assert.deepEqual(engine.availableActions().filter((a) => ['move:hall', 'move:loft'].includes(a.id)).map((a) => a.label), [
+    'Take the west door (to Cell)', 'Take the north passage',
+  ])
+})
+
 test('two doors on one side to hidden areas get numbers in the order of their ids', (t) => {
   const engine = caveEngine(t)
 

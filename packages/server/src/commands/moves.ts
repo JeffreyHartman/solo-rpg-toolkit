@@ -5,13 +5,13 @@
 import type { Action } from '@solo-rpg/shared/protocol'
 import { CombatMoveError, MoveBlockedError, NoConnectionError } from '../errors.ts'
 import {
-  activeMapId, area, exploreArea, fog, hasMap, knownExits, knownLinks, maps, moveParty, partyArea, placeParty, tokensIn,
+  activeMapId, area, exploreArea, hasMap, knownExits, knownLinks, maps, moveParty, partyArea, placeParty, tokensIn,
 } from '../mapstate.ts'
 import { pyGet, pyStr } from '../python.ts'
 import { wake, type Event, type Link, type State } from '../state.ts'
 import type { MoveBlock } from '../registry.ts'
 import type { CommandFamily } from './command.ts'
-import { carrierName } from '../doors.ts'
+import { carrierName, farAreaName } from '../doors.ts'
 import { shownState } from '../doorstate.ts'
 import { DoorRules } from './doors.ts'
 
@@ -154,7 +154,7 @@ export function routeCard(state: State, walked: string[], to: string, stop: stri
  * door actions.
  *
  * A door that the party knows is locked offers no move, and a fight offers none. When two connections join the party area
- * to the same area, each move action names its connection in its label, its id and its command. Each action of a
+ * to the same area, each move action names its connection in its id and its command. Each action of a
  * connection door names its connection in `door`, and each action of a link door names its link in `link`.
  */
 export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
@@ -168,10 +168,11 @@ export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
     const name = carrierName(state, connection, here)
     const onDoor = shown ? { door: connection.id } : {}
     if (!state.combat && shown !== 'locked') {
+      const farName = farAreaName(state, connection, here)
       let label: string
       if (shown === 'closed') label = `Open the ${name}`
-      else if (shared || fog(state, far) === 'hidden') label = `Take the ${name}`
-      else label = `Go to ${area(state, far)!.name}`
+      else if (farName === null) label = `Take the ${name}`
+      else label = `Go to ${farName}`
       const command = { type: 'move', to: far, ...(shared ? { connection: connection.id } : {}) }
       const id = shared ? `move:${far}:${connection.id}` : `move:${far}`
       actions.push({ id, label, ...onDoor, command })
