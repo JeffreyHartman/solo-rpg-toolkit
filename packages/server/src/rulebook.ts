@@ -12,7 +12,7 @@ import { isAbsolute, sep } from 'node:path'
 import { PageNotFoundError } from './errors.ts'
 import {
   PY_SPACE_CLASS, pyCasefold, pyDict, pyGet, pyInt, pyPath, pyReadTextStrict, pyResolve, pySplit, pySplitlines, pyStrip,
-  UnicodeDecodeError, type PyDict, type PyValue,
+  SymlinkLoopError, UnicodeDecodeError, type PyDict, type PyValue,
 } from './python.ts'
 import type { Rule } from './rules.ts'
 
@@ -30,12 +30,18 @@ export function defaultRulesDir(env: Readonly<Record<string, string | undefined>
 }
 
 /**
- * The file `relative` names under `base`, or null when it resolves to a path outside `base` or is no file. Both paths
+ * The file `relative` names under `base`, or null when it resolves to a path outside `base`, is no file, or is a symlink loop. Both paths
  * are resolved first, so neither `..` nor a symlink leaves `base`.
  */
 export function inside(base: string, relative: string): string | null {
   const root = pyResolve(base)
-  const target = pyResolve(isAbsolute(relative) ? relative : `${root}${sep}${relative}`)
+  let target: string
+  try {
+    target = pyResolve(isAbsolute(relative) ? relative : `${root}${sep}${relative}`)
+  } catch (error) {
+    if (error instanceof SymlinkLoopError) return null
+    throw error
+  }
   return isRelativeTo(target, root) && isFile(target) ? target : null
 }
 

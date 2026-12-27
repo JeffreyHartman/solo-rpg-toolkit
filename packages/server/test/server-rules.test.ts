@@ -173,7 +173,7 @@ test('the serve rules option changes the rules library path', async (t) => {
   assert.equal((await serveAndOpen(t, second, ['--rules', writeLibrary(join(temp, 'mine'))], {})).text, PUSHING_ON)
 })
 
-test('a rule file in a symlink loop drops the connection as Python does, and the server goes on', async (t) => {
+test('a rule file in a symlink loop reads as no local text', async (t) => {
   const temp = tempFolder(t)
   mkdirSync(join(temp, 'rules', 'fake'), { recursive: true })
   symlinkSync('fake.md', join(temp, 'rules', 'fake', 'fake.md'))
@@ -181,10 +181,10 @@ test('a rule file in a symlink loop drops the connection as Python does, and the
   const served = await serveApp(t, engine)
   const client = await served.connect()
   await client.receive()
-  t.mock.method(console, 'error', () => {})
 
   client.send({ type: 'open_page', source: 'rule', key: 'fake.push' })
 
-  assert.equal(await client.closed, 1006)
-  assert.equal((await (await served.connect()).receive()).type, 'snapshot')
+  const reply = await client.receive()
+  assert.ok(reply.type === 'page' && reply.page.source === 'rule')
+  assert.equal(reply.page.text, null)
 })
