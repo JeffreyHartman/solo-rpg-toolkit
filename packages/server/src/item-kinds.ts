@@ -24,6 +24,15 @@ export interface ItemKindData {
   fields?: PyDict<FieldSpecData>
 }
 
+/** What an item catalogue knows of a name: a kind of the ruleset, and the `data` that differs from the empty data of the kind. */
+export interface CatalogueItem {
+  kind: string
+  data?: PyDict<PyValue>
+}
+
+/** The item catalogue of the ruleset: the kind and data of an item with the name `name`, or null for a name it does not know. */
+export type ItemCatalogue = (name: string) => CatalogueItem | null
+
 /** The keys of an item record, which no field of a kind can take, since a sheet cell names either. */
 const RESERVED = ['id', 'name', 'quantity', 'carrier', 'kind', 'data']
 
@@ -58,25 +67,27 @@ export class ItemKind {
   }
 }
 
-/** The item kinds of a campaign and its default kind. */
+/** The item kinds of a campaign, its default kind and its item catalogue. */
 export class ItemKinds {
   readonly kinds: readonly ItemKind[]
-  /** The kind of an item that names none. */
+  /** The kind of an item that names none and that the catalogue does not know. */
   readonly defaultKind: string
+  readonly catalogue: ItemCatalogue
 
-  constructor(kinds: readonly ItemKind[], defaultKind: string) {
+  constructor(kinds: readonly ItemKind[], defaultKind: string, catalogue: ItemCatalogue = () => null) {
     this.kinds = kinds
     this.defaultKind = defaultKind
+    this.catalogue = catalogue
   }
 
   /** Check the kinds that a plugin writes, `key -> {label, fields?}`, and its default kind. Throws `PluginError`. */
-  static parse(specs: PyDict<ItemKindData>, defaultKind: string): ItemKinds {
+  static parse(specs: PyDict<ItemKindData>, defaultKind: string, catalogue?: ItemCatalogue): ItemKinds {
     const kinds = Object.entries(specs).map(([key, spec]) => parseKind(key, spec))
     if (kinds.length === 0) throw new PluginError('the item kinds need at least one kind')
     if (!kinds.some((k) => k.key === defaultKind)) {
       throw new PluginError(`the default item kind '${defaultKind}' is not one of ${kinds.map((k) => k.key).join(', ')}`)
     }
-    return new ItemKinds(kinds, defaultKind)
+    return new ItemKinds(kinds, defaultKind, catalogue)
   }
 
   /** The kind `key`. Throws `IllegalActionError` that lists the kinds. */

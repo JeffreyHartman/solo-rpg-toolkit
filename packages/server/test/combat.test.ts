@@ -17,7 +17,7 @@ import { encounterOf } from '../../../plugins/ose/server/data.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
-import { PLAYER, type CommandHandler, type Plugin } from '../src/registry.ts'
+import { PLAYER, REFEREE, type CommandHandler, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { areaRoll, DEFAULT_TABLES, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
@@ -516,6 +516,16 @@ test('an attack rolls the damage of the equipped weapon with variable weapon dam
   assert.equal(damage.dice, '1d8')
   assert.deepEqual(damage.rolls, [8])
   assert.ok(!damage.text.includes('default'))
+})
+
+test('a listed weapon that the Referee hands over rolls its die once it is equipped', (t) => {
+  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, 15, 8, 1, 1, 10, 5, 2], { rules: VARIABLE })
+  engine.act({ type: 'edit', who: 'c1', change: 'add_item', value: 'Sword', reason: 'A gift.' }, REFEREE)
+  const row = engine.state().items![0]!.id
+  engine.act({ type: 'set_field', who: 'c1', field: 'items', row, cell: 'equipped', value: true })
+  enter(engine)
+
+  assert.equal(card(attack(engine), 'ose.damage').dice, '1d8')
 })
 
 test('equipping a second weapon unequips the first, so the attack rolls the die of the second', (t) => {

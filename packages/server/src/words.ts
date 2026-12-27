@@ -3,13 +3,14 @@ export function withArticle(words: string): string {
   return `${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`
 }
 
-/** `plural` is the plural of the name `words`, for example "bog witches". A name that ends in "s" stays as it is. */
-export function plural(words: string): string {
-  if (words.endsWith('s')) return words
-  if (/(?:ch|sh|x)$/.test(words)) return `${words}es`
-  if (/[^aeiou]y$/.test(words)) return `${words.slice(0, -1)}ies`
-  if (/[lr]f$/.test(words)) return `${words.slice(0, -1)}ves`
-  return /(?<!hu)man$/.test(words) ? `${words.slice(0, -2)}en` : `${words}s`
+const PLURAL_ENDINGS: readonly [ending: RegExp, plural: string][] = [
+  [/(?<=a)ff$/i, 'ves'], [/(?<=[lr])f$/i, 'ves'], [/(?<=[^aeiou])y$/i, 'ies'], [/(?<=(?<!hu)m)an$/i, 'en'], [/(?<=s|x|ch|sh)$/i, 'es'], [/$/, 's'],
+]
+
+/** `plural` gives the plural of a name, for example "torches" for "torch" and "staves" for "staff". */
+export function plural(name: string): string {
+  const [ending, many] = PLURAL_ENDINGS.find(([known]) => known.test(name))!
+  return name.replace(ending, many)
 }
 
 /** The words that `word` can be the plural of by its ending. None of them needs to be a real word. */

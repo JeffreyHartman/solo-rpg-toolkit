@@ -266,7 +266,12 @@ export function groupToken(text: string, bestiary: Bestiary, dice: DiceSource): 
 
 /** The label of a group token, for example "goblin" or "3 goblins". */
 function groupLabel(name: string, count: number): string {
-  return count === 1 ? name : `${count} ${plural(name)}`
+  return count === 1 ? name : `${count} ${groupName(name)}`
+}
+
+/** The plural of `name`. The name of a monster with no stat block is as the text gave it, and can be in the plural. */
+function groupName(name: string): string {
+  return name.endsWith('s') ? name : plural(name)
 }
 
 function ose(combat: Combat): OseData {
@@ -834,7 +839,7 @@ function drop(state: State, monster: Row, status: string): Event[] {
   const left = frame.groupRows(combat, monster.token).filter((r) => !truthy(r.out as PyValue))
   if (left.length && truthy(monster.token)) {
     const label = groupLabel(monster.name, left.length)
-    events.push(frame.tokenLabel(monster.token!, label, `The group of ${plural(monster.name)} is now ${label}.`))
+    events.push(frame.tokenLabel(monster.token!, label, `The group of ${groupName(monster.name)} is now ${label}.`))
   }
   return events
 }
