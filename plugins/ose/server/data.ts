@@ -25,12 +25,23 @@ export interface EncounterRecord {
   time: number
 }
 
+/** The XP that the party has earned and not received yet. */
+export interface EarnedXp {
+  monsters: number
+  /** The value of the found coins in cp. */
+  treasure_cp: number
+  /** The names of the dead monsters whose XP value no book gives. */
+  unknown: string[]
+}
+
 export interface OseData {
   scores?: KeptScores
   /** Dungeon turns since the party last rested. A campaign saved before it lacks the key, which reads as 0. */
   turns_since_rest?: number
   /** The record of each encounter, by the id of its monster token. A campaign saved before it lacks the key. */
   encounters?: Record<string, EncounterRecord>
+  /** Left out while the party has earned nothing since the last award. */
+  earned_xp?: EarnedXp
 }
 
 export function initialData(): OseData {

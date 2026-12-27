@@ -4,14 +4,27 @@ import { loads, pyPath, pyReadTextStrict } from '../../../packages/server/src/py
 import { plural } from '../../../packages/server/src/words.ts'
 import type { ShopRow } from './shop-view.ts'
 
-export interface EquipmentRow extends CatalogueItem, ShopRow {}
+export interface EquipmentRow extends CatalogueItem, ShopRow {
+  /** Other names that people write for it. */
+  aliases?: string[]
+  /** The light source that it is. */
+  light_source?: string
+  /** The light source that it feeds. */
+  feeds?: string
+}
 
 export function equipment(dataDir: string): EquipmentRow[] {
   return loads(pyReadTextStrict(pyPath(dataDir, 'equipment.json'))) as unknown as EquipmentRow[]
 }
 
-/** The row whose whole name is `name`, in the singular or the plural, in any case, and with "armor" or "armour", or null. */
+/** The row whose whole name or alias is `name`, in the singular or the plural, in any case, and with "armor" or "armour", or null. */
 export function findEquipment(dataDir: string, name: string): EquipmentRow | null {
   const wanted = name.toLowerCase().replace('armor', 'armour')
-  return equipment(dataDir).find((row) => [row.name, plural(row.name)].some((known) => known.toLowerCase() === wanted)) ?? null
+  return equipment(dataDir).find((row) => [row.name, plural(row.name), ...(row.aliases ?? [])].some((known) => known.toLowerCase() === wanted)) ?? null
+}
+
+/** The rows that lighting `source` needs: the light source, and its fuel, or null for one that burns up itself. */
+export function lightGear(dataDir: string, source: string): { source: EquipmentRow; fuel: EquipmentRow | null } {
+  const rows = equipment(dataDir)
+  return { source: rows.find((row) => row.light_source === source)!, fuel: rows.find((row) => row.feeds === source) ?? null }
 }

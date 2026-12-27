@@ -15,7 +15,7 @@ import { doorProblems } from './doors.ts'
 import { IllegalActionError, StockerError } from '../errors.ts'
 import { generatorMap } from '../generators.ts'
 import { box, layOut, LayoutError } from '../geometry.ts'
-import { addMap, DEFAULT_GRID, findMap, maps, placeParty as putParty, reachedAreas, type MapData } from '../mapstate.ts'
+import { activeMapId, addMap, DEFAULT_GRID, findMap, maps, placeParty as putParty, reachedAreas, type MapData } from '../mapstate.ts'
 import { checkHashable, pyDict, pyDictOf, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../python.ts'
 import type { CommandContext, Registry } from '../registry.ts'
 import { noRoll, type Event, type ShapePart, type State } from '../state.ts'
@@ -302,11 +302,12 @@ export function placeParty(state: State, command: Dict): Event[] {
       `area '${areaId as string}' has no connection or link, so the party cannot stand there; pick an area that a connection or a link reaches`,
     )
   }
+  const from = activeMapId(state)
   const [, scenery] = putParty(state, mapId as string, areaId as string)
   const did = `The party is at ${target.areas[areaId as string]!.name}, on ${target.name}`
   return [{
     type: 'mechanics', procedure: 'place_party', outcome: 'placed', ...noRoll(),
-    reason, map: mapId, area: areaId, text: `${did}. Reason: ${reason}`,
+    reason, map: mapId, from_map: from, area: areaId, text: `${did}. Reason: ${reason}`,
   }, ...scenery]
 }
 

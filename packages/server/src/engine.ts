@@ -191,8 +191,13 @@ export class Engine {
       throw new ActorError(`actor must be one of ${ACTORS.join(', ')}, got ${pyRepr(actor)}`)
     }
     if (actor === PLAYER && this.refereeTurnRunning) throw new RefereeTurnError('the Referee is taking its turn; wait for it to finish')
+    return this.commit((working) => this.run(working, command, actor as Actor))
+  }
+
+  /** Run `change` on a copy of the state, then check, log and save its events and the state, and return the events. */
+  private commit(change: (working: State) => Event[]): Event[] {
     const working = pyCopy(this.current)
-    const events = this.run(working, command, actor as Actor)
+    const events = change(working)
     startCoins(working, this.registry.coins)
     events.push(...combatFrame.sweep(working))
     this.calculateFields(working)
@@ -548,19 +553,28 @@ export class Engine {
   }
 
   /**
+   * Run the triggers of `session_ending`, and return the events that they answer with. End session runs it before the
+   * write-up, which reads those events in the raw log.
+   */
+  endPlay(): Event[] {
+    return this.commit((working) => this.withTriggers([{ type: 'session_ending', session: working.session }], working, PLAYER).slice(1))
+  }
+
+  /**
    * End the current session and start the next one, if the current session has a raw log. A session with no raw log
    * has had no play, so it keeps its number and this returns no events.
    */
   newSession(): Event[] {
     const session = this.current.session
     if (!existsSync(this.paths.rawLog(session))) return []
+    const answers = this.endPlay()
     const events: Event[] = [{ type: 'session_ended', session, text: `Session ${session} ends.` }]
     logEvents(this.paths, session, events)
     recordHistory(this.paths, session, [{ type: 'events', events }])
     this.current.session = session + 1
     writeJson(this.paths.state, this.current)
     this.writeStateNote()
-    return events
+    return [...answers, ...events]
   }
 
   /** End the current session as `newSession` does, and record that it owes a write-up. Throws `SessionError` if it has no play. */
