@@ -6,7 +6,6 @@ import { test, type TestContext } from 'node:test'
 import { CampaignPaths, createCampaign, loadJson, STATE_VERSION } from '../src/campaign.ts'
 import { CampaignFileError, PluginError } from '../src/errors.ts'
 import { Library, type NewCampaignForm } from '../src/library.ts'
-import { UnicodeDecodeError } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { State } from '../src/state.ts'
 import { BUILTIN_PLUGINS, tempFolder, testPlugin } from './fixtures.ts'
@@ -130,11 +129,11 @@ test('the fake test ruleset is not listed but a campaign can use it by name', (t
   assert.deepEqual(engine.fieldSpecs().member.map((f) => f.key), ['name', 'grit', 'pack', 'items'])
 })
 
-test('campaign.json that is not UTF-8 raises UnicodeDecodeError, not a campaign file error', (t) => {
+test('campaign.json that is not UTF-8 raises a campaign file error that names the file', (t) => {
   const file = join(tempFolder(t), 'campaign.json')
   writeFileSync(file, Buffer.from('{"name": "caf\xe9"}', 'latin1'))
 
-  assert.throws(() => loadJson(file), UnicodeDecodeError)
+  assert.throws(() => loadJson(file), new CampaignFileError(`not UTF-8 text: ${file}`))
 })
 
 test('a campaign id with a NUL byte names no campaign, as Path.exists reads it', (t) => {

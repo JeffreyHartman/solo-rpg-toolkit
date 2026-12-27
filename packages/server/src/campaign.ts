@@ -18,7 +18,7 @@ import { basename, dirname, sep } from 'node:path'
 import { CampaignFileError, CampaignVersionError } from './errors.ts'
 import { addMap, placeParty, type MapData } from './mapstate.ts'
 import { addMember } from './party.ts'
-import { loads, pad3, pyCopy, pyDict, pyDumps, pyReadTextStrict, pyResolve, pyStr, type PyDict, type PyValue, pyPath } from './python.ts'
+import { loads, pad3, pyCopy, pyDict, pyDumps, pyReadTextStrict, pyResolve, pyStr, UnicodeDecodeError, type PyDict, type PyValue, pyPath } from './python.ts'
 import type { State } from './state.ts'
 import { createVault, writeCharacterNotes, writeStateNote } from './vault.ts'
 
@@ -91,11 +91,20 @@ export class CampaignPaths {
 
 export function loadJson<T = Record<string, PyValue>>(path: string): T {
   if (!existsSync(path)) throw new CampaignFileError(`not found: ${path}`)
-  const text = pyReadTextStrict(path)
+  const text = readUtf8(path)
   try {
     return loads(text) as T
   } catch (error) {
     throw new CampaignFileError(`invalid JSON in ${path}: ${(error as Error).message}`, { cause: error })
+  }
+}
+
+function readUtf8(path: string): string {
+  try {
+    return pyReadTextStrict(path)
+  } catch (error) {
+    if (error instanceof UnicodeDecodeError) throw new CampaignFileError(`not UTF-8 text: ${path}`, { cause: error })
+    throw error
   }
 }
 

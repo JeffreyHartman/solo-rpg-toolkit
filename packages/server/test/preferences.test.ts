@@ -161,6 +161,13 @@ test('a preference change with no campaign open is refused', async (t) => {
   assert.deepEqual(await client.receive(), { type: 'error', message: 'No campaign is open.' })
 })
 
+test('a preferences file that is not UTF-8 does not stop the campaign from opening', async (t) => {
+  const root = campaign(t)
+  writeFileSync(new CampaignPaths(root).preferences, Buffer.from([0x7b, 0xff, 0x7d]))
+
+  assert.deepEqual(await session(t, root), EMPTY)
+})
+
 test('a preferences file that is not json does not stop the campaign from opening', async (t) => {
   const root = campaign(t)
   writeFileSync(new CampaignPaths(root).preferences, '{not json')

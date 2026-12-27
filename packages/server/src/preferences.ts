@@ -33,7 +33,7 @@ export class TablePreferences {
 
   /**
    * The saved preferences. A value never saved is null, or `{}` for the map options and the snap of each map. A file
-   * that is not valid JSON counts as nothing saved, because preferences must not stop a campaign from opening.
+   * that is not valid JSON or not UTF-8 counts as nothing saved, because preferences must not stop a campaign from opening.
    */
   read(): Preferences {
     let saved: Record<string, unknown> = {}
