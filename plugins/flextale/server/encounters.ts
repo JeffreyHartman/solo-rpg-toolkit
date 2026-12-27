@@ -21,7 +21,7 @@ import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import type { TableRoll } from '../../../packages/server/src/tables.ts'
 import { REROLL } from './layout.ts'
-import { card, contextLetter, DEFAULT_FAMILY, resultAt, roll, tableFamily } from './tabledata.ts'
+import { card, contextLetter, DEFAULT_FAMILY, resultAt, roll, rowName, tableFamily } from './tabledata.ts'
 
 /** The cause of the `encounter` event of a combat outcome, by the source of the encounter roll. */
 const CAUSES: Readonly<Record<string, EngineEventFields['encounter']['cause']>> = {
@@ -195,9 +195,9 @@ export function rollEncounter(state: State, areaId: string, dataDir: string, ctx
   events.push({ type: 'flextale.encounter', area: areaId, source, outcomes, text: `Encounter in ${name} (${source}): ${summary}.` })
   outcomes.forEach((outcome, index) => {
     if (outcome.kind !== 'combat') return
+    const monsters = rowName(outcome.detail!.result)
     events.push({
-      type: 'encounter', cause: CAUSES[source], area: areaId, outcome: index, monsters: outcome.detail!.result,
-      text: `Combat in ${name}: ${outcome.detail!.result}`,
+      type: 'encounter', cause: CAUSES[source], area: areaId, outcome: index, monsters, text: `Monsters in ${name}: ${monsters}.`,
     })
   })
   const found = outcomes.filter((o) => o.kind !== 'none').map((o) => o.kind)

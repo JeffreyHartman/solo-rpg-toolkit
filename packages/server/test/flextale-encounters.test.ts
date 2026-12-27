@@ -243,6 +243,16 @@ test('only the end of the encounter that a combat outcome brought resolves it, w
   assert.equal(statusAfter({}), 'resolved')
 })
 
+test('the monsters of a combat outcome get the short name of the row', (t) => {
+  const tables = { ...DEFAULT_TABLES, 'combat-encounter-a': [[1, 20, 'Fake wisp: it drifts, and it fades at dawn']] as [number, number, string][] }
+  const { engine } = makeEngine(t, [16, 1, 2, 2, 5, 5, 3, 4], { tables })
+
+  const events = enter(engine)
+
+  assert.equal(events.find((e) => e.type === 'encounter')!.text, 'Monsters in Area 2: Fake wisp.')
+  assert.ok(engine.availableActions().some((action) => action.label === 'Attack the fake wisp'))
+})
+
 test('a trap that is a monster becomes combat', (t) => {
   const { engine } = makeEngine(t, [9, 1, 12, ...HOSTILE, 4, 4, 4, 4, 5, 2], { tables: MONSTER_TRAP })
   enter(engine)
