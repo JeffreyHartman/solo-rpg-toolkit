@@ -132,15 +132,19 @@ test('oil feeds a lantern under each name that people write for it', (t) => {
   assert.deepEqual(items(engine), [['party', 'Lantern', 1]])
 })
 
-/** Brannoc and Aldo, each with a torch, in the party's phase of a fight with a goblin. */
-function torchFight(t: TestContext, rolls: number[] = []): Engine {
-  const engine = oseEngine(t, rolls, { party: [{ name: 'Brannoc', class: 'Fighter' }, { name: 'Aldo', class: 'Fighter' }], changes: { combat: goblinFight('level-1') } })
+/** Brannoc and Aldo, each with a torch to light, in the party's phase of a fight with a goblin. `burning` replaces the starting torch. */
+function torchFight(t: TestContext, rolls: number[] = [], burning?: LightSource[]): Engine {
+  const changes = { combat: goblinFight('level-1'), ...(burning && { light: burning }) }
+  const engine = oseEngine(t, rolls, { party: [{ name: 'Brannoc', class: 'Fighter' }, { name: 'Aldo', class: 'Fighter' }], changes })
   for (const who of ['c1', 'c2']) carry(engine, who, 'Torch')
   return engine
 }
 
 const attacks = (engine: Engine, member: string) =>
   engine.act({ type: 'procedure', name: 'ose.attack', inputs: { member, monster: 'm1' } })
+
+const goblinWaits = (engine: Engine) =>
+  engine.act({ type: 'ose.monster_action', monster: 'm1', kind: 'other', action: 'Snarls', target: '', reason: 'It waits.' }, REFEREE)
 
 test('in a fight a member lights a torch in place of an attack', (t) => {
   const engine = torchFight(t, [2])
@@ -167,6 +171,33 @@ test('the last member to act ends the phase of the party when it lights a torch,
   const events = lights(engine, 'torch', 'c2')
 
   assert.deepEqual(events.map((e) => e.type), ['light_requested', 'light_lit', 'ose.phase_changed', 'monster_turn', 'wake'])
+})
+
+test('a member who lights a torch in a dark fight ends the darkness penalty for the attacks after it', (t) => {
+  const engine = torchFight(t, [13, 5, 2, 13, 4], [])
+  const [dark] = attacks(engine, 'c2')
+  lights(engine, 'torch')
+  goblinWaits(engine)
+
+  const [lit] = attacks(engine, 'c2')
+
+  assert.deepEqual([dark!.outcome, dark!.total], ['miss', 9])
+  assert.deepEqual([lit!.outcome, lit!.total], ['hit', 13])
+})
+
+test('when the last lights burn out together in a fight, the log says once that the party fights in darkness', (t) => {
+  const torch = (id: string, value: number) => ({ id, source: 'torch', bearer: 'c1', remaining: { value, max: 3600 } })
+  const engine = torchFight(t, [5, 2, 5, 2, 5, 2], [torch('l1', 10), torch('l2', 20), torch('l3', 20)])
+  const playRound = () => {
+    engine.act({ type: 'ose.hold' })
+    return lines(goblinWaits(engine)).filter((line) => /burns out|darkness/.test(line))
+  }
+
+  assert.deepEqual(playRound(), ["Brannoc's torch burns out."])
+  assert.deepEqual(playRound(), [
+    "Brannoc's torch burns out.", "Brannoc's torch burns out.", 'The party fights in darkness: -4 to hit (house rule).',
+  ])
+  assert.deepEqual(playRound(), [])
 })
 
 test('the light edit of the Referee uses no torch and no turn in a fight', (t) => {

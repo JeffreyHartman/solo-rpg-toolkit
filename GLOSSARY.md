@@ -200,6 +200,10 @@ _Avoid_: current scene, current level
 A map where the party is safe, for example a town or a village. No stocker runs on it, and the ruleset's dungeon rules do not apply there.
 _Avoid_: town (when it means any settlement), safe zone, base
 
+**Service**:
+What a settlement offers the party through a feature of the kind `shop`, `inn` or `temple`, wherever the party stands on that map, for example a rest at the inn.
+_Avoid_: facility, building
+
 **Link**:
 A way from an area of one map to an area of another map, for example a staircase or a dungeon entrance. A link goes one way. Taking it moves the party to the other map, which becomes the active map. A link can take time, such as a road of 4 hours, and that engine time passes before the party arrives.
 _Avoid_: portal, exit (when it means a way to another map), teleport
@@ -231,6 +235,10 @@ _Avoid_: monster stats, profile
 **XP award**:
 The moment when the experience points (XP) that the party has earned are shared among the living members: when the party comes to a settlement, and when a session ends.
 _Avoid_: XP gain, payout, reward
+
+**House rule**:
+A rule of the harness that the book of the ruleset does not give, such as the -4 to hit in darkness. The card or the line that applies it says "house rule".
+_Avoid_: homebrew, custom rule, optional rule (the book gives an optional rule)
 
 **Hold**:
 To do nothing in one round of a fight. When the player ends the party's turn, each member who has not acted holds.

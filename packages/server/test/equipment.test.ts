@@ -45,6 +45,13 @@ test('an item that the Referee adds by the name of a listed weapon is that weapo
   ])
 })
 
+test('a weapon of two words is found by its one-word spelling', (t) => {
+  const engine = oseEngine(t)
+  for (const name of ['Battleaxe', 'longbow', 'Shortbow', 'Shortsword', 'Warhammer']) refereeAdds(engine, name)
+
+  assert.deepEqual(added(engine).map(({ kind, data }) => ({ kind, data })), ['1d8', '1d6', '1d6', '1d6', '1d6'].map(weapon))
+})
+
 test('an item that the player adds on the sheet gets its kind from the list', (t) => {
   const engine = oseEngine(t)
   engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name: ' dagger ' } })
