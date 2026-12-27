@@ -191,16 +191,7 @@ function wanderingCheck(state: State, ctx: CommandContext, config: PyDict<PyValu
   }]
   if (report.encounter) {
     const monster = report.monster!.result
-    const reaction = report.reaction!.result
-    events.push({
-      type: 'encounter',
-      cause: 'wandering',
-      monsters: monster,
-      distance_feet: report.distance_feet,
-      surprise: report.surprise,
-      reaction,
-      text: `A wandering encounter: ${monster}, ${report.distance_feet} feet away. Reaction: ${reaction}.`,
-    })
+    events.push({ type: 'encounter', cause: 'wandering', monsters: monster, text: `A wandering encounter: ${monster}.` })
     events.push(wake(`a wandering monster appears: ${monster}`))
   }
   return events

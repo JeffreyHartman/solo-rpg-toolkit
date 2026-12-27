@@ -71,6 +71,9 @@ export const DEFAULT_TABLES: Record<string, Ranges> = {
   'potion-a': [[1, 20, 'Fake Healing: heals']],
 }
 
+/** The rolls of an OSE encounter: distance 2d6 (40 feet), surprise of the party and of the monsters (none), reaction 2d6 (hostile). */
+export const HOSTILE = [2, 2, 5, 5, 1, 1]
+
 export function writeTables(dataDir: string, tables: Record<string, Ranges> = DEFAULT_TABLES, drop: string[] = []): void {
   for (const [name, ranges] of Object.entries(tables)) {
     if (drop.includes(name)) continue
