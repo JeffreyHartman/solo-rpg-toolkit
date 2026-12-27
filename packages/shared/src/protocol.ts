@@ -247,6 +247,8 @@ export interface FieldSpec {
   plugin?: string
   choices?: string[]
   parts?: { key: string; label: string }[]
+  /** Set on a group whose sheet draws each part on its own row. */
+  stacked?: boolean
   min?: number
   max_derived?: boolean
   /** A list's sub-field that names a row; two rows cannot share it. The engine's `items` list keys a row by its item id, which is no sub-field. */

@@ -204,7 +204,7 @@ function carriedText(state: State, id: string): string {
 function mechanicalBlock(member: Dict, areaName: string, fields: readonly FieldSpec[], items: string): string {
   const lines = [`> - Position: ${areaName}`]
   for (const spec of fields) {
-    if (Object.hasOwn(member, spec.key)) lines.push(`> - ${spec.label}: ${fieldText(spec, member[spec.key])}`)
+    if ((member[spec.key] ?? null) !== null) lines.push(`> - ${spec.label}: ${fieldText(spec, member[spec.key])}`)
   }
   if (Object.hasOwn(member, 'coins')) lines.push(`> - Coins: ${coinsText(member.coins as Record<string, number>) || 'none'}`)
   lines.push(`> - Items: ${items}`)
