@@ -21,7 +21,7 @@ import { PLAYER, type CommandHandler, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { DEFAULT_TABLES, encounterState, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
-import { copyOseTables, reopen, tempFolder, one, writeTable, type NewMember } from './fixtures.ts'
+import { copyOseTables, reopen, tempFolder, one, wakes, writeTable, type NewMember } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -619,8 +619,6 @@ test('a monster attack card never names strength', (t) => {
   assert.ok(!thrown.target.source.includes('STR'))
   assert.ok(!thrown.text.includes('STR'))
 })
-
-const wakes = (events: Event[]) => events.filter((e) => e.type === 'wake')
 
 test('exploring a new area wakes the referee', (t) => {
   const [, events] = start(t, PARTY_FIRST)

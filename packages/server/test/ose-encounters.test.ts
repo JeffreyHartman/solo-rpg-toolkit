@@ -9,7 +9,7 @@ import { PluginError } from '../src/errors.ts'
 import { activeMap } from '../src/mapstate.ts'
 import type { Event, Token } from '../src/state.ts'
 import { enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
-import { copyOseTables, tempFolder, writeTable } from './fixtures.ts'
+import { copyOseTables, tempFolder, wakes, writeTable } from './fixtures.ts'
 
 // The wandering check hits, and the table gives Goblins.
 const WANDERING_GOBLINS = [1, 3]
@@ -28,7 +28,7 @@ function wander(t: TestContext, rolls: number[], ruleset?: OsePlugin): { engine:
 
 const records = (engine: Engine) => oseData(engine.state()).encounters
 const encounterCards = (events: Event[]) => events.filter((e) => e.procedure === 'ose.encounter')
-const wakes = (events: Event[]) => events.filter((e) => e.type === 'wake').map((e) => e.reason)
+const wakeReasons = (events: Event[]) => wakes(events).map((e) => e.reason)
 const fighters = (engine: Engine) => (engine.state().combat as Combat).rows.map((row) => row.token)
 const monsterTokens = (engine: Engine) => activeMap(engine.state()).tokens.filter((token) => token.kind === 'monster')
 const attackActions = (engine: Engine) => engine.availableActions().filter((action) => action.label.startsWith('Attack the'))
@@ -114,7 +114,7 @@ for (const [name, reaction] of STANDS_BY) {
 
     assert.equal(engine.state().combat, null)
     assert.deepEqual(monsterTokens(engine).map((token) => [token.label, token.area]), [['goblin', 'area-2']])
-    assert.ok(wakes(events).includes(`the party meets goblin, 40 feet away. ${name}. The party is surprised`), wakes(events).join('\n'))
+    assert.ok(wakeReasons(events).includes(`the party meets goblin, 40 feet away. ${name}. The party is surprised`), wakeReasons(events).join('\n'))
   })
 }
 
@@ -187,7 +187,7 @@ test('the Referee is woken when the party walks away from a group that stands by
 
   const left = engine.act({ type: 'move', to: 'start' })
 
-  assert.deepEqual(wakes(left), ['the party leaves goblin behind in Area 2, and the Referee decides whether the monsters follow'])
+  assert.deepEqual(wakeReasons(left), ['the party leaves goblin behind in Area 2, and the Referee decides whether the monsters follow'])
 })
 
 test('the Referee is woken when the party takes a link away from a group that stands by', (t) => {
@@ -198,12 +198,12 @@ test('the Referee is woken when the party takes a link away from a group that st
 
   const left = engine.act({ type: 'move', link: 'down' })
 
-  assert.deepEqual(wakes(left), ['the party leaves 2 goblins behind in Area 2, and the Referee decides whether the monsters follow'])
+  assert.deepEqual(wakeReasons(left), ['the party leaves 2 goblins behind in Area 2, and the Referee decides whether the monsters follow'])
 })
 
 test('the party walks away from a group that is gone with no wake', (t) => {
   const { engine, events } = wander(t, [...NEUTRAL, 6])
   removeToken(engine, placedToken(events).id)
 
-  assert.deepEqual(wakes(engine.act({ type: 'move', to: 'start' })), [])
+  assert.deepEqual(wakeReasons(engine.act({ type: 'move', to: 'start' })), [])
 })

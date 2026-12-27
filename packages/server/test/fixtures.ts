@@ -21,7 +21,7 @@ import { judgmentRequest } from '../src/judgment.ts'
 import type { MapData } from '../src/mapstate.ts'
 import type { Library } from '../src/library.ts'
 import { createApp, type ServedReferee } from '../src/server.ts'
-import type { GameMap, Member, State } from '../src/state.ts'
+import { WAKE, type Event, type GameMap, type Member, type State } from '../src/state.ts'
 import { loads, pyCopy, pyDict, type PyDict, type PyValue } from '../src/python.ts'
 
 function data(name: string): unknown {
@@ -39,6 +39,8 @@ export function one<T>(items: readonly T[]): T {
   assert.equal(items.length, 1, `expected exactly one item, got ${JSON.stringify(items)}`)
   return items[0] as T
 }
+
+export const wakes = (events: Event[]): Event[] => events.filter((e) => e.type === WAKE)
 
 /** A new temp folder that is removed when the test `t` ends. */
 export function tempFolder(t: TestContext): string {

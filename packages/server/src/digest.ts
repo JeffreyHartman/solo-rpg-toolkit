@@ -44,7 +44,7 @@ export function digests(entries: StoredEntry[]): Digest {
 }
 
 /** The lines of one command's events in order, joined, without a line that an earlier one already holds. */
-export function groupLine(events: Event[], line: EventLine): string {
+function groupLine(events: Event[], line: EventLine): string {
   const lines: string[] = []
   for (const event of events) {
     if (SKIPPED.has(event.type) || truthy(event.route as PyValue) || !pyStrip(pyStr(pyOr(event.text, '')))) continue
