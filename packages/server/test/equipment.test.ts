@@ -45,6 +45,13 @@ test('an item that the Referee adds by the name of a listed weapon is that weapo
   ])
 })
 
+test('a weapon of two words is found by its one-word spelling', (t) => {
+  const engine = oseEngine(t)
+  for (const name of ['Battleaxe', 'longbow', 'Shortbow', 'Shortsword', 'Warhammer']) refereeAdds(engine, name)
+
+  assert.deepEqual(added(engine).map(({ kind, data }) => ({ kind, data })), ['1d8', '1d6', '1d6', '1d6', '1d6'].map(weapon))
+})
+
 test('an item that the player adds on the sheet gets its kind from the list', (t) => {
   const engine = oseEngine(t)
   engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name: ' dagger ' } })
@@ -56,12 +63,24 @@ test('the American spelling of a name finds the armour of the book', (t) => {
   const engine = oseEngine(t)
   refereeAdds(engine, 'Leather armor')
   engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name: 'leather armor' } })
-  refereeAdds(engine, 'Leather')
 
   const armour = { carrier: 'c1', kind: 'armour', data: { ac: 7, worn: false } }
-  assert.deepEqual(added(engine), [
-    { name: 'Leather armor', ...armour }, { name: 'leather armor', ...armour }, { name: 'Leather', carrier: 'c1', kind: 'item', data: {} },
-  ])
+  assert.deepEqual(added(engine), [{ name: 'Leather armor', ...armour }, { name: 'leather armor', ...armour }])
+})
+
+test('gear with the name of another game is the OSE gear that matches it, under its own name', (t) => {
+  const engine = oseEngine(t)
+  const matches: [string, string, Record<string, unknown>][] = [
+    ['Longsword', 'weapon', { damage: '1d8' }], ['Greatsword', 'weapon', { damage: '1d10' }], ['Halberd', 'weapon', { damage: '1d10' }],
+    ['Leather', 'armour', { ac: 7 }], ['Full plate', 'armour', { ac: 3 }], ['Light shield', 'shield', { bonus: 1 }], ['Heavy shield', 'shield', { bonus: 1 }],
+  ]
+  for (const [name] of matches) refereeAdds(engine, name)
+  refereeAdds(engine, 'Breastplate')
+
+  assert.deepEqual(
+    added(engine).map(({ name, kind, data }) => [name, kind, data]),
+    [...matches.map(([name, kind, data]) => [name, kind, { ...data, ...(kind === 'weapon' ? { equipped: false } : { worn: false }) }]), ['Breastplate', 'item', {}]],
+  )
 })
 
 test('an item whose name only holds a listed name is a plain item', (t) => {

@@ -12,7 +12,7 @@ import { REFEREE_DEFAULTS } from '../settings.ts'
 import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee, type TurnInput, type TurnKind } from './base.ts'
 import { done, text, toolResult, toolStart, type RefereeEvent, type ToolResultEvent } from './events.ts'
 import { ENGINE_TOOL_PREFIX } from './guard.ts'
-import { RefereeTools, turnState } from './tools.ts'
+import { RefereeTools } from './tools.ts'
 
 export interface Say {
   kind: 'say'
@@ -98,8 +98,7 @@ export class ScriptedReferee implements Referee {
 
   async *turn(playerInput: string, digest: string | null = null, kind: TurnKind = 'play'): AsyncGenerator<RefereeEvent> {
     const writeUp = kind === 'write-up'
-    this.tools.turn = kind
-    const snapshot = turnState(this.tools.engine, kind)
+    const snapshot = this.tools.startTurn(kind)
     const opening = writeUp || this.fresh ? sessionOpening(this.tools.paths, snapshot.session) : null
     if (!writeUp) this.fresh = false
     const prompt = turnPrompt(playerInput, snapshot, opening, digest)

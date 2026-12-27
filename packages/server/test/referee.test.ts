@@ -30,6 +30,11 @@ function scripted(engine: Engine, ...turns: Step[][]): ScriptedReferee {
   return new ScriptedReferee(engine, engine.paths, turns)
 }
 
+const STATE_HOLDS = 'Unchanged: the <state> block of this turn still holds.'
+
+/** What the state tool answers beside the snapshot. */
+const STATE_EXTRAS = ['actions', 'procedures', 'creation', 'judgment_categories', 'map_facts', 'make_procedures', 'stockers']
+
 const toolResults = (events: RefereeEvent[]) => events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
 
 /** The one tool result of a turn with one scripted call. */
@@ -118,11 +123,25 @@ test('the move tool takes the connection it names', async (t) => {
   assert.equal(partyArea(engine.state()), 'hall')
 })
 
-test('the state tool returns the snapshot', async (t) => {
+test('a state call as the first tool call of a turn says that the state block holds and gives all the rest', async (t) => {
   const events = await runTurn(scripted(oseEngine(t), [Call('mcp__engine__state', {})]))
 
   assert.equal((events[0] as { label: string }).label, 'Checking the state')
-  assert.equal(partyArea(((events[1] as ToolResultEvent).output as { state: State }).state), 'gate')
+  const { state, ...rest } = (events[1] as ToolResultEvent).output as Record<string, unknown>
+  assert.equal(state, STATE_HOLDS)
+  assert.deepEqual(Object.keys(rest), STATE_EXTRAS)
+})
+
+test('a state call after a command that changed the state returns the new snapshot', async (t) => {
+  const engine = oseEngine(t)
+  const state = Call('mcp__engine__state', {})
+
+  const results = toolResults(await runTurn(scripted(engine, [state, Call('mcp__engine__move', { to: 'hall' }), state])))
+
+  const [before, , after] = results.map((result) => result.output as Record<string, unknown>)
+  assert.equal(before!.state, STATE_HOLDS)
+  assert.equal(partyArea(after!.state as State), 'hall')
+  assert.deepEqual(Object.keys(after!), ['state', ...STATE_EXTRAS])
 })
 
 test('reading a vault note is allowed and labelled with its vault path', async (t) => {

@@ -3,7 +3,7 @@
  * finds with a `gear_found` event.
  *
  * Coin amounts come from the coin tables of the table family, one `NdM gp` slot per difficulty context. Gems and items become
- * rows of the party gear.
+ * rows of the party gear. An item row that holds a list of ranges is rolled on for the item.
  */
 import type { Action } from '@solo-rpg/shared/protocol'
 import { parseCoinSlot } from '../../../packages/server/src/coins.ts'
@@ -27,7 +27,10 @@ const ITEM_TABLES: [string, (c: string) => string][] = [
 const LEVELS = ['low', 'medium', 'high']
 const MAX_DEPTH = 2
 const MAX_REROLLS = 10
-const GEM_COUNT = new RegExp(`(\\p{Nd}+)d(\\p{Nd}+)${PY_SPACE_CLASS}*x`, 'u')
+const LIST_ENTRY = /^\s*(?:\d+-)?(\d+)=(.+)$/su
+// The weapon and armour rows end in one bonus for each difficulty context, and the first of them is "Normal".
+const ENTRY_NAME_END = /\(|\sNormal\s+\+1/u
+const DICE_COUNT = new RegExp(`(\\p{Nd}+)d(\\p{Nd}+)${PY_SPACE_CLASS}*x`, 'u')
 
 /** What a draw gives: gold, gems and items by name, the first roll, and each Favorable choice still open. */
 interface Gain {
@@ -127,6 +130,13 @@ function merge(into: Gain, other: Gain): void {
   }
 }
 
+/** What one table row names: the row itself, or the entry of its list that `roll` fell on. */
+interface RowItem {
+  name: string
+  count: number
+  roll?: string
+}
+
 /** A table that a treasure rolls on: the main treasure table, or one that its rows send to. */
 interface TreasureTable {
   name: string
@@ -135,7 +145,7 @@ interface TreasureTable {
   /** The card outcome of a row that is none of `SPECIAL_ROWS`. */
   outcome: (low: string) => string
   /** What such a row gives. */
-  gain: (rolled: TableRoll) => Gain
+  gain: (rolled: TableRoll, item: RowItem) => Gain
 }
 
 /** The rows, by the start of their text, that every treasure table can hold, with their card outcomes. */
@@ -149,13 +159,16 @@ function draw(d: Draw, table: TreasureTable, depth: number): Gain {
     const rolled = roll(d.dataDir, table.name, d.dice)
     const low = pyStrip(rolled.result).toLowerCase()
     const special = SPECIAL_ROWS.find(([prefix]) => low.startsWith(prefix))?.[1]
-    d.events.push(card(TREASURE, rolled, table.label, special ?? table.outcome(low)))
+    const item = rollList(rolled.result, d.dice) ?? { name: rowName(rolled.result), count: 1 }
+    const event = card(TREASURE, rolled, table.label, special ?? table.outcome(low))
+    if (item.roll) Object.assign(event, { text: `${table.label}: ${item.name}`, detail: `${event.detail as string}, then ${item.roll} on its row` })
+    d.events.push(event)
     if (special === 'poison') {
       d.notes.push('The treasure carries a contact poison.')
       continue
     }
     if ((special === 'more' || special === 'favorable') && depth >= MAX_DEPTH) continue
-    const gain = special === undefined ? table.gain(rolled) : empty()
+    const gain = special === undefined ? table.gain(rolled, item) : empty()
     gain.first = rolled.roll
     if (special === 'more' || special === 'favorable') {
       const first = draw(d, table, depth + 1)
@@ -173,9 +186,9 @@ function mainTable(d: Draw): TreasureTable {
   return {
     name: `treasure-${d.letter}`, label: 'Treasure',
     outcome: (low) => (levelOf(low, 'coin') ? 'coins' : levelOf(low, 'gem') ? 'gems' : 'item'),
-    gain: (rolled) => {
+    gain: (rolled, item) => {
       const table = subTable(pyStrip(rolled.result).toLowerCase(), d)
-      return table === null ? { ...empty(), items: pyDict([[rowName(rolled.result), 1]]) } : draw(d, table, 0)
+      return table === null ? { ...empty(), items: pyDict([[item.name, item.count]]) } : draw(d, table, 0)
     },
   }
 }
@@ -193,7 +206,7 @@ function subTable(low: string, d: Draw): TreasureTable | null {
   if (gem) {
     return {
       name: `treasure-${gem}-gem-${d.letter}-${d.family}`, label: 'Gems', outcome: () => 'gems',
-      gain: (rolled) => ({ ...empty(), gems: pyDict([[rowName(rolled.result), gemCount(rolled.result, d.dice)]]) }),
+      gain: (rolled) => ({ ...empty(), gems: pyDict([[rowName(rolled.result), rollCount(rolled.result, d.dice)]]) }),
     }
   }
   const item = ITEM_TABLES.find(([prefix]) => low.startsWith(prefix))
@@ -201,8 +214,27 @@ function subTable(low: string, d: Draw): TreasureTable | null {
   const [prefix, name] = item
   return {
     name: name(d.letter), label: 'Item', outcome: () => 'item',
-    gain: (rolled) => ({ ...empty(), items: pyDict([[`${prefix === 'potion' ? 'Potion of ' : ''}${rowName(rolled.result)}`, 1]]) }),
+    gain: (_, entry) => ({ ...empty(), items: pyDict([[`${prefix === 'potion' ? 'Potion of ' : ''}${entry.name}`, entry.count]]) }),
   }
+}
+
+/**
+ * Roll on the list that `row` holds after its name, such as "Blades: 1-3=Dagger; 4=2d4x darts". The roll falls on the first
+ * entry whose highest number is at least the roll, because lists in the book skip or repeat a number. Null for a row
+ * with no list, or with a list whose highest numbers do not rise.
+ */
+function rollList(row: string, dice: DiceSource): RowItem | null {
+  const entries: { max: number; text: string }[] = []
+  let highest = 0
+  for (const part of row.slice(row.indexOf(':') + 1).split(';')) {
+    const [, max, text] = LIST_ENTRY.exec(part) ?? []
+    if (max === undefined || Number(max) <= highest) return null
+    highest = Number(max)
+    entries.push({ max: highest, text: text! })
+  }
+  const roll = dice.roll(1, highest)
+  const name = entries.find((entry) => roll <= entry.max)!.text.split(ENTRY_NAME_END)[0]!
+  return { name: pyStrip(name.replace(DICE_COUNT, '')), count: rollCount(name, dice), roll: `d${highest} ${roll}` }
 }
 
 /** The level that a row such as "Low Coin" names for `what`, or undefined. */
@@ -227,8 +259,8 @@ function coins(result: string, index: number, dice: DiceSource, table: string): 
   return total * factor
 }
 
-function gemCount(result: string, dice: DiceSource): number {
-  const match = GEM_COUNT.exec(result)
+function rollCount(result: string, dice: DiceSource): number {
+  const match = DICE_COUNT.exec(result)
   if (match === null) return 1
   let total = 0
   for (let i = 0; i < pyInt(match[1]!)!; i++) total += dice.roll(1, pyInt(match[2]!)!)

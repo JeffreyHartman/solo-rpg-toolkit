@@ -9,7 +9,7 @@ import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { EngineEvent } from '../../../packages/server/src/events.ts'
 import { findToken } from '../../../packages/server/src/mapstate.ts'
 import { isWholeNumber, pyList, pyOr, pyRepr, pyStr, pyStrip } from '../../../packages/server/src/python.ts'
-import { REFEREE, type CommandHandler, type CommandTool, type PlayerView, type Registry, type Trigger } from '../../../packages/server/src/registry.ts'
+import { REFEREE, type CommandHandler, type CommandTool, type Registry, type Trigger } from '../../../packages/server/src/registry.ts'
 import type { State } from '../../../packages/server/src/state.ts'
 import { timeOf } from '../../../packages/server/src/time.ts'
 import { oseData, type OseData } from './data.ts'
@@ -34,7 +34,6 @@ const MONSTER_HP_TOOL: CommandTool = {
 export function register(registry: Registry): void {
   registry.addCommand('ose.monster_hp', monsterHp, [REFEREE], MONSTER_HP_TOOL)
   registry.addTrigger('token', removedTrigger)
-  registry.addPlayerView('ose', withoutKept)
 }
 
 /** Keep the hit points of each monster that is left in `combat`, which ends now. */
@@ -79,6 +78,7 @@ const removedTrigger: Trigger<EngineEvent<'token'>> = (state, { change, token })
   return []
 }
 
-const withoutKept: PlayerView = (data) => {
-  delete (data as OseData).kept_hp
+/** Take the kept hit points out of the player's copy of the plugin data. */
+export function hideHitPoints(shown: OseData): void {
+  delete shown.kept_hp
 }

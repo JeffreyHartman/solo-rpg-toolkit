@@ -1,10 +1,12 @@
-/** Tests for the services of a settlement in OSE through `Engine.act`: the rest at an inn (#227) and the visit to a temple (#229). */
+/** Tests for the services of a settlement in OSE through `Engine.act`: the rest at an inn (#227), the visit to a temple (#229) and the shop (#230). */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import type { ShopView } from '../../../plugins/ose/server/shop-view.ts'
 import type { Engine } from '../src/engine.ts'
 import type { MapData } from '../src/mapstate.ts'
 import { pyCopy } from '../src/python.ts'
+import { PLAYER, REFEREE, type Actor } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, GameMap } from '../src/state.ts'
 import { goblinFight, HAND_MADE_MAP, makeCampaign, one, reopen, tempFolder, type CampaignOptions, type NewMember } from './fixtures.ts'
@@ -133,3 +135,102 @@ for (const [where, options, message] of [
     assert.deepEqual(templeOffers(engine), [])
   })
 }
+
+/** An engine on a settlement with a shop, where Hob holds `gp` gold and 50 silver, and the party `partyGp` gold. */
+function shopEngine(t: TestContext, gp: number, partyGp = 0, options: CampaignOptions = {}): Engine {
+  const party = [hurt('Hob', 4, 4, { coins: { gp, sp: 50 } }), hurt('Odo', 0, 5, { coins: { gp: 100 }, conditions: ['dead'] })]
+  const engine = townEngine(t, [], { mapData: settlementWith('shop'), party, ...options })
+  engine.act({ type: 'set_field', who: 'party', field: 'coins', part: 'gp', value: partyGp })
+  return engine
+}
+
+const buy = (engine: Engine, item: string, quantity = 1, buyer = 'c1', actor: Actor = PLAYER) =>
+  engine.act({ type: 'ose.buy', item, quantity, buyer }, actor)
+const gold = (engine: Engine) => {
+  const { party } = engine.state()
+  return { buyer: party.members[0]!.coins!.gp, party: party.coins!.gp }
+}
+const carried = (engine: Engine) => (engine.state().items ?? []).map(({ id: _, ...item }) => item)
+const shopRows = (engine: Engine) => (engine.playerState() as unknown as { ose: ShopView }).ose.shop
+
+test('a purchase takes the price from the buyer, adds the item of the equipment list and shows one card', (t) => {
+  const engine = shopEngine(t, 30)
+
+  const events = buy(engine, 'Sword')
+
+  assert.deepEqual(gold(engine), { buyer: 20, party: 0 })
+  assert.deepEqual(carried(engine), [{ name: 'Sword', quantity: 1, carrier: 'c1', kind: 'weapon', data: { damage: '1d8', equipped: false } }])
+  assert.deepEqual(events.map((e) => e.type), ['mechanics'])
+  assert.equal(cardOf(events).text, 'Hob buys a sword for 10 gp.')
+  assert.equal(cardOf(events).cite.rule, 'ose.buying_equipment')
+})
+
+const PACKS: [item: string, quantity: number, count: number, paid: number, text: string][] = [
+  ['Torch', 1, 6, 1, 'Hob buys 6 torches for 1 gp.'],
+  ['Torch', 2, 12, 2, 'Hob buys 12 torches for 2 gp.'],
+  ["Thieves' tools", 2, 2, 50, "Hob buys 2 thieves' tools for 50 gp."],
+]
+for (const [item, quantity, count, paid, text] of PACKS) {
+  test(`a purchase of ${quantity} x ${item} gives ${count} for ${paid} gp`, (t) => {
+    const engine = shopEngine(t, 60)
+
+    const events = buy(engine, item, quantity)
+
+    assert.deepEqual(carried(engine).map((i) => [i.name, i.quantity]), [[item, count]])
+    assert.equal(gold(engine).buyer, 60 - paid)
+    assert.equal(cardOf(events).text, text)
+  })
+}
+
+test('the party pays the gold that the buyer lacks', (t) => {
+  const engine = shopEngine(t, 4, 10)
+
+  buy(engine, 'Sword')
+
+  assert.deepEqual(gold(engine), { buyer: 0, party: 4 })
+})
+
+const NO_SALE: [why: string, item: string, quantity: number, buyer: string, message: RegExp][] = [
+  ['that costs more than the gold at hand', 'Sword', 1, 'c1', /the price is 10 gp, and Hob and the party have 7 gp/],
+  ['of an item that is not on the equipment list', 'Vorpal sword', 1, 'c1', /the shop does not sell 'Vorpal sword'/],
+  ['of no items', 'Torch', 0, 'c1', /quantity of 1 or more/],
+  ['by a dead buyer', 'Torch', 1, 'c2', /Odo is dead/],
+]
+for (const [why, item, quantity, buyer, message] of NO_SALE) {
+  test(`a purchase ${why} is refused and changes nothing`, (t) => {
+    const engine = shopEngine(t, 4, 3)
+    const before = engine.state()
+
+    assert.throws(() => buy(engine, item, quantity, buyer), message)
+
+    assert.deepEqual(engine.state(), before)
+  })
+}
+
+const SHUT: [where: string, options: CampaignOptions, message: RegExp][] = [
+  ['on a settlement with no shop', { mapData: settlementWith('inn') }, /no shop is open here/],
+  ['on a dungeon map that has a shop', { mapData: mapWith('shop') }, /no shop is open here/],
+  ['in a fight', { changes: { combat: goblinFight('level-1') } }, /during a fight/],
+]
+for (const [where, options, message] of SHUT) {
+  test(`the shop is closed ${where}`, (t) => {
+    const engine = shopEngine(t, 30, 0, options)
+
+    assert.throws(() => buy(engine, 'Torch'), message)
+    assert.equal(shopRows(engine), undefined)
+  })
+}
+
+test('the player gets the rows of the equipment list while the shop is open, and engine state does not keep them', (t) => {
+  const engine = shopEngine(t, 30)
+
+  const rows = shopRows(engine)!
+
+  assert.deepEqual(rows.find((r) => r.name === 'Torch'), { name: 'Torch', kind: 'item', price: 1, count: 6 })
+  assert.deepEqual(rows.find((r) => r.name === 'Sword'), { name: 'Sword', kind: 'weapon', price: 10, count: 1 })
+  assert.ok(!('shop' in (engine.state().ose as object)))
+})
+
+test('the Referee cannot buy', (t) => {
+  assert.throws(() => buy(shopEngine(t, 30), 'Torch', 1, 'c1', REFEREE), /only the player can send 'ose.buy'/)
+})

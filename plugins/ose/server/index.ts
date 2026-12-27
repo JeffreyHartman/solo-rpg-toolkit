@@ -12,7 +12,7 @@ import {
   ROLL_SCORES_OUTCOMES, rollScoresCommand,
 } from './character.ts'
 import * as checks from './checks.ts'
-import { initialData } from './data.ts'
+import { initialData, type OseData } from './data.ts'
 import { DEFAULT_ITEM_KIND, ITEM_KINDS } from './items.ts'
 import * as combat from './combat.ts'
 import * as doors from './doors.ts'
@@ -34,6 +34,7 @@ export const REFEREE_GUIDE = `## Ruleset: Old-School Essentials (OSE)
 - The dungeon level and the wandering check settings are map facts of each map: \`ose.dungeon_level\`, \`ose.wandering_table\`, \`ose.wandering_interval\`, \`ose.wandering_die\`, and \`ose.wandering_chance\`. The wandering check runs only on a map whose stocker is \`ose\`.
 - Mark a town or another safe place as a settlement, with \`settlement\` of \`make_map\` or \`set_map\`. No dungeon turn and no wandering check runs there.
 - In a settlement with a feature of the kind \`inn\`, the player rests for days with the rest buttons, and the engine passes the time and heals the party. You can take coins for the stay with \`edit\`. Outside a settlement, pass the time of a long rest with \`pass_time\` and heal with \`edit\`.
+- In a settlement with a feature of the kind \`shop\`, the player buys the gear of the equipment list at list prices in the shop panel, and the engine moves the gold and the item. Anything else, such as haggling, a rare item or selling loot, is your ruling with \`edit\`.
 - In a settlement with a feature of the kind \`temple\`, the player can visit the temple with a button, which wakes you. Play its priests. The engine has no rule for what they do: heal with \`edit\` and take coins for it with \`edit\`, by your own ruling.
 - A step through a closed door rolls to force it on its own, so do not propose a roll for a stuck door. A door the party knows is locked needs your ruling.
 - A successful Search finds the hidden secret doors and door traps of the party area on its own. A step through a door with a hidden trap springs it on its own, and you narrate the result.
@@ -87,6 +88,11 @@ export class OsePlugin implements Plugin {
       registry.addMapFact(this, key, fallback, description)
     }
     registry.addStateDefault('ose', initialData)
+    const showShop = services.shopView(this.dataDir)
+    registry.addPlayerView('ose', (data, state) => {
+      keptHp.hideHitPoints(data as OseData)
+      showShop(data, state)
+    })
     registry.addProcedure('ose.create_character', createCharacter, undefined, {
       label: 'Create a character', inputs: CREATE_CHARACTER_INPUTS, outcomes: CREATE_CHARACTER_OUTCOMES, rule: 'ose.creating_a_character',
     })
@@ -115,6 +121,6 @@ export class OsePlugin implements Plugin {
     encounters.register(registry, this.dataDir, this.bestiary)
     xp.register(registry)
     registry.addActionProvider(dungeonTurn.dungeonActions)
-    services.register(registry)
+    services.register(registry, this.dataDir)
   }
 }

@@ -414,6 +414,20 @@ test('compact sends the compact command and waits for it', async (t) => {
   assert.deepEqual(clients[0]!.script, [])
 })
 
+test('after a compact, the state tool of the next turn says that the state block of that turn holds', async (t) => {
+  const readState = [
+    toolUse('t1', 'mcp__engine__state', {}), runEngineTool('state', {}), toolResultMessage('t1'), result(),
+  ]
+  const { referee } = makeReferee(openEngine(campaign(t)), [[result()], [result()], readState])
+  await runTurn(referee)
+  await referee.compact()
+
+  const events = await runTurn(referee)
+
+  const { output } = events.find((e) => e.type === 'tool_result')!
+  assert.equal((output as { state: unknown }).state, 'Unchanged: the <state> block of this turn still holds.')
+})
+
 /** The chat line that the server sends for a compact after a turn that ends at 61,200 tokens, which leaves `after`. */
 async function compactLine(t: TestContext, after: number): Promise<unknown> {
   const engine = openEngine(campaign(t))
