@@ -128,6 +128,10 @@ _Avoid_: approval mode
 The number a roll must meet, for example an ability score, a save, a DC, or an AC. It comes from plugin data when the data exists; otherwise it is a proposal input. Every mechanics card carries a citation.
 _Avoid_: difficulty (when it means the number)
 
+**Thief skill**:
+What only a thief can try with a roll against the chance of its level, for example to open locks. When the thief cannot judge how well it went, as in moving silently, only the Referee gets the result.
+_Avoid_: ability, talent, proficiency
+
 **Outcome**:
 One of the named results that the roll of a procedure can get, for example Success or Failure, or the four answers of a Mythic fate check. Each outcome has a tone from the side of the party: good, mixed, or bad.
 _Avoid_: result (when it means the band), band, degree of success

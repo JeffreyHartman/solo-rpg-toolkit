@@ -21,6 +21,8 @@ import { connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen
 import { CampaignPaths, loadState, STATE_VERSION } from '../src/campaign.ts'
 import { activeMap, activeMapId, partyArea } from '../src/mapstate.ts'
 
+const REPO = fileURLToPath(new URL('../../..', import.meta.url))
+
 /**
  * `main` with `argv`, a `run` that only records its host and port, and a fixed LAN address. The working folder does not
  * exist, so a relative campaigns folder that a test leaves in `argv` fails and writes nothing.
@@ -31,7 +33,7 @@ async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<
   const out: string[] = []
   const err: string[] = []
   const deps: MainDeps = {
-    repo: fileURLToPath(new URL('../../..', import.meta.url)),
+    repo: REPO,
     run: (app, host, port, listening) => {
       apps.push(app)
       calls.push([host, port])

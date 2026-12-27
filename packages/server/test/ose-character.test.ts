@@ -201,6 +201,7 @@ test('a typed-in character gets the typed values, full hit points and the saves 
   const [member] = engine.state().party.members
   assert.deepEqual(Object.entries(member!.abilities as object), FIGHTER_SCORES)
   assert.equal(member!.level, 4)
+  assert.deepEqual([member!.xp, member!.next_level], [8000, '16000'])
   assert.deepEqual(member!.hp, { value: 21, max: 21 })
   assert.equal(member!.coins!.gp, 35)
   assert.deepEqual(member!.saves, { death: 10, wands: 11, paralysis: 12, breath: 13, spells: 14 })

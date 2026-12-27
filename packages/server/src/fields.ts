@@ -11,7 +11,9 @@
  *   and the new value), or `derived` (the engine refuses an edit).
  * - `card`: true when the character card shows the field (default false).
  * - `choices`: a `choice` field: the list of allowed values.
- * - `parts`: a `group` field: `key -> label` of its named integers, in order.
+ * - `parts`: a `group` field: `key -> label` of its named integers, in order. A `derived` group can hold text in place
+ *   of each integer.
+ * - `stacked`: a `group` field: true when the sheet draws each part on its own row (default false).
  * - `min`: a `track` field: the lowest value; a track's value in the state is `{value, max}`.
  * - `max_derived`: a `track` field: true when the ruleset calculates `max` (default false).
  * - `fields`: a `list` field: `key -> sub-field spec` of each row, in column order. A sub-field spec takes `type`
@@ -30,7 +32,7 @@ export type FieldSpecData = Record<string, PyValue>
 export const FIELD_TYPES = ['string', 'text', 'integer', 'boolean', 'choice', 'group', 'track', 'list'] as const
 export const ROW_TYPES = ['string', 'integer', 'boolean', 'choice', 'track'] as const
 export const EDIT_KINDS = ['free', 'correction', 'derived'] as const
-const KEYS = ['type', 'label', 'edit', 'card', 'choices', 'parts', 'min', 'max_derived', 'fields', 'row_key', 'roll']
+const KEYS = ['type', 'label', 'edit', 'card', 'choices', 'parts', 'stacked', 'min', 'max_derived', 'fields', 'row_key', 'roll']
 const ROLL_KEYS = ['procedure', 'member', 'part']
 const ROW_KEYS = ['type', 'label', 'choices', 'min', 'max_derived', 'default']
 
@@ -56,6 +58,7 @@ export class FieldSpec {
   readonly choices: string[]
   readonly min: number | null
   readonly maxDerived: boolean
+  readonly stacked: boolean
 
   constructor(
     key: string,
@@ -72,6 +75,7 @@ export class FieldSpec {
     rowKey: string | null = null,
     roll: [string, string][] = [],
     default_: number | null = null,
+    stacked = false,
   ) {
     this.key = key
     this.type = type
@@ -87,6 +91,7 @@ export class FieldSpec {
     this.rowKey = rowKey
     this.roll = roll
     this.default = default_
+    this.stacked = stacked
   }
 
   subField(key: unknown): FieldSpec | undefined {
@@ -105,6 +110,7 @@ export class FieldSpec {
     if (this.plugin !== null) out.plugin = this.plugin
     if (this.type === 'choice') out.choices = [...this.choices]
     if (this.type === 'group') out.parts = this.parts.map(([key, label]) => pyDict([['key', key], ['label', label]]))
+    if (this.stacked) out.stacked = true
     if (this.type === 'track') {
       out.min = this.min
       out.max_derived = this.maxDerived
@@ -182,7 +188,7 @@ function parseOne(key: string, spec: FieldSpecData, plugin: string | null, rowOf
   const field = new FieldSpec(
     key, kind as string, label, edit as string, truthy(spec.card ?? false), choices, parts,
     kind === 'track' ? (minimum as number) : null, truthy(spec.max_derived ?? false), plugin, [], null,
-    parseRoll(spec.roll, kind as string, fail), default_ ?? null,
+    parseRoll(spec.roll, kind as string, fail), default_ ?? null, truthy(spec.stacked ?? false),
   )
   if (kind !== 'list') return field
   const rows = spec.fields as PyDict<FieldSpecData> | null | undefined
