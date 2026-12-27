@@ -529,11 +529,11 @@ test('the vault holds only what the player saw, and the Referee log holds the hi
 `)
   assert.equal(readFileSync(paths.refereeLog(1), 'utf8'), `# Session 001 Referee log
 
-- Encounter: Secret
-- Secret: A hidden latch
-- Encounter: Trap
-- Trap: Dart
-- DC: +2 on roll
+- Encounter: Secret [table row: Secret] (hidden from the player)
+- Secret: A hidden latch [table row: A hidden latch] (hidden from the player)
+- Encounter: Trap [table row: Trap] (hidden from the player)
+- Trap: Dart [table row: Dart: Save vs breath] (hidden from the player)
+- DC: +2 on roll [table row: +2 on roll] (hidden from the player)
 `)
   const notes = readdirSync(paths.vault, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.md'))
   assert.deepEqual(notes.filter((name) => /hidden latch|Dart|Save vs breath/.test(readFileSync(join(paths.vault, name), 'utf8'))), [])

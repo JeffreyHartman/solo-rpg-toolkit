@@ -11,7 +11,7 @@ import { itemsOf, itemText } from './items.ts'
 import { status, type LightSource } from './light.ts'
 import type { TimeUnit } from './time.ts'
 import { PARTY } from './party.ts'
-import { eventLine, isHidden, playerEvents } from './playerview.ts'
+import { eventLine, isHidden, playerEvents, refereeLine } from './playerview.ts'
 import { area, hasMap, partyArea } from './mapstate.ts'
 import { byCodePoint, pad3, pyDumps, pyReadTextStrict, pyReplace, pySplitlines, pyStr, pyStrip, truthy, type PyValue, pyPath } from './python.ts'
 import type { StateNote } from './registry.ts'
@@ -42,13 +42,13 @@ type Dict = Record<string, PyValue>
  * Referee log. The raw log is made even with no line for it, because it marks the session as open (ADR 0007).
  */
 export function logEvents(paths: CampaignPaths, session: number, events: Event[]): void {
-  appendFileSync(openRawLog(paths, session), logLines(playerEvents(events)))
+  appendFileSync(openRawLog(paths, session), logLines(playerEvents(events).map(eventLine)))
   const hidden = events.filter(isHidden)
-  if (hidden.length) appendFileSync(openRefereeLog(paths, session), logLines(hidden))
+  if (hidden.length) appendFileSync(openRefereeLog(paths, session), logLines(hidden.map(refereeLine)))
 }
 
-function logLines(events: Event[]): string {
-  return events.map((e) => `- ${eventLine(e)}\n`).join('')
+function logLines(lines: string[]): string {
+  return lines.map((line) => `- ${line}\n`).join('')
 }
 
 /** The raw log of `session`, made with its heading and listed in `_index.md` when it does not exist yet. */
