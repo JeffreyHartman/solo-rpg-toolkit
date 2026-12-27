@@ -122,7 +122,7 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   await page.screenshot({ path: `${shots}/delve-fate-check.png` })
   await expect(said).toHaveCount(4)
 
-  // Tess adds a sword to her items and equips it as a weapon.
+  // Tess adds a sword to her items, which arrives as a weapon with its die, and equips it.
   await page.locator('[data-dock="right"]').getByRole('button', { name: 'Party', exact: true }).click()
   await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Tess/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Tess' })
@@ -131,9 +131,7 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   await items.getByRole('button', { name: 'Add to Items' }).click()
   await items.getByRole('button', { name: 'Open Sword' }).click()
   const details = items.getByRole('group', { name: 'Sword details' })
-  await details.getByLabel('Sword Kind').selectOption({ label: 'Weapon' })
-  await details.getByLabel('Sword Damage').fill('1d8')
-  await details.getByLabel('Sword Damage').press('Enter')
+  await expect(details.getByLabel('Sword Damage')).toHaveValue('1d8')
   await details.getByLabel('Sword Equipped').check()
   await expect(details.getByLabel('Sword Equipped')).toBeChecked()
   await page.keyboard.press('Escape')
