@@ -508,6 +508,28 @@ test('a new roll in a room adds to the outcomes that still wait there', (t) => {
   assert.equal(offersTreasure(engine), true)
 })
 
+test('the state keeps the roll of an area that the party left only while something in it is left', (t) => {
+  const { engine } = makeEngine(t, [11, 1, 3, 1, 13, 1]) // an obstacle in the hall, nothing in the chamber, a secret in the dead end
+  const areas = () => encounterState(engine).rolls!.map((roll) => roll.area)
+  enter(engine)
+  engine.act({ type: 'move', to: 'start' })
+  enter(engine, 'chamber')
+  assert.deepEqual(areas(), ['area-2', 'chamber'])
+  engine.act({ type: 'move', to: 'start' })
+  enter(engine, 'dead-end')
+  assert.deepEqual(areas(), ['area-2', 'dead-end'])
+})
+
+test('a new roll in a room keeps an unfound secret, and what is over goes', (t) => {
+  const { engine } = makeEngine(t, [18, 1, 13, 1, 1, 1]) // roll twice: nothing and a secret, then two rests with nothing
+  enter(engine)
+
+  engine.act({ type: 'procedure', name: 'ose.rest' })
+  engine.act({ type: 'procedure', name: 'ose.rest' })
+
+  assert.deepEqual(encounter(engine).outcomes.map((o) => o.kind), ['secret', 'none'])
+})
+
 test('a campaign that kept only its latest roll opens with that roll and keeps it beside the next one', (t) => {
   const { engine, root } = makeEngine(t, NEUTRAL_OGRE)
   enter(engine)

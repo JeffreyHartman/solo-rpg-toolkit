@@ -2,9 +2,9 @@
  * FlexTale encounters, ported from `plugins/flextale/encounters.py`: what a new area holds, the DC for its traps and
  * obstacles, and backtracking.
  *
- * State lives in `state.flextale.encounter`: `rolls` holds one `{map, area, table, source, outcomes}` for each area
- * that rolled. The roll of the party's area decides which trap check and which treasure the party gets. A new roll in an
- * area replaces the outcomes there, or adds to them while one still waits. Each outcome is
+ * State lives in `state.flextale.encounter`: `rolls` holds one `{map, area, table, source, outcomes}` for the area that
+ * rolled last and for each other area with something left. The roll of the party's area decides which trap check and
+ * which treasure the party gets. A new roll in an area adds to what is left there. Each outcome is
  * `{kind, roll, result, status, detail, dc, edge}`. `kind` is none, trap, obstacle, secret, combat or treasure. `status`
  * is "noted" (nothing to resolve), "open" (a trap or obstacle waiting for a check), "resolved", "failed", or "pending"
  * (monsters that are neither beaten nor gone, or treasure to collect). `visited` lists, by map id, the areas the party
@@ -76,7 +76,7 @@ export interface Outcome extends ShownOutcome {
   checkers?: string[]
 }
 
-/** The latest encounter roll of one area, with the outcomes of its earlier rolls while one of them waited. */
+/** The latest encounter roll of one area, after what is left of its earlier rolls. */
 export interface AreaRoll {
   map: string
   area: string
@@ -160,7 +160,7 @@ export function checkedOutcome(state: State, memberId: string): Outcome | undefi
 
 /** The first combat outcome of the party's area whose monsters are neither beaten nor gone, or null. */
 export function pendingCombat(state: State): Outcome | null {
-  return currentOutcomes(state).find((o) => o.kind === 'combat' && o.status === 'pending') ?? null
+  return currentOutcomes(state).find(isPendingCombat) ?? null
 }
 
 /** The combat outcome that brought an encounter is resolved when the encounter ends. */
@@ -215,16 +215,25 @@ export function restTrigger(dataDir: string): Trigger {
   }
 }
 
+const isPendingCombat = (o: Outcome) => o.kind === 'combat' && o.status === 'pending'
+
+/** Whether play can still use `outcome`: it waits for a check, for its monsters or to be collected, or it is a secret. */
+const isLeft = (o: Outcome) => o.status === 'open' || o.status === 'pending' || o.kind === 'secret'
+
 /**
- * Store `roll` as the roll of its area, after the outcomes there when one of them still waits, so that the outcome index
- * of an encounter stays true until it ends. Return the count of those outcomes.
+ * Store `roll` after what is left of the earlier outcomes of its area, and return the count of those. The roll of
+ * another area goes when nothing in it is left. An encounter record names its outcome by index, so no earlier outcome
+ * goes while monsters are pending in the area.
  */
 function keepRoll(state: State, roll: AreaRoll): number {
   const rolls = rollsOf(state)
   const before = rollIn(rolls, roll.map, roll.area)
-  const earlier = before?.outcomes.some((o) => o.status === 'open' || o.status === 'pending') ? before.outcomes : []
+  const outcomes = before?.outcomes ?? []
+  const earlier = outcomes.some(isPendingCombat) ? outcomes : outcomes.filter(isLeft)
   const encounter = encounterOf(state)!
-  encounter.rolls = [...rolls.filter((r) => r !== before), { ...roll, outcomes: [...earlier, ...roll.outcomes] }]
+  encounter.rolls = [
+    ...rolls.filter((r) => r !== before && r.outcomes.some(isLeft)), { ...roll, outcomes: [...earlier, ...roll.outcomes] },
+  ]
   delete encounter.current
   return earlier.length
 }
