@@ -8,8 +8,9 @@
 import type { RecordList, RecordMatch, RecordPage } from '@solo-rpg/shared/protocol'
 import { extname, relative, sep } from 'node:path'
 import { PageNotFoundError } from './errors.ts'
+import { isFile, within } from './files.ts'
 import { byCodePoint, filesUnder, pyCasefold, pyReadTextStrict, pyResolve, pySplit, pyStrip, UnicodeDecodeError } from './python.ts'
-import { inside, isFile, isRelativeTo } from './rulebook.ts'
+import { inside } from './rulebook.ts'
 
 export const SEARCH_LIMIT = 50
 
@@ -71,7 +72,7 @@ function notePath(vault: string, referee: string, name: string): string | null {
 
 /** True for a resolved `target` that is a record file under the resolved vault `root`. */
 function readable(root: string, referee: string, target: string): boolean {
-  if (!isRelativeTo(target, root) || isRelativeTo(target, pyResolve(referee)) || !isFile(target)) return false
+  if (!within(root, target) || within(pyResolve(referee), target) || !isFile(target)) return false
   const parts = relative(root, target).split(sep)
   return !(parts[0] === 'Sessions' && parts[1] === 'Raw') && !parts.some((p) => p.startsWith('.'))
 }

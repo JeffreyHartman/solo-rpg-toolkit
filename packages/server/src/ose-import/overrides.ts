@@ -7,8 +7,8 @@
  * `column`, `text`), `row` (`row`, `cells`), `header` (`cells`) and `replace` (`header`, `rows`). Rows and columns
  * count from 1; row 1 is the first row under the header.
  */
+import { existsSync } from 'node:fs'
 import { isWholeNumber, loads, pyDict, pyReadTextStrict, pyStr, UnicodeDecodeError, type PyDict, type PyValue } from '../python.ts'
-import { stat } from '../books.ts'
 import type { Table } from './tables.ts'
 
 export const FILE = 'overrides.json'
@@ -23,7 +23,7 @@ export type Overrides = PyDict<PyValue[]>
 
 /** The overrides in `path`, or none when the file does not exist. */
 export function loadOverrides(path: string): Overrides {
-  if (stat(path) === null) return pyDict()
+  if (!existsSync(path)) return pyDict()
   let text: string
   let overrides: PyValue
   try {

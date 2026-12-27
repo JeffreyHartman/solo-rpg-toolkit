@@ -13,11 +13,11 @@
 import { execFile } from 'node:child_process'
 import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { isFile } from './books.ts'
 import { COIN_AMOUNTS, parseCoinSlot } from './coins.ts'
 import { CommandLineExit, readCommandLine, usageError } from './command-line.ts'
 import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
 import { specialRow } from '../../../plugins/flextale/server/treasure.ts'
+import { isFile } from './files.ts'
 import {
   loads, PY_SPACE_CLASS, pyDict, pyDumps, pyEquals, pyInt, pyLen, pyMin, pyPath, pyReadTextStrict, pySplitlines, pyStr,
   pyStrip, type PyDict, type PyValue, UnicodeDecodeError,

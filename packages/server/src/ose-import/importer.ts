@@ -4,7 +4,8 @@
  */
 import type { BookCheck, BookStatus, FoundBook } from '@solo-rpg/shared/protocol'
 import { basename } from 'node:path'
-import { isFile, statusOfFiles, type BookImporter, type ImportReport, type Progress } from '../books.ts'
+import { statusOfFiles, type BookImporter, type ImportReport, type Progress } from '../books.ts'
+import { isFile } from '../files.ts'
 import { pyIntOf, pyIsDigit, pyPath, pySplit, pySplitlines, pyStrip } from '../python.ts'
 import { checkOutsideGit, importBook, newlines, OseImportError, pdftohtmlExtract, PLUGIN, runTool, strayOverrides, type Extractor } from './cli.ts'
 import { LayoutError, parsePdftohtml } from './layout.ts'

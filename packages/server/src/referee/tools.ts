@@ -10,6 +10,7 @@ import type { CampaignPaths } from '../campaign.ts'
 import { wayName } from '../doors.ts'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
+import { within } from '../files.ts'
 import { activeMap, activeMapId, hasMap, partyArea } from '../mapstate.ts'
 import { pyDict, pyEquals, pyGet, pyOr, pyResolve, pyStr, pyStrip, truthy, type PyValue, pyPath } from '../python.ts'
 import { REFEREE, type Event } from '../state.ts'
@@ -339,8 +340,4 @@ export class RefereeTools {
     }
     return raw
   }
-}
-
-function within(folder: string, path: string): boolean {
-  return path === folder || path.startsWith(folder + sep)
 }

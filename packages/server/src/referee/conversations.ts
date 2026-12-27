@@ -7,9 +7,10 @@
  * session number to the conversation that a resume of that session continues.
  */
 import type { SessionKey, SessionStore, SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
-import { appendFileSync, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { loadJson, writeJson, type CampaignPaths } from '../campaign.ts'
+import { isFile } from '../files.ts'
 import { loads, pyDict, pyDumps, pyReadTextStrict, pySplitlines, pyStrip, type PyDict, type PyValue, pyPath } from '../python.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -105,8 +106,4 @@ export class Conversations implements SessionStore {
 /** The lines of `path` that hold an entry, as `splitlines()` and `line.strip()` find them. */
 function entryLines(path: string): string[] {
   return pySplitlines(pyReadTextStrict(path)).filter((line) => pyStrip(line) !== '')
-}
-
-function isFile(path: string): boolean {
-  return existsSync(path) && statSync(path).isFile()
 }

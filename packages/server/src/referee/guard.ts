@@ -2,9 +2,9 @@
  * The Referee's path guard, ported from `referee/guard.py`: which tool calls may run, and on which paths. Both
  * adapters call `PathGuard.check` before every tool call.
  */
-import { existsSync, statSync } from 'node:fs'
-import { isAbsolute, sep } from 'node:path'
+import { isAbsolute } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
+import { isFile, within } from '../files.ts'
 import { pyReadText, pyReplace, pyResolve, truthy, type PyValue, pyPath } from '../python.ts'
 import { BLOCK_BEGIN, BLOCK_END, findBlock } from '../vault.ts'
 import { getsPlayerView, type TurnKind } from './base.ts'
@@ -97,7 +97,7 @@ export class PathGuard {
 }
 
 function changesBlock(tool: string, resolved: string, toolInput: ToolInput): boolean {
-  const current = existsSync(resolved) && statSync(resolved).isFile() ? pyReadText(resolved) : ''
+  const current = isFile(resolved) ? pyReadText(resolved) : ''
   const span = findBlock(current)
   let result: string
   if (tool === 'Write') {
@@ -190,8 +190,4 @@ function expandBraces(pattern: string): string[] | null {
     if (expanded.length > MAX_ALTERNATIVES) return null
   }
   return expanded
-}
-
-function within(folder: string, path: string): boolean {
-  return path === folder || path.startsWith(folder + sep)
 }

@@ -3,9 +3,10 @@
  * is the folder of campaigns that `solo-harness serve` opens when it is given no folder. `books` holds the pick and the
  * last import report of each importer of the Books screen (#160).
  */
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { UserConfigError } from './errors.ts'
+import { isFile } from './files.ts'
 import { loads, pyDict, pyDumps, pyGet, pyPath, type PyDict, type PyValue } from './python.ts'
 
 /** `$XDG_CONFIG_HOME/solo-rpg-toolkit/harness.json`, which is `~/.config/solo-rpg-toolkit/harness.json` by default. */
@@ -54,14 +55,6 @@ export function saveValue(file: string, key: string, value: unknown): void {
     writeFileSync(file, pyDumps(config, 2) + '\n')
   } catch (error) {
     throw new UserConfigError(`cannot write the harness config ${file}: ${(error as Error).message}`, { cause: error })
-  }
-}
-
-function isFile(file: string): boolean {
-  try {
-    return existsSync(file) && statSync(file).isFile()
-  } catch {
-    return false
   }
 }
 

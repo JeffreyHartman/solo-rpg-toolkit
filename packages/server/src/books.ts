@@ -7,10 +7,11 @@
  * are saved in the user config (`userconfig.ts`), so they survive a restart.
  */
 import type { BookCheck, BookReport, BookRow, BookStatus, FoundBook } from '@solo-rpg/shared/protocol'
-import { statSync, type Stats } from 'node:fs'
-import { readdir, stat as statAsync } from 'node:fs/promises'
+import { statSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { BookError } from './errors.ts'
+import { isDirAsync, isFileAsync, statOrNull } from './files.ts'
 import { byCodePoint, pyGet, pyPath, pyRepr } from './python.ts'
 import { saveValue, savedValue } from './userconfig.ts'
 
@@ -57,42 +58,6 @@ export function localDate(when: Date): string {
   return `${String(when.getFullYear()).padStart(4, '0')}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}`
 }
 
-/** `os.stat` of `path`, following symlinks, or null where Python's `Path.exists` gives False. */
-export function stat(path: string): Stats | null {
-  try {
-    return statSync(path)
-  } catch {
-    return null
-  }
-}
-
-/** Python's `Path(path).is_dir()`. */
-export function isDir(path: string): boolean {
-  return stat(path)?.isDirectory() ?? false
-}
-
-/** Python's `Path(path).is_file()`. */
-export function isFile(path: string): boolean {
-  return stat(path)?.isFile() ?? false
-}
-
-/** `stat`, read off the event loop, so a drive that does not answer stops no other work. */
-async function statOff(path: string): Promise<Stats | null> {
-  try {
-    return await statAsync(path)
-  } catch {
-    return null
-  }
-}
-
-async function isDirOff(path: string): Promise<boolean> {
-  return (await statOff(path))?.isDirectory() ?? false
-}
-
-async function isFileOff(path: string): Promise<boolean> {
-  return (await statOff(path))?.isFile() ?? false
-}
-
 /** Python's `str(Path(path).parent)`. */
 export function parentOf(path: string): string {
   const normal = pyPath(path)
@@ -112,8 +77,8 @@ export async function pickPdfs(pick: readonly string[]): Promise<string[]> {
   const pdfs: string[] = []
   for (const entry of pick) {
     const path = pyPath(entry)
-    if (await isDirOff(path)) await walk(path, pdfs)
-    else if ((await isFileOff(path)) && isPdfName(basename(path))) pdfs.push(path)
+    if (await isDirAsync(path)) await walk(path, pdfs)
+    else if ((await isFileAsync(path)) && isPdfName(basename(path))) pdfs.push(path)
   }
   return pdfs
 }
@@ -131,7 +96,7 @@ async function walk(folder: string, pdfs: string[]): Promise<void> {
   for (const entry of entries) {
     const path = pyPath(folder, entry.name)
     const isLink = entry.isSymbolicLink()
-    if (entry.isDirectory() || (isLink && (await isDirOff(path)))) {
+    if (entry.isDirectory() || (isLink && (await isDirAsync(path)))) {
       if (!isLink) folders.push(entry.name)
     } else {
       files.push(entry.name)
@@ -201,7 +166,7 @@ export class BookShelf {
     this.save(importerId, { pick })
     this.checks.delete(importerId)
     const first = pyPath(pick[0]!)
-    saveValue(this.config, BROWSE_KEY, (await isDirOff(first)) ? first : parentOf(first))
+    saveValue(this.config, BROWSE_KEY, (await isDirAsync(first)) ? first : parentOf(first))
   }
 
   /** Recognise the books of the saved pick, and keep the result for `runImport`. Nothing is imported. */
@@ -232,7 +197,7 @@ export class BookShelf {
   /** The folder the browse dialog opens first: the folder of the last pick while it exists, else `home`. */
   async browseStart(home: string): Promise<string> {
     const last = savedValue<string>(this.config, BROWSE_KEY)
-    return last && (await isDirOff(last)) ? last : pyPath(home)
+    return last && (await isDirAsync(last)) ? last : pyPath(home)
   }
 
   private importer(importerId: string): BookImporter {
@@ -258,7 +223,7 @@ export class BookShelf {
 /** The paths of a pick that are not there, for example on a drive that is not mounted. */
 async function missingOf(pick: readonly string[]): Promise<string[]> {
   const missing: string[] = []
-  for (const path of pick) if ((await statOff(pyPath(path))) === null) missing.push(path)
+  for (const path of pick) if ((await statOrNull(pyPath(path))) === null) missing.push(path)
   return missing
 }
 
@@ -270,5 +235,5 @@ async function allPickable(paths: readonly string[]): Promise<boolean> {
 async function pickable(path: string): Promise<boolean> {
   const normal = pyPath(path)
   if (!normal.startsWith('/')) return false
-  return (await isDirOff(normal)) || ((await isFileOff(normal)) && isPdfName(basename(normal)))
+  return (await isDirAsync(normal)) || ((await isFileAsync(normal)) && isPdfName(basename(normal)))
 }

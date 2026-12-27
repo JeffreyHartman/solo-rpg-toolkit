@@ -11,6 +11,7 @@
  */
 import { lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, sep } from 'node:path'
+import { isDir } from './files.ts'
 import { ValueError } from './rng.ts'
 
 /** A value as Python's `json.loads` gives it. `loads` gives a `PyDict` for each JSON object. */
@@ -622,21 +623,13 @@ export function filesUnder(root: string, enter: (name: string) => boolean = () =
       const path = join(folder, entry.name)
       if (entry.isDirectory()) {
         if (enter(entry.name)) walk(path)
-      } else if (!(entry.isSymbolicLink() && isFolder(path))) {
+      } else if (!(entry.isSymbolicLink() && isDir(path))) {
         found.push(path)
       }
     }
   }
   walk(root)
   return found.sort(byCodePoint)
-}
-
-function isFolder(path: string): boolean {
-  try {
-    return statSync(path).isDirectory()
-  } catch {
-    return false
-  }
 }
 
 /**

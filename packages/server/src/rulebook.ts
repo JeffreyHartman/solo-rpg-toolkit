@@ -7,9 +7,9 @@
  * file outside the folder it reads from.
  */
 import type { RulePage } from '@solo-rpg/shared/protocol'
-import { statSync } from 'node:fs'
 import { isAbsolute, sep } from 'node:path'
 import { PageNotFoundError } from './errors.ts'
+import { isFile, within } from './files.ts'
 import {
   PY_SPACE_CLASS, pyCasefold, pyGet, pyInt, pyPath, pyReadTextStrict, pyResolve, pySplit, pySplitlines, pyStrip,
   SymlinkLoopError, UnicodeDecodeError, type PyDict,
@@ -42,21 +42,7 @@ export function inside(base: string, relative: string): string | null {
     if (error instanceof SymlinkLoopError) return null
     throw error
   }
-  return isRelativeTo(target, root) && isFile(target) ? target : null
-}
-
-/** Python's `path.is_relative_to(folder)` for two resolved paths. */
-export function isRelativeTo(path: string, folder: string): boolean {
-  return path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep)
-}
-
-/** Python's `path.is_file()`: false for a path that is missing or cannot be read. */
-export function isFile(path: string): boolean {
-  try {
-    return statSync(path).isFile()
-  } catch {
-    return false
-  }
+  return within(root, target) && isFile(target) ? target : null
 }
 
 interface Heading {

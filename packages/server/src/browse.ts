@@ -5,9 +5,10 @@
  * The path comes from the network. A listing holds names only, never file content, and it reads no file. The listing
  * uses the async file calls of Node, so a drive that stopped answering blocks no other message.
  */
-import { opendir, stat } from 'node:fs/promises'
+import { opendir } from 'node:fs/promises'
 import { isPdfName, parentOf } from './books.ts'
 import { BookError } from './errors.ts'
+import { isDirAsync, isFileAsync } from './files.ts'
 import { byCodePoint, pyCasefold, pyNormpath, pyPath, pyStrip } from './python.ts'
 
 /** The most entries that one listing sends. A larger folder is cut, and the listing says so. */
@@ -31,7 +32,7 @@ export interface Listing {
  */
 export async function listFolder(path: string, home: string, limit = LIST_LIMIT): Promise<Listing> {
   const folder = absolute(pyStrip(path), home)
-  if (!(await isDirectory(folder))) throw new BookError(`No folder at ${folder}.`)
+  if (!(await isDirAsync(folder))) throw new BookError(`No folder at ${folder}.`)
   const folders: string[] = []
   const pdfs: string[] = []
   let truncated = false
@@ -44,8 +45,8 @@ export async function listFolder(path: string, home: string, limit = LIST_LIMIT)
         break
       }
       const full = pyPath(folder, entry.name)
-      if (entry.isDirectory() || (entry.isSymbolicLink() && (await isDirectory(full)))) folders.push(entry.name)
-      else if (isPdfName(entry.name) && (entry.isFile() || (entry.isSymbolicLink() && (await isRegular(full))))) pdfs.push(entry.name)
+      if (entry.isDirectory() || (entry.isSymbolicLink() && (await isDirAsync(full)))) folders.push(entry.name)
+      else if (isPdfName(entry.name) && (entry.isFile() || (entry.isSymbolicLink() && (await isFileAsync(full))))) pdfs.push(entry.name)
     }
   } catch (error) {
     if (error instanceof BookError) throw error
@@ -71,20 +72,4 @@ function absolute(text: string, home: string): string {
   if (text.startsWith('~/')) return pyPath(pyNormpath(pyPath(home, text.slice(2))))
   if (!text.startsWith('/')) throw new BookError(`Type a full path, starting with / or ~/: ${text}`)
   return pyPath(pyNormpath(text))
-}
-
-async function isDirectory(path: string): Promise<boolean> {
-  try {
-    return (await stat(path)).isDirectory()
-  } catch {
-    return false
-  }
-}
-
-async function isRegular(path: string): Promise<boolean> {
-  try {
-    return (await stat(path)).isFile()
-  } catch {
-    return false
-  }
 }

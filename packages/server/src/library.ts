@@ -3,11 +3,12 @@
  * subfolder named by an id made from its name.
  */
 import type { CampaignSummary, PluginsByKind, UnreadableCampaign } from '@solo-rpg/shared/protocol'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { CampaignPaths, createCampaign, loadJson, loadState } from './campaign.ts'
 import type { Engine } from './engine.ts'
 import { openCampaign } from './engine.ts'
 import { CampaignFileError, PluginError } from './errors.ts'
+import { isDir } from './files.ts'
 import { byCodePoint, pyDict, pyGet, pyPath, pyStr, pyStrip, type PyDict, type PyValue } from './python.ts'
 import type { Referee } from './referee/base.ts'
 import type { PluginFactory } from './registry.ts'
@@ -68,7 +69,7 @@ export class Library {
    * folder reads as empty.
    */
   campaigns(): (CampaignSummary | UnreadableCampaign)[] {
-    const folders = existsSync(this.root) && statSync(this.root).isDirectory() ? readdirSync(this.root).sort(byCodePoint) : []
+    const folders = isDir(this.root) ? readdirSync(this.root).sort(byCodePoint) : []
     return folders
       .map((id) => ({ id, paths: new CampaignPaths(pyPath(this.root, id)) }))
       .filter(({ paths }) => existsSync(paths.settings))

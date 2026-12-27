@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { join, relative, sep } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { CampaignPaths, createCampaign, loadState } from '../src/campaign.ts'
-import { isRelativeTo } from '../src/rulebook.ts'
+import { within } from '../src/files.ts'
 import { pyResolve, UnicodeDecodeError, type PyValue } from '../src/python.ts'
 import type { ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
@@ -66,7 +66,7 @@ test('a new campaign has the vault layout with an index in each folder', (t) => 
   for (const note of ['Home.md', '_Campaign.md', 'Conventions.md']) assert.ok(frontmatter(join(paths.vault, note)).type)
   for (const folder of FOLDERS) assert.equal(frontmatter(join(paths.vault, folder, '_index.md')).type, 'index')
   assert.ok(statSync(paths.referee).isDirectory())
-  assert.ok(!isRelativeTo(pyResolve(paths.referee), pyResolve(paths.vault)))
+  assert.ok(!within(pyResolve(paths.vault), pyResolve(paths.referee)))
 })
 
 test('every wikilink in a new vault resolves', (t) => {

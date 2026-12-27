@@ -5,12 +5,13 @@
  */
 import { query, type Options, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, statSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 
 import type { CampaignPaths } from '../campaign.ts'
 import type { Citation } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
+import { isFile } from '../files.ts'
 import { HIDDEN_MARK } from '../playerview.ts'
 import { pyDumps, pyReadTextStrict, pyStr, type PyValue, pyPath } from '../python.ts'
 import { isOpen } from '../sessions.ts'
@@ -492,10 +493,6 @@ export function systemPrompt(guides: readonly string[], paths: CampaignPaths, ci
   const notes = isFile(conventions) ? [pyReadTextStrict(conventions)] : []
   const index = ruleIndexPrompt(citations)
   return [basePrompt(paths.referee), ...(index ? [index] : []), ...guides, ...notes].join('\n\n')
-}
-
-function isFile(path: string): boolean {
-  return existsSync(path) && statSync(path).isFile()
 }
 
 /** The text of a tool result's content, as `_content_text` reads it: a string, or the text parts joined with a space. */
