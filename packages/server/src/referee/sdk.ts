@@ -213,6 +213,7 @@ export class AgentSdkReferee implements Referee {
         this.pendingNotice = null
       }
       const snapshot = this.tools.startTurn(kind)
+      this.outcomes.clear()
       const fresh = this.fresh
       if (fresh || opening !== null) opening = sessionOpening(this.tools.paths, snapshot.session)
       this.fresh = false

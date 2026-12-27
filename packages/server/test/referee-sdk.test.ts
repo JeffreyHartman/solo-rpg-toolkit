@@ -336,6 +336,25 @@ test('a failed engine tool is a failed result with the engine message', async (t
   assert.ok((events[1] as { error: string }).error.includes('crypt'))
 })
 
+for (const late of [false, true]) {
+  test(`an outcome with no result ${late ? 'that arrives after its turn ended' : 'in its turn'} does not answer a call of the next turn`, async (t) => {
+    const engine = openEngine(campaign(t))
+    const move = runEngineTool('move', { to: 'hall' })
+    const { referee, clients } = makeReferee(engine, [
+      [toolUse('t1', 'mcp__engine__move', { to: 'hall' }), ...(late ? [] : [move]), result()],
+      [toolUse('t2', 'mcp__engine__move', {}), toolResultMessage('t2', true, "'to' is a required property"), result()],
+    ])
+    await runTurn(referee)
+    if (late) await engineTools(clients[0]!.options).find((tool) => tool.name === 'move')!.handler({ to: 'hall' })
+
+    const events = await runTurn(referee)
+
+    assert.equal(partyArea(engine.state()), 'hall')
+    const refused = events.find((e) => e.type === 'tool_result')!
+    assert.deepEqual([refused.ok, refused.error, refused.events], [false, "'to' is a required property", []])
+  })
+}
+
 test('the client connects once per session and closes', async (t) => {
   const engine = openEngine(campaign(t))
   const { referee, clients } = makeReferee(engine, [[result()], [result()]])
