@@ -254,7 +254,7 @@ async function openLongWay(page: Page, launch: any): Promise<Harness> {
   const harness = await launch({ editState: longWay })
   await page.goto(harness.url)
   // A bar can change its height when its font arrives, and the map takes the free area once, when it opens.
-  await page.evaluate(() => Promise.all([...document.fonts].map((font) => font.load())))
+  await page.evaluate(() => Promise.all([...(globalThis as any).document.fonts].map((font: any) => font.load())))
   await enterTable(page)
   await area(page, 'gate').waitFor()
   return harness
