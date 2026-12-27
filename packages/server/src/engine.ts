@@ -98,9 +98,10 @@ const OWN_TRIGGERS: readonly unknown[] = ['drop', 'answer_proposal']
 /**
  * The most triggers that can fire one another in a chain before the engine refuses the command. The first answer on a
  * chain that starts a round of a fight counts from 0 again, so a party action can run the monsters of this round and
- * of the next one. A second round start on the same chain counts on, so rounds that start each other are refused.
+ * of the next one. A second round start on the same chain counts on, so rounds that start each other are refused. The
+ * number leaves room for the two rounds in a row that the monsters act in after they surprise the party.
  */
-const MAX_TRIGGER_DEPTH = 8
+const MAX_TRIGGER_DEPTH = 16
 
 const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
   ['edit', EDIT_OUTCOMES],

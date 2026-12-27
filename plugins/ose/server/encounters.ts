@@ -18,6 +18,7 @@ import { timeOf } from '../../../packages/server/src/time.ts'
 import { placeGroup } from '../../../packages/server/src/commands/tokens.ts'
 import { groupToken, joinFight } from './combat.ts'
 import { oseData } from './data.ts'
+import { TIME_UNITS } from './dungeon-turn.ts'
 
 /** The five results of the reaction table. A result text starts with its label. */
 const REACTIONS = [
@@ -40,7 +41,7 @@ export interface EncounterRecord {
   distance_feet: number
   surprise: { party: boolean; monsters: boolean }
   reaction: (typeof REACTIONS)[number]['id']
-  /** The engine time of the rolls. */
+  /** The engine time when the party met the monsters. */
   time: number
 }
 
@@ -48,12 +49,23 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addOutcomes('ose.encounter', [...REACTIONS], 'ose.encounters')
   registry.addResponder('encounter', encounterResponder(dataDir))
   registry.addTrigger('token', encounterEndTrigger)
+  registry.addTrigger('moved', metOnEntryTrigger)
   registry.addTrigger('moved', leftBehindTrigger)
 }
 
 /** The record of the encounter whose monster token is `tokenId`, or null for a token that no encounter placed. */
 export function encounterOf(state: State, tokenId: string): EncounterRecord | null {
   return oseData(state).encounters?.[tokenId] ?? null
+}
+
+/**
+ * The one side that is surprised in a fight that starts now against the token `tokenId`, or null. Surprise ends once
+ * engine time passes.
+ */
+export function surprisedSide(state: State, tokenId: string): 'party' | 'monsters' | null {
+  const record = encounterOf(state, tokenId)
+  if (record === null || record.time !== timeOf(state) || record.surprise.party === record.surprise.monsters) return null
+  return record.surprise.party ? 'party' : 'monsters'
 }
 
 function encounterResponder(dataDir: string): Responder<EngineEvent<'encounter'>> {
@@ -112,6 +124,18 @@ const encounterEndTrigger: Trigger<EngineEvent<'token'>> = (state, event) => {
     text: `The encounter is over: the monsters are ${event.out ? 'beaten' : 'gone'}.`,
     ...(event.hidden ? { hidden: true } : {}),
   }]
+}
+
+/**
+ * Put the time of an encounter that began on the step into its area at the end of that step. A stocker rolls it before
+ * `moved` passes the dungeon turn of the step.
+ */
+const metOnEntryTrigger: Trigger<EngineEvent<'moved'>> = (state, event) => {
+  const now = timeOf(state)
+  for (const record of Object.values(oseData(state).encounters ?? {})) {
+    if (record.map === event.map && record.area === event.to && record.time === now - TIME_UNITS.turn!.seconds) record.time = now
+  }
+  return []
 }
 
 /** Wake the Referee when the party steps out of an area where the monsters of an encounter stand. */

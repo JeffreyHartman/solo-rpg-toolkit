@@ -138,7 +138,7 @@ test('a combat encounter starts a fight in the engine frame', (t) => {
     ['m1', 'goblin', token!.id, false, { value: 4, max: 4 }, 'alive'],
     ['m2', 'goblin', token!.id, false, { value: 3, max: 3 }, 'alive'],
   ])
-  assert.deepEqual([ose(engine).phase, ose(engine).first, ose(engine).stats.m1!.ac], ['party', 'party', 6])
+  assert.deepEqual([ose(engine).phase, ose(engine).next, ose(engine).stats.m1!.ac], ['party', 'monsters', 6])
   assert.ok(types(events).includes('combat_started') && types(events).includes('ose.phase_changed'))
   assert.deepEqual(initiativeCards(events), [['Party first', [5, 2]]])
   assert.equal(outcomes(engine)[0]!.status, 'pending')
@@ -307,7 +307,7 @@ test('an initiative tie shows its card and the engine rolls again', (t) => {
   ])
 
   assert.deepEqual(initiativeCards(events), [['Tie', [3, 3]], ['Monsters first', [2, 5]]])
-  assert.equal(ose(engine).first, 'monsters')
+  assert.deepEqual([ose(engine).phase, ose(engine).next], ['party', null])
   assert.equal(events.filter((e) => e.procedure === 'ose.monster_attack').length, 2)
   assert.deepEqual(events.filter((e) => e.type === 'round_started').map((e) => e.round), [1])
 })
@@ -744,6 +744,7 @@ test('start fight turns a placed monster token into a fight', (t) => {
   ])
   assert.deepEqual([fight.round, ose(engine).phase], [1, 'party'])
   assert.ok(types(events).includes('combat_started') && types(events).includes('ose.phase_changed'))
+  assert.deepEqual(initiativeCards(events), [['Party first', [5, 2]]])
   assert.ok((events[0]!.text as string).includes('The goblins attack.'))
 })
 
@@ -767,6 +768,105 @@ test('a second token joins a running fight', (t) => {
 
   assert.ok(types(events).includes('combat_joined'))
   assert.deepEqual(rows(engine).map((r) => r.token), [first, first, second])
+})
+
+const ALDO: NewMember = { ...BRANNOC, name: 'Aldo' }
+const SURPRISED = { neither: [5, 5], party: [1, 5], monsters: [5, 1], both: [1, 1] }
+const AMBUSHED = { type: 'ambush.ambush', monsters: 'Two goblins' }
+
+/** The rolls of an encounter, distance, surprise and reaction, with `side` surprised. */
+const encounterRolls = (side: keyof typeof SURPRISED, reaction = [1, 1]) => [2, 2, ...SURPRISED[side], ...reaction]
+const texts = (events: Event[]) => events.map((e) => e.text)
+const attackers = (engine: Engine) => new Set(engine.availableActions().filter((a) => a.id.startsWith('attack:')).map((a) => a.id.split(':')[1]))
+const attackGroup = (engine: Engine) => engine.act(engine.availableActions().find((a) => a.id.startsWith('start_fight:'))!.command)
+
+test('when only the monsters are surprised, the party has round 1 alone and round 2 rolls initiative', (t) => {
+  const engine = make(t, [...encounterRolls('monsters'), ...GOBLIN_HP, 2, 2, ...PARTY_FIRST], { party: [BRANNOC, ALDO] })
+
+  const started = engine.act(AMBUSHED)
+
+  assert.ok(texts(started).includes('The monsters are surprised. The party acts first, alone.'))
+  assert.deepEqual(initiativeCards(started), [])
+  assert.deepEqual([combat(engine).round, combat(engine).phase_label], [1, 'party acts'])
+  assert.deepEqual(attackers(engine), new Set(['c1', 'c2']))
+
+  const played = [...attack(engine, 'm1', 'c1'), ...attack(engine, 'm1', 'c2')]
+
+  assert.ok(!types(played).includes('monster_turn'))
+  assert.deepEqual(played.filter((e) => e.type === 'round_started').map((e) => e.round), [2])
+  assert.deepEqual(initiativeCards(played), [['Party first', [5, 2]]])
+})
+
+test('when only the party is surprised, each monster has its turn in round 1 and the party waits for round 2', (t) => {
+  const engine = make(t, [...encounterRolls('party'), ...GOBLIN_HP, ...PARTY_FIRST], { plugins: ['ose', 'ambush'], stocker: 'ose' })
+
+  const started = engine.act(AMBUSHED)
+
+  assert.ok(texts(started).includes('The party is surprised. The monsters act first, alone.'))
+  assert.deepEqual(initiativeCards(started), [])
+  const act = (monster: string) => engine.act({ type: 'ose.monster_action', monster, kind: 'other', action: 'howls', target: '', reason: 'It is bold.' }, 'referee')
+  act('m1')
+  assert.deepEqual([combat(engine).round, attackers(engine)], [1, new Set()])
+  const last = act('m2')
+  assert.deepEqual(initiativeCards(last), [['Party first', [5, 2]]])
+  assert.deepEqual([combat(engine).round, attackers(engine)], [2, new Set(['c1'])])
+})
+
+test('monsters that surprise the party and win the next initiative act in both rounds in one command', (t) => {
+  const miss = [1, 1, 3] // attack, closest foe, miss
+  const engine = make(t, [...encounterRolls('party'), ...GOBLIN_HP, ...miss, ...miss, ...MONSTERS_FIRST, ...miss, ...miss])
+
+  const events = engine.act(AMBUSHED)
+
+  assert.equal(events.filter((e) => e.procedure === 'ose.monster_attack').length, 4)
+  assert.deepEqual([combat(engine).round, combat(engine).phase_label], [2, 'party acts'])
+})
+
+for (const side of ['both', 'neither'] as const) {
+  test(`with ${side} of the sides surprised, round 1 rolls initiative`, (t) => {
+    const engine = make(t, [...encounterRolls(side), ...GOBLIN_HP, ...PARTY_FIRST])
+
+    assert.deepEqual(initiativeCards(engine.act(AMBUSHED)), [['Party first', [5, 2]]])
+  })
+}
+
+test('an attack on a surprised group gives the party round 1 alone while no time has passed', (t) => {
+  const engine = make(t, [...encounterRolls('monsters', [3, 4]), ...GOBLIN_HP, 2, ...PARTY_FIRST])
+  engine.act(AMBUSHED)
+
+  assert.deepEqual(initiativeCards(attackGroup(engine)), [])
+  const played = attack(engine)
+
+  assert.ok(!types(played).includes('monster_turn'))
+  assert.deepEqual([combat(engine).round, initiativeCards(played).length], [2, 1])
+})
+
+test('the dungeon turn of the step into a room does not end the surprise of the monsters in it', (t) => {
+  const engine = make(t, [16, 1, ...encounterRolls('monsters', [3, 4]), ...GOBLIN_HP])
+  enter(engine)
+
+  const started = attackGroup(engine)
+
+  assert.ok(texts(started).includes('The monsters are surprised. The party acts first, alone.'))
+})
+
+test('an attack on a surprised group a round later starts a normal round 1', (t) => {
+  const engine = make(t, [...encounterRolls('monsters', [3, 4]), ...GOBLIN_HP, ...PARTY_FIRST])
+  engine.act(AMBUSHED)
+  engine.act({ type: 'pass_time', amount: 1, unit: 'round' }, 'referee')
+
+  assert.deepEqual(initiativeCards(attackGroup(engine)), [['Party first', [5, 2]]])
+})
+
+test('a surprised group that joins a fight changes nothing in the round', (t) => {
+  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, ...encounterRolls('monsters'), ...GOBLIN_HP, 2, ...Array<number[]>(4).fill([1, 1, 3]).flat(), ...PARTY_FIRST])
+  enter(engine)
+
+  const joined = engine.act(AMBUSHED)
+  const played = attack(engine)
+
+  assert.ok(types(joined).includes('combat_joined'))
+  assert.equal(played.filter((e) => e.type === 'monster_turn').length, 4)
 })
 
 const BAD_CALLS: [string, { reason?: string; tokens?: string[] }, RegExp][] = [

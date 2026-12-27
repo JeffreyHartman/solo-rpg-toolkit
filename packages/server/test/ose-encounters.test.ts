@@ -69,7 +69,7 @@ test('an encounter in a room that FlexTale stocks gets the same card and keeps t
   assert.deepEqual(encounterCards(events).map((c) => c.text), ['2 goblins, 40 feet away. Hostile. No one is surprised.'])
   assert.deepEqual(encounterOf(engine.state(), placedToken(events).id), {
     map: engine.state().active_map, area: 'area-2', cause: 'area', monsters: 'Two fake goblins', outcome: 0, distance_feet: 40, surprise: { party: false, monsters: false },
-    reaction: 'hostile', time: 0,
+    reaction: 'hostile', time: 600,
   })
 })
 
@@ -107,7 +107,7 @@ for (const [name, reaction] of STANDS_BY) {
 
 for (const [actor, reason] of [['player', {}], ['referee', { reason: 'The goblin draws a knife.' }]] as const) {
   test(`the ${actor} starts the fight against a group that stands by`, (t) => {
-    const { engine, events } = wander(t, [...NEUTRAL, 4, ...PARTY_FIRST])
+    const { engine, events } = wander(t, [1, 3, 5, 5, 3, 4, 4, ...PARTY_FIRST])
     const attack = attackActions(engine)[0]!
 
     engine.act({ ...attack.command, ...reason }, actor)

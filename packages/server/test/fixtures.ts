@@ -323,7 +323,7 @@ export function goblinFight(map: string | null) {
     rows: [{ id: 'm1', name: 'goblin', token: null, out: false, hp: { value: 4, max: 4 }, status: 'alive' }],
     plugins: {
       ose: {
-        phase: 'party', first: 'party', acted: [], waiting: [], outcomes: [],
+        phase: 'party', next: 'monsters', acted: [], waiting: [], outcomes: [],
         stats: { m1: { ac: 6, thac0: 19, damage: '1d6', generic: false } },
       },
     },

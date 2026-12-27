@@ -3,11 +3,12 @@
  *
  * The fight uses the engine's combat frame (`combat.ts`). Each row adds the columns of `COMBAT_FIELDS`: `hp`, a track,
  * and `status`, "alive", "dead" or "fled". A row is `out` once it is dead or fled. The data only OSE reads is in
- * `combat.plugins.ose`: `{phase, first, acted, waiting, stats}`. `phase` is "party" or "monsters". `stats` maps a row
- * id to `{ac, thac0, damage, generic}`.
+ * `combat.plugins.ose`: `{phase, next, acted, waiting, stats}`. `phase` is the side that acts, "party" or "monsters",
+ * and `next` the side that acts after it in the round, or null. `stats` maps a row id to `{ac, thac0, damage, generic}`.
  *
  * A fight starts against a monster token: the token of a hostile encounter (`encounters.ts`), or the tokens that the
- * player or the Referee names in `ose.start_fight`. During a fight, the group of the token joins it.
+ * player or the Referee names in `ose.start_fight`. During a fight, the group of the token joins it. When one side is
+ * surprised, the other side has round 1 alone. Every other round starts with initiative.
  *
  * Stat blocks come from `<dataDir>/bestiary.json`, keyed by monster name. The combat table's result text names the
  * monsters: the first bestiary key found in it picks the stat block, and a leading number or number word gives the
@@ -39,6 +40,7 @@ import {
 } from '../../../packages/server/src/registry.ts'
 import { wake, type Event, type Member, type State, type Token } from '../../../packages/server/src/state.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
+import { surprisedSide } from './encounters.ts'
 import { equippedWeapon } from './items.ts'
 
 interface StatBlock {
@@ -53,7 +55,7 @@ type Bestiary = PyDict<StatBlock>
 /** What OSE keeps in `combat.plugins.ose`. */
 interface OseData {
   phase: string
-  first: string
+  next: string | null
   acted: string[]
   waiting: string[]
   stats: PyDict<{ ac: number; thac0: number; damage: string; generic: boolean }>
@@ -223,7 +225,7 @@ export function joinFight(state: State, token: Token, dataDir: string, ctx: Comm
     combat = frame.start(state, PHASE_LABELS.party)
     const data = ose(combat)
     data.phase = 'party'
-    data.first = 'party'
+    data.next = null
     data.acted = []
     data.waiting = []
     data.stats = pyDict()
@@ -231,7 +233,7 @@ export function joinFight(state: State, token: Token, dataDir: string, ctx: Comm
   const rows = monsters(combat, text, bestiary, token.id, ctx)
   const names = rows.map((m) => `${m.name} (${hitPoints(m)} HP)`).join(', ')
   if (!started) return [{ type: 'combat_joined', rows, text: `${names} join the fight.` }]
-  return [{ type: 'combat_started', rows, text: `Combat begins against ${names}.` }, ...rollInitiative(state, ctx)]
+  return [{ type: 'combat_started', rows, text: `Combat begins against ${names}.` }, ...firstRound(state, token, ctx)]
 }
 
 /** The `ref` and the label of the token of the monster group that `text` names. */
@@ -295,6 +297,17 @@ export const initiative: CommandHandler = (state, _command, ctx) => {
   return rollInitiative(state, ctx)
 }
 
+/** Round 1: the side that is not surprised acts alone. With no such side, initiative decides. */
+function firstRound(state: State, token: Token, ctx: CommandContext): Event[] {
+  const surprised = surprisedSide(state, token.id)
+  if (surprised === null) return rollInitiative(state, ctx)
+  const combat = state.combat as Combat
+  const [alone, text] = surprised === 'party'
+    ? ['monsters', 'The party is surprised. The monsters act first, alone.']
+    : ['party', 'The monsters are surprised. The party acts first, alone.']
+  return [frame.beginRound(combat), { ...startPhase(combat, alone, null), text }]
+}
+
 function rollInitiative(state: State, ctx: CommandContext): Event[] {
   const combat = state.combat as Combat
   const events = [frame.beginRound(combat)]
@@ -303,10 +316,7 @@ function rollInitiative(state: State, ctx: CommandContext): Event[] {
     card = initiativeCard(combat.round, ctx)
     events.push(card)
   } while (card.outcome === 'tie')
-  const first = card.outcome as string
-  ose(combat).first = first
-  setPhase(combat, first)
-  return [...events, { type: PHASE_CHANGED, phase: first, round: combat.round, text: `Round ${combat.round}: ${first} act.` }]
+  return [...events, card.outcome === 'party' ? startPhase(combat, 'party', 'monsters') : startPhase(combat, 'monsters', 'party')]
 }
 
 function initiativeCard(round: number, ctx: CommandContext): Event {
@@ -411,7 +421,7 @@ function afterDrop(state: State, combat: Combat, ctx: CommandContext): Event[] {
 
 const monstersDoneTrigger: Trigger = (state) => {
   const combat = frame.combatOf(state)
-  return combat === null ? [] : [sideDone(combat, 'monsters')]
+  return combat === null ? [] : [sideDone(combat)]
 }
 
 /**
@@ -423,21 +433,21 @@ const roundTrigger: Trigger = (state, _event, ctx) => {
   return [ctx.passTime(state, ROUND_SECONDS), ...rollInitiative(state, ctx)]
 }
 
-/** Start the phase of side `phase` with nobody acted and nobody waiting, and name it in the frame. */
-function setPhase(combat: Combat, phase: string): void {
+/** Start the phase of side `phase` with nobody acted and nobody waiting. `next` acts after it, or the round ends. */
+function startPhase(combat: Combat, phase: string, next: string | null): Event {
   const data = ose(combat)
   data.phase = phase
+  data.next = next
   data.acted = []
   data.waiting = []
   combat.phase_label = PHASE_LABELS[phase]!
+  return { type: PHASE_CHANGED, phase, round: combat.round, text: `Round ${combat.round}: ${phase} act.` }
 }
 
-/** The event after a side finishes: the other side's phase, or the end of the round. */
-function sideDone(combat: Combat, side: string): Event {
-  if (side !== ose(combat).first) return roundEnded(combat)
-  const other = side === 'monsters' ? 'party' : 'monsters'
-  setPhase(combat, other)
-  return { type: PHASE_CHANGED, phase: other, round: combat.round, text: `Round ${combat.round}: ${other} act.` }
+/** The event after the acting side finishes: the next side's phase, or the end of the round. */
+function sideDone(combat: Combat): Event {
+  const { next } = ose(combat)
+  return next ? startPhase(combat, next, null) : roundEnded(combat)
 }
 
 function roundEnded(combat: Combat): Event {
@@ -503,7 +513,7 @@ function finishPartyAction(state: State, combat: Combat, member: Member, ctx: Co
   const ended = endIfOver(state, ctx)
   if (ended.length) return ended
   const waiting = standing(state).filter((m) => !ose(combat).acted.includes(m.id))
-  return waiting.length ? [] : [sideDone(combat, 'party')]
+  return waiting.length ? [] : [sideDone(combat)]
 }
 
 function attackTargetSource(state: State, inputs: PyDict<PyValue>, ctx: CommandContext): Target | null {
