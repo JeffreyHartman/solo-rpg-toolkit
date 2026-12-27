@@ -24,7 +24,7 @@ import { hasMap, maps } from './mapstate.ts'
 import { eventLine, playerEvents, refereeLine } from './playerview.ts'
 import { TablePreferences } from './preferences.ts'
 import { loads, pyDict, pyGet, pyList, pyOr, pyOSErrorText, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
-import { endSessionRequest, openingRequest, playerParts, recapRequest, type Referee } from './referee/base.ts'
+import { endSessionRequest, openingRequest, playerParts, recapRequest, type Referee, type TurnKind } from './referee/base.ts'
 import type { RefereeEvent } from './referee/events.ts'
 import { ENGINE_TOOL_PREFIX } from './referee/guard.ts'
 import { END_SESSION_TOOL } from './referee/tools.ts'
@@ -66,6 +66,8 @@ function oocInput(text: string): string {
     text
   )
 }
+
+const NO_NOTE_WRITTEN = 'An earlier try at this write-up ended with no session note. Write the note this time.'
 
 const ENGINE_REFUSED = 'The engine refused this call.'
 const TOOL_FAILED = 'The call failed.'
@@ -339,8 +341,8 @@ class Table {
 
   /**
    * Answer a campaign screen button with the chat history, if the button fits the current session. A resume keeps the
-   * Referee's conversation. A start runs the owed write-ups, ends any conversation that a closed session or a write-up
-   * left, so play starts a new one, and adds the session card to the history. With `recap`, a recap turn follows from
+   * Referee's conversation. A start runs the owed write-ups, ends any conversation that a closed session left, so
+   * play starts a new one, and adds the session card to the history. With `recap`, a recap turn follows from
    * session 2 on. A start of a campaign with the party on no map runs the opening turn; when session 1 is open already,
    * it keeps the conversation.
    */
@@ -363,7 +365,7 @@ class Table {
       await this.locked(async () => {
         if (engine.owedWriteups().length) {
           this.beginTurn()
-          await this.finishTurn(() => this.owedWriteups(session))
+          await this.finishTurn(() => this.owedWriteups())
         }
         await this.until(referee.newSession())
       })
@@ -375,7 +377,7 @@ class Table {
       if (recap) text += ' The recap reads its raw log.'
       send(ws, { type: 'referee', event: { type: 'notice', text } })
     }
-    if (recap && session > 1 && referee !== null) this.startTurn(() => this.recapTurn(session))
+    if (recap && session > 1 && referee !== null) this.startTurn(() => this.recapTurn())
     if (opening && referee !== null) this.startTurn(() => this.openingTurn())
   }
 
@@ -401,7 +403,7 @@ class Table {
       const state = engine.state()
       const request = openingRequest(engine.makeProcedures(), maps(state))
       const shown = openingRequest(engine.makeProcedures(), maps(engine.playerState(state) as unknown as State))
-      await this.streamTurn(request, true, digest, shown)
+      await this.streamTurn(request, 'play', digest, shown)
       if (hasMap(engine.state())) {
         engine.moveCursor()
         return
@@ -411,27 +413,36 @@ class Table {
   }
 
   /**
-   * Run each owed write-up, oldest first, before `session` starts. Call with the turn lock held. The first one that
+   * Run each owed write-up, oldest first, before the session starts. Call with the turn lock held. The first one that
    * fails stays owed with every newer one, so the records never take an older session's facts after a newer session's.
    */
-  private async owedWriteups(session: number): Promise<void> {
+  private async owedWriteups(): Promise<void> {
     const engine = this.engine
     for (const owed of engine.owedWriteups()) {
-      await this.until(this.referee!.newSession())
-      const ok = await this.streamTurn(endSessionRequest(engine.paths, owed, session))
-      this.endRequested = false
-      if (!ok || sessionNote(engine.paths, owed) === null) return
+      if (!(await this.writeUp(owed)) || sessionNote(engine.paths, owed) === null) return
       engine.settleWriteup(owed)
     }
+  }
+
+  /**
+   * Run the write-up turn of `session`, and once more when it ends with no error and no session note. Call with the turn
+   * lock held. Returns false if the last turn ended with an error.
+   */
+  private async writeUp(session: number): Promise<boolean> {
+    const paths = this.engine.paths
+    const request = endSessionRequest(paths, session, this.engine.state())
+    const ok = await this.streamTurn(request, 'write-up')
+    if (!ok || sessionNote(paths, session) !== null) return ok
+    return this.streamTurn(`${request}\n${NO_NOTE_WRITTEN}`, 'write-up')
   }
 
   /**
    * Run the recap. It stays out of the raw log and the chat history, and it takes no digest, so the first turn of play
    * gets the events that the Referee did not see.
    */
-  private recapTurn(session: number): Promise<void> {
+  private recapTurn(): Promise<void> {
     return this.locked(async () => {
-      await this.streamTurn(recapRequest(this.engine.paths, session, this.engine.owedWriteups()))
+      await this.streamTurn(recapRequest(this.engine.paths, this.engine.state(), this.engine.owedWriteups()), 'recap')
     })
   }
 
@@ -547,7 +558,7 @@ class Table {
     const engine = this.engine
     return this.locked(async () => {
       const taken = takeDigest ? engine.unseenDigest() : digest
-      if (await this.streamTurn(playerInput, true, taken, shownInput)) engine.moveCursor()
+      if (await this.streamTurn(playerInput, 'play', taken, shownInput)) engine.moveCursor()
       if (this.endRequested) await this.endSessionLocked((payload) => this.broadcast(payload))
     })
   }
@@ -555,17 +566,17 @@ class Table {
   /**
    * Run one Referee turn and send the context reading after it, with an offer to compact when the reading crosses the
    * budget. Call with the turn lock held. The End session write-up gets no `digest`, so unseen events wait for the next
-   * session's first turn. With `log`, the narration goes into the raw log: the text after the turn's last tool call,
+   * session's first turn. The narration of a turn of play goes into the raw log: the text after its last tool call,
    * since text before a tool call is a status line. The context drawer shows `shownInput`, the player copy of
    * `playerInput`. Returns false if the turn ended with an error.
    */
-  private async streamTurn(playerInput: string, log = false, digest: Digest | null = null, shownInput: string | null = null): Promise<boolean> {
+  private async streamTurn(playerInput: string, kind: TurnKind, digest: Digest | null = null, shownInput: string | null = null): Promise<boolean> {
     const referee = this.referee!
     let ok = true
     this.endRequested = false
     const narration: string[] = []
     try {
-      const events = referee.turn(playerInput, digest?.referee ?? null)[Symbol.asyncIterator]()
+      const events = referee.turn(playerInput, digest?.referee ?? null, kind)[Symbol.asyncIterator]()
       for (;;) {
         const next = await this.until(events.next())
         if (next.done) break
@@ -577,7 +588,7 @@ class Table {
         if (event.type === 'tool_result' && event.tool === END_SESSION_TOOL && event.ok) this.endRequested = true
         if (event.type === 'done' && event.error) ok = false
       }
-      if (log) this.engine.logChat('Referee', narration.join(''))
+      if (kind === 'play') this.engine.logChat('Referee', narration.join(''))
       const shown = playerParts(referee.turnContext(), shownInput ?? playerInput, digest?.player ?? null, (state) => this.engine.playerState(state))
       const wasOver = this.context?.over
       const { over } = await this.sendContext(shown)
@@ -672,15 +683,13 @@ class Table {
 
   /**
    * Run End session: the Referee writes the note, then the next session starts. Call with the turn lock held. `reply`
-   * gets the errors. An end_session tool call inside the write-up turn does not start another one.
+   * gets the errors.
    */
   private async endSessionLocked(reply: Reply): Promise<void> {
     const paths = this.engine.paths
     const session = this.engine.state().session
     if (!existsSync(paths.rawLog(session))) return reply(error(`Session ${session} has no play to write up yet.`))
-    const ok = await this.streamTurn(endSessionRequest(paths, session))
-    this.endRequested = false
-    if (!ok) return reply({ type: 'error', message: 'End session failed; the session stays open.', offer: CLOSE_OFFER })
+    if (!(await this.writeUp(session))) return reply({ type: 'error', message: 'End session failed; the session stays open.', offer: CLOSE_OFFER })
     const note = sessionNote(paths, session)
     if (note === null) {
       return reply({

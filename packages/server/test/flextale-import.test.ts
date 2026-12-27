@@ -69,6 +69,45 @@ test('continuation lines join the outcome and page numbers do not', async (t) =>
   assert.equal(rolled('quickstart/test-hall-a', dir, 20), 'Gamma: first extra line second extra line')
 })
 
+const SIDEBAR = `                                                 •   Hint C: for a loud night
+                                                     when nobody sleeps
+`
+
+const TWO_PAGES = `FlexTable 1: QuickStart Test Attic
+
+      A          B         C        D                         Outcome
+    1-10       1-10      1-10     1-10                   A hatbox of 12
+    11-20      11-20     11-20    11-20                  Owls:
+                                                         feed them, then count to 12
+                                                              71
+${SIDEBAR}\f${SIDEBAR}
+FlexTable 2: QuickStart Test Cellar
+
+      A          B         C        D                         Outcome
+    1-10       1-10      1-10     1-10                   Turnips
+          72
+\f    11-19      11-19     11-19    11-19                  Jam:
+                                                         three jars
+                                                              73
+\f      20         20        20       20                   Mice
+          74
+\f${SIDEBAR}`
+
+test('a row keeps its own lines and numbers, and drops the page number and the sidebars after it', async (t) => {
+  const dir = tempFolder(t)
+  await importFlextale(PDF, dir, fakeExtractor({ layout: TWO_PAGES }))
+
+  assert.equal(rolled('quickstart/test-attic-a', dir, 1), 'A hatbox of 12')
+  assert.equal(rolled('quickstart/test-attic-a', dir, 20), 'Owls: feed them, then count to 12')
+})
+
+test('a table that runs over page breaks is read whole, with no page number or sidebar', async (t) => {
+  const dir = tempFolder(t)
+  await importFlextale(PDF, dir, fakeExtractor({ layout: TWO_PAGES }))
+
+  assert.deepEqual([1, 11, 20].map((value) => rolled('quickstart/test-cellar-a', dir, value)), ['Turnips', 'Jam: three jars', 'Mice'])
+})
+
 function systemRow(prefix: string, ...cells: string[]): string {
   let line = prefix.padEnd(48)
   for (const [k, cell] of cells.entries()) line = line.padEnd([48, 63, 72][k]!) + cell

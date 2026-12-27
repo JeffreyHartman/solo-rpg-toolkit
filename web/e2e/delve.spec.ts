@@ -81,7 +81,7 @@ test('a delve with OSE, FlexTale and Mythic: a fate check, a trap check, a fight
   // Enter the FlexTale level, then explore: the hall beyond holds a hidden trap.
   await page.getByRole('button', { name: 'Take the collapsed stair' }).click()
   await expect(page.getByText('Stone steps lead down.')).toBeVisible()
-  await page.getByRole('button', { name: 'Take the north passage' }).click()
+  await actions(page).getByRole('button', { name: 'Take the north passage' }).click()
   await expect(page.getByText('A hall opens ahead. Something clicks underfoot.')).toBeVisible()
   await expect(said).toHaveCount(3)
 

@@ -605,6 +605,13 @@ test('a card shows the name of its row, and the Referee also reads the whole row
   assert.ok(!player!.includes('Strength check') && !log.includes('Strength check'))
 })
 
+test('the name of a row with no colon ends at its ellipsis', (t) => {
+  const tables = { ...DEFAULT_TABLES, 'potion-a': [[1, 20, 'Fake Brew, and... Roll twice more and keep both']] as [number, number, string][] }
+  const { engine } = makeEngine(t, [11, 7, 1, 7, 11], { tables }) // additional treasure: two potions
+  const texts = treasure(engine).map((e) => e.text)
+  assert.ok(texts.some((text) => text?.endsWith(': Fake Brew, and...')), texts.join('\n'))
+})
+
 test('the digest of the Referee keeps two rows that share a name', (t) => {
   const tables = { ...DEFAULT_TABLES, 'potion-a': [[1, 10, 'Fake Brew: heals'], [11, 20, 'Fake Brew: burns']] as [number, number, string][] }
   const { engine } = makeEngine(t, [11, 7, 1, 7, 11], { tables }) // additional treasure: two potions

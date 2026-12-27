@@ -88,9 +88,9 @@ export function contextLetter(state: State, ctx: CommandContext): string {
   return lowerText(value)
 }
 
-/** The name of a table row: its text up to the first `:` or `(`. */
+/** The name of a table row: its text up to the first `:` or `(`, or through the first `...`. */
 export function rowName(row: string): string {
-  return pyStrip(row.split(/[:(]/u)[0]!)
+  return pyStrip(row.split(/[:(]|(?<=\.\.\.)/u)[0]!)
 }
 
 /**

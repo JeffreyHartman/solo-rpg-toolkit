@@ -134,6 +134,18 @@ test('two connections to one area give two move actions that name their connecti
   })
 })
 
+test('two open ways to one known area are told apart by their names', (t) => {
+  const engine = bareEngine(t, {
+    mapData: {
+      ...HAND_MADE_MAP,
+      connections: [{ id: 'c1', a: 'gate', b: 'hall', label: 'arch' }, { id: 'c2', a: 'gate', b: 'hall', label: 'crawl' }],
+    },
+  })
+  engine.act({ type: 'move', to: 'hall', connection: 'c1' })
+
+  assert.deepEqual(Object.values(moveActions(engine)).map(([label]) => label), ['Take the arch', 'Take the crawl'])
+})
+
 test('a step with a connection goes through that connection', (t) => {
   const engine = twoWaysEngine(t)
 

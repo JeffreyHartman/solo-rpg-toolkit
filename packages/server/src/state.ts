@@ -30,7 +30,7 @@ export interface Trap {
   resets?: boolean
 }
 
-/** A door on a connection or a link; `doors.ts` describes it. */
+/** A door on a connection or a link; `doorstate.ts` describes it. */
 export interface Door {
   state: 'open' | 'closed' | 'locked'
   lock_known?: boolean

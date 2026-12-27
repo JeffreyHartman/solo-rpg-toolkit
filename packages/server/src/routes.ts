@@ -5,7 +5,8 @@
  * route takes one.
  */
 import type { Route } from '@solo-rpg/shared/protocol'
-import { openWay, secretUnfound, shownState } from './doors.ts'
+import { carrierName } from './doors.ts'
+import { openWay, secretUnfound, shownState } from './doorstate.ts'
 import { DropError, NoRouteError } from './errors.ts'
 import { inShape, pointSegmentDistance } from './geometry.ts'
 import { activeMap, area, areas, exits, fog, knownExits, partyArea, playerGap } from './mapstate.ts'
@@ -76,8 +77,10 @@ export function route(state: State, to: string): Leg[] {
   const name = area(state, to)!.name
   const shut = shortest(state, here, to, (c) => !secretUnfound(c.door))
   if (!shut.length) throw new NoRouteError(`no route through explored areas leads to ${name}`)
-  const [connection] = shut.find(([c]) => !openWay(c.door))!
-  throw new NoRouteError(`no open route leads to ${name}: the ${connection.label || 'door'} is ${pyStr(shownState(connection.door))}`)
+  const [connection, far] = shut.find(([c]) => !openWay(c.door))!
+  const near = connection.a === far ? connection.b : connection.a
+  const where = near === here ? '' : `in ${area(state, near)!.name}, `
+  throw new NoRouteError(`no open route leads to ${name}: ${where}the ${carrierName(state, connection, near)} is ${pyStr(shownState(connection.door))}`)
 }
 
 /**
