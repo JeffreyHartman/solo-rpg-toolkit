@@ -87,7 +87,7 @@ for (const version of [null, STATE_VERSION + 1]) {
 
     assert.throws(
       () => reopen(root),
-      (e) => e instanceof CampaignVersionError && e.message.includes('Start a new campaign.') === (version === null),
+      (e) => e instanceof CampaignVersionError && e.message.endsWith(`has save format version ${version ?? 'none'}, and this harness reads version 1. Start a new campaign, or update the harness.`),
     )
   })
 }
@@ -260,16 +260,6 @@ test('the settings rows keep a stored confirm level or judgment owner that is no
   assert.equal(levels['lair.hide'], null)
   assert.equal(engine.settings().judgment[0]!.owner, 3)
   assert.equal(engine.procedures().find((p) => p.name === 'lair.roar')!.confirm, 5)
-})
-
-test('a campaign whose version is true opens, as Python reads true as 1', (t) => {
-  const root = makeCampaign(join(tempFolder(t), 'campaign'))
-  const paths = new CampaignPaths(root)
-  const state = loadJson<Record<string, unknown>>(paths.state)
-  state.version = true
-  writeJson(paths.state, state)
-
-  assert.equal(reopen(root).state().active_map, 'level-1')
 })
 
 test('rounds of a fight that start each other are refused', (t) => {

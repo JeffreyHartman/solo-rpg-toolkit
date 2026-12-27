@@ -248,7 +248,7 @@ test('open campaign switches every connection and list returns to the library', 
   await expectMessage(client, 'library')
 })
 
-test('opening a campaign in the old one map format returns an error that says to start a new one', async (t) => {
+test('opening a campaign with no save format version returns an error that says to start a new one', async (t) => {
   const { app, library } = await libraryClient(t)
   const id = library.create('Old Delve', { ruleset: 'ose', modules: [] })
   const paths = new CampaignPaths(join(library.root, id))
@@ -262,7 +262,7 @@ test('opening a campaign in the old one map format returns an error that says to
   client.send({ type: 'list_campaigns' })
   const listing = await expectMessage(client, 'library')
 
-  assert.ok(error.message.includes('Start a new campaign.'), error.message)
+  assert.ok(error.message.includes('Start a new campaign'), error.message)
   assert.deepEqual(listing.campaigns.map((c) => c.name), ['Old Delve'])
 })
 

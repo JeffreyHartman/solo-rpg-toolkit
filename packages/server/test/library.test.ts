@@ -178,7 +178,7 @@ const DAMAGED: [string, string | Buffer, RegExp][] = [
   ['text that is not JSON', '{ not json', /^invalid JSON in .*state\.json: /],
   ['bytes that are not UTF-8', Buffer.from([0x7b, 0xff, 0x7d]), /^not UTF-8 text: .*state\.json$/],
   ['no party', '{"version": 1}', /^no party in .*state\.json$/],
-  ['an old save format', '{"party": {"members": []}, "session": 1}', /old one-map save format/],
+  ['no version', '{"party": {"members": []}, "session": 1}', /has save format version none/],
 ]
 
 for (const [damage, content, reason] of DAMAGED) {
