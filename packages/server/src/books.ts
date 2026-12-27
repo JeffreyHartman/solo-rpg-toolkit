@@ -52,7 +52,7 @@ export function statusOfFiles(files: readonly string[], total: number): BookStat
   return { have: files.length, total, date: newest ? localDate(new Date(newest)) : null }
 }
 
-/** `date.isoformat()` of the local date of `when`. */
+/** The local date of `when` as `YYYY-MM-DD`. */
 function localDate(when: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${String(when.getFullYear()).padStart(4, '0')}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}`

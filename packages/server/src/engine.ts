@@ -409,7 +409,7 @@ export class Engine {
     return Object.keys(this.registry.stockers)
   }
 
-  /** Check and save one campaign setting. Raises `SettingError` and saves nothing for a bad one. */
+  /** Check and save one campaign setting. Throws `SettingError` and saves nothing for a bad one. */
   changeSetting(section: string, key: string, value: unknown): void {
     const spec = this.registry.findSetting(section, key)
     if (spec !== undefined) {

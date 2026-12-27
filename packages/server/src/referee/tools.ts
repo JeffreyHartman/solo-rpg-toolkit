@@ -303,7 +303,7 @@ export class RefereeTools {
     return this.guard.check(tool, toolInput, this.turn.kind)
   }
 
-  /** Run an engine tool by its full or short name. Raises `HarnessError` on refusal. */
+  /** Run an engine tool by its full or short name. Throws `HarnessError` on refusal. */
   runEngine(tool: string, args: Record<string, unknown>): ToolOutcome {
     const short = tool.startsWith(ENGINE_TOOL_PREFIX) ? tool.slice(ENGINE_TOOL_PREFIX.length) : tool
     if (!Object.hasOwn(this.engineTools, short)) throw new HarnessError(`no engine tool '${tool}'`)

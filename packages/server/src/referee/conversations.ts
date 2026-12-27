@@ -102,7 +102,7 @@ export class Conversations implements SessionStore {
   }
 }
 
-/** The lines of `path` that hold an entry, as `splitlines()` and `line.strip()` find them. */
+/** The lines of `path` that hold an entry: each one that is not blank. */
 function entryLines(path: string): string[] {
   return pySplitlines(pyReadTextStrict(path)).filter((line) => pyStrip(line) !== '')
 }

@@ -61,7 +61,7 @@ export async function listFolder(path: string, home: string, limit = LIST_LIMIT)
   }
 }
 
-/** `sorted(names, key=str.casefold)`: a stable sort on the casefolded names, by code point. */
+/** `names` in code point order with case ignored. Names that differ only in case keep their order. */
 export function byCasefold(names: string[]): string[] {
   return names.map((name) => [pyCasefold(name), name] as const).sort((a, b) => byCodePoint(a[0], b[0])).map(([, name]) => name)
 }
