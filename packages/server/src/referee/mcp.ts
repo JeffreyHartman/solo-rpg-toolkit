@@ -6,7 +6,7 @@
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { byCodePoint, pyRepr } from '../python.ts'
+import { pyRepr } from '../python.ts'
 
 type Schema = Record<string, unknown>
 
@@ -73,85 +73,47 @@ function errorResult(message: string): CallToolResult {
   return { content: [{ type: 'text', text: message }], isError: true }
 }
 
-type SchemaPath = (string | number)[]
-
-interface SchemaError {
-  path: SchemaPath
-  message: string
-  /** Whether the value matches the `type` of the schema that gave the error, which `relevance` ranks lower. */
-  matchesType: boolean
-}
-
 /**
- * The message of `jsonschema.validate(value, schema)` for a value that fails, or null. Of the errors, `best_match`
- * picks the one that `relevance` ranks highest, the first one of equal rank. This checks the keywords that the engine
- * tools use: `type`, `properties`, `required`, `items`, `enum` and `additionalProperties`.
+ * The first problem of `value` by `schema`, or null. It checks the keywords that the engine tools use: `type`, `enum`,
+ * `required`, `properties`, `additionalProperties` and `items`.
  */
 export function validationError(schema: Schema, value: unknown): string | null {
-  const errors: SchemaError[] = []
-  collect(schema, value, [], errors)
-  let best: SchemaError | null = null
-  for (const error of errors) {
-    if (best === null || rank(error, best) > 0) best = error
+  const types = schema.type === undefined ? [] : [schema.type].flat() as string[]
+  if (types.length && !types.some((type) => isType(value, type))) {
+    return `${pyRepr(value)} is not of type ${types.map((type) => pyRepr(type)).join(', ')}`
   }
-  return best?.message ?? null
+  const choices = schema.enum as unknown[] | undefined
+  if (choices !== undefined && !choices.includes(value)) return `${pyRepr(value)} is not one of ${pyRepr(choices)}`
+  if (isObject(value)) return objectError(schema, value)
+  if (Array.isArray(value) && schema.items !== undefined) return firstError(value.map((item) => [schema.items as Schema, item]))
+  return null
 }
 
-/**
- * The order of `jsonschema`'s `relevance` key: a shorter path, then the greater path, then an error whose value does
- * not match the type of its schema. The engine tools use neither of its weak keywords, `anyOf` and `oneOf`.
- */
-function rank(a: SchemaError, b: SchemaError): number {
-  if (a.path.length !== b.path.length) return b.path.length - a.path.length
-  for (const [i, part] of a.path.entries()) {
-    const other = b.path[i]!
-    const order = typeof part === 'string' ? byCodePoint(part, other as string) : part - (other as number)
-    if (order !== 0) return order
+function objectError(schema: Schema, value: Record<string, unknown>): string | null {
+  const properties = (schema.properties ?? {}) as Record<string, Schema>
+  const missing = ((schema.required ?? []) as string[]).find((name) => !Object.hasOwn(value, name))
+  if (missing !== undefined) return `${pyRepr(missing)} is a required property`
+  const extra = Object.keys(value).filter((name) => !Object.hasOwn(properties, name))
+  if (schema.additionalProperties === false && extra.length) {
+    const names = extra.map((name) => pyRepr(name)).join(', ')
+    return `Additional properties are not allowed (${names} ${extra.length === 1 ? 'was' : 'were'} unexpected)`
   }
-  return Number(!a.matchesType) - Number(!b.matchesType)
+  const given = Object.entries(properties).filter(([name]) => Object.hasOwn(value, name))
+  return firstError(given.map(([name, property]) => [property, value[name]]))
 }
 
-function collect(schema: Schema, value: unknown, path: SchemaPath, errors: SchemaError[]): void {
-  const push = (message: string) => errors.push({ path, message, matchesType: matchesType(schema, value) })
-  for (const [keyword, rule] of Object.entries(schema)) {
-    if (keyword === 'type') {
-      const types = Array.isArray(rule) ? (rule as string[]) : [rule as string]
-      if (!types.some((type) => isType(value, type))) push(`${pyRepr(value)} is not of type ${types.map((type) => pyRepr(type)).join(', ')}`)
-    } else if (keyword === 'properties' && isObject(value)) {
-      for (const [name, sub] of Object.entries(rule as Record<string, Schema>)) {
-        if (Object.hasOwn(value, name)) collect(sub, value[name], [...path, name], errors)
-      }
-    } else if (keyword === 'required' && isObject(value)) {
-      for (const name of rule as string[]) {
-        if (!Object.hasOwn(value, name)) push(`${pyRepr(name)} is a required property`)
-      }
-    } else if (keyword === 'items' && Array.isArray(value)) {
-      for (const [i, item] of value.entries()) collect(rule as Schema, item, [...path, i], errors)
-    } else if (keyword === 'enum' && !(rule as unknown[]).some((choice) => jsonEqual(choice, value))) {
-      push(`${pyRepr(value)} is not one of ${pyRepr(rule)}`)
-    } else if (keyword === 'additionalProperties' && rule === false && isObject(value)) {
-      const known = Object.keys(schema.properties ?? {})
-      const extra = Object.keys(value).filter((name) => !known.includes(name))
-      if (extra.length > 0) {
-        const names = extra.map((name) => pyRepr(name)).join(', ')
-        push(`Additional properties are not allowed (${names} ${extra.length === 1 ? 'was' : 'were'} unexpected)`)
-      }
-    }
+function firstError(checks: [Schema, unknown][]): string | null {
+  for (const [schema, value] of checks) {
+    const error = validationError(schema, value)
+    if (error !== null) return error
   }
-}
-
-/** `ValidationError._matches_type`: false when the schema has no `type`. */
-function matchesType(schema: Schema, value: unknown): boolean {
-  const type = schema.type
-  if (type === undefined) return false
-  return (Array.isArray(type) ? (type as string[]) : [type as string]).some((one) => isType(value, one))
+  return null
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** The type check of `jsonschema`'s Draft 2020-12 checker. A bool is no number, and a whole float is an integer. */
 function isType(value: unknown, type: string): boolean {
   if (type === 'object') return isObject(value)
   if (type === 'array') return Array.isArray(value)
@@ -161,8 +123,4 @@ function isType(value: unknown, type: string): boolean {
   if (type === 'boolean') return typeof value === 'boolean'
   if (type === 'null') return value === null
   return true
-}
-
-function jsonEqual(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b)
 }
