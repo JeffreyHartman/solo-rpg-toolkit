@@ -38,7 +38,7 @@ import { roll3d } from './dice3d'
 import { look } from './preferences.svelte'
 
 export type ChatEntry =
-  | { kind: 'narration' | 'status' | 'ooc'; text: string }
+  | { kind: 'narration' | 'answer' | 'status' | 'ooc'; text: string }
   /** `ooc` is true for an out-of-character message of the player. */
   | { kind: 'player'; text: string; ooc?: boolean }
   | { kind: 'event' | 'error'; text: string; offer?: ChatOffer }
@@ -304,7 +304,7 @@ function pushEvents(events: EngineEvent[], live = false): void {
       const { session, map, area, members } = event as unknown as SessionCard
       game.chat.push({ kind: 'session', text: event.text ?? event.type, card: { session, map, area, members } })
     } else if (event.type === 'ooc_note') {
-      game.chat.push({ kind: 'ooc', text: event.text ?? '' })
+      game.chat.push({ kind: event.answer ? 'answer' : 'ooc', text: event.text ?? '' })
     } else {
       game.chat.push({ kind: 'event', text: event.text ?? event.type })
     }
@@ -315,11 +315,11 @@ function pushEvents(events: EngineEvent[], live = false): void {
 function onReferee(event: RefereeEvent): void {
   if (event.type === 'text') {
     if (openText < 0) {
-      game.chat.push({ kind: 'narration', text: '' })
+      game.chat.push({ kind: event.ooc ? 'answer' : 'narration', text: '' })
       openText = game.chat.length - 1
     }
     const entry = game.chat[openText]
-    if (entry.kind === 'narration') entry.text += event.text
+    if (entry.kind === 'narration' || entry.kind === 'answer') entry.text += event.text
   } else if (event.type === 'tool_start') {
     const open = openText >= 0 ? game.chat[openText] : null
     if (open && open.kind === 'narration') {
