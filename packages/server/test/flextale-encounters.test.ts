@@ -10,7 +10,7 @@ import { writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { FlextaleDataError, IllegalActionError, SettingError } from '../src/errors.ts'
 import { activeMap, partyArea } from '../src/mapstate.ts'
-import { playerEvents } from '../src/playerview.ts'
+import { playerEvents, refereeLine } from '../src/playerview.ts'
 import type { Event, State } from '../src/state.ts'
 import { FlextalePlugin, REFEREE_GUIDE } from '../../../plugins/flextale/server/index.ts'
 import { PLAYER } from '../src/registry.ts'
@@ -140,8 +140,29 @@ test('the trap check asks the ruleset for a check and shows the trap to the play
 
   assert.deepEqual(events.map((e) => e.type), ['check_requested', 'judgment_call'])
   const { type: _type, text: _text, ...request } = events[0]!
-  assert.deepEqual(request, { member: 'c1', step: 'easy', reason: 'Brannoc faces the trap: Dart: Save vs breath.', source: 'flextale.trap_check' })
-  assert.ok(stateNote(engine).includes('trap (open): Dart'))
+  assert.deepEqual(request, { member: 'c1', step: 'easy', reason: 'Brannoc faces the trap: Dart.', source: 'flextale.trap_check', table_text: 'Dart: Save vs breath' })
+  assert.ok(stateNote(engine).includes('trap (open): Dart\n'))
+})
+
+test('the player gets the name of the trap in a check, and the Referee the whole row', (t) => {
+  const engine = trapEngine(t, [12, 10]) // DC normal, then the check die
+
+  const asked = trapCheck(engine)
+
+  assert.ok(refereeLine(asked[0]!).includes('[table row: Dart: Save vs breath]'))
+  const { question } = engine.state().judgments!.pending[0] as { question: string }
+  assert.ok(question.startsWith('Brannoc faces the trap: Dart. Which'), question)
+  pick(engine, 'STR')
+  for (const text of [rawLog(engine), stateNote(engine)]) assert.ok(text.includes('Dart') && !text.includes('Dart: Save'), text)
+})
+
+test('the check of an obstacle does not show a hidden trap that was rolled before it', (t) => {
+  const { engine } = makeEngine(t, [18, 9, 1, 3, 11, 1, 3]) // roll twice: a trap, then an obstacle
+  enter(engine)
+
+  assert.match(trapCheck(engine)[0]!.reason as string, /faces the obstacle: Rubble/)
+
+  assert.ok(!stateNote(engine).includes('trap'))
 })
 
 test('the FlexTale guide keeps a hidden trap for a search or an act that sets it off', () => {
@@ -585,7 +606,7 @@ test('state note lists the party gear and the current encounter', (t) => {
   treasure(engine)
   const note = stateNote(engine)
   assert.ok(note.includes('Coins: 0 cp, 0 sp, 0 ep, 3 gp, 0 pp'))
-  assert.ok(note.includes('obstacle (open): Rubble: Strength check'))
+  assert.ok(note.includes('obstacle (open): Rubble\n'))
 })
 
 test('the settings list the difficulty context as an option', (t) => {

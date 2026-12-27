@@ -131,7 +131,7 @@ export function stateNoteSection(state: State): StateNote | null {
   const lines = visibleOutcomes(currentOutcomes(state)).map((o) => {
     const detail = pyOr(o.detail as PyValue, {}) as Partial<Detail>
     const result = pyOr(Object.hasOwn(detail, 'result') ? detail.result! : null, o.result)
-    return `${pyStr(o.kind)} (${pyStr(o.status)}): ${pyStr(result)}`
+    return `${pyStr(o.kind)} (${pyStr(o.status)}): ${rowName(pyStr(result))}`
   })
   if (!lines.length) return null
   return { heading: 'Encounter', body: lines.map((line) => `- ${line}`).join('\n') }
