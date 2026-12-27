@@ -2,7 +2,7 @@
  * The engine state as `engine/state.json` stores it (ADR 0006), with the secrets that the player view drops, and the
  * events and actors of `Engine.act`. `packages/shared/src/protocol.ts` types the same state after the player view.
  */
-import type { Command, Fog, Item, KeptCheck, Point, ShapePart } from '@solo-rpg/shared/protocol'
+import type { Command, Fog, Item, KeptCheck, LightSource, Point, ShapePart } from '@solo-rpg/shared/protocol'
 import type { PyDict } from './python.ts'
 
 export type { Command, Fog, Item, Point, ShapePart }
@@ -129,7 +129,7 @@ export interface State {
   maps: PyDict<GameMap>
   active_map: string | null
   combat?: unknown
-  light?: unknown[]
+  light?: LightSource[]
   proposals?: { pending: unknown[]; next_id: number }
   judgments?: { pending: unknown[]; next_id: number }
   /** The check requests that no plugin answers, until the Referee resolves each (`commands/checks.ts`). */

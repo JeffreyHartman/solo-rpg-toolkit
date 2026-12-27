@@ -14,11 +14,11 @@
  *
  * The `light` command is in `commands/light.ts`.
  */
-import type { TimeUnit } from '@solo-rpg/shared/protocol'
+import type { LightSource, TimeUnit } from '@solo-rpg/shared/protocol'
 import { IllegalActionError } from './errors.ts'
 import { isSettlement } from './mapstate.ts'
 import { member } from './party.ts'
-import { isWholeNumber, pyGet, pyIntOf, pyIsDigit, pyRepr, pyStr } from './python.ts'
+import { isWholeNumber, pyRepr, pyStr } from './python.ts'
 import type { Registry } from './registry.ts'
 import type { Event, Member, State } from './state.ts'
 import { TIME_PASSED, toSeconds } from './time.ts'
@@ -29,18 +29,9 @@ export const LIGHT_LIT = 'light_lit'
 export const LIGHT_OUT = 'light_out'
 export const LIGHT_PASSED = 'light_passed'
 
-export interface LightSource {
-  id: string
-  source: string
-  bearer: string
-  remaining: { value: number; max: number }
-}
-
 /** A source with a full track of `seconds` and an id that no source in `sources` holds. */
-export function newSource(sources: readonly Record<string, unknown>[], source: string, bearer: string, seconds: number): LightSource {
-  const taken = sources
-    .filter((s) => pyStr(pyGet(s, 'id', '')).startsWith('l') && pyIsDigit((s.id as string).slice(1)))
-    .map((s) => pyIntOf((s.id as string).slice(1)))
+export function newSource(sources: readonly LightSource[], source: string, bearer: string, seconds: number): LightSource {
+  const taken = sources.map((s) => Number(s.id.slice(1)))
   return { id: `l${Math.max(0, ...taken) + 1}`, source, bearer, remaining: { value: seconds, max: seconds } }
 }
 
@@ -53,10 +44,9 @@ export function passLight(state: State, from: Member, to: Member): Event[] {
   return [{ type: LIGHT_PASSED, from: from.id, to: to.id, text: `${to.name} takes ${names} from ${from.name}.` }]
 }
 
-/** Python's `state.setdefault("light", [])`. */
+/** The light sources of `state`, made empty when it has none. */
 export function sourcesOf(state: State): LightSource[] {
-  if (!Object.hasOwn(state, LIGHT)) state.light = []
-  return state.light as LightSource[]
+  return (state.light ??= [])
 }
 
 /** Burn the seconds of a `time_passed` event from each source, and drop each source that reaches 0 with a `light_out` event. */
@@ -83,7 +73,7 @@ export function lit(state: State, event: Event, units: readonly TimeUnit[]): Eve
   const seconds = toSeconds(units, amount, pyStr(event.unit ?? null))
   member(state, event.bearer ?? null)
   const sources = sourcesOf(state)
-  const source = newSource(sources as unknown as Record<string, unknown>[], pyStr(event.source), event.bearer as string, seconds)
+  const source = newSource(sources, pyStr(event.source), event.bearer as string, seconds)
   sources.push(source)
   event.id = source.id
   return []

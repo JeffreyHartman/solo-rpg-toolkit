@@ -389,7 +389,7 @@ export type HistoryEntry = { session: number } & (
 
 export type PluginsByKind = Record<'ruleset' | 'module', string[]>
 
-// One entry of the engine light list; mirrors packages/server/src/light.ts.
+/** One entry of `state.light`, which `light.ts` of the server describes. */
 export interface LightSource {
   id: string
   source: string

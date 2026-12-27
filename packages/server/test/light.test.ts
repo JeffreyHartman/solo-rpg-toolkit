@@ -2,13 +2,13 @@
  * Tests for the engine light list through `Engine.act`: the burn on each `time_passed` event, the `light` command, and renames.
  * Ported from `tests/test_harness_light.py`.
  */
+import type { LightSource } from '@solo-rpg/shared/protocol'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError, PluginError } from '../src/errors.ts'
-import type { LightSource } from '../src/light.ts'
 import { pyDict } from '../src/python.ts'
 import { PLAYER, REFEREE, Registry } from '../src/registry.ts'
 import type { Event, State } from '../src/state.ts'

@@ -2,6 +2,7 @@
  * Tests for the OSE dungeon turn through `Engine.act`: Search, Listen, Rest, light, and the wandering trigger. Ported
  * from `tests/test_harness_dungeon_turn.py`.
  */
+import type { LightSource } from '@solo-rpg/shared/protocol'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,7 +10,6 @@ import { test, type TestContext } from 'node:test'
 import type { Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
 import { PluginError, UnknownCommandError } from '../src/errors.ts'
-import type { LightSource } from '../src/light.ts'
 import type { MapData } from '../src/mapstate.ts'
 import { DEFAULT_WANDERING } from '../../../plugins/ose/server/dungeon-turn.ts'
 import { oseData } from '../../../plugins/ose/server/data.ts'

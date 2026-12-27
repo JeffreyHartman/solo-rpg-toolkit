@@ -10,7 +10,7 @@ import type { CampaignPaths } from './campaign.ts'
 import { deathPlace } from './death.ts'
 import { rowText, type FieldSpec } from './fields.ts'
 import { itemsOf, itemText } from './items.ts'
-import { status, type LightSource } from './light.ts'
+import { status } from './light.ts'
 import { isDead, PARTY } from './party.ts'
 import { eventLine, isHidden, playerEvents, refereeLine, toldEvents } from './playerview.ts'
 import { area, hasMap, maps, partyArea } from './mapstate.ts'
@@ -93,7 +93,7 @@ export function writeStateNote(
 ): void {
   mkdirSync(dirname(paths.stateNote), { recursive: true })
   const members = state.party.members.map((m) => `- ${pyStr(m.name)}`).join('\n')
-  const light = Object.hasOwn(state, 'light') ? (state.light as LightSource[]) : []
+  const light = state.light ?? []
   writeFileSync(
     paths.stateNote,
     '---\ntype: state\nengine: true\n---\n' +

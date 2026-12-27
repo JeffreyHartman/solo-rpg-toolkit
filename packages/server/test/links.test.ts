@@ -2,6 +2,7 @@
  * Tests for links, `{type: "move", link: id}`, through `Engine.act` (ADR 0006). Ported from
  * `tests/test_harness_links.py`.
  */
+import type { LightSource } from '@solo-rpg/shared/protocol'
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
@@ -16,7 +17,6 @@ import type { PyValue } from '../src/python.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import type { LightSource } from '../src/light.ts'
 import { bareEngine, copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, reopen, tempFolder, writeTable, one } from './fixtures.ts'
 
 const LEVEL_1: MapData = {
