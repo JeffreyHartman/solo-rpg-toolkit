@@ -1,6 +1,6 @@
 /**
  * The OSE dungeon turn for the harness, ported from `plugins/ose/dungeon_turn.py`: the time units, Search, Listen,
- * Rest, the burn time of a light source, and the wandering check.
+ * Rest, darkness, and the wandering check.
  *
  * Search, Listen and Rest each pass one dungeon turn of engine time (ADR 0013), so a fight refuses them. The dungeon turn
  * number is engine time divided by 600 seconds. The engine burns its light list on the `time_passed` event, and the rest
@@ -12,11 +12,10 @@
 import { combatOf } from '../../../packages/server/src/combat.ts'
 import { searchDoors } from '../../../packages/server/src/doors.ts'
 import { IllegalActionError, PluginError } from '../../../packages/server/src/errors.ts'
-import { LIGHT_LIT, sourcesOf } from '../../../packages/server/src/light.ts'
+import { sourcesOf } from '../../../packages/server/src/light.ts'
 import { isSettlement } from '../../../packages/server/src/mapstate.ts'
-import { member } from '../../../packages/server/src/party.ts'
 import { pyDict, pyStr, pyTypeName, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
-import type { ActionProvider, CommandContext, CommandHandler, Responder, StartingLight, Trigger } from '../../../packages/server/src/registry.ts'
+import type { ActionProvider, CommandContext, CommandHandler, Trigger } from '../../../packages/server/src/registry.ts'
 import { rollTable, TableError } from '../../../packages/server/src/tables.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import { timeOf, type TimeUnitData } from '../../../packages/server/src/time.ts'
@@ -39,11 +38,6 @@ export const TIME_UNITS: Readonly<Record<string, TimeUnitData>> = {
 const TURNS_BETWEEN_RESTS = 6 // one turn of rest every hour
 
 export const DEFAULT_WANDERING: Readonly<Record<string, PyValue>> = { table: 'ose/wandering-generic', interval: 2, die: 6, chance: 1 }
-const TORCH_TURNS = 6 // OSE: a torch burns for 1 hour, which is 6 turns
-/** The burn time of each light source in dungeon turns. OSE: a lantern flask of oil burns for 4 hours. */
-export const LIGHT_TURNS: Readonly<Record<string, number>> = { torch: TORCH_TURNS, lantern: 24 }
-/** A new campaign starts with one lit torch. */
-export const STARTING_LIGHT: StartingLight = { source: 'torch', amount: TORCH_TURNS }
 
 export const PROCEDURE_LABELS: Readonly<Record<string, string>> = { 'ose.search': 'Search', 'ose.listen': 'Listen at the door', 'ose.rest': 'Rest' }
 
@@ -210,17 +204,6 @@ function wanderingCheck(state: State, ctx: CommandContext, config: PyDict<PyValu
     events.push(wake(`a wandering monster appears: ${monster}`))
   }
   return events
-}
-
-/** Answer `light_requested` with the burn time of a torch or a lantern, which the engine adds to its light. */
-export const lightResponder: Responder = (state, event) => {
-  const kind = event.source
-  if (typeof kind !== 'string' || !Object.hasOwn(LIGHT_TURNS, kind)) {
-    throw new IllegalActionError(`OSE has no burn time for '${pyStr(kind)}' (known: ${Object.keys(LIGHT_TURNS).join(', ')})`)
-  }
-  const bearer = member(state, event.who)
-  const turns = LIGHT_TURNS[kind]!
-  return [{ type: LIGHT_LIT, source: kind, bearer: bearer.id, amount: turns, unit: 'turn', text: `${bearer.name}'s ${kind} burns for ${turns} turns.` }]
 }
 
 /** True when no light source burns and the active map is not a settlement. */

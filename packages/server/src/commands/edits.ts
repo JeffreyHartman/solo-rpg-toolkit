@@ -11,8 +11,8 @@
  * - `remove_item`: take `quantity` of the item whose id is `value` from `who`, or all of it with no `quantity`.
  *   Refused for a monster, as `add_item` is, since a monster carries no items.
  * - `coins`: a signed amount of a coin that `who` holds, such as "+30 gp" or "-5 sp". Refused for a monster.
- * - `light`: a party member lights the light source `value`. The ruleset answers the `light_requested` event with its
- *   burn time. Refused for a monster.
+ * - `light`: a party member lights the light source `value`, as a correction, which uses up no item. The ruleset answers
+ *   the `light_requested` event with its burn time. Refused for a monster.
  * - `hp`: a change to `hp` such as "-3", "+2" or "-1d6". The engine rolls any dice.
  * - `max_hp`: set the maximum of a member's hit points, 1 or more. The hit points drop to it when they are above it.
  * - `ac_modifier`: set the AC modifier of a member.
@@ -86,8 +86,7 @@ function edit(run: CommandRun): Event[] {
   if (change === 'light') {
     if (side !== 'member') throw new IllegalActionError(`only a party member can light a light source, not ${label}`)
     livingMember(state, command.who)
-    const did = `${label} lights a ${value}`
-    return [editCard(did, reason), { type: LIGHT_REQUESTED, ...base, source: value, text: `${did}.` }]
+    return [editCard(`${label} lights a ${value}`, reason), { type: LIGHT_REQUESTED, ...base, source: value, correction: true }]
   }
   if (change === 'add_item' || change === 'remove_item') {
     if (side === 'monster') throw new IllegalActionError(`a monster carries no items, so ${label} takes no ${change}`)

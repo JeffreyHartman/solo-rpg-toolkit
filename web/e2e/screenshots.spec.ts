@@ -534,7 +534,9 @@ test('record panel', async ({ page, launch }) => {
 })
 
 test('light', async ({ page, launch }) => {
-  const harness = await launch({ editState: withBrannoc })
+  const harness = await launch({
+    editState: (state) => { withBrannoc(state); giveItems(state, 'c1', [['Lantern', 1], ['Oil flask', 2]]) },
+  })
   await sendMessage(harness, { type: 'act', command: { type: 'light', op: 'light', who: 'c1', source: 'lantern' } })
   await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'ose.rest' } })
   await page.goto(harness.url)

@@ -16,6 +16,7 @@ import * as doors from './doors.ts'
 import * as dungeonTurn from './dungeon-turn.ts'
 import * as encounters from './encounters.ts'
 import { findEquipment } from './equipment.ts'
+import * as light from './light.ts'
 import { RULES } from './rule-index.ts'
 
 export const COINS = pyDict([['cp', 'Copper'], ['sp', 'Silver'], ['ep', 'Electrum'], ['gp', 'Gold'], ['pp', 'Platinum']])
@@ -36,7 +37,7 @@ export const REFEREE_GUIDE = `## Ruleset: Old-School Essentials (OSE)
 - In combat, propose the owner's \`ose.attack\` and \`ose.special_action\` for the character the player describes. The engine rolls initiative and attacks and applies all damage. A plugin such as the FlexTale Simple AI runs the monsters; with none, the monsters in \`combat.plugins.ose.waiting\` wait for you to pick each action with \`ose-monster_action\`. Read \`combat\` in the state (each foe is a row of \`combat.rows\`) and narrate its events; never invent damage or hit points.
 - A character's AC comes from the worn armour, the worn shield and Dexterity. Change it with a worn item or with the AC modifier of the character sheet.
 - The item kinds are \`item\`, \`weapon\` (\`damage\`, \`equipped\`), \`armour\` (\`ac\`, \`worn\`) and \`shield\` (\`bonus\`, \`worn\`).
-- A torch or lantern the party lights goes into the light with \`edit\` and change \`light\`: a torch burns 6 turns, a lantern 24. Mention the light source only when it goes out next turn or goes out, not every turn.
+- The player lights a torch or a lantern with the light line, which uses a torch or an oil flask of the character or the party gear, and the character's turn in a fight. Use \`edit\` with change \`light\` only to correct the light: it uses no item and no turn. A torch burns 6 turns, a lantern 24. Mention the light source only when it goes out next turn or goes out, not every turn.
 - When the party is empty, help the player pick a class, a name and a short description. Then call \`create_character\` with the inputs \`class\`, \`character_name\` and \`description\`; the engine rolls the 3d6 abilities in order. Scores that miss the class minimums are kept, the card lists the classes they qualify for, and the next call uses those scores.
 - OSE has no dying rule in play: a character at 0 HP is dead, and the engine shows a death card and refuses procedures for the dead. When no living character is left, the player sees an offer: a new character, or the end of the session. Neither is forced. Narrate the death, and play on if the player wants to, for example as the character's ghost, with narration and \`edit\`. When a new character joins, or when the player leaves the body behind, the dead one leaves the party, and the body and its gear stay as a body token where the character died. Where and how the new character enters the story is open: work it out with the player, and if it is somewhere other than where the party stands, put the party there with \`place_party\`.
 `
@@ -70,7 +71,7 @@ export class OsePlugin implements Plugin {
     registry.addCombatFields(this, combat.COMBAT_FIELDS)
     registry.setTimeUnits(this, pyDict(Object.entries(dungeonTurn.TIME_UNITS)))
     registry.setClock(this, dungeonTurn.clock)
-    registry.setLightSources(this, Object.keys(dungeonTurn.LIGHT_TURNS), 'turn', dungeonTurn.STARTING_LIGHT)
+    registry.setLightSources(this, Object.keys(light.LIGHT_TURNS), 'turn', light.STARTING_LIGHT)
     for (const [key, fallback, description] of dungeonTurn.mapFacts(this.wandering)) {
       registry.addMapFact(this, key, fallback, description)
     }
@@ -93,7 +94,7 @@ export class OsePlugin implements Plugin {
     registry.addTrigger('time_passed', dungeonTurn.darknessTrigger)
     registry.addTrigger('moved', dungeonTurn.moveTrigger)
     registry.addStocker(this, { time_passed: dungeonTurn.wanderingTrigger(this.dataDir) })
-    registry.addResponder(LIGHT_REQUESTED, dungeonTurn.lightResponder)
+    registry.addResponder(LIGHT_REQUESTED, light.lightResponder(this.dataDir))
     checks.register(registry)
     doors.register(registry, this)
     combat.register(registry, this.bestiary)

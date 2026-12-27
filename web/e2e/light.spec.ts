@@ -1,4 +1,4 @@
-import { enterTable, expect, test } from './fixtures.ts'
+import { enterTable, expect, giveItems, test } from './fixtures.ts'
 
 const member = (id: string, name: string) => ({
   id, name, class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4, hit_die: 'd8',
@@ -7,7 +7,12 @@ const member = (id: string, name: string) => ({
 })
 
 test('the player lights a source, changes its bearer and corrects its time, and none shows a card', async ({ page, launch }) => {
-  const harness = await launch({ editState: (state) => (state.party.members = [member('c1', 'Brannoc'), member('c2', 'Aldo')]) })
+  const harness = await launch({
+    editState: (state) => {
+      state.party.members = [member('c1', 'Brannoc'), member('c2', 'Aldo')]
+      giveItems(state, 'c2', [['Lantern', 1], ['Oil flask', 1]])
+    },
+  })
   await page.goto(harness.url)
   await enterTable(page)
   const line = page.getByRole('button', { name: /^light:/ })
@@ -36,6 +41,32 @@ test('the player lights a source, changes its bearer and corrects its time, and 
   await editor.getByRole('button', { name: 'Remove lantern' }).click()
   await expect(line).toHaveText('light: darkness')
   await expect(page.locator('.card', { hasText: 'Player edit' })).toHaveCount(0)
+})
+
+test('lighting a torch lowers its count on the sheet, and with no torch the light line shows why not', async ({ page, launch }) => {
+  const harness = await launch({
+    editState: (state) => {
+      state.party.members = [member('c1', 'Brannoc'), member('c2', 'Aldo')]
+      giveItems(state, 'c1', [['Torch', 3]])
+    },
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const line = page.getByRole('button', { name: /^light:/ })
+  await line.click()
+  const editor = page.getByRole('dialog', { name: 'Light' })
+  await editor.getByRole('button', { name: 'Light', exact: true }).click()
+
+  await expect(line).toHaveText('light: torch 6/6 (Brannoc), torch 6/6 (Brannoc)')
+  await expect(page.locator('.event', { hasText: 'light' })).toHaveText(['Brannoc lights a torch (2 left).'])
+
+  await editor.getByLabel('New light bearer').selectOption('Aldo')
+  await editor.getByRole('button', { name: 'Light', exact: true }).click()
+  await expect(page.locator('.error')).toHaveText('Aldo carries no torch, and the party gear holds none')
+  await expect(line).toHaveText('light: torch 6/6 (Brannoc), torch 6/6 (Brannoc)')
+
+  await page.locator('section.panel[data-panel="party"]').getByRole('button', { name: /Brannoc/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Brannoc' }).getByLabel('Torch Quantity')).toHaveValue('2')
 })
 
 test('on a settlement with no light the light line warns of no darkness', async ({ page, launch }) => {
