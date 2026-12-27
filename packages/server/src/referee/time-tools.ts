@@ -12,7 +12,7 @@ import type { EngineTool } from './tools.ts'
 export const TIME_GUIDE = `Time:
 - Pass time with \`mcp__engine__pass_time\` only for story time that no procedure counted, such as a long talk or a night in a camp. Set \`rest\` when the party rests through it.
 - A move, a link with a \`time\` and a procedure that passes time have passed it already. Never pass that time again.
-- Use \`mcp__engine__set_time\` only to fix a mistake in the time. It burns no light and wakes no monster.`
+- Use \`mcp__engine__set_time\` only to fix a mistake in the time.`
 
 function schema(units: readonly TimeUnit[], amount: string, more: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -49,8 +49,7 @@ export function timeTools(engine: Engine): EngineTool[] {
     {
       name: 'pass_time',
       description:
-        'Pass time forward by an amount of a ruleset time unit, for story time that no procedure counted. ' +
-        'Triggers act on it: light burns and a wandering monster check can run.',
+        'Pass time forward by an amount of a ruleset time unit. Triggers act on it: light burns and a wandering monster check can run.',
       inputSchema: schema(units, 'How many of the unit pass, 1 or more.', {
         rest: { type: 'boolean', description: 'True when the party rests through the time, such as a night in a camp.' },
       }),
@@ -60,8 +59,7 @@ export function timeTools(engine: Engine): EngineTool[] {
     {
       name: 'set_time',
       description:
-        'Set the time to an amount of a ruleset time unit since the campaign started, forward or back, to fix a ' +
-        'mistake. It burns no light and runs no trigger.',
+        'Set the time to an amount of a ruleset time unit since the campaign started, forward or back. It burns no light and runs no trigger.',
       inputSchema: schema(units, 'The time since the campaign started, in the unit, 0 or more.'),
       label: (e, args) => `Setting the time to ${amountText(e, args)}`,
       run: runCommand('set_time'),
