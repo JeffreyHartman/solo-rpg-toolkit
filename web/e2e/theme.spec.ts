@@ -1,12 +1,14 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { globSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chooseTheme, enterTable, expect, test } from './fixtures.ts'
 
 const SRC = join(import.meta.dirname, '..', 'src')
 const THEME_DIR = join(SRC, 'theme')
+const PLUGINS = join(SRC, '..', '..', 'plugins')
 
 const componentFiles = [
   ...readdirSync(join(SRC, 'lib')).filter((f) => f.endsWith('.svelte')).map((f) => join(SRC, 'lib', f)),
+  ...globSync('*/web/*.svelte', { cwd: PLUGINS }).map((f) => join(PLUGINS, f)),
   join(SRC, 'App.svelte'),
   join(SRC, 'app.css'),
 ]
