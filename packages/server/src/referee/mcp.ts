@@ -1,8 +1,7 @@
 /**
- * The in-process MCP server `engine` that gives the engine tools to the Agent SDK Referee, as `create_sdk_mcp_server`
- * and `tool` of the Python `claude_agent_sdk` build it. The TypeScript SDK's `createSdkMcpServer` takes Zod shapes, so
- * this server answers `tools/list` with the JSON Schema that the Python SDK sends, and checks the arguments of
- * `tools/call` with the messages of Python's `jsonschema`.
+ * The in-process MCP server `engine` that gives the engine tools to the Agent SDK Referee. The SDK's own
+ * `createSdkMcpServer` takes Zod shapes, so this server answers `tools/list` with the JSON Schema of each tool and
+ * checks the arguments of `tools/call` against it.
  */
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -24,31 +23,6 @@ export interface WireTool {
   inputSchema: Schema
   /** `toolUseId` is the id of the call in the conversation, which its tool result block carries too. */
   handler: (args: Record<string, unknown>, toolUseId: string) => Promise<ToolReply>
-}
-
-/** The JSON Schema of each shorthand type name of the engine tools, as `_python_type_to_json_schema` gives it. */
-const SHORTHAND: Record<string, Schema> = {
-  str: { type: 'string' },
-  int: { type: 'integer' },
-  float: { type: 'number' },
-  bool: { type: 'boolean' },
-  dict: { type: 'object' },
-  list: { type: 'array' },
-  'list[str]': { type: 'array', items: { type: 'string' } },
-}
-
-/**
- * The JSON Schema of an engine tool's `inputSchema`, as `_build_input_schema` builds it: a schema with a string `type`
- * and `properties` stays as it is. Any other object maps each key to the schema of its shorthand type, and every key is
- * required. An unknown shorthand is a string, as in Python.
- */
-export function wireSchema(declared: Schema): Schema {
-  if (typeof declared.type === 'string' && Object.hasOwn(declared, 'properties')) return declared
-  const properties: Record<string, Schema> = {}
-  for (const [name, type] of Object.entries(declared)) {
-    properties[name] = Object.hasOwn(SHORTHAND, type as string) ? SHORTHAND[type as string]! : { type: 'string' }
-  }
-  return { type: 'object', properties, required: Object.keys(properties) }
 }
 
 /** The key of the tool use id in the `_meta` that the CLI sends with each `tools/call`. */

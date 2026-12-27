@@ -18,7 +18,7 @@ export const READ_RULE: EngineTool = {
     "Read one rule of the rule index by key: the section of the player's local copy of the book, the same " +
     "text that the player's rules panel shows, or the toolkit's own text for a procedure with no page. " +
     'With no local text, `text` is null and `message` says so; rule from the book, section and pages then.',
-  inputSchema: { key: 'str' },
+  inputSchema: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'] },
   label: ruleLabel,
   run: (engine, args) => ({ output: engine.rulePage(pyStr(pyOr(args.key, ''))), events: [] }),
 }

@@ -18,7 +18,7 @@ import { REFEREE_DEFAULTS } from '../settings.ts'
 import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee, type TurnKind } from './base.ts'
 import { done, notice, text, toolResult, toolStart, type RefereeEvent } from './events.ts'
 import { ENGINE_TOOL_PREFIX, FILE_TOOLS } from './guard.ts'
-import { engineServer, wireSchema, type ToolReply, type WireTool } from './mcp.ts'
+import { engineServer, type ToolReply, type WireTool } from './mcp.ts'
 import { Conversations } from './conversations.ts'
 import { RefereeTools, type EngineTool, type ToolOutcome } from './tools.ts'
 
@@ -416,7 +416,7 @@ export class AgentSdkReferee implements Referee {
       this.outcomes.set(toolUseId, outcome)
       return Promise.resolve({ content: [{ type: 'text', text: pyDumps(outcome.output as PyValue) }] })
     }
-    return { name: engineTool.name, description: engineTool.description, inputSchema: wireSchema(engineTool.inputSchema), handler }
+    return { name: engineTool.name, description: engineTool.description, inputSchema: engineTool.inputSchema, handler }
   }
 
   private preToolUse(input: HookInput, toolUseId: string | undefined): HookReply {

@@ -41,9 +41,34 @@ interface Turn {
 export interface EngineTool {
   name: string
   description: string
+  /** A JSON Schema of type `object`. */
   inputSchema: Record<string, unknown>
   label: (engine: Engine, args: Record<string, unknown>) => string
   run: (engine: Engine, args: Record<string, unknown>, turn: Turn) => ToolOutcome
+}
+
+const NO_INPUTS: Record<string, unknown> = { type: 'object', properties: {}, required: [] }
+
+const PROPOSE_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    procedure: { type: 'string' },
+    inputs: { type: 'object' },
+    reason: { type: 'string' },
+  },
+  required: ['procedure', 'inputs', 'reason'],
+}
+
+const JUDGMENT_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    category: { type: 'string' },
+    question: { type: 'string' },
+    suggestion: { type: 'string' },
+    reason: { type: 'string' },
+    options: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['category', 'question', 'suggestion', 'reason', 'options'],
 }
 
 const MOVE_SCHEMA: Record<string, unknown> = {
@@ -152,7 +177,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
       'and the stockers, for the stocker of make_map and set_map. Its `state` is the new engine state snapshot when something ' +
       'changed since the <state> block of this turn, and else a line that says that the block still holds. The snapshot has the id of each ' +
       'party member, which every command that names a member takes, and the id and carrier of each item in `state.items`.',
-    inputSchema: {},
+    inputSchema: NO_INPUTS,
     label: () => 'Checking the state',
     run: (engine, _args, turn) => ({
       output: {
@@ -175,7 +200,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
       'Use only the inputs that `procedures` in the state tool lists for that procedure, and pass {} for a ' +
       'procedure with no inputs. An input of type member takes the id of a party member, from `state.party.members`. ' +
       'An Auto procedure runs at once and returns its events. A Confirm procedure becomes a proposal card that waits for the player to confirm, change, or reject it.',
-    inputSchema: { procedure: 'str', inputs: 'dict', reason: 'str' },
+    inputSchema: PROPOSE_SCHEMA,
     label: (engine, args) => `Proposing ${procedureLabel(engine, args.procedure)}`,
     run: propose,
   },
@@ -186,7 +211,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
       "When the player owns the category, a card waits for the player's answer. When the Referee owns it, your " +
       'suggestion is the decision and the log records your reason. `options` lists the answers the player may pick ' +
       'from; pass [] to leave the answer free.',
-    inputSchema: { category: 'str', question: 'str', suggestion: 'str', reason: 'str', options: 'list[str]' },
+    inputSchema: JUDGMENT_SCHEMA,
     label: () => 'Raising a judgment call',
     run: judgmentCall,
   },
@@ -207,7 +232,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
     name: 'out_of_character_note',
     description:
       'Tell the player something about the harness, not the story. The raw log keeps it.',
-    inputSchema: { text: 'str' },
+    inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
     label: () => 'Noting a harness gap',
     run: outOfCharacterNote,
   },
@@ -217,7 +242,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
     description:
       'End the session when the player asks to stop. After this turn the harness runs End session: ' +
       'you write the clean session note and update the records, then the next session starts.',
-    inputSchema: {},
+    inputSchema: NO_INPUTS,
     label: () => 'Ending the session',
     run: endSession,
   },

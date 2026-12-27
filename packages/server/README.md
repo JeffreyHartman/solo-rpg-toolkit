@@ -49,7 +49,7 @@ Two limits stay:
 ## The Agent SDK Referee
 
 `src/referee/sdk.ts` runs the Referee on `@anthropic-ai/claude-agent-sdk`, and `src/referee/conversations.ts` saves its conversations in the campaign folder (ADR 0007).
-`src/referee/mcp.ts` serves the engine tools to the SDK with the JSON Schema that the Python SDK sends, because the TypeScript SDK's `tool()` takes only Zod shapes.
+`src/referee/mcp.ts` serves the engine tools to the SDK with the JSON Schema of each tool, because the SDK's `tool()` takes only Zod shapes.
 
 - The tests use a fake client through the `clientFactory` seam of `AgentSdkReferee`. No test calls a model.
 - The SDK option `env` replaces the environment of the CLI process. `AgentSdkReferee` takes the environment as a parameter, and `main` passes its own.

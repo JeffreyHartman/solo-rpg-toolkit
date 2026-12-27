@@ -13,7 +13,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import type { Citation } from '@solo-rpg/shared/protocol'
 import { CampaignPaths } from '../src/campaign.ts'
 import { pyDict } from '../src/python.ts'
-import { validationError, wireSchema } from '../src/referee/mcp.ts'
+import { validationError } from '../src/referee/mcp.ts'
 import { AgentSdkReferee, contentText, LOGIN_EXPIRED, LOGIN_EXPIRED_MID_TURN, ruleIndexPrompt, systemPrompt, withoutShadowWarning } from '../src/referee/sdk.ts'
 import { ENGINE_TOOLS } from '../src/referee/tools.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder } from './fixtures.ts'
@@ -60,7 +60,7 @@ test('the rule index lists each rule with its pages as the Python Referee does',
 })
 
 test('each engine tool sends the JSON Schema that the Python SDK sends', () => {
-  assert.deepEqual(ENGINE_TOOLS.map((tool) => [tool.name, wireSchema(tool.inputSchema)]), VALUES.wire_schemas)
+  assert.deepEqual(ENGINE_TOOLS.map((tool) => [tool.name, tool.inputSchema]), VALUES.wire_schemas)
 })
 
 test('bad tool arguments get the message of jsonschema', () => {
