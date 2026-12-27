@@ -5,10 +5,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PluginError } from '../src/errors.ts'
-import type { Engine } from '../src/engine.ts'
-import { Call } from '../src/referee/scripted.ts'
 import { Registry } from '../src/registry.ts'
-import { bareEngine, testPlugin, refused, one, refereeTurn } from './fixtures.ts'
+import { bareEngine, testPlugin, refused, refereeCalls } from './fixtures.ts'
 
 const RULESET = testPlugin('rules', 'ruleset')
 const MODULE = testPlugin('oracle', 'module')
@@ -51,13 +49,10 @@ test('the fake creation procedure adds a member with its track', (t) => {
   assert.deepEqual(engine.state().party.members, [{ id: 'c1', name: 'Wren', grit: { value: 3, max: 3 }, pack: [] }])
 })
 
-const runCreateTool = async (engine: Engine, args: Record<string, unknown>) =>
-  one(await refereeTurn(engine, Call('mcp__engine__create_character', args)))
-
 test('the referee creation tool runs the procedure the ruleset marks', async (t) => {
   const engine = bareEngine(t, { plugins: ['fake'], party: [] })
 
-  const result = await runCreateTool(engine, { inputs: { character_name: 'Wren' } })
+  const result = await refereeCalls(engine, 'create_character', { inputs: { character_name: 'Wren' } })
 
   assert.ok(result.ok, result.error ?? undefined)
   assert.deepEqual(engine.state().party.members.map((m) => m.name), ['Wren'])
@@ -66,7 +61,7 @@ test('the referee creation tool runs the procedure the ruleset marks', async (t)
 test('the referee creation tool is refused when the ruleset marks no procedure', async (t) => {
   const engine = bareEngine(t, { plugins: [], party: [] })
 
-  const result = await runCreateTool(engine, { inputs: { character_name: 'Wren' } })
+  const result = await refereeCalls(engine, 'create_character', { inputs: { character_name: 'Wren' } })
 
   assert.equal(result.ok, false)
   assert.ok(result.error!.includes('no creation procedure'))

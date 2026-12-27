@@ -8,10 +8,8 @@ import { test } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { REFEREE } from '../src/registry.ts'
-import type { ToolResultEvent } from '../src/referee/events.ts'
-import { Call } from '../src/referee/scripted.ts'
 import type { Event } from '../src/state.ts'
-import { mythicEngine, one, refereeTurn } from './fixtures.ts'
+import { mythicEngine, one, refereeCalls } from './fixtures.ts'
 
 interface Entry { id: string; text: string; lines: number; record: string | null }
 
@@ -206,10 +204,6 @@ test('a draw on an empty list is refused', (t) => {
 
   assert.throws(() => draw(engine), /threads list is empty/)
 })
-
-async function refereeCalls(engine: Engine, tool: string, input: Record<string, unknown> = {}): Promise<ToolResultEvent> {
-  return one(await refereeTurn(engine, Call(`mcp__engine__${tool}`, input)))
-}
 
 test('the referee draws from each list with mythic-draw_thread and mythic-draw_character', async (t) => {
   const engine = mythicEngine(t, [2, 1])

@@ -10,9 +10,8 @@ import { CLASS_HIT_DICE, classSaves, SAVE_TABLES, SAVES } from '../src/character
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { readHistory } from '../src/history.ts'
-import { Call } from '../src/referee/scripted.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, one, refereeTurn } from './fixtures.ts'
+import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, refereeCalls } from './fixtures.ts'
 
 const SCORE_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4] // STR 9, INT 12, WIS 7, DEX 14, CON 16, CHA 10
 const FIGHTER_ROLLS = [5, 3, 4, 4] // the d8 hit die, then 3d6 for the gold
@@ -244,14 +243,11 @@ test('the creation form lists the numbers to type in', (t) => {
   ])
 })
 
-const refereeResult = async (engine: Engine, args: Record<string, unknown>) =>
-  one(await refereeTurn(engine, Call('mcp__engine__create_character', args)))
-
 test('the referee tool rolls 3d6 in order when no scores are kept', async (t) => {
   const engine = openEngine(emptyPartyCampaign(t), [...SCORE_ROLLS, ...FIGHTER_ROLLS])
   const args = { inputs: { class: 'Fighter', character_name: 'Brannoc', description: 'A scarred gate guard.' } }
 
-  const result = await refereeResult(engine, args)
+  const result = await refereeCalls(engine, 'create_character', args)
 
   assert.ok(result.ok)
   const [member] = engine.state().party.members
@@ -265,7 +261,7 @@ test('the referee tool rolls 3d6 in order when no scores are kept', async (t) =>
 test('the referee tool uses the scores that the player rolled', async (t) => {
   const engine = rolledEngine(t, SCORE_ROLLS, FIGHTER_ROLLS)
 
-  const result = await refereeResult(engine, { inputs: { class: 'Fighter', character_name: 'Brannoc' } })
+  const result = await refereeCalls(engine, 'create_character', { inputs: { class: 'Fighter', character_name: 'Brannoc' } })
 
   assert.ok(result.ok)
   assert.deepEqual(Object.entries(engine.state().party.members[0]!.abilities as object), FIGHTER_SCORES)
@@ -274,7 +270,7 @@ test('the referee tool uses the scores that the player rolled', async (t) => {
 test('scores that the referee tool rolls and that miss the class are kept, and the card lists the classes they allow', async (t) => {
   const engine = openEngine(emptyPartyCampaign(t), LOW_INT_SCORES)
 
-  const result = await refereeResult(engine, { inputs: { class: 'Elf', character_name: 'Brannoc' } })
+  const result = await refereeCalls(engine, 'create_character', { inputs: { class: 'Elf', character_name: 'Brannoc' } })
 
   assert.ok(result.ok)
   const [card, ...others] = (result.output as { events: { text: string }[] }).events

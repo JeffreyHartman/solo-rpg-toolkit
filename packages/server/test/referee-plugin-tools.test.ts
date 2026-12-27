@@ -6,10 +6,9 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { PluginError } from '../src/errors.ts'
-import { Call } from '../src/referee/scripted.ts'
 import { RefereeTools } from '../src/referee/tools.ts'
 import { PLAYER, REFEREE, type Registry } from '../src/registry.ts'
-import { bareEngine, one, refused, refereeTurn } from './fixtures.ts'
+import { bareEngine, refused, refereeCalls } from './fixtures.ts'
 
 const HOOT_INPUTS = {
   type: 'object',
@@ -50,7 +49,7 @@ test('a command that only the player starts is no referee tool', (t) => {
 test('calling a plugin command tool runs the command as the referee', async (t) => {
   const engine = owlEngine(t)
 
-  const result = one(await refereeTurn(engine, Call('mcp__engine__bare-hoot', { loudness: 'soft' })))
+  const result = await refereeCalls(engine, 'bare-hoot', { loudness: 'soft' })
 
   assert.ok(result.ok, result.error)
   assert.deepEqual(result.events.map((e) => e.text), ['A soft hoot.'])

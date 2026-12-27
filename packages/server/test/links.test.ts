@@ -17,7 +17,10 @@ import type { ToolResultEvent } from '../src/referee/events.ts'
 import { Call } from '../src/referee/scripted.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { LightSource } from '../src/light.ts'
-import { bareEngine, copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, reopen, tempFolder, writeTable, one, refused, refereeTurn } from './fixtures.ts'
+import {
+  bareEngine, copyOseTables, HAND_MADE_MAP, makeCampaign, NO_RULES, reopen, tempFolder, writeTable, refused, refereeTurn,
+  refereeCalls,
+} from './fixtures.ts'
 
 const LEVEL_1: MapData = {
   ...HAND_MADE_MAP,
@@ -321,7 +324,7 @@ test('a scripted referee takes the staircase down and back', async (t) => {
 test('the state tool lists the declared map facts with their defaults', async (t) => {
   const engine = oseTwoLevelEngine(t, [], {})
 
-  const result = one(await refereeTurn(engine, Call('mcp__engine__state', {})))
+  const result = await refereeCalls(engine, 'state')
 
   const facts = (result.output as { map_facts: { key: string; default: unknown }[] }).map_facts
   const byKey = new Map(facts.map((f) => [f.key, f]))

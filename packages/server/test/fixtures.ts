@@ -17,7 +17,7 @@ import { CONFIRM, PLAYER, REFEREE, type Actor, type CommandHandler, type Plugin,
 import { ScriptedDice, type DiceSource } from '../src/rng.ts'
 import type { Referee, TurnKind } from '../src/referee/base.ts'
 import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
-import { ScriptedReferee, type Step } from '../src/referee/scripted.ts'
+import { Call, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { RuleSpecData } from '../src/rules.ts'
 import { judgmentRequest } from '../src/judgment.ts'
 import type { MapData } from '../src/mapstate.ts'
@@ -219,6 +219,11 @@ export const toolResults = (events: RefereeEvent[]) => events.filter((e): e is T
 /** The tool results of one turn of a scripted Referee that takes `steps` on `engine`. */
 export async function refereeTurn(engine: Engine, ...steps: Step[]): Promise<ToolResultEvent[]> {
   return toolResults(await runTurn(new ScriptedReferee(engine, engine.paths, [steps])))
+}
+
+/** The result of the engine tool `tool`, called once by a scripted Referee. */
+export async function refereeCalls(engine: Engine, tool: string, input: Record<string, unknown> = {}): Promise<ToolResultEvent> {
+  return one(await refereeTurn(engine, Call(`mcp__engine__${tool}`, input)))
 }
 
 /** Add `quantity` of the item `name` to `who`, a member id or `party`, on the sheet, and return the id of the item. */
