@@ -4,11 +4,10 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  byCodePoint, pyIsDigit, pyItem, pyList, pyTypeName, PY_SPACE_CLASS,
-  pyIntOf, isWholeNumber, StopIteration,
-  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyLen, pyMin, pyOr,
-  pyCasefold, pyPath, pySigned, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pyTupleRepr, SymlinkLoopError, truthy,
-  type PyValue,
+  byCodePoint, pyIsDigit, pyList, pyTypeName, PY_SPACE_CLASS, pyIntOf, isWholeNumber, StopIteration, filesUnder, loads, pad3,
+  pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyInt, pyLen, pyMin, pyOr, pyCasefold, pyPath, pySigned, pyReadText,
+  pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pyTupleRepr,
+  SymlinkLoopError, truthy, type PyValue,
 } from '../src/python.ts'
 import { PYTHON_VALUES, RULEBOOK_VALUES, tempFolder } from './fixtures.ts'
 
@@ -31,11 +30,9 @@ interface PythonValues {
   or: [PyValue, PyValue][]
   get: [Record<string, PyValue>, unknown, PyValue][]
   splitlines: [string, string[]][]
-  index: [string[], number, Outcome][]
   int_of: [unknown, Outcome][]
   list_of: [unknown, Outcome][]
   type_name: [PyValue, string][]
-  item: [Record<string, PyValue>, string, Outcome][]
   is_digit: [string, boolean][]
   digit_code_points: number[]
   space_code_points: number[]
@@ -315,10 +312,6 @@ test('pySplitlines splits as Python str.splitlines()', () => {
   for (const [text, want] of VALUES.splitlines) assert.deepEqual(pySplitlines(text), want, JSON.stringify(text))
 })
 
-test('pyIndex reads a negative index from the end and throws IndexError past either end, as a list index does', () => {
-  for (const [items, at, want] of VALUES.index) assert.deepEqual(outcome(() => pyIndex(items, at)), want, `${at}`)
-})
-
 test('pyIntOf reads a value as Python int() does, with the error that Python raises', () => {
   for (const [value, want] of VALUES.int_of) assert.deepEqual(outcome(() => pyIntOf(value)), want, JSON.stringify(value))
 })
@@ -329,10 +322,6 @@ test('pyList lists a value as Python list() does, and throws its TypeError for a
 
 test('pyTypeName is the type name that Python gives', () => {
   for (const [value, want] of VALUES.type_name) assert.equal(pyTypeName(value), want, JSON.stringify(value))
-})
-
-test('pyItem is Python dict[key], with the KeyError that Python raises', () => {
-  for (const [dict, key, want] of VALUES.item) assert.deepEqual(outcome(() => pyItem(dict, key)), want, key)
 })
 
 test('pyIsDigit is Python str.isdigit() on strings', () => {

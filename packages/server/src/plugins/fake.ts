@@ -12,7 +12,7 @@ import { basename } from 'node:path'
 import { statusOfFiles, type BookImporter, type ImportReport, type Progress } from '../books.ts'
 import { IllegalActionError } from '../errors.ts'
 import { isFile } from '../files.ts'
-import { pyDict, pyItem, pyPath, pyStrip, type PyDict, type PyValue } from '../python.ts'
+import { pyDict, pyPath, pyStrip, type PyDict, type PyValue } from '../python.ts'
 import { addMember, member } from '../party.ts'
 import { AUTO, type CommandContext, type Plugin, type Registry } from '../registry.ts'
 import { type FieldSpecData } from '../fields.ts'
@@ -141,7 +141,7 @@ export class FakeImporter implements BookImporter {
     const lines: string[] = []
     for (const [i, book] of found.entries()) {
       const file = fakeMark(book.pdf)
-      const [name, text] = pyItem(FAKE_BOOKS, file)
+      const [name, text] = FAKE_BOOKS[file]!
       const path = pyPath(this.folder, file)
       writeFileSync(path, text)
       lines.push(`${name}: written to ${path}`)

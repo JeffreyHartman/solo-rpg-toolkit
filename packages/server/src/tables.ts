@@ -4,7 +4,7 @@ import { isAbsolute } from 'node:path'
 
 import { DiceError, parseDice, rollDice } from './dice.ts'
 import { isDict } from './narrow.ts'
-import { isWholeNumber, loads, pyIndex, pyPath, pyReadTextStrict, pyRepr, pyStr } from './python.ts'
+import { isWholeNumber, loads, pyPath, pyReadTextStrict, pyRepr, pyStr } from './python.ts'
 import type { DiceSource } from './rng.ts'
 
 export class TableError extends Error {
@@ -174,7 +174,7 @@ export function tableResult(name: string, dataDir: string, roll: number): string
 /** An entries table clamps `total` to the range of its dice, from 1 up; a ranges table reads its band, else its lowest or highest. */
 function resultOf(table: Table, spec: ReturnType<typeof parseDice>, total: number): string {
   if (!Object.hasOwn(table, 'entries')) return lookupRange(table.ranges!, total)
-  return pyIndex(table.entries!, Math.min(Math.max(total, spec.minimum, 1), spec.maximum) - 1)
+  return table.entries![Math.min(Math.max(total, spec.minimum, 1), spec.maximum) - 1]!
 }
 
 function lookupRange(ranges: RangeBand[], roll: number): string {

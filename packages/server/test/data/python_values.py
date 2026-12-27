@@ -151,13 +151,9 @@ GET_KEYS = ["a", "b", "c", "toString", "constructor", "__proto__", "1", 3, None]
 SPLITLINES = [
     "", "a", "a\n", "a\n\nb", "a\r\nb", "a\rb\vc\x1cd\x1de\x1ef\x85g\u2028h\u2029i\fj", "\n", "\r\n\r\n", "a\n\r", "é\nü",
 ]
-INDEX_ITEMS = ["a", "b", "c"]
-INDEX_AT = [0, 1, 2, -1, -2, -3, 3, -4, 10]
 INT_OF = [True, False, 2.9, -2.9, 0.5, -0.5, " 3 ", "\u0663", "1_0", 7, -7, "x", "2.5", "", "1__0", "_1", None, [], {}, [1], {"a": 1}]
 LIST_OF = ["abc", "", "é\U0001f600", [1, "a"], [], {"a": 1, "b": 2}, {}, 3, None, True, 2.5]
 TYPE_NAMES = [None, True, 0, 3, -1, 0.5, "", "a", [], [0], {}, {"a": None}]
-ITEM_DICT = {"a": 1, "b": None, "toString": 3}
-ITEM_KEYS = ["a", "b", "c", "toString", "constructor", "it's", ""]
 DIGIT_STRINGS = ["", "12", "\u00b2", "\u0663", "a", "1.5", " 1", "\u2460", "\u2469", "\U00010a40", "1a"]
 CODE_POINT_STRINGS = ["a", "B", "", "ab", "abc", "\uffff", "\U00010000", "\ud7ff", "\ue000", "\U0001f600", "z", "Z", "é"]
 
@@ -196,11 +192,9 @@ def main() -> None:
         "or": [[v, v or OR_FALLBACK] for v in TRUTHY],
         "get": [[GET_DICT, k, GET_DICT.get(k, "x") if isinstance(k, str) else "x"] for k in GET_KEYS],
         "splitlines": [[text, text.splitlines()] for text in SPLITLINES],
-        "index": [[INDEX_ITEMS, i, _outcome(lambda i=i: INDEX_ITEMS[i])] for i in INDEX_AT],
         "int_of": [[v, _outcome(lambda v=v: int(v))] for v in INT_OF],
         "list_of": [[v, _outcome(lambda v=v: list(v))] for v in LIST_OF],
         "type_name": [[v, type(v).__name__] for v in TYPE_NAMES],
-        "item": [[ITEM_DICT, k, _outcome(lambda k=k: ITEM_DICT[k])] for k in ITEM_KEYS],
         "is_digit": [[text, text.isdigit()] for text in DIGIT_STRINGS],
         "digit_code_points": _all_code_points(str.isdigit),
         "space_code_points": _all_code_points(lambda c: re.match(r"\s", c) is not None),

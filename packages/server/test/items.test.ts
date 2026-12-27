@@ -10,7 +10,7 @@ import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError, PluginError } from '../src/errors.ts'
 import { gearFound } from '../src/gear.ts'
 import { addMember } from '../src/party.ts'
-import { KeyError, pyDict, type PyValue } from '../src/python.ts'
+import { pyDict, type PyValue } from '../src/python.ts'
 import { PLAYER, REFEREE, Registry, type Plugin, type PluginFactory } from '../src/registry.ts'
 import { makeCampaign, oseEngine, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
@@ -344,6 +344,6 @@ test('a ruleset member field or party field cannot take the key of the engine co
   assert.throws(() => reopen(root, undefined, { squat: onParty }), refused(PluginError, "engine owns the party field 'coins'"))
 })
 
-test('an item with no name raises a KeyError, as Python indexes the name', () => {
-  assert.throws(() => gearFound(null, [{ quantity: 1 }]), new KeyError('name'))
+test('found treasure refuses an item with no name', () => {
+  assert.throws(() => gearFound(null, [{ quantity: 1 }]), refused(PluginError, 'an item needs a name'))
 })

@@ -11,7 +11,7 @@ import { IllegalActionError, PluginError } from './errors.ts'
 import type { ItemKinds } from './item-kinds.ts'
 import { addCheckedItem, ITEMS, ITEMS_SPEC } from './items.ts'
 import { PARTY } from './party.ts'
-import { isWholeNumber, pyDict, pyGet, pyItem, pyRepr, pyStr, pyStrip, truthy, type PyValue } from './python.ts'
+import { isWholeNumber, pyDict, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyValue } from './python.ts'
 import type { Event, State } from './state.ts'
 
 export const GEAR_FOUND = 'gear_found'
@@ -70,7 +70,7 @@ export function gearFound(
 ): Event {
   const kept = pyDict<PyValue>(Object.entries(coins ?? {}).filter(([, v]) => truthy(v)))
   const rows = items.map((i) => pyDict<PyValue>([
-    ['name', pyStr(pyItem(i, 'name'))], ['quantity', pyGet(i, 'quantity', 1)],
+    ['name', pyStr(pyGet(i, 'name', ''))], ['quantity', pyGet(i, 'quantity', 1)],
     ...(['kind', 'data'] as const).filter((key) => Object.hasOwn(i, key)).map((key) => [key, i[key]!] as [string, PyValue]),
   ]))
   for (const [key, amount] of Object.entries(kept)) {

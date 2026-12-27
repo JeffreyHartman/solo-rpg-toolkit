@@ -3,7 +3,7 @@
  * Python code relied on one: `truthy` for `if value`, `pyRound` for `round`, `pyStrip` for `strip`, `pyInt` for
  * `int` of a string, `pyReadText` for `Path.read_text`, `pyStr` and `pyRepr` for an f-string,
  * `pyDumps` for `json.dumps`, `loads` for `json.loads`, `pyDict` for a dict, `pyCopy` for `copy.deepcopy`, `filesUnder`
- * for `os.walk`, `pyResolve` for `Path.resolve`, `pad3` for `f"{n:03d}"`, `pyIndex` for a list index and `pyMin` for
+ * for `os.walk`, `pyResolve` for `Path.resolve`, `pad3` for `f"{n:03d}"`, and `pyMin` for
  * `min` with a key. The rule for dicts is in `packages/server/README.md`.
  *
  * JavaScript has no float with no fraction, so a number that is an integer always prints as a Python int: `1.0`
@@ -230,20 +230,6 @@ const DIGITS = new RegExp(
 /** Python's `text.isdigit()`. */
 export function pyIsDigit(text: string): boolean {
   return DIGITS.test(text)
-}
-
-/** Python's `KeyError`: `dict[key]` of a key that the dict does not hold. Its message is the repr of the key. */
-export class KeyError extends Error {
-  constructor(key: unknown) {
-    super(pyRepr(key))
-    this.name = 'KeyError'
-  }
-}
-
-/** Python's `dict[key]`: the value of an own key, or `KeyError`. */
-export function pyItem<T>(dict: Readonly<Record<string, T>>, key: string): T {
-  if (!Object.hasOwn(dict, key)) throw new KeyError(key)
-  return dict[key]!
 }
 
 /** Python's `int(value)` of a JSON value: it truncates a float, reads a string as `pyInt` does, and raises as Python does. */
@@ -725,21 +711,6 @@ function joinRealPath(start: string, rest: string, seen: Map<string, string | nu
 /** `n` with three digits at least, as Python's `f"{n:03d}"`: the sign counts as a digit. */
 export function pad3(n: number): string {
   return n < 0 ? `-${String(-n).padStart(2, '0')}` : String(n).padStart(3, '0')
-}
-
-/** Python's `IndexError`, which a list index past either end raises. */
-export class IndexError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'IndexError'
-  }
-}
-
-/** Python's `items[index]`: a negative index counts from the end. Throws `IndexError` past either end. */
-export function pyIndex<T>(items: readonly T[], index: number): T {
-  const at = index < 0 ? items.length + index : index
-  if (at < 0 || at >= items.length) throw new IndexError('list index out of range')
-  return items[at]!
 }
 
 /** Python's `min(items, key=key)`: the first item with the least key. Throws `RangeError` for no items. */
