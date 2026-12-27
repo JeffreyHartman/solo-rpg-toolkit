@@ -36,9 +36,9 @@ export const DEMO_MAP = {
   },
   connections: [
     { id: 'gate-hall', a: 'gate', b: 'hall', label: 'east arch' },
-    { id: 'hall-crypt', a: 'hall', b: 'crypt', label: 'north door', door: { state: 'open' } },
+    { id: 'hall-crypt', a: 'hall', b: 'crypt', door: { state: 'open' } },
     {
-      id: 'hall-well', a: 'hall', b: 'well', label: 'east door', door: {
+      id: 'hall-well', a: 'hall', b: 'well', door: {
         state: 'closed', trap: { state: 'hidden', text: 'A blade swings from the lintel.', resets: true },
       },
     },

@@ -54,8 +54,8 @@ test('the engine lists what a drop on each known area would run for the map to s
   assert.deepEqual(engine.routes(), {
     hall: { areas: ['gate', 'hall'], connections: ['gate-hall'] },
     well: { areas: ['gate', 'hall', 'well'], connections: ['gate-hall', 'hall-well'] },
-    crypt: { refused: 'no open route leads to Crypt: the oak door is closed' },
-    end: { refused: 'no open route leads to Dead End: the oak door is closed' },
+    crypt: { refused: 'no open route leads to Crypt: in Well Room, the oak door is closed' },
+    end: { refused: 'no open route leads to Dead End: in Well Room, the oak door is closed' },
   })
 })
 
@@ -230,7 +230,7 @@ for (const [door, shown] of NOT_OPEN) {
     const engine = bare(t, { mapData: withDoors({ 'hall-well': door }) })
     const before = engine.state()
 
-    refused(() => engine.act({ type: 'drop', at: centre(120) }), NoRouteError, `no open route leads to Crypt: the oak door is ${shown}`)
+    refused(() => engine.act({ type: 'drop', at: centre(120) }), NoRouteError, `no open route leads to Crypt: in Long Hall, the oak door is ${shown}`)
 
     assert.deepEqual(engine.state(), before)
   })

@@ -39,6 +39,7 @@ const ROW = new RegExp(`^(${S}*)(${RANGE})${S}+(${RANGE})${S}+(${RANGE})${S}+(${
 const TITLE = new RegExp(`^${S}*FlexTable${S}+${D}+:${S}*QuickStart${S}+(${NS}.*?)${S}*$`, 'u')
 const HEADER = new RegExp(`^(${S}*)A(${S}+)B(${S}+)C(${S}+)D(.*)$`, 'u')
 const CHUNKS = new RegExp(`${NS}+(?: ${NS}+)*`, 'gu')
+const PAGE_NUMBER = new RegExp(`^${S}*${D}+${S}*$`, 'u')
 const TAIL = new RegExp(`^${S}*(${D}+)${S}*(.*)$`, 'du')
 const LEADING_SPACE = new RegExp(`^${S}*`, 'u')
 
@@ -89,6 +90,7 @@ function chunks(text: string): { start: number; text: string }[] {
 function parseLayout(text: string): LayoutTable[] {
   const tables: LayoutTable[] = []
   let current: LayoutTable | null = null
+  let lastBand: Band | null = null
   const lines = pySplitlines(text)
   let i = 0
   while (i < lines.length) {
@@ -98,6 +100,7 @@ function parseLayout(text: string): LayoutTable[] {
     if (title) {
       current = { title: title[1]!, posB: 0, posD: 0, systems: [], bands: [] }
       tables.push(current)
+      lastBand = null
       continue
     }
     if (current === null) continue
@@ -129,13 +132,16 @@ function parseLayout(text: string): LayoutTable[] {
           }
         }
       }
-      current.bands.push({ tokens, lines: linesOfBand })
+      lastBand = { tokens, lines: linesOfBand }
+      current.bands.push(lastBand)
       continue
     }
+    // The next page can open with the sidebar of the next table, so only a new row resumes the table.
+    if (PAGE_NUMBER.test(line)) lastBand = null
     const stripped = pyStrip(line)
-    if (current.bands.length && stripped && stripped !== 'QuickStart') {
+    if (lastBand && stripped && stripped !== 'QuickStart') {
       const indent = pyLen(LEADING_SPACE.exec(line)![0])
-      if (indent >= current.posD + 2) current.bands.at(-1)!.lines.push([indent, stripped])
+      if (indent >= current.posD + 2) lastBand.lines.push([indent, stripped])
     }
   }
   return tables

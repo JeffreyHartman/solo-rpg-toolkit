@@ -96,7 +96,7 @@
  * - `opening_turn` {}: "Try again": run the opening turn again, while the party stands on no map in session 1.
  * - `new_session` {}: start the next session and a new Referee conversation.
  * - `end_session` {}: the Referee writes the clean session note and updates records, then the next session starts.
- *   With no note written, the session stays open and the sender gets an error. The Referee's `end_session` tool
+ *   With no note written after a second try, the session stays open and the sender gets an error. The Referee's `end_session` tool
  *   runs the same flow after its turn.
  * - `close_without_writeup` {}: end the open session with no session note. The engine records that it owes a
  *   write-up, and the next session starts.

@@ -9,10 +9,10 @@ import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
 import { isFileSystemError, OSError, pyDict, pyDumps, pyGet, pyOSErrorText, pyReadTextStrict, pyReplace, pyStr, truthy, type PyValue, pyPath } from '../python.ts'
 import { REFEREE_DEFAULTS } from '../settings.ts'
-import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee, type TurnInput } from './base.ts'
+import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee, type TurnInput, type TurnKind } from './base.ts'
 import { done, text, toolResult, toolStart, type RefereeEvent, type ToolResultEvent } from './events.ts'
 import { ENGINE_TOOL_PREFIX } from './guard.ts'
-import { RefereeTools } from './tools.ts'
+import { RefereeTools, turnState } from './tools.ts'
 
 export interface Say {
   kind: 'say'
@@ -77,6 +77,7 @@ export class ScriptedReferee implements Referee {
   private readonly tools: RefereeTools
   private readonly turns: Step[][]
   private calls = 0
+  private conversations = 1
   private conversation = 1
   private fresh = true
   private turnContextParts: ContextPart[] = []
@@ -95,16 +96,18 @@ export class ScriptedReferee implements Referee {
     this.turns = turns.map((turn) => [...turn])
   }
 
-  async *turn(playerInput: string, digest: string | null = null): AsyncGenerator<RefereeEvent> {
-    const snapshot = this.tools.engine.state()
-    const opening = this.fresh ? sessionOpening(this.tools.paths, snapshot.session) : null
-    this.fresh = false
+  async *turn(playerInput: string, digest: string | null = null, kind: TurnKind = 'play'): AsyncGenerator<RefereeEvent> {
+    const writeUp = kind === 'write-up'
+    this.tools.turn = kind
+    const snapshot = turnState(this.tools.engine, kind)
+    const opening = writeUp || this.fresh ? sessionOpening(this.tools.paths, snapshot.session) : null
+    if (!writeUp) this.fresh = false
     const prompt = turnPrompt(playerInput, snapshot, opening, digest)
     this.turnsSeen.push({
       playerInput,
       snapshot,
       prompt,
-      conversation: this.conversation,
+      conversation: writeUp ? ++this.conversations : this.conversation,
       model: this.model,
       effort: this.effort,
       digest,
@@ -138,7 +141,7 @@ export class ScriptedReferee implements Referee {
   }
 
   newSession(): Promise<void> {
-    this.conversation += 1
+    this.conversation = ++this.conversations
     this.fresh = true
     return Promise.resolve()
   }
@@ -167,7 +170,7 @@ export class ScriptedReferee implements Referee {
   }
 
   private run(callId: string, call: Call): ToolResultEvent {
-    const reason = this.tools.guard.check(call.tool, call.input)
+    const reason = this.tools.denial(call.tool, call.input)
     if (reason) return toolResult(callId, call.tool, { ok: false, denied: true, error: reason })
     if (call.tool.startsWith(ENGINE_TOOL_PREFIX)) {
       try {

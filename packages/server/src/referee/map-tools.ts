@@ -65,8 +65,9 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
     },
     connections: {
       type: 'array',
-      description: 'Ways between two areas of this map: {id, a, b, label?, door?}. A door is {state, secret?, trap?}: state is open, ' +
-        'closed or locked; secret is hidden or found, and the player does not see a hidden one; trap is {state: hidden, found or ' +
+      description: 'Ways between two areas of this map: {id, a, b, label?, door?}. Give a label only to a way ' +
+        'with a name of its own, such as "rope bridge"; the engine names the others by side, such as "west door". ' +
+        'A door is {state, secret?, trap?}: state is open, closed or locked; secret is hidden or found, and the player does not see a hidden one; trap is {state: hidden, found or ' +
         'spent, text, resets?}. No door is an open gap.',
       items: { type: 'object' },
     },
