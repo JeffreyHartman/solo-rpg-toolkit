@@ -86,9 +86,7 @@ export interface AreaRoll {
 }
 
 export interface Encounter {
-  /** A campaign saved before it holds only its latest roll, in `current`, until the next one. */
-  rolls?: AreaRoll[]
-  current?: (Omit<AreaRoll, 'map'> & { map?: string }) | null
+  rolls: AreaRoll[]
   visited: PyDict<string[]>
   backtracks: number
 }
@@ -112,10 +110,9 @@ export function areaTable(kind: unknown, c: string): string {
   return `hallway-encounter-${c}`
 }
 
-/** The encounter state, or null when the campaign has none. */
-export function encounterOf(state: State): Encounter | null {
-  const data = pyGet(state, 'flextale', null) as Record<string, PyValue> | null
-  return data === null ? null : ((pyGet(data, 'encounter', null) as Encounter | null) ?? null)
+/** The encounter data of `state`, which the engine seeds with `initialEncounter` when the campaign opens. */
+export function encounterOf(state: State): Encounter {
+  return (state.flextale as { encounter: Encounter }).encounter
 }
 
 /**
@@ -131,7 +128,6 @@ export function refereeView(data: unknown, state: State): void {
   const { encounter } = data as { encounter: Encounter }
   const here = currentRoll(state)
   encounter.rolls = here ? [here] : []
-  delete encounter.current
 }
 
 /** The `State.md` section of the party's area: each outcome of its roll that the player may see, with its status. */
@@ -145,18 +141,12 @@ export function stateNoteSection(state: State): StateNote | null {
   return { heading: 'Encounter', body: lines.map((line) => `- ${line}`).join('\n') }
 }
 
-function rollsOf(state: State): AreaRoll[] {
-  const encounter = encounterOf(state)
-  if (encounter?.rolls) return encounter.rolls
-  return encounter?.current ? [{ map: activeMapId(state)!, ...encounter.current }] : []
-}
-
 function rollIn(rolls: AreaRoll[], mapId: string, areaId: string): AreaRoll | undefined {
   return rolls.find((r) => r.map === mapId && r.area === areaId)
 }
 
 function currentRoll(state: State): AreaRoll | undefined {
-  return hasMap(state) ? rollIn(rollsOf(state), activeMapId(state)!, partyArea(state)) : undefined
+  return hasMap(state) ? rollIn(encounterOf(state).rolls, activeMapId(state)!, partyArea(state)) : undefined
 }
 
 /** The outcomes of the roll of the party's area, or none. */
@@ -166,7 +156,7 @@ export function currentOutcomes(state: State): Outcome[] {
 
 /** The open trap or obstacle, in any area, that asked member `memberId` for a check, or undefined. */
 export function checkedOutcome(state: State, memberId: string): Outcome | undefined {
-  return rollsOf(state).flatMap((r) => r.outcomes).find((o) => o.checkers?.includes(memberId))
+  return encounterOf(state).rolls.flatMap((r) => r.outcomes).find((o) => o.checkers?.includes(memberId))
 }
 
 /** The first combat outcome of the party's area whose monsters are neither beaten nor gone, or null. */
@@ -177,7 +167,7 @@ export function pendingCombat(state: State): Outcome | null {
 /** The combat outcome that brought an encounter is resolved when the encounter ends. */
 export const encounterEndTrigger: Trigger<EngineEvent<'encounter_ended'>> = (state, event) => {
   if (event.outcome === undefined) return []
-  const brought = rollIn(rollsOf(state), event.map, event.area)?.outcomes[event.outcome]
+  const brought = rollIn(encounterOf(state).rolls, event.map, event.area)?.outcomes[event.outcome]
   if (brought?.kind === 'combat') brought.status = 'resolved'
   return []
 }
@@ -199,7 +189,7 @@ export function revealTrigger(dataDir: string): Trigger {
 
 export function backtrackTrigger(dataDir: string): Trigger {
   return (state, event, ctx) => {
-    const enc = encounterOf(state)!
+    const enc = encounterOf(state)
     const visited = enc.visited
     const leftMap = pyGet(event, 'from_map', event.map) as string
     if (!Object.hasOwn(visited, leftMap)) visited[leftMap] = []
@@ -237,15 +227,14 @@ const isLeft = (o: Outcome) => o.status === 'open' || o.status === 'pending' || 
  * goes while monsters are pending in the area.
  */
 function keepRoll(state: State, roll: AreaRoll): number {
-  const rolls = rollsOf(state)
+  const encounter = encounterOf(state)
+  const { rolls } = encounter
   const before = rollIn(rolls, roll.map, roll.area)
   const outcomes = before?.outcomes ?? []
   const earlier = outcomes.some(isPendingCombat) ? outcomes : outcomes.filter(isLeft)
-  const encounter = encounterOf(state)!
   encounter.rolls = [
     ...rolls.filter((r) => r !== before && r.outcomes.some(isLeft)), { ...roll, outcomes: [...earlier, ...roll.outcomes] },
   ]
-  delete encounter.current
   return earlier.length
 }
 

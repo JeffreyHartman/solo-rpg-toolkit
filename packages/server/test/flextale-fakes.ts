@@ -123,10 +123,10 @@ export function enter(engine: Engine, to = 'area-2'): Event[] {
 
 /** The FlexTale encounter state, `state.flextale.encounter`. */
 export function encounterState(engine: Engine): Encounter {
-  return encounterOf(engine.state())!
+  return encounterOf(engine.state())
 }
 
 /** The FlexTale roll of `areaId` on the active map, by default of the area of the party. */
 export function areaRoll(engine: Engine, areaId = partyArea(engine.state())): AreaRoll | undefined {
-  return encounterState(engine).rolls!.find((roll) => roll.map === engine.state().active_map && roll.area === areaId)
+  return encounterState(engine).rolls.find((roll) => roll.map === engine.state().active_map && roll.area === areaId)
 }

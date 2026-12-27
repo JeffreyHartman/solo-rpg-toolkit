@@ -334,7 +334,7 @@ test('the input of a waking route leaves out the hidden roll of an area that the
   client.send({ type: 'act', command: { type: 'drop', at: [20, 65] } }) // through the start, the fourth backtrack
   await receiveTurn(client)
 
-  assert.equal(encounterState(engine).rolls!.find((roll) => roll.area === 'start')!.outcomes[0]!.kind, 'trap')
+  assert.equal(encounterState(engine).rolls.find((roll) => roll.area === 'start')!.outcomes[0]!.kind, 'trap')
   const { playerInput, prompt } = referee.turnsSeen[0]!
   assert.match(playerInput, /the party enters Chamber, where it meets/)
   assert.ok(!prompt.includes('Dart') && !prompt.includes('Encounter: Trap'), prompt)
