@@ -499,7 +499,7 @@ test('a character sheet edit starts no referee turn', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('Noted.')]])
   client.send({ type: 'act', command: { type: 'set_field', who: 'c1', field: 'description', value: 'Tall.' } })
   const free = (await client.receive()) as Message
-  client.send({ type: 'act', command: { type: 'set_field', who: 'c1', field: 'ac', value: 4 } })
+  client.send({ type: 'act', command: { type: 'set_field', who: 'c1', field: 'ac_modifier', value: 1 } })
   const correction = (await client.receive()) as Message
   client.send({ type: 'dance' })
   const after = await client.receive()

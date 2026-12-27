@@ -15,7 +15,7 @@ import { ScriptedDice } from '../src/rng.ts'
 import type { Event } from '../src/state.ts'
 import { BUILTIN_PLUGINS, goblinFight, makeCampaign, reopen, tempFolder, type NewMember } from './fixtures.ts'
 
-const BRANNOC: NewMember = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, abilities: { STR: 14 }, saves: {} }
+const BRANNOC: NewMember = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4, abilities: { STR: 14 }, saves: {} }
 // Initiative party 5, monsters 2. The attack d20 rolls 12. The damage d6 rolls 4.
 const ROLLS = [5, 2, 12, 4]
 

@@ -167,14 +167,14 @@ test('the referee tool result shows the classes the kept scores qualify for', as
   assert.ok(qualifies.includes('Fighter') && !qualifies.includes('Elf'))
 })
 
-test('a new character stores class saves and unarmored armor class', (t) => {
+test('a new character has the saves of its class, no AC modifier, and the AC of its Dexterity', (t) => {
   const engine = openEngine(emptyPartyCampaign(t), FIGHTER_ROLLS)
 
   engine.act(create())
 
   const [member] = engine.state().party.members
   assert.deepEqual(member!.saves, { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 })
-  assert.equal(member!.ac, 9)
+  assert.deepEqual([member!.ac_modifier, member!.ac], [0, 8])
 })
 
 test('every class has all five saves', () => {

@@ -5,7 +5,7 @@ import { parseDice, rollDice } from './dice.ts'
 import { byCodePoint, pyDict, type PyDict } from './python.ts'
 import type { DiceSource } from './rng.ts'
 
-/** An unknown class or an ability score off the modifier table. */
+/** An unknown class. */
 export class CharacterError extends Error {
   constructor(message: string) {
     super(message)
@@ -57,16 +57,14 @@ export const CLASS_REQUIREMENTS: Readonly<Record<string, Readonly<Record<string,
 }
 
 // OSE Classic Fantasy: Characters, p13. The same bands serve STR melee, WIS magic saves, DEX, and CON hit points.
-// CHA reactions use a flatter spread.
-const MODIFIER_BANDS = [[3, 3, -3], [4, 5, -2], [6, 8, -1], [9, 12, 0], [13, 15, 1], [16, 17, 2], [18, 18, 3]] as const
-const CHA_REACTION_BANDS = [[3, 3, -2], [4, 5, -1], [6, 8, -1], [9, 12, 0], [13, 15, 1], [16, 17, 1], [18, 18, 2]] as const
+// CHA reactions use a flatter spread. Each band is `[highest score, modifier]`.
+const MODIFIER_BANDS = [[3, -3], [5, -2], [8, -1], [12, 0], [15, 1], [17, 2], [18, 3]] as const
+const CHA_REACTION_BANDS = [[3, -2], [5, -1], [8, -1], [12, 0], [15, 1], [17, 1], [18, 2]] as const
 
+/** The modifier of `score`. A score past an end of the table, which a sheet edit can set, has the modifier of that end. */
 export function abilityModifier(score: number, ability = 'STR'): number {
   const bands = ability.toUpperCase() === 'CHA' ? CHA_REACTION_BANDS : MODIFIER_BANDS
-  for (const [low, high, modifier] of bands) {
-    if (low <= score && score <= high) return modifier
-  }
-  throw new CharacterError(`ability score out of range: ${score}`)
+  return (bands.find(([high]) => score <= high) ?? bands.at(-1)!)[1]
 }
 
 export type Scores = Record<string, number>
