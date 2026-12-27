@@ -201,7 +201,7 @@ export function openingRequest(makeProcedures: readonly Record<string, unknown>[
       .filter((row) => row.params.length)
       .map((row) => `\`${row.plugin}/${row.procedure}\` takes ` + row.params.map((p) => `\`${p.name}\` (${p.label})`).join(', '))
       .join('; ')
-    if (params) first += `. ${params}. When a parameter gives the map a way further down, turn it on`
+    if (params) first += `. ${params}. Set a parameter that gives the map a way further down to \`true\`, so that the campaign can go deeper`
     first += '. Use the map id `level-1`.'
   } else {
     first =
@@ -219,12 +219,15 @@ export function openingRequest(makeProcedures: readonly Record<string, unknown>[
     '1. Read the premise in `_Campaign.md`. If it has none, write one line there under `## Premise`, ' +
     'in place of the line that says none yet.\n' +
     `2. ${first}\n` +
-    '3. Make a small approach map by hand with `make_map`, source `referee`, with the map id `approach`: ' +
-    'for example a road, a ruined courtyard, and the dungeon mouth. The area at the dungeon mouth holds a link ' +
-    'to the entrance area of the dungeon map, with a noun as its label, such as "cellar hatch". Give that area the fog `known`, ' +
-    'so the player sees it and the label of its link.\n' +
-    '4. Add the return link, from the entrance area of the dungeon map to the dungeon mouth, with `set_map`.\n' +
-    '5. Put the party on the approach map with `place_party`, then narrate the arrival.\n' +
+    '3. Make the town where the campaign starts with `make_map`, source `referee`, with the map id `town`, `settlement: true`, ' +
+    'and a name that fits the premise. Give it two to four areas joined by connections, for example a square and a street, all with the fog `explored`. ' +
+    'Make the map about 200 by 140 map units, and draw a street or a road long and narrow. ' +
+    'Put one feature of each of the kinds `shop`, `inn` and `temple` in it, each with a name of its own as its label, ' +
+    'and none in the middle of an area, where the party token stands. ' +
+    'One area holds a link to the entrance area of the dungeon map, with a noun for a road or a path that fits the premise as its label, ' +
+    'and with a `time` of a few hours in a time unit of the ruleset: 3 hours are 18 units of 10 minutes.\n' +
+    '4. Add the return link, from the entrance area of the dungeon map to that area of the town, with the same `time`, with `set_map`.\n' +
+    '5. Put the party in the town with `place_party`, then narrate the arrival.\n' +
     'The dungeon map stays hidden until the party takes the link.' +
     existing
   )
