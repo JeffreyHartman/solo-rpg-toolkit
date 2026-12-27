@@ -23,7 +23,7 @@ import type { Library } from './library.ts'
 import { hasMap, maps } from './mapstate.ts'
 import { eventLine, playerEvents, refereeEvents, refereeLine, toldEvents } from './playerview.ts'
 import { TablePreferences } from './preferences.ts'
-import { loads, pyDict, pyGet, pyList, pyOr, pyOSErrorText, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
+import { loads, pyDict, pyGet, pyList, pyOr, pyRepr, pyStr, truthy, type PyValue } from './python.ts'
 import { endSessionRequest, openingRequest, playerParts, recapRequest, type Referee, type TurnKind } from './referee/base.ts'
 import type { RefereeEvent } from './referee/events.ts'
 import { ENGINE_TOOL_PREFIX } from './referee/guard.ts'
@@ -229,7 +229,7 @@ class Hub {
       if (step === 'check') await books.check(importer, progress)
       else await books.runImport(importer, progress)
     } catch (caught) {
-      this.bookErrors.set(importer, caught instanceof HarnessError ? caught.message : pythonError(caught))
+      this.bookErrors.set(importer, caught instanceof HarnessError ? caught.message : String(caught))
     } finally {
       this.bookSteps.delete(importer)
     }
@@ -841,20 +841,6 @@ function cardLine(card: AskedCard): string {
 /** The turn input of "Ask the Referee" on a chat entry: one line for each of its `cards`. */
 function cardRequest(cards: AskedCard[]): string {
   return `The player clicked Ask the Referee on a mechanics card in the chat. The card reads:\n${cards.map(cardLine).join('\n')}\nAnswer the player about this card.`
-}
-
-const OS_ERRORS: Record<string, string> = {
-  ENOENT: 'FileNotFoundError', EACCES: 'PermissionError', EPERM: 'PermissionError', EEXIST: 'FileExistsError',
-  EISDIR: 'IsADirectoryError', ENOTDIR: 'NotADirectoryError',
-}
-
-/** `f"{type(exc).__name__}: {exc}"` of an importer bug, with a file error of Node named as Python's `OSError`. */
-function pythonError(caught: unknown): string {
-  const failed = caught as NodeJS.ErrnoException
-  if (typeof failed?.code === 'string' && failed.syscall !== undefined) {
-    return `${OS_ERRORS[failed.code] ?? 'OSError'}: ${pyOSErrorText(failed, failed.path ?? '')}`
-  }
-  return caught instanceof Error ? `${caught.name}: ${caught.message}` : `Exception: ${pyStr(caught)}`
 }
 
 /** `str(exc)` of an error that a Referee adapter raised. */

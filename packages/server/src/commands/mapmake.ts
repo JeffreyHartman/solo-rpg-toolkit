@@ -39,7 +39,7 @@ function isDict(value: unknown): value is Dict {
  * no `stocker` key gets `registry.defaultStocker`, or none on a settlement. Throws `StockerError` as `checkStocker` does.
  * The `map_made` event names the entrance area of a generator map, and null for a map made by hand.
  */
-export function makeMap(state: State, command: Dict, registry: Registry, ctx: CommandContext | null = null): Event[] {
+export function makeMap(state: State, command: Dict, registry: Registry, ctx: CommandContext): Event[] {
   const reason = reasonOf(command, 'make_map')
   const source = command.source
   const mapId = pyStr(pyOr(command.map, ''))
@@ -48,7 +48,7 @@ export function makeMap(state: State, command: Dict, registry: Registry, ctx: Co
   let problems: string[]
   if (source === 'referee') {
     ;[mapData, problems] = refereeMap(command, registry.timeUnits)
-  } else if (source === 'generator' && ctx !== null) {
+  } else if (source === 'generator') {
     ;[mapData, entrance, problems] = generatorMap(command, registry.makeProcedures, ctx)
   } else {
     throw new IllegalActionError(`make_map cannot make a map from source ${pyRepr(source)}; use source 'referee' or 'generator'`)
@@ -226,7 +226,7 @@ export function linkProblems(state: State, mapId: string, mapData: Dict): string
  * Check `mapData`, lay out each area with no shape, and store it as hidden map `mapId`. Throws `IllegalActionError`
  * that lists every problem, `problems` first, and stores nothing. Returns the ids of the areas that the engine laid out.
  */
-export function storeMap(state: State, mapId: string, mapData: PyDict<PyValue>, problems: string[] = []): string[] {
+export function storeMap(state: State, mapId: string, mapData: PyDict<PyValue>, problems: string[]): string[] {
   const found = [...problems, ...checkMap(state, mapId, mapData)]
   if (found.length) {
     throw new IllegalActionError(`the map ${pyRepr(mapId || pyGet(mapData, 'name'))} was not made: ${found.join('; ')}`)

@@ -1,13 +1,8 @@
-/**
- * The HTTP replies of the harness server for the built web app, as Starlette's `StaticFiles(html=True)` and the
- * no-build route of `server.py` give them behind uvicorn.
- */
-import { createHash } from 'node:crypto'
-import { createReadStream, realpathSync, statSync, type BigIntStats } from 'node:fs'
+/** The HTTP replies of the harness server: the files of the built web app, or a page that says to build it. */
+import { createReadStream, realpathSync, statSync, type Stats } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extname, isAbsolute, join, relative, sep } from 'node:path'
 import { pipeline } from 'node:stream'
-import { pyRepr } from './python.ts'
 
 const NO_BUILD_PAGE = `<!doctype html><meta charset="utf-8"><title>Harness</title>
 <p>The web app is not built. Run <code>npm install && npm run build</code> in
@@ -26,14 +21,7 @@ const ABSOLUTE_TARGET = /^[a-z][a-z\d+.-]*:\/\/[^/?#]*/i
  * `webDist` is null.
  */
 export function serveStatic(webDist: string | null, req: IncomingMessage, res: ServerResponse): void {
-  const target = req.url ?? '/'
-  // httptools, the parser of uvicorn, refuses an absolute target with no path.
-  const afterHost = target.replace(ABSOLUTE_TARGET, '')
-  if (afterHost !== target && !afterHost.startsWith('/')) {
-    res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8', connection: 'close' }).end('Invalid HTTP request received.')
-    return
-  }
-  const path = urlPath(target)
+  const path = urlPath(req.url ?? '/')
   if (webDist === null) {
     if (path !== '/') notFound(res)
     else if (req.method !== 'GET') notAllowed(res, 'GET')
@@ -56,18 +44,18 @@ export function serveStatic(webDist: string | null, req: IncomingMessage, res: S
     return
   }
   res.writeHead(200, { 'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream', ...headers })
-  // A read error after the status line cuts the connection, as Starlette does.
+  // The status line is sent, so a read error can only cut the connection.
   pipeline(createReadStream(file), res, (error) => {
     if (error) res.destroy()
   })
 }
 
 function notFound(res: ServerResponse): void {
-  res.writeHead(404, { 'content-type': 'application/json' }).end('{"detail":"Not Found"}')
+  res.writeHead(404, { 'content-type': CONTENT_TYPES['.txt']! }).end('Not Found')
 }
 
 function notAllowed(res: ServerResponse, allow: string): void {
-  res.writeHead(405, { allow, 'content-type': 'application/json' }).end('{"detail":"Method Not Allowed"}')
+  res.writeHead(405, { allow, 'content-type': CONTENT_TYPES['.txt']! }).end('Method Not Allowed')
 }
 
 /** The decoded path of the request target `url`, which is a path or an absolute URL, or null for a bad percent escape. */
@@ -83,7 +71,7 @@ function urlPath(url: string): string | null {
  * The real path and the stat of the file of `root`, a real folder, that `path` names, with `index.html` for a folder.
  * Null for no file, and for a path whose real path leaves `root`, also through a symlink.
  */
-function staticFile(root: string, path: string): [string, BigIntStats] | null {
+function staticFile(root: string, path: string): [string, Stats] | null {
   const found = lookup(root, path)
   if (found === null) return null
   const [, stat] = found
@@ -94,7 +82,7 @@ function staticFile(root: string, path: string): [string, BigIntStats] | null {
   return stat.isFile() ? found : null
 }
 
-function lookup(root: string, path: string): [string, BigIntStats] | null {
+function lookup(root: string, path: string): [string, Stats] | null {
   let real: string
   try {
     real = realpathSync(join(root, path))
@@ -103,7 +91,7 @@ function lookup(root: string, path: string): [string, BigIntStats] | null {
   }
   const inside = relative(root, real)
   if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return null
-  return [real, statSync(real, { bigint: true })]
+  return [real, statSync(real)]
 }
 
 interface FileHeaders {
@@ -112,21 +100,15 @@ interface FileHeaders {
   etag: string
 }
 
-/** The headers that Starlette's `FileResponse` sets from the stat of a file. */
-function fileHeaders(stat: BigIntStats): FileHeaders {
-  const ns = stat.mtimeNs
-  // CPython's `st_mtime`, computed as `os.stat` computes it from the seconds and the nanoseconds.
-  const mtime = Number(ns / 1_000_000_000n) + Number(ns % 1_000_000_000n) * 1e-9
-  const mtimeText = Number.isInteger(mtime) ? `${mtime}.0` : pyRepr(mtime)
-  const etag = createHash('md5').update(`${mtimeText}-${stat.size}`).digest('hex')
+function fileHeaders(stat: Stats): FileHeaders {
   return {
     'content-length': String(stat.size),
-    'last-modified': new Date(Math.floor(mtime) * 1000).toUTCString(),
-    etag: `"${etag}"`,
+    'last-modified': stat.mtime.toUTCString(),
+    etag: `"${stat.size}-${stat.mtimeMs}"`,
   }
 }
 
-/** Starlette's `is_not_modified`: `If-None-Match` decides when the request has it, else `If-Modified-Since`. */
+/** Whether the browser has the file already: `If-None-Match` decides when the request has it, else `If-Modified-Since`. */
 function isNotModified(req: IncomingMessage, headers: FileHeaders): boolean {
   const noneMatch = req.headers['if-none-match']
   if (noneMatch) {

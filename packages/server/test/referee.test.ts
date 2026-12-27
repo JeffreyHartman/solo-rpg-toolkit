@@ -442,10 +442,10 @@ test('an engine tool name that no tool has is a failed tool result', async (t) =
   }
 })
 
-test('a read of a missing file fails the turn', async (t) => {
+test('a read of a missing file fails the turn with the file error', async (t) => {
   const engine = oseEngine(t)
 
-  await assert.rejects(runTurn(scripted(engine, [Call('Read', { file_path: 'NPCs/Nobody.md' })])), { code: 'ENOENT' })
+  await assert.rejects(runTurn(scripted(engine, [Call('Read', { file_path: 'NPCs/Nobody.md' })])), { code: 'ENOENT', path: join(engine.paths.vault, 'NPCs', 'Nobody.md') })
 })
 
 test('a read of a file that is not UTF-8 fails the turn with UnicodeDecodeError, not a file error', async (t) => {

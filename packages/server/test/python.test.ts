@@ -4,9 +4,9 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  byCodePoint, isJsonInteger, pyIntText, pyIsDigit, pyItem, pyList, pyStrerror, pyTypeName, PY_SPACE_CLASS,
+  byCodePoint, pyIsDigit, pyItem, pyList, pyTypeName, PY_SPACE_CLASS,
   pyIntOf, isWholeNumber, StopIteration,
-  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyJsonErrorText, pyLen, pyMin, pyOr, pyOSErrorText,
+  filesUnder, loads, pad3, pyCopy, pyDict, pyDumps, pyEquals, pyGet, pyIndex, pyInt, pyLen, pyMin, pyOr,
   pyCasefold, pyPath, pySigned, pyReadText, pyReadTextStrict, pyReplace, pyRepr, pyResolve, pyFormatG, pyRound, pySplit, pySplitlines, pyStr, pyStrip, pyTupleRepr, SymlinkLoopError, truthy,
   type PyValue,
 } from '../src/python.ts'
@@ -20,7 +20,6 @@ interface PythonValues {
   format_g: [number, string][]
   dumps: [PyValue, string, string][]
   dumps_unicode: [PyValue, string][]
-  json_errors: [string, string | null][]
   ordered: [string, string, string[][]][]
   compact: [string, string][]
   deepcopy: [string, string][]
@@ -32,17 +31,14 @@ interface PythonValues {
   or: [PyValue, PyValue][]
   get: [Record<string, PyValue>, unknown, PyValue][]
   splitlines: [string, string[]][]
-  os_error: [string, number, string, string, string][]
   index: [string[], number, Outcome][]
   int_of: [unknown, Outcome][]
   list_of: [unknown, Outcome][]
   type_name: [PyValue, string][]
   item: [Record<string, PyValue>, string, Outcome][]
-  int_text: [string, string | null][]
   is_digit: [string, boolean][]
   digit_code_points: number[]
   space_code_points: number[]
-  json_integer: [string, boolean][]
   by_code_point: string[]
 }
 
@@ -91,10 +87,6 @@ test('pyDumps keeps non-ASCII characters as json.dumps does with ensure_ascii=Fa
   for (const [value, want] of VALUES.dumps_unicode) assert.equal(pyDumps(value, 2, false), want, want)
 })
 
-test('pyJsonErrorText gives the message of the JSONDecodeError that json.loads raises, or null', () => {
-  for (const [text, want] of VALUES.json_errors) assert.equal(pyJsonErrorText(text), want, text)
-})
-
 test('loads keeps the key order of the JSON text, also for integer-like keys and __proto__, as json.loads does', () => {
   for (const [text, dumped, keys] of VALUES.ordered) {
     const value = loads(text)
@@ -109,9 +101,25 @@ test('a __proto__ key of loads is a key and not the prototype', () => {
   assert.ok(!('to' in command))
 })
 
-test('loads refuses text that is not JSON', () => {
-  for (const text of ['', '{', '{"a" 1}', '[1,]', 'nul', '"a', '1 2']) assert.throws(() => loads(text), SyntaxError, text)
+test('loads reads NaN and Infinity, which a saved file can hold', () => {
+  assert.deepEqual(loads('[NaN, Infinity, -Infinity, -1]'), [NaN, Infinity, -Infinity, -1])
 })
+
+for (const [text, message] of [
+  ['', 'a value at line 1, column 1'],
+  ['nul', 'a value at line 1, column 1'],
+  ['{', 'a string in double quotes at line 1, column 2'],
+  ['{"a" 1}', "':' at line 1, column 6"],
+  ['[1,]', 'a value at line 1, column 4'],
+  ['[\n  {"a": 1}\n  {"b": 2}\n]', "',' or ']' at line 3, column 3"],
+  ['{"a": 1\n"b": 2}', "',' or '}' at line 2, column 1"],
+  ['{"a":\n "b\\q"}', 'a string with only valid escapes and no line break or tab at line 2, column 2'],
+  ['1 2', 'the end of the text at line 1, column 3'],
+] as const) {
+  test(`loads names the place where the text stops being JSON [${JSON.stringify(text)}]`, () => {
+    assert.throws(() => loads(text), { name: 'SyntaxError', message: `expected ${message}` })
+  })
+}
 
 test('JSON.stringify writes a dict of loads as json.dumps with no spaces does', () => {
   for (const [text, want] of VALUES.compact) assert.equal(JSON.stringify(loads(text)), want, text)
@@ -307,14 +315,6 @@ test('pySplitlines splits as Python str.splitlines()', () => {
   for (const [text, want] of VALUES.splitlines) assert.deepEqual(pySplitlines(text), want, JSON.stringify(text))
 })
 
-test('pyStrerror and pyOSErrorText print a file error as Python OSError does', () => {
-  for (const [code, errno, strerror, path, text] of VALUES.os_error) {
-    const error = Object.assign(new Error(`${code}: node text`), { code })
-    assert.equal(pyStrerror(error), strerror, `${code} (${errno})`)
-    assert.equal(pyOSErrorText(error, path), text, `${code} ${path}`)
-  }
-})
-
 test('pyIndex reads a negative index from the end and throws IndexError past either end, as a list index does', () => {
   for (const [items, at, want] of VALUES.index) assert.deepEqual(outcome(() => pyIndex(items, at)), want, `${at}`)
 })
@@ -333,10 +333,6 @@ test('pyTypeName is the type name that Python gives', () => {
 
 test('pyItem is Python dict[key], with the KeyError that Python raises', () => {
   for (const [dict, key, want] of VALUES.item) assert.deepEqual(outcome(() => pyItem(dict, key)), want, key)
-})
-
-test('pyIntText gives the text of Python str(int(text)), or null where int raises', () => {
-  for (const [text, want] of VALUES.int_text) assert.equal(pyIntText(text), want, JSON.stringify(text))
 })
 
 test('pyIsDigit is Python str.isdigit() on strings', () => {
@@ -369,10 +365,6 @@ test('PY_SPACE_CLASS matches the code points where the Python pattern \\s matche
     if (code >= 0xd800 && code <= 0xdfff) continue
     assert.equal(space.test(String.fromCodePoint(code)), spaces.has(code), `U+${code.toString(16)}`)
   }
-})
-
-test('isJsonInteger tells the token of an integer from the token of a float as json.loads does', () => {
-  for (const [token, want] of VALUES.json_integer) assert.equal(isJsonInteger(token), want, token)
 })
 
 test('byCodePoint sorts strings as Python sorted() does', () => {

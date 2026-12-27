@@ -9,11 +9,10 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import {
-  FlextaleImportError, importFlextale, loadOverrides, main, parseOverrides, pdftotextExtractor, type Extractor,
-  type Overrides,
+  FlextaleImportError, importFlextale, loadOverrides, main, pdftotextExtractor, type Extractor,
 } from '../src/flextale-import.ts'
 import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
-import { pyDumps, UnicodeDecodeError, type PyValue } from '../src/python.ts'
+import { pyDict, pyDumps, UnicodeDecodeError, type PyDict, type PyValue } from '../src/python.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { loadTable, rollTable } from '../src/tables.ts'
 import { tempFolder } from './fixtures.ts'
@@ -270,19 +269,32 @@ test('main refuses an output folder inside a git work tree', async (t) => {
   assert.ok(run.err.includes('git'))
 })
 
+for (const [argv, expected] of [
+  [[], 'name the FlexTale PDF'],
+  [['a.pdf', 'out', 'b.pdf'], "name one PDF and one output folder: remove 'b.pdf'"],
+  [['a.pdf', '--overrides'], "Option '--overrides <value>' argument missing"],
+] as const) {
+  test(`a wrong command line prints the usage and an error, and exits 2 [${argv.join(' ')}]`, async (t) => {
+    const run = await runMain([...argv], fakeExtractor(), tempFolder(t))
+
+    assert.deepEqual([run.code, run.out], [2, ''])
+    assert.equal(run.err, `usage: solo-flextale-import [-h] [--overrides FILE] pdf [out]\nerror: ${expected}\n`)
+  })
+}
+
 const GAP_RAW = 'Table 6: Simple AI Targeting\nD20 Outcome\n01-10 Near\n12-20 Far\n'
 const TARGET = 'quickstart/simple-ai-target'
 
-/** The overrides of `table` with `ops`, read from JSON as `loadOverrides` reads them. */
-function fix(ops: PyValue[], table = TARGET): Overrides {
-  return parseOverrides(JSON.stringify({ [table]: ops }), 'overrides.json')
+/** The overrides of `table` with `ops`, as `loadOverrides` returns them. */
+function fix(ops: PyValue[], table = TARGET): PyDict {
+  return pyDict([[table, ops]])
 }
 
 test('add op fills a gap so the table loads', async (t) => {
   const dir = tempFolder(t)
   const overrides = fix([{ op: 'add', min: 11, max: 11, result: 'Between' }])
 
-  const result = await importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), 23, 65, overrides)
+  const result = await importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), overrides)
 
   assert.deepEqual(Object.keys(result.skipped), [])
   assert.equal(rolled(TARGET, dir, 11), 'Between')
@@ -294,7 +306,7 @@ test('set op corrects an overlap and trims a result', async (t) => {
   const raw = 'Table 6: Simple AI Targeting\nD20 Outcome\n01-11 Near page 40\n11-20 Far\n'
   const overrides = fix([{ op: 'set', match: [1, 11], max: 10, result: 'Near' }])
 
-  const result = await importFlextale(PDF, dir, fakeExtractor({ raw }), 23, 65, overrides)
+  const result = await importFlextale(PDF, dir, fakeExtractor({ raw }), overrides)
 
   assert.deepEqual(Object.keys(result.skipped), [])
   assert.equal(rolled(TARGET, dir, 10), 'Near')
@@ -305,7 +317,7 @@ test('remove op drops a band', async (t) => {
   const dir = tempFolder(t)
   const raw = 'Table 6: Simple AI Targeting\nD20 Outcome\n01-20 Whole\n05-06 Stray\n'
 
-  const result = await importFlextale(PDF, dir, fakeExtractor({ raw }), 23, 65, fix([{ op: 'remove', match: [5, 6] }]))
+  const result = await importFlextale(PDF, dir, fakeExtractor({ raw }), fix([{ op: 'remove', match: [5, 6] }]))
 
   assert.deepEqual(Object.keys(result.skipped), [])
   assert.equal(rolled(TARGET, dir, 5), 'Whole')
@@ -315,7 +327,7 @@ test('replace op swaps all bands and can create a missing table', async (t) => {
   const dir = tempFolder(t)
   const overrides = fix([{ op: 'replace', ranges: [{ min: 1, max: 20, result: 'Only' }] }], 'quickstart/never-parsed')
 
-  const result = await importFlextale(PDF, dir, fakeExtractor(), 23, 65, overrides)
+  const result = await importFlextale(PDF, dir, fakeExtractor(), overrides)
 
   assert.deepEqual(result.written, ['quickstart/never-parsed'])
   assert.equal(rolled('quickstart/never-parsed', dir, 7), 'Only')
@@ -325,7 +337,7 @@ test('override that leaves a table broken still reports it skipped', async (t) =
   const dir = tempFolder(t)
   const overrides = fix([{ op: 'add', min: 11, max: 11, result: 'x' }, { op: 'add', min: 12, max: 12, result: 'y' }])
 
-  const result = await importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), 23, 65, overrides)
+  const result = await importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), overrides)
 
   assert.ok(Object.hasOwn(result.skipped, TARGET))
 })
@@ -333,7 +345,7 @@ test('override that leaves a table broken still reports it skipped', async (t) =
 test('set that matches no band raises', async (t) => {
   const dir = tempFolder(t)
   await assert.rejects(
-    importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), 23, 65, fix([{ op: 'set', match: [3, 4], result: 'x' }])),
+    importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), fix([{ op: 'set', match: [3, 4], result: 'x' }])),
     (error) => error instanceof FlextaleImportError && error.message.includes('no band 3-4'),
   )
 })
@@ -342,7 +354,7 @@ test('override for a table the import did not produce raises', async (t) => {
   const dir = tempFolder(t)
   const overrides = fix([{ op: 'add', min: 1, max: 1, result: 'x' }], 'quickstart/nope')
   await assert.rejects(
-    importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), 23, 65, overrides),
+    importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), overrides),
     (error) => error instanceof FlextaleImportError && error.message.includes('quickstart/nope'),
   )
 })
@@ -350,7 +362,7 @@ test('override for a table the import did not produce raises', async (t) => {
 test('unknown op raises', async (t) => {
   const dir = tempFolder(t)
   await assert.rejects(
-    importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), 23, 65, fix([{ op: 'frob' }])),
+    importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), fix([{ op: 'frob' }])),
     (error) => error instanceof FlextaleImportError && error.message.includes('unknown op'),
   )
 })
@@ -374,7 +386,7 @@ async function runWithOverrides(t: TestContext, extra: string[], overridesText?:
   return { ...(await runMain([pdf, outDir, ...extra], fakeExtractor({ raw: GAP_RAW }), dir)), outDir, dir }
 }
 
-const FIX_TEXT = pyDumps(fix([{ op: 'add', min: 11, max: 11, result: 'Between' }]).tables)
+const FIX_TEXT = pyDumps(fix([{ op: 'add', min: 11, max: 11, result: 'Between' }]))
 
 test('main applies overrides json from the output folder', async (t) => {
   const run = await runWithOverrides(t, [], FIX_TEXT)
@@ -400,7 +412,7 @@ test('main exits two when the named overrides file is missing', async (t) => {
 })
 
 test('main exits two on a bad override op', async (t) => {
-  const run = await runWithOverrides(t, [], pyDumps(fix([{ op: 'frob' }]).tables))
+  const run = await runWithOverrides(t, [], pyDumps(fix([{ op: 'frob' }])))
 
   assert.equal(run.code, 2)
   assert.ok(run.err.includes('unknown op'))
@@ -438,8 +450,8 @@ const COIN_LAYOUT = `FlexTable 3: QuickStart Treasure Low Coin
 `
 const COIN_TABLE = 'quickstart/treasure-low-coin-a-osr'
 
-function coinImport(dir: string, overrides: Overrides | null = null) {
-  return importFlextale(PDF, dir, fakeExtractor({ layout: COIN_LAYOUT }), 23, 65, overrides)
+function coinImport(dir: string, overrides: PyDict | null = null) {
+  return importFlextale(PDF, dir, fakeExtractor({ layout: COIN_LAYOUT }), overrides)
 }
 
 test('a coin row with no amount for some level band is kept and flagged', async (t) => {
@@ -474,28 +486,14 @@ test('main warns about a flagged coin row but exits zero', async (t) => {
   assert.equal(run.err.split('\n')[0], `warning ${COIN_TABLE}: rows 1-10 do not hold a coin amount for each level band; add a 'set' override to fix the result`)
 })
 
-test('main skips a table whose override gives a float max, as Python does', async (t) => {
-  const text = `{"${TARGET}": [{"op": "add", "min": 11, "max": 11.0, "result": "Between"}]}`
+test('main skips a table whose override gives a max that is not a whole number', async (t) => {
+  const text = `{"${TARGET}": [{"op": "add", "min": 11, "max": 11.5, "result": "Between"}]}`
 
   const run = await runWithOverrides(t, [], text)
 
   assert.equal(run.code, 1)
   assert.ok(run.err.includes(`skipped ${TARGET}: `))
-  assert.ok(run.err.includes('range min/max must be ints'))
-})
-
-test('a float in a match or an op prints as Python prints it', async (t) => {
-  const dir = tempFolder(t)
-  const unmatched = parseOverrides(`{"${TARGET}": [{"op": "set", "match": [3.0, 4], "result": "x"}]}`, 'o.json')
-  await assert.rejects(
-    importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), 23, 65, unmatched),
-    (error) => error instanceof FlextaleImportError && error.message.endsWith('no band 3.0-4 to match'),
-  )
-  const unknown = parseOverrides(`{"${TARGET}": [{"op": 1.0}]}`, 'o.json')
-  await assert.rejects(
-    importFlextale(PDF, dir, fakeExtractor({ raw: GAP_RAW }), 23, 65, unknown),
-    (error) => error instanceof FlextaleImportError && error.message.endsWith('unknown op 1.0'),
-  )
+  assert.ok(run.err.includes("the 'min' and 'max' of a range must be whole numbers"))
 })
 
 /** A fake `pdftotext` in a temp folder that prints `bytes` to standard output or, with `code`, to standard error. */

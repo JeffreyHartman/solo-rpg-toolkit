@@ -4,14 +4,14 @@
  */
 import { existsSync, mkdirSync } from 'node:fs'
 
-import { helpWidth } from './argparse-help.ts'
 import { CampaignPaths, createCampaign } from './campaign.ts'
+import { CommandLineExit } from './command-line.ts'
 import { DEMO_MAP, DEMO_MAPS, DEMO_PARTY, DEMO_START } from './demo.ts'
 import type { MapData } from './mapstate.ts'
 import { openCampaign, type Engine } from './engine.ts'
 import { HarnessError, UserConfigError } from './errors.ts'
 import { Library, type RefereeFactory } from './library.ts'
-import { pyCopy, pyDict, pyOSErrorText, pyPath, pyRepr, pyStrerror, pyStrip, type PyDict } from './python.ts'
+import { pyCopy, pyDict, pyPath, pyStrip, type PyDict } from './python.ts'
 import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
 import { libraryReport } from '../../../plugins/ose/server/bestiary.ts'
 import { BookShelf } from './books.ts'
@@ -24,7 +24,7 @@ import { Registry, type PluginFactory } from './registry.ts'
 import { RandomDice, SeededRandom } from './rng.ts'
 import { diceFromScript, loadScript, refereeTurns } from './script.ts'
 import { createApp, type App } from './server.ts'
-import { BIND_HOST, checkReferee, DEFAULT_PORT, demoOptions, HelpRequest, serveOptions, topHelpRequest, UsageError, type DemoOptions } from './serve.ts'
+import { BIND_HOST, checkReferee, DEFAULT_PORT, demoOptions, HARNESS_HELP, serveOptions, type DemoOptions } from './serve.ts'
 import { configFile, saveCampaigns, savedCampaigns } from './userconfig.ts'
 
 const DEFAULT_CAMPAIGNS = '~/solo-campaigns'
@@ -44,8 +44,6 @@ export interface MainDeps {
   lanIp: () => Promise<string>
   stdout: (line: string) => void
   stderr: (line: string) => void
-  /** The width of the terminal on standard output, if any. argparse wraps its usage and help to it when `COLUMNS` is not set. */
-  columns?: number
   /** Plugin factories that a campaign may name besides the built-in plugins, for tests. */
   plugins?: Record<string, PluginFactory>
   /** The environment, which can name the data folder of the rules library and the FlexTale tables (`XDG_DATA_HOME`). */
@@ -74,7 +72,10 @@ export interface MainDeps {
  */
 export async function main(argv: string[], deps: MainDeps): Promise<number> {
   try {
-    if (argv[0] === '-h' || argv[0] === '--help') throw topHelpRequest()
+    if (argv[0] === '-h' || argv[0] === '--help') {
+      deps.stdout(HARNESS_HELP)
+      return 0
+    }
     const flextaleData = defaultDataDir(deps.env, deps.home)
     const defaultRules = defaultRulesDir(deps.env, deps.home)
     const pluginsWith = (rulesDir: string): Record<string, PluginFactory> => ({
@@ -137,20 +138,13 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
         const failed = error as NodeJS.ErrnoException
         if (failed.syscall !== 'listen') throw error
         if (failed.code === 'EADDRINUSE' && i < ports.length - 1) continue
-        deps.stderr(`ERROR:    ${bindErrorText(error, BIND_HOST, port)}`)
+        deps.stderr(`solo-harness: cannot serve on port ${port}: ${failed.message}. Choose another port with --port.`)
         return 3
       }
     }
     return 0
   } catch (error) {
-    if (error instanceof HelpRequest) {
-      deps.stdout(error.text(helpWidth(deps.env, deps.columns)))
-      return 0
-    }
-    if (error instanceof UsageError) {
-      deps.stderr(error.text(helpWidth(deps.env, deps.columns)))
-      return 2
-    }
+    if (error instanceof CommandLineExit) return error.print(deps)
     if (!(error instanceof HarnessError)) throw error
     deps.stderr(`solo-harness: ${error.message}`)
     return 1
@@ -190,17 +184,11 @@ async function campaignsFolder(config: string, deps: MainDeps, cwd: string): Pro
   return folder
 }
 
-/** The text of uvicorn's error for a socket that cannot listen on `host` and `port`. */
-function bindErrorText(error: unknown, host: string, port: number): string {
-  const errno = -((error as NodeJS.ErrnoException).errno ?? 0)
-  return `[Errno ${errno}] error while attempting to bind on address (${pyRepr(host)}, ${port}): ${pyStrerror(error).toLowerCase()}`
-}
-
 function makeFolder(folder: string): void {
   try {
     mkdirSync(folder, { recursive: true })
   } catch (error) {
-    throw new UserConfigError(`cannot use ${folder} as the campaigns folder: ${pyOSErrorText(error, folder)}`, { cause: error })
+    throw new UserConfigError(`cannot use ${folder} as the campaigns folder: ${(error as Error).message}`, { cause: error })
   }
 }
 

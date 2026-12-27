@@ -180,8 +180,7 @@ class FailingImporter extends FakeImporter {
 
 const FAILURES: [string, () => Error, string][] = [
   ['TypeError', () => new TypeError('bad'), 'TypeError: bad'],
-  ['EACCES', () => Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES', syscall: 'open', path: '/r/fake.md' }),
-    "PermissionError: [Errno 13] Permission denied: '/r/fake.md'"],
+  ['EACCES', () => new Error("EACCES: permission denied, open '/r/fake.md'"), "Error: EACCES: permission denied, open '/r/fake.md'"],
 ]
 
 for (const [name, make, want] of FAILURES) {

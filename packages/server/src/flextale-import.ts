@@ -15,13 +15,12 @@ import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { isFile } from './books.ts'
 import { COIN_AMOUNTS, parseCoinSlot } from './coins.ts'
-import { ArgsExit, flextaleArgs } from './flextale-args.ts'
+import { CommandLineExit, readCommandLine, usageError } from './command-line.ts'
 import { defaultDataDir } from '../../../plugins/flextale/server/index.ts'
 import { specialRow } from '../../../plugins/flextale/server/treasure.ts'
 import {
-  JsonFloats, loadsWithFloats, PY_SPACE_CLASS, pyDict, pyDumps, pyEquals, pyInt, pyJsonErrorText, pyLen, pyMin,
-  pyOSErrorText, pyPath, pyReadTextStrict, pyRepr, pyReprAt, pySplitlines, pyStr, pyStrAt, pyStrip, type PyDict,
-  type PyValue, UnicodeDecodeError,
+  loads, PY_SPACE_CLASS, pyDict, pyDumps, pyEquals, pyInt, pyLen, pyMin, pyPath, pyReadTextStrict, pySplitlines, pyStr,
+  pyStrip, type PyDict, type PyValue, UnicodeDecodeError,
 } from './python.ts'
 import { loadTable, TableError } from './tables.ts'
 import { gitWorkTree } from './worktree.ts'
@@ -31,6 +30,9 @@ export type Extractor = (pdf: string, mode: 'layout' | 'raw', first: number, las
 
 export const SOURCE = 'FlexTale Solo Adventuring Toolkit, QuickStart (imported by the owner)'
 export const CONTEXTS = ['a', 'b', 'c', 'd'] as const
+/** The first and the last PDF page of the QuickStart. */
+export const FIRST_PAGE = 23
+export const LAST_PAGE = 65
 
 const S = PY_SPACE_CLASS
 const NS = `[^${PY_SPACE_CLASS.slice(1)}`
@@ -251,14 +253,8 @@ function shortCoinRows(name: string, payload: Payload): string[] {
     .map((row) => `${pyStr(row.min)}-${pyStr(row.max)}`)
 }
 
-/** The ops of each table that an overrides file names, and the numbers of the file that Python reads as a float. */
-export interface Overrides {
-  readonly tables: PyDict
-  readonly floats: JsonFloats
-}
-
-/** Reads an overrides file; the shape is checked when the ops are applied. */
-export function loadOverrides(path: string): Overrides {
+/** The ops of each table that the overrides file `path` names. The shape of the ops is checked when the ops are applied. */
+export function loadOverrides(path: string): PyDict {
   let text
   try {
     text = pyReadTextStrict(path)
@@ -267,35 +263,27 @@ export function loadOverrides(path: string): Overrides {
       throw new FlextaleImportError(`cannot read overrides file ${path}: it is not UTF-8 text`, { cause: error })
     }
     if (!(error as NodeJS.ErrnoException).code) throw error
-    throw new FlextaleImportError(`cannot read overrides file ${path}: ${pyOSErrorText(error, path)}`, { cause: error })
+    throw new FlextaleImportError(`cannot read overrides file ${path}: ${(error as Error).message}`, { cause: error })
   }
-  return parseOverrides(text, path)
-}
-
-/** The overrides in `text`, the content of the overrides file `path`. */
-export function parseOverrides(text: string, path: string): Overrides {
-  let data
+  let overrides
   try {
-    data = loadsWithFloats(text)
+    overrides = loads(text)
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error
-    const message = pyJsonErrorText(text) ?? error.message
-    throw new FlextaleImportError(`overrides file ${path} is not valid JSON: ${message}`, { cause: error })
+    throw new FlextaleImportError(`overrides file ${path} is not valid JSON: ${error.message}`, { cause: error })
   }
-  if (!isDict(data.value)) throw new FlextaleImportError(`overrides file ${path} must be a JSON object keyed by table name`)
-  return { tables: data.value, floats: data.floats }
+  if (!isDict(overrides)) throw new FlextaleImportError(`overrides file ${path} must be a JSON object keyed by table name`)
+  return overrides
 }
 
 function isDict(value: PyValue): value is PyDict {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-function findBand(name: string, ranges: PyValue[], match: PyValue, floats: JsonFloats): number {
+function findBand(name: string, ranges: PyValue[], match: PyValue): number {
   if (!(Array.isArray(match) && match.length === 2)) throw new FlextaleImportError(`override for ${name}: 'match' must be [min, max]`)
   const index = ranges.findIndex((b) => pyEquals([item(name, b, 'min'), item(name, b, 'max')], match))
-  if (index < 0) {
-    throw new FlextaleImportError(`override for ${name}: no band ${pyStrAt(match, 0, floats)}-${pyStrAt(match, 1, floats)} to match`)
-  }
+  if (index < 0) throw new FlextaleImportError(`override for ${name}: no band ${match.map((v) => JSON.stringify(v)).join('-')} to match`)
   return index
 }
 
@@ -324,37 +312,33 @@ function compareKeys(name: string, [minA, maxA]: [number, PyValue], [minB, maxB]
   throw new FlextaleImportError(`override for ${name}: 'max' must be a whole number, not ${JSON.stringify(wrong)}`)
 }
 
-function applyOps(name: string, payload: Payload, ops: PyValue, floats: JsonFloats): void {
+function applyOps(name: string, payload: Payload, ops: PyValue): void {
   if (!Array.isArray(ops)) throw new FlextaleImportError(`override for ${name}: expected a list of ops`)
   const ranges = payload.ranges
   for (const op of ops) {
     const kind = isDict(op) ? op.op : undefined
     if (kind === 'set' && isDict(op)) {
-      const target = ranges[findBand(name, ranges, op.match, floats)] as PyDict
+      const target = ranges[findBand(name, ranges, op.match)] as PyDict
       for (const key of ['min', 'max', 'result']) {
-        if (!Object.hasOwn(op, key)) continue
-        target[key] = op[key]
-        floats.copy(op, key, target, key)
+        if (Object.hasOwn(op, key)) target[key] = op[key]
       }
     } else if (kind === 'add' && isDict(op)) {
-      const added = band(op.min, op.max, op.result)
-      for (const key of ['min', 'max', 'result']) floats.copy(op, key, added, key)
-      ranges.push(added)
+      ranges.push(band(op.min, op.max, op.result))
     } else if (kind === 'remove' && isDict(op)) {
-      ranges.splice(findBand(name, ranges, op.match, floats), 1)
+      ranges.splice(findBand(name, ranges, op.match), 1)
     } else if (kind === 'replace' && isDict(op)) {
       if (!Array.isArray(op.ranges)) throw new FlextaleImportError(`override for ${name}: 'ranges' must be a list`)
       ranges.splice(0, ranges.length, ...op.ranges)
     } else {
-      throw new FlextaleImportError(`override for ${name}: unknown op ${isDict(op) ? pyReprAt(op, 'op', floats) : pyRepr(kind)}`)
+      throw new FlextaleImportError(`override for ${name}: unknown op ${JSON.stringify(isDict(op) ? op.op ?? null : op)}`)
     }
   }
   const keys = new Map(ranges.map((b) => [b, bandKey(name, b)]))
   ranges.sort((a, b) => compareKeys(name, keys.get(a)!, keys.get(b)!))
 }
 
-function applyOverrides(payloads: PyDict<Payload>, overrides: Overrides): void {
-  for (const [name, ops] of Object.entries(overrides.tables)) {
+function applyOverrides(payloads: PyDict<Payload>, overrides: PyDict): void {
+  for (const [name, ops] of Object.entries(overrides)) {
     if (!Object.hasOwn(payloads, name)) {
       const creates = Array.isArray(ops) && ops.some((op) => isDict(op) && op.op === 'replace')
       if (!creates) {
@@ -364,11 +348,9 @@ function applyOverrides(payloads: PyDict<Payload>, overrides: Overrides): void {
       }
       payloads[name] = tablePayload(name, name, [])
     }
-    applyOps(name, payloads[name]!, ops, overrides.floats)
+    applyOps(name, payloads[name]!, ops)
   }
 }
-
-const NO_OVERRIDES: Overrides = { tables: pyDict(), floats: new JsonFloats() }
 
 /** Whether the layout text of the QuickStart pages holds at least three QuickStart FlexTable titles. */
 export function isQuickstart(layoutText: string): boolean {
@@ -376,30 +358,27 @@ export function isQuickstart(layoutText: string): boolean {
 }
 
 /**
- * Parse the text of pages `firstPage` to `lastPage` of `pdf`, apply `overrides`, and write each table under
- * `<outDir>/tables/`. A table that `loadTable` refuses is deleted and listed as skipped.
+ * Parse the text of the QuickStart pages of `pdf`, apply `overrides`, and write each table under `<outDir>/tables/`.
+ * A table that `loadTable` refuses is deleted and listed as skipped.
  */
 export async function importFlextale(
   pdf: string,
   outDir: string,
   extract: Extractor,
-  firstPage = 23,
-  lastPage = 65,
-  overrides: Overrides | null = null,
+  overrides: PyDict | null = null,
 ): Promise<ImportResult> {
-  const layout = await extract(pdf, 'layout', firstPage, lastPage)
+  const layout = await extract(pdf, 'layout', FIRST_PAGE, LAST_PAGE)
   const payloads = pyDict<Payload>()
   for (const table of parseLayout(layout)) for (const [name, payload] of Object.entries(contextTables(table))) payloads[name] = payload
-  const raw = await extract(pdf, 'raw', firstPage, lastPage)
+  const raw = await extract(pdf, 'raw', FIRST_PAGE, LAST_PAGE)
   for (const [name, payload] of Object.entries(simpleAiTables(raw))) payloads[name] = payload
-  const { floats } = overrides ?? NO_OVERRIDES
-  applyOverrides(payloads, overrides ?? NO_OVERRIDES)
+  if (overrides !== null) applyOverrides(payloads, overrides)
 
   const result: ImportResult = { written: [], skipped: pyDict(), flagged: pyDict() }
   for (const [name, payload] of Object.entries(payloads)) {
     const path = pyPath(outDir, 'tables', `${name}.json`)
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, `${pyDumps(payload, 2, false, floats)}\n`)
+    writeFileSync(path, `${pyDumps(payload, 2, false)}\n`)
     try {
       loadTable(name, outDir)
     } catch (error) {
@@ -469,24 +448,44 @@ export function checkOutsideGit(outDir: string): void {
 
 export interface MainDeps {
   extract?: Extractor
-  /** The environment, which can name the data folder (`XDG_DATA_HOME`) and the help width (`COLUMNS`). */
+  /** The environment, which can name the data folder (`XDG_DATA_HOME`). */
   env: Readonly<Record<string, string | undefined>>
   home: string
-  /** The width of the terminal on standard output, or undefined when it is no terminal. */
-  columns?: number
   stdout: (line: string) => void
   stderr: (line: string) => void
+}
+
+const HELP = `usage: solo-flextale-import [-h] [--overrides FILE] pdf [out]
+
+Write the FlexTale QuickStart tables from your PDF as table JSON.
+
+arguments:
+  pdf               path to the FlexTale Solo Adventuring Toolkit PDF
+  out               output data folder (default:
+                    $XDG_DATA_HOME/solo-rpg-toolkit/flextale)
+
+options:
+  -h, --help        show this help message and exit
+  --overrides FILE  JSON file of corrections for the book's range errors
+                    (default: overrides.json in the output folder, if present)`
+
+/** The PDF, the output folder and the overrides file that `argv` names. Throws `CommandLineExit`. */
+function importArgs(argv: string[]): { pdf: string; out: string | undefined; overrides: string | undefined } {
+  const { values, positionals } = readCommandLine(argv, { overrides: { type: 'string' } }, HELP)
+  const [pdf, out, extra] = positionals
+  if (pdf === undefined) throw usageError(HELP, 'name the FlexTale PDF')
+  if (extra !== undefined) throw usageError(HELP, `name one PDF and one output folder: remove '${extra}'`)
+  return { pdf, out, overrides: values.overrides }
 }
 
 /** Run `solo-flextale-import` with `argv`, and return the exit code. */
 export async function main(argv: string[], deps: MainDeps): Promise<number> {
   let args
   try {
-    args = flextaleArgs(argv, deps.env, deps.columns)
+    args = importArgs(argv)
   } catch (error) {
-    if (!(error instanceof ArgsExit)) throw error
-    ;(error.code === 0 ? deps.stdout : deps.stderr)(error.text)
-    return error.code
+    if (!(error instanceof CommandLineExit)) throw error
+    return error.print(deps)
   }
   const extract = deps.extract ?? pdftotextExtract
   const pdf = pyPath(args.pdf)
@@ -497,7 +496,7 @@ export async function main(argv: string[], deps: MainDeps): Promise<number> {
     checkOutsideGit(outDir)
     const overridesPath = args.overrides === undefined ? pyPath(outDir, 'overrides.json') : pyPath(args.overrides)
     const overrides = args.overrides === undefined && !isFile(overridesPath) ? null : loadOverrides(overridesPath)
-    result = await importFlextale(pdf, outDir, extract, 23, 65, overrides)
+    result = await importFlextale(pdf, outDir, extract, overrides)
   } catch (error) {
     if (!(error instanceof FlextaleImportError)) throw error
     deps.stderr(`error: ${error.message}`)

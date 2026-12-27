@@ -168,10 +168,6 @@ test('shipped specs are distinct files', () => {
   assert.equal(new Set(SPECS.map((s) => s.file)).size, SPECS.length)
 })
 
-test('non xml is a layout error', () => {
-  assert.throws(() => parsePdftohtml('not xml'), LayoutError)
-})
-
 test('import book writes the file and reports the index', async (t) => {
   const tmp = tempFolder(t)
   const index = rules([['ose.a', 'fake.md', 'Alpha'], ['ose.b', 'fake.md', 'Beta'], ['ose.c', 'other.md', 'Gamma']])
@@ -660,50 +656,39 @@ test('an override file key that names no booklet is reported', async (t: TestCon
   assert.ok(result.err.includes('overrides for charcters.md match no booklet file'))
 })
 
-// The tests below have no pytest original. Their expected values are what Python's `parse_pdftohtml` gives.
-
-test('a leading byte order mark is read as python reads it', () => {
-  const [first] = parsePdftohtml('﻿<pdf2xml><page number="1"><text>x</text></page></pdf2xml>')
+test('a byte order mark before the XML is dropped', () => {
+  const [first] = parsePdftohtml('\ufeff<pdf2xml><page number="1"><text>x</text></page></pdf2xml>')
   assert.equal(first!.text, 'x')
 })
 
-for (const [xml, message] of [
-  ['', 'no element found: line 1, column 0'],
-  ['  \n  ', 'no element found: line 2, column 2'],
-  ['  junk', 'syntax error: line 1, column 2'],
-  ['<a/>', 'root element is not pdf2xml'],
-  ['<pdf2xml><page><text>a\u0001</text></page></pdf2xml>', 'not well-formed (invalid token): line 1, column 22'],
-  ['<pdf2xml><page><text>&#0;</text></page></pdf2xml>', 'reference to invalid character number: line 1, column 21'],
-  ['<pdf2xml><page number="1.5"/></pdf2xml>', "invalid literal for int() with base 10: '1.5'"],
-] as const) {
-  test(`the layout error gives the message of python [${JSON.stringify(xml)}]`, () => {
-    assert.throws(() => parsePdftohtml(xml), (error) => error instanceof LayoutError && error.message === `not pdftohtml XML: ${message}`)
-  })
-}
+test('text that is not pdftohtml XML is a layout error that says what is wrong', () => {
+  for (const [xml, message] of [
+    ['junk', 'missing root element'],
+    ['<a/>', 'the root element is not pdf2xml'],
+    ['<pdf2xml><page number="1.5"/></pdf2xml>', "the number of a page is '1.5', not a whole number"],
+  ] as const) {
+    assert.throws(() => parsePdftohtml(xml), { name: 'LayoutError', message: `not pdftohtml XML: ${message}` })
+  }
+})
 
-test('a bad overrides file gives the json error of python', async (t) => {
+test('an overrides file that is not JSON is an error that names the file and the line', async (t) => {
   const tmp = tempFolder(t)
   mkdirSync(join(tmp, 'ose'))
   writeFileSync(join(tmp, 'ose', 'overrides.json'), '{"fake.md": [\n  {"heading": "Alpha"}\n  {"heading": "Beta"}\n]}')
   await assert.rejects(importBook(PDF, tmp, () => TABLE_XML, [SPEC]), (error) => error instanceof OseImportError &&
-    error.message === `cannot read ${join(tmp, 'ose', 'overrides.json')}: Expecting ',' delimiter: line 3 column 3 (char 39)`)
+    error.message === `${join(tmp, 'ose', 'overrides.json')} is not valid JSON: expected ',' or ']' at line 3, column 3`)
 })
 
-test('an override number written as a float is no row and prints as python prints it', async (t) => {
-  const tmp = tempFolder(t)
-  mkdirSync(join(tmp, 'ose'))
-  writeFileSync(join(tmp, 'ose', 'overrides.json'), '{"fake.md": [{"heading": "Alpha", "ops": [{"op": "cell", "row": 1.0, "column": 1, "text": "x"}]}]}')
-  await assert.rejects(importBook(PDF, tmp, () => TABLE_XML, [SPEC]), (error) =>
-    error instanceof OseImportError && error.message === 'override for Alpha: no row 1.0')
-})
-
-test('a help flag with an explicit value after = is a usage error, and -hx asks for the help, as argparse reads them', async () => {
-  for (const flag of ['-h=x', '--he=x']) {
-    const result = await run([flag], byName([]))
-    assert.equal(result.code, 2, flag)
-    assert.ok(result.err.endsWith("solo-ose-import: error: argument -h/--help: ignored explicit argument 'x'\n"), result.err)
+test('a wrong command line prints the usage and an error, and exits 2', async () => {
+  for (const [argv, expected] of [[[], 'name a PDF, or a folder that holds PDFs'], [['x.pdf', '--out'], "Option '--out <value>' argument missing"]] as const) {
+    const result = await run([...argv], byName([]))
+    assert.equal(result.code, 2)
+    assert.equal(result.err, `usage: solo-ose-import [-h] [--out DIR] path [path ...]\nerror: ${expected}\n`)
   }
-  const help = await run(['-hx'], byName([]))
-  assert.equal(help.code, 0)
-  assert.match(help.out, /^usage: solo-ose-import/)
+})
+
+test('-h prints the help and exits 0', async () => {
+  const result = await run(['-h'], byName([]))
+  assert.deepEqual([result.code, result.err], [0, ''])
+  assert.match(result.out, /^usage: solo-ose-import \[-h\] \[--out DIR\] path \[path \.\.\.\]\n\nWrite the rules library/)
 })

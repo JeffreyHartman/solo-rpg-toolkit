@@ -180,7 +180,7 @@ test('the demo maps get the ruleset as their stocker when it is one', async (t) 
   assert.deepEqual(stockers(fake), [null, null])
 })
 
-test('the demo prints the campaign folder as python prints the path', async (t) => {
+test('the demo prints the campaign folder with no . part and no slash at its end', async (t) => {
   const folder = join(tempFolder(t), 'demo')
 
   const { out } = await runMain(['demo', `${folder}/./`])
@@ -211,34 +211,29 @@ test('the demo refuses a folder that holds a campaign', async (t) => {
 })
 
 const DEMO_USAGE = 'usage: solo-harness demo [-h] [--ruleset RULESET] campaign'
-const TOP_USAGE = 'usage: solo-harness [-h] {serve,demo} ...'
+const SERVE_USAGE = 'usage: solo-harness serve [options] [campaign]'
 
 for (const [argv, expected] of [
-  [['demo'], `${DEMO_USAGE}\nsolo-harness demo: error: the following arguments are required: campaign`],
-  [['demo', '--ruleset'], `${DEMO_USAGE}\nsolo-harness demo: error: argument --ruleset: expected one argument`],
-  [['demo', 'a', 'b'], `${TOP_USAGE}\nsolo-harness: error: unrecognized arguments: b`],
-  [['demo', 'a', '--nope'], `${TOP_USAGE}\nsolo-harness: error: unrecognized arguments: --nope`],
+  [['demo'], 'demo needs a folder for the new campaign'],
+  [['demo', '--ruleset'], "Option '--ruleset <value>' argument missing"],
+  [['demo', 'a', 'b'], "demo takes one campaign folder: remove 'b'"],
 ] as const) {
   test(`a bad demo command line is a usage error with exit code 2 [${argv.join(' ')}]`, async () => {
     const { code, err } = await runMain([...argv])
 
     assert.equal(code, 2)
-    assert.equal(err, expected)
+    assert.equal(err, `${DEMO_USAGE}\nerror: ${expected}`)
   })
 }
 
-const SERVE_USAGE = 'usage: solo-harness serve [-h] [--campaigns CAMPAIGNS] [--port PORT]'
-
 for (const [argv, usage] of [
-  [['-h'], TOP_USAGE],
-  [['--help'], TOP_USAGE],
-  [['-h', 'extra'], TOP_USAGE],
+  [['-h'], 'usage: solo-harness [-h] {serve,demo} ...'],
+  [['--help'], 'usage: solo-harness [-h] {serve,demo} ...'],
   [['serve', '-h'], SERVE_USAGE],
   [['--port', '1', '--help'], SERVE_USAGE],
-  [['serve', '--nope', '-h'], SERVE_USAGE],
   [['demo', '-h'], DEMO_USAGE],
 ] as const) {
-  test(`help prints the argparse help and exits 0 [${argv.join(' ')}]`, async () => {
+  test(`help is printed on standard output with exit code 0 [${argv.join(' ')}]`, async () => {
     const { code, out, err, calls } = await runMain([...argv])
 
     assert.equal(code, 0)
@@ -315,12 +310,12 @@ test('a script file sets the dice and the scripted referee turns', async (t) => 
   assert.deepEqual(texts, ['Welcome.'])
 })
 
-test('a missing script file names it as python does', async (t) => {
+test('a missing script file is an error that names it', async (t) => {
   const script = join(tempFolder(t), 'nothing.json')
 
   const { err } = await runMain(['serve', campaign(t), '--referee', 'scripted', '--script', script])
 
-  assert.equal(err, `solo-harness: cannot read script file ${script}: [Errno 2] No such file or directory: '${script}'`)
+  assert.equal(err, `solo-harness: cannot read script file ${script}: ENOENT: no such file or directory, open '${script}'`)
 })
 
 test('serve prints the campaign folder as it was given', async (t) => {
@@ -341,18 +336,17 @@ test('a port that is not a number is a usage error of serve with exit code 2', a
   const { code, err } = await runMain(['serve', campaign(t), '--referee', 'none', '--port', 'abc'])
 
   assert.equal(code, 2)
-  assert.ok(err.startsWith('usage: solo-harness serve [-h]'), err)
-  assert.ok(err.endsWith("solo-harness serve: error: argument --port: invalid int value: 'abc'"), err)
+  assert.equal(err, `${SERVE_USAGE}\nerror: --port must be a whole number from 0 to 65535, not 'abc'`)
 })
 
-test('an unknown argument is a usage error with exit code 2', async (t) => {
-  for (const extra of ['extra', '--bogus']) {
+for (const [extra, expected] of [['extra', /^error: serve takes one campaign folder: remove 'extra'$/m], ['--bogus', /^error: Unknown option '--bogus'/m]] as const) {
+  test(`an unknown argument is a usage error with exit code 2 [${extra}]`, async (t) => {
     const { code, err } = await runMain(['serve', campaign(t), extra, '--referee', 'none'])
 
     assert.equal(code, 2)
-    assert.equal(err, `usage: solo-harness [-h] {serve,demo} ...\nsolo-harness: error: unrecognized arguments: ${extra}`)
-  }
-})
+    assert.match(err, expected)
+  })
+}
 
 test('scripted referee needs a script', async (t) => {
   const { code, err } = await runMain(['serve', campaign(t), '--referee', 'scripted'])
@@ -367,7 +361,7 @@ for (const [content, expected] of [
   ['{"dice": "abc"}', 'dice'],
   ['{"dice": [1, "x"]}', 'dice'],
   ['{"dice": [true]}', 'dice'],
-  ['{"dice": [1.0]}', 'dice'],
+  ['{"dice": [1.5]}', 'dice'],
   ['{"referee": {}}', 'referee'],
 ] as const) {
   test(`a bad script file exits one with a message [${content}]`, async (t) => {
@@ -387,7 +381,7 @@ test('a referee that is not a choice is a usage error of serve', async (t) => {
   const { code, err } = await runMain(['serve', campaign(t), '--referee', 'robot'])
 
   assert.equal(code, 2)
-  assert.ok(err.endsWith("solo-harness serve: error: argument --referee: invalid choice: 'robot' (choose from sdk, none, scripted)"), err)
+  assert.equal(err, `${SERVE_USAGE}\nerror: --referee must be one of sdk, none, scripted, not 'robot'`)
 })
 
 /** `main` serving `root` with the Agent SDK Referee, and the model and effort of each Referee that it makes. */
@@ -701,7 +695,7 @@ test('serve with no port and 20 ports in use prints the error for the last one',
   assert.equal(code, 3)
   assert.equal(tried.length, 20)
   assert.equal(out, '')
-  assert.match(err, /\('0\.0\.0\.0', 8784\): address already in use$/)
+  assert.match(err, /^solo-harness: cannot serve on port 8784: /)
 })
 
 test('serve with --port tries only that port', async (t) => {
@@ -714,7 +708,7 @@ test('serve with --port tries only that port', async (t) => {
   assert.equal(out, '')
 })
 
-test('serve on a port in use prints the error of uvicorn and exits 3', async (t) => {
+test('serve on a port in use says so, names --port and exits 3', async (t) => {
   const taken = createServer()
   await new Promise<void>((resolve) => taken.listen(0, '0.0.0.0', resolve))
   t.after(() => taken.close())
@@ -725,5 +719,5 @@ test('serve on a port in use prints the error of uvicorn and exits 3', async (t)
 
   assert.equal(code, 3)
   assert.equal(out, '')
-  assert.equal(err, `ERROR:    [Errno 98] error while attempting to bind on address ('0.0.0.0', ${port}): address already in use`)
+  assert.equal(err, `solo-harness: cannot serve on port ${port}: listen EADDRINUSE: address already in use 0.0.0.0:${port}. Choose another port with --port.`)
 })

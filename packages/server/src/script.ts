@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { HarnessError } from './errors.ts'
-import { isWholeNumber, isJsonInteger, loads, pyOSErrorText } from './python.ts'
+import { isWholeNumber, loads } from './python.ts'
 import { turnsFromJson, type Step } from './referee/scripted.ts'
 import { ScriptedDice } from './rng.ts'
 
@@ -18,16 +18,11 @@ export function loadScript(path: string): Script {
   try {
     source = readFileSync(path, 'utf8')
   } catch (error) {
-    throw new HarnessError(`cannot read script file ${path}: ${pyOSErrorText(error, path)}`, { cause: error })
+    throw new HarnessError(`cannot read script file ${path}: ${(error as Error).message}`, { cause: error })
   }
-  const integerDice = new Map<number, boolean>()
   let payload
   try {
-    payload = loads(source, (numberPath, numberSource) => {
-      if (numberPath.length === 2 && numberPath[0] === 'dice' && typeof numberPath[1] === 'number') {
-        integerDice.set(numberPath[1], isJsonInteger(numberSource))
-      }
-    })
+    payload = loads(source)
   } catch (error) {
     if (error instanceof SyntaxError) {
       throw new HarnessError(`script file ${path} is not valid JSON: ${error.message}`, { cause: error })
@@ -39,16 +34,12 @@ export function loadScript(path: string): Script {
   }
   const script = payload as Script
   const dice: unknown = script.dice
-  if (dice !== undefined && dice !== null && (!Array.isArray(dice) || !dice.every((value, index) => isInteger(value) && integerDice.get(index)))) {
+  if (dice !== undefined && dice !== null && (!Array.isArray(dice) || !dice.every(isWholeNumber))) {
     throw new HarnessError(`script file ${path}: 'dice' must be a list of integers`)
   }
   const referee: unknown = script.referee === undefined ? [] : script.referee
   if (!Array.isArray(referee)) throw new HarnessError(`script file ${path}: 'referee' must be a list of turns`)
   return script
-}
-
-function isInteger(value: unknown): value is number {
-  return isWholeNumber(value)
 }
 
 /** The one scripted source shared by every campaign this server opens, or undefined when the script has no dice. */
