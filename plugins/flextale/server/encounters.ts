@@ -260,7 +260,7 @@ export function rollEncounter(state: State, areaId: string, dataDir: string, ctx
   for (const [drawn, rolled] of draw(rolling, table)) outcomes.push(...outcomesOf(drawn, rolled, rolling))
   const found = visibleOutcomes(outcomes).map((o) => o.kind).join(', ')
   const map = activeMapId(state)!
-  const events = rolling.events.map((event) => (event.hidden ? { ...event, rolled_in: { map, area: areaId } } : event))
+  const events = rolling.events.map((event) => (event.hidden || !found ? { ...event, hidden: true, rolled_in: { map, area: areaId } } : event))
   const earlier = keepRoll(state, { map, area: areaId, table: `quickstart/${table}`, source, outcomes })
   const name = here.name
   events.push({ type: 'flextale.encounter', area: areaId, source, outcomes, text: `Encounter in ${name} (${source}): ${found || 'nothing obvious'}.` })

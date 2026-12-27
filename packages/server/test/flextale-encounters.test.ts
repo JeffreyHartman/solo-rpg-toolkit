@@ -835,6 +835,17 @@ for (const [how, roll] of INTO_AREA) {
   }
 }
 
+test('a roll twice shows no card when both of its results are hidden, and its card when one shows', (t) => {
+  const shownCards = (dice: number[]) => {
+    const { engine } = makeEngine(t, dice)
+    return playerEvents(enter(engine)).filter((e) => e.type === 'mechanics').map((e) => e.text)
+  }
+
+  assert.deepEqual(shownCards([18, 9, 1, 3, 13, 1]), []) // a trap and a secret
+  assert.deepEqual(shownCards([18, 1, 1]), []) // nothing twice
+  assert.deepEqual(shownCards([18, 11, 1, 3, 13, 1]), ['Encounter: Roll Twice', 'Encounter: Obstacle', 'Obstacle: Rubble', 'DC: +2 on roll'])
+})
+
 test('the wake of an encounter roll names only what the player may see', (t) => {
   const { engine } = makeEngine(t, [18, 11, 1, 3, 13, 1]) // roll twice: an obstacle and a secret
 
