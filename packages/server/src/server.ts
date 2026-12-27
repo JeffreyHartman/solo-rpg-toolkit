@@ -786,7 +786,7 @@ function cardTitle(card: AskedCard): string {
 
 /** One line of the turn input for `card`: its title, its text, the dice, and the rule it cites. */
 function cardLine(card: AskedCard): string {
-  const parts = [`- ${cardTitle(card)}. ${card.text}`]
+  const parts = [`- ${cardTitle(card)}. ${refereeLine({ type: 'mechanics', ...card })}`]
   if (card.dice) {
     const total = card.total === null || card.total === undefined ? '' : ` = ${pyStr(card.total)}`
     parts.push(`Rolled ${card.dice} [${(Array.isArray(card.rolls) ? card.rolls : []).map(pyStr).join(', ')}]${total}.`)

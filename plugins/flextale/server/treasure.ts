@@ -14,10 +14,10 @@ import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyRepr, pyStrip, truthy, type PyD
 import type { CommandHandler, Registry } from '../../../packages/server/src/registry.ts'
 import { ValueError, type DiceSource } from '../../../packages/server/src/rng.ts'
 import type { Event, State } from '../../../packages/server/src/state.ts'
-import { currentOutcomes, head, pendingCombat } from './encounters.ts'
+import { currentOutcomes, pendingCombat } from './encounters.ts'
 import { OUTCOMES } from './outcomes.ts'
 import { CARD_RULES } from './rule-index.ts'
-import { card, CONTEXTS, contextLetter, roll, tableFamily } from './tabledata.ts'
+import { card, CONTEXTS, contextLetter, roll, rowName, tableFamily } from './tabledata.ts'
 
 const ITEM_TABLES: [string, (c: string) => string][] = [
   ['potion', (c) => `potion-${c}`], ['mundane', (c) => `mundane-items-${c}`],
@@ -180,8 +180,7 @@ function resolve(low: string, text: string, d: Draw, gain: Gain): void {
     if (low.startsWith(`${level} gem`)) {
       const rolled = roll(d.dataDir, `treasure-${level}-gem-${d.letter}-${d.family}`, d.dice)
       d.events.push(card(TREASURE, rolled, 'Gems', 'gems'))
-      const name = pyStrip(rolled.result.split(':')[0]!) || 'Gem'
-      gain.gems[name] = gemCount(rolled.result, d.dice)
+      gain.gems[rowName(rolled.result)] = gemCount(rolled.result, d.dice)
       return
     }
   }
@@ -189,11 +188,12 @@ function resolve(low: string, text: string, d: Draw, gain: Gain): void {
     if (low.startsWith(prefix)) {
       const rolled = roll(d.dataDir, table(d.letter), d.dice)
       d.events.push(card(TREASURE, rolled, 'Item', 'item'))
-      gain.items[itemName(rolled.result)] = 1
+      const name = rowName(rolled.result)
+      gain.items[prefix === 'potion' ? `Potion of ${name}` : name] = 1
       return
     }
   }
-  gain.items[itemName(text)] = 1
+  gain.items[rowName(text)] = 1
 }
 
 /** Python's `CONTEXTS.index(letter.upper())`, which raises `ValueError` for a letter that is no context. */
@@ -202,10 +202,6 @@ function contextIndex(letter: string): number {
   const index = CONTEXTS.indexOf(upper)
   if (index < 0) throw new ValueError(`${pyRepr(upper)} is not in list`)
   return index
-}
-
-function itemName(text: string): string {
-  return head(pyStrip(pyStrip(text).split(/[:(]/u)[0]!), 60) || 'Item'
 }
 
 function coins(result: string, index: number, dice: DiceSource, table: string): number {

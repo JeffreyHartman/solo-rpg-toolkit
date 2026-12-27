@@ -450,6 +450,8 @@ export interface MechanicsCard {
   cite: Citation
   detail?: string
   text: string
+  /** The whole row of the table that the card rolled on, when `text` only names the row. */
+  table_text?: string
   target?: { value?: number; compare?: string; source?: string }
   flags?: string[]
   ranges?: OutcomeRange[]
