@@ -208,6 +208,14 @@ _Avoid_: piece, mini, avatar
 The time from when the party and a group of monsters meet until the monsters are beaten or gone. It has a distance, a reaction and surprise. A fight is one way that an encounter goes on.
 _Avoid_: combat (for an encounter with no fight)
 
+**Withdraw**:
+To leave a fight after each monster has had one more turn. The party goes through one way out of its area, and the Referee decides whether the monsters follow.
+_Avoid_: retreat, fall back
+
+**Run**:
+To leave a fight at once, through one way out of the area. Each monster in the fight first gets one attack with a bonus.
+_Avoid_: flee (for one of the two; the party flees when it withdraws or runs)
+
 **Step**:
 One move of the party token along one connection, or through one link, from the area of the party. Each step emits one `moved` event.
 _Avoid_: hop, single move

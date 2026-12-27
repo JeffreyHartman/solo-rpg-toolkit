@@ -107,6 +107,16 @@ Fake distance.
 
 Fake reactions.
 
+<!-- page 22 -->
+
+# Evasion and Pursuit
+
+Fake evasion.
+
+<!-- page 23 -->
+
+Fake pursuit.
+
 <!-- page 54 -->
 
 # Encounters
@@ -121,6 +131,7 @@ const OPENED: [key: string, text: string, pages: string][] = [
   ['ose.surprise', '## Surprise\n\nFake surprise.', '20'],
   ['ose.encounter_distance', '## Encounter Distance\n\nFake distance.', '20'],
   ['ose.monster_reactions', '### Monster Reaction Roll\n\nFake reactions.', '21'],
+  ['ose.evasion', '# Evasion and Pursuit\n\nFake evasion.\n\nFake pursuit.', '22-23'],
 ]
 for (const [key, text, pages] of OPENED) {
   test(`read rule opens ${key} in the booklet`, async (t) => {

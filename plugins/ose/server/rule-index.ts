@@ -47,6 +47,7 @@ export const RULES: PyDict<RuleSpecData> = pyDict([
   ['ose.surprise', adventures('Surprise', '20', 'Encounters')],
   ['ose.encounter_distance', adventures('Encounter Distance', '20')],
   ['ose.monster_reactions', adventures('Monster Reaction Roll', '21')],
+  ['ose.evasion', adventures('Evasion and Pursuit', '22-23')],
   ['ose.initiative', adventures('Initiative', '26', 'Combat')],
   ['ose.attack_rolls', adventures('Attack Rolls', '27')],
   ['ose.ascending_ac', adventures('Ascending Armour Class (Optional Rule)', '27')],

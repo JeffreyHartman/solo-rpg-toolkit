@@ -282,7 +282,7 @@ export class Engine {
     return pyCopy(this.current)
   }
 
-  /** The action buttons of the table. Before the party is placed on a map, there are none. In a fight, the plugins' actions come before the engine's. */
+  /** The action buttons of the table. Before the party is placed on a map, there are none. In a fight, the plugins' actions come before the engine's door and gear actions. */
   availableActions(): Action[] {
     const snapshot = this.state()
     if (!hasMap(snapshot) || fallen(snapshot)) return []

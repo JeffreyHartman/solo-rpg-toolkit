@@ -406,6 +406,18 @@ test('the treasure of a room unlocks when monsters that stand by are gone', (t) 
   assert.equal(offersTreasure(engine), true)
 })
 
+test('the treasure of a room stays locked when the party flees from its monsters and comes back', (t) => {
+  const { engine } = makeEngine(t, [...NEUTRAL_OGRE, 1, 1, 1, 1, 5, 2, 1, 2]) // hit points 4, the party first, the target of the ogre, a miss
+  enter(engine)
+  engine.act(engine.availableActions().find((action) => action.label === 'Attack the ogre')!.command)
+  engine.act({ type: 'ose.run', way: { connection: 'start-area-2' } })
+
+  enter(engine)
+
+  assert.equal(offersTreasure(engine), false)
+  assert.equal(encounter(engine).outcomes[0]!.status, 'pending')
+})
+
 test('the treasure of a room unlocks when the player beats monsters that stand by', (t) => {
   const { engine } = makeEngine(t, [...NEUTRAL_OGRE, 1, 1, 1, 1, 5, 2, 20, 6]) // hit points 4, the party first, a hit for 6
   enter(engine)

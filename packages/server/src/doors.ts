@@ -1,11 +1,11 @@
 /**
- * Doors on connections and links (ADR 0006): the names of the ways out of an area, and the search for hidden doors and
+ * Doors on connections and links (ADR 0006): the ways out of an area and their names, and the search for hidden doors and
  * traps. The door shape and what the player sees of it are in `doorstate.ts`, and the `door` command and the door rules
  * in `commands/doors.ts`.
  *
  * The functions here take the carrier itself, so a link door works like a connection door.
  */
-import { secretUnfound } from './doorstate.ts'
+import { openWay, secretUnfound } from './doorstate.ts'
 import { activeMapId, area, areaBounds, areaLinks, exits, findMap, hasMap, knownExits, knownLinks, partyArea } from './mapstate.ts'
 import { byCodePoint } from './python.ts'
 import type { Area, Connection, Event, Link, State } from './state.ts'
@@ -20,7 +20,7 @@ export type Carrier = Connection | Link
  */
 export function carrierName(state: State, carrier: Carrier, areaId: string): string {
   // `carrier` is no known way when `set_map` has just hidden its secret door.
-  const ways = new Set([carrier, ...knownExits(state, areaId).map(([c]) => c), ...knownLinks(state, areaId)])
+  const ways = new Set([carrier, ...knownWays(state, areaId)])
   const name = plainName(state, carrier, areaId)
   const alike = [...ways].filter((way) => plainName(state, way, areaId) === name)
   if (alike.length === 1) return name
@@ -28,6 +28,25 @@ export function carrierName(state: State, carrier: Carrier, areaId: string): str
   const same = alike.filter((way) => nameWithArea(state, way, areaId) === longName)
   if (same.length === 1) return longName
   return `${longName} ${same.sort((a, b) => byCodePoint(a.id, b.id)).indexOf(carrier) + 1}`
+}
+
+/** The connections and links out of `areaId` on the active map that the party can pass now: with no door, or an open one. */
+export function openWays(state: State, areaId: string): Carrier[] {
+  return knownWays(state, areaId).filter((way) => openWay(way.door))
+}
+
+/**
+ * Where `carrier` leads from `areaId`: the name of the far area when the player knows it and no other way out leads to an
+ * area of that name, else "the" and the `carrierName`.
+ */
+export function destinationName(state: State, carrier: Carrier, areaId: string): string {
+  const name = knownFarArea(state, carrier, areaId)?.name
+  const alike = knownWays(state, areaId).filter((way) => knownFarArea(state, way, areaId)?.name === name)
+  return name === undefined || alike.length > 1 ? `the ${carrierName(state, carrier, areaId)}` : name
+}
+
+function knownWays(state: State, areaId: string): Carrier[] {
+  return [...knownExits(state, areaId).map(([c]) => c), ...knownLinks(state, areaId)]
 }
 
 function plainName(state: State, carrier: Carrier, areaId: string): string {
@@ -39,8 +58,13 @@ function plainName(state: State, carrier: Carrier, areaId: string): string {
 
 function nameWithArea(state: State, carrier: Carrier, areaId: string): string {
   const name = plainName(state, carrier, areaId)
+  const far = knownFarArea(state, carrier, areaId)
+  return far ? `${name} (to ${far.name})` : name
+}
+
+function knownFarArea(state: State, carrier: Carrier, areaId: string): Area | undefined {
   const far = farArea(state, carrier, areaId)
-  return far && far.fog !== 'hidden' ? `${name} (to ${far.name})` : name
+  return far?.fog === 'hidden' ? undefined : far
 }
 
 /** The area that `carrier` leads to from `areaId`, or undefined for a link that leads to no map yet or to a hidden map. */

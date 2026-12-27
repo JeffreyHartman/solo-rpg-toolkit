@@ -3,12 +3,17 @@
  *
  * The fight uses the engine's combat frame (`combat.ts`). Each row adds the columns of `COMBAT_FIELDS`: `hp`, a track,
  * and `status`, "alive", "dead" or "fled". A row is `out` once it is dead or fled. The data only OSE reads is in
- * `combat.plugins.ose`: `{phase, next, acted, waiting, stats}`. `phase` is the side that acts, "party" or "monsters",
- * and `next` the side that acts after it in the round, or null. `stats` maps a row id to `{ac, thac0, damage, generic}`.
+ * `combat.plugins.ose`: `{phase, next, acted, waiting, stats, withdrawal?}`. `phase` is the side that acts, "party" or
+ * "monsters", and `next` the side that acts after it in the round, or null. `stats` maps a row id to
+ * `{ac, thac0, damage, generic}`.
  *
  * A fight starts against a monster token: the token of a hostile encounter (`encounters.ts`), or the tokens that the
  * player or the Referee names in `ose.start_fight`. During a fight, the group of the token joins it. When one side is
  * surprised, the other side has round 1 alone. Every other round starts with initiative.
+ *
+ * In its phase the party can leave the fight through an open way out (`ose.withdraw`, `ose.run`). The fight then ends as
+ * `fled`, and the party takes the step. The monsters that are left keep their token, its count and their encounter
+ * record, but not their wounds: a later fight rolls new hit points.
  *
  * Stat blocks come from `<dataDir>/bestiary.json`, keyed by monster name. The combat table's result text names the
  * monsters: the first bestiary key found in it picks the stat block, and a leading number or number word gives the
@@ -26,21 +31,24 @@ import { abilityModifier, UNARMORED_AC } from '../../../packages/server/src/char
 import * as frame from '../../../packages/server/src/combat.ts'
 import type { Combat, Row } from '../../../packages/server/src/combat.ts'
 import { editCard } from '../../../packages/server/src/commands/edits.ts'
+import { step, takeLink } from '../../../packages/server/src/commands/moves.ts'
 import { isDead, MEMBER_DIED } from '../../../packages/server/src/death.ts'
+import { carrierKey, destinationName, openWays, type Carrier } from '../../../packages/server/src/doors.ts'
 import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
-import { findToken, partyArea, tokensIn } from '../../../packages/server/src/mapstate.ts'
+import { findToken, knownExits, partyArea, tokensIn } from '../../../packages/server/src/mapstate.ts'
 import { hitPoints, livingMember, member as partyMember, monsterLabel, setHitPoints, standing } from '../../../packages/server/src/party.ts'
-import { loads, pyDict, pyGet, pyList, pyOr, pyPath, pyReadTextStrict, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import { loads, pyDict, pyEquals, pyGet, pyList, pyOr, pyPath, pyReadTextStrict, pyRepr, pySigned, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import { BROADCAST, type EngineEvent } from '../../../packages/server/src/events.ts'
 import {
-  ACTORS, AUTO, CONFIRM, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type Responder, type Target,
+  ACTORS, AUTO, CONFIRM, PLAYER, REFEREE, type CommandContext, type CommandHandler, type CommandTool, type Registry, type Responder, type Target,
   type Trigger,
 } from '../../../packages/server/src/registry.ts'
 import { wake, type Event, type Member, type State, type Token } from '../../../packages/server/src/state.ts'
+import { timeOf } from '../../../packages/server/src/time.ts'
+import { encounterOf } from './data.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
-import { surprisedSide } from './encounters.ts'
 import { equippedWeapon } from './items.ts'
 
 interface StatBlock {
@@ -59,7 +67,11 @@ interface OseData {
   acted: string[]
   waiting: string[]
   stats: PyDict<{ ac: number; thac0: number; damage: string; generic: boolean }>
+  /** The way that a party that withdraws takes, at the end of round `round`. */
+  withdrawal?: { way: Way; round: number }
 }
+
+type Way = ReturnType<typeof carrierKey>
 
 const GENERIC: StatBlock = { hd: 1, ac: 9, thac0: 19, damage: '1d6' }
 const NUMBER_WORDS: Readonly<Record<string, number>> = {
@@ -75,6 +87,7 @@ export const RULE_LABELS: Readonly<Record<string, string>> = {
 export const DEFAULT_DAMAGE = '1d6'
 const MONSTERS_DONE = 'ose.monsters_done'
 const PHASE_CHANGED = 'ose.phase_changed'
+const WITHDRAWAL_BLOCKED = 'ose.withdrawal_blocked'
 const ROUND_SECONDS = TIME_UNITS.round!.seconds
 /** The outcomes of an attack throw, from the attacker's side. A monster's card turns the tone round for the party. */
 const ATTACK_OUTCOMES = [{ id: 'hit', label: 'Hit', tone: 'good' }, { id: 'miss', label: 'Miss', tone: 'bad' }]
@@ -95,6 +108,10 @@ export const COMBAT_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
   ['hp', { type: 'track', label: 'HP', min: 0 }],
   ['status', { type: 'choice', label: 'Status', choices: STATUSES }],
 ])
+const WITHDRAW_OUTCOMES = [{ id: 'withdraw', label: 'Withdraw', tone: 'mixed' }]
+const RUN_OUTCOMES = [{ id: 'run', label: 'Run', tone: 'mixed' }]
+/** What a monster adds to its attack throw against a party that runs. */
+const RUN_BONUS = 2
 const PHASE_LABELS: Readonly<Record<string, string>> = { party: 'party acts', monsters: 'monsters act' }
 
 export function register(registry: Registry, dataDir: string): void {
@@ -113,6 +130,8 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addOutcomes('ose.monster_attack', ATTACK_OUTCOMES, 'ose.attack_rolls')
   registry.addOutcomes('ose.damage', DAMAGE_OUTCOMES, 'ose.damage')
   registry.addOutcomes('ose.death', DEATH_OUTCOMES, 'ose.damage')
+  registry.addOutcomes('ose.withdraw', WITHDRAW_OUTCOMES, 'ose.evasion')
+  registry.addOutcomes('ose.run', RUN_OUTCOMES, 'ose.evasion')
   registry.addProcedure('ose.special_action', specialAction, CONFIRM, {
     label: 'Special action',
     inputs: pyDict([['member', { type: 'member', label: 'Character' }], ['description', { type: 'string', label: 'What the character does' }]]),
@@ -121,15 +140,20 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addEvent(MONSTERS_DONE, BROADCAST, 'Every monster in the fight has acted this round.')
   registry.addEvent('ose.monster_acted', BROADCAST, 'A monster did something with no mechanical effect.')
   registry.addEvent('ose.damage', BROADCAST, 'An attack dealt damage to a member or a monster.')
+  registry.addEvent(WITHDRAWAL_BLOCKED, BROADCAST, 'The way of a withdrawal is no longer open, so the fight goes on.')
   registry.addEvent('ose.special_action', BROADCAST, 'A member tried an action that the Referee rules on.')
   registry.addTrigger(PHASE_CHANGED, phaseTrigger)
   registry.addCommand('ose.monster_action', monsterAction, [REFEREE], MONSTER_ACTION_TOOL)
   registry.addCommand('ose.start_fight', startFight(dataDir), ACTORS, START_FIGHT_TOOL)
+  registry.addCommand('ose.withdraw', withdraw, [PLAYER])
+  registry.addCommand('ose.run', run, [PLAYER])
+  registry.addTrigger('combat_ended', fledTrigger)
   registry.addTrigger('hp_changed', hpTrigger)
   registry.addTrigger(MONSTERS_DONE, monstersDoneTrigger)
   registry.addTrigger('round_ended', roundTrigger)
   registry.addResponder('monster_decision', decisionResponder)
   registry.addActionProvider(combatActions)
+  registry.addActionProvider(leaveActions)
   registry.addActionProvider(startFightActions)
 }
 
@@ -308,6 +332,16 @@ function firstRound(state: State, token: Token, ctx: CommandContext): Event[] {
   return [frame.beginRound(combat), { ...startPhase(combat, alone, null), text }]
 }
 
+/**
+ * The one side that is surprised in a fight that starts now against the token `tokenId`, or null. Surprise ends once
+ * engine time passes.
+ */
+function surprisedSide(state: State, tokenId: string): 'party' | 'monsters' | null {
+  const record = encounterOf(state, tokenId)
+  if (record === null || record.time !== timeOf(state) || record.surprise.party === record.surprise.monsters) return null
+  return record.surprise.party ? 'party' : 'monsters'
+}
+
 function rollInitiative(state: State, ctx: CommandContext): Event[] {
   const combat = state.combat as Combat
   const events = [frame.beginRound(combat)]
@@ -425,12 +459,20 @@ const monstersDoneTrigger: Trigger = (state) => {
 }
 
 /**
- * The end of a round passes one round of engine time, then rolls the next initiative. The closing round of a fight
- * has no frame left, and `endIfOver` passes its time after the fight ends.
+ * The end of a round passes one round of engine time, then rolls the next initiative, or it ends the fight for a party
+ * that withdraws at the end of this round. The closing round of any other fight has no frame left, and `endIfOver` passes
+ * its time after the fight ends.
  */
 const roundTrigger: Trigger = (state, _event, ctx) => {
-  if (frame.combatOf(state) === null) return []
-  return [ctx.passTime(state, ROUND_SECONDS), ...rollInitiative(state, ctx)]
+  const combat = frame.combatOf(state)
+  if (combat === null) return []
+  const { withdrawal } = ose(combat)
+  if (withdrawal?.round !== combat.round) return [ctx.passTime(state, ROUND_SECONDS), ...rollInitiative(state, ctx)]
+  const way = openWayOut(state, withdrawal.way)
+  if (way) return endFight(state, 'fled', way)
+  delete ose(combat).withdrawal
+  const blocked = { type: WITHDRAWAL_BLOCKED, text: 'The way out is no longer open. The fight goes on.' }
+  return [blocked, ctx.passTime(state, ROUND_SECONDS), ...rollInitiative(state, ctx)]
 }
 
 /** Start the phase of side `phase` with nobody acted and nobody waiting. `next` acts after it, or the round ends. */
@@ -620,6 +662,79 @@ export function combatActions(state: State): Action[] {
   return actions
 }
 
+// Leaving a fight
+
+/**
+ * `ose.withdraw` `{way}`: the fight goes on until each monster has had one more turn, then the party leaves through `way`,
+ * the `carrierKey` of an open way out.
+ */
+const withdraw: CommandHandler = (state, command) => {
+  const combat = requirePartyTurn(state)
+  const data = ose(combat)
+  if (data.withdrawal) throw new IllegalActionError('the party already withdraws')
+  const way = requireWay(state, command.way)
+  const round = data.next === 'monsters' ? combat.round : combat.round + 1
+  data.withdrawal = { way: carrierKey(way), round }
+  return [leaveCard('withdraw', `The party withdraws to ${destinationName(state, way, partyArea(state))} at the end of round ${round}.`)]
+}
+
+/** `ose.run` `{way}`: each monster in the fight attacks a random standing member at `RUN_BONUS`, then the party leaves. */
+const run: CommandHandler = (state, command, ctx) => {
+  const combat = requirePartyTurn(state)
+  const way = requireWay(state, command.way)
+  const events = [leaveCard('run', `The party runs to ${destinationName(state, way, partyArea(state))}.`)]
+  for (const monster of frame.inFight(combat)) {
+    const targets = standing(state)
+    if (!targets.length) break
+    events.push(...monsterAttack(state, combat, monster, targets[ctx.dice.roll(1, targets.length) - 1]!, ctx, true))
+  }
+  const ended = endIfOver(state, ctx)
+  return ended.length ? [...events, ...ended] : [...events, roundEnded(combat), ...endFight(state, 'fled', way)]
+}
+
+/** The withdrawal through each open way out in the party phase, unless the party already withdraws, then the run. */
+function leaveActions(state: State): Action[] {
+  const combat = frame.combatOf(state)
+  if (combat === null || ose(combat).phase !== 'party') return []
+  const here = partyArea(state)
+  const offer = (type: string, verb: string) => openWays(state, here).map((carrier) => {
+    const way = carrierKey(carrier)
+    return { id: `${type}:${Object.entries(way).flat().join(':')}`, label: `${verb} to ${destinationName(state, carrier, here)}`, command: { type, way } }
+  })
+  return [...(ose(combat).withdrawal ? [] : offer('ose.withdraw', 'Withdraw')), ...offer('ose.run', 'Run')]
+}
+
+function requireWay(state: State, way: unknown): Carrier {
+  const carrier = openWayOut(state, way)
+  if (carrier === undefined) throw new IllegalActionError(`no open way ${pyRepr(way)} out of the party's area`)
+  return carrier
+}
+
+/** The open way out of the party's area whose `carrierKey` is `way`. */
+function openWayOut(state: State, way: unknown): Carrier | undefined {
+  return openWays(state, partyArea(state)).find((carrier) => pyEquals(carrierKey(carrier), way as PyValue))
+}
+
+function leaveCard(outcome: 'withdraw' | 'run', text: string): Event {
+  return { ...mechanicsCard(`ose.${outcome}`, '', [], 0, outcome, 'ose.evasion', '', text), total: null }
+}
+
+/**
+ * The step of a party that fled. It waits for `combat_ended`, so that the deaths of the fight are in the area of the
+ * fight. The closing round passes first, as after every fight.
+ */
+const fledTrigger: Trigger<EngineEvent<'combat_ended'>> = (state, { way }, ctx) => {
+  if (way === undefined) return []
+  const passed = ctx.passTime(state, ROUND_SECONDS)
+  const stepped = 'link' in way ? takeLink(state, way.link) : stepAlong(state, way.connection)
+  return [passed, ...stepped.map((event) => (event.type === 'moved' ? { ...event, fled: true } : event))]
+}
+
+function stepAlong(state: State, connection: string): Event[] {
+  const [, far] = knownExits(state, partyArea(state)).find(([c]) => c.id === connection)!
+  return step(state, far, [], undefined, connection)
+}
+
 // The monsters' actions
 
 /** Resolve a monster's decision. The monsters' side ends when no monster is left waiting. */
@@ -643,17 +758,22 @@ function resolve(state: State, combat: Combat, monster: Row, event: EngineEvent<
   if (event.kind !== 'attack') {
     return [{ type: 'ose.monster_acted', monster: monster.id, action: event.action, text: `${monsterLabel(monster)}: ${event.action}.` }]
   }
-  const member = partyMember(state, event.target)
+  return [...monsterAttack(state, combat, monster, partyMember(state, event.target), ctx), ...endIfOver(state, ctx)]
+}
+
+/** One attack of `monster` on `member`, at `RUN_BONUS` when the party is `running`. */
+function monsterAttack(state: State, combat: Combat, monster: Row, member: Member, ctx: CommandContext, running = false): Event[] {
   const ac = (Object.hasOwn(member, 'ac') ? member.ac : UNARMORED_AC) as number
   const rules = optionalRules(ctx)
   const block = stats(combat, monster)
-  const throw_ = attackThrow(rules, block.thac0, ac, 0, ctx)
+  const throw_ = attackThrow(rules, block.thac0, ac, running ? RUN_BONUS : 0, ctx)
   const { natural, need, hit } = throw_
+  const rolled = running ? `${natural}, ${pySigned(RUN_BONUS)}, running away` : String(natural)
   const result = hit ? 'Hit' : 'Miss'
   const card = mechanicsCard(
     'ose.monster_attack', 'd20', [natural], throw_.total, hit ? 'hit' : 'miss', attackRule(rules),
-    `d20 ${natural} = ${throw_.total} vs ${need}`,
-    `${monsterLabel(monster)} attacks ${member.name}: rolled ${throw_.total}, needs ${need}. ${result}.`,
+    `d20 ${rolled} = ${throw_.total} vs ${need}`,
+    `${monsterLabel(monster)} attacks ${member.name}: rolled ${throw_.total}${running ? ` (${rolled})` : ''}, needs ${need}. ${result}.`,
   )
   card.tone = hit ? 'bad' : 'good'
   card.ranges = throwRanges(need)
@@ -664,7 +784,7 @@ function resolve(state: State, combat: Combat, monster: Row, event: EngineEvent<
   if (natural === 1 || natural === 20) card.flags = [`natural ${natural}`]
   const events: Event[] = [card]
   if (hit) events.push(...damage(state, member, block.damage, ctx, 'member'))
-  return [...events, ...endIfOver(state, ctx)]
+  return events
 }
 
 // Damage and the end of the fight
@@ -743,16 +863,19 @@ function drop(state: State, monster: Row, status: string): Event[] {
  */
 function endIfOver(state: State, ctx: CommandContext): Event[] {
   const combat = state.combat as Combat
-  let result: string
+  let result: FightResult
   if (!standing(state).length) result = 'defeat'
   else if (!frame.inFight(combat).length) result = 'victory'
   else return []
-  const ended = roundEnded(combat)
+  return [roundEnded(combat), ...endFight(state, result), wake(`the fight ends in ${result}`), ctx.passTime(state, ROUND_SECONDS)]
+}
+
+type FightResult = EngineEvent<'combat_ended'>['result']
+
+/** End the fight. A party that fled then leaves through `way` (`fledTrigger`). */
+function endFight(state: State, result: FightResult, way?: Carrier): Event[] {
   const removed = frame.end(state, `the fight ends in ${result}`)
-  return [
-    ended, ...removed, { type: 'combat_ended', result, text: `Combat ends: ${result}.` }, wake(`the fight ends in ${result}`),
-    ctx.passTime(state, ROUND_SECONDS),
-  ]
+  return [...removed, { type: 'combat_ended', result, ...(way ? { way: carrierKey(way) } : {}), text: `Combat ends: ${result}.` }]
 }
 
 // Lookups

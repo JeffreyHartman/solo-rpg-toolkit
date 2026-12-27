@@ -1,71 +1,40 @@
 /**
- * The OSE encounter module (ADR 0022): it answers the `encounter` event, whatever stocked the map, and it gives the
- * record of an encounter by the id of its monster token.
+ * The OSE encounter module (ADR 0022): it answers the `encounter` event, whatever stocked the map, and it keeps the
+ * record of each encounter.
  *
  * The answer rolls the distance, the surprise of the party, the surprise of the monsters and the reaction, in that
  * order, places the monster token and shows the encounter card. A hostile group starts a fight or joins it. Any other
- * group stands by, and a wake asks the Referee to play it. The record is in
- * `state.ose.encounters` while the token is on a map: the engine removes the token of a group that is all out of a fight.
- * When the token goes, the module emits `encounter_ended`.
+ * group stands by, and a wake asks the Referee to play it. The record is in `state.ose.encounters` (`data.ts`) while the
+ * token is on a map: the engine removes the token of a group that is all out of a fight. When the token goes, the module
+ * emits `encounter_ended`.
  */
-import type { EngineEvent, EngineEventFields } from '../../../packages/server/src/events.ts'
+import type { EngineEvent } from '../../../packages/server/src/events.ts'
 import { maps, partyArea } from '../../../packages/server/src/mapstate.ts'
 import type { Registry, Responder, Trigger } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
-import { wake, type Event, type State, type Token } from '../../../packages/server/src/state.ts'
+import { wake, type Event, type Token } from '../../../packages/server/src/state.ts'
 import { rollTable } from '../../../packages/server/src/tables.ts'
 import { timeOf } from '../../../packages/server/src/time.ts'
 import { placeGroup } from '../../../packages/server/src/commands/tokens.ts'
 import { groupToken, joinFight } from './combat.ts'
-import { oseData } from './data.ts'
+import { encounterOf, oseData, type EncounterRecord } from './data.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
 
 /** The five results of the reaction table. A result text starts with its label. */
-const REACTIONS = [
+const REACTIONS: { id: EncounterRecord['reaction']; label: string; tone: string }[] = [
   { id: 'hostile', label: 'Hostile', tone: 'bad' },
   { id: 'unfriendly', label: 'Unfriendly', tone: 'bad' },
   { id: 'neutral', label: 'Neutral', tone: 'mixed' },
   { id: 'indifferent', label: 'Indifferent', tone: 'mixed' },
   { id: 'friendly', label: 'Friendly', tone: 'good' },
-] as const
-
-export interface EncounterRecord {
-  /** The map and the area where the encounter began. */
-  map: string
-  area: string
-  cause: EngineEventFields['encounter']['cause']
-  /** The text of the stocker that names the monsters. */
-  monsters: string
-  /** The outcome index that the stocker passed in the `encounter` event. */
-  outcome?: number
-  distance_feet: number
-  surprise: { party: boolean; monsters: boolean }
-  reaction: (typeof REACTIONS)[number]['id']
-  /** The engine time when the party met the monsters. */
-  time: number
-}
+]
 
 export function register(registry: Registry, dataDir: string): void {
-  registry.addOutcomes('ose.encounter', [...REACTIONS], 'ose.encounters')
+  registry.addOutcomes('ose.encounter', REACTIONS, 'ose.encounters')
   registry.addResponder('encounter', encounterResponder(dataDir))
   registry.addTrigger('token', encounterEndTrigger)
   registry.addTrigger('moved', metOnEntryTrigger)
   registry.addTrigger('moved', leftBehindTrigger)
-}
-
-/** The record of the encounter whose monster token is `tokenId`, or null for a token that no encounter placed. */
-export function encounterOf(state: State, tokenId: string): EncounterRecord | null {
-  return oseData(state).encounters?.[tokenId] ?? null
-}
-
-/**
- * The one side that is surprised in a fight that starts now against the token `tokenId`, or null. Surprise ends once
- * engine time passes.
- */
-export function surprisedSide(state: State, tokenId: string): 'party' | 'monsters' | null {
-  const record = encounterOf(state, tokenId)
-  if (record === null || record.time !== timeOf(state) || record.surprise.party === record.surprise.monsters) return null
-  return record.surprise.party ? 'party' : 'monsters'
 }
 
 function encounterResponder(dataDir: string): Responder<EngineEvent<'encounter'>> {
@@ -138,11 +107,13 @@ const metOnEntryTrigger: Trigger<EngineEvent<'moved'>> = (state, event) => {
   return []
 }
 
-/** Wake the Referee when the party steps out of an area where the monsters of an encounter stand. */
+/** Wake the Referee when the party steps out of an area where the monsters of an encounter stand, or flees from any monsters. */
 const leftBehindTrigger: Trigger<EngineEvent<'moved'>> = (state, event) => {
   const map = maps(state)[(event.from_map ?? event.map)!]!
-  const left = map.tokens.filter((token) => token.area === event.from && encounterOf(state, token.id))
+  const left = map.tokens.filter((token) => token.area === event.from && (event.fled ? token.kind === 'monster' : encounterOf(state, token.id)))
   if (!left.length) return []
   const groups = left.map((token) => token.label).join(' and ')
-  return [wake(`the party leaves ${groups} behind in ${map.areas[event.from]!.name}, and the Referee decides whether the monsters follow`)]
+  const where = map.areas[event.from]!.name
+  const parting = event.fled ? `flees from ${groups} in ${where}` : `leaves ${groups} behind in ${where}`
+  return [wake(`the party ${parting}, and the Referee decides whether the monsters follow`)]
 }

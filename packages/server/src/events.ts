@@ -38,7 +38,7 @@ export function stepLabel(step: CheckStep): string {
 
 /** The fields of each engine event, by event type. */
 export interface EngineEventFields {
-  moved: { map: string | null; from: string; to: string; connection?: string; link?: string; from_map?: string | null; route?: true }
+  moved: { map: string | null; from: string; to: string; connection?: string; link?: string; from_map?: string | null; route?: true; fled?: true }
   route: { map: string | null; areas: string[]; to: string; stopped?: { area: string; reason: string } }
   area_revealed: { area: string }
   area_known: { map: string; area: string; hidden?: true }
@@ -110,7 +110,11 @@ export interface EngineEventFields {
   judgment_lapsed: { id: string; reason: string }
   combat_started: { rows: Row[] }
   combat_joined: { rows: Row[] }
-  combat_ended: { result: string }
+  combat_ended: {
+    result: 'victory' | 'defeat' | 'fled'
+    /** The way out of the area that a party that fled takes. */
+    way?: { connection: string } | { link: string }
+  }
   round_started: { round: number }
   round_ended: { round: number }
   member_died: { member: string }
@@ -208,7 +212,7 @@ export const ENGINE_EVENTS = {
   judgment_lapsed: { kind: BROADCAST, doc: 'An answered judgment call did not resume its procedure, because the procedure now acts for the dead.' },
   combat_started: { kind: BROADCAST, doc: 'A fight started with its first rows.' },
   combat_joined: { kind: BROADCAST, doc: 'More foes joined the fight.' },
-  combat_ended: { kind: BROADCAST, doc: 'The fight ended, with its result.' },
+  combat_ended: { kind: BROADCAST, doc: 'The fight ended in victory or defeat, or the party fled from it.' },
   round_started: { kind: BROADCAST, doc: 'A round of the fight started.' },
   round_ended: { kind: BROADCAST, doc: 'A round of the fight ended.' },
   member_died: { kind: BROADCAST, doc: 'The ruleset ruled that a party member died; the engine gives the member the dead condition.' },
