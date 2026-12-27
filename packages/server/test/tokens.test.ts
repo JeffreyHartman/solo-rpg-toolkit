@@ -118,6 +118,7 @@ test('the referee removes a token', (t) => {
   engine.act({ type: 'token', change: 'remove', id: goblins, reason: 'They leave.' }, 'referee')
 
   assert.deepEqual(tokens(engine), [])
+  assert.ok(refereeLog(engine).includes('3 goblins leave Long Hall. Reason: They leave.'))
 })
 
 /** Make map `below`, whose one area shares its id and name with the area of the party. */

@@ -36,7 +36,7 @@ export function token(state: State, command: Record<string, unknown>): Event[] {
   if (change === 'remove') {
     removeToken(state, found.id)
     const where = areaName(state, mapId, found.area)
-    return [tokenEvent(state, mapId, found.area, 'removed', found, `${who(found)} leaves ${where}. Reason: ${reason}`, reason)]
+    return [tokenEvent(state, mapId, found.area, 'removed', found, `${who(found)} ${isPlural(found) ? 'leave' : 'leaves'} ${where}. Reason: ${reason}`, reason)]
   }
   const [toMap, to] = placeOf(state, command, mapId)
   moveToken(state, found.id, toMap, to)
