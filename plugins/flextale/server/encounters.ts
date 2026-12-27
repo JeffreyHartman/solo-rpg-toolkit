@@ -34,7 +34,7 @@ const CAUSES: Readonly<Record<string, EngineEventFields['encounter']['cause']>> 
  * FlexTale re-rolls a random encounter on every fourth move into an area the party already knows. An area that holds
  * monsters rolls none.
  */
-export const BACKTRACK_INTERVAL = 4
+const BACKTRACK_INTERVAL = 4
 
 const DETAIL_TABLES: Record<string, (c: string, family: string) => string> = {
   trap: (c, family) => `trap-${c}-${family}`,
@@ -51,13 +51,13 @@ const MAX_REROLLS = 10
 const HIDDEN_KINDS = ['none', 'trap', 'secret']
 const DC_MODIFIER = new RegExp(`([+-])${PY_SPACE_CLASS}*(\\p{Nd}+)${PY_SPACE_CLASS}+on roll`, 'u')
 
-export interface Detail {
+interface Detail {
   table: string
   roll: number
   result: string
 }
 
-export interface Dc extends Detail {
+interface Dc extends Detail {
   modifier: number
   edge: number
 }
@@ -104,7 +104,7 @@ export function initialEncounter(): Encounter {
   return { rolls: [], visited: pyDict(), backtracks: 0 }
 }
 
-export function areaTable(kind: unknown, c: string): string {
+function areaTable(kind: unknown, c: string): string {
   if (kind === 'chamber') return `chamber-encounter-${c}`
   if (kind === 'dead-end') return `dead-end-encounter-${c}`
   return `hallway-encounter-${c}`
@@ -173,7 +173,7 @@ function holdsMonsters(state: State, areaId: string): boolean {
 }
 
 /** The FlexTale kind of `areaId` on the active map, or null for an area that FlexTale did not make. */
-export function areaKind(state: State, areaId: string): unknown {
+function areaKind(state: State, areaId: string): unknown {
   const kinds = pyGet(pluginData(state, 'flextale'), 'kinds', {}) as Record<string, unknown>
   return pyGet(kinds, areaId, null)
 }
@@ -268,7 +268,7 @@ function head(text: string, n: number): string {
   return [...text].slice(0, n).join('')
 }
 
-export function classify(text: string): string {
+function classify(text: string): string {
   const low = pyStrip(text).toLowerCase()
   if (low.startsWith('no encounter')) return 'none'
   if (low.startsWith('combat and treasure')) return 'combat+treasure'

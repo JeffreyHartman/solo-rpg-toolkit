@@ -68,7 +68,7 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addActionProvider(treasureActions)
 }
 
-export function treasureActions(state: State): Action[] {
+function treasureActions(state: State): Action[] {
   const waiting = currentOutcomes(state).some((o) => o.kind === 'treasure' && o.status === 'pending')
   if (!waiting || pendingCombat(state) || combatOf(state)) return []
   return [{ id: TREASURE, label: 'Collect the treasure', command: { type: 'procedure', name: TREASURE } }]

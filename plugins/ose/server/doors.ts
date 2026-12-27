@@ -27,7 +27,7 @@ function strongest(scored: [number, string][]): [number, string] {
 }
 
 /** Roll a d6 for the living member with the highest STR. A roll at or under their chance opens the door. */
-export const forceDoor: DoorHandler = (state, attempt, ctx) => {
+const forceDoor: DoorHandler = (state, attempt, ctx) => {
   const scored = living(state).flatMap((m): [number, string][] => {
     const strength = oseMember(m).abilities?.STR
     return strength === undefined ? [] : [[strength, m.name]]

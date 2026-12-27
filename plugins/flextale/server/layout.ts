@@ -19,10 +19,10 @@ export const CELL = 60
 const HALF_WIDTH = 5
 /** The space between the edge of a square and the walls of a chamber in it. */
 const MARGIN = 10
-export const DEFAULT_COUNT = 12
+const DEFAULT_COUNT = 12
 const MAX_REROLLS = 10
 const STEP: Record<string, [number, number]> = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] }
-export const TURN: Record<string, number> = { straight: 0, left: -1, right: 1 }
+const TURN: Record<string, number> = { straight: 0, left: -1, right: 1 }
 export const SIDES = 'nesw'
 
 export const MAKE_PARAMS: PyDict<PyDict<PyValue>> = pyDict([
@@ -47,7 +47,7 @@ interface Piece {
 }
 
 /** The FlexTale area kind that a map generator result names: `dead-end`, `chamber`, or `hall`. */
-export function pieceKind(result: string): string {
+function pieceKind(result: string): string {
   const low = result.toLowerCase()
   if (low.includes('dead end')) return 'dead-end'
   return low.includes('chamber') ? 'chamber' : 'hall'

@@ -13,7 +13,7 @@ import { ELEMENTS_RULE, MEANING_RULE } from './rule-index.ts'
 
 export const MEANING = 'mythic.meaning'
 export const ACTIONS = 'actions'
-export const DESCRIPTIONS = 'descriptions'
+const DESCRIPTIONS = 'descriptions'
 export const MEANING_OUTCOMES = [{ id: 'meaning', label: 'Meaning', tone: 'mixed' }]
 
 /** One meaning table as the `table` input names it: its label, its two data tables, and the rule its card cites. */

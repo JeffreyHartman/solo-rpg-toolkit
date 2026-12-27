@@ -23,7 +23,7 @@ export function register(registry: Registry): void {
 }
 
 /** The first trap or obstacle of the party's area that still waits for a check, and a hidden trap only after all others. */
-export function openChallenge(state: State): Outcome | null {
+function openChallenge(state: State): Outcome | null {
   const open = currentOutcomes(state).filter((o) => o.status === 'open')
   return open.find((o) => !o.hidden) ?? open[0] ?? null
 }
@@ -32,7 +32,7 @@ export function openChallenge(state: State): Outcome | null {
  * The check step of a challenge. The DC modifier is a bonus on the roll from +3 to -3, and an edge of advantage makes
  * the check one step easier.
  */
-export function checkStep(challenge: Outcome): CheckStep {
+function checkStep(challenge: Outcome): CheckStep {
   const modifier = challenge.dc!.modifier
   const base = modifier >= 2 ? 0 : modifier >= 0 ? 1 : Math.min(4, 1 - modifier)
   return CHECK_STEPS[Math.max(0, Math.min(4, base - challenge.edge))]!

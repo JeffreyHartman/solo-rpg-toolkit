@@ -69,13 +69,13 @@ interface OseData {
   withdrawal?: { way: WayKey; round: number }
 }
 
-export const VARIABLE_WEAPON_DAMAGE = 'variable_weapon_damage'
+const VARIABLE_WEAPON_DAMAGE = 'variable_weapon_damage'
 /** The optional rules a campaign can choose. Each is a campaign setting in section `ose`, "on" or "off". */
 export const OPTIONAL_RULES = [ASCENDING_AC, VARIABLE_WEAPON_DAMAGE] as const
-export const RULE_LABELS: Readonly<Record<string, string>> = {
+const RULE_LABELS: Readonly<Record<string, string>> = {
   [ASCENDING_AC]: 'Ascending Armour Class', [VARIABLE_WEAPON_DAMAGE]: 'Variable Weapon Damage',
 }
-export const DEFAULT_DAMAGE = '1d6'
+const DEFAULT_DAMAGE = '1d6'
 const GENERIC_MONSTER = 'ose.generic_monster'
 const BORROWED_STATS = 'ose.borrowed_stats'
 const MONSTERS_DONE = 'ose.monsters_done'
@@ -394,7 +394,7 @@ const phaseTrigger: Trigger = (state, event) => {
  * The `monster_decision` responder resolves it, so an attack rolls with the engine's dice and the campaign's attack
  * rules.
  */
-export const monsterAction: CommandHandler = (state, command) => {
+const monsterAction: CommandHandler = (state, command) => {
   const combat = requireCombat(state)
   const monsterId = pyStr(pyOr(command.monster, ''))
   if (!ose(combat).waiting.includes(monsterId)) {
@@ -544,7 +544,7 @@ const attack = (classes: ClassLevels): CommandHandler => (state, command, ctx) =
 }
 
 /** A non-attack action that takes the member's turn. Any effect runs through other procedures. */
-export const specialAction: CommandHandler = (state, command, ctx) => {
+const specialAction: CommandHandler = (state, command, ctx) => {
   const combat = requirePartyTurn(state)
   const inputs = command.inputs as Record<string, string>
   const member = readyMember(state, combat, inputs.member!)
@@ -594,7 +594,7 @@ export function optionalRules(ctx: CommandContext): Set<string> {
 }
 
 /** The ability that modifies a member's attack and its modifier. Only melee exists, so always STR. */
-export function attackAbility(member: Member): [string, number] {
+function attackAbility(member: Member): [string, number] {
   return ['STR', memberModifier(member, 'STR')]
 }
 
@@ -612,7 +612,7 @@ function modifierText(ability: [string, number] | null): string {
 }
 
 /** The attack bonus of an attacker with this THAC0: `ASCENDING_SUM` minus THAC0 under ascending AC, 0 otherwise. */
-export function attackBonus(rules: Set<string>, thac0: number): number {
+function attackBonus(rules: Set<string>, thac0: number): number {
   return rules.has(ASCENDING_AC) ? ASCENDING_SUM - thac0 : 0
 }
 
@@ -628,7 +628,7 @@ export function attackFields(classes: ClassLevels): Record<'thac0' | 'attack_bon
 }
 
 /** The rule key an attack card cites: the ascending AC rule when the campaign uses it. */
-export function attackRule(rules: Set<string>): string {
+function attackRule(rules: Set<string>): string {
   return rules.has(ASCENDING_AC) ? 'ose.ascending_ac' : 'ose.attack_rolls'
 }
 
@@ -640,7 +640,7 @@ export function attackRule(rules: Set<string>): string {
  * The ascending source names the bonus and the AC. `modifiers` is the card text of each modifier added to the roll,
  * which the source names. The target value never includes them.
  */
-export function attackTarget(rules: Set<string>, thac0: number, ac: number, defender: string | null = null, modifiers: string[] = []): Target {
+function attackTarget(rules: Set<string>, thac0: number, ac: number, defender: string | null = null, modifiers: string[] = []): Target {
   const named = modifiers.map((text) => `, ${text}`).join('')
   if (rules.has(ASCENDING_AC)) {
     const bonus = attackBonus(rules, thac0)
@@ -649,7 +649,7 @@ export function attackTarget(rules: Set<string>, thac0: number, ac: number, defe
   return { value: thac0 - ac, source: `OSE attack throw: THAC0 ${thac0}${named} vs ${defender || `AC ${ac}`}` }
 }
 
-export interface AttackThrow {
+interface AttackThrow {
   natural: number
   total: number
   need: number
@@ -660,7 +660,7 @@ export interface AttackThrow {
  * Roll a d20 attack throw. `modifier` is the sum of the modifiers. A natural 20 hits and a natural 1 misses. `total`
  * includes the attack bonus under ascending AC.
  */
-export function attackThrow(rules: Set<string>, thac0: number, ac: number, modifier: number, ctx: CommandContext): AttackThrow {
+function attackThrow(rules: Set<string>, thac0: number, ac: number, modifier: number, ctx: CommandContext): AttackThrow {
   const natural = ctx.dice.roll(1, 20)
   const total = natural + modifier + attackBonus(rules, thac0)
   const need = attackTarget(rules, thac0, ac).value
@@ -674,14 +674,14 @@ export function attackThrow(rules: Set<string>, thac0: number, ac: number, modif
  * an empty damage, or without the rule, the attack uses `DEFAULT_DAMAGE`. The flag is true only when the rule asked
  * for a weapon die and none was found.
  */
-export function weaponDamage(rules: Set<string>, state: State, member: Member): [string, boolean] {
+function weaponDamage(rules: Set<string>, state: State, member: Member): [string, boolean] {
   if (!rules.has(VARIABLE_WEAPON_DAMAGE)) return [DEFAULT_DAMAGE, false]
   const die = equippedWeapon(state, member.id)?.data.damage
   return typeof die === 'string' && die ? [die, false] : [DEFAULT_DAMAGE, true]
 }
 
 /** The actions of the party phase: each ready member against each monster in the fight, then the end of the party's turn. */
-export function combatActions(state: State): Action[] {
+function combatActions(state: State): Action[] {
   const combat = frame.combatOf(state)
   if (combat === null || ose(combat).phase !== 'party') return []
   const actions: Action[] = []

@@ -18,7 +18,7 @@ import { FATE_CHART_RULE, FATE_CHECK_RULE } from './rule-index.ts'
 export const FATE_CHECK = 'mythic.fate_check'
 
 /** The odds of a fate question, from Certain to Impossible: the rows of the fate chart. */
-export const ODDS = [
+const ODDS = [
   'certain', 'nearly_certain', 'very_likely', 'likely', '50_50', 'unlikely', 'very_unlikely', 'nearly_impossible', 'impossible',
 ] as const
 type Odds = (typeof ODDS)[number]
@@ -63,7 +63,7 @@ export const FATE_CHECK_TOOL: CommandTool = {
 }
 
 /** The cell of the fate chart for the yes chance `chance`: the exceptional yes and exceptional no bounds. */
-export interface ChartCell {
+interface ChartCell {
   /** A roll of this or less is an exceptional yes; 0 is the book's "X", no exceptional yes. */
   exceptionalYes: number
   chance: number
@@ -72,11 +72,11 @@ export interface ChartCell {
 }
 
 /** Each exceptional range is the outer 20% of its yes or no range, rounded, which gives every cell the book prints. */
-export function chartCell(chance: number): ChartCell {
+function chartCell(chance: number): ChartCell {
   return { exceptionalYes: Math.round(chance / 5), chance, exceptionalNo: 101 - Math.round((100 - chance) / 5) }
 }
 
-export function chartAnswer(roll: number, cell: ChartCell): Answer {
+function chartAnswer(roll: number, cell: ChartCell): Answer {
   if (roll <= cell.exceptionalYes) return 'exceptional_yes'
   if (roll <= cell.chance) return 'yes'
   if (roll >= cell.exceptionalNo) return 'exceptional_no'
@@ -94,7 +94,7 @@ const CHAOS_MODIFIERS = [-5, -4, -2, -1, 0, 1, 2, 4, 5]
 const CHECK_YES = 11
 
 /** The answer of a modified 2d10 total. A total past 20 or under 2 is a plain yes or no. */
-export function checkAnswer(total: number): Answer {
+function checkAnswer(total: number): Answer {
   if (total >= 18 && total <= 20) return 'exceptional_yes'
   if (total >= CHECK_YES) return 'yes'
   if (total >= 2 && total <= 4) return 'exceptional_no'

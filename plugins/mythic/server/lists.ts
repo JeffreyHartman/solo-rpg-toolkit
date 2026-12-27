@@ -27,10 +27,8 @@ export const LIST_CHANGED = 'mythic.list_changed'
 export const DRAW_OUTCOMES = [{ id: 'drawn', label: 'Drawn', tone: 'mixed' }]
 
 export const MAX_LINES = 25
-export const MAX_ENTRY_LINES = 3
+const MAX_ENTRY_LINES = 3
 const SECTION_LINES = 5
-
-export type { ListEntry }
 
 /** The list keys of `state.mythic`. */
 export interface ListData {
