@@ -200,6 +200,10 @@ _Avoid_: current scene, current level
 A map where the party is safe, for example a town or a village. No stocker runs on it, and the ruleset's dungeon rules do not apply there.
 _Avoid_: town (when it means any settlement), safe zone, base
 
+**Service**:
+What a settlement offers the party through a feature of the kind `shop`, `inn` or `temple`, wherever the party stands on that map, for example a rest at the inn.
+_Avoid_: facility, building
+
 **Link**:
 A way from an area of one map to an area of another map, for example a staircase or a dungeon entrance. A link goes one way. Taking it moves the party to the other map, which becomes the active map. A link can take time, such as a road of 4 hours, and that engine time passes before the party arrives.
 _Avoid_: portal, exit (when it means a way to another map), teleport

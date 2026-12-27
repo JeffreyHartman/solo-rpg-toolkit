@@ -1,4 +1,4 @@
-/** Tests for the services of a settlement in OSE through `Engine.act`: the rest at an inn (#227). */
+/** Tests for the services of a settlement in OSE through `Engine.act`: the rest at an inn (#227) and the visit to a temple (#229). */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -107,3 +107,29 @@ test('the action bar offers Search, Listen and Rest on a dungeon map and not on 
 
   assert.deepEqual(dungeonTurns(), [])
 })
+
+const VISIT = { type: 'ose.visit_temple' }
+const templeOffers = (engine: Engine) => engine.availableActions().filter((a) => a.command.type === VISIT.type).map((a) => a.label)
+
+test('a visit to the temple of a settlement names it and wakes the Referee', (t) => {
+  const engine = townEngine(t, [], { mapData: settlementWith('temple') })
+  assert.deepEqual(templeOffers(engine), ['Visit the temple'])
+
+  const events = engine.act(VISIT)
+
+  assert.deepEqual(events.map((e) => e.type), ['ose.temple_visited', 'wake'])
+  assert.equal(events[0]!.text, 'The party goes to The Fox.')
+})
+
+for (const [where, options, message] of [
+  ['on a settlement with no temple', { mapData: settlementWith('inn') }, /no temple is open here/],
+  ['on a dungeon map that has a temple', { mapData: mapWith('temple') }, /no temple is open here/],
+  ['in a fight', { mapData: settlementWith('temple'), changes: { combat: goblinFight('level-1') } }, /during a fight/],
+] as [string, CampaignOptions, RegExp][]) {
+  test(`the temple is closed ${where}`, (t) => {
+    const engine = townEngine(t, [], options)
+
+    assert.throws(() => engine.act(VISIT), message)
+    assert.deepEqual(templeOffers(engine), [])
+  })
+}
