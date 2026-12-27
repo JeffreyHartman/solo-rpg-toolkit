@@ -139,7 +139,7 @@ export const restCounterTrigger: Trigger = (state, event) => {
   }
   if (!inDungeonTurns(state, event)) return []
   const turns = turnsCrossed(event)
-  data.turns_since_rest = (data.turns_since_rest ?? 0) + turns
+  data.turns_since_rest += turns
   return turns > 0 && data.turns_since_rest >= TURNS_BETWEEN_RESTS ? [{ type: REST_DUE, text: 'The party must rest.' }] : []
 }
 
