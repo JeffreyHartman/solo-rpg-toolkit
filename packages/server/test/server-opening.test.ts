@@ -199,6 +199,7 @@ test('the opening request lists the generator parameters and says map not level'
 
   assert.ok(request.includes('`digger/digger.pit` takes `deep` (Stairs down)'))
   assert.ok(!request.toLowerCase().includes('level 1'))
+  assert.ok(request.includes('with a noun as its label, such as "cellar hatch"'))
 })
 
 test('a character made before the start leaves start the campaign on the screen', async (t) => {

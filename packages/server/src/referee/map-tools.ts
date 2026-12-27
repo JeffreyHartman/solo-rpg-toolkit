@@ -66,7 +66,7 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
     connections: {
       type: 'array',
       description: 'Ways between two areas of this map: {id, a, b, label?, door?}. Give a label only to a way ' +
-        'with a name of its own, such as "rope bridge"; the engine names the others by side, such as "west door". ' +
+        'with a name of its own, a noun such as "rope bridge"; the engine names the others by side, such as "west door". ' +
         'A door is {state, secret?, trap?}: state is open, closed or locked; secret is hidden or found, and the player does not see a hidden one; trap is {state: hidden, found or ' +
         'spent, text, resets?}. No door is an open gap.',
       items: { type: 'object' },
@@ -74,7 +74,8 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
     links: {
       type: 'array',
       description: 'One-way ways from an area of this map to an area of another map, such as a staircase: ' +
-        '{id, area, label, target?: {map, area}, at?: [x, y], door?}. Leave out the target for a map not made yet; ' +
+        '{id, area, label, target?: {map, area}, at?: [x, y], door?}. The label is a noun, such as "cellar hatch", ' +
+        'which a button shows as "Take the cellar hatch". Leave out the target for a map not made yet; ' +
         'taking that link wakes you. A return link is a second link on the other map.',
       items: { type: 'object' },
     },
@@ -132,7 +133,7 @@ const SET_MAP_SCHEMA: Record<string, unknown> = {
       description: 'add_area only: connections {id, a, b, label?, door?} that join the new area to areas of the map.',
     },
     link: {
-      description: 'add_link: the new link {id, area, label, target?: {map, area}, at?, door?}. ' +
+      description: 'add_link: the new link {id, area, label, target?: {map, area}, at?, door?}, with a noun as its label. ' +
         'link_target, remove_link and door: the link id.',
     },
     target: { type: ['object', 'null'], description: 'link_target only: {map, area}, or null for a link that leads to no map yet.' },
