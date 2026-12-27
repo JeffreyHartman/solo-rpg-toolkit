@@ -255,6 +255,19 @@ Narrate the result.`)
 Narrate the result.`)
 })
 
+test('the input of a failed check has the line of its card and no bare event type', async (t) => {
+  const { engine } = makeEngine(t, [11, 1, 3, 20]) // an obstacle with a DC, then the check die
+  engine.act({ type: 'move', to: 'area-2' })
+  engine.act({ type: 'procedure', name: 'flextale.trap_check', inputs: { member: 'c1' } })
+  const { client, referee } = await refereeClient(t, [[Say('You slip.')]], [], engine)
+
+  client.send({ type: 'answer_judgment', id: (engine.state().judgments!.pending[0] as { id: string }).id, answer: 'STR' })
+  await receiveTurn(client)
+
+  const input = referee.turnsSeen[0]!.playerInput
+  assert.match(input, /- Brannoc checks STR .* Failure\.\n- The Referee must answer: /)
+})
+
 test('a quiet move shows its events and starts no referee turn', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('A long hall.')]])
   client.send({ type: 'act', command: { type: 'move', to: 'hall' } })

@@ -11,7 +11,8 @@
  * player or the Referee names in `ose.start_fight`. During a fight, the group of the token joins it. When one side is
  * surprised, the other side has round 1 alone. Every other round starts with initiative.
  *
- * In its phase the party can leave the fight through an open way out (`ose.withdraw`, `ose.run`). The fight then ends as
+ * The party's phase ends when each standing member has acted, or when the player ends it (`ose.hold`). In its phase the
+ * party can also leave the fight through an open way out (`ose.withdraw`, `ose.run`). The fight then ends as
  * `fled`, and the party takes the step. The monsters that are left keep their token, its count and their encounter
  * record, but not their wounds: a later fight rolls new hit points.
  *
@@ -59,6 +60,8 @@ interface StatBlock {
 }
 
 type Bestiary = PyDict<StatBlock>
+
+type Side = 'party' | 'monsters'
 
 /** A monster group as a text names it: its bestiary key, or null for a generic one, its name and its count. */
 interface MonsterGroup {
@@ -147,9 +150,11 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addEvent('ose.damage', BROADCAST, 'An attack dealt damage to a member or a monster.')
   registry.addEvent(WITHDRAWAL_BLOCKED, BROADCAST, 'The way of a withdrawal is no longer open, so the fight goes on.')
   registry.addEvent('ose.special_action', BROADCAST, 'A member tried an action that the Referee rules on.')
+  registry.addEvent('ose.held', BROADCAST, "The party's turn ended before a member had acted.")
   registry.addTrigger(PHASE_CHANGED, phaseTrigger)
   registry.addCommand('ose.monster_action', monsterAction, [REFEREE], MONSTER_ACTION_TOOL)
   registry.addCommand('ose.start_fight', startFight(dataDir), ACTORS, START_FIGHT_TOOL)
+  registry.addCommand('ose.hold', hold, [PLAYER])
   registry.addCommand('ose.withdraw', withdraw, [PLAYER])
   registry.addCommand('ose.run', run, [PLAYER])
   registry.addTrigger('combat_ended', fledTrigger)
@@ -189,9 +194,10 @@ const START_FIGHT_TOOL: CommandTool = {
         type: 'array', items: { type: 'string' },
         description: "Ids of monster tokens in the party's area, from the token tool or the state.",
       },
+      attacker: { type: 'string', enum: ['party', 'monsters'], description: 'The side that attacks first in the story, which the log names.' },
       reason: { type: 'string', description: 'Why the fight starts.' },
     },
-    required: ['tokens', 'reason'],
+    required: ['tokens', 'attacker', 'reason'],
   },
   label: 'Starting a fight',
 }
@@ -200,16 +206,18 @@ const START_FIGHT_TOOL: CommandTool = {
 
 /**
  * `ose.start_fight`: the monster tokens of `tokens`, all in the party's area, start a fight or join it. The player gives
- * no `reason`, and the Referee's tool requires one.
+ * no `reason`, and the party attacks. The Referee's tool requires a `reason` and the side that attacks, `attacker`.
  */
 function startFight(dataDir: string): CommandHandler {
   return (state, command, ctx) => {
     const reason = command.reason === undefined ? null : pyStrip(pyStr(command.reason))
     if (reason === '') throw new IllegalActionError('start_fight needs a reason')
+    const attacker = reason === null ? 'party' : command.attacker
+    if (attacker !== 'party' && attacker !== 'monsters') throw new IllegalActionError('the attacker must be party or monsters')
     const tokens = pyList(pyOr(command.tokens, [])).map((tokenId) => fightToken(state, tokenId))
     if (!tokens.length) throw new IllegalActionError('start_fight needs at least one monster token id in tokens')
     const bestiary = loadBestiary(dataDir)
-    const events = tokens.flatMap((token) => joinFight(state, token, bestiary, ctx))
+    const events = tokens.flatMap((token) => joinFight(state, token, attacker, bestiary, ctx))
     if (reason === null) return events
     const first = events[0]!
     first.reason = reason
@@ -245,7 +253,7 @@ function startFightActions(state: State): Action[] {
  * The group of the monster token `token` starts a fight or joins it. The token's `ref` picks the stat block when it names
  * a bestiary key, and its label gives the count.
  */
-export function joinFight(state: State, token: Token, bestiary: Bestiary, ctx: CommandContext): Event[] {
+export function joinFight(state: State, token: Token, attacker: Side, bestiary: Bestiary, ctx: CommandContext): Event[] {
   const ref = token.ref.replaceAll('_', ' ')
   const labelled = monsterGroup(token.label!, bestiary)
   const group = Object.hasOwn(bestiary, ref) ? { ...labelled, key: ref, name: ref } : labelled
@@ -262,8 +270,9 @@ export function joinFight(state: State, token: Token, bestiary: Bestiary, ctx: C
   }
   const rows = monsters(combat, group, bestiary, token.id, ctx)
   const names = rows.map((m) => `${m.name} (${hitPoints(m)} HP)`).join(', ')
-  if (!started) return [{ type: 'combat_joined', rows, text: `${names} join the fight.` }]
-  return [{ type: 'combat_started', rows, text: `Combat begins against ${names}.` }, ...firstRound(state, token, ctx)]
+  const attack = attacker === 'party' ? 'The party attacks.' : 'The monsters attack.'
+  if (!started) return [{ type: 'combat_joined', rows, text: `${attack} The fight now includes ${names}.` }]
+  return [{ type: 'combat_started', rows, text: `${attack} Combat begins against ${names}.` }, ...firstRound(state, token, ctx)]
 }
 
 /** The `ref` and the label of the token of the monster group that `text` names. */
@@ -340,7 +349,7 @@ function firstRound(state: State, token: Token, ctx: CommandContext): Event[] {
  * The one side that is surprised in a fight that starts now against the token `tokenId`, or null. Surprise ends once
  * engine time passes.
  */
-function surprisedSide(state: State, tokenId: string): 'party' | 'monsters' | null {
+function surprisedSide(state: State, tokenId: string): Side | null {
   const record = encounterOf(state, tokenId)
   if (record === null || record.time !== timeOf(state) || record.surprise.party === record.surprise.monsters) return null
   return record.surprise.party ? 'party' : 'monsters'
@@ -554,12 +563,23 @@ export const specialAction: CommandHandler = (state, command, ctx) => {
   return [event, ruling, ...finishPartyAction(state, combat, member, ctx)]
 }
 
+/** `ose.hold`: the party's phase ends, and each member who has not acted does nothing in this round. */
+const hold: CommandHandler = (state) => {
+  const combat = requirePartyTurn(state)
+  const events = readyMembers(state, combat).map((m): Event => ({ type: 'ose.held', member: m.id, text: `${m.name} holds.` }))
+  return [...events, sideDone(combat)]
+}
+
 function finishPartyAction(state: State, combat: Combat, member: Member, ctx: CommandContext): Event[] {
   ose(combat).acted.push(member.id)
   const ended = endIfOver(state, ctx)
   if (ended.length) return ended
-  const waiting = standing(state).filter((m) => !ose(combat).acted.includes(m.id))
-  return waiting.length ? [] : [sideDone(combat)]
+  return readyMembers(state, combat).length ? [] : [sideDone(combat)]
+}
+
+/** The standing members who have not acted in the party's phase. */
+function readyMembers(state: State, combat: Combat): Member[] {
+  return standing(state).filter((m) => !ose(combat).acted.includes(m.id))
 }
 
 function attackTargetSource(state: State, inputs: PyDict<PyValue>, ctx: CommandContext): Target | null {
@@ -648,13 +668,12 @@ export function weaponDamage(rules: Set<string>, state: State, member: Member): 
   return typeof die === 'string' && die ? [die, false] : [DEFAULT_DAMAGE, true]
 }
 
-/** The attack actions of the party phase: each standing member that has not acted against each monster in the fight. */
+/** The actions of the party phase: each ready member against each monster in the fight, then the end of the party's turn. */
 export function combatActions(state: State): Action[] {
   const combat = frame.combatOf(state)
   if (combat === null || ose(combat).phase !== 'party') return []
   const actions: Action[] = []
-  for (const member of standing(state)) {
-    if (ose(combat).acted.includes(member.id)) continue
+  for (const member of readyMembers(state, combat)) {
     for (const monster of frame.inFight(combat)) {
       actions.push({
         id: `attack:${member.id}:${monster.id}`,
@@ -663,6 +682,7 @@ export function combatActions(state: State): Action[] {
       })
     }
   }
+  actions.push({ id: 'hold', label: "End the party's turn", command: { type: 'ose.hold' } })
   return actions
 }
 

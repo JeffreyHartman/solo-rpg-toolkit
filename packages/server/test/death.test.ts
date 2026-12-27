@@ -5,6 +5,7 @@
  * The dice are scripted. A test that must not roll gets no dice, so any roll fails it.
  */
 import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError } from '../src/errors.ts'
@@ -13,6 +14,7 @@ import { Call, Say, ScriptedReferee } from '../src/referee/scripted.ts'
 import { pyCopy } from '../src/python.ts'
 import type { Event, Member } from '../src/state.ts'
 import { ScriptedDice } from '../src/rng.ts'
+import { characterNote } from '../src/vault.ts'
 import { goblinFight, HAND_MADE_MAP, openOse, oseEngine, type CampaignOptions, type NewMember } from './fixtures.ts'
 
 /** Brannoc, who gets the id `c1` as the first member of a test campaign. */
@@ -354,6 +356,41 @@ test('a new character takes all the items and coins of the body in the area, and
   assert.deepEqual((body.member as Member).coins, {})
   assert.deepEqual(takeActions(replaced), [])
   assert.throws(() => replaced.act(TAKE_BRANNOCS), refusedDead(/^Brannoc's body carries nothing$/))
+})
+
+const noteOf = (engine: Engine, name: string) => readFileSync(characterNote(engine.paths, name), 'utf8')
+
+test('the note of a dead character says that it is dead, where its body is, and what the body still carries', (t) => {
+  const engine = halfFallenEngine(t)
+  assert.match(noteOf(engine, 'Brannoc'), /^status: dead$/m)
+
+  engine.act(LEAVE_BRANNOC)
+  engine.act({ type: 'move', to: 'hall' })
+
+  const left = noteOf(engine, 'Brannoc')
+  for (const line of ['status: dead', '> - Position: Gatehouse', '> - Coins: 0 cp, 0 sp, 0 ep, 5 gp, 0 pp', '> - Items: sword']) {
+    assert.ok(left.includes(`${line}\n`), left)
+  }
+
+  engine.act({ type: 'move', to: 'gate' })
+  engine.act(TAKE_BRANNOCS)
+
+  const taken = noteOf(engine, 'Brannoc')
+  for (const line of ['status: dead', '> - Coins: none', '> - Items: none']) assert.ok(taken.includes(`${line}\n`), taken)
+  assert.match(noteOf(engine, 'Aldo'), /^status: active$[^]*^> - Items: sword$/m)
+})
+
+test('the note of a character follows its death and its return, and keeps a status that the owner wrote', (t) => {
+  const engine = halfFallenEngine(t)
+  const back = { type: 'edit', who: 'c1', change: 'clear_condition', value: 'dead', reason: 'He still breathes.' }
+  const aldo = characterNote(engine.paths, 'Aldo')
+  assert.match(noteOf(engine, 'Brannoc'), /^status: dead$/m)
+  writeFileSync(aldo, noteOf(engine, 'Aldo').replace('status: active', 'status: cursed'))
+
+  engine.act(back, 'referee')
+
+  assert.match(noteOf(engine, 'Brannoc'), /^status: active$/m)
+  assert.match(noteOf(engine, 'Aldo'), /^status: cursed$/m)
 })
 
 test('each living member gets an action for the body, and a dead one cannot take the gear', (t) => {

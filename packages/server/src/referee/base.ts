@@ -221,7 +221,7 @@ export function openingRequest(makeProcedures: readonly Record<string, unknown>[
     `2. ${first}\n` +
     '3. Make a small approach map by hand with `make_map`, source `referee`, with the map id `approach`: ' +
     'for example a road, a ruined courtyard, and the dungeon mouth. The area at the dungeon mouth holds a link ' +
-    'to the entrance area of the dungeon map, with a label the player can read. Give that area the fog `known`, ' +
+    'to the entrance area of the dungeon map, with a noun as its label, such as "cellar hatch". Give that area the fog `known`, ' +
     'so the player sees it and the label of its link.\n' +
     '4. Add the return link, from the entrance area of the dungeon map to the dungeon mouth, with `set_map`.\n' +
     '5. Put the party on the approach map with `place_party`, then narrate the arrival.\n' +

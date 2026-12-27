@@ -118,7 +118,7 @@ for (const [name, reaction] of STANDS_BY) {
   })
 }
 
-for (const [actor, reason] of [['player', {}], ['referee', { reason: 'The goblin draws a knife.' }]] as const) {
+for (const [actor, reason] of [['player', {}], ['referee', { attacker: 'monsters', reason: 'The goblin draws a knife.' }]] as const) {
   test(`the ${actor} starts the fight against a group that stands by`, (t) => {
     const { engine, events } = wander(t, [1, 3, 5, 5, 3, 4, 4, ...PARTY_FIRST])
     const attack = attackActions(engine)[0]!
@@ -212,7 +212,7 @@ test('a group that follows the party through a link keeps its encounter and figh
   const followed = engine.act({ type: 'token', change: 'move', id: token, map: 'below', area: 'landing', reason: 'They follow.' }, 'referee')
 
   assert.deepEqual(endings(followed), [])
-  engine.act({ type: 'ose.start_fight', tokens: [token], reason: 'They attack.' }, 'referee')
+  engine.act({ type: 'ose.start_fight', tokens: [token], attacker: 'monsters', reason: 'They attack.' }, 'referee')
   assert.deepEqual(fighters(engine), [token, token])
   fell(engine, 'm1')
   assert.deepEqual(endings(fell(engine, 'm2')).map((e) => [e.map, e.area, e.outcome, e.result]), [[from, 'area-2', 0, 'won']])

@@ -139,7 +139,7 @@ test('a token that moves to another map keeps its id and label, and the player s
   assert.ok(token.x !== null)
   const card = one(playerEvents(events))
   assert.deepEqual([card.map, card.text], ['level-1', '3 goblins leave Gatehouse. Reason: r'])
-  assert.ok(refereeLog(engine).includes('3 goblins moves from Gatehouse to Gatehouse, on Below. Reason: r'))
+  assert.ok(refereeLog(engine).includes('3 goblins move from Gatehouse to Gatehouse, on Below. Reason: r'))
 })
 
 test('a token that comes from another map into the area of the party shows that it arrives', (t) => {
@@ -193,6 +193,20 @@ test('a token placed in the area of the party shows a card', (t) => {
   assert.ok((event.text as string).startsWith('3 goblins appear in Gatehouse.'))
 })
 
+test('the card of a group of one speaks of one monster', (t) => {
+  const engine = engineAtGate(t)
+  const said = (change: Record<string, unknown>) => one(playerEvents(engine.act({ type: 'token', reason: 'r', ...change }, 'referee')))
+
+  const placed = said({ change: 'place', kind: 'monster', ref: 'zombie', label: 'zombie', area: 'gate' })
+  const { id } = placed.token as Token
+  const left = said({ change: 'move', id, area: 'hall' })
+  const back = said({ change: 'move', id, area: 'gate' })
+
+  assert.deepEqual([placed, left, back].map((e) => e.text), [
+    'zombie appears in Gatehouse. Reason: r', 'zombie leaves Gatehouse. Reason: r', 'zombie arrives in Gatehouse. Reason: r',
+  ])
+})
+
 test('a token placed in another area shows no card and the Referee log keeps it', (t) => {
   const engine = engineAtGate(t)
 
@@ -221,7 +235,7 @@ test('the card of a token that leaves the area of the party names and places not
   assert.equal(card.text, '3 goblins leave Gatehouse. Reason: r')
   assert.equal((card.token as Token).area, 'gate')
   assert.ok(!('to' in card))
-  assert.ok(refereeLog(engine).includes('3 goblins moves from Gatehouse to Long Hall. Reason: r'))
+  assert.ok(refereeLog(engine).includes('3 goblins move from Gatehouse to Long Hall. Reason: r'))
 })
 
 test('the card of a token that enters the area of the party does not say where it was', (t) => {

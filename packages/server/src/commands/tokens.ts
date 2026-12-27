@@ -41,7 +41,7 @@ export function token(state: State, command: Record<string, unknown>): Event[] {
   const [toMap, to] = placeOf(state, command, mapId)
   moveToken(state, found.id, toMap, to)
   const elsewhere = toMap !== mapId
-  const said = `${who(found)} moves from ${areaName(state, mapId, found.area)} to ${areaName(state, toMap, to)}` +
+  const said = `${who(found)} ${isPlural(found) ? 'move' : 'moves'} from ${areaName(state, mapId, found.area)} to ${areaName(state, toMap, to)}` +
     `${elsewhere ? `, on ${maps(state)[toMap]!.name}` : ''}. Reason: ${reason}`
   const moved = tokenEvent(state, toMap, to, 'moved', found, said, reason, { from: found.area, ...(elsewhere ? { from_map: mapId } : {}) })
   const leaves = visibleArea(state, mapId) === found.area
@@ -84,7 +84,7 @@ function place(state: State, command: Record<string, unknown>, reason: string): 
   const fresh: Pick<Token, 'kind' | 'ref' | 'area' | 'label'> = { kind: kind as Token['kind'], ref, area }
   if (label) fresh.label = label
   const placed = addToken(state, mapId, fresh)
-  const verb = kind === 'monster' ? 'appear' : 'appears'
+  const verb = isPlural(placed) ? 'appear' : 'appears'
   const said = `${who(placed)} ${verb} in ${areaName(state, mapId, placed.area)}. Reason: ${reason}`
   return tokenEvent(state, mapId, placed.area, 'placed', placed, said, reason)
 }
@@ -128,12 +128,19 @@ function tokenEvent(
  * there, so `shown` is the token in that area: as it was before it left, or as it is after it arrived.
  */
 function edgeCard(state: State, mapId: string, shown: Token, leaves: boolean, reason: string): Event {
-  const plural = shown.kind === 'monster'
+  const plural = isPlural(shown)
   const verb = leaves ? (plural ? 'leave' : 'leaves') : (plural ? 'arrive in' : 'arrives in')
   return {
     type: 'token', change: 'moved', map: mapId, token: { ...shown }, reason,
     text: `${who(shown)} ${verb} ${areaName(state, mapId, shown.area)}. Reason: ${reason}`,
   }
+}
+
+/** True when the label of a monster token names more than one: by its count, as in "3 goblins", or else by its last "s". */
+function isPlural(theToken: Token): boolean {
+  if (theToken.kind !== 'monster') return false
+  const count = Number.parseInt(theToken.label!, 10)
+  return Number.isNaN(count) ? theToken.label!.endsWith('s') : count > 1
 }
 
 function who(theToken: Token): string {
