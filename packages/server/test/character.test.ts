@@ -1,8 +1,8 @@
-/** Ported from `tests/test_character.py`: the ability modifier table and `CharacterError`. */
+/** Ported from `tests/test_character.py`: the ability modifier table. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { abilityModifier, CharacterError } from '../src/character.ts'
+import { abilityModifier } from '../src/character.ts'
 
-test('ability modifier rejects a score off the table', () => {
-  assert.throws(() => abilityModifier(25), (error) => error instanceof CharacterError && /out of range: 25/.test(error.message))
+test('a score past an end of the table has the modifier of that end', () => {
+  assert.deepEqual([abilityModifier(25), abilityModifier(1), abilityModifier(19, 'CHA')], [3, -3, 2])
 })

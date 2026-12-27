@@ -233,6 +233,7 @@ function receive(message: ServerMessage): void {
       return
     case 'settings':
       game.settings = message.settings
+      game.state = message.state
       return
     case 'events':
       pushEvents(message.events, true)

@@ -8,7 +8,7 @@ mkdirSync(shots, { recursive: true })
 /** Brannoc at 2 HP in the gatehouse, in a fight against one goblin that has not acted yet. */
 const lastStand = (state: Record<string, any>) => {
   state.party.members = [{
-    id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 2, max: 6 }, ac: 5, hit_die: 'd8',
+    id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 2, max: 6 }, ac_modifier: 4, hit_die: 'd8',
     abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
     saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
   }]
@@ -88,7 +88,7 @@ test('the last character dies, the player plays on as a ghost, and a new charact
 })
 
 const HERO = {
-  class: 'Fighter', level: 1, ac: 5, hit_die: 'd8', abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
+  class: 'Fighter', level: 1, ac_modifier: 4, hit_die: 'd8', abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
 }
 

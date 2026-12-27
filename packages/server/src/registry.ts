@@ -14,7 +14,7 @@ import { ENGINE_ITEM_KINDS, ItemKinds, type ItemCatalogue, type ItemKindData } f
 import { parseOutcomes, type Outcome, type OutcomeSpec } from './outcomes.ts'
 import { byCodePoint, isWholeNumber, pyCopy, pyDict, pyGet, pyRepr, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
-import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
+import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type Member, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
 import type { CampaignSettings } from './settings.ts'
 import { parseTimeUnits, passTime, setTime, TIME_SET, type PassOptions, type TimeUnit, type TimeUnitData } from './time.ts'
@@ -175,6 +175,9 @@ export interface MakeProcedure {
   /** Parameter name to spec: `type` (one of `MAKE_PARAM_TYPES`), `label`, and optional `choices` and `default`. */
   params: PyDict<PyDict<PyValue>>
 }
+
+/** Gives the value of a derived member field. The engine puts it on each member when the campaign opens, after every command and after a change of a plugin setting. */
+export type CalculatedField = (state: State, member: Member, ctx: CommandContext) => PyValue
 
 /** Builds the value of a state key that is missing, from the state loaded so far. */
 export type StateDefault = (state: State) => unknown
@@ -348,6 +351,8 @@ export class Registry {
   settings: SettingSpec[] = []
   judgmentCategories: PyDict<string> = pyDict()
   memberFields: FieldSpec[] = []
+  /** The member fields that the engine calculates, by key. */
+  calculatedFields: Record<string, CalculatedField> = {}
   partyFields: FieldSpec[] = []
   campaignFields: FieldSpec[] = []
   /** The ruleset's coins as `[key, label]` pairs, in order: the parts of `state.party.coins`. */
@@ -599,11 +604,12 @@ export class Registry {
     this.judgmentCategories[name] = label
   }
 
-  /** Describe the fields of a party member: the character sheet. Only the ruleset calls it, once. */
-  addMemberFields(plugin: Plugin, specs: PyDict<FieldSpecData>): void {
+  /** Describe the fields of a party member, the character sheet, and how the engine calculates some of them. Only the ruleset calls it, once. */
+  addMemberFields(plugin: Plugin, specs: PyDict<FieldSpecData>, calculated: Record<string, CalculatedField> = {}): void {
     requireRuleset(plugin, 'member fields')
     if (this.memberFields.length) throw new PluginError('member fields are already registered')
     this.memberFields = parseFields(specs)
+    this.calculatedFields = calculated
   }
 
   /** Describe the fields of `state.party`. Only the ruleset calls it, once. */

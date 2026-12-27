@@ -16,8 +16,8 @@ function equipment(dataDir: string): EquipmentRow[] {
   return loads(pyReadTextStrict(pyPath(dataDir, 'equipment.json'))) as unknown as EquipmentRow[]
 }
 
-/** The row whose whole name is `name`, in the singular or the plural and in any case, or null. */
+/** The row whose whole name is `name`, in the singular or the plural, in any case, and with "armor" or "armour", or null. */
 export function findEquipment(dataDir: string, name: string): EquipmentRow | null {
-  const wanted = name.toLowerCase()
+  const wanted = name.toLowerCase().replace('armor', 'armour')
   return equipment(dataDir).find((row) => [row.name, plural(row.name)].some((known) => known.toLowerCase() === wanted)) ?? null
 }

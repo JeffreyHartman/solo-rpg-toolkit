@@ -238,14 +238,14 @@ test('scores that the referee tool rolls and that miss the class are kept, and t
   assert.deepEqual(keptScores(engine)![1], ['INT', 3])
 })
 
-test('a new character stores class saves and unarmored armor class', (t) => {
+test('a new character has the saves of its class, no AC modifier, and the AC of its Dexterity', (t) => {
   const engine = rolledEngine(t, SCORE_ROLLS, [5])
 
   engine.act(create())
 
   const [member] = engine.state().party.members
   assert.deepEqual(member!.saves, { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 })
-  assert.equal(member!.ac, 9)
+  assert.deepEqual([member!.ac_modifier, member!.ac], [0, 8])
 })
 
 test('every class has all five saves', () => {

@@ -52,6 +52,18 @@ test('an item that the player adds on the sheet gets its kind from the list', (t
   assert.deepEqual(added(engine), [{ name: 'dagger', carrier: 'c1', ...weapon('1d4') }])
 })
 
+test('the American spelling of a name finds the armour of the book', (t) => {
+  const engine = oseEngine(t)
+  refereeAdds(engine, 'Leather armor')
+  engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name: 'leather armor' } })
+  refereeAdds(engine, 'Leather')
+
+  const armour = { carrier: 'c1', kind: 'armour', data: { ac: 7, worn: false } }
+  assert.deepEqual(added(engine), [
+    { name: 'Leather armor', ...armour }, { name: 'leather armor', ...armour }, { name: 'Leather', carrier: 'c1', kind: 'item', data: {} },
+  ])
+})
+
 test('an item whose name only holds a listed name is a plain item', (t) => {
   const engine = oseEngine(t)
   for (const name of ['Swordfish', 'Sword of dawn', 'Agate']) refereeAdds(engine, name)
@@ -76,7 +88,7 @@ test('an item that comes with a kind keeps its kind and its data', (t) => {
   assert.deepEqual(added(engine).map(({ kind, data }) => ({ kind, data })), [weapon('1d12'), weapon(''), { kind: 'item', data: {} }])
 })
 
-test('each row of the equipment list has a name, a kind, a price and a count, and a weapon has a damage die', () => {
+test('each row of the equipment list has a name, a kind, a price and a count, and the numbers of its kind', () => {
   const rows = JSON.parse(readFileSync(join(OSE_DATA_DIR, 'equipment.json'), 'utf8')) as EquipmentRow[]
 
   assert.ok(rows.length > 0)
@@ -86,6 +98,8 @@ test('each row of the equipment list has a name, a kind, a price and a count, an
     assert.ok(Number.isInteger(row.price) && row.price > 0, `${row.name}: price`)
     assert.ok(Number.isInteger(row.count) && row.count > 0, `${row.name}: count`)
     if (row.kind === 'weapon') assert.match(row.data?.damage as string, /^1d\d+$/, `${row.name}: damage`)
+    else if (row.kind === 'armour') assert.ok(Number.isInteger(row.data?.ac), `${row.name}: ac`)
+    else if (row.kind === 'shield') assert.ok(Number.isInteger(row.data?.bonus), `${row.name}: bonus`)
     else assert.deepEqual([row.kind, row.data], ['item', undefined], row.name)
   }
 })
