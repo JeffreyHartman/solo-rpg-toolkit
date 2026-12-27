@@ -90,6 +90,7 @@ test('an out-of-character message echoes as out of character and asks the Refere
   assert.match(input, /as a fact of the fiction/)
   assert.match(input, /answer in plain words, with no narration/i)
   assert.match(input, /the player reads the answer in the chat/i)
+  assert.match(input, /only what the party has found/)
 })
 
 test('the raw log marks an out-of-character message and the history keeps it apart', async (t) => {

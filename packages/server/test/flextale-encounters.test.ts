@@ -12,7 +12,7 @@ import { FlextaleDataError, IllegalActionError, SettingError } from '../src/erro
 import { activeMap, partyArea } from '../src/mapstate.ts'
 import { playerEvents } from '../src/playerview.ts'
 import type { Event, State } from '../src/state.ts'
-import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
+import { FlextalePlugin, REFEREE_GUIDE } from '../../../plugins/flextale/server/index.ts'
 import { PLAYER } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { areaRoll, DEFAULT_TABLES, encounterState, enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
@@ -142,6 +142,12 @@ test('the trap check asks the ruleset for a check and shows the trap to the play
   const { type: _type, text: _text, ...request } = events[0]!
   assert.deepEqual(request, { member: 'c1', step: 'easy', reason: 'Brannoc faces the trap: Dart: Save vs breath.', source: 'flextale.trap_check' })
   assert.ok(stateNote(engine).includes('trap (open): Dart'))
+})
+
+test('the FlexTale guide keeps a hidden trap for a search or an act that sets it off', () => {
+  assert.match(REFEREE_GUIDE, /`hidden: true` is a secret: describe the area as if it held nothing of the kind/)
+  assert.match(REFEREE_GUIDE, /propose the check only when the party searches the area or does something that would set the trap off/)
+  assert.doesNotMatch(REFEREE_GUIDE, /A trap or obstacle with status `open` waits for a check/)
 })
 
 for (const [dcRolls, step] of [[[3], 'easy'], [[12], 'normal'], [[17], 'very_hard'], [[1, 17], 'extreme'], [[20, 12], 'easy']] as const) {
