@@ -74,12 +74,12 @@ export function gearFound(
     ...(['kind', 'data'] as const).filter((key) => Object.hasOwn(i, key)).map((key) => [key, i[key]!] as [string, PyValue]),
   ]))
   for (const [key, amount] of Object.entries(kept)) {
-    if (!isInt(amount) || amount < 0) {
+    if (!isWholeNumber(amount) || amount < 0) {
       throw new PluginError(`gear_found: the amount of ${key} must be a whole number of 0 or more, got ${pyRepr(amount)}`)
     }
   }
   for (const row of rows) {
-    if (!pyStrip(row.name as string) || !isInt(row.quantity) || row.quantity < 1) {
+    if (!pyStrip(row.name as string) || !isWholeNumber(row.quantity) || row.quantity < 1) {
       throw new PluginError(`gear_found: an item needs a name and a quantity of 1 or more, got ${pyRepr(row)}`)
     }
   }
@@ -91,10 +91,6 @@ export function gearFound(
     text = `Found: ${parts.join(', ') || 'nothing'}.`
   }
   return { type: GEAR_FOUND, coins: kept, items: rows, text }
-}
-
-function isInt(value: PyValue): value is number {
-  return isWholeNumber(value)
 }
 
 /**

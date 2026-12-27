@@ -11,14 +11,14 @@
  * each area that has no shape.
  */
 import { FOGS, GRID_TYPES, type TimeUnit } from '@solo-rpg/shared/protocol'
-import type { CommandFamily } from './command.ts'
+import { reasonOf, type CommandFamily } from './command.ts'
 import { doorProblems } from './doors.ts'
 import { IllegalActionError, StockerError } from '../errors.ts'
 import { commandFacts, generatorMap } from '../generators.ts'
 import { box, layOut, LayoutError } from '../geometry.ts'
 import { activeMapId, addMap, DEFAULT_GRID, findMap, maps, placeParty as putParty, reachedAreas, type MapData } from '../mapstate.ts'
 import { isDict, isOneOf } from '../narrow.ts'
-import { pyDict, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../python.ts'
+import { pyDict, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, truthy, type PyDict, type PyValue } from '../python.ts'
 import type { CommandContext, Registry } from '../registry.ts'
 import { noRoll, type Event, type ShapePart, type State } from '../state.ts'
 import { amountSeconds } from '../time.ts'
@@ -279,12 +279,6 @@ export function placeParty(state: State, command: Dict): Event[] {
     type: 'mechanics', procedure: 'place_party', outcome: 'placed', ...noRoll(),
     reason, map: mapId, from_map: from, area: areaId, text: `${did}. Reason: ${reason}`,
   }, ...scenery]
-}
-
-function reasonOf(command: Dict, tool: string): string {
-  const reason = pyStrip(pyStr(pyOr(command.reason, '')))
-  if (!reason) throw new IllegalActionError(`${tool} needs a reason`)
-  return reason
 }
 
 function positive(value: unknown): boolean {

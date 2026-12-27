@@ -25,7 +25,7 @@
  */
 import { duration } from '@solo-rpg/shared/duration'
 import { FOGS, MAP_FOGS } from '@solo-rpg/shared/protocol'
-import type { CommandFamily } from './command.ts'
+import { reasonOf, textOf, type CommandFamily } from './command.ts'
 import { wayKey, wayName, type Way } from '../doors.ts'
 import { playerDoor, secretUnfound } from '../doorstate.ts'
 import { doorProblems } from './doors.ts'
@@ -51,8 +51,7 @@ function setMap(state: State, command: Dict, registry: Registry): Event[] {
   if (!(CHANGES as unknown[]).includes(change)) {
     throw new IllegalActionError(`set_map change must be one of ${CHANGES.join(', ')}, got ${pyRepr(change)}`)
   }
-  const reason = pyStrip(pyStr(pyOr(command.reason, '')))
-  if (!reason) throw new IllegalActionError(`set_map ${change as string} needs a reason`)
+  const reason = reasonOf(command, `set_map ${change as string}`)
   const mapId = pyOr(command.map, activeMapId(state))
   const map = findMap(state, mapId)
   if (map === undefined) {
@@ -99,7 +98,7 @@ function fog(state: State, mapId: string, map: GameMap, command: Dict): Dict {
 }
 
 function fact(_state: State, _mapId: string, map: GameMap, command: Dict, registry: Registry): Dict {
-  const key = pyStrip(pyStr(pyOr(command.key, '')))
+  const key = textOf(command, 'key')
   if (!key) throw new IllegalActionError('a fact change needs a key, for example ose.dungeon_level')
   const value = pyGet(command, 'value', null)
   const [problem] = registry.factProblems({ [key]: value })

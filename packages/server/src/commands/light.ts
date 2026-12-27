@@ -11,12 +11,12 @@
  *   (`Registry.lightUnit`), one "Player edit" card. A source corrected to 0 leaves the list.
  */
 import type { LightSource, TimeUnit } from '@solo-rpg/shared/protocol'
-import type { CommandFamily } from './command.ts'
+import { textOf, type CommandFamily } from './command.ts'
 import { FIELD_EDITED, PLAYER_EDIT } from './fieldedits.ts'
 import { IllegalActionError } from '../errors.ts'
 import { bearerName, checkLightAnswer, inUnit, label, LIGHT, LIGHT_REQUESTED, outEvent, sourcesOf } from '../light.ts'
 import { livingMember } from '../party.ts'
-import { isWholeNumber, pyCopy, pyInt, pyOr, pyRepr, pyStr, pyStrip } from '../python.ts'
+import { isWholeNumber, pyCopy, pyInt, pyRepr, pyStr, pyStrip } from '../python.ts'
 import { noRoll, type Event, type State } from '../state.ts'
 
 const REMAINING_PARTS = ['value', 'max']
@@ -25,7 +25,7 @@ export function lightCommand(state: State, command: Record<string, unknown>, uni
   const op = command.op
   if (op === 'light') {
     const who = livingMember(state, command.who ?? null)
-    const name = pyStrip(pyStr(pyOr(command.source, '')))
+    const name = textOf(command, 'source')
     if (!name) throw new IllegalActionError('name the light source to light, for example a torch')
     return [{ type: LIGHT_REQUESTED, who: who.id, source: name }]
   }

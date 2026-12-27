@@ -671,7 +671,7 @@ export class Registry {
   addCombatFields(plugin: Plugin, specs: PyDict<FieldSpecData>): void {
     requireRuleset(plugin, 'combat fields')
     if (this.combatFields.length) throw new PluginError('combat fields are already registered')
-    const reserved = Object.keys(specs).filter((key) => (COMBAT_FRAME_COLUMNS as readonly string[]).includes(key))
+    const reserved = Object.keys(specs).filter((key) => isOneOf(COMBAT_FRAME_COLUMNS, key))
     if (reserved.length) {
       throw new PluginError(`combat field '${reserved[0]}' is a column of the engine's combat frame`)
     }
@@ -761,10 +761,10 @@ export class Registry {
   ): void {
     requireRuleset(plugin, 'door procedures')
     this.checkPrefix('door procedure', name)
-    if (!(DOOR_PROCEDURE_STATES as readonly string[]).includes(doorState)) {
+    if (!isOneOf(DOOR_PROCEDURE_STATES, doorState)) {
       throw new PluginError(`door procedure '${name}': door state must be one of ${pyTupleRepr(DOOR_PROCEDURE_STATES)}`)
     }
-    const registered = (this.doorProcedures[doorState as 'closed' | 'locked'] ??= pyDict<DoorProcedure>())
+    const registered = (this.doorProcedures[doorState] ??= pyDict<DoorProcedure>())
     if (doorState === 'closed' && Object.keys(registered).length) {
       throw new PluginError(`the closed-door procedure is already '${Object.keys(registered)[0]}'`)
     }
@@ -874,10 +874,10 @@ export class Registry {
 }
 
 function checkStarters(what: string, starters: readonly Actor[]): readonly Actor[] {
-  if (starters.length === 0 || starters.some((s) => !(ACTORS as readonly string[]).includes(s))) {
+  if (starters.length === 0 || starters.some((s) => !isOneOf(ACTORS, s))) {
     throw new PluginError(`${what}: starters must be one or both of ${pyTupleRepr(ACTORS)}, got ${pyTupleRepr(starters)}`)
   }
-  return ACTORS.filter((a) => (starters as readonly string[]).includes(a))
+  return ACTORS.filter((a) => starters.includes(a))
 }
 
 function pluginLabel(owner: string | null): string {
@@ -943,7 +943,7 @@ function checkRolls(registry: Registry): void {
     if (procedure === undefined) {
       throw new PluginError(`field '${spec.key}': its roll names no procedure '${roll.procedure}'`)
     }
-    if (!(procedure.starters as readonly string[]).includes(PLAYER)) {
+    if (!procedure.starters.includes(PLAYER)) {
       throw new PluginError(`field '${spec.key}': the player cannot start '${procedure.name}', so it has no roll button`)
     }
     for (const role of ['member', 'part'] as const) {

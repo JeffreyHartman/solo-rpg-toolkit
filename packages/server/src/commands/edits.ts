@@ -34,10 +34,10 @@ import { ActorError, IllegalActionError } from '../errors.ts'
 import { addCheckedItem, carried, itemText, takeItem } from '../items.ts'
 import { checkLightAnswer, LIGHT_REQUESTED } from '../light.ts'
 import { hitPoints, livingMember, monsterLabel, notAMember, PARTY, setHitPoints } from '../party.ts'
-import { pyInt, pyIsDigit, pyOr, pyRepr, pyStr, pyStrip, PY_SPACE_CLASS } from '../python.ts'
+import { pyInt, pyIsDigit, pyOr, pyRepr, pyStr, PY_SPACE_CLASS } from '../python.ts'
 import { PLAYER, type CommandContext } from '../registry.ts'
 import { noRoll, type Event, type State } from '../state.ts'
-import type { CommandFamily, CommandRun } from './command.ts'
+import { reasonOf, textOf, type CommandFamily, type CommandRun } from './command.ts'
 import { checkPlayerEdits, setField } from './fieldedits.ts'
 
 /** The changes of one field of a character sheet, which only the Referee can send. */
@@ -64,13 +64,12 @@ interface CheckedEdit {
 
 function edit(run: CommandRun): Event[] {
   const { state, command } = run
-  const reason = pyStrip(pyStr(pyOr(command.reason, '')))
-  if (!reason) throw new IllegalActionError('an edit needs a reason')
+  const reason = reasonOf(command, 'an edit')
   const change = Object.hasOwn(command, 'change') ? command.change : null
   if (typeof change !== 'string' || !CHANGES.includes(change)) {
     throw new IllegalActionError(`change must be one of ${CHANGES.join(', ')}, got ${pyRepr(change)}`)
   }
-  const value = pyStrip(pyStr(pyOr(command.value, '')))
+  const value = textOf(command, 'value')
   if (!value) throw new IllegalActionError('an edit needs a value')
   const [who, side, label] = subject(state, pyStr(pyOr(command.who, '')))
   const base = { who: command.who, side }

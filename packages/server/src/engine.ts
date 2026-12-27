@@ -186,11 +186,11 @@ export class Engine {
    * mechanical blocks of the character notes change only if the command succeeds.
    */
   act(command: Record<string, unknown>, actor: string = PLAYER): Event[] {
-    if (!(ACTORS as readonly string[]).includes(actor)) {
+    if (!isOneOf(ACTORS, actor)) {
       throw new ActorError(`actor must be one of ${ACTORS.join(', ')}, got ${pyRepr(actor)}`)
     }
     if (actor === PLAYER && this.refereeTurnRunning) throw new RefereeTurnError('the Referee is taking its turn; wait for it to finish')
-    return this.commit((working) => this.run(working, command, actor as Actor))
+    return this.commit((working) => this.run(working, command, actor))
   }
 
   /** Run `change` on a copy of the state, then check, log and save its events and the state, and return the events. */

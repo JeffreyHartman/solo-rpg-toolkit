@@ -5,6 +5,7 @@
 import { isAbsolute } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
 import { isFile, within } from '../files.ts'
+import { isOneOf } from '../narrow.ts'
 import { pyReadText, pyReplace, pyResolve, truthy, type PyValue, pyPath } from '../python.ts'
 import { BLOCK_BEGIN, BLOCK_END, findBlock } from '../vault.ts'
 import { getsPlayerView, type TurnKind } from './base.ts'
@@ -49,7 +50,7 @@ export class PathGuard {
   /** The reason to deny this call in a turn of `kind`, or null to allow it. */
   check(tool: string, toolInput: ToolInput, kind: TurnKind = 'play'): string | null {
     if (tool.startsWith(ENGINE_TOOL_PREFIX)) return null
-    if (!(FILE_TOOLS as readonly string[]).includes(tool)) return `The Referee has no ${tool} tool.`
+    if (!isOneOf(FILE_TOOLS, tool)) return `The Referee has no ${tool} tool.`
     if (tool === 'Read' || tool === 'Write' || tool === 'Edit') {
       const raw = toolInput.file_path
       if (typeof raw !== 'string' || !raw) return `${tool} needs a file_path.`

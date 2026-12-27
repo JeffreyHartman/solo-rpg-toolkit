@@ -4,12 +4,12 @@
  * resolves it with `{type: "resolve_check", request, outcome, reason}`, where `outcome` is success or failure: one
  * mechanics card, then `check_resolved` for the module that asked.
  */
-import type { CommandFamily, CommandRun } from './command.ts'
+import { reasonOf, type CommandFamily, type CommandRun } from './command.ts'
 import { IllegalActionError } from '../errors.ts'
 import type { KeptCheck } from '@solo-rpg/shared/protocol'
 import { CHECK_OUTCOMES, stepLabel, type CheckRequest, type EngineEvent } from '../events.ts'
 import { member } from '../party.ts'
-import { pyOr, pyRepr, pyStr, pyStrip } from '../python.ts'
+import { pyRepr } from '../python.ts'
 import { nextId, noRoll, type Event, type State } from '../state.ts'
 
 export const CHECK_REQUESTED = 'check_requested'
@@ -48,8 +48,7 @@ function resolveCheck(run: CommandRun): Event[] {
   if (outcome === undefined) {
     throw new IllegalActionError(`the outcome of a check is ${CHECK_OUTCOMES.join(' or ')}, got ${pyRepr(command.outcome ?? null)}`)
   }
-  const reason = pyStrip(pyStr(pyOr(command.reason, '')))
-  if (!reason) throw new IllegalActionError('resolve_check needs a reason')
+  const reason = reasonOf(command, 'resolve_check')
   const kept = state.check_requests!
   kept.splice(kept.indexOf(found), 1)
   const { id: _id, ...request } = found

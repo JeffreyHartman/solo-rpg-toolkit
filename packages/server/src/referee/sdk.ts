@@ -10,7 +10,7 @@ import { mkdirSync } from 'node:fs'
 import type { CampaignPaths } from '../campaign.ts'
 import type { Citation } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../engine.ts'
-import { HarnessError } from '../errors.ts'
+import { errorText, HarnessError } from '../errors.ts'
 import { isFile } from '../files.ts'
 import { isDict } from '../narrow.ts'
 import { HIDDEN_MARK } from '../playerview.ts'
@@ -458,10 +458,6 @@ function truthyInput(value: unknown): boolean {
 /** Whether the Referee itself, not a subagent, sent `message`. The Python SDK reads a missing id as None. */
 function isTopLevel(message: { parent_tool_use_id?: string | null }): boolean {
   return (message.parent_tool_use_id ?? null) === null
-}
-
-function errorText(caught: unknown): string {
-  return caught instanceof Error ? caught.message : pyStr(caught)
 }
 
 const denyAll: NonNullable<Options['canUseTool']> = (toolName) =>

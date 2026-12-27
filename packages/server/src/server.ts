@@ -16,7 +16,7 @@ import type { BookShelf } from './books.ts'
 import { listFolder } from './browse.ts'
 import type { Digest } from './digest.ts'
 import type { Engine } from './engine.ts'
-import { BookError, HarnessError, PageNotFoundError } from './errors.ts'
+import { BookError, errorText, HarnessError, PageNotFoundError } from './errors.ts'
 import { playerHistory } from './history.ts'
 import { incoming, type Incoming, type MessageType } from './incoming.ts'
 import type { Library } from './library.ts'
@@ -842,11 +842,6 @@ function cardLine(card: AskedCard): string {
 /** The turn input of "Ask the Referee" on a chat entry: one line for each of its `cards`. */
 function cardRequest(cards: AskedCard[]): string {
   return `The player clicked Ask the Referee on a mechanics card in the chat. The card reads:\n${cards.map(cardLine).join('\n')}\nAnswer the player about this card.`
-}
-
-/** `str(exc)` of an error that a Referee adapter raised. */
-function errorText(caught: unknown): string {
-  return caught instanceof Error ? caught.message : pyStr(caught)
 }
 
 function error(message: string): ServerMessage {

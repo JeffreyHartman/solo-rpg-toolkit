@@ -73,3 +73,8 @@ export class UserConfigError extends HarnessError {}
 
 /** The Books screen cannot do what the browser asked: an unknown importer, a bad path, or a pick that is not there. */
 export class BookError extends HarnessError {}
+
+/** The message of `caught`, or its text when a library threw something that is no `Error`. */
+export function errorText(caught: unknown): string {
+  return caught instanceof Error ? caught.message : String(caught)
+}
