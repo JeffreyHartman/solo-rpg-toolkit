@@ -12,13 +12,14 @@ import {
   ROLL_SCORES_OUTCOMES, rollScoresCommand,
 } from './character.ts'
 import * as checks from './checks.ts'
-import { initialData } from './data.ts'
+import { initialData, type OseData } from './data.ts'
 import { DEFAULT_ITEM_KIND, ITEM_KINDS } from './items.ts'
 import * as combat from './combat.ts'
 import * as doors from './doors.ts'
 import * as dungeonTurn from './dungeon-turn.ts'
 import * as encounters from './encounters.ts'
 import { findEquipment } from './equipment.ts'
+import * as keptHp from './kept-hp.ts'
 import * as levels from './levels.ts'
 import * as light from './light.ts'
 import { RULES } from './rule-index.ts'
@@ -44,6 +45,7 @@ export const REFEREE_GUIDE = `## Ruleset: Old-School Essentials (OSE)
 - The engine rolls no special ability of a monster, such as poison, a gaze or a breath weapon. Those are yours to rule.
 - When talk fails, or when monsters that you placed with the token tool attack, call \`ose-start_fight\` with their token ids and the side that attacks before you propose any attack. The player can start the fight too. When the monsters leave, remove their token, which ends the encounter. When the party walks away from them, decide whether they follow, and move or remove the token. When they follow through a link, move the same token with \`map\`, and never place a new one: removing the token ends the encounter. With no fight, the engine refuses \`ose.attack\` and \`ose.special_action\`.
 - In its phase of a fight the player can end the party's turn with a button: each member who has not acted holds. The player can also withdraw or run through an open way out, with a button. The engine rolls the attacks, ends the fight and moves the party. After the party flees, decide whether the monsters follow: move their token after the party and call \`ose-start_fight\`, or leave them where they are. Read \`ose.evasion\` before you rule on a pursuit.
+- A group keeps its wounds after a fight. \`ose.kept_hp\` in the state has the hit points of each monster by token id, and the engine time when the fight ended. The engine never heals a monster. When time has passed since the fight, decide from the circumstances whether the group recovered, for example a troll in an hour, or goblins with a shaman overnight. Say so with \`ose-monster_hp\` before the party meets the group again. The player does not see it.
 - In combat, propose the owner's \`ose.attack\` and \`ose.special_action\` for the character the player describes. The engine rolls initiative and attacks and applies all damage. With no light burning outside a settlement, the engine takes 4 from each character's attack roll, a house rule that monsters do not share. A plugin such as the FlexTale Simple AI runs the monsters; with none, the monsters in \`combat.plugins.ose.waiting\` wait for you to pick each action with \`ose-monster_action\`. Read \`combat\` in the state (each foe is a row of \`combat.rows\`) and narrate its events; never invent damage or hit points.
 - The engine awards XP. It adds up the XP of each monster that dies in a fight and the value of the coins that a treasure roll finds, and shares the sum among the living characters when the party comes to a settlement from another map and at the end of a session. Never award these yourself. For anything else, such as a monster that was outwitted, a gem that was sold, or treasure that you gave with \`edit\`, rule on the XP and give each character its share with \`edit\` and change \`xp\`.
 - The player confirms each new level with the button "Level up", outside a fight. The engine rolls the hit points and sets the saving throws and THAC0, so never raise a level or its hit points yourself.
@@ -92,6 +94,11 @@ export class OsePlugin implements Plugin {
       registry.addMapFact(this, key, fallback, description)
     }
     registry.addStateDefault('ose', initialData)
+    const showShop = services.shopView(this.dataDir)
+    registry.addPlayerView('ose', (data, state) => {
+      keptHp.hideHitPoints(data as OseData)
+      showShop(data, state)
+    })
     registry.addProcedure('ose.create_character', createCharacter(this.dataDir), undefined, {
       label: 'Create a character', inputs: CREATE_CHARACTER_INPUTS, outcomes: CREATE_CHARACTER_OUTCOMES, rule: 'ose.creating_a_character',
     })
@@ -116,6 +123,7 @@ export class OsePlugin implements Plugin {
     checks.register(registry)
     doors.register(registry, this)
     combat.register(registry, this.bestiary)
+    keptHp.register(registry)
     encounters.register(registry, this.dataDir, this.bestiary)
     xp.register(registry)
     levels.register(registry, this.dataDir)

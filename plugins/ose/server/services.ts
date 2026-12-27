@@ -37,7 +37,6 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addActionProvider(templeActions)
   registry.addCommand(BUY, buy(registry, dataDir), [PLAYER])
   registry.addOutcomes(BUY, [{ id: 'bought', label: 'Bought', tone: 'good' }], 'ose.buying_equipment')
-  registry.addPlayerView('ose', shopView(dataDir))
 }
 
 /** The feature that opens the service `kind` to the party, in any area of the settlement it is on, or undefined when the service is closed. */
@@ -134,7 +133,8 @@ function pay(state: State, buyer: Member, price: number): void {
   shared.gp! -= price - paid
 }
 
-const shopView = (dataDir: string): PlayerView => (data, state) => {
+/** Put the price list in the player's copy of the plugin data while a shop is open. */
+export const shopView = (dataDir: string): PlayerView => (data, state) => {
   if (combatOf(state) || !openService(state, 'shop')) return
   const shown = data as ShopView
   shown.shop = equipment(dataDir).map(({ name, kind, price, count }) => ({ name, kind, price, count }))

@@ -1,4 +1,5 @@
 /** The OSE plugin data in `state.ose` (ADR 0016). */
+import type { Track } from '@solo-rpg/shared/protocol'
 import type { ScoreMethod, Scores } from '../../../packages/server/src/character.ts'
 import type { EngineEventFields } from '../../../packages/server/src/events.ts'
 import type { State } from '../../../packages/server/src/state.ts'
@@ -25,6 +26,14 @@ export interface EncounterRecord {
   time: number
 }
 
+/** The hit points of the monsters that were left when a fight against their group ended. */
+export interface KeptHitPoints {
+  /** The engine time when that fight ended. */
+  time: number
+  /** One track for each monster, in the order of their rows. */
+  hp: Track[]
+}
+
 /** The XP that the party has earned and not received yet. */
 export interface EarnedXp {
   monsters: number
@@ -40,6 +49,8 @@ export interface OseData {
   turns_since_rest?: number
   /** The record of each encounter, by the id of its monster token. A campaign saved before it lacks the key. */
   encounters?: Record<string, EncounterRecord>
+  /** The kept hit points of each group that fought before, by the id of its monster token, outside a fight of that group. */
+  kept_hp?: Record<string, KeptHitPoints>
   /** Left out while the party has earned nothing since the last award. */
   earned_xp?: EarnedXp
 }
