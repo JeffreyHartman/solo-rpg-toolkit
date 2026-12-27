@@ -403,8 +403,8 @@ class Table {
     return this.locked(async () => {
       const digest = engine.unseenDigest()
       const state = engine.state()
-      const request = openingRequest(engine.makeProcedures(), maps(state))
-      const shown = openingRequest(engine.makeProcedures(), maps(engine.playerState(state) as unknown as State))
+      const request = openingRequest(engine.makeProcedures(), maps(state), engine.timeUnits())
+      const shown = openingRequest(engine.makeProcedures(), maps(engine.playerState(state) as unknown as State), engine.timeUnits())
       await this.streamTurn(request, 'play', digest, shown)
       if (hasMap(engine.state())) {
         engine.moveCursor()
