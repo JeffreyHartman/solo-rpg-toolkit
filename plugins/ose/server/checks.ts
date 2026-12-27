@@ -64,33 +64,46 @@ export const abilityCheck: CommandHandler = (state, command, ctx) => {
   const inputs = command.inputs as Inputs
   const target = command.target as { value: number }
   const who = member(state, inputs.member)
-  return [rollUnder(ctx, 'ose.ability_check', inputs.modifier, target.value, (total) =>
-    `${who.name} checks ${inputs.ability as string}: rolled ${total}, needs ${target.value} or less.`)]
+  return [rollUnder(ctx, 'ose.ability_check', { name: 'modifier', value: inputs.modifier }, target.value, (rolled) =>
+    `${who.name} checks ${inputs.ability as string}: rolled ${rolled}, needs ${target.value} or less.`)]
 }
 
 export const savingThrow: CommandHandler = (state, command, ctx) => {
   const inputs = command.inputs as Inputs
   const target = command.target as { value: number }
   const who = member(state, inputs.member)
-  return [rollOver(ctx, 'ose.saving_throw', inputs.modifier, target.value, (total) =>
-    `${who.name} saves vs ${inputs.save as string}: rolled ${total}, needs ${target.value} or more.`)]
+  return [rollOver(ctx, 'ose.saving_throw', { name: 'modifier', value: inputs.modifier }, target.value, (rolled) =>
+    `${who.name} saves vs ${inputs.save as string}: rolled ${rolled}, needs ${target.value} or more.`)]
 }
 
+/** What is added to the d20 of a check, and how the card names it. */
+interface Modifier {
+  name: string
+  value: number
+}
+
+/** The d20 of a check with its `modifier`, for example "9, hard +2", or the d20 alone when the modifier is 0. */
+const throwText = (natural: number, { name, value }: Modifier) => (value ? `${natural}, ${name} ${pySigned(value)}` : `${natural}`)
+
+/** The total of a check, and what it is made of when a `modifier` changed the d20, for example "11 (9, hard +2)". */
+const totalText = (natural: number, modifier: Modifier) =>
+  modifier.value ? `${natural + modifier.value} (${throwText(natural, modifier)})` : `${natural}`
+
 /** OSE optional rule: d20 plus `modifier` at or under `score` succeeds. A natural 1 always succeeds and a 20 always fails. */
-function rollUnder(ctx: CommandContext, procedure: string, modifier: number, score: number, text: (total: number) => string): Event {
+function rollUnder(ctx: CommandContext, procedure: string, modifier: Modifier, score: number, text: (rolled: string) => string): Event {
   const natural = ctx.dice.roll(1, 20)
-  const total = natural + modifier
+  const total = natural + modifier.value
   const success = natural === 1 || (natural !== 20 && total <= score)
-  const event = card(procedure, natural, total, success, '<=', score, text(total))
+  const event = card(procedure, natural, modifier, success, '<=', score, text(totalText(natural, modifier)))
   if (natural === 1 || natural === 20) event.flags = [`natural ${natural}`]
   return event
 }
 
 /** d20 plus `modifier` at or over the save target `score` succeeds. */
-function rollOver(ctx: CommandContext, procedure: string, modifier: number, score: number, text: (total: number) => string): Event {
+function rollOver(ctx: CommandContext, procedure: string, modifier: Modifier, score: number, text: (rolled: string) => string): Event {
   const natural = ctx.dice.roll(1, 20)
-  const total = natural + modifier
-  return card(procedure, natural, total, total >= score, '>=', score, text(total))
+  const total = natural + modifier.value
+  return card(procedure, natural, modifier, total >= score, '>=', score, text(totalText(natural, modifier)))
 }
 
 function scoreTarget(field: string, inputName: string, source: (name: string, key: string) => string): TargetSource {
@@ -153,10 +166,10 @@ function rollCheck(state: State, request: CheckRequest, against: string, ctx: Co
   const step = stepLabel(request.step)
   let event: Event
   if (save === null) {
-    event = rollUnder(ctx, CHECK, modifier, score, (total) => `${who.name} checks ${against} (${step}): rolled ${total}, needs ${score} or less.`)
+    event = rollUnder(ctx, CHECK, { name: step, value: modifier }, score, (rolled) => `${who.name} checks ${against} (${step}): rolled ${rolled}, needs ${score} or less.`)
     event.target = { value: score, source: `${who.name}'s ${against} score`, compare: '<=' }
   } else {
-    event = rollOver(ctx, CHECK, -modifier, score, (total) => `${who.name} saves vs ${save} (${step}): rolled ${total}, needs ${score} or more.`)
+    event = rollOver(ctx, CHECK, { name: step, value: -modifier }, score, (rolled) => `${who.name} saves vs ${save} (${step}): rolled ${rolled}, needs ${score} or more.`)
     event.target = { value: score, source: `${who.name}'s save vs ${save}`, compare: '>=' }
     event.rule = 'ose.saving_throws'
   }
@@ -164,7 +177,8 @@ function rollCheck(state: State, request: CheckRequest, against: string, ctx: Co
 }
 
 /** A d20 check card. `text` gets the outcome label, and the ranges count the total, not the natural roll. */
-function card(procedure: string, natural: number, total: number, success: boolean, compare: string, need: number, text: string): Event {
+function card(procedure: string, natural: number, modifier: Modifier, success: boolean, compare: string, need: number, text: string): Event {
+  const total = natural + modifier.value
   const ranges = compare === '<='
     ? [{ outcome: 'success', max: need }, { outcome: 'failure', min: need + 1 }]
     : [{ outcome: 'success', min: need }, { outcome: 'failure', max: need - 1 }]
@@ -177,7 +191,7 @@ function card(procedure: string, natural: number, total: number, success: boolea
     total,
     target: { compare },
     ranges,
-    detail: `d20 ${natural}, modifier ${pySigned(total - natural)} = ${total} vs ${need}`,
+    detail: `d20 ${throwText(natural, modifier)} = ${total} vs ${need}`,
     text: `${text} ${success ? 'Success' : 'Failure'}.`,
   }
 }

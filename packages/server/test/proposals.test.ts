@@ -204,6 +204,7 @@ test('a saving throw succeeds at or over the save from character data', (t) => {
   const mechanics = answer(engine, card.id, 'confirm')[1]!
 
   assert.deepEqual([mechanics.procedure, mechanics.total, mechanics.outcome], ['ose.saving_throw', 15, 'success'])
+  assert.match(mechanics.text as string, /rolled 15 \(13, modifier \+2\), needs/)
   assert.deepEqual(mechanics.target, { value: 15, source: "Brannoc's save vs breath", compare: '>=' })
 })
 

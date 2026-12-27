@@ -72,7 +72,8 @@ test('an ability check rolls d20 plus the step modifier under the score, and che
 
   const card = events.find((e) => e.type === 'mechanics')!
   assert.equal(card.procedure, 'ose.check')
-  assert.equal(card.text, 'Brannoc checks DEX (hard): rolled 11, needs 12 or less. Success.')
+  assert.equal(card.text, 'Brannoc checks DEX (hard): rolled 11 (9, hard +2), needs 12 or less. Success.')
+  assert.equal(card.detail, 'd20 9, hard +2 = 11 vs 12')
   const resolved = events.find((e) => e.type === 'check_resolved')!
   assert.deepEqual(resolved.request, { member: 'c1', step: 'hard', reason: 'A rope bridge sways.', source: 'asker.ask' })
   assert.equal(resolved.outcome, 'success')
@@ -85,7 +86,7 @@ test('the raw log of a check has the line of its card and no bare event type', (
   check(engine, 'hard', 'DEX')
 
   const log = readFileSync(engine.paths.rawLog(1), 'utf8')
-  assert.ok(log.endsWith('- Brannoc checks DEX (hard): rolled 11, needs 12 or less. Success.\n- Heard success.\n'), log)
+  assert.ok(log.endsWith('- Brannoc checks DEX (hard): rolled 11 (9, hard +2), needs 12 or less. Success.\n- Heard success.\n'), log)
 })
 
 test('a save rolls d20 minus the step modifier over the save', (t) => {
@@ -93,7 +94,7 @@ test('a save rolls d20 minus the step modifier over the save', (t) => {
 
   const events = check(engine, 'very_hard', 'save vs breath')
 
-  assert.equal(events.find((e) => e.type === 'mechanics')!.text, 'Brannoc saves vs breath (very hard): rolled 12, needs 15 or more. Failure.')
+  assert.equal(events.find((e) => e.type === 'mechanics')!.text, 'Brannoc saves vs breath (very hard): rolled 12 (16, very hard -4), needs 15 or more. Failure.')
   assert.equal(events.find((e) => e.type === 'check_resolved')!.outcome, 'failure')
 })
 
