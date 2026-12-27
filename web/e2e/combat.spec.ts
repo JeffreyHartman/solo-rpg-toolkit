@@ -107,6 +107,31 @@ test('an initiative tie and the roll after it both show in the chat', async ({ p
   await expect(initiative.locator('.outcome')).toHaveText(['Tie', 'Party first'])
 })
 
+test("End the party's turn holds the members who have not acted, and a party that withdraws then leaves", async ({ page, launch }) => {
+  const dice = [
+    1, 1, 1, 1, 1, 1, // the goblin and the ogre: attack, closest foe, miss
+    5, 2, //             round 2 initiative: the party first
+    1, 1, 1, 1, 1, 1,
+  ]
+  const harness = await launch({ editState: brannocFights, dice })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const bar = page.locator('nav.actions')
+  const endTurn = bar.getByRole('button', { name: "End the party's turn" })
+
+  await endTurn.click()
+
+  await expect(page.getByText('Brannoc holds.')).toBeVisible()
+  await expect(panel(page)).toContainText('round 2 · party acts')
+
+  await bar.getByRole('button', { name: 'Withdraw to the east arch' }).click()
+  await endTurn.click()
+
+  await expect(panel(page)).toHaveCount(0)
+  await expect(page.getByText('The party moves from Gatehouse to Long Hall.')).toBeVisible()
+  await expect(endTurn).toHaveCount(0)
+})
+
 test('Run ends the fight and moves the party on the map', async ({ page, launch }) => {
   const dice = [1, 2, 1, 2] // the goblin and the ogre: their target, a miss
   const harness = await launch({ editState: brannocFights, dice })

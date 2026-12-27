@@ -11,7 +11,8 @@
  * player or the Referee names in `ose.start_fight`. During a fight, the group of the token joins it. When one side is
  * surprised, the other side has round 1 alone. Every other round starts with initiative.
  *
- * In its phase the party can leave the fight through an open way out (`ose.withdraw`, `ose.run`). The fight then ends as
+ * The party's phase ends when each standing member has acted, or when the player ends it (`ose.hold`). In its phase the
+ * party can also leave the fight through an open way out (`ose.withdraw`, `ose.run`). The fight then ends as
  * `fled`, and the party takes the step. The monsters that are left keep their token, its count and their encounter
  * record, but not their wounds: a later fight rolls new hit points.
  *
@@ -149,9 +150,11 @@ export function register(registry: Registry, dataDir: string): void {
   registry.addEvent('ose.damage', BROADCAST, 'An attack dealt damage to a member or a monster.')
   registry.addEvent(WITHDRAWAL_BLOCKED, BROADCAST, 'The way of a withdrawal is no longer open, so the fight goes on.')
   registry.addEvent('ose.special_action', BROADCAST, 'A member tried an action that the Referee rules on.')
+  registry.addEvent('ose.held', BROADCAST, "The party's turn ended before a member had acted.")
   registry.addTrigger(PHASE_CHANGED, phaseTrigger)
   registry.addCommand('ose.monster_action', monsterAction, [REFEREE], MONSTER_ACTION_TOOL)
   registry.addCommand('ose.start_fight', startFight(dataDir), ACTORS, START_FIGHT_TOOL)
+  registry.addCommand('ose.hold', hold, [PLAYER])
   registry.addCommand('ose.withdraw', withdraw, [PLAYER])
   registry.addCommand('ose.run', run, [PLAYER])
   registry.addTrigger('combat_ended', fledTrigger)
@@ -560,12 +563,23 @@ export const specialAction: CommandHandler = (state, command, ctx) => {
   return [event, ruling, ...finishPartyAction(state, combat, member, ctx)]
 }
 
+/** `ose.hold`: the party's phase ends, and each member who has not acted does nothing in this round. */
+const hold: CommandHandler = (state) => {
+  const combat = requirePartyTurn(state)
+  const events = readyMembers(state, combat).map((m): Event => ({ type: 'ose.held', member: m.id, text: `${m.name} holds.` }))
+  return [...events, sideDone(combat)]
+}
+
 function finishPartyAction(state: State, combat: Combat, member: Member, ctx: CommandContext): Event[] {
   ose(combat).acted.push(member.id)
   const ended = endIfOver(state, ctx)
   if (ended.length) return ended
-  const waiting = standing(state).filter((m) => !ose(combat).acted.includes(m.id))
-  return waiting.length ? [] : [sideDone(combat)]
+  return readyMembers(state, combat).length ? [] : [sideDone(combat)]
+}
+
+/** The standing members who have not acted in the party's phase. */
+function readyMembers(state: State, combat: Combat): Member[] {
+  return standing(state).filter((m) => !ose(combat).acted.includes(m.id))
 }
 
 function attackTargetSource(state: State, inputs: PyDict<PyValue>, ctx: CommandContext): Target | null {
@@ -654,13 +668,12 @@ export function weaponDamage(rules: Set<string>, state: State, member: Member): 
   return typeof die === 'string' && die ? [die, false] : [DEFAULT_DAMAGE, true]
 }
 
-/** The attack actions of the party phase: each standing member that has not acted against each monster in the fight. */
+/** The actions of the party phase: each ready member against each monster in the fight, then the end of the party's turn. */
 export function combatActions(state: State): Action[] {
   const combat = frame.combatOf(state)
   if (combat === null || ose(combat).phase !== 'party') return []
   const actions: Action[] = []
-  for (const member of standing(state)) {
-    if (ose(combat).acted.includes(member.id)) continue
+  for (const member of readyMembers(state, combat)) {
     for (const monster of frame.inFight(combat)) {
       actions.push({
         id: `attack:${member.id}:${monster.id}`,
@@ -669,6 +682,7 @@ export function combatActions(state: State): Action[] {
       })
     }
   }
+  actions.push({ id: 'hold', label: "End the party's turn", command: { type: 'ose.hold' } })
   return actions
 }
 

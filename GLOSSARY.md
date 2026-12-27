@@ -212,6 +212,10 @@ _Avoid_: piece, mini, avatar
 The time from when the party and a group of monsters meet until the monsters are beaten or gone. It has a distance, a reaction and surprise. A fight is one way that an encounter goes on.
 _Avoid_: combat (for an encounter with no fight)
 
+**Hold**:
+To do nothing in one round of a fight. When the player ends the party's turn, each member who has not acted holds.
+_Avoid_: pass, wait, skip
+
 **Withdraw**:
 To leave a fight after each monster has had one more turn. The party goes through one way out of its area, and the Referee decides whether the monsters follow.
 _Avoid_: retreat, fall back

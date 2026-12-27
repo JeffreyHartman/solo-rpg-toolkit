@@ -146,11 +146,11 @@ test('a combat encounter starts a fight in the engine frame', (t) => {
   assert.equal(outcomes(engine)[0]!.status, 'pending')
 })
 
-test('a fight offers the attacks and the ways to leave, and no search, listen, rest or move', (t) => {
+test("a fight offers the attacks, the end of the party's turn and the ways to leave, and no search, listen, rest or move", (t) => {
   const [engine] = start(t, PARTY_FIRST)
 
   assert.deepEqual(engine.availableActions().map((a) => a.label), [
-    'Brannoc attacks goblin m1 (4 HP)', 'Brannoc attacks goblin m2 (3 HP)', 'Withdraw to Start', 'Run to Start',
+    'Brannoc attacks goblin m1 (4 HP)', 'Brannoc attacks goblin m2 (3 HP)', "End the party's turn", 'Withdraw to Start', 'Run to Start',
   ])
 })
 
@@ -1079,6 +1079,51 @@ for (const command of [run, withdraw]) {
     assert.throws(() => engine.act({ type: `ose.${command.name}`, way: { connection: 'start-chamber' } }, 'referee'), refused(IllegalActionError, /only the player/))
   })
 }
+
+const hold = (engine: Engine) => engine.act({ type: 'ose.hold' })
+const held = (events: Event[]) => events.filter((e) => e.type === 'ose.held').map((e) => e.text)
+const holdActions = (engine: Engine) => engine.availableActions().filter((a) => a.label === "End the party's turn").map((a) => a.command)
+
+test("the end of the party's turn holds each member who has not acted, and the monsters act", (t) => {
+  const [engine] = start(t, [...PARTY_FIRST, 2, ...MISS, ...MISS, ...PARTY_FIRST], { party: [BRANNOC, ALDO, { ...BRANNOC, name: 'Wren' }] })
+  attack(engine)
+  assert.deepEqual(holdActions(engine), [{ type: 'ose.hold' }])
+
+  const events = hold(engine)
+
+  assert.deepEqual(held(events), ['Aldo holds.', 'Wren holds.'])
+  assert.deepEqual([monsterAttacks(events).length, combat(engine).round, ose(engine).phase], [2, 2, 'party'])
+})
+
+test("the end of the party's turn in a round that the party has alone ends the round", (t) => {
+  const engine = make(t, [...encounterRolls('monsters'), ...GOBLIN_HP, ...PARTY_FIRST])
+  engine.act(AMBUSHED)
+
+  const events = hold(engine)
+
+  assert.deepEqual([held(events), monsterAttacks(events)], [['Brannoc holds.'], []])
+  assert.deepEqual([initiativeCards(events), combat(engine).round], [[['Party first', [5, 2]]], 2])
+})
+
+test('a party that withdraws leaves after it ends its turns with no attack', (t) => {
+  const [engine] = start(t, [...MONSTERS_FIRST, ...MISS, ...MISS, ...PARTY_FIRST, ...MISS, ...MISS])
+  withdraw(engine)
+
+  const first = hold(engine)
+  const second = hold(engine)
+
+  assert.deepEqual([results(first), results(second), partyAt(engine)], [[], ['fled'], 'start'])
+})
+
+test("the end of the party's turn is refused outside a fight and the party's phase, and for the Referee", (t) => {
+  const engine = make(t, [...encounterRolls('party'), ...GOBLIN_HP], { plugins: ['ose', 'ambush'], stocker: 'ose' })
+  assert.throws(() => hold(engine), refused(IllegalActionError, /no combat/))
+  engine.act(AMBUSHED) // the monsters act first, and wait for the Referee
+
+  assert.throws(() => hold(engine), refused(IllegalActionError, /not the party's turn/))
+  assert.deepEqual(holdActions(engine), [])
+  assert.throws(() => engine.act({ type: 'ose.hold' }, 'referee'), refused(IllegalActionError, /only the player/))
+})
 
 test('monsters that the party fled from keep their token, record and count for the next fight', (t) => {
   const tail = [4, 3, 2, ...PARTY_FIRST, 15, 4, ...MISS, ...MISS, ...PARTY_FIRST, 1, 3, 1, 3, 5, 5, ...PARTY_FIRST]
