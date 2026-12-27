@@ -606,7 +606,7 @@ test('a method other than GET or HEAD gets 405, with the allowed ones in the All
   assert.equal((await request(`${bare.url}x`, 'POST'))[0], 404)
 })
 
-test('a symlink in the web build to a file outside it gets not found, as in Starlette', async (t) => {
+test('a symlink in the web build to a file outside it gets not found', async (t) => {
   const folder = tempFolder(t)
   const dist = siteWithSecret(folder)
   symlinkSync(join(folder, 'secret.txt'), join(dist, 'link.txt'))
