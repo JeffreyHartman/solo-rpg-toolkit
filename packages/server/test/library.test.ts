@@ -109,7 +109,9 @@ test('a saved campaign opens where it stopped', (t) => {
   const [reopened] = lib.open(id)
 
   assert.deepEqual(reopened.state().party.members.map((m) => m.name), ['Brannoc'])
-  assert.deepEqual(lib.campaigns()[0]!.members, ['Brannoc'])
+  const [listed] = lib.campaigns()
+  assert.ok(listed && 'members' in listed)
+  assert.deepEqual(listed.members, ['Brannoc'])
 })
 
 test('opening an unknown campaign is refused', (t) => {
@@ -170,4 +172,39 @@ test('a library root with a .. after a symlink creates and lists in the same fol
 
 test('the folder name of a campaign at . is empty, as Path(".").name is', () => {
   assert.deepEqual([new CampaignPaths('.').name, new CampaignPaths('a/b').name], ['', 'b'])
+})
+
+const DAMAGED: [string, string | Buffer, RegExp][] = [
+  ['text that is not JSON', '{ not json', /^invalid JSON in .*state\.json: /],
+  ['bytes that are not UTF-8', Buffer.from([0x7b, 0xff, 0x7d]), /^not UTF-8 text: .*state\.json$/],
+  ['no party', '{"version": 1}', /^no party in .*state\.json$/],
+  ['an old save format', '{"party": {"members": []}, "session": 1}', /old one-map save format/],
+]
+
+for (const [damage, content, reason] of DAMAGED) {
+  test(`a campaign whose state is damaged is listed with the reason and hides no other campaign [${damage}]`, (t) => {
+    const lib = library(t)
+    const bad = lib.create('Bad', { ruleset: 'ose', modules: [] })
+    lib.create('Good', { ruleset: 'ose', modules: [] })
+    writeFileSync(new CampaignPaths(join(lib.root, bad)).state, content)
+
+    const [broken, good] = lib.campaigns()
+
+    assert.deepEqual(good, { id: 'good', name: 'Good', plugins: ['ose'], members: [], session: 1 })
+    assert.ok(broken && 'reason' in broken)
+    assert.deepEqual([broken.id, broken.name], [bad, 'Bad'])
+    assert.match(broken.reason, reason)
+    assert.throws(() => lib.open(bad), { message: broken.reason })
+  })
+}
+
+test('a campaign whose campaign.json is damaged is listed by its folder name', (t) => {
+  const lib = library(t)
+  const id = lib.create('Tomb Delve', { ruleset: 'ose', modules: [] })
+  writeFileSync(new CampaignPaths(join(lib.root, id)).settings, '{ not json')
+
+  const [broken] = lib.campaigns()
+
+  assert.equal(broken?.name, 'tomb-delve')
+  assert.ok('reason' in broken)
 })

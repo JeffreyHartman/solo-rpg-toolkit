@@ -39,10 +39,17 @@
     <section>
       <h2>Open campaign</h2>
       {#each game.library.campaigns as c (c.id)}
-        <button class="row" onclick={() => openCampaign(c.id)}>
-          <b>{c.name}</b>
-          <span class="dim">{c.members.join(', ') || 'no character yet'} · session {c.session} · {c.plugins.join(', ')}</span>
-        </button>
+        {#if 'reason' in c}
+          <div class="row unreadable">
+            <b>{c.name}</b>
+            <span class="err">Cannot open: {c.reason}</span>
+          </div>
+        {:else}
+          <button class="row" onclick={() => openCampaign(c.id)}>
+            <b>{c.name}</b>
+            <span class="dim">{c.members.join(', ') || 'no character yet'} · session {c.session} · {c.plugins.join(', ')}</span>
+          </button>
+        {/if}
       {:else}
         <p class="dim">No saved campaigns.</p>
       {/each}
@@ -78,6 +85,7 @@
   .library { position: fixed; inset: 0; overflow: auto; display: flex; flex-wrap: wrap; gap: 24px; padding: 24px; background: var(--page); }
   section, form { flex: 1 1 320px; display: flex; flex-direction: column; gap: 8px; max-width: 480px; }
   .row { display: flex; flex-direction: column; text-align: left; }
+  .unreadable { border: 1px dashed var(--edge); border-radius: var(--radius); padding: 4px 10px; overflow-wrap: anywhere; }
   label, fieldset { display: flex; flex-direction: column; gap: 2px; border: 0; padding: 0; }
   label.check { flex-direction: row; align-items: center; gap: 8px; }
   label.check input { width: auto; margin: 0; }

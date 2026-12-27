@@ -2,9 +2,9 @@
  * The folder of saved campaigns, ported from `library.py`: list them, create one, open one. Each campaign is a
  * subfolder named by an id made from its name.
  */
-import type { CampaignSummary, PluginsByKind } from '@solo-rpg/shared/protocol'
+import type { CampaignSummary, PluginsByKind, UnreadableCampaign } from '@solo-rpg/shared/protocol'
 import { existsSync, readdirSync, statSync } from 'node:fs'
-import { CampaignPaths, createCampaign, loadJson } from './campaign.ts'
+import { CampaignPaths, createCampaign, loadJson, loadState } from './campaign.ts'
 import type { Engine } from './engine.ts'
 import { openCampaign } from './engine.ts'
 import { CampaignFileError, PluginError } from './errors.ts'
@@ -12,7 +12,6 @@ import { byCodePoint, checkHashable, pyDict, pyGet, pyPath, pyStr, pyStrip, type
 import type { Referee } from './referee/base.ts'
 import type { PluginFactory } from './registry.ts'
 import type { DiceSource } from './rng.ts'
-import type { State } from './state.ts'
 
 export const KINDS = ['ruleset', 'module'] as const
 
@@ -23,6 +22,18 @@ export interface NewCampaignForm {
   ruleset: unknown
   modules: unknown[]
   premise?: string
+}
+
+function listed(id: string, paths: CampaignPaths): CampaignSummary | UnreadableCampaign {
+  let name = id
+  try {
+    const settings = loadJson<{ name?: string; plugins?: string[] }>(paths.settings)
+    name = settings.name ?? id
+    const state = loadState(paths)
+    return { id, name, plugins: [...(settings.plugins ?? [])], members: state.party.members.map((m) => m.name), session: state.session }
+  } catch (error) {
+    return { id, name, reason: error instanceof Error ? error.message : String(error) }
+  }
 }
 
 export class Library {
@@ -56,24 +67,16 @@ export class Library {
     return byKind as unknown as PluginsByKind
   }
 
-  /** Each saved campaign, by folder name: `{id, name, plugins, members, session}`. A missing folder reads as empty. */
-  campaigns(): CampaignSummary[] {
-    const found: CampaignSummary[] = []
+  /**
+   * Each saved campaign, by folder name. One that cannot be read is an `UnreadableCampaign` with the reason. A missing
+   * folder reads as empty.
+   */
+  campaigns(): (CampaignSummary | UnreadableCampaign)[] {
     const folders = existsSync(this.root) && statSync(this.root).isDirectory() ? readdirSync(this.root).sort(byCodePoint) : []
-    for (const id of folders) {
-      const paths = new CampaignPaths(pyPath(this.root, id))
-      if (!existsSync(paths.settings)) continue
-      const settings = loadJson(paths.settings)
-      const state = loadJson<State>(paths.state)
-      found.push({
-        id,
-        name: pyGet(settings, 'name', id) as string,
-        plugins: pyGet(settings, 'plugins', []) as string[],
-        members: state.party.members.map((m) => m.name),
-        session: state.session,
-      })
-    }
-    return found
+    return folders
+      .map((id) => ({ id, paths: new CampaignPaths(pyPath(this.root, id)) }))
+      .filter(({ paths }) => existsSync(paths.settings))
+      .map(({ id, paths }) => listed(id, paths))
   }
 
   /**

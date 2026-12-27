@@ -108,7 +108,10 @@ function readUtf8(path: string): string {
   }
 }
 
-/** The engine state of the campaign. Throws `CampaignVersionError` for a state in another format. */
+/**
+ * The engine state of the campaign. Throws `CampaignVersionError` for a state in another format, and
+ * `CampaignFileError` for one with no party.
+ */
 export function loadState(paths: CampaignPaths): State {
   const state = loadJson<State>(paths.state)
   const version = state.version as PyValue
@@ -123,6 +126,7 @@ export function loadState(paths: CampaignPaths): State {
       `The campaign at ${paths.root} has save format version ${pyStr(version)}; this harness reads version ${STATE_VERSION}.`,
     )
   }
+  if (!Array.isArray((state as Partial<State>).party?.members)) throw new CampaignFileError(`no party in ${paths.state}`)
   return state
 }
 

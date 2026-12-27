@@ -195,6 +195,22 @@ test('with no campaign open a connection gets the library', async (t) => {
   assert.deepEqual(hello.campaigns.map((c) => c.name), ['Old Delve'])
 })
 
+test('a campaign with a damaged state does not close the connection, and the others open', async (t) => {
+  const { app, library } = await libraryClient(t)
+  const bad = library.create('Bad', { ruleset: 'ose', modules: [] })
+  const good = library.create('Good', { ruleset: 'ose', modules: [] })
+  writeFileSync(new CampaignPaths(join(library.root, bad)).state, '{ not json')
+  const client = await app.connect()
+
+  const hello = await expectMessage(client, 'library')
+  client.send({ type: 'open_campaign', id: bad })
+  await expectMessage(client, 'error')
+  client.send({ type: 'open_campaign', id: good })
+
+  assert.deepEqual(hello.campaigns.map((c) => 'reason' in c), [true, false])
+  await expectMessage(client, 'snapshot')
+})
+
 test('a new campaign opens with an empty party and a character is made by procedure', async (t) => {
   const client = await (await libraryClient(t)).app.connect()
   await client.receive()

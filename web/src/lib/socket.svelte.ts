@@ -33,6 +33,7 @@ import type {
   SessionCard,
   StatusLine,
   Citation,
+  UnreadableCampaign,
 } from '@solo-rpg/shared/protocol'
 import { roll3d } from './dice3d'
 import { look } from './preferences.svelte'
@@ -78,7 +79,7 @@ export const game = $state({
   campaign: null as CampaignScreen | null,
   atTable: false,
   // Set while the New and Open campaign screen is showing; null while a campaign is open.
-  library: null as { campaigns: CampaignSummary[]; plugins: PluginsByKind } | null,
+  library: null as { campaigns: (CampaignSummary | UnreadableCampaign)[]; plugins: PluginsByKind } | null,
   // The table preferences from the latest snapshot. App.svelte adopts them when this changes.
   preferences: null as Preferences | null,
   /** The citation of each rule in the rule index, by key, from the latest snapshot. */

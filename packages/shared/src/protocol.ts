@@ -18,6 +18,7 @@
  *   history of every session (`playerHistory` of `history.ts`). An out-of-character answer is an `events` entry with
  *   an `ooc_note` event whose `answer` is true. The same event with no `answer` is a note in a turn of play.
  * - `library` {campaigns, plugins}: sent on connect when no campaign is open, and in reply to `list_campaigns`.
+ *   A campaign that cannot be read has `reason` in place of its plugins, members and session.
  *   `plugins` maps each kind to the installed names. It is `{}` when the server has no campaigns folder.
  * - `events` {events, state, actions, routes, status, creation}: sent to every connection after a command, also one that a
  *   Referee tool ran. `routes` is what a drop of the party token on each area would run (`Engine.routes`), for the
@@ -351,6 +352,13 @@ export interface CampaignSummary {
   plugins: string[]
   members: string[]
   session: number
+}
+
+/** A saved campaign that does not open. `reason` is the error that names the damaged file. */
+export interface UnreadableCampaign {
+  id: string
+  name: string
+  reason: string
 }
 
 export type OpenTableMessage = 'resume_session' | 'start_session' | 'start_without_recap'
@@ -729,7 +737,7 @@ export type ServerMessage =
       status: StatusLine
       creation: CreationForm | null
     }
-  | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
+  | { type: 'library'; campaigns: (CampaignSummary | UnreadableCampaign)[]; plugins: PluginsByKind }
   | { type: 'player'; text: string; ooc?: true }
   // While a Referee turn runs or waits to run, the server refuses every direct action.
   // The end of the last turn carries `records`, since the Referee may have written some.
