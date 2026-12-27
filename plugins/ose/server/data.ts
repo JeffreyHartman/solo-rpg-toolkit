@@ -24,6 +24,8 @@ export interface EncounterRecord {
   reaction: 'hostile' | 'unfriendly' | 'neutral' | 'indifferent' | 'friendly'
   /** The engine time when the party met the monsters. */
   time: number
+  /** Whether each monster that is out of the fight fled, or only some. Missing when none fled. */
+  fled?: 'all' | 'some'
 }
 
 /** The hit points of the monsters that were left when a fight against their group ended. */

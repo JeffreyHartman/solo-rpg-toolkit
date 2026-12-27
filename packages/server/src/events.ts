@@ -125,7 +125,8 @@ export interface EngineEventFields {
   combat_started: { rows: Row[] }
   combat_joined: { rows: Row[] }
   combat_ended: {
-    result: 'victory' | 'defeat' | 'fled'
+    /** `fled` when the party fled, `monsters_fled` when each foe did. */
+    result: 'victory' | 'defeat' | 'fled' | 'monsters_fled'
     /** The way out of the area that a party that fled takes. */
     way?: WayKey
   }
@@ -227,7 +228,7 @@ export const ENGINE_EVENTS = {
   judgment_lapsed: { kind: BROADCAST, doc: 'An answered judgment call did not resume its procedure, because the procedure now acts for the dead.' },
   combat_started: { kind: BROADCAST, doc: 'A fight started with its first rows.' },
   combat_joined: { kind: BROADCAST, doc: 'More foes joined the fight.' },
-  combat_ended: { kind: BROADCAST, doc: 'The fight ended in victory or defeat, or the party fled from it.' },
+  combat_ended: { kind: BROADCAST, doc: 'The fight ended in victory or defeat, or one side fled from it.' },
   round_started: { kind: BROADCAST, doc: 'A round of the fight started.' },
   round_ended: { kind: BROADCAST, doc: 'A round of the fight ended.' },
   member_died: { kind: BROADCAST, doc: 'The ruleset ruled that a party member died; the engine gives the member the dead condition.' },

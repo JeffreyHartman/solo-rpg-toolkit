@@ -104,10 +104,11 @@ const encounterEndTrigger: Trigger<EngineEvent<'token'>> = (state, event) => {
   const record = encounterOf(state, token)
   if (event.change !== 'removed' || record === null) return []
   delete oseData(state).encounters![token]
-  const { map, area, cause, outcome } = record
+  const { map, area, cause, outcome, fled } = record
+  const fought = { none: 'are beaten', some: 'are dead or fled', all: 'fled' }[fled ?? 'none']
   return [{
     type: 'encounter_ended', map, area, token, cause, ...(outcome === undefined ? {} : { outcome }), result: event.out ? 'won' : 'parted',
-    text: `The encounter is over: the monsters are ${event.out ? 'beaten' : 'gone'}.`,
+    text: `The encounter is over: the monsters ${event.out ? fought : 'are gone'}.`,
     ...(event.hidden ? { hidden: true } : {}),
   }]
 }

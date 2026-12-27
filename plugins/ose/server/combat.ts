@@ -928,7 +928,10 @@ function drop(state: State, monster: Row, status: string): Event[] {
   const combat = state.combat as Combat
   monster.status = status
   const events = frame.setOut(state, monster.id, `no ${monster.name} of the group is left in the fight`)
-  const left = frame.groupRows(combat, monster.token).filter((r) => !truthy(r.out as PyValue))
+  const group = frame.groupRows(combat, monster.token)
+  const record = encounterOf(state, monster.token!)
+  if (record !== null && status === 'fled') record.fled = group.every((r) => r.status === 'fled') ? 'all' : 'some'
+  const left = group.filter((r) => !truthy(r.out as PyValue))
   if (left.length && truthy(monster.token)) {
     const label = groupLabel(monster.name, left.length)
     events.push(frame.tokenLabel(monster.token!, label, `The group of ${groupName(monster.name)} is now ${label}.`))
@@ -937,16 +940,17 @@ function drop(state: State, monster: Row, status: string): Event[] {
 }
 
 /**
- * Close the fight when no monster is in it (victory) or no member is standing (defeat): its round ends, the fight ends,
- * then one round of engine time passes. A wandering encounter in that time starts a new fight.
+ * Close the fight when no monster is in it (victory, or the flight of each monster) or no member is standing (defeat):
+ * its round ends, the fight ends, then one round of engine time passes. A wandering encounter in that time starts a new
+ * fight.
  */
 function endIfOver(state: State, ctx: CommandContext): Event[] {
   const combat = state.combat as Combat
   let result: FightResult
   if (!standing(state).length) result = 'defeat'
-  else if (!frame.inFight(combat).length) result = 'victory'
+  else if (!frame.inFight(combat).length) result = combat.rows.every((r) => r.status === 'fled') ? 'monsters_fled' : 'victory'
   else return []
-  return [roundEnded(combat), ...endFight(state, result), wake(`the fight ends in ${result}`), ctx.passTime(state, ROUND_SECONDS)]
+  return [roundEnded(combat), ...endFight(state, result), wake(`the fight ends: ${resultText(result)}`), ctx.passTime(state, ROUND_SECONDS)]
 }
 
 type FightResult = EngineEvent<'combat_ended'>['result']
@@ -954,8 +958,12 @@ type FightResult = EngineEvent<'combat_ended'>['result']
 /** End the fight. A party that fled then leaves through `way` (`fledTrigger`). */
 function endFight(state: State, result: FightResult, way?: Way): Event[] {
   keepHitPoints(state, state.combat as Combat)
-  const removed = frame.end(state, `the fight ends in ${result}`)
-  return [...removed, { type: 'combat_ended', result, ...(way ? { way: wayKey(way) } : {}), text: `Combat ends: ${result}.` }]
+  const removed = frame.end(state, `the fight ends: ${resultText(result)}`)
+  return [...removed, { type: 'combat_ended', result, ...(way ? { way: wayKey(way) } : {}), text: `Combat ends: ${resultText(result)}.` }]
+}
+
+function resultText(result: FightResult): string {
+  return result === 'monsters_fled' ? 'the monsters fled' : result
 }
 
 // Lookups

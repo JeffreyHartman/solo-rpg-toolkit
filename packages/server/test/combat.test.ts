@@ -349,7 +349,19 @@ test('the party loses when every member is down', (t) => {
 test('a monster that flees leaves the fight and the last one ends it', (t) => {
   const [engine, events] = start(t, [...MONSTERS_FIRST, 20, 20]) // both goblins roll Flee
   assert.equal(engine.state().combat, null)
-  assert.ok(events.some((e) => e.type === 'combat_ended' && e.result === 'victory'))
+  const told = events.map((e) => e.reason ?? e.text)
+  for (const line of ['Combat ends: the monsters fled.', 'the fight ends: the monsters fled', 'The encounter is over: the monsters fled.']) {
+    assert.ok(told.includes(line), line)
+  }
+})
+
+test('a fight that some monsters fled and the others died in is a victory over monsters that are dead or fled', (t) => {
+  const [engine] = start(t, [...MONSTERS_FIRST, 20, 12, 5, 2])
+
+  const told = engine.act({ type: 'edit', who: 'm2', change: 'hp', value: '-9', reason: 'A falling stone.' }, REFEREE).map((e) => e.text)
+
+  assert.ok(told.includes('Combat ends: victory.'))
+  assert.ok(told.includes('The encounter is over: the monsters are dead or fled.'))
 })
 
 test('a non attack action changes nothing but is reported', (t) => {
