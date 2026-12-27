@@ -8,7 +8,7 @@
  */
 import type { EngineState } from '@solo-rpg/shared/protocol'
 import { playerMaps } from './mapstate.ts'
-import { pyCopy, pyOr, pyStr, truthy, type PyValue } from './python.ts'
+import { pyCopy, pyOr, pyStr, pyStrip, truthy, type PyValue } from './python.ts'
 import type { PlayerView } from './registry.ts'
 import { WAKE, type Event, type State } from './state.ts'
 
@@ -48,9 +48,14 @@ export function playerEvents(events: Event[]): Event[] {
   return shown
 }
 
-/** The line of `event`: its text, or its type when it has none. */
+/** `events` without those that have no text, such as `check_resolved`, whose card tells the outcome. */
+export function toldEvents(events: Event[]): Event[] {
+  return events.filter((event) => pyStrip(pyStr(pyOr(event.text, ''))))
+}
+
+/** The line of `event`, one of the `toldEvents`: its text. */
 export function eventLine(event: Event): string {
-  return pyStr(pyOr(event.text, event.type))
+  return pyStr(event.text)
 }
 
 /** The line of `event` for the Referee, with the whole table row of a table card. */

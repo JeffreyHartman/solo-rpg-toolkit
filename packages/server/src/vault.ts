@@ -11,7 +11,7 @@ import { itemsOf, itemText } from './items.ts'
 import { status, type LightSource } from './light.ts'
 import type { TimeUnit } from './time.ts'
 import { isDead, PARTY } from './party.ts'
-import { eventLine, isHidden, playerEvents, refereeLine } from './playerview.ts'
+import { eventLine, isHidden, playerEvents, refereeLine, toldEvents } from './playerview.ts'
 import { area, hasMap, maps, partyArea } from './mapstate.ts'
 import { byCodePoint, pad3, pyDumps, pyReadTextStrict, pyReplace, pySplitlines, pyStr, pyStrip, truthy, type PyValue, pyPath } from './python.ts'
 import type { StateNote } from './registry.ts'
@@ -45,8 +45,9 @@ type Dict = Record<string, PyValue>
  * Referee log. The raw log is made even with no line for it, because it marks the session as open (ADR 0007).
  */
 export function logEvents(paths: CampaignPaths, session: number, events: Event[]): void {
-  appendFileSync(openRawLog(paths, session), logLines(playerEvents(events).map(eventLine)))
-  const hidden = events.filter(isHidden)
+  const told = toldEvents(events)
+  appendFileSync(openRawLog(paths, session), logLines(playerEvents(told).map(eventLine)))
+  const hidden = told.filter(isHidden)
   if (hidden.length) appendFileSync(openRefereeLog(paths, session), logLines(hidden.map(refereeLine)))
 }
 
