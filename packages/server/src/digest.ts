@@ -43,17 +43,13 @@ export function digests(entries: StoredEntry[]): Digest {
   return { referee: digest(entries, refereeLine), player: digest(shown, eventLine) }
 }
 
-/** The lines of one command's events in order, joined, without an event whose text an earlier one already holds. */
+/** The lines of one command's events in order, joined, without a line that an earlier one already holds. */
 export function groupLine(events: Event[], line: EventLine): string {
-  const texts: string[] = []
   const lines: string[] = []
   for (const event of events) {
-    const text = pyStrip(pyStr(pyOr(event.text, '')))
-    if (SKIPPED.has(event.type) || truthy(event.route as PyValue) || !text || texts.some((kept) => kept.includes(text.replace(/\.+$/, '')))) {
-      continue
-    }
-    texts.push(text)
-    lines.push(pyStrip(line(event)))
+    if (SKIPPED.has(event.type) || truthy(event.route as PyValue) || !pyStrip(pyStr(pyOr(event.text, '')))) continue
+    const text = pyStrip(line(event))
+    if (!lines.some((kept) => kept.includes(text.replace(/\.+$/, '')))) lines.push(text)
   }
   return lines.join(' ')
 }

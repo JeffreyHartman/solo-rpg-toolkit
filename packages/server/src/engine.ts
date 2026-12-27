@@ -11,7 +11,7 @@ import type {
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import * as combatFrame from './combat.ts'
-import { bodyCommands } from './commands/bodies.ts'
+import { bodyCommands, takeGearActions } from './commands/bodies.ts'
 import { CHECK_REQUESTED, checkCommands, keepUnanswered, RESOLVE_CHECK } from './commands/checks.ts'
 import type { CommandFamily } from './commands/command.ts'
 import { checkPartyActs, deathTriggers, fallen, PARTY_COMMANDS } from './death.ts'
@@ -79,6 +79,7 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
   light: PLAYER,
   give: PLAYER,
   leave_behind: PLAYER,
+  take_gear: PLAYER,
 }
 
 /** The built-in commands by type. A new command family adds its module's `CommandFamily` here. */
@@ -278,13 +279,13 @@ export class Engine {
     return pyCopy(this.current)
   }
 
-  /** The action buttons of the table. Before the party is placed on a map, there are none. In a fight, the plugins' actions come before the moves. */
+  /** The action buttons of the table. Before the party is placed on a map, there are none. In a fight, the plugins' actions come before the engine's. */
   availableActions(): Action[] {
     const snapshot = this.state()
     if (!hasMap(snapshot) || fallen(snapshot)) return []
     const provided = this.registry.actionProviders.flatMap((provider) => provider(snapshot))
-    const moves = moveActions(snapshot, this.doors)
-    return truthy(snapshot.combat as PyValue) ? [...provided, ...moves] : [...moves, ...provided]
+    const own = [...moveActions(snapshot, this.doors), ...takeGearActions(snapshot)]
+    return truthy(snapshot.combat as PyValue) ? [...provided, ...own] : [...own, ...provided]
   }
 
   /** What a drop of the party token on each known or explored area of the active map would run (`routes.routes`). */
