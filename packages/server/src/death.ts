@@ -1,5 +1,5 @@
 /**
- * Character death (#39), which the engine owns once a ruleset says that a member died.
+ * Character death, which the engine owns once a ruleset says that a member died.
  *
  * A ruleset sends `member_died` `{member}`, with the member id, when its rule for 0 HP kills a party member. The
  * engine then adds the `dead` condition to the member, and each light source that it bore passes to the first living

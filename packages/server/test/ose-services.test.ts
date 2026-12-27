@@ -1,4 +1,4 @@
-/** Tests for the services of a settlement in OSE through `Engine.act`: the rest at an inn (#227), the visit to a temple (#229) and the shop (#230). */
+/** Tests for the services of a settlement in OSE through `Engine.act`: the rest at an inn, the visit to a temple and the shop. */
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
