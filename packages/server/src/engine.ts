@@ -4,9 +4,10 @@
  * campaign add their commands through the registry.
  */
 import {
-  REFEREE_EFFORTS, REFEREE_MODELS, type Action, type CampaignSettings as SettingsRows, type Citation, type CreationForm,
-  type EngineState, type FieldSpecs, type MenuProcedure, type RecordList, type RecordPage, type RefereeSettings, type Route,
-  type RulePage, type SessionCard as SessionCardFields, type StatusLine, type TimeUnit,
+  CONFIRM_LEVELS, REFEREE_EFFORTS, REFEREE_MODELS, type Action, type CampaignSettings as SettingsRows, type Citation,
+  type ConfirmLevel, type CreationForm, type EngineState, type FieldSpecs, type MenuProcedure, type RecordList,
+  type RecordPage, type RefereeSettings, type Route, type RulePage, type SessionCard as SessionCardFields,
+  type StatusLine, type TimeUnit,
 } from '@solo-rpg/shared/protocol'
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
@@ -40,6 +41,7 @@ import { addCheckedItem } from './items.ts'
 import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
 import { engineTriggers } from './light.ts'
 import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
+import { isOneOf } from './narrow.ts'
 import { checkCards } from './outcomes.ts'
 import { PARTY } from './party.ts'
 import { playerState as playerCopy, viewed } from './playerview.ts'
@@ -48,7 +50,8 @@ import { isWholeNumber, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip,
 import { recordPage, recordPaths, recordSearch } from './records.ts'
 import { rulePage } from './rulebook.ts'
 import {
-  buildRegistry, CommandContext, CONFIRM_LEVELS, type CommandTool, type DoorProcedure, type PluginFactory, type Procedure, type Registry, type Trigger,
+  buildRegistry, CommandContext, type CommandTool, type DoorProcedure, type PluginFactory, type Procedure,
+  type Registry, type Trigger,
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
@@ -280,8 +283,8 @@ export class Engine {
     return [...engine, ...this.registry.triggersOf(event.type, named)]
   }
 
-  /** The confirm level from the campaign settings, or the procedure's default. A hand-edited file can hold any value. */
-  confirmLevel(procedure: string): PyValue {
+  /** The confirm level from the campaign settings, or the procedure's default. */
+  confirmLevel(procedure: string): ConfirmLevel {
     return confirmLevel(this.registry, this.settingsStore, procedure)
   }
 
@@ -429,10 +432,10 @@ export class Engine {
     }
     if (section !== 'confirm') throw new SettingError(`no campaign setting section '${section}'`)
     if (!Object.hasOwn(this.registry.procedures, key)) throw new SettingError(`no procedure '${key}'`)
-    if (!(CONFIRM_LEVELS as readonly unknown[]).includes(value)) {
+    if (!isOneOf(CONFIRM_LEVELS, value)) {
       throw new SettingError(`confirm level must be one of ${CONFIRM_LEVELS.join(', ')}, got ${pyRepr(value)}`)
     }
-    this.settingsStore.set(section, key, value as string)
+    this.settingsStore.set(section, key, value)
   }
 
   private changeJudgmentOwner(category: string, owner: unknown): void {

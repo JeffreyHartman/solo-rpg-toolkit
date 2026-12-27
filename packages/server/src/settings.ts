@@ -19,9 +19,9 @@ export class CampaignSettings {
     this.data = existsSync(path) ? loadJson<Sections>(path) : pyDict()
   }
 
-  get(section: string, key: string, fallback: PyValue = null): PyValue {
-    const values = pyGet(this.data, section) ?? {}
-    return Object.hasOwn(values, key) ? values[key] : fallback
+  /** The stored value, or `fallback` with none stored. `T` is the type that the owner of the section checks. */
+  get<T extends PyValue = PyValue>(section: string, key: string, fallback: NoInfer<T>): T {
+    return pyGet(pyGet(this.data, section, {}), key, fallback) as T
   }
 
   section(section: string): Record<string, PyValue> {

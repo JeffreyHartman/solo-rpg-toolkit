@@ -2,7 +2,7 @@
  * The `procedure` command, and the run of a registered procedure that the proposal and judgment call families share.
  * A procedure run can raise a judgment call, and the answer to that call runs the procedure again from the answer.
  */
-import type { Target } from '@solo-rpg/shared/protocol'
+import type { ConfirmLevel, Target } from '@solo-rpg/shared/protocol'
 import { checkProcedure } from '../death.ts'
 import { ActorError, IllegalActionError, PluginError, UnknownCommandError } from '../errors.ts'
 import { ASK, judgmentText } from '../judgment.ts'
@@ -56,9 +56,9 @@ export function findProcedure(registry: Registry, name: unknown, actor: Actor | 
   return procedure
 }
 
-/** The confirm level from the campaign settings, or the procedure's default. A hand-edited file can hold any value. */
-export function confirmLevel(registry: Registry, settings: CampaignSettings, procedure: string): PyValue {
-  return settings.get('confirm', procedure, findProcedure(registry, procedure).confirm)
+/** The confirm level from the campaign settings, or the procedure's default. */
+export function confirmLevel(registry: Registry, settings: CampaignSettings, procedure: string): ConfirmLevel {
+  return settings.get<ConfirmLevel>('confirm', procedure, findProcedure(registry, procedure).confirm)
 }
 
 /** Who decides a judgment call category, from the campaign settings: "ask" (the player, the default) or "referee". */

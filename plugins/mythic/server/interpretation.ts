@@ -15,7 +15,7 @@ export const PLAYER_READS = 'player'
 export const REFEREE_READS = 'referee'
 
 function interpretation(ctx: CommandContext): string {
-  return pyStr(ctx.settings.get(MYTHIC, INTERPRETATION, PLAYER_READS))
+  return ctx.settings.get<string>(MYTHIC, INTERPRETATION, PLAYER_READS)
 }
 
 function needsReferee(card: Event): boolean {

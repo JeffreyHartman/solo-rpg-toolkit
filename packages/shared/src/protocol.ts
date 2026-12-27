@@ -599,7 +599,9 @@ export interface EngineState {
   check_requests?: KeptCheck[]
 }
 
-export type ConfirmLevel = 'auto' | 'confirm'
+/** Whether a procedure that the Referee starts runs at once, or waits for the player as a proposal. */
+export const CONFIRM_LEVELS = ['auto', 'confirm'] as const
+export type ConfirmLevel = (typeof CONFIRM_LEVELS)[number]
 
 export interface ConfirmRow {
   procedure: string

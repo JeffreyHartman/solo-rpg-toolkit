@@ -52,7 +52,7 @@ function quickstart<T>(dataDir: string, name: string, read: (table: string) => T
 
 /** The table family setting, the suffix of the per-family tables. */
 export function tableFamily(settings: CampaignSettings): string {
-  return pyStr(settings.get(SETTINGS, 'table_family', DEFAULT_FAMILY))
+  return settings.get<string>(SETTINGS, 'table_family', DEFAULT_FAMILY)
 }
 
 /** The table families that the importer wrote to `dataDir`, with `DEFAULT_FAMILY` always among them, in code point order. */

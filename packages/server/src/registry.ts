@@ -3,7 +3,9 @@
  * `buildRegistry` registers the named plugins in order; discovery is explicit, and an unknown name fails. Each name
  * that a plugin registers carries its plugin prefix, and no name is registered twice (ADR 0016).
  */
-import type { Action, CreationForm, Target, TimeUnit } from '@solo-rpg/shared/protocol'
+import {
+  CONFIRM_LEVELS, type Action, type ConfirmLevel, type CreationForm, type Target, type TimeUnit,
+} from '@solo-rpg/shared/protocol'
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { PluginError } from './errors.ts'
 import {
@@ -11,8 +13,11 @@ import {
   type PluginEventName,
 } from './events.ts'
 import { ENGINE_ITEM_KINDS, ItemKinds, type ItemCatalogue, type ItemKindData } from './item-kinds.ts'
+import { isOneOf } from './narrow.ts'
 import { parseOutcomes, type Outcome, type OutcomeSpec } from './outcomes.ts'
-import { byCodePoint, isWholeNumber, pyCopy, pyDict, pyGet, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
+import {
+  byCodePoint, isWholeNumber, pyCopy, pyDict, pyGet, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue,
+} from './python.ts'
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
 import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type Member, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
@@ -105,7 +110,6 @@ export type CreationFormState = (state: State) => Pick<CreationForm, 'roll' | 'a
 export const AUTO = 'auto'
 /** Confirm level of a procedure that the Referee must propose for the player to answer. */
 export const CONFIRM = 'confirm'
-export const CONFIRM_LEVELS = [AUTO, CONFIRM] as const
 
 /** Takes the state, the checked inputs of a procedure and the context, and returns a target from plugin data or null. */
 export type TargetSource = (state: State, inputs: PyDict<PyValue>, ctx: CommandContext) => Target | null
@@ -205,7 +209,7 @@ export class Procedure {
   readonly name: string
   readonly handler: CommandHandler
   /** The default confirm level. The campaign settings can change it. */
-  readonly confirm: string
+  readonly confirm: ConfirmLevel
   readonly label: string
   /** Input name to spec, in order. An input with no `default` is required. */
   readonly inputs: PyDict<InputSpec>
@@ -223,7 +227,7 @@ export class Procedure {
   constructor(
     name: string,
     handler: CommandHandler,
-    confirm: string,
+    confirm: ConfirmLevel,
     label: string,
     inputs: PyDict<InputSpec>,
     target = false,
@@ -450,7 +454,7 @@ export class Registry {
   ): void {
     this.checkPrefix('procedure', name)
     if (Object.hasOwn(this.procedures, name)) throw new PluginError(`procedure '${name}' is already registered`)
-    if (!(CONFIRM_LEVELS as readonly string[]).includes(confirm)) {
+    if (!isOneOf(CONFIRM_LEVELS, confirm)) {
       throw new PluginError(`procedure '${name}': confirm level '${confirm}' is not one of ${pyTupleRepr(CONFIRM_LEVELS)}`)
     }
     if (targetSource !== undefined && !target) throw new PluginError(`procedure '${name}': a target source needs target: true`)
