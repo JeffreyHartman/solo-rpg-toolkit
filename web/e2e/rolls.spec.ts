@@ -47,3 +47,19 @@ test('the fake test ruleset gets a roll button from its field spec', async ({ pa
 
   await expect(page.locator('article.card .outcome')).toHaveText('Strong hit')
 })
+
+test('the player types the target number of a character whose sheet has no score', async ({ page, launch }) => {
+  const harness = await launch({ dice: [9], editState: (state) => (state.party.members = [{ id: 'c1', name: 'Wall', hp: { value: 6, max: 6 } }]) })
+  await page.goto(harness.url)
+  await enterTable(page)
+
+  await page.getByRole('button', { name: 'Roll…' }).click()
+  await page.getByRole('menuitem', { name: 'Ability check' }).click()
+  const form = page.getByRole('dialog', { name: 'Ability check' })
+  await form.getByLabel('Modifier').fill('1')
+  await form.getByLabel('Target number').fill('7')
+  await form.getByRole('button', { name: 'Roll', exact: true }).click()
+
+  await expect(form).toHaveCount(0)
+  await expect(page.locator('article.card').filter({ hasText: 'Wall checks' })).toContainText('needs 7 or less')
+})

@@ -7,8 +7,9 @@
 
   let { procedure, filled }: { procedure: MenuProcedure; filled: Record<string, string | number> } = $props()
 
-  let values = $state<Record<string, string>>({})
-  let target = $state('')
+  // A number input gives a number, or null when it is empty.
+  let values = $state<Record<string, string | number | null>>({})
+  let target = $state<number | null>(null)
   let members = $derived(living(game.state?.party.members ?? []))
 
   $effect(() => {
@@ -18,10 +19,10 @@
       fresh[input.name] = String(filled[input.name] ?? input.default ?? first ?? '')
     }
     values = fresh
-    target = ''
+    target = null
   })
 
-  const ready = $derived(procedure.inputs.every((i) => !i.required || values[i.name]?.trim()))
+  const ready = $derived(procedure.inputs.every((i) => !i.required || String(values[i.name] ?? '').trim()))
 
   function submit(event: SubmitEvent): void {
     event.preventDefault()
@@ -30,7 +31,7 @@
       const value = values[input.name] ?? ''
       inputs[input.name] = input.type === 'integer' ? Number(value) : value
     }
-    if (procedure.target && target.trim()) inputs.target = Number(target)
+    if (procedure.target && target !== null) inputs.target = target
     act({ type: 'procedure', name: procedure.name, inputs })
     closeRoll()
   }
@@ -70,7 +71,7 @@
   {#if procedure.target}
     <label>
       <span class="dim">Target number</span>
-      <input type="number" step="1" placeholder="from the character sheet" bind:value={target} />
+      <input type="number" step="1" placeholder="only when the sheet has none" bind:value={target} />
     </label>
   {/if}
   <div class="buttons">
