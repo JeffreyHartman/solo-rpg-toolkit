@@ -8,6 +8,7 @@ import { member } from '../../../packages/server/src/party.ts'
 import { pyDict } from '../../../packages/server/src/python.ts'
 import { CONFIRM, type CommandHandler, type InputSpec, type Registry, type Trigger } from '../../../packages/server/src/registry.ts'
 import { PLAYER, wake, type State } from '../../../packages/server/src/state.ts'
+import { withArticle } from '../../../packages/server/src/words.ts'
 import { checkedOutcome, currentOutcomes, type Outcome } from './encounters.ts'
 import { rowName } from './tabledata.ts'
 
@@ -51,7 +52,7 @@ export const trapCheck: CommandHandler = (state, command, ctx) => {
   const row = challenge.detail!.result
   return [{
     type: 'check_requested', member: who.id, step, reason: `${who.name} faces the ${challenge.kind}: ${rowName(row).replace(/\.$/, '')}.`,
-    source: TRAP_CHECK, table_text: row, text: `${who.name} makes a ${stepLabel(step)} check against the ${challenge.kind}.`,
+    source: TRAP_CHECK, table_text: row, text: `${who.name} makes ${withArticle(stepLabel(step))} check against the ${challenge.kind}.`,
   }]
 }
 

@@ -77,6 +77,7 @@ const BAD_PLACES: [Record<string, unknown>, string][] = [
   [{ reason: '' }, 'token place needs a reason'],
   [{ label: '' }, 'a monster token needs a label'],
   [{ ref: '' }, 'a monster token needs a ref'],
+  [{ kind: 'npc', ref: '' }, 'an NPC token needs a ref'],
   [{ kind: 'party' }, "token kind must be monster or npc, got 'party'"],
   [{ kind: 'dragon' }, "token kind must be monster or npc, got 'dragon'"],
   [{ area: 'nowhere' }, "map 'level-1' has no area 'nowhere'"],

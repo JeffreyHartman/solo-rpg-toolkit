@@ -179,6 +179,14 @@ for (const [dcRolls, step] of [[[3], 'easy'], [[12], 'normal'], [[17], 'very_har
   })
 }
 
+for (const [dcRolls, check] of [[[3], 'an easy check'], [[12], 'a normal check'], [[1, 17], 'an extreme check']] as const) {
+  test(`the trap check names ${check}`, (t) => {
+    const engine = trapEngine(t, [...dcRolls])
+
+    assert.equal(trapCheck(engine)[0]!.text, `Brannoc makes ${check} against the trap.`)
+  })
+}
+
 test('a check that succeeds resolves the obstacle', (t) => {
   const { engine } = makeEngine(t, [11, 1, 3, 12]) // obstacle, DC +2 (easy, -4 in OSE), then the check die
   enter(engine)

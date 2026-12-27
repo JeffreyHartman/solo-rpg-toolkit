@@ -31,6 +31,7 @@ import { AREA_KEYS, areaProblems, checkStocker, connectionProblems, linkProblems
 import { activeMapId, findMap, maps, partyArea, setFog, visibleArea } from '../mapstate.ts'
 import { checkHashable, pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
 import type { Area, Connection, Door, Event, GameMap, Link, ShapePart, State } from '../state.ts'
+import { withArticle } from '../words.ts'
 
 const MAP_FOGS = ['hidden', 'known'] as const
 const AREA_FOGS = ['hidden', 'known', 'explored'] as const
@@ -181,7 +182,7 @@ function addLink(state: State, mapId: string, map: GameMap, command: Dict): Dict
   link.target = pyGet(raw, 'target', null)
   checkLinks(state, mapId, map, [...map.links, link], `link ${pyRepr(pyGet(link, 'id', null))} was not added`)
   map.links.push(link as unknown as Link)
-  return { link: link.id, text: `A ${pyStr(link.label)} appears in ${map.areas[link.area as string]!.name}.`, hidden: true }
+  return { link: link.id, text: `In ${map.areas[link.area as string]!.name}, ${withArticle(pyStr(link.label))} appears.`, hidden: true }
 }
 
 function linkTarget(state: State, mapId: string, map: GameMap, command: Dict): Dict {

@@ -73,8 +73,9 @@ function place(state: State, command: Record<string, unknown>, reason: string): 
   }
   const ref = text(command, 'ref')
   if (!ref) {
-    const what = kind === 'monster' ? 'a bestiary key' : "the name of the NPC's vault record"
-    throw new IllegalActionError(`a ${pyStr(kind)} token needs a ref: ${what}`)
+    throw new IllegalActionError(
+      kind === 'monster' ? 'a monster token needs a ref: a bestiary key' : "an NPC token needs a ref: the name of the NPC's vault record",
+    )
   }
   const label = text(command, 'label')
   if (kind === 'monster' && !label) {
