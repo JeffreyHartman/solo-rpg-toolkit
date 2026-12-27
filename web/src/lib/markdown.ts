@@ -1,5 +1,5 @@
 /**
- * Renders markdown to HTML that is safe to put in the page: raw HTML, script URLs, inline styles and
+ * Renders markdown to HTML that is safe to put in the page: scripts, script URLs, style sheets, inline styles and
  * media sources that load from another host do not survive.
  */
 import DOMPurify from 'dompurify'
@@ -18,7 +18,7 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   }
 })
 
-const sanitize = (html: string) => DOMPurify.sanitize(html, { USE_PROFILES: { html: true }, FORBID_ATTR: ['style'] })
+const sanitize = (html: string) => DOMPurify.sanitize(html, { USE_PROFILES: { html: true }, FORBID_TAGS: ['style'], FORBID_ATTR: ['style'] })
 
 export function renderMarkdown(text: string): string {
   return sanitize(marked.parse(text, { async: false, gfm: true }))

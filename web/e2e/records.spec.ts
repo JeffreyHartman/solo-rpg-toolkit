@@ -16,7 +16,8 @@ const RECORDS: Record<string, string> = {
   'Lore & World/Old Mag.md': '# Old Mag\n\nA song.\n',
   'Threads/The Watcher.md':
     '# The Watcher\n\nIt sees you.\n\n![eye](https://tracker.example/eye.png)\n\n'
-    + '<img src="//tracker.example/pixel.gif"><p style="background:url(https://tracker.example/bg.png)">Dark.</p>\n',
+    + '<img src="//tracker.example/pixel.gif"><p style="background:url(https://tracker.example/bg.png)">Dark.</p>\n'
+    + '<style>@import url(https://tracker.example/page.css);</style>\n',
 }
 
 /** Writes the records into the vault of `harness`, and a Referee secret that a vault symlink points to. */
@@ -133,7 +134,7 @@ test('a record loads no image or style from another host', async ({ page, launch
 
   const watcher = record(page, 'The Watcher')
   await expect(watcher).toContainText('Dark.')
-  await expect(watcher.locator('[src], [style]')).toHaveCount(0)
+  await expect(watcher.locator('style, [src], [style]')).toHaveCount(0)
   expect(remote).toEqual([])
 })
 
