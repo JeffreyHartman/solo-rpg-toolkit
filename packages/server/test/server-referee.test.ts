@@ -255,6 +255,17 @@ Narrate the result.`)
 Narrate the result.`)
 })
 
+test('the input for an encounter holds the words of the table for the monsters', async (t) => {
+  const { engine } = makeEngine(t, [16, 1, 2, 2, 5, 5, 3, 4]) // two goblins, 40 feet away, neutral
+  const { client, referee } = await refereeClient(t, [[Say('They look up.')]], [], engine)
+
+  client.send({ type: 'act', command: { type: 'move', to: 'area-2' } })
+  await receiveTurn(client)
+
+  const input = referee.turnsSeen[0]!.playerInput
+  assert.ok(input.includes('Combat: Two fake goblins') && input.includes('2 goblins appear in Area 2.\n'), input)
+})
+
 test('a play turn gives the Referee the hidden roll of the party\'s area and of no other area', async (t) => {
   const { engine } = makeEngine(t, [9, 1, 3, 13, 1]) // a trap in the hall, then a secret in the chamber
   for (const to of ['area-2', 'start', 'chamber']) engine.act({ type: 'move', to })

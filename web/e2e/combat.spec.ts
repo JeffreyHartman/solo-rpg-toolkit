@@ -29,6 +29,9 @@ test('a group that is not hostile stands by until the player attacks it', async 
   await page.locator('nav.actions').getByRole('button', { name: 'Take the east arch' }).click()
 
   await expect(page.locator('article.card', { hasText: '2 goblins, 40 feet away' }).locator('.outcome')).toHaveText('Neutral')
+  await expect(page.locator('.row.event')).toHaveText([
+    'New area: Long Hall.', '2 goblins appear in Long Hall.', 'The party moves from Gatehouse to Long Hall.', 'Day 1, turn 2.',
+  ])
   await expect(token(page, 'monster-1')).toBeVisible()
   await expect(panel(page)).toHaveCount(0)
 

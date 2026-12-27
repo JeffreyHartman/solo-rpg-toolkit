@@ -3,10 +3,10 @@
  * record of each encounter.
  *
  * The answer rolls the distance, the surprise of the party, the surprise of the monsters and the reaction, in that
- * order, places the monster token and shows the encounter card. A hostile group starts a fight or joins it. Any other
- * group stands by, and a wake asks the Referee to play it. The record is in `state.ose.encounters` (`data.ts`) while the
- * token is on a map: the engine removes the token of a group that is all out of a fight. When the token goes, the module
- * emits `encounter_ended`.
+ * order, places the monster token, whose line replaces that of the event, and shows the encounter card. A hostile group
+ * starts a fight or joins it. Any other group stands by, and a wake asks the Referee to play it. The record is in
+ * `state.ose.encounters` (`data.ts`) while the token is on a map: the engine removes the token of a group that is all
+ * out of a fight. When the token goes, the module emits `encounter_ended`.
  */
 import { PluginError } from '../../../packages/server/src/errors.ts'
 import type { EngineEvent } from '../../../packages/server/src/events.ts'
@@ -47,6 +47,7 @@ function encounterResponder(dataDir: string, bestiary: Bestiary): Responder<Engi
     const { ref, label } = groupToken(monsters, bestiary, ctx.dice)
     const { card, met, ...rolled } = rollEncounter(label, dataDir, ctx.dice)
     const placed = placeGroup(state, event.area ?? partyArea(state), ref, label, `the encounter roll: ${monsters}`)
+    delete event.text
     const token = placed.token as Token
     const record: EncounterRecord = {
       map: placed.map as string, area: token.area, cause, monsters, ...(outcome === undefined ? {} : { outcome }), ...rolled,
