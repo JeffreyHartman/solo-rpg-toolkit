@@ -53,7 +53,8 @@ export function eventLine(event: Event): string {
   return pyStr(pyOr(event.text, event.type))
 }
 
-/** The line of `event` for the Referee. */
+/** The line of `event` for the Referee, with the whole table row of a table card. */
 export function refereeLine(event: Event): string {
-  return isHidden(event) ? `${eventLine(event)} ${HIDDEN_MARK}` : eventLine(event)
+  const line = event.table_text ? `${eventLine(event)} [table row: ${pyStr(event.table_text)}]` : eventLine(event)
+  return isHidden(event) ? `${line} ${HIDDEN_MARK}` : line
 }

@@ -302,7 +302,7 @@ test('gem treasure counts gems by name', (t) => {
 test('item treasure rolls its table and counts the item', (t) => {
   let { engine } = makeEngine(t, [7, 1])
   treasure(engine)
-  assert.deepEqual(gear(engine), { 'Fake Healing': 1 })
+  assert.deepEqual(gear(engine), { 'Potion of Fake Healing': 1 })
   ;({ engine } = makeEngine(t, [9])) // a scroll has no sub-table here
   treasure(engine)
   assert.deepEqual(gear(engine), { Scroll: 1 })
@@ -321,7 +321,7 @@ test('no treasure and contact poison reroll', (t) => {
 test('additional treasure applies both rolls', (t) => {
   const { engine } = makeEngine(t, [11, 9, 7, 1]) // scroll and potion
   treasure(engine)
-  assert.deepEqual(gear(engine), { Scroll: 1, 'Fake Healing': 1 })
+  assert.deepEqual(gear(engine), { Scroll: 1, 'Potion of Fake Healing': 1 })
 })
 
 test('favorable treasure asks the player to pick a draw', (t) => {
@@ -330,11 +330,11 @@ test('favorable treasure asks the player to pick a draw', (t) => {
   assert.deepEqual(gear(engine), {})
   const card = engine.state().judgments!.pending[0] as { id: string; category: string; options: string[]; suggestion: string }
   assert.equal(card.category, 'flextale.treasure')
-  assert.deepEqual(card.options, ['First draw: Scroll', 'Second draw: Fake Healing'])
+  assert.deepEqual(card.options, ['First draw: Scroll', 'Second draw: Potion of Fake Healing'])
   assert.equal(card.suggestion, 'First draw: Scroll') // the higher first roll
   assert.ok(!events.some((e) => e.type === 'gear_found'))
-  engine.act({ type: 'answer_judgment', id: card.id, answer: 'Second draw: Fake Healing' })
-  assert.deepEqual(gear(engine), { 'Fake Healing': 1 })
+  engine.act({ type: 'answer_judgment', id: card.id, answer: 'Second draw: Potion of Fake Healing' })
+  assert.deepEqual(gear(engine), { 'Potion of Fake Healing': 1 })
   assert.deepEqual(engine.state().judgments!.pending, [])
 })
 
@@ -529,14 +529,37 @@ test('the vault holds only what the player saw, and the Referee log holds the hi
 `)
   assert.equal(readFileSync(paths.refereeLog(1), 'utf8'), `# Session 001 Referee log
 
-- Encounter: rolled 13 on d20: Secret
-- Secret: rolled 1 on d20: A hidden latch
-- Encounter: rolled 9 on d20: Trap
-- Trap: rolled 1 on d20: Dart: Save vs breath
-- DC: rolled 3 on d20: +2 on roll
+- Encounter: Secret [table row: Secret] (hidden from the player)
+- Secret: A hidden latch [table row: A hidden latch] (hidden from the player)
+- Encounter: Trap [table row: Trap] (hidden from the player)
+- Trap: Dart [table row: Dart: Save vs breath] (hidden from the player)
+- DC: +2 on roll [table row: +2 on roll] (hidden from the player)
 `)
   const notes = readdirSync(paths.vault, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.md'))
-  assert.deepEqual(notes.filter((name) => /rolled \d+ on d20/.test(readFileSync(join(paths.vault, name), 'utf8'))), [])
+  assert.deepEqual(notes.filter((name) => /hidden latch|Dart|Save vs breath/.test(readFileSync(join(paths.vault, name), 'utf8'))), [])
+})
+
+test('a card shows the name of its row, and the Referee also reads the whole row', (t) => {
+  const { engine } = makeEngine(t, [11, 1, 3]) // an obstacle with a DC
+  const events = enter(engine)
+
+  const card = events.find((e) => e.procedure === 'flextale.encounter_detail')!
+  assert.deepEqual([card.text, card.table_text], ['Obstacle: Rubble', 'Rubble: Strength check'])
+  const { referee, player } = engine.unseenDigest()
+  assert.ok(referee!.includes('Obstacle: Rubble [table row: Rubble: Strength check]'), referee!)
+  assert.ok(player!.includes('Obstacle: Rubble'), player!)
+  const log = readFileSync(engine.paths.rawLog(1), 'utf8')
+  assert.ok(log.includes('- Obstacle: Rubble\n'), log)
+  assert.ok(!player!.includes('Strength check') && !log.includes('Strength check'))
+})
+
+test('the digest of the Referee keeps two rows that share a name', (t) => {
+  const tables = { ...DEFAULT_TABLES, 'potion-a': [[1, 10, 'Fake Brew: heals'], [11, 20, 'Fake Brew: burns']] as [number, number, string][] }
+  const { engine } = makeEngine(t, [11, 7, 1, 7, 11], { tables }) // additional treasure: two potions
+  treasure(engine)
+
+  const { referee } = engine.unseenDigest()
+  assert.ok(referee!.includes('Fake Brew: heals') && referee!.includes('Fake Brew: burns'), referee!)
 })
 
 test('a trap shows once its check is requested', (t) => {
