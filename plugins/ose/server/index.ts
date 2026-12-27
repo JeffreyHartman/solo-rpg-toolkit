@@ -97,6 +97,7 @@ export class OsePlugin implements Plugin {
     const showShop = services.shopView(this.dataDir)
     registry.addPlayerView('ose', (data, state) => {
       keptHp.hideHitPoints(data as OseData)
+      encounters.hideOutcomeIndex(data as OseData)
       showShop(data, state)
     })
     registry.addProcedure('ose.create_character', createCharacter(this.dataDir), undefined, {

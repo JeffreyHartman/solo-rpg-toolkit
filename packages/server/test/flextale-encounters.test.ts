@@ -1020,3 +1020,18 @@ test('a rest roll that finds an obstacle wakes the referee', (t) => {
   assert.ok((woken!.reason as string).includes('obstacle'))
 })
 
+
+test('monsters that come after a hidden roll look to the player like monsters that come after nothing', (t) => {
+  const seen = (rolls: number[]) => {
+    const { engine } = makeEngine(t, [...rolls, 16, 1, 2, 2, 5, 5, 3, 4]) // then the rest brings two goblins, neutral
+    enter(engine)
+    const rested = playerEvents(engine.act({ type: 'procedure', name: 'ose.rest' }))
+    const met = engine.playerState()
+    const gone = playerEvents(engine.act({ type: 'token', change: 'remove', id: 'monster-1', reason: 'They leave.' }, 'referee'))
+    return { rested, met, gone, log: rawLog(engine) }
+  }
+
+  const nothing = seen([3])
+
+  for (const [, dice] of HIDDEN_ROLLS) assert.deepEqual(seen(dice), nothing)
+})

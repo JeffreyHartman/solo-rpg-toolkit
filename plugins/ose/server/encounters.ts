@@ -19,7 +19,7 @@ import { timeOf } from '../../../packages/server/src/time.ts'
 import { placeGroup } from '../../../packages/server/src/commands/tokens.ts'
 import type { Bestiary } from './bestiary.ts'
 import { groupToken, joinFight } from './combat.ts'
-import { encounterOf, oseData, type EncounterRecord } from './data.ts'
+import { encounterOf, oseData, type EncounterRecord, type OseData } from './data.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
 
 /** The two results of the surprise table. A result text starts with its label. */
@@ -39,6 +39,11 @@ export function register(registry: Registry, dataDir: string, bestiary: Bestiary
   registry.addTrigger('token', encounterEndTrigger)
   registry.addTrigger('moved', metOnEntryTrigger)
   registry.addTrigger('moved', leftBehindTrigger)
+}
+
+/** Take the outcome index out of the player's copy of each record, because it counts the hidden outcomes too. */
+export function hideOutcomeIndex(data: OseData): void {
+  for (const record of Object.values(data.encounters ?? {})) delete record.outcome
 }
 
 function encounterResponder(dataDir: string, bestiary: Bestiary): Responder<EngineEvent<'encounter'>> {
