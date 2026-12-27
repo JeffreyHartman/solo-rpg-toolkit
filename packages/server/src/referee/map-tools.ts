@@ -5,6 +5,7 @@
 import type { Engine } from '../engine.ts'
 import { CHANGES as SET_MAP_CHANGES } from '../commands/mapedits.ts'
 import { findMap, maps } from '../mapstate.ts'
+import { isHidden } from '../playerview.ts'
 import { checkHashable, pyDict, pyGet, pyStr, truthy, type PyValue } from '../python.ts'
 import { REFEREE, type State } from '../state.ts'
 import type { EngineTool, ToolOutcome } from './tools.ts'
@@ -14,7 +15,7 @@ const SHAPE = {
   description: 'Parts in map units: {"rect": [x, y, w, h]} or {"poly": [[x, y], ...]}. Leave it out to let the engine lay the area out.',
   items: { type: 'object' },
 }
-const REASON = { type: 'string', description: 'Why, in one line. The raw log keeps it.' }
+const REASON = { type: 'string', description: 'Why, in one line. The raw log keeps it, or the Referee log when the player sees no card.' }
 
 /** Source referee also needs name, size, areas and connections; the engine names what is missing. */
 const MAKE_MAP_SCHEMA: Record<string, unknown> = {
@@ -64,15 +65,17 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
     },
     connections: {
       type: 'array',
-      description: 'Ways between two areas of this map: {id, a, b, label?, door?}. A door is {state, secret?, trap?}: state is open, ' +
-        'closed or locked; secret is hidden or found, and the player does not see a hidden one; trap is {state: hidden, found or ' +
+      description: 'Ways between two areas of this map: {id, a, b, label?, door?}. Give a label only to a way ' +
+        'with a name of its own, a noun such as "rope bridge"; the engine names the others by side, such as "west door". ' +
+        'A door is {state, secret?, trap?}: state is open, closed or locked; secret is hidden or found, and the player does not see a hidden one; trap is {state: hidden, found or ' +
         'spent, text, resets?}. No door is an open gap.',
       items: { type: 'object' },
     },
     links: {
       type: 'array',
       description: 'One-way ways from an area of this map to an area of another map, such as a staircase: ' +
-        '{id, area, label, target?: {map, area}, at?: [x, y], door?}. Leave out the target for a map not made yet; ' +
+        '{id, area, label, target?: {map, area}, at?: [x, y], door?}. The label is a noun, such as "cellar hatch", ' +
+        'which a button shows as "Take the cellar hatch". Leave out the target for a map not made yet; ' +
         'taking that link wakes you. A return link is a second link on the other map.',
       items: { type: 'object' },
     },
@@ -101,7 +104,11 @@ const TOKEN_SCHEMA: Record<string, unknown> = {
       type: 'string',
       description: "place only. Required for a monster: one token stands for one group, for example '3 goblins'.",
     },
-    map: { type: 'string', description: 'place only. Default: the active map.' },
+    map: {
+      type: 'string',
+      description: 'place: default the active map. move: another map to go to, for example when monsters follow the ' +
+        "party through a link; default the token's own map.",
+    },
     area: { type: 'string', description: 'place and move: the area the token stands in.' },
     id: { type: 'string', description: 'move and remove: the token id.' },
   },
@@ -130,7 +137,7 @@ const SET_MAP_SCHEMA: Record<string, unknown> = {
       description: 'add_area only: connections {id, a, b, label?, door?} that join the new area to areas of the map.',
     },
     link: {
-      description: 'add_link: the new link {id, area, label, target?: {map, area}, at?, door?}. ' +
+      description: 'add_link: the new link {id, area, label, target?: {map, area}, at?, door?}, with a noun as its label. ' +
         'link_target, remove_link and door: the link id.',
     },
     target: { type: ['object', 'null'], description: 'link_target only: {map, area}, or null for a link that leads to no map yet.' },
@@ -189,7 +196,7 @@ function placeParty(engine: Engine, args: Record<string, unknown>): ToolOutcome 
 function token(engine: Engine, args: Record<string, unknown>): ToolOutcome {
   const command = pyDict([['type', 'token'], ...picked(args, TOKEN_SCHEMA)] as [string, PyValue][])
   const events = engine.act(command, REFEREE)
-  const shown = events.some((e) => !truthy(e.hidden as PyValue))
+  const shown = events.some((e) => !isHidden(e))
   return { output: { token: events[0]!.token, shown }, events }
 }
 
@@ -202,7 +209,7 @@ function tokenLabel(_engine: Engine, args: Record<string, unknown>): string {
 function setMap(engine: Engine, args: Record<string, unknown>): ToolOutcome {
   const command = pyDict([['type', 'set_map'], ...picked(args, SET_MAP_SCHEMA)] as [string, PyValue][])
   const events = engine.act(command, REFEREE)
-  return { output: { events, shown: !truthy(events[0]!.hidden as PyValue) }, events }
+  return { output: { events, shown: !isHidden(events[0]!) }, events }
 }
 
 export const MAP_TOOLS: EngineTool[] = [
@@ -232,7 +239,8 @@ export const MAP_TOOLS: EngineTool[] = [
     name: 'token',
     description:
       'Place, move, or remove a monster or NPC token that you add to the world yourself; an encounter ' +
-      'procedure places its own monster tokens. A monster token stands for one group and needs a label. ' +
+      'procedure places its own monster tokens. A move, also to another map, keeps the id, label and ' +
+      'encounter of the token, and a removal ends the encounter. A monster token stands for one group and needs a label. ' +
       "The player sees a card only when the token is in the party's area or leaves it, and sees the token " +
       'only while the party stands in its area.',
     inputSchema: TOKEN_SCHEMA,
@@ -246,7 +254,7 @@ export const MAP_TOOLS: EngineTool[] = [
       'a new area, a new link, the target of a link, a removed link, a door, or the stocker. The engine checks ' +
       'the structure as make_map does, and refuses hidden fog for an explored area or for the map the party ' +
       "is on. The player sees a card only for fog that becomes known and for a door change in the party's area; " +
-      'the raw log keeps the rest.',
+      'the Referee log keeps the rest.',
     inputSchema: SET_MAP_SCHEMA,
     label: () => 'Changing the map',
     run: setMap,

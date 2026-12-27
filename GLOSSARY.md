@@ -49,7 +49,7 @@ A party that has members, all of them dead. The harness offers the player a new 
 _Avoid_: wiped party, game over (play goes on)
 
 **Body**:
-The token that a dead character leaves in the area where it died, when a new character takes its place. It holds the character as it died, and the dead character stays the carrier of its items.
+The token that a dead character leaves in the area where it died, when a new character joins the party or when the player leaves the body behind. It holds the character as it died, and the dead character stays the carrier of its items until a living member takes them.
 _Avoid_: corpse token, grave
 
 **Item**:
@@ -161,8 +161,12 @@ The Obsidian folder that holds the records of one campaign. The player can open 
 _Avoid_: journal (when it means the folder), notes folder
 
 **Raw log**:
-The engine's record of everything in the play of one session, events and chat, in play order. Nobody edits it.
+The engine's record of the play of one session as the player saw it: events and chat, in play order. Nobody edits it.
 _Avoid_: transcript, session log
+
+**Referee log**:
+The engine's record of the hidden events of one session, in play order, in the Referee folder. Nobody edits it.
+_Avoid_: secret log, hidden log
 
 **Session note**:
 The Referee's short story of one session, written from the raw log at End session, with links to the records.
@@ -188,6 +192,10 @@ _Avoid_: current scene, current level
 A way from an area of one map to an area of another map, for example a staircase or a dungeon entrance. A link goes one way. Taking it moves the party to the other map, which becomes the active map.
 _Avoid_: portal, exit (when it means a way to another map), teleport
 
+**Way**:
+A connection or a link out of an area, for example an arch or a staircase. Its name is its label, or else its side of the area, for example "west door". An open way has no door, or an open one.
+_Avoid_: exit, carrier (a carrier holds an item)
+
 **Door**:
 A door on a connection between two areas, or on a link. It is open, closed, or locked. It can also be secret and it can be trapped. A connection with no door is an open way, for example an arch.
 _Avoid_: exit (when it means a door), portal, gate (when it means any door)
@@ -199,6 +207,22 @@ _Avoid_: map setting, map property, tag
 **Token**:
 The mark of the party, a group of monsters, an NPC, or a body on a map. A token stands in one area. The player moves only the party token.
 _Avoid_: piece, mini, avatar
+
+**Encounter**:
+The time from when the party and a group of monsters meet until the monsters are beaten or gone. It has a distance, a reaction and surprise. A fight is one way that an encounter goes on.
+_Avoid_: combat (for an encounter with no fight)
+
+**Hold**:
+To do nothing in one round of a fight. When the player ends the party's turn, each member who has not acted holds.
+_Avoid_: pass, wait, skip
+
+**Withdraw**:
+To leave a fight after each monster has had one more turn. The party goes through one way out of its area, and the Referee decides whether the monsters follow.
+_Avoid_: retreat, fall back
+
+**Run**:
+To leave a fight at once, through one way out of the area. Each monster in the fight first gets one attack with a bonus.
+_Avoid_: flee (for one of the two; the party flees when it withdraws or runs)
 
 **Step**:
 One move of the party token along one connection, or through one link, from the area of the party. Each step emits one `moved` event.
@@ -237,7 +261,7 @@ A chat message from the player or the Referee about the game, not inside the fic
 _Avoid_: OOC note (alone), meta message, table talk
 
 **Digest**:
-The lines that a Referee turn gets before the player input: one short line for each direct action or other command whose events the Referee did not see. The engine keeps a cursor at the last event that the Referee saw.
+The lines that a Referee turn gets before the player input: one short line for each direct action or other command whose events the Referee did not see, and one for each hidden event. The engine keeps a cursor at the last event that the Referee saw.
 _Avoid_: recap (the Referee's retelling at the start of a session), changelog, summary
 
 **Actor**:
@@ -271,8 +295,12 @@ Plugin code that answers a one-responder event, for example the FlexTale Simple 
 _Avoid_: handler, provider
 
 **Engine event**:
-A record of one thing in play that the engine writes to the raw log, for example a step of the party token or a pass of time. Triggers run on it. It is a broadcast event or a one-responder event.
+A record of one thing in play that the engine keeps in the chat history, for example a step of the party token or a pass of time. Triggers run on it. It is a broadcast event or a one-responder event.
 _Avoid_: hook (a hook is a story lead), message (a message goes between the server and the web app)
+
+**Hidden event**:
+An engine event that the player must not see, for example the roll of a secret door that the party has not found. The Referee gets its line with the mark "(hidden from the player)".
+_Avoid_: secret event, private event
 
 **Plugin event**:
 An engine event that one plugin declares, with a name under the plugin prefix, for example `flextale.encounter`. The engine declares every other event.

@@ -5,7 +5,7 @@
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
-import { byCodePoint, pyStr, type PyValue } from '../../../packages/server/src/python.ts'
+import { byCodePoint, pyStr, pyStrip, type PyValue } from '../../../packages/server/src/python.ts'
 import type { CommandContext } from '../../../packages/server/src/registry.ts'
 import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import type { CampaignSettings } from '../../../packages/server/src/settings.ts'
@@ -88,14 +88,21 @@ export function contextLetter(state: State, ctx: CommandContext): string {
   return lowerText(value)
 }
 
+/** The name of a table row: its text up to the first `:` or `(`, or through the first `...`. */
+export function rowName(row: string): string {
+  return pyStrip(row.split(/[:(]|(?<=\.\.\.)/u)[0]!)
+}
+
 /**
- * A mechanics card for one table roll. The table text goes into `text`, and `outcome` is what the plugin read from it.
+ * A mechanics card for one table roll. `text` names the row, `table_text` is the whole row, and `outcome` is what the
+ * plugin read from it.
  * The card cites the rule that the table names, else the QuickStart section of the table, else the rule of `procedure`.
  */
 export function card(procedure: string, rolled: TableRoll, label: string, outcome: string): Event {
   const event: Event = {
     type: 'mechanics',
-    text: `${label}: rolled ${rolled.roll} on ${rolled.dice}: ${rolled.result}`,
+    text: `${label}: ${rowName(rolled.result)}`,
+    table_text: rolled.result,
     procedure,
     outcome,
     dice: rolled.dice,

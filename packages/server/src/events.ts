@@ -7,6 +7,7 @@
  */
 import type { CheckOutcome, CheckRequest, CheckStep, JudgmentCall, Proposal } from '@solo-rpg/shared/protocol'
 import type { Row } from './combat.ts'
+import type { WayKey } from './doors.ts'
 import type { Token } from './state.ts'
 
 /** Every trigger on the event runs, in the order engine, ruleset, then modules in campaign plugin order. */
@@ -36,18 +37,23 @@ export function stepLabel(step: CheckStep): string {
   return step.replace('_', ' ')
 }
 
-/** The rows that start or join a fight, and the `outcome` of the `encounter` that brought them, when one did. */
-type FightRows = { rows: Row[]; outcome?: number }
-
 /** The fields of each engine event, by event type. */
 export interface EngineEventFields {
-  moved: { map: string | null; from: string; to: string; connection?: string; link?: string; from_map?: string | null; route?: true }
+  moved: { map: string | null; from: string; to: string; connection?: string; link?: string; from_map?: string | null; route?: true; fled?: true }
   route: { map: string | null; areas: string[]; to: string; stopped?: { area: string; reason: string } }
   area_revealed: { area: string }
   area_known: { map: string; area: string; hidden?: true }
   map_made: { map: string; name: string; source: string; entrance: string | null; reason: string; hidden: true }
   map_changed: { change: string; map: string; reason: string }
-  token: { change: string; map: string; token: Token; reason: string; hidden?: true }
+  token: {
+    change: string
+    map: string
+    token: Token
+    reason: string
+    /** The engine removed the token because its whole group is out of the fight. */
+    out?: true
+    hidden?: true
+  }
   token_label: { token: string; label: string }
   door_opened: DoorPlace
   door_closed: DoorPlace
@@ -68,12 +74,14 @@ export interface EngineEventFields {
   item_removed: ItemChange
   item_given: { from: string; to: string; item: string; name: string; quantity: number }
   coins_given: { from: string; to: string; coin: string; amount: number }
+  gear_taken: { body: string; to: string; items: { item: string; name: string; quantity: number }[]; coins: Record<string, number> }
   gear_found: { coins: Record<string, number>; items: Record<string, unknown>[] }
   light_requested: { who: string; source: string }
   check_requested: CheckRequest
   check_resolved: { request: CheckRequest; outcome: CheckOutcome }
   light_lit: { source: string; bearer: string; amount: number; unit: string; id?: string }
   light_out: { id: string; source: string; bearer: string | null }
+  light_passed: { from: string; to: string }
   time_passed: {
     from: number
     to: number
@@ -101,9 +109,13 @@ export interface EngineEventFields {
   judgment_decided: { category: string; question: string; answer: string; reason: string }
   judgment_answered: { id: string; category: string; answer: string }
   judgment_lapsed: { id: string; reason: string }
-  combat_started: FightRows
-  combat_joined: FightRows
-  combat_ended: { result: string }
+  combat_started: { rows: Row[] }
+  combat_joined: { rows: Row[] }
+  combat_ended: {
+    result: 'victory' | 'defeat' | 'fled'
+    /** The way out of the area that a party that fled takes. */
+    way?: WayKey
+  }
   round_started: { round: number }
   round_ended: { round: number }
   member_died: { member: string }
@@ -123,10 +135,26 @@ export interface EngineEventFields {
     /** The index of the outcome of the generator's encounter roll that holds these monsters. */
     outcome?: number
   }
+  encounter_ended: {
+    /** The map and the area where the encounter began, which the monsters can have left since. */
+    map: string
+    area: string
+    /** The id of the monster token. */
+    token: string
+    cause: EngineEventFields['encounter']['cause']
+    /** The `outcome` of the `encounter` event, when it had one. */
+    outcome?: number
+    /** `won` when the monsters are out of a fight, `parted` when their token was removed. */
+    result: 'won' | 'parted'
+    hidden?: true
+  }
   wake: { reason: string }
   session_started: { session: number }
   session_ended: { session: number }
-  ooc_note: Record<never, never>
+  ooc_note: {
+    /** True when the note answers an out-of-character message of the player. */
+    answer?: true
+  }
 }
 
 export type EngineEventName = keyof EngineEventFields
@@ -163,12 +191,14 @@ export const ENGINE_EVENTS = {
   item_removed: { kind: BROADCAST, doc: 'The Referee took an item, or part of it, away.' },
   item_given: { kind: BROADCAST, doc: 'The player gave an item, or part of it, to another carrier.' },
   coins_given: { kind: BROADCAST, doc: 'The player gave an amount of one coin to another carrier.' },
+  gear_taken: { kind: BROADCAST, doc: 'A living member took all the items and coins of a body.' },
   gear_found: { kind: BROADCAST, doc: 'A procedure found coins and items, which the engine gives to the party.' },
   light_requested: { kind: ONE_RESPONDER, doc: 'A member lights a light source; the answer is a light_lit event with its burn time.' },
   check_requested: { kind: ONE_RESPONDER, doc: 'A module asks the ruleset for a check; the answer rolls it and ends with check_resolved.' },
   check_resolved: { kind: BROADCAST, doc: 'The ruleset rolled a requested check, with the request and the outcome.' },
   light_lit: { kind: BROADCAST, doc: 'A light source starts to burn, and the engine adds it to the light list.' },
   light_out: { kind: BROADCAST, doc: 'A light source burned out, or the player put it out.' },
+  light_passed: { kind: BROADCAST, doc: 'The light of a member who died went to a living member.' },
   time_passed: { kind: BROADCAST, doc: 'Engine time moved forward because the fiction moved on (ADR 0013).' },
   time_set: { kind: BROADCAST, doc: 'Engine time was put at a new value to fix a mistake; no trigger acts on it.' },
   mechanics: { kind: BROADCAST, doc: 'The mechanics card of a roll or an edit.' },
@@ -183,17 +213,18 @@ export const ENGINE_EVENTS = {
   judgment_lapsed: { kind: BROADCAST, doc: 'An answered judgment call did not resume its procedure, because the procedure now acts for the dead.' },
   combat_started: { kind: BROADCAST, doc: 'A fight started with its first rows.' },
   combat_joined: { kind: BROADCAST, doc: 'More foes joined the fight.' },
-  combat_ended: { kind: BROADCAST, doc: 'The fight ended, with its result.' },
+  combat_ended: { kind: BROADCAST, doc: 'The fight ended in victory or defeat, or the party fled from it.' },
   round_started: { kind: BROADCAST, doc: 'A round of the fight started.' },
   round_ended: { kind: BROADCAST, doc: 'A round of the fight ended.' },
   member_died: { kind: BROADCAST, doc: 'The ruleset ruled that a party member died; the engine gives the member the dead condition.' },
   party_fallen: { kind: BROADCAST, doc: 'Every member of the party is dead.' },
-  member_left: { kind: BROADCAST, doc: 'A dead member left the party for a new character, and left a body token where it died.' },
+  member_left: { kind: BROADCAST, doc: 'A dead member left the party, and left a body token where it died.' },
   monster_down: { kind: BROADCAST, doc: 'A foe of the fight fell to 0 hit points and is out.' },
   monster_fled: { kind: BROADCAST, doc: 'A foe of the fight fled and is out.' },
   monster_turn: { kind: ONE_RESPONDER, doc: 'A foe of the fight acts; the answer is a monster_decision event.' },
   monster_decision: { kind: ONE_RESPONDER, doc: 'A foe of the fight chose its action; the answer resolves it.' },
-  encounter: { kind: ONE_RESPONDER, doc: 'An encounter roll found monsters; the answer places them and starts or joins a fight.' },
+  encounter: { kind: ONE_RESPONDER, doc: 'An encounter roll found monsters; the answer places them and can start a fight.' },
+  encounter_ended: { kind: BROADCAST, doc: 'The monsters of an encounter are beaten or gone.' },
   wake: { kind: BROADCAST, doc: 'The Referee must answer, so a Referee turn starts (ADR 0005).' },
   session_started: { kind: BROADCAST, doc: 'A session started; the chat shows its card.' },
   session_ended: { kind: BROADCAST, doc: 'The player ended a session.' },

@@ -1,6 +1,11 @@
-<!-- The styled render of the map in view (the active map, or another known map) in map units: ground, areas by terrain, gaps, features, fog, doors, labels, links and the tokens with their labels. A click on an NPC token opens its record. Drag pans, the wheel zooms. A click on a door of the party area opens its actions. On the active map, a drag of the party token shows the route that the engine lists for the area under the pointer, and the drop sends the drop point. -->
+<!-- The styled render of the map in view (the active map, or another known map) in map units: ground, areas by terrain, gaps, features, fog, doors, labels, links and the tokens with their labels. A click on an NPC token opens its record. Drag pans, the wheel zooms, and a step of the party out of the free area centres its token. A click on a door of the party area opens its actions. On the active map, a drag of the party token shows the route that the engine lists for the area under the pointer, and the drop sends the drop point. -->
+<script lang="ts" module>
+  /** The edges, in pixels of the map view, of the part that no dock and no bar covers. */
+  export type FreeArea = { left: number; right: number; top: number; bottom: number }
+</script>
+
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { tick } from 'svelte'
   import MapDoor from './MapDoor.svelte'
   import MapFeature from './MapFeature.svelte'
   import { iconOf, lookOf, type Look } from './mapLooks'
@@ -12,7 +17,7 @@
   import { openRecord } from './reader'
   import { act, doorActions, game, linkActionFor, moveActionTo } from './socket.svelte'
 
-  let { snapshot }: { snapshot: EngineState } = $props()
+  let { snapshot, freeArea }: { snapshot: EngineState; freeArea: () => FreeArea } = $props()
 
   // Another known map in view is read-only: its areas, doors and links offer no action, and the party is not on it.
   let viewing = $derived(viewedMapId(snapshot) !== null)
@@ -27,6 +32,8 @@
 
   // Screen pixels per grid space at zoom 1.
   const CELL = 32
+  // Screen pixels at zoom 1.
+  const PARTY_RADIUS = 8
   const DRAG_THRESHOLD = 4
 
   let view = $state({ x: 0, y: 0, k: 1 })
@@ -78,14 +85,14 @@
       const dy = ((by - ay) / length) * reach
       const from: Point = aShown ? [ax - dx, ay - dy] : [ax, ay]
       const to: Point = bShown ? [bx + dx, by + dy] : [bx, by]
+      const lit = c.a === party?.area || c.b === party?.area
       return [{
         id: c.id,
         path: `M${from[0]} ${from[1]}L${to[0]} ${to[1]}`,
         between: `M${ax} ${ay}L${bx} ${by}`,
         touching: c.gap.touching,
-        lit: c.a === party?.area || c.b === party?.area,
-        step: stepThrough(c.id, c.a === party?.area ? c.b : c.a),
-        label: c.label ?? 'passage',
+        lit,
+        step: lit ? stepThrough(c.id, c.a === party?.area ? c.b : c.a) : undefined,
       }]
     }),
   )
@@ -196,15 +203,29 @@
     }),
   )
 
-  // Centres the party token, or the middle of the map, once for each map in view.
+  // The map in view with the place of the party token on it. A string, so the effect runs only when one of them changes.
+  let place = $derived(shown.length > 0 ? `${shownId} ${token}` : null)
   $effect(() => {
-    const id = shownId
-    if (!svg || shown.length === 0 || fittedFor === id) return
-    const focus = untrack(() => token) ?? [extent.x + extent.w / 2, extent.y + extent.h / 2]
-    const box = svg.getBoundingClientRect()
-    view = { k: 1, x: box.width / 2 - focus[0] * scale, y: box.height / 2 - focus[1] * scale }
-    fittedFor = id
+    // On the first run, the bars that bound the free area are not mounted until the tick.
+    if (place !== null) void tick().then(followParty)
   })
+
+  /** Centres the party token, or the middle of the map, when a map opens. After that, centres the token when part of it is outside the free area. */
+  function followParty() {
+    const opens = fittedFor !== shownId
+    if (!opens && !token) return
+    const [x, y] = token ?? [extent.x + extent.w / 2, extent.y + extent.h / 2]
+    const { left, right, top, bottom } = freeArea()
+    const zoom = opens ? 1 : view.k
+    const dx = x * zoom * scale
+    const dy = y * zoom * scale
+    const r = PARTY_RADIUS * zoom
+    const inside = view.x + dx - r >= left && view.x + dx + r <= right && view.y + dy - r >= top && view.y + dy + r <= bottom
+    if (!opens && inside) return
+    menu = null
+    view = { k: zoom, x: (left + right) / 2 - dx, y: (top + bottom) / 2 - dy }
+    fittedFor = shownId
+  }
 
   function toMap(e: { clientX: number; clientY: number }): Point {
     const box = svg!.getBoundingClientRect()
@@ -346,8 +367,8 @@
           class:reach={!!gp.step}
           role="button"
           tabindex={gp.step ? 0 : -1}
-          aria-disabled={!gp.step}
-          aria-label={gp.label}
+          aria-hidden={!gp.step}
+          aria-label={gp.step?.label}
           onclick={() => takeGap(gp.step)}
           onkeydown={(e) => e.key === 'Enter' && takeGap(gp.step)}
         >
@@ -419,7 +440,7 @@
             aria-label="Party token"
             onpointerdown={pickUp}
           >
-            <circle cx={t.at[0]} cy={t.at[1]} r={8 * u} />
+            <circle cx={t.at[0]} cy={t.at[1]} r={PARTY_RADIUS * u} />
           </g>
         {:else if t.kind === 'npc'}
           <g
@@ -449,7 +470,7 @@
           </g>
         {/if}
       {/each}
-      {#if carry}<circle class="token-ghost" data-carry cx={carry.at[0]} cy={carry.at[1]} r={8 * u} />{/if}
+      {#if carry}<circle class="token-ghost" data-carry cx={carry.at[0]} cy={carry.at[1]} r={PARTY_RADIUS * u} />{/if}
     </g>
   </svg>
   {#if menu && menuDoor}

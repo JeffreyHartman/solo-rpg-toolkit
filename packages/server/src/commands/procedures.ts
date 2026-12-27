@@ -80,7 +80,7 @@ export function runProcedure(
   starter: string,
   judgment: Record<string, unknown> | null = null,
 ): Event[] {
-  const command: Record<string, unknown> = { type: 'procedure', name: procedure.name, inputs }
+  const command: Record<string, unknown> = { type: 'procedure', name: procedure.name, inputs, starter }
   const given = target === null ? null : pyDict<PyValue>([['value', target.value], ['source', target.source]])
   if (given !== null) command.target = given
   if (judgment !== null) command.judgment = judgment

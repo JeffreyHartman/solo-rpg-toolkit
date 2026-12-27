@@ -179,6 +179,9 @@ export type StateDefault = (state: State) => unknown
 /** Changes the browser copy of a plugin's data in place, to take out what the Referee keeps secret. */
 export type PlayerView = (data: unknown) => void
 
+/** Changes the Referee's copy of a plugin's data in place, to take out what it must not know now. `state` is the whole copy. */
+export type RefereeView = (data: unknown, state: State) => void
+
 /** A section of `State.md`: the text of its `##` heading, and its Markdown body. */
 export interface StateNote {
   heading: string
@@ -336,6 +339,7 @@ export class Registry {
   procedures: PyDict<Procedure> = pyDict()
   stateDefaults: PyDict<StateDefault> = pyDict()
   playerViews: PyDict<PlayerView> = pyDict()
+  refereeViews: PyDict<RefereeView> = pyDict()
   stateNoteSections: PyDict<StateNoteSection> = pyDict()
   moveBlocks: MoveBlock[] = []
   settings: SettingSpec[] = []
@@ -824,11 +828,20 @@ export class Registry {
    * key of its plugin data.
    */
   addPlayerView(key: string, view: PlayerView): void {
+    this.addView('player view', this.playerViews, key, view)
+  }
+
+  /** Take what the Referee must not know now out of its copy of `state.<key>`, with the same `key` as `addPlayerView`. */
+  addRefereeView(key: string, view: RefereeView): void {
+    this.addView('Referee view', this.refereeViews, key, view)
+  }
+
+  private addView<V>(what: string, views: PyDict<V>, key: string, view: V): void {
     if (this.owner !== null && key !== this.owner) {
-      throw new PluginError(`player view of state key '${key}' needs the key '${this.owner}', the plugin data of the plugin that registers it`)
+      throw new PluginError(`${what} of state key '${key}' needs the key '${this.owner}', the plugin data of the plugin that registers it`)
     }
-    if (Object.hasOwn(this.playerViews, key)) throw new PluginError(`state key '${key}' already has a player view`)
-    this.playerViews[key] = view
+    if (Object.hasOwn(views, key)) throw new PluginError(`state key '${key}' already has a ${what}`)
+    views[key] = view
   }
 
   /**

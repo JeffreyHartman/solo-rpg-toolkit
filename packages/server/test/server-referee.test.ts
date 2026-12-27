@@ -17,6 +17,7 @@ import { ScriptedDice } from '../src/rng.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
 import type { ServedReferee } from '../src/server.ts'
+import { encounterState, makeEngine } from './flextale-fakes.ts'
 import { BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, openTestCampaign, oseEngine, oseRegistry, one } from './fixtures.ts'
 
 type Message = ServerMessage & Record<string, unknown>
@@ -87,6 +88,9 @@ test('an out-of-character message echoes as out of character and asks the Refere
   assert.ok(input.includes('The meaning roll reads as a betrayal.'))
   assert.match(input, /out of character/i)
   assert.match(input, /as a fact of the fiction/)
+  assert.match(input, /answer in plain words, with no narration/i)
+  assert.match(input, /the player reads the answer in the chat/i)
+  assert.match(input, /only what the party has found/)
 })
 
 test('the raw log marks an out-of-character message and the history keeps it apart', async (t) => {
@@ -97,6 +101,47 @@ test('the raw log marks an out-of-character message and the history keeps it apa
 
   assert.ok(readFileSync(engine.paths.rawLog(1), 'utf8').includes('- Player (out of character): He lies.\n'))
   assert.deepEqual(readHistory(engine.paths).filter((e) => e.type === 'player'), [{ session: 1, type: 'player', text: 'He lies.', ooc: true }])
+})
+
+test('all that the Referee says to an out-of-character message is an answer, as text and as a note', async (t) => {
+  const note = Call('mcp__engine__out_of_character_note', { text: 'No tool searches for you.' })
+  const { client, engine } = await refereeClient(t, [[Say('Searching takes '), Say('a turn.'), note, Say('Ask me again.')]])
+
+  client.send({ type: 'say_ooc', text: 'How does searching work?' })
+  const messages = await receiveUntilDone(client)
+
+  const answers = [
+    { type: 'ooc_note', text: 'Searching takes a turn.', answer: true },
+    { type: 'ooc_note', text: 'No tool searches for you.', answer: true },
+    { type: 'ooc_note', text: 'Ask me again.', answer: true },
+  ]
+  assert.deepEqual(refereeEvents(messages).filter((e) => e.type === 'text'), [
+    { type: 'text', text: 'Searching takes ', ooc: true },
+    { type: 'text', text: 'a turn.', ooc: true },
+    { type: 'text', text: 'Ask me again.', ooc: true },
+  ])
+  assert.deepEqual(one(messages.filter((m) => m.type === 'events')).events, [answers[1]])
+  assert.deepEqual(readHistory(engine.paths).slice(1), answers.map((event) => ({ session: 1, type: 'events', events: [event] })))
+  const log = readFileSync(engine.paths.rawLog(1), 'utf8')
+  for (const { text } of answers) assert.ok(log.includes(`- Referee (out of character): ${text}\n`), text)
+})
+
+test('after an out-of-character answer, a turn of play has narration and plain notes again', async (t) => {
+  const note = Call('mcp__engine__out_of_character_note', { text: 'No tool adds a light.' })
+  const { client, engine } = await refereeClient(t, [[Say('A turn.')], [note, Say('It stays dark.')]])
+  client.send({ type: 'say_ooc', text: 'How long does a search take?' })
+  await receiveUntilDone(client)
+
+  client.send({ type: 'say', text: 'I light a lamp.' })
+  const messages = await receiveUntilDone(client)
+
+  const event = { type: 'ooc_note', text: 'No tool adds a light.' }
+  assert.deepEqual(one(messages.filter((m) => m.type === 'events')).events, [event])
+  assert.deepEqual(refereeEvents(messages).filter((e) => e.type === 'text'), [{ type: 'text', text: 'It stays dark.' }])
+  assert.deepEqual(readHistory(engine.paths).slice(-2), [
+    { session: 1, type: 'events', events: [event] },
+    { session: 1, type: 'narration', text: 'It stays dark.' },
+  ])
 })
 
 test('an engine tool in a turn also sends the engine events and new state', async (t) => {
@@ -184,6 +229,80 @@ test('a move into an unseen area starts one referee turn with the wake reason', 
   assert.ok(referee.turnsSeen[0]!.playerInput.includes('Long Hall, an area it has not explored'), referee.turnsSeen[0]!.playerInput)
 })
 
+test('the input of a waking command marks the hidden events, and the context drawer leaves them out', async (t) => {
+  const { engine } = makeEngine(t, [13, 1]) // a secret in the hall
+  const { client, referee } = await refereeClient(t, [[Say('A long hall.')]], [], engine)
+
+  client.send({ type: 'act', command: { type: 'move', to: 'area-2' } })
+  const messages = await receiveTurn(client)
+
+  assert.equal(referee.turnsSeen[0]!.playerInput, `The player clicked an action. The engine reports:
+- New area: Area 2.
+- Encounter: Secret [table row: Secret] (hidden from the player)
+- Secret: A hidden latch [table row: A hidden latch] (hidden from the player)
+- Encounter in Area 2 (new area): nothing obvious.
+- The Referee must answer: the party enters Area 2, an area it has not explored
+- The party moves from Start to Area 2.
+- Turn 1.
+Narrate the result.`)
+  const context = one(messages.filter((m) => m.type === 'context'))
+  const input = (context.parts as { label: string; text: string }[]).find((p) => p.label === 'Player input')!.text
+  assert.equal(input, `The player clicked an action. The engine reports:
+- New area: Area 2.
+- Encounter in Area 2 (new area): nothing obvious.
+- The party moves from Start to Area 2.
+- Turn 1.
+Narrate the result.`)
+})
+
+test('a play turn gives the Referee the hidden roll of the party\'s area and of no other area', async (t) => {
+  const { engine } = makeEngine(t, [9, 1, 3, 13, 1]) // a trap in the hall, then a secret in the chamber
+  for (const to of ['area-2', 'start', 'chamber']) engine.act({ type: 'move', to })
+  const readState = [Call('mcp__engine__state', {}), Say('Dust.')]
+  const { client, referee } = await refereeClient(t, [readState, readState], [], engine)
+  const turn = async () => {
+    client.send({ type: 'say', text: 'I look around.' })
+    const context = one((await receiveTurn(client)).filter((m) => m.type === 'context'))
+    const tool = referee.turnContext().find((part) => part.kind === 'tool')!.text
+    return { got: `${referee.turnsSeen.at(-1)!.prompt}\n${tool}`, tool, drawer: JSON.stringify(context) }
+  }
+
+  const chamber = await turn()
+
+  assert.ok(chamber.tool.includes('A hidden latch') && !chamber.got.includes('Save vs breath'), chamber.got)
+  assert.ok(!chamber.drawer.includes('A hidden latch'))
+  for (const to of ['start', 'area-2']) engine.act({ type: 'move', to })
+  const hall = await turn()
+  assert.ok(hall.tool.includes('Dart: Save vs breath') && !hall.got.includes('A hidden latch'), hall.got)
+})
+
+test('the input of a waking route leaves out the hidden roll of an area that the party only passed', async (t) => {
+  const { engine } = makeEngine(t, [1, 15, 11, 2, 2, 5, 5, 3, 4, 9, 1, 3]) // nothing in the hall, a neutral ogre in the chamber, then a trap at the start
+  for (const to of ['area-2', 'start', 'chamber', 'start', 'area-2']) engine.act({ type: 'move', to })
+  const { client, referee } = await refereeClient(t, [[Say('The ogre looks up.')]], [], engine)
+
+  client.send({ type: 'act', command: { type: 'drop', at: [20, 65] } }) // through the start, the fourth backtrack
+  await receiveTurn(client)
+
+  assert.equal(encounterState(engine).rolls!.find((roll) => roll.area === 'start')!.outcomes[0]!.kind, 'trap')
+  const { playerInput, prompt } = referee.turnsSeen[0]!
+  assert.match(playerInput, /the party enters Chamber, where it meets/)
+  assert.ok(!prompt.includes('Dart') && !prompt.includes('Encounter: Trap'), prompt)
+})
+
+test('the input of a failed check has the line of its card and no bare event type', async (t) => {
+  const { engine } = makeEngine(t, [11, 1, 3, 20]) // an obstacle with a DC, then the check die
+  engine.act({ type: 'move', to: 'area-2' })
+  engine.act({ type: 'procedure', name: 'flextale.trap_check', inputs: { member: 'c1' } })
+  const { client, referee } = await refereeClient(t, [[Say('You slip.')]], [], engine)
+
+  client.send({ type: 'answer_judgment', id: (engine.state().judgments!.pending[0] as { id: string }).id, answer: 'STR' })
+  await receiveTurn(client)
+
+  const input = referee.turnsSeen[0]!.playerInput
+  assert.match(input, /- Brannoc checks STR .* Failure\.\n- The Referee must answer: /)
+})
+
 test('a quiet move shows its events and starts no referee turn', async (t) => {
   const { client, referee } = await refereeClient(t, [[Say('A long hall.')]])
   client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
@@ -257,6 +376,17 @@ test('ask the referee on a card starts a turn whose input names the card and its
   assert.ok(input.includes('Goblin takes 5 damage.'), input)
   assert.equal(messages[0]!.type, 'player')
   assert.ok(refereeEvents(messages).map((e) => e.text).includes('The goblin reels.'))
+})
+
+test('ask the referee on a table card gives the Referee the whole row', async (t) => {
+  const { client, referee } = await refereeClient(t, [[Say('Stones fill the hall.')]])
+  const card = { outcome_label: 'Obstacle', text: 'Obstacle: Rubble', table_text: 'Rubble: Strength check' }
+
+  client.send({ type: 'ask', cards: [card] })
+  await receiveTurn(client)
+
+  const input = referee.turnsSeen[0]!.playerInput
+  assert.ok(input.includes('Obstacle: Rubble [table row: Rubble: Strength check]'), input)
 })
 
 test('ask the referee with cards that are not mechanics cards gets an error and no turn', async (t) => {

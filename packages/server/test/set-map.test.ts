@@ -1,5 +1,6 @@
 /** Tests for the Referee tool `set_map`, run through the scripted Referee and `Engine.act`. Ported from `tests/test_harness_set_map.py`. */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
 import type { MapData } from '../src/mapstate.ts'
@@ -291,7 +292,7 @@ test('a scripted referee adds a link and a return link and the party takes both'
     engine,
     Call(SET_MAP, {
       change: 'add_link', reason: 'A trapdoor in the gatehouse.',
-      link: { id: 'trapdoor', area: 'gate', label: 'trapdoor', target: { map: 'level-2', area: 'vault' } },
+      link: { id: 'trapdoor', area: 'gate', label: 'iron trapdoor', target: { map: 'level-2', area: 'vault' } },
     }),
     Call(SET_MAP, {
       map: 'level-2', change: 'add_link', reason: 'The way back up.',
@@ -302,6 +303,7 @@ test('a scripted referee adds a link and a return link and the party takes both'
   engine.act({ type: 'move', link: 'ladder' })
 
   assert.ok(there!.ok && back!.ok, `${there!.error} ${back!.error}`)
+  assert.match(readFileSync(engine.paths.refereeLog(1), 'utf8'), /In Gatehouse, an iron trapdoor appears\./)
   assert.equal(engine.state().active_map, 'level-1')
   assert.equal(mapOf(engine, 'level-2').areas.vault!.fog, 'explored')
 })
@@ -394,10 +396,10 @@ test('a door field set to null is cleared and a null door leaves an open way', a
   assert.ok(!('door' in mapOf(engine).connections[1]!))
 })
 
-test('the engine refuses a door with no state or a bad trap or no carrier', async (t) => {
+test('the engine refuses a door with no state or a bad trap or no way', async (t) => {
   const engine = makeEngine(t)
 
-  const [noState, badTrap, noCarrier] = await refereeTurn(
+  const [noState, badTrap, noWay] = await refereeTurn(
     engine,
     Call(SET_MAP, { change: 'door', connection: 'gate-hall', door: { secret: 'hidden' }, reason: 'x' }),
     Call(SET_MAP, { change: 'door', connection: 'gate-hall', door: { state: 'open', trap: { state: 'armed' } }, reason: 'x' }),
@@ -406,7 +408,7 @@ test('the engine refuses a door with no state or a bad trap or no carrier', asyn
 
   assert.ok(!noState!.ok && noState!.error!.includes('state'))
   assert.ok(!badTrap!.ok && badTrap!.error!.includes('trap'))
-  assert.ok(!noCarrier!.ok && noCarrier!.error!.includes("'moon-gate'"))
+  assert.ok(!noWay!.ok && noWay!.error!.includes("'moon-gate'"))
   assert.ok(!('door' in mapOf(engine).connections[0]!))
 })
 

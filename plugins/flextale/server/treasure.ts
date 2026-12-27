@@ -14,10 +14,11 @@ import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyRepr, pyStrip, truthy, type PyD
 import type { CommandHandler, Registry } from '../../../packages/server/src/registry.ts'
 import { ValueError, type DiceSource } from '../../../packages/server/src/rng.ts'
 import type { Event, State } from '../../../packages/server/src/state.ts'
-import { currentOutcomes, head, pendingCombat } from './encounters.ts'
+import type { TableRoll } from '../../../packages/server/src/tables.ts'
+import { currentOutcomes, pendingCombat } from './encounters.ts'
 import { OUTCOMES } from './outcomes.ts'
 import { CARD_RULES } from './rule-index.ts'
-import { card, CONTEXTS, contextLetter, roll, tableFamily } from './tabledata.ts'
+import { card, CONTEXTS, contextLetter, roll, rowName, tableFamily } from './tabledata.ts'
 
 const ITEM_TABLES: [string, (c: string) => string][] = [
   ['potion', (c) => `potion-${c}`], ['mundane', (c) => `mundane-items-${c}`],
@@ -72,7 +73,8 @@ function treasureProcedure(dataDir: string): CommandHandler {
       gain = judgment.data.gain
       settle(gain, judgment.answer)
     } else {
-      gain = draw({ dataDir, letter: contextLetter(state, ctx), family: tableFamily(ctx.settings), dice: ctx.dice, events, notes }, 0)
+      const rolls: Draw = { dataDir, letter: contextLetter(state, ctx), family: tableFamily(ctx.settings), dice: ctx.dice, events, notes }
+      gain = draw(rolls, mainTable(rolls), 0)
       const pending = currentOutcomes(state).find((o) => o.kind === 'treasure' && o.status === 'pending')
       if (pending !== undefined) pending.status = 'resolved'
     }
@@ -125,75 +127,87 @@ function merge(into: Gain, other: Gain): void {
   }
 }
 
-/** Roll the treasure table until a result gives something, and return what it gives. */
-function draw(d: Draw, depth: number): Gain {
+/** A table that a treasure rolls on: the main treasure table, or one that its rows send to. */
+interface TreasureTable {
+  name: string
+  /** The label of its cards. */
+  label: string
+  /** The card outcome of a row that is none of `SPECIAL_ROWS`. */
+  outcome: (low: string) => string
+  /** What such a row gives. */
+  gain: (rolled: TableRoll) => Gain
+}
+
+/** The rows, by the start of their text, that every treasure table can hold, with their card outcomes. */
+const SPECIAL_ROWS: [prefix: string, outcome: 'poison' | 'nothing' | 'more' | 'favorable'][] = [
+  ['contact poison', 'poison'], ['no treasure', 'nothing'], ['additional treasure', 'more'], ['favorable treasure', 'favorable'],
+]
+
+/** Roll `table` until a result gives something, and return what it gives. */
+function draw(d: Draw, table: TreasureTable, depth: number): Gain {
   for (let attempt = 0; attempt < MAX_REROLLS; attempt++) {
-    const rolled = roll(d.dataDir, `treasure-${d.letter}`, d.dice)
+    const rolled = roll(d.dataDir, table.name, d.dice)
     const low = pyStrip(rolled.result).toLowerCase()
-    d.events.push(card(TREASURE, rolled, 'Treasure', outcomeOf(low)))
-    const gain = empty()
-    gain.first = rolled.roll
-    if (low.startsWith('contact poison')) {
+    const special = SPECIAL_ROWS.find(([prefix]) => low.startsWith(prefix))?.[1]
+    d.events.push(card(TREASURE, rolled, table.label, special ?? table.outcome(low)))
+    if (special === 'poison') {
       d.notes.push('The treasure carries a contact poison.')
       continue
     }
-    if (low.startsWith('no treasure')) return gain
-    if (low.startsWith('additional treasure') || low.startsWith('favorable treasure')) {
-      if (depth >= MAX_DEPTH) continue
-      const first = draw(d, depth + 1)
-      const second = draw(d, depth + 1)
-      if (low.startsWith('additional')) {
-        merge(gain, first)
-        merge(gain, second)
-      } else {
-        gain.choices.push([first, second])
-      }
-      return gain
+    if ((special === 'more' || special === 'favorable') && depth >= MAX_DEPTH) continue
+    const gain = special === undefined ? table.gain(rolled) : empty()
+    gain.first = rolled.roll
+    if (special === 'more' || special === 'favorable') {
+      const first = draw(d, table, depth + 1)
+      const second = draw(d, table, depth + 1)
+      if (special === 'favorable') gain.choices.push([first, second])
+      else for (const each of [first, second]) merge(gain, each)
     }
-    resolve(low, rolled.result, d, gain)
     return gain
   }
-  throw new FlextaleDataError(`table treasure-${d.letter} kept asking for a reroll`)
+  throw new FlextaleDataError(`table ${table.name} kept asking for a reroll`)
 }
 
-/** The outcome of a roll on the main treasure table, from the same prefixes that `draw` and `resolve` read. */
-function outcomeOf(low: string): string {
-  const named: [string, string][] = [
-    ['contact poison', 'poison'], ['no treasure', 'nothing'], ['additional treasure', 'more'], ['favorable treasure', 'favorable'],
-  ]
-  for (const [prefix, outcome] of named) if (low.startsWith(prefix)) return outcome
-  for (const level of LEVELS) {
-    if (low.startsWith(`${level} coin`)) return 'coins'
-    if (low.startsWith(`${level} gem`)) return 'gems'
+/** The main treasure table. Each of its rows names a coin, gem or item table to roll on, or is an item itself. */
+function mainTable(d: Draw): TreasureTable {
+  return {
+    name: `treasure-${d.letter}`, label: 'Treasure',
+    outcome: (low) => (levelOf(low, 'coin') ? 'coins' : levelOf(low, 'gem') ? 'gems' : 'item'),
+    gain: (rolled) => {
+      const table = subTable(pyStrip(rolled.result).toLowerCase(), d)
+      return table === null ? { ...empty(), items: pyDict([[rowName(rolled.result), 1]]) } : draw(d, table, 0)
+    },
   }
-  return 'item'
 }
 
-function resolve(low: string, text: string, d: Draw, gain: Gain): void {
-  for (const level of LEVELS) {
-    if (low.startsWith(`${level} coin`)) {
-      const rolled = roll(d.dataDir, `treasure-${level}-coin-${d.letter}-${d.family}`, d.dice)
-      d.events.push(card(TREASURE, rolled, 'Coins', 'coins'))
-      gain.gp += coins(rolled.result, contextIndex(d.letter), d.dice, rolled.table)
-      return
-    }
-    if (low.startsWith(`${level} gem`)) {
-      const rolled = roll(d.dataDir, `treasure-${level}-gem-${d.letter}-${d.family}`, d.dice)
-      d.events.push(card(TREASURE, rolled, 'Gems', 'gems'))
-      const name = pyStrip(rolled.result.split(':')[0]!) || 'Gem'
-      gain.gems[name] = gemCount(rolled.result, d.dice)
-      return
+/** The table that the main table's row `low` sends to, or null for a row that is an item itself. */
+function subTable(low: string, d: Draw): TreasureTable | null {
+  const coin = levelOf(low, 'coin')
+  if (coin) {
+    return {
+      name: `treasure-${coin}-coin-${d.letter}-${d.family}`, label: 'Coins', outcome: () => 'coins',
+      gain: (rolled) => ({ ...empty(), gp: coins(rolled.result, contextIndex(d.letter), d.dice, rolled.table) }),
     }
   }
-  for (const [prefix, table] of ITEM_TABLES) {
-    if (low.startsWith(prefix)) {
-      const rolled = roll(d.dataDir, table(d.letter), d.dice)
-      d.events.push(card(TREASURE, rolled, 'Item', 'item'))
-      gain.items[itemName(rolled.result)] = 1
-      return
+  const gem = levelOf(low, 'gem')
+  if (gem) {
+    return {
+      name: `treasure-${gem}-gem-${d.letter}-${d.family}`, label: 'Gems', outcome: () => 'gems',
+      gain: (rolled) => ({ ...empty(), gems: pyDict([[rowName(rolled.result), gemCount(rolled.result, d.dice)]]) }),
     }
   }
-  gain.items[itemName(text)] = 1
+  const item = ITEM_TABLES.find(([prefix]) => low.startsWith(prefix))
+  if (item === undefined) return null
+  const [prefix, name] = item
+  return {
+    name: name(d.letter), label: 'Item', outcome: () => 'item',
+    gain: (rolled) => ({ ...empty(), items: pyDict([[`${prefix === 'potion' ? 'Potion of ' : ''}${rowName(rolled.result)}`, 1]]) }),
+  }
+}
+
+/** The level that a row such as "Low Coin" names for `what`, or undefined. */
+function levelOf(low: string, what: 'coin' | 'gem'): string | undefined {
+  return LEVELS.find((level) => low.startsWith(`${level} ${what}`))
 }
 
 /** Python's `CONTEXTS.index(letter.upper())`, which raises `ValueError` for a letter that is no context. */
@@ -202,10 +216,6 @@ function contextIndex(letter: string): number {
   const index = CONTEXTS.indexOf(upper)
   if (index < 0) throw new ValueError(`${pyRepr(upper)} is not in list`)
   return index
-}
-
-function itemName(text: string): string {
-  return head(pyStrip(pyStrip(text).split(/[:(]/u)[0]!), 60) || 'Item'
 }
 
 function coins(result: string, index: number, dice: DiceSource, table: string): number {

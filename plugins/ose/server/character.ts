@@ -11,6 +11,7 @@ import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
 import { pyCopy, pyDict, pyItem, pyOr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { CommandHandler, InputSpec, Trigger } from '../../../packages/server/src/registry.ts'
 import { addMember } from '../../../packages/server/src/party.ts'
+import { withArticle } from '../../../packages/server/src/words.ts'
 import { oseData } from './data.ts'
 
 /** Every class in `CLASS_HIT_DICE`, in the order the creation form lists them. */
@@ -88,7 +89,7 @@ export const createCharacter: CommandHandler = (state, command, ctx) => {
     data.kept_roll = { abilities: scores, qualifies_for: qualifies }
     return [{
       type: 'mechanics',
-      text: `Rolled ${listed}. Cannot be a ${pyStr(characterClass)}: needs ${unmet.join(', ')}. ` +
+      text: `Rolled ${listed}. Cannot be ${withArticle(pyStr(characterClass))}: needs ${unmet.join(', ')}. ` +
         `These scores are kept; choose one of: ${qualifies.join(', ')}.`,
       procedure: 'ose.create_character',
       dice: '3d6 x6',

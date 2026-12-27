@@ -19,17 +19,19 @@
  *
  * A card shows only what the player can see now: fog that becomes known on a known map, a new area that is not hidden
  * on a known map, and a door change in the visible area that changes the door the player sees. Every other change
- * returns a hidden event, so the player gets no card and the raw log keeps it.
+ * returns a hidden event, so the player gets no card and the Referee log keeps it.
  */
 import type { CommandFamily } from './command.ts'
-import { carrierKey, playerDoor, secretUnfound, type Carrier } from '../doors.ts'
+import { wayKey, wayName, type Way } from '../doors.ts'
+import { playerDoor, secretUnfound } from '../doorstate.ts'
 import { doorProblems } from './doors.ts'
 import { IllegalActionError } from '../errors.ts'
 import { layOut, LayoutError } from '../geometry.ts'
 import { AREA_KEYS, areaProblems, checkStocker, connectionProblems, linkProblems } from './mapmake.ts'
-import { activeMapId, findMap, maps, setFog, visibleArea } from '../mapstate.ts'
+import { activeMapId, findMap, maps, partyArea, setFog, visibleArea } from '../mapstate.ts'
 import { checkHashable, pyDict, pyEquals, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyValue } from '../python.ts'
 import type { Area, Connection, Door, Event, GameMap, Link, ShapePart, State } from '../state.ts'
+import { withArticle } from '../words.ts'
 
 const MAP_FOGS = ['hidden', 'known'] as const
 const AREA_FOGS = ['hidden', 'known', 'explored'] as const
@@ -180,7 +182,7 @@ function addLink(state: State, mapId: string, map: GameMap, command: Dict): Dict
   link.target = pyGet(raw, 'target', null)
   checkLinks(state, mapId, map, [...map.links, link], `link ${pyRepr(pyGet(link, 'id', null))} was not added`)
   map.links.push(link as unknown as Link)
-  return { link: link.id, text: `A ${pyStr(link.label)} appears in ${map.areas[link.area as string]!.name}.`, hidden: true }
+  return { link: link.id, text: `In ${map.areas[link.area as string]!.name}, ${withArticle(pyStr(link.label))} appears.`, hidden: true }
 }
 
 function linkTarget(state: State, mapId: string, map: GameMap, command: Dict): Dict {
@@ -205,19 +207,19 @@ function removeLink(_state: State, mapId: string, map: GameMap, command: Dict): 
 }
 
 function door(state: State, mapId: string, map: GameMap, command: Dict): Dict {
-  let carrier: Carrier
+  let way: Way
   let owner: string
   let areas: string[]
   if (Object.hasOwn(command, 'link')) {
     const link = linkOf(map, mapId, command.link)
-    carrier = link
+    way = link
     owner = `link '${pyStr(command.link)}'`
     areas = [link.area]
   } else {
     const wanted = pyGet(command, 'connection', null)
     const found = map.connections.find((c) => pyEquals(c.id, wanted as PyValue))
     if (found === undefined) throw new IllegalActionError(`map '${mapId}' has no connection ${pyRepr(wanted)}`)
-    carrier = found
+    way = found
     owner = `connection '${found.id}'`
     areas = [found.a, found.b]
   }
@@ -225,29 +227,29 @@ function door(state: State, mapId: string, map: GameMap, command: Dict): Dict {
   if (fields !== null && !isDict(fields)) {
     throw new IllegalActionError('door needs the door fields to set, {state?, secret?, trap?, lock_known?}, or null for no door')
   }
-  const before = seenDoor(carrier)
+  const before = seenDoor(way)
   let changed: Door | null = null
   if (fields !== null) {
-    const merged = pyDict<unknown>(Object.entries((carrier.door ?? {}) as Dict))
+    const merged = pyDict<unknown>(Object.entries((way.door ?? {}) as Dict))
     for (const [key, value] of Object.entries(fields)) merged[key] = value
     for (const key of Object.keys(merged)) if (merged[key] === null) delete merged[key]
     changed = merged as unknown as Door
     refuse(`the door of ${owner} was not changed`, doorProblems(owner, changed))
-    carrier.door = changed
+    way.door = changed
   } else {
-    delete carrier.door
+    delete way.door
   }
-  const seen = areas.includes(visibleArea(state, mapId) as string) && !pyEquals(seenDoor(carrier) as PyValue, before as PyValue)
-  const name = carrier.label || 'door'
+  const seen = areas.includes(visibleArea(state, mapId) as string) && !pyEquals(seenDoor(way) as PyValue, before as PyValue)
+  const name = seen ? `The ${wayName(state, way, partyArea(state))}` : `The door of ${owner}`
   const told = changed ? `is now ${playerDoor(changed).state}` : 'is now an open way with no door'
-  // A card goes to the browser, so it carries only the door the player sees; the raw log keeps the whole door.
+  // A card goes to the browser, so it carries only the door the player sees; a hidden event keeps the whole door.
   const shown = seen && changed ? playerDoor(changed) : changed
-  return { ...carrierKey(carrier), door: shown, text: `The ${name} ${told}.`, ...unless(seen) }
+  return { ...wayKey(way), door: shown, text: `${name} ${told}.`, ...unless(seen) }
 }
 
-/** What the player sees of the door of `carrier`: null for an unfound secret door, else its player door, or "none". */
-function seenDoor(carrier: Carrier): unknown {
-  const shut = carrier.door
+/** What the player sees of the door of `way`: null for an unfound secret door, else its player door, or "none". */
+function seenDoor(way: Way): unknown {
+  const shut = way.door
   if (secretUnfound(shut)) return null
   return truthy(shut as unknown as PyValue) ? playerDoor(shut!) : 'none'
 }

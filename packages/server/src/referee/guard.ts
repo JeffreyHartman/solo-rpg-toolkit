@@ -7,6 +7,7 @@ import { isAbsolute, sep } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
 import { pyReadText, pyReplace, pyResolve, truthy, type PyValue, pyPath } from '../python.ts'
 import { BLOCK_BEGIN, BLOCK_END, findBlock } from '../vault.ts'
+import { getsPlayerView, type TurnKind } from './base.ts'
 
 export const FILE_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep'] as const
 export const ENGINE_TOOL_PREFIX = 'mcp__engine__'
@@ -15,6 +16,7 @@ const WRITE_TOOLS = new Set(['Write', 'Edit'])
 const GLOB_CHARS = '*?[{'
 const MAX_ALTERNATIVES = 256
 const OUTSIDE = 'The Referee can reach only the campaign vault and the referee folder.'
+const PLAYER_VIEW = 'A write-up and a recap hold only what the player saw, so this turn can reach only the campaign vault.'
 const ENGINE_FILE = 'The engine writes this file. Change mechanical state through the engine tools.'
 const CONVERSATIONS = 'The harness keeps the saved Referee conversations there. They are not records.'
 const SEARCH_CONVERSATIONS =
@@ -34,16 +36,18 @@ export class NulPathError extends Error {
 export class PathGuard {
   private readonly paths: CampaignPaths
   private readonly roots: string[]
+  private readonly referee: string
   private readonly conversations: string
 
   constructor(paths: CampaignPaths) {
     this.paths = paths
-    this.roots = [pyResolve(paths.vault), pyResolve(paths.referee)]
+    this.referee = pyResolve(paths.referee)
+    this.roots = [pyResolve(paths.vault), this.referee]
     this.conversations = pyResolve(paths.conversations)
   }
 
-  /** The reason to deny this call, or null to allow it. */
-  check(tool: string, toolInput: ToolInput): string | null {
+  /** The reason to deny this call in a turn of `kind`, or null to allow it. */
+  check(tool: string, toolInput: ToolInput, kind: TurnKind = 'play'): string | null {
     if (tool.startsWith(ENGINE_TOOL_PREFIX)) return null
     if (!(FILE_TOOLS as readonly string[]).includes(tool)) return `The Referee has no ${tool} tool.`
     if (tool === 'Read' || tool === 'Write' || tool === 'Edit') {
@@ -52,6 +56,7 @@ export class PathGuard {
       if (raw.includes('\0')) throw new NulPathError()
       const resolved = this.resolve(raw)
       if (resolved === null) return OUTSIDE
+      if (getsPlayerView(kind) && within(this.referee, resolved)) return PLAYER_VIEW
       if (within(this.conversations, resolved)) return CONVERSATIONS
       if (WRITE_TOOLS.has(tool) && this.paths.isEngineWritten(resolved)) return ENGINE_FILE
       if (WRITE_TOOLS.has(tool) && changesBlock(tool, resolved, toolInput)) return ENGINE_BLOCK
@@ -75,6 +80,7 @@ export class PathGuard {
       if (typeof raw === 'string' && raw.includes('\0')) throw new NulPathError()
       const resolved = typeof raw === 'string' ? this.resolve(raw) : null
       if (resolved === null) return OUTSIDE
+      if (getsPlayerView(kind) && within(this.referee, resolved)) return PLAYER_VIEW
       if (within(this.conversations, resolved)) return CONVERSATIONS
       if (within(resolved, this.conversations) && !notesOnly) return SEARCH_CONVERSATIONS
     }

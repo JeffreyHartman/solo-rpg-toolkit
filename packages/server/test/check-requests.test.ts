@@ -3,6 +3,7 @@
  * call for the ability or save, and the answer rolls the check and broadcasts `check_resolved`.
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
@@ -74,6 +75,15 @@ test('an ability check rolls d20 plus the step modifier under the score, and che
   assert.deepEqual(resolved.request, { member: 'c1', step: 'hard', reason: 'A rope bridge sways.', source: 'asker.ask' })
   assert.equal(resolved.outcome, 'success')
   assert.equal(events.at(-1)!.text, 'Heard success.')
+})
+
+test('the raw log of a check has the line of its card and no bare event type', (t) => {
+  const engine = engineOf(t, [9])
+
+  check(engine, 'hard', 'DEX')
+
+  const log = readFileSync(engine.paths.rawLog(1), 'utf8')
+  assert.ok(log.endsWith('- Brannoc checks DEX (hard): rolled 11, needs 12 or less. Success.\n- Heard success.\n'), log)
 })
 
 test('a save rolls d20 minus the step modifier over the save', (t) => {

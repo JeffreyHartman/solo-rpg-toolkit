@@ -20,10 +20,10 @@ import * as treasure from './treasure.ts'
 export const REFEREE_GUIDE = `## Generator: FlexTale
 
 - Make a dungeon level with \`make_map\`, source \`generator\`, plugin \`flextale\`, procedure \`flextale.dungeon\`. It rolls the whole layout: \`count\` areas (default 12), and with \`down\` a "stairs down" link with no target in the area farthest from the entrance. The result names the entrance area.
-- On a map whose stocker is \`flextale\` (the default for a map that FlexTale makes), the engine rolls what an area holds when the party first enters it, on a rest, and on every fourth backtrack. A map you make by hand gets the ruleset as its stocker when the ruleset is one, so name \`flextale\` to have FlexTale stock it. Read \`flextale.encounter.current\` in the state and describe exactly that: do not add traps, obstacles, secrets or monsters.
-- A trap or obstacle with status \`open\` waits for a check. Propose \`flextale.trap_check\` for the character who faces it. The engine sets the difficulty from the DC table, the ruleset rolls the check, and the player picks the ability or save.
-- Monsters act through the engine's Simple AI. Never decide what a monster does or how much damage it deals.
-- Treasure comes only from the \`flextale.treasure\` procedure, and the engine puts it into the party gear and coins.
+- On a map whose stocker is \`flextale\` (the default for a map that FlexTale makes), the engine rolls what an area holds when the party first enters it, on a rest, and on every fourth backtrack; an area that holds monsters gets no rest or backtrack roll. A map you make by hand gets the ruleset as its stocker when the ruleset is one, so name \`flextale\` to have FlexTale stock it. In the state, \`flextale.encounter.rolls\` has the roll of the party's area and of no other area. Describe what it holds: do not add traps, obstacles, secrets or monsters. With no roll there, the area holds nothing more. You get the roll of another area when the party is there, so do not say what that area holds. An outcome with \`hidden: true\` is a secret: describe the area as if it held nothing of the kind, with no hint, until the party finds it. The outcome \`none\` carries the mark too, so do not say that an area is empty or safe.
+- An obstacle with status \`open\` waits for a check: propose \`flextale.trap_check\` for the character who faces it. A trap with status \`open\` is hidden, and the check shows it to the player, so propose the check only when the party searches the area or does something that would set the trap off. The engine sets the difficulty from the DC table, the ruleset rolls the check, and the player picks the ability or save.
+- In a fight, monsters act through the engine's Simple AI: never decide what a monster does or how much damage it deals. Outside a fight, you play the monsters.
+- Treasure comes only from the \`flextale.treasure\` procedure, and the engine puts it into the party gear and coins. The party collects the treasure of a room in that room, and the treasure of a room with monsters unlocks when they are beaten or gone.
 `
 
 export class FlextalePlugin implements Plugin {
@@ -49,11 +49,10 @@ export class FlextalePlugin implements Plugin {
     simpleAi.register(registry, dataDir)
     registry.addStateDefault('flextale', (state) => ({ encounter: encounters.initialEncounter(state) }))
     registry.addPlayerView('flextale', encounters.playerView)
+    registry.addRefereeView('flextale', encounters.refereeView)
     registry.addStateNoteSection('flextale.encounter', encounters.stateNoteSection)
     registry.addEvent('flextale.encounter', BROADCAST, 'The encounter roll of an area found what it holds.')
-    registry.addTrigger('combat_started', encounters.fightStartTrigger)
-    registry.addTrigger('combat_joined', encounters.fightStartTrigger)
-    registry.addTrigger('combat_ended', encounters.fightEndTrigger)
+    registry.addTrigger('encounter_ended', encounters.encounterEndTrigger)
     registry.addSetting(SETTINGS, 'difficulty_context', 'Difficulty context', CONTEXTS, 'A')
     registry.addSetting(SETTINGS, 'table_family', 'Table family', tableFamilies(dataDir), DEFAULT_FAMILY)
     registry.addMapFact(

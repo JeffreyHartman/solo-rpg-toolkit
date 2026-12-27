@@ -9,10 +9,10 @@ import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
 import { isFileSystemError, OSError, pyDict, pyDumps, pyGet, pyOSErrorText, pyReadTextStrict, pyReplace, pyStr, truthy, type PyValue, pyPath } from '../python.ts'
 import { REFEREE_DEFAULTS } from '../settings.ts'
-import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee, type TurnInput } from './base.ts'
+import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee, type TurnInput, type TurnKind } from './base.ts'
 import { done, text, toolResult, toolStart, type RefereeEvent, type ToolResultEvent } from './events.ts'
 import { ENGINE_TOOL_PREFIX } from './guard.ts'
-import { RefereeTools } from './tools.ts'
+import { RefereeTools, turnState } from './tools.ts'
 
 export interface Say {
   kind: 'say'
@@ -31,7 +31,12 @@ export interface Fail {
   kind: 'fail'
   error: string
 }
-export type Step = Say | Call | Pause | Fail
+/** The turn ends with `tokens` in the context, and later turns keep that reading. */
+export interface Tokens {
+  kind: 'tokens'
+  tokens: number
+}
+export type Step = Say | Call | Pause | Fail | Tokens
 
 export function Say(text: string): Say {
   return { kind: 'say', text }
@@ -49,7 +54,10 @@ export function Fail(error: string): Fail {
   return { kind: 'fail', error }
 }
 
-/** Build turns from JSON: each step is `{"say": text}`, `{"pause": seconds}`, `{"fail": error}`, or `{"call": ...}`. */
+/**
+ * Build turns from JSON: each step is `{"say": text}`, `{"pause": seconds}`, `{"fail": error}`, `{"tokens": n}`, or
+ * `{"call": ...}`.
+ */
 export function turnsFromJson(turns: Record<string, unknown>[][]): Step[][] {
   return turns.map((turn) => turn.map(stepFromJson))
 }
@@ -58,6 +66,7 @@ function stepFromJson(step: Record<string, unknown>): Step {
   if ('say' in step) return Say(step.say as string)
   if ('pause' in step) return Pause(Number(step.pause))
   if ('fail' in step) return Fail(pyStr(step.fail))
+  if ('tokens' in step) return { kind: 'tokens', tokens: step.tokens as number }
   const call = step.call as Record<string, unknown>
   return Call(call.tool as string, pyGet(call, 'input', pyDict()) as Record<string, unknown>)
 }
@@ -68,6 +77,7 @@ export class ScriptedReferee implements Referee {
   private readonly tools: RefereeTools
   private readonly turns: Step[][]
   private calls = 0
+  private conversations = 1
   private conversation = 1
   private fresh = true
   private turnContextParts: ContextPart[] = []
@@ -86,16 +96,18 @@ export class ScriptedReferee implements Referee {
     this.turns = turns.map((turn) => [...turn])
   }
 
-  async *turn(playerInput: string, digest: string | null = null): AsyncGenerator<RefereeEvent> {
-    const snapshot = this.tools.engine.state()
-    const opening = this.fresh ? sessionOpening(this.tools.paths, snapshot.session) : null
-    this.fresh = false
+  async *turn(playerInput: string, digest: string | null = null, kind: TurnKind = 'play'): AsyncGenerator<RefereeEvent> {
+    const writeUp = kind === 'write-up'
+    this.tools.turn = kind
+    const snapshot = turnState(this.tools.engine, kind)
+    const opening = writeUp || this.fresh ? sessionOpening(this.tools.paths, snapshot.session) : null
+    if (!writeUp) this.fresh = false
     const prompt = turnPrompt(playerInput, snapshot, opening, digest)
     this.turnsSeen.push({
       playerInput,
       snapshot,
       prompt,
-      conversation: this.conversation,
+      conversation: writeUp ? ++this.conversations : this.conversation,
       model: this.model,
       effort: this.effort,
       digest,
@@ -105,6 +117,7 @@ export class ScriptedReferee implements Referee {
     for (const step of steps) {
       if (step.kind === 'say') yield text(step.text)
       else if (step.kind === 'pause') await sleep(step.seconds)
+      else if (step.kind === 'tokens') this.contextTokens = step.tokens
       else if (step.kind === 'fail') {
         yield done(step.error)
         return
@@ -128,7 +141,7 @@ export class ScriptedReferee implements Referee {
   }
 
   newSession(): Promise<void> {
-    this.conversation += 1
+    this.conversation = ++this.conversations
     this.fresh = true
     return Promise.resolve()
   }
@@ -157,7 +170,7 @@ export class ScriptedReferee implements Referee {
   }
 
   private run(callId: string, call: Call): ToolResultEvent {
-    const reason = this.tools.guard.check(call.tool, call.input)
+    const reason = this.tools.denial(call.tool, call.input)
     if (reason) return toolResult(callId, call.tool, { ok: false, denied: true, error: reason })
     if (call.tool.startsWith(ENGINE_TOOL_PREFIX)) {
       try {

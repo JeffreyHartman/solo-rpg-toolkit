@@ -33,4 +33,4 @@ Each plugin keeps its plugin data in one object, `state.<plugin>`, as Foundry ke
 
 ## Amendments
 
-- Amended 2026-12-15: `combat_started` and `combat_joined` carry the `outcome` index of the `encounter` that brought the fight, when it had one. A module that rolled the encounter, such as FlexTale, marks that outcome from the engine combat events, so the ruleset writes no data of the module and emits no event that the module must declare.
+- Amended 2026-12-15, replaced by ADR 0022 on 2026-12-27: `combat_started` and `combat_joined` carry the `outcome` index of the `encounter` that brought the fight, when it had one. A module that rolled the encounter, such as FlexTale, marks that outcome from the engine combat events, so the ruleset writes no data of the module and emits no event that the module must declare.

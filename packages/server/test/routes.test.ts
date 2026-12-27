@@ -7,9 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
-import { digest } from '../src/digest.ts'
 import { ActorError, CombatMoveError, DoorLockedError, DropError, IllegalActionError, MoveBlockedError, NoRouteError } from '../src/errors.ts'
-import { readHistory } from '../src/history.ts'
 import { fog, partyArea, partyToken, type MapData } from '../src/mapstate.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
@@ -56,8 +54,8 @@ test('the engine lists what a drop on each known area would run for the map to s
   assert.deepEqual(engine.routes(), {
     hall: { areas: ['gate', 'hall'], connections: ['gate-hall'] },
     well: { areas: ['gate', 'hall', 'well'], connections: ['gate-hall', 'hall-well'] },
-    crypt: { refused: 'no open route leads to Crypt: the oak door is closed' },
-    end: { refused: 'no open route leads to Dead End: the oak door is closed' },
+    crypt: { refused: 'no open route leads to Crypt: in Well Room, the oak door is closed' },
+    end: { refused: 'no open route leads to Dead End: in Well Room, the oak door is closed' },
   })
 })
 
@@ -232,7 +230,7 @@ for (const [door, shown] of NOT_OPEN) {
     const engine = bare(t, { mapData: withDoors({ 'hall-well': door }) })
     const before = engine.state()
 
-    refused(() => engine.act({ type: 'drop', at: centre(120) }), NoRouteError, `no open route leads to Crypt: the oak door is ${shown}`)
+    refused(() => engine.act({ type: 'drop', at: centre(120) }), NoRouteError, `no open route leads to Crypt: in Long Hall, the oak door is ${shown}`)
 
     assert.deepEqual(engine.state(), before)
   })
@@ -417,7 +415,7 @@ test('the digest gives a route one line that does not repeat each step', (t) => 
 
   engine.act({ type: 'drop', at: centre(120) })
 
-  assert.deepEqual(digest(readHistory(engine.paths))!.split('\n').slice(1), [
+  assert.deepEqual(engine.unseenDigest().referee!.split('\n').slice(1), [
     '- The party goes from Gatehouse to Crypt by way of Long Hall, Well Room. Turn 1. Turn 2. Turn 3.',
   ])
 })

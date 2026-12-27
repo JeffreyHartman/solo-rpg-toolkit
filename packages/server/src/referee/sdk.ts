@@ -11,15 +11,16 @@ import type { CampaignPaths } from '../campaign.ts'
 import type { Citation } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
+import { HIDDEN_MARK } from '../playerview.ts'
 import { pyDumps, pyReadTextStrict, pyStr, type PyValue, pyPath } from '../python.ts'
 import { isOpen } from '../sessions.ts'
 import { REFEREE_DEFAULTS } from '../settings.ts'
-import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee } from './base.ts'
+import { contextPart, promptParts, sessionOpening, turnPrompt, type ContextPart, type Referee, type TurnKind } from './base.ts'
 import { done, notice, text, toolResult, toolStart, type RefereeEvent } from './events.ts'
 import { ENGINE_TOOL_PREFIX, FILE_TOOLS } from './guard.ts'
 import { engineServer, wireSchema, type ToolReply, type WireTool } from './mcp.ts'
 import { Conversations } from './conversations.ts'
-import { RefereeTools, type EngineTool, type ToolOutcome } from './tools.ts'
+import { RefereeTools, turnState, type EngineTool, type ToolOutcome } from './tools.ts'
 
 /** The Agent SDK Referee session loaded something the Referee must not have. */
 export class RefereeConfigError extends HarnessError {}
@@ -29,6 +30,9 @@ export class RefereeClosedError extends HarnessError {}
 
 /** The CLI process of the Referee ended in the middle of a response. */
 export class RefereeProcessError extends HarnessError {}
+
+/** The SDK reported that a compact failed. */
+export class CompactError extends HarnessError {}
 
 /** A saved Referee conversation has no file to resume from. */
 export class ConversationMissingError extends HarnessError {}
@@ -72,7 +76,7 @@ export function basePrompt(referee: string): string {
   return `You are the Referee of a solo tabletop RPG campaign. One player plays the party.
 
 - Speak as a game master at the table, never as an agent describing its own work. Narrate in second person, in two to four short paragraphs, then stop and let the player act. Do not write "I searched" or "I checked your pack".
-- When you must say something about the harness itself, such as a tool you lack or a rule the engine cannot run, call \`mcp__engine__out_of_character_note\`. The player sees it collapsed. Keep it out of narration.
+- When you must say something about the harness itself, such as a tool you lack or a rule the engine cannot run, call \`mcp__engine__out_of_character_note\`. In a turn of play the player sees it collapsed. Keep it out of narration.
 - The player may send an out-of-character message, about the game and not an action of the character. When it states an interpretation, for example of a meaning roll, take that interpretation as a fact of the fiction and do not roll again.
 - The engine owns all mechanical state and every die roll. Never invent a die result, a damage number, an HP change, or a position change. Change mechanical state only with the \`mcp__engine__*\` tools.
 - Run the world as a human game master would. When the outcome is obvious, decide and act with no roll: a cornered goblin attacks, a shopkeeper sells a torch, a frightened NPC runs. When the outcome is uncertain, use a procedure if one fits, so the dice give the result weight. When the outcome is uncertain and no procedure fits, change the state with \`mcp__engine__edit\` (items, a lit torch or lantern, HP, conditions); for HP pass dice such as -1d6 and the engine rolls them. A missing procedure never stops play. This covers the world only: the player's own choices for their character stay with the player.
@@ -89,6 +93,8 @@ export function basePrompt(referee: string): string {
 - Your working directory is the campaign vault, an Obsidian folder of markdown records with YAML frontmatter and [[wikilinks]]. Read records to learn the story, and write records for new NPCs, places, threads, and clues.
 - The engine writes \`State.md\` and everything in \`Sessions/Raw/\`. Read them, but never write or edit them.
 - Keep secrets the player must not see yet (unfound traps, hidden plans) in the referee folder: ${referee}
+- The engine writes the Referee log of each session in the referee folder, \`logs/Session NNN.md\`: one line for each hidden event, which the raw log leaves out. Open it only when the story needs an earlier hidden event again, and never write or edit it.
+- A line that ends with "${HIDDEN_MARK}", and whatever the state marks as hidden, is a secret until the party finds it. Keep it out of all that the player reads: narration, out-of-character answers and notes, the questions and reasons on cards, every record in the vault, and the session note. Give no hint of it. When the player asks what is hidden, or whether anything is, say only what the party has found, in the words that you would use if nothing were hidden.
 - You can reach only the vault and the referee folder. You have no shell and no web.
 `
 }
@@ -170,27 +176,43 @@ export class AgentSdkReferee implements Referee {
     }
   }
 
+  /** Run one turn. A write-up closes the session's conversation, which the next turn resumes, and its own one at the end. */
+  async *turn(playerInput: string, digest: string | null = null, kind: TurnKind = 'play'): AsyncGenerator<RefereeEvent> {
+    if (kind !== 'write-up') {
+      yield* this.run(playerInput, digest, kind)
+      return
+    }
+    await this.close()
+    try {
+      yield* this.run(playerInput, digest, kind)
+    } finally {
+      await this.close()
+    }
+  }
+
   /**
-   * Run one turn. A turn that fails its login before any tool ran is sent once more on a new connection. On resume the
-   * SDK copies the login without its refresh token, so the copied access token expires after about an hour. A new
-   * connection copies the current login again. The CLI saves the prompt of the failed attempt to the conversation, so
-   * the retry first drops what that attempt saved.
+   * Run one turn on the open conversation, or on the one that `connect` opens. A turn that fails its login before any
+   * tool ran is sent once more on a new connection. On resume the SDK copies the login without its refresh token, so the
+   * copied access token expires after about an hour. A new connection copies the current login again. The CLI saves the
+   * prompt of the failed attempt to the conversation, so the retry first drops what that attempt saved.
    */
-  async *turn(playerInput: string, digest: string | null = null): AsyncGenerator<RefereeEvent> {
+  private async *run(playerInput: string, digest: string | null, kind: TurnKind): AsyncGenerator<RefereeEvent> {
+    this.tools.turn = kind
     let opening: string | null = null
-    let resume = true
+    let resume = kind !== 'write-up'
     for (const retry of [false, true]) {
       const client = await this.connect(resume)
       if (this.pendingNotice !== null) {
         yield notice(this.pendingNotice)
         this.pendingNotice = null
       }
-      const snapshot = this.tools.engine.state()
+      const snapshot = turnState(this.tools.engine, kind)
       const fresh = this.fresh
       if (fresh || opening !== null) opening = sessionOpening(this.tools.paths, snapshot.session)
       this.fresh = false
       this.turnContextParts = promptParts(playerInput, snapshot, opening, this.systemPromptText, digest)
       const conversation = this.conversation
+      if (fresh && kind !== 'write-up') this.conversations.begin(snapshot.session, conversation)
       const saved = this.conversations.length(conversation)
       await client.query(turnPrompt(playerInput, snapshot, opening, digest))
       let toolRan = false
@@ -245,7 +267,12 @@ export class AgentSdkReferee implements Referee {
   }
 
   async compact(): Promise<void> {
-    if (this.client !== null) await this.command('/compact')
+    if (this.client === null) return
+    for (const reply of await this.command('/compact')) {
+      if (reply.type === 'system' && reply.subtype === 'status' && reply.compact_result === 'failed') {
+        throw new CompactError(reply.compact_error ?? 'the SDK gave no reason')
+      }
+    }
   }
 
   /** Tokens in the open conversation, or null before the first turn of a session. */
@@ -258,23 +285,26 @@ export class AgentSdkReferee implements Referee {
     return [...this.turnContextParts]
   }
 
-  private async command(slashCommand: string): Promise<void> {
+  /** Send `slashCommand` and return every reply to it, so that none is left for the next turn. */
+  private async command(slashCommand: string): Promise<SDKMessage[]> {
     await this.client!.query(slashCommand)
-    for await (const _ of this.client!.receiveResponse());
+    const replies: SDKMessage[] = []
+    for await (const reply of this.client!.receiveResponse()) replies.push(reply)
+    return replies
   }
 
   /**
    * Connect the conversation: the saved one if `resumeSaved` and the current session is open, else a new one. A resume
    * that fails leaves a notice for the turn and connects a new conversation.
    */
-  private async connect(resumeSaved = true): Promise<RefereeClient> {
+  private async connect(resumeSaved: boolean): Promise<RefereeClient> {
     if (this.client === null) {
       const session = this.tools.engine.state().session
       const resumable = resumeSaved && isOpen(this.tools.paths, session)
       const resume = resumable ? this.conversations.of(session) : null
       if (resume !== null) {
         try {
-          this.client = await this.open(session, resume)
+          this.client = await this.open(resume)
         } catch (caught) {
           if (caught instanceof RefereeConfigError || caught instanceof RefereeClosedError) throw caught
           // Any failed resume falls back to a new conversation.
@@ -283,12 +313,12 @@ export class AgentSdkReferee implements Referee {
             'A new conversation starts, and the Referee reads the vault again.'
         }
       }
-      this.client ??= await this.open(session, null)
+      this.client ??= await this.open(null)
     }
     return this.client
   }
 
-  private async open(session: number, resume: string | null): Promise<RefereeClient> {
+  private async open(resume: string | null): Promise<RefereeClient> {
     if (resume !== null && !this.conversations.has(resume)) throw new ConversationMissingError('its saved file is missing')
     const options = this.options(resume)
     this.systemPromptText = options.systemPrompt as string
@@ -304,7 +334,6 @@ export class AgentSdkReferee implements Referee {
       const names = loaded.map((m) => (isDict(m) ? pyStr(Object.hasOwn(m, 'path') ? m.path : m) : pyStr(m))).join(', ')
       throw new RefereeConfigError(`the Referee session loaded memory files: ${names}`)
     }
-    if (resume === null) this.conversations.begin(session, options.sessionId!)
     this.fresh = resume === null
     this.conversation = resume ?? options.sessionId!
     return client
@@ -395,7 +424,7 @@ export class AgentSdkReferee implements Referee {
     const toolInput = input.tool_input
     let reason: string | null
     try {
-      reason = this.tools.guard.check(input.tool_name, truthyInput(toolInput) ? (toolInput as Record<string, unknown>) : {})
+      reason = this.tools.denial(input.tool_name, truthyInput(toolInput) ? (toolInput as Record<string, unknown>) : {})
     } catch (caught) {
       reason = `The harness could not check this call: ${errorText(caught)}`
     }

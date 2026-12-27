@@ -12,7 +12,7 @@ import type { RefereeEvent, ToolResultEvent } from '../src/referee/events.ts'
 import { Call, ScriptedReferee } from '../src/referee/scripted.ts'
 import { systemPrompt } from '../src/referee/sdk.ts'
 import { ScriptedDice } from '../src/rng.ts'
-import { makeCampaign, reopen, tempFolder } from './fixtures.ts'
+import { makeCampaign, one, refereeTurn, reopen, tempFolder } from './fixtures.ts'
 
 type ToolStartEvent = Extract<RefereeEvent, { type: 'tool_start' }>
 
@@ -75,3 +75,74 @@ test('the system prompt lists each rule key with its title and the link form', (
   assert.ok(prompt.includes('[[rule:<key>]]'))
   assert.ok(prompt.includes('mcp__engine__read_rule'))
 })
+
+/** Invented text under the headings of the Adventures booklet, which repeats three of the four. */
+const FAKE_ADVENTURES = `<!-- page 17 -->
+
+# Wilderness Adventuring
+
+## Surprise
+
+Fake wilderness surprise.
+
+<!-- page 20 -->
+
+# Encounters
+
+Fake sequence.
+
+## Surprise
+
+Fake surprise.
+
+## Encounter Distance
+
+Fake distance.
+
+<!-- page 21 -->
+
+## Actions
+
+### Monster Reaction Roll
+
+Fake reactions.
+
+<!-- page 22 -->
+
+# Evasion and Pursuit
+
+Fake evasion.
+
+<!-- page 23 -->
+
+Fake pursuit.
+
+<!-- page 54 -->
+
+# Encounters
+
+## Encounter Distance
+
+Fake summary.
+`
+
+const OPENED: [key: string, text: string, pages: string][] = [
+  ['ose.encounters', '# Encounters\n\nFake sequence.', '20-21'],
+  ['ose.surprise', '## Surprise\n\nFake surprise.', '20'],
+  ['ose.encounter_distance', '## Encounter Distance\n\nFake distance.', '20'],
+  ['ose.monster_reactions', '### Monster Reaction Roll\n\nFake reactions.', '21'],
+  ['ose.evasion', '# Evasion and Pursuit\n\nFake evasion.\n\nFake pursuit.', '22-23'],
+]
+for (const [key, text, pages] of OPENED) {
+  test(`read rule opens ${key} in the booklet`, async (t) => {
+    const root = tempFolder(t)
+    mkdirSync(join(root, 'rules', 'ose'), { recursive: true })
+    writeFileSync(join(root, 'rules', 'ose', 'adventures.md'), FAKE_ADVENTURES)
+    const engine = reopen(makeCampaign(join(root, 'campaign'), { plugins: ['ose'] }), new ScriptedDice([]), {}, join(root, 'rules'))
+
+    const page = one(await refereeTurn(engine, Call('mcp__engine__read_rule', { key }))).output as { text: string; pages: string }
+
+    assert.ok(page.text.startsWith(text), page.text)
+    assert.equal(page.pages, pages)
+  })
+}

@@ -18,15 +18,11 @@ import { Registry, type Plugin } from '../src/registry.ts'
 import { RuntimeError } from '../src/rng.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { loadTable } from '../src/tables.ts'
-import { HAND_MADE_MAP, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, writeTable } from './fixtures.ts'
+import { copyOseTables, HAND_MADE_MAP, makeCampaign, OSE_DATA_DIR, reopen, tempFolder, wakes, writeTable } from './fixtures.ts'
 
 const WANDERING_TABLE = {
   name: 'ose/w', description: 'd', dice: 'd6', source: 'test',
   entries: ['bats', 'spiders', 'goblins', 'jelly', 'ghouls', 'rats'],
-}
-const REACTION_TABLE = {
-  name: 'ose/reaction', description: 'd', dice: '2d6', source: 'test',
-  ranges: [{ min: -20, max: 30, result: 'Neutral' }],
 }
 const SEARCH_TABLE = {
   name: 'ose/searching', description: 'd', dice: 'd6', source: 'OSE p12',
@@ -49,7 +45,8 @@ interface EngineOptions {
 function engineWith(t: TestContext, rolls: number[], options: EngineOptions = {}): Engine {
   const root = tempFolder(t)
   const data = join(root, 'data')
-  for (const table of [WANDERING_TABLE, REACTION_TABLE, SEARCH_TABLE, LISTEN_TABLE]) writeTable(data, table.name, table)
+  copyOseTables(data)
+  for (const table of [WANDERING_TABLE, SEARCH_TABLE, LISTEN_TABLE]) writeTable(data, table.name, table)
   const wandering = options.wandering === undefined ? DEFAULT_WANDERING : options.wandering
   const mapData = { ...HAND_MADE_MAP, stocker: options.stocker === undefined ? 'ose' : options.stocker }
   const campaign = makeCampaign(join(root, 'campaign'), { plugins: ['ose'], mapData })
@@ -191,10 +188,10 @@ test('the referee sets the stocker of a map to none and the wandering check stop
   assert.deepEqual(events.filter((e) => e.procedure === 'ose.wandering_check'), [])
 })
 
-// search, search, check 1 (hit), monster d6 3, distance 2d6 (3+4), surprise 6 and 2, reaction 2d6 (3+3)
-const HIT_ROLLS = [2, 2, 1, 3, 3, 4, 6, 2, 3, 3, 4, 5, 2]
+// search, search, check 1 (hit), monster 3, distance 3+4, surprise 6 and 5, reaction 1+1, hp d8 4, initiative 5 vs 2
+const HIT_ROLLS = [2, 2, 1, 3, 3, 4, 6, 5, 1, 1, 4, 5, 2]
 
-test('a wandering hit rolls the monster distance surprise and reaction', (t) => {
+test('a wandering hit shows its card and an encounter of the rolled monster', (t) => {
   const engine = engineWith(t, HIT_ROLLS, { wandering: { table: 'ose/w', interval: 2 } })
   run(engine, 'ose.search')
 
@@ -203,10 +200,6 @@ test('a wandering hit rolls the monster distance surprise and reaction', (t) => 
   const encounter = events.find((e) => e.type === 'encounter')!
   assert.deepEqual([events[2]!.outcome, events[2]!.tone], ['encounter', 'bad'])
   assert.deepEqual([encounter.cause, encounter.monsters], ['wandering', 'goblins'])
-  assert.equal(encounter.distance_feet, 70)
-  assert.deepEqual(encounter.surprise, { party: false, monsters: true })
-  assert.equal(encounter.reaction, 'Neutral')
-  assert.equal(encounter.text, 'A wandering encounter: goblins, 70 feet away. Reaction: Neutral.')
 })
 
 test('no wandering config means no check', (t) => {
@@ -322,7 +315,6 @@ test('moving runs the wandering check on the second turn', (t) => {
 })
 
 test('a wandering encounter starts combat with the rolled monsters', (t) => {
-  // search, search, check 1 (hit), monster 3, distance 3+4, surprise 6 and 2, reaction 3+3, hp d8 4, initiative 5 vs 2
   const engine = engineWith(t, HIT_ROLLS, { wandering: { table: 'ose/w', interval: 2 } })
   run(engine, 'ose.search')
 
@@ -336,8 +328,6 @@ test('a wandering encounter starts combat with the rolled monsters', (t) => {
   assert.deepEqual(combat.rows.map((m) => [m.name, (m.hp as { value: number }).value, m.token]), [['goblins', 4, tokens[0]!.id]])
   assert.ok(!Object.hasOwn(events.find((e) => e.type === 'combat_started')!, 'outcome'))
 })
-
-const wakes = (events: { type: string; reason?: unknown }[]) => events.filter((e) => e.type === 'wake')
 
 test('a wandering check that finds no monster raises no wake', (t) => {
   const engine = engineWith(t, [2, 2, 4])

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import MechanicsCard from './MechanicsCard.svelte'
-  import RuleText from './RuleText.svelte'
-  import { linkSegments, unknownKeys } from './ruleLinks'
+  import RefereeText from './RefereeText.svelte'
+  import { unknownRules } from './ruleLinks'
   import { control, game, say, type ChatEntry } from './socket.svelte'
 
   const NEAR_BOTTOM = 24
@@ -146,10 +146,11 @@
           <div class="row turn player" class:ooc-player={block.entry.ooc}>
             <span class="speaker">You{#if block.entry.ooc}<span class="ooc-tag">out of character</span>{/if}</span><div class="said">{block.entry.text}</div>
           </div>
-        {:else if block.entry.kind === 'narration' || block.entry.kind === 'status'}
-          {@const segments = linkSegments(block.entry.text, game.rules, game.records)}
-          {@const unknown = unknownKeys(segments)}
-          <div class="row turn {block.entry.kind}"><span class="speaker">Referee</span><div class="said"><RuleText {segments} /></div></div>
+        {:else if block.entry.kind === 'narration' || block.entry.kind === 'answer' || block.entry.kind === 'status'}
+          {@const unknown = unknownRules(block.entry.text, game.rules)}
+          <div class="row turn {block.entry.kind}">
+            <span class="speaker">Referee{#if block.entry.kind === 'answer'}<span class="ooc-tag">out of character</span>{/if}</span><div class="said"><RefereeText text={block.entry.text} /></div>
+          </div>
           {#if unknown.length}
             <details class="row notes">
               <summary class="dim">Harness notes ({unknown.length})</summary>
@@ -178,16 +179,16 @@
         {:else if block.entry.kind === 'ooc'}
           <details class="row ooc">
             <summary>Out-of-character note</summary>
-            {block.entry.text}
+            <RefereeText text={block.entry.text} />
           </details>
-        {:else if block.entry.kind === 'error' && block.entry.offer}
-          {@const offer = block.entry.offer}
-          <div class="row error">
-            <div class="said">{block.entry.text}</div>
-            <button class="offer" disabled={game.control !== null} onclick={() => control(offer.message)}>{offer.label}</button>
-          </div>
         {:else if block.entry.kind === 'event' || block.entry.kind === 'error'}
-          <div class="row {block.entry.kind}"><div class="said">{block.entry.text}</div></div>
+          {@const offer = block.entry.offer}
+          <div class="row {block.entry.kind}">
+            <div class="said">{block.entry.text}</div>
+            {#if offer}
+              <button class="offer" disabled={game.control !== null} onclick={() => control(offer.message)}>{offer.label}</button>
+            {/if}
+          </div>
         {/if}
       {:else}
         <div class="dim">
@@ -233,7 +234,7 @@
   .narration .said { font-family: var(--font-story); font-size: var(--story-size); line-height: 1.5; }
   .player .said { color: var(--accent); font-style: italic; border-left: 2px solid var(--accent); padding-left: 8px; }
   .ooc-tag { display: block; font-size: 11px; line-height: 1.1; }
-  .ooc-player .said { color: var(--dim); font-style: normal; border-left-style: dashed; border-left-color: var(--dim); }
+  .ooc-player .said, .answer .said { color: var(--dim); font-style: normal; border-left: 2px dashed var(--dim); padding-left: 8px; }
   .status .said { color: var(--dim); font-style: italic; }
   .status, .tool, .event, .busy, .ooc, .notes { font-size: 13px; color: var(--dim); }
   .event, .error, .notes, .ooc, .cardrow { margin-left: calc(4.5rem + 8px); }
@@ -246,7 +247,8 @@
   .session .member { display: flex; gap: 8px; }
   .session .bad { color: var(--bad); }
   .tag { margin-left: 6px; font-variant: small-caps; }
-  .offer { margin-top: 4px; border-color: var(--bad); }
+  .offer { margin-top: 4px; }
+  .error .offer { border-color: var(--bad); }
   .jump { position: absolute; right: 12px; bottom: 56px; border-color: var(--accent); }
   form { display: flex; gap: 6px; align-items: flex-end; }
   .ooc-toggle[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-fill); }

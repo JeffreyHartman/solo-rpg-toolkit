@@ -6,18 +6,18 @@ const BRANNOC = {
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
 }
 
-const DART = {
-  kind: 'trap', status: 'open', roll: 9, result: 'Trap', edge: 0, hidden: true,
-  detail: { table: 'quickstart/trap-a-osr', roll: 3, result: 'A fake dart trap' },
+const RUBBLE = {
+  kind: 'obstacle', status: 'open', roll: 9, result: 'Obstacle', edge: 0,
+  detail: { table: 'quickstart/obstacle-a-osr', roll: 3, result: 'Fake rubble' },
   dc: { table: 'quickstart/difficulty-class-a-osr', roll: 12, result: 'Normal', modifier: 0, edge: 0 },
 }
 
-test('a trap check asks the player for the ability or save, and the pick rolls the OSE check', async ({ page, launch }) => {
+test('a check against an obstacle asks the player for the ability or save, and the pick rolls the OSE check', async ({ page, launch }) => {
   const harness = await launch({
     dice: [9],
     editState: (state) => {
       state.party.members = [BRANNOC]
-      state.flextale = { encounter: { current: { area: 'gate', table: 'quickstart/hallway-encounter-a', source: 'new area', outcomes: [DART] }, visited: {}, backtracks: 0 } }
+      state.flextale = { encounter: { rolls: [{ map: state.active_map, area: 'gate', table: 'quickstart/hallway-encounter-a', source: 'new area', outcomes: [RUBBLE] }], visited: {}, backtracks: 0 } }
     },
   })
   await page.goto(harness.url)
@@ -30,7 +30,7 @@ test('a trap check asks the player for the ability or save, and the pick rolls t
   await form.getByRole('button', { name: 'Roll', exact: true }).click()
 
   const judgment = page.locator('article.judgment')
-  await expect(judgment).toContainText('Brannoc faces the trap: A fake dart trap. Which ability or save does Brannoc roll for this normal check?')
+  await expect(judgment).toContainText('Brannoc faces the obstacle: Fake rubble. Which ability or save does Brannoc roll for this normal check?')
   await expect(judgment.getByRole('button')).toHaveText(['STR', 'INT', 'WIS', 'DEX', 'CON', 'CHA', 'save vs death', 'save vs wands', 'save vs paralysis', 'save vs breath', 'save vs spells'])
   await judgment.getByRole('button', { name: 'DEX' }).click()
 

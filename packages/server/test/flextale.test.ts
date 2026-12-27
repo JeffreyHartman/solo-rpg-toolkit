@@ -13,7 +13,7 @@ import { box, touches } from '../src/geometry.ts'
 import { Registry } from '../src/registry.ts'
 import type { Event, GameMap } from '../src/state.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
-import { DEFAULT_TABLES, encounterState, makeEngine, writeTables } from './flextale-fakes.ts'
+import { areaRoll, DEFAULT_TABLES, makeEngine, writeTables } from './flextale-fakes.ts'
 import { tempFolder } from './fixtures.ts'
 
 /** The side of the square that one FlexTale piece fills, in map units. */
@@ -244,7 +244,7 @@ test('the party enters a made map and its first entry rolls the encounter of the
   const encounters = events.filter((e) => e.type === 'flextale.encounter')
   assert.equal(encounters.length, 1)
   assert.deepEqual([encounters[0]!.area, encounters[0]!.source], ['area-2', 'new area'])
-  assert.equal(encounterState(engine).current!.table, 'quickstart/chamber-encounter-a')
+  assert.equal(areaRoll(engine)!.table, 'quickstart/chamber-encounter-a')
 })
 
 test('flextale offers no explore action of its own', (t) => {

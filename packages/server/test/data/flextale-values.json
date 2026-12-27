@@ -199,14 +199,12 @@
             {
               "id": "area-1-area-2",
               "a": "area-1",
-              "b": "area-2",
-              "label": "north passage"
+              "b": "area-2"
             },
             {
               "id": "area-2-area-3",
               "a": "area-2",
               "b": "area-3",
-              "label": "north door",
               "door": {
                 "state": "closed"
               }
@@ -357,7 +355,6 @@
               "id": "area-1-area-2",
               "a": "area-1",
               "b": "area-2",
-              "label": "north door",
               "door": {
                 "state": "closed"
               }
@@ -365,8 +362,7 @@
             {
               "id": "area-2-area-3",
               "a": "area-2",
-              "b": "area-3",
-              "label": "north passage"
+              "b": "area-3"
             }
           ],
           "links": [],
@@ -482,8 +478,7 @@
             {
               "id": "area-1-area-2",
               "a": "area-1",
-              "b": "area-2",
-              "label": "north passage"
+              "b": "area-2"
             }
           ],
           "links": [],
@@ -727,26 +722,22 @@
             {
               "id": "area-1-area-2",
               "a": "area-1",
-              "b": "area-2",
-              "label": "north passage"
+              "b": "area-2"
             },
             {
               "id": "area-1-area-3",
               "a": "area-1",
-              "b": "area-3",
-              "label": "west passage"
+              "b": "area-3"
             },
             {
               "id": "area-1-area-4",
               "a": "area-1",
-              "b": "area-4",
-              "label": "east passage"
+              "b": "area-4"
             },
             {
               "id": "area-2-area-5",
               "a": "area-2",
-              "b": "area-5",
-              "label": "north passage"
+              "b": "area-5"
             }
           ],
           "links": [],
@@ -864,8 +855,7 @@
             {
               "id": "area-1-area-2",
               "a": "area-1",
-              "b": "area-2",
-              "label": "north passage"
+              "b": "area-2"
             }
           ],
           "links": [],
@@ -1066,20 +1056,17 @@
             {
               "id": "area-1-area-2",
               "a": "area-1",
-              "b": "area-2",
-              "label": "east passage"
+              "b": "area-2"
             },
             {
               "id": "area-2-area-3",
               "a": "area-2",
-              "b": "area-3",
-              "label": "north passage"
+              "b": "area-3"
             },
             {
               "id": "area-3-area-4",
               "a": "area-3",
-              "b": "area-4",
-              "label": "west passage"
+              "b": "area-4"
             }
           ],
           "links": [],
@@ -1199,7 +1186,6 @@
               "id": "area-1-area-2",
               "a": "area-1",
               "b": "area-2",
-              "label": "north door",
               "door": {
                 "state": "locked"
               }
@@ -1319,7 +1305,6 @@
               "id": "area-1-area-2",
               "a": "area-1",
               "b": "area-2",
-              "label": "north door",
               "door": {
                 "state": "locked",
                 "trap": {
@@ -1443,8 +1428,7 @@
             {
               "id": "area-1-area-2",
               "a": "area-1",
-              "b": "area-2",
-              "label": "north passage"
+              "b": "area-2"
             }
           ],
           "links": [],
@@ -1712,20 +1696,17 @@
             {
               "id": "area-1-area-2",
               "a": "area-1",
-              "b": "area-2",
-              "label": "west passage"
+              "b": "area-2"
             },
             {
               "id": "area-1-area-3",
               "a": "area-1",
-              "b": "area-3",
-              "label": "east passage"
+              "b": "area-3"
             },
             {
               "id": "area-2-area-4",
               "a": "area-2",
-              "b": "area-4",
-              "label": "west passage"
+              "b": "area-4"
             }
           ],
           "links": [
@@ -1849,8 +1830,7 @@
             {
               "id": "area-1-area-2",
               "a": "area-1",
-              "b": "area-2",
-              "label": "north passage"
+              "b": "area-2"
             }
           ],
           "links": [],
@@ -2339,7 +2319,6 @@
               "id": "area-1-area-2",
               "a": "area-1",
               "b": "area-2",
-              "label": "north door",
               "door": {
                 "state": "closed"
               }
@@ -2348,7 +2327,6 @@
               "id": "area-1-area-3",
               "a": "area-1",
               "b": "area-3",
-              "label": "west door",
               "door": {
                 "state": "closed"
               }
@@ -2357,7 +2335,6 @@
               "id": "area-1-area-4",
               "a": "area-1",
               "b": "area-4",
-              "label": "east door",
               "door": {
                 "state": "closed"
               }
@@ -2366,7 +2343,6 @@
               "id": "area-2-area-5",
               "a": "area-2",
               "b": "area-5",
-              "label": "east door",
               "door": {
                 "state": "closed"
               }
@@ -2375,7 +2351,6 @@
               "id": "area-3-area-6",
               "a": "area-3",
               "b": "area-6",
-              "label": "west door",
               "door": {
                 "state": "closed"
               }
@@ -2383,38 +2358,32 @@
             {
               "id": "area-3-area-7",
               "a": "area-3",
-              "b": "area-7",
-              "label": "south passage"
+              "b": "area-7"
             },
             {
               "id": "area-4-area-8",
               "a": "area-4",
-              "b": "area-8",
-              "label": "east passage"
+              "b": "area-8"
             },
             {
               "id": "area-6-area-9",
               "a": "area-6",
-              "b": "area-9",
-              "label": "west passage"
+              "b": "area-9"
             },
             {
               "id": "area-7-area-10",
               "a": "area-7",
-              "b": "area-10",
-              "label": "east passage"
+              "b": "area-10"
             },
             {
               "id": "area-8-area-11",
               "a": "area-8",
-              "b": "area-11",
-              "label": "east passage"
+              "b": "area-11"
             },
             {
               "id": "area-9-area-12",
               "a": "area-9",
-              "b": "area-12",
-              "label": "west passage"
+              "b": "area-12"
             }
           ],
           "links": [
@@ -2970,20 +2939,17 @@
             {
               "id": "area-1-area-2",
               "a": "area-1",
-              "b": "area-2",
-              "label": "north passage"
+              "b": "area-2"
             },
             {
               "id": "area-2-area-3",
               "a": "area-2",
-              "b": "area-3",
-              "label": "north passage"
+              "b": "area-3"
             },
             {
               "id": "area-3-area-4",
               "a": "area-3",
               "b": "area-4",
-              "label": "north door",
               "door": {
                 "state": "closed"
               }
@@ -2991,50 +2957,42 @@
             {
               "id": "area-4-area-5",
               "a": "area-4",
-              "b": "area-5",
-              "label": "west passage"
+              "b": "area-5"
             },
             {
               "id": "area-4-area-6",
               "a": "area-4",
-              "b": "area-6",
-              "label": "east passage"
+              "b": "area-6"
             },
             {
               "id": "area-5-area-7",
               "a": "area-5",
-              "b": "area-7",
-              "label": "west passage"
+              "b": "area-7"
             },
             {
               "id": "area-6-area-8",
               "a": "area-6",
-              "b": "area-8",
-              "label": "east passage"
+              "b": "area-8"
             },
             {
               "id": "area-6-area-9",
               "a": "area-6",
-              "b": "area-9",
-              "label": "north passage"
+              "b": "area-9"
             },
             {
               "id": "area-6-area-10",
               "a": "area-6",
-              "b": "area-10",
-              "label": "south passage"
+              "b": "area-10"
             },
             {
               "id": "area-7-area-11",
               "a": "area-7",
-              "b": "area-11",
-              "label": "south passage"
+              "b": "area-11"
             },
             {
               "id": "area-7-area-12",
               "a": "area-7",
-              "b": "area-12",
-              "label": "north passage"
+              "b": "area-12"
             }
           ],
           "links": [],
@@ -3195,14 +3153,12 @@
             {
               "id": "area-1-area-2",
               "a": "area-1",
-              "b": "area-2",
-              "label": "north passage"
+              "b": "area-2"
             },
             {
               "id": "area-2-area-3",
               "a": "area-2",
               "b": "area-3",
-              "label": "north door",
               "door": {
                 "state": "closed"
               }

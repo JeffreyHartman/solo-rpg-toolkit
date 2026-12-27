@@ -1,7 +1,7 @@
 /** Shared test helpers: temp folders and the test data that Python computed. */
 import assert from 'node:assert/strict'
 import type { BookShelf } from '../src/books.ts'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { TestContext } from 'node:test'
@@ -21,7 +21,7 @@ import { judgmentRequest } from '../src/judgment.ts'
 import type { MapData } from '../src/mapstate.ts'
 import type { Library } from '../src/library.ts'
 import { createApp, type ServedReferee } from '../src/server.ts'
-import type { GameMap, Member, State } from '../src/state.ts'
+import { WAKE, type Event, type GameMap, type Member, type State } from '../src/state.ts'
 import { loads, pyCopy, pyDict, type PyDict, type PyValue } from '../src/python.ts'
 
 function data(name: string): unknown {
@@ -40,6 +40,8 @@ export function one<T>(items: readonly T[]): T {
   return items[0] as T
 }
 
+export const wakes = (events: Event[]): Event[] => events.filter((e) => e.type === WAKE)
+
 /** A new temp folder that is removed when the test `t` ends. */
 export function tempFolder(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), 'solo-harness-test-'))
@@ -52,6 +54,11 @@ export function writeTable(root: string, name: string, payload: unknown): void {
   const path = join(root, 'tables', `${name}.json`)
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, JSON.stringify(payload))
+}
+
+/** Copy the committed OSE tables into the data folder `root`, for a test that writes its own tables or bestiary there. */
+export function copyOseTables(root: string): void {
+  cpSync(join(OSE_DATA_DIR, 'tables', 'ose'), join(root, 'tables', 'ose'), { recursive: true })
 }
 
 /** Two maps in the save format: `hand_made`, the map of `HAND_MADE_MAP` in `tests/harness_fixtures.py`, and `level_2`. */
@@ -318,7 +325,7 @@ export function goblinFight(map: string | null) {
     rows: [{ id: 'm1', name: 'goblin', token: null, out: false, hp: { value: 4, max: 4 }, status: 'alive' }],
     plugins: {
       ose: {
-        phase: 'party', first: 'party', acted: [], waiting: [], outcomes: [],
+        phase: 'party', next: 'monsters', acted: [], waiting: [], outcomes: [],
         stats: { m1: { ac: 6, thac0: 19, damage: '1d6', generic: false } },
       },
     },

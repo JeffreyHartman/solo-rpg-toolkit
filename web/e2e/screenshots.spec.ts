@@ -262,6 +262,8 @@ test('chat', async ({ page, launch }) => {
     referee({ type: 'done' })
   }
   socket.send(JSON.stringify({ type: 'player', text: 'The meaning roll reads as a betrayal.', ooc: true }))
+  referee({ type: 'text', text: 'Then the **captain** sold you out.', ooc: true })
+  referee({ type: 'done' })
   referee({ type: 'text', text: 'The torch gutters as the gate groans.' })
   await page.getByText('The torch gutters').waitFor()
   await page.getByRole('button', { name: 'Out of character' }).click()
@@ -523,7 +525,7 @@ test('record panel', async ({ page, launch }) => {
   await page.getByText('Session 1 starts').waitFor()
   socket.send(JSON.stringify({ type: 'referee', event: { type: 'text', text: 'A woman waves from the ferry: [[Old Maud]].' } }))
   socket.send(JSON.stringify({ type: 'referee', event: { type: 'done' } }))
-  await page.locator('.narration').last().getByRole('button', { name: 'Old Maud' }).click()
+  await page.locator('.narration').last().getByRole('link', { name: 'Old Maud' }).click()
   await page.getByRole('article', { name: 'Record Old Maud' }).getByRole('link', { name: 'Long Hall' }).click()
   await page.getByRole('article', { name: 'Record Long Hall' }).waitFor()
   await page.getByRole('button', { name: 'Back' }).click()

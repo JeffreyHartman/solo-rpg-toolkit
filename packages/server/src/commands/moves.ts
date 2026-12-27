@@ -5,13 +5,14 @@
 import type { Action } from '@solo-rpg/shared/protocol'
 import { CombatMoveError, MoveBlockedError, NoConnectionError } from '../errors.ts'
 import {
-  activeMapId, area, exploreArea, fog, hasMap, knownExits, knownLinks, maps, moveParty, partyArea, placeParty, tokensIn,
+  activeMapId, area, exploreArea, hasMap, knownExits, knownLinks, maps, moveParty, partyArea, placeParty, tokensIn,
 } from '../mapstate.ts'
 import { pyGet, pyStr } from '../python.ts'
 import { wake, type Event, type Link, type State } from '../state.ts'
 import type { MoveBlock } from '../registry.ts'
 import type { CommandFamily } from './command.ts'
-import { shownState } from '../doors.ts'
+import { farAreaName, wayName } from '../doors.ts'
+import { shownState } from '../doorstate.ts'
 import { DoorRules } from './doors.ts'
 
 /** The door rules of a ruleset with no door procedure. */
@@ -92,7 +93,7 @@ export function takeLink(state: State, linkId: unknown, blocks: readonly MoveBlo
   if (!passed) return doorEvents
   if (target === null) {
     return [...doorEvents, wake(
-      `the party takes the ${link.label} in ${area(state, here)!.name}, which leads to no map yet; ` +
+      `the party takes the ${wayName(state, link, here)} in ${area(state, here)!.name}, which leads to no map yet; ` +
       `make the map and set the target of link '${link.id}' on map '${pyStr(activeMapId(state))}'`,
     )]
   }
@@ -118,7 +119,7 @@ export function linkMovedEvent(state: State, here: string, link: Link): Event {
     from: here,
     to: target.area,
     link: link.id,
-    text: `The party takes the ${link.label} from ${area(state, here)!.name} to ${pyStr(toName)}${toMap ? `, on ${toMap.name}` : ''}.`,
+    text: `The party takes the ${wayName(state, link, here)} from ${area(state, here)!.name} to ${pyStr(toName)}${toMap ? `, on ${toMap.name}` : ''}.`,
   }
 }
 
@@ -152,9 +153,9 @@ export function routeCard(state: State, walked: string[], to: string, stop: stri
  * One available action for each connection and each link out of the party area, also one into a hidden area, and the
  * door actions.
  *
- * A door that the party knows is locked offers no move. When two connections join the party area to the same area,
- * each move action names its connection in its id and its command. Each action of a connection door names its
- * connection in `door`, and each action of a link door names its link in `link`.
+ * A door that the party knows is locked offers no move, and a fight offers none. When two connections join the party area
+ * to the same area, each move action names its connection in its id and its command. Each action of a
+ * connection door names its connection in `door`, and each action of a link door names its link in `link`.
  */
 export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
   if (!hasMap(state)) return []
@@ -164,26 +165,29 @@ export function moveActions(state: State, doors = NO_DOOR_RULES): Action[] {
   for (const [connection, far] of ways) {
     const shared = ways.filter(([, f]) => f === far).length > 1
     const shown = shownState(connection.door)
+    const name = wayName(state, connection, here)
     const onDoor = shown ? { door: connection.id } : {}
-    if (shown !== 'locked') {
+    if (!state.combat && shown !== 'locked') {
+      const farName = farAreaName(state, connection, here)
       let label: string
-      if (shown === 'closed') label = `Open the ${connection.label || 'door'}`
-      else if (fog(state, far) === 'hidden') label = `Take the ${Object.hasOwn(connection, 'label') ? pyStr(connection.label) : 'unexplored exit'}`
-      else label = `Go to ${area(state, far)!.name}`
+      if (shown === 'closed') label = `Open the ${name}`
+      else if (farName === null) label = `Take the ${name}`
+      else label = `Go to ${farName}`
       const command = { type: 'move', to: far, ...(shared ? { connection: connection.id } : {}) }
       const id = shared ? `move:${far}:${connection.id}` : `move:${far}`
       actions.push({ id, label, ...onDoor, command })
     }
-    actions.push(...doors.actions(connection, { type: 'door', connection: connection.id }))
+    actions.push(...doors.actions(connection, name, { type: 'door', connection: connection.id }))
   }
   for (const link of knownLinks(state, here)) {
     const shown = shownState(link.door)
-    if (shown !== 'locked') {
+    const name = wayName(state, link, here)
+    if (!state.combat && shown !== 'locked') {
       const verb = shown === 'closed' ? 'Open' : 'Take'
       const onDoor = shown ? { link: link.id } : {}
-      actions.push({ id: `link:${link.id}`, label: `${verb} the ${link.label}`, ...onDoor, command: { type: 'move', link: link.id } })
+      actions.push({ id: `link:${link.id}`, label: `${verb} the ${name}`, ...onDoor, command: { type: 'move', link: link.id } })
     }
-    actions.push(...doors.actions(link, { type: 'door', link: link.id }))
+    actions.push(...doors.actions(link, name, { type: 'door', link: link.id }))
   }
   return actions
 }

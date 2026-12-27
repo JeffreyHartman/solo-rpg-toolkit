@@ -81,7 +81,7 @@ test('a roll that misses the class is kept and lists the classes it qualifies fo
   assert.deepEqual(events.map((e) => e.type), ['mechanics'])
   assert.equal(
     events[0]!.text,
-    'Rolled STR 9, INT 3, WIS 7, DEX 14, CON 16, CHA 10. Cannot be a Elf: needs INT 9 (rolled 3). ' +
+    'Rolled STR 9, INT 3, WIS 7, DEX 14, CON 16, CHA 10. Cannot be an Elf: needs INT 9 (rolled 3). ' +
       'These scores are kept; choose one of: Cleric, Dwarf, Fighter, Halfling, Magic-User, Thief.',
   )
 })

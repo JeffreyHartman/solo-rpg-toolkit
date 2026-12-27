@@ -52,6 +52,19 @@ test('the Details button shows only on a card that has details', async ({ page, 
   await expect(search.getByRole('button', { name: 'Hide details' })).toBeVisible()
 })
 
+test('a table card shows the name of its row, and Details shows the whole row above the dice', async ({ page, launch }) => {
+  const row = 'Rubble: loose stones block the hall. A Strength check clears a way through.'
+  await replay(page, launch, [
+    events(card({ procedure: 'flextale.encounter_detail', outcome_label: 'Obstacle', text: 'Obstacle: Rubble', table_text: row, dice: 'd20', rolls: [3], total: 3 })),
+  ])
+
+  const table = page.locator('article.card')
+  await expect(table.locator('.line')).toHaveText('Obstacle: Rubble')
+  await expect(table).not.toContainText(row)
+  await table.getByRole('button', { name: 'Details' }).click()
+  await expect(table.locator('.detail p')).toHaveText([row, 'd20 [3] = 3'])
+})
+
 test('an attack card names the attacker and the target in its title', async ({ page, launch }) => {
   await replay(page, launch, [
     events(
@@ -102,8 +115,8 @@ test('a new combat round starts with a divider in the chat', async ({ page, laun
 test('a card that a plugin marks as folded shows among the harness notes and has no card', async ({ page, launch }) => {
   await replay(page, launch, [
     events(
-      card({ procedure: 'flextale.simple_ai_action', outcome_label: 'Attack', text: 'dog m1: rolled 5 on d20: Attack Main' }),
-      card({ procedure: 'flextale.simple_ai_target', fold: true, outcome_label: 'First member standing', text: 'dog m1: rolled 7 on d20: Rearguard' }),
+      card({ procedure: 'flextale.simple_ai_action', outcome_label: 'Attack', text: 'dog m1: Attack Main' }),
+      card({ procedure: 'flextale.simple_ai_target', fold: true, outcome_label: 'First member standing', text: 'dog m1: Rearguard' }),
     ),
   ])
 
@@ -112,5 +125,5 @@ test('a card that a plugin marks as folded shows among the harness notes and has
   const notes = page.locator('details.notes')
   await expect(notes.locator('summary')).toContainText('Harness notes (1)')
   await notes.locator('summary').click()
-  await expect(notes).toContainText('dog m1: rolled 7 on d20: Rearguard')
+  await expect(notes).toContainText('dog m1: Rearguard')
 })

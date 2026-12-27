@@ -5,7 +5,8 @@
 import type { EngineState } from '@solo-rpg/shared/protocol'
 import type { CampaignPaths } from '../campaign.ts'
 import { relative, sep } from 'node:path'
-import { loads, pad3, pyDumps, pyLen, pyStr, type PyValue } from '../python.ts'
+import { loads, pad3, pyDumps, pyLen, pyReadTextStrict, pySplitlines, pyStr, type PyValue } from '../python.ts'
+import { activeMap, area, hasMap, partyArea } from '../mapstate.ts'
 import type { GameMap, State } from '../state.ts'
 import { sessionNote } from '../vault.ts'
 import type { RefereeEvent } from './events.ts'
@@ -32,8 +33,19 @@ export interface TurnInput {
   digest: string | null
 }
 
+/**
+ * What a turn is for. All that the Referee says in an out-of-character turn is an answer to the player. A write-up runs
+ * in a new conversation of its own, and the next turn goes on with the session's conversation.
+ */
+export type TurnKind = 'play' | 'out-of-character' | 'recap' | 'write-up'
+
+/** True for a turn that gets the player view of the state and no Referee folder (ADR 0021). */
+export function getsPlayerView(kind: TurnKind): boolean {
+  return kind === 'recap' || kind === 'write-up'
+}
+
 export interface Referee {
-  turn(playerInput: string, digest?: string | null): AsyncIterable<RefereeEvent>
+  turn(playerInput: string, digest?: string | null, kind?: TurnKind): AsyncIterable<RefereeEvent>
   close(): Promise<void>
   newSession(): Promise<void>
   setModel(model: string): Promise<void>
@@ -80,7 +92,7 @@ export function promptParts(
 ): ContextPart[] {
   const parts: ContextPart[] = system !== null ? [contextPart('System prompt', system, 'system')] : []
   if (opening) parts.push(contextPart('Session opening', opening, 'opening'))
-  parts.push(contextPart('State snapshot', pyDumps(snapshot as unknown as PyValue, 2), 'state'))
+  parts.push(contextPart('State snapshot', pyDumps(snapshot as unknown as PyValue), 'state'))
   if (digest) parts.push(contextPart('Digest', digest, 'digest'))
   parts.push(contextPart('Player input', playerInput, 'input'))
   return parts
@@ -90,7 +102,7 @@ export function promptParts(
 export function turnPrompt(playerInput: string, snapshot: State, opening: string | null = null, digest: string | null = null): string {
   const head = opening ? `<session>\n${opening}\n</session>\n\n` : ''
   const changes = digest ? `<digest>\n${digest}\n</digest>\n\n` : ''
-  return `${head}<state>\n${pyDumps(snapshot as unknown as PyValue, 2)}\n</state>\n\n${changes}${playerInput}`
+  return `${head}<state>\n${pyDumps(snapshot as unknown as PyValue)}\n</state>\n\n${changes}${playerInput}`
 }
 
 /** What the first turn of a conversation tells the Referee: it remembers nothing, so it reads the vault. */
@@ -113,17 +125,22 @@ export function sessionOpening(paths: CampaignPaths, session: number): string {
 }
 
 /**
- * The turn input at End session: write the clean session note from the raw log, then update the records. `current` is
- * the session about to start when `session` owes its write-up. If sessions were played between them, the request says
- * to keep what those later sessions wrote in the records.
+ * The turn input of the write-up of `session`: write the clean session note from the raw log, then update the records.
+ * If sessions were played after it, the party of `state` has moved on, so the request does not name its place, and it
+ * says to keep what those later sessions wrote in the records.
  */
-export function endSessionRequest(paths: CampaignPaths, session: number, current: number | null = null): string {
-  const later = current !== null && current > session + 1
-    ? 'Sessions after it already updated the records: where a record says what a later session established, keep that.\n'
+export function endSessionRequest(paths: CampaignPaths, session: number, state: State): string {
+  const playedOn = state.session > session + 1
+  const place = playedOn ? null : partyPlace(state)
+  const later = playedOn
+    ? 'Sessions after it already updated the records: where a record says what a later session established, keep that. ' +
+      `The party has moved on since: the raw log tells where session ${session} left it.\n`
     : ''
+  const lines = pySplitlines(pyReadTextStrict(paths.rawLog(session))).length
   return (
-    `The player ended session ${session}. Do not narrate. Do this, then reply with one line that names the note:\n` +
-    `1. Read the raw log \`${raw(paths, session)}\`.\n` +
+    `The player ended session ${session}. ${place === null ? '' : `The party stands in ${place}. `}` +
+    'Do not narrate. Do this, then reply with one line that names the note:\n' +
+    `1. Read the raw log \`${raw(paths, session)}\` to its end. It has ${lines} lines, and the last ones tell where the session stopped.\n` +
     `2. Write the clean session note \`Sessions/Session ${pad3(session)} - <Title>.md\`, with a short title of your choice, ` +
     `frontmatter \`type: session\` and \`session: ${session}\`, a summary of what happened in play order, ` +
     'and [[wikilinks]] to the records it mentions. Add its line to `Sessions/_index.md`.\n' +
@@ -135,10 +152,12 @@ export function endSessionRequest(paths: CampaignPaths, session: number, current
 }
 
 /**
- * The turn input of the recap at the start of `session`: retell the previous session from its note, or from its raw
- * log. The recap also reads the raw log of each earlier session in `owed`, whose write-up has not run.
+ * The turn input of the recap at the start of the session of `state`: retell the previous session from its note, or from
+ * its raw log. The recap also reads the raw log of each earlier session in `owed`, whose write-up has not run.
  */
-export function recapRequest(paths: CampaignPaths, session: number, owed: readonly number[] = []): string {
+export function recapRequest(paths: CampaignPaths, state: State, owed: readonly number[]): string {
+  const session = state.session
+  const place = partyPlace(state)
   const previous = session - 1
   const note = sessionNote(paths, previous)
   let source = note !== null
@@ -155,7 +174,7 @@ export function recapRequest(paths: CampaignPaths, session: number, owed: readon
   return (
     `The player starts session ${session}. Before play, give a recap of the story so far in 3 to 6 sentences. ` +
     `Read ${source}. The recap is not play: do not call engine tools, do not move the story on, and end with ` +
-    'where the party stands now.'
+    `where the party stands now${place === null ? '' : `: ${place}`}.`
   )
 }
 
@@ -202,13 +221,18 @@ export function openingRequest(makeProcedures: readonly Record<string, unknown>[
     `2. ${first}\n` +
     '3. Make a small approach map by hand with `make_map`, source `referee`, with the map id `approach`: ' +
     'for example a road, a ruined courtyard, and the dungeon mouth. The area at the dungeon mouth holds a link ' +
-    'to the entrance area of the dungeon map, with a label the player can read. Give that area the fog `known`, ' +
+    'to the entrance area of the dungeon map, with a noun as its label, such as "cellar hatch". Give that area the fog `known`, ' +
     'so the player sees it and the label of its link.\n' +
     '4. Add the return link, from the entrance area of the dungeon map to the dungeon mouth, with `set_map`.\n' +
     '5. Put the party on the approach map with `place_party`, then narrate the arrival.\n' +
     'The dungeon map stays hidden until the party takes the link.' +
     existing
   )
+}
+
+/** The area and the map where the party stands, or null when it stands on no map. */
+function partyPlace(state: State): string | null {
+  return hasMap(state) ? `${area(state, partyArea(state))!.name}, on the map ${activeMap(state).name}` : null
 }
 
 /** The vault path of the raw log of `session`. */

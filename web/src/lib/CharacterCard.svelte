@@ -1,9 +1,10 @@
-<!-- The read-only character card of one party member: its name, its conditions, and the fields whose spec has `card: true`. A dead member's card is dimmed. A click opens its character sheet. -->
+<!-- The read-only character card of one party member: its name, its conditions, and the fields whose spec has `card: true`. A click opens its character sheet. A dead member's card is dimmed, and offers to leave the body behind while another member lives. -->
 <script lang="ts">
   import FieldValue from './FieldValue.svelte'
   import type { FieldSpec, Member } from '@solo-rpg/shared/protocol'
-  import { conditionsOf, isDead } from './death.svelte'
+  import { conditionsOf, fallen, isDead } from './death.svelte'
   import { openSheet } from './sheet.svelte'
+  import { act, game } from './socket.svelte'
 
   let { member, fields }: { member: Member; fields: FieldSpec[] } = $props()
 
@@ -24,6 +25,11 @@
     </span>
   {/each}
 </button>
+{#if dead && !fallen(game.state?.party.members ?? [])}
+  <button class="leave" disabled={game.refereeBusy || !!game.state?.combat} onclick={() => act({ type: 'leave_behind', member: member.id })}>
+    Leave the body behind
+  </button>
+{/if}
 
 <style>
   .card {
@@ -40,5 +46,7 @@
   .dead { border-color: var(--bad); }
   .dead .field { opacity: 0.55; }
   .dead .name { text-decoration: line-through; text-decoration-color: var(--bad); }
+  .leave { width: 100%; border-color: var(--bad); border-top: none; border-radius: 0 0 var(--radius) var(--radius); }
+  .card:has(+ .leave) { border-radius: var(--radius) var(--radius) 0 0; }
   .mark { color: var(--bad); margin-right: 0.3em; }
 </style>

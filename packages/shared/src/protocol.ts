@@ -15,7 +15,8 @@
  *   index to its citation, and `records` is the vault path of each record that the markdown panel may show
  *   (`Engine.recordPaths`).
  * - `history` {entries}: sent only to the connection that sent `resume_session` or `start_session`: the chat
- *   history of every session (`playerHistory` of `history.ts`).
+ *   history of every session (`playerHistory` of `history.ts`). An out-of-character answer is an `events` entry with
+ *   an `ooc_note` event whose `answer` is true. The same event with no `answer` is a note in a turn of play.
  * - `library` {campaigns, plugins}: sent on connect when no campaign is open, and in reply to `list_campaigns`.
  *   `plugins` maps each kind to the installed names. It is `{}` when the server has no campaigns folder.
  * - `events` {events, state, actions, routes, status}: sent to every connection after a command, also one that a
@@ -26,10 +27,12 @@
  * - `turn` {running, records?}: sent to every connection when the first Referee turn is queued (true) and when the
  *   last queued one ends (false). While it runs, the engine refuses every direct action. The end carries `records`,
  *   as in the snapshot, since the Referee may have written records.
- * - `referee` {event}: sent to every connection: one Referee event. A `notice` event is a harness note, for example
- *   that the saved Referee conversation could not resume. A `tool_start` has no input and a `tool_result` has no
- *   output: the server strips both for the player. The notice that a session write-up is still owed goes only to the
- *   connection that sent `start_session`.
+ * - `referee` {event}: sent to every connection: one Referee event. A `text` with `ooc` true is part of an answer to an
+ *   out-of-character message, not narration. A `notice` event is a harness note, for example that the saved Referee
+ *   conversation could not resume, or what a compact did. When a turn takes the context over the budget, a
+ *   `notice` has `offer` {label, message}: "Compact now". A `tool_start` has no input and a `tool_result` has no output:
+ *   the server strips both for the player. The notice that a session write-up is still owed goes only to the connection
+ *   that sent `start_session`.
  * - `settings` {settings}: sent to every connection after a setting changes.
  * - `context` {tokens, budget, over, parts}: sent to every connection after each Referee turn, each compact and each
  *   change of the Referee budget: the context reading, the budget, whether the reading passed it (a warning only), and the player copy of what the
@@ -79,7 +82,9 @@
  *   state.
  * - `open_page` {source, key}: ask for a page of the markdown panel. `source` is "rule" (a rule key), "record" (a
  *   wiki link target), or "search" (a part of a record title).
- * - `compact` {}: compact the Referee conversation now.
+ * - `compact` {}: compact the Referee conversation now. Every connection gets the new `context`, then a `referee` notice
+ *   that says how far the context shrank, that it did not, or that no conversation is open. A compact that failed
+ *   sends only an `error` with the reason.
  * - `resume_session` {}: open the table on the open session. The reply is `history`. The Referee continues the
  *   session's saved conversation.
  * - `start_session` {}: open the table when no session is open. First each owed write-up runs, oldest first, until
@@ -91,7 +96,7 @@
  * - `opening_turn` {}: "Try again": run the opening turn again, while the party stands on no map in session 1.
  * - `new_session` {}: start the next session and a new Referee conversation.
  * - `end_session` {}: the Referee writes the clean session note and updates records, then the next session starts.
- *   With no note written, the session stays open and the sender gets an error. The Referee's `end_session` tool
+ *   With no note written after a second try, the session stays open and the sender gets an error. The Referee's `end_session` tool
  *   runs the same flow after its turn.
  * - `close_without_writeup` {}: end the open session with no session note. The engine records that it owes a
  *   write-up, and the next session starts.
@@ -450,6 +455,8 @@ export interface MechanicsCard {
   cite: Citation
   detail?: string
   text: string
+  /** The whole row of the table that the card rolled on, when `text` only names the row. */
+  table_text?: string
   target?: { value?: number; compare?: string; source?: string }
   flags?: string[]
   ranges?: OutcomeRange[]
@@ -628,7 +635,7 @@ export interface EngineEvent {
 // Mirrors packages/server/src/referee/events.ts. Text before a tool_start in a
 // turn is a status line, not narration.
 export type RefereeEvent =
-  | { type: 'text'; text: string }
+  | { type: 'text'; text: string; ooc?: true }
   | { type: 'tool_start'; id: string; tool: string; label: string }
   | {
       type: 'tool_result'
@@ -639,7 +646,7 @@ export type RefereeEvent =
       error?: string
       events: EngineEvent[]
     }
-  | { type: 'notice'; text: string }
+  | { type: 'notice'; text: string; offer?: ChatOffer }
   | { type: 'done'; error?: string }
 
 /** The table preferences of a campaign, as the server saves them. A value never saved is null, or `{}` for the options. */
@@ -695,7 +702,7 @@ export type ServerMessage =
   // The browser shows `campaign`, the campaign screen, next: the next session starts there.
   | { type: 'session'; session: number; note: string | null; campaign: CampaignScreen; records: string[] }
   // A failed End session write-up offers "Close without write-up"; an opening turn that places no party offers "Try again".
-  | { type: 'error'; message: string; offer?: ErrorOffer }
+  | { type: 'error'; message: string; offer?: ChatOffer }
   | { type: 'books'; importers: BookRow[]; busy: Record<string, BookStep> }
   | ({ type: 'book_progress' } & BookProgress)
   // The reply to browse, sent only to the connection that asked: names only, never file content.
@@ -752,9 +759,10 @@ export type FolderListing =
   | { path: string; parent: string | null; folders: string[]; pdfs: string[]; truncated: boolean; error?: undefined }
   | { path: string; error: string }
 
-export interface ErrorOffer {
+/** The one button of a chat line, and the message that it sends. */
+export interface ChatOffer {
   label: string
-  message: 'close_without_writeup' | 'opening_turn'
+  message: 'close_without_writeup' | 'opening_turn' | 'compact'
 }
 
 export type ProposalAnswer = 'confirm' | 'change' | 'reject'

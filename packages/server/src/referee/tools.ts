@@ -7,6 +7,7 @@
 import { existsSync } from 'node:fs'
 import { basename, isAbsolute, relative, sep } from 'node:path'
 import type { CampaignPaths } from '../campaign.ts'
+import { wayName } from '../doors.ts'
 import type { Engine } from '../engine.ts'
 import { HarnessError } from '../errors.ts'
 import { activeMap, activeMapId, hasMap, partyArea } from '../mapstate.ts'
@@ -15,6 +16,7 @@ import { REFEREE, type Event, type State } from '../state.ts'
 import { checkTools } from './check-tools.ts'
 import { commandTools } from './command-tools.ts'
 import { CREATE_CHARACTER_TOOL, EDIT_TOOL } from './edit-tools.ts'
+import { getsPlayerView, type TurnKind } from './base.ts'
 import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
 import { MAP_TOOLS, mapAreaNameIn } from './map-tools.ts'
 import { READ_RULE } from './rule-tools.ts'
@@ -35,7 +37,7 @@ export interface EngineTool {
   description: string
   inputSchema: Record<string, unknown>
   label: (engine: Engine, args: Record<string, unknown>) => string
-  run: (engine: Engine, args: Record<string, unknown>) => ToolOutcome
+  run: (engine: Engine, args: Record<string, unknown>, turn: TurnKind) => ToolOutcome
 }
 
 const MOVE_SCHEMA: Record<string, unknown> = {
@@ -69,7 +71,7 @@ function moveLabel(engine: Engine, args: Record<string, unknown>): string {
   const state = engine.state()
   const links = hasMap(state) ? (activeMap(state).links ?? []) : []
   const link = links.find((k) => k.id === args.link)
-  return `Taking the ${link ? link.label : pyStr(args.link)}`
+  return `Taking the ${link ? wayName(state, link, link.area) : pyStr(args.link)}`
 }
 
 function propose(engine: Engine, args: Record<string, unknown>): ToolOutcome {
@@ -117,10 +119,15 @@ function procedureLabel(engine: Engine, name: unknown): string {
   return found ? (found.label as string) : pyStr(name)
 }
 
-function outOfCharacterNote(engine: Engine, args: Record<string, unknown>): ToolOutcome {
+function outOfCharacterNote(engine: Engine, args: Record<string, unknown>, turn: TurnKind): ToolOutcome {
   const text = pyStrip(pyStr(pyOr(args.text, '')))
   if (!text) throw new HarnessError('The note is empty.')
-  return { output: { status: 'noted' }, events: [engine.logNote(text)] }
+  return { output: { status: 'noted' }, events: [engine.logNote(text, turn === 'out-of-character')] }
+}
+
+/** The state that the Referee gets in a turn of `kind`. */
+export function turnState(engine: Engine, kind: TurnKind): State {
+  return getsPlayerView(kind) ? (engine.playerState() as unknown as State) : engine.refereeState()
 }
 
 export const ENGINE_TOOLS: EngineTool[] = [
@@ -134,9 +141,9 @@ export const ENGINE_TOOLS: EngineTool[] = [
       'and the stockers, for the stocker of make_map and set_map.',
     inputSchema: {},
     label: () => 'Checking the state',
-    run: (engine) => ({
+    run: (engine, _args, turn) => ({
       output: {
-        state: engine.state(),
+        state: turnState(engine, turn),
         actions: engine.availableActions(),
         procedures: engine.procedures(),
         creation: engine.creationForm(),
@@ -187,7 +194,7 @@ export const ENGINE_TOOLS: EngineTool[] = [
     name: 'out_of_character_note',
     description:
       'Tell the player something about the harness, not the story: a tool you lack or a rule the engine cannot run. ' +
-      'The chat shows it collapsed and the raw log keeps it. Never put it in narration.',
+      'In a turn of play the chat shows it collapsed. The raw log keeps it. Never put it in narration.',
     inputSchema: { text: 'str' },
     label: () => 'Noting a harness gap',
     run: outOfCharacterNote,
@@ -204,7 +211,8 @@ export const ENGINE_TOOLS: EngineTool[] = [
   },
 ]
 
-function endSession(engine: Engine): ToolOutcome {
+function endSession(engine: Engine, _args: Record<string, unknown>, turn: TurnKind): ToolOutcome {
+  if (turn === 'write-up') return { output: { status: 'The session is already ending. Write the session note now.' }, events: [] }
   const session = engine.state().session
   if (!existsSync(engine.paths.rawLog(session))) throw new HarnessError(`Session ${session} has no play to write up yet.`)
   return {
@@ -218,8 +226,10 @@ function endSession(engine: Engine): ToolOutcome {
 export class RefereeTools {
   readonly engine: Engine
   readonly paths: CampaignPaths
-  readonly guard: PathGuard
+  private readonly guard: PathGuard
   private readonly engineTools: Record<string, EngineTool>
+  /** The kind of the turn that runs. The adapter sets it when a turn starts. */
+  turn: TurnKind = 'play'
 
   /**
    * `tools` are the engine tools. The time tools of `engine`, its `resolve_check` tool, then the tools of its plugin
@@ -248,11 +258,16 @@ export class RefereeTools {
     return Object.keys(this.engineTools).map((name) => ENGINE_TOOL_PREFIX + name)
   }
 
+  /** The reason to deny this call in the turn that runs, or null to allow it. */
+  denial(tool: string, toolInput: Record<string, unknown>): string | null {
+    return this.guard.check(tool, toolInput, this.turn)
+  }
+
   /** Run an engine tool by its full or short name. Raises `HarnessError` on refusal. */
   runEngine(tool: string, args: Record<string, unknown>): ToolOutcome {
     const short = tool.startsWith(ENGINE_TOOL_PREFIX) ? tool.slice(ENGINE_TOOL_PREFIX.length) : tool
     if (!Object.hasOwn(this.engineTools, short)) throw new HarnessError(`no engine tool '${tool}'`)
-    return this.engineTools[short]!.run(this.engine, args)
+    return this.engineTools[short]!.run(this.engine, args, this.turn)
   }
 
   label(tool: string, toolInput: Record<string, unknown>): string {

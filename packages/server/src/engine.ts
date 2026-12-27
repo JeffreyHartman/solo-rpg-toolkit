@@ -11,6 +11,7 @@ import type {
 import { existsSync } from 'node:fs'
 import { CampaignPaths, loadJson, loadState, writeJson } from './campaign.ts'
 import * as combatFrame from './combat.ts'
+import { bodyCommands, takeGearActions } from './commands/bodies.ts'
 import { CHECK_REQUESTED, checkCommands, keepUnanswered, RESOLVE_CHECK } from './commands/checks.ts'
 import type { CommandFamily } from './commands/command.ts'
 import { checkPartyActs, deathTriggers, fallen, PARTY_COMMANDS } from './death.ts'
@@ -39,7 +40,7 @@ import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
 import { engineTriggers, startingLight } from './light.ts'
 import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
-import { playerState as playerCopy } from './playerview.ts'
+import { playerState as playerCopy, viewed } from './playerview.ts'
 import { emptyProposals } from './proposals.ts'
 import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
 import { recordPage, recordPaths, recordSearch } from './records.ts'
@@ -53,7 +54,7 @@ import { timeOf, type TimeUnit } from './time.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
-import { appendRawLog, appendRawText, renameCharacterNote, writeCharacterNotes, writeStateNote } from './vault.ts'
+import { appendRawText, logEvents, renameCharacterNote, writeCharacterNotes, writeStateNote } from './vault.ts'
 
 export const SESSION_STARTED = 'session_started'
 
@@ -77,13 +78,15 @@ export const ACTOR_COMMANDS: Record<string, Actor> = {
   answer_judgment: PLAYER,
   light: PLAYER,
   give: PLAYER,
+  leave_behind: PLAYER,
+  take_gear: PLAYER,
 }
 
 /** The built-in commands by type. A new command family adds its module's `CommandFamily` here. */
 const ENGINE_COMMANDS: CommandFamily = {
   ...procedureCommands, ...proposalCommands, ...judgmentCommands, ...dropCommands,
   ...moveCommands, ...doorCommands, ...editCommands, ...fieldEditCommands, ...lightCommands, ...giveCommands, ...tokenCommands, ...mapMakeCommands, ...mapEditCommands,
-  ...timeCommands, ...checkCommands,
+  ...timeCommands, ...checkCommands, ...bodyCommands,
 }
 
 /**
@@ -95,9 +98,10 @@ const OWN_TRIGGERS: readonly unknown[] = ['drop', 'answer_proposal']
 /**
  * The most triggers that can fire one another in a chain before the engine refuses the command. The first answer on a
  * chain that starts a round of a fight counts from 0 again, so a party action can run the monsters of this round and
- * of the next one. A second round start on the same chain counts on, so rounds that start each other are refused.
+ * of the next one. A second round start on the same chain counts on, so rounds that start each other are refused. The
+ * number leaves room for the two rounds in a row that the monsters act in after they surprise the party.
  */
-const MAX_TRIGGER_DEPTH = 8
+const MAX_TRIGGER_DEPTH = 16
 
 const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
   ['edit', EDIT_OUTCOMES],
@@ -178,7 +182,7 @@ export class Engine {
 
   /**
    * Run one command for `actor`, `"player"` or `"referee"`, and return its events in order. The caller sets the
-   * actor; the engine never reads it from the command. The state, the raw log, the chat history, `State.md` and the
+   * actor; the engine never reads it from the command. The state, the logs, the chat history, `State.md` and the
    * mechanical blocks of the character notes change only if the command succeeds.
    */
   act(command: Record<string, unknown>, actor: string = PLAYER): Event[] {
@@ -195,7 +199,7 @@ export class Engine {
     citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
     this.current = working
     writeJson(this.paths.state, this.current)
-    appendRawLog(this.paths, this.current.session, events)
+    logEvents(this.paths, this.current.session, events)
     if (events.length) recordHistory(this.paths, this.current.session, [{ type: 'events', events }])
     this.writeStateNote()
     for (const [old, new_] of renames(events)) renameCharacterNote(this.paths, old, new_)
@@ -276,13 +280,13 @@ export class Engine {
     return pyCopy(this.current)
   }
 
-  /** The action buttons of the table. Before the party is placed on a map, there are none. In a fight, the plugins' actions come before the moves. */
+  /** The action buttons of the table. Before the party is placed on a map, there are none. In a fight, the plugins' actions come before the engine's door and gear actions. */
   availableActions(): Action[] {
     const snapshot = this.state()
     if (!hasMap(snapshot) || fallen(snapshot)) return []
     const provided = this.registry.actionProviders.flatMap((provider) => provider(snapshot))
-    const moves = moveActions(snapshot, this.doors)
-    return truthy(snapshot.combat as PyValue) ? [...provided, ...moves] : [...moves, ...provided]
+    const own = [...moveActions(snapshot, this.doors), ...takeGearActions(snapshot)]
+    return truthy(snapshot.combat as PyValue) ? [...provided, ...own] : [...own, ...provided]
   }
 
   /** What a drop of the party token on each known or explored area of the active map would run (`routes.routes`). */
@@ -294,6 +298,11 @@ export class Engine {
   /** The browser copy of `state`, the engine state by default, with the player view of each plugin (`playerview.ts`). */
   playerState(state: State = this.current): EngineState {
     return playerCopy(state, this.registry.playerViews)
+  }
+
+  /** The Referee's copy of the engine state, with the Referee view of each plugin (`playerview.ts`). */
+  refereeState(): State {
+    return viewed(this.current, this.registry.refereeViews)
   }
 
   private writeStateNote(): void {
@@ -431,7 +440,7 @@ export class Engine {
    */
   unseenDigest(skipLatest = false): Digest {
     const unseen = readHistory(this.paths).slice(this.current[REFEREE_CURSOR])
-    return digests(skipLatest ? unseen.slice(0, -1) : unseen)
+    return digests(skipLatest ? unseen.slice(0, -1) : unseen, this.current)
   }
 
   /** Mark every event so far as seen by the Referee, for example its own tool calls after its turn. */
@@ -456,12 +465,18 @@ export class Engine {
     if (stripped) recordHistory(this.paths, this.current.session, [{ type: 'player', text: stripped, ooc: true }])
   }
 
-  /** Log an out-of-character Referee note to the raw log and return its `ooc_note` event. */
-  logNote(text: string): Event {
+  /** Log an out-of-character Referee note, or with `answer` an answer to the player, to the raw log and return its `ooc_note` event. */
+  logNote(text: string, answer = false): Event {
     appendRawText(this.paths, this.current.session, 'Referee (out of character)', text)
-    const event: Event = { type: 'ooc_note', text }
+    const event: Event = answer ? { type: 'ooc_note', text, answer: true } : { type: 'ooc_note', text }
     recordHistory(this.paths, this.current.session, [{ type: 'events', events: [event] }])
     return event
+  }
+
+  /** Log the text of an out-of-character answer as a note, or nothing when it is blank. */
+  logAnswer(text: string): void {
+    const stripped = pyStrip(text)
+    if (stripped) this.logNote(stripped, true)
   }
 
   /** The markdown that each plugin adds to the Referee's system prompt, in plugin order. */
@@ -528,7 +543,7 @@ export class Engine {
     const session = this.current.session
     if (!existsSync(this.paths.rawLog(session))) return []
     const events: Event[] = [{ type: 'session_ended', session, text: `Session ${session} ends.` }]
-    appendRawLog(this.paths, session, events)
+    logEvents(this.paths, session, events)
     recordHistory(this.paths, session, [{ type: 'events', events }])
     this.current.session = session + 1
     writeJson(this.paths.state, this.current)

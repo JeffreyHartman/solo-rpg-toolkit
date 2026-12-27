@@ -24,7 +24,6 @@ const MAX_REROLLS = 10
 const STEP: Record<string, [number, number]> = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] }
 export const TURN: Record<string, number> = { straight: 0, left: -1, right: 1 }
 export const SIDES = 'nesw'
-const SIDE_NAME: Record<string, string> = { n: 'north', e: 'east', s: 'south', w: 'west' }
 
 export const MAKE_PARAMS: PyDict<PyDict<PyValue>> = pyDict([
   ['count', pyDict<PyValue>([['type', 'integer'], ['label', 'Areas'], ['default', DEFAULT_COUNT]])],
@@ -86,9 +85,7 @@ export function makeDungeon(dataDir: string, request: MakeRequest): Record<strin
     from.sides.add(side)
     let door = obstacle ? lockedDoor(dataDir, letter, request) : null
     if (door === null && piece.room) door = pyDict<PyValue>([['state', 'closed']])
-    const connection = pyDict<PyValue>([
-      ['id', `${fromId}-${newId}`], ['a', fromId], ['b', newId], ['label', `${SIDE_NAME[side]} ${door ? 'door' : 'passage'}`],
-    ])
+    const connection = pyDict<PyValue>([['id', `${fromId}-${newId}`], ['a', fromId], ['b', newId]])
     if (door) connection.door = door
     connections.push(connection)
   }

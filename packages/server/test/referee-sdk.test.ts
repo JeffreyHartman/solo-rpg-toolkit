@@ -11,11 +11,12 @@ import { test, type TestContext } from 'node:test'
 import type { HookCallback, Options, SDKMessage, SessionStore } from '@anthropic-ai/claude-agent-sdk'
 import type { Engine } from '../src/engine.ts'
 import { partyArea } from '../src/mapstate.ts'
+import type { TurnKind } from '../src/referee/base.ts'
 import { Conversations } from '../src/referee/conversations.ts'
 import type { RefereeEvent } from '../src/referee/events.ts'
 import { serverTools } from '../src/referee/mcp.ts'
 import { AgentSdkReferee, RefereeClosedError, RefereeConfigError, type ContextUsage, type RefereeClient } from '../src/referee/sdk.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder } from './fixtures.ts'
+import { HAND_MADE_MAP, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder } from './fixtures.ts'
 
 const ENV = { PATH: '/usr/bin', HOME: '/home/player' }
 
@@ -163,9 +164,9 @@ function makeReferee(engine: Engine, turns: ScriptItem[][], options: { memoryFil
   return { referee, clients }
 }
 
-async function runTurn(referee: AgentSdkReferee, text = 'I look around.'): Promise<RefereeEvent[]> {
+async function runTurn(referee: AgentSdkReferee, text = 'I look around.', kind?: TurnKind): Promise<RefereeEvent[]> {
   const events: RefereeEvent[] = []
-  for await (const event of referee.turn(text)) events.push(event)
+  for await (const event of referee.turn(text, null, kind)) events.push(event)
   return events
 }
 
@@ -413,12 +414,57 @@ test('compact sends the compact command and waits for it', async (t) => {
   assert.deepEqual(clients[0]!.script, [])
 })
 
-test('compact before the first turn does nothing', async (t) => {
+/** The chat line that the server sends for a compact after a turn that ends at 61,200 tokens, which leaves `after`. */
+async function compactLine(t: TestContext, after: number): Promise<unknown> {
+  const engine = openEngine(campaign(t))
+  const { referee, clients } = makeReferee(engine, [[result()], [() => {
+    clients[0]!.totalTokens = after
+    return Promise.resolve(null)
+  }, result()]])
+  await runTurn(referee)
+  clients[0]!.totalTokens = 61_200
+  return compactOverTheServer(t, engine, referee)
+}
+
+async function compactOverTheServer(t: TestContext, engine: Engine, referee: AgentSdkReferee): Promise<unknown> {
+  const client = await (await serveApp(t, engine, null, referee)).connect()
+  await client.receive()
+  client.send({ type: 'compact' })
+  assert.equal((await client.receive()).type, 'context')
+  return client.receive()
+}
+
+test('a compact that shrinks the context reports both sizes', async (t) => {
+  assert.deepEqual(await compactLine(t, 18_400), { type: 'referee', event: { type: 'notice', text: 'Compacted: 61.2k to 18.4k tokens.' } })
+})
+
+test('a compact that does not shrink the context says so', async (t) => {
+  assert.deepEqual(await compactLine(t, 61_200), {
+    type: 'referee', event: { type: 'notice', text: 'The compact did not shrink the context (61.2k tokens).' },
+  })
+})
+
+test('a compact that the SDK could not run sends its reason, and the next turn gets its own reply', async (t) => {
+  const engine = openEngine(campaign(t))
+  const failed = { type: 'system', subtype: 'status', status: null, compact_result: 'failed', compact_error: 'the plan limit is reached' } as unknown as SDKMessage
+  const { referee } = makeReferee(engine, [[result()], [failed, result()], [delta('Dust.'), result()]])
+  await runTurn(referee)
+  const client = await (await serveApp(t, engine, null, referee)).connect()
+  await client.receive()
+  client.send({ type: 'compact' })
+
+  assert.deepEqual(await client.receive(), { type: 'error', message: 'Compact failed: the plan limit is reached' })
+  assert.deepEqual((await runTurn(referee))[0], { type: 'text', text: 'Dust.' })
+})
+
+test('a compact with no open conversation says that there is nothing to compact', async (t) => {
   const engine = openEngine(campaign(t))
   const { referee, clients } = makeReferee(engine, [])
 
-  await referee.compact()
-
+  assert.deepEqual(await compactOverTheServer(t, engine, referee), {
+    type: 'referee',
+    event: { type: 'notice', text: "Nothing to compact yet. The next turn opens the Referee's conversation." },
+  })
   assert.deepEqual(clients, [])
 })
 
@@ -552,6 +598,32 @@ test('a new session starts a new conversation and the closed one stays on disk',
   assert.equal(clients[1]!.options.resume, undefined)
   assert.notEqual(clients[1]!.options.sessionId, closed)
   assert.ok(existsSync(join(engine.paths.conversations, `${closed}.jsonl`)))
+})
+
+test('a write up runs in its own conversation with the player view, and play resumes the session conversation', async (t) => {
+  const [arch, stair] = HAND_MADE_MAP.connections
+  const mapData = { ...HAND_MADE_MAP, connections: [arch!, { ...stair!, door: { state: 'closed' as const, secret: 'hidden' as const } }] }
+  const engine = openEngine(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'], mapData, start: 'hall' }))
+  const { referee, clients } = makeReferee(engine, [[result()], [result()], [result()]])
+  await play(engine, referee)
+  await runTurn(referee, 'Write the note.', 'write-up')
+  await play(engine, referee, 'I go on.')
+
+  const [session, writeUp, after] = clients.map((c) => c.options)
+  assert.deepEqual([writeUp!.resume, after!.resume], [undefined, session!.sessionId])
+  assert.notEqual(writeUp!.sessionId, session!.sessionId)
+  assert.ok(clients[0]!.disconnected && clients[1]!.disconnected)
+  assert.deepEqual(clients.map((c) => c.queries[0]!.includes('north stair')), [true, false, true])
+})
+
+test('play resumes the session conversation after the write up process ended', async (t) => {
+  const engine = openEngine(campaign(t))
+  const { referee, clients } = makeReferee(engine, [[result()], [() => Promise.reject(new Error('the process ended'))], [result()]])
+  await play(engine, referee)
+  await assert.rejects(runTurn(referee, 'Write the note.', 'write-up'), /the process ended/)
+  await play(engine, referee, 'I go on.')
+
+  assert.equal(clients[2]!.options.resume, clients[0]!.options.sessionId)
 })
 
 test('a restart in a session with no play yet starts a new conversation', async (t) => {

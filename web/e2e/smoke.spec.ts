@@ -10,7 +10,9 @@ const DICE = [
   1, //                       first entry to Area 1 down the stair: encounter table (no encounter)
   1, //                       first entry to Area 2: encounter table (no encounter); FlexTale stocks level 1, so OSE makes no wandering check
   8, //                       confirmed STR check: 8 against 12, a success
-  1, 15, 1, 4, 3, 5, 2, //    Area 3: force the door, encounter (combat), foes (two goblins), their HP, initiative
+  1, 15, 1, //                Area 3: force the door, encounter (combat), foes (two goblins)
+  2, 2, 5, 5, 1, 1, //        distance 40 feet, no one surprised, a hostile reaction
+  4, 3, 5, 2, //              the goblins' HP, initiative
   15, 6, 1, 1, 5, 5, 2, //    attack 1 hits and kills a goblin, the other goblin misses, round 2 initiative
   18, 6, //                   attack 2 kills the last goblin
   9, //                       STR check from the character sheet: 9 against 12, a success
@@ -188,7 +190,7 @@ test('a delve over two sessions, from a new campaign to the recap', async ({ pag
   await expect(said).toHaveCount(2)
   await expect(page.locator('.mapname')).not.toHaveText('The Hill Road')
   await expect(page.getByRole('button', { name: 'Take the stair up' })).toBeVisible()
-  await page.getByRole('button', { name: 'Take the north passage' }).click()
+  await page.locator('nav.actions').getByRole('button', { name: 'Take the north passage' }).click()
   await expect(page.locator('svg text', { hasText: 'Area 2' })).toBeVisible()
   await expect(page.getByText('A hall opens ahead.')).toBeVisible()
 
