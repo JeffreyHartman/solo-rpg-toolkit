@@ -164,8 +164,7 @@ export interface MakeRequest {
   params: PyDict<PyValue>
   /** The map facts of the new map: each declared default, then the facts that `make_map` names. */
   facts: PyDict<PyValue>
-  /** The campaign settings store, or null for a maker that runs with no campaign. */
-  settings: CampaignSettings | null
+  settings: CampaignSettings
   dice: DiceSource
 }
 
@@ -187,8 +186,8 @@ export interface MakeProcedure {
 /** Gives the value of a derived member field. The engine puts it on each member when the campaign opens, after every command and after a change of a plugin setting. */
 export type DerivedField = (state: State, member: Member, ctx: CommandContext) => PyValue
 
-/** Builds the value of a state key that is missing, from the state loaded so far. */
-export type StateDefault = (state: State) => unknown
+/** Builds the start value of a state key that a campaign lacks. */
+export type StateDefault = () => unknown
 
 /**
  * Changes the browser copy of a plugin's data in place, to take out what the Referee keeps secret or to add what a

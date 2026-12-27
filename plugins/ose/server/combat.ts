@@ -762,7 +762,7 @@ function openWayOut(state: State, key: unknown): Way | undefined {
 }
 
 function leaveCard(outcome: 'withdraw' | 'run', text: string): Event {
-  return { ...mechanicsCard(`ose.${outcome}`, '', [], 0, outcome, 'ose.evasion', '', text), total: null }
+  return { type: 'mechanics', procedure: `ose.${outcome}`, outcome, ...noRoll(), rule: 'ose.evasion', detail: '', text }
 }
 
 /**
@@ -913,8 +913,8 @@ function damage(
 function deathEvents(member: Member, cause: string): Event[] {
   return [
     {
-      ...mechanicsCard('ose.death', '', [], 0, 'dead', 'ose.damage', `${cause}; 0 HP is death`, `${member.name} drops to 0 HP and dies.`),
-      total: null, member: member.id, flags: ['0 HP'],
+      type: 'mechanics', procedure: 'ose.death', outcome: 'dead', ...noRoll(), rule: 'ose.damage',
+      detail: `${cause}; 0 HP is death`, text: `${member.name} drops to 0 HP and dies.`, member: member.id, flags: ['0 HP'],
     },
     { type: MEMBER_DIED, member: member.id, text: `${member.name} is dead.` },
   ]

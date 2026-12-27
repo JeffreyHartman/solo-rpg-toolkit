@@ -20,10 +20,13 @@ export interface PanelPlace {
   open?: boolean
 }
 
-export function defaultLayout(places: PanelPlace[], width: Record<Side, number> = { left: 380, right: 320 }): Layout {
+/** The width in pixels of each dock in a new layout. */
+const DEFAULT_WIDTH: Record<Side, number> = { left: 380, right: 320 }
+
+export function defaultLayout(places: PanelPlace[]): Layout {
   const dock = (side: Side): DockState => {
     const here = places.filter((p) => p.side === side)
-    return { tabs: here.map((p) => p.id), open: here.find((p) => p.open)?.id ?? null, before: null, width: width[side], collapsed: false }
+    return { tabs: here.map((p) => p.id), open: here.find((p) => p.open)?.id ?? null, before: null, width: DEFAULT_WIDTH[side], collapsed: false }
   }
   return { docks: { left: dock('left'), right: dock('right') }, floating: [] }
 }

@@ -148,7 +148,7 @@ export class Engine {
       if (!Object.hasOwn(registry.outcomes, name)) registry.addOutcomes(name, outcomes, `toolkit.${name}`)
     }
     for (const [key, factory] of Object.entries(registry.stateDefaults)) {
-      if (!Object.hasOwn(state, key)) state[key] = factory(state)
+      if (!Object.hasOwn(state, key)) state[key] = factory()
     }
     startCoins(state, registry.coins)
     if (state.items === undefined) {

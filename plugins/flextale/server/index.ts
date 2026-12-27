@@ -47,7 +47,7 @@ export class FlextalePlugin implements Plugin {
     checks.register(registry)
     treasure.register(registry, dataDir)
     simpleAi.register(registry, dataDir)
-    registry.addStateDefault('flextale', (state) => ({ encounter: encounters.initialEncounter(state) }))
+    registry.addStateDefault('flextale', () => ({ encounter: encounters.initialEncounter() }))
     registry.addPlayerView('flextale', encounters.playerView)
     registry.addRefereeView('flextale', encounters.refereeView)
     registry.addStateNoteSection('flextale.encounter', encounters.stateNoteSection)

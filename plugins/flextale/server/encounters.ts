@@ -100,7 +100,7 @@ interface Rolling {
   events: Event[]
 }
 
-export function initialEncounter(_state: State): Encounter {
+export function initialEncounter(): Encounter {
   return { rolls: [], visited: pyDict(), backtracks: 0 }
 }
 

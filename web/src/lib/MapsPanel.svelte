@@ -3,7 +3,7 @@
   import { viewMap, viewedMapId } from './mapView.svelte'
   import type { EngineState } from '@solo-rpg/shared/protocol'
 
-  let { state, onrecord }: { state: EngineState; onrecord?: (record: string) => void } = $props()
+  let { state, onrecord }: { state: EngineState; onrecord: (record: string) => void } = $props()
 
   let viewed = $derived(viewedMapId(state))
   let known = $derived(Object.entries(state.maps ?? {}).map(([id, map]) => ({ id, map })))
@@ -24,7 +24,7 @@
         {#if id === state.active_map}<span class="tag dim">party here</span>{/if}
         {#if id === viewed}<span class="tag dim">viewing</span>{/if}
       </button>
-      {#if onrecord && map.record}
+      {#if map.record}
         <button type="button" class="record" onclick={() => onrecord(map.record!)}>Record</button>
       {/if}
     </li>

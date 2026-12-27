@@ -11,6 +11,7 @@ import type { CommandContext, CommandHandler, CommandTool } from '../../../packa
 import type { Event } from '../../../packages/server/src/state.ts'
 import { mythicData } from './chaos.ts'
 import type { ListEntry } from './list-entry.ts'
+import { ADVENTURE_LISTS_RULE } from './rule-index.ts'
 
 export const THREADS = 'threads'
 export const CHARACTERS = 'characters'
@@ -155,7 +156,7 @@ function entryOnLine(entries: ListEntry[], line: number): ListEntry | null {
  * The handler of a draw procedure on list `name`. A roll on an empty line rolls again, as the book's "Choose to roll
  * again" says, so every rolled die is on the card.
  */
-export function drawEntry(name: ListName, procedure: string, rule: string): CommandHandler {
+export function drawEntry(name: ListName, procedure: string): CommandHandler {
   return (state, _command, ctx) => {
     const entries = mythicData(state)[name]
     const used = usedLines(entries)
@@ -172,7 +173,7 @@ export function drawEntry(name: ListName, procedure: string, rule: string): Comm
     }
     const die = sectionDie(sections)
     return [{
-      type: 'mechanics', procedure, outcome: 'drawn', dice: die === null ? 'd10' : `d${die} + d10`, rolls, total: line, rule,
+      type: 'mechanics', procedure, outcome: 'drawn', dice: die === null ? 'd10' : `d${die} + d10`, rolls, total: line, rule: ADVENTURE_LISTS_RULE,
       list: name, entry: entry.id, entry_text: entry.text, record: entry.record,
       detail: die === null ? `d10 for the line of section 1` : `d${die} for the section, of ${sections} in use, then d10 for the line`,
       text: `${NOUNS[name]} drawn: ${entry.text} (line ${line} of ${used}).`,
