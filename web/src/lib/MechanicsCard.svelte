@@ -63,7 +63,7 @@
       <div class="damage" data-procedure="damage">
         <span class="amount">{damage.total}</span>
         <span class="what">damage</span>
-        <span class="sub">{damage.dice} [{damage.rolls.join(', ')}]</span>
+        {#if damage.dice}<span class="sub">{damage.dice} [{damage.rolls.join(', ')}]</span>{/if}
       </div>
     {/if}
   </div>
