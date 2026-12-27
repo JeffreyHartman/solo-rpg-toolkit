@@ -15,6 +15,7 @@ import { REFEREE, type Event, type State } from '../state.ts'
 import { checkTools } from './check-tools.ts'
 import { commandTools } from './command-tools.ts'
 import { CREATE_CHARACTER_TOOL, EDIT_TOOL } from './edit-tools.ts'
+import type { TurnKind } from './base.ts'
 import { ENGINE_TOOL_PREFIX, PathGuard } from './guard.ts'
 import { MAP_TOOLS, mapAreaNameIn } from './map-tools.ts'
 import { READ_RULE } from './rule-tools.ts'
@@ -35,7 +36,7 @@ export interface EngineTool {
   description: string
   inputSchema: Record<string, unknown>
   label: (engine: Engine, args: Record<string, unknown>) => string
-  run: (engine: Engine, args: Record<string, unknown>) => ToolOutcome
+  run: (engine: Engine, args: Record<string, unknown>, turn: TurnKind) => ToolOutcome
 }
 
 const MOVE_SCHEMA: Record<string, unknown> = {
@@ -123,6 +124,11 @@ function outOfCharacterNote(engine: Engine, args: Record<string, unknown>): Tool
   return { output: { status: 'noted' }, events: [engine.logNote(text)] }
 }
 
+/** The state that the Referee gets in a turn of `kind`. */
+export function turnState(engine: Engine, kind: TurnKind): State {
+  return kind === 'play' ? engine.state() : (engine.playerState() as unknown as State)
+}
+
 export const ENGINE_TOOLS: EngineTool[] = [
   {
     name: 'state',
@@ -134,9 +140,9 @@ export const ENGINE_TOOLS: EngineTool[] = [
       'and the stockers, for the stocker of make_map and set_map.',
     inputSchema: {},
     label: () => 'Checking the state',
-    run: (engine) => ({
+    run: (engine, _args, turn) => ({
       output: {
-        state: engine.state(),
+        state: turnState(engine, turn),
         actions: engine.availableActions(),
         procedures: engine.procedures(),
         creation: engine.creationForm(),
@@ -204,7 +210,8 @@ export const ENGINE_TOOLS: EngineTool[] = [
   },
 ]
 
-function endSession(engine: Engine): ToolOutcome {
+function endSession(engine: Engine, _args: Record<string, unknown>, turn: TurnKind): ToolOutcome {
+  if (turn === 'write-up') return { output: { status: 'The session is already ending. Write the session note now.' }, events: [] }
   const session = engine.state().session
   if (!existsSync(engine.paths.rawLog(session))) throw new HarnessError(`Session ${session} has no play to write up yet.`)
   return {
@@ -218,8 +225,10 @@ function endSession(engine: Engine): ToolOutcome {
 export class RefereeTools {
   readonly engine: Engine
   readonly paths: CampaignPaths
-  readonly guard: PathGuard
+  private readonly guard: PathGuard
   private readonly engineTools: Record<string, EngineTool>
+  /** The kind of the turn that runs. The adapter sets it when a turn starts. */
+  turn: TurnKind = 'play'
 
   /**
    * `tools` are the engine tools. The time tools of `engine`, its `resolve_check` tool, then the tools of its plugin
@@ -248,11 +257,16 @@ export class RefereeTools {
     return Object.keys(this.engineTools).map((name) => ENGINE_TOOL_PREFIX + name)
   }
 
+  /** The reason to deny this call in the turn that runs, or null to allow it. */
+  denial(tool: string, toolInput: Record<string, unknown>): string | null {
+    return this.guard.check(tool, toolInput, this.turn)
+  }
+
   /** Run an engine tool by its full or short name. Raises `HarnessError` on refusal. */
   runEngine(tool: string, args: Record<string, unknown>): ToolOutcome {
     const short = tool.startsWith(ENGINE_TOOL_PREFIX) ? tool.slice(ENGINE_TOOL_PREFIX.length) : tool
     if (!Object.hasOwn(this.engineTools, short)) throw new HarnessError(`no engine tool '${tool}'`)
-    return this.engineTools[short]!.run(this.engine, args)
+    return this.engineTools[short]!.run(this.engine, args, this.turn)
   }
 
   label(tool: string, toolInput: Record<string, unknown>): string {

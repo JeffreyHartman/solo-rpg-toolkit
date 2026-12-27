@@ -10,9 +10,10 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { ServerMessage } from '@solo-rpg/shared/protocol'
 import type { Engine } from '../src/engine.ts'
+import type { TurnInput, TurnKind } from '../src/referee/base.ts'
 import type { ToolResultEvent } from '../src/referee/events.ts'
 import { Call, Fail, Say, ScriptedReferee, type Step } from '../src/referee/scripted.ts'
-import { makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, one } from './fixtures.ts'
+import { HAND_MADE_MAP, makeCampaign, NO_WANDERING_PLUGINS, reopen, serveApp, tempFolder, type Client, one } from './fixtures.ts'
 
 const NOTE = 'Sessions/Session 001 - The Gate.md'
 const NOTE_2 = 'Sessions/Session 002 - The Well.md'
@@ -22,12 +23,15 @@ type Message = ServerMessage & Record<string, unknown>
 type RefereeMessage = { type: 'referee'; event: Record<string, unknown> & { type: string } }
 
 /** `make_campaign` and `open_engine` of `harness_fixtures.py`: OSE with no wandering checks, and no dice. */
-function campaignEngine(t: TestContext): Engine {
-  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'] }), undefined, NO_WANDERING_PLUGINS)
+function campaignEngine(t: TestContext, mapData = HAND_MADE_MAP): Engine {
+  return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'], mapData }), undefined, NO_WANDERING_PLUGINS)
 }
 
-async function refereeClient(t: TestContext, ...turns: Step[][]) {
-  const engine = campaignEngine(t)
+function refereeClient(t: TestContext, ...turns: Step[][]) {
+  return servedReferee(t, campaignEngine(t), turns)
+}
+
+async function servedReferee(t: TestContext, engine: Engine, turns: Step[][]) {
   const referee = new ScriptedReferee(engine, engine.paths, turns)
   const served = await serveApp(t, engine, null, referee)
   return { served, referee, engine }
@@ -62,6 +66,8 @@ function writeNote(path: string, session: number): Step {
 }
 
 const WRITE_NOTE = Call('Write', { file_path: NOTE, content: '---\ntype: session\nsession: 1\n---\n# The Gate\n' })
+
+const END_SESSION = Call('mcp__engine__end_session')
 
 async function moveIntoTheHall(client: Client): Promise<void> {
   client.send({ type: 'act', command: { type: 'move', to: 'hall' } })
@@ -267,16 +273,105 @@ test('end session has the referee write the clean note then starts the next sess
   assert.equal(engine.state().session, 2)
 })
 
-test('end session without a note keeps the session open', async (t) => {
-  const { served, referee, engine } = await refereeClient(t, [Say('The hall.')], [Say('I forgot.')])
+/** A campaign whose Long Hall has an unfound secret door, the north stair, with the party in the hall. */
+function secretDoorEngine(t: TestContext): Engine {
+  const [arch, stair] = HAND_MADE_MAP.connections
+  const engine = campaignEngine(t, { ...HAND_MADE_MAP, connections: [arch!, { ...stair!, door: { state: 'closed', secret: 'hidden' } }] })
+  engine.act({ type: 'move', to: 'hall' })
+  return engine
+}
+
+/** The state part of a turn prompt. */
+const promptState = (turn: TurnInput): unknown => JSON.parse(/<state>\n(.*)\n<\/state>/.exec(turn.prompt)![1]!)
+
+test('the write up runs in a new conversation with the player view of the state', async (t) => {
+  const engine = secretDoorEngine(t)
+  const { served, referee } = await servedReferee(t, engine, [[Say('Dust.')], [WRITE_NOTE]])
+  const client = await connect(served)
+  client.send({ type: 'say', text: 'I look around.' })
+  await receiveTurn(client)
+  const shown = engine.playerState()
+  client.send({ type: 'end_session' })
+  await receiveUntil(client, 'session')
+
+  const [played, writeUp] = referee.turnsSeen
+  assert.ok(played!.prompt.includes('north stair'))
+  assert.notEqual(writeUp!.conversation, played!.conversation)
+  assert.ok(writeUp!.prompt.includes('<session>'))
+  assert.deepEqual(promptState(writeUp!), shown)
+  assert.ok(!writeUp!.prompt.includes('north stair'))
+})
+
+test('the recap gets the player view of the state and the next turn the full state', async (t) => {
+  const engine = secretDoorEngine(t)
+  engine.newSession()
+  const { served, referee } = await servedReferee(t, engine, [])
+  const client = await connect(served)
+  client.send({ type: 'start_session' })
+  await receiveTurn(client)
+  const [shown, full] = [engine.playerState(), engine.state()]
+  client.send({ type: 'say', text: 'I look around.' })
+  await receiveTurn(client)
+
+  const [recap, first] = referee.turnsSeen
+  assert.deepEqual(promptState(recap!), shown)
+  assert.deepEqual(promptState(first!), full)
+})
+
+test('the end session request names where the party stands and the length of the raw log', async (t) => {
+  const { served, referee, engine } = await refereeClient(t, [Say('The hall.')], [WRITE_NOTE])
+  const client = await connect(served)
+  await moveIntoTheHall(client)
+  const lines = readFileSync(engine.paths.rawLog(1), 'utf8').trimEnd().split('\n').length
+  client.send({ type: 'end_session' })
+  await receiveUntil(client, 'session')
+
+  const request = referee.turnsSeen.at(-1)!.playerInput
+  assert.ok(request.includes('Long Hall') && request.includes('Hand-made keep'), request)
+  assert.ok(request.includes(`${lines} lines`), request)
+})
+
+test('the recap request names where the party stands', async (t) => {
+  const { served, referee } = await closedSession1(t, [])
+  const client = await connect(served)
+  client.send({ type: 'start_session' })
+  await receiveTurn(client)
+
+  const request = referee.turnsSeen[0]!.playerInput
+  assert.ok(request.includes('Long Hall') && request.includes('Hand-made keep'), request)
+})
+
+test('a write up that only calls end session runs once more', async (t) => {
+  const { served, referee, engine } = await refereeClient(t, [Say('The hall.')], [END_SESSION, Say('Goodbye.')], [WRITE_NOTE])
   const client = await connect(served)
   await moveIntoTheHall(client)
   client.send({ type: 'end_session' })
-  const error = (await receiveUntil(client, 'error')).at(-1)!
+  const messages = await receiveTurn(client)
 
-  assert.ok((error.message as string).includes('session note'))
+  const [, first, second] = referee.turnsSeen
+  assert.ok(second!.playerInput.startsWith(first!.playerInput) && second!.playerInput.includes('no session note'))
+  assert.equal(referee.turnsSeen.length, 3)
+  assert.ok(!messages.some((m) => m.type === 'error'))
+  assert.equal(messages.find((m) => m.type === 'session')!.note, NOTE)
+  assert.equal(engine.state().session, 2)
+})
+
+test('two write ups without a note keep the session open, and play goes on in its conversation', async (t) => {
+  const { served, referee, engine } = await refereeClient(t, [Say('The hall.')], [Say('I forgot.')], [Say('Again.')], [Say('Dust.')])
+  const client = await connect(served)
+  await moveIntoTheHall(client)
+  client.send({ type: 'end_session' })
+  const error = (await receiveTurn(client)).find((m) => m.type === 'error')!
+  client.send({ type: 'say', text: 'I look around.' })
+  await receiveTurn(client)
+
+  assert.ok((error.message).includes('did not write the session note'))
+  assert.deepEqual(error.offer, CLOSE)
   assert.equal(engine.state().session, 1)
-  assert.equal(referee.turnsSeen.at(-1)!.conversation, referee.turnsSeen[0]!.conversation)
+  const conversations = referee.turnsSeen.map((turn) => turn.conversation)
+  assert.equal(new Set(conversations.slice(0, 3)).size, 3)
+  assert.equal(conversations[3], conversations[0])
+  assert.ok(!referee.turnsSeen[3]!.prompt.includes('<session>'))
 })
 
 test('end session before any play returns an error', async (t) => {
@@ -321,8 +416,8 @@ test('the raw log holds the player text and the narration so a chat only session
 test('the referee end session tool runs the end session flow', async (t) => {
   const { served, referee, engine } = await refereeClient(
     t,
-    [Call('mcp__engine__end_session'), Say('We stop here.')],
-    [WRITE_NOTE, Call('mcp__engine__end_session'), Say('Wrote it.')],
+    [END_SESSION, Say('We stop here.')],
+    [WRITE_NOTE, END_SESSION, Say('Wrote it.')],
   )
   const client = await connect(served)
   client.send({ type: 'say', text: "Let's stop for tonight." })
@@ -336,17 +431,41 @@ test('the referee end session tool runs the end session flow', async (t) => {
   assert.equal(engine.state().session, 2)
 })
 
+/** The tool results of one turn of `kind` that takes `steps`. */
+async function toolResults(engine: Engine, kind: TurnKind, ...steps: Step[]): Promise<ToolResultEvent[]> {
+  const referee = new ScriptedReferee(engine, engine.paths, [steps])
+  const results: ToolResultEvent[] = []
+  for await (const event of referee.turn('Done.', null, kind)) if (event.type === 'tool_result') results.push(event)
+  return results
+}
+
 test('the end session tool refuses a session with no play', async (t) => {
   const engine = campaignEngine(t)
-  const referee = new ScriptedReferee(engine, engine.paths, [[Call('mcp__engine__end_session')]])
+  const refused = one(await toolResults(engine, 'play', END_SESSION))
 
-  const results: ToolResultEvent[] = []
-  for await (const event of referee.turn('Done.')) if (event.type === 'tool_result') results.push(event)
-
-  assert.equal(results.length, 1)
-  assert.ok(results[0]!.ok === false && results[0]!.error!.includes('no play'))
+  assert.ok(refused.ok === false && refused.error!.includes('no play'))
   assert.equal(engine.state().session, 1)
 })
+
+test('in a write up the end session tool says to write the note, also when the session that starts has no play', async (t) => {
+  const answered = one(await toolResults(campaignEngine(t), 'write-up', END_SESSION))
+
+  assert.deepEqual(answered.output, { status: 'The session is already ending. Write the session note now.' })
+})
+
+for (const kind of ['recap', 'write-up'] as const) {
+  test(`a ${kind} reaches no secret through its tools`, async (t) => {
+    const engine = secretDoorEngine(t)
+    const secret = join(engine.paths.referee, 'Area 4 secret.md')
+    writeFileSync(secret, 'A door hides behind the tapestry.')
+    const [state, read, searched] = await toolResults(
+      engine, kind, Call('mcp__engine__state'), Call('Read', { file_path: secret }), Call('Grep', { pattern: 'door', path: engine.paths.referee }),
+    )
+
+    assert.deepEqual((state!.output as { state: unknown }).state, engine.playerState())
+    assert.deepEqual([read!.denied, searched!.denied], [true, true])
+  })
+}
 
 test('start session ends a conversation left over from a closed session', async (t) => {
   const { served, referee } = await refereeClient(t, [Say('A recap.')], [Say('You stand at the gate.')])
@@ -536,6 +655,17 @@ test('the next start runs the owed write up before the session card and the reca
   assert.deepEqual(engine.owedWriteups(), [])
 })
 
+test('an owed write up that only calls end session runs once more', async (t) => {
+  const { served, referee, engine } = await owing(t, [[END_SESSION, Say('Goodbye.')], [writeNote(NOTE, 1)]])
+  const client = await connect(served)
+  client.send({ type: 'start_without_recap' })
+  await receiveUntil(client, 'history')
+
+  assert.equal(referee.turnsSeen.length, 2)
+  assert.ok(referee.turnsSeen[1]!.playerInput.includes('no session note'))
+  assert.deepEqual(engine.owedWriteups(), [])
+})
+
 test('start without recap runs the owed write up too', async (t) => {
   const { served, referee, engine } = await owing(t, [[writeNote(NOTE, 1)]])
   const client = await connect(served)
@@ -577,15 +707,16 @@ test('an owed write up that fails again stays owed and the recap reads its raw l
 })
 
 test('a failed owed write up leaves the newer ones owed and the recap reads each raw log', async (t) => {
-  const { served, referee, engine } = await owing(t, [[Say('I forgot.')], [Say('Last time...')]], 2)
+  const { served, referee, engine } = await owing(t, [[Say('I forgot.')], [Say('Again.')], [Say('Last time...')]], 2)
   const client = await connect(served)
   client.send({ type: 'start_session' })
   await receiveUntil(client, 'history')
   await receiveTurn(client)
 
-  assert.equal(referee.turnsSeen.length, 2)
-  const [writeUp, recap] = referee.turnsSeen
+  assert.equal(referee.turnsSeen.length, 3)
+  const [writeUp, retry, recap] = referee.turnsSeen
   assert.ok(writeUp!.playerInput.includes('Sessions/Raw/Session 001.md'))
+  assert.ok(retry!.playerInput.includes('Sessions/Raw/Session 001.md'))
   assert.ok(recap!.playerInput.includes('Sessions/Raw/Session 001.md'))
   assert.ok(recap!.playerInput.includes('Sessions/Raw/Session 002.md'))
   assert.deepEqual(engine.owedWriteups(), [1, 2])
