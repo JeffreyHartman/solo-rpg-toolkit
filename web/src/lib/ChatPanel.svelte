@@ -1,8 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import MechanicsCard from './MechanicsCard.svelte'
-  import RuleText from './RuleText.svelte'
-  import { linkSegments, unknownKeys } from './ruleLinks'
+  import RefereeText from './RefereeText.svelte'
+  import { unknownRules } from './ruleLinks'
   import { control, game, say, type ChatEntry } from './socket.svelte'
 
   const NEAR_BOTTOM = 24
@@ -147,9 +147,8 @@
             <span class="speaker">You{#if block.entry.ooc}<span class="ooc-tag">out of character</span>{/if}</span><div class="said">{block.entry.text}</div>
           </div>
         {:else if block.entry.kind === 'narration' || block.entry.kind === 'status'}
-          {@const segments = linkSegments(block.entry.text, game.rules, game.records)}
-          {@const unknown = unknownKeys(segments)}
-          <div class="row turn {block.entry.kind}"><span class="speaker">Referee</span><div class="said"><RuleText {segments} /></div></div>
+          {@const unknown = unknownRules(block.entry.text, game.rules)}
+          <div class="row turn {block.entry.kind}"><span class="speaker">Referee</span><div class="said"><RefereeText text={block.entry.text} /></div></div>
           {#if unknown.length}
             <details class="row notes">
               <summary class="dim">Harness notes ({unknown.length})</summary>
@@ -178,7 +177,7 @@
         {:else if block.entry.kind === 'ooc'}
           <details class="row ooc">
             <summary>Out-of-character note</summary>
-            {block.entry.text}
+            <RefereeText text={block.entry.text} />
           </details>
         {:else if block.entry.kind === 'error' && block.entry.offer}
           {@const offer = block.entry.offer}

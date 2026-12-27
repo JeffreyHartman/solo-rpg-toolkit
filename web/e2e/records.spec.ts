@@ -68,9 +68,9 @@ test('a record link in narration opens the record, a link inside it opens the ne
 
   const narration = page.locator('.narration').last()
   await expect(narration).toContainText('You meet Old Maud and hear of Nobody Here and Plot.')
-  await expect(narration.getByRole('button')).toHaveCount(1)
+  await expect(narration.getByRole('link')).toHaveCount(1)
 
-  await narration.getByRole('button', { name: 'Old Maud' }).click()
+  await narration.getByRole('link', { name: 'Old Maud' }).click()
   const maud = record(page, 'Old Maud')
   await expect(maud).toContainText('She keeps the ferry.')
   await expect(maud).not.toContainText('type: npc')
@@ -88,7 +88,7 @@ test('a name with two matches shows a list to pick from', async ({ page, launch 
   const { narrate } = await open(page, launch)
   narrate('[[Old Mag]] waves.')
 
-  await page.locator('.narration').last().getByRole('button', { name: 'Old Mag' }).click()
+  await page.locator('.narration').last().getByRole('link', { name: 'Old Mag' }).click()
   const list = reader(page).getByRole('list', { name: 'Records called Old Mag' })
   await expect(list.getByRole('button')).toHaveText(['Lore & World/Old Mag', 'NPCs/Old Mag'])
 

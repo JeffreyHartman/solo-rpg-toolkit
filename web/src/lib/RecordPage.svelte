@@ -2,19 +2,11 @@
 <script lang="ts">
   import { renderRecord } from './markdown'
   import type { RecordPage } from '@solo-rpg/shared/protocol'
-  import { openRecord, openRule } from './reader'
+  import { followLink } from './reader'
   import { game } from './socket.svelte'
 
   let { page }: { page: RecordPage } = $props()
   let html = $derived(renderRecord(page.text, game.rules, game.records))
-
-  function follow(event: MouseEvent) {
-    const link = (event.target as Element).closest('a[data-record], a[data-rule]')
-    if (!(link instanceof HTMLElement)) return
-    event.preventDefault()
-    if (link.dataset.record !== undefined) openRecord(link.dataset.record)
-    else if (link.dataset.rule !== undefined) openRule(link.dataset.rule)
-  }
 </script>
 
 <article class="record" data-record={page.path} aria-label="Record {page.name}">
@@ -23,7 +15,7 @@
     <p class="dim">{page.path}</p>
   </header>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="markdown" onclick={follow}>{@html html}</div>
+  <div class="markdown" onclick={followLink}>{@html html}</div>
 </article>
 
 <style>

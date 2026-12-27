@@ -16,6 +16,8 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     const value = node.getAttribute(name)
     if (value !== null && REMOTE.test(value) && !value.trim().startsWith('data:image/')) node.removeAttribute(name)
   }
+  // The table has one page, so a web link must not replace it.
+  if (REMOTE.test(node.getAttribute('href') ?? '')) node.setAttribute('target', '_blank')
 })
 
 const sanitize = (html: string) => DOMPurify.sanitize(html, { USE_PROFILES: { html: true }, FORBID_TAGS: ['style'], FORBID_ATTR: ['style'] })
@@ -43,7 +45,7 @@ export function renderRecord(text: string, rules: Record<string, Citation>, reco
       },
       renderer(token) {
         const link = wikiLink(token.inner as string, rules, records)
-        if ('rule' in link) return `<a href="#" data-rule="${escape(link.rule.rule)}">${escape(link.rule.section)}</a>`
+        if ('rule' in link) return `<a href="#" data-rule="${escape(link.rule.rule)}" title="${escape(`${link.rule.book}, ${link.rule.section}`)}">${escape(link.rule.section)}</a>`
         if ('record' in link) return `<a href="#" data-record="${escape(link.record)}">${escape(link.label)}</a>`
         return escape(link.text)
       },
