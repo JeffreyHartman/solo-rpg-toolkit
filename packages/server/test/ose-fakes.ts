@@ -5,7 +5,7 @@ import { bookSpec, type BookSpec } from '../src/ose-import/spec.ts'
 export const H1: Font = ['CouncilOT', 51]
 export const H2: Font = ['FuturaCon-Bol', 21]
 export const H3: Font = ['FuturaCon-Bol', 18]
-export const BODY: Font = ['MinionPro', 15]
+const BODY: Font = ['MinionPro', 15]
 export const BANNER: Font = ['CouncilOT', 90]
 export const FOLIO: Font = ['MinionPro-Semibold', 14]
 

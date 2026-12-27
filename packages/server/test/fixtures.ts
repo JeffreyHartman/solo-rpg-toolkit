@@ -148,7 +148,7 @@ export interface CampaignOptions {
 }
 
 /** A synthetic rule index entry for the cards of a plugin that a test defines. */
-export const TEST_RULES: PyDict<RuleSpecData> = pyDict([
+const TEST_RULES: PyDict<RuleSpecData> = pyDict([
   ['test.rule', pyDict([['book', 'Test Book'], ['section', 'Test rule'], ['pages', '1'], ['file', 'test.md'], ['heading', 'Test rule']])],
 ])
 
@@ -233,10 +233,10 @@ export function openTestCampaign(root: string, registry: Registry = new Registry
 export const OSE_DATA_DIR = fileURLToPath(new URL('../../../templates/ose/data', import.meta.url))
 
 /** The `data` folder of the checkout, which holds the Mythic fate chart. */
-export const MYTHIC_DATA_DIR = fileURLToPath(new URL('../../../data', import.meta.url))
+const MYTHIC_DATA_DIR = fileURLToPath(new URL('../../../data', import.meta.url))
 
 /** The Mythic bundled rule text of the checkout (ADR 0020). */
-export const MYTHIC_TEXT_DIR = fileURLToPath(new URL('../../../plugins/mythic/rules', import.meta.url))
+const MYTHIC_TEXT_DIR = fileURLToPath(new URL('../../../plugins/mythic/rules', import.meta.url))
 
 /** A rules library that does not exist. */
 export const NO_RULES = '/nonexistent/rules'
