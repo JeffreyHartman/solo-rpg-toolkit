@@ -391,7 +391,7 @@ export interface UnreadableCampaign {
 
 export type OpenTableMessage = 'resume_session' | 'start_session' | 'start_without_recap'
 
-// Mirrors `Engine.sessionCard` in packages/server/src/engine.ts.
+/** The card that starts a session (`Engine.sessionCard`): where the party stands, and the state of each member. */
 export interface SessionCard {
   session: number
   map: string | null
@@ -399,7 +399,7 @@ export interface SessionCard {
   members: { name: string; hp: { value: number; max: number } | null; conditions: string[] }[]
 }
 
-// Mirrors `campaignScreen` in packages/server/src/sessions.ts.
+/** The campaign screen, which `campaignScreen` of `sessions.ts` builds. */
 export interface CampaignScreen {
   name: string
   session: number
@@ -408,12 +408,13 @@ export interface CampaignScreen {
   sessions: { number: number; note: string | null; open: boolean }[]
 }
 
-// Mirrors packages/server/src/history.ts.
-export type HistoryEntry = { session: number } & (
+/** An entry of the chat, which `history.ts` of the server describes. */
+export type ChatRecord =
   | { type: 'player'; text: string; ooc?: true }
   | { type: 'narration'; text: string }
   | { type: 'events'; events: EngineEvent[] }
-)
+
+export type HistoryEntry = ChatRecord & { session: number }
 
 export type PluginsByKind = Record<'ruleset' | 'module', string[]>
 
@@ -435,7 +436,7 @@ export interface TimeUnit {
   seconds: number
 }
 
-/** The ruleset's part of the status line. Mirrors `Engine.statusLine`. */
+/** The ruleset's part of the status line, from `Engine.statusLine`. */
 export interface StatusLine {
   clock: string | null
   /** The light sources the ruleset gives a burn time for, in the order the light editor offers them. */
@@ -512,12 +513,12 @@ export interface RecordList {
   matches: RecordMatch[]
 }
 
-/** What the markdown panel can show, by `source`. Mirrors `PAGE_SOURCES` in packages/server/src/server.ts. */
+/** What the markdown panel can show, by `source`. */
 export type Page = RulePage | RecordPage | RecordList
 
 export type PageRequest = { source: 'rule' | 'record' | 'search'; key: string }
 
-// A mechanics event as packages/server/src/outcomes.ts and rules.ts describe it, after the engine's checks.
+/** A mechanics event after the checks of the engine, as `outcomes.ts` and `rules.ts` of the server describe it. */
 export interface MechanicsCard {
   procedure: string
   outcome: string
