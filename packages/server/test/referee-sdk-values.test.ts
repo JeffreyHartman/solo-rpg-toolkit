@@ -20,7 +20,6 @@ import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder } from './fixtur
 
 const VALUES = JSON.parse(readFileSync(new URL('./data/sdk-values.json', import.meta.url), 'utf8')) as {
   base_prompt: string
-  rules_prompt: string
   login_expired: string
   login_expired_mid_turn: string
   wire_schemas: [string, Record<string, unknown>][]
