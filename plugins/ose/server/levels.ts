@@ -12,6 +12,8 @@ import { deriveMember } from './character.ts'
 import { classLevels, type ClassLevel } from './classes.ts'
 
 const LEVEL_UP = 'ose.level_up'
+/** The THAC0 of a member with no class, such as the one of the demo campaign. Every class has it at level 1. */
+const CLASSLESS_THAC0 = 19
 
 export function register(registry: Registry, dataDir: string): void {
   registry.addCommand(LEVEL_UP, levelUp(dataDir), [PLAYER])
@@ -32,15 +34,15 @@ function nextLevel(dataDir: string, member: Member): ClassLevel | undefined {
   return levelsOf(dataDir, member)[levelOf(member)]
 }
 
-/** The THAC0 of the class and the level of `member`, or null with no class. A level past the table keeps its last row. */
-export function thac0(dataDir: string, member: Member): number | null {
+/** The THAC0 of the class and the level of `member`. A level past the table keeps its last row. */
+export function thac0(dataDir: string, member: Member): number {
   const levels = levelsOf(dataDir, member)
-  return (levels[Math.max(levelOf(member), 1) - 1] ?? levels.at(-1))?.thac0 ?? null
+  return (levels[Math.max(levelOf(member), 1) - 1] ?? levels.at(-1))?.thac0 ?? CLASSLESS_THAC0
 }
 
-/** The XP of the next level of `member`, as the character sheet shows it. */
-export function nextLevelAt(dataDir: string, member: Member): string {
-  return String(nextLevel(dataDir, member)?.xp ?? 'highest level')
+/** The XP of the next level of `member`, as the character sheet shows it, or null for a member with no class. */
+export function nextLevelAt(dataDir: string, member: Member): string | null {
+  return member.class === undefined ? null : String(nextLevel(dataDir, member)?.xp ?? 'highest level')
 }
 
 /** `ose.level_up` `{member}`: a living member with the XP takes the next level, outside a fight. */

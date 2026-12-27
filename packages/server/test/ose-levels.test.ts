@@ -54,6 +54,12 @@ test('a level past the table keeps the THAC0 of its last level', (t) => {
   assert.equal(table(t, [{ ...HOB, level: 9 }]).state().party.members[0]!.thac0, 11)
 })
 
+test('a member with no class, as in the demo campaign, attacks with THAC0 19 and has no next level', (t) => {
+  const { thac0, next_level } = table(t, [{ name: 'Brannoc' }]).state().party.members[0]!
+
+  assert.deepEqual([thac0, next_level], [19, null])
+})
+
 const levelUp = (engine: Engine, member = 'c1') => one(engine.act({ type: 'ose.level_up', member }))
 const levelActions = (engine: Engine) => engine.availableActions().filter((action) => action.id.startsWith('ose.level_up:'))
 const hob = (engine: Engine) => engine.state().party.members[0]!

@@ -135,7 +135,7 @@ test('oil feeds a lantern under each name that people write for it', (t) => {
 /** Brannoc and Aldo, each with a torch to light, in the party's phase of a fight with a goblin. `burning` replaces the starting torch. */
 function torchFight(t: TestContext, rolls: number[] = [], burning?: LightSource[]): Engine {
   const changes = { combat: goblinFight('level-1'), ...(burning && { light: burning }) }
-  const engine = oseEngine(t, rolls, { party: [{ name: 'Brannoc', class: 'Fighter' }, { name: 'Aldo', class: 'Fighter' }], changes })
+  const engine = oseEngine(t, rolls, { party: [{ name: 'Brannoc' }, { name: 'Aldo' }], changes })
   for (const who of ['c1', 'c2']) carry(engine, who, 'Torch')
   return engine
 }
