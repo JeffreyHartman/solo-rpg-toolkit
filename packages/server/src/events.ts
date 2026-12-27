@@ -81,7 +81,12 @@ export interface EngineEventFields {
   coins_given: { from: string; to: string; coin: string; amount: number }
   gear_taken: { body: string; to: string; items: { item: string; name: string; quantity: number }[]; coins: Record<string, number> }
   gear_found: { coins: Record<string, number>; items: Record<string, unknown>[] }
-  light_requested: { who: string; source: string }
+  light_requested: {
+    who: string
+    source: string
+    /** The Referee corrects the light, so the answer uses up nothing. */
+    correction?: true
+  }
   check_requested: CheckRequest
   check_resolved: { request: CheckRequest; outcome: CheckOutcome }
   light_lit: { source: string; bearer: string; amount: number; unit: string; id?: string }

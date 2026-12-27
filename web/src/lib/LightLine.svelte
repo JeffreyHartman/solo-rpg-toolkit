@@ -95,7 +95,7 @@
     background: var(--panel-solid); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow);
   }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .name { flex: 1; min-width: 0; }
+  .name { flex: 1; }
   form input:not([type]) { flex: 1 1 6em; min-width: 0; }
   input[type='number'] { width: 3.5em; }
   p { margin: 0; }
