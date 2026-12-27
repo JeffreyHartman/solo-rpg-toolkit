@@ -1223,8 +1223,8 @@ test("the end of the party's turn is refused outside a fight and the party's pha
   assert.throws(() => engine.act({ type: 'ose.hold' }, 'referee'), refused(IllegalActionError, /only the player/))
 })
 
-test('monsters that the party fled from keep their token, record and count for the next fight', (t) => {
-  const tail = [4, 3, 2, ...PARTY_FIRST, 15, 4, ...MISS, ...MISS, ...PARTY_FIRST, 1, 3, 1, 3, 5, 5, ...PARTY_FIRST]
+test('monsters that the party fled from keep their token, record, count and hit points for the next fight', (t) => {
+  const tail = [4, 3, 2, ...PARTY_FIRST, 15, 4, ...MISS, ...MISS, ...PARTY_FIRST, 1, 3, 1, 3, ...PARTY_FIRST]
   const engine = make(t, [...TO_COMBAT, ...tail], { tables: THREE_GOBLINS })
   enter(engine)
   const [token] = groupTokens(engine)
@@ -1240,7 +1240,7 @@ test('monsters that the party fled from keep their token, record and count for t
   engine.act({ type: 'move', to: 'area-2' })
   attackGroup(engine)
 
-  assert.deepEqual(rows(engine).map((r) => [r.name, r.hp]), [['goblin', { value: 5, max: 5 }], ['goblin', { value: 5, max: 5 }]])
+  assert.deepEqual(rows(engine).map((r) => [r.name, r.hp]), [['goblin', { value: 3, max: 3 }], ['goblin', { value: 2, max: 2 }]])
 })
 
 test('the Referee is woken when the party flees from monsters that no encounter placed', (t) => {

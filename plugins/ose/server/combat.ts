@@ -13,8 +13,8 @@
  *
  * The party's phase ends when each standing member has acted, or when the player ends it (`ose.hold`). In its phase the
  * party can also leave the fight through an open way out (`ose.withdraw`, `ose.run`). The fight then ends as
- * `fled`, and the party takes the step. The monsters that are left keep their token, its count and their encounter
- * record, but not their wounds: a later fight rolls new hit points.
+ * `fled`, and the party takes the step. The monsters that are left keep their token, its count, their encounter record
+ * and their hit points (`kept-hp.ts`), so a later fight rolls hit points only for a monster that is new in the group.
  *
  * The bestiary (`bestiary.ts`) gives the stat block and the count of a group. Of a monster with no stat block it gives the
  * generic one, and the hidden event `ose.generic_monster` tells the Referee.
@@ -24,7 +24,7 @@
  * Simple AI) decides. When none does, the engine wakes the Referee, which picks each one's action with the
  * `ose.monster_action` command (ADR 0004).
  */
-import type { Action } from '@solo-rpg/shared/protocol'
+import type { Action, Track } from '@solo-rpg/shared/protocol'
 import * as frame from '../../../packages/server/src/combat.ts'
 import type { Combat, Row } from '../../../packages/server/src/combat.ts'
 import { editCard } from '../../../packages/server/src/commands/edits.ts'
@@ -50,6 +50,7 @@ import { armorClass, memberModifier } from './character.ts'
 import { encounterOf } from './data.ts'
 import { inDarkness, TIME_UNITS } from './dungeon-turn.ts'
 import { equippedWeapon } from './items.ts'
+import { keepHitPoints, takeHitPoints } from './kept-hp.ts'
 import { earnMonster } from './xp.ts'
 
 type Side = 'party' | 'monsters'
@@ -174,7 +175,7 @@ const MONSTER_ACTION_TOOL: CommandTool = {
 const START_FIGHT_TOOL: CommandTool = {
   description:
     "Start a fight against monster tokens in the party's area, where the ruleset guide says: the monsters join the " +
-    'combat frame and the engine rolls their hit points and initiative. During a fight, the tokens join it. Place each ' +
+    'combat frame, and the engine rolls initiative and the hit points of a group that has none kept. During a fight, the tokens join it. Place each ' +
     'token first with the token tool.',
   inputs: {
     type: 'object',
@@ -255,7 +256,7 @@ export function joinFight(state: State, token: Token, attacker: Side, bestiary: 
     data.waiting = []
     data.stats = pyDict()
   }
-  const rows = monsters(combat, group, token.id, ctx)
+  const rows = monsters(combat, group, token.id, takeHitPoints(state, token.id), ctx)
   const names = rows.map((m) => `${m.name} (${hitPoints(m)} HP)`).join(', ')
   const attack = attacker === 'party' ? 'The party attacks.' : 'The monsters attack.'
   const told: Event[] = []
@@ -285,15 +286,25 @@ function ose(combat: Combat): OseData {
   return frame.pluginData(combat, PLUGIN) as unknown as OseData
 }
 
-/** Add a row and a stat block for each monster of the group, all in the group of `token`. */
-function monsters(combat: Combat, { name, stats, generic, count }: MonsterGroup, token: string, ctx: CommandContext): Row[] {
+/**
+ * Add a row and a stat block for each monster of the group, all in the group of `token`. The first ones have the hit
+ * points of `kept`, and the engine rolls those of the rest.
+ */
+function monsters(
+  combat: Combat, { name, stats, generic, count }: MonsterGroup, token: string, kept: Track[], ctx: CommandContext,
+): Row[] {
   const { hitPoints: amount, ac, thac0, attacks, xp } = stats
-  return Array.from({ length: count }, () => {
-    const hp = Math.max(1, rollAmount(amount, ctx.dice).total)
-    const row = frame.addRow(combat, name, token, { hp: { value: hp, max: hp }, status: 'alive' })
+  return Array.from({ length: count }, (_, i) => {
+    const hp = kept[i] ?? rollHitPoints(amount, ctx.dice)
+    const row = frame.addRow(combat, name, token, { hp, status: 'alive' })
     ose(combat).stats[row.id] = { ac, thac0, attacks, generic, xp }
     return row
   })
+}
+
+function rollHitPoints(amount: string, dice: DiceSource): Track {
+  const hp = Math.max(1, rollAmount(amount, dice).total)
+  return { value: hp, max: hp }
 }
 
 /** The line that names the darkness penalty, when the party is in a fight in the dark. */
@@ -937,6 +948,7 @@ type FightResult = EngineEvent<'combat_ended'>['result']
 
 /** End the fight. A party that fled then leaves through `way` (`fledTrigger`). */
 function endFight(state: State, result: FightResult, way?: Way): Event[] {
+  keepHitPoints(state, state.combat as Combat)
   const removed = frame.end(state, `the fight ends in ${result}`)
   return [...removed, { type: 'combat_ended', result, ...(way ? { way: wayKey(way) } : {}), text: `Combat ends: ${result}.` }]
 }

@@ -124,7 +124,7 @@ test('a party that the Referee puts on a settlement gets the award, and a new pl
 })
 
 test('a monster counts once when the party runs and fights the rest of its group later', (t) => {
-  const engine = keep(t, [...fightRolls(3), 1, 1, 1, 1, ...fightRolls(2)], [HOB])
+  const engine = keep(t, [...fightRolls(3), 1, 1, 1, 1, ...fightRolls(0)], [HOB])
   fight(engine, '3 gribs', 'grib')
   slay(engine, 'm1')
   engine.act({ type: 'ose.run', way: { link: 'road' } })
