@@ -35,6 +35,14 @@ test('areas draw from their shapes, with a look for each terrain tag and an icon
   await expect(map(page).locator('[data-feature="mark"]')).toHaveCount(1)
 })
 
+test('a shop, an inn and a temple each draw their icon', async ({ page, launch }) => {
+  await open(page, launch, (state) => {
+    state.maps[state.active_map].areas.gate.features = ['shop', 'inn', 'temple'].map((kind, i) => ({ label: kind, at: [10 + 10 * i, 70], kind }))
+  })
+  for (const kind of ['shop', 'inn', 'temple']) await expect(map(page).locator(`[data-feature="${kind}"] :is(rect, path)`)).not.toHaveCount(0)
+  await expect(map(page).locator('[data-feature="mark"]')).toHaveCount(0)
+})
+
 test('a polygon area draws, and an unknown terrain tag and feature kind draw plain with no error', async ({ page, launch }) => {
   const errors = await open(page, launch, (state) => {
     fogLooks(state)
@@ -332,3 +340,23 @@ test('a step of the party does not move the view of another map', async ({ page,
   for (const room of [1, 2, 3]) await stepTo(page, harness, room)
   expect(await viewTransform(page)).toEqual(before)
 })
+
+for (const delay of [0, 150]) {
+  test(`a double click on a move button sends one move, with ${delay} ms for the answer of the first click`, async ({ page, launch }) => {
+    const harness = await launch({ seed: 7 })
+    const moves: unknown[] = []
+    page.on('websocket', (socket) => socket.on('framesent', ({ payload }) => {
+      const message = JSON.parse(String(payload))
+      if (message.type === 'act') moves.push(message.command)
+    }))
+    await page.goto(harness.url)
+    await enterTable(page)
+
+    await page.locator('nav.actions').getByRole('button', { name: 'Take the east arch' }).dblclick({ delay })
+
+    await expect(page.getByText('The party moves from Gatehouse to Long Hall.')).toBeVisible()
+    await page.locator('nav.actions').getByRole('button', { name: 'Roll…' }).click()
+    expect(moves).toHaveLength(1)
+    await expect(page.locator('.row.error')).toHaveCount(0)
+  })
+}

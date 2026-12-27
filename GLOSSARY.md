@@ -60,6 +60,14 @@ _Avoid_: gear (when it means one item), object, equipment
 The sort of an item, for example a weapon, which decides the fields that the ruleset gives it, for example a damage die and whether it is equipped. The ruleset declares its kinds and names one default kind.
 _Avoid_: item type, sub-type, category
 
+**Equipment list**:
+The ruleset's list of gear, with the kind, the price and the numbers of each piece.
+_Avoid_: price list, shop list, catalogue (the engine's function that reads the list)
+
+**AC modifier**:
+A number on the character sheet that makes the armour class of one member better, for example for a magic ring, or worse when it is negative, for a curse.
+_Avoid_: AC bonus (the bonus of a shield)
+
 **Carrier**:
 The party member who holds an item, or the party when no one member holds it.
 _Avoid_: owner, holder, bearer (a bearer holds a light source)
@@ -67,6 +75,10 @@ _Avoid_: owner, holder, bearer (a bearer holds a light source)
 **Party gear**:
 The coins and items that the party holds and no one member carries, for example treasure that the party found.
 _Avoid_: stash, loot, party inventory
+
+**Starting gear**:
+The items that a new campaign holds in the party gear, which the ruleset names, for example one unlit torch in OSE.
+_Avoid_: starting light, starting equipment
 
 **Party sheet**:
 The full view of the party gear. The player opens it from the party card in the dock and edits it there.
@@ -115,6 +127,10 @@ _Avoid_: approval mode
 **Target number**:
 The number a roll must meet, for example an ability score, a save, a DC, or an AC. It comes from plugin data when the data exists; otherwise it is a proposal input. Every mechanics card carries a citation.
 _Avoid_: difficulty (when it means the number)
+
+**Thief skill**:
+What only a thief can try with a roll against the chance of its level, for example to open locks. When the thief cannot judge how well it went, as in moving silently, only the Referee gets the result.
+_Avoid_: ability, talent, proficiency
 
 **Outcome**:
 One of the named results that the roll of a procedure can get, for example Success or Failure, or the four answers of a Mythic fate check. Each outcome has a tone from the side of the party: good, mixed, or bad.
@@ -188,9 +204,21 @@ _Avoid_: scene (Mythic GME uses Scene for a narrative unit), dungeon (when it me
 The map that the party is on now. The harness shows it, and the Referee or a link (for example a staircase) changes it.
 _Avoid_: current scene, current level
 
+**Settlement**:
+A map where the party is safe, for example a town or a village. No stocker runs on it, and the ruleset's dungeon rules do not apply there.
+_Avoid_: town (when it means any settlement), safe zone, base
+
+**Service**:
+What a settlement offers the party through a feature of the kind `shop`, `inn` or `temple`, wherever the party stands on that map, for example a rest at the inn.
+_Avoid_: facility, building
+
 **Link**:
 A way from an area of one map to an area of another map, for example a staircase or a dungeon entrance. A link goes one way. Taking it moves the party to the other map, which becomes the active map.
 _Avoid_: portal, exit (when it means a way to another map), teleport
+
+**Link time**:
+The engine time that a link takes, for example 4 hours for a road from a town to a dungeon. It passes before the party arrives. Light burns through it, but no stocker runs and the ruleset's dungeon rules do not apply. A link with no link time is instant.
+_Avoid_: travel time, trip, journey
 
 **Way**:
 A connection or a link out of an area, for example an arch or a staircase. Its name is its label, or else its side of the area, for example "west door". An open way has no door, or an open one.
@@ -211,6 +239,18 @@ _Avoid_: piece, mini, avatar
 **Encounter**:
 The time from when the party and a group of monsters meet until the monsters are beaten or gone. It has a distance, a reaction and surprise. A fight is one way that an encounter goes on.
 _Avoid_: combat (for an encounter with no fight)
+
+**Stat block**:
+The numbers that a monster fights with, for example its AC, hit dice, THAC0 and attacks. They come from the player's own books. A monster with no stat block there fights with generic numbers.
+_Avoid_: monster stats, profile
+
+**XP award**:
+The moment when the experience points (XP) that the party has earned are shared among the living members: when the party comes to a settlement, and when a session ends.
+_Avoid_: XP gain, payout, reward
+
+**House rule**:
+A rule of the harness that the book of the ruleset does not give, such as the -4 to hit in darkness. The card or the line that applies it says "house rule".
+_Avoid_: homebrew, custom rule, optional rule (the book gives an optional rule)
 
 **Hold**:
 To do nothing in one round of a fight. When the player ends the party's turn, each member who has not acted holds.

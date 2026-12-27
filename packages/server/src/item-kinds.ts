@@ -6,16 +6,19 @@
  * A plugin writes each kind as `{label, fields?}`, where `fields` is `key -> sub-field spec` in display order, in the
  * format of a `list` sub-field of `fields.ts`: `type` (`string`, `integer`, `boolean`, `choice` or `track`), `label`,
  * and the `choices`, `min`, `max_derived` and `default` of its type, with no `edit`. Every field takes the edit kind
- * of the items section, `correction`. Two keys belong to the fields of a kind only:
+ * of the items section, `correction`. Three keys belong to the fields of a kind only:
  *
  * - `dice: true` on a `string` field: its value is dice notation such as `1d8`, or empty.
  * - `one_per_carrier: true` on a `boolean` field: of the items of the kind that one carrier carries, at most one has it
  *   true. Setting it on one item clears it on the others, and an item that changes hands arrives with it false.
+ * - `mirrored: {section, key, label, sum}` on an `integer` field: while the campaign option `section.key` is on, the
+ *   sheet shows `sum` less the value, under `label`. The state keeps the value.
  */
 import { cellValue, emptyCell, isDict } from './cells.ts'
 import { DiceError, parseDice } from './dice.ts'
 import { IllegalActionError, PluginError } from './errors.ts'
 import { parseFields, type FieldSpec, type FieldSpecData } from './fields.ts'
+import type { MirroredField } from '@solo-rpg/shared/protocol'
 import { byCodePoint, pyDict, pyRepr, pyStr, truthy, type PyDict, type PyValue } from './python.ts'
 
 /** A kind as a plugin writes it. */
@@ -24,6 +27,15 @@ export interface ItemKindData {
   fields?: PyDict<FieldSpecData>
 }
 
+/** What an item catalogue knows of a name: a kind of the ruleset, and the `data` that differs from the empty data of the kind. */
+export interface CatalogueItem {
+  kind: string
+  data?: PyDict<PyValue>
+}
+
+/** The item catalogue of the ruleset: the kind and data of an item with the name `name`, or null for a name it does not know. */
+export type ItemCatalogue = (name: string) => CatalogueItem | null
+
 /** The keys of an item record, which no field of a kind can take, since a sheet cell names either. */
 const RESERVED = ['id', 'name', 'quantity', 'carrier', 'kind', 'data']
 
@@ -31,7 +43,7 @@ const RESERVED = ['id', 'name', 'quantity', 'carrier', 'kind', 'data']
 const EDIT = 'correction'
 
 /** The keys that only a field of a kind takes, and the field type each one is for. */
-const KIND_FIELD_KEYS = { dice: 'string', one_per_carrier: 'boolean' } as const
+const KIND_FIELD_KEYS = { dice: 'string', one_per_carrier: 'boolean', mirrored: 'integer' } as const
 
 /** One item kind, as `ItemKinds.parse` checked it. */
 export class ItemKind {
@@ -43,40 +55,54 @@ export class ItemKind {
   readonly dice: readonly string[]
   /** The keys of the boolean fields that at most one item of the kind on one carrier has true. */
   readonly onePerCarrier: readonly string[]
+  /** How the sheet shows an integer field while a campaign option is on, by the key of the field. */
+  readonly mirrored: Readonly<Record<string, MirroredField>>
 
-  constructor(key: string, label: string, fields: FieldSpec[] = [], dice: readonly string[] = [], onePerCarrier: readonly string[] = []) {
+  constructor(
+    key: string, label: string, fields: FieldSpec[] = [], dice: readonly string[] = [], onePerCarrier: readonly string[] = [],
+    mirrored: Readonly<Record<string, MirroredField>> = {},
+  ) {
     this.key = key
     this.label = label
     this.fields = fields
     this.dice = dice
     this.onePerCarrier = onePerCarrier
+    this.mirrored = mirrored
   }
 
   /** The kind as the browser gets it: `{key, label, fields}`. */
   asJson(): PyDict<PyValue> {
-    return pyDict<PyValue>([['key', this.key], ['label', this.label], ['fields', this.fields.map((f) => f.asJson())]])
+    const fields = this.fields.map((f) => {
+      const json = f.asJson()
+      const mirrored = this.mirrored[f.key]
+      if (mirrored) json.mirrored = pyDict(Object.entries(mirrored))
+      return json
+    })
+    return pyDict<PyValue>([['key', this.key], ['label', this.label], ['fields', fields]])
   }
 }
 
-/** The item kinds of a campaign and its default kind. */
+/** The item kinds of a campaign, its default kind and its item catalogue. */
 export class ItemKinds {
   readonly kinds: readonly ItemKind[]
-  /** The kind of an item that names none. */
+  /** The kind of an item that names none and that the catalogue does not know. */
   readonly defaultKind: string
+  readonly catalogue: ItemCatalogue
 
-  constructor(kinds: readonly ItemKind[], defaultKind: string) {
+  constructor(kinds: readonly ItemKind[], defaultKind: string, catalogue: ItemCatalogue = () => null) {
     this.kinds = kinds
     this.defaultKind = defaultKind
+    this.catalogue = catalogue
   }
 
   /** Check the kinds that a plugin writes, `key -> {label, fields?}`, and its default kind. Throws `PluginError`. */
-  static parse(specs: PyDict<ItemKindData>, defaultKind: string): ItemKinds {
+  static parse(specs: PyDict<ItemKindData>, defaultKind: string, catalogue?: ItemCatalogue): ItemKinds {
     const kinds = Object.entries(specs).map(([key, spec]) => parseKind(key, spec))
     if (kinds.length === 0) throw new PluginError('the item kinds need at least one kind')
     if (!kinds.some((k) => k.key === defaultKind)) {
       throw new PluginError(`the default item kind '${defaultKind}' is not one of ${kinds.map((k) => k.key).join(', ')}`)
     }
-    return new ItemKinds(kinds, defaultKind)
+    return new ItemKinds(kinds, defaultKind, catalogue)
   }
 
   /** The kind `key`. Throws `IllegalActionError` that lists the kinds. */
@@ -89,19 +115,20 @@ export class ItemKinds {
   }
 
   /**
-   * The data of an item of kind `key`: each field of `data` checked against the kind, and the empty value of its
-   * type for each field that `data` leaves out. Throws `IllegalActionError` for an unknown kind, a key that the kind
-   * has no field for, or a value that its field does not take.
+   * The data of an item of kind `key`: each field of `data` over those of `listed`, checked against the kind, and the
+   * empty value of its type for each field that both leave out. Throws `IllegalActionError` for an unknown kind, a key
+   * that the kind has no field for, or a value that its field does not take.
    */
-  checkData(key: unknown, data: unknown = {}): PyDict<PyValue> {
+  checkData(key: unknown, data: unknown = {}, listed: PyDict<PyValue> = pyDict()): PyDict<PyValue> {
     const kind = this.kind(key)
     if (!isDict(data)) throw new IllegalActionError(`the data of an item is a set of fields, got ${pyRepr(data)}`)
-    const unknown = Object.keys(data).filter((k) => !kind.fields.some((f) => f.key === k))
+    const given = pyDict([...Object.entries(listed), ...Object.entries(data)])
+    const unknown = Object.keys(given).filter((k) => !kind.fields.some((f) => f.key === k))
     if (unknown.length) {
       throw new IllegalActionError(`the item kind '${kind.key}' has no field ${unknown.slice().sort(byCodePoint).map((k) => pyRepr(k)).join(', ')}`)
     }
     const checked = pyDict<PyValue>(kind.fields.map((f) => [
-      f.key, (Object.hasOwn(data, f.key) ? cellValue(f, f.label, data[f.key]) : emptyCell(f)) as PyValue,
+      f.key, (Object.hasOwn(given, f.key) ? cellValue(f, f.label, given[f.key]) : emptyCell(f)) as PyValue,
     ]))
     for (const f of kind.fields.filter((field) => kind.dice.includes(field.key))) checkDice(f.label, checked[f.key])
     return checked
@@ -149,11 +176,12 @@ function parseKind(key: string, spec: ItemKindData): ItemKind {
   if (Object.keys(given).length === 0) return new ItemKind(key, pyStr(spec.label))
   const dice = fieldsWith(key, given, 'dice')
   const onePerCarrier = fieldsWith(key, given, 'one_per_carrier')
+  const mirrored = pyDict(fieldsWith(key, given, 'mirrored').map((k) => [k, given[k]!.mirrored as unknown as MirroredField]))
   const subFields = Object.entries(given).map(([k, field]) => [k, withoutKindKeys(field)] as const)
   // A list spec checks the fields as sub-fields. Its row key `name` is no field of the kind, so it is cut off again.
   const fields = pyDict<FieldSpecData>([['name', { type: 'string', label: 'Name' }], ...subFields])
   const [list] = parseFields(pyDict([[key, { type: 'list', label: spec.label, edit: EDIT, row_key: 'name', fields }]]))
-  return new ItemKind(key, pyStr(spec.label), list!.fields.slice(1), dice, onePerCarrier)
+  return new ItemKind(key, pyStr(spec.label), list!.fields.slice(1), dice, onePerCarrier, mirrored)
 }
 
 function withoutKindKeys(field: FieldSpecData): FieldSpecData {

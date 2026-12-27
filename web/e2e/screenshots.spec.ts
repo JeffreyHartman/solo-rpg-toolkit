@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { chooseTheme, enterTable, giveItems, goTo, mapOption, sendMessage, test } from './fixtures.ts'
+import { chooseTheme, enterTable, giveItems, goTo, litTorch, mapOption, sendMessage, test } from './fixtures.ts'
 import { FAKE_RULES, fakeShelf } from './harness.ts'
 import { twoGroupFight } from './data/fights.ts'
 
@@ -8,7 +8,7 @@ const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
 
 const BRANNOC = {
-  id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
+  id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4, hit_die: 'd8',
   description: 'A scarred gate guard who left his post to find the lost bell.',
   abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
@@ -16,6 +16,7 @@ const BRANNOC = {
 
 const withBrannoc = (state: Record<string, any>) => {
   state.party.members = [structuredClone(BRANNOC)]
+  litTorch(state)
   giveItems(state, 'c1', [['Torch', 6], ['Rope, 50 ft', 1], ['Iron rations', 7]])
 }
 
@@ -534,7 +535,9 @@ test('record panel', async ({ page, launch }) => {
 })
 
 test('light', async ({ page, launch }) => {
-  const harness = await launch({ editState: withBrannoc })
+  const harness = await launch({
+    editState: (state) => { withBrannoc(state); giveItems(state, 'c1', [['Lantern', 1], ['Oil flask', 2]]) },
+  })
   await sendMessage(harness, { type: 'act', command: { type: 'light', op: 'light', who: 'c1', source: 'lantern' } })
   await sendMessage(harness, { type: 'act', command: { type: 'procedure', name: 'ose.rest' } })
   await page.goto(harness.url)
@@ -548,7 +551,7 @@ test('time editor', async ({ page, launch }) => {
   const harness = await launch({ editState: (state) => { withBrannoc(state); state.time = 8400 } })
   await page.goto(harness.url)
   await enterTable(page)
-  await page.getByRole('button', { name: 'turn 14' }).click()
+  await page.getByRole('button', { name: 'Day 1, turn 15' }).click()
   await page.getByRole('dialog', { name: 'Time' }).waitFor()
   await page.screenshot({ path: `${shots}/time.png` })
 })

@@ -11,13 +11,14 @@ import { ScriptedDice } from '../src/rng.ts'
 import type { State } from '../src/state.ts'
 import { BUILTIN_PLUGINS, tempFolder, testPlugin } from './fixtures.ts'
 
-const FIGHTER_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5]
+const FIGHTER_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5, 3, 4, 4]
 
 function library(t: TestContext): Library {
   const factories = { ...BUILTIN_PLUGINS, tomb: () => testPlugin('tomb', 'module') }
   return new Library(join(tempFolder(t), 'campaigns'), factories, () => new ScriptedDice([...FIGHTER_ROLLS]))
 }
 
+const ROLL_SCORES = { type: 'ose.roll_scores', method: '3d6' }
 const CREATE_FIGHTER = { type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } }
 
 test('only installed plugins are offered by kind', (t) => {
@@ -83,6 +84,7 @@ test('an empty premise leaves the premise for the referee to write', (t) => {
 test('a character made before the party is placed has a note with no position', (t) => {
   const lib = library(t)
   const [engine] = lib.open(lib.create('Delve', { ruleset: 'ose', modules: [] }))
+  engine.act(ROLL_SCORES)
 
   engine.act(CREATE_FIGHTER)
 
@@ -101,7 +103,9 @@ test('two campaigns cannot share a name', (t) => {
 test('a saved campaign opens where it stopped', (t) => {
   const lib = library(t)
   const id = lib.create('Delve', { ruleset: 'ose', modules: [] })
-  lib.open(id)[0].act(CREATE_FIGHTER)
+  const [engine] = lib.open(id)
+  engine.act(ROLL_SCORES)
+  engine.act(CREATE_FIGHTER)
 
   const [reopened] = lib.open(id)
 

@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { createServer, type AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { main, type MainDeps } from '../src/main.ts'
 import type { PluginFactory } from '../src/registry.ts'
 import type { App } from '../src/server.ts'
@@ -16,9 +17,11 @@ import { ScriptedReferee } from '../src/referee/scripted.ts'
 import type { RefereeClient } from '../src/referee/sdk.ts'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { DEFAULT_TABLES, MAP, writeTables } from './flextale-fakes.ts'
-import { connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen, tempFolder, type Client, one } from './fixtures.ts'
+import { connectTo, makeCampaign, NO_WANDERING_PLUGINS, openTestCampaign, reopen, statBlock, tempFolder, writeMonsters, type Client, one } from './fixtures.ts'
 import { CampaignPaths, loadState, STATE_VERSION } from '../src/campaign.ts'
 import { activeMap, activeMapId, partyArea } from '../src/mapstate.ts'
+
+const REPO = fileURLToPath(new URL('../../..', import.meta.url))
 
 /**
  * `main` with `argv`, a `run` that only records its host and port, and a fixed LAN address. The working folder does not
@@ -30,7 +33,7 @@ async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<
   const out: string[] = []
   const err: string[] = []
   const deps: MainDeps = {
-    repo: '/repo',
+    repo: REPO,
     run: (app, host, port, listening) => {
       apps.push(app)
       calls.push([host, port])
@@ -50,6 +53,7 @@ async function runMain(argv: string[], lanIp = '192.168.1.40', plugins?: Record<
   return { code, calls, apps, out: out.join('\n'), err: err.join('\n') }
 }
 
+const ROLL_SCORES = { type: 'ose.roll_scores', method: '3d6' }
 const CREATE_FIGHTER = { type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' } }
 
 /** Listen with `app` on a free port until the end of the test `t`, and connect to it. */
@@ -69,6 +73,17 @@ test('serve binds all interfaces and prints the lan url', async (t) => {
   assert.equal(code, 0)
   assert.deepEqual(calls, [['0.0.0.0', 8123]])
   assert.ok(out.includes('http://192.168.1.40:8123/'), out)
+})
+
+test('serve says once how many stat blocks the bestiary read, and names the headings that it could not read', async (t) => {
+  const rules = tempFolder(t)
+  writeMonsters(rules, { Grib: statBlock(), 'Grib King': statBlock({ ac: 'None' }), 'Grib Song': 'Gribs hum at dusk.' })
+
+  const { out } = await runMain(['serve', campaign(t), '--port', '8123', '--referee', 'none', '--rules', rules])
+
+  assert.deepEqual(out.split('\n').filter((line) => line.startsWith('OSE bestiary')), [
+    'OSE bestiary: 1 monster stat block read from the rules library. Not read: Grib King.',
+  ])
 })
 
 test('demo creates a campaign the engine can walk', async (t) => {
@@ -275,7 +290,7 @@ test('a script file sets the dice and the scripted referee turns', async (t) => 
   const root = tempFolder(t)
   const script = join(root, 'script.json')
   writeFileSync(script, JSON.stringify({
-    dice: [...Array<number>(18).fill(3), 4],
+    dice: [...Array<number>(18).fill(3), 4, 3, 4, 4],
     referee: [[{ say: 'Welcome.' }, { call: { tool: 'mcp__engine__state', input: {} } }]],
   }))
   const { apps } = await runMain(
@@ -284,6 +299,8 @@ test('a script file sets the dice and the scripted referee turns', async (t) => 
   const client = await serve(t, apps[0]!)
   await client.receive()
   client.send({ type: 'new_campaign', name: 'Scripted', ruleset: 'ose', modules: [] })
+  await client.receive()
+  client.send({ type: 'act', command: ROLL_SCORES })
   await client.receive()
   client.send({ type: 'act', command: CREATE_FIGHTER })
   const member = ((await client.receive()) as unknown as { state: State }).state.party.members[0]!
@@ -310,7 +327,7 @@ test('serve prints the campaign folder as it was given', async (t) => {
   const folder = campaign(t)
   const { out } = await runMain(['serve', folder, '--referee', 'none'])
 
-  assert.ok(out.startsWith(`Harness for ${folder}: `), out)
+  assert.ok(out.split('\n').at(-1)!.startsWith(`Harness for ${folder}: `), out)
 })
 
 test('with no subcommand the arguments are those of serve', async (t) => {
@@ -470,6 +487,8 @@ async function fighterAbilities(t: TestContext, seed: string): Promise<unknown[]
   const abilities: unknown[] = []
   for (const name of ['First Delve', 'Second Delve']) {
     client.send({ type: 'new_campaign', name, ruleset: 'ose', modules: [] })
+    await client.receive()
+    client.send({ type: 'act', command: ROLL_SCORES })
     await client.receive()
     client.send({ type: 'act', command: CREATE_FIGHTER })
     abilities.push(((await client.receive()) as unknown as { state: State }).state.party.members[0]!.abilities)

@@ -5,18 +5,19 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { writeJson } from '../src/campaign.ts'
 import type { Engine } from '../src/engine.ts'
 import { FlextaleDataError, SettingError } from '../src/errors.ts'
 import { activeMap, partyArea } from '../src/mapstate.ts'
-import { playerEvents, refereeLine } from '../src/playerview.ts'
+import { playerEvents, refereeLine, toldEvents } from '../src/playerview.ts'
 import type { Actor, Event, State } from '../src/state.ts'
 import { FlextalePlugin, REFEREE_GUIDE } from '../../../plugins/flextale/server/index.ts'
-import { PLAYER } from '../src/registry.ts'
+import { pyDict } from '../src/python.ts'
+import { PLAYER, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { areaRoll, DEFAULT_TABLES, encounterState, enter, HOSTILE, makeEngine } from './flextale-fakes.ts'
-import { BUILTIN_PLUGINS, reopen, testPlugin, wakes } from './fixtures.ts'
+import { BUILTIN_PLUGINS, reopen, testPlugin, wakes, type NewMember } from './fixtures.ts'
 
 function encounter(engine: Engine) {
   return areaRoll(engine)!
@@ -61,6 +62,15 @@ test('the encounter is in state before the referee sees the events', (t) => {
   const events = enter(engine)
   const card = events.find((e) => e.type === 'flextale.encounter')!
   assert.deepEqual(card.outcomes, encounter(engine).outcomes)
+})
+
+test('the text after a bullet is not part of the name of a monster', (t) => {
+  const tables = { ...DEFAULT_TABLES, 'combat-encounter-a': [[1, 20, 'Goblin •   A hint: for the player']] } as typeof DEFAULT_TABLES
+  const { engine } = makeEngine(t, [16, 1, ...HOSTILE, 4, 5, 2], { tables })
+
+  const events = enter(engine)
+
+  assert.equal(events.find((e) => e.type === 'encounter')!.monsters, 'Goblin')
 })
 
 test('a missing encounter table raises the typed error and changes nothing', (t) => {
@@ -301,8 +311,39 @@ test('the monsters of a combat outcome get the short name of the row', (t) => {
 
   const events = enter(engine)
 
-  assert.equal(events.find((e) => e.type === 'encounter')!.text, 'Monsters in Area 2: Fake wisp.')
+  assert.equal(events.find((e) => e.type === 'encounter')!.monsters, 'Fake wisp')
   assert.ok(engine.availableActions().some((action) => action.label === 'Attack the fake wisp'))
+})
+
+/** The lines beside the cards that the player gets on the first entry into Area 2, which are the same in the browser and in the raw log. */
+function linesOnEntry(t: TestContext, dice: number[], options = {}): (string | undefined)[] {
+  const { engine } = makeEngine(t, dice, options)
+  const told = toldEvents(playerEvents(enter(engine)))
+  assert.deepEqual(rawLog(engine).split('\n').slice(2, -1), told.map((e) => `- ${e.text}`))
+  return told.filter((e) => e.type !== 'mechanics').map((e) => e.text)
+}
+
+const NEUTRAL = [2, 2, 5, 5, 3, 4] // distance 40 feet, no one surprised, a neutral reaction
+const onEntry = (...found: string[]) => ['New area: Area 2.', ...found, 'The party moves from Start to Area 2.', 'Day 1, turn 2.']
+const ENTRIES: [name: string, dice: number[], found: string[]][] = [
+  ['monsters', [16, 1, ...NEUTRAL], ['2 goblins appear in Area 2.']],
+  ['monsters and an obstacle', [18, 16, 1, 11, 1, 3, ...NEUTRAL], ['Encounter in Area 2 (new area): obstacle.', '2 goblins appear in Area 2.']],
+  ['monsters and treasure', [19, 1, ...NEUTRAL], ['Encounter in Area 2 (new area): treasure.', '2 goblins appear in Area 2.']],
+  ['monsters and an unfound trap', [18, 9, 1, 3, 16, 1, ...NEUTRAL], ['2 goblins appear in Area 2.']],
+  ['nothing', [3], ['Encounter in Area 2 (new area): nothing obvious.']],
+  ['an unfound trap', [9, 1, 3], ['Encounter in Area 2 (new area): nothing obvious.']],
+  ['an unfound secret', [13, 1], ['Encounter in Area 2 (new area): nothing obvious.']],
+]
+for (const [name, dice, found] of ENTRIES) {
+  test(`the lines for an area with ${name}`, (t) => {
+    assert.deepEqual(linesOnEntry(t, dice), onEntry(...found))
+  })
+}
+
+test('with a ruleset that does not answer the encounter, the line names the monsters of the table', (t) => {
+  const lines = linesOnEntry(t, [16, 1], { ruleset: testPlugin('plain', 'ruleset') })
+
+  assert.deepEqual(lines, ['New area: Area 2.', 'Monsters in Area 2: Two fake goblins.', 'The party moves from Start to Area 2.'])
 })
 
 test('a trap that is a monster becomes combat', (t) => {
@@ -351,7 +392,7 @@ test('flextale keeps no inventory of its own', (t) => {
   assert.equal(gold(engine), 3)
 })
 
-test('coin treasure rolls the amount of the contexts column', (t) => {
+test('coin treasure rolls the amount of its row', (t) => {
   const { engine } = makeEngine(t, [3, 1, 3]) // low coin, sub-table, 1d4 = 3
   const events = treasure(engine)
   assert.equal(gold(engine), 3)
@@ -372,6 +413,81 @@ test('item treasure rolls its table and counts the item', (t) => {
   ;({ engine } = makeEngine(t, [9])) // a scroll has no sub-table here
   treasure(engine)
   assert.deepEqual(gear(engine), { Scroll: 1 })
+})
+
+/** A treasure that rolls once on an item table whose only row is `row`, with `rolls` after the roll of that row. */
+function findItem(t: TestContext, row: string, rolls: number[] = []): { engine: Engine; card: Event } {
+  const tables = { ...DEFAULT_TABLES, 'treasure-a': [[1, 20, 'Weapons']], 'weapon-a': [[1, 20, row]] } as typeof DEFAULT_TABLES
+  const { engine } = makeEngine(t, [1, 9, ...rolls], { tables })
+  return { engine, card: treasure(engine).filter((e) => e.type === 'mechanics')[1]! }
+}
+
+test('an item row with a list of ranges gives the item that a second roll falls on, and the card shows both rolls', (t) => {
+  const row = 'Fake Blades: 1-3=Dagger (sharp); 4-5=Mudhook (1d6, heavy); 6=Tin Fork Normal\t\t +1 \t +1d3 \t +1d4'
+  for (const [roll, name] of [[3, 'Dagger'], [4, 'Mudhook'], [6, 'Tin Fork']] as const) {
+    const { engine, card } = findItem(t, row, [roll])
+
+    assert.deepEqual(gear(engine), { [name]: 1 })
+    assert.deepEqual([card.text, card.table_text, card.detail], [`Item: ${name}`, row, `d20 9 on weapon-a, then d6 ${roll} on its row`])
+  }
+})
+
+test('a found item on the equipment list arrives with the kind and data of the list', (t) => {
+  const { engine } = findItem(t, 'Fake Blades: 1=Dagger; 2=Mudhook', [1])
+
+  const [found] = engine.state().items!
+  assert.deepEqual([found!.name, found!.carrier, found!.kind, found!.data], ['Dagger', 'party', 'weapon', { damage: '1d4', equipped: false }])
+})
+
+test('a listed item with a dice count is found in that number', (t) => {
+  const { engine } = findItem(t, 'Fake Supplies: 1=2d4x mud pies (2 sp each); 2=Tin Fork', [1, 3, 4])
+
+  assert.deepEqual(gear(engine), { 'mud pies': 7 })
+})
+
+test('in a list with a gap or an overlap, a roll falls on the first item whose highest number reaches it', (t) => {
+  for (const [row, roll, name] of [
+    ['Fake Blades: 1=Dagger; 3=Mudhook; 4=Tin Fork', 2, 'Mudhook'],
+    ['Fake Blades: 1=Dagger; 2-3=Mudhook; 3-6=Tin Fork', 3, 'Mudhook'],
+    ['Fake Blades: 1=Dagger; 2-3=Mudhook; 3-6=Tin Fork', 4, 'Tin Fork'],
+  ] as const) {
+    assert.deepEqual(gear(findItem(t, row, [roll]).engine), { [name]: 1 })
+  }
+})
+
+test('an item row with no list, or with a list that does not parse or does not rise, gives its own name with one roll', (t) => {
+  for (const row of [
+    'Fake Blades', 'Fake Blades: roll 1d2 for the hilt (1=red, 2=blue)',
+    'Fake Blades: 1-2=Dagger; Mudhook', 'Fake Blades: 1-3=Dagger; 2-3=Mudhook', 'Fake Blades: 4-6=Dagger; 1-3=Mudhook',
+  ]) {
+    const { engine, card } = findItem(t, row)
+
+    assert.deepEqual(gear(engine), { 'Fake Blades': 1 })
+    assert.deepEqual([card.text, card.detail], ['Item: Fake Blades', 'd20 9 on weapon-a'])
+  }
+})
+
+const ROLL_AGAIN_ROWS: [number, number, string][] = [
+  [1, 10, 'Fake Blades: 1=Dagger; 2=Mudhook'], [11, 11, 'Additional Treasure: both'], [12, 20, 'Gilded: Roll again. Result shines.'],
+]
+
+test('an item row that says to roll again gives the item of the next roll, and the card names both', (t) => {
+  const tables = { ...DEFAULT_TABLES, 'treasure-a': [[1, 20, 'Weapons']], 'weapon-a': ROLL_AGAIN_ROWS } as typeof DEFAULT_TABLES
+  const { engine } = makeEngine(t, [1, 12, 20, 3, 1], { tables })
+
+  const cards = treasure(engine).filter((e) => e.type === 'mechanics').slice(1)
+
+  assert.deepEqual(cards.map((c) => [c.text, c.outcome]), [['Item: Gilded', 'again'], ['Item: Gilded', 'again'], ['Item: Dagger (Gilded)', 'item']])
+  assert.deepEqual(gear(engine), { Dagger: 1 })
+})
+
+test('a row that says to roll again counts for each draw of an additional treasure', (t) => {
+  const tables = { ...DEFAULT_TABLES, 'treasure-a': [[1, 20, 'Weapons']], 'weapon-a': ROLL_AGAIN_ROWS } as typeof DEFAULT_TABLES
+  const { engine } = makeEngine(t, [1, 12, 11, 3, 1, 3, 2], { tables })
+
+  const items = treasure(engine).filter((e) => e.outcome === 'item').map((e) => e.text)
+
+  assert.deepEqual(items.slice(1), ['Item: Dagger (Gilded)', 'Item: Mudhook (Gilded)'])
 })
 
 test('no treasure and contact poison reroll', (t) => {
@@ -454,12 +570,47 @@ test('the referee owning treasure picks its suggestion', (t) => {
   assert.deepEqual(gear(engine), { Scroll: 1 })
 })
 
-test('the difficulty context picks the coin column and tables', (t) => {
-  const tables = renamed('-a', '-b', (n) => n.startsWith('treasure'))
-  const { engine } = makeEngine(t, [3, 1, 2, 4], { tables }) // 2d4 = 2 + 4
-  engine.changeSetting('flextale', 'difficulty_context', 'B')
-  treasure(engine)
-  assert.equal(gold(engine), 6)
+// A roll of 1 on the die shows which of the four amounts it read.
+const COINS_BY_BAND: [number, number, string][] = [[1, 20, '1d4 gp / 1d4 x 10 gp / 1d4 x 100 gp / 1d4 x 1k gp']]
+
+/** Collect a low coin treasure with a 1 on the die of its amount, for a party of `members`. */
+function coinTreasure(t: TestContext, members: Omit<NewMember, 'name'>[], context = 'A', ruleset?: Plugin) {
+  const tables = renamed('-a', `-${context.toLowerCase()}`, (n) => n.startsWith('treasure'))
+  tables[`treasure-low-coin-${context.toLowerCase()}-osr`] = COINS_BY_BAND
+  const { engine } = makeEngine(t, [3, 1, 1], { tables, party: members.map((m, i) => ({ name: `Member ${i + 1}`, ...m })), ...(ruleset ? { ruleset } : {}) })
+  engine.changeSetting('flextale', 'difficulty_context', context)
+  const card = treasure(engine).filter((e) => e.type === 'mechanics')[1]!
+  return { gp: gold(engine), detail: card.detail }
+}
+
+test('a level 1 party finds the first coin amount in each difficulty context, from the table of the context', (t) => {
+  for (const context of ['A', 'B', 'C', 'D']) {
+    assert.deepEqual(coinTreasure(t, [{ level: 1 }], context), { gp: 1, detail: `d20 1 on treasure-low-coin-${context.toLowerCase()}-osr, levels 1-3` })
+  }
+})
+
+test('the level of an OSE party picks the coin amount from the quarters of 14 levels, and the card names its levels', (t) => {
+  for (const [level, gp, levels] of [
+    [3, 1, '1-3'], [4, 10, '4-7'], [7, 10, '4-7'], [8, 100, '8-10'], [10, 100, '8-10'], [11, 1000, '11-14'], [14, 1000, '11-14'],
+  ] as const) {
+    assert.deepEqual(coinTreasure(t, [{ level }]), { gp, detail: `d20 1 on treasure-low-coin-a-osr, levels ${levels}` })
+  }
+})
+
+test('with a ruleset that states no highest level, the coin amounts have the level bands of the book', (t) => {
+  const bare = testPlugin('bare', 'ruleset', (registry, plugin) => registry.setCoins(plugin, pyDict([['gp', 'Gold']])))
+  for (const [level, gp, levels] of [
+    [4, 1, '1-4'], [5, 10, '5-10'], [10, 10, '5-10'], [11, 100, '11-15'], [15, 100, '11-15'], [16, 1000, '16+'],
+  ] as const) {
+    assert.deepEqual(coinTreasure(t, [{ level }], 'A', bare), { gp, detail: `d20 1 on treasure-low-coin-a-osr, levels ${levels}` })
+  }
+})
+
+test('the highest level of a living member counts, and a member with no level counts as level 1', (t) => {
+  assert.equal(coinTreasure(t, [{ level: 2 }, { level: 5 }]).gp, 10)
+  assert.equal(coinTreasure(t, [{ level: 2 }, { level: 5, conditions: ['dead'] }]).gp, 1)
+  assert.equal(coinTreasure(t, [{}]).gp, 1)
+  assert.equal(coinTreasure(t, [{}, { level: 5 }]).gp, 10)
 })
 
 test('a missing treasure table raises the typed error and keeps the party gear', (t) => {
@@ -692,12 +843,12 @@ test('the settings list the difficulty context as an option', (t) => {
 })
 
 test('the table family offers each imported family with osr as the default', (t) => {
-  const tables = { ...DEFAULT_TABLES, ...renamed('-osr', '-5e', (n) => n.endsWith('-osr')) }
+  const tables = { ...DEFAULT_TABLES, ...renamed('-osr', '-5e', (n) => n.endsWith('-osr')), ...renamed('-osr', '-pf-2e', (n) => n.endsWith('-osr')) }
   const { engine } = makeEngine(t, [], { tables })
 
   const row = engine.settings().options!.find((r) => r.key === 'table_family')!
 
-  assert.deepEqual([row.section, row.label, row.choices, row.value, row.default], ['flextale', 'Table family', ['5e', 'osr'], 'osr', 'osr'])
+  assert.deepEqual([row.section, row.label, row.choices, row.value, row.default], ['flextale', 'Table family', ['5e', 'osr', 'pf-2e'], 'osr', 'osr'])
 })
 
 test('the table family picks the trap and dc tables', (t) => {
@@ -769,13 +920,13 @@ test('the vault holds only what the player saw, and the Referee log holds the hi
 - New area: Area 2.
 - Encounter in Area 2 (new area): nothing obvious.
 - The party moves from Start to Area 2.
-- Turn 1.
+- Day 1, turn 2.
 - The party moves from Area 2 to Start.
-- Turn 2.
+- Day 1, turn 3.
 - New area: Chamber.
 - Encounter in Chamber (new area): nothing obvious.
 - The party moves from Start to Chamber.
-- Turn 3.
+- Day 1, turn 4.
 `)
   assert.equal(readFileSync(paths.refereeLog(1), 'utf8'), `# Session 001 Referee log
 
@@ -937,3 +1088,18 @@ test('a rest roll that finds an obstacle wakes the referee', (t) => {
   assert.ok((woken!.reason as string).includes('obstacle'))
 })
 
+
+test('monsters that come after a hidden roll look to the player like monsters that come after nothing', (t) => {
+  const seen = (rolls: number[]) => {
+    const { engine } = makeEngine(t, [...rolls, 16, 1, 2, 2, 5, 5, 3, 4]) // then the rest brings two goblins, neutral
+    enter(engine)
+    const rested = playerEvents(engine.act({ type: 'procedure', name: 'ose.rest' }))
+    const met = engine.playerState()
+    const gone = playerEvents(engine.act({ type: 'token', change: 'remove', id: 'monster-1', reason: 'They leave.' }, 'referee'))
+    return { rested, met, gone, log: rawLog(engine) }
+  }
+
+  const nothing = seen([3])
+
+  for (const [, dice] of HIDDEN_ROLLS) assert.deepEqual(seen(dice), nothing)
+})

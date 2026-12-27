@@ -15,7 +15,7 @@ import type { Event } from '../src/state.ts'
 import { RefereeTools } from '../src/referee/tools.ts'
 import { makeCampaign, NO_WANDERING_PLUGINS, reopen, tempFolder, testPlugin, type NewMember } from './fixtures.ts'
 
-const BRANNOC: NewMember = { name: 'Brannoc', abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 } }
+const BRANNOC: NewMember = { name: 'Brannoc', class: 'Fighter', abilities: { STR: 14, DEX: 12 } }
 
 /**
  * A module `asker` whose command `asker.ask` requests a check of `c1` at `step`, whose procedure `asker.cross` requests
@@ -59,7 +59,9 @@ test('OSE answers a check request with a judgment call for the ability or save, 
   const card = pending(engine)
   assert.equal(card.category, 'ose.check_against')
   assert.equal(card.question, 'A rope bridge sways. Which ability or save does Brannoc roll for this hard check?')
-  assert.deepEqual(card.options, ['STR', 'DEX', 'save vs death', 'save vs breath'])
+  assert.deepEqual(card.options, [
+    'STR', 'DEX', 'save vs death', 'save vs wands', 'save vs paralysis', 'save vs breath', 'save vs spells',
+  ])
   assert.equal(card.suggestion, 'DEX')
 })
 
@@ -70,7 +72,8 @@ test('an ability check rolls d20 plus the step modifier under the score, and che
 
   const card = events.find((e) => e.type === 'mechanics')!
   assert.equal(card.procedure, 'ose.check')
-  assert.equal(card.text, 'Brannoc checks DEX (hard): rolled 11, needs 12 or less. Success.')
+  assert.equal(card.text, 'Brannoc checks DEX (hard): rolled 11 (9, hard +2), needs 12 or less. Success.')
+  assert.equal(card.detail, 'd20 9, hard +2 = 11 vs 12')
   const resolved = events.find((e) => e.type === 'check_resolved')!
   assert.deepEqual(resolved.request, { member: 'c1', step: 'hard', reason: 'A rope bridge sways.', source: 'asker.ask' })
   assert.equal(resolved.outcome, 'success')
@@ -83,7 +86,7 @@ test('the raw log of a check has the line of its card and no bare event type', (
   check(engine, 'hard', 'DEX')
 
   const log = readFileSync(engine.paths.rawLog(1), 'utf8')
-  assert.ok(log.endsWith('- Brannoc checks DEX (hard): rolled 11, needs 12 or less. Success.\n- Heard success.\n'), log)
+  assert.ok(log.endsWith('- Brannoc checks DEX (hard): rolled 11 (9, hard +2), needs 12 or less. Success.\n- Heard success.\n'), log)
 })
 
 test('a save rolls d20 minus the step modifier over the save', (t) => {
@@ -91,7 +94,7 @@ test('a save rolls d20 minus the step modifier over the save', (t) => {
 
   const events = check(engine, 'very_hard', 'save vs breath')
 
-  assert.equal(events.find((e) => e.type === 'mechanics')!.text, 'Brannoc saves vs breath (very hard): rolled 12, needs 15 or more. Failure.')
+  assert.equal(events.find((e) => e.type === 'mechanics')!.text, 'Brannoc saves vs breath (very hard): rolled 12 (16, very hard -4), needs 15 or more. Failure.')
   assert.equal(events.find((e) => e.type === 'check_resolved')!.outcome, 'failure')
 })
 

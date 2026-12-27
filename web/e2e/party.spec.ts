@@ -1,4 +1,4 @@
-import { enterTable, expect, giveItems, test } from './fixtures.ts'
+import { enterTable, expect, giveItems, litTorch, test } from './fixtures.ts'
 
 const withGear = (state: Record<string, any>) => {
   state.party.members = [{ id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 } }]
@@ -41,7 +41,7 @@ test('the player edits a coin and an item on the party sheet, and none shows a c
 })
 
 const BRANNOC = {
-  class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, hit_die: 'd8',
+  class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4, hit_die: 'd8',
   abilities: { STR: 14, INT: 9, WIS: 10, DEX: 12, CON: 11, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
 }
@@ -50,6 +50,7 @@ test('no screen shows a member id: the cards, the character sheet, the roll form
   const harness = await launch({
     editState: (state) => {
       state.party.members = [{ id: 'c1', name: 'Brannoc', ...BRANNOC }, { id: 'c2', name: 'Aldo', ...BRANNOC }]
+      litTorch(state)
       state.proposals = {
         next_id: 2,
         pending: [{

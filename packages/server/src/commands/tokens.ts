@@ -6,7 +6,7 @@
  *     {type: "token", change: "remove", id, reason}
  *
  * A monster token needs a `label`. `map` defaults to the active map for a new token, and to the token's own map for a
- * move. The event of a change that the party cannot see is hidden, so the player gets no card and the Referee log keeps
+ * move. A move, also to another map, keeps the id and the label of the token. The event of a change that the party cannot see is hidden, so the player gets no card and the Referee log keeps
  * it. A move into or out of the visible area gives a hidden event with both areas and a card that names only the visible
  * one.
  */
@@ -31,7 +31,10 @@ export function token(state: State, command: Record<string, unknown>): Event[] {
   }
   const reason = text(command, 'reason')
   if (!reason) throw new IllegalActionError(`token ${pyStr(change)} needs a reason`)
-  if (change === 'place') return [place(state, command, reason)]
+  if (change === 'place') {
+    const placed = place(state, command, reason)
+    return [{ ...placed, text: `${placed.text} Reason: ${reason}` }]
+  }
   const [mapId, found] = placedToken(state, command.id)
   if (change === 'remove') {
     removeToken(state, found.id)
@@ -86,7 +89,7 @@ function place(state: State, command: Record<string, unknown>, reason: string): 
   if (label) fresh.label = label
   const placed = addToken(state, mapId, fresh)
   const verb = isPlural(placed) ? 'appear' : 'appears'
-  const said = `${who(placed)} ${verb} in ${areaName(state, mapId, placed.area)}. Reason: ${reason}`
+  const said = `${who(placed)} ${verb} in ${areaName(state, mapId, placed.area)}.`
   return tokenEvent(state, mapId, placed.area, 'placed', placed, said, reason)
 }
 

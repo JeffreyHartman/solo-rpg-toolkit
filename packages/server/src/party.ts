@@ -24,6 +24,11 @@ export function isDead(member: Member): boolean {
   return (member.conditions ?? []).includes(DEAD)
 }
 
+/** The character level of `member`, 1 when it has none. */
+export function memberLevel(member: Member): number {
+  return (member.level ?? 1) as number
+}
+
 /** True when `id` is the id of a party member. */
 export function isMember(state: State, id: unknown): boolean {
   return state.party.members.some((m) => m.id === id)

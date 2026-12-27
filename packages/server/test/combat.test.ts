@@ -17,11 +17,12 @@ import { encounterOf } from '../../../plugins/ose/server/data.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
-import { PLAYER, type CommandHandler, type Plugin } from '../src/registry.ts'
+import { Call } from '../src/referee/scripted.ts'
+import { PLAYER, REFEREE, type CommandHandler, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
 import { areaRoll, DEFAULT_TABLES, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
-import { copyOseTables, reopen, tempFolder, one, wakes, writeTable, type NewMember } from './fixtures.ts'
+import { carry, copyOseTables, makeCampaign, NO_RULES, reopen, tempFolder, one, refereeTurn, wakes, writeTable, type NewMember } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
 
@@ -34,8 +35,8 @@ const AI_ACTION: Ranges = [[1, 10, 'Attack the nearest'], [11, 15, 'Maneuver for
 const AI_TARGET: Ranges = [[1, 10, 'Closest foe'], [11, 20, 'Weakest foe']]
 const TABLES: Record<string, Ranges> = { ...DEFAULT_TABLES, 'simple-ai-action': AI_ACTION, 'simple-ai-target': AI_TARGET }
 const BRANNOC: NewMember = {
-  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5,
-  abilities: { STR: 14, DEX: 12 }, saves: { breath: 15, death: 12 },
+  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4,
+  abilities: { STR: 14, DEX: 12 },
 }
 
 // The first entry to a hall: encounter d20 (combat), combat table d20 (goblins), then the rolls of the encounter.
@@ -90,16 +91,12 @@ function make(
   copyOseTables(data)
   writeTable(data, WANDERING_GOBLIN.name, WANDERING_GOBLIN)
   writeFileSync(join(data, 'bestiary.json'), JSON.stringify(BESTIARY))
-  createCampaign(join(root, 'campaign'), plugins, {
-    mapData: { ...MAP, stocker } as unknown as GameMap, start: 'start', party: structuredCopy(party ?? [BRANNOC]) as never,
+  makeCampaign(join(root, 'campaign'), {
+    plugins, mapData: { ...MAP, stocker } as unknown as GameMap, start: 'start', party: party ?? [BRANNOC],
     settings: pyDict([['ose', pyDict(rules.map((rule) => [rule, 'on'] as const))]]),
   })
-  const factories = { ose: () => new OsePlugin(data, wandering), flextale: () => new FlextalePlugin(data), ambush: () => AMBUSH }
+  const factories = { ose: () => new OsePlugin(data, NO_RULES, wandering), flextale: () => new FlextalePlugin(data), ambush: () => AMBUSH }
   return reopen(join(root, 'campaign'), new ScriptedDice(rolls), factories)
-}
-
-function structuredCopy(party: NewMember[]): NewMember[] {
-  return JSON.parse(JSON.stringify(party)) as NewMember[]
 }
 
 function start(t: TestContext, tail: number[], options: MakeOptions = {}): [Engine, Event[]] {
@@ -183,12 +180,12 @@ test('an unlisted monster gets a generic stat block', (t) => {
   writeTables(data, tables)
   copyOseTables(data)
   createCampaign(join(root, 'c'), ['ose', 'flextale'], { mapData: MAP as unknown as GameMap, start: 'start', party: [BRANNOC] as never })
-  const factories = { ose: () => new OsePlugin(data, null), flextale: () => new FlextalePlugin(data) }
+  const factories = { ose: () => new OsePlugin(data, NO_RULES, null), flextale: () => new FlextalePlugin(data) }
   const engine = reopen(join(root, 'c'), new ScriptedDice([...TO_COMBAT, 4, ...PARTY_FIRST]), factories)
   enter(engine)
   const [monster] = rows(engine)
   const stats = ose(engine).stats.m1!
-  assert.deepEqual([monster!.name, stats.ac, stats.damage, stats.generic], ['fake wisp', 9, '1d6', true])
+  assert.deepEqual([monster!.name, stats.ac, stats.attacks, stats.generic], ['fake wisp', 9, [{ count: 1, name: null, damage: '1d6' }], true])
 })
 
 test('the end of each combat round passes one round of engine time', (t) => {
@@ -352,7 +349,19 @@ test('the party loses when every member is down', (t) => {
 test('a monster that flees leaves the fight and the last one ends it', (t) => {
   const [engine, events] = start(t, [...MONSTERS_FIRST, 20, 20]) // both goblins roll Flee
   assert.equal(engine.state().combat, null)
-  assert.ok(events.some((e) => e.type === 'combat_ended' && e.result === 'victory'))
+  const told = events.map((e) => e.reason ?? e.text)
+  for (const line of ['Combat ends: the monsters fled.', 'the fight ends: the monsters fled', 'The encounter is over: the monsters fled.']) {
+    assert.ok(told.includes(line), line)
+  }
+})
+
+test('a fight that some monsters fled and the others died in is a victory over monsters that are dead or fled', (t) => {
+  const [engine] = start(t, [...MONSTERS_FIRST, 20, 12, 5, 2])
+
+  const told = engine.act({ type: 'edit', who: 'm2', change: 'hp', value: '-9', reason: 'A falling stone.' }, REFEREE).map((e) => e.text)
+
+  assert.ok(told.includes('Combat ends: victory.'))
+  assert.ok(told.includes('The encounter is over: the monsters are dead or fled.'))
 })
 
 test('a non attack action changes nothing but is reported', (t) => {
@@ -445,7 +454,7 @@ test('exploring takes a dungeon turn', (t) => {
 })
 
 test('a monster attack uses the targets armor class and names it', (t) => {
-  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1, 1, 20, 1, 1, 1, 3], { party: [{ ...BRANNOC, ac: 3 }] })
+  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1, 1, 20, 1, 1, 1, 3], { party: [{ ...BRANNOC, ac_modifier: 6 }] })
   const thrown = card(enter(engine), 'ose.monster_attack')
   assert.equal(thrown.target.value, 16)
   assert.ok(thrown.target.source.includes("Brannoc's AC 3"))
@@ -474,7 +483,7 @@ test('ascending ac misses one below the target', (t) => {
 })
 
 test('ascending attack bonus comes from thac0', (t) => {
-  const [engine] = start(t, [...PARTY_FIRST, 10, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, thac0: 17 }], rules: ASCENDING })
+  const [engine] = start(t, [...PARTY_FIRST, 10, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, level: 4 }], rules: ASCENDING })
   const thrown = card(attack(engine), 'ose.attack')
   assert.equal(thrown.total, 13)
   assert.equal(thrown.outcome, 'hit')
@@ -483,7 +492,7 @@ test('ascending attack bonus comes from thac0', (t) => {
 
 test('a monster attack uses the ascending ac of the target', (t) => {
   const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1, 1, 16, 1, 1, 1, 3], {
-    party: [{ ...BRANNOC, ac: 3 }], rules: ASCENDING,
+    party: [{ ...BRANNOC, ac_modifier: 6 }], rules: ASCENDING,
   })
   const thrown = card(enter(engine), 'ose.monster_attack')
   assert.equal(thrown.target.value, 16)
@@ -494,8 +503,7 @@ test('a monster attack uses the ascending ac of the target', (t) => {
 
 /** Give Brannoc an OSE weapon item through the character sheet, as the player does. */
 function wield(engine: Engine, name: string, damage: string, equipped: boolean): void {
-  engine.act({ type: 'set_field', who: 'c1', field: 'items', op: 'add', value: { name } })
-  const row = engine.state().items!.at(-1)!.id
+  const row = carry(engine, 'c1', name)
   const set = (cell: string, value: unknown) => engine.act({ type: 'set_field', who: 'c1', field: 'items', row, cell, value })
   set('kind', 'weapon')
   set('damage', damage)
@@ -516,6 +524,16 @@ test('an attack rolls the damage of the equipped weapon with variable weapon dam
   assert.equal(damage.dice, '1d8')
   assert.deepEqual(damage.rolls, [8])
   assert.ok(!damage.text.includes('default'))
+})
+
+test('a listed weapon that the Referee hands over rolls its die once it is equipped', (t) => {
+  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, 15, 8, 1, 1, 10, 5, 2], { rules: VARIABLE })
+  engine.act({ type: 'edit', who: 'c1', change: 'add_item', value: 'Sword', reason: 'A gift.' }, REFEREE)
+  const row = engine.state().items![0]!.id
+  engine.act({ type: 'set_field', who: 'c1', field: 'items', row, cell: 'equipped', value: true })
+  enter(engine)
+
+  assert.equal(card(attack(engine), 'ose.damage').dice, '1d8')
 })
 
 test('equipping a second weapon unequips the first, so the attack rolls the die of the second', (t) => {
@@ -585,7 +603,7 @@ test('the cards name the strength modifier in ascending ac', (t) => {
 })
 
 test('the attack card shows the attack bonus beside the strength modifier', (t) => {
-  const [engine] = start(t, [...PARTY_FIRST, 12, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, thac0: 17 }], rules: ASCENDING })
+  const [engine] = start(t, [...PARTY_FIRST, 12, 4, 1, 1, 10, 5, 2], { party: [{ ...BRANNOC, level: 4 }], rules: ASCENDING })
   const thrown = card(attack(engine), 'ose.attack')
   assert.equal(thrown.total, 15)
   assert.ok(thrown.text.includes('rolled 15 (12, attack bonus +2, STR +1)'))
@@ -618,6 +636,64 @@ test('a monster attack card never names strength', (t) => {
   const thrown = card(enter(engine), 'ose.monster_attack')
   assert.ok(!thrown.target.source.includes('STR'))
   assert.ok(!thrown.text.includes('STR'))
+})
+
+const DARK_LINE = 'The party fights in darkness: -4 to hit (house rule).'
+const darkLines = (events: Event[]) => events.filter((e) => e.text === DARK_LINE)
+const removeTorch = (engine: Engine) => engine.act({ type: 'light', op: 'remove', id: 'l1' })
+const HITS_BY_ONE = [13, 4, 1, 1, 10, 5, 2] // Brannoc rolls 13 + 1 for STR against need 13 and kills m1, then m2 misses
+
+test('with no light a member attacks at -4, and the card names the house rule', (t) => {
+  const [engine] = start(t, [...PARTY_FIRST, 13, 1, 1, 10, 1, 1, 10, 5, 2])
+  removeTorch(engine)
+
+  const thrown = card(attack(engine), 'ose.attack')
+
+  assert.deepEqual([thrown.outcome, thrown.total, thrown.target.value], ['miss', 10, 13])
+  assert.equal(thrown.text, 'Brannoc attacks goblin m1: rolled 10 (13, STR +1, -4, darkness (house rule)), needs 13. Miss.')
+  assert.equal(thrown.target.source, 'OSE attack throw: THAC0 19, STR +1, -4, darkness (house rule) vs AC 6')
+  assert.equal(thrown.cite.rule, 'ose.attack_rolls')
+})
+
+test('by the light of a torch the same roll hits, and the card names no darkness', (t) => {
+  const [engine] = start(t, [...PARTY_FIRST, ...HITS_BY_ONE])
+
+  const thrown = card(attack(engine), 'ose.attack')
+
+  assert.deepEqual([thrown.outcome, thrown.total], ['hit', 14])
+  assert.ok(!thrown.text.includes('darkness') && !thrown.target.source.includes('darkness'))
+})
+
+test('on a settlement with no light the same roll hits', (t) => {
+  const [engine] = start(t, [...PARTY_FIRST, ...HITS_BY_ONE])
+  removeTorch(engine)
+  engine.act({ type: 'set_map', change: 'settlement', settlement: true, reason: 'A safe town.' }, REFEREE)
+
+  assert.equal(card(attack(engine), 'ose.attack').outcome, 'hit')
+})
+
+test('a monster attacks the same with and without light', (t) => {
+  const [lit, dark] = [true, false].map((light) => {
+    const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...MONSTERS_FIRST, 1, 1, 14, 1, 1, 1, 3])
+    if (!light) removeTorch(engine)
+    return card(enter(engine), 'ose.monster_attack')
+  })
+
+  assert.equal(dark!.outcome, 'hit')
+  assert.deepEqual([dark!.text, dark!.target], [lit!.text, lit!.target])
+})
+
+test('a fight that starts in the dark says so once', (t) => {
+  const engine = make(t, [...TO_COMBAT, ...GOBLIN_HP, ...PARTY_FIRST, 2, 1, 1, 10, 1, 1, 10, 5, 2])
+  removeTorch(engine)
+
+  assert.equal(darkLines(enter(engine)).length, 1)
+  assert.equal(darkLines(attack(engine)).length, 0)
+})
+
+test('a fight that starts by the light of a torch says nothing of darkness', (t) => {
+  const [, events] = start(t, PARTY_FIRST)
+  assert.equal(darkLines(events).length, 0)
 })
 
 test('exploring a new area wakes the referee', (t) => {
@@ -786,7 +862,7 @@ test('start fight takes the stat block from the token ref', (t) => {
   startFight(engine, [token])
 
   assert.deepEqual(rows(engine).map((r) => r.name), ['ogre', 'ogre', 'ogre'])
-  assert.equal(ose(engine).stats.m1!.damage, '1d10')
+  assert.deepEqual(ose(engine).stats.m1!.attacks, [{ count: 1, name: null, damage: '1d10' }])
 })
 
 test('a token ref that holds the name of another monster picks its own stat block', (t) => {
@@ -795,7 +871,7 @@ test('a token ref that holds the name of another monster picks its own stat bloc
 
   startFight(engine, [token])
 
-  assert.deepEqual([rows(engine)[0]!.name, ose(engine).stats.m1!.damage], ['ogre mage', '1d12'])
+  assert.deepEqual([rows(engine)[0]!.name, ose(engine).stats.m1!.ac], ['ogre mage', 4])
 })
 
 test('a second token joins a running fight', (t) => {
@@ -1044,11 +1120,23 @@ test('each open way out offers Withdraw and Run, by the name of an area that the
     'Withdraw to the east passage', 'Withdraw to Chamber', 'Withdraw to the stairs down',
     'Run to the east passage', 'Run to Chamber', 'Run to the stairs down',
   ])
+  assert.deepEqual(leaveActions(engine).map((a) => a.group), ['Withdraw', 'Run'].flatMap((label) => [
+    { label, entry: 'the east passage' }, { label, entry: 'Chamber' }, { label, entry: 'the stairs down' },
+  ]))
 
   engine.act(leaveActions(engine)[0]!.command)
 
   assert.deepEqual(leaveLabels(engine), ['Run to the east passage', 'Run to Chamber', 'Run to the stairs down'])
   assert.throws(() => withdraw(engine), refused(IllegalActionError, /already withdraws/))
+})
+
+test("the Referee's list of actions names no group", async (t) => {
+  const [engine] = start(t, PARTY_FIRST)
+
+  const { output } = one(await refereeTurn(engine, Call('mcp__engine__state')))
+
+  const { actions } = output as { actions: object[] }
+  assert.deepEqual(actions.at(-1), { id: 'ose.run:connection:start-area-2', label: 'Run to Start', command: { type: 'ose.run', way: TO_START } })
 })
 
 test('a link that leads to no map yet is no way out of a fight, and stays a way out of the room', (t) => {
@@ -1061,6 +1149,23 @@ test('a link that leads to no map yet is no way out of a fight, and stays a way 
   for (const command of [run, withdraw]) {
     assert.throws(() => command(engine, { link: 'down' }), refused(IllegalActionError, /no open way/))
   }
+})
+
+test('a flight through a link with a link time shows it, and passes it after the round', (t) => {
+  const engine = make(t, [...HOSTILE, ...GOBLIN_HP, ...PARTY_FIRST, 1, 1, 1, 1])
+  engine.act({ type: 'make_map', source: 'referee', map: 'town', name: 'Town', reason: 'r', size: [100, 100], areas: [{ id: 'gate', name: 'Gate' }], connections: [] }, 'referee')
+  engine.act({
+    type: 'set_map', reason: 'The road.', change: 'add_link',
+    link: { id: 'road', area: 'start', label: 'road', target: { map: 'town', area: 'gate' }, time: { amount: 24, unit: 'turn' } },
+  }, 'referee')
+  engine.act(AMBUSHED)
+  assert.deepEqual(leaveLabels(engine).filter((label) => label.includes('road')), ['Withdraw to the road (4 hours)', 'Run to the road (4 hours)'])
+
+  const events = run(engine, { link: 'road' })
+
+  assert.deepEqual(events.filter((e) => e.type === 'time_passed').map((e) => [e.seconds, e.link_time]), [[10, undefined], [24 * 600, true]])
+  assert.equal(engine.state().time, 24 * 600 + 10)
+  assert.equal(engine.state().active_map, 'town')
 })
 
 test('two ways out to one known area are told apart by their names', (t) => {
@@ -1138,8 +1243,8 @@ test("the end of the party's turn is refused outside a fight and the party's pha
   assert.throws(() => engine.act({ type: 'ose.hold' }, 'referee'), refused(IllegalActionError, /only the player/))
 })
 
-test('monsters that the party fled from keep their token, record and count for the next fight', (t) => {
-  const tail = [4, 3, 2, ...PARTY_FIRST, 15, 4, ...MISS, ...MISS, ...PARTY_FIRST, 1, 3, 1, 3, 5, 5, ...PARTY_FIRST]
+test('monsters that the party fled from keep their token, record, count and hit points for the next fight', (t) => {
+  const tail = [4, 3, 2, ...PARTY_FIRST, 15, 4, ...MISS, ...MISS, ...PARTY_FIRST, 1, 3, 1, 3, ...PARTY_FIRST]
   const engine = make(t, [...TO_COMBAT, ...tail], { tables: THREE_GOBLINS })
   enter(engine)
   const [token] = groupTokens(engine)
@@ -1155,7 +1260,7 @@ test('monsters that the party fled from keep their token, record and count for t
   engine.act({ type: 'move', to: 'area-2' })
   attackGroup(engine)
 
-  assert.deepEqual(rows(engine).map((r) => [r.name, r.hp]), [['goblin', { value: 5, max: 5 }], ['goblin', { value: 5, max: 5 }]])
+  assert.deepEqual(rows(engine).map((r) => [r.name, r.hp]), [['goblin', { value: 3, max: 3 }], ['goblin', { value: 2, max: 2 }]])
 })
 
 test('the Referee is woken when the party flees from monsters that no encounter placed', (t) => {

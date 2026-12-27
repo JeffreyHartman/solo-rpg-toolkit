@@ -126,17 +126,19 @@ export function raiseFloat(id: string): void {
   if (i >= 0 && i < layout.floating.length - 1) layout.floating.push(...layout.floating.splice(i, 1))
 }
 
-/** A click on a tab: shows its panel, or closes it when it is the open one. */
-export function toggleTab(id: string): void {
+/** A click on a tab: shows its panel, or closes it when it is `shown`, the panel that its dock shows (`shownPanel` of `panels.ts`). */
+export function toggleTab(id: string, shown: string | undefined): void {
   const side = sideOf(id)
   if (side === null || side === 'float') return
   const d = layout.docks[side]
-  d.open = d.open === id ? null : id
+  d.open = shown === id ? null : id
   d.before = null
 }
 
+/** Closes the dock panel `id`, which its dock shows. */
 export function closePanel(id: string): void {
-  for (const side of SIDES) if (layout.docks[side].open === id) layout.docks[side].open = null
+  const side = sideOf(id)
+  if (side !== null && side !== 'float') layout.docks[side].open = null
 }
 
 /** Brings the panel into view wherever it is, and remembers what its dock showed before. */

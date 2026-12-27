@@ -10,10 +10,9 @@ import type { Engine } from '../src/engine.ts'
 import { ActorError, IllegalActionError, PluginError } from '../src/errors.ts'
 import type { LightSource } from '../src/light.ts'
 import { pyDict } from '../src/python.ts'
-import { addMember } from '../src/party.ts'
-import { PLAYER, Registry, type Plugin } from '../src/registry.ts'
-import type { State } from '../src/state.ts'
-import { bareEngine, NO_WANDERING_PLUGINS, oseEngine, oseRegistry, reopen, one } from './fixtures.ts'
+import { PLAYER, REFEREE, Registry } from '../src/registry.ts'
+import type { Event, State } from '../src/state.ts'
+import { bareEngine, carry, goblinFight, NO_WANDERING_PLUGINS, openOse, oseEngine, oseRegistry, reopen, one, settlement } from './fixtures.ts'
 
 function rest(engine: Engine, times = 1) {
   let events = engine.act({ type: 'procedure', name: 'ose.rest' })
@@ -23,11 +22,18 @@ function rest(engine: Engine, times = 1) {
 
 const light = (engine: Engine) => engine.state().light as LightSource[]
 
+/** The first character, typed in, so that its creation rolls no dice. */
+const CREATE = {
+  type: 'procedure', name: 'ose.create_character',
+  inputs: { character_name: 'Brannoc', class: 'Fighter' },
+  typed: { STR: 9, INT: 12, WIS: 7, DEX: 14, CON: 16, CHA: 10, level: 1, hp: 6, gp: 35 },
+}
+
 function throwsMatching(run: () => unknown, kind: new (...args: never[]) => Error, pattern: RegExp): void {
   assert.throws(run, (error) => error instanceof kind && pattern.test(error.message))
 }
 
-test('the ose starting torch burns one turn on the engine list', (t) => {
+test('a lit torch burns one turn on the engine list', (t) => {
   const engine = oseEngine(t)
   rest(engine)
 
@@ -53,14 +59,192 @@ test('the state note shows each source', (t) => {
   assert.ok(readFileSync(engine.paths.stateNote, 'utf8').includes('Light: torch 5/6 (Brannoc)'))
 })
 
-test('the player lights a source with no card', (t) => {
+const lights = (engine: Engine, source: string, who = 'c1') => engine.act({ type: 'light', op: 'light', who, source })
+const lines = (events: Event[]) => events.flatMap((e) => e.text ?? [])
+const items = (engine: Engine) => (engine.state().items ?? []).map((i) => [i.carrier, i.name, i.quantity])
+
+test('a bearer lights one of the torches it carries, with no card, and the torch burns for its time', (t) => {
   const engine = oseEngine(t)
-  const events = engine.act({ type: 'light', op: 'light', who: 'c1', source: 'lantern' })
+  carry(engine, 'c1', 'Torches', 3)
+
+  const events = lights(engine, 'torch')
 
   assert.deepEqual(events.map((e) => e.type), ['light_requested', 'light_lit'])
-  assert.deepEqual(light(engine)[1], { id: 'l2', source: 'lantern', bearer: 'c1', remaining: { value: 14400, max: 14400 } })
+  assert.deepEqual(lines(events), ['Brannoc lights a torch (2 left).'])
+  assert.deepEqual(items(engine), [['c1', 'Torches', 2]])
+  assert.deepEqual(light(engine)[1], { id: 'l2', source: 'torch', bearer: 'c1', remaining: { value: 3600, max: 3600 } })
   rest(engine)
-  assert.deepEqual(light(engine)[1]!.remaining, { value: 13800, max: 14400 })
+  assert.deepEqual(light(engine)[1]!.remaining, { value: 3000, max: 3600 })
+})
+
+test('the last torch leaves the items when it is lit', (t) => {
+  const engine = oseEngine(t)
+  carry(engine, 'c1', 'Torch')
+
+  assert.deepEqual(lines(lights(engine, 'torch')), ['Brannoc lights a torch (0 left).'])
+
+  assert.deepEqual(items(engine), [])
+})
+
+test('a bearer with no torch uses one of the party gear, and not one that another member carries', (t) => {
+  const engine = oseEngine(t, [], { party: [{ name: 'Brannoc' }, { name: 'Aldo' }] })
+  carry(engine, 'c2', 'Torch')
+  carry(engine, 'party', 'Torch', 2)
+
+  assert.deepEqual(lines(lights(engine, 'torch')), ['Brannoc lights a torch from the party gear (1 left).'])
+  lights(engine, 'torch')
+  assert.deepEqual(items(engine), [['c2', 'Torch', 1]])
+
+  const before = light(engine)
+  assert.throws(() => lights(engine, 'torch'), new IllegalActionError('Brannoc carries no torch, and the party gear holds none'))
+  assert.deepEqual(light(engine), before)
+})
+
+test('a lantern burns one flask of oil and stays with its bearer', (t) => {
+  const engine = oseEngine(t)
+  carry(engine, 'c1', 'Lantern')
+  carry(engine, 'c1', 'Oil flask')
+
+  assert.deepEqual(lines(lights(engine, 'lantern')), ['Brannoc lights a lantern with an oil flask (0 left).'])
+
+  assert.deepEqual(items(engine), [['c1', 'Lantern', 1]])
+  assert.deepEqual(light(engine)[1], { id: 'l2', source: 'lantern', bearer: 'c1', remaining: { value: 14400, max: 14400 } })
+  assert.throws(() => lights(engine, 'lantern'), new IllegalActionError('Brannoc carries no oil flask, and the party gear holds none'))
+})
+
+test('oil with no lantern is refused and stays', (t) => {
+  const engine = oseEngine(t)
+  carry(engine, 'c1', 'Oil flask', 2)
+
+  assert.throws(() => lights(engine, 'lantern'), new IllegalActionError('Brannoc carries no lantern, and the party gear holds none'))
+
+  assert.deepEqual(items(engine), [['c1', 'Oil flask', 2]])
+  assert.equal(light(engine).length, 1)
+})
+
+test('oil feeds a lantern under each name that people write for it', (t) => {
+  const engine = oseEngine(t)
+  carry(engine, 'party', 'Lantern')
+  for (const name of ['oil', 'Flask of oil', 'flasks of oil', 'Oil flasks']) {
+    carry(engine, 'c1', name)
+    lights(engine, 'lantern')
+  }
+
+  assert.deepEqual(items(engine), [['party', 'Lantern', 1]])
+})
+
+/** Brannoc and Aldo, each with a torch to light, in the party's phase of a fight with a goblin. `burning` replaces the lit torch. */
+function torchFight(t: TestContext, rolls: number[] = [], burning?: LightSource[]): Engine {
+  const changes = { combat: goblinFight('level-1'), ...(burning && { light: burning }) }
+  const engine = oseEngine(t, rolls, { party: [{ name: 'Brannoc' }, { name: 'Aldo' }], changes })
+  for (const who of ['c1', 'c2']) carry(engine, who, 'Torch')
+  return engine
+}
+
+const attacks = (engine: Engine, member: string) =>
+  engine.act({ type: 'procedure', name: 'ose.attack', inputs: { member, monster: 'm1' } })
+
+const goblinWaits = (engine: Engine) =>
+  engine.act({ type: 'ose.monster_action', monster: 'm1', kind: 'other', action: 'Snarls', target: '', reason: 'It waits.' }, REFEREE)
+
+test('in a fight a member lights a torch in place of an attack', (t) => {
+  const engine = torchFight(t, [2])
+  lights(engine, 'torch')
+
+  assert.equal(light(engine).length, 2)
+  throwsMatching(() => attacks(engine, 'c1'), IllegalActionError, /Brannoc has already acted/)
+  attacks(engine, 'c2')
+  throwsMatching(() => lights(engine, 'torch', 'c2'), IllegalActionError, /not the party's turn/)
+})
+
+test('in a fight a member who has attacked cannot light a torch', (t) => {
+  const engine = torchFight(t, [2])
+  attacks(engine, 'c1')
+
+  throwsMatching(() => lights(engine, 'torch'), IllegalActionError, /Brannoc has already acted/)
+  assert.deepEqual(items(engine), [['c1', 'Torch', 1], ['c2', 'Torch', 1]])
+})
+
+test('the last member to act ends the phase of the party when it lights a torch, and the monsters act', (t) => {
+  const engine = torchFight(t, [2])
+  attacks(engine, 'c1')
+
+  const events = lights(engine, 'torch', 'c2')
+
+  assert.deepEqual(events.map((e) => e.type), ['light_requested', 'light_lit', 'ose.phase_changed', 'monster_turn', 'wake'])
+})
+
+test('a member who lights a torch in a dark fight ends the darkness penalty for the attacks after it', (t) => {
+  const engine = torchFight(t, [13, 5, 2, 13, 4], [])
+  const [dark] = attacks(engine, 'c2')
+  lights(engine, 'torch')
+  goblinWaits(engine)
+
+  const [lit] = attacks(engine, 'c2')
+
+  assert.deepEqual([dark!.outcome, dark!.total], ['miss', 9])
+  assert.deepEqual([lit!.outcome, lit!.total], ['hit', 13])
+})
+
+test('when the last lights burn out together in a fight, the log says once that the party fights in darkness', (t) => {
+  const torch = (id: string, value: number) => ({ id, source: 'torch', bearer: 'c1', remaining: { value, max: 3600 } })
+  const engine = torchFight(t, [5, 2, 5, 2, 5, 2], [torch('l1', 10), torch('l2', 20), torch('l3', 20)])
+  const playRound = () => {
+    engine.act({ type: 'ose.hold' })
+    return lines(goblinWaits(engine)).filter((line) => /burns out|darkness/.test(line))
+  }
+
+  assert.deepEqual(playRound(), ["Brannoc's torch burns out."])
+  assert.deepEqual(playRound(), [
+    "Brannoc's torch burns out.", "Brannoc's torch burns out.", 'The party fights in darkness: -4 to hit (house rule).',
+  ])
+  assert.deepEqual(playRound(), [])
+})
+
+const LIGHT_EDIT = { type: 'edit', who: 'c1', change: 'light', value: 'torch', reason: 'A sconce.' }
+
+test('the light edit of the Referee uses a torch, as the light line of the player does', (t) => {
+  const engine = oseEngine(t)
+  carry(engine, 'c1', 'Torches', 3)
+
+  const events = engine.act({ ...LIGHT_EDIT, value: 'Torch' }, REFEREE)
+
+  assert.deepEqual(lines(events), ['Brannoc lights a Torch. Reason: A sconce.', 'Brannoc lights a torch (2 left).'])
+  assert.deepEqual(items(engine), [['c1', 'Torches', 2]])
+  assert.equal(light(engine)[1]!.source, 'torch')
+})
+
+test('the light edit of the Referee takes the turn of the member in a fight', (t) => {
+  const engine = torchFight(t)
+
+  engine.act(LIGHT_EDIT, REFEREE)
+
+  assert.throws(() => attacks(engine, 'c1'), /already/)
+})
+
+test('the light edit of the Referee is refused when nobody has a torch', (t) => {
+  const engine = oseEngine(t)
+
+  assert.throws(() => engine.act(LIGHT_EDIT, REFEREE), new IllegalActionError('Brannoc carries no torch, and the party gear holds none'))
+  assert.equal(light(engine).length, 1)
+})
+
+test('a light edit of the player stays a correction', (t) => {
+  const engine = oseEngine(t)
+
+  engine.act(LIGHT_EDIT)
+
+  assert.equal(light(engine).length, 2)
+})
+
+test('a correction of the light by the Referee uses no torch and no turn in a fight', (t) => {
+  const engine = oseEngine(t, [2], { changes: { combat: goblinFight('level-1') } })
+
+  const events = engine.act({ ...LIGHT_EDIT, correction: true }, REFEREE)
+
+  assert.deepEqual(lines(events), ['Brannoc lights a torch. Reason: A sconce.', "Brannoc's torch burns for 6 turns."])
+  assert.equal(light(engine).length, 2)
+  attacks(engine, 'c1')
 })
 
 test('the ruleset refuses a source it has no burn time for', (t) => {
@@ -195,13 +379,13 @@ test('the light continues when the party changes maps', (t) => {
   assert.deepEqual(light(engine)[0]!.remaining, { value: 3000, max: 3600 })
 })
 
-test('the ose status line gives the turn clock and the light source names', (t) => {
+test('the ose status line gives the clock and the light source names', (t) => {
   const engine = oseEngine(t)
   rest(engine, 2)
 
   const { clock, light_sources, light_unit } = engine.statusLine()
   assert.deepEqual({ clock, light_sources, light_unit }, {
-    clock: 'turn 2', light_sources: ['torch', 'lantern'], light_unit: { label: 'dungeon turn', plural: 'dungeon turns', seconds: 600 },
+    clock: 'Day 1, turn 3', light_sources: ['torch', 'lantern'], light_unit: { label: 'dungeon turn', plural: 'dungeon turns', seconds: 600 },
   })
 })
 
@@ -314,6 +498,14 @@ test('a burn time in a unit the ruleset does not declare is refused', (t) => {
   throwsMatching(() => engine.act({ type: 'light', op: 'light', who: 'c1', source: 'torch' }), IllegalActionError, /no time unit 'hour'/)
 })
 
+test('a campaign whose ruleset does not answer refuses to light a source', (t) => {
+  const engine = bareEngine(t)
+  carry(engine, 'c1', 'Torch')
+
+  throwsMatching(() => lights(engine, 'torch'), IllegalActionError, /no plugin in this campaign/)
+  assert.deepEqual(items(engine), [['c1', 'Torch', 1]])
+})
+
 test('a light unit that is not a time unit of the ruleset stops the campaign from opening', (t) => {
   throwsMatching(() => bareEngine(t, {}, (registry, plugin) => {
     registry.setTimeUnits(plugin, pyDict([['turn', { label: 'turn', seconds: 600 }]]))
@@ -321,40 +513,46 @@ test('a light unit that is not a time unit of the ruleset stops the campaign fro
   }), PluginError, /'hour', which is not a time unit/)
 })
 
-/** A ruleset with dungeon turns and a candle, which a new campaign starts with, lit for two turns. */
-function candleRuleset(registry: Registry, plugin: Plugin): void {
-  registry.setTimeUnits(plugin, pyDict([['turn', { label: 'turn', seconds: 600 }]]))
-  registry.setLightSources(plugin, ['candle'], 'turn', { source: 'candle', amount: 2 })
-  registry.addCommand('bare.recruit', (state) => {
-    const added = addMember(state, pyDict([['name', 'Wren']]))
-    return [{ type: 'character_created', member: added.id, text: 'Wren joins the party.' }]
-  }, [PLAYER])
-}
+test('a new OSE campaign has no light and one torch in the party gear, which the first character lights', (t) => {
+  const engine = oseEngine(t, [], { party: [] })
+  assert.deepEqual(light(engine), [])
+  assert.deepEqual(engine.state().items, [
+    { id: 'i1', name: 'Torch', quantity: 1, carrier: 'party', kind: 'item', data: {} },
+  ])
 
-test('a new campaign starts with the starting light of the ruleset, held by the first member', (t) => {
-  const engine = bareEngine(t, { party: [{ name: 'Aldo' }] }, candleRuleset)
+  engine.act(CREATE)
+  assert.deepEqual(items(engine), [['party', 'Torch', 1]])
 
-  assert.deepEqual(light(engine), [{ id: 'l1', source: 'candle', bearer: 'c1', remaining: { value: 1200, max: 1200 } }])
+  assert.deepEqual(lines(lights(engine, 'torch')), ['Brannoc lights a torch from the party gear (0 left).'])
+  assert.deepEqual(items(engine), [])
+  assert.deepEqual(light(engine), [{ id: 'l1', source: 'torch', bearer: 'c1', remaining: { value: 3600, max: 3600 } }])
 })
 
-test('the first character created carries a source that no member holds', (t) => {
-  const engine = bareEngine(t, { party: [] }, candleRuleset)
-  assert.equal(light(engine)[0]!.bearer, null)
+test('a saved campaign that is opened again gets no second torch, before or after its torch is lit', (t) => {
+  const first = oseEngine(t, [], { party: [] })
+  first.act(CREATE)
+  const again = openOse(first.paths.root)
+  assert.deepEqual(items(again), [['party', 'Torch', 1]])
 
-  engine.act({ type: 'bare.recruit' })
+  lights(again, 'torch')
+  const last = openOse(first.paths.root)
 
-  assert.equal(light(engine)[0]!.bearer, 'c1')
+  assert.deepEqual(items(last), [])
+  assert.equal(light(last).length, 1)
 })
 
-test('the starting light is one of the light sources and burns a positive whole number of the unit', () => {
-  const ruleset = { name: 'bare', kind: 'ruleset' as const, register: () => {} }
-  throwsMatching(() => new Registry().setLightSources(ruleset, ['torch'], 'turn', { source: 'lamp', amount: 2 }), PluginError, /'lamp' is not one of torch/)
-  throwsMatching(() => new Registry().setLightSources(ruleset, ['torch'], 'turn', { source: 'torch', amount: 0 }), PluginError, /positive whole number/)
+test('a new campaign in a settlement warns of no darkness', (t) => {
+  const engine = oseEngine(t, [], { party: [], mapData: settlement() })
+
+  const events = engine.act({ type: 'pass_time', amount: 1, unit: 'turn' }, REFEREE)
+
+  assert.ok(!events.some((e) => e.type === 'ose.darkness'))
+  assert.ok(readFileSync(engine.paths.stateNote, 'utf8').includes('Light: none'))
 })
 
-test('the engine seeds the light and the fight, and no ruleset does', (t) => {
+test('a campaign with no ruleset starts with no light, no items and no fight', (t) => {
   const state = bareEngine(t).state()
 
-  assert.deepEqual([state.light, state.combat], [[], null])
+  assert.deepEqual([state.light, state.items, state.combat], [[], [], null])
   assert.deepEqual(Object.keys(oseRegistry().stateDefaults), ['ose'])
 })

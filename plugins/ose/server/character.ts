@@ -1,18 +1,22 @@
 /**
- * The OSE `ose.create_character` procedure, ported from `plugins/ose/character.py`: 3d6 in order, a class hit die, and a
- * name from the player.
+ * OSE character creation: `ose.roll_scores` rolls the ability scores as often as the player likes, and the procedure
+ * `ose.create_character` makes a character with the scores of the last roll, or with the numbers that the player typed in.
  */
 import {
-  ABILITIES, CLASS_HIT_DICE, CLASS_SAVES, classSaves, qualifyingClasses, rollAbilities, rollCharacter, SAVES,
-  UNARMORED_AC, unmetRequirements, type Scores,
+  ABILITIES, abilityModifier, abilityScore, CLASS_HIT_DICE, rollAbilities, rollHitPoints, SAVES, SCORE_METHODS,
+  unmetRequirements, type ScoreMethod, type Scores,
 } from '../../../packages/server/src/character.ts'
+import { given, wholeNumber } from '../../../packages/server/src/cells.ts'
+import { parseDice, rollDice } from '../../../packages/server/src/dice.ts'
 import { IllegalActionError } from '../../../packages/server/src/errors.ts'
 import type { FieldSpecData } from '../../../packages/server/src/fields.ts'
-import { pyCopy, pyDict, pyItem, pyOr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
-import type { CommandHandler, InputSpec, Trigger } from '../../../packages/server/src/registry.ts'
+import { pyDict, pyOr, pyRepr, pySigned, pyStr, pyStrip, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import type { CommandHandler, CreationFormState, InputSpec } from '../../../packages/server/src/registry.ts'
 import { addMember } from '../../../packages/server/src/party.ts'
-import { withArticle } from '../../../packages/server/src/words.ts'
+import type { DiceSource } from '../../../packages/server/src/rng.ts'
+import { noRoll, PLAYER, type Event, type State } from '../../../packages/server/src/state.ts'
 import { oseData } from './data.ts'
+import type { ClassLevels } from './levels.ts'
 
 /** Every class in `CLASS_HIT_DICE`, in the order the creation form lists them. */
 export const CLASSES = ['Fighter', 'Cleric', 'Magic-User', 'Thief', 'Dwarf', 'Elf', 'Halfling', 'Bard']
@@ -23,17 +27,28 @@ export const CREATE_CHARACTER_INPUTS: PyDict<InputSpec> = pyDict<InputSpec>([
   ['description', { type: 'text', label: 'Description', default: '' }],
 ])
 
+/** The numbers of a typed-in character, `name -> label`, in the order the creation form lists them. */
+const TYPED_NUMBERS: PyDict<string> = pyDict([...ABILITIES.map((a) => [a, a] as const), ['level', 'Level'], ['hp', 'Hit points'], ['gp', 'Gold']])
+
 export const CREATE_CHARACTER_OUTCOMES = [
   { id: 'created', label: 'Character created', tone: 'good' },
-  { id: 'kept', label: 'Scores kept', tone: 'mixed' },
 ]
 
-export const MEMBER_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
+export const ROLL_SCORES = 'ose.roll_scores'
+export const ROLL_SCORES_OUTCOMES = [{ id: 'rolled', label: 'Scores rolled', tone: 'mixed' }]
+
+/** The fields of the character sheet, with the group `thiefSkills` of the thief skills. */
+export const memberFields = (thiefSkills: FieldSpecData): PyDict<FieldSpecData> => pyDict<FieldSpecData>([
   ['name', { type: 'string', label: 'Name', edit: 'free' }],
   ['class', { type: 'choice', label: 'Class', edit: 'correction', card: true, choices: CLASSES }],
   ['level', { type: 'integer', label: 'Level', edit: 'correction', card: true }],
+  ['xp', { type: 'integer', label: 'XP', edit: 'correction' }],
+  ['next_level', { type: 'string', label: 'Next level at', edit: 'derived' }],
   ['hp', { type: 'track', label: 'Hit points', edit: 'correction', card: true, min: 0 }],
-  ['ac', { type: 'integer', label: 'Armor class', edit: 'correction', card: true }],
+  ['ac', { type: 'integer', label: 'Armour class', edit: 'derived', card: true }],
+  ['ac_modifier', { type: 'integer', label: 'AC modifier', edit: 'correction' }],
+  ['thac0', { type: 'integer', label: 'THAC0', edit: 'derived' }],
+  ['attack_bonus', { type: 'string', label: 'Attack bonus', edit: 'derived' }],
   ['abilities', {
     type: 'group', label: 'Ability scores', edit: 'correction', card: true, parts: pyDict(ABILITIES.map((a) => [a, a])),
     roll: { procedure: 'ose.ability_check', member: 'member', part: 'ability' },
@@ -43,89 +58,163 @@ export const MEMBER_FIELDS: PyDict<FieldSpecData> = pyDict<FieldSpecData>([
     parts: pyDict(SAVES.map((s) => [s, `${s[0]!.toUpperCase()}${s.slice(1)}`])),
     roll: { procedure: 'ose.saving_throw', member: 'member', part: 'save' },
   }],
+  ['thief_skills', thiefSkills],
   ['hit_die', { type: 'string', label: 'Hit die', edit: 'derived' }],
   ['description', { type: 'text', label: 'Description', edit: 'free' }],
 ])
 
-/** Recalculate `saves` and `hit_die` of the member whose class or level a `set_field` card changed. */
-export const deriveMember: Trigger = (state, event) => {
-  if (event.procedure !== 'set_field' || (event.field !== 'class' && event.field !== 'level')) return []
-  const found = state.party.members.find((m) => m.id === event.who)
-  if (found === undefined) return []
-  const characterClass = pyItem(found, 'class') as string
-  found.saves = classSaves(characterClass, pyItem(found, 'level') as number)
-  found.hit_die = CLASS_HIT_DICE[characterClass]!
-  return []
+/** Roll the scores by `method`, keep them in place of the scores of the roll before, and return their card. */
+function rollScores(state: State, method: ScoreMethod, dice: DiceSource): Event & { text: string } {
+  const rolls = rollAbilities(dice, method)
+  const abilities = pyDict(Object.entries(rolls).map(([ability, values]) => [ability, abilityScore(values)]))
+  oseData(state).scores = { method, abilities }
+  return {
+    type: 'mechanics',
+    text: `Ability scores (${SCORE_METHODS[method]}): ${listed(abilities)}.`,
+    procedure: ROLL_SCORES,
+    dice: `${method} x6`,
+    rolls: Object.values(abilities),
+    total: null,
+    outcome: 'rolled',
+    detail: Object.entries(rolls).map(([ability, values]) => `${ability} ${values.join(' ')}`).join(', '),
+  }
+}
+
+/** The player command `ose.roll_scores` `{method}`, with no limit on how often. */
+export const rollScoresCommand: CommandHandler = (state, { method }, ctx) => {
+  if (typeof method !== 'string' || !Object.hasOwn(SCORE_METHODS, method)) {
+    throw new IllegalActionError(`method must be one of ${Object.keys(SCORE_METHODS).join(', ')}, got ${pyRepr(method)}`)
+  }
+  return [rollScores(state, method as ScoreMethod, ctx.dice)]
+}
+
+/** The numbers to type in, and the part of the creation form that the kept scores decide: the scores, and the classes that they allow. */
+export const creationFormState: CreationFormState = (state) => {
+  const kept = oseData(state).scores
+  const roll = { command: ROLL_SCORES, methods: Object.entries(SCORE_METHODS).map(([id, label]) => ({ id, label })) }
+  const typed = Object.entries(TYPED_NUMBERS).map(([name, label]) => ({ name, label }))
+  if (!kept) return { roll: { ...roll, kept: null }, typed }
+  // INT has no modifier in OSE.
+  const scores = Object.entries(kept.abilities).map(([label, score]) =>
+    label === 'INT' ? { label, score } : { label, score, modifier: abilityModifier(score, label) })
+  return { roll: { ...roll, kept: { method: kept.method, scores } }, allowed: { class: allowedClasses(kept.abilities) }, typed }
+}
+
+function allowedClasses(scores: Scores): string[] {
+  return CLASSES.filter((c) => !unmetRequirements(scores, c).length)
+}
+
+function listed(scores: Scores): string {
+  return Object.entries(scores).map(([ability, score]) => `${ability} ${score}`).join(', ')
+}
+
+function typedNumber(typed: Record<string, unknown>, name: string, low: number, high = Infinity): number {
+  const label = TYPED_NUMBERS[name]!
+  const value = wholeNumber(label, given(typed, name))
+  if (value >= low && value <= high) return value
+  throw new IllegalActionError(`${label} must be ${high === Infinity ? `at least ${low}` : `from ${low} to ${high}`}, got ${value}`)
+}
+
+interface NewCharacter {
+  name: string
+  characterClass: string
+  description: string
+  level: number
+  xp: number
+  abilities: Scores
+  hp: number
+  gp: number
+}
+
+/** Add the character to the party at full hit points, and return the event that says so. */
+function joinParty(state: State, { name, characterClass, description, level, xp, abilities, hp, gp }: NewCharacter): Event {
+  const added = addMember(state, pyDict<PyValue>([
+    ['name', name],
+    ['class', characterClass],
+    ['level', level],
+    ['xp', xp],
+    ['description', description],
+    ['abilities', abilities],
+    ['ac_modifier', 0],
+    ['hp', pyDict([['value', hp], ['max', hp]])],
+    ['coins', pyDict([['gp', gp]])],
+  ]))
+  return { type: 'character_created', member: added.id, text: `${name} the ${characterClass} joins the party.` }
 }
 
 /**
- * Roll a character with `rollCharacter` and add it to the party.
- *
- * The command inputs are `class`, `character_name` and an optional `description`. Scores that miss the class
- * minimums are kept in `state.ose.kept_roll` and reused by the next command, so a failed roll cannot be rerolled. A
- * successful creation clears them. While scores are kept, a class they do not allow is refused with
- * `IllegalActionError`.
+ * Make a character with the numbers in `typed` and the XP that its level needs. The class minimums do not apply, because
+ * the character is the player's own.
  */
-export const createCharacter: CommandHandler = (state, command, ctx) => {
+function typeInCharacter(
+  classes: ClassLevels, state: State, who: Pick<NewCharacter, 'name' | 'characterClass' | 'description'>, typed: Record<string, unknown>,
+): Event[] {
+  const { name, characterClass } = who
+  const abilities = pyDict(ABILITIES.map((ability) => [ability, typedNumber(typed, ability, 3, 18)]))
+  const levels = classes[characterClass]!
+  const level = typedNumber(typed, 'level', 1, levels.length)
+  const hp = typedNumber(typed, 'hp', 1)
+  const gp = typedNumber(typed, 'gp', 0)
+  return [
+    {
+      type: 'mechanics',
+      text: `${name} the ${characterClass}: ${listed(abilities)}; level ${level}; ${hp} HP; ${gp} gp. Typed in by the player.`,
+      procedure: 'ose.create_character',
+      ...noRoll(),
+      outcome: 'created',
+    },
+    joinParty(state, { ...who, level, xp: levels[level - 1]!.xp, abilities, hp, gp }),
+  ]
+}
+
+/**
+ * Make a character and add it to the party: with the numbers that the player typed in, or with the kept scores, a roll
+ * of the class hit die and 3d6 × 10 gp.
+ *
+ * With no kept scores, the player is refused, and the Referee's call rolls 3d6 in order. When that roll misses the
+ * class minimums, it stays in the log and is kept, and no character is made.
+ */
+export const createCharacter = (classes: ClassLevels): CommandHandler => (state, command, ctx) => {
   const inputs = command.inputs as PyDict<PyValue>
   const name = pyStrip(pyStr(pyOr(inputs.character_name, '')))
-  const characterClass = inputs.class
+  const characterClass = inputs.class as string
+  const description = pyStrip(pyStr(pyOr(inputs.description, '')))
   const members = state.party.members
   if (!name) throw new IllegalActionError('a character needs a name')
   if (members.some((m) => m.name === name)) throw new IllegalActionError(`the party already has a character named '${name}'`)
 
-  const data = oseData(state)
-  const kept = data.kept_roll
-  const scores: Scores = truthy(kept as PyValue) ? pyCopy(kept!.abilities) : rollAbilities(ctx.dice)
-  const unmet = unmetRequirements(scores, characterClass)
-  if (unmet.length) {
-    const qualifies = qualifyingClasses(scores)
-    const listed = Object.entries(scores).map(([a, v]) => `${a} ${v}`).join(', ')
-    if (truthy(kept as PyValue)) {
-      throw new IllegalActionError(
-        `${pyStr(characterClass)} needs ${unmet.join(', ')}. The kept scores are ${listed}; choose one of: ${qualifies.join(', ')}.`,
-      )
-    }
-    data.kept_roll = { abilities: scores, qualifies_for: qualifies }
-    return [{
-      type: 'mechanics',
-      text: `Rolled ${listed}. Cannot be ${withArticle(pyStr(characterClass))}: needs ${unmet.join(', ')}. ` +
-        `These scores are kept; choose one of: ${qualifies.join(', ')}.`,
-      procedure: 'ose.create_character',
-      dice: '3d6 x6',
-      rolls: ABILITIES.map((a) => scores[a]!),
-      outcome: 'kept',
-      detail: '3d6 for each ability, in order',
-    }]
+  if (command.typed !== undefined) {
+    return typeInCharacter(classes, state, { name, characterClass, description }, command.typed as Record<string, unknown>)
   }
-  const rolled = rollCharacter(ctx.dice, characterClass, scores)
-  data.kept_roll = null
 
-  const abilities = rolled.abilities
-  const created = pyDict<PyValue>([
-    ['name', name],
-    ['class', characterClass],
-    ['level', 1],
-    ['description', pyStrip(pyStr(pyOr(inputs.description, '')))],
-    ['abilities', abilities],
-    ['saves', pyCopy(CLASS_SAVES[characterClass as string]!)],
-    ['ac', UNARMORED_AC],
-    ['hit_die', rolled.hit_die],
-    ['hp', pyDict([['value', rolled.hit_points], ['max', rolled.hit_points]])],
-  ])
-  const added = addMember(state, created)
-  const listed = Object.entries(abilities).map(([a, v]) => `${a} ${v}`).join(', ')
+  const data = oseData(state)
+  if (!data.scores && command.starter === PLAYER) throw new IllegalActionError('roll the ability scores first')
+  const card = data.scores ? null : rollScores(state, '3d6', ctx.dice)
+  const { abilities } = data.scores!
+  const unmet = unmetRequirements(abilities, characterClass)
+  if (unmet.length) {
+    const refusal = `${characterClass} needs ${unmet.join(', ')}. Choose one of: ${allowedClasses(abilities).join(', ')}.`
+    if (card === null) throw new IllegalActionError(refusal)
+    return [{ ...card, text: `${card.text} ${refusal}` }]
+  }
+  delete data.scores
+
+  const hitDie = CLASS_HIT_DICE[characterClass]!
+  const hp = rollHitPoints(ctx.dice, characterClass, abilities.CON!)
+  const gold = rollDice(parseDice('3d6'), ctx.dice)
+  const gp = gold.total * 10
   return [
+    ...(card === null ? [] : [card]),
     {
       type: 'mechanics',
-      text: `Rolled ${name} the ${pyStr(characterClass)}: ${listed}; ${rolled.hit_die} hit die gave ${rolled.hit_points} HP.`,
+      text: `${name} the ${characterClass}: ${listed(abilities)}; ${hp.total} HP. Starting gold: ${gold.dice} × 10 = ${gp} gp.`,
       procedure: 'ose.create_character',
-      dice: '3d6 x6',
-      rolls: Object.values(abilities),
-      total: rolled.hit_points,
+      dice: hitDie,
+      rolls: [hp.roll],
+      total: hp.total,
       outcome: 'created',
-      detail: `3d6 for each ability, in order; hit die ${rolled.hit_die}`,
+      detail: `Hit points: ${hitDie} ${hp.roll}, CON ${pySigned(hp.modifier)}; starting gold: ${gold.dice} ${gold.rolls.join(' ')}`,
     },
-    { type: 'character_created', member: added.id, text: `${name} the ${pyStr(characterClass)} joins the party.` },
+    joinParty(state, { name, characterClass, description, level: 1, xp: 0, abilities, hp: hp.total, gp }),
   ]
 }

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
-import { enterTable, expect, test } from './fixtures.ts'
-import { twoGroupFight } from './data/fights.ts'
+import { enterTable, expect, litTorch, test } from './fixtures.ts'
+import { threeWaysOut, twoGroupFight } from './data/fights.ts'
 
 const panel = (page: Page) => page.locator('.panel.combat')
 const token = (page: Page, id: string) => page.getByRole('application', { name: /^Map/ }).locator(`[data-token="${id}"]`)
@@ -9,6 +9,7 @@ const BRANNOC = { id: 'c1', name: 'Brannoc', hp: { value: 6, max: 6 }, abilities
 
 const stockedByFlextale = (state: Record<string, any>) => {
   state.maps[state.active_map].stocker = 'flextale'
+  litTorch(state)
   state.party.members = [BRANNOC]
 }
 
@@ -29,6 +30,9 @@ test('a group that is not hostile stands by until the player attacks it', async 
   await page.locator('nav.actions').getByRole('button', { name: 'Take the east arch' }).click()
 
   await expect(page.locator('article.card', { hasText: '2 goblins, 40 feet away' }).locator('.outcome')).toHaveText('Neutral')
+  await expect(page.locator('.row.event')).toHaveText([
+    'New area: Long Hall.', '2 goblins appear in Long Hall.', 'The party moves from Gatehouse to Long Hall.', 'Day 1, turn 2.',
+  ])
   await expect(token(page, 'monster-1')).toBeVisible()
   await expect(panel(page)).toHaveCount(0)
 
@@ -107,6 +111,29 @@ test('an initiative tie and the roll after it both show in the chat', async ({ p
   await expect(initiative.locator('.outcome')).toHaveText(['Tie', 'Party first'])
 })
 
+test('the card of an attack in the dark names the house rule', async ({ page, launch }) => {
+  const dice = [
+    13, //               Brannoc misses at 10, and would hit with a light
+    1, 1, 1, 1, 1, 1, // the goblin and the ogre: attack, closest foe, miss
+    5, 2, //             round 2 initiative: the party first
+  ]
+  const harness = await launch({
+    editState: (state) => {
+      brannocFights(state)
+      state.light = []
+    },
+    dice,
+  })
+  await page.goto(harness.url)
+  await enterTable(page)
+
+  await page.getByRole('button', { name: 'Brannoc attacks goblin m1 (4 HP)' }).click()
+
+  const card = page.locator('article.card', { hasText: 'Brannoc attacks goblin m1: Miss' })
+  await expect(card).toContainText('-4, darkness (house rule)')
+  await expect(page.locator('article.card', { hasText: 'attacks Brannoc' }).first()).not.toContainText('darkness')
+})
+
 test("End the party's turn holds the members who have not acted, and a party that withdraws then leaves", async ({ page, launch }) => {
   const dice = [
     1, 1, 1, 1, 1, 1, // the goblin and the ogre: attack, closest foe, miss
@@ -140,6 +167,7 @@ test('Run ends the fight and moves the party on the map', async ({ page, launch 
   const bar = page.locator('nav.actions')
 
   await expect(bar.getByRole('button', { name: 'Withdraw to the east arch' })).toBeVisible()
+  await expect(bar.getByRole('button', { name: /^(Withdraw|Run)…$/ })).toHaveCount(0)
   await bar.getByRole('button', { name: 'Run to the east arch' }).click()
 
   await expect(page.locator('article.card', { hasText: '+2, running away' })).toHaveCount(2)
@@ -149,4 +177,62 @@ test('Run ends the fight and moves the party on the map', async ({ page, launch 
     const [party, hall] = [await token(page, 'party').boundingBox(), await page.locator('[data-area="hall"]').first().boundingBox()]
     return party!.x > hall!.x && party!.x < hall!.x + hall!.width
   }).toBe(true)
+})
+
+const surrounded = (state: Record<string, any>) => {
+  brannocFights(state)
+  threeWaysOut(state)
+}
+
+test('with three ways out the bar shows one Withdraw and one Run button, and an exit picked from Run takes the party there', async ({ page, launch }) => {
+  const dice = [1, 2, 1, 2] // the goblin and the ogre: their target, a miss
+  const harness = await launch({ editState: surrounded, dice })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const bar = page.locator('nav.actions')
+
+  await expect(bar.getByRole('button', { name: /^(Withdraw|Run)/ })).toHaveText(['Withdraw…', 'Run…'])
+  await bar.getByRole('button', { name: 'Run…' }).click()
+  const exits = page.getByRole('menu', { name: 'Run', exact: true }).getByRole('menuitem')
+  await expect(exits).toHaveText(['the east arch', 'the narrow crawl', 'the broken stair'])
+  await exits.filter({ hasText: 'the narrow crawl' }).click()
+
+  await expect(panel(page)).toHaveCount(0)
+  await expect(page.getByText('The party moves from Gatehouse to Cells.')).toBeVisible()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+})
+
+for (const [button, menu] of [['Roll…', 'Procedures'], ['Run…', 'Run']] as const) {
+  test(`the keyboard opens the ${button} menu, moves through it and closes it`, async ({ page, launch }) => {
+    const harness = await launch({ editState: surrounded })
+    await page.goto(harness.url)
+    await enterTable(page)
+    const opener = page.locator('nav.actions').getByRole('button', { name: button })
+    const entries = page.getByRole('menu', { name: menu, exact: true }).getByRole('menuitem')
+
+    await opener.focus()
+    await page.keyboard.press('Enter')
+    await expect(entries.first()).toBeVisible()
+    await page.keyboard.press('Tab')
+    await expect(entries.first()).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(entries.nth(1)).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(entries).toHaveCount(0)
+    await expect(opener).toBeFocused()
+  })
+}
+
+test('one menu of the bar is open at a time', async ({ page, launch }) => {
+  const harness = await launch({ editState: surrounded })
+  await page.goto(harness.url)
+  await enterTable(page)
+  const bar = page.locator('nav.actions')
+
+  await bar.getByRole('button', { name: 'Withdraw…' }).click()
+  await expect(page.getByRole('menu', { name: 'Withdraw' })).toBeVisible()
+  await bar.getByRole('button', { name: 'Run…' }).click()
+
+  await expect(page.getByRole('menu')).toHaveCount(1)
+  await expect(page.getByRole('menu', { name: 'Run' })).toBeVisible()
 })

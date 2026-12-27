@@ -1,4 +1,4 @@
-import { test as base, type Locator, type Page } from '@playwright/test'
+import { expect, test as base, type Locator, type Page } from '@playwright/test'
 import { startHarness, startScriptedHarness, type Harness, type HarnessOptions, type ScriptedHarness } from './harness.ts'
 
 /** Sends one browser-to-server message from Node; the server broadcasts its results to the page too. */
@@ -31,9 +31,32 @@ export function giveItems(state: Record<string, any>, carrier: string, rows: [st
   }
 }
 
+/** The torch of a new OSE campaign, lit in the hand of the member `bearer`, for an `editState`. */
+export function litTorch(state: Record<string, any>, bearer = 'c1'): void {
+  state.light = [{ id: 'l1', source: 'torch', bearer, remaining: { value: 3600, max: 3600 } }]
+  state.items ??= []
+}
+
+/** Lights a torch for the first member with the light line of the status bar. */
+export async function lightTorch(page: Page): Promise<void> {
+  const line = page.getByRole('button', { name: /^light:/ })
+  await line.click()
+  await page.getByRole('dialog', { name: 'Light' }).getByRole('button', { name: 'Light', exact: true }).click()
+  await expect(line).toHaveText(/torch 6\/6/)
+  await line.click()
+}
+
 /** Clicks the one offer on the campaign screen: Resume session N, Start a new session, or Start the campaign. */
 export async function enterTable(page: Page): Promise<void> {
   await page.getByRole('button', { name: /^(Resume session \d+|Start a new session|Start the campaign)$/ }).click()
+}
+
+/** Rolls the scores by 3d6 in order in the OSE creation form and makes a Fighter called `name`. */
+export async function createCharacter(page: Page, name: string): Promise<void> {
+  const form = page.getByRole('form', { name: 'Create your character' })
+  await form.getByRole('button', { name: 'Roll scores' }).click()
+  await form.getByLabel('Name').fill(name)
+  await form.getByRole('button', { name: 'Create a character' }).click()
 }
 
 /** Opens the top bar menu and clicks one item, for example `End session`. */

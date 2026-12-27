@@ -59,8 +59,9 @@ export function startCoins(state: State, coins: readonly [string, string][]): vo
 
 /**
  * The event that puts found treasure on the party: `coins` as `coin -> amount`, `items` as `{name, quantity, kind?,
- * data?}`. An item with no kind gets the default kind of the ruleset, and the engine checks its data against its kind
- * when it applies the event. `text` replaces the default log line, "Found: 3 gp, Agate x2."
+ * data?}`. An item with no kind gets the kind and data that the item catalogue of the ruleset gives its name, or the
+ * default kind, and the engine checks its data against its kind when it applies the event. `text` replaces the
+ * default log line, "Found: 3 gp, Agate x2."
  */
 export function gearFound(
   coins: Record<string, PyValue> | null = null,
@@ -98,8 +99,8 @@ function isInt(value: PyValue): value is number {
 
 /**
  * Add the coins and the items of a `gear_found` event to the party, each item as a new record of its kind in `kinds`.
- * A coin that the ruleset does not name becomes an item of the default kind named after it, so no plugin loses
- * treasure to a ruleset with other coins. Throws `PluginError` for an item whose data does not match its kind.
+ * A coin that the ruleset does not name becomes an item named after it, so no plugin loses treasure
+ * to a ruleset with other coins. Throws `PluginError` for an item whose data does not match its kind.
  */
 export function applyGearFound(state: State, event: Event, kinds: ItemKinds): void {
   const held = (state.party.coins ??= pyDict())
@@ -109,7 +110,7 @@ export function applyGearFound(state: State, event: Event, kinds: ItemKinds): vo
   }
   for (const row of pyGet(event, 'items', []) as Record<string, PyValue>[]) {
     try {
-      addCheckedItem(state, kinds, PARTY, row.name as string, row.quantity as number, pyGet(row, 'kind', kinds.defaultKind), pyGet(row, 'data', {}))
+      addCheckedItem(state, kinds, PARTY, row.name as string, row.quantity as number, row.kind, row.data)
     } catch (error) {
       if (error instanceof IllegalActionError) throw new PluginError(`${GEAR_FOUND}: ${error.message}`)
       throw error

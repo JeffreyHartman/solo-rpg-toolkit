@@ -43,6 +43,11 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
       description: 'The plugin that makes every encounter roll on the map, from the stockers that the state tool lists, or null ' +
         'for none. Default: the generator plugin for source generator when it is a stocker, else the ruleset when it is one, else none.',
     },
+    settlement: {
+      type: 'boolean',
+      description: 'Source referee: true for a town, a village or another place where the party is safe. A settlement has no ' +
+        "stocker, and the ruleset's dungeon rules do not apply there.",
+    },
     areas: {
       type: 'array',
       items: {
@@ -55,7 +60,7 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
           terrain: { type: 'string', description: 'An open tag, for example cavern, water, chasm, road, deck.' },
           features: {
             type: 'array',
-            description: 'Labeled points inside the area: {label, at: [x, y], kind?}, kind an icon name such as tree, well or mast.',
+            description: 'Labeled points inside the area: {label, at: [x, y], kind?}, kind an icon name such as tree, well, shop, inn or temple.',
             items: { type: 'object' },
           },
           description: { type: 'string' },
@@ -74,9 +79,11 @@ const MAKE_MAP_SCHEMA: Record<string, unknown> = {
     links: {
       type: 'array',
       description: 'One-way ways from an area of this map to an area of another map, such as a staircase: ' +
-        '{id, area, label, target?: {map, area}, at?: [x, y], door?}. The label is a noun, such as "cellar hatch", ' +
+        '{id, area, label, target?: {map, area}, at?: [x, y], door?, time?: {amount, unit}}. The label is a noun, such as "cellar hatch", ' +
         'which a button shows as "Take the cellar hatch". Leave out the target for a map not made yet; ' +
-        'taking that link wakes you. A return link is a second link on the other map.',
+        'taking that link wakes you. A return link is a second link on the other map. ' +
+        'Give a time to a way that is a journey, such as a road: an amount of a time unit of the ruleset, as in pass_time. Taking the link then passes it, and the state shows it in seconds. ' +
+        'A link with no time is instant.',
       items: { type: 'object' },
     },
   },
@@ -99,7 +106,7 @@ const TOKEN_SCHEMA: Record<string, unknown> = {
     change: { type: 'string', enum: ['place', 'move', 'remove'] },
     reason: REASON,
     kind: { type: 'string', enum: ['monster', 'npc'], description: 'place only.' },
-    ref: { type: 'string', description: 'place only. A monster: its bestiary key. An NPC: the name of its vault record.' },
+    ref: { type: 'string', description: 'place only. A monster: its name, which the ruleset looks up as its guide says. An NPC: the name of its vault record.' },
     label: {
       type: 'string',
       description: "place only. Required for a monster: one token stands for one group, for example '3 goblins'.",
@@ -137,10 +144,11 @@ const SET_MAP_SCHEMA: Record<string, unknown> = {
       description: 'add_area only: connections {id, a, b, label?, door?} that join the new area to areas of the map.',
     },
     link: {
-      description: 'add_link: the new link {id, area, label, target?: {map, area}, at?, door?}, with a noun as its label. ' +
-        'link_target, remove_link and door: the link id.',
+      description: 'add_link: the new link {id, area, label, target?: {map, area}, at?, door?, time?: {amount, unit}}, with a noun as its label. ' +
+        'link_target, link_time, remove_link and door: the link id.',
     },
     target: { type: ['object', 'null'], description: 'link_target only: {map, area}, or null for a link that leads to no map yet.' },
+    time: { type: ['object', 'null'], description: 'link_time only: {amount, unit}, how long the link takes, or null for an instant link.' },
     connection: { type: 'string', description: 'door only: the connection id. Give connection or link.' },
     door: {
       type: ['object', 'null'],
@@ -148,6 +156,11 @@ const SET_MAP_SCHEMA: Record<string, unknown> = {
         'or null for no door. A door needs a state.',
     },
     stocker: { type: ['string', 'null'], description: 'stocker only: a registered stocker plugin, or null for none.' },
+    settlement: {
+      type: 'boolean',
+      description: 'settlement only: true for a map where the party is safe, which clears its stocker. False leaves it with no ' +
+        'stocker, so set one after it for a map with encounters.',
+    },
   },
   required: ['change', 'reason'],
 }
@@ -240,7 +253,7 @@ export const MAP_TOOLS: EngineTool[] = [
     description:
       'Place, move, or remove a monster or NPC token that you add to the world yourself; an encounter ' +
       'procedure places its own monster tokens. A move, also to another map, keeps the id, label and ' +
-      'encounter of the token, and a removal ends the encounter. A monster token stands for one group and needs a label. ' +
+      'encounter of the token, and a removal ends the encounter. ' +
       "The player sees a card only when the token is in the party's area or leaves it, and sees the token " +
       'only while the party stands in its area.',
     inputSchema: TOKEN_SCHEMA,
@@ -251,8 +264,8 @@ export const MAP_TOOLS: EngineTool[] = [
     name: 'set_map',
     description:
       'Change one map or one of its areas as the world changes: fog, a map fact, the vault record of the map, ' +
-      'a new area, a new link, the target of a link, a removed link, a door, or the stocker. The engine checks ' +
-      'the structure as make_map does, and refuses hidden fog for an explored area or for the map the party ' +
+      'a new area, a new link, the target or the time of a link, a removed link, a door, the stocker, ' +
+      'or whether it is a settlement. The engine checks the structure as make_map does, and refuses hidden fog for an explored area or for the map the party ' +
       "is on. The player sees a card only for fog that becomes known and for a door change in the party's area; " +
       'the Referee log keeps the rest.',
     inputSchema: SET_MAP_SCHEMA,

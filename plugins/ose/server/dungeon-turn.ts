@@ -1,20 +1,21 @@
 /**
  * The OSE dungeon turn for the harness, ported from `plugins/ose/dungeon_turn.py`: the time units, Search, Listen,
- * Rest, the burn time of a light source, and the wandering check.
+ * Rest, darkness, and the wandering check.
  *
  * Search, Listen and Rest each pass one dungeon turn of engine time (ADR 0013), so a fight refuses them. The dungeon turn
  * number is engine time divided by 600 seconds. The engine burns its light list on the `time_passed` event, and the rest
- * counter and darkness checks are triggers on that event, so any pass of time gets them. The wandering check is the
- * stocking trigger of OSE on that event, so it runs only on a map whose stocker is `ose` (ADR 0015). The dungeon level and
- * the wandering settings are map facts of the active map (`mapFacts`).
+ * counter and darkness checks are triggers on that event, so any pass of time gets them. On a settlement no dungeon turn
+ * runs (`inDungeonTurns`): a move, a search and a listen pass no time, and the party rests at the inn (`services.ts`).
+ * The wandering check is the stocking trigger of OSE on that event, so it runs only on a map whose stocker is `ose`
+ * (ADR 0015). The dungeon level and the wandering settings are map facts of the active map (`mapFacts`).
  */
 import { combatOf } from '../../../packages/server/src/combat.ts'
 import { searchDoors } from '../../../packages/server/src/doors.ts'
 import { IllegalActionError, PluginError } from '../../../packages/server/src/errors.ts'
-import { LIGHT, LIGHT_LIT } from '../../../packages/server/src/light.ts'
-import { member } from '../../../packages/server/src/party.ts'
+import { inDarkness } from '../../../packages/server/src/light.ts'
+import { isSettlement } from '../../../packages/server/src/mapstate.ts'
 import { pyDict, pyStr, pyTypeName, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
-import type { ActionProvider, CommandContext, CommandHandler, Responder, StartingLight, Trigger } from '../../../packages/server/src/registry.ts'
+import type { ActionProvider, CommandContext, CommandHandler, Trigger } from '../../../packages/server/src/registry.ts'
 import { rollTable, TableError } from '../../../packages/server/src/tables.ts'
 import { wake, type Event, type State } from '../../../packages/server/src/state.ts'
 import { timeOf, type TimeUnitData } from '../../../packages/server/src/time.ts'
@@ -28,19 +29,15 @@ export const REST_DUE = 'ose.rest_due'
 
 /** OSE: a round is 10 seconds and a dungeon turn is 10 minutes. */
 const TURN_SECONDS = 600
+export const DAY_SECONDS = 86400
 export const TIME_UNITS: Readonly<Record<string, TimeUnitData>> = {
   round: { label: 'round', seconds: 10 },
   turn: { label: 'dungeon turn', seconds: TURN_SECONDS },
-  day: { label: 'day', seconds: 86400 },
+  day: { label: 'day', seconds: DAY_SECONDS },
 }
 const TURNS_BETWEEN_RESTS = 6 // one turn of rest every hour
 
 export const DEFAULT_WANDERING: Readonly<Record<string, PyValue>> = { table: 'ose/wandering-generic', interval: 2, die: 6, chance: 1 }
-const TORCH_TURNS = 6 // OSE: a torch burns for 1 hour, which is 6 turns
-/** The burn time of each light source in dungeon turns. OSE: a lantern flask of oil burns for 4 hours. */
-export const LIGHT_TURNS: Readonly<Record<string, number>> = { torch: TORCH_TURNS, lantern: 24 }
-/** A new campaign starts with one lit torch. */
-export const STARTING_LIGHT: StartingLight = { source: 'torch', amount: TORCH_TURNS }
 
 export const PROCEDURE_LABELS: Readonly<Record<string, string>> = { 'ose.search': 'Search', 'ose.listen': 'Listen at the door', 'ose.rest': 'Rest' }
 
@@ -84,19 +81,18 @@ export function mapFacts(wandering: Record<string, PyValue> | null): [string, Py
   ]
 }
 
-/** The dungeon turn number at engine time `time`. */
-export function turnAt(time: number): number {
+/** The count of dungeon turns that have passed at engine time `time`. */
+function turnAt(time: number): number {
   return Math.floor(time / TURN_SECONDS)
 }
 
-/** The status-line text, for example "turn 14". */
+/** The day of the campaign and the dungeon turn of that day, each from 1, for example "Day 2, turn 14". */
 export function clock(time: number): string {
-  return `turn ${turnAt(time)}`
+  return `Day ${Math.floor(time / DAY_SECONDS) + 1}, turn ${turnAt(time % DAY_SECONDS) + 1}`
 }
 
-
 export const dungeonActions: ActionProvider = (state) =>
-  combatOf(state) ? [] : Object.entries(PROCEDURE_LABELS).map(([name, label]) => ({ id: name, label, command: { type: 'procedure', name } }))
+  combatOf(state) || isSettlement(state) ? [] : Object.entries(PROCEDURE_LABELS).map(([name, label]) => ({ id: name, label, command: { type: 'procedure', name } }))
 
 export function search(dataDir: string): CommandHandler {
   return (state, _command, ctx) => rollThenTurn('ose.search', 'ose/searching', dataDir, state, ctx)
@@ -110,6 +106,7 @@ export const ROLLS: Readonly<Record<string, (dataDir: string) => CommandHandler>
 
 export const rest: CommandHandler = (state, _command, ctx) => {
   refuseInFight(state, 'ose.rest')
+  if (isSettlement(state)) throw new IllegalActionError('no dungeon turn runs on a settlement: rest there for a day at the inn')
   return takeTurn(state, ctx, true)
 }
 
@@ -117,22 +114,28 @@ function refuseInFight(state: State, name: string): void {
   if (combatOf(state)) throw new IllegalActionError(`${PROCEDURE_LABELS[name]!} is not possible during a fight`)
 }
 
+/** Whether `event` falls in the dungeon turns of the party: not on a settlement, and not in a link time. */
+function inDungeonTurns(state: State, event: Event): boolean {
+  return !event.link_time && !isSettlement(state)
+}
+
 /** A step between areas, or a try at a door that holds (`door_held`), takes a dungeon turn. */
-export const moveTrigger: Trigger = (state, _event, ctx) => takeTurn(state, ctx, false)
+export const moveTrigger: Trigger = (state, event, ctx) => (inDungeonTurns(state, event) ? takeTurn(state, ctx, false) : [])
 
 /** The dungeon turns that a `time_passed` event crossed. */
 function turnsCrossed(event: Event): number {
   return (event.crossed as Record<string, number>).turn ?? 0
 }
 
-/** Count the turns since the last rest: a rest puts it at 0, any other pass adds its dungeon turns. */
+/** Count the turns since the last rest: a rest puts it at 0, on a settlement too, and any other pass adds its dungeon turns. */
 export const restCounterTrigger: Trigger = (state, event) => {
   const data = oseData(state)
-  const turns = turnsCrossed(event)
   if (event.rested === true) {
     data.turns_since_rest = 0
     return []
   }
+  if (!inDungeonTurns(state, event)) return []
+  const turns = turnsCrossed(event)
   data.turns_since_rest = (data.turns_since_rest ?? 0) + turns
   return turns > 0 && data.turns_since_rest >= TURNS_BETWEEN_RESTS ? [{ type: REST_DUE, text: 'The party must rest.' }] : []
 }
@@ -205,22 +208,9 @@ function wanderingCheck(state: State, ctx: CommandContext, config: PyDict<PyValu
   return events
 }
 
-/** Answer `light_requested` with the burn time of a torch or a lantern, which the engine adds to its light. */
-export const lightResponder: Responder = (state, event) => {
-  const kind = event.source
-  if (typeof kind !== 'string' || !Object.hasOwn(LIGHT_TURNS, kind)) {
-    throw new IllegalActionError(`OSE has no burn time for '${pyStr(kind)}' (known: ${Object.keys(LIGHT_TURNS).join(', ')})`)
-  }
-  const bearer = member(state, event.who)
-  const turns = LIGHT_TURNS[kind]!
-  return [{ type: LIGHT_LIT, source: kind, bearer: bearer.id, amount: turns, unit: 'turn', text: `${bearer.name}'s ${kind} burns for ${turns} turns.` }]
-}
-
-/** After the engine burns the light on a pass that crossed a dungeon turn, say so when no source burns. */
-export const darknessTrigger: Trigger = (state, event) => {
-  if (turnsCrossed(event) === 0 || truthy((Object.hasOwn(state, LIGHT) ? state.light : null) as PyValue)) return []
-  return [{ type: DARKNESS, text: 'The party is in darkness.' }]
-}
+/** After the engine burns the light on a pass that crossed a dungeon turn, say so when the party is in the dark. */
+export const darknessTrigger: Trigger = (state, event) =>
+  inDungeonTurns(state, event) && turnsCrossed(event) > 0 && inDarkness(state) ? [{ type: DARKNESS, text: 'The party is in darkness.' }] : []
 
 function rollThenTurn(name: string, table: string, dataDir: string, state: State, ctx: CommandContext): Event[] {
   refuseInFight(state, name)
@@ -248,11 +238,11 @@ function rollThenTurn(name: string, table: string, dataDir: string, state: State
   if (Object.hasOwn(rolled, 'rule')) card.rule = rolled.rule
   let woken: Event[] = hit ? [wake(FOUND_REASONS[name]!)] : []
   if (hit && name === 'ose.search') woken = [...searchDoors(state), ...woken]
-  return [card, ...woken, ...takeTurn(state, ctx, false)]
+  return [card, ...woken, ...(isSettlement(state) ? [] : takeTurn(state, ctx, false))]
 }
 
 /** Pass one dungeon turn of engine time. */
 function takeTurn(state: State, ctx: CommandContext, resting: boolean): Event[] {
-  const text = `Turn ${turnAt(timeOf(state) + TURN_SECONDS)}.${resting ? ' The party rests.' : ''}`
+  const text = `${clock(timeOf(state) + TURN_SECONDS)}.${resting ? ' The party rests.' : ''}`
   return [ctx.passTime(state, TURN_SECONDS, { text, rested: resting })]
 }

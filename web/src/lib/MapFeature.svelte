@@ -23,6 +23,16 @@
   {:else if icon === 'stairs'}
     <rect class="ring" x={-r} y={-r} width={r * 2} height={r * 2} />
     <path class="line" d="M{-r} {-r / 3}H{r}M{-r} {r / 3}H{r}" />
+  {:else if icon === 'shop'}
+    <rect class="solid" x={-r * 0.8} y={-r * 0.2} width={r * 1.6} height={r * 1.1} />
+    <path class="ink" d="M{-r * 0.8} {-r}H{r * 0.8}L{r * 1.1} {-r * 0.1}H{-r * 1.1}Z" />
+  {:else if icon === 'inn'}
+    <circle class="ring" cx={r * 0.55} cy={r * 0.15} r={r * 0.45} />
+    <rect class="solid" x={-r * 0.9} y={-r * 0.8} width={r * 1.4} height={r * 1.8} />
+    <rect class="ink" x={-r * 0.9} y={-r * 0.8} width={r * 1.4} height={r * 0.5} />
+  {:else if icon === 'temple'}
+    <path class="ink" d="M{-r * 1.1} {-r * 0.3}L0 {-r}L{r * 1.1} {-r * 0.3}Z" />
+    <path class="line" d="M{-r * 0.7} {-r * 0.3}V{r * 0.8}M0 {-r * 0.3}V{r * 0.8}M{r * 0.7} {-r * 0.3}V{r * 0.8}M{-r * 1.1} {r * 0.9}H{r * 1.1}" />
   {:else}
     <rect class="ink" x={-r * 0.45} y={-r * 0.45} width={r * 0.9} height={r * 0.9} transform="rotate(45)" />
   {/if}

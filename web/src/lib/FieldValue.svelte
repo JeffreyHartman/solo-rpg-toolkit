@@ -37,7 +37,7 @@
     <span class="num">{track.value}/{track.max}</span>
   </span>
 {:else if group}
-  <span class="group" style="--parts:{spec.parts?.length ?? 1}">
+  <span class="group" class:stacked={spec.stacked} style="--parts:{spec.parts?.length ?? 1}">
     {#each spec.parts ?? [] as part (part.key)}
       <span class="part"><span class="dim">{part.label}</span> <b>{group[part.key] ?? ''}</b></span>
     {/each}
@@ -61,5 +61,7 @@
   .group { display: grid; grid-template-columns: repeat(var(--parts), minmax(0, 1fr)); gap: 2px 6px; }
   .part { display: flex; flex-direction: column; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .part .dim { font-size: 0.8em; }
+  .group.stacked { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; height: 100%; }
+  .stacked .part { flex-direction: row; justify-content: space-between; }
   .text { white-space: pre-wrap; }
 </style>

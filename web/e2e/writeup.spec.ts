@@ -1,9 +1,9 @@
 // Close without write-up after a failed End session, then the owed write-up at the next start.
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, menuAction, test } from './fixtures.ts'
+import { createCharacter, expect, menuAction, test } from './fixtures.ts'
 
-const DICE = [...Array(18).fill(4), 6] // Tess: 3d6 x6, d8 hit points
+const DICE = [...Array(18).fill(4), 6, 3, 4, 4] // Tess: 3d6 x6, d8 hit points, 3d6 gold
 
 const NOTE = 'Sessions/Session 001 - Late Notes.md'
 
@@ -37,8 +37,7 @@ test('a failed write-up closes without its note, and the next start writes it', 
   await page.getByRole('button', { name: 'Create' }).click()
   const start = page.getByRole('button', { name: 'Start the campaign' })
   await expect(start).toBeDisabled()
-  await page.getByLabel('Name', { exact: true }).fill('Tess')
-  await page.getByRole('button', { name: 'Create a character' }).click()
+  await createCharacter(page, 'Tess')
   await start.click()
   await expect(page.getByText('Tess waits at the gate.')).toBeVisible()
 

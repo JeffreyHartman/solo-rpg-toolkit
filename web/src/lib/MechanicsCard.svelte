@@ -63,7 +63,7 @@
       <div class="damage" data-procedure="damage">
         <span class="amount">{damage.total}</span>
         <span class="what">damage</span>
-        <span class="sub">{damage.dice} [{damage.rolls.join(', ')}]</span>
+        {#if damage.dice}<span class="sub">{damage.dice} [{damage.rolls.join(', ')}]</span>{/if}
       </div>
     {/if}
   </div>
@@ -136,7 +136,7 @@
   .ranges { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 1px; }
   .ranges li { display: flex; justify-content: space-between; padding: 1px 6px; color: var(--dim); border-radius: var(--radius-s); }
   .ranges li.on { color: var(--ink); background: color-mix(in srgb, var(--tone) 18%, transparent); font-weight: 600; }
-  .actions { display: flex; gap: 6px; margin-top: 6px; align-items: baseline; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: baseline; }
   .cite { margin-left: auto; min-width: 0; font-size: 11.5px; font-style: normal; color: var(--dim); text-align: right; }
   .actions > button { font-size: 12px; padding: 1px 8px; white-space: nowrap; flex-shrink: 0; }
   .cite .link { font: inherit; color: inherit; background: none; border: none; padding: 0; text-align: inherit; cursor: pointer; text-decoration: underline dotted; }

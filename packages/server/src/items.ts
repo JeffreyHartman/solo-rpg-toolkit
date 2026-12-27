@@ -98,8 +98,9 @@ export function addItem(
 }
 
 /**
- * Add a new item record as `addItem` does, of `kind` (default the default kind of `kinds`) with `data` checked against
- * that kind (`ItemKinds.checkData`). Throws `IllegalActionError` for data that the kind does not take.
+ * Add a new item record as `addItem` does, of `kind` with `data` checked against that kind (`ItemKinds.checkData`).
+ * With no `kind`, the item catalogue gives the kind for `name` and each field that `data` leaves out, or the item gets the
+ * default kind. Throws `IllegalActionError` for data that the kind does not take.
  */
 export function addCheckedItem(
   state: State,
@@ -107,11 +108,13 @@ export function addCheckedItem(
   carrier: string,
   name: string,
   quantity = 1,
-  kind: unknown = kinds.defaultKind,
-  data: unknown = {},
+  kind?: unknown,
+  data?: unknown,
 ): Item {
-  const added = addItem(state, carrier, name, quantity, kinds.kind(kind).key, kinds.checkData(kind, data))
-  for (const key of kinds.kind(kind).onePerCarrier) clearOthers(state, added, key)
+  const listed = kind === undefined ? kinds.catalogue(pyStrip(name)) : null
+  const { key: checked, onePerCarrier } = kinds.kind(kind ?? listed?.kind ?? kinds.defaultKind)
+  const added = addItem(state, carrier, name, quantity, checked, kinds.checkData(checked, data ?? {}, listed?.data))
+  for (const key of onePerCarrier) clearOthers(state, added, key)
   return added
 }
 

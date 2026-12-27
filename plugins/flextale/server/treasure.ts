@@ -2,23 +2,26 @@
  * FlexTale treasure, ported from `plugins/flextale/treasure.py`: rolls the treasure tables and reports what the party
  * finds with a `gear_found` event.
  *
- * Coin amounts come from the coin tables of the table family, one `NdM gp` slot per difficulty context. Gems and items become
- * rows of the party gear.
+ * Coin amounts come from the coin tables of the table family, one amount for each level band. Gems and items become rows
+ * of the party gear. An item row that holds a list of ranges is rolled on for the item. An item row that says to roll again
+ * names a change to the next result, which only the card of that result shows.
  */
 import type { Action } from '@solo-rpg/shared/protocol'
-import { parseCoinSlot } from '../../../packages/server/src/coins.ts'
+import { levelBand, parseCoinSlot, type LevelBand } from '../../../packages/server/src/coins.ts'
+import { living } from '../../../packages/server/src/death.ts'
 import { FlextaleDataError } from '../../../packages/server/src/errors.ts'
 import { gearFound } from '../../../packages/server/src/gear.ts'
 import { judgmentRequest } from '../../../packages/server/src/judgment.ts'
-import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyRepr, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
+import { memberLevel } from '../../../packages/server/src/party.ts'
+import { PY_SPACE_CLASS, pyDict, pyGet, pyInt, pyStrip, truthy, type PyDict, type PyValue } from '../../../packages/server/src/python.ts'
 import type { CommandHandler, Registry } from '../../../packages/server/src/registry.ts'
-import { ValueError, type DiceSource } from '../../../packages/server/src/rng.ts'
+import type { DiceSource } from '../../../packages/server/src/rng.ts'
 import type { Event, State } from '../../../packages/server/src/state.ts'
 import type { TableRoll } from '../../../packages/server/src/tables.ts'
 import { currentOutcomes, pendingCombat } from './encounters.ts'
 import { OUTCOMES } from './outcomes.ts'
 import { CARD_RULES } from './rule-index.ts'
-import { card, CONTEXTS, contextLetter, roll, rowName, tableFamily } from './tabledata.ts'
+import { card, contextLetter, roll, rowName, tableFamily } from './tabledata.ts'
 
 const ITEM_TABLES: [string, (c: string) => string][] = [
   ['potion', (c) => `potion-${c}`], ['mundane', (c) => `mundane-items-${c}`],
@@ -27,7 +30,12 @@ const ITEM_TABLES: [string, (c: string) => string][] = [
 const LEVELS = ['low', 'medium', 'high']
 const MAX_DEPTH = 2
 const MAX_REROLLS = 10
-const GEM_COUNT = new RegExp(`(\\p{Nd}+)d(\\p{Nd}+)${PY_SPACE_CLASS}*x`, 'u')
+const LIST_ENTRY = /^\s*(?:\d+-)?(\d+)=(.+)$/su
+/** A row such as "Gilded: Roll again", which changes the result of the next roll. */
+const ROLL_AGAIN = /^[^:]+:\s*roll again\b/iu
+// The weapon and armour rows end in one bonus for each difficulty context, and the first of them is "Normal".
+const ENTRY_NAME_END = /\(|\sNormal\s+\+1/u
+const DICE_COUNT = new RegExp(`(\\p{Nd}+)d(\\p{Nd}+)${PY_SPACE_CLASS}*x`, 'u')
 
 /** What a draw gives: gold, gems and items by name, the first roll, and each Favorable choice still open. */
 interface Gain {
@@ -42,6 +50,8 @@ interface Draw {
   dataDir: string
   letter: string
   family: string
+  /** The band of the highest level of a living member. */
+  band: LevelBand
   dice: DiceSource
   events: Event[]
   notes: string[]
@@ -51,7 +61,7 @@ const TREASURE = 'flextale.treasure'
 
 export function register(registry: Registry, dataDir: string): void {
   registry.addJudgmentCategory(TREASURE, 'Treasure choices the book leaves to the player')
-  registry.addProcedure(TREASURE, treasureProcedure(dataDir), undefined, {
+  registry.addProcedure(TREASURE, treasureProcedure(registry, dataDir), undefined, {
     label: 'Collect treasure', outcomes: OUTCOMES[TREASURE], rule: CARD_RULES[TREASURE],
   })
   registry.addActionProvider(treasureActions)
@@ -63,7 +73,7 @@ export function treasureActions(state: State): Action[] {
   return [{ id: TREASURE, label: 'Collect the treasure', command: { type: 'procedure', name: TREASURE } }]
 }
 
-function treasureProcedure(dataDir: string): CommandHandler {
+function treasureProcedure(registry: Registry, dataDir: string): CommandHandler {
   return (state, command, ctx) => {
     const events: Event[] = []
     const notes: string[] = []
@@ -73,7 +83,11 @@ function treasureProcedure(dataDir: string): CommandHandler {
       gain = judgment.data.gain
       settle(gain, judgment.answer)
     } else {
-      const rolls: Draw = { dataDir, letter: contextLetter(state, ctx), family: tableFamily(ctx.settings), dice: ctx.dice, events, notes }
+      const level = Math.max(...living(state).map(memberLevel))
+      const rolls: Draw = {
+        dataDir, letter: contextLetter(state, ctx), family: tableFamily(ctx.settings), band: levelBand(level, registry.highestLevel), dice: ctx.dice,
+        events, notes,
+      }
       gain = draw(rolls, mainTable(rolls), 0)
       const pending = currentOutcomes(state).find((o) => o.kind === 'treasure' && o.status === 'pending')
       if (pending !== undefined) pending.status = 'resolved'
@@ -127,6 +141,13 @@ function merge(into: Gain, other: Gain): void {
   }
 }
 
+/** What one table row names: the row itself, or the entry of its list that `roll` fell on. */
+interface RowItem {
+  name: string
+  count: number
+  roll?: string
+}
+
 /** A table that a treasure rolls on: the main treasure table, or one that its rows send to. */
 interface TreasureTable {
   name: string
@@ -134,8 +155,10 @@ interface TreasureTable {
   label: string
   /** The card outcome of a row that is none of `SPECIAL_ROWS`. */
   outcome: (low: string) => string
+  /** What the detail of its card adds for such a row. */
+  detail?: string
   /** What such a row gives. */
-  gain: (rolled: TableRoll) => Gain
+  gain: (rolled: TableRoll, item: RowItem) => Gain
 }
 
 /** The rows, by the start of their text, that every treasure table can hold, with their card outcomes. */
@@ -143,23 +166,38 @@ const SPECIAL_ROWS: [prefix: string, outcome: 'poison' | 'nothing' | 'more' | 'f
   ['contact poison', 'poison'], ['no treasure', 'nothing'], ['additional treasure', 'more'], ['favorable treasure', 'favorable'],
 ]
 
-/** Roll `table` until a result gives something, and return what it gives. */
-function draw(d: Draw, table: TreasureTable, depth: number): Gain {
+/** The card outcome of `row` when it is one of `SPECIAL_ROWS`, else undefined. */
+export function specialRow(row: string) {
+  const low = pyStrip(row).toLowerCase()
+  return SPECIAL_ROWS.find(([prefix]) => low.startsWith(prefix))?.[1]
+}
+
+/** Roll `table` until a result gives something, and return what it gives. `change` is the name of an earlier `ROLL_AGAIN` row, which the card adds to the item. */
+function draw(d: Draw, table: TreasureTable, depth: number, change: string | null = null): Gain {
   for (let attempt = 0; attempt < MAX_REROLLS; attempt++) {
     const rolled = roll(d.dataDir, table.name, d.dice)
-    const low = pyStrip(rolled.result).toLowerCase()
-    const special = SPECIAL_ROWS.find(([prefix]) => low.startsWith(prefix))?.[1]
-    d.events.push(card(TREASURE, rolled, table.label, special ?? table.outcome(low)))
+    if (ROLL_AGAIN.test(rolled.result)) {
+      d.events.push(card(TREASURE, rolled, table.label, 'again'))
+      change = rowName(rolled.result)
+      continue
+    }
+    const special = specialRow(rolled.result)
+    const item = rollList(rolled.result, d.dice) ?? { name: rowName(rolled.result), count: 1 }
+    const event = card(TREASURE, rolled, table.label, special ?? table.outcome(pyStrip(rolled.result).toLowerCase()))
+    if (item.roll) event.detail = `${event.detail as string}, then ${item.roll} on its row`
+    if (special === undefined) event.text = `${table.label}: ${item.name}${change === null ? '' : ` (${change})`}`
+    if (special === undefined && table.detail) event.detail = `${event.detail as string}, ${table.detail}`
+    d.events.push(event)
     if (special === 'poison') {
       d.notes.push('The treasure carries a contact poison.')
       continue
     }
     if ((special === 'more' || special === 'favorable') && depth >= MAX_DEPTH) continue
-    const gain = special === undefined ? table.gain(rolled) : empty()
+    const gain = special === undefined ? table.gain(rolled, item) : empty()
     gain.first = rolled.roll
     if (special === 'more' || special === 'favorable') {
-      const first = draw(d, table, depth + 1)
-      const second = draw(d, table, depth + 1)
+      const first = draw(d, table, depth + 1, change)
+      const second = draw(d, table, depth + 1, change)
       if (special === 'favorable') gain.choices.push([first, second])
       else for (const each of [first, second]) merge(gain, each)
     }
@@ -173,9 +211,9 @@ function mainTable(d: Draw): TreasureTable {
   return {
     name: `treasure-${d.letter}`, label: 'Treasure',
     outcome: (low) => (levelOf(low, 'coin') ? 'coins' : levelOf(low, 'gem') ? 'gems' : 'item'),
-    gain: (rolled) => {
+    gain: (rolled, item) => {
       const table = subTable(pyStrip(rolled.result).toLowerCase(), d)
-      return table === null ? { ...empty(), items: pyDict([[rowName(rolled.result), 1]]) } : draw(d, table, 0)
+      return table === null ? { ...empty(), items: pyDict([[item.name, item.count]]) } : draw(d, table, 0)
     },
   }
 }
@@ -185,15 +223,15 @@ function subTable(low: string, d: Draw): TreasureTable | null {
   const coin = levelOf(low, 'coin')
   if (coin) {
     return {
-      name: `treasure-${coin}-coin-${d.letter}-${d.family}`, label: 'Coins', outcome: () => 'coins',
-      gain: (rolled) => ({ ...empty(), gp: coins(rolled.result, contextIndex(d.letter), d.dice, rolled.table) }),
+      name: `treasure-${coin}-coin-${d.letter}-${d.family}`, label: 'Coins', outcome: () => 'coins', detail: `levels ${d.band.levels}`,
+      gain: (rolled) => ({ ...empty(), gp: coins(rolled.result, d.band, d.dice, rolled.table) }),
     }
   }
   const gem = levelOf(low, 'gem')
   if (gem) {
     return {
       name: `treasure-${gem}-gem-${d.letter}-${d.family}`, label: 'Gems', outcome: () => 'gems',
-      gain: (rolled) => ({ ...empty(), gems: pyDict([[rowName(rolled.result), gemCount(rolled.result, d.dice)]]) }),
+      gain: (rolled) => ({ ...empty(), gems: pyDict([[rowName(rolled.result), rollCount(rolled.result, d.dice)]]) }),
     }
   }
   const item = ITEM_TABLES.find(([prefix]) => low.startsWith(prefix))
@@ -201,8 +239,27 @@ function subTable(low: string, d: Draw): TreasureTable | null {
   const [prefix, name] = item
   return {
     name: name(d.letter), label: 'Item', outcome: () => 'item',
-    gain: (rolled) => ({ ...empty(), items: pyDict([[`${prefix === 'potion' ? 'Potion of ' : ''}${rowName(rolled.result)}`, 1]]) }),
+    gain: (_, entry) => ({ ...empty(), items: pyDict([[`${prefix === 'potion' ? 'Potion of ' : ''}${entry.name}`, entry.count]]) }),
   }
+}
+
+/**
+ * Roll on the list that `row` holds after its name, such as "Blades: 1-3=Dagger; 4=2d4x darts". The roll falls on the first
+ * entry whose highest number is at least the roll, because lists in the book skip or repeat a number. Null for a row
+ * with no list, or with a list whose highest numbers do not rise.
+ */
+function rollList(row: string, dice: DiceSource): RowItem | null {
+  const entries: { max: number; text: string }[] = []
+  let highest = 0
+  for (const part of row.slice(row.indexOf(':') + 1).split(';')) {
+    const [, max, text] = LIST_ENTRY.exec(part) ?? []
+    if (max === undefined || Number(max) <= highest) return null
+    highest = Number(max)
+    entries.push({ max: highest, text: text! })
+  }
+  const roll = dice.roll(1, highest)
+  const name = entries.find((entry) => roll <= entry.max)!.text.split(ENTRY_NAME_END)[0]!
+  return { name: pyStrip(name.replace(DICE_COUNT, '')), count: rollCount(name, dice), roll: `d${highest} ${roll}` }
 }
 
 /** The level that a row such as "Low Coin" names for `what`, or undefined. */
@@ -210,25 +267,17 @@ function levelOf(low: string, what: 'coin' | 'gem'): string | undefined {
   return LEVELS.find((level) => low.startsWith(`${level} ${what}`))
 }
 
-/** Python's `CONTEXTS.index(letter.upper())`, which raises `ValueError` for a letter that is no context. */
-function contextIndex(letter: string): number {
-  const upper = letter.toUpperCase()
-  const index = CONTEXTS.indexOf(upper)
-  if (index < 0) throw new ValueError(`${pyRepr(upper)} is not in list`)
-  return index
-}
-
-function coins(result: string, index: number, dice: DiceSource, table: string): number {
-  const slot = parseCoinSlot(result, index)
-  if (slot === null) throw new FlextaleDataError(`cannot read the coin amount for this difficulty context in table ${table}`)
+function coins(result: string, band: LevelBand, dice: DiceSource, table: string): number {
+  const slot = parseCoinSlot(result, band.index)
+  if (slot === null) throw new FlextaleDataError(`cannot read the coin amount for levels ${band.levels} in table ${table}`)
   const [count, sides, factor] = slot
   let total = 0
   for (let i = 0; i < count; i++) total += dice.roll(1, sides)
   return total * factor
 }
 
-function gemCount(result: string, dice: DiceSource): number {
-  const match = GEM_COUNT.exec(result)
+function rollCount(result: string, dice: DiceSource): number {
+  const match = DICE_COUNT.exec(result)
   if (match === null) return 1
   let total = 0
   for (let i = 0; i < pyInt(match[1]!)!; i++) total += dice.roll(1, pyInt(match[2]!)!)

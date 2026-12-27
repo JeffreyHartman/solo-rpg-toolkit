@@ -1,6 +1,7 @@
 <!-- The table: the map fills the screen, a tab dock sits at each side, and the bars float over the map between the docks. -->
 <script lang="ts">
   import { untrack } from 'svelte'
+  import BarMenu from './lib/BarMenu.svelte'
   import BooksScreen from './lib/BooksScreen.svelte'
   import CampaignScreen from './lib/CampaignScreen.svelte'
   import CharacterCreation from './lib/CharacterCreation.svelte'
@@ -13,19 +14,18 @@
   import PanelFrame from './lib/PanelFrame.svelte'
   import ProposalCard from './lib/ProposalCard.svelte'
   import RollForm from './lib/RollForm.svelte'
-  import RollMenu from './lib/RollMenu.svelte'
   import SettingsMenu from './lib/SettingsMenu.svelte'
   import TopBar from './lib/TopBar.svelte'
   import FallenOffer from './lib/FallenOffer.svelte'
-  import { fallen, nextSteps } from './lib/death.svelte'
+  import { fallen, living, nextSteps } from './lib/death.svelte'
   import { backToParty, viewedMapId } from './lib/mapView.svelte'
   import { SIDES, TAB_COLUMN, closePanel, conceal, drag, layout, loadLayout, reveal } from './lib/layout.svelte'
   import type { Side } from '@solo-rpg/shared/layout'
-  import { PANELS, isAvailable, panelById } from './lib/panels'
+  import { PANELS, isAvailable, panelById, shownPanel } from './lib/panels'
   import { adoptPreferences, watchPreferences } from './lib/preferences.svelte'
-  import { roll } from './lib/roll.svelte'
+  import { openRoll, roll } from './lib/roll.svelte'
   import { sheet } from './lib/sheet.svelte'
-  import { act, askReferee, game } from './lib/socket.svelte'
+  import { act, askReferee, game, press } from './lib/socket.svelte'
 
   loadLayout(null, PANELS)
   watchPreferences()
@@ -43,24 +43,34 @@
   let judgments = $derived(game.state?.judgments?.pending ?? [])
 
   let rolling = $derived(game.procedures.find((p) => p.name === roll.procedure))
+  let procedures = $derived(game.procedures.map((p) => ({ id: p.name, label: p.label, run: () => start(p.name) })))
+  // Each action with no group is alone under its id.
+  let actionGroups = $derived([...Map.groupBy(game.actions, (a) => a.group?.label ?? a.id)])
   let sheetMember = $derived(game.state?.party.members.find((m) => m.id === sheet.member))
   let viewed = $derived(game.state ? viewedMapId(game.state) : null)
   let floating = $derived(layout.floating.filter((f) => isAvailable(f.id)))
   let members = $derived(game.state?.party.members ?? [])
   let fell = $derived(fallen(members))
-  let creating = $derived(members.length === 0 || (fell && nextSteps.choice === 'create'))
+  let creating = $derived(members.length === 0 || nextSteps.choice === 'create')
 
-  // A new character ends the fall, so the next fall asks again.
+  // A new character joins at the end of the party. It closes the creation form and ends a fall, so the next fall asks again.
+  let latest = $derived(living(members).at(-1)?.id)
   $effect(() => {
-    if (!fell) untrack(() => (nextSteps.choice = null))
+    latest
+    untrack(() => (nextSteps.choice = null))
   })
+
+  function start(procedure: string): void {
+    if (procedure === game.creation?.procedure) nextSteps.choice = 'create'
+    else openRoll(procedure)
+  }
 
   /** How far a dock reaches into the screen, so the bars over the map stay clear of it. */
   function inset(side: Side): number {
     const d = layout.docks[side]
     if (d.collapsed) return 0
     const tabs = d.tabs.some(isAvailable) ? TAB_COLUMN : 0
-    return tabs + (d.open !== null && isAvailable(d.open) ? d.width : 0)
+    return tabs + (shownPanel(side) ? d.width : 0)
   }
 
   let topBar = $state<HTMLElement>()
@@ -88,7 +98,7 @@
   })
 
   function toggleContext(): void {
-    const open = SIDES.some((s) => layout.docks[s].open === 'context')
+    const open = SIDES.some((s) => shownPanel(s)?.id === 'context')
     if (open) closePanel('context')
     else reveal('context')
   }
@@ -121,12 +131,16 @@
       {/if}
       <nav class="bar actions" bind:this={actionBar}>
         {#if game.refereeRuns}<button onclick={() => askReferee()}>Ask the Referee</button>{/if}
-        {#if !fell}<RollMenu />{/if}
+        {#if !fell}<BarMenu label="Roll" name="Procedures" entries={procedures} />{/if}
         {#if fell && nextSteps.choice !== null}
           <button class="next-steps" onclick={() => (nextSteps.choice = null)}>Next steps</button>
         {/if}
-        {#each game.actions as a (a.id)}
-          <button disabled={game.refereeBusy} onclick={() => act(a.command)}>{a.label}</button>
+        {#each actionGroups as [key, actions] (key)}
+          {#if actions.length > 1}
+            <BarMenu label={key} name={key} entries={actions.map((a) => ({ id: a.id, label: a.group!.entry, run: () => act(a.command) }))} />
+          {:else}
+            <button disabled={game.refereeBusy} onclick={(e) => press(e, actions[0])}>{actions[0].label}</button>
+          {/if}
         {/each}
       </nav>
     </div>

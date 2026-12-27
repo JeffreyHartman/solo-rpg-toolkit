@@ -3,18 +3,18 @@
  * `buildRegistry` registers the named plugins in order; discovery is explicit, and an unknown name fails. Each name
  * that a plugin registers carries its plugin prefix, and no name is registered twice (ADR 0016).
  */
-import type { Action } from '@solo-rpg/shared/protocol'
+import type { Action, CreationForm } from '@solo-rpg/shared/protocol'
 import { FieldSpec, parseFields, type FieldSpecData } from './fields.ts'
 import { PluginError } from './errors.ts'
 import {
   BROADCAST, ENGINE_EVENTS, ONE_RESPONDER, type BroadcastEventName, type EngineEvent, type EventKind, type OneResponderEventName,
   type PluginEventName,
 } from './events.ts'
-import { ENGINE_ITEM_KINDS, ItemKinds, type ItemKindData } from './item-kinds.ts'
+import { ENGINE_ITEM_KINDS, ItemKinds, type ItemCatalogue, type ItemKindData } from './item-kinds.ts'
 import { parseOutcomes, type Outcome, type OutcomeSpec } from './outcomes.ts'
-import { byCodePoint, isWholeNumber, pyCopy, pyDict, pyGet, pyRepr, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
+import { byCodePoint, pyCopy, pyDict, pyGet, pyStr, pyTupleRepr, truthy, type PyDict, type PyValue } from './python.ts'
 import { Rule, parseRules, type RuleSpecData } from './rules.ts'
-import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type State } from './state.ts'
+import { ACTORS, PLAYER, REFEREE, type Actor, type Event, type Member, type State } from './state.ts'
 import type { DiceSource } from './rng.ts'
 import type { CampaignSettings } from './settings.ts'
 import { parseTimeUnits, passTime, setTime, TIME_SET, type PassOptions, type TimeUnit, type TimeUnitData } from './time.ts'
@@ -95,6 +95,9 @@ export type CommandHandler = (state: State, command: Record<string, unknown>, ct
 
 export type ActionProvider = (state: State) => Action[]
 
+/** Gives the parts of the creation form beside the inputs of the procedure. */
+export type CreationFormState = (state: State) => Pick<CreationForm, 'roll' | 'allowed' | 'typed'>
+
 /** Confirm level of a procedure that runs without asking the player. */
 export const AUTO = 'auto'
 /** Confirm level of a procedure that the Referee must propose for the player to answer. */
@@ -173,11 +176,17 @@ export interface MakeProcedure {
   params: PyDict<PyDict<PyValue>>
 }
 
+/** Gives the value of a derived member field. The engine puts it on each member when the campaign opens, after every command and after a change of a plugin setting. */
+export type DerivedField = (state: State, member: Member, ctx: CommandContext) => PyValue
+
 /** Builds the value of a state key that is missing, from the state loaded so far. */
 export type StateDefault = (state: State) => unknown
 
-/** Changes the browser copy of a plugin's data in place, to take out what the Referee keeps secret. */
-export type PlayerView = (data: unknown) => void
+/**
+ * Changes the browser copy of a plugin's data in place, to take out what the Referee keeps secret or to add what a
+ * plugin panel shows. `state` is the whole copy.
+ */
+export type PlayerView = (data: unknown, state: State) => void
 
 /** Changes the Referee's copy of a plugin's data in place, to take out what it must not know now. `state` is the whole copy. */
 export type RefereeView = (data: unknown, state: State) => void
@@ -258,9 +267,6 @@ export interface Plugin {
 
 /** Gives the ruleset's clock text for the status line, for example "turn 3", from the engine time in seconds. */
 export type Clock = (time: number) => string
-
-/** A light source that a new campaign starts with: its name and its burn time in the light unit. */
-export type StartingLight = { source: string; amount: number }
 
 /** Builds a plugin. Bind any paths the plugin needs (a data folder) when you make the factory. */
 export type PluginFactory = () => Plugin
@@ -345,22 +351,27 @@ export class Registry {
   settings: SettingSpec[] = []
   judgmentCategories: PyDict<string> = pyDict()
   memberFields: FieldSpec[] = []
+  /** How the ruleset derives each of its derived member fields, by key. */
+  derivedFields: Record<string, DerivedField> = {}
   partyFields: FieldSpec[] = []
   campaignFields: FieldSpec[] = []
   /** The ruleset's coins as `[key, label]` pairs, in order: the parts of `state.party.coins`. */
   coins: [string, string][] = []
   /** The ruleset's item kinds, or the one engine kind when it declares none. */
   itemKinds: ItemKinds = ENGINE_ITEM_KINDS
+  /** The names of the items that a new campaign holds in the party gear. */
+  startingGear: readonly string[] = []
+  /** The highest character level of the ruleset, or null when it states none. */
+  highestLevel: number | null = null
   /** The ruleset's columns of a combat row. Each is `derived`: only the Referee changes a foe, with `edit`. */
   combatFields: FieldSpec[] = []
   creationProcedure: string | null = null
+  creationFormState: CreationFormState = () => ({})
   clock: Clock | null = null
   /** The ruleset's time units in the order it declared them, or none. */
   timeUnits: TimeUnit[] = []
   /** The names of the light sources the ruleset gives a burn time for, in the order the light editor offers them. */
   lightSources: string[] = []
-  /** The light source that a new campaign starts with, lit for `amount` of the light unit, or null for none. */
-  startingLight: StartingLight | null = null
   private lightUnitKey: string | null = null
   mapFacts: PyDict<MapFact> = pyDict()
   doorProcedures: Partial<Record<'closed' | 'locked', PyDict<DoorProcedure>>> = {}
@@ -506,8 +517,11 @@ export class Registry {
     this.outcomes[name] = outcomes
   }
 
-  /** Mark the registered procedure `name` as the one that makes a character. Only the ruleset calls it, once. */
-  setCreationProcedure(plugin: Plugin, name: string): void {
+  /**
+   * Mark the registered procedure `name` as the one that makes a character. `formState` adds the roll, the allowed
+   * choices and the numbers to type in to its form. Only the ruleset calls it, once.
+   */
+  setCreationProcedure(plugin: Plugin, name: string, formState?: CreationFormState): void {
     requireRuleset(plugin, 'the creation procedure', 'marks')
     if (this.creationProcedure !== null) {
       throw new PluginError(`the creation procedure is already '${this.creationProcedure}'`)
@@ -516,6 +530,7 @@ export class Registry {
       throw new PluginError(`no procedure '${name}' to mark as the creation procedure`)
     }
     this.creationProcedure = name
+    if (formState) this.creationFormState = formState
   }
 
   /** Give the clock text of the status line. Only the ruleset calls it, once. */
@@ -536,22 +551,14 @@ export class Registry {
   }
 
   /**
-   * Name the light sources the ruleset answers `light_requested` for, the key of the time unit that the screens show
-   * their time left in, and the source that a new campaign starts with, if any. Only the ruleset calls it, once.
+   * Name the light sources the ruleset answers `light_requested` for, and the key of the time unit that the screens
+   * show their time left in. Only the ruleset calls it, once.
    */
-  setLightSources(plugin: Plugin, names: readonly PyValue[], unit: string, start: StartingLight | null = null): void {
+  setLightSources(plugin: Plugin, names: readonly PyValue[], unit: string): void {
     requireRuleset(plugin, 'the light sources', 'names')
     if (this.lightSources.length) throw new PluginError('the light sources are already named')
-    const named = names.map((n) => pyStr(n))
-    if (start !== null && !named.includes(start.source)) {
-      throw new PluginError(`the starting light '${start.source}' is not one of ${named.join(', ')}`)
-    }
-    if (start !== null && !(isWholeNumber(start.amount) && start.amount > 0)) {
-      throw new PluginError(`the starting light burns for a positive whole number of '${unit}', got ${pyRepr(start.amount)}`)
-    }
-    this.lightSources = named
+    this.lightSources = names.map((n) => pyStr(n))
     this.lightUnitKey = unit
-    this.startingLight = start
   }
 
   /** The time unit that the screens show the time left of a light source in, or null with no light sources. Throws `PluginError` when the ruleset declares no such unit. */
@@ -591,11 +598,12 @@ export class Registry {
     this.judgmentCategories[name] = label
   }
 
-  /** Describe the fields of a party member: the character sheet. Only the ruleset calls it, once. */
-  addMemberFields(plugin: Plugin, specs: PyDict<FieldSpecData>): void {
+  /** Describe the fields of a party member, the character sheet, and how the ruleset derives some of them. Only the ruleset calls it, once. */
+  addMemberFields(plugin: Plugin, specs: PyDict<FieldSpecData>, derived: Record<string, DerivedField> = {}): void {
     requireRuleset(plugin, 'member fields')
     if (this.memberFields.length) throw new PluginError('member fields are already registered')
     this.memberFields = parseFields(specs)
+    this.derivedFields = derived
   }
 
   /** Describe the fields of `state.party`. Only the ruleset calls it, once. */
@@ -614,13 +622,26 @@ export class Registry {
   }
 
   /**
-   * Declare the item kinds, `key -> {label, fields?}` in the order the sheet offers them, and the kind of an item that
-   * names none. `item-kinds.ts` describes a kind. Only the ruleset calls it, once.
+   * Declare the item kinds, `key -> {label, fields?}` in the order the sheet offers them, the kind of an item that
+   * names none, and the item catalogue, which gives such an item its kind and data by its name. `item-kinds.ts`
+   * describes a kind. Only the ruleset calls it, once.
    */
-  setItemKinds(plugin: Plugin, kinds: PyDict<ItemKindData>, defaultKind: string): void {
+  setItemKinds(plugin: Plugin, kinds: PyDict<ItemKindData>, defaultKind: string, catalogue?: ItemCatalogue): void {
     requireRuleset(plugin, 'the item kinds', 'declares')
     if (this.itemKinds !== ENGINE_ITEM_KINDS) throw new PluginError('the item kinds are already declared')
-    this.itemKinds = ItemKinds.parse(kinds, defaultKind)
+    this.itemKinds = ItemKinds.parse(kinds, defaultKind, catalogue)
+  }
+
+  /** Name the items that a new campaign holds in the party gear, one of each. Only the ruleset calls it. */
+  setStartingGear(plugin: Plugin, names: readonly string[]): void {
+    requireRuleset(plugin, 'the starting gear', 'names')
+    this.startingGear = names
+  }
+
+  /** State the highest character level of the rules. Only the ruleset calls it. */
+  setHighestLevel(plugin: Plugin, level: number): void {
+    requireRuleset(plugin, 'the highest level', 'states')
+    this.highestLevel = level
   }
 
   /** Describe fields that `plugin` keeps under `state[plugin.name]`. Any plugin can call it. */
@@ -824,8 +845,8 @@ export class Registry {
   }
 
   /**
-   * Take the secrets out of the browser copy of `state.<key>` (`playerview.ts`). A plugin's `key` is its own name, the
-   * key of its plugin data.
+   * Change the browser copy of `state.<key>` (`playerview.ts`), as `PlayerView` says. A plugin's `key` is its own name,
+   * the key of its plugin data.
    */
   addPlayerView(key: string, view: PlayerView): void {
     this.addView('player view', this.playerViews, key, view)

@@ -279,6 +279,7 @@ class Table {
       actions: engine.availableActions(),
       routes: engine.routes(),
       status: engine.statusLine(),
+      creation: engine.creationForm(),
     }
   }
 
@@ -289,7 +290,6 @@ class Table {
       ...this.snapshot(),
       settings: engine.settings(),
       fields: engine.fieldSpecs(),
-      creation: engine.creationForm(),
       procedures: engine.procedureMenu(),
       context: this.context,
       campaign: this.campaignScreen(),
@@ -403,8 +403,8 @@ class Table {
     return this.locked(async () => {
       const digest = engine.unseenDigest()
       const state = engine.state()
-      const request = openingRequest(engine.makeProcedures(), maps(state))
-      const shown = openingRequest(engine.makeProcedures(), maps(engine.playerState(state) as unknown as State))
+      const request = openingRequest(engine.makeProcedures(), maps(state), engine.timeUnits())
+      const shown = openingRequest(engine.makeProcedures(), maps(engine.playerState(state) as unknown as State), engine.timeUnits())
       await this.streamTurn(request, 'play', digest, shown)
       if (hasMap(engine.state())) {
         engine.moveCursor()
@@ -612,14 +612,14 @@ class Table {
     return ok
   }
 
-  /** Change one campaign setting and send the settings to every connection, or an error to `ws` only. */
+  /** Change one campaign setting and send the settings and the state to every connection, or an error to `ws` only. */
   private setSetting(ws: WebSocket, message: Incoming<'set_setting'>): void {
     const engine = this.engine
     const changed = this.guard(ws, () => {
       engine.changeSetting(pyStr(message.section ?? null), pyStr(message.key ?? null), message.value ?? null)
     })
     if (!changed) return
-    this.broadcast({ type: 'settings', settings: engine.settings() })
+    this.broadcast({ type: 'settings', settings: engine.settings(), state: engine.playerState() })
     if (this.referee === null || message.section !== 'referee') return
     if (message.key === 'model' || message.key === 'effort') this.start(this.applyRefereeSetting(message.key, pyStr(message.value ?? null)))
     else if (message.key === 'budget' && this.context !== null) {
@@ -699,6 +699,8 @@ class Table {
     const paths = this.engine.paths
     const session = this.engine.state().session
     if (!existsSync(paths.rawLog(session))) return reply(error(`Session ${session} has no play to write up yet.`))
+    const events = this.engine.endPlay()
+    if (events.length) this.broadcastEvents(events)
     if (!(await this.writeUp(session))) return reply({ type: 'error', message: 'End session failed; the session stays open.', offer: CLOSE_OFFER })
     const note = sessionNote(paths, session)
     if (note === null) {

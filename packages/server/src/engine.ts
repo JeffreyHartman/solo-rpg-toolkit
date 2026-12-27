@@ -36,10 +36,12 @@ import type { FieldSpec } from './fields.ts'
 import { makeProcedureRows } from './generators.ts'
 import { applyGearFound, GEAR_FOUND, memberFieldSpecs, partyFieldSpecs, startCoins } from './gear.ts'
 import { readHistory, recordHistory } from './history.ts'
+import { addCheckedItem } from './items.ts'
 import { JUDGMENT_OWNERS, OWNER_LABELS, emptyJudgments } from './judgment.ts'
-import { engineTriggers, startingLight } from './light.ts'
+import { engineTriggers } from './light.ts'
 import { activeMap, area, hasMap, partyArea, stocker } from './mapstate.ts'
 import { checkCards } from './outcomes.ts'
+import { PARTY } from './party.ts'
 import { playerState as playerCopy, viewed } from './playerview.ts'
 import { emptyProposals } from './proposals.ts'
 import { isWholeNumber, checkHashable, pyCopy, pyDict, pyEquals, pyGet, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from './python.ts'
@@ -50,7 +52,7 @@ import {
 } from './registry.ts'
 import type { DiceSource } from './rng.ts'
 import { routes } from './routes.ts'
-import { timeOf, type TimeUnit } from './time.ts'
+import { TIME_PASSED, timeOf, type TimeUnit } from './time.ts'
 import { citeCards, TOOLKIT_RULES } from './rules.ts'
 import { CampaignSettings, REFEREE_DEFAULTS, REFEREE_EFFORTS, REFEREE_MODELS } from './settings.ts'
 import { ACTORS, PLAYER, REFEREE, wake, type Actor, type Event, type State } from './state.ts'
@@ -113,15 +115,6 @@ const TOOLKIT_OUTCOMES: [string, Record<string, PyValue>[]][] = [
 /** The engine's own answer to each event type, which runs before the plugin triggers of the event. */
 type EngineTriggers = Readonly<Record<string, (state: State, event: Event) => Event[]>>
 
-/** The triggers of `first` and `second`. Where both answer one event type, the answer of `first` runs first. */
-function joinTriggers(first: EngineTriggers, second: EngineTriggers): EngineTriggers {
-  const joined: Record<string, (state: State, event: Event) => Event[]> = { ...first, ...second }
-  for (const type of Object.keys(first).filter((key) => Object.hasOwn(second, key))) {
-    joined[type] = (state, event) => [...first[type]!(state, event), ...second[type]!(state, event)]
-  }
-  return joined
-}
-
 /** The "Session N starts" card, as `Engine.sessionCard` returns it. */
 export type SessionCard = SessionCardFields & { type: typeof SESSION_STARTED; text: string }
 
@@ -158,10 +151,13 @@ export class Engine {
       if (!Object.hasOwn(state, key)) state[key] = factory(state)
     }
     startCoins(state, registry.coins)
-    state.items ??= []
+    if (state.items === undefined) {
+      state.items = []
+      for (const name of registry.startingGear) addCheckedItem(state, registry.itemKinds, PARTY, name)
+    }
     this.memberFields = memberFieldSpecs(registry.coins, registry.memberFields)
     this.partyFields = partyFieldSpecs(registry.coins, registry.partyFields)
-    state.light ??= startingLight(state, registry)
+    state.light ??= []
     state.combat ??= null
     state.time ??= 0
     state.proposals ??= emptyProposals()
@@ -172,7 +168,8 @@ export class Engine {
     this.registry = registry
     this.settingsStore = new CampaignSettings(paths.campaignSettings)
     this.context = new CommandContext(dice, this.settingsStore, pyDict(Object.entries(registry.mapFacts)), registry.timeUnits, refereeRuns)
-    this.engineTriggers = joinTriggers(engineTriggers(registry.timeUnits), deathTriggers)
+    this.deriveFields(state)
+    this.engineTriggers = { ...engineTriggers(registry.timeUnits), ...deathTriggers }
     this.lightUnit = registry.lightUnit
     this.doors = new DoorRules({
       closed: bindDoors(registry.doorProcedures.closed, this.context),
@@ -190,10 +187,16 @@ export class Engine {
       throw new ActorError(`actor must be one of ${ACTORS.join(', ')}, got ${pyRepr(actor)}`)
     }
     if (actor === PLAYER && this.refereeTurnRunning) throw new RefereeTurnError('the Referee is taking its turn; wait for it to finish')
+    return this.commit((working) => this.run(working, command, actor as Actor))
+  }
+
+  /** Run `change` on a copy of the state, then check, log and save its events and the state, and return the events. */
+  private commit(change: (working: State) => Event[]): Event[] {
     const working = pyCopy(this.current)
-    const events = this.run(working, command, actor as Actor)
+    const events = change(working)
     startCoins(working, this.registry.coins)
     events.push(...combatFrame.sweep(working))
+    this.deriveFields(working)
     this.registry.checkEmitted(events)
     checkCards(this.registry.outcomes, events as Record<string, PyValue>[])
     citeCards(this.registry.rules, this.registry.cardRules, events as Record<string, PyValue>[])
@@ -205,6 +208,13 @@ export class Engine {
     for (const [old, new_] of renames(events)) renameCharacterNote(this.paths, old, new_)
     writeCharacterNotes(this.paths, this.current, this.registry.memberFields)
     return events
+  }
+
+  /** Put the value of each derived field of the ruleset on each member of `state`. */
+  private deriveFields(state: State): void {
+    for (const member of state.party.members) {
+      for (const [key, derive] of Object.entries(this.registry.derivedFields)) member[key] = derive(state, member, this.context)
+    }
   }
 
   /** The events of `command` with the events of their triggers. A drop runs the triggers of each step itself. */
@@ -259,14 +269,15 @@ export class Engine {
     return out
   }
 
-  /** What runs after `event`, in order. The stocking trigger is that of the stocker of the event's map, or of the active map (ADR 0006). */
+  /** What runs after `event`, in order. The stocking trigger is that of the stocker of the event's map, or of the active map (ADR 0006), and none for a link time, when the party is on no map. */
   private answers(working: State, event: Event): Trigger[] {
     if (pyGet(this.registry.events, event.type)?.kind === ONE_RESPONDER) {
       return [this.registry.responder(event.type) ?? ((state) => unanswered(state, event))]
     }
     const engine = Object.hasOwn(this.engineTriggers, event.type) ? [this.engineTriggers[event.type]!] : []
     const mapId = event.map
-    const named = stocker(working, typeof mapId === 'string' ? mapId : null) || null
+    const onNoMap = event.type === TIME_PASSED && event.link_time === true
+    const named = onNoMap ? null : stocker(working, typeof mapId === 'string' ? mapId : null) || null
     return [...engine, ...this.registry.triggersOf(event.type, named)]
   }
 
@@ -336,12 +347,13 @@ export class Engine {
     } as unknown as FieldSpecs
   }
 
-  /** The creation procedure's name, label and inputs, in order, or null when the ruleset marks none. */
+  /** The creation procedure's name, label and inputs, in order, with what the ruleset adds from the state, or null when it marks none. */
   creationForm(): CreationForm | null {
     const name = this.registry.creationProcedure
     if (name === null) return null
     const procedure = this.registry.procedures[name]!
-    return { procedure: name, label: procedure.label, inputs: inputRows(procedure) } as unknown as CreationForm
+    const form = { procedure: name, label: procedure.label, inputs: inputRows(procedure) } as unknown as CreationForm
+    return { ...form, ...this.registry.creationFormState(this.state()) }
   }
 
   /** Each procedure that the player can start, as `{name, label, target, inputs}` in registration order. */
@@ -404,6 +416,7 @@ export class Engine {
         throw new SettingError(`${section}.${key} must be one of ${spec.choices.join(', ')}, got ${pyRepr(value)}`)
       }
       this.settingsStore.set(section, key, value as PyValue)
+      this.deriveFields(this.current)
       return
     }
     if (section === 'judgment') {
@@ -536,19 +549,28 @@ export class Engine {
   }
 
   /**
+   * Run the triggers of `session_ending`, and return the events that they answer with. End session runs it before the
+   * write-up, which reads those events in the raw log.
+   */
+  endPlay(): Event[] {
+    return this.commit((working) => this.withTriggers([{ type: 'session_ending', session: working.session }], working, PLAYER).slice(1))
+  }
+
+  /**
    * End the current session and start the next one, if the current session has a raw log. A session with no raw log
    * has had no play, so it keeps its number and this returns no events.
    */
   newSession(): Event[] {
     const session = this.current.session
     if (!existsSync(this.paths.rawLog(session))) return []
+    const answers = this.endPlay()
     const events: Event[] = [{ type: 'session_ended', session, text: `Session ${session} ends.` }]
     logEvents(this.paths, session, events)
     recordHistory(this.paths, session, [{ type: 'events', events }])
     this.current.session = session + 1
     writeJson(this.paths.state, this.current)
     this.writeStateNote()
-    return events
+    return [...answers, ...events]
   }
 
   /** End the current session as `newSession` does, and record that it owes a write-up. Throws `SessionError` if it has no play. */

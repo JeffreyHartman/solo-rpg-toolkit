@@ -76,8 +76,18 @@ test('the system prompt lists each rule key with its title and the link form', (
   assert.ok(prompt.includes('mcp__engine__read_rule'))
 })
 
-/** Invented text under the headings of the Adventures booklet, which repeats three of the four. */
-const FAKE_ADVENTURES = `<!-- page 17 -->
+/** Invented text under the headings of the Adventures booklet, which repeats four of them. */
+const FAKE_ADVENTURES = `<!-- page 8 -->
+
+# Damage, Healing, and Death
+
+Fake damage.
+
+## Healing
+
+Fake healing.
+
+<!-- page 17 -->
 
 # Wilderness Adventuring
 
@@ -117,6 +127,12 @@ Fake evasion.
 
 Fake pursuit.
 
+<!-- page 44 -->
+
+# Awarding XP
+
+Fake awards.
+
 <!-- page 54 -->
 
 # Encounters
@@ -124,20 +140,52 @@ Fake pursuit.
 ## Encounter Distance
 
 Fake summary.
+
+# Referee Reference
+
+## Healing
+
+Fake healing summary.
+`
+
+const FAKE_CHARACTERS = `<!-- page 30 -->
+
+# Thief
+
+Fake thief.
+
+## Thief Skills
+
+Fake skills.
+
+<!-- page 32 -->
+
+# Experience
+
+Fake experience.
+
+## Levelling Up
+
+Fake levels.
 `
 
 const OPENED: [key: string, text: string, pages: string][] = [
+  ['ose.natural_healing', '## Healing\n\nFake healing.', '8'],
   ['ose.encounters', '# Encounters\n\nFake sequence.', '20-21'],
   ['ose.surprise', '## Surprise\n\nFake surprise.', '20'],
   ['ose.encounter_distance', '## Encounter Distance\n\nFake distance.', '20'],
   ['ose.monster_reactions', '### Monster Reaction Roll\n\nFake reactions.', '21'],
   ['ose.evasion', '# Evasion and Pursuit\n\nFake evasion.\n\nFake pursuit.', '22-23'],
+  ['ose.awarding_xp', '# Awarding XP\n\nFake awards.', '44'],
+  ['ose.thief_skills', '## Thief Skills\n\nFake skills.', '30'],
+  ['ose.gaining_levels', '## Levelling Up\n\nFake levels.', '32'],
 ]
 for (const [key, text, pages] of OPENED) {
   test(`read rule opens ${key} in the booklet`, async (t) => {
     const root = tempFolder(t)
     mkdirSync(join(root, 'rules', 'ose'), { recursive: true })
     writeFileSync(join(root, 'rules', 'ose', 'adventures.md'), FAKE_ADVENTURES)
+    writeFileSync(join(root, 'rules', 'ose', 'characters.md'), FAKE_CHARACTERS)
     const engine = reopen(makeCampaign(join(root, 'campaign'), { plugins: ['ose'] }), new ScriptedDice([]), {}, join(root, 'rules'))
 
     const page = one(await refereeTurn(engine, Call('mcp__engine__read_rule', { key }))).output as { text: string; pages: string }

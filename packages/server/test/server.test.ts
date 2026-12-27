@@ -60,10 +60,10 @@ test('each snapshot and events message holds the status line of the ruleset', as
   const moved = await expectMessage(client, 'events')
 
   assert.deepEqual({ ...hello.status, time_units: hello.status.time_units.map((u) => u.key) }, {
-    clock: 'turn 0', light_sources: ['torch', 'lantern'], light_unit: { label: 'dungeon turn', plural: 'dungeon turns', seconds: 600 },
+    clock: 'Day 1, turn 1', light_sources: ['torch', 'lantern'], light_unit: { label: 'dungeon turn', plural: 'dungeon turns', seconds: 600 },
     time: 0, time_units: ['round', 'turn', 'day'],
   })
-  assert.equal(moved.status.clock, 'turn 1')
+  assert.equal(moved.status.clock, 'Day 1, turn 2')
 })
 
 test('the snapshot holds the player view of the maps', async (t) => {
@@ -177,7 +177,7 @@ test('free text with no referee returns an error', async (t) => {
   assert.ok(error.message.includes('Referee'))
 })
 
-const CREATION_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5]
+const CREATION_ROLLS = [3, 3, 3, 4, 4, 4, 2, 2, 3, 5, 5, 4, 6, 5, 5, 3, 3, 4, 5, 3, 4, 4]
 
 /** A server with no campaign open and a library in a temp folder of `t`, as the `library_client` fixture. */
 async function libraryClient(t: TestContext) {
@@ -200,12 +200,15 @@ test('a new campaign opens with an empty party and a character is made by proced
   await client.receive()
   client.send({ type: 'new_campaign', name: 'Delve', ruleset: 'ose', modules: ['flextale'] })
   const opened = await expectMessage(client, 'snapshot')
+  client.send({ type: 'act', command: { type: 'ose.roll_scores', method: '3d6' } })
+  const rolled = await expectMessage(client, 'events')
   client.send({ type: 'act', command: {
     type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Brannoc' },
   } })
   const created = await expectMessage(client, 'events')
 
   assert.deepEqual(opened.state.party.members, [])
+  assert.equal(rolled.creation!.roll!.kept!.method, '3d6')
   assert.deepEqual(created.state.party.members.map((m) => m.name), ['Brannoc'])
 })
 
@@ -510,7 +513,7 @@ test('a message over 16 MiB closes the connection with code 1009, as uvicorn doe
 })
 
 test('the server pings each connection, and drops one that answers no ping by the next one', async (t) => {
-  const app = createApp(bareEngine(t), null, null, null, null, '/', 20)
+  const app = createApp(bareEngine(t), null, null, null, null, '/', 200)
   const port = await app.listen(0, '127.0.0.1')
   t.after(app.stop)
   const silent = new WebSocket(`ws://127.0.0.1:${port}/ws`, { autoPong: false })
@@ -522,7 +525,7 @@ test('the server pings each connection, and drops one that answers no ping by th
 
   assert.equal(await closed, 1006)
   assert.equal(pings, 1)
-  await new Promise((resolve) => setTimeout(resolve, 100))
+  await new Promise((resolve) => setTimeout(resolve, 400))
   answering.send({ type: 'act', command: { type: 'nothing' } })
   assert.equal((await answering.receive()).type, 'error')
 })

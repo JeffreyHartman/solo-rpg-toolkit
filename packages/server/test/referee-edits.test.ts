@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Combat } from '../src/combat.ts'
 import type { Engine } from '../src/engine.ts'
-import { IllegalActionError } from '../src/errors.ts'
+import { ActorError, IllegalActionError } from '../src/errors.ts'
 import { Call } from '../src/referee/scripted.ts'
 import { RefereeTools } from '../src/referee/tools.ts'
 import { pyDict } from '../src/python.ts'
@@ -20,7 +20,7 @@ import { ENGINE_TOOLS } from '../src/referee/tools.ts'
 import { bareEngine, type CampaignOptions, goblinFight, makeCampaign, type NewMember, NO_WANDERING_PLUGINS, one, refereeTurn, reopen, tempFolder } from './fixtures.ts'
 
 const EDIT = 'mcp__engine__edit'
-const BRANNOC: NewMember = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac: 5, abilities: { STR: 14 }, saves: {} }
+const BRANNOC: NewMember = { name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 6, max: 6 }, ac_modifier: 4, abilities: { STR: 14 } }
 
 function oseEngine(t: TestContext, options: CampaignOptions = {}): Engine {
   return reopen(makeCampaign(join(tempFolder(t), 'campaign'), { plugins: ['ose'], ...options }), options.dice, NO_WANDERING_PLUGINS)
@@ -31,12 +31,12 @@ function burnOutTheTorch(engine: Engine): void {
   assert.deepEqual(engine.state().light, [])
 }
 
-test('the referee lights a torch for a character and the light burns', async (t) => {
+test('the referee corrects the light with a torch that burns already', async (t) => {
   const engine = oseEngine(t)
   burnOutTheTorch(engine)
 
   const result = one(await refereeTurn(engine, Call(EDIT, {
-    who: 'c1', change: 'light', value: 'torch', reason: 'Brannoc found a torch in the sconce.',
+    who: 'c1', change: 'light', value: 'torch', correction: true, reason: 'Brannoc takes the burning torch from the sconce.',
   })))
 
   assert.ok(result.ok, result.error)
@@ -50,9 +50,11 @@ test('the referee lights a torch for a character and the light burns', async (t)
 test('the state tool shows the id of each party member', async (t) => {
   const engine = oseEngine(t, { party: [{ ...BRANNOC }, { ...BRANNOC, name: 'Aldo' }] })
 
-  const result = one(await refereeTurn(engine, Call('mcp__engine__state', {})))
+  const [, result] = await refereeTurn(
+    engine, Call(EDIT, { who: 'c2', change: 'hp', value: '-1', reason: 'A dart.' }), Call('mcp__engine__state', {}),
+  )
 
-  const members = (result.output as { state: { party: { members: { id: string; name: string }[] } } }).state.party.members
+  const members = (result!.output as { state: { party: { members: { id: string; name: string }[] } } }).state.party.members
   assert.deepEqual(members.map((m) => [m.id, m.name]), [['c1', 'Brannoc'], ['c2', 'Aldo']])
 })
 
@@ -177,6 +179,27 @@ test('the referee edits the coins of a member, and a coins edit on a monster is 
   assert.ok(results[2]!.error!.includes('a monster holds no coins'), results[2]!.error)
 })
 
+test('the referee adds to the XP of a member and takes from it, but never below 0', async (t) => {
+  const engine = oseEngine(t, { party: [{ ...BRANNOC, xp: 30 }], changes: { combat: goblinFight('level-1') } })
+  const xp = (value: string, who = 'c1') => Call(EDIT, { who, change: 'xp', value, reason: 'He talked the ogre round.' })
+
+  const results = await refereeTurn(engine, xp('50'), xp('-10'), xp('-71'), xp('1d6'), xp('5', 'm1'))
+
+  assert.deepEqual(results.map((r) => r.ok), [true, true, false, false, false])
+  assert.equal(engine.state().party.members[0]!.xp, 70)
+  assert.equal(results[0]!.events[0]!.text, 'Brannoc: XP 30 → 80. Reason: He talked the ogre round.')
+  assert.ok(results[2]!.error!.includes('Brannoc has only 70 XP'), results[2]!.error)
+})
+
+test('an xp edit is refused with a ruleset that has no XP', (t) => {
+  const engine = bareEngine(t, { party: [{ ...BRANNOC }] })
+
+  assert.throws(
+    () => engine.act({ type: 'edit', who: 'c1', change: 'xp', value: '5', reason: 'A good idea.' }, 'referee'),
+    (e) => e instanceof IllegalActionError && e.message.includes("no field 'xp'"),
+  )
+})
+
 test('an hp change in dice is rolled with the engine dice and heals no higher than the maximum', async (t) => {
   const engine = fighterEngine(t, 3, [4])
   engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '+10', reason: 'Healed at the shrine.' })
@@ -188,6 +211,92 @@ test('an hp change in dice is rolled with the engine dice and heals no higher th
   assert.deepEqual([card.dice, card.rolls, card.total], ['1d6', [4], 4])
   assert.deepEqual(engine.state().party.members[0]!.hp, { value: 2, max: 6 })
   assert.equal(result.events[1]!.hp, 2)
+})
+
+const members = (engine: Engine) => engine.state().party.members
+
+test('max_hp sets the maximum, and the hit points drop to it only from above', async (t) => {
+  const engine = fighterEngine(t, 3)
+
+  const [raised, lowered] = await refereeTurn(
+    engine,
+    Call(EDIT, { who: 'c1', change: 'max_hp', value: '10', reason: 'The sheet was wrong.' }),
+    Call(EDIT, { who: 'c1', change: 'max_hp', value: '2', reason: 'The wight drains him.' }),
+  )
+
+  assert.equal(raised!.events[0]!.text, 'Brannoc: Hit points 3/6 → 3/10. Reason: The sheet was wrong.')
+  assert.equal(lowered!.events[0]!.text, 'Brannoc: Hit points 3/10 → 2/2. Reason: The wight drains him.')
+  assert.deepEqual(members(engine)[0]!.hp, { value: 2, max: 2 })
+})
+
+test('a max_hp below 1 is refused', async (t) => {
+  const engine = fighterEngine(t)
+
+  const result = one(await refereeTurn(engine, Call(EDIT, { who: 'c1', change: 'max_hp', value: '0', reason: 'A curse.' })))
+
+  assert.ok(result.error!.includes('the maximum HP must be at least 1, got 0'), result.error)
+  assert.deepEqual(members(engine)[0]!.hp, { value: 6, max: 6 })
+})
+
+test('an ac_modifier of 1 more lowers the AC by 1', async (t) => {
+  const engine = fighterEngine(t)
+  const before = members(engine)[0]!.ac as number
+
+  const result = one(await refereeTurn(engine, Call(EDIT, { who: 'c1', change: 'ac_modifier', value: '5', reason: 'A ring of protection.' })))
+
+  assert.equal(result.events[0]!.text, 'Brannoc: AC modifier 4 → 5. Reason: A ring of protection.')
+  assert.equal(members(engine)[0]!.ac, before - 1)
+})
+
+test('max_hp and ac_modifier are refused for a monster', async (t) => {
+  const engine = oseEngine(t, { party: [{ ...BRANNOC }], changes: { combat: goblinFight('level-1') } })
+
+  const results = await refereeTurn(engine, ...['max_hp', 'ac_modifier'].map((change) => Call(EDIT, { who: 'm1', change, value: '3', reason: 'A blessing.' })))
+
+  for (const result of results) assert.ok(result.error!.includes('goblin m1 has no character sheet'), result.error)
+})
+
+test('an hp change over the maximum answers that the hit points are at the maximum and names max_hp', async (t) => {
+  const engine = fighterEngine(t, 4)
+  const heal = (value: string) => Call(EDIT, { who: 'c1', change: 'hp', value, reason: 'A potion.' })
+
+  const [toTheMaximum, over] = await refereeTurn(engine, heal('+2'), heal('+7'))
+
+  assert.equal((toTheMaximum!.output as { note?: string }).note, undefined)
+  assert.equal((over!.output as { note?: string }).note, 'The hit points are at the maximum, 6. The change max_hp raises the maximum.')
+  assert.deepEqual(members(engine)[0]!.hp, { value: 6, max: 6 })
+})
+
+test('the referee adds an item with its kind and data, checked against the item kinds', async (t) => {
+  const engine = fighterEngine(t)
+  const sword = (item: Record<string, unknown>) => Call(EDIT, { who: 'c1', change: 'add_item', value: 'Moonblade', reason: 'The lady of the lake.', ...item })
+
+  const [added, noKind, noField] = await refereeTurn(
+    engine,
+    sword({ kind: 'weapon', data: { damage: '1d10' } }),
+    sword({ kind: 'wand' }),
+    sword({ kind: 'weapon', data: { edge: 'keen' } }),
+  )
+
+  assert.equal(added!.events[0]!.text, 'Brannoc gains Moonblade. Reason: The lady of the lake.')
+  assert.ok(noKind!.error!.includes("no item kind 'wand'; the kinds are item, weapon, armour, shield"), noKind!.error)
+  assert.ok(noField!.error!.includes("the item kind 'weapon' has no field 'edge'"), noField!.error)
+  assert.deepEqual(engine.state().items!.map((i) => [i.name, i.kind, i.data]), [['Moonblade', 'weapon', { damage: '1d10', equipped: false }]])
+})
+
+test('the player cannot send max_hp, ac_modifier, xp, or an add_item with a kind or data', (t) => {
+  const engine = fighterEngine(t)
+  const refused = [
+    { change: 'max_hp', value: '10' },
+    { change: 'ac_modifier', value: '1' },
+    { change: 'xp', value: '100' },
+    { change: 'add_item', value: 'Moonblade', kind: 'weapon' },
+    { change: 'add_item', value: 'sword', data: { damage: '1d10' } },
+  ]
+
+  for (const change of refused) {
+    assert.throws(() => engine.act({ type: 'edit', who: 'c1', reason: 'x', ...change }, 'player'), ActorError)
+  }
 })
 
 test('an hp change for a member with no hit points is refused', (t) => {

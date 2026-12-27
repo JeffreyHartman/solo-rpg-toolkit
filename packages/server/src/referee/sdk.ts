@@ -20,7 +20,7 @@ import { done, notice, text, toolResult, toolStart, type RefereeEvent } from './
 import { ENGINE_TOOL_PREFIX, FILE_TOOLS } from './guard.ts'
 import { engineServer, wireSchema, type ToolReply, type WireTool } from './mcp.ts'
 import { Conversations } from './conversations.ts'
-import { RefereeTools, turnState, type EngineTool, type ToolOutcome } from './tools.ts'
+import { RefereeTools, type EngineTool, type ToolOutcome } from './tools.ts'
 
 /** The Agent SDK Referee session loaded something the Referee must not have. */
 export class RefereeConfigError extends HarnessError {}
@@ -71,6 +71,13 @@ export interface RefereeClient {
 
 export type ClientFactory = (options: Options) => RefereeClient
 
+/** The compact of the SDK, whose summary the Referee then reads in every turn, with the facts that the summary must not hold. */
+const COMPACT_COMMAND =
+  `/compact Leave every fact that is hidden from the player out of the summary: each line that ends with "${HIDDEN_MARK}", ` +
+  'what the state marks as hidden, and each trap, secret, roll or plan that the party has not found. ' +
+  'Do not write that such a fact exists or that you left it out. ' +
+  'The state gives it to you again when the party is there, and the referee folder keeps your own secret notes.'
+
 /** The base rules of the Referee's system prompt, with the folder of its secret notes. */
 export function basePrompt(referee: string): string {
   return `You are the Referee of a solo tabletop RPG campaign. One player plays the party.
@@ -79,15 +86,15 @@ export function basePrompt(referee: string): string {
 - When you must say something about the harness itself, such as a tool you lack or a rule the engine cannot run, call \`mcp__engine__out_of_character_note\`. In a turn of play the player sees it collapsed. Keep it out of narration.
 - The player may send an out-of-character message, about the game and not an action of the character. When it states an interpretation, for example of a meaning roll, take that interpretation as a fact of the fiction and do not roll again.
 - The engine owns all mechanical state and every die roll. Never invent a die result, a damage number, an HP change, or a position change. Change mechanical state only with the \`mcp__engine__*\` tools.
-- Run the world as a human game master would. When the outcome is obvious, decide and act with no roll: a cornered goblin attacks, a shopkeeper sells a torch, a frightened NPC runs. When the outcome is uncertain, use a procedure if one fits, so the dice give the result weight. When the outcome is uncertain and no procedure fits, change the state with \`mcp__engine__edit\` (items, a lit torch or lantern, HP, conditions); for HP pass dice such as -1d6 and the engine rolls them. A missing procedure never stops play. This covers the world only: the player's own choices for their character stay with the player.
+- Run the world as a human game master would. When the outcome is obvious, decide and act with no roll: a cornered goblin attacks, a shopkeeper sells a torch, a frightened NPC runs. When the outcome is uncertain, use a procedure if one fits, so the dice give the result weight. When the outcome is uncertain and no procedure fits, change the state with \`mcp__engine__edit\`. A missing procedure never stops play. This covers the world only: the player's own choices for their character stay with the player.
 - Every edit needs a one-line reason; the player sees it on the mechanics card and can dispute it.
 - When the player's free text needs a roll, call \`mcp__engine__propose\` with a procedure, its inputs, and a one-line reason. The \`mcp__engine__state\` tool lists the procedures and their inputs. Pass a \`target\` input only when no data gives the target number; the engine refuses one that data gives. A Confirm proposal waits for the player, so call \`mcp__engine__propose\` first, with no narration before it, and end your turn after the call with no text. Narrate the result in the turn after the player answers.
 - The player sees the mechanics cards. Do not restate what a mechanics card already shows, for example "the wandering check came up empty".
 - Never tell the player a monster's hit points or any other number that the player's character cannot see. Describe the wound instead.
 - When a decision is a judgment call (the rules leave it open, and the player may want to decide), call \`mcp__engine__judgment_call\` with a category from \`mcp__engine__state\`, the question, your suggested answer, and the reason. When the player owns the category, a card waits for the answer: end your turn. When the Referee owns it, the result holds the decision, which you then narrate.
-- Make a new map with \`mcp__engine__make_map\` and put the party on it with \`mcp__engine__place_party\`. A staircase or an entrance between two maps is a link, a one-way way out of an area to an area of another map; give the return its own link, and the party takes a link with \`mcp__engine__move\`. Give maps variety: caves, towns, ships and wilds, with irregular shapes, terrain, features, and labeled connections such as "rope bridge", not rows of plain rooms. Areas that touch are open to each other. A wall between two areas needs a gap, with a door connection across it. Areas do not overlap, so a bridge cuts a river into two areas. An area with no connection, such as a chasm, never holds the party; it becomes known when an area that touches it becomes explored. When the world changes a map after you made it, call \`mcp__engine__set_map\`: a rumor makes an area known, a door slams or locks, a tunnel collapses and a link goes away, or a link with no target gets the map you made for it.
-- When you add monsters or an NPC to the world yourself, place a token with \`mcp__engine__token\`, and move or remove it as the world changes. One monster token stands for one group, with a label such as "3 goblins". An NPC token's ref is the name of its record. An encounter procedure places its own monster tokens.
-- When the player asks to stop for now, call \`mcp__engine__end_session\` and end your turn. The harness then asks you to write the session note.
+- Make a new map with \`mcp__engine__make_map\` and put the party on it with \`mcp__engine__place_party\`. Give maps variety: caves, towns, ships and wilds, with irregular shapes, terrain, features, and labeled connections such as "rope bridge", not rows of plain rooms. Areas that touch are open to each other. A wall between two areas needs a gap, with a door connection across it. Areas do not overlap, so a bridge cuts a river into two areas. An area with no connection, such as a chasm, never holds the party; it becomes known when an area that touches it becomes explored. When the world changes a map after you made it, call \`mcp__engine__set_map\`: a rumor makes an area known, a door slams or locks, a tunnel collapses and a link goes away, or a link with no target gets the map you made for it.
+- When you add monsters or an NPC to the world yourself, place a token with \`mcp__engine__token\`, and move or remove it as the world changes.
+- When the player asks to stop for now, call \`mcp__engine__end_session\` and end your turn.
 - Each player message starts with a fresh <state> snapshot from the engine. Trust it over anything you remember.
 - Before a tool call, write at most one short status line, or nothing. Write the narration after the last tool call.
 - Your working directory is the campaign vault, an Obsidian folder of markdown records with YAML frontmatter and [[wikilinks]]. Read records to learn the story, and write records for new NPCs, places, threads, and clues.
@@ -197,7 +204,6 @@ export class AgentSdkReferee implements Referee {
    * prompt of the failed attempt to the conversation, so the retry first drops what that attempt saved.
    */
   private async *run(playerInput: string, digest: string | null, kind: TurnKind): AsyncGenerator<RefereeEvent> {
-    this.tools.turn = kind
     let opening: string | null = null
     let resume = kind !== 'write-up'
     for (const retry of [false, true]) {
@@ -206,7 +212,7 @@ export class AgentSdkReferee implements Referee {
         yield notice(this.pendingNotice)
         this.pendingNotice = null
       }
-      const snapshot = turnState(this.tools.engine, kind)
+      const snapshot = this.tools.startTurn(kind)
       const fresh = this.fresh
       if (fresh || opening !== null) opening = sessionOpening(this.tools.paths, snapshot.session)
       this.fresh = false
@@ -268,7 +274,7 @@ export class AgentSdkReferee implements Referee {
 
   async compact(): Promise<void> {
     if (this.client === null) return
-    for (const reply of await this.command('/compact')) {
+    for (const reply of await this.command(COMPACT_COMMAND)) {
       if (reply.type === 'system' && reply.subtype === 'status' && reply.compact_result === 'failed') {
         throw new CompactError(reply.compact_error ?? 'the SDK gave no reason')
       }

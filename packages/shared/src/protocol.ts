@@ -19,9 +19,13 @@
  *   an `ooc_note` event whose `answer` is true. The same event with no `answer` is a note in a turn of play.
  * - `library` {campaigns, plugins}: sent on connect when no campaign is open, and in reply to `list_campaigns`.
  *   `plugins` maps each kind to the installed names. It is `{}` when the server has no campaigns folder.
- * - `events` {events, state, actions, routes, status}: sent to every connection after a command, also one that a
+ * - `events` {events, state, actions, routes, status, creation}: sent to every connection after a command, also one that a
  *   Referee tool ran. `routes` is what a drop of the party token on each area would run (`Engine.routes`), for the
  *   map to show during a drag. `status` is the ruleset's part of the status line (`Engine.statusLine`).
+ *   `creation` is the creation form (`Engine.creationForm`), or null when the ruleset has no creation procedure: the inputs of the
+ *   procedure, and what the ruleset adds from the state, `roll` (the command that rolls the ability scores, its
+ *   methods and the kept scores), `allowed` (the choices of an input that the kept scores allow) and `typed` (the
+ *   numbers of a character that the player types in, which the `procedure` command then holds in `typed`, by name).
  * - `player` {text, ooc?}: sent to every connection: the player's free text. `ooc` is true for an out-of-character
  *   message.
  * - `turn` {running, records?}: sent to every connection when the first Referee turn is queued (true) and when the
@@ -33,7 +37,8 @@
  *   `notice` has `offer` {label, message}: "Compact now". A `tool_start` has no input and a `tool_result` has no output:
  *   the server strips both for the player. The notice that a session write-up is still owed goes only to the connection
  *   that sent `start_session`.
- * - `settings` {settings}: sent to every connection after a setting changes.
+ * - `settings` {settings, state}: sent to every connection after a setting changes. A setting can change a derived field
+ *   of the character sheet, such as the AC.
  * - `context` {tokens, budget, over, parts}: sent to every connection after each Referee turn, each compact and each
  *   change of the Referee budget: the context reading, the budget, whether the reading passed it (a warning only), and the player copy of what the
  *   Referee got that turn (`playerParts` of `referee/base.ts`).
@@ -164,6 +169,8 @@ export interface Link {
   label: string
   target?: { map: string; area?: string }
   at?: Point
+  /** The seconds of engine time that taking the link passes. */
+  time?: number
   /** A link with a secret door that is not found is not sent. */
   door?: PlayerDoor
 }
@@ -186,6 +193,8 @@ export interface GameMap {
   fog: 'hidden' | 'known'
   /** The name of the vault record of this map, or null when it has none. */
   record?: string | null
+  /** True on a map where the party is safe, and absent on any other. */
+  settlement?: true
   facts: Record<string, unknown>
   grid: { type: 'square' | 'none'; size: number; distance: number; units: string; snap: boolean }
   background: { kind: 'none' }
@@ -238,6 +247,8 @@ export interface FieldSpec {
   plugin?: string
   choices?: string[]
   parts?: { key: string; label: string }[]
+  /** Set on a group whose sheet draws each part on its own row. */
+  stacked?: boolean
   min?: number
   max_derived?: boolean
   /** A list's sub-field that names a row; two rows cannot share it. The engine's `items` list keys a row by its item id, which is no sub-field. */
@@ -247,6 +258,16 @@ export interface FieldSpec {
   roll?: FieldRoll
   /** The value of an integer sub-field in a new list row. */
   default?: number
+  /** Set on an integer field of an item kind that the sheet shows another way while a campaign option is on. */
+  mirrored?: MirroredField
+}
+
+/** While the campaign option `section.key` is on, the sheet shows `sum` less the value of the field, under `label`. */
+export interface MirroredField {
+  section: string
+  key: string
+  label: string
+  sum: number
 }
 
 /** A field's roll button: the procedure, the input that gets the member's id, and on a group the input that gets the part key. */
@@ -303,11 +324,25 @@ export interface MenuProcedure {
   inputs: CreationInput[]
 }
 
+/** The roll of the ability scores that comes before the inputs of a creation form. The player sends `{type: command, method}`. */
+export interface ScoreRoll {
+  command: string
+  methods: { id: string; label: string }[]
+  /** The scores of the last roll, which the creation procedure uses, or null before one. A score with no modifier has none. */
+  kept: { method: string; scores: { label: string; score: number; modifier?: number }[] } | null
+}
+
 /** The ruleset's creation procedure and its inputs in order. Mirrors `Engine.creationForm`. */
 export interface CreationForm {
   procedure: string
   label: string
   inputs: CreationInput[]
+  /** Set when the ruleset rolls the scores first. The inputs then wait for `kept`. */
+  roll?: ScoreRoll
+  /** The choices that are allowed now, by input name. An input that is not here allows all its choices. */
+  allowed?: Record<string, string[]>
+  /** Set when the player can type a character in, in place of the roll. Every input then allows all its choices. */
+  typed?: { name: string; label: string }[]
 }
 
 export interface CampaignSummary {
@@ -351,7 +386,7 @@ export interface LightSource {
   id: string
   source: string
   /** The member id of the bearer. */
-  bearer: string | null
+  bearer: string
   /** The time left and the burn time, in seconds. */
   remaining: Track
 }
@@ -624,6 +659,8 @@ export interface Action {
   door?: string
   /** The id of the link whose door this action uses: a step through it, or a door action. */
   link?: string
+  /** The menu of the action bar that holds this action beside the others with the same `label`, and its `entry` there. */
+  group?: { label: string; entry: string }
 }
 
 export interface EngineEvent {
@@ -690,6 +727,7 @@ export type ServerMessage =
       actions: Action[]
       routes: Record<string, Route>
       status: StatusLine
+      creation: CreationForm | null
     }
   | { type: 'library'; campaigns: CampaignSummary[]; plugins: PluginsByKind }
   | { type: 'player'; text: string; ooc?: true }
@@ -697,7 +735,7 @@ export type ServerMessage =
   // The end of the last turn carries `records`, since the Referee may have written some.
   | { type: 'turn'; running: boolean; records?: string[] }
   | { type: 'referee'; event: RefereeEvent }
-  | { type: 'settings'; settings: CampaignSettings }
+  | { type: 'settings'; settings: CampaignSettings; state: EngineState }
   | ContextReading
   // The browser shows `campaign`, the campaign screen, next: the next session starts there.
   | { type: 'session'; session: number; note: string | null; campaign: CampaignScreen; records: string[] }

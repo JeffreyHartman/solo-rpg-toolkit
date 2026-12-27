@@ -52,6 +52,23 @@ test('the Details button shows only on a card that has details', async ({ page, 
   await expect(search.getByRole('button', { name: 'Hide details' })).toBeVisible()
 })
 
+test('a citation that does not fit beside the buttons gets its own line', async ({ page, launch }) => {
+  const details = { dice: 'd20', rolls: [12], total: 12, detail: 'd20 12' }
+  await replay(page, launch, [
+    events(
+      card({ ...details }),
+      card({ ...details, cite: { ...CITE, book: 'The Long Book of Invented Rules', section: 'Attacks With Thrown Lanterns' } }),
+    ),
+  ])
+
+  const below = (at: number) => page.locator('article.card').nth(at).locator('.actions').evaluate((row) => {
+    const [button, cite] = [row.querySelector('button')!, row.querySelector('cite')!].map((e) => e.getBoundingClientRect())
+    return cite.top >= button.bottom
+  })
+  expect(await below(0)).toBe(false)
+  expect(await below(1)).toBe(true)
+})
+
 test('a table card shows the name of its row, and Details shows the whole row above the dice', async ({ page, launch }) => {
   const row = 'Rubble: loose stones block the hall. A Strength check clears a way through.'
   await replay(page, launch, [
@@ -93,6 +110,17 @@ test('the damage card of an attack shows inside the attack card', async ({ page,
   await expect(cards.first()).toContainText('dog m1 takes 5 damage (1d8).')
   await expect(cards.first().locator('cite').getByRole('button')).toHaveText(['OSE, Attack, p. 1', 'Damage, p. 2'])
   await expect(cards.nth(1)).toContainText('Ralph takes 2 damage (1d4).')
+})
+
+test('the damage of a fixed number shows no dice', async ({ page, launch }) => {
+  await replay(page, launch, [
+    events(
+      card({ procedure: 'ose.monster_attack', outcome: 'hit', outcome_label: 'Hit', attacker: 'wasp m1, sting', defender: 'Ralph', dice: 'd20', rolls: [17], total: 17, text: 'wasp m1, sting attacks Ralph: rolled 17. Hit.' }),
+      card({ procedure: 'ose.damage', joins: true, outcome_label: 'Damage', dice: '', rolls: [], total: 1, text: 'Ralph takes 1 damage.' }),
+    ),
+  ])
+
+  await expect(page.locator('article.card .damage')).toHaveText(/^\s*1\s*damage\s*$/)
 })
 
 test('a new combat round starts with a divider in the chat', async ({ page, launch }) => {

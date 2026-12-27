@@ -56,9 +56,9 @@ export function writeTable(root: string, name: string, payload: unknown): void {
   writeFileSync(path, JSON.stringify(payload))
 }
 
-/** Copy the committed OSE tables into the data folder `root`, for a test that writes its own tables or bestiary there. */
+/** Copy every committed OSE table into the data folder `root`, for a test that writes its own data there. */
 export function copyOseTables(root: string): void {
-  cpSync(join(OSE_DATA_DIR, 'tables', 'ose'), join(root, 'tables', 'ose'), { recursive: true })
+  cpSync(OSE_DATA_DIR, root, { recursive: true })
 }
 
 /** Two maps in the save format: `hand_made`, the map of `HAND_MADE_MAP` in `tests/harness_fixtures.py`, and `level_2`. */
@@ -68,6 +68,35 @@ export const MAPS = data('maps.json') as Record<'hand_made' | 'level_2', GameMap
 export const PYTHON_GEOMETRY = data('python-geometry.json') as Record<string, unknown>
 
 export const HAND_MADE_MAP = MAPS.hand_made
+
+/** `HAND_MADE_MAP` with a feature of `kind` in the hall. */
+export function mapWith(kind: string): GameMap {
+  const map = pyCopy(HAND_MADE_MAP)
+  map.areas.hall!.features = [{ label: 'The Fox', at: [5, 5], kind }]
+  return map
+}
+
+/** `map` as a settlement named Fenwick, which no stocker fills. */
+export function settlement(map: MapData = HAND_MADE_MAP): MapData {
+  return { ...map, name: 'Fenwick', settlement: true, stocker: null }
+}
+
+/** The stat block of an invented monster in the form of an imported monster file. */
+export function statBlock({
+  ac = '6 [13]', hd = '1 (4hp)', attacks = '1 × nip (1d6)', thac0 = '19 [0]', xp = 'none', appearing = '2d4 (4d6)',
+} = {}): string {
+  return [
+    'Pests of the fens.', `**AC** ${ac}, **HD** ${hd}, **Att** ${attacks},`,
+    `**THAC0** ${thac0}, **MV** 90’ (30’), **ML** 7, **XP** ${xp}, **NA** ${appearing}, **TT** None`, '- **Smell:** Of old eggs.',
+  ].join('\n\n')
+}
+
+/** Write the OSE monster file of the rules library `rules`, with the text of each of `monsters` under its heading. */
+export function writeMonsters(rules: string, monsters: Record<string, string>): void {
+  mkdirSync(join(rules, 'ose'), { recursive: true })
+  const sections = Object.entries(monsters).map(([heading, text]) => `## ${heading}\n\n${text}\n`)
+  writeFileSync(join(rules, 'ose', 'monsters.md'), ['# Monsters\n', ...sections].join('\n'))
+}
 
 /** A party member before `createCampaign` gives it an id. */
 export interface NewMember {
@@ -118,12 +147,19 @@ export function reopen(
   return openCampaign(root, dice, { ...BUILTIN_PLUGINS, ...factories }, rulesDir, refereeRuns)
 }
 
+/** The light and the items of an OSE campaign whose first member has lit the torch of the starting gear. */
+export const TORCH_LIT: Partial<State> = {
+  light: [{ id: 'l1', source: 'torch', bearer: 'c1', remaining: { value: 3600, max: 3600 } }], items: [],
+}
+
 /**
  * A campaign folder in `root` made by `createCampaign`, with `mapData` as map `level-1`, the party token in `start`,
  * and `changes` saved into its state, as `make_campaign` of `harness_fixtures.py` and `write_json` in the Python tests.
+ * An OSE campaign with a party is in play, so its torch is lit. With an empty party it is a new campaign.
  */
 export function makeCampaign(root: string, options: CampaignOptions = {}): string {
-  const { plugins = [], mapData = HAND_MADE_MAP, start = 'gate', party = [{ name: 'Brannoc' }], extraMaps = {}, changes = {}, settings = null } = options
+  const { plugins = [], mapData = HAND_MADE_MAP, start = 'gate', party = [{ name: 'Brannoc' }], extraMaps = {}, settings = null } = options
+  const changes = { ...(plugins.includes('ose') && party.length ? TORCH_LIT : {}), ...options.changes }
   createCampaign(root, plugins, {
     mapData, start, party: pyCopy(party) as never, extraMaps: pyDict(Object.entries(extraMaps)), settings,
   })
@@ -155,10 +191,13 @@ export const MYTHIC_DATA_DIR = fileURLToPath(new URL('../../../data', import.met
 /** The Mythic bundled rule text of the checkout (ADR 0020). */
 export const MYTHIC_TEXT_DIR = fileURLToPath(new URL('../../../plugins/mythic/rules', import.meta.url))
 
-/** The shipped plugins, with a FlexTale data folder that does not exist, as `BUILTIN_PLUGINS` of `harness_fixtures.py`. */
-export const BUILTIN_PLUGINS = builtinPlugins('/nonexistent/flextale-data', OSE_DATA_DIR, MYTHIC_DATA_DIR, MYTHIC_TEXT_DIR)
+/** A rules library that does not exist. */
+export const NO_RULES = '/nonexistent/rules'
 
-export const NO_WANDERING_PLUGINS: Record<string, PluginFactory> = { ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, null) }
+/** The shipped plugins, with a FlexTale data folder and a rules library that do not exist, as `BUILTIN_PLUGINS` of `harness_fixtures.py`. */
+export const BUILTIN_PLUGINS = builtinPlugins('/nonexistent/flextale-data', OSE_DATA_DIR, MYTHIC_DATA_DIR, MYTHIC_TEXT_DIR, NO_RULES)
+
+export const NO_WANDERING_PLUGINS: Record<string, PluginFactory> = { ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, NO_RULES, null) }
 
 /** Runs one turn of a scripted Referee that takes `steps` on `engine`, and returns the tool results of the turn. */
 export async function refereeTurn(engine: Engine, ...steps: Step[]): Promise<ToolResultEvent[]> {
@@ -166,6 +205,12 @@ export async function refereeTurn(engine: Engine, ...steps: Step[]): Promise<Too
   const events: RefereeEvent[] = []
   for await (const event of referee.turn('Go on.')) events.push(event)
   return events.filter((e): e is ToolResultEvent => e.type === 'tool_result')
+}
+
+/** Add `quantity` of the item `name` to `who`, a member id or `party`, on the sheet, and return the id of the item. */
+export function carry(engine: Engine, who: string, name: string, quantity = 1): string {
+  engine.act({ type: 'set_field', who, field: 'items', op: 'add', value: { name, quantity } })
+  return engine.state().items!.at(-1)!.id
 }
 
 export interface MythicOptions {
@@ -326,7 +371,7 @@ export function goblinFight(map: string | null) {
     plugins: {
       ose: {
         phase: 'party', next: 'monsters', acted: [], waiting: [], outcomes: [],
-        stats: { m1: { ac: 6, thac0: 19, damage: '1d6', generic: false } },
+        stats: { m1: { ac: 6, thac0: 19, attacks: [{ count: 1, name: null, damage: '1d6' }], generic: false, xp: null } },
       },
     },
   }

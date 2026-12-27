@@ -3,9 +3,10 @@
  * events without the secrets the Referee keeps. The Referee gets those secrets, each with a mark on its line, but not the
  * hidden rolls of an area that the party is not in.
  *
- * A plugin takes the secrets out of its own data with `Registry.addPlayerView`. An event with `hidden: true`, and an
- * outcome with `hidden: true` in the `outcomes` of an event, stay in engine state and in what the Referee reads. A wake
- * is for the server, so the player never gets one. `mapstate.playerMaps` decides what of the maps is shown.
+ * A plugin takes the secrets out of its own data, or adds what its panel shows, with `Registry.addPlayerView`. An event
+ * with `hidden: true`, and an outcome with `hidden: true` in the `outcomes` of an event, stay in engine state and in what
+ * the Referee reads. A wake is for the server, so the player never gets one. `mapstate.playerMaps` decides what of the
+ * maps is shown.
  *
  * A plugin cuts the Referee's copy of its data with `Registry.addRefereeView`, and names the `{map, area}` of a hidden
  * roll in the `rolled_in` of its card.
@@ -48,12 +49,20 @@ export function isHidden(event: Event): boolean {
   return truthy(event.hidden as PyValue)
 }
 
-/** `events` without the hidden ones and the wakes, and without hidden outcomes inside the rest. */
+/**
+ * `events` without the hidden ones and the wakes, and without hidden outcomes inside the rest. An encounter loses its
+ * outcome index, because the index counts the hidden outcomes too.
+ */
 export function playerEvents(events: Event[]): Event[] {
   const shown: Event[] = []
   for (const event of events) {
     if (isHidden(event) || event.type === WAKE) continue
-    shown.push('outcomes' in event ? { ...event, outcomes: visibleOutcomes(event.outcomes as Outcome[]) } : event)
+    if (event.type === 'encounter' || event.type === 'encounter_ended') {
+      const { outcome: _outcome, ...rest } = event
+      shown.push(rest)
+    } else {
+      shown.push('outcomes' in event ? { ...event, outcomes: visibleOutcomes(event.outcomes as Outcome[]) } : event)
+    }
   }
   return shown
 }

@@ -56,13 +56,17 @@ export interface Connection {
   door?: Door
 }
 
-/** A one-way way out of `area` to the area `target.area` of the map `target.map`. A null target leads to no map yet. */
+/**
+ * A one-way way out of `area` to the area `target.area` of the map `target.map`. A null target leads to no map yet.
+ * `time` is the seconds that taking it passes; a link without it is instant.
+ */
 export interface Link {
   id: string
   area: string
   label: string
   target?: { map: string; area: string } | null
   at?: Point
+  time?: number
   door?: Door
 }
 
@@ -93,6 +97,8 @@ export interface GameMap {
   facts: Record<string, unknown>
   record: string | null
   stocker: string | null
+  /** True on a map where the party is safe, and absent on any other. */
+  settlement?: true
   plugins: PyDict<Record<string, unknown>>
   grid: Grid
   background: { kind: 'none' }

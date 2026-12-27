@@ -27,7 +27,7 @@ const SHOW_AFTER_MS = 700
 /** The longest a throw may hold the chat, in case the library never resolves. */
 const ROLL_LIMIT_MS = 10_000
 
-let box: Box | null = null
+let loading: Promise<Box> | null = null
 let layer: HTMLDivElement | null = null
 let colorset = ''
 
@@ -49,13 +49,19 @@ export function notation(cards: MechanicsCard[]): string | null {
 }
 
 async function ready(wanted: string): Promise<Box> {
-  if (box) {
-    if (wanted !== colorset) {
-      colorset = wanted
-      await box.updateConfig({ theme_colorset: wanted })
-    }
-    return box
+  loading ??= load(wanted).catch((error) => {
+    loading = null
+    throw error
+  })
+  const box = await loading
+  if (wanted !== colorset) {
+    colorset = wanted
+    await box.updateConfig({ theme_colorset: wanted })
   }
+  return box
+}
+
+async function load(wanted: string): Promise<Box> {
   if (!layer) {
     layer = document.createElement('div')
     layer.id = 'dice-3d'
@@ -73,23 +79,34 @@ async function ready(wanted: string): Promise<Box> {
     shadows: true, theme_material: 'glass', gravity_multiplier: 400, baseScale: 90, strength: 1.2,
   }) as unknown as Box
   await made.initialize()
-  box = made
   return made
 }
 
-/** Rolls the dice of `cards` in the color set `wanted`, and resolves when they are off the table. A failure rolls nothing. */
-export async function roll3d(cards: MechanicsCard[], wanted: string): Promise<void> {
+function hide(): void {
+  if (layer) layer.style.display = 'none'
+}
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Throws the dice of `cards` together in the color set `wanted`, and resolves when they have landed. They leave the
+ * table when `signal` aborts, also in the middle of the throw. A failure throws nothing.
+ */
+export async function roll3d(cards: MechanicsCard[], wanted: string, signal: AbortSignal): Promise<void> {
   const dice = notation(cards)
   if (!dice) return
   try {
-    const made = await ready(wanted)
+    const box = await ready(wanted)
+    if (signal.aborted) return hide()
+    signal.addEventListener('abort', () => {
+      box.clearDice()
+      hide()
+    })
     layer!.style.display = 'block'
-    await Promise.race([made.roll(dice), new Promise((resolve) => setTimeout(resolve, ROLL_LIMIT_MS))])
-    await new Promise((resolve) => setTimeout(resolve, SHOW_AFTER_MS))
-    made.clearDice()
+    await Promise.race([box.roll(dice), wait(ROLL_LIMIT_MS)])
+    await wait(SHOW_AFTER_MS)
   } catch (error) {
     console.warn('The 3D dice could not roll.', error)
-  } finally {
-    if (layer) layer.style.display = 'none'
+    hide()
   }
 }

@@ -39,7 +39,7 @@ export function stepLabel(step: CheckStep): string {
 
 /** The fields of each engine event, by event type. */
 export interface EngineEventFields {
-  moved: { map: string | null; from: string; to: string; connection?: string; link?: string; from_map?: string | null; route?: true; fled?: true }
+  moved: { map: string | null; from: string; to: string; connection?: string; link?: string; from_map?: string | null; route?: true; fled?: true; link_time?: true }
   route: { map: string | null; areas: string[]; to: string; stopped?: { area: string; reason: string } }
   area_revealed: { area: string }
   area_known: { map: string; area: string; hidden?: true }
@@ -66,7 +66,12 @@ export interface EngineEventFields {
   field_edited: { who: string | null; field: string; old: unknown; new: unknown }
   member_renamed: { member: string; old: string; new: string }
   character_created: { member: string }
-  hp_changed: Edited & { change: number; hp: number }
+  hp_changed: Edited & {
+    change: number
+    hp: number
+    /** The change went over the maximum, so the hit points stopped at it. */
+    over_max?: true
+  }
   condition_set: Edited & { condition: string }
   condition_cleared: Edited & { condition: string }
   coins_changed: Edited & { coin: string; change: number }
@@ -76,11 +81,17 @@ export interface EngineEventFields {
   coins_given: { from: string; to: string; coin: string; amount: number }
   gear_taken: { body: string; to: string; items: { item: string; name: string; quantity: number }[]; coins: Record<string, number> }
   gear_found: { coins: Record<string, number>; items: Record<string, unknown>[] }
-  light_requested: { who: string; source: string }
+  light_requested: {
+    who: string
+    source: string
+    /** The light is corrected, so the answer uses up nothing. */
+    correction?: true
+  }
   check_requested: CheckRequest
   check_resolved: { request: CheckRequest; outcome: CheckOutcome }
   light_lit: { source: string; bearer: string; amount: number; unit: string; id?: string }
-  light_out: { id: string; source: string; bearer: string | null }
+  /** `left` is the count of light sources that still burn. */
+  light_out: { id: string; source: string; bearer: string; left: number }
   light_passed: { from: string; to: string }
   time_passed: {
     from: number
@@ -90,6 +101,8 @@ export interface EngineEventFields {
     crossed: Record<string, number>
     /** The party rested through the pass. */
     rested?: true
+    /** The pass is the link time of a link that the party took. The party is on no map through it, so no stocking trigger runs. */
+    link_time?: true
   }
   time_set: { from: number; to: number }
   mechanics: { procedure: string; outcome: string; dice: string; rolls: number[]; total: number | null }
@@ -112,7 +125,8 @@ export interface EngineEventFields {
   combat_started: { rows: Row[] }
   combat_joined: { rows: Row[] }
   combat_ended: {
-    result: 'victory' | 'defeat' | 'fled'
+    /** `fled` when the party fled, `monsters_fled` when each foe did. */
+    result: 'victory' | 'defeat' | 'fled' | 'monsters_fled'
     /** The way out of the area that a party that fled takes. */
     way?: WayKey
   }
@@ -150,6 +164,7 @@ export interface EngineEventFields {
   }
   wake: { reason: string }
   session_started: { session: number }
+  session_ending: { session: number }
   session_ended: { session: number }
   ooc_note: {
     /** True when the note answers an out-of-character message of the player. */
@@ -199,7 +214,7 @@ export const ENGINE_EVENTS = {
   light_lit: { kind: BROADCAST, doc: 'A light source starts to burn, and the engine adds it to the light list.' },
   light_out: { kind: BROADCAST, doc: 'A light source burned out, or the player put it out.' },
   light_passed: { kind: BROADCAST, doc: 'The light of a member who died went to a living member.' },
-  time_passed: { kind: BROADCAST, doc: 'Engine time moved forward because the fiction moved on (ADR 0013).' },
+  time_passed: { kind: BROADCAST, doc: 'Engine time moved forward because the fiction moved on (ADR 0013). A pass with `link_time` is the link time of a link that the party took.' },
   time_set: { kind: BROADCAST, doc: 'Engine time was put at a new value to fix a mistake; no trigger acts on it.' },
   mechanics: { kind: BROADCAST, doc: 'The mechanics card of a roll or an edit.' },
   proposal: { kind: BROADCAST, doc: 'The Referee proposed a procedure, which waits for the player.' },
@@ -213,7 +228,7 @@ export const ENGINE_EVENTS = {
   judgment_lapsed: { kind: BROADCAST, doc: 'An answered judgment call did not resume its procedure, because the procedure now acts for the dead.' },
   combat_started: { kind: BROADCAST, doc: 'A fight started with its first rows.' },
   combat_joined: { kind: BROADCAST, doc: 'More foes joined the fight.' },
-  combat_ended: { kind: BROADCAST, doc: 'The fight ended in victory or defeat, or the party fled from it.' },
+  combat_ended: { kind: BROADCAST, doc: 'The fight ended in victory or defeat, or one side fled from it.' },
   round_started: { kind: BROADCAST, doc: 'A round of the fight started.' },
   round_ended: { kind: BROADCAST, doc: 'A round of the fight ended.' },
   member_died: { kind: BROADCAST, doc: 'The ruleset ruled that a party member died; the engine gives the member the dead condition.' },
@@ -227,6 +242,7 @@ export const ENGINE_EVENTS = {
   encounter_ended: { kind: BROADCAST, doc: 'The monsters of an encounter are beaten or gone.' },
   wake: { kind: BROADCAST, doc: 'The Referee must answer, so a Referee turn starts (ADR 0005).' },
   session_started: { kind: BROADCAST, doc: 'A session started; the chat shows its card.' },
+  session_ending: { kind: BROADCAST, doc: 'A session is about to end: it comes before the write-up, and again when the session closes. The log holds only what the triggers answer.' },
   session_ended: { kind: BROADCAST, doc: 'The player ended a session.' },
   ooc_note: { kind: BROADCAST, doc: 'The Referee wrote an out-of-character note.' },
 } as const satisfies { readonly [K in EngineEventName]: { kind: EventKind; doc: string } }

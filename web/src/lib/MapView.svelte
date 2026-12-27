@@ -13,9 +13,10 @@
   import { snapsOn } from './mapSnap.svelte'
   import { shownMapId, viewedMapId } from './mapView.svelte'
   import { areaBounds, inArea, keyedAreas, labelPoint, nearestOnLattice, partyToken, shapePath, tokenPoint } from './maps'
+  import { duration } from '@solo-rpg/shared/duration'
   import type { Action, Area, DoorState, EngineState, Point, Token } from '@solo-rpg/shared/protocol'
   import { openRecord } from './reader'
-  import { act, doorActions, game, linkActionFor, moveActionTo } from './socket.svelte'
+  import { act, doorActions, game, linkActionFor, moveActionTo, press } from './socket.svelte'
 
   let { snapshot, freeArea }: { snapshot: EngineState; freeArea: () => FreeArea } = $props()
 
@@ -131,9 +132,9 @@
     const k = view.k * scale
     menu = { id: d.id, x: view.x + d.at[0] * k, y: view.y + d.at[1] * k }
   }
-  function runDoorAction(command: Record<string, unknown> & { type: string }) {
+  function runDoorAction(e: MouseEvent, action: Action) {
     menu = null
-    act(command)
+    press(e, action)
   }
   // The player view holds only the tokens that the player may see, so each one is drawn.
   type Placed = { id: string; kind: Token['kind']; ref: string; label: string; at: Point; area: string }
@@ -199,7 +200,7 @@
       if (!home) return []
       const c = labelPoint(home.area, g)!
       const at: Point = l.at ?? [c[0], c[1] + g * 0.8]
-      return [{ id: l.id, label: l.label, at }]
+      return [{ id: l.id, label: l.time ? `${l.label} (${duration(l.time)})` : l.label, at }]
     }),
   )
 
@@ -288,19 +289,8 @@
     const k = Math.min(4, Math.max(0.25, view.k * Math.exp(-e.deltaY * 0.0015)))
     view = { k, x: px - ((px - view.x) * k) / view.k, y: py - ((py - view.y) * k) / view.k }
   }
-  function go(area: string) {
-    if (drag?.moved) return
-    const action = moveTo(area)
-    if (action) act(action.command)
-  }
-  function takeGap(action: Action | undefined) {
-    if (drag?.moved || !action) return
-    act(action.command)
-  }
-  function takeLink(link: string) {
-    if (drag?.moved) return
-    const action = linkVia(link)
-    if (action) act(action.command)
+  function take(e: MouseEvent | KeyboardEvent, action: Action | undefined) {
+    if (!drag?.moved && action) press(e, action)
   }
   $effect(() => {
     if (!mapOptions.hover) hover = null
@@ -369,8 +359,8 @@
           tabindex={gp.step ? 0 : -1}
           aria-hidden={!gp.step}
           aria-label={gp.step?.label}
-          onclick={() => takeGap(gp.step)}
-          onkeydown={(e) => e.key === 'Enter' && takeGap(gp.step)}
+          onclick={(e) => take(e, gp.step)}
+          onkeydown={(e) => e.key === 'Enter' && take(e, gp.step)}
         >
           {#if !gp.touching}<path class="gap-wall" d={gp.path} stroke-width={g} />{/if}
           <path class="gap-floor" d={gp.path} stroke-width={g * (gp.touching ? 0.8 : 0.75)} />
@@ -386,8 +376,8 @@
           role="button"
           tabindex="0"
           aria-label={a.area.name}
-          onclick={() => go(a.id)}
-          onkeydown={(e) => e.key === 'Enter' && go(a.id)}
+          onclick={(e) => take(e, moveTo(a.id))}
+          onkeydown={(e) => e.key === 'Enter' && take(e, moveTo(a.id))}
         />
         {#if a.look.pattern}<path class="pattern" d={a.path} fill="url(#map-{a.look.pattern})" />{/if}
         {#if map?.grid.type === 'square'}<path class="pattern" d={a.path} fill="url(#map-grid)" />{/if}
@@ -419,7 +409,7 @@
 
       {#each mapLinks as l (l.id)}
         {@const r = 7 * u}
-        <g class="maplink" class:reach={!!linkVia(l.id)} data-link={l.id} onclick={() => takeLink(l.id)} role="button" tabindex="0" aria-label={l.label} onkeydown={(e) => e.key === 'Enter' && takeLink(l.id)}>
+        <g class="maplink" class:reach={!!linkVia(l.id)} data-link={l.id} onclick={(e) => take(e, linkVia(l.id))} role="button" tabindex="0" aria-label={l.label} onkeydown={(e) => e.key === 'Enter' && take(e, linkVia(l.id))}>
           <rect x={l.at[0] - r} y={l.at[1] - r} width={2 * r} height={2 * r} rx={2 * u} />
           <path d="M{l.at[0] - 4 * u} {l.at[1] + 4 * u}h{3 * u}v{-3 * u}h{3 * u}v{-3 * u}h{3 * u}" />
           <text x={l.at[0]} y={l.at[1] + r + 8 * u}>{l.label}</text>
@@ -476,7 +466,7 @@
   {#if menu && menuDoor}
     <div class="door-menu" role="menu" aria-label="Door actions" style="left:{menu.x + 12}px;top:{menu.y + 12}px">
       {#each menuActions as action (action.id)}
-        <button type="button" role="menuitem" onclick={() => runDoorAction(action.command)}>{action.label}</button>
+        <button type="button" role="menuitem" onclick={(e) => runDoorAction(e, action)}>{action.label}</button>
       {:else}
         <p>{menuDoor.state === 'locked' ? 'Locked. Ask the Referee in the chat.' : 'Nothing to do here now.'}</p>
       {/each}

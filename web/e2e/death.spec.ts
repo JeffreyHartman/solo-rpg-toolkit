@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { enterTable, expect, giveItems, test } from './fixtures.ts'
+import { createCharacter, enterTable, expect, giveItems, litTorch, test } from './fixtures.ts'
 
 const shots = 'e2e-output/screenshots'
 mkdirSync(shots, { recursive: true })
@@ -8,25 +8,25 @@ mkdirSync(shots, { recursive: true })
 /** Brannoc at 2 HP in the gatehouse, in a fight against one goblin that has not acted yet. */
 const lastStand = (state: Record<string, any>) => {
   state.party.members = [{
-    id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 2, max: 6 }, ac: 5, hit_die: 'd8',
+    id: 'c1', name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 2, max: 6 }, ac_modifier: 4, hit_die: 'd8',
     abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
     saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
   }]
   state.next_ids = { ...state.next_ids, c: 1 }
-  state.items = []
+  litTorch(state)
   giveItems(state, 'c1', [['Sword', 1], ['Torch', 3]])
   state.maps[state.active_map].tokens.push({ id: 'monster-1', kind: 'monster', ref: 'goblin', label: 'goblin', area: 'gate', x: 12, y: 68 })
   state.combat = {
     map: state.active_map, round: 1, phase_label: 'party acts',
     rows: [{ id: 'm1', name: 'goblin', token: 'monster-1', out: false, hp: { value: 4, max: 4 }, status: 'alive' }],
     plugins: { ose: { phase: 'party', next: 'monsters', acted: [], waiting: [], outcomes: [], stats: {
-      m1: { ac: 6, thac0: 19, damage: '1d6', generic: false },
+      m1: { ac: 6, thac0: 19, attacks: [{ count: 1, name: null, damage: '1d6' }], generic: false },
     } } },
   }
 }
 
-// Brannoc's attack d20 misses. The goblin's d20 hits and its d6 deals 6. Wren's 3d6 for each ability, then a d8 hit die.
-const DICE = [2, 20, 6, ...Array<number>(18).fill(4), 5]
+// Brannoc's attack d20 misses. The goblin's d20 hits and its d6 deals 6. Wren's 3d6 for each ability, a d8 hit die, then 3d6 for the gold.
+const DICE = [2, 20, 6, ...Array<number>(18).fill(4), 5, 3, 4, 4]
 
 const REFEREE = [
   [
@@ -77,9 +77,7 @@ test('the last character dies, the player plays on as a ghost, and a new charact
 
   await page.getByRole('button', { name: 'Next steps' }).click()
   await page.getByTestId('fallen-offer').getByRole('button', { name: 'Make a new character' }).click()
-  const form = page.getByRole('form', { name: 'Create your character' })
-  await form.getByLabel('Name').fill('Wren')
-  await form.getByRole('button', { name: 'Create a character' }).click()
+  await createCharacter(page, 'Wren')
 
   await expect(page.locator('button.card', { hasText: 'Wren' })).toBeVisible()
   await expect(page.locator('button.card', { hasText: 'Brannoc' })).toHaveCount(0)
@@ -90,7 +88,7 @@ test('the last character dies, the player plays on as a ghost, and a new charact
 })
 
 const HERO = {
-  class: 'Fighter', level: 1, ac: 5, hit_die: 'd8', abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
+  class: 'Fighter', level: 1, ac_modifier: 4, hit_die: 'd8', abilities: { STR: 14, DEX: 12, CON: 11, INT: 9, WIS: 10, CHA: 8 },
   saves: { death: 12, wands: 13, paralysis: 14, breath: 15, spells: 16 },
 }
 
@@ -100,7 +98,7 @@ const oneDead = (state: Record<string, any>) => {
     { id: 'c1', name: 'Brannoc', ...HERO, hp: { value: 0, max: 6 }, conditions: ['dead'], died_in: { map: state.active_map, area: 'gate' } },
     { id: 'c2', name: 'Aldo', ...HERO, hp: { value: 6, max: 6 } },
   ]
-  state.light = [{ id: 'l1', source: 'torch', bearer: 'c2', remaining: { value: 3600, max: 3600 } }]
+  litTorch(state, 'c2')
   giveItems(state, 'c2', [['Rope', 1]])
 }
 

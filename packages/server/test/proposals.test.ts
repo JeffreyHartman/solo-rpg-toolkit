@@ -42,7 +42,7 @@ function campaign(t: TestContext, party = [{ name: 'Brannoc' }]) {
   return (rolls: number[] = [], registry: Registry = oseRegistry()) => openTestCampaign(root, registry, new ScriptedDice(rolls))
 }
 
-const SCORED = [{ name: 'Brannoc', abilities: { STR: 14, DEX: 8 }, saves: { breath: 15 } }]
+const SCORED = [{ name: 'Brannoc', class: 'Fighter', abilities: { STR: 14, DEX: 8 } }]
 
 test('a proposal names its member input by name in the log and refuses a name as the input', (t) => {
   const engine = oseEngine(t, [])
@@ -204,6 +204,7 @@ test('a saving throw succeeds at or over the save from character data', (t) => {
   const mechanics = answer(engine, card.id, 'confirm')[1]!
 
   assert.deepEqual([mechanics.procedure, mechanics.total, mechanics.outcome], ['ose.saving_throw', 15, 'success'])
+  assert.match(mechanics.text as string, /rolled 15 \(13, modifier \+2\), needs/)
   assert.deepEqual(mechanics.target, { value: 15, source: "Brannoc's save vs breath", compare: '>=' })
 })
 

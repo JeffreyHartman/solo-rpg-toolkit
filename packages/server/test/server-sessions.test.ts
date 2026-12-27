@@ -458,10 +458,12 @@ for (const kind of ['recap', 'write-up'] as const) {
     const engine = secretDoorEngine(t)
     const secret = join(engine.paths.referee, 'Area 4 secret.md')
     writeFileSync(secret, 'A door hides behind the tapestry.')
-    const [state, read, searched] = await toolResults(
-      engine, kind, Call('mcp__engine__state'), Call('Read', { file_path: secret }), Call('Grep', { pattern: 'door', path: engine.paths.referee }),
+    const take = Call('mcp__engine__edit', { who: 'c1', change: 'add_item', value: 'rope', reason: 'It hangs on a hook.' })
+    const [unchanged, , state, read, searched] = await toolResults(
+      engine, kind, Call('mcp__engine__state'), take, Call('mcp__engine__state'), Call('Read', { file_path: secret }), Call('Grep', { pattern: 'door', path: engine.paths.referee }),
     )
 
+    assert.equal((unchanged!.output as { state: unknown }).state, 'Unchanged: the <state> block of this turn still holds.')
     assert.deepEqual((state!.output as { state: unknown }).state, engine.playerState())
     assert.deepEqual([read!.denied, searched!.denied], [true, true])
   })
@@ -482,8 +484,8 @@ test('start session ends a conversation left over from a closed session', async 
 })
 
 const QUIET_MOVES = [
-  '- The party moves from Long Hall to Gatehouse. Turn 2.',
-  '- The party moves from Gatehouse to Long Hall. Turn 3.',
+  '- The party moves from Long Hall to Gatehouse. Day 1, turn 3.',
+  '- The party moves from Gatehouse to Long Hall. Day 1, turn 4.',
 ]
 
 /** A campaign whose session 1 ended with two quiet moves the Referee did not see, and a Referee for session 2. */

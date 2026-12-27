@@ -1,11 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, menuAction, test } from './fixtures.ts'
+import { createCharacter, expect, lightTorch, menuAction, test } from './fixtures.ts'
 
 // Fixed dice, in the order the engine asks for them.
 const DICE = [
   ...Array(18).fill(4), 6, // Tess: 3d6 x6 (all 12s), d8 hit points
+  3, 4, 4, //                 starting gold: 110 gp
   1, 1, 6, //                 make: straight hall, straight hall, straight chamber
   1, //                       first entry to Area 1 down the stair: encounter table (no encounter)
   1, //                       first entry to Area 2: encounter table (no encounter); FlexTale stocks level 1, so OSE makes no wandering check
@@ -157,8 +158,7 @@ test('a delve over two sessions, from a new campaign to the recap', async ({ pag
   await page.getByRole('button', { name: 'Create' }).click()
   const start = page.getByRole('button', { name: 'Start the campaign' })
   await expect(start).toBeDisabled()
-  await page.getByLabel('Name', { exact: true }).fill('Tess')
-  await page.getByRole('button', { name: 'Create a character' }).click()
+  await createCharacter(page, 'Tess')
   await expect(start).toBeEnabled()
   const vault = join(harness.campaigns, readdirSync(harness.campaigns)[0], 'vault')
   expect(readFileSync(join(vault, '_Campaign.md'), 'utf8')).toContain('Find the lost bell under the hill')
@@ -183,7 +183,8 @@ test('a delve over two sessions, from a new campaign to the recap', async ({ pag
   await expect(page.getByText('The party goes from Hill road to Dungeon mouth by way of Ford.')).toBeVisible()
   await expect(page.locator('svg text', { hasText: 'collapsed stair' })).toBeVisible()
 
-  // Tess takes the stair down to level 1, then walks into the next area. Each first entry wakes the Referee.
+  // Tess lights the torch of the starting gear, takes the stair down to level 1, then walks into the next area. Each first entry wakes the Referee.
+  await lightTorch(page)
   await page.getByRole('button', { name: 'Take the collapsed stair' }).click()
   await expect(page.getByText('Stone steps lead down.')).toBeVisible()
   // The route started no turn: the stair's turn is the second one of the script, not the third.

@@ -15,7 +15,7 @@ import { pyCopy } from '../src/python.ts'
 import type { Registry } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import { wake, type Door, type Event, type State } from '../src/state.ts'
-import { bareEngine, BUILTIN_PLUGINS, makeCampaign, NO_WANDERING_PLUGINS, OSE_DATA_DIR, reopen, tempFolder, testRules } from './fixtures.ts'
+import { bareEngine, BUILTIN_PLUGINS, makeCampaign, NO_RULES, NO_WANDERING_PLUGINS, OSE_DATA_DIR, reopen, tempFolder, testRules } from './fixtures.ts'
 import { encounterState, writeTables } from './flextale-fakes.ts'
 
 /** Five 30 by 30 areas in a row, 10 apart, on a 10-unit grid. Every area but `end` starts explored. */
@@ -416,7 +416,7 @@ test('the digest gives a route one line that does not repeat each step', (t) => 
   engine.act({ type: 'drop', at: centre(120) })
 
   assert.deepEqual(engine.unseenDigest().referee!.split('\n').slice(1), [
-    '- The party goes from Gatehouse to Crypt by way of Long Hall, Well Room. Turn 1. Turn 2. Turn 3.',
+    '- The party goes from Gatehouse to Crypt by way of Long Hall, Well Room. Day 1, turn 2. Day 1, turn 3. Day 1, turn 4.',
   ])
 })
 
@@ -434,7 +434,7 @@ test('a route into visited areas counts each step for the flextale backtrack tri
   writeTables(data)
   const campaign = makeCampaign(join(root, 'campaign'), { plugins: ['ose', 'flextale'], mapData: { ...pyCopy(ROW_MAP), stocker: 'flextale' } })
   const engine = reopen(campaign, new ScriptedDice([]), {
-    ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, null), flextale: () => new FlextalePlugin(data),
+    ...BUILTIN_PLUGINS, ose: () => new OsePlugin(OSE_DATA_DIR, NO_RULES, null), flextale: () => new FlextalePlugin(data),
   })
   engine.act({ type: 'drop', at: centre(120) })
   assert.equal(encounterState(engine).backtracks, 0)
@@ -486,6 +486,22 @@ test('a drop on a connected area takes the open way before a closed door', (t) =
   const events = engine.act({ type: 'drop', at: centre(80) })
 
   assert.deepEqual(moved(events).map((e) => e.connection), ['hall-well-arch'])
+})
+
+test('a route stops before a link with a time, which passes with a click of its own', (t) => {
+  const mapData = pyCopy(ROW_MAP)
+  mapData.connections = mapData.connections!.filter((c) => c.id !== 'well-crypt')
+  mapData.links = [{ id: 'road', area: 'well', label: 'road', target: { map: 'level-1', area: 'crypt' }, time: 3600 }]
+  const engine = bare(t, { mapData })
+
+  assert.throws(() => engine.act({ type: 'drop', at: centre(120) }), NoRouteError)
+  engine.act({ type: 'drop', at: centre(80) })
+
+  assert.deepEqual([partyArea(engine.state()), engine.state().time], ['well', 0])
+
+  engine.act(engine.availableActions().find((a) => a.command.link === 'road')!.command)
+
+  assert.deepEqual([partyArea(engine.state()), engine.state().time], ['crypt', 3600])
 })
 
 test('a drop on the passage between two areas steps through it', (t) => {

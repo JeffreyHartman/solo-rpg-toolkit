@@ -126,11 +126,14 @@ const DUNGEON = [
   text(220, 36, '<b>Searching</b>', H2), text(250, 36, 'Synthetic searching.'),
 ]
 const ELSEWHERE = [
-  'ose.creating_a_character', 'ose.ability_checks', 'ose.damage', 'ose.saving_throws', 'ose.encounters', 'ose.surprise',
-  'ose.encounter_distance', 'ose.monster_reactions', 'ose.evasion', 'ose.initiative', 'ose.attack_rolls', 'ose.ascending_ac',
+  'ose.creating_a_character', 'ose.thief_skills', 'ose.buying_equipment', 'ose.gaining_levels', 'ose.ability_checks', 'ose.damage', 'ose.natural_healing',
+  'ose.saving_throws', 'ose.encounters', 'ose.surprise', 'ose.encounter_distance', 'ose.monster_reactions', 'ose.evasion', 'ose.initiative',
+  'ose.attack_rolls', 'ose.ascending_ac',
 ]
+/** The rule that only the Rules Tome holds. */
+const RULES_TOME_ONLY = 'ose.awarding_xp'
 
-for (const spec of [PLAYERS_TOME, CLASSIC_RULES_TOME]) {
+for (const [spec, elsewhere] of [[PLAYERS_TOME, ELSEWHERE], [CLASSIC_RULES_TOME, [...ELSEWHERE, RULES_TOME_ONLY]]] as const) {
   test(`a tome import writes its own file and reports the sections it holds and lacks [${spec.file}]`, async (t) => {
     const tmp = tempFolder(t)
 
@@ -139,7 +142,7 @@ for (const spec of [PLAYERS_TOME, CLASSIC_RULES_TOME]) {
     assert.deepEqual(readdirSync(join(tmp, 'ose')), [spec.file])
     assert.ok(readFileSync(join(tmp, 'ose', spec.file), 'utf8').startsWith('<!-- page 12 -->\n\n# Dungeon Adventuring'))
     assert.deepEqual(report.found, ['ose.doors', 'ose.searching', 'ose.wandering_monsters'])
-    assert.deepEqual(report.missing, ELSEWHERE)
+    assert.deepEqual(report.missing, elsewhere)
   })
 }
 
@@ -155,8 +158,8 @@ test('the command counts each rule once when a booklet and a tome both hold it',
   })
 
   assert.equal(code, 0)
-  assert.ok(out.includes('rules-tome.md: Found 3 of 15 rule index sections, written to ' + join(tmp, 'lib', 'ose', 'rules-tome.md')), out.join('\n'))
-  assert.equal(out.at(-1), `Found 3 of 15 rule index sections in 2 files; missing: ${ELSEWHERE.join(', ')}`)
+  assert.ok(out.includes('rules-tome.md: Found 3 of 20 rule index sections, written to ' + join(tmp, 'lib', 'ose', 'rules-tome.md')), out.join('\n'))
+  assert.equal(out.at(-1), `Found 3 of 20 rule index sections in 2 files; missing: ${[...ELSEWHERE, RULES_TOME_ONLY].join(', ')}`)
 })
 
 /** The tomes row of the Books screen over fake PDFs, each an empty file whose name picks its synthetic XML. */
@@ -195,7 +198,7 @@ test('the tomes row imports a tome and reports its sections', async (t) => {
 
   const report = await row.run(detection.found, ignore)
 
-  assert.ok(report.lines[0]!.startsWith(`${PLAYERS}: found 3 of 15 rule index sections, written to `), report.lines[0])
+  assert.ok(report.lines[0]!.startsWith(`${PLAYERS}: found 3 of 19 rule index sections, written to `), report.lines[0])
   assert.ok(report.lines[0]!.endsWith(`; missing: ${ELSEWHERE.join(', ')}`))
 })
 

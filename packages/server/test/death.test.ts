@@ -20,7 +20,7 @@ import { goblinFight, HAND_MADE_MAP, openOse, oseEngine, type CampaignOptions, t
 
 /** Brannoc, who gets the id `c1` as the first member of a test campaign. */
 const BRANNOC: NewMember = {
-  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 3, max: 6 }, ac: 5, abilities: { STR: 14 }, saves: {},
+  name: 'Brannoc', class: 'Fighter', level: 1, hp: { value: 3, max: 6 }, ac_modifier: 4, abilities: { STR: 14 },
 }
 
 /** A goblin fight on the default map in the monsters' phase, with goblin m1 waiting for the Referee. */
@@ -112,8 +112,9 @@ test('a procedure for a dead member is refused while another member lives', (t) 
   assert.ok(engine.availableActions().some((a) => a.id === 'ose.search'))
 })
 
-const WREN_ROLLS = [...Array<number>(18).fill(4), 5] // 3d6 of 12 for each ability, then a d8 hit die of 5
+const WREN_ROLLS = [...Array<number>(18).fill(4), 5, 3, 4, 4] // 3d6 of 12 for each ability, a d8 hit die of 5, then 3d6 for the gold
 
+const ROLL_SCORES = { type: 'ose.roll_scores', method: '3d6' }
 const CREATE_WREN = { type: 'procedure', name: 'ose.create_character', inputs: { class: 'Fighter', character_name: 'Wren' } }
 
 test('a new character replaces the dead one, whose body and gear stay in the area', (t) => {
@@ -122,11 +123,13 @@ test('a new character replaces the dead one, whose body and gear stay in the are
   engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '-5', reason: 'The ceiling falls.' }, 'referee')
   const area = engine.state().maps['level-1']!.tokens.find((tk) => tk.kind === 'party')!.area
   const replaced = openOse(engine.paths.root, new ScriptedDice(WREN_ROLLS))
+  replaced.act(ROLL_SCORES)
 
   const events = replaced.act(CREATE_WREN)
 
   const state = replaced.state()
   assert.deepEqual(state.party.members.map((m) => [m.id, m.name]), [['c2', 'Wren']])
+  assert.equal(state.party.members[0]!.coins!.gp, 110)
   const body = state.maps['level-1']!.tokens.find((tk) => tk.kind === 'body')!
   assert.deepEqual([body.ref, body.label, body.area], ['c1', "Brannoc's body", area])
   assert.deepEqual([(body.member as Member).id, (body.member as Member).conditions], ['c1', ['dead']])
@@ -142,6 +145,7 @@ test('the body stays where the character died when the Referee moves the party b
   const died = engine.state().maps['level-1']!.tokens.find((tk) => tk.kind === 'party')!.area
   engine.act({ type: 'place_party', map: 'level-1', area: 'hall', reason: 'Wren waits in the hall.' }, 'referee')
   const replaced = openOse(engine.paths.root, new ScriptedDice(WREN_ROLLS))
+  replaced.act(ROLL_SCORES)
 
   const events = replaced.act(CREATE_WREN)
 
@@ -171,6 +175,7 @@ test('the Referee cannot propose a procedure for a dead member', (t) => {
 test('a body in an area does not stop the party there as a monster does', (t) => {
   const engine = fallenEngine(t)
   const replaced = openOse(engine.paths.root, new ScriptedDice(WREN_ROLLS))
+  replaced.act(ROLL_SCORES)
   replaced.act(CREATE_WREN)
 
   replaced.act({ type: 'move', to: 'hall' })
@@ -244,8 +249,9 @@ test('a dead member gives its gear to a living one and receives none', (t) => {
 
 test('each light source of a member who dies passes to the first living member', (t) => {
   const engine = oseEngine(t, [], { party: [BRANNOC, { ...BRANNOC, name: 'Aldo' }, { ...BRANNOC, name: 'Wren' }] })
-  engine.act({ type: 'light', op: 'light', who: 'c1', source: 'lantern' })
-  engine.act({ type: 'light', op: 'light', who: 'c3', source: 'torch' })
+  for (const [who, value] of [['c1', 'lantern'], ['c3', 'torch']]) {
+    engine.act({ type: 'edit', who, change: 'light', value, correction: true, reason: 'It was lit before.' }, 'referee')
+  }
 
   const events = engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '-5', reason: 'The ceiling falls.' }, 'referee')
 
@@ -346,6 +352,7 @@ test('a new character takes all the items and coins of the body in the area, and
   for (const value of ['+14 gp', '+3 sp']) engine.act({ type: 'edit', who: 'c1', change: 'coins', value, reason: 'His pay.' }, 'referee')
   engine.act({ type: 'edit', who: 'c1', change: 'hp', value: '-5', reason: 'The ceiling falls.' }, 'referee')
   const replaced = openOse(engine.paths.root, new ScriptedDice(WREN_ROLLS))
+  replaced.act(ROLL_SCORES)
   replaced.act(CREATE_WREN)
   const before = replaced.state().party.members[0]!.coins!
   replaced.moveCursor()

@@ -3,10 +3,10 @@
  * record of each encounter.
  *
  * The answer rolls the distance, the surprise of the party, the surprise of the monsters and the reaction, in that
- * order, places the monster token and shows the encounter card. A hostile group starts a fight or joins it. Any other
- * group stands by, and a wake asks the Referee to play it. The record is in `state.ose.encounters` (`data.ts`) while the
- * token is on a map: the engine removes the token of a group that is all out of a fight. When the token goes, the module
- * emits `encounter_ended`.
+ * order, places the monster token, whose line replaces that of the event, and shows the encounter card. A hostile group
+ * starts a fight or joins it. Any other group stands by, and a wake asks the Referee to play it. The record is in
+ * `state.ose.encounters` (`data.ts`) while the token is on a map: the engine removes the token of a group that is all
+ * out of a fight. When the token goes, the module emits `encounter_ended`.
  */
 import { PluginError } from '../../../packages/server/src/errors.ts'
 import type { EngineEvent } from '../../../packages/server/src/events.ts'
@@ -17,8 +17,9 @@ import { wake, type Event, type Token } from '../../../packages/server/src/state
 import { rollTable, type TableRoll } from '../../../packages/server/src/tables.ts'
 import { timeOf } from '../../../packages/server/src/time.ts'
 import { placeGroup } from '../../../packages/server/src/commands/tokens.ts'
-import { groupToken, joinFight, loadBestiary } from './combat.ts'
-import { encounterOf, oseData, type EncounterRecord } from './data.ts'
+import type { Bestiary } from './bestiary.ts'
+import { groupToken, joinFight } from './combat.ts'
+import { encounterOf, oseData, type EncounterRecord, type OseData } from './data.ts'
 import { TIME_UNITS } from './dungeon-turn.ts'
 
 /** The two results of the surprise table. A result text starts with its label. */
@@ -32,21 +33,26 @@ const REACTIONS: { id: EncounterRecord['reaction']; label: string; tone: string 
   { id: 'friendly', label: 'Friendly', tone: 'good' },
 ]
 
-export function register(registry: Registry, dataDir: string): void {
+export function register(registry: Registry, dataDir: string, bestiary: Bestiary): void {
   registry.addOutcomes('ose.encounter', REACTIONS, 'ose.encounters')
-  registry.addResponder('encounter', encounterResponder(dataDir))
+  registry.addResponder('encounter', encounterResponder(dataDir, bestiary))
   registry.addTrigger('token', encounterEndTrigger)
   registry.addTrigger('moved', metOnEntryTrigger)
   registry.addTrigger('moved', leftBehindTrigger)
 }
 
-function encounterResponder(dataDir: string): Responder<EngineEvent<'encounter'>> {
+/** Take the outcome index out of the player's copy of each record, because it counts the hidden outcomes too. */
+export function hideOutcomeIndex(data: OseData): void {
+  for (const record of Object.values(data.encounters ?? {})) delete record.outcome
+}
+
+function encounterResponder(dataDir: string, bestiary: Bestiary): Responder<EngineEvent<'encounter'>> {
   return (state, event, ctx) => {
     const { cause, monsters, outcome } = event
-    const bestiary = loadBestiary(dataDir)
-    const { ref, label } = groupToken(monsters, bestiary)
+    const { ref, label } = groupToken(monsters, bestiary, ctx.dice)
     const { card, met, ...rolled } = rollEncounter(label, dataDir, ctx.dice)
     const placed = placeGroup(state, event.area ?? partyArea(state), ref, label, `the encounter roll: ${monsters}`)
+    delete event.text
     const token = placed.token as Token
     const record: EncounterRecord = {
       map: placed.map as string, area: token.area, cause, monsters, ...(outcome === undefined ? {} : { outcome }), ...rolled,
@@ -98,10 +104,11 @@ const encounterEndTrigger: Trigger<EngineEvent<'token'>> = (state, event) => {
   const record = encounterOf(state, token)
   if (event.change !== 'removed' || record === null) return []
   delete oseData(state).encounters![token]
-  const { map, area, cause, outcome } = record
+  const { map, area, cause, outcome, fled } = record
+  const fought = { none: 'are beaten', some: 'are dead or fled', all: 'fled' }[fled ?? 'none']
   return [{
     type: 'encounter_ended', map, area, token, cause, ...(outcome === undefined ? {} : { outcome }), result: event.out ? 'won' : 'parted',
-    text: `The encounter is over: the monsters are ${event.out ? 'beaten' : 'gone'}.`,
+    text: `The encounter is over: the monsters ${event.out ? fought : 'are gone'}.`,
     ...(event.hidden ? { hidden: true } : {}),
   }]
 }

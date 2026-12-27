@@ -3,8 +3,8 @@
  * the party on a map with no link.
  *
  *     {type: "make_map", source: "referee", map, name, reason, size: [width, height], facts?, grid?, ground?,
- *      areas: [area], connections: [{id, a, b, label?}], links?: [{id, area, label, target?: {map, area}, at?: [x, y]}],
- *      stocker?: str | null}
+ *      areas: [area], connections: [{id, a, b, label?}], links?: [{id, area, label, target?: {map, area}, at?: [x, y],
+ *      time?: {amount, unit}}], stocker?: str | null, settlement?: bool}
  *
  * where an area is `{id, name, fog?, shape?, terrain?, features?, description?}`. Source `generator` runs a registered
  * `make` procedure; `generators.ts` describes its command. The engine checks only the structure (ADR 0006) and lays out
@@ -15,10 +15,11 @@ import { doorProblems } from './doors.ts'
 import { IllegalActionError, StockerError } from '../errors.ts'
 import { generatorMap } from '../generators.ts'
 import { box, layOut, LayoutError } from '../geometry.ts'
-import { addMap, DEFAULT_GRID, findMap, maps, placeParty as putParty, reachedAreas, type MapData } from '../mapstate.ts'
+import { activeMapId, addMap, DEFAULT_GRID, findMap, maps, placeParty as putParty, reachedAreas, type MapData } from '../mapstate.ts'
 import { checkHashable, pyDict, pyDictOf, pyEquals, pyFormatG, pyGet, pyList, pyOr, pyRepr, pyStr, pyStrip, truthy, type PyDict, type PyValue } from '../python.ts'
 import type { CommandContext, Registry } from '../registry.ts'
 import { noRoll, type Event, type ShapePart, type State } from '../state.ts'
+import { amountSeconds, type TimeUnit } from '../time.ts'
 
 export const FOGS = ['hidden', 'known', 'explored'] as const
 export const GRID_TYPES = ['square', 'none'] as const
@@ -50,7 +51,7 @@ function pyTypeOf(value: unknown): string {
 
 /**
  * Store the map of a `make_map` command, from source `referee` or from a `make` procedure of `registry`. A command with
- * no `stocker` key gets `registry.defaultStocker`. Throws `StockerError` for a stocker that `registry` does not have.
+ * no `stocker` key gets `registry.defaultStocker`, or none on a settlement. Throws `StockerError` as `checkStocker` does.
  * The `map_made` event names the entrance area of a generator map, and null for a map made by hand.
  */
 export function makeMap(state: State, command: Dict, registry: Registry, ctx: CommandContext | null = null): Event[] {
@@ -61,16 +62,16 @@ export function makeMap(state: State, command: Dict, registry: Registry, ctx: Co
   let mapData: PyDict<PyValue>
   let problems: string[]
   if (source === 'referee') {
-    ;[mapData, problems] = refereeMap(command)
+    ;[mapData, problems] = refereeMap(command, registry.timeUnits)
   } else if (source === 'generator' && ctx !== null) {
     ;[mapData, entrance, problems] = generatorMap(command, registry.makeProcedures, ctx)
   } else {
     throw new IllegalActionError(`make_map cannot make a map from source ${pyRepr(source)}; use source 'referee' or 'generator'`)
   }
-  mapData.stocker = Object.hasOwn(command, 'stocker')
-    ? (command.stocker ?? null) as PyValue
-    : registry.defaultStocker(source === 'generator' ? pyStr(command.plugin) : null)
-  checkStocker(mapData.stocker, Object.keys(registry.stockers))
+  const settlement = truthy(mapData.settlement)
+  if (Object.hasOwn(command, 'stocker')) mapData.stocker = (command.stocker ?? null) as PyValue
+  else mapData.stocker = settlement ? null : registry.defaultStocker(source === 'generator' ? pyStr(command.plugin) : null)
+  checkStocker(mapData.stocker, Object.keys(registry.stockers), settlement)
   const laidOut = storeMap(state, mapId, mapData, problems)
   const name = mapData.name
   const by = source === 'generator' ? ` with ${pyStr(command.plugin)}/${pyStr(command.procedure)}` : ''
@@ -88,7 +89,7 @@ export function makeMap(state: State, command: Dict, registry: Registry, ctx: Co
 }
 
 /** The save-format map of a `make_map` command, with no stocker, and each repeated or missing area id. */
-export function refereeMap(command: Dict): [PyDict<PyValue>, string[]] {
+export function refereeMap(command: Dict, units: readonly TimeUnit[]): [PyDict<PyValue>, string[]] {
   const problems: string[] = []
   const areas = pyDict<PyValue>()
   pyList(pyOr(command.areas, [])).forEach((raw, index) => {
@@ -105,14 +106,28 @@ export function refereeMap(command: Dict): [PyDict<PyValue>, string[]] {
     ['size', (command.size ?? null) as PyValue],
   ])
   if (truthy(command.ground as PyValue)) mapData.ground = command.ground as PyValue
+  if (truthy(command.settlement as PyValue)) mapData.settlement = true
   mapData.areas = areas
   mapData.connections = pyList(pyOr(command.connections, [])).filter(isDict).map((c) => pick(c, ['id', 'a', 'b', 'label', 'door']))
-  mapData.links = pyList(pyOr(command.links, [])).filter(isDict).map((k) => {
-    const link = pick(k, ['id', 'area', 'label', 'at', 'door'])
-    link.target = (pyGet(k, 'target') ?? null) as PyValue
-    return link
-  })
+  mapData.links = pyList(pyOr(command.links, [])).filter(isDict).map((k) => linkData(k, units))
   return [mapData, problems]
+}
+
+/** The save-format link of `raw`, a link as the Referee gives it, with `time` as `{amount, unit}`. */
+export function linkData(raw: Dict, units: readonly TimeUnit[]): PyDict<PyValue> {
+  const link = pick(raw, ['id', 'area', 'label', 'at', 'door'])
+  link.target = (pyGet(raw, 'target') ?? null) as PyValue
+  const time = pyGet(raw, 'time') ?? null
+  if (time !== null) link.time = linkTime(time, units)
+  return link
+}
+
+/** The seconds of `time`, the `{amount, unit}` that the Referee gives a link. */
+export function linkTime(time: unknown, units: readonly TimeUnit[]): number {
+  if (!isDict(time)) throw new IllegalActionError(`the time of a link is {amount, unit}, got ${pyRepr(time)}`)
+  const seconds = amountSeconds(units, time)
+  if (seconds <= 0) throw new IllegalActionError(`the time of a link is a positive amount, got ${pyRepr(time.amount)}`)
+  return seconds
 }
 
 /** The entries of `value` for a `{**value}` spread, which Python refuses for anything but a dict. */
@@ -125,9 +140,10 @@ function pick(raw: Dict, keys: readonly string[]): PyDict<PyValue> {
   return pyDict(keys.filter((key) => Object.hasOwn(raw, key)).map((key) => [key, raw[key] as PyValue]))
 }
 
-/** Throw `StockerError` unless `name` is null or a registered stocker in `stockers`. */
-export function checkStocker(name: unknown, stockers: readonly string[]): void {
+/** Throw `StockerError` unless `name` is null, or a registered stocker in `stockers` for a map that is not a settlement. */
+export function checkStocker(name: unknown, stockers: readonly string[], settlement: boolean): void {
   if (name === null || name === undefined) return
+  if (settlement) throw new StockerError(`a settlement has no stocker, because the party is safe there; got ${pyRepr(name)}`)
   checkHashable(name)
   if (typeof name === 'string' && stockers.includes(name)) return
   throw new StockerError(
@@ -286,11 +302,12 @@ export function placeParty(state: State, command: Dict): Event[] {
       `area '${areaId as string}' has no connection or link, so the party cannot stand there; pick an area that a connection or a link reaches`,
     )
   }
+  const from = activeMapId(state)
   const [, scenery] = putParty(state, mapId as string, areaId as string)
   const did = `The party is at ${target.areas[areaId as string]!.name}, on ${target.name}`
   return [{
     type: 'mechanics', procedure: 'place_party', outcome: 'placed', ...noRoll(),
-    reason, map: mapId, area: areaId, text: `${did}. Reason: ${reason}`,
+    reason, map: mapId, from_map: from, area: areaId, text: `${did}. Reason: ${reason}`,
   }, ...scenery]
 }
 
