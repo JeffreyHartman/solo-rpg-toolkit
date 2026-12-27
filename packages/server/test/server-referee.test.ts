@@ -194,8 +194,8 @@ test('the input of a waking command marks the hidden events, and the context dra
 
   assert.equal(referee.turnsSeen[0]!.playerInput, `The player clicked an action. The engine reports:
 - New area: Area 2.
-- Encounter: rolled 13 on d20: Secret (hidden from the player)
-- Secret: rolled 1 on d20: A hidden latch (hidden from the player)
+- Encounter: Secret [table row: Secret] (hidden from the player)
+- Secret: A hidden latch [table row: A hidden latch] (hidden from the player)
 - Encounter in Area 2 (new area): nothing obvious.
 - The Referee must answer: the encounter roll in Area 2 (new area) finds: secret
 - The Referee must answer: the party enters Area 2, an area it has not explored
@@ -285,6 +285,17 @@ test('ask the referee on a card starts a turn whose input names the card and its
   assert.ok(input.includes('Goblin takes 5 damage.'), input)
   assert.equal(messages[0]!.type, 'player')
   assert.ok(refereeEvents(messages).map((e) => e.text).includes('The goblin reels.'))
+})
+
+test('ask the referee on a table card gives the Referee the whole row', async (t) => {
+  const { client, referee } = await refereeClient(t, [[Say('Stones fill the hall.')]])
+  const card = { outcome_label: 'Obstacle', text: 'Obstacle: Rubble', table_text: 'Rubble: Strength check' }
+
+  client.send({ type: 'ask', cards: [card] })
+  await receiveTurn(client)
+
+  const input = referee.turnsSeen[0]!.playerInput
+  assert.ok(input.includes('Obstacle: Rubble [table row: Rubble: Strength check]'), input)
 })
 
 test('ask the referee with cards that are not mechanics cards gets an error and no turn', async (t) => {

@@ -207,7 +207,7 @@ export function rollEncounter(state: State, areaId: string, dataDir: string, ctx
 }
 
 /** The first `n` code points of `text`, as Python's `text[:n]`. */
-export function head(text: string, n: number): string {
+function head(text: string, n: number): string {
   return [...text].slice(0, n).join('')
 }
 
