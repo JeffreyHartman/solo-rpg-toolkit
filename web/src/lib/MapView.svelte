@@ -78,14 +78,14 @@
       const dy = ((by - ay) / length) * reach
       const from: Point = aShown ? [ax - dx, ay - dy] : [ax, ay]
       const to: Point = bShown ? [bx + dx, by + dy] : [bx, by]
+      const lit = c.a === party?.area || c.b === party?.area
       return [{
         id: c.id,
         path: `M${from[0]} ${from[1]}L${to[0]} ${to[1]}`,
         between: `M${ax} ${ay}L${bx} ${by}`,
         touching: c.gap.touching,
-        lit: c.a === party?.area || c.b === party?.area,
-        step: stepThrough(c.id, c.a === party?.area ? c.b : c.a),
-        label: c.label ?? 'passage',
+        lit,
+        step: lit ? stepThrough(c.id, c.a === party?.area ? c.b : c.a) : undefined,
       }]
     }),
   )
@@ -346,8 +346,8 @@
           class:reach={!!gp.step}
           role="button"
           tabindex={gp.step ? 0 : -1}
-          aria-disabled={!gp.step}
-          aria-label={gp.label}
+          aria-hidden={!gp.step}
+          aria-label={gp.step?.label}
           onclick={() => takeGap(gp.step)}
           onkeydown={(e) => e.key === 'Enter' && takeGap(gp.step)}
         >

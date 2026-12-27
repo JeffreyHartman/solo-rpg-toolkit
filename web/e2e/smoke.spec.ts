@@ -188,7 +188,7 @@ test('a delve over two sessions, from a new campaign to the recap', async ({ pag
   await expect(said).toHaveCount(2)
   await expect(page.locator('.mapname')).not.toHaveText('The Hill Road')
   await expect(page.getByRole('button', { name: 'Take the stair up' })).toBeVisible()
-  await page.getByRole('button', { name: 'Take the north passage' }).click()
+  await page.locator('nav.actions').getByRole('button', { name: 'Take the north passage' }).click()
   await expect(page.locator('svg text', { hasText: 'Area 2' })).toBeVisible()
   await expect(page.getByText('A hall opens ahead.')).toBeVisible()
 

@@ -192,3 +192,16 @@ test('the map draws each token that the player can see, with its label', async (
   await expect(token('npc-1')).toContainText('Old Maud')
   await expect(token('monster-2')).toHaveCount(0)
 })
+
+test('a gap that the party can step through has the label of its action as its name, and another gap is no button', async ({ page, launch }) => {
+  await open(page, launch, (state) => {
+    inTheHall(state)
+    state.maps[state.active_map].areas.crypt.fog = 'explored'
+    state.maps[state.active_map].connections.push({ id: 'hall-vault', a: 'hall', b: 'vault' })
+  })
+  await expect(map(page).getByRole('button', { name: 'Go to Gatehouse' })).toHaveAttribute('data-gap', 'gate-hall')
+  await expect(map(page).getByRole('button', { name: 'Open the east door' })).toHaveAttribute('data-gap', 'hall-well')
+  await expect(map(page).getByRole('button', { name: 'Take the west passage' })).toHaveAttribute('data-gap', 'hall-vault')
+  await expect(page.locator('nav.actions').getByRole('button', { name: 'Take the west passage' })).toBeVisible()
+  await expect(map(page).locator('[data-gap="well-crypt"]')).toHaveAttribute('aria-hidden', 'true')
+})
